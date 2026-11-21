@@ -1,4 +1,5 @@
 #include "app/agent_workspace.h"
+#include "app/agent_commands.h"
 #include "app/main_window.h"
 #include "app/project_save_target.h"
 #include "app/theme.h"
@@ -737,7 +738,7 @@ int runAgentWorkspace(QApplication &app, Project project, const QString &input) 
     window.installProject(std::move(project));
     window.show();
     Workspace workspace(window, script.fileName());
-    send({{"ready", true}, {"protocol", 1}});
+    send({{"ready", true}, {"protocol", 1}, {"onboarding", agentOnboarding()}});
     QSemaphore replied;
     bool failed = false;
     // The reader waits for one reply at a time. Qt remains on its owning thread,

@@ -81,7 +81,7 @@ QJsonObject agentSchema(const QString &operation) {
                               {"response", reply}, {"unpagedResponse", response},
                               {"supportsPage", paginatable}, {"example", example}, {"notes", notes}};
     };
-    add("capabilities", {}, {}, shape({{"protocol", number()}, {"operations", object()},
+    add("capabilities", {}, {}, shape({{"protocol", number()}, {"onboarding", text()}, {"operations", object()},
         {"page", text()}, {"guide", text()}, {"gameSystems", text()}, {"sourceWorkspace", text()},
         {"schema", text()}, {"independentReads", text()},
         {"workspace", text()}}, {"protocol", "operations", "page", "guide", "schema", "independentReads", "workspace"}), {});

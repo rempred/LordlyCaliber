@@ -2,6 +2,8 @@
 
 Use the portable editor and your own game ROM. The CLI runs locally. Its structured commands and the desktop share the project model, compiler and ROM export checks. An independent desktop session gives agents access to dialogs, preview controls, file imports, drawing tools, Undo and Save. A running graphical editor can open the saved project file.
 
+Run `LordlyCaliber-cli` with no arguments for a short introduction. Use `--guide` to read this guide or `--help` for the option list. An agent that starts with `--capabilities` or a regular ROM inspection or edit receives the introduction in the report’s `onboarding` field.
+
 ## Start with the game rule
 
 Run `LordlyCaliber-cli --systems` or open the [game systems guide](game-systems.md). It explains where to start for damage, promotions, shops, town liberation, story choices, map movement and other gameplay questions. Read a chapter with `--system status-effects` or `--system scenario-events`. These commands work before loading a ROM. Each Player’s Companion chapter includes the player-facing rule and a modder reference with technical details.
@@ -195,6 +197,8 @@ Headers for C must be carried in the project or supplied by the original module.
 Keep the project archive to retain editable source. The exported game contains the linked instructions. A desktop preview that implements a behavior separately can still differ from a custom game function. Use the exported game's relevant path to verify behavior.
 
 ## Operate the desktop workspace
+
+When a workspace opens, its first JSON line has `ready: true`, `protocol: 1` and an `onboarding` message. Interactive clients can read that line before sending a command. A script file gets the same opening line, followed by one reply per command.
 
 Begin with `{"op":"pages"}`. Each entry has a path of tab titles. Use the exact array with `{"op":"openPage","path":["Campaign","Scenarios","Settings"]}`. A save, selected record, or advanced view can enable additional pages. Repeat `pages` after opening a document or changing modes. `controls` discovers the active tools and dialogs. Session IDs can change after an edit rebuilds a view. Resolve the control again if its ID expires.
 

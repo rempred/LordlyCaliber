@@ -51,6 +51,8 @@ class PortableAuthoring:
 
 
 def protocol_checks(client):
+    startup = subprocess.check_output([client.cli], cwd=client.work, env=client.env,
+                                      encoding="utf-8", timeout=30)
     schema = json.loads(client.invoke(["--schema"]).stdout)
     assert schema["schemaVersion"] == 1
     extension = schema["operations"]["extension.options"]
@@ -66,9 +68,27 @@ def protocol_checks(client):
     quiet = client.invoke(["--rom", client.rom, "--commands", "-", "--report", report,
                            "--report-only"], json.dumps([{"op": "domains"}]))
     assert not quiet.stdout.strip(), quiet.stdout[:500]
-    assert json.loads(report.read_text(encoding="utf-8"))["results"][0]
+    saved = json.loads(report.read_text(encoding="utf-8"))
+    assert saved["results"][0]
     flags = json.loads(client.invoke(["--capabilities"]).stdout)
+    welcome = flags["onboarding"]
+    for pointer in ("--guide", "--systems", "--system TOPIC", "--rom ROM --extract-sources NEW_FOLDER",
+                    "assembly", "matching C", "CLI or editor", "Discord", "explicit approval", "GitHub"):
+        assert pointer in welcome, pointer
+    assert welcome in startup and "--help" in startup
+    assert " ".join(welcome.split()) in " ".join(client.invoke(["--help"]).stdout.split())
+    assert saved["onboarding"] == welcome
+    assert "onboarding" in schema["operations"]["capabilities"]["unpagedResponse"]["properties"]
     preferences = client.work / "private preferences"
+    script = client.work / "workspace.jsonl"
+    command = json.dumps({"op": "pages"}) + "\n"
+    script.write_text(command, encoding="utf-8")
+    for source, stdin in (("-", command), (script, None)):
+        session = client.invoke(["--rom", client.rom, "--settings-dir", preferences,
+                                 "--workspace", source], stdin)
+        ready, reply = map(json.loads, session.stdout.splitlines())
+        assert ready["ready"] is True and ready["protocol"] == 1 and ready["onboarding"] == welcome
+        assert reply["ok"] and reply["result"][0]["path"] and "onboarding" not in reply
     named, = client.commands([{"op": "capabilities"}], "--settings-dir", preferences)
     assert preferences.is_dir() and named == flags
     assert set(flags["operations"]) == set(schema["operations"])

@@ -821,8 +821,18 @@ QJsonObject agentCapabilities() {
         result[it.key()] = it.value();
     return result;
 }
+QString agentOnboarding() {
+    return QStringLiteral(
+        "Read --guide for CLI commands and examples.\n"
+        "Find game rules with --systems, then read a chapter with --system TOPIC.\n"
+        "To search the assembly and matching C files, run --rom ROM --extract-sources NEW_FOLDER "
+        "with a US Rev 0 ROM.\n"
+        "Tell the user about any CLI or editor issue, even if you find a workaround. "
+        "Draft a report with steps and expected and actual results. The user can post it in Discord. "
+        "Get their explicit approval before filing it on GitHub.");
+}
 QJsonObject agentCapabilityReport() {
-    return {{"protocol", 1}, {"operations", agentCapabilities()},
+    return {{"protocol", 1}, {"onboarding", agentOnboarding()}, {"operations", agentCapabilities()},
             {"page", "Pass page with start and limit to page an array result"},
             {"guide", "--guide"}, {"gameSystems", "--systems or --system TOPIC (no ROM needed)"},
             {"sourceWorkspace", "--rom ROM --extract-sources NEW_FOLDER (assembly, matching C, ROM and asset indexes)"},

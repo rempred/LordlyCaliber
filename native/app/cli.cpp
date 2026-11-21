@@ -45,7 +45,8 @@ int main(int argc, char **argv) {
     app->setOrganizationName("LordlyCaliber");
     QCommandLineParser parser;
     parser.setApplicationDescription(
-        "Inspect or rebuild an Ogre Battle 64 project without the desktop UI.");
+        "Inspect or rebuild an Ogre Battle 64 project without the desktop UI.\n\n" +
+        lordly::agentOnboarding());
     parser.addHelpOption();
     parser.addVersionOption();
     parser.addOptions(
@@ -86,6 +87,10 @@ int main(int argc, char **argv) {
     if (!parser.parse(app->arguments())) {
         QTextStream(stderr) << parser.errorText() << '\n';
         return 2;
+    }
+    if (app->arguments().size() == 1) {
+        QTextStream(stdout) << lordly::agentOnboarding() << "\nRun --help for all options.\n";
+        return 0;
     }
     const bool help = parser.isSet("help") || parser.isSet("help-all");
     if (!help && !parser.isSet("version") && parser.isSet("extract-sources")) {
@@ -268,6 +273,7 @@ int main(int argc, char **argv) {
                                     "the requested edits");
         }
         QJsonObject report{
+            {"onboarding", lordly::agentOnboarding()},
             {"title", project.rom().title()},
             {"revision", project.rom().revision()},
             {"classes", project.records(lordly::Table::Classes).size()},
