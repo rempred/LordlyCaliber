@@ -35,8 +35,9 @@ QJsonObject check(const QByteArray &original, const QByteArray &candidate, QJson
     file.close();
     auto request = options;
     request.insert("candidateRom", path);
-    request.insert("entry",
-                   QJsonObject{{"offset", 0x1000}, {"address", "0x80010000"}, {"size", 64}});
+    if (!request.contains("entry"))
+        request.insert("entry",
+                       QJsonObject{{"offset", 0x1000}, {"address", "0x80010000"}, {"size", 64}});
     request.insert("cases", QJsonArray{c});
     const auto result =
         agentRoutineCheck(Rom::fromBytes(original, "original synthetic"), {}, request);
@@ -64,7 +65,15 @@ class AgentRoutineCheckTests : public QObject {
         c.insert("expectOriginal", QJsonObject{{"v0", 7}});
         c.insert("expectCandidate", QJsonObject{{"v0", 42}});
         c.insert("allowDifferences", QJsonArray{"v0"});
-        QVERIFY(check(original, candidate, c).value("passed").toBool());
+        r = check(original, candidate, c);
+        QVERIFY(r.value("passed").toBool());
+        QCOMPARE(
+            firstCase(r).value("original").toObject().value("guestInstructionAttempts").toInt(), 3);
+        QCOMPARE(
+            firstCase(r).value("candidate").toObject().value("guestInstructionAttempts").toInt(),
+            2);
+        QCOMPARE(firstCase(r).value("candidate").toObject().value("lastAttemptedPc").toString(),
+                 QString("0x80010004"));
         c.insert("expectCandidate", QJsonObject{{"v0", 43}});
         QVERIFY(!check(original, candidate, c).value("passed").toBool());
     }
@@ -160,6 +169,43 @@ class AgentRoutineCheckTests : public QObject {
         QVERIFY(s.value("response").toObject().contains("properties"));
         QVERIFY(s.value("example").toObject().contains("cases"));
         QVERIFY(s.value("readOnly").toBool());
+    }
+    void ownerMappingsRequireUsRevisionZero() {
+        const auto synthetic = image({0x03e00008, 0});
+        auto revisionZero = synthetic;
+        revisionZero.resize(0x2800000, 0);
+        const QByteArray title = "OgreBattle64";
+        revisionZero.replace(0x20, title.size(), title);
+        revisionZero.replace(0x3b, 2, "NO");
+        put8(revisionZero, 0x3e, 'E');
+        auto revisionOne = revisionZero;
+        put8(revisionOne, 0x3f, 1);
+        Rom::fromBytes(revisionZero).requireSupported();
+        Rom::fromBytes(revisionOne).requireSupported();
+        const QJsonObject ownerEntry{{"entry", QJsonObject{{"owner", "not-in-catalog"}}}};
+        auto rejected = [&](const QByteArray &a, const QByteArray &b, const QJsonObject &options,
+                            const QString &imageName) {
+            try {
+                check(a, b, fixture(), options);
+                QFAIL("Implicit unsupported owner mapping was not rejected");
+            } catch (const Error &e) {
+                const auto message = QString::fromUtf8(e.what());
+                QVERIFY2(message.contains("Implicit owner mapping"), qPrintable(message));
+                QVERIFY2(message.contains(imageName + " ROM"), qPrintable(message));
+                QVERIFY(!message.contains("Cannot read bundled"));
+            }
+        };
+        rejected(synthetic, revisionZero, ownerEntry, "original");
+        rejected(revisionZero, synthetic, ownerEntry, "candidate");
+        rejected(revisionOne, revisionZero, ownerEntry, "original");
+        rejected(revisionZero, revisionOne, ownerEntry, "candidate");
+        // An image-specific dependency checks only its selected image, before any catalog read.
+        for (const auto &imageName : {QString("original"), QString("candidate")}) {
+            const QJsonObject options{
+                {"mappings",
+                 QJsonArray{QJsonObject{{"owner", "not-in-catalog"}, {"image", imageName}}}}};
+            rejected(synthetic, synthetic, options, imageName);
+        }
     }
 };
 QTEST_GUILESS_MAIN(AgentRoutineCheckTests)

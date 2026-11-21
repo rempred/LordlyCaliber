@@ -420,9 +420,18 @@ inline QJsonObject searchAgentKnowledge(const QDir &root, const QJsonObject &req
         next.append(more);
     }
     if (hits.isEmpty()) {
-        next.append(QJsonObject{{"op", "files"}, {"content", query},
-                                {"page", QJsonObject{{"start", 0}, {"limit", 20}}}});
-        next.append(QJsonObject{{"op", "search"}, {"query", terms.value(0)}, {"limit", 20}});
+        if (byAddress) {
+            if (space == "rom")
+                next.append(QJsonObject{{"op", "regions"}, {"offset", address},
+                                        {"page", QJsonObject{{"start", 0}, {"limit", 20}}}});
+            else
+                next.append(QJsonObject{{"op", "read"}, {"path", "game/accepted/rom-index.json"},
+                                        {"line", 1}, {"count", 50}});
+        } else {
+            next.append(QJsonObject{{"op", "files"}, {"content", query},
+                                    {"page", QJsonObject{{"start", 0}, {"limit", 20}}}});
+            next.append(QJsonObject{{"op", "search"}, {"query", terms.value(0)}, {"limit", 20}});
+        }
     }
     return {{"schemaVersion", 1}, {"query", query}, {"space", space},
             {"address", byAddress ? QJsonValue(address) : QJsonValue()},

@@ -174,7 +174,8 @@ def patch_checks(client):
     project = client.work / "source-file.json"
     client.commands([{"op": "patch.put", "patch": from_file}], "--save-project", project)
     reopened, = client.commands([{"op": "patches"}], "--project", project)
-    assert reopened[0]["source"] == patch["source"] and "sourceFile" not in reopened[0]
+    assert reopened[0]["source"] == source_file.read_bytes().decode("utf-8")
+    assert "sourceFile" not in reopened[0]
     client.invoke(["--rom", client.rom, "--commands", "-"],
                   json.dumps([{"op": "patch.check", "patch": dict(patch, sourceFile=source_file.name)}]),
                   failure="source")

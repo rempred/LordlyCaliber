@@ -24,6 +24,11 @@ The CLI transport can succeed while a check reports `passed:false`. Inspect
 `results[].passed`, `conclusive`, each case's `failures`, and each image's `error`.
 `conclusive:false` means at least one image could not complete the fixture. A
 completed case with unexpected differences is `conclusive:true, passed:false`.
+Each image reports `guestInstructionAttempts` (including delay slots, excluding
+host stubs) and `lastAttemptedPc`. For a completed call the count is the executed
+guest instruction count. For an incomplete call it may include the instruction
+that was rejected or failed, so it does not assert that every attempt completed.
+Failure during instruction fetch or before execution can leave the count at zero.
 
 ## Define the actual runtime context
 
@@ -34,7 +39,13 @@ completed case with unexpected differences is `conclusive:true, passed:false`.
 ```
 
 This selects its runtime address and normalized ROM range from the bundled owner
-catalog. It does not establish the function's purpose, argument types, callers or
+catalog. That catalog describes **US revision 0 only**. Implicit owner entries
+require both images to be supported US revision 0 ROMs; an additional owner
+mapping checks only the images selected by its `image` value. A US revision 1
+image or another layout needs independently verified explicit
+`offset,address,size` mappings. The CLI rejects unsupported implicit mappings
+before reading the owner catalog, rather than guessing a revision conversion.
+The mapping does not establish the function's purpose, argument types, callers or
 required state. Read its source, bindings and callers first. Owners containing
 multiple functions or sections need an explicit entry mapping instead:
 

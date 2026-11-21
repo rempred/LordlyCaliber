@@ -146,6 +146,19 @@ QVector<Region> mapping(const QJsonObject &o, const QString &library, bool entry
         throw Error("Executable mappings must be word aligned");
     return {r};
 }
+void requireOwnerLayout(const QJsonObject &mapping, const Rom &rom, const QString &image) {
+    if (!mapping.contains("owner"))
+        return;
+    try {
+        rom.requireSupported();
+        if (rom.revision() != 0)
+            throw Error("Bundled owner mappings describe US revision 0 only");
+    } catch (const Error &e) {
+        throw Error(QString("Implicit owner mapping is unavailable for the %1 ROM: %2. "
+                            "Use verified explicit offset/address/size mappings for other layouts.")
+                        .arg(image, QString::fromUtf8(e.what())));
+    }
+}
 struct Observation {
     QString name;
     int index = -1;
@@ -213,6 +226,7 @@ Run run(const Rom &rom, const QVector<Region> &romRegions, const QJsonObject &c,
         const QVector<Observation> &obs, const QJsonArray &stubs, quint32 entry, quint32 budget) {
     EffectMachine machine;
     Run result;
+    quint32 instructionAttempts = 0;
     QVector<Region> regions;
     try {
         for (auto r : romRegions) {
@@ -272,6 +286,7 @@ Run run(const Rom &rom, const QVector<Region> &romRegions, const QJsonObject &c,
         });
         quint32 delaySlot = 0;
         machine.instructionGuard([&](quint32 pc, quint32 instruction) {
+            ++instructionAttempts;
             const int op = instruction >> 26, fn = instruction & 63;
             const int rs = (instruction >> 21) & 31, rt = (instruction >> 16) & 31;
             const bool control = op == 1 || (op >= 2 && op <= 7) || (op >= 20 && op <= 23) ||
@@ -366,6 +381,8 @@ Run run(const Rom &rom, const QVector<Region> &romRegions, const QJsonObject &c,
     }
     result.finalMemory = machine.memory;
     result.report.insert("completed", result.completed);
+    result.report.insert("guestInstructionAttempts", double(instructionAttempts));
+    result.report.insert("lastAttemptedPc", hex(machine.lastInstruction()));
     result.report.insert("observations", result.values);
     result.report.insert("stubCalls", result.calls);
     return result;
@@ -378,7 +395,10 @@ QJsonObject agentRoutineCheck(const Rom &original, const QString &library,
     if (path.isEmpty())
         throw Error("routine.check requires candidateRom: the final exported ROM file");
     const auto candidate = Rom::open(path);
-    const auto entry = mapping(object(request.value("entry"), "entry"), library, true);
+    const auto entryObject = object(request.value("entry"), "entry");
+    requireOwnerLayout(entryObject, original, "original");
+    requireOwnerLayout(entryObject, candidate, "candidate");
+    const auto entry = mapping(entryObject, library, true);
     QVector<Region> originalRegions, candidateRegions;
     for (const auto &r : entry) {
         append(originalRegions, r);
@@ -392,6 +412,10 @@ QJsonObject agentRoutineCheck(const Rom &original, const QString &library,
         const auto image = o.value("image").toString("both");
         if (image != "both" && image != "original" && image != "candidate")
             throw Error("mapping.image must be both, original or candidate");
+        if (image != "candidate")
+            requireOwnerLayout(o, original, "original");
+        if (image != "original")
+            requireOwnerLayout(o, candidate, "candidate");
         for (const auto &r : mapping(o, library, false)) {
             if (image != "candidate")
                 append(originalRegions, r);
@@ -583,6 +607,13 @@ QJsonObject agentRoutineCheckSchema() {
                              .object();
     const auto response = QJsonDocument::fromJson(R"json({
       "type":"object","required":["operation","passed","conclusive","cases","scope"],
+      "$defs":{"run":{"type":"object","required":["completed","guestInstructionAttempts",
+        "lastAttemptedPc","observations","stubCalls"],"properties":{
+        "completed":{"type":"boolean"},"guestInstructionAttempts":{"type":"integer","minimum":0},
+        "lastAttemptedPc":{"type":"string"},"error":{"type":"string"},
+        "lastInstruction":{"type":"string"},"observations":{"type":"object"},
+        "clobberedPreservedRegisters":{"type":"array","items":{"type":"string"}},
+        "stubCalls":{"type":"array","items":{"type":"object"}}}}},
       "properties":{"operation":{"const":"routine.check"},"passed":{"type":"boolean"},
         "conclusive":{"type":"boolean"},"originalRom":{"type":"string"},
         "candidateRom":{"type":"string"},"originalNormalizedSha256":{"type":"string"},
@@ -591,7 +622,7 @@ QJsonObject agentRoutineCheckSchema() {
         "cases":{"type":"array","items":{"type":"object","required":["name","passed",
           "original","candidate","differences","failures"],"properties":{
           "name":{"type":"string"},"passed":{"type":"boolean"},
-          "original":{"type":"object"},"candidate":{"type":"object"},
+          "original":{"$ref":"#/$defs/run"},"candidate":{"$ref":"#/$defs/run"},
           "differences":{"type":"array"},"failures":{"type":"array","items":{"type":"string"}}}}}}
     })json")
                               .object();
@@ -614,7 +645,9 @@ QJsonObject agentRoutineCheckSchema() {
         {"notes",
          QJsonObject{
              {"entry", "{owner: exact single-part accepted function} OR {offset,address,size}; "
-                       "offsets are normalized z64 ROM, addresses are explicit runtime RDRAM"},
+                       "offsets are normalized z64 ROM, addresses are explicit runtime RDRAM. "
+                       "Implicit owner mappings require supported US revision 0 for every image "
+                       "to which they apply; other layouts require verified explicit mappings."},
              {"mappings",
               "Optional array of owner or offset/address/size objects. executable defaults "
               "false; owner parts use catalog code flags. image=both|original|candidate. "
