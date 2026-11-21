@@ -54,10 +54,17 @@ $required = @('LordlyCaliber.exe', 'LordlyCaliber-cli.exe', 'qt.conf', 'Qt6Core.
     'reference/agent-cli.md', 'reference/agent-game-code.md', 'reference/agent-patch-example.py',
     'reference/agent-research-workbook.md', 'reference/agent-routine-check.md',
     'reference/agent-extension-selection.md', 'reference/lordly_client.py',
+    'reference/game-systems.md', 'reference/players-companion.html',
     'dependency-sources/toolchain.json', 'dependency-sources/toolchain-distribution.json',
     'dependency-sources/toolchain-source/README.md', 'dependency-sources/dependency-sources.json')
 foreach ($name in $required) {
     if (!$recorded.ContainsKey($name)) { throw "Missing release component: $name" }
+}
+$index = [IO.File]::ReadAllText((Join-Path $package 'reference/game-systems.md'))
+foreach ($link in [regex]::Matches($index, '\]\(([\w-]+\.md)\)')) {
+    if (!$recorded.ContainsKey('reference/' + $link.Groups[1].Value)) {
+        throw "Missing chapter linked from the game systems guide: $($link.Groups[1].Value)"
+    }
 }
 if ($files | Where-Object { $_.Extension -in @('.v64', '.z64', '.n64') }) { throw 'A release must not contain ROM files.' }
 foreach ($pin in (Get-Content -LiteralPath (Join-Path $sourceRoot 'rebuild/toolchain.json') -Raw | ConvertFrom-Json).tools.PSObject.Properties) {
@@ -98,6 +105,10 @@ try {
     }
     $catalog = & (Join-Path $package 'LordlyCaliber-cli.exe') --schema | ConvertFrom-Json
     if ($LASTEXITCODE -ne 0 -or $catalog.schemaVersion -ne 1) { throw 'Packaged CLI schema is unavailable.' }
+    $chapter = & (Join-Path $package 'LordlyCaliber-cli.exe') --system damage
+    if ($LASTEXITCODE -ne 0 -or !($chapter -cmatch '^## Modder reference')) {
+        throw 'Packaged CLI cannot open the damage chapter and modder reference without a ROM.'
+    }
     foreach ($operation in @('search','choices','patch.check','routine.check','extension.options')) {
         if (!$catalog.operations.PSObject.Properties[$operation]) { throw "Missing packaged operation: $operation" }
     }

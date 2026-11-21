@@ -13,6 +13,7 @@
 #include <QFontDatabase>
 #include <QJsonArray>
 #include <QJsonDocument>
+#include <QRegularExpression>
 #include <QSettings>
 #include <QStandardPaths>
 #include <QTemporaryDir>
@@ -57,6 +58,8 @@ int main(int argc, char **argv) {
          {"read-batch", "With --commands, run independent read operations and report each result or error."},
          {"capabilities", "List structured editor operations and desktop workspace access."},
          {"guide", "Read the packaged CLI guide without a ROM."},
+         {"systems", "List game mechanics, story and map guides without a ROM."},
+         {"system", "Read a game-system chapter. Use --systems for topic IDs.", "topic"},
          {"settings-dir", "Store user INI preferences in this folder for this invocation.", "folder"},
          {"commands", "Execute an ordered JSON array of editor operations (use - for stdin).",
           "path"},
@@ -85,7 +88,8 @@ int main(int argc, char **argv) {
     const bool help = parser.isSet("help") || parser.isSet("help-all");
     if (help || (!parser.isSet("rom") && !parser.isSet("version") &&
                  !parser.isSet("capabilities") && !parser.isSet("guide") &&
-                 !parser.isSet("schema") && !parser.isSet("schema-op"))) {
+                 !parser.isSet("schema") && !parser.isSet("schema-op") &&
+                 !parser.isSet("systems") && !parser.isSet("system"))) {
         QTextStream(stdout) << parser.helpText();
         return help ? 0 : 2;
     }
@@ -114,13 +118,25 @@ int main(int argc, char **argv) {
             QSettings::setPath(QSettings::IniFormat, QSettings::UserScope,
                                QFileInfo(path).absoluteFilePath());
         }
-        if (parser.isSet("guide")) {
+        if (parser.isSet("guide") || parser.isSet("systems") || parser.isSet("system")) {
             const QDir root(parser.value("library").isEmpty()
                                 ? QCoreApplication::applicationDirPath()
                                 : parser.value("library"));
-            QFile guide(root.filePath("reference/agent-cli.md"));
+            QString filename = parser.isSet("systems") ? "game-systems.md" : "agent-cli.md";
+            if (parser.isSet("system")) {
+                const auto topic = parser.value("system");
+                static const QRegularExpression topicId("\\A[a-z0-9]+(?:-[a-z0-9]+)*\\z");
+                if (!topicId.match(topic).hasMatch())
+                    throw lordly::Error("Use a topic ID from --systems, for example status-effects.");
+                const QStringList nativeGuides{"scenario-events", "scene-authoring", "terrain-route-preview",
+                                               "world-resources", "battlefield-maps"};
+                filename = (nativeGuides.contains(topic) ? topic : "mechanics-" + topic) + ".md";
+                if (!QFileInfo::exists(root.filePath("reference/" + filename)))
+                    throw lordly::Error("No packaged guide for " + topic + ". See --systems for topic IDs.");
+            }
+            QFile guide(root.filePath("reference/" + filename));
             if (!guide.open(QIODevice::ReadOnly))
-                throw lordly::Error("Missing packaged reference/agent-cli.md");
+                throw lordly::Error("Cannot read packaged reference/" + filename);
             QTextStream(stdout) << QString::fromUtf8(guide.readAll());
             return 0;
         }

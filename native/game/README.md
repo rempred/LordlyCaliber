@@ -1,5 +1,7 @@
 # Game source owners
 
+For an explanation of retail gameplay, start with the [game systems guide](../docs/game-systems.md). It points from a player question to a chapter, a native subsystem and a way to check a change.
+
 For current upstream adoption priorities and a symbol/source-file lookup, see
 [Using newly accepted Decomp C](../docs/decomp-intake.md) and the maintained
 [function interest list](decomp-interest.json). Matching status comes from

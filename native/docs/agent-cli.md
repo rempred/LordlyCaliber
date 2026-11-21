@@ -2,6 +2,12 @@
 
 Use the portable editor and your own game ROM. The CLI runs locally. Its structured commands and the desktop share the project model, compiler and ROM export checks. An independent desktop session gives agents access to dialogs, preview controls, file imports, drawing tools, Undo and Save. A running graphical editor can open the saved project file.
 
+## Start with the game rule
+
+Run `LordlyCaliber-cli --systems` or open the [game systems guide](game-systems.md). It explains where to start for damage, promotions, shops, town liberation, story choices, map movement and other gameplay questions. Read a chapter with `--system status-effects` or `--system scenario-events`. These commands work before loading a ROM. Each Player’s Companion chapter includes the player-facing rule and a modder reference with technical details.
+
+For example, if a town takeover gives the wrong reputation change, start with `--system chaos-frame`. It explains how squad Alignment and town Morale enter the calculation. Once a ROM is loaded, search for the native takeover routine and its callers. If the problem is which scene plays when the player enters town, start with `--system scenario-events` and inspect the trigger and its ordered rules.
+
 ## Give your agent a task
 
 The editor’s Windows ZIP includes the CLI. Extract the whole ZIP and open the editor. [Lordly Caliber downloads](https://github.com/rempred/LordlyCaliber/releases)

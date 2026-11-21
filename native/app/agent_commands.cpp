@@ -861,7 +861,8 @@ QJsonObject agentCapabilities() {
 QJsonObject agentCapabilityReport() {
     return {{"protocol", 1}, {"operations", agentCapabilities()},
             {"page", "Pass page with start and limit to page an array result"},
-            {"guide", "--guide"}, {"schema", "--schema or --schema-op OPERATION"},
+            {"guide", "--guide"}, {"gameSystems", "--systems or --system TOPIC (no ROM needed)"},
+            {"schema", "--schema or --schema-op OPERATION"},
             {"independentReads", "--read-batch --commands FILE"},
             {"workspace", "windows, useWindow, pages, openPage, controls, inspect, items, "
                           "menuItems, cell, select, edit, activate, set, expand, focus, key, "

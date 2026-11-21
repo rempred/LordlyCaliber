@@ -237,6 +237,8 @@ inline QString sourceRole(const QJsonObject &row, const QString &layer) {
     if (row.contains("sourceRole"))
         return row["sourceRole"].toString();
     const auto path = row["path"].toString();
+    if (path.startsWith("reference/mechanics-") && path.endsWith(".md"))
+        return "Player's Companion game mechanics";
     if (row["kind"] == "owner" || path.startsWith("game/accepted/library/"))
         return "accepted game source";
     if (row["kind"] == "region")
@@ -357,6 +359,9 @@ inline QJsonObject searchAgentKnowledge(const QDir &root, const QJsonObject &req
                 else
                     hit.score += row["sourceRole"] == "game metadata" ? 15 : 45;
             }
+            else if (layerFilter == "reference" &&
+                     row["sourceRole"] == "Player's Companion game mechanics")
+                hit.score += 25;
             else if (layer == "editor")
                 hit.score -= 100;
             else if (layer == "agent")

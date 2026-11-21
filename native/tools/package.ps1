@@ -70,6 +70,12 @@ foreach ($name in @('agent-cli.md','agent-game-code.md','agent-patch-example.py'
 foreach ($name in @('battlefield-maps','class-category-icons','dialogue-runtime','scenario-events','scenario-resources','scene-authoring','terrain-route-preview','world-resources')) {
     Copy-Item -LiteralPath (Join-Path $sourceRoot "docs/$name.md") -Destination $reference
 }
+Copy-Item -LiteralPath (Join-Path $sourceRoot 'docs/game-systems.md') -Destination $reference
+Get-ChildItem -LiteralPath (Join-Path $sourceRoot 'docs') -Filter 'mechanics-*.md' -File | Copy-Item -Destination $reference
+Copy-Item -LiteralPath (Join-Path (Split-Path $sourceRoot) 'Editor-Old/docs/player-wiki.html') -Destination (Join-Path $reference 'players-companion.html')
+$gameReadme = Join-Path $Destination 'game/README.md'
+$gameReadmeText = [IO.File]::ReadAllText($gameReadme).Replace('(../docs/', '(../reference/')
+[IO.File]::WriteAllText($gameReadme, $gameReadmeText, [Text.UTF8Encoding]::new($false))
 # Ship the implementation behind the controls, data formats and patch builders.
 # The release can then explain its behavior even when a user has only the ZIP.
 $editorSources = Join-Path $reference 'editor'
