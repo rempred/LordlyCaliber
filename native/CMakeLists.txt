@@ -353,7 +353,7 @@ qt_add_resources(LordlyCaliber catalog PREFIX "/" BASE assets FILES assets/catal
 set_target_properties(LordlyCaliber PROPERTIES WIN32_EXECUTABLE TRUE)
 install(TARGETS LordlyCaliber RUNTIME DESTINATION .)
 qt_add_executable(LordlyCaliber-cli
-  app/cli.cpp app/agent_commands.cpp app/agent_schema.cpp app/agent_disassembly.cpp
+  app/cli.cpp app/agent_commands.cpp app/agent_schema.cpp app/agent_disassembly.cpp app/agent_rom_sources.cpp
   app/agent_patch_inspect.cpp app/agent_routine_check.cpp app/agent_workspace.cpp
   rebuild/agent_extension.cpp)
 target_link_libraries(LordlyCaliber-cli PRIVATE lordly_ui)

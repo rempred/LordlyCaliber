@@ -2,6 +2,29 @@
 
 Start with your US Rev 0 ROM and the release folder. All commands below use the portable executable. Arguments to `--commands` are JSON arrays of operations. `--guide`, `--capabilities` and `--schema-op <operation>` work before selecting a ROM. Use the [standard-library client](lordly_client.py) or the literal-path PowerShell example in [the CLI guide](agent-cli.md). Keep the [research workbook](agent-research-workbook.md) in your work folder so evidence, alternative callers and unknowns survive context changes.
 
+## Search the assembly and matching C as ordinary files
+
+Run this once with the portable executable and the US Rev 0 ROM you want to inspect. Choose a new folder. To study a mod, use its exported ROM as the input.
+
+```powershell
+& .\LordlyCaliber-cli.exe --rom $rom --extract-sources '.\OB64 Sources'
+Set-Location -LiteralPath '.\OB64 Sources'
+rg -i 'func_0019bd14' matching-c.tsv regions.tsv
+rg -n -F 'jal 0x8016c5bc' asm
+```
+
+Open the paths in the search results directly. For example, the Annihilation price routine has both `asm/original/rev0/lib/func_0019BD14.s` and `game/accepted/library/src/lib/func_0019BD14.c`. The folder is self-contained for reading and searching. Each indexed assembly word records its normalized ROM offset. CPU instructions carry decoded comments. RSP code and data retain their exact words. The listing header identifies all catalogued RAM placements.
+
+| File | What to read |
+| --- | --- |
+| `matching-c.tsv` | Each placed section of an accepted C unit, its entry names, ROM span, RAM address, and the paths of all overlapping assembly regions. `retail_bytes_match` tells you whether that section still matches the accepted retail bytes in this input ROM. |
+| `regions.tsv` | Every physical retail range, in ROM order, with assembly paths and C producers where available. An expanded ROM's unclassified tail is marked separately. |
+| `assets.tsv` | Recognized archive member names, normalized ROM header offsets, stored sizes and decoded sizes. |
+| `game/accepted/` | The packaged matching sources, included files and original metadata, including symbol bindings and source digests. |
+| `source-workspace.json` | Which ROM and library produced this snapshot, its normalized SHA-256 and the extraction counts. |
+
+On a modified ROM, the listing comes from the supplied bytes and the matching C comes from the retail library. Use `patch.put` or the desktop patch dialog to install an edit. To inspect another revision of your patch, extract its exported ROM to a fresh folder.
+
 ## Find the routine behind an edit
 
 1. Start with `{"op":"search","query":"actor identity","limit":10}` or another gameplay term. The response joins evidence from gameplay references, original owners, editor adaptation aliases, regions and selected source text. Inspect `kind`, qualification, source and follow-up commands. `owners` covers accepted translation units in this release. `lookup` remains useful for literal reference passages, and `files` with `content` can recover an exact known substring.

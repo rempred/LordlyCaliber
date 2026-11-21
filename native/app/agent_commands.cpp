@@ -1,5 +1,6 @@
 #include "app/agent_commands.h"
 #include "app/agent_disassembly.h"
+#include "app/agent_rom_sources.h"
 #include "app/agent_schema.h"
 #include "app/agent_knowledge.h"
 #include "app/agent_patch_inspect.h"
@@ -250,37 +251,15 @@ QJsonValue regionQuery(const Project &p, const QDir &root, const QJsonObject &o)
             result.append(r);
             continue;
         }
-        QSet<quint32> addresses;
-        QJsonArray mappings;
-        for (const auto &map : index["placements"].toArray()) {
-            auto m = map.toObject();
-            if (start >= m["start"].toInteger() && start + size <= m["end"].toInteger()) {
-                const auto address = m["address"].toInteger() + start - m["start"].toInteger();
-                addresses.insert(quint32(address));
-                mappings.append(QJsonObject{{"name", m["name"]}, {"address", address}});
-            }
-        }
+        const auto mappings = regionPlacements(r, index["placements"].toArray());
         r["placements"] = mappings;
         const auto &bytes = p.runtimeRom().bytes();
         if (start + size > bytes.size())
             throw Error("Source region outside this ROM");
         r["sha256"] = QString::fromLatin1(sha256(bytes.mid(start, size)));
-        if (r.contains("assembly")) {
-            QString source;
-            const bool decode = r["kind"] == "code" && !r.contains("processor");
-            const bool knownAddress = addresses.size() == 1;
-            const quint32 base = knownAddress ? *addresses.cbegin() : 0;
-            if (size % 4)
-                throw Error("Unaligned assembly region");
-            for (qint64 i = 0; i < size; i += 4) {
-                const auto word = u32(bytes, start + i);
-                source += QString(".word 0x%1").arg(word, 8, 16, QChar('0'));
-                if (decode)
-                    source += " # " + disassembleGameWord(base + quint32(i), word, knownAddress);
-                source += '\n';
-            }
-            r["source"] = source;
-        } else
+        if (r.contains("assembly"))
+            r["source"] = regionAssembly(p.runtimeRom(), r, mappings, false);
+        else
             r["bytes"] = binary(bytes.mid(start, size));
         return r;
     }
@@ -782,24 +761,8 @@ QJsonValue execute(Project &p, const QJsonObject &o, const QDir &root, const QSt
         data["name"] = member.name;
         return data;
     }
-    if (op == "assets") {
-        qsizetype at = 0;
-        const auto &data = p.runtimeRom().bytes();
-        while ((at = data.indexOf("-lh", at)) >= 0) {
-            const auto header = at - 2;
-            at += 3;
-            try {
-                const auto member = LhaMember::read(data, header);
-                if (member.name.contains(query, Qt::CaseInsensitive))
-                    result.append(QJsonObject{{"name", member.name},
-                                              {"offset", header},
-                                              {"storedSize", member.storedSize},
-                                              {"decodedSize", member.decodedSize}});
-            } catch (const Error &) { /* A signature inside compressed data is not a header. */
-            }
-        }
-        return result;
-    }
+    if (op == "assets")
+        return namedRomAssets(p.runtimeRom(), query);
     if (op == "toolchain") {
         Compiler(tools).authenticate();
         auto out = QJsonDocument::fromJson(fileBytes(":/rebuild/toolchain.json")).object();
@@ -862,6 +825,7 @@ QJsonObject agentCapabilityReport() {
     return {{"protocol", 1}, {"operations", agentCapabilities()},
             {"page", "Pass page with start and limit to page an array result"},
             {"guide", "--guide"}, {"gameSystems", "--systems or --system TOPIC (no ROM needed)"},
+            {"sourceWorkspace", "--rom ROM --extract-sources NEW_FOLDER (assembly, matching C, ROM and asset indexes)"},
             {"schema", "--schema or --schema-op OPERATION"},
             {"independentReads", "--read-batch --commands FILE"},
             {"workspace", "windows, useWindow, pages, openPage, controls, inspect, items, "

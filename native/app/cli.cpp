@@ -1,4 +1,5 @@
 #include "app/agent_commands.h"
+#include "app/agent_rom_sources.h"
 #include "app/agent_workspace.h"
 #include "app/project_save_target.h"
 #include "engine/director.h"
@@ -66,6 +67,7 @@ int main(int argc, char **argv) {
          {"save-project", "Save the project as a .json file, folder, or .lcproject archive.",
           "path"},
          {"library", "Directory containing packaged game and reference folders.", "path"},
+         {"extract-sources", "Create a searchable assembly and matching C workspace from --rom (US Rev 0).", "new-folder"},
          {"build-plan", "Run the export checks and report active source modules, addresses, "
                         "bindings and source."},
          {"build-dir",
@@ -86,6 +88,16 @@ int main(int argc, char **argv) {
         return 2;
     }
     const bool help = parser.isSet("help") || parser.isSet("help-all");
+    if (!help && !parser.isSet("version") && parser.isSet("extract-sources")) {
+        // Source extraction reads the supplied image, including an already exported ROM.
+        const QStringList allowed{"r", "rom", "library", "extract-sources"};
+        for (const auto &option : parser.optionNames())
+            if (!allowed.contains(option)) {
+                QTextStream(stderr) << "Use --extract-sources separately from --" << option
+                                    << ". Its report is written to source-workspace.json.\n";
+                return 2;
+            }
+    }
     if (help || (!parser.isSet("rom") && !parser.isSet("version") &&
                  !parser.isSet("capabilities") && !parser.isSet("guide") &&
                  !parser.isSet("schema") && !parser.isSet("schema-op") &&
@@ -121,6 +133,12 @@ int main(int argc, char **argv) {
         const QDir root(parser.value("library").isEmpty()
                             ? QCoreApplication::applicationDirPath()
                             : QFileInfo(parser.value("library")).absoluteFilePath());
+        if (parser.isSet("extract-sources")) {
+            const auto result = lordly::extractRomSources(lordly::Rom::open(parser.value("rom")),
+                                                         root, parser.value("extract-sources"));
+            QTextStream(stdout) << QJsonDocument(result).toJson();
+            return 0;
+        }
         if (parser.isSet("guide") || parser.isSet("systems") || parser.isSet("system")) {
             QString filename = parser.isSet("systems") ? "game-systems.md" : "agent-cli.md";
             if (parser.isSet("system")) {

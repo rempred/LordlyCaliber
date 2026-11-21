@@ -140,6 +140,8 @@ Use `Get-Content -LiteralPath` or `[IO.File]::ReadAllText` for filenames contain
 
 ## Find game code and assets
 
+For filesystem access to the whole indexed assembly tree **and the matching C**, run `LordlyCaliber-cli --rom "game.v64" --extract-sources "OB64 Sources"` with a new destination folder. Open the resulting `matching-c.tsv`, `regions.tsv`, and `assets.tsv` or search the entire folder with `rg`. The [game-code guide](agent-game-code.md) shows how to follow a ROM address to both source files. The extraction works offline with US Rev 0 and exported ROMs using that layout.
+
 Start with `{"op":"search","query":"actor identity","limit":10}`. Results link gameplay passages, accepted owners, adaptation aliases, physical regions and source code. Each result identifies the evidence and suggests a follow-up command. Use `"layer":"game"` to focus on game code and metadata, `"editor"` for desktop implementation, `"reference"` for domain documentation, or `"agent"` for the CLI guides.
 
 `{"op":"search","address":"0x8016C5BC","space":"ram"}` searches possible runtime placements. Use `"space":"rom"` for normalized cartridge offsets. Several overlays can occupy one RAM address. Check the source and the loading context before choosing a target. An empty search covers only the indexed evidence. `lookup` searches reference passages for all the supplied words.
