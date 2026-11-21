@@ -1,4 +1,7 @@
 #include "engine/scene_effects.h"
+#include "engine/effect_machine.h"
+#include "rebuild/accepted_rom.h"
+#include <algorithm>
 namespace lordly {
 void SceneEffects::selectColorActor(quint32 slot, const std::array<QByteArray, 28> &actors) {
     slot = quint8(slot);
@@ -55,7 +58,7 @@ const QByteArray &SceneEffects::colorRecord(int slot) const {
     checkSlot(slot);
     return colors_[slot];
 }
-// Portable reconstruction of ROM 29C1B8..29C530.
+// The constructor at z64 29C1B8 allocates the 80-byte native fade records.
 void SceneEffects::startColor(const QVector<quint32> &a) {
     if (a.size() != 8)
         throw Error("Scene color command is truncated");
@@ -77,29 +80,35 @@ void SceneEffects::startColor(const QVector<quint32> &a) {
     shared_ = {quint8(a[0]), quint8(a[1]), quint8(a[2]), 255, 0x5f};
 }
 void SceneEffects::advanceColors() {
-    auto next = colors_;
-    for (auto &record : next) {
-        if (record.isEmpty())
-            continue;
-        const int duration = qint16(u16(record, 0)), progress = qint16(u16(record, 2));
-        if (progress == duration) {
-            for (int c = 0; c < 3; ++c)
-                put8(record, 4 + c, u8(record, 10 + c));
-        } else if (progress < duration) {
-            if (!duration)
+    if (std::none_of(colors_.begin(), colors_.end(), [](const auto &r) { return !r.isEmpty(); }))
+        return;
+    // Run func_0029C404 on a private scene root. Repopulate all twenty pointers
+    // on every call, including after a seek or a switch to another scene.
+    constexpr quint32 root = 0x80300000, records = root + 0x2000;
+    static thread_local EffectMachine machine = [] {
+        EffectMachine m;
+        m.mount(0x8022cbd4, acceptedRomBytes(0x29c404, 300), true);
+        return m;
+    }();
+    machine.word(0x8022a974, root);
+    machine.registers[29] = 0x807ff000;
+    for (size_t i = 0; i < colors_.size(); ++i) {
+        const auto &record = colors_[i];
+        const quint32 address = records + quint32(i) * 80;
+        machine.word(root + 0x1bb4 + 4 * quint32(i), record.isEmpty() ? 0 : address);
+        if (!record.isEmpty()) {
+            if (!u16(record, 0) && qint16(u16(record, 2)) < 0)
                 throw Error("Scene color record has an invalid zero divisor");
-            const int current = qint16(quint16(progress + 1));
-            put16(record, 2, quint16(current));
-            for (int c = 0; c < 3; ++c) {
-                const int from = u8(record, 7 + c), to = u8(record, 10 + c);
-                put8(record, 4 + c, quint8(from - (from - to) * current / duration));
-            }
+            machine.mount(address, record);
         }
     }
-    colors_ = std::move(next);
+    machine.call(0x8022cbd4, 4096);
+    for (size_t i = 0; i < colors_.size(); ++i)
+        if (!colors_[i].isEmpty())
+            colors_[i] = machine.memory.mid(machine.physical(records + quint32(i) * 80, 80), 80);
     if (!colors_[0].isEmpty())
         for (int c = 0; c < 3; ++c)
-            shared_[c] = u8(colors_[0], 4 + c);
+            shared_[c] = machine.byte(0x801d0828 + c);
 }
 void SceneEffects::supplySpecialBlack(QByteArray record) {
     if (!record.isEmpty() && record.size() != 4)

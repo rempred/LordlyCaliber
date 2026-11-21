@@ -7,12 +7,46 @@
 * merges their tails before filling the retail branch and call delay slots.
 * The two scalar control flags are separate locals, not a synthetic stack record.
 */
+#ifndef OB64_GAME_CUTSCENE_AUDIO_ENVELOPE_H
+#define OB64_GAME_CUTSCENE_AUDIO_ENVELOPE_H
+
+#ifndef OB64_COMMON_TYPES_H
+#define OB64_COMMON_TYPES_H
+
 typedef signed char s8;
 typedef unsigned char u8;
 typedef signed short s16;
 typedef unsigned short u16;
 typedef signed int s32;
 typedef unsigned int u32;
+
+#endif
+
+typedef struct CutsceneAudioEnvelope {
+    s16 step;
+    s16 gain;
+    s16 remaining;
+    s16 route;
+} CutsceneAudioEnvelope;
+
+/* The pointer occupies the word at table_00286878 + 0x1C. */
+extern CutsceneAudioEnvelope *D_8022A8C4;
+
+void func_00283224(s32 route, s32 gainIndex, s32 step, s32 duration);
+void func_00283350(void);
+
+#endif
+#ifndef OB64_GAME_CUTSCENE_DIALOGUE_HANDLERS_H
+#define OB64_GAME_CUTSCENE_DIALOGUE_HANDLERS_H
+
+
+
+s32 func_002A0354(s32 operand);
+void func_002A0374(s32 operand);
+void func_002A0548(s32 operand);
+
+#endif
+
 typedef float f32;
 void func_00019e10();
 void func_00019fc0();
@@ -27,7 +61,6 @@ void func_001F0E04(s32, s32);
 s32 func_0026285C(void *, u16);
 void func_0028308C(s32, s32, s32);
 void func_002831E0(s32, s32);
-void func_00283224(s32, s32, s32, s32);
 void func_002834C4(s32, s32);
 void func_00283564(s32, s32, s32, s32);
 void func_00283654(void);
@@ -65,10 +98,7 @@ void func_0029DEC8(s32, f32, s32);
 s32 func_0029DF04(s32);
 s32 func_0029FF74(s32);
 void func_002A0088(s32, s32, s32, s32, s32, s32, s32, s32, s32, s32);
-s32 func_002A0354(s32);
-void func_002A0374(s32);
 void func_002A053C(s32);
-void func_002A0548(s32);
 u8 func_002A05DC(s32);
 void func_002A05EC(s32);
 s32 func_002A08C0(s32, s32, s32, s32, f32, f32, f32, s32, s32);
@@ -80,7 +110,7 @@ void func_002A175C(s32, s32);
 void func_002A2C78();
 void func_002A44EC(u8, u16);
 void func_002A6150(s32, s32);
-s32 func_002A7010(s32, f32, f32, f32);
+void *func_002A7010(s32, f32, f32, f32);
 void func_002a3bc0(s32, s32, s32, s32);
 s32 func_002a3efc(s32);
 s32 func_8022A428(s32, s32 *);
@@ -214,7 +244,7 @@ s32 func_00284288(void) {
     s32 value_33;
     void *value_33_4;
     s32 value_47;
-    s32 value_80000009;
+    void *value_80000009;
     s32 *previous_stream;
     s32 command;
     s32 first_45_ab;
@@ -1356,7 +1386,7 @@ s32 func_00284288(void) {
                 (f32) *(s32 *)((u8 *)args_80000009 + 0xC) / 1000.0f,
                 (f32) *(s32 *)((u8 *)args_80000009 + 0x10) / 1000.0f);
             D_801CFC70 = 2;
-            *(s32 *)((u8 *)D_8022A974 + 0) = value_80000009;
+            *(void **)((u8 *)D_8022A974 + 0) = value_80000009;
             break;
         case 0x8000000A:
             if (D_801CFC70 != -1) {

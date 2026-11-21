@@ -2,21 +2,21 @@
   "schemaVersion": 1,
   "upstream": "OB64 Decomp",
   "evidenceSchemaVersion": 7,
-  "revision": "b42789195e6f3235ad8dc5e3c1f63f4503e12688",
-  "verifiedAt": "2026-11-20T15:44:31.739Z",
+  "revision": "fa42b5e8465332ffd9731acbfd37c3fbdf3791cc",
+  "verifiedAt": "2026-11-21T19:25:22.715Z",
   "sourceClasses": [
     "PURE_C",
     "HYBRID_C"
   ],
-  "fingerprint": "81B603886B4D4582EF36675878849B082C30EC68DC5CA067A04C72E287C6EB3D",
-  "verificationSha256": "C657254ED566891AD7BE87219ED82C3412EB10C65DDA5B327C1019D88F137494",
-  "freshCompilationSha256": "68E100A87FFADD193D70CF64040178BC76CBA6EA60530BF1C25D2B37401C35DA",
+  "fingerprint": "A448B53753D0A64057494DD2B8EFAA0E5A4FC6F42DF225A995B6CD3D4062B274",
+  "verificationSha256": "96975D9ED386F5313A8740180BD2E9FA1744323E73A38EEAC18AEB097EECBA3A",
+  "freshCompilationSha256": "8B795B6060BEBE6E2833435AEEAEEEA91569D0EE73A500530BE0240F4F6DE176",
   "purpose": "Complete accepted matching C and hybrid-C source library. ROM and preview manifests qualify active adoption; existing adaptations retain their own baselines.",
   "counts": {
-    "owners": 2611,
-    "functions": 2684,
-    "producerSources": 2480,
-    "sourceAndHeaderFiles": 2529
+    "owners": 2650,
+    "functions": 2723,
+    "producerSources": 2519,
+    "sourceAndHeaderFiles": 2569
   },
   "imports": [
     {
@@ -1796,8 +1796,8 @@
           ],
           "proof": {
             "path": "generated/c/func_0021EBBC.source-object-proof.json",
-            "bytes": 19512509,
-            "sha256": "613F281A32E3C03084CD616DB8454F4712509E781EAF5006188A0B396E46A98C"
+            "bytes": 19544559,
+            "sha256": "EC9D0667317053AF612A52DC5AC8D2AADF1490524BD0FE7B79D93BCE547AC6A3"
           },
           "textMode": "atomic-contiguous-owner-union",
           "physicalOwners": [
@@ -4799,7 +4799,7 @@
           "proof": {
             "path": "generated/c/boot_resource_probe_indexed_record_copy_flag.source-object-proof.json",
             "bytes": 372547,
-            "sha256": "AFD2CD0157FFBA5DFD6D9DE277102AA2222D681F1DB7E3FD3D4FB123858DA982"
+            "sha256": "46CE39D9931251DC9CAEB4F74973A77828C500ECE6B5A60E2087180F39228AE2"
           },
           "textMode": "native-text-owner-functions-projection",
           "physicalOwners": [
@@ -4819,7 +4819,7 @@
           "proof": {
             "path": "generated/c/boot_resource_probe_large_record_copy_flag.source-object-proof.json",
             "bytes": 372533,
-            "sha256": "169CC0F32CB2E489EA4C49CBA0708D90FF10316033BA37BAC2E11330B2F81647"
+            "sha256": "5E10E5CB1E8BE0FD5180A640F1A17BAD7EDAD49C76A0B8947A205EE28353F0D6"
           },
           "textMode": "native-text-owner-functions-projection",
           "physicalOwners": [
@@ -4839,7 +4839,7 @@
           "proof": {
             "path": "generated/c/boot_resource_probe_small_record_copy_flag.source-object-proof.json",
             "bytes": 372533,
-            "sha256": "D56198B32D114DE10617B0090437919B415ACE6FBBE69FDA98124503E5BF30DD"
+            "sha256": "48AC66CACB69911A8A7CC4BC45380803D692392573BE90AF5FDDDBF2A7A90DCB"
           },
           "textMode": "native-text-owner-functions-projection",
           "physicalOwners": [
@@ -4859,7 +4859,7 @@
           "proof": {
             "path": "generated/c/func_00005760.source-object-proof.json",
             "bytes": 367131,
-            "sha256": "BD2C28A9B9B4FE9FF88187E63603E01CF83696093A1C7A91DAC79758ACC2A47C"
+            "sha256": "1763FD495DA0197831AEE33B5E262C60AE8AE9E308EDFD6315F43C15FF64F322"
           },
           "textMode": "native-text-owner-functions-projection",
           "physicalOwners": [
@@ -4879,7 +4879,7 @@
           "proof": {
             "path": "generated/c/func_0000581C.source-object-proof.json",
             "bytes": 377052,
-            "sha256": "F8C91091445840BD3AFEB758A8972FEF33956A3A6267FD0C6AC9B6003F3D54E3"
+            "sha256": "9111D51787BADEA6EA98F17AA145A11CF14DFEC794E6775D5E99EDE158098067"
           },
           "textMode": "native-text-owner-functions-projection",
           "physicalOwners": [
@@ -4899,7 +4899,7 @@
           "proof": {
             "path": "generated/c/func_00005978.source-object-proof.json",
             "bytes": 377052,
-            "sha256": "A187BE816E554FF655D43580DB82F6B20F8993A8586C6EBFECF97D6056AADB5A"
+            "sha256": "A3DCAD49CA87CC7A4A8F4EEB2658F806C8A57C7C6F29D1242B520736FDCC7EF4"
           },
           "textMode": "native-text-owner-functions-projection",
           "physicalOwners": [
@@ -4919,7 +4919,7 @@
           "proof": {
             "path": "generated/c/func_00005A88.source-object-proof.json",
             "bytes": 377056,
-            "sha256": "4152BD53B75FEE5A1D6146A29A1A6F84093BDE044DCF515E9633765C00FA296E"
+            "sha256": "36986D2CCD8FDE623EF5E36BFFB86283E2DD883C889C50556879D4CB7071B771"
           },
           "textMode": "native-text-owner-functions-projection",
           "physicalOwners": [
@@ -4943,7 +4943,7 @@
           "proof": {
             "path": "generated/c/func_00005D9C.source-object-proof.json",
             "bytes": 370456,
-            "sha256": "B777EA42F605F3E364646F6D7E7FFB8D908D9330F29528AD74652474FF72BC45"
+            "sha256": "28BF6B1A1B7BDB955740301CF8B01296959F0FEA0691BEE10BF60CFF19816E22"
           },
           "textMode": "native-text-owner-functions-projection",
           "physicalOwners": [
@@ -8290,7 +8290,7 @@
           "proof": {
             "path": "generated/c/func_0001c9f0.source-object-proof.json",
             "bytes": 1233942,
-            "sha256": "5000D872047FEBCFBD1EE16B54FDC278BD953675869D8AA2A814073F27A2D90B"
+            "sha256": "F9A54B1D56A11CD4395DA42EC1075F605E66B4AAD3CDCEC3AB8BC043B4BC6C5D"
           },
           "textMode": "native-text-owner-functions-mixed-readonly-fragment-projection",
           "physicalOwners": [
@@ -8310,7 +8310,7 @@
           "proof": {
             "path": "generated/c/func_0001ca94.source-object-proof.json",
             "bytes": 1306676,
-            "sha256": "7869F9C2C14E2B801A7D9BDE3C42BBC35A97CC70EFA49C61460287C4F1BAF0ED"
+            "sha256": "73BEC3F3260037852C70EBDF607A9EBC7BD39CAFD45B04CADAB810951472DDD7"
           },
           "textMode": "native-text-owner-functions-mixed-readonly-fragment-projection",
           "physicalOwners": [
@@ -8330,7 +8330,7 @@
           "proof": {
             "path": "generated/c/func_0001cf2c.source-object-proof.json",
             "bytes": 1240498,
-            "sha256": "861FAEBE0EDA2C17476313C285A7B20300BA631DF8ACD5D538AAE887DDC3C258"
+            "sha256": "C2600D364F0CA57A74A7AD83ED2DCBE887D9A9F46992DCC9E6EB6B73C5DB0E61"
           },
           "textMode": "native-text-owner-functions-mixed-readonly-fragment-projection",
           "physicalOwners": [
@@ -8350,7 +8350,7 @@
           "proof": {
             "path": "generated/c/func_0001cfe4.source-object-proof.json",
             "bytes": 1242111,
-            "sha256": "B16E8D593601D53DD3711C9F24463B442AFBC22808D7D668C9BAB4F58B84742D"
+            "sha256": "711A8C1C1DE02524591250A23754627AF2100EA460A48C1885503F7B712582B2"
           },
           "textMode": "native-text-owner-functions-mixed-readonly-fragment-projection",
           "physicalOwners": [
@@ -8370,7 +8370,7 @@
           "proof": {
             "path": "generated/c/func_0001d094.source-object-proof.json",
             "bytes": 1240498,
-            "sha256": "68EA1DD2C22DD9548740E62AA28B39A623EFB2AE4AF17AB732F233F31324324F"
+            "sha256": "618E0BDA34D0F6E37C4B38E12AFF70465AC325EE4F92471088C322291F70130B"
           },
           "textMode": "native-text-owner-functions-mixed-readonly-fragment-projection",
           "physicalOwners": [
@@ -8390,7 +8390,7 @@
           "proof": {
             "path": "generated/c/func_0001d120.source-object-proof.json",
             "bytes": 1238874,
-            "sha256": "A9CE67DAEC3E70C6377C225E430548708F03F74AEAC6612761AF2E20F1BF6582"
+            "sha256": "301B951B0B65E9998AB9EFF6D7F04EB0990119DFF013054C4D2252E921EC6412"
           },
           "textMode": "native-text-owner-functions-mixed-readonly-fragment-projection",
           "physicalOwners": [
@@ -8410,7 +8410,7 @@
           "proof": {
             "path": "generated/c/func_0001d17c.source-object-proof.json",
             "bytes": 1238868,
-            "sha256": "317AA3935B0EAE47F3CFF41C81F6D111F333CDCFD76F7CFA9468F6F8E75A3258"
+            "sha256": "804C45DBAC543155CC4AF1A5212F57827CBE678B40D7D52D189A1EB0B381A80E"
           },
           "textMode": "native-text-owner-functions-mixed-readonly-fragment-projection",
           "physicalOwners": [
@@ -8430,7 +8430,7 @@
           "proof": {
             "path": "generated/c/func_0001d1d8.source-object-proof.json",
             "bytes": 1239404,
-            "sha256": "E76E5054771A13018C03E3F97A8968F07C716EB62D02798F02FFC6423518C5BA"
+            "sha256": "F63DDD2AAAF40DF2BAC221992627FA5BDD6DA00EB2EA7F0D0E6967AC0D467C11"
           },
           "textMode": "native-text-owner-functions-mixed-readonly-fragment-projection",
           "physicalOwners": [
@@ -8550,7 +8550,7 @@
           "proof": {
             "path": "generated/c/float_ldexp_d.source-object-proof.json",
             "bytes": 1277148,
-            "sha256": "629B73CBBE833F9FF34977DADD478DDC1FF69CB5B186A3FD0FED1B3DA28E7996"
+            "sha256": "CF4D2F5BCFA00BDD371891C3A24A814C9808D227521D93B315B1AA04A1F7A3C3"
           },
           "textMode": "native-text-owner-functions-mixed-readonly-fragment-projection",
           "physicalOwners": [
@@ -8570,7 +8570,7 @@
           "proof": {
             "path": "generated/c/func_0001de40.source-object-proof.json",
             "bytes": 1327333,
-            "sha256": "CF8F2F1994D67B1AA12172DC221724A78023BED5FC7CDF77B66F3BE250BD0084"
+            "sha256": "B3C4AE5E68DAE78A41F7BA43B1C131B58C019C6CC5E8AAD9213C220E8924F448"
           },
           "textMode": "native-text-owner-functions-mixed-readonly-fragment-projection",
           "physicalOwners": [
@@ -8590,7 +8590,7 @@
           "proof": {
             "path": "generated/c/func_0001e340.source-object-proof.json",
             "bytes": 1285101,
-            "sha256": "BE4DD0B5C96F9FE9F985898C70B05ABF8902B5C318F8D6A1107CCAC6D0F248E6"
+            "sha256": "4BFF2848024333065FC1C4818E4A8EEA2680EAAC8AF8483AB5E140F2DF705014"
           },
           "textMode": "native-text-owner-functions-mixed-readonly-fragment-projection",
           "physicalOwners": [
@@ -8610,7 +8610,7 @@
           "proof": {
             "path": "generated/c/func_0001e414.source-object-proof.json",
             "bytes": 1291710,
-            "sha256": "24D8DFE6F01A3469F658DDA941FED334C95EE350DE30F4D5A084792D82B69C1B"
+            "sha256": "0F22E72CDE627E4BD6913711875D7206CB2B4F0463A93B8A49ED256CA410495E"
           },
           "textMode": "native-text-owner-functions-mixed-readonly-fragment-projection",
           "physicalOwners": [
@@ -8630,7 +8630,7 @@
           "proof": {
             "path": "generated/c/func_0001e6e8.source-object-proof.json",
             "bytes": 1288623,
-            "sha256": "6519E4901E0DE3237CA63B951BBDA6613F920B3F855045A8D0438097BAD644E8"
+            "sha256": "7264C213707B0D5ABECC73E386853FB9A26FD3CBD6FFB9E18FA9E18EFD0F8DDF"
           },
           "textMode": "native-text-owner-functions-mixed-readonly-fragment-projection",
           "physicalOwners": [
@@ -8650,7 +8650,7 @@
           "proof": {
             "path": "generated/c/func_0001e7ec.source-object-proof.json",
             "bytes": 1316470,
-            "sha256": "15D59D5A43B59D6FBEB2E50E88B70A0D20F18A1BB8AE4A509AB2B1EE67793A65"
+            "sha256": "20831F9EDDB88CD74DAE486727B41CA92E28BDB1612FFE8473BCC0C5892B5892"
           },
           "textMode": "native-text-owner-functions-mixed-readonly-fragment-projection",
           "physicalOwners": [
@@ -8670,7 +8670,7 @@
           "proof": {
             "path": "generated/c/func_0001ea6c.source-object-proof.json",
             "bytes": 1279309,
-            "sha256": "2EF7E11B7283B9AB8D2D357E6F23017C0DE93FCBBE3C95921B22D4043482470E"
+            "sha256": "A5EE88AE218927DBD2CF41589583CF8F3162C62780C7CF52BE78DE329CEDDC95"
           },
           "textMode": "native-text-owner-functions-mixed-readonly-fragment-projection",
           "physicalOwners": [
@@ -9002,7 +9002,7 @@
           "proof": {
             "path": "generated/c/func_0001ec80.source-object-proof.json",
             "bytes": 434250,
-            "sha256": "2D4DAB31C7A0DFF8C1EE1CC23302ECEA04CBCECC089D2B3C99BFE0245C4AEF23"
+            "sha256": "DC2CC7B09791FA8D1F16DC583DAA47064BBF0CED28BEB5D83ADA335E83CBE2C7"
           },
           "textMode": "native-text-owner-functions-mixed-readonly-fragment-projection",
           "physicalOwners": [
@@ -9022,7 +9022,7 @@
           "proof": {
             "path": "generated/c/func_0001ee6c.source-object-proof.json",
             "bytes": 450798,
-            "sha256": "97D64D1FADBECC23D3D581277FFF6C0C4666C8584EA59BAD76D81CCA7070F47D"
+            "sha256": "08DB4A9F811B1C2894731EAA5E69D34A8A1BA6FF04BD3DF1B656DA2AC2523E81"
           },
           "textMode": "native-text-owner-functions-mixed-readonly-fragment-projection",
           "physicalOwners": [
@@ -9101,7 +9101,7 @@
           "proof": {
             "path": "generated/c/func_0001ef30.source-object-proof.json",
             "bytes": 888042,
-            "sha256": "EED57E247A12EBA6348CAC855C470ECD52C023D2845E8DE00C81BFF66B04D7A9"
+            "sha256": "0BACB450EAD9226AA6A0C8C22226D99965FDE9DD8DDBFD29A28AA488A69E7D13"
           },
           "textMode": "native-text-owner-functions-mixed-readonly-fragment-projection",
           "physicalOwners": [
@@ -9121,7 +9121,7 @@
           "proof": {
             "path": "generated/c/func_0001f2a4.source-object-proof.json",
             "bytes": 875377,
-            "sha256": "C26D076B4A7AF69B2EC8F60AD32A3DA972A76378063FA08B11C5195C91F33D4A"
+            "sha256": "F2F77E00E0D648FC490F369A451F9F8814B10F97CECF3EA7B2CB8F97E5F02B00"
           },
           "textMode": "native-text-owner-functions-mixed-readonly-fragment-projection",
           "physicalOwners": [
@@ -9141,7 +9141,7 @@
           "proof": {
             "path": "generated/c/func_0001f2b8.source-object-proof.json",
             "bytes": 911936,
-            "sha256": "8B283DB217B37128C95DA0A7D31B7B310ED5BE119189D8FE6B08DEEA6CBDACD5"
+            "sha256": "86F4F1F2F8EA828ECBF06A722CB16A644ABE750F6C7184F76B04BC10112E6214"
           },
           "textMode": "native-text-owner-functions-mixed-readonly-fragment-projection",
           "physicalOwners": [
@@ -9161,7 +9161,7 @@
           "proof": {
             "path": "generated/c/func_0001f4a8.source-object-proof.json",
             "bytes": 886695,
-            "sha256": "0871C5516980625D7361585215BA95A56880BD7B4C0F1EF9D7AC7E4147831C24"
+            "sha256": "AF83B19F5933CEA025B0EC7736B8753D4273193F2683A91B8A68A3FA7E08EB7B"
           },
           "textMode": "native-text-owner-functions-mixed-readonly-fragment-projection",
           "physicalOwners": [
@@ -9181,7 +9181,7 @@
           "proof": {
             "path": "generated/c/func_0001f6c0.source-object-proof.json",
             "bytes": 880340,
-            "sha256": "18C28130123F1CBD1FD8667357E74C00E0192FA2EAF74F0960401BB6455DF923"
+            "sha256": "7D0F4A8A24D10ABBF8482CAC99F24AC75CF1B6D5CDACF491E00B2DF7FBB7F834"
           },
           "textMode": "native-text-owner-functions-mixed-readonly-fragment-projection",
           "physicalOwners": [
@@ -9201,7 +9201,7 @@
           "proof": {
             "path": "generated/c/func_0001f830.source-object-proof.json",
             "bytes": 882007,
-            "sha256": "F34BF05AC5FC696E5D263CFC838619C347284093912841195F226FD2D9C08C76"
+            "sha256": "9D6FE5FFB9224C863881B29A88D48A6D3B006A391999D80D4903A51FEFBA1915"
           },
           "textMode": "native-text-owner-functions-mixed-readonly-fragment-projection",
           "physicalOwners": [
@@ -9221,7 +9221,7 @@
           "proof": {
             "path": "generated/c/func_0001f9a0.source-object-proof.json",
             "bytes": 878759,
-            "sha256": "5ACB04333B13C70B816640DA01484C74C61F9852159ABAA9AF49E600F5CA1B97"
+            "sha256": "926E7D5B5CD2B40784F79D300C43D12B6C9E4EA4E5199F3A8F96C9C0EDE58731"
           },
           "textMode": "native-text-owner-functions-mixed-readonly-fragment-projection",
           "physicalOwners": [
@@ -9241,7 +9241,7 @@
           "proof": {
             "path": "generated/c/func_0001fa3c.source-object-proof.json",
             "bytes": 885809,
-            "sha256": "DFD8309B90CF85CEF4649C8AFF7210A00B7830F304205A172E064B7A5DAB74F0"
+            "sha256": "5DF696869DB997AD4FFAA8F3458596FF426B34B9CAB8D6F5A3526A1986334EBE"
           },
           "textMode": "native-text-owner-functions-mixed-readonly-fragment-projection",
           "physicalOwners": [
@@ -9587,7 +9587,7 @@
           "proof": {
             "path": "generated/c/func_0001fd20.source-object-proof.json",
             "bytes": 335805,
-            "sha256": "169080E1A8167E83DDE7662F68164455B8E4DDF66CF789D329EA39D33C35430B"
+            "sha256": "36DC23C3C547D687DCACEE15A69CB3A96A23A23CDABA595A7933CC9E2032EEC7"
           },
           "textMode": "native-text-owner-retained-literal-run-projection",
           "physicalOwners": [
@@ -9607,7 +9607,7 @@
           "proof": {
             "path": "generated/c/func_0001ffec.source-object-proof.json",
             "bytes": 311302,
-            "sha256": "3A9FA91FBE65C0A4A10AA1583B0909E79873D74796DDF32ED13D5BD0376DE5B7"
+            "sha256": "DC0619F3DEE5B0881943024E72058B82B36137F81B93BC7F56835E896AB191AD"
           },
           "textMode": "native-text-owner-retained-literal-run-projection",
           "physicalOwners": [
@@ -9627,7 +9627,7 @@
           "proof": {
             "path": "generated/c/func_0002019c.source-object-proof.json",
             "bytes": 303402,
-            "sha256": "7748746105603904EEFA40C8D1EACCA333A1F7397AED8F16CF7DD80D1921972F"
+            "sha256": "225B96D746AEF3F217CFAD9126EFDED1B42F46CBE95375020D09FCEF86A9761A"
           },
           "textMode": "native-text-owner-retained-literal-run-projection",
           "physicalOwners": [
@@ -9647,7 +9647,7 @@
           "proof": {
             "path": "generated/c/func_000201c8.source-object-proof.json",
             "bytes": 303402,
-            "sha256": "4F009F0B2DD8DB7CAA87F059B3CF4B12FA45A318006080291D8DDE3E43EBFDAA"
+            "sha256": "8F0429C9DE9B332421C9806F806ECE08B8C4DD87461E16A7DB838CF6989AC909"
           },
           "textMode": "native-text-owner-retained-literal-run-projection",
           "physicalOwners": [
@@ -9667,7 +9667,7 @@
           "proof": {
             "path": "generated/c/func_000201e0.source-object-proof.json",
             "bytes": 303341,
-            "sha256": "079ED2891ABF675D81ABB7E6156C69C8289BE9698972C6890D790AFEF3F7D012"
+            "sha256": "0469CF659DC7D20D825946D0150BC907C7FE0B335B8BFA5A86D94FC427A4A197"
           },
           "textMode": "native-text-owner-retained-literal-run-projection",
           "physicalOwners": [
@@ -9687,7 +9687,7 @@
           "proof": {
             "path": "generated/c/func_00020234.source-object-proof.json",
             "bytes": 303341,
-            "sha256": "335B74B8CA91E855F6CB60E1163C2395A33984720792076BA64544BEA3BC6869"
+            "sha256": "9DEF06D3B2BFC9FEFBDC1DB8FF03481188D2C1F5855C85444BC6A55154E4E582"
           },
           "textMode": "native-text-owner-retained-literal-run-projection",
           "physicalOwners": [
@@ -9707,7 +9707,7 @@
           "proof": {
             "path": "generated/c/func_00020274.source-object-proof.json",
             "bytes": 306719,
-            "sha256": "6D68FE421039ACF33AE8A288610885464DE3EB67180D23001BA71B538B2227A4"
+            "sha256": "429507D8A222894E13B5504ED2BF941F075791E8A98332049216F5C94642EAF4"
           },
           "textMode": "native-text-owner-retained-literal-run-projection",
           "physicalOwners": [
@@ -9727,7 +9727,7 @@
           "proof": {
             "path": "generated/c/func_000202bc.source-object-proof.json",
             "bytes": 306719,
-            "sha256": "F7CECF57BFD704377FC3CCFB3CA946E0D8C79EA0B797F3FACD66B64E288A0947"
+            "sha256": "BE890253A41D9A037EFEC9A66391391FB69FC5920C5F32726FB754C2DD32F759"
           },
           "textMode": "native-text-owner-retained-literal-run-projection",
           "physicalOwners": [
@@ -9747,7 +9747,7 @@
           "proof": {
             "path": "generated/c/func_00020308.source-object-proof.json",
             "bytes": 300127,
-            "sha256": "C2E6E8274C972AB489C14549D24C8DD90D7CE7537AA32CD3BA9EA4B3113327E4"
+            "sha256": "F1C9F26EA2E91B6D6B04C32E47C8E31D19B82D435DE92C50ADBE6EFA8834303A"
           },
           "textMode": "native-text-owner-retained-literal-run-projection",
           "physicalOwners": [
@@ -11948,6 +11948,57 @@
               "bytes": 92,
               "sectionName": ".ob64.r0210",
               "sha256": "E81C7065FADBFDF4FA3A97E023908A2223E7BB3601EDFE95103620E5E5E82A6E"
+            }
+          ]
+        }
+      ],
+      "dependencies": [],
+      "compiler": {
+        "manifestPath": "docs/external-intake/phase6-kmc-reproduction-20260801/reproduction-manifest.json",
+        "manifestSha256": "98C8ACC06A8FBF40DADBD25AE20C2539E8765E14EA12895158C37CC413D06C26",
+        "executableSha256": "F3F1C99A322F5B3D8C108C2A44AF1D6D084DD27575C5D60BF0F0D33FFF34B1C6",
+        "flags": [
+          "-quiet",
+          "-O2",
+          "-meb",
+          "-mips3",
+          "-mgp32",
+          "-mfp32",
+          "-G",
+          "0",
+          "-fno-PIC",
+          "-mno-abicalls",
+          "-fno-builtin",
+          "-funsigned-char"
+        ]
+      }
+    },
+    {
+      "source": "src/lib/func_0001237c.c",
+      "sourceClass": "PURE_C",
+      "sourceSha256": "592FE75887A0E6750BB44AB84623DDAE42DC468B5E3352538F0D66A40F41856D",
+      "file": "game/accepted/library/src/lib/func_0001237c.c",
+      "symbols": [
+        "func_0001237c"
+      ],
+      "owners": [
+        {
+          "symbol": "func_0001237c",
+          "functions": [
+            "func_0001237c"
+          ],
+          "proof": {
+            "path": "generated/c/func_0001237c.source-object-proof.json",
+            "bytes": 16152,
+            "sha256": "A954DDA28BCF58CA09E268BFD8117A8C7F571520E0C6E4566A9376B521AFD582"
+          },
+          "textMode": "section-assigned",
+          "physicalOwners": [
+            {
+              "romStart": 74620,
+              "bytes": 132,
+              "sectionName": ".ob64.r0211",
+              "sha256": "AABFA7DEA8B740E89C3980F0276CFB5A039AB8DC575F60AE55DD0EE8CD6C52B0"
             }
           ]
         }
@@ -14804,6 +14855,57 @@
               "bytes": 8,
               "sectionName": ".ob64.r0279",
               "sha256": "932E3D781AD736264FF78A311ED98BBCCDA8DB3C8362DCF4777C2DC4534D072E"
+            }
+          ]
+        }
+      ],
+      "dependencies": [],
+      "compiler": {
+        "manifestPath": "docs/external-intake/phase6-kmc-reproduction-20260801/reproduction-manifest.json",
+        "manifestSha256": "98C8ACC06A8FBF40DADBD25AE20C2539E8765E14EA12895158C37CC413D06C26",
+        "executableSha256": "F3F1C99A322F5B3D8C108C2A44AF1D6D084DD27575C5D60BF0F0D33FFF34B1C6",
+        "flags": [
+          "-quiet",
+          "-O2",
+          "-meb",
+          "-mips3",
+          "-mgp32",
+          "-mfp32",
+          "-G",
+          "0",
+          "-fno-PIC",
+          "-mno-abicalls",
+          "-fno-builtin",
+          "-funsigned-char"
+        ]
+      }
+    },
+    {
+      "source": "src/lib/func_00014a14.c",
+      "sourceClass": "PURE_C",
+      "sourceSha256": "0A7B910DB462F119CB64D158D285EA186C57FAEA3B4EA41AFED1371FC07E8F2A",
+      "file": "game/accepted/library/src/lib/func_00014a14.c",
+      "symbols": [
+        "func_00014a14"
+      ],
+      "owners": [
+        {
+          "symbol": "func_00014a14",
+          "functions": [
+            "func_00014a14"
+          ],
+          "proof": {
+            "path": "generated/c/func_00014a14.source-object-proof.json",
+            "bytes": 11442,
+            "sha256": "33305FC12C8BB3B3FFE2C75AAC26109104F31807444F2F51A6ED63047AC7DDB9"
+          },
+          "textMode": "section-assigned",
+          "physicalOwners": [
+            {
+              "romStart": 84500,
+              "bytes": 112,
+              "sectionName": ".ob64.r0280",
+              "sha256": "706B43C9C08004014F6C53E95F7B4CF3A7F7CA3CACD9C1319BEBF8697138F468"
             }
           ]
         }
@@ -21840,7 +21942,7 @@
           "proof": {
             "path": "generated/c/func_0001c2b0.source-object-proof.json",
             "bytes": 262135,
-            "sha256": "6E395E055613545A3B44F73202CC7365F19F1717166AD8642E3CFFEFDDDB9FC7"
+            "sha256": "DA82ADDFB46BB3AF43C00C433FE922697BB3EDAFE7BBF7B0A7D1AFEC6DCCC5FE"
           },
           "textMode": "native-text-single-owner-readonly-fragment-projection",
           "physicalOwners": [
@@ -34951,6 +35053,57 @@
       }
     },
     {
+      "source": "src/lib/func_00048a68.c",
+      "sourceClass": "PURE_C",
+      "sourceSha256": "3166B9EBD498F2585332703A9B952A2FC165A811351AF51EA327D4DEFFA24BF0",
+      "file": "game/accepted/library/src/lib/func_00048a68.c",
+      "symbols": [
+        "func_00048a68"
+      ],
+      "owners": [
+        {
+          "symbol": "func_00048a68",
+          "functions": [
+            "func_00048a68"
+          ],
+          "proof": {
+            "path": "generated/c/func_00048a68.source-object-proof.json",
+            "bytes": 16137,
+            "sha256": "7CE09AED5F3558DDF890C912019C080E93D0748B31BD26B51FD920B740DEB0EC"
+          },
+          "textMode": "section-assigned",
+          "physicalOwners": [
+            {
+              "romStart": 297576,
+              "bytes": 84,
+              "sectionName": ".ob64.r1036",
+              "sha256": "08C639D56517F4F15832153ED34206EF7606F6F6C0B835498CEA5AF564E92C70"
+            }
+          ]
+        }
+      ],
+      "dependencies": [],
+      "compiler": {
+        "manifestPath": "docs/external-intake/phase6-kmc-reproduction-20260801/reproduction-manifest.json",
+        "manifestSha256": "98C8ACC06A8FBF40DADBD25AE20C2539E8765E14EA12895158C37CC413D06C26",
+        "executableSha256": "F3F1C99A322F5B3D8C108C2A44AF1D6D084DD27575C5D60BF0F0D33FFF34B1C6",
+        "flags": [
+          "-quiet",
+          "-O2",
+          "-meb",
+          "-mips3",
+          "-mgp32",
+          "-mfp32",
+          "-G",
+          "0",
+          "-fno-PIC",
+          "-mno-abicalls",
+          "-fno-builtin",
+          "-funsigned-char"
+        ]
+      }
+    },
+    {
       "source": "src/lib/func_00048abc.c",
       "sourceClass": "PURE_C",
       "sourceSha256": "C93BCE7A88992CB67A119D94F065573E27CE493D1888C39A63236EAE2E6668B5",
@@ -34976,6 +35129,57 @@
               "bytes": 52,
               "sectionName": ".ob64.r1037",
               "sha256": "AF4C5C3B266602D9E780653D820FC1549B6E3FFC40BDAB2056810E71461AF57E"
+            }
+          ]
+        }
+      ],
+      "dependencies": [],
+      "compiler": {
+        "manifestPath": "docs/external-intake/phase6-kmc-reproduction-20260801/reproduction-manifest.json",
+        "manifestSha256": "98C8ACC06A8FBF40DADBD25AE20C2539E8765E14EA12895158C37CC413D06C26",
+        "executableSha256": "F3F1C99A322F5B3D8C108C2A44AF1D6D084DD27575C5D60BF0F0D33FFF34B1C6",
+        "flags": [
+          "-quiet",
+          "-O2",
+          "-meb",
+          "-mips3",
+          "-mgp32",
+          "-mfp32",
+          "-G",
+          "0",
+          "-fno-PIC",
+          "-mno-abicalls",
+          "-fno-builtin",
+          "-funsigned-char"
+        ]
+      }
+    },
+    {
+      "source": "src/lib/func_00048af0.c",
+      "sourceClass": "PURE_C",
+      "sourceSha256": "880234FE5EAD4DBBC0C1B20E25AD656619E1AA829383EB3F4A5426A2E92332BE",
+      "file": "game/accepted/library/src/lib/func_00048af0.c",
+      "symbols": [
+        "func_00048af0"
+      ],
+      "owners": [
+        {
+          "symbol": "func_00048af0",
+          "functions": [
+            "func_00048af0"
+          ],
+          "proof": {
+            "path": "generated/c/func_00048af0.source-object-proof.json",
+            "bytes": 16137,
+            "sha256": "2798EC771EB74EAA3FB10D8B2AA0A33BC84A30737CD2EB57D10EE2B098BEB6E0"
+          },
+          "textMode": "section-assigned",
+          "physicalOwners": [
+            {
+              "romStart": 297712,
+              "bytes": 84,
+              "sectionName": ".ob64.r1038",
+              "sha256": "5FD37F8551FB67993A975F75BFA757793E1655F407876FF6252F1DE5DF553A68"
             }
           ]
         }
@@ -40439,7 +40643,7 @@
     {
       "source": "src/lib/func_0004ef34.c",
       "sourceClass": "PURE_C",
-      "sourceSha256": "8CD4961253CC52C9C040F34632CC074F950CB5FEC28B3A46B668C011D8E521D5",
+      "sourceSha256": "F64CB625E9714DD08CD41E18A9F7BC09EBD6AF3DC9F5495B4A6B016B90EFC721",
       "file": "game/accepted/library/src/lib/func_0004ef34.c",
       "symbols": [
         "func_0004ef34"
@@ -40453,7 +40657,7 @@
           "proof": {
             "path": "generated/c/func_0004ef34.source-object-proof.json",
             "bytes": 12621,
-            "sha256": "4C655EE17300230009834770E627CE7DF6A02F09F647D30E7F50D0003EBB6EDF"
+            "sha256": "635E93293ED114A646A767BB0D9D1E22CB60C88D81F293C4FAD6FA21F3C0EE2F"
           },
           "textMode": "section-assigned",
           "physicalOwners": [
@@ -40847,7 +41051,7 @@
     {
       "source": "src/lib/func_0004f2ac.c",
       "sourceClass": "PURE_C",
-      "sourceSha256": "05A4706A3D5E930C6277CF70C1444CD603A9D7D32B89AFF4C6DE48231AD4E94F",
+      "sourceSha256": "315DA2B656F82BE4BCB3C40AC0798551B9E03F44F550E4C7975C66DBB53691EC",
       "file": "game/accepted/library/src/lib/func_0004f2ac.c",
       "symbols": [
         "func_0004f2ac"
@@ -40860,8 +41064,8 @@
           ],
           "proof": {
             "path": "generated/c/func_0004f2ac.source-object-proof.json",
-            "bytes": 21997,
-            "sha256": "C51C1C8972B5C69B7153216521CC2D9CFC8F631575E90FE1CE4F139752A9A8A0"
+            "bytes": 22339,
+            "sha256": "EE06AC28F71CF5A0A2A46DD82DCD19A60FB672383FA7CD7F3ABE223D301C9327"
           },
           "textMode": "section-assigned",
           "physicalOwners": [
@@ -40874,7 +41078,20 @@
           ]
         }
       ],
-      "dependencies": [],
+      "dependencies": [
+        {
+          "path": "include/common/types.h",
+          "bytes": 219,
+          "sha256": "943133AAE4A5A2DF5FC41F480D969DF1DAD701C2C238B70E2DB42E168C922AB7",
+          "file": "game/accepted/library/include/common/types.h"
+        },
+        {
+          "path": "include/game/dialogue_text.h",
+          "bytes": 183,
+          "sha256": "1980387F45E75553A5B0B50929DF845F318FF5A138CF40742F4118589097B157",
+          "file": "game/accepted/library/include/game/dialogue_text.h"
+        }
+      ],
       "compiler": {
         "manifestPath": "docs/external-intake/phase6-kmc-reproduction-20260801/reproduction-manifest.json",
         "manifestSha256": "98C8ACC06A8FBF40DADBD25AE20C2539E8765E14EA12895158C37CC413D06C26",
@@ -41497,6 +41714,57 @@
       }
     },
     {
+      "source": "src/lib/func_00051400.c",
+      "sourceClass": "PURE_C",
+      "sourceSha256": "0AE6BBF3E1C0D7E8957462956B45F88C435F9AFDD6B4F6EB1DC331BFC949A066",
+      "file": "game/accepted/library/src/lib/func_00051400.c",
+      "symbols": [
+        "func_00051400"
+      ],
+      "owners": [
+        {
+          "symbol": "func_00051400",
+          "functions": [
+            "func_00051400"
+          ],
+          "proof": {
+            "path": "generated/c/func_00051400.source-object-proof.json",
+            "bytes": 11425,
+            "sha256": "554AF6C217C74D2F9EC09F4A10F70CA2FC61CD1711D21F236331CCB815B3BD21"
+          },
+          "textMode": "section-assigned",
+          "physicalOwners": [
+            {
+              "romStart": 332800,
+              "bytes": 80,
+              "sectionName": ".ob64.r1191",
+              "sha256": "DE5EB3E358A695B9A4A924BD281AA0A0107EC4BA4D5B09DB6DFD5F3124346630"
+            }
+          ]
+        }
+      ],
+      "dependencies": [],
+      "compiler": {
+        "manifestPath": "docs/external-intake/phase6-kmc-reproduction-20260801/reproduction-manifest.json",
+        "manifestSha256": "98C8ACC06A8FBF40DADBD25AE20C2539E8765E14EA12895158C37CC413D06C26",
+        "executableSha256": "F3F1C99A322F5B3D8C108C2A44AF1D6D084DD27575C5D60BF0F0D33FFF34B1C6",
+        "flags": [
+          "-quiet",
+          "-O2",
+          "-meb",
+          "-mips3",
+          "-mgp32",
+          "-mfp32",
+          "-G",
+          "0",
+          "-fno-PIC",
+          "-mno-abicalls",
+          "-fno-builtin",
+          "-funsigned-char"
+        ]
+      }
+    },
+    {
       "source": "src/lib/func_00051450.c",
       "sourceClass": "PURE_C",
       "sourceSha256": "EBD7C3959919E95BC0AF2AA30B6A3024E05975181097925BE871D76530315DB2",
@@ -41956,6 +42224,57 @@
       }
     },
     {
+      "source": "src/lib/func_00051a50.c",
+      "sourceClass": "PURE_C",
+      "sourceSha256": "95630BB3B9B2B3D2C68C0ADDD22A03B40C4B67B6390DDC4B42253ADD10272DCF",
+      "file": "game/accepted/library/src/lib/func_00051a50.c",
+      "symbols": [
+        "func_00051a50"
+      ],
+      "owners": [
+        {
+          "symbol": "func_00051a50",
+          "functions": [
+            "func_00051a50"
+          ],
+          "proof": {
+            "path": "generated/c/func_00051a50.source-object-proof.json",
+            "bytes": 35524,
+            "sha256": "8035051A89EAECBDD2915A103E276195814E023B0D0822F37954851D0C48F40C"
+          },
+          "textMode": "section-assigned",
+          "physicalOwners": [
+            {
+              "romStart": 334416,
+              "bytes": 504,
+              "sectionName": ".ob64.r1207",
+              "sha256": "06142813E0599C888F0C1FA957A81B6EFD455A44389117EBF62D37456FA9ED20"
+            }
+          ]
+        }
+      ],
+      "dependencies": [],
+      "compiler": {
+        "manifestPath": "docs/external-intake/phase6-kmc-reproduction-20260801/reproduction-manifest.json",
+        "manifestSha256": "98C8ACC06A8FBF40DADBD25AE20C2539E8765E14EA12895158C37CC413D06C26",
+        "executableSha256": "F3F1C99A322F5B3D8C108C2A44AF1D6D084DD27575C5D60BF0F0D33FFF34B1C6",
+        "flags": [
+          "-quiet",
+          "-O2",
+          "-meb",
+          "-mips3",
+          "-mgp32",
+          "-mfp32",
+          "-G",
+          "0",
+          "-fno-PIC",
+          "-mno-abicalls",
+          "-fno-builtin",
+          "-funsigned-char"
+        ]
+      }
+    },
+    {
       "source": "src/lib/func_00051dd4.c",
       "sourceClass": "PURE_C",
       "sourceSha256": "FD12B21281A82C71D8B7AA9410AA21EC6370781E3FA7E614B76D7E7AA3742D7A",
@@ -42088,6 +42407,70 @@
         }
       ],
       "dependencies": [],
+      "compiler": {
+        "manifestPath": "docs/external-intake/phase6-kmc-reproduction-20260801/reproduction-manifest.json",
+        "manifestSha256": "98C8ACC06A8FBF40DADBD25AE20C2539E8765E14EA12895158C37CC413D06C26",
+        "executableSha256": "F3F1C99A322F5B3D8C108C2A44AF1D6D084DD27575C5D60BF0F0D33FFF34B1C6",
+        "flags": [
+          "-quiet",
+          "-O2",
+          "-meb",
+          "-mips3",
+          "-mgp32",
+          "-mfp32",
+          "-G",
+          "0",
+          "-fno-PIC",
+          "-mno-abicalls",
+          "-fno-builtin",
+          "-funsigned-char"
+        ]
+      }
+    },
+    {
+      "source": "src/lib/func_00052ae8.c",
+      "sourceClass": "PURE_C",
+      "sourceSha256": "876FFC3B13E4D34858F401970E8636E8AE7040150E3AC76BD090FF53D0EF5F52",
+      "file": "game/accepted/library/src/lib/func_00052ae8.c",
+      "symbols": [
+        "func_00052ae8"
+      ],
+      "owners": [
+        {
+          "symbol": "func_00052ae8",
+          "functions": [
+            "func_00052ae8"
+          ],
+          "proof": {
+            "path": "generated/c/func_00052ae8.source-object-proof.json",
+            "bytes": 172420,
+            "sha256": "21B02D62345780B02C6314BFC5E29369AE6F01C17C2CC7792DE9324297CC0476"
+          },
+          "textMode": "section-assigned",
+          "physicalOwners": [
+            {
+              "romStart": 338664,
+              "bytes": 2792,
+              "sectionName": ".ob64.r1220",
+              "sha256": "F030670B8744B4930CB9EF2F5D1B7804B82CE9062E1175CC750BB6DB68F5AAFE"
+            }
+          ]
+        }
+      ],
+      "dependencies": [
+        {
+          "path": "include/common/types.h",
+          "bytes": 219,
+          "sha256": "943133AAE4A5A2DF5FC41F480D969DF1DAD701C2C238B70E2DB42E168C922AB7",
+          "file": "game/accepted/library/include/common/types.h"
+        },
+        {
+          "path": "include/game/cutscene_panels.h",
+          "bytes": 2497,
+          "sha256": "954308348940948C6518BED81DA4E631F7451DC66E0BB7974ED5919B7FF46368",
+          "file": "game/accepted/library/include/game/cutscene_panels.h"
+        }
+      ],
       "compiler": {
         "manifestPath": "docs/external-intake/phase6-kmc-reproduction-20260801/reproduction-manifest.json",
         "manifestSha256": "98C8ACC06A8FBF40DADBD25AE20C2539E8765E14EA12895158C37CC413D06C26",
@@ -43180,6 +43563,57 @@
       }
     },
     {
+      "source": "src/lib/func_0005c1d0.c",
+      "sourceClass": "PURE_C",
+      "sourceSha256": "AD5FDA5F0E3A3C5485EB6BCA21F8A446F43A78985346AA442E77374072ECF89A",
+      "file": "game/accepted/library/src/lib/func_0005c1d0.c",
+      "symbols": [
+        "func_0005c1d0"
+      ],
+      "owners": [
+        {
+          "symbol": "func_0005c1d0",
+          "functions": [
+            "func_0005c1d0"
+          ],
+          "proof": {
+            "path": "generated/c/func_0005c1d0.source-object-proof.json",
+            "bytes": 21933,
+            "sha256": "59FABB0C73C143D148818D61A60D6B33540666891B3D96BB104D766CA74EBF86"
+          },
+          "textMode": "section-assigned",
+          "physicalOwners": [
+            {
+              "romStart": 377296,
+              "bytes": 56,
+              "sectionName": ".ob64.r1266",
+              "sha256": "553F7626C54A9DAADF4F3080983D5D765911A68B62B297DD361C2A3F1423B848"
+            }
+          ]
+        }
+      ],
+      "dependencies": [],
+      "compiler": {
+        "manifestPath": "docs/external-intake/phase6-kmc-reproduction-20260801/reproduction-manifest.json",
+        "manifestSha256": "98C8ACC06A8FBF40DADBD25AE20C2539E8765E14EA12895158C37CC413D06C26",
+        "executableSha256": "F3F1C99A322F5B3D8C108C2A44AF1D6D084DD27575C5D60BF0F0D33FFF34B1C6",
+        "flags": [
+          "-quiet",
+          "-O2",
+          "-meb",
+          "-mips3",
+          "-mgp32",
+          "-mfp32",
+          "-G",
+          "0",
+          "-fno-PIC",
+          "-mno-abicalls",
+          "-fno-builtin",
+          "-funsigned-char"
+        ]
+      }
+    },
+    {
       "source": "src/lib/func_00067FA8.c",
       "sourceClass": "HYBRID_C",
       "sourceSha256": "236B613349DDE05A9ACC8647D3A3316B7247AC5DA7E3AD54335BC537F58518E4",
@@ -43896,7 +44330,7 @@
     {
       "source": "src/lib/func_0009ed1c.c",
       "sourceClass": "HYBRID_C",
-      "sourceSha256": "F8565749D312BB55CAF4AABBEDAC271ABEAD2AC752F7634543CB3B7AF99AB3CC",
+      "sourceSha256": "7101401D4AC4992794E9BF7A541E5B478F2364C1CC8695DCA94E7A1858E450D5",
       "file": "game/accepted/library/src/lib/func_0009ed1c.c",
       "symbols": [
         "func_0009ed1c"
@@ -43910,7 +44344,7 @@
           "proof": {
             "path": "generated/c/func_0009ed1c.source-object-proof.json",
             "bytes": 102786,
-            "sha256": "86E7613FA029C22E67EBADB5A29887C3E2C3D658CF4EE3373C3A733E6A53EA96"
+            "sha256": "130A15D38D73F898E5A79D369BE869E900C1FCCC044C3E6C79D1450CD85010CF"
           },
           "textMode": "section-assigned",
           "physicalOwners": [
@@ -45602,6 +46036,57 @@
               "bytes": 72,
               "sectionName": ".ob64.r1676",
               "sha256": "4925D2692C2018B51AFD5BF8B513C870859FC9FB4F6A1D31B96E171B2FFFD0DC"
+            }
+          ]
+        }
+      ],
+      "dependencies": [],
+      "compiler": {
+        "manifestPath": "docs/external-intake/phase6-kmc-reproduction-20260801/reproduction-manifest.json",
+        "manifestSha256": "98C8ACC06A8FBF40DADBD25AE20C2539E8765E14EA12895158C37CC413D06C26",
+        "executableSha256": "F3F1C99A322F5B3D8C108C2A44AF1D6D084DD27575C5D60BF0F0D33FFF34B1C6",
+        "flags": [
+          "-quiet",
+          "-O2",
+          "-meb",
+          "-mips3",
+          "-mgp32",
+          "-mfp32",
+          "-G",
+          "0",
+          "-fno-PIC",
+          "-mno-abicalls",
+          "-fno-builtin",
+          "-funsigned-char"
+        ]
+      }
+    },
+    {
+      "source": "src/lib/func_000b85b4.c",
+      "sourceClass": "PURE_C",
+      "sourceSha256": "AB15D16B885F0415464C80BA8B6D0D4672327239F83E93ACD3CC1C23F48DE71D",
+      "file": "game/accepted/library/src/lib/func_000b85b4.c",
+      "symbols": [
+        "func_000b85b4"
+      ],
+      "owners": [
+        {
+          "symbol": "func_000b85b4",
+          "functions": [
+            "func_000b85b4"
+          ],
+          "proof": {
+            "path": "generated/c/func_000b85b4.source-object-proof.json",
+            "bytes": 13795,
+            "sha256": "3A9B2C9EB5DEFFC899939FB2D465D0DF6981A594E757D4E556DD5D1C4AD3A34C"
+          },
+          "textMode": "section-assigned",
+          "physicalOwners": [
+            {
+              "romStart": 755124,
+              "bytes": 76,
+              "sectionName": ".ob64.r1678",
+              "sha256": "3E768CE223666CF235AD32288A0F739641E8C4C7CBCF83D8E060684E758B2F5F"
             }
           ]
         }
@@ -48002,7 +48487,7 @@
     {
       "source": "src/lib/func_000E6D90.c",
       "sourceClass": "PURE_C",
-      "sourceSha256": "6D3DF4B83027DBEDC125A9CE6A77B0EA2FC4D8122F2F89DD69B4B7BC6FDE5CFE",
+      "sourceSha256": "EF136F6B24FD0ADCF1C06FEC47D076F21B649C573DDE40A31ED77D051546DA31",
       "file": "game/accepted/library/src/lib/func_000E6D90.c",
       "symbols": [
         "func_000E6D90"
@@ -48016,7 +48501,7 @@
           "proof": {
             "path": "generated/c/func_000E6D90.source-object-proof.json",
             "bytes": 536579,
-            "sha256": "BBE9E4941AF3FA10C3CB7C8ADC69D767813E835E97B1FEF74852F0E90CEFE9D7"
+            "sha256": "33CB77D4E8F4EB6EA8DB085E203329099C18C69E4A69F488B27FCA2F792DCF97"
           },
           "textMode": "section-assigned",
           "physicalOwners": [
@@ -49246,7 +49731,7 @@
     {
       "source": "src/lib/func_00102fa0.c",
       "sourceClass": "PURE_C",
-      "sourceSha256": "8288F0493335759FF2C1D76A14D0087ECE9B3EED59311CFBB8BA649384E36722",
+      "sourceSha256": "E86790E8B813AB1CD472E40D7AF191C88F5AE278D31A84C0FCE157C61A5AB832",
       "file": "game/accepted/library/src/lib/func_00102fa0.c",
       "symbols": [
         "func_00102FA0"
@@ -49259,8 +49744,8 @@
           ],
           "proof": {
             "path": "generated/c/func_00102FA0.source-object-proof.json",
-            "bytes": 1424103,
-            "sha256": "F6875A7633C5BA75ED3A78A3313D13FDE1FAA647E9C5C1F8BB81DDBFACEB85AB"
+            "bytes": 1424279,
+            "sha256": "925CA03C300F180CE1789507DD4EF39280D23B67AFB2BD00646D9F0A56DA7351"
           },
           "textMode": "section-assigned",
           "physicalOwners": [
@@ -49273,7 +49758,14 @@
           ]
         }
       ],
-      "dependencies": [],
+      "dependencies": [
+        {
+          "path": "include/game/sound_channel.h",
+          "bytes": 477,
+          "sha256": "84F6AD6060E16A913F3BB10306CFC7D4831FADF2F346EE2080EB61E30F749F41",
+          "file": "game/accepted/library/include/game/sound_channel.h"
+        }
+      ],
       "compiler": {
         "manifestPath": "docs/external-intake/phase6-kmc-reproduction-20260801/reproduction-manifest.json",
         "manifestSha256": "98C8ACC06A8FBF40DADBD25AE20C2539E8765E14EA12895158C37CC413D06C26",
@@ -55671,6 +56163,57 @@
       }
     },
     {
+      "source": "src/lib/func_0017841C.c",
+      "sourceClass": "PURE_C",
+      "sourceSha256": "C4AF07911E19156573E613723B4165AC5C1DB03A99FE32C318C665C02C054DCD",
+      "file": "game/accepted/library/src/lib/func_0017841C.c",
+      "symbols": [
+        "func_0017841C"
+      ],
+      "owners": [
+        {
+          "symbol": "func_0017841C",
+          "functions": [
+            "func_0017841C"
+          ],
+          "proof": {
+            "path": "generated/c/func_0017841C.source-object-proof.json",
+            "bytes": 14950,
+            "sha256": "0F21AB96A319134ED4A243A7E4B4E8536A8E687458C7BA4E3D63BF2E976BA1B5"
+          },
+          "textMode": "section-assigned",
+          "physicalOwners": [
+            {
+              "romStart": 1541148,
+              "bytes": 40,
+              "sectionName": ".ob64.r2949",
+              "sha256": "572F9D305B7FC1EAE45ED65E510A1EC43ACFA8146D9CD733051C9A16E6681922"
+            }
+          ]
+        }
+      ],
+      "dependencies": [],
+      "compiler": {
+        "manifestPath": "docs/external-intake/phase6-kmc-reproduction-20260801/reproduction-manifest.json",
+        "manifestSha256": "98C8ACC06A8FBF40DADBD25AE20C2539E8765E14EA12895158C37CC413D06C26",
+        "executableSha256": "F3F1C99A322F5B3D8C108C2A44AF1D6D084DD27575C5D60BF0F0D33FFF34B1C6",
+        "flags": [
+          "-quiet",
+          "-O2",
+          "-meb",
+          "-mips3",
+          "-mgp32",
+          "-mfp32",
+          "-G",
+          "0",
+          "-fno-PIC",
+          "-mno-abicalls",
+          "-fno-builtin",
+          "-funsigned-char"
+        ]
+      }
+    },
+    {
       "source": "src/lib/func_001820A4.c",
       "sourceClass": "PURE_C",
       "sourceSha256": "232A260FC5530E1D9B3C73165DEA96BAA950184EF0DF40A0DB477C71DF8A2322",
@@ -55775,7 +56318,7 @@
     {
       "source": "src/lib/func_0018D06C.c",
       "sourceClass": "PURE_C",
-      "sourceSha256": "AD29D6B81CF5B9D4E894558ED5961CD7C48B56FE66CDF31D02521AA0F63BA67A",
+      "sourceSha256": "FA3F81FA8E65686C2CC8E332CC706AAC30E8996AD160DF20DAC4A22248C098AD",
       "file": "game/accepted/library/src/lib/func_0018D06C.c",
       "symbols": [
         "func_0018D06C"
@@ -55789,7 +56332,7 @@
           "proof": {
             "path": "generated/c/func_0018D06C.source-object-proof.json",
             "bytes": 17346,
-            "sha256": "7B8F0E13E4E12E59B0E711A9466B5A5E2CE69C86F2E9E154718EB497A0DDB619"
+            "sha256": "841D6F3393556D2DF0E9613D9608B1F08DF3EB114FCB301035C00F2C66D6E035"
           },
           "textMode": "section-assigned",
           "physicalOwners": [
@@ -55826,7 +56369,7 @@
     {
       "source": "src/lib/func_0018D0E0.c",
       "sourceClass": "PURE_C",
-      "sourceSha256": "4D80DFB8325899D8649614056057E122EB81CCA35C59B23FC2FDBD53EF5EB0DD",
+      "sourceSha256": "A758D3A026B22540A49C488C0536D764A67AFB7C87813DF74CD93B76F2E71CE1",
       "file": "game/accepted/library/src/lib/func_0018D0E0.c",
       "symbols": [
         "func_0018D0E0"
@@ -55840,7 +56383,7 @@
           "proof": {
             "path": "generated/c/func_0018D0E0.source-object-proof.json",
             "bytes": 24383,
-            "sha256": "E966DE6B7373AEE7EBD36A8936B6705FDE1FF3C433E2346B666AF906A498F8C2"
+            "sha256": "5CAC38872037EC9152E8DE509AC1354738C17EAA73C27136992E4A0223B275D0"
           },
           "textMode": "section-assigned",
           "physicalOwners": [
@@ -55849,6 +56392,57 @@
               "bytes": 132,
               "sectionName": ".ob64.r3024",
               "sha256": "0347C21E5DD71CB4B01DC217FA3841A5D3D551C0C14DAFC737E2DE87ACBECAE7"
+            }
+          ]
+        }
+      ],
+      "dependencies": [],
+      "compiler": {
+        "manifestPath": "docs/external-intake/phase6-kmc-reproduction-20260801/reproduction-manifest.json",
+        "manifestSha256": "98C8ACC06A8FBF40DADBD25AE20C2539E8765E14EA12895158C37CC413D06C26",
+        "executableSha256": "F3F1C99A322F5B3D8C108C2A44AF1D6D084DD27575C5D60BF0F0D33FFF34B1C6",
+        "flags": [
+          "-quiet",
+          "-O2",
+          "-meb",
+          "-mips3",
+          "-mgp32",
+          "-mfp32",
+          "-G",
+          "0",
+          "-fno-PIC",
+          "-mno-abicalls",
+          "-fno-builtin",
+          "-funsigned-char"
+        ]
+      }
+    },
+    {
+      "source": "src/lib/func_0018D164.c",
+      "sourceClass": "PURE_C",
+      "sourceSha256": "F7E765E8E573D0BC0AADDE7ADF648DDC0E2DF6B7CA331A87388376A90C91F0F7",
+      "file": "game/accepted/library/src/lib/func_0018D164.c",
+      "symbols": [
+        "func_0018D164"
+      ],
+      "owners": [
+        {
+          "symbol": "func_0018D164",
+          "functions": [
+            "func_0018D164"
+          ],
+          "proof": {
+            "path": "generated/c/func_0018D164.source-object-proof.json",
+            "bytes": 244624,
+            "sha256": "DB7E4446A2E99873AF4F89FA6491818491A140146E574FF4E43990C59791EC62"
+          },
+          "textMode": "section-assigned",
+          "physicalOwners": [
+            {
+              "romStart": 1626468,
+              "bytes": 2560,
+              "sectionName": ".ob64.r3025",
+              "sha256": "2EDBAD372646535FD8690C775CCE5CF0A9D228489CD3156CF506C2EBCE3F139F"
             }
           ]
         }
@@ -57899,6 +58493,64 @@
         }
       ],
       "dependencies": [],
+      "compiler": {
+        "manifestPath": "docs/external-intake/phase6-kmc-reproduction-20260801/reproduction-manifest.json",
+        "manifestSha256": "98C8ACC06A8FBF40DADBD25AE20C2539E8765E14EA12895158C37CC413D06C26",
+        "executableSha256": "F3F1C99A322F5B3D8C108C2A44AF1D6D084DD27575C5D60BF0F0D33FFF34B1C6",
+        "flags": [
+          "-quiet",
+          "-O2",
+          "-meb",
+          "-mips3",
+          "-mgp32",
+          "-mfp32",
+          "-G",
+          "0",
+          "-fno-PIC",
+          "-mno-abicalls",
+          "-fno-builtin",
+          "-funsigned-char"
+        ]
+      }
+    },
+    {
+      "source": "src/lib/func_001A4058.c",
+      "sourceClass": "PURE_C",
+      "sourceSha256": "9462BF00FBF1E438A96EA6D4306EFAE6E7D0FBF3AB8E27EC8DDFCC7CC2420E17",
+      "file": "game/accepted/library/src/lib/func_001A4058.c",
+      "symbols": [
+        "func_001A4058"
+      ],
+      "owners": [
+        {
+          "symbol": "func_001A4058",
+          "functions": [
+            "func_001A4058"
+          ],
+          "proof": {
+            "path": "generated/c/func_001A4058.source-object-proof.json",
+            "bytes": 78711,
+            "sha256": "0814A006BA2E655CFCF979CB070BD5439E6FB1D15ED452D115D336F2D6BE7A6C"
+          },
+          "textMode": "section-assigned",
+          "physicalOwners": [
+            {
+              "romStart": 1720408,
+              "bytes": 524,
+              "sectionName": ".ob64.r3143",
+              "sha256": "5D791AA5AB1E045D0E8BBE722B354A149A61B6907B6D6523229AACC21CCB2406"
+            }
+          ]
+        }
+      ],
+      "dependencies": [
+        {
+          "path": "include/game/sound_channel.h",
+          "bytes": 477,
+          "sha256": "84F6AD6060E16A913F3BB10306CFC7D4831FADF2F346EE2080EB61E30F749F41",
+          "file": "game/accepted/library/include/game/sound_channel.h"
+        }
+      ],
       "compiler": {
         "manifestPath": "docs/external-intake/phase6-kmc-reproduction-20260801/reproduction-manifest.json",
         "manifestSha256": "98C8ACC06A8FBF40DADBD25AE20C2539E8765E14EA12895158C37CC413D06C26",
@@ -68754,6 +69406,108 @@
               "bytes": 220,
               "sectionName": ".ob64.r4305",
               "sha256": "6C18C8733EC3FDF9A0BAF1A3BB93796AF4FEA4F7C2835EA355EAEB2D90BA405C"
+            }
+          ]
+        }
+      ],
+      "dependencies": [],
+      "compiler": {
+        "manifestPath": "docs/external-intake/phase6-kmc-reproduction-20260801/reproduction-manifest.json",
+        "manifestSha256": "98C8ACC06A8FBF40DADBD25AE20C2539E8765E14EA12895158C37CC413D06C26",
+        "executableSha256": "F3F1C99A322F5B3D8C108C2A44AF1D6D084DD27575C5D60BF0F0D33FFF34B1C6",
+        "flags": [
+          "-quiet",
+          "-O2",
+          "-meb",
+          "-mips3",
+          "-mgp32",
+          "-mfp32",
+          "-G",
+          "0",
+          "-fno-PIC",
+          "-mno-abicalls",
+          "-fno-builtin",
+          "-funsigned-char"
+        ]
+      }
+    },
+    {
+      "source": "src/lib/func_00240048.c",
+      "sourceClass": "PURE_C",
+      "sourceSha256": "4D28BC18C9E4AC0EFA14C649087B405C2FDBDCE6E000E851F3282B8BBA0D19BC",
+      "file": "game/accepted/library/src/lib/func_00240048.c",
+      "symbols": [
+        "func_00240048"
+      ],
+      "owners": [
+        {
+          "symbol": "func_00240048",
+          "functions": [
+            "func_00240048"
+          ],
+          "proof": {
+            "path": "generated/c/func_00240048.source-object-proof.json",
+            "bytes": 51600,
+            "sha256": "E80611B88EC3C7D61DA2758B61991BEFA69129367F8E736C09DA545DD83C21A7"
+          },
+          "textMode": "section-assigned",
+          "physicalOwners": [
+            {
+              "romStart": 2359368,
+              "bytes": 384,
+              "sectionName": ".ob64.r4306",
+              "sha256": "7C24F65E2B2F8E5FCF3BF9E6D9161DFAB7488CAADA0057AB5D0D208256E22567"
+            }
+          ]
+        }
+      ],
+      "dependencies": [],
+      "compiler": {
+        "manifestPath": "docs/external-intake/phase6-kmc-reproduction-20260801/reproduction-manifest.json",
+        "manifestSha256": "98C8ACC06A8FBF40DADBD25AE20C2539E8765E14EA12895158C37CC413D06C26",
+        "executableSha256": "F3F1C99A322F5B3D8C108C2A44AF1D6D084DD27575C5D60BF0F0D33FFF34B1C6",
+        "flags": [
+          "-quiet",
+          "-O2",
+          "-meb",
+          "-mips3",
+          "-mgp32",
+          "-mfp32",
+          "-G",
+          "0",
+          "-fno-PIC",
+          "-mno-abicalls",
+          "-fno-builtin",
+          "-funsigned-char"
+        ]
+      }
+    },
+    {
+      "source": "src/lib/func_00240D20.c",
+      "sourceClass": "PURE_C",
+      "sourceSha256": "3263469AA6D7ABEF453BC222275E87067E1E7EDB36F56B669A7368A62C60059E",
+      "file": "game/accepted/library/src/lib/func_00240D20.c",
+      "symbols": [
+        "func_00240D20"
+      ],
+      "owners": [
+        {
+          "symbol": "func_00240D20",
+          "functions": [
+            "func_00240D20"
+          ],
+          "proof": {
+            "path": "generated/c/func_00240D20.source-object-proof.json",
+            "bytes": 47021,
+            "sha256": "9AD19F8740EE334A7077E92D3FCD8B09F9BD4F1E32EE6921852191C73C1C54F7"
+          },
+          "textMode": "section-assigned",
+          "physicalOwners": [
+            {
+              "romStart": 2362656,
+              "bytes": 400,
+              "sectionName": ".ob64.r4311",
+              "sha256": "94975125B87AA13BF33BAB33CC879028DE44E7CDA0EAE37CDBF3E5D4E2F81201"
             }
           ]
         }
@@ -89535,7 +90289,7 @@
     {
       "source": "src/lib/func_00284288.c",
       "sourceClass": "PURE_C",
-      "sourceSha256": "8526301AAE6DA44D6E2CC5B527F2981C80C43AC74D280FC9757DB5E1877B4038",
+      "sourceSha256": "897F1734CEF9A5D235FAAB1F3186D904B34A9DC448B91B3079A38CF99BADB585",
       "file": "game/accepted/library/src/lib/func_00284288.c",
       "symbols": [
         "func_00284288"
@@ -89549,7 +90303,7 @@
           "proof": {
             "path": "generated/c/func_00284288.source-object-proof.json",
             "bytes": 549464,
-            "sha256": "54BF70B741AB5518FE86B3302563057606835B232D841C4BBB2B7618478F699D"
+            "sha256": "28E4AF96D58903482C3C3C99BC6CA80108F7C0D66062CB7FE525658C06776296"
           },
           "textMode": "section-assigned",
           "physicalOwners": [
@@ -92033,6 +92787,57 @@
       }
     },
     {
+      "source": "src/lib/func_002908CC.c",
+      "sourceClass": "PURE_C",
+      "sourceSha256": "4E986F3326C0F478D4BEFACF733675C3EF1E06101EAD011E2497CCBE47954B60",
+      "file": "game/accepted/library/src/lib/func_002908CC.c",
+      "symbols": [
+        "func_002908CC"
+      ],
+      "owners": [
+        {
+          "symbol": "func_002908CC",
+          "functions": [
+            "func_002908CC"
+          ],
+          "proof": {
+            "path": "generated/c/func_002908CC.source-object-proof.json",
+            "bytes": 46354,
+            "sha256": "8F209117BEABA309F13884286C3283B72406AC2089DFBBFA53472B7EC5C33BF4"
+          },
+          "textMode": "section-assigned",
+          "physicalOwners": [
+            {
+              "romStart": 2689228,
+              "bytes": 428,
+              "sectionName": ".ob64.r5202",
+              "sha256": "08B694713AD3DEB2F9C4AD25232A1AA31D0E29B560C883E14CCEAD48B8C67D84"
+            }
+          ]
+        }
+      ],
+      "dependencies": [],
+      "compiler": {
+        "manifestPath": "docs/external-intake/phase6-kmc-reproduction-20260801/reproduction-manifest.json",
+        "manifestSha256": "98C8ACC06A8FBF40DADBD25AE20C2539E8765E14EA12895158C37CC413D06C26",
+        "executableSha256": "F3F1C99A322F5B3D8C108C2A44AF1D6D084DD27575C5D60BF0F0D33FFF34B1C6",
+        "flags": [
+          "-quiet",
+          "-O2",
+          "-meb",
+          "-mips3",
+          "-mgp32",
+          "-mfp32",
+          "-G",
+          "0",
+          "-fno-PIC",
+          "-mno-abicalls",
+          "-fno-builtin",
+          "-funsigned-char"
+        ]
+      }
+    },
+    {
       "source": "src/lib/func_00290C50.c",
       "sourceClass": "PURE_C",
       "sourceSha256": "6D3AA0741A5ACDF75E43EBEDD708E8A555A40590FE1E5BFF028618A255B38820",
@@ -92782,7 +93587,7 @@
     {
       "source": "src/lib/func_00297644.c",
       "sourceClass": "PURE_C",
-      "sourceSha256": "8C11AFB7E99EB4DC52CA89A24440A71828D80969B32AE0977B51E6A6DA99498B",
+      "sourceSha256": "71A9EE6210EC7E14B07B0393403EEE34C9E8B23ABF7D4E4A9A33570336BCED8B",
       "file": "game/accepted/library/src/lib/func_00297644.c",
       "symbols": [
         "func_00297644"
@@ -92796,7 +93601,7 @@
           "proof": {
             "path": "generated/c/func_00297644.source-object-proof.json",
             "bytes": 26664,
-            "sha256": "F6CAA13C4443CC51C2337DC295CF48262423BBC9A7616C8A6DCB7F8E47CFCDAC"
+            "sha256": "0574C9C54DC82FFD50C54BEFC4B87C20C6DC87AF14FBCDCF823DFDF3106603D5"
           },
           "textMode": "section-assigned",
           "physicalOwners": [
@@ -92858,7 +93663,7 @@
     {
       "source": "src/lib/func_002978F4.c",
       "sourceClass": "PURE_C",
-      "sourceSha256": "7075B093132C4294822BCAD30F575AE2B6780462E249D1F4F68AF4B3E6AC56BB",
+      "sourceSha256": "278746F892C36E603BC2B7CD56BFE98C66F8874979F03C8E1E19321C70CAA138",
       "file": "game/accepted/library/src/lib/func_002978F4.c",
       "symbols": [
         "func_002978F4"
@@ -92872,7 +93677,7 @@
           "proof": {
             "path": "generated/c/func_002978F4.source-object-proof.json",
             "bytes": 19989,
-            "sha256": "FB7BD6316033260D162B60C8229850DE23BE95D1387BDBD71D850E4D6DF098DA"
+            "sha256": "F594D901443247B653649DA39E9BB5582633CA2E73CF85A7C988A1ABA199540A"
           },
           "textMode": "section-assigned",
           "physicalOwners": [
@@ -94196,6 +95001,57 @@
               "bytes": 28,
               "sectionName": ".ob64.r5318",
               "sha256": "102CBF3ABA80E565BEC8C6A1EA0D5A60E7A82B0EAB5796D83C9D16B1C749D874"
+            }
+          ]
+        }
+      ],
+      "dependencies": [],
+      "compiler": {
+        "manifestPath": "docs/external-intake/phase6-kmc-reproduction-20260801/reproduction-manifest.json",
+        "manifestSha256": "98C8ACC06A8FBF40DADBD25AE20C2539E8765E14EA12895158C37CC413D06C26",
+        "executableSha256": "F3F1C99A322F5B3D8C108C2A44AF1D6D084DD27575C5D60BF0F0D33FFF34B1C6",
+        "flags": [
+          "-quiet",
+          "-O2",
+          "-meb",
+          "-mips3",
+          "-mgp32",
+          "-mfp32",
+          "-G",
+          "0",
+          "-fno-PIC",
+          "-mno-abicalls",
+          "-fno-builtin",
+          "-funsigned-char"
+        ]
+      }
+    },
+    {
+      "source": "src/lib/func_0029C404.c",
+      "sourceClass": "PURE_C",
+      "sourceSha256": "F76C657A678CC163D2502CDAF9B703549C1E7723BB6A0C527FB6B31664E4B87D",
+      "file": "game/accepted/library/src/lib/func_0029C404.c",
+      "symbols": [
+        "func_0029C404"
+      ],
+      "owners": [
+        {
+          "symbol": "func_0029C404",
+          "functions": [
+            "func_0029C404"
+          ],
+          "proof": {
+            "path": "generated/c/func_0029C404.source-object-proof.json",
+            "bytes": 24314,
+            "sha256": "E1B660AE6DA2EF150811BF5EE0F4AAE03841B6E8656252BE837513C4365AF38C"
+          },
+          "textMode": "section-assigned",
+          "physicalOwners": [
+            {
+              "romStart": 2737156,
+              "bytes": 300,
+              "sectionName": ".ob64.r5320",
+              "sha256": "FAD881DB35A4289B2B4EA6CA7D02896F32BF443AFF1AABF53A28F5EF9894A5D2"
             }
           ]
         }
@@ -95587,6 +96443,57 @@
       }
     },
     {
+      "source": "src/lib/func_002A175C.c",
+      "sourceClass": "PURE_C",
+      "sourceSha256": "E5DA15DC278ED68A1A92BA276748DCD925152F800B2B861FE5286840654BC121",
+      "file": "game/accepted/library/src/lib/func_002A175C.c",
+      "symbols": [
+        "func_002A175C"
+      ],
+      "owners": [
+        {
+          "symbol": "func_002A175C",
+          "functions": [
+            "func_002A175C"
+          ],
+          "proof": {
+            "path": "generated/c/func_002A175C.source-object-proof.json",
+            "bytes": 14932,
+            "sha256": "3A18787CAE4408AA49591090BF466A6B1E4B23512D1C0AD95E6B18D11BE2126E"
+          },
+          "textMode": "section-assigned",
+          "physicalOwners": [
+            {
+              "romStart": 2758492,
+              "bytes": 132,
+              "sectionName": ".ob64.r5375",
+              "sha256": "2B96BCC54264B7005BE7A013EB402839A78731FAFDF87CCD3AA60FE4DB4ED509"
+            }
+          ]
+        }
+      ],
+      "dependencies": [],
+      "compiler": {
+        "manifestPath": "docs/external-intake/phase6-kmc-reproduction-20260801/reproduction-manifest.json",
+        "manifestSha256": "98C8ACC06A8FBF40DADBD25AE20C2539E8765E14EA12895158C37CC413D06C26",
+        "executableSha256": "F3F1C99A322F5B3D8C108C2A44AF1D6D084DD27575C5D60BF0F0D33FFF34B1C6",
+        "flags": [
+          "-quiet",
+          "-O2",
+          "-meb",
+          "-mips3",
+          "-mgp32",
+          "-mfp32",
+          "-G",
+          "0",
+          "-fno-PIC",
+          "-mno-abicalls",
+          "-fno-builtin",
+          "-funsigned-char"
+        ]
+      }
+    },
+    {
       "source": "src/lib/func_002A21E0.c",
       "sourceClass": "PURE_C",
       "sourceSha256": "35B583C12CC6E1FD4607768564595B5F8F78BE434C1DB05B07FF8D5E24D3E697",
@@ -96454,6 +97361,57 @@
       }
     },
     {
+      "source": "src/lib/func_002A7010.c",
+      "sourceClass": "PURE_C",
+      "sourceSha256": "4598C2683F933E43FCC740AD767EB9CDCF236D28556910751E977A202E53C386",
+      "file": "game/accepted/library/src/lib/func_002A7010.c",
+      "symbols": [
+        "func_002A7010"
+      ],
+      "owners": [
+        {
+          "symbol": "func_002A7010",
+          "functions": [
+            "func_002A7010"
+          ],
+          "proof": {
+            "path": "generated/c/func_002A7010.source-object-proof.json",
+            "bytes": 26093,
+            "sha256": "4CE8A7A01F1F5C2841DE81747547377D838546ECE5C56BECF43252E1B124B1A2"
+          },
+          "textMode": "native-text-tail",
+          "physicalOwners": [
+            {
+              "romStart": 2781200,
+              "bytes": 80,
+              "sectionName": ".ob64.r5433",
+              "sha256": "821D7B446DF8D5E04E6D3286DFEFCC4347FE6DD34FE0DF5D224886EC5D91D88E"
+            }
+          ]
+        }
+      ],
+      "dependencies": [],
+      "compiler": {
+        "manifestPath": "docs/external-intake/phase6-kmc-reproduction-20260801/reproduction-manifest.json",
+        "manifestSha256": "98C8ACC06A8FBF40DADBD25AE20C2539E8765E14EA12895158C37CC413D06C26",
+        "executableSha256": "F3F1C99A322F5B3D8C108C2A44AF1D6D084DD27575C5D60BF0F0D33FFF34B1C6",
+        "flags": [
+          "-quiet",
+          "-O2",
+          "-meb",
+          "-mips3",
+          "-mgp32",
+          "-mfp32",
+          "-G",
+          "0",
+          "-fno-PIC",
+          "-mno-abicalls",
+          "-fno-builtin",
+          "-funsigned-char"
+        ]
+      }
+    },
+    {
       "source": "src/lib/func_002A7A6C.c",
       "sourceClass": "PURE_C",
       "sourceSha256": "1B004A51A3B71BDE673DC46B569D50323A5EF9706AB44B49A86A19A250E48D7E",
@@ -96581,6 +97539,57 @@
               "bytes": 136,
               "sectionName": ".ob64.r5457",
               "sha256": "E27E31E7D8DF2C111331F35BF588BFD418DBB8D6CCCD62F757954D5E0A7AE549"
+            }
+          ]
+        }
+      ],
+      "dependencies": [],
+      "compiler": {
+        "manifestPath": "docs/external-intake/phase6-kmc-reproduction-20260801/reproduction-manifest.json",
+        "manifestSha256": "98C8ACC06A8FBF40DADBD25AE20C2539E8765E14EA12895158C37CC413D06C26",
+        "executableSha256": "F3F1C99A322F5B3D8C108C2A44AF1D6D084DD27575C5D60BF0F0D33FFF34B1C6",
+        "flags": [
+          "-quiet",
+          "-O2",
+          "-meb",
+          "-mips3",
+          "-mgp32",
+          "-mfp32",
+          "-G",
+          "0",
+          "-fno-PIC",
+          "-mno-abicalls",
+          "-fno-builtin",
+          "-funsigned-char"
+        ]
+      }
+    },
+    {
+      "source": "src/lib/func_002A8E44.c",
+      "sourceClass": "PURE_C",
+      "sourceSha256": "A28AF9D57344B917F7EB331846ED4D4F3A8D82748602C1CF0AD91B48BE5B0D4C",
+      "file": "game/accepted/library/src/lib/func_002A8E44.c",
+      "symbols": [
+        "func_002A8E44"
+      ],
+      "owners": [
+        {
+          "symbol": "func_002A8E44",
+          "functions": [
+            "func_002A8E44"
+          ],
+          "proof": {
+            "path": "generated/c/func_002A8E44.source-object-proof.json",
+            "bytes": 16089,
+            "sha256": "B627CDF4738EA71295F1DD2E39E757BED3266D6233BD8F7E1D576EF788C11019"
+          },
+          "textMode": "section-assigned",
+          "physicalOwners": [
+            {
+              "romStart": 2788932,
+              "bytes": 152,
+              "sectionName": ".ob64.r5458",
+              "sha256": "992D46C232F4D53D40A88088C0B131DEB9B04118C46B828F0C02CCF039FADDBE"
             }
           ]
         }
@@ -99336,7 +100345,7 @@
           "proof": {
             "path": "generated/c/func_000210c0.source-object-proof.json",
             "bytes": 87839,
-            "sha256": "0A64F01085520A9738C2193C980D7DC75B14CB250E61EED7522787CA2032B257"
+            "sha256": "3CBFDDB3AD13E0EF93EBFDD1B924D289127D761EF5D31EF51D135BFD5E877003"
           },
           "textMode": "native-text-tail",
           "physicalOwners": [
@@ -99387,7 +100396,7 @@
           "proof": {
             "path": "generated/c/func_00020d40.source-object-proof.json",
             "bytes": 88954,
-            "sha256": "1A36C1E404A103A950D521D4F00849190895072204CF2AD756D7F22B5ECB3616"
+            "sha256": "62632100A499AC5413A33EDD9F6DA646B34F1F7B99585D4E93A1461D9F1BE844"
           },
           "textMode": "section-assigned",
           "physicalOwners": [
@@ -99532,7 +100541,7 @@
           "proof": {
             "path": "generated/c/func_00021eb0.source-object-proof.json",
             "bytes": 161046,
-            "sha256": "67544F5AC483A645B396D1C4383BDEA633869E2BE183B77C2C8CF7F2E896774A"
+            "sha256": "1606F4908A5176BFEB80813C815D1B9181CC1508E619A9DCF866DBD23CF99D7F"
           },
           "textMode": "native-text-owner-projection",
           "physicalOwners": [
@@ -99552,7 +100561,7 @@
           "proof": {
             "path": "generated/c/func_00022428.source-object-proof.json",
             "bytes": 140377,
-            "sha256": "66D1D8581B26ED983897903C46CCE8699B705BF993A0FE5B82316437EDA84D99"
+            "sha256": "6DC2A5BAD3C2F047B8EA1EEFA342576DE94F8638516A115A9157B3E614FA48DD"
           },
           "textMode": "native-text-owner-projection",
           "physicalOwners": [
@@ -100849,7 +101858,7 @@
           "proof": {
             "path": "generated/c/func_00022720.source-object-proof.json",
             "bytes": 169792,
-            "sha256": "FE5AED3D072B0D5224402910E04DC2E3F02BD283479F16DC084846C7693906BB"
+            "sha256": "432734AED9F31975C0A85AB9424AA2875EE2A0D64CB3D0412393560626F0B3F4"
           },
           "textMode": "native-text-owner-projection",
           "physicalOwners": [
@@ -100869,7 +101878,7 @@
           "proof": {
             "path": "generated/c/func_000228d0.source-object-proof.json",
             "bytes": 171581,
-            "sha256": "AFFE81A361A3DC66348DF90AC825C9B2A45671A5C5AFB755D43FC4D5F589A6D7"
+            "sha256": "ED71994266A7A3298B508A1B90D19A79C39D8507E56BB9789F32FC667429CA64"
           },
           "textMode": "native-text-owner-projection",
           "physicalOwners": [
@@ -104325,7 +105334,7 @@
           "proof": {
             "path": "generated/c/func_000240b0.source-object-proof.json",
             "bytes": 503275,
-            "sha256": "1759B5891639F3C3633513DC41F81DD7B3CCE0D04B5EF9DC84438B42B88B8EA0"
+            "sha256": "A026484D5BC4FD6EDED25216C6AF617A44AB3336DCA338539FC26781A2DA3CAB"
           },
           "textMode": "native-text-owner-functions-readonly-fragment-projection",
           "physicalOwners": [
@@ -104345,7 +105354,7 @@
           "proof": {
             "path": "generated/c/func_000241f8.source-object-proof.json",
             "bytes": 482220,
-            "sha256": "219388C3508138D2CFE4C6D6D6BB6132962A5AA67536CE4E2F857E82AACB357A"
+            "sha256": "A6527A24E120FDDA7EDA7688F8C86B9D6C8817CB3E1FDF643A27F1DDC857AC35"
           },
           "textMode": "native-text-owner-functions-readonly-fragment-projection",
           "physicalOwners": [
@@ -104365,7 +105374,7 @@
           "proof": {
             "path": "generated/c/func_00024250.source-object-proof.json",
             "bytes": 485250,
-            "sha256": "8E380BEA9394E0259D0FE254760ABA3C6F8CD72656BC64D4760BC952CA41759C"
+            "sha256": "A78C67215BDBA73D323FFCCAC229949FB585156375B2C6EAAE15857CD0432617"
           },
           "textMode": "native-text-owner-functions-readonly-fragment-projection",
           "physicalOwners": [
@@ -104385,7 +105394,7 @@
           "proof": {
             "path": "generated/c/func_000242e0.source-object-proof.json",
             "bytes": 478795,
-            "sha256": "704E66C39ACF02FCD33280AB30CA9F0D1E5D0BF49AC05D2D9D85A815426FC03F"
+            "sha256": "F1425871AD5DA48C7754BF6BA01EC2E0937A9EE9D82F8E019D3626EF3BFE817E"
           },
           "textMode": "native-text-owner-functions-readonly-fragment-projection",
           "physicalOwners": [
@@ -104405,7 +105414,7 @@
           "proof": {
             "path": "generated/c/func_000242e8.source-object-proof.json",
             "bytes": 496259,
-            "sha256": "9DA359B80E3399A0C24A28A44C2033E7D6D3914C0680D0051EC4699E0CB33D55"
+            "sha256": "321D0CEAC7BDD669454D050D096F72E577D860A8BF3CD4613833A5C31BB5C9AC"
           },
           "textMode": "native-text-owner-functions-readonly-fragment-projection",
           "physicalOwners": [
@@ -104425,7 +105434,7 @@
           "proof": {
             "path": "generated/c/func_000243ec.source-object-proof.json",
             "bytes": 491536,
-            "sha256": "2652B1126C4E0A4FF54EE7963DE90030B98E812BF62090E28249E48D91605055"
+            "sha256": "FC4330D4182BEE034E29C70498F83389D8F9BDFF68DB9D40791BA0A2BA33A846"
           },
           "textMode": "native-text-owner-functions-readonly-fragment-projection",
           "physicalOwners": [
@@ -104445,7 +105454,7 @@
           "proof": {
             "path": "generated/c/func_000244ec.source-object-proof.json",
             "bytes": 486815,
-            "sha256": "9A78B154B3D67470F6A8027C401338376BADE9DD1EF6B82018DC5E9141773DED"
+            "sha256": "18060E060DF50B0E373601D6132A243DCF96715641ED9D394FC35E3FAE47A300"
           },
           "textMode": "native-text-owner-functions-readonly-fragment-projection",
           "physicalOwners": [
@@ -104465,7 +105474,7 @@
           "proof": {
             "path": "generated/c/func_000245dc.source-object-proof.json",
             "bytes": 483591,
-            "sha256": "4D47CED06534545BD9F12A268D353CF82D83BC052873572089C642E5712673F2"
+            "sha256": "7B2A423F8BDAEB71DEA985E63B10A72608987CDD8C2FE095BE045DC145EE3DDA"
           },
           "textMode": "native-text-owner-functions-readonly-fragment-projection",
           "physicalOwners": [
@@ -104485,7 +105494,7 @@
           "proof": {
             "path": "generated/c/func_0002466c.source-object-proof.json",
             "bytes": 483800,
-            "sha256": "74D6E19C3925EB70181F3A89AE425992D90E35E88EF2BCC912EAD7DCD6A2832C"
+            "sha256": "BC31F7327AC14BEB5E000284A83BA401693CD93176A5EB456F6B53ACBDCF80F5"
           },
           "textMode": "native-text-owner-functions-readonly-fragment-projection",
           "physicalOwners": [
@@ -104506,7 +105515,7 @@
           "proof": {
             "path": "generated/c/func_000246C0.source-object-proof.json",
             "bytes": 492928,
-            "sha256": "095ED4A65BE7C32A6AA1DEA1574F00F0C6EF288C5E641E2548123B2D05308160"
+            "sha256": "AB2FFEA2EED7DEF72CC8F28514044E815C2E5286A67A44D6A944C8D28F5A1325"
           },
           "textMode": "native-text-owner-functions-readonly-fragment-projection",
           "physicalOwners": [
@@ -104526,7 +105535,7 @@
           "proof": {
             "path": "generated/c/func_000247a4.source-object-proof.json",
             "bytes": 491973,
-            "sha256": "4C802D2ED60F03BC411153EAD2D7D8867D6E8A24C944606F5B92970EE78F9D10"
+            "sha256": "B56DE44AA36BAAF130175329A83AABFAC6B4A6EE0D3B7886ED70A9485955CAAD"
           },
           "textMode": "native-text-owner-functions-readonly-fragment-projection",
           "physicalOwners": [
@@ -104546,7 +105555,7 @@
           "proof": {
             "path": "generated/c/func_00024874.source-object-proof.json",
             "bytes": 480463,
-            "sha256": "A0B8171AB8707EF14FC9A08FBA80AA81290C15ADF0EC037E779216D21D667A14"
+            "sha256": "71D981A07A268D501ED6E88E9AFAA90B877FF67A097A533807C2ED891A312D0F"
           },
           "textMode": "native-text-owner-functions-readonly-fragment-projection",
           "physicalOwners": [
@@ -104566,7 +105575,7 @@
           "proof": {
             "path": "generated/c/func_000248ac.source-object-proof.json",
             "bytes": 503984,
-            "sha256": "D4DF86DC29C583A8BE2635CCA60AEEF7EC426E754B16A645B517AF0F9705E352"
+            "sha256": "AA96954F66897A570F99164F3DD6C3457507E07C96D91AD750BBC10EE57EEDBE"
           },
           "textMode": "native-text-owner-functions-readonly-fragment-projection",
           "physicalOwners": [
@@ -105104,7 +106113,7 @@
           "proof": {
             "path": "generated/c/_Printf.source-object-proof.json",
             "bytes": 545827,
-            "sha256": "0A3808BB58C75B7C7F10EF19A925CE2C82FFD7153BA6867D5A14301D89026502"
+            "sha256": "8D76AF30B03899F8EC077DAD8DE38EC4574E570FE88293CD369C8C7A9A524AF1"
           },
           "textMode": "native-text-owner-functions-readonly-fragment-projection",
           "physicalOwners": [
@@ -105124,7 +106133,7 @@
           "proof": {
             "path": "generated/c/func_0002a560.source-object-proof.json",
             "bytes": 601560,
-            "sha256": "AA8713E0B4CCF470C5EB252FB3900D415E0D047DBFFBC47BA6D9784249892589"
+            "sha256": "A23E0C8A82C60AA6178FBCB654732C145C18B48788F9A21C07D355AF3D78F366"
           },
           "textMode": "native-text-owner-functions-readonly-fragment-projection",
           "physicalOwners": [
@@ -105409,6 +106418,57 @@
               "bytes": 248,
               "sectionName": ".ob64.r1342",
               "sha256": "EA304EE89EC2DED57012BFFE5D787A3375C0CDF501946B7B6707EA9D80C3615A"
+            }
+          ]
+        }
+      ],
+      "dependencies": [],
+      "compiler": {
+        "manifestPath": "docs/external-intake/phase6-kmc-reproduction-20260801/reproduction-manifest.json",
+        "manifestSha256": "98C8ACC06A8FBF40DADBD25AE20C2539E8765E14EA12895158C37CC413D06C26",
+        "executableSha256": "F3F1C99A322F5B3D8C108C2A44AF1D6D084DD27575C5D60BF0F0D33FFF34B1C6",
+        "flags": [
+          "-quiet",
+          "-O2",
+          "-meb",
+          "-mips3",
+          "-mgp32",
+          "-mfp32",
+          "-G",
+          "0",
+          "-fno-PIC",
+          "-mno-abicalls",
+          "-fno-builtin",
+          "-funsigned-char"
+        ]
+      }
+    },
+    {
+      "source": "src/overlays/descriptor_01/func_0006f47c.c",
+      "sourceClass": "PURE_C",
+      "sourceSha256": "83729681315987E68F48AB56953E96EA7FD1ED0471332E964E57DBA0D31CAB22",
+      "file": "game/accepted/library/src/overlays/descriptor_01/func_0006f47c.c",
+      "symbols": [
+        "func_0006f47c"
+      ],
+      "owners": [
+        {
+          "symbol": "func_0006f47c",
+          "functions": [
+            "func_0006f47c"
+          ],
+          "proof": {
+            "path": "generated/c/func_0006f47c.source-object-proof.json",
+            "bytes": 12642,
+            "sha256": "42BF092A16C1F3A75741308E43C92BF60962F7E1287D32CE4947BF31204D79BC"
+          },
+          "textMode": "section-assigned",
+          "physicalOwners": [
+            {
+              "romStart": 455804,
+              "bytes": 192,
+              "sectionName": ".ob64.r1344",
+              "sha256": "B98976CCA335CFD38505DD790B6BB67B72F49EFC348964CFCB31A34FC6A9269D"
             }
           ]
         }
@@ -105792,6 +106852,57 @@
       }
     },
     {
+      "source": "src/overlays/descriptor_03/func_000F1D54.c",
+      "sourceClass": "PURE_C",
+      "sourceSha256": "3D8FA023233EE2F6ABFC53966842FAEB08130CE87D840769388077BF513A0095",
+      "file": "game/accepted/library/src/overlays/descriptor_03/func_000F1D54.c",
+      "symbols": [
+        "func_000F1D54"
+      ],
+      "owners": [
+        {
+          "symbol": "func_000F1D54",
+          "functions": [
+            "func_000F1D54"
+          ],
+          "proof": {
+            "path": "generated/c/func_000F1D54.source-object-proof.json",
+            "bytes": 52649,
+            "sha256": "B771F99134F70C9E4046090DE60BFE3CBF4EC7E828209C15297A5ACEC4C678FF"
+          },
+          "textMode": "section-assigned",
+          "physicalOwners": [
+            {
+              "romStart": 990548,
+              "bytes": 400,
+              "sectionName": ".ob64.r2045",
+              "sha256": "1FB47316B7408B527F1E0DE09662DF141536AE414F957F9435F0880380CA31D1"
+            }
+          ]
+        }
+      ],
+      "dependencies": [],
+      "compiler": {
+        "manifestPath": "docs/external-intake/phase6-kmc-reproduction-20260801/reproduction-manifest.json",
+        "manifestSha256": "98C8ACC06A8FBF40DADBD25AE20C2539E8765E14EA12895158C37CC413D06C26",
+        "executableSha256": "F3F1C99A322F5B3D8C108C2A44AF1D6D084DD27575C5D60BF0F0D33FFF34B1C6",
+        "flags": [
+          "-quiet",
+          "-O2",
+          "-meb",
+          "-mips3",
+          "-mgp32",
+          "-mfp32",
+          "-G",
+          "0",
+          "-fno-PIC",
+          "-mno-abicalls",
+          "-fno-builtin",
+          "-funsigned-char"
+        ]
+      }
+    },
+    {
       "source": "src/overlays/descriptor_03/func_000F2FE4.c",
       "sourceClass": "PURE_C",
       "sourceSha256": "FC41B6F6ED695DCF68FF7335E553FD6C9D1B82DBC0BCD86CC40901734691B343",
@@ -105945,6 +107056,57 @@
       }
     },
     {
+      "source": "src/overlays/descriptor_03/func_000f5450.c",
+      "sourceClass": "PURE_C",
+      "sourceSha256": "0C51B8465825C34A0A91820C45206302AF8F2D51DD9432C8C98797A08008389E",
+      "file": "game/accepted/library/src/overlays/descriptor_03/func_000f5450.c",
+      "symbols": [
+        "func_000f5450"
+      ],
+      "owners": [
+        {
+          "symbol": "func_000f5450",
+          "functions": [
+            "func_000f5450"
+          ],
+          "proof": {
+            "path": "generated/c/func_000f5450.source-object-proof.json",
+            "bytes": 45629,
+            "sha256": "D3988BEC93FA4E894C36D9200D9DB032DE5219F65D8015B6A81D3FD812A9FFF7"
+          },
+          "textMode": "section-assigned",
+          "physicalOwners": [
+            {
+              "romStart": 1004624,
+              "bytes": 380,
+              "sectionName": ".ob64.r2067",
+              "sha256": "943C73DD8FD09D5D1B30442AA76449C0B3728AC0CEFB392C6193F50E8242F5BB"
+            }
+          ]
+        }
+      ],
+      "dependencies": [],
+      "compiler": {
+        "manifestPath": "docs/external-intake/phase6-kmc-reproduction-20260801/reproduction-manifest.json",
+        "manifestSha256": "98C8ACC06A8FBF40DADBD25AE20C2539E8765E14EA12895158C37CC413D06C26",
+        "executableSha256": "F3F1C99A322F5B3D8C108C2A44AF1D6D084DD27575C5D60BF0F0D33FFF34B1C6",
+        "flags": [
+          "-quiet",
+          "-O2",
+          "-meb",
+          "-mips3",
+          "-mgp32",
+          "-mfp32",
+          "-G",
+          "0",
+          "-fno-PIC",
+          "-mno-abicalls",
+          "-fno-builtin",
+          "-funsigned-char"
+        ]
+      }
+    },
+    {
       "source": "src/overlays/descriptor_03/func_000f6064.c",
       "sourceClass": "PURE_C",
       "sourceSha256": "CE414B126BCB7E7B33B2B4D512A0DA021D1FFC6122B7DEEBF197DA0261C8F098",
@@ -105970,6 +107132,57 @@
               "bytes": 160,
               "sectionName": ".ob64.r2073",
               "sha256": "436101F0783E2B2CA6DE6295C7192221900D9A96CBE9A586B76AA2A1D835C086"
+            }
+          ]
+        }
+      ],
+      "dependencies": [],
+      "compiler": {
+        "manifestPath": "docs/external-intake/phase6-kmc-reproduction-20260801/reproduction-manifest.json",
+        "manifestSha256": "98C8ACC06A8FBF40DADBD25AE20C2539E8765E14EA12895158C37CC413D06C26",
+        "executableSha256": "F3F1C99A322F5B3D8C108C2A44AF1D6D084DD27575C5D60BF0F0D33FFF34B1C6",
+        "flags": [
+          "-quiet",
+          "-O2",
+          "-meb",
+          "-mips3",
+          "-mgp32",
+          "-mfp32",
+          "-G",
+          "0",
+          "-fno-PIC",
+          "-mno-abicalls",
+          "-fno-builtin",
+          "-funsigned-char"
+        ]
+      }
+    },
+    {
+      "source": "src/overlays/descriptor_03/func_000f6104.c",
+      "sourceClass": "PURE_C",
+      "sourceSha256": "08E0C3286452F479E4FDA09A4AD9EC2432A865E5C2F20DB94BE9EDA0E1C5189F",
+      "file": "game/accepted/library/src/overlays/descriptor_03/func_000f6104.c",
+      "symbols": [
+        "func_000f6104"
+      ],
+      "owners": [
+        {
+          "symbol": "func_000f6104",
+          "functions": [
+            "func_000f6104"
+          ],
+          "proof": {
+            "path": "generated/c/func_000f6104.source-object-proof.json",
+            "bytes": 22635,
+            "sha256": "E8700F46DF1324A4D68105ADE939B8A8FF01F1B5EC7F95DCA58449E126C8F936"
+          },
+          "textMode": "section-assigned",
+          "physicalOwners": [
+            {
+              "romStart": 1007876,
+              "bytes": 148,
+              "sectionName": ".ob64.r2074",
+              "sha256": "A826A1084272426BEAA102B61942187448FD55679AB3B5865E7D98AB2E494779"
             }
           ]
         }
@@ -106174,6 +107387,210 @@
               "bytes": 112,
               "sectionName": ".ob64.r2078",
               "sha256": "462D410B96DB1E8D4C2D8E7AE2B4D16F29398998E8954562EA41B46DAD90D0F0"
+            }
+          ]
+        }
+      ],
+      "dependencies": [],
+      "compiler": {
+        "manifestPath": "docs/external-intake/phase6-kmc-reproduction-20260801/reproduction-manifest.json",
+        "manifestSha256": "98C8ACC06A8FBF40DADBD25AE20C2539E8765E14EA12895158C37CC413D06C26",
+        "executableSha256": "F3F1C99A322F5B3D8C108C2A44AF1D6D084DD27575C5D60BF0F0D33FFF34B1C6",
+        "flags": [
+          "-quiet",
+          "-O2",
+          "-meb",
+          "-mips3",
+          "-mgp32",
+          "-mfp32",
+          "-G",
+          "0",
+          "-fno-PIC",
+          "-mno-abicalls",
+          "-fno-builtin",
+          "-funsigned-char"
+        ]
+      }
+    },
+    {
+      "source": "src/overlays/descriptor_03/func_000f6340.c",
+      "sourceClass": "PURE_C",
+      "sourceSha256": "8DD1F67985EA780DD31D69A2211C273D82B5E9E4645C5F9F6BADFAB7A4D1C99F",
+      "file": "game/accepted/library/src/overlays/descriptor_03/func_000f6340.c",
+      "symbols": [
+        "func_000f6340"
+      ],
+      "owners": [
+        {
+          "symbol": "func_000f6340",
+          "functions": [
+            "func_000f6340"
+          ],
+          "proof": {
+            "path": "generated/c/func_000f6340.source-object-proof.json",
+            "bytes": 40530,
+            "sha256": "8F7E597C6335FF1EC699EB8D9648A22DCA29EDFEE548D567FB66B8104DA313B5"
+          },
+          "textMode": "section-assigned",
+          "physicalOwners": [
+            {
+              "romStart": 1008448,
+              "bytes": 308,
+              "sectionName": ".ob64.r2079",
+              "sha256": "E25A8504B694E919FB6F11F47DB0F692DC37775854AA704EBF18581DCE1E30F2"
+            }
+          ]
+        }
+      ],
+      "dependencies": [],
+      "compiler": {
+        "manifestPath": "docs/external-intake/phase6-kmc-reproduction-20260801/reproduction-manifest.json",
+        "manifestSha256": "98C8ACC06A8FBF40DADBD25AE20C2539E8765E14EA12895158C37CC413D06C26",
+        "executableSha256": "F3F1C99A322F5B3D8C108C2A44AF1D6D084DD27575C5D60BF0F0D33FFF34B1C6",
+        "flags": [
+          "-quiet",
+          "-O2",
+          "-meb",
+          "-mips3",
+          "-mgp32",
+          "-mfp32",
+          "-G",
+          "0",
+          "-fno-PIC",
+          "-mno-abicalls",
+          "-fno-builtin",
+          "-funsigned-char"
+        ]
+      }
+    },
+    {
+      "source": "src/overlays/descriptor_03/func_000f6474.c",
+      "sourceClass": "PURE_C",
+      "sourceSha256": "94B2F7ED57A73B29291D9E764C7F6EF100B401CAB323DD88FC4C952A4CDD6755",
+      "file": "game/accepted/library/src/overlays/descriptor_03/func_000f6474.c",
+      "symbols": [
+        "func_000f6474"
+      ],
+      "owners": [
+        {
+          "symbol": "func_000f6474",
+          "functions": [
+            "func_000f6474"
+          ],
+          "proof": {
+            "path": "generated/c/func_000f6474.source-object-proof.json",
+            "bytes": 40530,
+            "sha256": "8F39A896D241A9EE9CE136AA4EBD5D4DA22AD34696FDEB81EC0D86E156FFC9B0"
+          },
+          "textMode": "section-assigned",
+          "physicalOwners": [
+            {
+              "romStart": 1008756,
+              "bytes": 308,
+              "sectionName": ".ob64.r2080",
+              "sha256": "0969A289125BD1EF158C511AF3B207430F882B0B82EA1C4D695CC37EEF5FD5AF"
+            }
+          ]
+        }
+      ],
+      "dependencies": [],
+      "compiler": {
+        "manifestPath": "docs/external-intake/phase6-kmc-reproduction-20260801/reproduction-manifest.json",
+        "manifestSha256": "98C8ACC06A8FBF40DADBD25AE20C2539E8765E14EA12895158C37CC413D06C26",
+        "executableSha256": "F3F1C99A322F5B3D8C108C2A44AF1D6D084DD27575C5D60BF0F0D33FFF34B1C6",
+        "flags": [
+          "-quiet",
+          "-O2",
+          "-meb",
+          "-mips3",
+          "-mgp32",
+          "-mfp32",
+          "-G",
+          "0",
+          "-fno-PIC",
+          "-mno-abicalls",
+          "-fno-builtin",
+          "-funsigned-char"
+        ]
+      }
+    },
+    {
+      "source": "src/overlays/descriptor_03/func_000f65a8.c",
+      "sourceClass": "PURE_C",
+      "sourceSha256": "D1F8B7D216882763B0BDCBA4843D3F133671C7F566664FA128EEA5738E45F6F2",
+      "file": "game/accepted/library/src/overlays/descriptor_03/func_000f65a8.c",
+      "symbols": [
+        "func_000f65a8"
+      ],
+      "owners": [
+        {
+          "symbol": "func_000f65a8",
+          "functions": [
+            "func_000f65a8"
+          ],
+          "proof": {
+            "path": "generated/c/func_000f65a8.source-object-proof.json",
+            "bytes": 40530,
+            "sha256": "F8C51AEDB70B72DF05CA264D6123963DC981D6E3CBFD4A79EBF374C567FC2D46"
+          },
+          "textMode": "section-assigned",
+          "physicalOwners": [
+            {
+              "romStart": 1009064,
+              "bytes": 308,
+              "sectionName": ".ob64.r2081",
+              "sha256": "D5A0743B8FE8A4CEAB6DB5CE601F1AC443E18A09CA2B948780A2C2A2A5C9B693"
+            }
+          ]
+        }
+      ],
+      "dependencies": [],
+      "compiler": {
+        "manifestPath": "docs/external-intake/phase6-kmc-reproduction-20260801/reproduction-manifest.json",
+        "manifestSha256": "98C8ACC06A8FBF40DADBD25AE20C2539E8765E14EA12895158C37CC413D06C26",
+        "executableSha256": "F3F1C99A322F5B3D8C108C2A44AF1D6D084DD27575C5D60BF0F0D33FFF34B1C6",
+        "flags": [
+          "-quiet",
+          "-O2",
+          "-meb",
+          "-mips3",
+          "-mgp32",
+          "-mfp32",
+          "-G",
+          "0",
+          "-fno-PIC",
+          "-mno-abicalls",
+          "-fno-builtin",
+          "-funsigned-char"
+        ]
+      }
+    },
+    {
+      "source": "src/overlays/descriptor_03/func_000f66dc.c",
+      "sourceClass": "PURE_C",
+      "sourceSha256": "32A228AF30AB727FDC310D96672C869E92D153DADF06DFF7108541357830DC7D",
+      "file": "game/accepted/library/src/overlays/descriptor_03/func_000f66dc.c",
+      "symbols": [
+        "func_000f66dc"
+      ],
+      "owners": [
+        {
+          "symbol": "func_000f66dc",
+          "functions": [
+            "func_000f66dc"
+          ],
+          "proof": {
+            "path": "generated/c/func_000f66dc.source-object-proof.json",
+            "bytes": 40530,
+            "sha256": "AA25563C880C1A7FEB59A1E6827E10C4CCFE3517E768F7888F985F2BDAFA691D"
+          },
+          "textMode": "section-assigned",
+          "physicalOwners": [
+            {
+              "romStart": 1009372,
+              "bytes": 308,
+              "sectionName": ".ob64.r2082",
+              "sha256": "B9A16B2B9BA8939483EDC77A61B8D5854E266364265EA8384188799F6D540CD9"
             }
           ]
         }
@@ -109874,6 +111291,57 @@
       }
     },
     {
+      "source": "src/overlays/descriptor_09/func_001520E0.c",
+      "sourceClass": "PURE_C",
+      "sourceSha256": "C7405790B6D55840DDCE18EFB9DB1A2D2C49C4D7D06869C74B95FD542A4CC848",
+      "file": "game/accepted/library/src/overlays/descriptor_09/func_001520E0.c",
+      "symbols": [
+        "func_001520E0"
+      ],
+      "owners": [
+        {
+          "symbol": "func_001520E0",
+          "functions": [
+            "func_001520E0"
+          ],
+          "proof": {
+            "path": "generated/c/func_001520E0.source-object-proof.json",
+            "bytes": 53213,
+            "sha256": "6D47FE2EBEBE272CB3D79C0786F9011BCEB919B2D5F46206992888656370F9AD"
+          },
+          "textMode": "section-assigned",
+          "physicalOwners": [
+            {
+              "romStart": 1384672,
+              "bytes": 700,
+              "sectionName": ".ob64.r2714",
+              "sha256": "A738315C242229CC32FD120F80AF3F10E34B1EAB1336AA885083EFACEAD3C5A3"
+            }
+          ]
+        }
+      ],
+      "dependencies": [],
+      "compiler": {
+        "manifestPath": "docs/external-intake/phase6-kmc-reproduction-20260801/reproduction-manifest.json",
+        "manifestSha256": "98C8ACC06A8FBF40DADBD25AE20C2539E8765E14EA12895158C37CC413D06C26",
+        "executableSha256": "F3F1C99A322F5B3D8C108C2A44AF1D6D084DD27575C5D60BF0F0D33FFF34B1C6",
+        "flags": [
+          "-quiet",
+          "-O2",
+          "-meb",
+          "-mips3",
+          "-mgp32",
+          "-mfp32",
+          "-G",
+          "0",
+          "-fno-PIC",
+          "-mno-abicalls",
+          "-fno-builtin",
+          "-funsigned-char"
+        ]
+      }
+    },
+    {
       "source": "src/overlays/descriptor_09/func_0015239C.c",
       "sourceClass": "PURE_C",
       "sourceSha256": "167D59A93D0D2FBB09724DAD5283EF30C18EF909F986B3C6284CC57159C69CAA",
@@ -110001,6 +111469,57 @@
               "bytes": 184,
               "sectionName": ".ob64.r2721",
               "sha256": "39C81C0F29411DD0D87405A460A14C94BAA04C5FCEC68547928B94967A68C171"
+            }
+          ]
+        }
+      ],
+      "dependencies": [],
+      "compiler": {
+        "manifestPath": "docs/external-intake/phase6-kmc-reproduction-20260801/reproduction-manifest.json",
+        "manifestSha256": "98C8ACC06A8FBF40DADBD25AE20C2539E8765E14EA12895158C37CC413D06C26",
+        "executableSha256": "F3F1C99A322F5B3D8C108C2A44AF1D6D084DD27575C5D60BF0F0D33FFF34B1C6",
+        "flags": [
+          "-quiet",
+          "-O2",
+          "-meb",
+          "-mips3",
+          "-mgp32",
+          "-mfp32",
+          "-G",
+          "0",
+          "-fno-PIC",
+          "-mno-abicalls",
+          "-fno-builtin",
+          "-funsigned-char"
+        ]
+      }
+    },
+    {
+      "source": "src/overlays/descriptor_09/func_00152C6C.c",
+      "sourceClass": "PURE_C",
+      "sourceSha256": "1ADDDE1C7B5991FC21B9B8C5187B4EDBC417BCF3824ABAA17438815F7FA786E9",
+      "file": "game/accepted/library/src/overlays/descriptor_09/func_00152C6C.c",
+      "symbols": [
+        "func_00152C6C"
+      ],
+      "owners": [
+        {
+          "symbol": "func_00152C6C",
+          "functions": [
+            "func_00152C6C"
+          ],
+          "proof": {
+            "path": "generated/c/func_00152C6C.source-object-proof.json",
+            "bytes": 17447,
+            "sha256": "58DE2A9C504449E8A0E51B87B1514665B712A9571BA8FC21C77C227DEDDB3F0D"
+          },
+          "textMode": "section-assigned",
+          "physicalOwners": [
+            {
+              "romStart": 1387628,
+              "bytes": 108,
+              "sectionName": ".ob64.r2722",
+              "sha256": "A82A362AF24D90B0FD2AEAD080919BE3CF42005581631A45CBB874E372C7C7EB"
             }
           ]
         }
@@ -110233,7 +111752,7 @@
     {
       "source": "src/overlays/descriptor_09/func_0015394C.c",
       "sourceClass": "PURE_C",
-      "sourceSha256": "3670D048263908E75C11317E03FFBF356EE62AA3C3F317E4CCDDDE488786F625",
+      "sourceSha256": "7D7ADB7FD41B096F42F89BB0AE561CC4F528BD753E4B92D4C9D2CB3E6591B9DC",
       "file": "game/accepted/library/src/overlays/descriptor_09/func_0015394C.c",
       "symbols": [
         "func_0015394C"
@@ -110247,7 +111766,7 @@
           "proof": {
             "path": "generated/c/func_0015394C.source-object-proof.json",
             "bytes": 24827,
-            "sha256": "D768DEEFE3A0BE75E04E41914EF31A270C050B787603C8F627E9ECAD50143215"
+            "sha256": "AF8513CCD80AFD1347F3BF642835D9B05E5E62E4ACCEA4FE20D0C865486B54E0"
           },
           "textMode": "section-assigned",
           "physicalOwners": [
@@ -110284,7 +111803,7 @@
     {
       "source": "src/overlays/descriptor_09/func_001539B0.c",
       "sourceClass": "PURE_C",
-      "sourceSha256": "93A5B79DC0505855B0E98693FED36D8F4C616871E80ACD8BA247F35E5D5C8724",
+      "sourceSha256": "9E5E8C469CCF2E49E542F49EB3336DE3A3D2450189B1206FC6EF2A3B5703BD87",
       "file": "game/accepted/library/src/overlays/descriptor_09/func_001539B0.c",
       "symbols": [
         "func_001539B0"
@@ -110298,7 +111817,7 @@
           "proof": {
             "path": "generated/c/func_001539B0.source-object-proof.json",
             "bytes": 24827,
-            "sha256": "D209950D2CF18BA038E7D3B0FB45BDEAE274D4BA9C1962AB5DF32727E0ACAB3B"
+            "sha256": "DCCA3472C9E6E3454C5ECFE257EC0EBCE15BDB09141D6813DF69237C61B13E5D"
           },
           "textMode": "section-assigned",
           "physicalOwners": [
@@ -110435,6 +111954,57 @@
       }
     },
     {
+      "source": "src/overlays/descriptor_09/func_00153CE0.c",
+      "sourceClass": "PURE_C",
+      "sourceSha256": "0EAE1DA84A55C7125BC062433F2785D9CC7C0D13E517F602A6DF297C27619A8A",
+      "file": "game/accepted/library/src/overlays/descriptor_09/func_00153CE0.c",
+      "symbols": [
+        "func_00153CE0"
+      ],
+      "owners": [
+        {
+          "symbol": "func_00153CE0",
+          "functions": [
+            "func_00153CE0"
+          ],
+          "proof": {
+            "path": "generated/c/func_00153CE0.source-object-proof.json",
+            "bytes": 76915,
+            "sha256": "AB335EE68D384D86ED3CC21F720D229AC26340EA3358C4F3EBD144ACDD3B073E"
+          },
+          "textMode": "section-assigned",
+          "physicalOwners": [
+            {
+              "romStart": 1391840,
+              "bytes": 672,
+              "sectionName": ".ob64.r2736",
+              "sha256": "03FD28CF9885DC382C1A5B3469980168AFE2ABA0985E832E656EB16C7D81C42C"
+            }
+          ]
+        }
+      ],
+      "dependencies": [],
+      "compiler": {
+        "manifestPath": "docs/external-intake/phase6-kmc-reproduction-20260801/reproduction-manifest.json",
+        "manifestSha256": "98C8ACC06A8FBF40DADBD25AE20C2539E8765E14EA12895158C37CC413D06C26",
+        "executableSha256": "F3F1C99A322F5B3D8C108C2A44AF1D6D084DD27575C5D60BF0F0D33FFF34B1C6",
+        "flags": [
+          "-quiet",
+          "-O2",
+          "-meb",
+          "-mips3",
+          "-mgp32",
+          "-mfp32",
+          "-G",
+          "0",
+          "-fno-PIC",
+          "-mno-abicalls",
+          "-fno-builtin",
+          "-funsigned-char"
+        ]
+      }
+    },
+    {
       "source": "src/overlays/descriptor_09/func_001540C4.c",
       "sourceClass": "PURE_C",
       "sourceSha256": "A4BF44A00E37FEA3F8762DEC3F5A33DF13A68B15334B0ADA3D72153840303B1C",
@@ -110488,7 +112058,7 @@
     {
       "source": "src/overlays/descriptor_09/func_00155114.c",
       "sourceClass": "PURE_C",
-      "sourceSha256": "FF275196E487C478EB546D059C4940606F790274F3A3DC6EB9C62288DC2911EC",
+      "sourceSha256": "91564CD8403F8B058080E43E1A8B77E9E8153D6BDC5D53C6DBF5072178196FE4",
       "file": "game/accepted/library/src/overlays/descriptor_09/func_00155114.c",
       "symbols": [
         "func_00155114"
@@ -110502,7 +112072,7 @@
           "proof": {
             "path": "generated/c/func_00155114.source-object-proof.json",
             "bytes": 26212,
-            "sha256": "F3F3D1490840B6A6B5BBF0692F6FF692C738D2F2E821E5C07F224F26D1289287"
+            "sha256": "C9AAD3A5532AA4F143C52B7DD366AC1898085F98ACC3AD41794F23920465AB30"
           },
           "textMode": "section-assigned",
           "physicalOwners": [
@@ -110919,6 +112489,57 @@
               "bytes": 264,
               "sectionName": ".ob64.r2759",
               "sha256": "5C352A65D0EEEBD3EFB423F70EF37DF6FD464509987045142F799460DF0A8C73"
+            }
+          ]
+        }
+      ],
+      "dependencies": [],
+      "compiler": {
+        "manifestPath": "docs/external-intake/phase6-kmc-reproduction-20260801/reproduction-manifest.json",
+        "manifestSha256": "98C8ACC06A8FBF40DADBD25AE20C2539E8765E14EA12895158C37CC413D06C26",
+        "executableSha256": "F3F1C99A322F5B3D8C108C2A44AF1D6D084DD27575C5D60BF0F0D33FFF34B1C6",
+        "flags": [
+          "-quiet",
+          "-O2",
+          "-meb",
+          "-mips3",
+          "-mgp32",
+          "-mfp32",
+          "-G",
+          "0",
+          "-fno-PIC",
+          "-mno-abicalls",
+          "-fno-builtin",
+          "-funsigned-char"
+        ]
+      }
+    },
+    {
+      "source": "src/overlays/descriptor_09/func_00157EE8.c",
+      "sourceClass": "PURE_C",
+      "sourceSha256": "20205202532F465528247BEC9B539348E52693DE71AC482BD677BEC19C72FBF1",
+      "file": "game/accepted/library/src/overlays/descriptor_09/func_00157EE8.c",
+      "symbols": [
+        "func_00157EE8"
+      ],
+      "owners": [
+        {
+          "symbol": "func_00157EE8",
+          "functions": [
+            "func_00157EE8"
+          ],
+          "proof": {
+            "path": "generated/c/func_00157EE8.source-object-proof.json",
+            "bytes": 13853,
+            "sha256": "11B0A5A6618C3285BD59EDF7B3DA7910CD31EA00A4AB6197CA6D5E8C4B5CEF16"
+          },
+          "textMode": "section-assigned",
+          "physicalOwners": [
+            {
+              "romStart": 1408744,
+              "bytes": 68,
+              "sectionName": ".ob64.r2760",
+              "sha256": "432E0932C6A9229F0DB3B406751D4C67E29A6F297120E3E883C71C9C3CBCB532"
             }
           ]
         }
@@ -111763,7 +113384,7 @@
     {
       "source": "src/overlays/descriptor_10/func_001F3714.c",
       "sourceClass": "PURE_C",
-      "sourceSha256": "5C1A992B63534ECB240D30363CD6D1C957B3D1264CA0853F6BAD34D484CF3CCD",
+      "sourceSha256": "914343A92CFC60688657A212839EF96CC809BA6276A1E62A7B9A5A1F41EB3507",
       "file": "game/accepted/library/src/overlays/descriptor_10/func_001F3714.c",
       "symbols": [
         "func_001F3714"
@@ -111777,7 +113398,7 @@
           "proof": {
             "path": "generated/c/func_001F3714.source-object-proof.json",
             "bytes": 14999,
-            "sha256": "C5FBD64C20B69A6FBE87F3BE094020EBBE4929B335CF853DDC2181E11F09D236"
+            "sha256": "8F7C7307FBA08E26D3EBA14358074C60B2A3C4827BF7DBB62EC519A37E6A04EB"
           },
           "textMode": "section-assigned",
           "physicalOwners": [
@@ -115050,6 +116671,57 @@
               "bytes": 32,
               "sectionName": ".ob64.r3941",
               "sha256": "596BB70BCB33C369A6C4EBCCC8E43FB27586F27813AA7AA1C9D58B4E1D801413"
+            }
+          ]
+        }
+      ],
+      "dependencies": [],
+      "compiler": {
+        "manifestPath": "docs/external-intake/phase6-kmc-reproduction-20260801/reproduction-manifest.json",
+        "manifestSha256": "98C8ACC06A8FBF40DADBD25AE20C2539E8765E14EA12895158C37CC413D06C26",
+        "executableSha256": "F3F1C99A322F5B3D8C108C2A44AF1D6D084DD27575C5D60BF0F0D33FFF34B1C6",
+        "flags": [
+          "-quiet",
+          "-O2",
+          "-meb",
+          "-mips3",
+          "-mgp32",
+          "-mfp32",
+          "-G",
+          "0",
+          "-fno-PIC",
+          "-mno-abicalls",
+          "-fno-builtin",
+          "-funsigned-char"
+        ]
+      }
+    },
+    {
+      "source": "src/overlays/descriptor_10/func_002104AC.c",
+      "sourceClass": "PURE_C",
+      "sourceSha256": "98BD71045A51FDEFD40ABC40060D870006F5C4298DD8C02671EB9430C7A7169C",
+      "file": "game/accepted/library/src/overlays/descriptor_10/func_002104AC.c",
+      "symbols": [
+        "func_002104AC"
+      ],
+      "owners": [
+        {
+          "symbol": "func_002104AC",
+          "functions": [
+            "func_002104AC"
+          ],
+          "proof": {
+            "path": "generated/c/func_002104AC.source-object-proof.json",
+            "bytes": 11481,
+            "sha256": "40EB3CA0FFF5389C706347E42E6E05BD550B5BDEDED14ED0056EB7DB5E052605"
+          },
+          "textMode": "section-assigned",
+          "physicalOwners": [
+            {
+              "romStart": 2163884,
+              "bytes": 60,
+              "sectionName": ".ob64.r3942",
+              "sha256": "5DACD78181A0EF347CC6CB2699DED11A33F9FD6C272E33E7891E32C77B2FF2D9"
             }
           ]
         }
@@ -136901,7 +138573,7 @@
     {
       "source": "src/overlays/descriptor_14/func_002834C4.c",
       "sourceClass": "PURE_C",
-      "sourceSha256": "591D16AA1A16DDC4348FE2C6F8FF8D1DF5AC33983F76CBF76399BD7DC7E566EB",
+      "sourceSha256": "C55511379F56FAEA7A22F4C1A9C1E21CC94D13D02DF0ADAA16C9CE2DFE31C225",
       "file": "game/accepted/library/src/overlays/descriptor_14/func_002834C4.c",
       "symbols": [
         "func_002834C4"
@@ -136914,8 +138586,8 @@
           ],
           "proof": {
             "path": "generated/c/func_002834C4.source-object-proof.json",
-            "bytes": 17300,
-            "sha256": "167CC57855E6C1D411DF8333134B03F821932FF7A842787B7F2F740B43024620"
+            "bytes": 17476,
+            "sha256": "51DE1578B857BFBB7D49354DA759C785E64CAD807106B1C5682B2C0B89DE1AA0"
           },
           "textMode": "section-assigned",
           "physicalOwners": [
@@ -136928,7 +138600,14 @@
           ]
         }
       ],
-      "dependencies": [],
+      "dependencies": [
+        {
+          "path": "include/game/sound_channel.h",
+          "bytes": 477,
+          "sha256": "84F6AD6060E16A913F3BB10306CFC7D4831FADF2F346EE2080EB61E30F749F41",
+          "file": "game/accepted/library/include/game/sound_channel.h"
+        }
+      ],
       "compiler": {
         "manifestPath": "docs/external-intake/phase6-kmc-reproduction-20260801/reproduction-manifest.json",
         "manifestSha256": "98C8ACC06A8FBF40DADBD25AE20C2539E8765E14EA12895158C37CC413D06C26",
@@ -139198,6 +140877,108 @@
       }
     },
     {
+      "source": "src/overlays/descriptor_16/func_0027D050.c",
+      "sourceClass": "PURE_C",
+      "sourceSha256": "2D5756FCFA0776DB971E5C5259F976AFB9D3F7AB9F96432C02331BBB59200459",
+      "file": "game/accepted/library/src/overlays/descriptor_16/func_0027D050.c",
+      "symbols": [
+        "func_0027D050"
+      ],
+      "owners": [
+        {
+          "symbol": "func_0027D050",
+          "functions": [
+            "func_0027D050"
+          ],
+          "proof": {
+            "path": "generated/c/func_0027D050.source-object-proof.json",
+            "bytes": 53213,
+            "sha256": "DB91F80260D7DA754D42EC9BFF015A8D507A497BD5592E6158F1B71230D41883"
+          },
+          "textMode": "section-assigned",
+          "physicalOwners": [
+            {
+              "romStart": 2609232,
+              "bytes": 700,
+              "sectionName": ".ob64.r5010",
+              "sha256": "0611F8B0FB3832698D1576F04FA0A42F9355B17C8447A47C88ABD6B15646BD86"
+            }
+          ]
+        }
+      ],
+      "dependencies": [],
+      "compiler": {
+        "manifestPath": "docs/external-intake/phase6-kmc-reproduction-20260801/reproduction-manifest.json",
+        "manifestSha256": "98C8ACC06A8FBF40DADBD25AE20C2539E8765E14EA12895158C37CC413D06C26",
+        "executableSha256": "F3F1C99A322F5B3D8C108C2A44AF1D6D084DD27575C5D60BF0F0D33FFF34B1C6",
+        "flags": [
+          "-quiet",
+          "-O2",
+          "-meb",
+          "-mips3",
+          "-mgp32",
+          "-mfp32",
+          "-G",
+          "0",
+          "-fno-PIC",
+          "-mno-abicalls",
+          "-fno-builtin",
+          "-funsigned-char"
+        ]
+      }
+    },
+    {
+      "source": "src/overlays/descriptor_16/func_0027D930.c",
+      "sourceClass": "PURE_C",
+      "sourceSha256": "8AD318F951D6ED47DB68ABECA89A5CED28AA13AFA507065F098F33BCC746827F",
+      "file": "game/accepted/library/src/overlays/descriptor_16/func_0027D930.c",
+      "symbols": [
+        "func_0027D930"
+      ],
+      "owners": [
+        {
+          "symbol": "func_0027D930",
+          "functions": [
+            "func_0027D930"
+          ],
+          "proof": {
+            "path": "generated/c/func_0027D930.source-object-proof.json",
+            "bytes": 64168,
+            "sha256": "0FE170167485CC94A11E4E34F2219B2D6E2369138A169563A4AE925C2C7EB722"
+          },
+          "textMode": "section-assigned",
+          "physicalOwners": [
+            {
+              "romStart": 2611504,
+              "bytes": 532,
+              "sectionName": ".ob64.r5014",
+              "sha256": "41B4E574DF6D2F12E0AD25908A4B40D040885070A25E626DB583C7C7FF893B97"
+            }
+          ]
+        }
+      ],
+      "dependencies": [],
+      "compiler": {
+        "manifestPath": "docs/external-intake/phase6-kmc-reproduction-20260801/reproduction-manifest.json",
+        "manifestSha256": "98C8ACC06A8FBF40DADBD25AE20C2539E8765E14EA12895158C37CC413D06C26",
+        "executableSha256": "F3F1C99A322F5B3D8C108C2A44AF1D6D084DD27575C5D60BF0F0D33FFF34B1C6",
+        "flags": [
+          "-quiet",
+          "-O2",
+          "-meb",
+          "-mips3",
+          "-mgp32",
+          "-mfp32",
+          "-G",
+          "0",
+          "-fno-PIC",
+          "-mno-abicalls",
+          "-fno-builtin",
+          "-funsigned-char"
+        ]
+      }
+    },
+    {
       "source": "src/overlays/descriptor_16/func_0027FC24.c",
       "sourceClass": "PURE_C",
       "sourceSha256": "92D0FDC973B55CDAEAF4A0E95E778025B84CA26D454179AE8EBD96D6F4A5EDA3",
@@ -139427,6 +141208,57 @@
               "bytes": 80,
               "sectionName": ".ob64.r5034",
               "sha256": "F3D1AB59062BBE7B22D9D50914893F66C34D6422FA2ADD9DA4CA2CE5E7F4D37F"
+            }
+          ]
+        }
+      ],
+      "dependencies": [],
+      "compiler": {
+        "manifestPath": "docs/external-intake/phase6-kmc-reproduction-20260801/reproduction-manifest.json",
+        "manifestSha256": "98C8ACC06A8FBF40DADBD25AE20C2539E8765E14EA12895158C37CC413D06C26",
+        "executableSha256": "F3F1C99A322F5B3D8C108C2A44AF1D6D084DD27575C5D60BF0F0D33FFF34B1C6",
+        "flags": [
+          "-quiet",
+          "-O2",
+          "-meb",
+          "-mips3",
+          "-mgp32",
+          "-mfp32",
+          "-G",
+          "0",
+          "-fno-PIC",
+          "-mno-abicalls",
+          "-fno-builtin",
+          "-funsigned-char"
+        ]
+      }
+    },
+    {
+      "source": "src/overlays/descriptor_16/func_00280460.c",
+      "sourceClass": "PURE_C",
+      "sourceSha256": "5BBE905777AB7FDE15EEB89C021ED5A9AEC476BC068E9261F8FD05315D5DE94B",
+      "file": "game/accepted/library/src/overlays/descriptor_16/func_00280460.c",
+      "symbols": [
+        "func_00280460"
+      ],
+      "owners": [
+        {
+          "symbol": "func_00280460",
+          "functions": [
+            "func_00280460"
+          ],
+          "proof": {
+            "path": "generated/c/func_00280460.source-object-proof.json",
+            "bytes": 30702,
+            "sha256": "9926CB3529AA2DDBF54163380B8721460DA05A8FF3526A79DACAECB38D1184C4"
+          },
+          "textMode": "section-assigned",
+          "physicalOwners": [
+            {
+              "romStart": 2622560,
+              "bytes": 116,
+              "sectionName": ".ob64.r5035",
+              "sha256": "B2E166B98B37E18D32AB718A9B011868DEC25715F50F525A4BB5B6E389D16C42"
             }
           ]
         }
@@ -141187,6 +143019,57 @@
       }
     },
     {
+      "source": "src/overlays/descriptor_18/func_001BB720.c",
+      "sourceClass": "PURE_C",
+      "sourceSha256": "C44D3A0D05ED5CE175731AB15F45FF5BD446150D0FCDE2E54E98B7EEC60BF934",
+      "file": "game/accepted/library/src/overlays/descriptor_18/func_001BB720.c",
+      "symbols": [
+        "func_001BB720"
+      ],
+      "owners": [
+        {
+          "symbol": "func_001BB720",
+          "functions": [
+            "func_001BB720"
+          ],
+          "proof": {
+            "path": "generated/c/func_001BB720.source-object-proof.json",
+            "bytes": 20887,
+            "sha256": "6B6EA59B7C38F9B1E21CDA86D95458A7DDAF1392F3A68D84F2142F45A5ED970F"
+          },
+          "textMode": "section-assigned",
+          "physicalOwners": [
+            {
+              "romStart": 1816352,
+              "bytes": 84,
+              "sectionName": ".ob64.r3290",
+              "sha256": "D1F3AB2D87C3BCE19FB6D1FD9B250DFF7875E647810488B7F51BBF6A07274132"
+            }
+          ]
+        }
+      ],
+      "dependencies": [],
+      "compiler": {
+        "manifestPath": "docs/external-intake/phase6-kmc-reproduction-20260801/reproduction-manifest.json",
+        "manifestSha256": "98C8ACC06A8FBF40DADBD25AE20C2539E8765E14EA12895158C37CC413D06C26",
+        "executableSha256": "F3F1C99A322F5B3D8C108C2A44AF1D6D084DD27575C5D60BF0F0D33FFF34B1C6",
+        "flags": [
+          "-quiet",
+          "-O2",
+          "-meb",
+          "-mips3",
+          "-mgp32",
+          "-mfp32",
+          "-G",
+          "0",
+          "-fno-PIC",
+          "-mno-abicalls",
+          "-fno-builtin",
+          "-funsigned-char"
+        ]
+      }
+    },
+    {
       "source": "src/overlays/descriptor_18/func_001BB774.c",
       "sourceClass": "PURE_C",
       "sourceSha256": "9F3151927AEEC789CB21E7E3A58D3901ACD6658A5FA23E22C91E2156F9E6C41B",
@@ -141263,6 +143146,57 @@
               "bytes": 40,
               "sectionName": ".ob64.r3292",
               "sha256": "0145A79829B0A16E085235C44A667BF2F85190F174C673A77AF4000E26F4A23F"
+            }
+          ]
+        }
+      ],
+      "dependencies": [],
+      "compiler": {
+        "manifestPath": "docs/external-intake/phase6-kmc-reproduction-20260801/reproduction-manifest.json",
+        "manifestSha256": "98C8ACC06A8FBF40DADBD25AE20C2539E8765E14EA12895158C37CC413D06C26",
+        "executableSha256": "F3F1C99A322F5B3D8C108C2A44AF1D6D084DD27575C5D60BF0F0D33FFF34B1C6",
+        "flags": [
+          "-quiet",
+          "-O2",
+          "-meb",
+          "-mips3",
+          "-mgp32",
+          "-mfp32",
+          "-G",
+          "0",
+          "-fno-PIC",
+          "-mno-abicalls",
+          "-fno-builtin",
+          "-funsigned-char"
+        ]
+      }
+    },
+    {
+      "source": "src/overlays/descriptor_18/func_001BB7C4.c",
+      "sourceClass": "PURE_C",
+      "sourceSha256": "DD06FB4665BFEB9A8998A6A083C9AFDD31019B8021596D6D7280A15DC837B0E8",
+      "file": "game/accepted/library/src/overlays/descriptor_18/func_001BB7C4.c",
+      "symbols": [
+        "func_001BB7C4"
+      ],
+      "owners": [
+        {
+          "symbol": "func_001BB7C4",
+          "functions": [
+            "func_001BB7C4"
+          ],
+          "proof": {
+            "path": "generated/c/func_001BB7C4.source-object-proof.json",
+            "bytes": 20886,
+            "sha256": "61DCD9FE9FFA03B735E54223492751480AA0E77914FDC3A8F4AAD5823D9D966F"
+          },
+          "textMode": "section-assigned",
+          "physicalOwners": [
+            {
+              "romStart": 1816516,
+              "bytes": 68,
+              "sectionName": ".ob64.r3293",
+              "sha256": "A95C20F49279465AAA4A2A61A491D239C6DA622C214C68CD33DB04BA8CB260D2"
             }
           ]
         }
@@ -142385,6 +144319,108 @@
               "bytes": 128,
               "sectionName": ".ob64.r3319",
               "sha256": "B3162041EC882E7177AC097673CF718E8F50E6A1BAC906C3527790EDA5B7046F"
+            }
+          ]
+        }
+      ],
+      "dependencies": [],
+      "compiler": {
+        "manifestPath": "docs/external-intake/phase6-kmc-reproduction-20260801/reproduction-manifest.json",
+        "manifestSha256": "98C8ACC06A8FBF40DADBD25AE20C2539E8765E14EA12895158C37CC413D06C26",
+        "executableSha256": "F3F1C99A322F5B3D8C108C2A44AF1D6D084DD27575C5D60BF0F0D33FFF34B1C6",
+        "flags": [
+          "-quiet",
+          "-O2",
+          "-meb",
+          "-mips3",
+          "-mgp32",
+          "-mfp32",
+          "-G",
+          "0",
+          "-fno-PIC",
+          "-mno-abicalls",
+          "-fno-builtin",
+          "-funsigned-char"
+        ]
+      }
+    },
+    {
+      "source": "src/overlays/descriptor_18/func_001BD4B0.c",
+      "sourceClass": "PURE_C",
+      "sourceSha256": "A4D1A89A22F44EAF20C6BFA413498BF7264C750C93617B06822A44ED9F1773C9",
+      "file": "game/accepted/library/src/overlays/descriptor_18/func_001BD4B0.c",
+      "symbols": [
+        "func_001BD4B0"
+      ],
+      "owners": [
+        {
+          "symbol": "func_001BD4B0",
+          "functions": [
+            "func_001BD4B0"
+          ],
+          "proof": {
+            "path": "generated/c/func_001BD4B0.source-object-proof.json",
+            "bytes": 50668,
+            "sha256": "52172590A7BA21E238492924405EF979FF7A8D7C1060D0A285A24330D38C08B6"
+          },
+          "textMode": "section-assigned",
+          "physicalOwners": [
+            {
+              "romStart": 1823920,
+              "bytes": 588,
+              "sectionName": ".ob64.r3320",
+              "sha256": "F1EBA4B6F99947223C06024A27A0908618D4D18B849ED84B08CEB60EC4DAB5C1"
+            }
+          ]
+        }
+      ],
+      "dependencies": [],
+      "compiler": {
+        "manifestPath": "docs/external-intake/phase6-kmc-reproduction-20260801/reproduction-manifest.json",
+        "manifestSha256": "98C8ACC06A8FBF40DADBD25AE20C2539E8765E14EA12895158C37CC413D06C26",
+        "executableSha256": "F3F1C99A322F5B3D8C108C2A44AF1D6D084DD27575C5D60BF0F0D33FFF34B1C6",
+        "flags": [
+          "-quiet",
+          "-O2",
+          "-meb",
+          "-mips3",
+          "-mgp32",
+          "-mfp32",
+          "-G",
+          "0",
+          "-fno-PIC",
+          "-mno-abicalls",
+          "-fno-builtin",
+          "-funsigned-char"
+        ]
+      }
+    },
+    {
+      "source": "src/overlays/descriptor_18/func_001BD6FC.c",
+      "sourceClass": "PURE_C",
+      "sourceSha256": "70A668F8A695D478734936EA7B775F0EE8BD22472878E76FD39F8B9CA6125BB3",
+      "file": "game/accepted/library/src/overlays/descriptor_18/func_001BD6FC.c",
+      "symbols": [
+        "func_001BD6FC"
+      ],
+      "owners": [
+        {
+          "symbol": "func_001BD6FC",
+          "functions": [
+            "func_001BD6FC"
+          ],
+          "proof": {
+            "path": "generated/c/func_001BD6FC.source-object-proof.json",
+            "bytes": 46402,
+            "sha256": "924520105C8A8E804A5761F134E68894EE45686C0108B196E52D3BA0CB29080B"
+          },
+          "textMode": "section-assigned",
+          "physicalOwners": [
+            {
+              "romStart": 1824508,
+              "bytes": 416,
+              "sectionName": ".ob64.r3321",
+              "sha256": "5C45708E31345C79145607F28D70F0C7603FFCA2D5F8C81C8878EB0092980530"
             }
           ]
         }

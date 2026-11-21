@@ -1,5 +1,6 @@
 #include "app/view_position.h"
 #include "app/save_unit_editor.h"
+#include "engine/name_tables.h"
 #include "app/save_character_card.h"
 #include "app/item_picker.h"
 #include "app/formation_board.h"
@@ -667,6 +668,7 @@ void SaveUnitEditor::refresh() {
         QSet<int> grouped;
         for (const auto &legion:doc.legions()) for(int id:legion.units) if(id!=255)grouped.insert(id);
         FormationBoard thumbnail(editor_->project(),"armyThumbnail",true);
+        const auto tactics = NameTables::squadTacticNames(editor_->project()->rom());
         auto append=[&](const SaveUnit &unit,QListWidget *list,bool commander=false) {
             thumbnail.clearUnits();
             for (int i=0;i<unit.members.size();++i) if (unit.members[i]) {
@@ -686,7 +688,8 @@ void SaveUnitEditor::refresh() {
             QVariantList polygons;
             for(int cell=0;cell<9;++cell)polygons.append(QVariant::fromValue(thumbnail.overviewCellPolygon(cell)));
             item->setData(ArmyOverviewCells,polygons);
-            item->setToolTip(item->text());
+            item->setToolTip(item->text() + "\n" +
+                tactics.value(unit.tactic, QString("Tactic %1").arg(unit.tactic)));
             if(unit.index==prior)list->setCurrentItem(item);
         };
         for(const auto &unit:all)if(!grouped.contains(unit.index))append(unit,units_);
@@ -724,8 +727,9 @@ void SaveUnitEditor::showUnit() {
     ids_.clear();
     cells_.clear();
     tactic_->clear();
-    for (const auto &label : {"Autonomous", "Attack Strongest", "Attack Leader", "Attack Weakest"})
-        tactic_->addItem(label, tactic_->count());
+    if (editor_->project())
+        for (const auto &label : NameTables::squadTacticNames(editor_->project()->rom()))
+            tactic_->addItem(label, tactic_->count());
     if (editor_->document() && (shownUnit_ >= 0)) {
         const int index = shownUnit_;
         for (const auto &unit : editor_->document()->units()) {

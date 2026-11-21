@@ -26,6 +26,7 @@ class SceneReportArt {
   private:
     void drawPaper(QPainter &, QRect, const QByteArray &record, bool lit) const;
     QImage paper_, finger_, more_, arrows_, scroll_, labels_;
+    std::array<QImage, 4> statusLabels_;
     std::array<QImage, 3> help_;
     std::array<QImage, 11> trim_;
     ScenePanelFont font_;

@@ -326,6 +326,45 @@ function main() {
     return 'Existing Editor runtime';
   };
   const semanticNames = new Map([
+    ['func_0001237c', 'Initialize an audio bank once, rebasing its offsets and sound entry pointers.'],
+    ['func_00014a14', 'Read sequencer offsets and set the channel volume and pitch-bend stream pointers.'],
+    ['func_00048a68', 'Update the one-based bit in the packed table at RAM 80196A81.'],
+    ['func_00048af0', 'Update the one-based bit in the separate packed table at RAM 80196A93.'],
+    ['func_00051400', 'Advance the text cursor and accumulate its following decimal digits.'],
+    ['func_00051a50', 'Load a CI4 texture tile with the supplied dimensions and wrap or mask parameters.'],
+    ['func_00052ae8', 'Select one of four panel label images, palettes and screen rectangles by the upper content-key bits.'],
+    ['func_0005c1d0', 'Select a resident pointer according to the status flags and availability of the alternate pointer.'],
+    ['func_0006f47c', 'Recolor an RGBA pixel from its brightest channel using two tonal ranges and preserve its alpha.'],
+    ['func_000b85b4', 'Reset item-menu selection and sentinel fields in the current state record.'],
+    ['func_000f1d54', 'Prepare an identity matrix and emit display-list drawing state in overlay 03.'],
+    ['func_000f5450', 'Set tile scrolling and issue display-list commands using overlay 03 state.'],
+    ['func_000f6104', 'Emit primitive alpha from the current floating-point fade in overlay 03.'],
+    ['func_000f6340', 'Draw using member 0 of child 4 in resource 02093576 under overlay 03.'],
+    ['func_000f6474', 'Draw a second overlay 03 variant using member 0 of the same resource child.'],
+    ['func_000f65a8', 'Draw using member 4 of child 4 in resource 02093576 under overlay 03.'],
+    ['func_000f66dc', 'Draw using member 3 of child 4 in resource 02093576 under overlay 03.'],
+    ['func_001520e0', 'Set texture and palette drawing state from the overlay 09 mode table.'],
+    ['func_00152c6c', 'Read current and base class from the chosen player or enemy character, mapping retail indices 100 and up to slot zero.'],
+    ['func_00153ce0', 'Skip a zero indicator and choose drawing state and the indicator image for other values.'],
+    ['func_00157ee8', 'Update the menu selection field from the active row and page.'],
+    ['func_0017841c', 'Call the active update service only when the overlay state byte is set.'],
+    ['func_0018d164', 'Draw the squad information window, including its label, first member, tactic and legion context.'],
+    ['func_001a4058', 'Advance the overlay transition according to the current phase and controller input.'],
+    ['func_001bb720', 'Consume a four-byte overlay 18 script command and clear bits in two halfword masks.'],
+    ['func_001bb7c4', 'Consume an overlay 18 command, OR its operand into the mask and mark pending work.'],
+    ['func_001bd4b0', 'Draw a selected overlay 18 graphic at supplied coordinates.'],
+    ['func_001bd6fc', 'Compose the overlay 18 graphic from multiple parts at offsets from the object coordinates.'],
+    ['func_002104ac', 'Copy bytes backwards starting from the ends of the supplied ranges.'],
+    ['func_00240048', 'Set drawing state and submit a sized graphic from the current overlay context.'],
+    ['func_00240d20', 'Position target indicators according to the target predicates and stored coordinates.'],
+    ['func_0027d050', 'Set up a texture using the separate overlay 16 draw-mode table.'],
+    ['func_0027d930', 'Place overlay 16 artwork with mode-dependent offsets.'],
+    ['func_00280460', 'Use the current panel opacity and invoke four subordinate draw routines.'],
+    ['func_002908cc', 'Locate the title palette after padded image rows and submit the image at the origin.'],
+    ['func_0029c404', 'Advance twenty scene RGB fades and publish slot zero to the world color state.'],
+    ['func_002a175c', 'Write the low opacity byte for one occupied actor or all twenty-eight slots.'],
+    ['func_002a7010', 'Store the three effect coordinate words, schedule the selected callback and return its handle.'],
+    ['func_002a8e44', 'Compare the two object slot IDs and distinguish results 0, 1 and 2 using the live owner state.'],
     ['func_000ae30c', 'Push the current item-menu state and enter the requested menu state.'],
     ['func_000b1f00', 'Invoke the original default unit-selection continuation.'],
     ['func_000b4a70', 'Select the original item-menu notification route from menu state.'],
@@ -367,6 +406,27 @@ function main() {
     }
   }
   const decisions = [
+    ['func_00051a50', 'Report panel artwork', 'qualified-renderer-input',
+      'The resident label renderer calls this texture loader with the CI4 sheet address and dimensions. Its palette is selected separately.',
+      [['engine/scene_report_art.cpp', 'statusLabels_ ='], ['tests/retail-panel-and-controller-mips.cjs', 'm.trap(0x8017bb50']]],
+    ['func_00052ae8', 'Report panel artwork', 'portable-host-adaptation',
+      'The report renderer selects the four images and palettes by content key only for callbacks that draw this label. The instruction check covers normal and double-resolution rectangles.',
+      [['engine/scene_report_art.cpp', 'const quint32 callback ='], ['tests/retail-panel-and-controller-mips.cjs', 'function checkLabel']]],
+    ['func_0018d164', 'Save Editor squad information and scenario strategy', 'qualified-display-consumer',
+      'The secondary squad window draws the first member and the resident tactic text. Save Editor and scenario controls follow the same four ROM name pointers with their own stored IDs.',
+      [['engine/name_tables.cpp', 'QStringList NameTables::squadTacticNames'], ['app/save_unit_editor.cpp', 'const auto tactics ='], ['tests/retail-panel-and-controller-mips.cjs', 'function checkSquad']]],
+    ['func_002908cc', 'Chapter cards and Hugo’s Report backgrounds', 'qualified-renderer-input',
+      'The first mission image is submitted at the origin with its palette after all padded rows. The native image decoder already uses this layout.',
+      [['engine/scene_chapter_card.cpp', 'companionBase_ = nativeImage'], ['engine/image.cpp', 'const qsizetype end ='], ['tests/retail-panel-and-controller-mips.cjs', 'function checkTitle']]],
+    ['func_0029c404', 'Cutscene environment color transitions', 'compiled-C-preview',
+      'Each color update executes the compiled owner using the twenty fade slots and reads back the scene RGB written by slot zero.',
+      [['engine/scene_effects.cpp', 'acceptedRomBytes(0x29c404'], ['tests/scene_runtime_tests.cpp', 'void effectsAgainstMips']]],
+    ['func_002a175c', 'Cutscene actor opacity', 'qualified-host-adaptation',
+      'Command 48 writes the low byte to occupied actors, selecting one slot or all twenty-eight. The host preserves that selection.',
+      [['engine/scene_actors.cpp', 'actors_[i]->setOpacity'], ['engine/actor_instance.cpp', 'put8(record_, 0x13c']]],
+    ['func_002a7010', 'Positioned cutscene controllers', 'exported-dispatcher-and-operand-guide',
+      'The adapted dispatcher keeps the scheduler handle and forwards the three float argument words. Selecting which overlay callback actually runs still needs the loaded scene context.',
+      [['game/director/story-logic.c', 'void *func_002A7010'], ['tools/generate-director-grammar.cjs', "0x80000009: ['controller_selector'"], ['tests/retail-panel-and-controller-mips.cjs', 'function checkEffect']]],
     ['func_00014530', 'Imported attack sound audition', 'native-imported-sound-tempo',
       'The imported 3,200-sample tone reaches this tempo-command entry in the original sequencer. The desktop regression checks its rendered stereo output.',
       [['engine/sound_preview.cpp', 'call(0x8008202c, {nextBank'], ['tests/audio_cues_tests.cpp', 'void stereoPanFromCurrentRom']]],
@@ -439,6 +499,7 @@ function main() {
   }
   for (const row of byRom) {
     row.consumers = [];
+    row.retailBehavior = semanticNames.get(norm(row.symbol)) || '';
     if (soundRuns.has(row.symbol)) {
       row.consumers.push({feature: 'Attack sound audition', kind: 'native-audio-entry-observed',
         reason: 'Original-instruction sequencer entered this function for sound request(s) ' + soundRuns.get(row.symbol).join(', ') + '.',
@@ -570,10 +631,10 @@ function main() {
   if (opt.output) fs.writeFileSync(opt.output, json);
   else process.stdout.write(json);
   if (opt.table) {
-    const fields = ['symbol', 'romStart', 'bytes', 'source', 'sourceClass', 'baseline', 'disposition',
+    const fields = ['symbol', 'romStart', 'bytes', 'source', 'sourceClass', 'retailBehavior', 'baseline', 'disposition',
       'previewEligible', 'features', 'consumerKinds', 'consumerFiles', 'consumerReasons',
       'VMServiceOverrides', 'interestGroups', 'excludedReferenceKinds', 'referenceFiles'];
-    const rows = byRom.map(row => [row.symbol, row.romStart, row.bytes, row.source, row.sourceClass,
+    const rows = byRom.map(row => [row.symbol, row.romStart, row.bytes, row.source, row.sourceClass, row.retailBehavior,
       row.baseline, row.disposition, row.previewEligible, row.features.join('; '),
       [...new Set(row.consumers.map(c => c.kind))].join('; '), row.consumerFiles.join('; '),
       (row.consumers.length ? [...new Set(row.consumers.map(c => c.reason))].join(' | ') :

@@ -1,8 +1,8 @@
 {
   "generator": "native/tools/generate-director-grammar.cjs",
   "source": "native/game/accepted/library/src/lib/func_00284288.c",
-  "sourceSha256": "147E507C2AB4226F860747C6567B7518998965F87AA7D599814D4D477EC7952C",
-  "sourceCommit": "098941a2731f2f786d15d79aeaf4f9ba6a67fed1",
+  "sourceSha256": "897F1734CEF9A5D235FAAB1F3186D904B34A9DC448B91B3079A38CF99BADB585",
+  "sourceCommit": "fa42b5e8465332ffd9731acbfd37c3fbdf3791cc",
   "rows": [
     {
       "opcode": 0,
@@ -1867,12 +1867,12 @@
       "opcode": 2147483657,
       "words": 5,
       "name": "positioned_mode2_controller_create",
-      "description": "Creates one of six positioned mode-2 controllers. Operand 0 selects callback 0 through 5. Operands 1 through 3 are coordinates divided by 1000.",
+      "description": "Starts the selected mode-2 controller (0 through 5). The script divides each signed coordinate by 1000. The launcher passes the three float words unchanged and the scene keeps the handle returned by the scheduler.",
       "operands": [
-        "operand_0",
-        "operand_1",
-        "operand_2",
-        "operand_3"
+        "controller_selector",
+        "x_milliunits",
+        "y_milliunits",
+        "z_milliunits"
       ],
       "query": null,
       "mode": null

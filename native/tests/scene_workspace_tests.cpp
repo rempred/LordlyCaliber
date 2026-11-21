@@ -1553,7 +1553,7 @@ class SceneWorkspaceTests : public QObject {
         events.setTrees(4,QJsonArray{trigger},programs);
         project.setSceneEvents(events.json());project.saveFolder(QDir(run).filePath("project"));
         auto build=rebuild(project,tools,QDir(run).filePath("edited-build"));
-        const auto filename=QDir(run).filePath("Ogre Battle 64 - Person of Lordly Caliber (USA).z64");exportRom(project,build,filename);
+        const auto filename=QDir(run).filePath(QFileInfo(qEnvironmentVariable("LORDLY_TEST_ROM")).fileName());exportRom(project,build,filename);
         const auto output=Rom::open(filename);QVERIFY(hasSceneLogicRuntime(output));
         const auto placement=ClassPlacement::read(output);QVERIFY(placement);
         QFile meta(QDir(run).filePath("probe.json"));QVERIFY(meta.open(QIODevice::WriteOnly));meta.write(QJsonDocument(QJsonObject{{"flagsAddress",double(placement->layout.customFlags)},{"startFlag",flag},{"doneFlag",done},{"scene",programs.resource(id).selectors.first()}}).toJson());

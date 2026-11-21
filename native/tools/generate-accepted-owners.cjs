@@ -124,6 +124,8 @@ if (require.main === module) {
   const native = path.resolve(__dirname, '..');
   const result = generate(path.resolve(process.argv[2]), native, process.argv[3]);
   fs.writeFileSync(path.join(native, 'game/accepted/rom-owners.json'), JSON.stringify(result, null, 2) + '\n');
+  require('node:child_process').execFileSync(process.execPath,
+    [path.join(__dirname, 'generate-agent-rom-index.cjs'), path.resolve(process.argv[2])], {stdio: 'inherit'});
   console.log('Qualified ' + result.sources.length + ' complete accepted C sources');
 }
 module.exports = {generate};

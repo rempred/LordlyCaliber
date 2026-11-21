@@ -12,6 +12,7 @@ const context={window:{OB64:{}}};vm.createContext(context);
 vm.runInContext(fs.readFileSync(path.join(root,'cutscene-data.js'),'utf8'),context);
 const data=context.window.OB64.cutsceneData,grammar=data.directorGrammar;
 const actorFields = {
+  0x80000009: ['controller_selector','x_milliunits','y_milliunits','z_milliunits'],
   0x90: ['compare_mode','signed_target','actor_slot'],
   0xa1: ['compare_mode','signed_target','actor_slot'],
   0xae: ['panel_slot','help_section_0_to_9'],
@@ -26,6 +27,7 @@ const rows=model.entries.map(entry=>{
    ? ['actor_slot','art_bank','animation_key','facing','x_milliunits','y_milliunits','z_milliunits','variant'] : null;
  // Runtime-qualified corrections to the older browser feature reference.
  const descriptions={
+  0x80000009:'Starts the selected mode-2 controller (0 through 5). The script divides each signed coordinate by 1000. The launcher passes the three float words unchanged and the scene keeps the handle returned by the scheduler.',
   0x90:'Compares the signed actor profile. A vacant slot or zero art key gives -1. Other actors use their roster gender and alignment band, with story-class overrides.',
   0xa1:'Compares the signed roster result: 0 for a vacant or unlinked slot, 1 for a persistent character, 2 for a deployed character.',
   0xae:'Replaces the text of an open Army panel. Help 7 expands the scene subject. Help 8 and 9 expand the selected name.',

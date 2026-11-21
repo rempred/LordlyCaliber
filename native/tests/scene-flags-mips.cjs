@@ -1,17 +1,8 @@
 'use strict';
 // Run the generated target dispatcher, comparing unchanged control paths with
-// the original ROM. Only the external story-flag storage service is trapped.
+// the original ROM. External storage, callbacks and the task scheduler are observed services.
 const fs=require('node:fs'),assert=require('node:assert/strict');
-const {Mips}=require('../../tests/lib/mips-interpreter.cjs');
-class ControlMips extends Mips {
- constructor(){super();this.fp=new Uint32Array(32);}
- exec(pc,next){const w=this.r32(pc),op=w>>>26,rt=w>>>16&31,rs=w>>>21&31,a=(this.r[rs]+(w<<16>>16))>>>0;
-  if(op===61){this.w32(a,this.fp[rt+1]);this.w32(a+4,this.fp[rt]);return[next,next+4];}
-  if(op===53){this.fp[rt+1]=this.r32(a);this.fp[rt]=this.r32(a+4);return[next,next+4];}
-  if(op===17&&rs===4){this.fp[w>>>11&31]=this.r[rt];return[next,next+4];}
-  return super.exec(pc,next);
- }
-}
+const {FloatMips: ControlMips}=require('./float-mips.cjs');
 const rom=fs.readFileSync(process.argv[2]);if(rom.readUInt32BE(0)===0x37804012)rom.swap16();
 const d=0x387c0+14*40,base=rom.readUInt32BE(d),lo=rom.readUInt32BE(d+8),hi=rom.readUInt32BE(d+12);
 const entry=Number(process.argv[4]),code=fs.readFileSync(process.argv[3]);
@@ -22,11 +13,25 @@ function run(words,patched,mode=2,initial={}){
  m.trap(0x80000100,c=>{c.set('v0',flags[c.get('a0')]||0);});
  m.trap(0x80000110,c=>{flags[c.get('a0')]=c.get('a2');calls.push([c.get('a0'),c.get('a1'),c.get('a2')]);});
  m.trap(0x8016fef4,c=>{calls.push(['native',c.get('a0')]);c.set('v0',1);});
+ if (words[0] === 0x80000009) {
+   m.w32(0x8022a974,obj);
+   m.w32(0x80239110+4*words[1],0x8023aa20);
+   m.load(0x802377e0,rom.subarray(0x2a7010,0x2a7060));
+   m.trap(0x8020dd60,c=>{
+     calls.push([c.get('a0'),c.get('a1'),c.r32(0x80220f68),c.r32(0x80220f6c),c.r32(0x80220f70)]);
+     c.set('v0',0x80312468);
+   });
+ }
  m.call(patched?entry:base+0x284288-lo,0x80000080);
  assert.equal(m.get('sp'),0x803ffe00);
- return {flags,calls,result:m.get('v0'),resume:m.r32(0x8022a950),counter:m.r32(0x8022a990)};
+ return {flags,calls,result:m.get('v0'),resume:m.r32(0x8022a950),counter:m.r32(0x8022a990),handle:m.r32(obj)};
 }
 const stop=0x80000001;
+for(const patched of [false,true]){
+ const actual=run([0x80000009,3,-750,500,14500,stop],patched);
+ assert.deepEqual(actual.calls,[[0x8023aa20,0,0xbf400000,0x3f000000,0x41680000]]);
+ assert.equal(actual.handle,0x80312468);
+}
 for(const mode of [0,1,2])for(const w of [[stop],[0x8e,123,456,stop],[1,0,0x80000000,stop],[0x8f,0,1,5,1,0x80000002,stop]])assert.deepEqual(run(w,true,mode),run(w,false,mode));
 for(const flag of [0,98,255,256,767])for(const state of [0,1,2]){
  const actual=run([0x8e,0x4c430000|flag,state,stop],true,2,{[flag]:1});

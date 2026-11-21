@@ -5,7 +5,24 @@ const catalog=JSON.parse(fs.readFileSync(path.join(root,'game/accepted/rom-owner
 const owner=catalog.sources.find(x=>x.name==='func_00284288');
 const original=fs.readFileSync(path.join(root,owner.source));
 if(crypto.createHash('sha256').update(original).digest('hex').toUpperCase()!==owner.sourceSha256)throw Error('Accepted Director source changed');
-let source=original.toString('utf8').replace(/\r\n/g,'\n');
+// Both standalone dispatcher sources are compiled without an upstream include tree.
+// Only expand headers recorded and authenticated for this exact producer.
+const headers = new Map(owner.headers.map(h => [h.path, h]));
+const included = new Set();
+function expandHeaders(bytes) {
+  return bytes.toString('utf8').replace(/\r\n/g, '\n').replace(/^#include "([^"]+)"$/gm, (_, name) => {
+    const header = headers.get('include/' + name);
+    if (!header) throw Error('Unregistered Director header: ' + name);
+    if (included.has(name)) return '';
+    included.add(name);
+    const data = fs.readFileSync(path.join(root, header.file));
+    if (crypto.createHash('sha256').update(data).digest('hex').toUpperCase() !== header.sha256)
+      throw Error('Accepted Director header changed: ' + name);
+    return expandHeaders(data).trimEnd();
+  });
+}
+let source = expandHeaders(original);
+fs.writeFileSync(path.join(root, 'game/director/func_00284288.c'), source);
 function replace(from,to){if(source.split(from).length!==2)throw Error('Director adaptation boundary changed');source=source.replace(from,to);}
 replace('s32 func_00284288(void) {',
 `int lc_scene_flag_get(int id);

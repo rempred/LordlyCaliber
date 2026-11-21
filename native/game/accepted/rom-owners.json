@@ -1,13 +1,13 @@
 {
   "schemaVersion": 1,
   "generator": "native/tools/generate-accepted-owners.cjs",
-  "fingerprint": "81B603886B4D4582EF36675878849B082C30EC68DC5CA067A04C72E287C6EB3D",
-  "revision": "b42789195e6f3235ad8dc5e3c1f63f4503e12688",
+  "fingerprint": "A448B53753D0A64057494DD2B8EFAA0E5A4FC6F42DF225A995B6CD3D4062B274",
+  "revision": "fa42b5e8465332ffd9731acbfd37c3fbdf3791cc",
   "counts": {
-    "owners": 2611,
-    "functions": 2684,
-    "producerSources": 2480,
-    "sourceAndHeaderFiles": 2529
+    "owners": 2650,
+    "functions": 2723,
+    "producerSources": 2519,
+    "sourceAndHeaderFiles": 2569
   },
   "sources": [
     {
@@ -7784,6 +7784,35 @@
       ]
     },
     {
+      "name": "func_0001237c",
+      "source": "game/accepted/library/src/lib/func_0001237c.c",
+      "sourcePath": "src/lib/func_0001237c.c",
+      "sourceSha256": "592FE75887A0E6750BB44AB84623DDAE42DC468B5E3352538F0D66A40F41856D",
+      "headers": [],
+      "address": 2148015996,
+      "bindings": {
+        "D_800B1838": 2148210744
+      },
+      "sections": {
+        ".text": 2148015996
+      },
+      "projections": [],
+      "parts": [
+        {
+          "section": ".text",
+          "offset": 0,
+          "start": 74620,
+          "address": 2148015996,
+          "size": 132,
+          "sha256": "AABFA7DEA8B740E89C3980F0276CFB5A039AB8DC575F60AE55DD0EE8CD6C52B0",
+          "code": 1
+        }
+      ],
+      "targets": [
+        "func_0001237c"
+      ]
+    },
+    {
       "name": "func_00012400",
       "source": "game/accepted/library/src/lib/func_00012400.c",
       "sourcePath": "src/lib/func_00012400.c",
@@ -9366,6 +9395,33 @@
       ],
       "targets": [
         "func_00014a0c"
+      ]
+    },
+    {
+      "name": "func_00014a14",
+      "source": "game/accepted/library/src/lib/func_00014a14.c",
+      "sourcePath": "src/lib/func_00014a14.c",
+      "sourceSha256": "0A7B910DB462F119CB64D158D285EA186C57FAEA3B4EA41AFED1371FC07E8F2A",
+      "headers": [],
+      "address": 2148025876,
+      "bindings": {},
+      "sections": {
+        ".text": 2148025876
+      },
+      "projections": [],
+      "parts": [
+        {
+          "section": ".text",
+          "offset": 0,
+          "start": 84500,
+          "address": 2148025876,
+          "size": 112,
+          "sha256": "706B43C9C08004014F6C53E95F7B4CF3A7F7CA3CACD9C1319BEBF8697138F468",
+          "code": 1
+        }
+      ],
+      "targets": [
+        "func_00014a14"
       ]
     },
     {
@@ -21288,6 +21344,35 @@
       ]
     },
     {
+      "name": "func_00048a68",
+      "source": "game/accepted/library/src/lib/func_00048a68.c",
+      "sourcePath": "src/lib/func_00048a68.c",
+      "sourceSha256": "3166B9EBD498F2585332703A9B952A2FC165A811351AF51EA327D4DEFFA24BF0",
+      "headers": [],
+      "address": 2149002088,
+      "bindings": {
+        "D_80196A81": 2149149313
+      },
+      "sections": {
+        ".text": 2149002088
+      },
+      "projections": [],
+      "parts": [
+        {
+          "section": ".text",
+          "offset": 0,
+          "start": 297576,
+          "address": 2149002088,
+          "size": 84,
+          "sha256": "08C639D56517F4F15832153ED34206EF7606F6F6C0B835498CEA5AF564E92C70",
+          "code": 1
+        }
+      ],
+      "targets": [
+        "func_00048a68"
+      ]
+    },
+    {
       "name": "func_00048abc",
       "source": "game/accepted/library/src/lib/func_00048abc.c",
       "sourcePath": "src/lib/func_00048abc.c",
@@ -21312,6 +21397,35 @@
       ],
       "targets": [
         "func_00048abc"
+      ]
+    },
+    {
+      "name": "func_00048af0",
+      "source": "game/accepted/library/src/lib/func_00048af0.c",
+      "sourcePath": "src/lib/func_00048af0.c",
+      "sourceSha256": "880234FE5EAD4DBBC0C1B20E25AD656619E1AA829383EB3F4A5426A2E92332BE",
+      "headers": [],
+      "address": 2149002224,
+      "bindings": {
+        "D_80196A93": 2149149331
+      },
+      "sections": {
+        ".text": 2149002224
+      },
+      "projections": [],
+      "parts": [
+        {
+          "section": ".text",
+          "offset": 0,
+          "start": 297712,
+          "address": 2149002224,
+          "size": 84,
+          "sha256": "5FD37F8551FB67993A975F75BFA757793E1655F407876FF6252F1DE5DF553A68",
+          "code": 1
+        }
+      ],
+      "targets": [
+        "func_00048af0"
       ]
     },
     {
@@ -24615,7 +24729,7 @@
       "name": "func_0004ef34",
       "source": "game/accepted/library/src/lib/func_0004ef34.c",
       "sourcePath": "src/lib/func_0004ef34.c",
-      "sourceSha256": "8CD4961253CC52C9C040F34632CC074F950CB5FEC28B3A46B668C011D8E521D5",
+      "sourceSha256": "F64CB625E9714DD08CD41E18A9F7BC09EBD6AF3DC9F5495B4A6B016B90EFC721",
       "headers": [],
       "address": 2149027892,
       "bindings": {
@@ -24845,8 +24959,19 @@
       "name": "func_0004f2ac",
       "source": "game/accepted/library/src/lib/func_0004f2ac.c",
       "sourcePath": "src/lib/func_0004f2ac.c",
-      "sourceSha256": "05A4706A3D5E930C6277CF70C1444CD603A9D7D32B89AFF4C6DE48231AD4E94F",
-      "headers": [],
+      "sourceSha256": "315DA2B656F82BE4BCB3C40AC0798551B9E03F44F550E4C7975C66DBB53691EC",
+      "headers": [
+        {
+          "path": "include/common/types.h",
+          "file": "game/accepted/library/include/common/types.h",
+          "sha256": "943133AAE4A5A2DF5FC41F480D969DF1DAD701C2C238B70E2DB42E168C922AB7"
+        },
+        {
+          "path": "include/game/dialogue_text.h",
+          "file": "game/accepted/library/include/game/dialogue_text.h",
+          "sha256": "1980387F45E75553A5B0B50929DF845F318FF5A138CF40742F4118589097B157"
+        }
+      ],
       "address": 2149028780,
       "bindings": {
         "D_80190F58": 2149125976,
@@ -25261,6 +25386,33 @@
       ]
     },
     {
+      "name": "func_00051400",
+      "source": "game/accepted/library/src/lib/func_00051400.c",
+      "sourcePath": "src/lib/func_00051400.c",
+      "sourceSha256": "0AE6BBF3E1C0D7E8957462956B45F88C435F9AFDD6B4F6EB1DC331BFC949A066",
+      "headers": [],
+      "address": 2149037312,
+      "bindings": {},
+      "sections": {
+        ".text": 2149037312
+      },
+      "projections": [],
+      "parts": [
+        {
+          "section": ".text",
+          "offset": 0,
+          "start": 332800,
+          "address": 2149037312,
+          "size": 80,
+          "sha256": "DE5EB3E358A695B9A4A924BD281AA0A0107EC4BA4D5B09DB6DFD5F3124346630",
+          "code": 1
+        }
+      ],
+      "targets": [
+        "func_00051400"
+      ]
+    },
+    {
       "name": "func_00051450",
       "source": "game/accepted/library/src/lib/func_00051450.c",
       "sourcePath": "src/lib/func_00051450.c",
@@ -25525,6 +25677,35 @@
       ]
     },
     {
+      "name": "func_00051a50",
+      "source": "game/accepted/library/src/lib/func_00051a50.c",
+      "sourcePath": "src/lib/func_00051a50.c",
+      "sourceSha256": "95630BB3B9B2B3D2C68C0ADDD22A03B40C4B67B6390DDC4B42253ADD10272DCF",
+      "headers": [],
+      "address": 2149038928,
+      "bindings": {
+        "gTitleCardDisplayListCursor": 2148440992
+      },
+      "sections": {
+        ".text": 2149038928
+      },
+      "projections": [],
+      "parts": [
+        {
+          "section": ".text",
+          "offset": 0,
+          "start": 334416,
+          "address": 2149038928,
+          "size": 504,
+          "sha256": "06142813E0599C888F0C1FA957A81B6EFD455A44389117EBF62D37456FA9ED20",
+          "code": 1
+        }
+      ],
+      "targets": [
+        "func_00051a50"
+      ]
+    },
+    {
       "name": "func_00051dd4",
       "source": "game/accepted/library/src/lib/func_00051dd4.c",
       "sourcePath": "src/lib/func_00051dd4.c",
@@ -25611,6 +25792,49 @@
       ],
       "targets": [
         "func_000521fc"
+      ]
+    },
+    {
+      "name": "func_00052ae8",
+      "source": "game/accepted/library/src/lib/func_00052ae8.c",
+      "sourcePath": "src/lib/func_00052ae8.c",
+      "sourceSha256": "876FFC3B13E4D34858F401970E8636E8AE7040150E3AC76BD090FF53D0EF5F52",
+      "headers": [
+        {
+          "path": "include/common/types.h",
+          "file": "game/accepted/library/include/common/types.h",
+          "sha256": "943133AAE4A5A2DF5FC41F480D969DF1DAD701C2C238B70E2DB42E168C922AB7"
+        },
+        {
+          "path": "include/game/cutscene_panels.h",
+          "file": "game/accepted/library/include/game/cutscene_panels.h",
+          "sha256": "954308348940948C6518BED81DA4E631F7451DC66E0BB7974ED5919B7FF46368"
+        }
+      ],
+      "address": 2149043176,
+      "bindings": {
+        "D_80187020": 2149085216,
+        "gTitleCardDisplayListCursor": 2148440992,
+        "D_8018FDC0": 2149121472,
+        "func_00051a50": 2149038928
+      },
+      "sections": {
+        ".text": 2149043176
+      },
+      "projections": [],
+      "parts": [
+        {
+          "section": ".text",
+          "offset": 0,
+          "start": 338664,
+          "address": 2149043176,
+          "size": 2792,
+          "sha256": "F030670B8744B4930CB9EF2F5D1B7804B82CE9062E1175CC750BB6DB68F5AAFE",
+          "code": 1
+        }
+      ],
+      "targets": [
+        "func_00052ae8"
       ]
     },
     {
@@ -26208,6 +26432,37 @@
       ]
     },
     {
+      "name": "func_0005c1d0",
+      "source": "game/accepted/library/src/lib/func_0005c1d0.c",
+      "sourcePath": "src/lib/func_0005c1d0.c",
+      "sourceSha256": "AD5FDA5F0E3A3C5485EB6BCA21F8A446F43A78985346AA442E77374072ECF89A",
+      "headers": [],
+      "address": 2149081808,
+      "bindings": {
+        "D_80196AEC": 2149149420,
+        "D_8018FE44": 2149121604,
+        "D_8018FE30": 2149121584
+      },
+      "sections": {
+        ".text": 2149081808
+      },
+      "projections": [],
+      "parts": [
+        {
+          "section": ".text",
+          "offset": 0,
+          "start": 377296,
+          "address": 2149081808,
+          "size": 56,
+          "sha256": "553F7626C54A9DAADF4F3080983D5D765911A68B62B297DD361C2A3F1423B848",
+          "code": 1
+        }
+      ],
+      "targets": [
+        "func_0005c1d0"
+      ]
+    },
+    {
       "name": "func_00067fa8",
       "source": "game/accepted/library/src/lib/func_00067FA8.c",
       "sourcePath": "src/lib/func_00067FA8.c",
@@ -26620,7 +26875,7 @@
       "name": "func_0009ed1c",
       "source": "game/accepted/library/src/lib/func_0009ed1c.c",
       "sourcePath": "src/lib/func_0009ed1c.c",
-      "sourceSha256": "F8565749D312BB55CAF4AABBEDAC271ABEAD2AC752F7634543CB3B7AF99AB3CC",
+      "sourceSha256": "7101401D4AC4992794E9BF7A541E5B478F2364C1CC8695DCA94E7A1858E450D5",
       "headers": [],
       "address": 2149262012,
       "bindings": {
@@ -27636,6 +27891,35 @@
       ],
       "targets": [
         "func_000b84d4"
+      ]
+    },
+    {
+      "name": "func_000b85b4",
+      "source": "game/accepted/library/src/lib/func_000b85b4.c",
+      "sourcePath": "src/lib/func_000b85b4.c",
+      "sourceSha256": "AB15D16B885F0415464C80BA8B6D0D4672327239F83E93ACD3CC1C23F48DE71D",
+      "headers": [],
+      "address": 2149366612,
+      "bindings": {
+        "D_80196AF8": 2149149432
+      },
+      "sections": {
+        ".text": 2149366612
+      },
+      "projections": [],
+      "parts": [
+        {
+          "section": ".text",
+          "offset": 0,
+          "start": 755124,
+          "address": 2149366612,
+          "size": 76,
+          "sha256": "3E768CE223666CF235AD32288A0F739641E8C4C7CBCF83D8E060684E758B2F5F",
+          "code": 1
+        }
+      ],
+      "targets": [
+        "func_000b85b4"
       ]
     },
     {
@@ -29119,7 +29403,7 @@
       "name": "func_000E6D90",
       "source": "game/accepted/library/src/lib/func_000E6D90.c",
       "sourcePath": "src/lib/func_000E6D90.c",
-      "sourceSha256": "6D3DF4B83027DBEDC125A9CE6A77B0EA2FC4D8122F2F89DD69B4B7BC6FDE5CFE",
+      "sourceSha256": "EF136F6B24FD0ADCF1C06FEC47D076F21B649C573DDE40A31ED77D051546DA31",
       "headers": [
         {
           "path": "include/common/types.h",
@@ -29979,8 +30263,14 @@
       "name": "func_00102FA0",
       "source": "game/accepted/library/src/lib/func_00102fa0.c",
       "sourcePath": "src/lib/func_00102fa0.c",
-      "sourceSha256": "8288F0493335759FF2C1D76A14D0087ECE9B3EED59311CFBB8BA649384E36722",
-      "headers": [],
+      "sourceSha256": "E86790E8B813AB1CD472E40D7AF191C88F5AE278D31A84C0FCE157C61A5AB832",
+      "headers": [
+        {
+          "path": "include/game/sound_channel.h",
+          "file": "game/accepted/library/include/game/sound_channel.h",
+          "sha256": "84F6AD6060E16A913F3BB10306CFC7D4831FADF2F346EE2080EB61E30F749F41"
+        }
+      ],
       "address": 2149247072,
       "bindings": {
         "D_801F0DE0": 2149518816,
@@ -35042,6 +35332,36 @@
       ]
     },
     {
+      "name": "func_0017841C",
+      "source": "game/accepted/library/src/lib/func_0017841C.c",
+      "sourcePath": "src/lib/func_0017841C.c",
+      "sourceSha256": "C4AF07911E19156573E613723B4165AC5C1DB03A99FE32C318C665C02C054DCD",
+      "headers": [],
+      "address": 2149668044,
+      "bindings": {
+        "D_80218D91": 2149682577,
+        "D_80215AF4": 2149669620
+      },
+      "sections": {
+        ".text": 2149668044
+      },
+      "projections": [],
+      "parts": [
+        {
+          "section": ".text",
+          "offset": 0,
+          "start": 1541148,
+          "address": 2149668044,
+          "size": 40,
+          "sha256": "572F9D305B7FC1EAE45ED65E510A1EC43ACFA8146D9CD733051C9A16E6681922",
+          "code": 1
+        }
+      ],
+      "targets": [
+        "func_0017841C"
+      ]
+    },
+    {
       "name": "func_001820A4",
       "source": "game/accepted/library/src/lib/func_001820A4.c",
       "sourcePath": "src/lib/func_001820A4.c",
@@ -35115,7 +35435,7 @@
       "name": "func_0018D06C",
       "source": "game/accepted/library/src/lib/func_0018D06C.c",
       "sourcePath": "src/lib/func_0018D06C.c",
-      "sourceSha256": "AD29D6B81CF5B9D4E894558ED5961CD7C48B56FE66CDF31D02521AA0F63BA67A",
+      "sourceSha256": "FA3F81FA8E65686C2CC8E332CC706AAC30E8996AD160DF20DAC4A22248C098AD",
       "headers": [],
       "address": 2149684364,
       "bindings": {
@@ -35146,7 +35466,7 @@
       "name": "func_0018D0E0",
       "source": "game/accepted/library/src/lib/func_0018D0E0.c",
       "sourcePath": "src/lib/func_0018D0E0.c",
-      "sourceSha256": "4D80DFB8325899D8649614056057E122EB81CCA35C59B23FC2FDBD53EF5EB0DD",
+      "sourceSha256": "A758D3A026B22540A49C488C0536D764A67AFB7C87813DF74CD93B76F2E71CE1",
       "headers": [],
       "address": 2149684480,
       "bindings": {
@@ -35173,6 +35493,64 @@
       ],
       "targets": [
         "func_0018D0E0"
+      ]
+    },
+    {
+      "name": "func_0018D164",
+      "source": "game/accepted/library/src/lib/func_0018D164.c",
+      "sourcePath": "src/lib/func_0018D164.c",
+      "sourceSha256": "F7E765E8E573D0BC0AADDE7ADF648DDC0E2DF6B7CA331A87388376A90C91F0F7",
+      "headers": [],
+      "address": 2149684612,
+      "bindings": {
+        "gTitleCardDisplayListCursor": 2148440992,
+        "D_8017C4B4": 2149041332,
+        "D_8021B588": 2149692808,
+        "D_8021B5AC": 2149692844,
+        "D_8021B5B0": 2149692848,
+        "D_802027DC": 2149591004,
+        "D_80200DD0": 2149584336,
+        "g_func_001957D0_source_records": 2149151216,
+        "D_802001A8": 2149581224,
+        "D_80200A38": 2149583416,
+        "D_8021B59E": 2149692830,
+        "D_801F0BCC": 2149518284,
+        "D_8018F480": 2149119104,
+        "D_8021B5B4": 2149692852,
+        "D_801969B8": 2149149112,
+        "D_8020078C": 2149582732,
+        "D_801F36C0": 2149529280,
+        "D_801F0B90": 2149518224,
+        "D_80200F70": 2149584752,
+        "D_801D66D0": 2149410512,
+        "D_80210217": 2149646871,
+        "D_8016B070": 2148970608,
+        "D_80179034": 2149027892,
+        "D_80193BC0_copy": 2149137344,
+        "D_802012D8": 2149585624,
+        "D_801EB1D0": 2149495248,
+        "D_8021B5A8": 2149692840,
+        "D_8021B5E6": 2149692902,
+        "D_8021B5EC": 2149692908,
+        "D_80201384": 2149585796
+      },
+      "sections": {
+        ".text": 2149684612
+      },
+      "projections": [],
+      "parts": [
+        {
+          "section": ".text",
+          "offset": 0,
+          "start": 1626468,
+          "address": 2149684612,
+          "size": 2560,
+          "sha256": "2EDBAD372646535FD8690C775CCE5CF0A9D228489CD3156CF506C2EBCE3F139F",
+          "code": 1
+        }
+      ],
+      "targets": [
+        "func_0018D164"
       ]
     },
     {
@@ -36932,6 +37310,61 @@
       ],
       "targets": [
         "func_001A404C"
+      ]
+    },
+    {
+      "name": "func_001A4058",
+      "source": "game/accepted/library/src/lib/func_001A4058.c",
+      "sourcePath": "src/lib/func_001A4058.c",
+      "sourceSha256": "9462BF00FBF1E438A96EA6D4306EFAE6E7D0FBF3AB8E27EC8DDFCC7CC2420E17",
+      "headers": [
+        {
+          "path": "include/game/sound_channel.h",
+          "file": "game/accepted/library/include/game/sound_channel.h",
+          "sha256": "84F6AD6060E16A913F3BB10306CFC7D4831FADF2F346EE2080EB61E30F749F41"
+        }
+      ],
+      "address": 2149671864,
+      "bindings": {
+        "D_801F365D": 2149529181,
+        "D_80216BE4": 2149673956,
+        "D_8017BED4": 2149039828,
+        "D_8018F590": 2149119376,
+        "func_001A3180": 2149668064,
+        "D_800C4BDC": 2148289500,
+        "D_801F0CA0": 2149518496,
+        "D_801AB850": 2149234768,
+        "D_801AB0FC": 2149232892,
+        "D_80216F8C": 2149674892,
+        "g_state_slot_records": 2148434632,
+        "D_80216F70": 2149674864,
+        "D_800EB0B0": 2148446384,
+        "D_800EA7E4": 2148444132,
+        "D_80216BE0": 2149673952,
+        "func_000016C4": 2147947204,
+        "D_800E7A90": 2148432528,
+        "D_801F0DE0": 2149518816,
+        "D_801F0DE8": 2149518824,
+        "D_801C9AA4": 2149358244,
+        "func_001A3490": 2149668848
+      },
+      "sections": {
+        ".text": 2149671864
+      },
+      "projections": [],
+      "parts": [
+        {
+          "section": ".text",
+          "offset": 0,
+          "start": 1720408,
+          "address": 2149671864,
+          "size": 524,
+          "sha256": "5D791AA5AB1E045D0E8BBE722B354A149A61B6907B6D6523229AACC21CCB2406",
+          "code": 1
+        }
+      ],
+      "targets": [
+        "func_001A4058"
       ]
     },
     {
@@ -43895,6 +44328,73 @@
       ],
       "targets": [
         "func_0023FF6C"
+      ]
+    },
+    {
+      "name": "func_00240048",
+      "source": "game/accepted/library/src/lib/func_00240048.c",
+      "sourcePath": "src/lib/func_00240048.c",
+      "sourceSha256": "4D28BC18C9E4AC0EFA14C649087B405C2FDBDCE6E000E851F3282B8BBA0D19BC",
+      "headers": [],
+      "address": 2149498328,
+      "bindings": {
+        "D_801EFE48": 2149514824,
+        "gTitleCardDisplayListCursor": 2148440992,
+        "D_801F0320": 2149516064,
+        "D_801BE978": 2149312888,
+        "D_801B5CAC": 2149276844
+      },
+      "sections": {
+        ".text": 2149498328
+      },
+      "projections": [],
+      "parts": [
+        {
+          "section": ".text",
+          "offset": 0,
+          "start": 2359368,
+          "address": 2149498328,
+          "size": 384,
+          "sha256": "7C24F65E2B2F8E5FCF3BF9E6D9161DFAB7488CAADA0057AB5D0D208256E22567",
+          "code": 1
+        }
+      ],
+      "targets": [
+        "func_00240048"
+      ]
+    },
+    {
+      "name": "func_00240D20",
+      "source": "game/accepted/library/src/lib/func_00240D20.c",
+      "sourcePath": "src/lib/func_00240D20.c",
+      "sourceSha256": "3263469AA6D7ABEF453BC222275E87067E1E7EDB36F56B669A7368A62C60059E",
+      "headers": [],
+      "address": 2149501616,
+      "bindings": {
+        "gTitleCardDisplayListCursor": 2148440992,
+        "D_801EFE48": 2149514824,
+        "D_801F0380": 2149516160,
+        "D_801C8C74": 2149354612,
+        "func_00240964": 2149500660,
+        "D_801C8C90": 2149354640
+      },
+      "sections": {
+        ".text": 2149501616
+      },
+      "projections": [],
+      "parts": [
+        {
+          "section": ".text",
+          "offset": 0,
+          "start": 2362656,
+          "address": 2149501616,
+          "size": 400,
+          "sha256": "94975125B87AA13BF33BAB33CC879028DE44E7CDA0EAE37CDBF3E5D4E2F81201",
+          "code": 1
+        }
+      ],
+      "targets": [
+        "func_00240D20"
       ]
     },
     {
@@ -59207,7 +59707,7 @@
       "name": "func_00284288",
       "source": "game/accepted/library/src/lib/func_00284288.c",
       "sourcePath": "src/lib/func_00284288.c",
-      "sourceSha256": "8526301AAE6DA44D6E2CC5B527F2981C80C43AC74D280FC9757DB5E1877B4038",
+      "sourceSha256": "897F1734CEF9A5D235FAAB1F3186D904B34A9DC448B91B3079A38CF99BADB585",
       "headers": [
         {
           "path": "include/common/types.h",
@@ -61065,6 +61565,37 @@
       ]
     },
     {
+      "name": "func_002908CC",
+      "source": "game/accepted/library/src/lib/func_002908CC.c",
+      "sourcePath": "src/lib/func_002908CC.c",
+      "sourceSha256": "4E986F3326C0F478D4BEFACF733675C3EF1E06101EAD011E2497CCBE47954B60",
+      "headers": [],
+      "address": 2149796236,
+      "bindings": {
+        "gTitleCardDisplayListCursor": 2148440992,
+        "D_8023DF48": 2149834568,
+        "D_8022B980": 2149759360
+      },
+      "sections": {
+        ".text": 2149796236
+      },
+      "projections": [],
+      "parts": [
+        {
+          "section": ".text",
+          "offset": 0,
+          "start": 2689228,
+          "address": 2149796236,
+          "size": 428,
+          "sha256": "08B694713AD3DEB2F9C4AD25232A1AA31D0E29B560C883E14CCEAD48B8C67D84",
+          "code": 1
+        }
+      ],
+      "targets": [
+        "func_002908CC"
+      ]
+    },
+    {
       "name": "func_00290C50",
       "source": "game/accepted/library/src/lib/func_00290C50.c",
       "sourcePath": "src/lib/func_00290C50.c",
@@ -61528,7 +62059,7 @@
       "name": "func_00297644",
       "source": "game/accepted/library/src/lib/func_00297644.c",
       "sourcePath": "src/lib/func_00297644.c",
-      "sourceSha256": "8C11AFB7E99EB4DC52CA89A24440A71828D80969B32AE0977B51E6A6DA99498B",
+      "sourceSha256": "71A9EE6210EC7E14B07B0393403EEE34C9E8B23ABF7D4E4A9A33570336BCED8B",
       "headers": [
         {
           "path": "include/common/types.h",
@@ -61585,7 +62116,7 @@
       "name": "func_002978F4",
       "source": "game/accepted/library/src/lib/func_002978F4.c",
       "sourcePath": "src/lib/func_002978F4.c",
-      "sourceSha256": "7075B093132C4294822BCAD30F575AE2B6780462E249D1F4F68AF4B3E6AC56BB",
+      "sourceSha256": "278746F892C36E603BC2B7CD56BFE98C66F8874979F03C8E1E19321C70CAA138",
       "headers": [
         {
           "path": "include/common/types.h",
@@ -62543,6 +63074,38 @@
       ]
     },
     {
+      "name": "func_0029C404",
+      "source": "game/accepted/library/src/lib/func_0029C404.c",
+      "sourcePath": "src/lib/func_0029C404.c",
+      "sourceSha256": "F76C657A678CC163D2502CDAF9B703549C1E7723BB6A0C527FB6B31664E4B87D",
+      "headers": [],
+      "address": 2149764052,
+      "bindings": {
+        "D_8022A974": 2149755252,
+        "D_801D0828": 2149386280,
+        "D_801D0829": 2149386281,
+        "D_801D082A": 2149386282
+      },
+      "sections": {
+        ".text": 2149764052
+      },
+      "projections": [],
+      "parts": [
+        {
+          "section": ".text",
+          "offset": 0,
+          "start": 2737156,
+          "address": 2149764052,
+          "size": 300,
+          "sha256": "FAD881DB35A4289B2B4EA6CA7D02896F32BF443AFF1AABF53A28F5EF9894A5D2",
+          "code": 1
+        }
+      ],
+      "targets": [
+        "func_0029C404"
+      ]
+    },
+    {
       "name": "func_0029C530",
       "source": "game/accepted/library/src/lib/func_0029C530.c",
       "sourcePath": "src/lib/func_0029C530.c",
@@ -63416,6 +63979,35 @@
       ]
     },
     {
+      "name": "func_002A175C",
+      "source": "game/accepted/library/src/lib/func_002A175C.c",
+      "sourcePath": "src/lib/func_002A175C.c",
+      "sourceSha256": "E5DA15DC278ED68A1A92BA276748DCD925152F800B2B861FE5286840654BC121",
+      "headers": [],
+      "address": 2149785388,
+      "bindings": {
+        "D_8022A974": 2149755252
+      },
+      "sections": {
+        ".text": 2149785388
+      },
+      "projections": [],
+      "parts": [
+        {
+          "section": ".text",
+          "offset": 0,
+          "start": 2758492,
+          "address": 2149785388,
+          "size": 132,
+          "sha256": "2B96BCC54264B7005BE7A013EB402839A78731FAFDF87CCD3AA60FE4DB4ED509",
+          "code": 1
+        }
+      ],
+      "targets": [
+        "func_002A175C"
+      ]
+    },
+    {
       "name": "func_002A21E0",
       "source": "game/accepted/library/src/lib/func_002A21E0.c",
       "sourcePath": "src/lib/func_002A21E0.c",
@@ -63953,6 +64545,39 @@
       ]
     },
     {
+      "name": "func_002A7010",
+      "source": "game/accepted/library/src/lib/func_002A7010.c",
+      "sourcePath": "src/lib/func_002A7010.c",
+      "sourceSha256": "4598C2683F933E43FCC740AD767EB9CDCF236D28556910751E977A202E53C386",
+      "headers": [],
+      "address": 2149808096,
+      "bindings": {
+        "e09_byte_80220F68": 2149715816,
+        "e09_pointer_80220F6C": 2149715820,
+        "e09_u16_80220F70": 2149715824,
+        "D_80239110": 2149814544,
+        "D_8020DD60": 2149637472
+      },
+      "sections": {
+        ".text": 2149808096
+      },
+      "projections": [],
+      "parts": [
+        {
+          "section": ".text",
+          "offset": 0,
+          "start": 2781200,
+          "address": 2149808096,
+          "size": 80,
+          "sha256": "821D7B446DF8D5E04E6D3286DFEFCC4347FE6DD34FE0DF5D224886EC5D91D88E",
+          "code": 1
+        }
+      ],
+      "targets": [
+        "func_002A7010"
+      ]
+    },
+    {
       "name": "func_002A7A6C",
       "source": "game/accepted/library/src/lib/func_002A7A6C.c",
       "sourcePath": "src/lib/func_002A7A6C.c",
@@ -64057,6 +64682,36 @@
       ],
       "targets": [
         "func_002A8DBC"
+      ]
+    },
+    {
+      "name": "func_002A8E44",
+      "source": "game/accepted/library/src/lib/func_002A8E44.c",
+      "sourcePath": "src/lib/func_002A8E44.c",
+      "sourceSha256": "A28AF9D57344B917F7EB331846ED4D4F3A8D82748602C1CF0AD91B48BE5B0D4C",
+      "headers": [],
+      "address": 2149816036,
+      "bindings": {
+        "D_801CE8BC": 2149378236,
+        "D_801C8C90": 2149354640
+      },
+      "sections": {
+        ".text": 2149816036
+      },
+      "projections": [],
+      "parts": [
+        {
+          "section": ".text",
+          "offset": 0,
+          "start": 2788932,
+          "address": 2149816036,
+          "size": 152,
+          "sha256": "992D46C232F4D53D40A88088C0B131DEB9B04118C46B828F0C02CCF039FADDBE",
+          "code": 1
+        }
+      ],
+      "targets": [
+        "func_002A8E44"
       ]
     },
     {
@@ -69339,6 +69994,33 @@
       ]
     },
     {
+      "name": "func_0006f47c",
+      "source": "game/accepted/library/src/overlays/descriptor_01/func_0006f47c.c",
+      "sourcePath": "src/overlays/descriptor_01/func_0006f47c.c",
+      "sourceSha256": "83729681315987E68F48AB56953E96EA7FD1ED0471332E964E57DBA0D31CAB22",
+      "headers": [],
+      "address": 2149157260,
+      "bindings": {},
+      "sections": {
+        ".text": 2149157260
+      },
+      "projections": [],
+      "parts": [
+        {
+          "section": ".text",
+          "offset": 0,
+          "start": 455804,
+          "address": 2149157260,
+          "size": 192,
+          "sha256": "B98976CCA335CFD38505DD790B6BB67B72F49EFC348964CFCB31A34FC6A9269D",
+          "code": 1
+        }
+      ],
+      "targets": [
+        "func_0006f47c"
+      ]
+    },
+    {
       "name": "func_000e48f0",
       "source": "game/accepted/library/src/overlays/descriptor_02/func_000e48f0.c",
       "sourcePath": "src/overlays/descriptor_02/func_000e48f0.c",
@@ -69545,6 +70227,39 @@
       ]
     },
     {
+      "name": "func_000F1D54",
+      "source": "game/accepted/library/src/overlays/descriptor_03/func_000F1D54.c",
+      "sourcePath": "src/overlays/descriptor_03/func_000F1D54.c",
+      "sourceSha256": "3D8FA023233EE2F6ABFC53966842FAEB08130CE87D840769388077BF513A0095",
+      "headers": [],
+      "address": 2149208052,
+      "bindings": {
+        "gCardMatrixCount": 2148289508,
+        "guMtxIdent": 2148108256,
+        "gTitleCardDisplayListCursor": 2148440992,
+        "D_801ABA58": 2149235288,
+        "D_801ABAD8": 2149235416
+      },
+      "sections": {
+        ".text": 2149208052
+      },
+      "projections": [],
+      "parts": [
+        {
+          "section": ".text",
+          "offset": 0,
+          "start": 990548,
+          "address": 2149208052,
+          "size": 400,
+          "sha256": "1FB47316B7408B527F1E0DE09662DF141536AE414F957F9435F0880380CA31D1",
+          "code": 1
+        }
+      ],
+      "targets": [
+        "func_000F1D54"
+      ]
+    },
+    {
       "name": "func_000F2FE4",
       "source": "game/accepted/library/src/overlays/descriptor_03/func_000F2FE4.c",
       "sourcePath": "src/overlays/descriptor_03/func_000F2FE4.c",
@@ -69628,6 +70343,37 @@
       ]
     },
     {
+      "name": "func_000f5450",
+      "source": "game/accepted/library/src/overlays/descriptor_03/func_000f5450.c",
+      "sourcePath": "src/overlays/descriptor_03/func_000f5450.c",
+      "sourceSha256": "0C51B8465825C34A0A91820C45206302AF8F2D51DD9432C8C98797A08008389E",
+      "headers": [],
+      "address": 2149222128,
+      "bindings": {
+        "gTitleCardDisplayListCursor": 2148440992,
+        "func_0000978C": 2147980172,
+        "D_801ABA58": 2149235288
+      },
+      "sections": {
+        ".text": 2149222128
+      },
+      "projections": [],
+      "parts": [
+        {
+          "section": ".text",
+          "offset": 0,
+          "start": 1004624,
+          "address": 2149222128,
+          "size": 380,
+          "sha256": "943C73DD8FD09D5D1B30442AA76449C0B3728AC0CEFB392C6193F50E8242F5BB",
+          "code": 1
+        }
+      ],
+      "targets": [
+        "func_000f5450"
+      ]
+    },
+    {
       "name": "func_000f6064",
       "source": "game/accepted/library/src/overlays/descriptor_03/func_000f6064.c",
       "sourcePath": "src/overlays/descriptor_03/func_000f6064.c",
@@ -69655,6 +70401,36 @@
       ],
       "targets": [
         "func_000f6064"
+      ]
+    },
+    {
+      "name": "func_000f6104",
+      "source": "game/accepted/library/src/overlays/descriptor_03/func_000f6104.c",
+      "sourcePath": "src/overlays/descriptor_03/func_000f6104.c",
+      "sourceSha256": "08E0C3286452F479E4FDA09A4AD9EC2432A865E5C2F20DB94BE9EDA0E1C5189F",
+      "headers": [],
+      "address": 2149225380,
+      "bindings": {
+        "gTitleCardDisplayListCursor": 2148440992,
+        "D_801ABA58": 2149235288
+      },
+      "sections": {
+        ".text": 2149225380
+      },
+      "projections": [],
+      "parts": [
+        {
+          "section": ".text",
+          "offset": 0,
+          "start": 1007876,
+          "address": 2149225380,
+          "size": 148,
+          "sha256": "A826A1084272426BEAA102B61942187448FD55679AB3B5865E7D98AB2E494779",
+          "code": 1
+        }
+      ],
+      "targets": [
+        "func_000f6104"
       ]
     },
     {
@@ -69780,6 +70556,130 @@
       ],
       "targets": [
         "func_000F62D0"
+      ]
+    },
+    {
+      "name": "func_000f6340",
+      "source": "game/accepted/library/src/overlays/descriptor_03/func_000f6340.c",
+      "sourcePath": "src/overlays/descriptor_03/func_000f6340.c",
+      "sourceSha256": "8DD1F67985EA780DD31D69A2211C273D82B5E9E4645C5F9F6BADFAB7A4D1C99F",
+      "headers": [],
+      "address": 2149225952,
+      "bindings": {
+        "func_0000978C": 2147980172,
+        "gTitleCardDisplayListCursor": 2148440992,
+        "D_801AC940": 2149239104
+      },
+      "sections": {
+        ".text": 2149225952
+      },
+      "projections": [],
+      "parts": [
+        {
+          "section": ".text",
+          "offset": 0,
+          "start": 1008448,
+          "address": 2149225952,
+          "size": 308,
+          "sha256": "E25A8504B694E919FB6F11F47DB0F692DC37775854AA704EBF18581DCE1E30F2",
+          "code": 1
+        }
+      ],
+      "targets": [
+        "func_000f6340"
+      ]
+    },
+    {
+      "name": "func_000f6474",
+      "source": "game/accepted/library/src/overlays/descriptor_03/func_000f6474.c",
+      "sourcePath": "src/overlays/descriptor_03/func_000f6474.c",
+      "sourceSha256": "94B2F7ED57A73B29291D9E764C7F6EF100B401CAB323DD88FC4C952A4CDD6755",
+      "headers": [],
+      "address": 2149226260,
+      "bindings": {
+        "func_0000978C": 2147980172,
+        "gTitleCardDisplayListCursor": 2148440992,
+        "D_801ACA00": 2149239296
+      },
+      "sections": {
+        ".text": 2149226260
+      },
+      "projections": [],
+      "parts": [
+        {
+          "section": ".text",
+          "offset": 0,
+          "start": 1008756,
+          "address": 2149226260,
+          "size": 308,
+          "sha256": "0969A289125BD1EF158C511AF3B207430F882B0B82EA1C4D695CC37EEF5FD5AF",
+          "code": 1
+        }
+      ],
+      "targets": [
+        "func_000f6474"
+      ]
+    },
+    {
+      "name": "func_000f65a8",
+      "source": "game/accepted/library/src/overlays/descriptor_03/func_000f65a8.c",
+      "sourcePath": "src/overlays/descriptor_03/func_000f65a8.c",
+      "sourceSha256": "D1F8B7D216882763B0BDCBA4843D3F133671C7F566664FA128EEA5738E45F6F2",
+      "headers": [],
+      "address": 2149226568,
+      "bindings": {
+        "func_0000978C": 2147980172,
+        "gTitleCardDisplayListCursor": 2148440992,
+        "D_801ACD10": 2149240080
+      },
+      "sections": {
+        ".text": 2149226568
+      },
+      "projections": [],
+      "parts": [
+        {
+          "section": ".text",
+          "offset": 0,
+          "start": 1009064,
+          "address": 2149226568,
+          "size": 308,
+          "sha256": "D5A0743B8FE8A4CEAB6DB5CE601F1AC443E18A09CA2B948780A2C2A2A5C9B693",
+          "code": 1
+        }
+      ],
+      "targets": [
+        "func_000f65a8"
+      ]
+    },
+    {
+      "name": "func_000f66dc",
+      "source": "game/accepted/library/src/overlays/descriptor_03/func_000f66dc.c",
+      "sourcePath": "src/overlays/descriptor_03/func_000f66dc.c",
+      "sourceSha256": "32A228AF30AB727FDC310D96672C869E92D153DADF06DFF7108541357830DC7D",
+      "headers": [],
+      "address": 2149226876,
+      "bindings": {
+        "func_0000978C": 2147980172,
+        "gTitleCardDisplayListCursor": 2148440992,
+        "D_801AD030": 2149240880
+      },
+      "sections": {
+        ".text": 2149226876
+      },
+      "projections": [],
+      "parts": [
+        {
+          "section": ".text",
+          "offset": 0,
+          "start": 1009372,
+          "address": 2149226876,
+          "size": 308,
+          "sha256": "B9A16B2B9BA8939483EDC77A61B8D5854E266364265EA8384188799F6D540CD9",
+          "code": 1
+        }
+      ],
+      "targets": [
+        "func_000f66dc"
       ]
     },
     {
@@ -71971,6 +72871,36 @@
       ]
     },
     {
+      "name": "func_001520E0",
+      "source": "game/accepted/library/src/overlays/descriptor_09/func_001520E0.c",
+      "sourcePath": "src/overlays/descriptor_09/func_001520E0.c",
+      "sourceSha256": "C7405790B6D55840DDCE18EFB9DB1A2D2C49C4D7D06869C74B95FD542A4CC848",
+      "headers": [],
+      "address": 2149584752,
+      "bindings": {
+        "gTitleCardDisplayListCursor": 2148440992,
+        "D_80213588": 2149660040
+      },
+      "sections": {
+        ".text": 2149584752
+      },
+      "projections": [],
+      "parts": [
+        {
+          "section": ".text",
+          "offset": 0,
+          "start": 1384672,
+          "address": 2149584752,
+          "size": 700,
+          "sha256": "A738315C242229CC32FD120F80AF3F10E34B1EAB1336AA885083EFACEAD3C5A3",
+          "code": 1
+        }
+      ],
+      "targets": [
+        "func_001520E0"
+      ]
+    },
+    {
       "name": "func_0015239C",
       "source": "game/accepted/library/src/overlays/descriptor_09/func_0015239C.c",
       "sourcePath": "src/overlays/descriptor_09/func_0015239C.c",
@@ -72057,6 +72987,36 @@
       ],
       "targets": [
         "func_00152BB4"
+      ]
+    },
+    {
+      "name": "func_00152C6C",
+      "source": "game/accepted/library/src/overlays/descriptor_09/func_00152C6C.c",
+      "sourcePath": "src/overlays/descriptor_09/func_00152C6C.c",
+      "sourceSha256": "1ADDDE1C7B5991FC21B9B8C5187B4EDBC417BCF3824ABAA17438815F7FA786E9",
+      "headers": [],
+      "address": 2149587708,
+      "bindings": {
+        "D_80193BC0_copy": 2149137344,
+        "D_80195560_copy": 2149143904
+      },
+      "sections": {
+        ".text": 2149587708
+      },
+      "projections": [],
+      "parts": [
+        {
+          "section": ".text",
+          "offset": 0,
+          "start": 1387628,
+          "address": 2149587708,
+          "size": 108,
+          "sha256": "A82A362AF24D90B0FD2AEAD080919BE3CF42005581631A45CBB874E372C7C7EB",
+          "code": 1
+        }
+      ],
+      "targets": [
+        "func_00152C6C"
       ]
     },
     {
@@ -72185,7 +73145,7 @@
       "name": "func_0015394C",
       "source": "game/accepted/library/src/overlays/descriptor_09/func_0015394C.c",
       "sourcePath": "src/overlays/descriptor_09/func_0015394C.c",
-      "sourceSha256": "3670D048263908E75C11317E03FFBF356EE62AA3C3F317E4CCDDDE488786F625",
+      "sourceSha256": "7D7ADB7FD41B096F42F89BB0AE561CC4F528BD753E4B92D4C9D2CB3E6591B9DC",
       "headers": [],
       "address": 2149591004,
       "bindings": {
@@ -72218,7 +73178,7 @@
       "name": "func_001539B0",
       "source": "game/accepted/library/src/overlays/descriptor_09/func_001539B0.c",
       "sourcePath": "src/overlays/descriptor_09/func_001539B0.c",
-      "sourceSha256": "93A5B79DC0505855B0E98693FED36D8F4C616871E80ACD8BA247F35E5D5C8724",
+      "sourceSha256": "9E5E8C469CCF2E49E542F49EB3336DE3A3D2450189B1206FC6EF2A3B5703BD87",
       "headers": [],
       "address": 2149591104,
       "bindings": {
@@ -72307,6 +73267,38 @@
       ]
     },
     {
+      "name": "func_00153CE0",
+      "source": "game/accepted/library/src/overlays/descriptor_09/func_00153CE0.c",
+      "sourcePath": "src/overlays/descriptor_09/func_00153CE0.c",
+      "sourceSha256": "0EAE1DA84A55C7125BC062433F2785D9CC7C0D13E517F602A6DF297C27619A8A",
+      "headers": [],
+      "address": 2149591920,
+      "bindings": {
+        "gTitleCardDisplayListCursor": 2148440992,
+        "D_801F36C0": 2149529280,
+        "D_801F0B90": 2149518224,
+        "func_00151F40": 2149584336
+      },
+      "sections": {
+        ".text": 2149591920
+      },
+      "projections": [],
+      "parts": [
+        {
+          "section": ".text",
+          "offset": 0,
+          "start": 1391840,
+          "address": 2149591920,
+          "size": 672,
+          "sha256": "03FD28CF9885DC382C1A5B3469980168AFE2ABA0985E832E656EB16C7D81C42C",
+          "code": 1
+        }
+      ],
+      "targets": [
+        "func_00153CE0"
+      ]
+    },
+    {
       "name": "func_001540C4",
       "source": "game/accepted/library/src/overlays/descriptor_09/func_001540C4.c",
       "sourcePath": "src/overlays/descriptor_09/func_001540C4.c",
@@ -72339,7 +73331,7 @@
       "name": "func_00155114",
       "source": "game/accepted/library/src/overlays/descriptor_09/func_00155114.c",
       "sourcePath": "src/overlays/descriptor_09/func_00155114.c",
-      "sourceSha256": "FF275196E487C478EB546D059C4940606F790274F3A3DC6EB9C62288DC2911EC",
+      "sourceSha256": "91564CD8403F8B058080E43E1A8B77E9E8153D6BDC5D53C6DBF5072178196FE4",
       "headers": [],
       "address": 2149597092,
       "bindings": {
@@ -72612,6 +73604,35 @@
       ],
       "targets": [
         "func_00157DE0"
+      ]
+    },
+    {
+      "name": "func_00157EE8",
+      "source": "game/accepted/library/src/overlays/descriptor_09/func_00157EE8.c",
+      "sourcePath": "src/overlays/descriptor_09/func_00157EE8.c",
+      "sourceSha256": "20205202532F465528247BEC9B539348E52693DE71AC482BD677BEC19C72FBF1",
+      "headers": [],
+      "address": 2149608824,
+      "bindings": {
+        "D_80213778": 2149660536
+      },
+      "sections": {
+        ".text": 2149608824
+      },
+      "projections": [],
+      "parts": [
+        {
+          "section": ".text",
+          "offset": 0,
+          "start": 1408744,
+          "address": 2149608824,
+          "size": 68,
+          "sha256": "432E0932C6A9229F0DB3B406751D4C67E29A6F297120E3E883C71C9C3CBCB532",
+          "code": 1
+        }
+      ],
+      "targets": [
+        "func_00157EE8"
       ]
     },
     {
@@ -73118,7 +74139,7 @@
       "name": "func_001F3714",
       "source": "game/accepted/library/src/overlays/descriptor_10/func_001F3714.c",
       "sourcePath": "src/overlays/descriptor_10/func_001F3714.c",
-      "sourceSha256": "5C1A992B63534ECB240D30363CD6D1C957B3D1264CA0853F6BAD34D484CF3CCD",
+      "sourceSha256": "914343A92CFC60688657A212839EF96CC809BA6276A1E62A7B9A5A1F41EB3507",
       "headers": [],
       "address": 2149253764,
       "bindings": {
@@ -75017,6 +76038,33 @@
       ],
       "targets": [
         "func_0021048C"
+      ]
+    },
+    {
+      "name": "func_002104AC",
+      "source": "game/accepted/library/src/overlays/descriptor_10/func_002104AC.c",
+      "sourcePath": "src/overlays/descriptor_10/func_002104AC.c",
+      "sourceSha256": "98BD71045A51FDEFD40ABC40060D870006F5C4298DD8C02671EB9430C7A7169C",
+      "headers": [],
+      "address": 2149371932,
+      "bindings": {},
+      "sections": {
+        ".text": 2149371932
+      },
+      "projections": [],
+      "parts": [
+        {
+          "section": ".text",
+          "offset": 0,
+          "start": 2163884,
+          "address": 2149371932,
+          "size": 60,
+          "sha256": "5DACD78181A0EF347CC6CB2699DED11A33F9FD6C272E33E7891E32C77B2FF2D9",
+          "code": 1
+        }
+      ],
+      "targets": [
+        "func_002104AC"
       ]
     },
     {
@@ -90856,8 +91904,14 @@
       "name": "func_002834C4",
       "source": "game/accepted/library/src/overlays/descriptor_14/func_002834C4.c",
       "sourcePath": "src/overlays/descriptor_14/func_002834C4.c",
-      "sourceSha256": "591D16AA1A16DDC4348FE2C6F8FF8D1DF5AC33983F76CBF76399BD7DC7E566EB",
-      "headers": [],
+      "sourceSha256": "C55511379F56FAEA7A22F4C1A9C1E21CC94D13D02DF0ADAA16C9CE2DFE31C225",
+      "headers": [
+        {
+          "path": "include/game/sound_channel.h",
+          "file": "game/accepted/library/include/game/sound_channel.h",
+          "sha256": "84F6AD6060E16A913F3BB10306CFC7D4831FADF2F346EE2080EB61E30F749F41"
+        }
+      ],
       "address": 2149741812,
       "bindings": {
         "D_8016FEF4": 2148990708,
@@ -92301,6 +93355,69 @@
       ]
     },
     {
+      "name": "func_0027D050",
+      "source": "game/accepted/library/src/overlays/descriptor_16/func_0027D050.c",
+      "sourcePath": "src/overlays/descriptor_16/func_0027D050.c",
+      "sourceSha256": "2D5756FCFA0776DB971E5C5259F976AFB9D3F7AB9F96432C02331BBB59200459",
+      "headers": [],
+      "address": 2149746880,
+      "bindings": {
+        "gTitleCardDisplayListCursor": 2148440992,
+        "D_8022C918": 2149763352
+      },
+      "sections": {
+        ".text": 2149746880
+      },
+      "projections": [],
+      "parts": [
+        {
+          "section": ".text",
+          "offset": 0,
+          "start": 2609232,
+          "address": 2149746880,
+          "size": 700,
+          "sha256": "0611F8B0FB3832698D1576F04FA0A42F9355B17C8447A47C88ABD6B15646BD86",
+          "code": 1
+        }
+      ],
+      "targets": [
+        "func_0027D050"
+      ]
+    },
+    {
+      "name": "func_0027D930",
+      "source": "game/accepted/library/src/overlays/descriptor_16/func_0027D930.c",
+      "sourcePath": "src/overlays/descriptor_16/func_0027D930.c",
+      "sourceSha256": "8AD318F951D6ED47DB68ABECA89A5CED28AA13AFA507065F098F33BCC746827F",
+      "headers": [],
+      "address": 2149749152,
+      "bindings": {
+        "gTitleCardDisplayListCursor": 2148440992,
+        "D_8022D108": 2149765384,
+        "D_8022CAB8": 2149763768,
+        "D_8022CA98": 2149763736,
+        "func_0027D4AC": 2149747996
+      },
+      "sections": {
+        ".text": 2149749152
+      },
+      "projections": [],
+      "parts": [
+        {
+          "section": ".text",
+          "offset": 0,
+          "start": 2611504,
+          "address": 2149749152,
+          "size": 532,
+          "sha256": "41B4E574DF6D2F12E0AD25908A4B40D040885070A25E626DB583C7C7FF893B97",
+          "code": 1
+        }
+      ],
+      "targets": [
+        "func_0027D930"
+      ]
+    },
+    {
       "name": "func_0027FC24",
       "source": "game/accepted/library/src/overlays/descriptor_16/func_0027FC24.c",
       "sourcePath": "src/overlays/descriptor_16/func_0027FC24.c",
@@ -92468,6 +93585,40 @@
       ],
       "targets": [
         "func_00280410"
+      ]
+    },
+    {
+      "name": "func_00280460",
+      "source": "game/accepted/library/src/overlays/descriptor_16/func_00280460.c",
+      "sourcePath": "src/overlays/descriptor_16/func_00280460.c",
+      "sourceSha256": "5BBE905777AB7FDE15EEB89C021ED5A9AEC476BC068E9261F8FD05315D5DE94B",
+      "headers": [],
+      "address": 2149760208,
+      "bindings": {
+        "gTitleCardDisplayListCursor": 2148440992,
+        "D_8022CB20": 2149763872,
+        "func_0027F0EC": 2149755228,
+        "func_0027EEE0": 2149754704,
+        "func_0027F234": 2149755556,
+        "func_0027F3EC": 2149755996
+      },
+      "sections": {
+        ".text": 2149760208
+      },
+      "projections": [],
+      "parts": [
+        {
+          "section": ".text",
+          "offset": 0,
+          "start": 2622560,
+          "address": 2149760208,
+          "size": 116,
+          "sha256": "B2E166B98B37E18D32AB718A9B011868DEC25715F50F525A4BB5B6E389D16C42",
+          "code": 1
+        }
+      ],
+      "targets": [
+        "func_00280460"
       ]
     },
     {
@@ -93501,6 +94652,36 @@
       ]
     },
     {
+      "name": "func_001BB720",
+      "source": "game/accepted/library/src/overlays/descriptor_18/func_001BB720.c",
+      "sourcePath": "src/overlays/descriptor_18/func_001BB720.c",
+      "sourceSha256": "C44D3A0D05ED5CE175731AB15F45FF5BD446150D0FCDE2E54E98B7EEC60BF934",
+      "headers": [],
+      "address": 2149721616,
+      "bindings": {
+        "D_8022A822": 2149754914,
+        "D_8022A830": 2149754928
+      },
+      "sections": {
+        ".text": 2149721616
+      },
+      "projections": [],
+      "parts": [
+        {
+          "section": ".text",
+          "offset": 0,
+          "start": 1816352,
+          "address": 2149721616,
+          "size": 84,
+          "sha256": "D1F3AB2D87C3BCE19FB6D1FD9B250DFF7875E647810488B7F51BBF6A07274132",
+          "code": 1
+        }
+      ],
+      "targets": [
+        "func_001BB720"
+      ]
+    },
+    {
       "name": "func_001BB774",
       "source": "game/accepted/library/src/overlays/descriptor_18/func_001BB774.c",
       "sourcePath": "src/overlays/descriptor_18/func_001BB774.c",
@@ -93556,6 +94737,36 @@
       ],
       "targets": [
         "func_001BB79C"
+      ]
+    },
+    {
+      "name": "func_001BB7C4",
+      "source": "game/accepted/library/src/overlays/descriptor_18/func_001BB7C4.c",
+      "sourcePath": "src/overlays/descriptor_18/func_001BB7C4.c",
+      "sourceSha256": "DD06FB4665BFEB9A8998A6A083C9AFDD31019B8021596D6D7280A15DC837B0E8",
+      "headers": [],
+      "address": 2149721780,
+      "bindings": {
+        "D_8022A828": 2149754920,
+        "D_8022A254": 2149753428
+      },
+      "sections": {
+        ".text": 2149721780
+      },
+      "projections": [],
+      "parts": [
+        {
+          "section": ".text",
+          "offset": 0,
+          "start": 1816516,
+          "address": 2149721780,
+          "size": 68,
+          "sha256": "A95C20F49279465AAA4A2A61A491D239C6DA622C214C68CD33DB04BA8CB260D2",
+          "code": 1
+        }
+      ],
+      "targets": [
+        "func_001BB7C4"
       ]
     },
     {
@@ -94200,6 +95411,68 @@
       ],
       "targets": [
         "func_001BD430"
+      ]
+    },
+    {
+      "name": "func_001BD4B0",
+      "source": "game/accepted/library/src/overlays/descriptor_18/func_001BD4B0.c",
+      "sourcePath": "src/overlays/descriptor_18/func_001BD4B0.c",
+      "sourceSha256": "A4D1A89A22F44EAF20C6BFA413498BF7264C750C93617B06822A44ED9F1773C9",
+      "headers": [],
+      "address": 2149729184,
+      "bindings": {
+        "gTitleCardDisplayListCursor": 2148440992,
+        "D_8022A260": 2149753440
+      },
+      "sections": {
+        ".text": 2149729184
+      },
+      "projections": [],
+      "parts": [
+        {
+          "section": ".text",
+          "offset": 0,
+          "start": 1823920,
+          "address": 2149729184,
+          "size": 588,
+          "sha256": "F1EBA4B6F99947223C06024A27A0908618D4D18B849ED84B08CEB60EC4DAB5C1",
+          "code": 1
+        }
+      ],
+      "targets": [
+        "func_001BD4B0"
+      ]
+    },
+    {
+      "name": "func_001BD6FC",
+      "source": "game/accepted/library/src/overlays/descriptor_18/func_001BD6FC.c",
+      "sourcePath": "src/overlays/descriptor_18/func_001BD6FC.c",
+      "sourceSha256": "70A668F8A695D478734936EA7B775F0EE8BD22472878E76FD39F8B9CA6125BB3",
+      "headers": [],
+      "address": 2149729772,
+      "bindings": {
+        "gTitleCardDisplayListCursor": 2148440992,
+        "D_80229FA0": 2149752736,
+        "D_8022A260": 2149753440,
+        "func_001BD4B0": 2149729184
+      },
+      "sections": {
+        ".text": 2149729772
+      },
+      "projections": [],
+      "parts": [
+        {
+          "section": ".text",
+          "offset": 0,
+          "start": 1824508,
+          "address": 2149729772,
+          "size": 416,
+          "sha256": "5C45708E31345C79145607F28D70F0C7603FFCA2D5F8C81C8878EB0092980530",
+          "code": 1
+        }
+      ],
+      "targets": [
+        "func_001BD6FC"
       ]
     },
     {

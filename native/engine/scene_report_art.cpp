@@ -87,6 +87,11 @@ SceneReportArt::SceneReportArt(const Rom &rom) : font_(rom, 0) {
     more_ = indexed(pixels, 0xb20, pal, 0xa0, 64, 16);
     arrows_ = indexed(pixels, 0xd20, pal, 0xc0, 16, 8);
     scroll_ = indexed(pixels, 0xd20, pal, 0x180, 16, 16);
+    // func_00052ae8 reads these four CI4 images and TLUTs from the resident panel sheet.
+    statusLabels_ = {indexed(pixels, 0x1120, pal, 0x120, 48, 16),
+                     indexed(pixels, 0x12a0, pal, 0x140, 48, 8),
+                     indexed(pixels, 0x0da0, pal, 0x0e0, 48, 16),
+                     indexed(pixels, 0x0f20, pal, 0x100, 64, 16)};
     const auto archive = fieldMembers(fieldResource(rom, fieldChild(rom, 0x2093576, 0)));
     if (archive.size() < 3)
         throw Error("Missing Hugo's Report message frame");
@@ -225,6 +230,19 @@ void SceneReportArt::decorations(QPainter &p, QRect box, int preset, const QByte
                                  const QByteArray &content, bool list, int pageFrame) const {
     const int x = box.x(), y = box.y(), right = x + box.width(), bottom = y + box.height();
     const int scroll = u8(content, 0x5f1), visible = u8(content, 0x5f4), total = u8(content, 0x5f5);
+    // These callbacks call the resident unit label in the loaded Hugo's Report overlays.
+    // Category and list callbacks can carry the same high bits and draw different art.
+    const quint32 callback = u32(r, 8), label = u32(content, 0x600) >> 16;
+    if (label >= 1 && label <= 4 &&
+        (callback == 0x8017c584 || callback == 0x8023b0cc || callback == 0x8023b15c ||
+         callback == 0x8023b45c || callback == 0x8023b5a8 || callback == 0x8023b704)) {
+        const auto &image = statusLabels_[label - 1];
+        const QRect texels(0, 0, image.width() - 1, image.height());
+        p.save();
+        p.setClipRect(QRect(0, 0, 319, 239), Qt::IntersectClip);
+        p.drawImage(QPoint(x + 6, y - (image.height() / 2 + 1)), image, texels);
+        p.restore();
+    }
     if (preset == 4 || preset == 7 || list) {
         int selected = list ? int(u8(content, 0x5fc)) - scroll : qint8(u8(r, 0x22));
         if (selected >= 0 && selected < visible)

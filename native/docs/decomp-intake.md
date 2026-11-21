@@ -1,5 +1,21 @@
 # Using newly accepted Decomp C
 
+## November 21 unit panels, squad information and cutscene effects
+
+Connor (`cosburn92`) contributed 40 source files in PR #3. The merged build links 39 new pure-C targets, bringing the editor to **2,650 accepted targets** (2,615 pure C and 35 hybrid). The boot display-list setup still links from assembly. The editor also incorporates 15 revised existing sources and the shared audio-channel header. Its export baseline compiles 2,519 translation units covering 2,665 code regions and 78 data regions at fingerprint `A448B537`. [Merged Decomp revision](https://github.com/rempred/OB64-Decomp/commit/fa42b5e8465332ffd9731acbfd37c3fbdf3791cc) · [Maintainer’s notes and attribution](https://github.com/rempred/OB64-Decomp/pull/3#issuecomment-7068054145)
+
+| Editor feature | What the new code establishes |
+| --- | --- |
+| Hugo’s Report panel labels | The upper half of the content key selects one of four labelled images from the resident sheet. The drawing callback determines whether that key draws this label. The preview uses the original pixels, palette and placement for the applicable report panels. The separate category badges still use their own atlas. |
+| Save Editor and scenario squads | The squad window draws the first member’s name and reads the tactic through four pointers. Both editors use the open US Rev 0 ROM’s tactic names. Save squads store choices 0–3 and scenario deployments store 1–4. Hovering a saved squad shows its tactic alongside its leader. |
+| Cutscene environment colors | The preview executes the compiled `func_0029C404` for the twenty fade slots and reads back the RGB published by slot zero. Actor opacity uses its separate 28-slot rule. |
+| Positioned cutscene effects | Both dispatchers retain the scheduler’s returned handle. The command editor names the selector and the three signed coordinates, in thousandths. The launcher forwards all three float words unchanged. The body of the selected effect still depends on the active overlay and scheduler. |
+| Mission title images | The title drawer reads the palette after the last padded row and passes the image to the draw service at (0, 0). The existing mission title decoder and base-layer placement follow those rules. |
+
+The [39-function inventory](accepted-c-20261121.tsv) links each new owner to its ROM range, available source and reviewed editor consumers. The expanded-army hooks retain their relocated storage. A fixed call address alone cannot identify the loaded overlay. To inspect these owners offline, run `--rom ROM --extract-sources NEW_FOLDER` and search `matching-c.tsv` for the symbol or ROM offset.
+
+For the next intake, run `import-accepted-c.cjs --decomp CHECKOUT --state STATE --write`, then `generate-accepted-owners.cjs CHECKOUT STATE`. The second command also refreshes the assembly and asset location map used by the portable CLI. Packaging checks that both maps and the source library name the same revision.
+
 ## November 20 audio argument corrections
 
 Decomp `b4278919` makes the gain and request arguments explicit in both matching sources.

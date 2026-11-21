@@ -1,4 +1,5 @@
 #include "app/scenario_squad_panel.h"
+#include "engine/name_tables.h"
 #include "app/formation_board.h"
 #include "app/squad_members_editor.h"
 #include "engine/squad_members.h"
@@ -91,7 +92,7 @@ void ScenarioSquadPanel::refresh(int key,int row) {
         summary_->setText(names.join('\n'));edit_->setEnabled(members.size()<=5);
         auto choose=[](QComboBox *box,int value){if(box->findData(value)<0)box->addItem(QString("Original value %1").arg(value),value);box->setCurrentIndex(box->findData(value));};
         strategy_->clear();
-        const QStringList strategies{"Autonomous", "Attack Strongest", "Attack Leader", "Attack Weakest"};
+        const auto strategies = NameTables::squadTacticNames(project_->rom());
         const QStringList descriptions{
             "In combat, each attack chooses a random eligible target.",
             "In combat, attacks prefer the eligible target with the highest current HP.",

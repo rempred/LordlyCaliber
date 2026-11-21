@@ -9,6 +9,8 @@
 #include "engine/scene_draw_queue.h"
 #include "engine/scene_playback.h"
 #include "engine/scene_panels.h"
+#include "engine/scene_report_art.h"
+#include "engine/field_resources.h"
 #include "engine/scene_story_cast.h"
 #include "engine/scene_party.h"
 #include "engine/scene_events.h"
@@ -916,6 +918,46 @@ class SceneRuntimeTests : public QObject {
         put32(rows[2], 0x48, 0x7c);
         actors.supplyBodyRows(rows);
         QCOMPARE(query(0x90), 1);
+    }
+    void reportUnitLabelArtwork() {
+        const auto path = qEnvironmentVariable("LORDLY_TEST_ROM");
+        if (path.isEmpty()) QSKIP("US Rev 0 ROM required");
+        const auto rom = Rom::open(path);
+        SceneReportArt art(rom);
+        const auto unpack = [&](quint32 key) {
+            const auto packed = fieldResource(rom, key);
+            return decodeLzss(packed.mid(4), u32(packed, 0));
+        };
+        const auto pixels = unpack(0x1dfa632), palette = unpack(0x1dfb536);
+        const int texels[]{0x1120, 0x12a0, 0x0da0, 0x0f20};
+        const int palettes[]{0x120, 0x140, 0xe0, 0x100};
+        for (quint32 callback : {0x8017c584U, 0x8023b704U, 0x8023b9b4U}) {
+            for (int key = 0; key <= 4; ++key) {
+                QImage actual(120, 80, QImage::Format_ARGB32);
+                actual.fill(Qt::transparent);
+                QImage expected = actual;
+                QByteArray record(232, 0), content(0x604, 0);
+                put32(record, 8, callback);
+                put32(content, 0x600, (key << 16) | 19);
+                QPainter painter(&actual);
+                art.decorations(painter, {30, 40, 70, 35}, 19, record, content, false, 0);
+                painter.end();
+                if (key && callback != 0x8023b9b4U) {
+                    const int width = key == 4 ? 64 : 48, height = key == 2 ? 8 : 16;
+                    for (int y = 0; y < height; ++y)
+                        for (int x = 0; x < width - 1; ++x) {
+                            const int packed = u8(pixels, texels[key-1] + (width*y+x)/2);
+                            const int index = (x & 1) ? packed & 15 : packed >> 4;
+                            const int c = u16(palette, palettes[key-1] + 2*index);
+                            if (c & 1) {
+                                auto channel = [c](int shift) { return (((c >> shift) & 31)*255+15)/31; };
+                                expected.setPixel(36+x, 39-height/2+y, qRgb(channel(11),channel(6),channel(1)));
+                            }
+                        }
+                }
+                QCOMPARE(actual, expected);
+            }
+        }
     }
     void reportArtworkFromOpenRom() {
         const auto path = qEnvironmentVariable("LORDLY_TEST_ROM");

@@ -11,6 +11,7 @@ namespace lordly {
 class NameTables {
   public:
     explicit NameTables(const Rom &);
+    static QStringList squadTacticNames(const Rom &);
     static constexpr int randomCapacity=1024;
     int randomCount(int pool) const;
     bool expandedRandom() const;

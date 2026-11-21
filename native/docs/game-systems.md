@@ -35,3 +35,5 @@ For an agent with only structured commands, these are independent reads on the l
 ```
 
 When a topic is missing, search using the action and its observable result. Check the returned source and callers. Record what is known about the game path and what still needs a runtime observation.
+
+For a squad window showing the wrong leader or tactic, start with `func_0018D164`. For a label above a report panel, follow the panel’s drawing callback to `func_00052ae8`. For the color of the cutscene environment, inspect `func_0029C404`. The [matching C intake](decomp-intake.md) explains how each reaches the editor, and the [function inventory](accepted-c-20261121.tsv) gives its physical ROM range.

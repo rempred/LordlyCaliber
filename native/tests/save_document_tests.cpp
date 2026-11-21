@@ -1,5 +1,6 @@
 #include "engine/project.h"
 #include "engine/save_document.h"
+#include "engine/name_tables.h"
 #include "engine/scenario_seeder.h"
 #include "engine/campaign_runtime.h"
 #include "game/classes/save_format.h"
@@ -19,6 +20,21 @@ using namespace lordly;
 class SaveDocumentTests : public QObject {
     Q_OBJECT
   private slots:
+    void squadTacticsFromOpenRom() {
+        const auto path = qEnvironmentVariable("LORDLY_TEST_ROM");
+        if (path.isEmpty()) QSKIP("US Rev 0 ROM required");
+        const auto rom = Rom::open(path);
+        QStringList expected{"Autonomous", "Attack Strongest", "Attack Leader", "Attack Weakest"};
+        QCOMPARE(NameTables::squadTacticNames(rom), expected);
+        auto bytes = rom.bytes();
+        put32(bytes, 0x5cec4, u32(rom.bytes(), 0x5cecc));
+        put32(bytes, 0x5cecc, u32(rom.bytes(), 0x5cec4));
+        expected.swapItemsAt(0, 2);
+        QCOMPARE(NameTables::squadTacticNames(Rom::fromBytes(bytes)), expected);
+        put32(bytes, 0x5cec8, 0xffffffff);
+        expected[1] = "Tactic 1";
+        QCOMPARE(NameTables::squadTacticNames(Rom::fromBytes(bytes)), expected);
+    }
     void scenarioSeederCustomClassEquipment() {
         const auto path = qEnvironmentVariable("LORDLY_TEST_ROM");
         const auto tools = qEnvironmentVariable("LORDLY_N64_TOOLCHAIN");

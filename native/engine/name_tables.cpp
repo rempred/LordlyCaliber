@@ -3,6 +3,29 @@
 #include <QJsonArray>
 #include <algorithm>
 namespace lordly {
+QStringList NameTables::squadTacticNames(const Rom &rom) {
+    QStringList names{"Autonomous", "Attack Strongest", "Attack Leader", "Attack Weakest"};
+    if (rom.revision() != 0)
+        return names;
+    // The squad information page passes the saved tactic to resident 8016B070,
+    // which indexes this four-pointer table. Its resident data uses this bias.
+    constexpr quint32 bias = 0x8012a100, table = 0x5cec4, end = 0x66e10;
+    const auto &bytes = rom.bytes();
+    for (int i = 0; i < names.size(); ++i) {
+        names[i] = QString("Tactic %1").arg(i);
+        if (bytes.size() < table + 16)
+            continue;
+        const quint32 offset = u32(bytes, table + 4 * i) - bias;
+        if (offset < 0x39810 || offset >= end || offset >= bytes.size())
+            continue;
+        const auto span = QByteArrayView(bytes).sliced(offset,
+            std::min<qsizetype>(128, std::min<qsizetype>(end, bytes.size()) - offset));
+        const auto length = span.indexOf('\0');
+        if (length > 0)
+            names[i] = decodeText(span.first(length).toByteArray()).simplified();
+    }
+    return names;
+}
 static void nameText(const QString &text,int maximum) {
     if(text.isEmpty() || text.size()>maximum)throw Error(QString("Use 1–%1 characters").arg(maximum));
     for(auto ch:text)if(ch.unicode()<32 || ch.unicode()>126)throw Error("Use printable game characters");
