@@ -51,6 +51,9 @@ $required = @('LordlyCaliber.exe', 'LordlyCaliber-cli.exe', 'qt.conf', 'Qt6Core.
     'platforms/qwindows.dll', 'imageformats/qgif.dll', 'imageformats/qjpeg.dll', 'imageformats/qsvg.dll',
     'iconengines/qsvgicon.dll', 'styles/qmodernwindowsstyle.dll', 'README.md', 'THIRD-PARTY.md', 'VERIFY-BUILD.md',
     'licenses/LordlyCaliber.txt', 'game/README.md', 'dependencies.json', 'build-info.json',
+    'reference/agent-cli.md', 'reference/agent-game-code.md', 'reference/agent-patch-example.py',
+    'reference/agent-research-workbook.md', 'reference/agent-routine-check.md',
+    'reference/agent-extension-selection.md', 'reference/lordly_client.py',
     'dependency-sources/toolchain.json', 'dependency-sources/toolchain-distribution.json',
     'dependency-sources/toolchain-source/README.md', 'dependency-sources/dependency-sources.json')
 foreach ($name in $required) {
@@ -92,6 +95,11 @@ try {
     }
     if ($versions['LordlyCaliber'] -cne $versions['LordlyCaliber-cli'].Replace('LordlyCaliber-cli ', 'LordlyCaliber ')) {
         throw 'GUI and CLI versions do not match.'
+    }
+    $catalog = & (Join-Path $package 'LordlyCaliber-cli.exe') --schema | ConvertFrom-Json
+    if ($LASTEXITCODE -ne 0 -or $catalog.schemaVersion -ne 1) { throw 'Packaged CLI schema is unavailable.' }
+    foreach ($operation in @('search','choices','patch.check','routine.check','extension.options')) {
+        if (!$catalog.operations.PSObject.Properties[$operation]) { throw "Missing packaged operation: $operation" }
     }
     & (Join-Path $PSScriptRoot 'check-windows-file-info.ps1') -Directory $package -Version $versions['LordlyCaliber'].Substring('LordlyCaliber '.Length)
     & (Join-Path $package 'n64-toolchain/mips-kmc-elf-as.exe') --version | Select-Object -First 1

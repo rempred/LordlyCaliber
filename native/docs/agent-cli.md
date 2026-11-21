@@ -41,9 +41,13 @@ If the user chooses Discord, give them the text to post. File the report on GitH
 
 The same tab and **File → Review project changes…** show CLI activity saved in the project. Use `{"op":"agent.edits"}` to read it as JSON and `{"op":"changes"}` for the changelog. It records effective project changes, including bulk field edits, source patch changes, and edits made in the CLI desktop workspace. Reads and repeat saves create no entries. Individual fields and patches have their own status. Compound edits compare the saved section as a whole. A later edit can replace or revert a recorded value. An older project can still list its custom patches even when it has no attribution history. To retain source and activity, save the project as well as exporting the game.
 
-Run `LordlyCaliber-cli --guide` to read this guide in a terminal, including before opening a ROM. The install includes the [game-code reference](agent-game-code.md) and a [runnable C and assembly example](agent-patch-example.py). With a ROM open, the `read` command accepts their paths under `reference/`. Search the supplied documentation by gameplay terms with `{"op":"lookup","query":"actor identity"}`. Each hit gives its file, line and passage. Search matches all supplied words within the same passage.
+Run `LordlyCaliber-cli --guide` to read this guide in a terminal, including before opening a ROM. The install includes the [game-code reference](agent-game-code.md), a [research workbook](agent-research-workbook.md), a [standard-library Python client](lordly_client.py) and a [runnable C and assembly example](agent-patch-example.py). With a ROM open, `read` accepts their paths under `reference/`. The client requires Python 3 supplied by your agent's environment. The native CLI itself has no Python dependency.
 
-Run `LordlyCaliber-cli --capabilities` to list operations. Pass `--commands` a UTF-8 JSON file containing an array, or use `--commands -` to read the array from standard input. The result at each index in `results` belongs to the command at the same index. Add `"page":{"start":0,"limit":20}` to a list command to receive its total and one page. A failed command identifies its index and exits before writing a project or ROM.
+Run `LordlyCaliber-cli --capabilities` to list operations. Use `--schema-op records` for one operation's request, result shape, example and notes, or `--schema` for all contracts. Both work without a ROM. With a project open, `{"op":"schema","name":"records"}` returns the same contract. Read the schema for unfamiliar commands before assembling a large batch.
+
+Pass `--commands` a UTF-8 JSON file containing an array, or use `--commands -` to read the array from standard input. The result at each index in `results` belongs to the command at the same index. Add `"page":{"start":0,"limit":20}` to a list command to receive `{start,total,items}`. `search` has its own top-level `start` and `limit`. A failed ordinary batch identifies the command and exits before writing a project or ROM. Mutations in that batch roll back together.
+
+Use `--read-batch` for independent discovery reads when one miss should not discard other answers. A known mutation or registered operation without a read-only classification rejects the entire batch before execution. An unknown operation produces its own `unknown_operation` error so other reads survive a spelling mistake. Its `results` entries wrap each answer as `{index,op,ok,result}` or `{index,op,ok:false,error:{code,message,schema}}`, with one-based indexes. Inspect every `ok` value. A completed independent read batch can contain errors. Keep dependent reads and all edits in ordinary fail-fast batches.
 
 Here is a PowerShell example that sets two classes' base strength to 300, keeps all other fields, saves a named JSON project file and exports the ROM. Set `$rom` to your own input path.
 
@@ -66,9 +70,69 @@ Both `--save-project` and the workspace `save` command use the destination path 
 | `My Campaign.lcproject` | A compressed sharing archive. |
 | `My Campaign` or an existing directory | A folder containing `project.json`. An existing directory named `My Campaign.json` also keeps this layout. |
 
-Use `--project <path>` to reopen any of these saves. `fields` lists record keys, labels, ranges and choices. `domains` lists the names supported by `domain` and `domain.set`. Read a domain, modify its JSON, and send the updated value to its existing setter. Some domain documents store edits relative to retail. Use `records`, `scene`, `text`, `icon`, the ROM inspection commands or a desktop session to inspect the underlying content. `manifest` and `apply` exchange complete native project documents. `changes` returns the editor's change report. `uses` finds project references. `issues` reviews export problems. Pass a returned location to the workspace `navigate` command to open the corresponding editor.
+Use `--project <path>` to reopen any of these saves. `fields` returns compact record keys, labels, groups, ranges and choice-catalog names/counts. Filter with `query` or exact `group`. Request one field's values with `{"op":"choices","table":"classes","field":"<returned key>"}`. Use `includeChoices:true` on `fields` only when you need every full choice map. `{"op":"catalog","namesOnly":true}` lists valid catalogs. A table name such as `classes` belongs in `fields` or `records`, rather than `catalog`.
+
+`domains` lists the names supported by `domain` and `domain.set`. Read a domain, modify its JSON, and send the updated value to its existing setter. Some domain documents store edits relative to retail. Use `records`, `scene`, `text`, `icon`, the ROM inspection commands or a desktop session to inspect the underlying content. `manifest` and `apply` exchange complete native project documents. `changes` returns the editor's change report. `uses` finds project references. `issues` reviews export problems. Pass a returned location to the workspace `navigate` command to open the corresponding editor.
+
+### Read structured results without shell surprises
+
+The command-file root is always an array, including one operation. Structured commands and workspace commands use different protocols. `--commands` accepts a complete array and returns one report. `--workspace` accepts JSON Lines, one object per interaction, and returns a stream of replies.
+
+| Operation | Result value inside `results` |
+| --- | --- |
+| `records` | Rows with top-level `id` and `name`, plus a `values` object containing selected field keys. `name` is metadata, so omit it from `fields`. Use `fields:[]` to request just row IDs and names. |
+| `read` without a line range | A text string, or a binary object containing `base64`, `size` and digest. |
+| `read` with `line` or `count` | An object with `path`, one-based `line`, `totalLines` and `text`. Consume `.text` explicitly. The default count is 40 and the maximum is 4096. |
+| `find` | Matching one-based `line` and `text` pairs. It searches a literal substring without regular expressions. |
+| `files` | Packaged relative paths. Optional `query` filters filenames and `content` filters file content. |
+
+Keep full JSON reports on disk and extract the specific values you need. Add `--report-only --report <path>` to suppress duplicate successful stdout output. Errors still go to stderr. PowerShell's default table formatting can shorten text with ellipses. An abbreviated display is not the complete file or result.
+
+The shipped `lordly_client.py` sends a UTF-8 command file through an argument array, checks the exit code and reads the JSON report. It avoids wildcard path expansion, shell quoting, command-line size limits and PowerShell string metadata. Copy it beside your script, then use it like this.
+
+```python
+from pathlib import Path
+from lordly_client import Client, CliError
+
+client = Client(r"C:\Lordly Caliber\LordlyCaliber-cli.exe", r"C:\Games\Ogre Battle 64 [!].v64")
+try:
+    report = client.request([
+        {"op": "records", "table": "classes", "ids": [5], "fields": ["strBase"]}
+    ], report="inspection.json")
+    row = report["results"][0][0]
+    print(row["name"], row["values"]["strBase"])
+except CliError as error:
+    print(error, error.report)
+    raise
+```
+
+Each invocation starts from the supplied ROM and optional saved project. Reuse a save with `Client(cli, rom, project="My Campaign.json")`. A prior invocation's unsaved mutations do not carry into another process. For multiline source, read a real string with `Path("patch.s").read_text(encoding="utf-8")` and assign it to the patch's `source` member. The helper can also run a JSON command file directly. Run `python reference/lordly_client.py --help` for its options.
+
+For Windows PowerShell 5.1 and later, this file-based pattern preserves a one-command array and literal filenames. Set `$cli` and `$rom` to full paths. Change `$ops` to your operations. A source file must become a plain string before JSON serialization.
+
+```powershell
+$ops = @(
+    @{ op = 'records'; table = 'classes'; ids = @(5); fields = @('strBase') }
+)
+$commandsPath = [IO.Path]::GetFullPath('.\commands.json')
+$reportPath = [IO.Path]::GetFullPath('.\inspection.json')
+$json = ConvertTo-Json -InputObject @($ops) -Depth 100
+[IO.File]::WriteAllText($commandsPath, $json, [Text.UTF8Encoding]::new($false))
+& $cli --rom $rom --commands $commandsPath --report $reportPath --report-only
+if ($LASTEXITCODE -ne 0) { throw "CLI failed. Inspect stderr and $reportPath if written." }
+$report = [IO.File]::ReadAllText($reportPath) | ConvertFrom-Json
+$report.results[0][0].values.strBase
+# For a source patch, use this string as the patch's source member.
+$source = [string][IO.File]::ReadAllText([IO.Path]::GetFullPath('.\patch.s'))
+```
+
+Use `Get-Content -LiteralPath` or `[IO.File]::ReadAllText` for filenames containing brackets. Avoid constructing a shell command string from paths or source text. Serialize the array itself with `ConvertTo-Json -InputObject @($ops)`, rather than piping its elements into `ConvertTo-Json`. Send dependent mutations in one ordered batch and save only after the entire batch succeeds.
 
 ## Find game code and assets
+
+Start with `{"op":"search","query":"actor identity","limit":10}`. Unified discovery joins the shipped gameplay passages, accepted owners, descriptive adaptation aliases, physical regions and selected source text. Results carry evidence qualifications and follow-up commands. `{"op":"search","address":"0x800424bc","space":"ram"}` searches placements. Use `space:"rom"` for normalized cartridge offsets. RAM-address matches can identify several overlays. An alias's address join does not establish which overlay is live. Read the returned source and placement evidence before choosing a patch target. A search miss does not prove the behavior is absent. `lookup` remains a literal all-words search of reference passages.
+
+An exact `symbol` query adds qualified binding references and, on supported US Rev 0 placements, `knowledge.directCalls` with direct `JAL` instruction sites. Inspect coverage and truncation. A linker binding, a direct instruction and a confirmed gameplay call carry different evidence. Indirect calls and unplaced regions can remain unknown.
 
 | Operation | What to pass | Result |
 | --- | --- | --- |
@@ -86,10 +150,14 @@ Binary responses contain `base64`, `size` and a SHA-256 digest. Instructions and
 
 A `patch.put` operation stores the source in the project. `patches` lists it, `patch.enable` toggles it, and `patch.remove` removes it. The desktop's **File → Project code patches…** shows the source and lets the user change which patches are enabled. Both front ends compile enabled project source during export.
 
+Use `patch.check` to compile a candidate before saving it. Pass `patch` with the same object you would send to `patch.put`, or pass `id` for a stored patch. Check the operation's schema for the current complete options. The result reports capacity, emitted size, fit, diagnostics and candidate instructions even when the result exceeds its allocation. `preflightPassed` covers one allocation's validation, compilation, entry placement, capacity and loaded-ROM digest. Full export also checks composition and ownership. Preflight does not enable or install the patch. Add `outputDirectory` to retain compiler artifacts in a unique subdirectory. Otherwise temporary artifacts are removed and the result's inline listing remains available.
+
+`sourceFile` can read UTF-8 source from a local file when authoring a patch. Supply either `source` or `sourceFile`. The project save carries the source itself and drops `sourceFile`, so the original source file is not needed to reopen the project.
+
 Choose the target that corresponds to the intended behavior.
 
 - **Matched function.** Supply a unique patch `id`, `owner` (the function symbol), `language` (`c` or `asm`) and `source`. The CLI resolves a single-entry, single-code-range owner against the accepted catalog and captures its expected bytes, bindings and headers. C uses the owner's function name as its entry by default.
-- **Explicit code range.** Supply numeric `offset`, `address`, `size` and `expectedSha256`. Supply `entry` for C. Optional `bindings` map symbol names to game RAM addresses. Optional `headers` map relative include names to their source text. The replacement must fit the declared, word-aligned allocation. For a larger implementation, use a relocated build module or provide an independently verified executable allocation and an explicit call site. Only select a virtual address where the game actually loads that code.
+- **Explicit code range.** Supply numeric `offset`, `address`, `size` and `expectedSha256`. Supply `entry` for C. Optional `bindings` map symbol names to game RAM addresses. Optional `headers` map relative include names to their source text. The replacement must fit the declared, word-aligned allocation. For a larger implementation, inspect `extension.options` for suitable active managed modules. An independently established allocation and call site require proof of loading, lifetime and preservation. A run of zero bytes supplies none of that proof. Only select a virtual address where the game actually loads that code.
 - **Relocated C module.** Run a build plan for the active project. Choose a module and use its `name` as `module`, its `originalSourceSha256` as `expectedSourceSha256`, and its edited `source`. The ordinary feature builder supplies placement, headers and bindings, and connects the new entry addresses to its callers. Export checks that every original public entry still exists. An enabled module absent from the project's build produces an error.
 
 The following PowerShell saves a build plan and all compiler products. Use the same source ROM and project when applying the resulting module patch.
@@ -102,7 +170,13 @@ $module = (Get-Content .\plan.json -Raw | ConvertFrom-Json).modules |
 
 The item-tree module is active when a project uses custom consumable effect trees. Its `lc_fixed_heal` entry predicts healing in the battlefield menu. `lc_tree_prepare` handles eligibility and prepares the amount, and the application code consumes that prepared result. A custom heal formula needs to agree across all three.
 
-Assembly source is an instruction body assembled with the bundled big-endian MIPS assembler. It supports labels, branches, data words, alignment and symbol bindings. Headers for C must be carried in the project or supplied by the original module. Project sources compile for the game. Handwritten instructions belong in an assembly patch. A conflicting ROM change, unresolved symbol, oversized result or missing module stops export. An explicit range patch may name an earlier export step in `after` to compose with that step over its declared range. The expected digest must match the bytes produced by the earlier step.
+Assembly source is an instruction body assembled with the bundled big-endian MIPS III assembler, 32-bit ABI, with automatic instruction reordering disabled. Supply branch delay slots explicitly. Pseudo-instructions can expand into several words. Labels, bindings and `#`, `//`, `/* ... */` comments are supported. Supported directives are `.word`, `.half`, `.byte`, `.float`, `.double`, `.align`, `.balign`, `.globl`, `.global`, and `.set` with `at/noat`, `reorder/noreorder` or `macro/nomacro`. Includes, sections and assembler file access are outside this patch-body dialect. Use `patch.check` to see the emitted words and line-specific errors.
+
+A shorter in-place replacement preserves the original trailing bytes. `preservedTailBytes` and `headroomBytes` describe that remainder. Deliberate NOP padding must be part of the source if required, and must fit. Inspect control flow to ensure old tail instructions are unreachable or intentionally retained. Preflight disassembles raw words, including data and padding, without a source-line mapping. An instruction-looking data word does not establish reachable code. A module replacement needs its active build context and owning builder's fit check.
+
+Headers for C must be carried in the project or supplied by the original module. Project sources compile for the game. Handwritten instructions belong in an assembly patch. A conflicting ROM change, unresolved symbol, oversized result or missing module stops export. An explicit range patch may name an earlier export step in `after` to compose with that step over its declared range. The expected digest must match the bytes produced by the earlier step. Preflight against the base ROM cannot validate bytes produced by an earlier export step.
+
+`{"op":"extension.options","residency":"permanent"}` lists active managed replacements with evidence for their residency. It has its own `start` and `limit`, with a compact default. Select an exact `module` or use `details:true` to receive bindings and header names. It does not reserve new executable space. An arbitrary hook, inactive feature module or new mutable storage can return a structured unsupported result with missing evidence. See [choosing an extension](agent-extension-selection.md). Do not enlarge an existing function's declared allocation into neighboring code to make a candidate fit.
 
 Keep the project archive to retain editable source. The exported game contains the linked instructions. A desktop preview that implements a behavior separately can still differ from a custom game function. Use the exported game's relevant path to verify behavior.
 

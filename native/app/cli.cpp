@@ -51,6 +51,10 @@ int main(int argc, char **argv) {
          {{"p", "project"}, "Project manifest, folder or archive to apply.", "path"},
          {{"o", "output"}, "Export destination. Omit to inspect only.", "path"},
          {"report", "Write inspection/build results as JSON.", "path"},
+         {"report-only", "Write successful results only to --report. Errors still go to stderr."},
+         {"schema", "Print all structured operation contracts as JSON (no ROM required)."},
+         {"schema-op", "Print one structured operation contract (no ROM required).", "operation"},
+         {"read-batch", "With --commands, run independent read operations and report each result or error."},
          {"capabilities", "List structured editor operations and desktop workspace access."},
          {"guide", "Read the packaged CLI guide without a ROM."},
          {"settings-dir", "Use private INI preferences for this desktop workspace.", "folder"},
@@ -80,7 +84,8 @@ int main(int argc, char **argv) {
     }
     const bool help = parser.isSet("help") || parser.isSet("help-all");
     if (help || (!parser.isSet("rom") && !parser.isSet("version") &&
-                 !parser.isSet("capabilities") && !parser.isSet("guide"))) {
+                 !parser.isSet("capabilities") && !parser.isSet("guide") &&
+                 !parser.isSet("schema") && !parser.isSet("schema-op"))) {
         QTextStream(stdout) << parser.helpText();
         return help ? 0 : 2;
     }
@@ -95,6 +100,8 @@ int main(int argc, char **argv) {
                                {"operations", lordly::agentCapabilities()},
                                {"page", "Pass page with start and limit to page an array result"},
                                {"guide", "--guide"},
+                               {"schema", "--schema or --schema-op OPERATION"},
+                               {"independentReads", "--read-batch --commands FILE"},
                                {"workspace",
                                 "windows, useWindow, pages, openPage, controls, inspect, items, "
                                 "menuItems, cell, "
@@ -105,6 +112,14 @@ int main(int argc, char **argv) {
         return 0;
     }
     try {
+        if (parser.isSet("schema") || parser.isSet("schema-op")) {
+            QTextStream(stdout) << QJsonDocument(lordly::agentSchema(parser.value("schema-op"))).toJson();
+            return 0;
+        }
+        if (parser.isSet("report-only") && !parser.isSet("report"))
+            throw lordly::Error("--report-only requires --report PATH");
+        if (parser.isSet("read-batch") && !parser.isSet("commands"))
+            throw lordly::Error("--read-batch requires --commands FILE or --commands -");
         if (parser.isSet("settings-dir")) {
             if (!workspace)
                 throw lordly::Error("--settings-dir applies to a desktop workspace");
@@ -203,15 +218,35 @@ int main(int argc, char **argv) {
             if (!opened)
                 throw lordly::Error("Cannot read commands: " + input.errorString());
             QJsonParseError error;
-            const auto doc = QJsonDocument::fromJson(input.readAll(), &error);
-            if (!doc.isArray())
-                throw lordly::Error("Expected a JSON array of commands: " + error.errorString());
+            const auto request = QJsonValue::fromJson(input.readAll(), &error);
+            if (error.error != QJsonParseError::NoError)
+                throw lordly::Error(QString("Invalid command JSON at byte %1: %2. Expected an array such as [{\"op\":\"domains\"}].")
+                                        .arg(error.offset).arg(error.errorString()));
+            if (request.isObject())
+                throw lordly::Error("Expected a JSON array of commands; received an object. Wrap the operation in [ ].");
+            if (!request.isArray())
+                throw lordly::Error("Expected a JSON array of command objects; received a scalar value.");
+            const auto commands = request.toArray();
+            for (const auto &value : commands) {
+                const auto operation = value.toObject();
+                const auto sourceFile = operation["patch"].toObject()["sourceFile"].toString();
+                const auto candidateRom = operation["candidateRom"].toString();
+                for (const auto &inputFile : {sourceFile, candidateRom}) {
+                    if (inputFile.isEmpty())
+                        continue;
+                    if ((parser.isSet("output") && samePath(inputFile, parser.value("output"))) ||
+                        (parser.isSet("report") && samePath(inputFile, parser.value("report"))) ||
+                        (parser.isSet("save-project") && samePath(inputFile, savedFile)))
+                        throw lordly::Error("Choose destinations separate from command input files: " + inputFile);
+                }
+            }
             auto library = parser.value("library");
             if (library.isEmpty())
                 library = QCoreApplication::applicationDirPath();
             bool edited = false;
             commandResults =
-                lordly::runAgentCommands(project, doc.array(), library, toolRoot, edited);
+                lordly::runAgentCommands(project, commands, library, toolRoot, edited,
+                                         parser.isSet("read-batch"));
             if (edited && !parser.isSet("save-project") && !parser.isSet("output") &&
                 !parser.isSet("build-plan") && !parser.isSet("build-dir"))
                 throw lordly::Error("Provide --save-project, --output, or --build-plan to check "
@@ -311,7 +346,8 @@ int main(int argc, char **argv) {
         auto output = QJsonDocument(report).toJson();
         if (parser.isSet("report"))
             lordly::atomicWrite(parser.value("report"), output);
-        QTextStream(stdout) << output;
+        if (!parser.isSet("report-only"))
+            QTextStream(stdout) << output;
         return 0;
     } catch (const std::exception &error) {
         QTextStream(stderr) << error.what() << Qt::endl;

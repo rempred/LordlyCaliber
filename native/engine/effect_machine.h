@@ -17,6 +17,11 @@ class EffectMachine {
     void mount(quint32 address, const QByteArray &bytes, bool executable = false);
     void service(quint32 address, std::function<void()> callback);
     void observe(quint32 address, std::function<void()> callback);
+    // Optional fixture boundary checks. Existing preview clients keep unrestricted
+    // access to the isolated RDRAM buffer. The guard covers instruction fetches,
+    // delay slots, and host-service memory accesses through these accessors.
+    void memoryGuard(std::function<void(quint32, quint32, bool)> callback);
+    void instructionGuard(std::function<void(quint32, quint32)> callback);
     quint8 byte(quint32) const;
     quint16 half(quint32) const;
     quint32 word(quint32) const;
@@ -43,6 +48,8 @@ class EffectMachine {
     QVector<std::pair<quint32, quint32>> executable_;
     QHash<quint32, std::function<void()>> services_;
     QHash<quint32, std::function<void()>> observers_;
+    std::function<void(quint32, quint32, bool)> memoryGuard_;
+    std::function<void(quint32, quint32)> instructionGuard_;
     std::pair<quint32, quint32> step(quint32 pc, quint32 next);
 };
 } // namespace lordly

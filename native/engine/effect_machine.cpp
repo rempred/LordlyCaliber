@@ -14,6 +14,8 @@ quint32 EffectMachine::physical(quint32 a, quint32 size) const {
     return p;
 }
 void EffectMachine::mount(quint32 a, const QByteArray &data, bool executable) {
+    if (memoryGuard_)
+        memoryGuard_(a, quint32(data.size()), true);
     const auto p = physical(a, quint32(data.size()));
     std::memcpy(memory.data() + p, data.constData(), data.size());
     if (executable)
@@ -25,29 +27,47 @@ void EffectMachine::service(quint32 a, std::function<void()> callback) {
 void EffectMachine::observe(quint32 a, std::function<void()> callback) {
     observers_.insert(a, std::move(callback));
 }
+void EffectMachine::memoryGuard(std::function<void(quint32, quint32, bool)> callback) {
+    memoryGuard_ = std::move(callback);
+}
+void EffectMachine::instructionGuard(std::function<void(quint32, quint32)> callback) {
+    instructionGuard_ = std::move(callback);
+}
 quint8 EffectMachine::byte(quint32 a) const {
+    if (memoryGuard_)
+        memoryGuard_(a, 1, false);
     return quint8(memory.constData()[physical(a)]);
 }
 quint16 EffectMachine::half(quint32 a) const {
+    if (memoryGuard_)
+        memoryGuard_(a, 2, false);
     const auto p = physical(a, 2);
     const auto *b = reinterpret_cast<const quint8 *>(memory.constData() + p);
     return (quint16(b[0]) << 8) | b[1];
 }
 quint32 EffectMachine::word(quint32 a) const {
+    if (memoryGuard_)
+        memoryGuard_(a, 4, false);
     const auto p = physical(a, 4);
     const auto *b = reinterpret_cast<const quint8 *>(memory.constData() + p);
     return (quint32(b[0]) << 24) | (quint32(b[1]) << 16) | (quint32(b[2]) << 8) | b[3];
 }
 void EffectMachine::byte(quint32 a, quint8 v) {
+    if (memoryGuard_)
+        memoryGuard_(a, 1, true);
     memory.data()[physical(a)] = char(v);
 }
 void EffectMachine::half(quint32 a, quint16 v) {
+    if (memoryGuard_)
+        memoryGuard_(a, 2, true);
     const auto p = physical(a, 2);
     auto *b = memory.data() + p;
     b[0] = char(v >> 8);
     b[1] = char(v);
 }
 void EffectMachine::word(quint32 a, quint32 v) {
+    if (memoryGuard_)
+        memoryGuard_(a, 4, true);
     const auto p = physical(a, 4);
     auto *b = memory.data() + p;
     for (int i = 0; i < 4; i++)
@@ -120,6 +140,8 @@ bool EffectMachine::callUntil(quint32 entry, quint32 stop, quint32 budget) {
 }
 std::pair<quint32, quint32> EffectMachine::step(quint32 pc, quint32 next) {
     const auto instruction = word(pc);
+    if (instructionGuard_)
+        instructionGuard_(pc, instruction);
     const int op = instruction >> 26, rs = instruction >> 21 & 31, rt = instruction >> 16 & 31,
               rd = instruction >> 11 & 31;
     const int sa = instruction >> 6 & 31, fn = instruction & 63, imm = instruction & 65535;

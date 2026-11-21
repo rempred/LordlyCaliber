@@ -1,19 +1,14 @@
 """Build a two-function mod with the portable CLI. Run with --help for the three required paths."""
 import argparse
-import json
 import re
-import subprocess
 from pathlib import Path
+from lordly_client import Client
 
 
 def author(cli, rom, destination):
     destination.mkdir(parents=True, exist_ok=False)
     def run(ops, *options, input_rom=rom):
-        proc = subprocess.run([str(cli), "--rom", str(input_rom), "--commands", "-", *map(str, options)],
-                              input=json.dumps(ops), encoding="utf8", capture_output=True, timeout=240)
-        if proc.returncode:
-            raise RuntimeError(proc.stderr)
-        return json.loads(proc.stdout)["results"]
+        return Client(cli, input_rom).request(ops, extra_args=options)["results"]
 
     # Begin with a gameplay term from the guide. Every target, address and digest
     # below comes from this installed release and the ROM the user supplied.
@@ -47,8 +42,20 @@ def author(cli, rom, destination):
     caller, source = candidates[0]
     caller_patch = dict(id="roster_scan_limit",owner=caller,language="c",
                         source=source.replace(needle,"for (i = 0; i < 50; i++)"))
+    # Compile before exporting. A failed fit still returns its candidate listing.
+    preflight_report=destination/"preflight.json"
+    preflights = Client(cli,rom).request(
+        [{"op":"patch.check","patch":p} for p in (predicate_patch,caller_patch)],
+        report=preflight_report)["results"]
+    for preflight in preflights:
+        if not preflight.get("preflightPassed"):
+            raise RuntimeError(f"Patch preflight failed. Inspect {preflight_report}")
     project=destination/"Actor identity.lcproject"
     output=destination/rom.name
+    baseline=destination/"baseline"
+    baseline.mkdir()
+    run([{"op":"patch.put","patch":dict(p,enabled=False)} for p in (predicate_patch,caller_patch)],
+        "--output",baseline/rom.name)
     run([{"op":"patch.put","patch":p} for p in (predicate_patch,caller_patch)],
         "--save-project",project,"--output",output,"--build-dir",destination/"build")
 
@@ -64,7 +71,30 @@ def author(cli, rom, destination):
     installed = listing(relation["owner"])
     assert installed[0]["instruction"].startswith("andi $a0")
     assert any(row["instruction"].startswith("bne ") for row in installed)
-    print(f"{project}\n{output}\n{caller} calls {predicate} at RAM 0x{target:08x}.")
+    # Compare behavior on the final exported predicate, preserving unrelated
+    # groups and the exact-equality rule as well as testing the intended merge.
+    cases = []
+    for name, a, b, original, candidate in (
+        ("merge adjacent groups",0x54,0x56,0,1),
+        ("preserve another group",0x51,0x53,1,1),
+        ("preserve separate groups",0x51,0x54,0,0),
+        ("preserve exact equality",0x80,0x80,1,1),
+        ("preserve upper boundary",0x54,0x58,0,0),
+    ):
+        case = dict(name=name,registers=dict(a0=a,a1=b),
+                    expectOriginal=dict(v0=original),expectCandidate=dict(v0=candidate))
+        if original != candidate:
+            case["allowDifferences"] = ["v0"]
+        cases.append(case)
+    comparison = Client(cli,rom).request(
+        [dict(op="routine.check",candidateRom=str(output),entry=dict(owner=predicate),cases=cases)],
+        report=destination/"routine-cases.json")["results"][0]
+    if not comparison["passed"] or not comparison["conclusive"]:
+        raise RuntimeError(f"Predicate behavior check failed. Inspect {destination/'routine-cases.json'}")
+    print(f"{project}\n{output}\n{caller} calls {predicate} at RAM 0x{target:08x}.\n"
+          f"Disabled-patch baseline: {baseline/rom.name}\n"
+          "Checks establish source fit, installed instructions and five isolated predicate cases.\n"
+          "Roster caller behavior and gameplay remain unverified.")
     return project, output, installed, groups
 
 

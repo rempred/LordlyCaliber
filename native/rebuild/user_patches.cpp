@@ -75,7 +75,7 @@ void checkC(const QString &source, const QJsonObject &headers) {
                         line);
     }
 }
-void checkAssembly(const QString &source) {
+QString checkAssembly(const QString &source) {
     // This input is an in-place instruction body. A new section would be discarded
     // by assembleOwner; includes and macros could escape the project workspace.
     const QRegularExpression label("^(?:[A-Za-z_.$][\\w.$]*|\\d+)\\s*:\\s*");
@@ -86,9 +86,47 @@ void checkAssembly(const QString &source) {
     logical.replace("\r\n", "\n").replace('\r', '\n');
     if (logical.contains(QRegularExpression("[\\x00-\\x08\\x0b-\\x0c\\x0e-\\x1f]")))
         throw Error("Unsupported control character in assembly");
+    // Accept the comment conventions used by shipped assembly. Compile exactly
+    // this normalized text as well, so validation and assembler interpretation
+    // cannot disagree about whether a directive is inside a comment.
+    QString clean;
+    bool block = false, lineComment = false;
+    int sourceLine = 1, blockLine = 0;
+    for (qsizetype i = 0; i < logical.size(); ++i) {
+        const auto c = logical[i];
+        const auto next = i + 1 < logical.size() ? logical[i + 1] : QChar{};
+        if (c == '\n') {
+            clean += c;
+            ++sourceLine;
+            lineComment = false;
+        } else if (lineComment) {
+            clean += ' ';
+        } else if (block) {
+            clean += ' ';
+            if (c == '*' && next == '/') {
+                clean += ' ';
+                ++i;
+                block = false;
+            }
+        } else if (c == '#' || (c == '/' && next == '/')) {
+            clean += ' ';
+            lineComment = true;
+        } else if (c == '/' && next == '*') {
+            clean += "  ";
+            ++i;
+            block = true;
+            blockLine = sourceLine;
+        } else {
+            clean += c;
+        }
+    }
+    if (block)
+        throw Error("Unterminated assembly block comment starting at source line " +
+                    QString::number(blockLine));
     const QRegularExpression mode("^\\.set\\s+(?:noat|at|noreorder|reorder|nomacro|macro)$");
-    for (auto line : logical.split('\n')) {
-        line = line.section('#', 0, 0);
+    sourceLine = 0;
+    for (const auto &line : clean.split('\n')) {
+        ++sourceLine;
         for (auto statement : line.split(';')) {
             statement = statement.trimmed();
             while (label.match(statement).hasMatch())
@@ -99,9 +137,14 @@ void checkAssembly(const QString &source) {
                 continue;
             if (statement.contains('\\') || statement.contains('"') ||
                 !(operation.match(statement).hasMatch() || data.match(statement).hasMatch()))
-                throw Error("Unsupported instruction-body statement: " + statement);
+                throw Error("Unsupported instruction-body statement at source line " +
+                            QString::number(sourceLine) + ": " + statement +
+                            ". Use instructions, labels, .word/.half/.byte/.float/.double, "
+                            ".align/.balign, .globl/.global or supported .set modes; "
+                            "file, section and macro directives are not allowed.");
         }
     }
+    return clean;
 }
 } // namespace
 void validateModuleSource(const QString &source, const QMap<QString, QByteArray> &headers) {
@@ -170,6 +213,52 @@ void validateUserPatches(const QJsonValue &value) {
             checkAssembly(p["source"].toString());
     }
 }
+CompiledModule compileUserPatch(const QJsonObject &p, const Compiler &compiler,
+                                const QString &directory) {
+    validateUserPatches(QJsonArray{p});
+    if (p.contains("module"))
+        throw Error("Build-module patches need the active export build context; use build-plan");
+    const auto id = p["id"].toString();
+    const auto address = quint32(p["address"].toInteger());
+    QMap<QString, quint32> symbols;
+    const auto bindings = p["bindings"].toObject();
+    for (const auto &key : bindings.keys())
+        symbols[key] = quint32(bindings[key].toInteger());
+    const auto dir = QDir(directory).filePath("user-patches/" + id);
+    if (p["language"] == "c") {
+        QMap<QString, QByteArray> includes;
+        const auto headers = p["headers"].toObject();
+        for (const auto &key : headers.keys())
+            includes[key] = headers[key].toString().toUtf8();
+        const auto module = compiler.compileModule(p["source"].toString().toUtf8(), dir,
+                                                   "lc_user_" + id, address, includes, symbols,
+                                                   p["inlineConstants"].toBool(false));
+        // Entry placement is checked by fitUserPatch, so inspection can show the
+        // candidate instructions even if the declared entry was placed elsewhere.
+        return module;
+    }
+    CompiledModule module;
+    module.address = address;
+    module.bytes = compiler.assembleOwner(checkAssembly(p["source"].toString()).toUtf8(), dir,
+                                          "lc_user_" + id, address, symbols, true);
+    module.functionExtent = quint32(module.bytes.size());
+    return module;
+}
+QByteArray fitUserPatch(const QJsonObject &p, const CompiledModule &module) {
+    const auto size = p["size"].toInteger();
+    const auto id = p["id"].toString();
+    if (p["language"] == "c" &&
+        (!module.entries.contains(p["entry"].toString()) ||
+         module.entries.value(p["entry"].toString()) != quint32(p["address"].toInteger())))
+        throw Error("Code patch entry must start at the declared RAM address: " + id);
+    const auto bytes = p["language"] == "c" && module.bytes.size() > size
+                           ? module.fitOwner(size) : module.bytes;
+    if (bytes.isEmpty() || bytes.size() > size || (bytes.size() % 4))
+        throw Error("Code patch " + id + " does not fit its ROM allocation (" +
+                    QString::number(bytes.size()) + " compiled bytes, " +
+                    QString::number(size) + " available bytes)");
+    return bytes;
+}
 void addUserPatches(ExportPlan &plan, const QJsonArray &patches, const Compiler &compiler,
                     const QString &directory, QStringList &report) {
     validateUserPatches(patches);
@@ -199,32 +288,7 @@ void addUserPatches(ExportPlan &plan, const QJsonArray &patches, const Compiler 
                          throw Error("Code patch " + id +
                                      " conflicts with the current ROM bytes at z64 0x" +
                                      QString::number(start, 16));
-                     QMap<QString, quint32> symbols;
-                     const auto bindings = p["bindings"].toObject();
-                     for (const auto &key : bindings.keys())
-                         symbols[key] = quint32(bindings[key].toInteger());
-                     const auto source = p["source"].toString().toUtf8();
-                     const auto dir = QDir(directory).filePath("user-patches/" + id);
-                     QByteArray bytes;
-                     if (p["language"] == "c") {
-                         QMap<QString, QByteArray> includes;
-                         const auto headers = p["headers"].toObject();
-                         for (const auto &key : headers.keys())
-                             includes[key] = headers[key].toString().toUtf8();
-                         const auto module =
-                             compiler.compileModule(source, dir, "lc_user_" + id, address, includes,
-                                                    symbols, p["inlineConstants"].toBool(false));
-                         if (module.entries.value(p["entry"].toString()) != address)
-                             throw Error(
-                                 "Code patch entry must start at the declared RAM address: " + id);
-                         bytes = module.bytes.size() > size ? module.fitOwner(size) : module.bytes;
-                     } else {
-                         bytes = compiler.assembleOwner(source, dir, "lc_user_" + id, address,
-                                                        symbols, true);
-                     }
-                     if (bytes.isEmpty() || bytes.size() > size || (bytes.size() % 4))
-                         throw Error("Code patch " + id + " does not fit its ROM allocation (" +
-                                     QString::number(bytes.size()) + " compiled bytes)");
+                     const auto bytes = fitUserPatch(p, compileUserPatch(p, compiler, directory));
                      image.replace(start, bytes.size(), bytes);
                      report << QString("Compiled %1 patch %2 at z64 0x%3, RAM 0x%4 (%5 bytes)")
                                    .arg(p["language"].toString(), id)

@@ -1,16 +1,22 @@
 #include "app/agent_commands.h"
 #include "app/agent_disassembly.h"
+#include "app/agent_schema.h"
+#include "app/agent_knowledge.h"
+#include "app/agent_patch_inspect.h"
+#include "app/agent_routine_check.h"
 #include "engine/agent_activity.h"
 #include "engine/archive.h"
 #include "engine/consumable_visual.h"
 #include "engine/project_references.h"
 #include "engine/scenario_seeder.h"
 #include "rebuild/compiler.h"
+#include "rebuild/agent_extension.h"
 #include <QBuffer>
 #include <QDirIterator>
 #include <QFile>
 #include <QJsonDocument>
 #include <QJsonParseError>
+#include <QTemporaryDir>
 #include <limits>
 
 namespace lordly {
@@ -73,6 +79,14 @@ const QMap<QString, Domain> domains = {
     {"personalNames",
      {[](Project &p) { return p.personalNames().json(); }, &Project::setPersonalNames}}};
 const QMap<QString, QString> operations = {
+    {"schema", "optional name; JSON request/response schemas and examples, without a ROM"},
+    {"search", "ranked cross-library discovery by query or address and explicit address space"},
+    {"choices", "table and field; fetch only that field's choice catalog"},
+    {"patch.check", "patch object or existing id; compile and inspect candidate size, fit, bytes "
+                    "and disassembly without changing the project; optional outputDirectory retains artifacts"},
+    {"routine.check", "compare original and exported candidate ROM routines on bounded named input cases"},
+    {"extension.options", "inspect active managed modules, applicable replacements and residency proof; "
+                          "report unsupported generic storage/hook requests"},
     {"agent.edits",
      "project CLI activity, newest first, with status against current project values"},
     {"lookup", "query words; search shipped reference passages and the per-function intake table. "
@@ -99,7 +113,8 @@ const QMap<QString, QString> operations = {
     {"use.animation", "id; return all four current menu frames as PNG"},
     {"records", "table (classes, items, consumables), optional ids array, query and fields array; "
                 "returns current values"},
-    {"fields", "table; field keys, labels, allowed ranges and choice names"},
+    {"fields", "table; compact field keys, labels, ranges and choiceCatalog references; optional "
+               "query/group filters and includeChoices:true for legacy full maps"},
     {"set",
      "table, ids array, values object keyed by field; change every selected record together"},
     {"manifest", "current native project document, including authored assets"},
@@ -164,7 +179,14 @@ int column(Table table, const QString &key) {
     for (int i = 0; i < fs.size(); ++i)
         if (fs[i].key == key)
             return i;
-    throw Error("Unknown " + tableKey(table) + " field: " + key);
+    if (key == "name" || key == "id")
+        throw Error(key + " is top-level record metadata, returned automatically by records; "
+                    "it is not a selectable values field. Use query to filter names.");
+    QStringList keys;
+    for (const auto &f : fs)
+        keys.append(f.key);
+    throw Error("Unknown " + tableKey(table) + " field: " + key + ". Use fields with table=" +
+                tableKey(table) + ". Valid keys: " + keys.join(", "));
 }
 QVector<int> rows(const Project &p, Table t, const QJsonObject &o, bool explicitIds) {
     QVector<int> result;
@@ -266,6 +288,19 @@ QJsonValue regionQuery(const Project &p, const QDir &root, const QJsonObject &o)
     return result;
 }
 QJsonObject preparePatch(const QDir &root, QJsonObject patch) {
+    if (patch.contains("sourceFile")) {
+        if (patch.contains("source"))
+            throw Error("Choose patch.source or patch.sourceFile, not both");
+        const auto path = QFileInfo(required(patch, "sourceFile")).absoluteFilePath();
+        auto bytes = fileBytes(path);
+        if (bytes.startsWith(QByteArray::fromHex("efbbbf")))
+            bytes.remove(0, 3); // Windows PowerShell commonly writes a UTF-8 BOM.
+        const auto source = QString::fromUtf8(bytes);
+        if (source.toUtf8() != bytes || bytes.contains('\0'))
+            throw Error("patch.sourceFile must be UTF-8 text: " + path);
+        patch["source"] = source;
+        patch.remove("sourceFile");
+    }
     if (!patch.contains("owner"))
         return patch;
     const auto name = required(patch, "owner");
@@ -311,6 +346,51 @@ QJsonObject preparePatch(const QDir &root, QJsonObject patch) {
 QJsonValue execute(Project &p, const QJsonObject &o, const QDir &root, const QString &tools,
                    bool &edited) {
     const auto op = required(o, "op"), query = o["query"].toString();
+    if (op == "schema")
+        return agentSchema(o["name"].toString());
+    if (op == "search")
+        return searchAgentKnowledge(root, o);
+    if (op == "routine.check")
+        return agentRoutineCheck(p.rom(), root.absolutePath(), o);
+    if (op == "extension.options")
+        return agentExtensionOptions(p, tools, o);
+    if (op == "patch.check") {
+        QJsonObject patch;
+        if (o.contains("patch")) {
+            if (!o["patch"].isObject() || o.contains("id"))
+                throw Error("patch.check requires either a patch object or an existing id");
+            patch = o["patch"].toObject();
+        } else {
+            const auto id = required(o, "id");
+            for (const auto &value : p.codePatches())
+                if (value.toObject()["id"] == id)
+                    patch = value.toObject();
+            if (patch.isEmpty())
+                throw Error("No code patch named " + id);
+        }
+        if (patch.contains("owner") && p.runtimeRom().revision() != 0)
+            throw Error("Named matching C owners require a US Rev 0 input");
+        patch = preparePatch(root, patch);
+        Compiler compiler(tools);
+        compiler.authenticate();
+        const bool retain = o.contains("outputDirectory");
+        const auto parent = retain ? QFileInfo(required(o, "outputDirectory")).absoluteFilePath()
+                                   : QDir::tempPath();
+        if (retain && !QDir().mkpath(parent))
+            throw Error("Cannot create patch.check output directory: " + parent);
+        QTemporaryDir directory(QDir(parent).filePath("lordly-patch-check-XXXXXX"));
+        if (!directory.isValid())
+            throw Error("Cannot create patch.check work directory");
+        auto result = inspectAgentPatch(patch, compiler, directory.path(), p.rom());
+        result["artifactsRetained"] = retain;
+        if (retain) {
+            directory.setAutoRemove(false);
+            result["outputDirectory"] = directory.path();
+        } else {
+            result["artifacts"] = QJsonArray{};
+        }
+        return result;
+    }
     if (op == "agent.edits")
         return agentEditRows(p);
     QJsonArray result;
@@ -359,9 +439,13 @@ QJsonValue execute(Project &p, const QJsonObject &o, const QDir &root, const QSt
                                               {"targets", row["targets"]},
                                               {"linkedAddress", bindings[name]}});
         }
-        if (owner.isEmpty() && references.isEmpty())
+        const auto resolved = resolveAgentKnowledge(
+            root, name, p.runtimeRom().revision() == 0 ? p.runtimeRom().bytes() : QByteArray());
+        if (owner.isEmpty() && references.isEmpty() && resolved["matches"].toArray().isEmpty() &&
+            resolved["references"].toArray().isEmpty())
             throw Error("Unknown game symbol: " + name);
-        return QJsonObject{{"name", name}, {"owner", owner}, {"referencedBy", references}};
+        return QJsonObject{{"name", name}, {"owner", owner}, {"referencedBy", references},
+                           {"resolved", resolved}};
     }
     if (op == "missions" || op == "mission.seed") {
         if (p.runtimeRom().revision())
@@ -425,7 +509,7 @@ QJsonValue execute(Project &p, const QJsonObject &o, const QDir &root, const QSt
         const auto name = required(o, "name");
         const auto it = domains.constFind(name);
         if (it == domains.cend())
-            throw Error("Unknown domain: " + name);
+            throw Error("Unknown domain: " + name + ". Use domains. Valid names: " + domains.keys().join(", "));
         if (op == "domain")
             return it->read(p);
         if (!o["value"].isObject())
@@ -434,9 +518,19 @@ QJsonValue execute(Project &p, const QJsonObject &o, const QDir &root, const QSt
         edited = true;
         return name;
     }
-    if (op == "catalog")
-        return o.contains("name") ? p.catalog().value(required(o, "name"))
-                                  : QJsonValue(p.catalog());
+    if (op == "catalog") {
+        const auto catalogs = p.catalog();
+        if (o["namesOnly"].toBool())
+            return QJsonArray::fromStringList(catalogs.keys());
+        if (!o.contains("name"))
+            return catalogs;
+        const auto name = required(o, "name");
+        if (!catalogs.contains(name))
+            throw Error("Unknown choice catalog: " + name + ". Use catalog namesOnly:true. "
+                        "For records use records table=classes/items/consumables. Valid catalogs: " +
+                        catalogs.keys().join(", "));
+        return catalogs[name];
+    }
     if (op == "scene") {
         p.loadScenePrograms();
         const auto directors = p.scenePrograms()->runtimeDirectors();
@@ -519,16 +613,34 @@ QJsonValue execute(Project &p, const QJsonObject &o, const QDir &root, const QSt
             result.append(png(visual.frame(i)));
         return result;
     }
-    if (op == "fields" || op == "records" || op == "set") {
+    if (op == "fields" || op == "choices" || op == "records" || op == "set") {
         const auto t = tableOf(o);
+        if (op == "choices") {
+            const auto &f = fields(t).at(column(t, required(o, "field")));
+            const auto choices = p.catalog()[f.choices];
+            return QJsonObject{{"table", tableKey(t)}, {"field", f.key},
+                               {"choiceCatalog", f.choices},
+                               {"choices", choices.isUndefined() ? QJsonValue(QJsonValue::Null) : choices}};
+        }
         if (op == "fields") {
-            for (const auto &f : fields(t))
-                result.append(QJsonObject{{"key", f.key},
+            for (const auto &f : fields(t)) {
+                if (!o["group"].toString().isEmpty() && f.group != o["group"].toString())
+                    continue;
+                if (!query.isEmpty() && !f.key.contains(query, Qt::CaseInsensitive) &&
+                    !f.label.contains(query, Qt::CaseInsensitive))
+                    continue;
+                const auto choices = p.catalog()[f.choices];
+                QJsonObject field{{"key", f.key},
                                           {"label", f.label},
                                           {"group", f.group},
                                           {"minimum", f.minimum()},
                                           {"maximum", f.maximum()},
-                                          {"choices", p.catalog()[f.choices]}});
+                                          {"choiceCatalog", f.choices},
+                                          {"choiceCount", choices.isArray() ? choices.toArray().size() : choices.toObject().size()}};
+                if (o["includeChoices"].toBool())
+                    field["choices"] = choices.isUndefined() ? QJsonValue(QJsonValue::Null) : choices;
+                result.append(field);
+            }
             return result;
         }
         const auto changes = o["values"].toObject();
@@ -545,6 +657,8 @@ QJsonValue execute(Project &p, const QJsonObject &o, const QDir &root, const QSt
         } else
             for (const auto &f : fields(t))
                 keys << f.key;
+        for (const auto &key : keys)
+            column(t, key); // Invalid fields are errors even when the name filter matches no rows.
         for (const auto id : rows(p, t, o, op == "set")) {
             const auto &r = p.record(t, id);
             if (!r.name.contains(query, Qt::CaseInsensitive))
@@ -690,7 +804,16 @@ QJsonValue execute(Project &p, const QJsonObject &o, const QDir &root, const QSt
         return out;
     }
     if (op == "patches")
-        return p.codePatches();
+    {
+        auto patches = p.codePatches();
+        for (int i = 0; i < patches.size(); ++i) {
+            auto patch = patches[i].toObject();
+            if (!patch.contains("enabled"))
+                patch["enabled"] = true;
+            patches[i] = patch;
+        }
+        return patches;
+    }
     if (op == "patch.put" || op == "patch.remove" || op == "patch.enable") {
         auto patches = p.codePatches();
         auto patch = o["patch"].toObject();
@@ -723,7 +846,7 @@ QJsonValue execute(Project &p, const QJsonObject &o, const QDir &root, const QSt
         edited = true;
         return id;
     }
-    throw Error("Unknown editor operation: " + op);
+    throw Error("Unknown editor operation: " + op + ". Use --capabilities or --schema for available operations.");
 }
 } // namespace
 QJsonObject agentCapabilities() {
@@ -732,9 +855,37 @@ QJsonObject agentCapabilities() {
         result[it.key()] = it.value();
     return result;
 }
+bool agentOperationIsReadOnly(const QString &operation) {
+    // Explicit allowlist: adding a registered operation does not silently permit
+    // it in a batch that promises to leave the project unchanged.
+    static const QSet<QString> reads{
+        "schema", "search", "choices", "patch.check", "routine.check", "extension.options",
+        "agent.edits", "lookup", "symbol", "missions", "mission.seed", "domains", "uses",
+        "issues", "domain", "text", "catalog", "scene", "icon", "use.animation", "records",
+        "fields", "manifest", "changes", "files", "read", "find", "owners", "regions",
+        "region", "assembly", "bytes", "assets", "asset", "toolchain", "patches"};
+    return reads.contains(operation);
+}
 QJsonArray runAgentCommands(Project &project, const QJsonArray &commands, const QString &library,
-                            const QString &tools, bool &edited) {
+                            const QString &tools, bool &edited, bool independentReads) {
+    if (independentReads)
+        for (int i = 0; i < commands.size(); ++i) {
+            const auto op = commands.at(i).toObject()["op"].toString();
+            if (operations.contains(op) && !agentOperationIsReadOnly(op))
+                throw Error(QString("Independent read batch rejected command %1 (%2): only known "
+                                    "read operations are allowed; no commands were executed")
+                                .arg(i + 1).arg(op));
+        }
     QJsonArray result;
+    // Mutation batches are transactional even for in-process callers. No partially
+    // changed project or activity survives a failed later command.
+    std::optional<Project> original;
+    const bool previouslyEdited = edited;
+    for (const auto &v : commands)
+        if (!independentReads && !agentOperationIsReadOnly(v.toObject()["op"].toString())) {
+            original.emplace(project);
+            break;
+        }
     std::optional<Project> before;
     QStringList actions;
     auto flush = [&] {
@@ -746,12 +897,20 @@ QJsonArray runAgentCommands(Project &project, const QJsonArray &commands, const 
     };
     for (const auto &v : commands) {
         try {
+            if (!v.isObject())
+                throw Error("Each command must be a JSON object with an op string");
             const auto command = v.toObject();
             const auto op = command["op"].toString();
+            if (independentReads && !operations.contains(op)) {
+                result.append(QJsonObject{{"index", result.size() + 1}, {"op", op}, {"ok", false},
+                    {"error", QJsonObject{{"code", "unknown_operation"},
+                        {"message", "Unknown editor operation: " + op}, {"schema", op},
+                        {"hint", "Use --capabilities or --schema to discover supported operations."}}}});
+                continue;
+            }
             if (op == "agent.edits" || op == "changes" || op == "manifest")
                 flush();
-            if (op == "set" || op == "create" || op == "apply" || op.endsWith(".set") ||
-                op.startsWith("patch.")) {
+            if (!agentOperationIsReadOnly(op)) {
                 if (!before)
                     before.emplace(project);
                 const auto label =
@@ -774,14 +933,36 @@ QJsonArray runAgentCommands(Project &project, const QJsonArray &commands, const 
                     items.append(all.at(i));
                 value = QJsonObject{{"start", start}, {"total", all.size()}, {"items", items}};
             }
-            result.append(value);
+            if (independentReads)
+                result.append(QJsonObject{{"index", result.size() + 1}, {"op", op},
+                                          {"ok", true}, {"result", value}});
+            else
+                result.append(value);
         } catch (const std::exception &e) {
+            if (independentReads) {
+                result.append(QJsonObject{{"index", result.size() + 1},
+                                          {"op", v.toObject()["op"]}, {"ok", false},
+                                          {"error", QJsonObject{{"code", "command_error"},
+                                            {"message", QString::fromUtf8(e.what())},
+                                            {"schema", v.toObject()["op"]}}}});
+                continue;
+            }
+            if (original)
+                project = *original;
+            edited = previouslyEdited;
             throw Error(QString("Command %1 (%2): %3")
                             .arg(result.size() + 1)
                             .arg(v.toObject()["op"].toString(), QString::fromUtf8(e.what())));
         }
     }
-    flush();
+    try {
+        flush();
+    } catch (...) {
+        if (original)
+            project = *original;
+        edited = previouslyEdited;
+        throw;
+    }
     return result;
 }
 } // namespace lordly
