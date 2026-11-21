@@ -43,7 +43,9 @@ The same tab and **File → Review project changes…** show CLI activity saved 
 
 Run `LordlyCaliber-cli --guide` to read this guide in a terminal, including before opening a ROM. The install includes the [game-code reference](agent-game-code.md), a [research workbook](agent-research-workbook.md), a [standard-library Python client](lordly_client.py) and a [runnable C and assembly example](agent-patch-example.py). With a ROM open, `read` accepts their paths under `reference/`. The client requires Python 3 supplied by your agent's environment. The native CLI itself has no Python dependency.
 
-Run `LordlyCaliber-cli --capabilities` to list operations. Use `--schema-op records` for one operation's request, result shape, example and notes, or `--schema` for all contracts. Both work without a ROM. With a project open, `{"op":"schema","name":"records"}` returns the same contract. Read the schema for unfamiliar commands before assembling a large batch.
+Run `LordlyCaliber-cli --capabilities` to list operations. Use `--schema-op records` for one operation's request, result shape, example and notes, or `--schema` for all contracts. These flags work without a ROM. In a command batch, `{"op":"capabilities"}` returns the same list and `{"op":"schema","name":"records"}` returns the same contract.
+
+The CLI accepts `--settings-dir <folder>` for command batches and desktop workspaces. This sets where Qt stores user preferences. Set the project, ROM and export paths separately.
 
 A single-operation schema has `operation` and `definition`. Read `.definition.request`, `.definition.response`, `.definition.example` and `.definition.notes`. The complete schema document uses `.operations[operationName]`. These response definitions describe an operation's value, which appears under the CLI report's `results` array.
 
@@ -132,7 +134,9 @@ Use `Get-Content -LiteralPath` or `[IO.File]::ReadAllText` for filenames contain
 
 ## Find game code and assets
 
-Start with `{"op":"search","query":"actor identity","limit":10}`. Unified discovery joins the shipped gameplay passages, accepted owners, descriptive adaptation aliases, physical regions and selected source text. Results carry evidence qualifications and follow-up commands. `{"op":"search","address":"0x800424bc","space":"ram"}` searches placements. Use `space:"rom"` for normalized cartridge offsets. RAM-address matches can identify several overlays. An alias's address join does not establish which overlay is live. Read the returned source and placement evidence before choosing a patch target. A search miss does not prove the behavior is absent. `lookup` remains a literal all-words search of reference passages.
+Start with `{"op":"search","query":"actor identity","limit":10}`. Results link gameplay passages, accepted owners, adaptation aliases, physical regions and source code. Each result identifies the evidence and suggests a follow-up command. Use `"layer":"game"` to focus on game code and metadata, `"editor"` for desktop implementation, `"reference"` for domain documentation, or `"agent"` for the CLI guides.
+
+`{"op":"search","address":"0x8016C5BC","space":"ram"}` searches possible runtime placements. Use `"space":"rom"` for normalized cartridge offsets. Several overlays can occupy one RAM address. Check the source and the loading context before choosing a target. An empty search covers only the indexed evidence. `lookup` searches reference passages for all the supplied words.
 
 An exact `symbol` query adds qualified binding references and, on supported US Rev 0 placements, `knowledge.directCalls` with direct `JAL` instruction sites. Inspect coverage and truncation. A linker binding, a direct instruction and a confirmed gameplay call carry different evidence. Indirect calls and unplaced regions can remain unknown.
 

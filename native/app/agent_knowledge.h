@@ -221,6 +221,34 @@ struct Hit {
     int direct = 0;
     QJsonObject value;
 };
+inline QString sourceLayer(const QJsonObject &row) {
+    if (row.contains("layer"))
+        return row["layer"].toString();
+    const auto path = row["path"].toString();
+    const auto kind = row["kind"].toString();
+    if (path.startsWith("game/") || kind == "owner" || kind == "alias" || kind == "region")
+        return "game";
+    const auto file = QFileInfo(path).fileName();
+    if (file.startsWith("agent-") || file.startsWith("agent_") || file == "cli.cpp")
+        return "agent";
+    return path.startsWith("reference/editor/") ? "editor" : "reference";
+}
+inline QString sourceRole(const QJsonObject &row, const QString &layer) {
+    if (row.contains("sourceRole"))
+        return row["sourceRole"].toString();
+    const auto path = row["path"].toString();
+    if (row["kind"] == "owner" || path.startsWith("game/accepted/library/"))
+        return "accepted game source";
+    if (row["kind"] == "region")
+        return "physical game range";
+    if (row["kind"] == "alias")
+        return "editor game adaptation binding";
+    if (layer == "game")
+        return path.endsWith(".json") ? "game metadata" : "editor game adaptation source";
+    if (layer == "agent")
+        return "agent tooling, instructions or example";
+    return layer == "editor" ? "PC editor implementation" : "game and feature documentation";
+}
 inline QJsonArray notes() {
     return {"This index describes shipped source and metadata. Inspect the current project and "
             "build plan to determine which adaptation is installed.",
@@ -252,6 +280,9 @@ inline QJsonObject searchAgentKnowledge(const QDir &root, const QJsonObject &req
     const auto kind = request["kind"].toString();
     if (!kind.isEmpty() && !QStringList{"owner", "alias", "region", "reference", "source"}.contains(kind))
         throw Error("search kind must be owner, alias, region, reference or source");
+    const auto layerFilter = request["layer"].toString();
+    if (!layerFilter.isEmpty() && !QStringList{"game", "editor", "reference", "agent"}.contains(layerFilter))
+        throw Error("search layer must be game, editor, reference or agent");
     const auto catalog = json(root, "game/accepted/rom-owners.json");
     const auto index = json(root, "game/accepted/rom-index.json");
     if (!catalog["sources"].isArray() || !index["regions"].isArray())
@@ -270,6 +301,11 @@ inline QJsonObject searchAgentKnowledge(const QDir &root, const QJsonObject &req
     const auto add = [&](QJsonObject row, QString text, bool addressMatch = false) {
         if (!kind.isEmpty() && row["kind"] != kind)
             return;
+        const auto layer = sourceLayer(row);
+        if (!layerFilter.isEmpty() && layerFilter != layer)
+            return;
+        row["layer"] = layer;
+        row["sourceRole"] = sourceRole(row, layer);
         Hit hit;
         hit.value = row;
         if (byAddress) {
@@ -286,23 +322,53 @@ inline QJsonObject searchAgentKnowledge(const QDir &root, const QJsonObject &req
                 return;
             const auto words = tokens(originalText);
             QJsonArray direct, expanded;
+            // Treat native identifiers such as shop_price like the same words in prose.
+            const bool identifierPhrase = terms.size() > 1 && words.join(' ').contains(terms.join(' '));
             for (const auto &term : terms)
                 if (words.contains(term) || text.contains(term + '_'))
                     direct.append(term);
+            QJsonArray contextTerms;
+            if (row["kind"] == "source" && layer == "game" && !direct.isEmpty()) {
+                const auto pathWords = tokens(row["path"].toString());
+                for (const auto &term : terms)
+                    if (!direct.contains(term) && pathWords.contains(term)) {
+                        direct.append(term);
+                        contextTerms.append(term);
+                    }
+            }
             for (const auto &term : expansions)
                 if (words.contains(term))
                     expanded.append(term);
             hit.direct = direct.size();
             if (!exact && direct.isEmpty() && expanded.isEmpty())
                 return;
-            hit.score = (exact ? 100 : 0) + direct.size() * 15 + std::min(expanded.size(), qsizetype(4)) * 3;
+            hit.score = (exact || identifierPhrase ? 100 : 0) + direct.size() * 15 + std::min(expanded.size(), qsizetype(4)) * 3;
             if (direct.size() == terms.size())
                 hit.score += 50;
             if (row["kind"] == "alias" || row["kind"] == "owner")
                 hit.score += 5;
             if (row["name"].toString().compare(query, Qt::CaseInsensitive) == 0)
                 hit.score += 100;
+            // A literal phrase in a GUI label or the CLI's own example must not bury
+            // an equally relevant native identifier. Explicit layer filters remain available.
+            if (layer == "game") {
+                if (direct.isEmpty())
+                    hit.score += row["kind"] == "owner" ? 0 : 15;
+                else
+                    hit.score += row["sourceRole"] == "game metadata" ? 15 : 45;
+            }
+            else if (layer == "editor")
+                hit.score -= 100;
+            else if (layer == "agent")
+                hit.score -= 300;
+            // A minified data file can put unrelated concepts on one enormous line.
+            // Retain it as a navigation lead without treating file-wide co-occurrence
+            // as a focused native explanation.
+            if (row["textScope"] == "long data line")
+                hit.score -= 50;
             hit.value["matchedTerms"] = direct;
+            if (!contextTerms.isEmpty())
+                hit.value["pathContextTerms"] = contextTerms;
             hit.value["expandedTerms"] = expanded;
             hit.value["match"] = exact ? "literal" : direct.isEmpty() ? "vocabulary lead" : "terms";
         }
@@ -357,6 +423,30 @@ inline QJsonObject searchAgentKnowledge(const QDir &root, const QJsonObject &req
             hits.last().value = full;
         }
     }
+    if (!byAddress && (kind.isEmpty() || kind == "reference") &&
+        (layerFilter.isEmpty() || layerFilter == "game") &&
+        QFileInfo::exists(root.filePath("game/decomp-interest.json"))) {
+        const auto groups = json(root, "game/decomp-interest.json")["groups"].toArray();
+        for (int i = 0; i < groups.size(); ++i) {
+            const auto group = groups[i].toObject();
+            QJsonArray next{QJsonObject{{"op", "read"}, {"path", "game/decomp-interest.json"},
+                                        {"line", 1}, {"count", 40}}};
+            for (const auto &symbol : group["symbols"].toArray()) {
+                if (next.size() >= 7)
+                    break;
+                next.append(QJsonObject{{"op", "symbol"}, {"name", symbol}});
+            }
+            const auto text = group["behavior"].toString() + " " + group["benefit"].toString();
+            add(QJsonObject{{"kind", "reference"}, {"layer", "game"},
+                            {"sourceRole", "gameplay consumer index"}, {"name", group["id"]},
+                            {"path", "game/decomp-interest.json"}, {"text", text.left(500)},
+                            {"symbols", group["symbols"]}, {"editorUse", group["editorUse"]},
+                            {"status", "Curated consumer-map leads; verify each symbol's precise behavior and matching status."},
+                            {"qualification", group["preserve"]},
+                            {"evidence", evidence("game/decomp-interest.json", "shipped consumer map", 0,
+                                                    "/groups/" + QString::number(i))}, {"next", next}}, text);
+        }
+    }
     int scannedFiles = 0;
     if (!byAddress && (kind.isEmpty() || kind == "reference" || kind == "source")) {
         auto files = gameFiles + packageFiles(root, "reference");
@@ -377,7 +467,10 @@ inline QJsonObject searchAgentKnowledge(const QDir &root, const QJsonObject &req
                     continue;
                 // Score before constructing evidence and navigation for every source line.
                 const auto before = hits.size();
-                add(QJsonObject{{"kind", rowKind}}, line);
+                QJsonObject candidate{{"kind", rowKind}, {"path", path}};
+                if (path.endsWith(".json") && line.size() > 2000)
+                    candidate["textScope"] = "long data line";
+                add(candidate, line);
                 if (hits.size() == before)
                     continue;
                 auto at = line.indexOf(query, 0, Qt::CaseInsensitive);
@@ -396,6 +489,15 @@ inline QJsonObject searchAgentKnowledge(const QDir &root, const QJsonObject &req
                                 {"evidence", evidence(path, reference ? "documentation" : "source", i + 1)},
                                 {"next", QJsonArray{QJsonObject{{"op", "read"}, {"path", path},
                                                                {"line", std::max(1, i - 4)}, {"count", 30}}}}};
+                if (path.startsWith("game/")) {
+                    const auto fileSymbol = QFileInfo(path).completeBaseName();
+                    if (fileSymbol.startsWith("func_")) {
+                        row["symbols"] = QJsonArray{fileSymbol};
+                        auto navigation = row["next"].toArray();
+                        navigation.append(QJsonObject{{"op", "symbol"}, {"name", fileSymbol}});
+                        row["next"] = navigation;
+                    }
+                }
                 const auto match = hits.last().value;
                 for (auto it = match.begin(); it != match.end(); ++it)
                     row[it.key()] = it.value();
@@ -433,7 +535,7 @@ inline QJsonObject searchAgentKnowledge(const QDir &root, const QJsonObject &req
             next.append(QJsonObject{{"op", "search"}, {"query", terms.value(0)}, {"limit", 20}});
         }
     }
-    return {{"schemaVersion", 1}, {"query", query}, {"space", space},
+    return {{"schemaVersion", 1}, {"query", query}, {"space", space}, {"layer", layerFilter},
             {"address", byAddress ? QJsonValue(address) : QJsonValue()},
             {"total", hits.size()}, {"start", start}, {"limit", limit},
             {"hasMore", start + limit < hits.size()}, {"items", result},

@@ -53,7 +53,11 @@ class PortableAuthoring:
 def protocol_checks(client):
     schema = json.loads(client.invoke(["--schema"]).stdout)
     assert schema["schemaVersion"] == 1
-    for name in ("search", "fields", "choices", "patch.check", "routine.check", "extension.options"):
+    extension = schema["operations"]["extension.options"]
+    assert "page" not in extension["request"]["properties"]
+    assert extension["request"]["properties"]["hook"] is not None
+    assert schema["operations"]["records"]["supportsPage"]
+    for name in ("capabilities", "search", "fields", "choices", "patch.check", "routine.check", "extension.options"):
         assert name in schema["operations"], name
         definition = json.loads(client.invoke(["--schema-op", name]).stdout)
         assert definition["operation"] == name and definition["schemaVersion"] == 1
@@ -63,6 +67,11 @@ def protocol_checks(client):
                            "--report-only"], json.dumps([{"op": "domains"}]))
     assert not quiet.stdout.strip(), quiet.stdout[:500]
     assert json.loads(report.read_text(encoding="utf-8"))["results"][0]
+    flags = json.loads(client.invoke(["--capabilities"]).stdout)
+    preferences = client.work / "private preferences"
+    named, = client.commands([{"op": "capabilities"}], "--settings-dir", preferences)
+    assert preferences.is_dir() and named == flags
+    assert set(flags["operations"]) == set(schema["operations"])
     client.invoke(["--rom", client.rom, "--report-only"], failure="requires --report")
     for payload, message in (("{\"op\":\"domains\"}", "array"), ("[{", "byte"), ("42", "array")):
         client.invoke(["--rom", client.rom, "--commands", "-"], payload, failure=message)
@@ -149,7 +158,11 @@ def patch_checks(client):
     patch = {"id": "preflight_size", "language": "asm", "source": "nop\nnop\n",
              "offset": 0x1000, "address": 0x80000400, "size": 4,
              "expectedSha256": hashlib.sha256(normalized[0x1000:0x1004]).hexdigest()}
-    too_large, = client.commands([{"op": "patch.check", "patch": patch}])
+    too_large, invalid_id = client.commands([
+        {"op": "patch.check", "patch": patch},
+        {"op": "patch.check", "patch": dict(patch, id="hyphenated-id")}])
+    assert invalid_id["status"] == "validationFailed"
+    assert "my_patch" in invalid_id["diagnostics"][0]["message"]
     assert too_large["compiled"] and not too_large["fits"] and too_large["status"] == "fitFailed"
     assert too_large["capacityBytes"] == 4 and too_large["emittedBytes"] > 4
     assert too_large["overageBytes"] > 0 and too_large["instructions"]

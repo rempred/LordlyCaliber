@@ -9,6 +9,12 @@ namespace {
 QJsonObject type(const char *name) { return {{"type", name}}; }
 QJsonObject text() { return type("string"); }
 QJsonObject number() { return type("integer"); }
+QJsonObject identifier(bool patchId = false) {
+    QJsonObject result{{"type", "string"}, {"pattern", "^[A-Za-z_][A-Za-z0-9_]*$"}};
+    if (patchId)
+        result["maxLength"] = 96;
+    return result;
+}
 QJsonObject object() { return type("object"); }
 QJsonObject list(const QJsonObject &items = {}) { return {{"type", "array"}, {"items", items}}; }
 QJsonObject options(const QStringList &values) {
@@ -24,9 +30,9 @@ QJsonObject binary() {
                  {"size", "sha256", "base64"});
 }
 QJsonObject patchSchema() {
-    return shape({{"id", text()}, {"language", options({"c", "asm"})},
+    return shape({{"id", identifier(true)}, {"language", options({"c", "asm"})},
                   {"source", text()}, {"sourceFile", text()}, {"owner", text()},
-                  {"module", text()}, {"entry", text()}, {"offset", number()},
+                  {"module", identifier()}, {"entry", identifier()}, {"offset", number()},
                   {"address", number()}, {"size", number()}, {"expectedSha256", text()},
                   {"expectedSourceSha256", text()}, {"bindings", object()},
                   {"headers", object()}, {"after", text()},
@@ -44,16 +50,40 @@ QJsonObject agentSchema(const QString &operation) {
     auto add = [&](const QString &op, QJsonObject properties, const QStringList &required,
                    const QJsonObject &response, QJsonObject example, const QString &notes = {}) {
         properties["op"] = QJsonObject{{"const", op}};
-        properties["page"] = page;
+        QJsonObject arrayResponse;
+        if (response["type"] == "array")
+            arrayResponse = response;
+        else
+            for (const auto &variant : response["anyOf"].toArray())
+                if (variant.toObject()["type"] == "array")
+                    arrayResponse = variant.toObject();
+        const bool paginatable = !arrayResponse.isEmpty();
+        if (paginatable)
+            properties["page"] = page;
         auto request = shape(properties, QStringList{"op"} + required);
+        if (op == "catalog") {
+            auto namesOnly = shape({{"namesOnly", QJsonObject{{"const", true}}}}, {"namesOnly"});
+            request["dependentSchemas"] = QJsonObject{{"page", either({namesOnly,
+                shape({{"name", text()}}, {"name"})})}};
+        } else if (op == "text") {
+            const QJsonObject noBank{{"not", QJsonObject{{"required", QJsonArray{"bank"}}}}};
+            request["dependentSchemas"] = QJsonObject{{"page", noBank}};
+        }
         request["$schema"] = "https://json-schema.org/draft/2020-12/schema";
         request["additionalProperties"] = false;
         auto reply = response;
+        if (paginatable)
+            reply = either({response, shape({{"start", number()}, {"total", number()},
+                {"items", arrayResponse}}, {"start", "total", "items"})});
         reply["$schema"] = request["$schema"];
         example["op"] = op;
         all[op] = QJsonObject{{"readOnly", agentOperationIsReadOnly(op)}, {"request", request},
-                              {"response", reply}, {"example", example}, {"notes", notes}};
+                              {"response", reply}, {"unpagedResponse", response},
+                              {"supportsPage", paginatable}, {"example", example}, {"notes", notes}};
     };
+    add("capabilities", {}, {}, shape({{"protocol", number()}, {"operations", object()},
+        {"page", text()}, {"guide", text()}, {"schema", text()}, {"independentReads", text()},
+        {"workspace", text()}}, {"protocol", "operations", "page", "guide", "schema", "independentReads", "workspace"}), {});
     add("schema", {{"name", text()}}, {}, object(), {{"name", "records"}});
     add("agent.edits", {}, {}, list(object()), {});
     add("domains", {}, {}, list(text()), {});
@@ -70,11 +100,13 @@ QJsonObject agentSchema(const QString &operation) {
                                        {"location", object()}}, {"message", "blocking", "location"})), {});
     add("catalog", {{"name", text()}, {"namesOnly", QJsonObject{{"type", "boolean"}, {"default", false}}}},
         {}, either({object(), list(text())}), {{"namesOnly", true}},
-        "Omit name for all choice maps; namesOnly returns available catalog keys. Unknown names "
+        "Omit name for all choice maps; namesOnly returns available catalog keys. Generic page "
+        "requires namesOnly:true or a named catalog that returns an array (such as RESISTANCE_NAMES); "
+        "object-valued catalogs cannot be paginated. Unknown names "
         "are errors. Table names such as classes belong in records/fields, not catalog.");
     const auto field = shape({{"key", text()}, {"label", text()}, {"group", text()},
                               {"minimum", number()}, {"maximum", number()},
-                              {"choiceCatalog", text()}, {"choiceCount", number()}, {"choices", {}}},
+                              {"choiceCatalog", text()}, {"choiceCount", number()}, {"choices", QJsonObject{}}},
                              {"key", "label", "group", "minimum", "maximum", "choiceCatalog", "choiceCount"});
     add("fields", {{"table", table}, {"query", text()}, {"group", text()},
                     {"includeChoices", QJsonObject{{"type", "boolean"}, {"default", false}}}},
@@ -83,7 +115,7 @@ QJsonObject agentSchema(const QString &operation) {
         "with includeChoices:true (legacy full-map payload). choiceCatalog may be empty for a "
         "numeric field; choiceCount is then zero. Name/id are record metadata, never field keys.");
     add("choices", {{"table", table}, {"field", text()}}, {"table", "field"},
-        shape({{"table", table}, {"field", text()}, {"choiceCatalog", text()}, {"choices", {}}},
+        shape({{"table", table}, {"field", text()}, {"choiceCatalog", text()}, {"choices", QJsonObject{}}},
               {"table", "field", "choiceCatalog", "choices"}),
         {{"table", "classes"}, {"field", "strBase"}},
         "Use a field key from fields. Numeric fields have no choice map; choices is null.");
@@ -119,15 +151,18 @@ QJsonObject agentSchema(const QString &operation) {
         "All query words must occur in the same shipped reference passage. search offers ranked cross-library discovery.");
     add("search", {{"query", text()}, {"address", either({number(), text()})},
                     {"space", options({"rom", "ram"})},
+                    {"layer", options({"game", "editor", "reference", "agent"})},
                     {"kind", options({"owner", "alias", "region", "reference", "source"})},
                     {"start", QJsonObject{{"type", "integer"}, {"minimum", 0}, {"default", 0}}},
                     {"limit", QJsonObject{{"type", "integer"}, {"minimum", 1}, {"maximum", 100}, {"default", 20}}}},
         {}, shape({{"schemaVersion", number()}, {"query", text()}, {"total", number()},
                     {"start", number()}, {"limit", number()}, {"hasMore", type("boolean")},
-                    {"items", list(object())}, {"coverage", object()}, {"notes", list(text())}, {"next", {}}},
+                    {"items", list(object())}, {"coverage", object()}, {"notes", list(text())}, {"next", list(object())}},
                    {"schemaVersion", "total", "items", "hasMore"}), {{"query", "promotion requirements"}},
         "Requires query or address. address requires space. Uses its own bounded start/limit "
-        "pagination, not generic page. Evidence types distinguish bindings from confirmed calls.");
+        "pagination, not generic page. layer optionally restricts game code/metadata, PC editor "
+        "implementation, game/feature reference docs, or agent protocol/docs; omission searches all. "
+        "Result items expose layer and sourceRole. Evidence types distinguish bindings from confirmed calls.");
     add("symbol", {{"name", text()}}, {"name"},
         shape({{"name", text()}, {"owner", object()}, {"referencedBy", list(object())}, {"resolved", object()}},
               {"name", "owner", "referencedBy", "resolved"}), {{"name", "func_000424bc"}});
@@ -165,16 +200,16 @@ QJsonObject agentSchema(const QString &operation) {
     add("patches", {}, {}, list(patchSchema()), {},
         "enabled is always explicit in this result; an omitted stored enabled flag means true.");
     add("patch.put", {{"patch", patchSchema()}}, {"patch"}, text(),
-        {{"patch", QJsonObject{{"id", "my-patch"}, {"language", "asm"},
-                                {"owner", "<single-entry owner from owners>"},
+        {{"patch", QJsonObject{{"id", "my_patch"}, {"language", "asm"},
+                                {"owner", "func_000424bc"},
                                 {"source", ".set noreorder\njr $ra\nnop\n"}}}},
         "Source text or sourceFile is required. owner resolves authenticated range/bindings. "
         "Explicit ranges need offset/address/size/expectedSha256; module replacements need "
         "module/expectedSourceSha256. Default enabled:true. patch.check can preflight before saving.");
-    add("patch.enable", {{"id", text()}, {"enabled", type("boolean")}}, {"id", "enabled"}, text(),
-        {{"id", "my-patch"}, {"enabled", false}});
-    add("patch.remove", {{"id", text()}}, {"id"}, text(), {{"id", "my-patch"}});
-    add("patch.check", {{"patch", patchSchema()}, {"id", text()}, {"outputDirectory", text()}}, {},
+    add("patch.enable", {{"id", identifier(true)}, {"enabled", type("boolean")}}, {"id", "enabled"}, text(),
+        {{"id", "my_patch"}, {"enabled", false}});
+    add("patch.remove", {{"id", identifier(true)}}, {"id"}, text(), {{"id", "my_patch"}});
+    add("patch.check", {{"patch", patchSchema()}, {"id", identifier(true)}, {"outputDirectory", text()}}, {},
         shape({{"schemaVersion", number()}, {"id", text()}, {"language", text()},
                {"compiled", type("boolean")}, {"fits", type("boolean")},
                {"preflightPassed", type("boolean")}, {"preflightScope", text()},
@@ -182,18 +217,29 @@ QJsonObject agentSchema(const QString &operation) {
                {"tailPolicy", QJsonObject{{"const", "preserve"}}}, {"status", text()},
                {"capacityBytes", number()}, {"emittedBytes", number()},
                {"overageBytes", number()}, {"headroomBytes", number()},
-               {"preservedTailBytes", number()}, {"instructions", list(object())},
-               {"diagnostics", list(text())}, {"artifacts", list()},
+               {"preservedTailBytes", number()}, {"installedBytes", number()},
+               {"paddingTrimmedBytes", number()}, {"functionExtentBytes", number()},
+               {"offset", number()}, {"address", number()}, {"enabled", type("boolean")},
+               {"expectedSha256", text()}, {"sourceSha256", text()}, {"candidateSha256", text()},
+               {"baselineSha256", text()}, {"baselineBytesMatch", type("boolean")},
+               {"requiresExportContext", type("boolean")}, {"sourceMappingAvailable", type("boolean")},
+               {"entries", object()}, {"addressReferences", list(object())},
+               {"instructions", list(shape({{"offset", number()}, {"address", number()},
+                    {"word", text()}, {"instruction", text()}}, {"offset", "address", "word", "instruction"}))},
+               {"instructionWordCount", number()}, {"disassemblyTruncated", type("boolean")},
+               {"diagnostics", list(shape({{"severity", text()}, {"stage", text()}, {"message", text()}},
+                   {"severity", "stage", "message"}))},
+               {"artifacts", list(shape({{"path", text()}, {"bytes", number()}}, {"path", "bytes"}))},
                {"artifactsRetained", type("boolean")}, {"outputDirectory", text()}},
               {"schemaVersion", "compiled", "fits", "behaviorVerified", "status", "artifactsRetained"}),
-        {{"id", "my-patch"}},
+        {{"id", "my_patch"}},
         "Requires exactly one of patch or existing id. Does not change project/ROM/history. "
         "Candidate instructions remain available on a size overrun. Short patches preserve original "
         "tail bytes. preflightPassed means compile/fit/baseline checks only, not loader, overlap or "
         "gameplay verification. Without outputDirectory temporary artifacts are removed and artifacts "
         "is empty. With it a unique retained subdirectory is created. sourceFile resolves from process cwd.");
     add("extension.options", {{"module", text()}, {"query", text()}, {"residency", text()},
-                               {"requiredBytes", number()}, {"hook", {}}, {"newStorage", type("boolean")},
+                               {"requiredBytes", number()}, {"hook", QJsonObject{}}, {"newStorage", type("boolean")},
                                {"start", number()}, {"limit", number()}, {"details", type("boolean")}},
         {}, shape({{"selection", object()}, {"modules", list(object())},
                     {"newAllocation", object()}, {"mutated", QJsonObject{{"const", false}}},
@@ -208,14 +254,38 @@ QJsonObject agentSchema(const QString &operation) {
     all["routine.check"] = agentRoutineCheckSchema();
     auto routine = all["routine.check"].toObject();
     routine["readOnly"] = true;
+    routine["supportsPage"] = false;
+    routine["unpagedResponse"] = routine["response"];
+    auto routineRequest = routine["request"].toObject();
+    routineRequest["additionalProperties"] = false;
+    routine["request"] = routineRequest;
     all["routine.check"] = routine;
+    auto patchCheck = all["patch.check"].toObject();
+    auto patchRequest = patchCheck["request"].toObject();
+    patchRequest["oneOf"] = QJsonArray{QJsonObject{{"required", QJsonArray{"patch"}}},
+                                       QJsonObject{{"required", QJsonArray{"id"}}}};
+    patchCheck["request"] = patchRequest;
+    all["patch.check"] = patchCheck;
+    auto textRead = all["text"].toObject();
+    auto textRequest = textRead["request"].toObject();
+    textRequest["dependentRequired"] = QJsonObject{{"bank", QJsonArray{"id"}},
+                                                   {"id", QJsonArray{"bank"}}};
+    textRead["request"] = textRequest;
+    all["text"] = textRead;
+    auto search = all["search"].toObject();
+    auto searchRequest = search["request"].toObject();
+    searchRequest["oneOf"] = QJsonArray{QJsonObject{{"required", QJsonArray{"query"}}},
+                                        QJsonObject{{"required", QJsonArray{"address"}}}};
+    searchRequest["dependentRequired"] = QJsonObject{{"address", QJsonArray{"space"}}};
+    search["request"] = searchRequest;
+    all["search"] = search;
     if (!operation.isEmpty()) {
         if (!all.contains(operation))
             throw Error("No operation schema named " + operation + ". Use --schema for available names.");
         return QJsonObject{{"schemaVersion", 1}, {"operation", operation}, {"definition", all[operation]}};
     }
     const auto independentRow = shape({{"index", number()}, {"op", text()}, {"ok", type("boolean")},
-                                       {"result", {}}, {"error", shape({{"code", text()},
+                                       {"result", QJsonObject{}}, {"error", shape({{"code", text()},
                                                                          {"message", text()}, {"schema", text()},
                                                                          {"hint", text()}},
                                                                         {"code", "message", "schema"})}},
@@ -226,12 +296,15 @@ QJsonObject agentSchema(const QString &operation) {
             {"pagination", QJsonObject{{"request", page},
                                         {"response", shape({{"start", number()}, {"total", number()},
                                                              {"items", list()}}, {"start", "total", "items"})}}},
-            {"transport", "--commands reads a JSON array; CLI JSON envelope.results holds the result array. "
+            {"transport", "CLI flags --capabilities, --schema and --schema-op are process-level discovery commands, "
+                          "not batch JSON. Equivalent structured ops capabilities and schema provide the same discovery. "
+                          "--commands reads a JSON array; CLI JSON envelope.results holds the result array. "
                           "Default batch fails atomically; --read-batch rejects every registered operation "
                           "not explicitly classified read-only before execution and returns one ok/error "
                           "result per command, with one-based index. Unknown operation names return "
                           "unknown_operation errors with a discovery hint while surrounding reads succeed. Generic page "
                           "wraps list results only; search has its own pagination. Response schemas describe "
-                          "unpaged operation values, not the full CLI envelope."}};
+                          "operation values including optional pagination envelopes, not the full CLI envelope. "
+                          "unpagedResponse describes values without page; supportsPage advertises generic pagination."}};
 }
 } // namespace lordly

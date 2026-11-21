@@ -161,8 +161,11 @@ void validateUserPatches(const QJsonValue &value) {
         const auto p = v.toObject();
         const auto id = p["id"].toString();
         const auto lang = p["language"].toString();
-        if (!symbol.match(id).hasMatch() || id.size() > 96 || ids.contains(id))
-            throw Error("Code patches need unique C identifier names");
+        if (!symbol.match(id).hasMatch() || id.size() > 96)
+            throw Error("Patch id must be a C identifier of up to 96 characters, such as my_patch. "
+                        "Use letters, digits and underscores, starting with a letter or underscore.");
+        if (ids.contains(id))
+            throw Error("Duplicate code patch id: " + id);
         ids.insert(id);
         if ((lang != "c" && lang != "asm") || !p["source"].isString() ||
             p["source"].toString().trimmed().isEmpty())

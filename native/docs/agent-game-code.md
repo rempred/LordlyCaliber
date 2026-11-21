@@ -46,3 +46,9 @@ Define named cases before writing a replacement. Include the requested behavior,
 For bounded routine comparison, discover the shipped `routine.check` contract with `--schema-op routine.check`, then read [the routine-check reference](agent-routine-check.md). It runs the original ROM and an actual exported candidate on independently initialized cases. Supply the entry placement, state and expectations required by that contract. The response reports unsupported execution or missing state explicitly. Check both `passed` and `conclusive` and inspect each case. This can verify a preserved edge case against final installed instructions. It does not emulate a complete console or establish overlay loading, gameplay timing or every caller.
 
 Keep the final saved project and exported candidate together with the exact case input and result report. Repeat affected cases after a source change. Report game paths you actually played separately from isolated routine checks. Unknown memory lifetime, untested routes and unsupported instructions belong in the final limits.
+
+## Follow a value into the game
+
+A record read gives you the stored value. A shop, combat rule or story branch can compute a different value when it runs. Start with the record, find the code that reads or replaces it, and check each place where the player can see or use the result. For a price, those places can include the quote, affordable quantity and deduction. Multi-step actions can also use a value captured when the player confirms. Include a case where the first step changes the inputs for the next. Record any drawing or inventory services you substitute during the test.
+
+Use C identifier syntax for patch IDs, for example `sliding_price`. Spaces and hyphens are fine in the project filename.

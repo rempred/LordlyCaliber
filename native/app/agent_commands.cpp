@@ -79,6 +79,7 @@ const QMap<QString, Domain> domains = {
     {"personalNames",
      {[](Project &p) { return p.personalNames().json(); }, &Project::setPersonalNames}}};
 const QMap<QString, QString> operations = {
+    {"capabilities", "structured command and workspace discovery, identical to --capabilities"},
     {"schema", "optional name; JSON request/response schemas and examples, without a ROM"},
     {"search", "ranked cross-library discovery by query or address and explicit address space"},
     {"choices", "table and field; fetch only that field's choice catalog"},
@@ -346,6 +347,8 @@ QJsonObject preparePatch(const QDir &root, QJsonObject patch) {
 QJsonValue execute(Project &p, const QJsonObject &o, const QDir &root, const QString &tools,
                    bool &edited) {
     const auto op = required(o, "op"), query = o["query"].toString();
+    if (op == "capabilities")
+        return agentCapabilityReport();
     if (op == "schema")
         return agentSchema(o["name"].toString());
     if (op == "search")
@@ -855,11 +858,20 @@ QJsonObject agentCapabilities() {
         result[it.key()] = it.value();
     return result;
 }
+QJsonObject agentCapabilityReport() {
+    return {{"protocol", 1}, {"operations", agentCapabilities()},
+            {"page", "Pass page with start and limit to page an array result"},
+            {"guide", "--guide"}, {"schema", "--schema or --schema-op OPERATION"},
+            {"independentReads", "--read-batch --commands FILE"},
+            {"workspace", "windows, useWindow, pages, openPage, controls, inspect, items, "
+                          "menuItems, cell, select, edit, activate, set, expand, focus, key, "
+                          "pointer, wheel, drop, transfer, clipboard, file, reject, image, navigate, save"}};
+}
 bool agentOperationIsReadOnly(const QString &operation) {
     // Explicit allowlist: adding a registered operation does not silently permit
     // it in a batch that promises to leave the project unchanged.
     static const QSet<QString> reads{
-        "schema", "search", "choices", "patch.check", "routine.check", "extension.options",
+        "capabilities", "schema", "search", "choices", "patch.check", "routine.check", "extension.options",
         "agent.edits", "lookup", "symbol", "missions", "mission.seed", "domains", "uses",
         "issues", "domain", "text", "catalog", "scene", "icon", "use.animation", "records",
         "fields", "manifest", "changes", "files", "read", "find", "owners", "regions",

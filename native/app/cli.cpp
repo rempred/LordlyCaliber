@@ -57,7 +57,7 @@ int main(int argc, char **argv) {
          {"read-batch", "With --commands, run independent read operations and report each result or error."},
          {"capabilities", "List structured editor operations and desktop workspace access."},
          {"guide", "Read the packaged CLI guide without a ROM."},
-         {"settings-dir", "Use private INI preferences for this desktop workspace.", "folder"},
+         {"settings-dir", "Store user INI preferences in this folder for this invocation.", "folder"},
          {"commands", "Execute an ordered JSON array of editor operations (use - for stdin).",
           "path"},
          {"save-project", "Save the project as a .json file, folder, or .lcproject archive.",
@@ -94,21 +94,7 @@ int main(int argc, char **argv) {
         return 0;
     }
     if (parser.isSet("capabilities")) {
-        QTextStream(stdout)
-            << QJsonDocument(
-                   QJsonObject{{"protocol", 1},
-                               {"operations", lordly::agentCapabilities()},
-                               {"page", "Pass page with start and limit to page an array result"},
-                               {"guide", "--guide"},
-                               {"schema", "--schema or --schema-op OPERATION"},
-                               {"independentReads", "--read-batch --commands FILE"},
-                               {"workspace",
-                                "windows, useWindow, pages, openPage, controls, inspect, items, "
-                                "menuItems, cell, "
-                                "select, edit, activate, "
-                                "set, expand, focus, key, pointer, wheel, drop, "
-                                "transfer, clipboard, file, reject, image, navigate, save"}})
-                   .toJson();
+        QTextStream(stdout) << QJsonDocument(lordly::agentCapabilityReport()).toJson();
         return 0;
     }
     try {
@@ -121,11 +107,9 @@ int main(int argc, char **argv) {
         if (parser.isSet("read-batch") && !parser.isSet("commands"))
             throw lordly::Error("--read-batch requires --commands FILE or --commands -");
         if (parser.isSet("settings-dir")) {
-            if (!workspace)
-                throw lordly::Error("--settings-dir applies to a desktop workspace");
             const auto path = parser.value("settings-dir");
             if (path.isEmpty() || !QDir().mkpath(path))
-                throw lordly::Error("Cannot create workspace settings folder");
+                throw lordly::Error("Cannot create settings folder: " + path);
             QSettings::setDefaultFormat(QSettings::IniFormat);
             QSettings::setPath(QSettings::IniFormat, QSettings::UserScope,
                                QFileInfo(path).absoluteFilePath());
