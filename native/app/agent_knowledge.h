@@ -359,9 +359,19 @@ inline QJsonObject searchAgentKnowledge(const QDir &root, const QJsonObject &req
                 else
                     hit.score += row["sourceRole"] == "game metadata" ? 15 : 45;
             }
-            else if (layerFilter == "reference" &&
-                     row["sourceRole"] == "Player's Companion game mechanics")
-                hit.score += 25;
+            else if (layerFilter == "reference" && layer == "reference") {
+                if (row["sourceRole"] == "Player's Companion game mechanics")
+                    hit.score += 25;
+                // A section devoted to a term is a better reading entry point
+                // than an incidental use of that term in an equipment table.
+                if (originalText.startsWith('#') && !direct.isEmpty()) {
+                    auto heading = originalText.sliced(originalText.indexOf(u' ') + 1).trimmed();
+                    if (heading.compare(query, Qt::CaseInsensitive) == 0)
+                        hit.score += 80;
+                    else if (exact || identifierPhrase)
+                        hit.score += 40;
+                }
+            }
             else if (layer == "editor")
                 hit.score -= 100;
             else if (layer == "agent")

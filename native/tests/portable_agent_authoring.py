@@ -116,6 +116,15 @@ def protocol_checks(client):
 
 
 def discovery_checks(client):
+    assert "mechanics-status-effects.md" in client.invoke(["--systems"]).stdout
+    chapter = client.invoke(["--system", "status-effects"]).stdout
+    assert "## Petrification" in chapter and "## Modder reference" in chapter
+    client.invoke(["--system", "../outside"], failure="topic ID")
+    mechanics, = client.commands([{"op": "search", "query": "petrification",
+                                    "layer": "reference", "limit": 1}])
+    first_hit = mechanics["items"][0]
+    assert first_hit["path"] == "reference/mechanics-status-effects.md"
+    assert first_hit["text"] == "## Petrification"
     first, second, complete, missing = client.commands([
         {"op": "search", "query": "clock", "limit": 2},
         {"op": "search", "query": "clock", "start": 2, "limit": 2},

@@ -118,10 +118,10 @@ int main(int argc, char **argv) {
             QSettings::setPath(QSettings::IniFormat, QSettings::UserScope,
                                QFileInfo(path).absoluteFilePath());
         }
+        const QDir root(parser.value("library").isEmpty()
+                            ? QCoreApplication::applicationDirPath()
+                            : QFileInfo(parser.value("library")).absoluteFilePath());
         if (parser.isSet("guide") || parser.isSet("systems") || parser.isSet("system")) {
-            const QDir root(parser.value("library").isEmpty()
-                                ? QCoreApplication::applicationDirPath()
-                                : parser.value("library"));
             QString filename = parser.isSet("systems") ? "game-systems.md" : "agent-cli.md";
             if (parser.isSet("system")) {
                 const auto topic = parser.value("system");
@@ -240,12 +240,9 @@ int main(int argc, char **argv) {
                         throw lordly::Error("Choose destinations separate from command input files: " + inputFile);
                 }
             }
-            auto library = parser.value("library");
-            if (library.isEmpty())
-                library = QCoreApplication::applicationDirPath();
             bool edited = false;
             commandResults =
-                lordly::runAgentCommands(project, commands, library, toolRoot, edited,
+                lordly::runAgentCommands(project, commands, root.absolutePath(), toolRoot, edited,
                                          parser.isSet("read-batch"));
             if (edited && !parser.isSet("save-project") && !parser.isSet("output") &&
                 !parser.isSet("build-plan") && !parser.isSet("build-dir"))
