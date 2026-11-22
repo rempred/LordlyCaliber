@@ -95,6 +95,12 @@ QJsonObject agentSchema(const QString &operation) {
         QJsonObject{{"files", list(text())}, {"fps", number()}, {"anchor", list(number())}};
     auto weaponFields = trackFields;
     weaponFields["items"] = list(number());
+    add("combat.assignments", {{"classId", number()}, {"side", options({"player", "enemy"})},
+        {"alternate", type("boolean")}}, {"classId", "side"}, list(object()),
+        {{"classId", 8}, {"side", "player"}},
+        "Read-only. Each row identifies an attack and mode or a motion, the requested sequence, "
+        "the program it reads, sprite source and any recorded import name. Formation lists the "
+        "class rows that use this attack. Other catalog attacks are included for inspection.");
     add("combat.weaponLayers",
         {{"classId", number()},
          {"side", options({"player", "enemy"})},

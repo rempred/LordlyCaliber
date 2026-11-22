@@ -229,7 +229,27 @@ void AnimationSequences::setDescriptor(int classId, int flags, const AnimationDe
     auto it = groups_.find(id);
     if (it == groups_.end() || it->descriptor.key() != value.key())
         throw Error("Create a private copy before editing its descriptor");
+    if (!it->sourceNames.isEmpty() && it->descriptor.controls()[1] != value.controls()[1]) {
+        const auto before = it->descriptor.poses(), after = value.poses();
+        for (auto entry = it->sourceNames.begin(); entry != it->sourceNames.end();) {
+            const int pose = entry.key();
+            if (pose >= after.programs().size() ||
+                before.effective(pose).source != after.effective(pose).source)
+                entry = it->sourceNames.erase(entry);
+            else
+                ++entry;
+        }
+    }
     it->descriptor = value;
+}
+void AnimationSequences::setSourceName(int classId, int flags, int pose, const QString &name) {
+    auto it = groups_.find(groupId(classId, flags));
+    if (it == groups_.end() || pose < 0 || pose >= it->descriptor.poses().programs().size())
+        throw Error("Invalid animation source label");
+    if (name.isEmpty())
+        it->sourceNames.remove(pose);
+    else
+        it->sourceNames[pose] = name.simplified().left(240);
 }
 void AnimationSequences::rememberAttackBaseline(int classId, int flags, int action,
                                                 const QJsonValue &baseline) {
@@ -364,6 +384,12 @@ QJsonObject AnimationSequences::json() const {
                 pairs[QString::number(pair.key())] = pair.value();
             row["pairedPoses"] = pairs;
         }
+        if (!it->sourceNames.isEmpty()) {
+            QJsonObject names;
+            for (auto name = it->sourceNames.cbegin(); name != it->sourceNames.cend(); ++name)
+                names[QString::number(name.key())] = name.value();
+            row["sourceNames"] = names;
+        }
         rows << row;
     }
     return {{"version", 1}, {"groups", rows}};
@@ -375,8 +401,11 @@ void AnimationSequences::apply(const QJsonObject &object) {
     QMap<int, Group> groups;
     for (const auto &value : object["groups"].toArray()) {
         const auto row = value.toObject();
-        if (!value.isObject() || row.size() != 4 + int(row.contains("attackBaselines")) +
-                2 * int(row.contains("reservedAttackStart")) ||
+        if (!value.isObject() ||
+            row.size() != 4 + int(row.contains("attackBaselines")) +
+                              2 * int(row.contains("reservedAttackStart")) +
+                              int(row.contains("sourceNames")) ||
+            (row.contains("sourceNames") && !row["sourceNames"].isObject()) ||
             (row.contains("attackBaselines") && !row["attackBaselines"].isObject()) ||
             !row["descriptor"].isObject())
             throw Error("Invalid saved private sequence");
@@ -392,6 +421,18 @@ void AnimationSequences::apply(const QJsonObject &object) {
             throw Error("Duplicate private sequence or absent base handle");
         groups[id] = {quint16(base), loaded_.contains(id) ? loaded_[id].privateHandle : quint16(0),
                       AnimationDescriptor::fromJson(rom_, row["descriptor"].toObject())};
+        const auto names = row["sourceNames"].toObject();
+        if (!names.isEmpty()) {
+            const auto count = groups[id].descriptor.poses().programs().size();
+            for (auto it = names.begin(); it != names.end(); ++it) {
+                bool ok = false;
+                const int pose = it.key().toInt(&ok);
+                if (!ok || QString::number(pose) != it.key() || pose < 0 || pose >= count ||
+                    !it->isString() || it->toString().size() > 240)
+                    throw Error("Invalid saved animation source label");
+                groups[id].sourceNames[pose] = it->toString();
+            }
+        }
         groups[id].attackBaselines = row["attackBaselines"].toObject();
         baselineBytes(groups[id].attackBaselines);
         if (row.contains("reservedAttackStart")) {

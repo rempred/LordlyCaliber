@@ -430,6 +430,9 @@ void AnimationSequenceEditor::assignAnimation(int action, bool blocked, int pose
                                        source, art, companion, true);
         }
         sequences.setDescriptor(id, flags, target);
+        const auto previous = sequences.groups().value(id * 4 + flags).sourceNames.value(pose);
+        sequences.setSourceName(id, flags, fixed[action],
+                                previous.isEmpty() ? QString("Sequence %1").arg(pose) : previous);
         candidate.setAnimationSequences(sequences.json());
     } else {
         candidate.setAnimationSequences(sequences.json());

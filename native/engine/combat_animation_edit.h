@@ -10,6 +10,7 @@ struct NamedCombatAnimation {
     int action, pose;
     bool blocked;
 };
+QJsonArray combatAssignments(Project &, int classId, int flags);
 QMap<int, int> combatMotions();
 QMap<int, QString> combatMotionNames();
 QVector<NamedCombatAnimation> combatMotionTypes();

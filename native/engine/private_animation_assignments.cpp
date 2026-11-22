@@ -169,6 +169,8 @@ int Project::assignPrivateAttack(int id, int flags, int action, bool blocked, in
     descriptor.setPoses(bank);
     auto sequences = *animationSequences_;
     sequences.setDescriptor(id, flags, descriptor);
+    if (duplicate && group.sourceNames.contains(pose))
+        sequences.setSourceName(id, flags, selected, group.sourceNames.value(pose));
     sequences.setPairedPoses(id, flags, group.pairedPoses, group.reservedAttackStart);
     sequences.rememberAttackBaseline(id, flags, action,
                                      exactPair(animationOverrides_->entries(), id, flags, action));

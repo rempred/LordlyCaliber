@@ -7,7 +7,10 @@
 #include <QCheckBox>
 #include <QComboBox>
 #include <QCompleter>
+#include <QDialog>
+#include <QDialogButtonBox>
 #include <QGridLayout>
+#include <QHeaderView>
 #include <QJsonArray>
 #include <QLabel>
 #include <QLineEdit>
@@ -15,6 +18,7 @@
 #include <QPushButton>
 #include <QScopedValueRollback>
 #include <QSet>
+#include <QTableWidget>
 #include <QUndoStack>
 #include <QVBoxLayout>
 #include <algorithm>
@@ -22,6 +26,35 @@ namespace lordly {
 namespace {
 const auto motions = combatMotions();
 const auto motionNames = combatMotionNames();
+QString sequenceText(const QJsonObject &row) {
+    const int sequence = row["sequence"].toInt(), program = row["program"].toInt(sequence);
+    auto text = sequence == program ? QString::number(sequence)
+                                    : QString("%1 (reads %2)").arg(sequence).arg(program);
+    if (row.contains("companion"))
+        text += " + linked " + sequenceText(row["companion"].toObject());
+    return text;
+}
+QString formationText(const QJsonObject &row) {
+    QStringList labels;
+    for (const auto &value : row["formation"].toArray())
+        labels << value.toString();
+    return labels.join(" / ");
+}
+QString artworkText(const QJsonObject &row) {
+    auto text = row["artwork"].toString();
+    if (text.contains("ROM")) {
+        const auto users = row["sourceClasses"].toArray();
+        if (users.isEmpty())
+            text += QString(" (bank %1)").arg(row["baseHandle"].toInt());
+        else if (users.size() == 1)
+            text += " (" + users.first().toString() + ")";
+        else
+            text += QString(" (%1 + %2 more)").arg(users.first().toString()).arg(users.size() - 1);
+    }
+    if (row.contains("companion"))
+        text += " / linked: " + row["companion"].toObject()["artwork"].toString();
+    return text;
+}
 QMap<int, QString> actionNames(Project *project) {
     QMap<int, QString> result;
     for (const auto &entry : AnimationOverrideImage::definition()["actions"].toArray()) {
@@ -44,8 +77,6 @@ CombatAnimationEditor::CombatAnimationEditor(Project *project, QUndoStack *undo,
     : QWidget(parent), project_(project) {
     setObjectName("combatAnimationEditor");
     auto layout = new QVBoxLayout(this);
-    auto description = new QLabel("Choose a class and animation. Replace or create it from files, another class, or Art Library, then preview and apply.");
-    description->setWordWrap(true); layout->addWidget(description);
     auto filters = new QGridLayout;
     const auto combo = [&](const char *name, const QString &label, int column) {
         auto value = new QComboBox; value->setObjectName(name);
@@ -64,16 +95,26 @@ CombatAnimationEditor::CombatAnimationEditor(Project *project, QUndoStack *undo,
     actions_ = combo("combatAnimationAction", "Animation", 1);
     side_ = combo("combatAnimationSide", "Side", 2); side_->addItems({"Player", "Enemy"});
     mode_ = combo("combatAnimationMode", "Mode", 3);
-    mode_->addItems({"Normal (modes 0 / 1)", "Blocked (mode 2)"});
-    mode_->setToolTip("Normal assignments apply to both game modes 0 and 1, preserving the existing animation patch behavior.");
+    mode_->addItem("Normal (mode 0)", 0);
+    mode_->addItem("Blocked (mode 2)", 2);
+    mode_->addItem("Normal (mode 1)", 1);
+    mode_->setToolTip("Preview each game mode separately. Applying a normal attack assignment "
+                      "updates modes 0 and 1.");
     variant_ = combo("combatAnimationVariant", "Artwork variant", 4);
     variant_->addItems({"Game default", "Alternate"});
     variant_->setToolTip("Game default uses the artwork selected when the game creates a combat actor on this side. Alternate shows the other artwork bank.");
     layout->addLayout(filters);
     auto primary = new QHBoxLayout;
+    formation_ = new QLabel;
+    formation_->setObjectName("combatFormationAssignments");
+    formation_->setWordWrap(true);
+    primary->addWidget(formation_, 1);
+    auto overview = new QPushButton("View assignments…");
+    overview->setObjectName("combatAssignmentOverview");
+    primary->addWidget(overview);
+    connect(overview, &QPushButton::clicked, this, &CombatAnimationEditor::showAssignments);
     replace_ = new QPushButton("Replace animation…", this);
     replace_->setObjectName("combatAnimationReplace");
-    primary->addStretch();
     auto advanced = new QCheckBox("Advanced assignment");
     advanced->setObjectName("combatAnimationAdvanced");
     primary->addWidget(advanced);
@@ -118,6 +159,11 @@ CombatAnimationEditor::CombatAnimationEditor(Project *project, QUndoStack *undo,
         replace_->setEnabled(chosen);
         if (!chosen) assign_->setEnabled(false);
         else preview();
+        findChild<QPushButton *>("combatAssignmentOverview")->setEnabled(chosen);
+        if (!chosen) {
+            formation_->clear();
+            assignment_->clear();
+        }
     });
     connect(animations_, &QComboBox::currentIndexChanged, this, [this] { if (!refreshing_) preview(); });
     connect(current, &QPushButton::clicked, this, [this] { refresh(true); });
@@ -166,7 +212,10 @@ CombatAnimationEditor::CombatAnimationEditor(Project *project, QUndoStack *undo,
             sequence_->applyReplacement(*next); refresh(true);
         } catch (const std::exception &e) { notice_->setText(QString::fromUtf8(e.what())); notice_->show(); }
     });
-    watchContentChanges(undo, this, [this] { refresh(); });
+    watchContentChanges(undo, this, [this] {
+        mapClass_ = -1;
+        refresh();
+    });
     refresh(true);
 }
 int CombatAnimationEditor::classId() const {
@@ -198,6 +247,10 @@ void CombatAnimationEditor::refresh(bool assigned) {
     if (refreshing_ || !sequence_) return;
     QScopedValueRollback guard(refreshing_, true);
     setEditingEnabled(false);
+    auto overview = findChild<QPushButton *>("combatAssignmentOverview");
+    overview->setEnabled(false);
+    formation_->clear();
+    assignment_->clear();
     try {
         notice_->clear(); notice_->hide();
         const int id = classes_->currentIndex() < 0 ? 2 : classId();
@@ -240,8 +293,27 @@ void CombatAnimationEditor::refresh(bool assigned) {
             if (!used.contains(it.key())) actions_->addItem(it.value(), it.key());
         actions_->setCurrentIndex(std::max(0, actions_->findData(previousAction)));
         const int action = actions_->currentData().toInt(), route = flags();
+        if (mapClass_ != classId() || mapFlags_ != route) {
+            assignments_ = combatAssignments(*project_, classId(), route);
+            mapClass_ = classId();
+            mapFlags_ = route;
+        }
+        QStringList summaryRows;
+        for (const auto &value : assignments_) {
+            const auto row = value.toObject();
+            const int formationMode = action < 0 ? 0 : mode_->currentData().toInt();
+            if (row["formation"].toArray().isEmpty() || row["mode"].toInt() != formationMode)
+                continue;
+            summaryRows << QString("%1: %2 (#%3) - sequence %4")
+                               .arg(formationText(row), row["name"].toString())
+                               .arg(row["attack"].toInt())
+                               .arg(sequenceText(row));
+        }
+        formation_->setText(summaryRows.isEmpty() ? "No formation attack assigned"
+                                                  : summaryRows.join("\n"));
+        overview->setEnabled(true);
         mode_->setEnabled(action >= 0);
-        const int active = assignedPose(mode_->currentIndex() == 1 ? 2 : 0);
+        const int active = assignedPose(mode_->currentData().toInt());
         const auto art = ActorArt::loadBody(project_->rom(), classId(), owner(), route >> 1, route & 1, project_->bodyAnimationData());
         const auto privateData = project_->animationSequences()->find(classId(), route);
         const auto descriptor = privateData ? *privateData : AnimationDescriptor::load(project_->rom(), art.descriptorKey(), project_->combatArtwork()->previewEdits().value(art.descriptorKey()));
@@ -261,8 +333,9 @@ void CombatAnimationEditor::refresh(bool assigned) {
             // Keep the ROM's combat choices available after an assignment is overridden.
             for (int mode = 0; mode < 3; ++mode) {
                 const int pose = u8(selectors, at + 1 + mode);
-                const auto label = names.value(key, QString("Action %1").arg(key)) +
-                                   (mode == 2 ? " (blocked)" : "");
+                const auto label =
+                    "Base selector: " + names.value(key, QString("Action %1").arg(key)) +
+                    (mode == 2 ? " (blocked)" : "");
                 if (!labels[pose].contains(label)) labels[pose] << label;
             }
         }
@@ -284,19 +357,18 @@ void CombatAnimationEditor::refresh(bool assigned) {
             try { bank.validateEntry(pose); } catch (const Error &) { continue; }
             auto label = labels[pose].join(", ");
             if (pose == active) label += " — assigned";
-            animations_->addItem(label, pose);
+            animations_->addItem(QString("%1 - %2").arg(pose).arg(label), pose);
         }
         int selection = animations_->findData(assigned ? active : previousPose);
         if (selection < 0) selection = animations_->findData(active);
         animations_->setCurrentIndex(selection);
-        auto summary = QString("%1 · %2%3")
-                           .arg(side_->currentText(), variant_->currentText(),
-                                action >= 0 ? " · " + mode_->currentText() : QString{});
+        auto summary =
+            QString("Assigned sequence %1 has no editable program in this bank.").arg(active);
         QString details =
             "Frame edits affect this class, side and artwork variant. Animations using the same "
             "sequence within this class share frame edits. Replace animation replaces just "
             "the selected animation. Changes are saved with your project.";
-        if (action >= 0 && mode_->currentIndex() == 0 && assignedPose(1) != active)
+        if (action >= 0 && mode_->currentIndex() != 1 && assignedPose(0) != assignedPose(1))
             details += " The two normal modes currently differ; importing or assigning an "
                        "animation updates both.";
         if (action >= 0)
@@ -310,12 +382,109 @@ void CombatAnimationEditor::refresh(bool assigned) {
         replace_->setToolTip("Replace the whole animation with one from another class, Art Library "
                              "or files. Preview before applying.");
         replace_->setEnabled(true);
-        assign_->setEnabled(selection >= 0 && (active != animations_->currentData().toInt() || (action >= 0 && mode_->currentIndex() == 0 && assignedPose(1) != active)));
+        assign_->setEnabled(selection >= 0 && (active != animations_->currentData().toInt() ||
+                                               (action >= 0 && mode_->currentIndex() != 1 &&
+                                                assignedPose(0) != assignedPose(1))));
         preview();
     } catch (const std::exception &e) {
         notice_->setText(QString::fromUtf8(e.what())); notice_->show(); assign_->setEnabled(false); replace_->setEnabled(false);
         setEditingEnabled(false);
     }
+}
+void CombatAnimationEditor::showAssignments() {
+    if (classes_->currentIndex() < 0 || mapClass_ < 0)
+        return;
+    QDialog dialog(this);
+    dialog.setWindowTitle(
+        QString("Combat assignments - %1 - %2 - %3")
+            .arg(classes_->currentText(), side_->currentText(), variant_->currentText()));
+    auto layout = new QVBoxLayout(&dialog);
+    auto search = new QLineEdit;
+    search->setPlaceholderText("Find an attack, motion, sequence number or import name");
+    layout->addWidget(search);
+    auto all = new QCheckBox("Include other attacks from the game catalog");
+    layout->addWidget(all);
+    auto table = new QTableWidget(0, 6);
+    table->setObjectName("combatAssignmentTable");
+    table->setHorizontalHeaderLabels(
+        {"Used by", "Attack or motion", "Mode", "Sequence", "Sprites", "Imported from"});
+    table->setEditTriggers(QAbstractItemView::NoEditTriggers);
+    table->setSelectionBehavior(QAbstractItemView::SelectRows);
+    table->setSelectionMode(QAbstractItemView::SingleSelection);
+    table->verticalHeader()->hide();
+    layout->addWidget(table);
+    auto buttons = new QDialogButtonBox(QDialogButtonBox::Close);
+    auto inspect = buttons->addButton("Show in editor", QDialogButtonBox::ActionRole);
+    layout->addWidget(buttons);
+    connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+    auto populate = [&] {
+        table->setRowCount(0);
+        for (int section = 0; section < 3; ++section)
+            for (const auto &value : assignments_) {
+                const auto row = value.toObject();
+                const bool attack = row.contains("attack");
+                const auto formation = formationText(row);
+                if ((formation.isEmpty() ? attack ? 1 : 2 : 0) != section)
+                    continue;
+                if (attack && !row["classAction"].toBool() && !all->isChecked())
+                    continue;
+                const int mode = row["mode"].toInt();
+                const auto role = !formation.isEmpty() ? formation
+                                  : attack             ? QString("No formation row")
+                                                       : QString("Motion");
+                const QStringList cells{
+                    role,
+                    row["name"].toString() +
+                        (attack ? QString(" (#%1)").arg(row["attack"].toInt()) : ""),
+                    attack ? (mode == 2 ? QString("Blocked (2)") : QString("Normal (%1)").arg(mode))
+                           : QString(),
+                    sequenceText(row),
+                    artworkText(row),
+                    row["importedFrom"].toString()};
+                if (!cells.join(" ").contains(search->text().trimmed(), Qt::CaseInsensitive))
+                    continue;
+                const int i = table->rowCount();
+                table->insertRow(i);
+                for (int column = 0; column < cells.size(); ++column) {
+                    auto cell = new QTableWidgetItem(cells[column]);
+                    cell->setToolTip(row["detail"].toString(cells[column]));
+                    if (column == 4 && row["artwork"].toString().contains("ROM")) {
+                        QStringList users;
+                        for (const auto &name : row["sourceClasses"].toArray())
+                            users << name.toString();
+                        cell->setToolTip(QString("Source ROM bank %1\n%2")
+                                             .arg(row["baseHandle"].toInt())
+                                             .arg(users.join(", ")));
+                    }
+                    if (column == 5 && cells[column].isEmpty())
+                        cell->setToolTip("No import name recorded");
+                    table->setItem(i, column, cell);
+                }
+                table->item(i, 0)->setData(Qt::UserRole, row);
+            }
+        table->resizeColumnsToContents();
+        table->horizontalHeader()->setStretchLastSection(true);
+        if (table->rowCount())
+            table->selectRow(0);
+        inspect->setEnabled(table->currentRow() >= 0);
+    };
+    connect(search, &QLineEdit::textChanged, &dialog, populate);
+    connect(all, &QCheckBox::toggled, &dialog, populate);
+    connect(inspect, &QPushButton::clicked, &dialog, &QDialog::accept);
+    connect(table, &QTableWidget::cellDoubleClicked, &dialog, &QDialog::accept);
+    populate();
+    dialog.resize(930, 580);
+    if (dialog.exec() != QDialog::Accepted || table->currentRow() < 0)
+        return;
+    const auto row = table->item(table->currentRow(), 0)->data(Qt::UserRole).toJsonObject();
+    const int action =
+        row.contains("attack") ? row["attack"].toInt() : motions.key(row["motion"].toInt());
+    {
+        QScopedValueRollback guard(refreshing_, true);
+        actions_->setCurrentIndex(actions_->findData(action));
+        mode_->setCurrentIndex(mode_->findData(row["mode"].toInt()));
+    }
+    refresh(true);
 }
 void CombatAnimationEditor::preview() {
     try {
@@ -324,21 +493,40 @@ void CombatAnimationEditor::preview() {
         notice_->clear();
         notice_->hide();
         const int pose = animations_->currentData().toInt();
-        sequence_->setProperty("animationName",
-                               pose == assignedPose(mode_->currentIndex() == 1 ? 2 : 0)
-                                   ? actions_->currentText()
-                                   : animations_->currentText());
+        sequence_->setProperty("animationName", pose == assignedPose(mode_->currentData().toInt())
+                                                    ? actions_->currentText()
+                                                    : animations_->currentText());
         sequence_->setContext(classId(), flags(), pose);
         setEditingEnabled(true);
-        const int active = assignedPose(mode_->currentIndex() == 1 ? 2 : 0);
+        const int active = assignedPose(mode_->currentData().toInt());
         assign_->setEnabled(pose != active ||
-                            (actions_->currentData().toInt() >= 0 && mode_->currentIndex() == 0 &&
-                             assignedPose(1) != active));
+                            (actions_->currentData().toInt() >= 0 && mode_->currentIndex() != 1 &&
+                             assignedPose(0) != assignedPose(1)));
         assign_->setToolTip({});
-        assignment_->setText(
-            (pose != active ? "Unassigned preview · " + animations_->currentText()
-                            : "Editing " + actions_->currentText()) +
-            " · " + side_->currentText() + " · " + variant_->currentText() + " artwork");
+        const int action = actions_->currentData().toInt();
+        QJsonObject info;
+        for (const auto &value : assignments_) {
+            const auto row = value.toObject();
+            if (row["sequence"].toInt() == pose) {
+                info = row;
+                break;
+            }
+        }
+        QString label =
+            pose == active
+                ? actions_->currentText()
+                : QString("Previewing sequence %1; assigned sequence %2").arg(pose).arg(active);
+        label += QString("  |  Sequence %1  |  %2")
+                     .arg(info.isEmpty() ? QString::number(pose) : sequenceText(info),
+                          info.isEmpty() ? QString("Preview only") : artworkText(info));
+        if (!info["importedFrom"].toString().isEmpty())
+            label += "  |  Imported from " + info["importedFrom"].toString();
+        if (action >= 0 && mode_->currentIndex() != 1 && assignedPose(0) != assignedPose(1))
+            label += QString("  |  Mode 0 uses %1, mode 1 uses %2. Applying a normal assignment "
+                             "changes both.")
+                         .arg(assignedPose(0))
+                         .arg(assignedPose(1));
+        assignment_->setText(label);
         const bool linked = owner() == 10 || owner() == 25 || owner() == 123;
         const auto pairs = project_->animationSequences()->groups().value(classId() * 4 + flags()).pairedPoses;
         if (linked && pose >= 50 && pairs.value(pose, -1) < 256) {

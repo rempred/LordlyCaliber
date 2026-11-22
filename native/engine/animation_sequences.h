@@ -12,6 +12,7 @@ class AnimationSequences {
         QJsonObject attackBaselines;
         QMap<int, int> pairedPoses;
         int reservedAttackStart = 0;
+        QMap<int,QString> sourceNames; // Import labels in the project file.
     };
     struct Plan {
         quint32 offset = 0;
@@ -28,6 +29,7 @@ class AnimationSequences {
     const AnimationDescriptor *find(int classId, int flags) const;
     void create(int classId, int flags, const AnimationRoutes &, const ActorArtworkEdits & = {});
     void setDescriptor(int classId, int flags, const AnimationDescriptor &);
+    void setSourceName(int classId, int flags, int pose, const QString &name);
     void rememberAttackBaseline(int classId, int flags, int action, const QJsonValue &);
     void setPairedPoses(int classId, int flags, const QMap<int, int> &, int reservedStart);
     void clearAttackBaseline(int classId, int flags, int action);

@@ -833,6 +833,7 @@ patch semantics; Blocked is mode2. Linked fixed motions copy both component
 programs. Preview selection does not modify the project, and incomplete class
 searches disable editing instead of leaving the prior class active.
 Class searches show case-insensitive substring matches by name or decimal ID.
+**View assignments** lists formation attacks, other configured attacks and all 40 motion slots for the selected side and artwork variant. The two normal modes and the blocked mode have separate rows. When a selector reads another program, the Sequence column shows both numbers. The Sprites column identifies source ROM and project sprite objects referenced by the program. The optional import name comes from the saved project. Older imports can still be inspected when their names were never recorded. Choose **Show in editor** to preview a row. Importing Idle changes the selected Idle motion only. Its variations have their own entries.
 One Export menu provides selected-frame PNG, animated PNG, numbered PNG sequence
 ZIP and WebM. Animated exports follow preview playback, including movement,
 waits, state changes and opacity at the selected speed, through one cycle or end.

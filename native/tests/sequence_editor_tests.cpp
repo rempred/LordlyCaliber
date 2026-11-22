@@ -795,6 +795,95 @@ class SequenceEditorTests : public QObject {
             QFAIL(e.what());
         }
     }
+    void combatAssignmentVisibility() {
+        const auto path = qEnvironmentVariable("LORDLY_TEST_ROM");
+        if (path.isEmpty())
+            QSKIP("Private ROM required");
+        try {
+            auto p = Project::fromRom(Rom::open(path));
+            p.loadAnimationRoutes();
+            p.loadAnimationOverrides();
+            p.loadCombatArtwork();
+            const auto classRecord = p.record(Table::Classes, 8).bytes;
+            for (int offset : {55, 57, 59})
+                QCOMPARE(u8(classRecord, offset), 3);
+            const auto donor = ActorArt::loadBody(p.rom(), 8, 8, 0, 0, p.bodyAnimationData());
+            const auto before = AnimationDescriptor::load(p.rom(), donor.descriptorKey()).poses();
+            auto art = SpriteAsset::blank("Rider breath", {8, 8});
+            art.frames[0].layers[0].image.fill(Qt::red);
+            p = replaceCombatAnimation(p, {8, 0, -1}, art, true);
+            p = replaceCombatAnimation(p, {8, 0, 40}, art, false);
+            auto reopened = Project::fromRom(p.rom());
+            reopened.applyManifest(p.manifest());
+            QCOMPARE(reopened.record(Table::Classes, 8).bytes, classRecord);
+            const auto bank = reopened.animationSequences()->find(8, 0)->poses();
+            for (int pose : {1, 2, 3, 4, 40})
+                QCOMPARE(bank.effective(pose).source, before.effective(pose).source);
+            const auto saved = reopened.manifest();
+            auto entry = [](const QJsonArray &rows, int attack, int mode) {
+                for (const auto &item : rows) {
+                    const auto row = item.toObject();
+                    if (row.contains("attack") && row["attack"].toInt() == attack &&
+                        row["mode"].toInt() == mode)
+                        return row;
+                }
+                return QJsonObject{};
+            };
+            const auto player = combatAssignments(reopened, 8, 0);
+            const auto enemy = combatAssignments(reopened, 8, 3);
+            for (int mode : {0, 1, 2}) {
+                const auto pierce = entry(player, 3, mode);
+                QCOMPARE(pierce["formation"].toArray(), (QJsonArray{"Front", "Middle", "Rear"}));
+                QCOMPARE(pierce["sequence"].toInt(), mode == 2 ? 41 : 40);
+                QCOMPARE(pierce["artwork"].toString(), "Source ROM sprites");
+            }
+            const auto normal = entry(player, 40, 0);
+            QCOMPARE(normal["formation"].toArray().size(), 0);
+            QCOMPARE(normal["importedFrom"].toString(), "Rider breath");
+            QCOMPARE(normal["artwork"].toString(), "Project sprites");
+            QVERIFY(normal["sequence"].toInt() != 40);
+            QCOMPARE(entry(player, 40, 1)["sequence"], normal["sequence"]);
+            QCOMPARE(entry(player, 40, 2)["sequence"].toInt(), 40);
+            QCOMPARE(entry(enemy, 40, 0)["artwork"].toString(), "Source ROM sprites");
+            QUndoStack undo;
+            CombatAnimationEditor editor(&reopened, &undo, [] {});
+            editor.selectAttack(8, 3);
+            QVERIFY(editor.findChild<QLabel *>("combatFormationAssignments")
+                        ->text()
+                        .contains("Pierce"));
+            bool found = false;
+            QTimer::singleShot(0, [&] {
+                auto dlg = qobject_cast<QDialog *>(QApplication::activeModalWidget());
+                if (!dlg)
+                    return;
+                auto table = dlg->findChild<QTableWidget *>("combatAssignmentTable");
+                for (int i = 0; table && i < table->rowCount(); ++i) {
+                    if (table->item(i, 1)->text().contains("Crimson Note") &&
+                        table->item(i, 2)->text() == "Normal (1)" &&
+                        table->item(i, 5)->text() == "Rider breath") {
+                        found = true;
+                        table->selectRow(i);
+                        dlg->accept();
+                        return;
+                    }
+                }
+                dlg->reject();
+            });
+            editor.findChild<QPushButton *>("combatAssignmentOverview")->click();
+            QVERIFY(found);
+            QCOMPARE(editor.findChild<QComboBox *>("combatAnimationAction")->currentData().toInt(),
+                     40);
+            QCOMPARE(editor.findChild<QComboBox *>("combatAnimationMode")->currentData().toInt(),
+                     1);
+            QVERIFY(editor.findChild<QLabel *>("combatAnimationAssignment")
+                        ->text()
+                        .contains("Rider breath"));
+            QCOMPARE(undo.count(), 0);
+            QCOMPARE(reopened.manifest(), saved);
+        } catch (const std::exception &e) {
+            QFAIL(e.what());
+        }
+    }
     void weaponLayerControls() {
         const auto path = qEnvironmentVariable("LORDLY_TEST_ROM");
         if (path.isEmpty())

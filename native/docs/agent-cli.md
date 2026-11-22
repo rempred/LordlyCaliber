@@ -266,3 +266,5 @@ a timed ZIP or an ordered set of PNG files, with optional PNG `fps` and `anchor`
 Use a single still PNG for a weapon held throughout the pose. One appearance slot uses
 one drawing across all items sharing that slot. Imported equipment artwork is specific
 to the selected pose and side.
+
+Inspect a class before changing it. For example, `[{"op":"combat.assignments","classId":8,"side":"player"}]` returns the formation rows, attack IDs and modes, motion slots, requested sequence, resolved program and sprite source. `importedFrom` identifies the body import when recorded. Filter on a nonempty `formation` array for the class's row attacks, or on an attack ID to compare its normal and blocked artwork. This is a read-only operation.

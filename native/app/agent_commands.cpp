@@ -106,6 +106,7 @@ const QMap<QString, QString> operations = {
              "locations"},
     {"issues", "review current export issues and their editor locations"},
     {"domain", "name; read the desktop domain model"},
+    {"combat.assignments", "read formation attacks, motions, sequences and artwork sources for a class and side"},
     {"combat.weaponLayers",
      "import separate body and equipped-weapon tracks for one class animation"},
     {"domain.set", "name and value object; apply the desktop domain validator"},
@@ -490,6 +491,12 @@ QJsonValue execute(Project &p, const QJsonObject &o, const QDir &root, const QSt
                                           {"location", location(ref.location)}});
         }
         return result;
+    }
+    if (op == "combat.assignments") {
+        const auto side = required(o, "side");
+        if (side != "player" && side != "enemy") throw Error("Side must be player or enemy");
+        const int flags = (side == "enemy" ? 3 : 0) ^ (o["alternate"].toBool() ? 2 : 0);
+        return combatAssignments(p, integer(o["classId"], "classId"), flags);
     }
     if (op == "combat.weaponLayers") {
         if (o.contains("motion") == o.contains("attack"))
@@ -907,7 +914,7 @@ bool agentOperationIsReadOnly(const QString &operation) {
     static const QSet<QString> reads{
         "capabilities", "schema", "search", "choices", "patch.check", "routine.check", "extension.options",
         "agent.edits", "lookup", "symbol", "missions", "mission.seed", "domains", "uses",
-        "issues", "domain", "text", "catalog", "scene", "icon", "use.animation", "records",
+        "issues", "domain", "text", "catalog", "scene", "icon", "use.animation", "records", "combat.assignments",
         "fields", "manifest", "changes", "files", "read", "find", "owners", "regions",
         "region", "assembly", "bytes", "assets", "asset", "toolchain", "patches"};
     return reads.contains(operation);

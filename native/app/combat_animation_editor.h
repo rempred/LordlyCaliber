@@ -1,5 +1,6 @@
 #pragma once
 #include "engine/project.h"
+#include <QJsonArray>
 #include <QWidget>
 #include <functional>
 class QComboBox;
@@ -17,6 +18,7 @@ class CombatAnimationEditor : public QWidget {
   private:
     void refresh(bool assigned = false);
     void preview();
+    void showAssignments();
     void setEditingEnabled(bool);
     int classId() const;
     int owner() const;
@@ -25,7 +27,9 @@ class CombatAnimationEditor : public QWidget {
     Project *project_;
     bool refreshing_ = false;
     QComboBox *classes_, *actions_, *side_, *mode_, *variant_, *animations_;
-    QLabel *assignment_, *notice_;
+    QLabel *assignment_, *formation_, *notice_;
+    QJsonArray assignments_;
+    int mapClass_ = -1, mapFlags_ = -1;
     QPushButton *assign_, *replace_;
     AnimationSequenceEditor *sequence_ = nullptr;
 };

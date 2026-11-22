@@ -76,7 +76,7 @@ int companion(Project &p, CombatAnimationTarget t, int pose) {
                            .value(t.classId * 4 + t.flags)
                            .pairedPoses.value(pose, -1);
 }
-int prepare(Project &p, CombatAnimationTarget t) {
+int prepare(Project &p, CombatAnimationTarget t, bool keepCurrentBody = false) {
     p.loadCombatArtwork();
     p.loadAnimationRoutes();
     p.loadAnimationOverrides();
@@ -88,8 +88,11 @@ int prepare(Project &p, CombatAnimationTarget t) {
     int pose = combatAnimationPose(p, t);
     if (t.action >= 0) {
         const auto bank = sequences.find(t.classId, t.flags)->poses();
-        if (pose < 0 || pose >= bank.programs().size() || bank.effective(pose).records.isEmpty())
+        if (pose < 0 || pose >= bank.programs().size() || bank.effective(pose).records.isEmpty()) {
+            if (keepCurrentBody)
+                throw Error("This attack has no body sequence to keep. Choose a body track.");
             pose = 0;
+        }
         pose = p.assignPrivateAttack(t.classId, t.flags, t.action, t.blocked, pose, true);
     }
     // Keep one-byte attack selectors available when a copied sequence needs
@@ -110,18 +113,19 @@ int prepare(Project &p, CombatAnimationTarget t) {
     }
     return pose;
 }
-void finish(Project &p, CombatAnimationTarget t, AnimationDescriptor d, int pose) {
-    if (t.action == -1) {
-        auto bank = d.poses();
-        for (int idle : {1, 2, 3, 4})
-            bank.setProgram(idle, bank.effective(pose).source);
-        if (linked(p, t.classId))
-            for (int idle : {51, 52, 53, 54})
-                bank.setProgram(idle, bank.effective(50).source);
-        d.setPoses(bank);
-    }
+QString artworkName(const SpriteAsset &asset) {
+    QStringList parts;
+    for (const auto &key : {"class", "action", "view", "layer"})
+        if (asset.provenance.value(key).isString())
+            parts << asset.provenance.value(key).toString();
+    parts << asset.name;
+    return parts.join(" / ").left(240);
+}
+void finish(Project &p, CombatAnimationTarget t, AnimationDescriptor d, int pose,
+            const QString &source) {
     auto sequences = *p.animationSequences();
     sequences.setDescriptor(t.classId, t.flags, d);
+    sequences.setSourceName(t.classId, t.flags, pose, source);
     p.setAnimationSequences(sequences.json());
     p.validateAnimationAssignments();
 }
@@ -267,14 +271,14 @@ Project replaceCombatAnimation(Project p, CombatAnimationTarget t, const SpriteA
         framePrograms(bank, secondary, holds, loop);
     }
     d.setPoses(bank);
-    finish(p, t, d, pose);
+    finish(p, t, d, pose, artworkName(asset));
     return p;
 }
 QVector<QPair<int, int>> buildWeaponFrames(Project &, AnimationDescriptor &, int,
                                            const CombatWeaponLayers &, bool);
 Project importCombatWeaponLayers(Project p, CombatAnimationTarget t,
                                  const CombatWeaponLayers &input) {
-    const int pose = prepare(p, t);
+    const int pose = prepare(p, t, !input.body);
     auto d = *p.animationSequences()->find(t.classId, t.flags);
     const auto frames = buildWeaponFrames(p, d, pose, input,
                                           p.animationRoutes()->entry(t.classId).equipmentChildArt);
@@ -300,7 +304,9 @@ Project importCombatWeaponLayers(Project p, CombatAnimationTarget t,
         routes.setEntry(t.classId, entry);
         p.setAnimationRoutes(routes.json());
     }
-    finish(p, t, d, pose);
+    const auto previous =
+        p.animationSequences()->groups().value(t.classId * 4 + t.flags).sourceNames.value(pose);
+    finish(p, t, d, pose, input.body ? artworkName(*input.body) : previous);
     return p;
 }
 Project copyCombatAnimation(Project p, CombatAnimationTarget t, CombatAnimationTarget source) {
@@ -330,7 +336,10 @@ Project copyCombatAnimation(Project p, CombatAnimationTarget t, CombatAnimationT
         throw Error("This source has two linked body parts. Choose a class with a matching body "
                     "setup, or import frame artwork files.");
     }
-    finish(p, t, d, pose);
+    finish(p, t, d, pose,
+           QString("%1 / sequence %2")
+               .arg(p.record(Table::Classes, source.classId).name)
+               .arg(sourcePose));
     return p;
 }
 } // namespace lordly

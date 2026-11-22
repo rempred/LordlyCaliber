@@ -271,8 +271,7 @@ QVector<ActorFrameLayer> ActorArt::frame(const Rom &rom, int token, int variant,
     }
     return result;
 }
-QVector<BodyLayerSelection> ActorArt::bodyLayers(const Rom &rom, int token,
-                                                 BodyAppearance appearance) const {
+QVector<ActorLayer> ActorArt::bodyFrameLayers(int token) const {
     if (!body_)
         throw Error("Equipment image selection requires class-body art");
     quint16 extraFlags = 0;
@@ -283,6 +282,14 @@ QVector<BodyLayerSelection> ActorArt::bodyLayers(const Rom &rom, int token,
         token = bodyReplacements_[3];
         extraFlags = 0x80;
     }
+    auto result = layers(token);
+    for (auto &layer : result)
+        layer.flags |= extraFlags;
+    return result;
+}
+QVector<BodyLayerSelection> ActorArt::bodyLayers(const Rom &rom, int token,
+                                                 BodyAppearance appearance) const {
+    const auto frameLayers = bodyFrameLayers(token);
     const auto visual = bodyData_->routes().entry(sourceClass_);
     const int item = visual.equipmentArt < 0 ? appearance.equipment : visual.equipmentArt;
     const auto itemData = bodyData_->items(rom);
@@ -292,8 +299,7 @@ QVector<BodyLayerSelection> ActorArt::bodyLayers(const Rom &rom, int token,
     if (item >= variants.size())
         throw Error("Body equipment image variant exceeds its table");
     QVector<BodyLayerSelection> result;
-    for (auto layer : layers(token)) {
-        layer.flags |= extraFlags;
+    for (auto layer : frameLayers) {
         int kind = u8(imageKinds_, layer.art);
         if (visual.equipmentChildArt && kind == 2)
             kind = 1;
