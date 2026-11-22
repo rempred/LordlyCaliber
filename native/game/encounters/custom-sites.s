@@ -115,6 +115,43 @@ lc_persuasion_site:
 .end lc_persuasion_site
 .size lc_persuasion_site, . - lc_persuasion_site
 
+# All persuasion results converge here, including the scripted success route.
+# The original delay slot already restored s3. Preserve every non-success result.
+.globl lc_talk_result_site
+.type lc_talk_result_site, @function
+.ent lc_talk_result_site
+lc_talk_result_site:
+    move $t0, $ra
+    lw $ra, 0x28($sp)
+    bne $v0, $zero, 2f
+    nop
+    lui $t1, %hi(lc_player_records + 56 + 17)
+    addiu $t1, $t1, %lo(lc_player_records + 56 + 17)
+    addiu $t2, $t1, 99*56
+1:  lbu $t3, 0($t1)
+    beq $t3, $zero, 2f
+    addiu $t1, $t1, 56
+    bne $t1, $t2, 1b
+    nop
+    lui $t1, %hi(lc_custom_state + 8)
+    sw $zero, %lo(lc_custom_state + 8)($t1)
+    addiu $v0, $zero, 2
+2:  jr $t0
+    nop
+.end lc_talk_result_site
+.size lc_talk_result_site, . - lc_talk_result_site
+
+# Reached only when the final allocation scan exhausted slots 1..99.
+# A successful allocation enters at the preserved shift in the delay slot.
+.globl lc_recruit_full_site
+.type lc_recruit_full_site, @function
+.ent lc_recruit_full_site
+lc_recruit_full_site:
+    j lc_recruit_epilogue
+    nop
+.end lc_recruit_full_site
+.size lc_recruit_full_site, . - lc_recruit_full_site
+
 .globl lc_talk_target_site
 .type lc_talk_target_site, @function
 .ent lc_talk_target_site

@@ -11,9 +11,9 @@ const specs=[
  ['card_text',0xe5968,0xe659c,0x80197b70+(0xe5968-0xe48f0),['func_000E5968.s'],[[0xe5ad4,'lc_card_text_site']]],
  ['card_message',0x10ddb4,0x110160,0x801ad5a0+(0x10ddb4-0x101ce0),['func_0010DDB4.s'],[[0x10f3d8,'lc_card_message_site']]],
  ['materializer',0x23b048,0x23b220,0x801d14e8,['func_0023B048.s'],[[0x23b0fc,'lc_materializer_site']]],
- ['persuasion',0x21495c,0x214bdc,0x801d168c,['func_0021495C.s'],[[0x214a08,'lc_persuasion_site']]],
+ ['persuasion',0x21495c,0x214bdc,0x801d168c,['func_0021495C.s'],[[0x214a08,'lc_persuasion_site'],[0x214bb8,'lc_talk_result_site',true]]],
  ['retreat',0x214bdc,0x214d30,0x801d190c,['func_00214BDC.s'],[[0x214c50,'lc_retreat_site']]],
- ['recruit',0x2142c4,0x214560,0x801d0ff4,['func_002142C4.s'],[[0x2142d8,'lc_talk_target_site',true]]],
+ ['recruit',0x2142c4,0x214560,0x801d0ff4,['func_002142C4.s'],[[0x2142d8,'lc_talk_target_site',true],[0x214314,'lc_recruit_full_site',true]]],
  ['talk_results',0x219a14,0x219f0c,0x801d6744,['func_00219A14.s'],[[0x219adc,'lc_talk_target_site'],[0x219d34,'lc_talk_target_site'],[0x219d90,'lc_talk_target_site']]],
  ['action_budget',0x215cf0,0x216a38,0x801d2a20,['func_00215CF0.s'],[[0x215fb4,'lc_fight_budget_site'],[0x216168,'lc_talk_budget_site'],[0x216458,'lc_fight_budget_site']]],
  ['menu_iterator',0x2159d0,0x215cf0,0x801d2700,['func_002159D0.s'],[[0x215bcc,'lc_menu_iterator_site']]],
@@ -53,7 +53,7 @@ for(const [name,start,end,ram,files,patches] of specs) {
  const custom=assemble(true);if(custom.length!==end-start)throw Error('Custom owner exceeds original extent: '+name);
  const canonical=Buffer.from(custom);for(const s of sites)s.original.forEach((word,i)=>canonical.writeUInt32BE(word,s.offset+i*4));
  if(!canonical.equals(retail))throw Error('Custom owner changed outside declared entries: '+name);
- owners.push({...(acceptedCStarts.has(start)?{acceptedC:true}:{}),name,start,size:end-start,address:ram,files,retailSha256:hash(retail),sites,calls});
+ owners.push({name,start,size:end-start,address:ram,files,retailSha256:hash(retail),sites,calls,...(acceptedCStarts.has(start)?{acceptedC:true}:{})});
  console.log(name+': '+rows.length+' instructions; retail exact, custom caller positions intact');
 }
 const dependencies=[2,7].map(id=>{const start=0x387c0+id*40;return {start,size:40,sha256:hash(rom.subarray(start,start+40))};});

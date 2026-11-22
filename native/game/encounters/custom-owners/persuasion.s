@@ -312,9 +312,17 @@ L_214bb0:
 L_214bb4:
     addiu $v0, $zero, 0x3
 L_214bb8:
+.if LC_CUSTOM_SQUADS
+    jal lc_talk_result_site
+.else
     lw $ra, 0x28($sp)
+.endif
 L_214bbc:
+.if LC_CUSTOM_SQUADS
     lw $s3, 0x24($sp)
+.else
+    lw $s3, 0x24($sp)
+.endif
 L_214bc0:
     lw $s2, 0x20($sp)
 L_214bc4:

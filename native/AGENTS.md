@@ -44,7 +44,10 @@ ROM test, or successful build does not substitute for an untested game path.
 Reuse passing cases when their relevant inputs have not changed. The parent
 guide is `docs/feature-testing.md`; keep ROM/save fixtures local.
 
-Preserve source ROMs and unknown data. Perform real-ROM export checks in a
+Preserve source ROMs and unknown data. Resume editing from the same unmodified source ROM and
+the saved project file. Use exported ROMs for gameplay and verification.
+Editing an exported ROM as a new source is outside the supported workflow.
+Perform real-ROM export checks in a
 run-specific parent `Test ROMs/` directory under the source ROM filename. Game
 sources compile during user export. Keep compiled ROMs and game-code objects
 untracked. A working UI alone does not complete the corresponding game feature.

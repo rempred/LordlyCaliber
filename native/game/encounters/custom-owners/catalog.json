@@ -131,6 +131,15 @@
             2382692428
           ],
           "keepDelay": false
+        },
+        {
+          "offset": 604,
+          "entry": "lc_talk_result_site",
+          "original": [
+            2411659304,
+            2410872868
+          ],
+          "keepDelay": true
         }
       ],
       "calls": {
@@ -194,6 +203,15 @@
           "original": [
             201794819,
             2947547160
+          ],
+          "keepDelay": true
+        },
+        {
+          "offset": 80,
+          "entry": "lc_recruit_full_site",
+          "original": [
+            34849,
+            1118400
           ],
           "keepDelay": true
         }

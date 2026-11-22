@@ -6,7 +6,7 @@
 #include <optional>
 namespace lordly {
 QJsonObject customCallerCatalog();
-QStringList customRuntimeEntries();
+QStringList customRuntimeEntries(bool guardedTalk = true);
 struct CustomPlacement {
     static constexpr int descriptorOffset = 0x27c4300, descriptorSize = 128;
     static constexpr int indexBytes = 256 * 10 * 4, profileBytes = 128, stateBytes = 144;

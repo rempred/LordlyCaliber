@@ -59,4 +59,25 @@ for(const f of fixtures) for(const alignment of [0,8]) for(const result of ['vic
  for(let i=-0x500;i< -0x480;i++)assert.equal(m.r8(sp+i),0xa6);
  cases++;
 }
-console.log(`PASS ${cases} installed encounter flows, ${transfers} lower transfers through the original small-read DMA wrapper: ROM profile selection, per-member construction, victory/persuasion/class rewards and state cleanup at both stack alignments. 4 MiB guarded memory; actor services and PI hardware are simulated, not a full-game proof.`);
+// Start at the exported owners, including their shared epilogue and allocation
+// scan. Use the game's scripted success flag so target eligibility cannot mask
+// a missing capacity check. Also test the copy independently after a full scan.
+const {FloatMips}=require('./float-mips.cjs');
+for(const f of fixtures) for(const free of [0,99]) {
+ const rom=fs.readFileSync(f.rom);if(rom.readUInt32BE(0)===0x37804012)rom.swap16();
+ const m=new FloatMips(),base=0x80193bc0,actor=0x80260000,stop=0x80000100;
+ m.load(0x8016af80,rom.subarray(0x40e80,0x66e10));m.set('sp',0x803ffe00);
+ const install=name=>{const o=owners.find(o=>o.name===name);m.load(o.address,rom.subarray(o.start,o.start+o.size));return o.address;};
+ const persuade=install('persuasion'),recruit=install('recruit');
+ for(let id=1;id<100;id++)m.w8(base+id*56+17,id===free?0:5);
+ m.load(base,Buffer.alloc(56,0x77));m.w8(0x801936e0,1);
+ m.w32(f.state+4,1);m.w32(f.state+8,1);m.w32(f.state+12,actor);
+ m.call(persuade);assert.equal(m.get('v0'),free?0:2);assert.equal(m.r32(f.state+8),free?1:0);
+ const calls=[];m.w8(actor+246,3);
+ m.trap(0x80093380,c=>calls.push(['clear',c.get('a0'),c.get('a1')]));
+ m.trap(0x80093060,c=>calls.push(['copy',c.get('a1'),c.get('a2')]));
+ m.call(recruit,free?recruit+0xa8:stop);
+ assert.deepEqual(calls,free?[['clear',base+99*56,56],['copy',base+99*56,52]]:[]);
+ assert.deepEqual(Buffer.from(m.ram.slice(m.phys(base),m.phys(base)+56)),Buffer.alloc(56,0x77));
+}
+console.log(`PASS ${cases} installed encounter flows, ${transfers} lower transfers through the original small-read DMA wrapper and full/last-slot Talk checks. 4 MiB guarded memory; actor services and PI hardware are simulated.`);

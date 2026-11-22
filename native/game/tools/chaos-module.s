@@ -2,7 +2,7 @@
 # and Decomp e50fe500 tools/lordly_phase3_native_payload.py. Assembled at user export.
 # Army final-task insertion: guard owner, bounded task, trailer and roster marker.
 # Shift the original tail, insert the authored plate and substitute live CF digits.
-    .word 0x4f424346,0x00000006,0x00000100,0x00000398
+    .word 0x4f424346,0x00000007,0x00000100,0x00000398
     .word 0x000003c0,0x00000700,0x00000a00,0x00000298
     .word 0x00000028,0x00000340,0x00000248,0x00000030
 .org 0x40
@@ -142,17 +142,15 @@ tail_found:
     lui $t0,0x8019
     ori $t0,$t0,0x36a9
     lbu $t6,0x0($t0)
-    addiu $t8,$zero,0x64
-    sltiu $t5,$t6,0x64
-    bne $t5,$zero,under_100
-    nop
-    addiu $t9,$zero,0x1
-    addiu $t7,$zero,0x0
-    addiu $t6,$zero,0x0
-    j digits_ready
-    nop
-under_100:
     addiu $t9,$zero,0x0
+hundreds_loop:
+    sltiu $t5,$t6,100
+    bne $t5,$zero,hundreds_done
+    nop
+    addiu $t6,$t6,-100
+    b hundreds_loop
+    addiu $t9,$t9,1
+hundreds_done:
     addiu $t7,$zero,0x0
 tens_loop:
     sltiu $t5,$t6,0xa

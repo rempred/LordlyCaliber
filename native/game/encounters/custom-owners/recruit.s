@@ -50,9 +50,17 @@ L_21430c:
 L_214310:
     addiu $v1, $v1, 0x38
 L_214314:
+.if LC_CUSTOM_SQUADS
+    jal lc_recruit_full_site
+.else
     addu $s1, $zero, $zero
+.endif
 L_214318:
+.if LC_CUSTOM_SQUADS
     sll $v0, $s1, 3
+.else
+    sll $v0, $s1, 3
+.endif
 L_21431c:
     subu $v0, $v0, $s1
 L_214320:

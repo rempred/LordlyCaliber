@@ -2718,6 +2718,12 @@ class EngineTests : public QObject {
             }
             const auto fixture = candidate.filePath("custom-callers.json");
             atomicWrite(fixture, QJsonDocument(probes).toJson());
+            QProcess execution;
+            execution.start("node", {QFINDTESTDATA("custom-encounter-flow-mips.cjs"), fixture});
+            QVERIFY(execution.waitForFinished(60000));
+            QVERIFY2(execution.exitStatus() == QProcess::NormalExit && execution.exitCode() == 0,
+                     execution.readAllStandardError().constData());
+            qInfo().noquote() << execution.readAllStandardOutput();
             candidate.setAutoRemove(false);
             qInfo().noquote() << "Custom caller installation probes:" << fixture;
             QCOMPARE(Rom::open(path).bytes(), rom.bytes());

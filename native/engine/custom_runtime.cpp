@@ -17,13 +17,15 @@ QJsonObject customCallerCatalog() {
         throw Error("Missing custom encounter caller catalog");
     return QJsonDocument::fromJson(file.readAll()).object();
 }
-QStringList customRuntimeEntries() {
-    return {"lc_custom_reward",     "lc_selection_site", "lc_materializer_site",
+QStringList customRuntimeEntries(bool guardedTalk) {
+    QStringList names{"lc_custom_reward",     "lc_selection_site", "lc_materializer_site",
             "lc_card_message_site", "lc_card_text_site", "lc_persuasion_site",
             "lc_talk_target_site",  "lc_retreat_site",   "lc_fight_budget_site",
             "lc_talk_budget_site",  "lc_round_site",     "lc_menu_iterator_site"};
+    if (guardedTalk) names << "lc_talk_result_site" << "lc_recruit_full_site";
+    return names;
 }
-static void validate(const CustomPlacement &p) {
+static void validate(const CustomPlacement &p, const QStringList &names) {
     if ((!p.profileCount && p.slotCount == 10) || p.slotCount < 10 || p.slotCount > 32 || p.profileCount > 256U * p.slotCount ||
         p.dataSize !=
             p.indexSize() + p.profileCount * CustomPlacement::profileBytes + p.pairsSize() ||
@@ -35,9 +37,9 @@ static void validate(const CustomPlacement &p) {
         p.stateAddress != p.codeAddress + p.codeBytes)
         throw Error("Unsupported custom encounter data or resident allocation");
     QSet<quint32> addresses;
-    if (p.entries.size() != customRuntimeEntries().size())
+    if (p.entries.size() != names.size())
         throw Error("Incomplete custom encounter entry directory");
-    for (const auto &name : customRuntimeEntries()) {
+    for (const auto &name : names) {
         const auto at = p.entries.value(name);
         if (!at || at % 4 || at < p.codeAddress || at >= p.stateAddress || addresses.contains(at))
             throw Error("Custom encounter entry is outside its code or overlaps another entry");
@@ -45,14 +47,15 @@ static void validate(const CustomPlacement &p) {
     }
 }
 QByteArray CustomPlacement::descriptor(const QByteArray &data, const QByteArray &resident) const {
-    validate(*this);
+    const auto names = customRuntimeEntries();
+    validate(*this, names);
     if (data.size() != dataSize || resident.size() != residentBytes ||
         resident.sliced(codeBytes) != QByteArray(stateBytes, 0))
         throw Error("Custom encounter payload disagrees with its allocation");
     QByteArray h(descriptorSize, 0);
     h.replace(0, 8, "LC05NEUT");
-    put32(h, 8, slotCount > 10 ? 2 : 1);
-    if (slotCount > 10) put32(h, 44, slotCount);
+    put32(h, 8, 3);
+    put32(h, 44, slotCount);
     put32(h, 12, dataOffset);
     put32(h, 16, dataSize);
     put32(h, 20, profileCount);
@@ -62,7 +65,6 @@ QByteArray CustomPlacement::descriptor(const QByteArray &data, const QByteArray 
     put32(h, 36, residentBytes);
     put32(h, 40, crc32(data));
     put32(h, 48, crc32(resident));
-    const auto names = customRuntimeEntries();
     for (int i = 0; i < names.size(); ++i)
         put32(h, 64 + i * 4, entries[names[i]]);
     put32(h, 124, crc32(h.first(124)));
@@ -73,13 +75,15 @@ std::optional<CustomPlacement> CustomPlacement::read(const Rom &rom) {
     if (!h.startsWith("LC05NEUT"))
         return std::nullopt;
     rom.requireSupported();
-    if (rom.revision() != 0 || h.size() != descriptorSize || (u32(h, 8) != 1 && u32(h, 8) != 2) ||
-        (u32(h, 8) == 1 ? u32(h, 44) != 0 : u32(h, 44) < 11 || u32(h, 44) > 32) ||
-        h.mid(52, 12) != QByteArray(12, 0) || h.mid(112, 12) != QByteArray(12, 0) ||
+    const auto version = h.size() == descriptorSize ? u32(h, 8) : 0;
+    const auto reservedAt = version == 3 ? 120 : 112;
+    if (rom.revision() != 0 || version < 1 || version > 3 ||
+        (version == 1 ? u32(h, 44) != 0 : u32(h, 44) < (version == 2 ? 11U : 10U) || u32(h, 44) > 32) ||
+        h.mid(52, 12) != QByteArray(12, 0) || h.mid(reservedAt, 124-reservedAt) != QByteArray(124-reservedAt, 0) ||
         u32(h, 124) != crc32(h.first(124)))
         throw Error("Damaged custom encounter descriptor");
     CustomPlacement p;
-    p.slotCount = u32(h, 8) == 2 ? int(u32(h, 44)) : 10;
+    p.slotCount = version == 1 ? 10 : int(u32(h, 44));
     p.dataOffset = u32(h, 12);
     p.dataSize = u32(h, 16);
     p.profileCount = u32(h, 20);
@@ -87,10 +91,10 @@ std::optional<CustomPlacement> CustomPlacement::read(const Rom &rom) {
     p.codeAddress = u32(h, 28);
     p.codeBytes = u32(h, 32);
     p.residentBytes = u32(h, 36);
-    const auto names = customRuntimeEntries();
+    const auto names = customRuntimeEntries(version == 3);
     for (int i = 0; i < names.size(); ++i)
         p.entries[names[i]] = u32(h, 64 + i * 4);
-    validate(p);
+    validate(p, names);
     const auto classes = ClassPlacement::read(rom);
     if (!classes || classes->residentAddress != p.codeAddress ||
         classes->residentBytes != p.residentBytes || classes->residentChecksum != u32(h, 48))
@@ -125,6 +129,7 @@ QByteArray CustomPlacement::canonicalReferences(const QByteArray &owner, qsizety
         const auto spec = value.toObject();
         for (const auto &item : spec["sites"].toArray()) {
             const auto site = item.toObject();
+            if (!entries.contains(site["entry"].toString())) continue; // Pre-v3 callers retain the retail instructions.
             const auto at = spec["start"].toInt() + site["offset"].toInt();
             if (at < start || at + 8 > start + owner.size())
                 continue;

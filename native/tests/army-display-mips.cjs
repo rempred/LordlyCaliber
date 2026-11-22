@@ -81,7 +81,7 @@ for(const value of process.argv.includes('--chaos-only')?[]:[...Array(101).keys(
 // Native roster header captured in stable and flickering states. Vertex storage
 // can move independently of the task's command list.
 const headerQuad=Buffer.from('ffb8004400000000000006c0ffffffffffb800600000000000000000ffffffff008800600000000033c00000ffffffff008800440000000033c006c0ffffffff','hex');
-for(const header of [dl-23584,0x80292550,0x8029c180])for(const tailSize of [0x2f0,0x910])for(const [texture,palette] of [[0x801ff390,0x801fa450],[0x80320000,0x80340000]])for(const value of [0,1,9,10,50,99,100,255]) {
+for(const header of [dl-23584,0x80292550,0x8029c180])for(const tailSize of [0x2f0,0x910])for(const [texture,palette] of [[0x801ff390,0x801fa450],[0x80320000,0x80340000]])for(const value of [0,1,9,10,50,99,100,125,200,255]) {
  const m=new Mips(),task=0x80300000,size=0x2400,insert=dl+size-tailSize;
  m.load(0x80420000,rom.subarray(0x27c1000,0x27c2000));
  const seed=Buffer.alloc(size);for(let i=0;i<size;i++)seed[i]=(i*7+19)&255;m.load(dl,seed);
@@ -99,7 +99,7 @@ for(const header of [dl-23584,0x80292550,0x8029c180])for(const tailSize of [0x2f
  assert.deepEqual(bytes(m,insert+0x2f0,tailSize),before.subarray(size-tailSize));
  assert.equal(m.r32(insert+0x234),texture+0x948,'CF digit texture must follow loaded Army resource');
  assert.equal(m.r32(0x80420894),palette+0x320,'CF title palette must follow loaded Army resource');
- const text=String(Math.min(value,100)).padStart(3,'0');
+ const text=String(value).padStart(3,'0');
  const params=[0x340,0x200,0x00e00200,0x01c00200,0x02a00200,0x03800200,0x04600200,0x05400200,0x06200200,0x07000200];
  for(const [i,offset] of [0x27c,0x2a4,0x2cc].entries())assert.equal(m.r32(insert+offset),params[Number(text[i])]);
  chaosCases++;

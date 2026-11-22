@@ -40,8 +40,12 @@ extract the whole ZIP, and run `LordlyCaliber.exe` inside the application folder
 Keep its DLLs and other folders beside it. GitHub's **Source code** downloads
 contain source files; use the application ZIP to run the editor without building.
 
-Supply your own supported ROM; no ROM is included. The portable application
-includes its runtime libraries and N64 export tools.
+Supply your own supported game ROM. For each editing session, choose **Load ROM** and open your clean, unmodified
+ROM. To resume a mod, choose **Load project file** and open the project you saved
+for that ROM. Save the project after editing and export a separate ROM to play.
+Keep the clean ROM and project file for future edits.
+
+The portable application includes its runtime libraries and N64 export tools.
 
 ## Build from source (Windows x64)
 

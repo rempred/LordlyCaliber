@@ -158,6 +158,8 @@ QByteArray rebuildCustomCallers(const Rom &rom, const Compiler &compiler, const 
 QMap<QString, quint32> customEncounterServices() {
     return {{"lc_staged_scenario", 0x8018f481},
             {"lc_character_records", 0x80195560},
+            {"lc_player_records", 0x80193bc0},
+            {"lc_recruit_epilogue", 0x801d1274},
             {"lc_source_records", 0x801971f0},
             {"lc_dma_read", 0x8009da50},
             {"lc_random", 0x80092a60},
@@ -236,7 +238,7 @@ CustomRuntimeBuild buildCustomRuntime(const Compiler &compiler, const QString &d
         throw Error("Relinking custom encounter state changed its code allocation");
     for (const auto &entry :
          {"lc_custom_select", "lc_custom_materialize", "lc_custom_reward", "lc_custom_persuade",
-          "lc_custom_retreat", "lc_selection_site", "lc_materializer_site", "lc_card_message_site",
+          "lc_custom_retreat", "lc_talk_result_site", "lc_recruit_full_site", "lc_selection_site", "lc_materializer_site", "lc_card_message_site",
           "lc_card_text_site", "lc_persuasion_site", "lc_talk_target_site", "lc_retreat_site",
           "lc_fight_budget_site", "lc_talk_budget_site", "lc_round_site", "lc_menu_iterator_site"})
         if (!code.entries.contains(QString::fromLatin1(entry)))

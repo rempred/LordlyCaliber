@@ -3752,7 +3752,10 @@ checkout or compiled game module is required by users. The historical assembler
 needs named linker symbols for absolute jumps; numeric operands produced zero
 jump targets and were caught by the compiled-owner comparison.
 
-Module version 6 identifies the native roster header through the actual G_VTX
+Module version 7 renders the full stored CF byte (0–255) with three decimal
+digits. This includes values authored by event scripts above the usual
+gameplay range of 0–100. The counter reads the live value on each roster draw.
+The version 6 header check identifies the native roster header through the actual G_VTX
 pointer and its four XY coordinates: (-72,68), (-72,96), (136,96), (136,68).
 The pointer must be aligned and the complete quad must fit in RDRAM. The former
 task-minus-0x5C20 check was invalid when the game allocated vertices separately

@@ -1,7 +1,7 @@
 # Lordly Caliber
 
 Windows x64, Qt 6.12 and C++. Extract the portable ZIP and run
-`LordlyCaliber.exe`. Open a US Ogre Battle 64 ROM, edit its records or
+`LordlyCaliber.exe`. Open a clean US Ogre Battle 64 ROM, edit its records or
 descriptions, save a project, and choose Build and export ROM. The source ROM
 is read-only. The included N64 toolchain compiles game sources and edited data
 during export; no Decomp checkout is required.
@@ -132,7 +132,9 @@ Full-game boot and hardware memory/device behavior remain unverified
 by the isolated instruction and save-file checks. Imported unsupported sections remain
 in the project and block export so they cannot be silently dropped.
 
-Load your source ROM, then choose **Load project file** on the toolbar to open
+To resume editing, choose **Load ROM** and open the same clean, unmodified ROM
+you started with. The exported ROM is the copy you play in an emulator.
+Choose **Load project file** on the toolbar to open
 a `.json` project or `.lcproject` sharing archive. For an older project folder,
 select its `project.json`. **Save project file** lets you choose a filename and
 location for your JSON project. Use **File → Save sharing archive** for a

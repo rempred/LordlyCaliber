@@ -10,6 +10,11 @@ Run `LordlyCaliber-cli --systems` or open the [game systems guide](game-systems.
 
 For example, if a town takeover gives the wrong reputation change, start with `--system chaos-frame`. It explains how squad Alignment and town Morale enter the calculation. Once a ROM is loaded, search for the native takeover routine and its callers. If the problem is which scene plays when the player enters town, start with `--system scenario-events` and inspect the trigger and its ordered rules.
 
+For an existing mod, pass the original clean ROM to `--rom` and its saved project
+to `--project`. Save further edits with `--save-project` and send the playable
+ROM to a separate path with `--output`. Use the same clean ROM and updated
+project file the next time you work on the mod.
+
 ## Give your agent a task
 
 The editor’s Windows ZIP includes the CLI. Extract the whole ZIP and open the editor. [Lordly Caliber downloads](https://github.com/rempred/LordlyCaliber/releases)
