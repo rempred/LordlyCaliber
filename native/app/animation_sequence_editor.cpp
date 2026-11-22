@@ -34,21 +34,36 @@ namespace lordly {
 namespace {
 class SequenceCommand final : public QUndoCommand {
   public:
-    SequenceCommand(Project *project, QString label, QJsonObject after, QJsonObject overrides)
+    SequenceCommand(Project *project, QString label, QJsonObject after, QJsonObject overrides,
+                    QJsonObject routes)
         : QUndoCommand(label), project_(project), before_(project->animationSequences()->json()),
           after_(std::move(after)), beforeOverrides_(project->animationOverrides()->json()),
-          afterOverrides_(std::move(overrides)) {}
+          afterOverrides_(std::move(overrides)) {
+        if (routes != project->animationRoutes()->json()) {
+            beforeRoutes_ = project->animationRoutes()->json();
+            afterRoutes_ = std::move(routes);
+        }
+    }
     void undo() override {
-        project_->setPrivateAnimationState(before_, beforeOverrides_);
+        apply(before_, beforeOverrides_, beforeRoutes_);
     }
     void redo() override {
-        project_->setPrivateAnimationState(after_, afterOverrides_);
+        apply(after_, afterOverrides_, afterRoutes_);
     }
 
   private:
     Project *project_;
     QJsonObject before_, after_;
     QJsonObject beforeOverrides_, afterOverrides_;
+    std::optional<QJsonObject> beforeRoutes_, afterRoutes_;
+    void apply(const QJsonObject &sequences, const QJsonObject &overrides,
+               const std::optional<QJsonObject> &routes) {
+        auto next = *project_;
+        if (routes)
+            next.setAnimationRoutes(*routes);
+        next.setPrivateAnimationState(sequences, overrides);
+        *project_ = std::move(next);
+    }
 };
 QString poseName(int id) {
     const QMap<int, QString> names{{0, "Idle"},
@@ -462,10 +477,12 @@ void AnimationSequenceEditor::apply(AnimationSequences next, const QString &labe
 void AnimationSequenceEditor::publish(const Project &candidate, const QString &label) {
     project_->loadAnimationOverrides();
     if (candidate.animationSequences()->json() == project_->animationSequences()->json() &&
-        candidate.animationOverrides()->json() == project_->animationOverrides()->json())
+        candidate.animationOverrides()->json() == project_->animationOverrides()->json() &&
+        candidate.animationRoutes()->json() == project_->animationRoutes()->json())
         return;
     undo_->push(new SequenceCommand(project_, label, candidate.animationSequences()->json(),
-                                    candidate.animationOverrides()->json()));
+                                    candidate.animationOverrides()->json(),
+                                    candidate.animationRoutes()->json()));
     changed_();
 }
 void AnimationSequenceEditor::refreshAssignments() {

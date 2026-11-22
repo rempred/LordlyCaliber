@@ -254,7 +254,15 @@ int main(int argc, char **argv) {
                 const auto operation = value.toObject();
                 const auto sourceFile = operation["patch"].toObject()["sourceFile"].toString();
                 const auto candidateRom = operation["candidateRom"].toString();
-                for (const auto &inputFile : {sourceFile, candidateRom}) {
+                QStringList commandInputs{sourceFile, candidateRom};
+                if (operation["op"] == "combat.weaponLayers") {
+                    auto tracks = operation["weapons"].toArray();
+                    tracks.append(operation["body"]);
+                    for (const auto &track : tracks)
+                        for (const auto &file : track.toObject()["files"].toArray())
+                            commandInputs << file.toString();
+                }
+                for (const auto &inputFile : commandInputs) {
                     if (inputFile.isEmpty())
                         continue;
                     if ((parser.isSet("output") && samePath(inputFile, parser.value("output"))) ||

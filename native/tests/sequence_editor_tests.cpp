@@ -1,8 +1,8 @@
 #include "app/actor_pose_editor.h"
-#include "app/animation_sequence_editor.h"
 #include "app/animation_color_comparison.h"
-#include "app/combat_animation_replace.h"
+#include "app/animation_sequence_editor.h"
 #include "app/combat_animation_editor.h"
+#include "app/combat_animation_replace.h"
 #include "app/recovery_draft.h"
 #include "app/sprite_editor.h"
 #include "app/theme.h"
@@ -12,6 +12,7 @@
 #include "engine/animation_transfer.h"
 #include "engine/combat_animation_edit.h"
 #include "engine/combat_animation_frames.h"
+#include "engine/combat_weapon_layers.h"
 #include "engine/recovery_store.h"
 #include "engine/sprite_object.h"
 #include "engine/sprite_sources.h"
@@ -20,8 +21,8 @@
 #include <QAction>
 #include <QApplication>
 #include <QCheckBox>
-#include <QComboBox>
 #include <QColorSpace>
+#include <QComboBox>
 #include <QCompleter>
 #include <QDialog>
 #include <QDialogButtonBox>
@@ -790,6 +791,176 @@ class SequenceEditorTests : public QObject {
                      imported.composite(0));
             QCOMPARE(capture(exported, {10,0,-1,false})->composite(0), imported.composite(0));
             qInfo().noquote() << "Replacement export candidate:" << output;
+        } catch (const std::exception &e) {
+            QFAIL(e.what());
+        }
+    }
+    void weaponLayerControls() {
+        const auto path = qEnvironmentVariable("LORDLY_TEST_ROM");
+        if (path.isEmpty())
+            QSKIP("Private ROM required");
+        try {
+            auto p = Project::fromRom(Rom::open(path));
+            const int id = p.appendClass(8, "Test spear class");
+            p.loadAnimationRoutes();
+            p.loadAnimationOverrides();
+            p.loadCombatArtwork();
+            const CombatAnimationTarget target{id, 3, -1};
+            const auto source = ActorArt::loadBody(p.rom(), id, 8, 1, 1, p.bodyAnimationData());
+            const auto original = AnimationDescriptor::load(p.rom(), source.descriptorKey());
+            const auto prior = original.poses().effective(0).records;
+            auto image = SpriteAsset::blank("Purple weapon", {11, 9});
+            image.frames[0].layers[0].image.fill(Qt::magenta);
+            image.anchor = {3, 7};
+            CombatWeaponLayers input;
+            input.behind = true;
+            input.weapons << CombatWeaponTrack{{75}, image};
+            const auto base = p.manifest();
+            auto edited = importCombatWeaponLayers(p, target, input);
+            const auto *d = edited.animationSequences()->find(id, 3);
+            QVERIFY(d);
+            QVERIFY(!edited.animationSequences()->find(8, 3));
+            const auto after = d->poses().effective(0).records;
+            QCOMPARE(after.size(), prior.size());
+            int checked = 0;
+            for (int i = 0; i < prior.size(); ++i) {
+                const auto before = prior[i];
+                const auto current = after[i];
+                if (before.opcode != 1 && before.opcode != 21) {
+                    QCOMPARE(before.opcode, current.opcode);
+                    QCOMPARE(before.operands, current.operands);
+                    continue;
+                }
+                auto token = [](const PoseRecord &r) {
+                    return int(u8(r.operands, 0)) + (r.opcode == 21 ? 256 * u8(r.operands, 1) : 0);
+                };
+                const auto old = original.frame(token(before)), row = d->frame(token(current));
+                QCOMPARE(before.operands.back(), current.operands.back());
+                QCOMPARE(qint16(u16(row, 4)), -3);
+                QCOMPARE(qint16(u16(row, 6)), -7);
+                QByteArray retained;
+                for (int j = 0; j < u16(old, 0); ++j) {
+                    const auto layer = old.mid(2 + j * 16, 16);
+                    if (u8(original.controls()[2], 32 + u16(layer, 0)) != 1)
+                        retained += layer;
+                }
+                QCOMPARE(row.mid(18), retained);
+                ++checked;
+            }
+            QVERIFY(checked > 0);
+            input.weapons << CombatWeaponTrack{{75}, image};
+            QVERIFY_THROWS_EXCEPTION(Error, importCombatWeaponLayers(p, target, input));
+            QCOMPARE(p.manifest(), base);
+        } catch (const std::exception &e) {
+            QFAIL(e.what());
+        }
+    }
+    void weaponLayerWorkflow() {
+        const auto path = qEnvironmentVariable("LORDLY_TEST_ROM");
+        if (path.isEmpty())
+            QSKIP("Private ROM required");
+        try {
+            QApplication::setAttribute(Qt::AA_DontUseNativeDialogs);
+            QTemporaryDir dir;
+            QImage image(5, 5, QImage::Format_RGBA8888);
+            const QStringList files{"body.png", "leaf.png", "bronze.png", "trident.png"};
+            const QColor colors[]{Qt::white, Qt::red, Qt::green, Qt::blue};
+            for (int i = 0; i < 4; ++i) {
+                image.fill(Qt::transparent);
+                image.setPixelColor(i, 1, colors[i]);
+                QVERIFY(image.save(dir.filePath(files[i])));
+            }
+            QJsonArray weapons;
+            const QVector<int> items{73, 75, 76};
+            for (int i = 0; i < 3; ++i)
+                weapons << QJsonObject{{"items", QJsonArray{items[i]}}, {"path", files[i + 1]}};
+            const QJsonObject index{{"format", "lordly-class-animations"},
+                                    {"version", 1},
+                                    {"sequences", QJsonArray{QJsonObject{{"motion", 0},
+                                                                         {"side", "player"},
+                                                                         {"body", files[0]},
+                                                                         {"weapons", weapons},
+                                                                         {"loop", true}}}}};
+            atomicWrite(dir.filePath("class-animations.json"), QJsonDocument(index).toJson());
+            auto p = Project::fromRom(Rom::open(path));
+            QUndoStack undo;
+            CombatAnimationEditor editor(&p, &undo, [] {});
+            editor.show();
+            auto classes = editor.findChild<QComboBox *>("combatAnimationClass");
+            classes->setCurrentIndex(classes->findData(64)); // fixed equipment at retail
+            auto actions = editor.findChild<QComboBox *>("combatAnimationAction");
+            actions->setCurrentIndex(actions->findData(-1));
+            const auto baseline = p.animationSequences()->json();
+            for (bool indexed : {false, true}) {
+                QString error;
+                QTimer::singleShot(0, [&] {
+                    auto *dlg = qobject_cast<QDialog *>(QApplication::activeModalWidget());
+                    if (!dlg)
+                        return;
+                    auto selectFile = [&](const char *button, const QString &file) {
+                        QTimer::singleShot(0, [file] {
+                            auto picker =
+                                qobject_cast<QFileDialog *>(QApplication::activeModalWidget());
+                            if (picker) {
+                                picker->selectFile(file);
+                                QMetaObject::invokeMethod(picker, "accept");
+                            }
+                        });
+                        dlg->findChild<QPushButton *>(button)->click();
+                    };
+                    if (indexed)
+                        selectFile("weaponLayerIndex", dir.filePath("class-animations.json"));
+                    else {
+                        selectFile("weaponLayerBodyFiles", dir.filePath(files[0]));
+                        for (int i = 0; i < 3; ++i) {
+                            auto box = dlg->findChild<QComboBox *>("weaponLayerItem");
+                            box->setCurrentIndex(box->findData(items[i]));
+                            selectFile("weaponLayerFiles", dir.filePath(files[i + 1]));
+                        }
+                    }
+                    if (dlg->findChild<QListWidget *>("weaponLayerTracks")->count() != 3) {
+                        error = "Three weapon tracks were not selected";
+                        dlg->reject();
+                        return;
+                    }
+                    dlg->findChild<QDialogButtonBox *>()->button(QDialogButtonBox::Ok)->click();
+                    if (dlg->isVisible()) {
+                        error = dlg->findChild<QLabel *>("weaponLayerStatus")->text();
+                        dlg->reject();
+                    }
+                });
+                editor.findChild<QPushButton *>("combatWeaponLayers")->click();
+                QVERIFY2(error.isEmpty(), qPrintable(error));
+                QCOMPARE(p.animationRoutes()->entry(64).equipmentArt, -1);
+                const auto *d = p.animationSequences()->find(64, 0);
+                QVERIFY(d);
+                const auto frame = d->poses().effective(0).records.first();
+                const int token = u8(frame.operands, 0) + u8(frame.operands, 1) * 256;
+                const auto row = d->frame(token);
+                QCOMPARE(u16(row, 0), 2);
+                QCOMPARE(SpriteObject::decode(d->sprite(u16(row, 18))).children().size(), 3);
+                auto render = ActorArt::loadBody(p.rom(), 64, 64, 0, 0, p.bodyAnimationData());
+                for (int i = 0; i < 3; ++i) {
+                    auto parts = render.bodyFrame(p.rom(), token, {quint16(items[i]), quint8(0)});
+                    QCOMPARE(parts.size(), 2);
+                    QCOMPARE(parts.last().pixels.child, i);
+                    const auto &weapon = parts.last().pixels.image;
+                    QVERIFY2(u8(weapon.rgba, 4 * i + i) == 255,
+                             qPrintable(QString("variant %1 item %2 %3x%4 rgba %5")
+                                            .arg(i)
+                                            .arg(items[i])
+                                            .arg(weapon.width)
+                                            .arg(weapon.height)
+                                            .arg(QString(weapon.rgba.toHex()))));
+                    QCOMPARE(u8(weapon.rgba, 4 * i + 3), 255);
+                }
+                undo.undo();
+                QCOMPARE(p.animationSequences()->json(), baseline);
+                QCOMPARE(p.animationRoutes()->entry(64).equipmentArt, 2);
+                undo.redo();
+                QCOMPARE(p.animationRoutes()->entry(64).equipmentArt, -1);
+                undo.undo();
+            }
         } catch (const std::exception &e) {
             QFAIL(e.what());
         }

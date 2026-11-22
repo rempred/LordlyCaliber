@@ -9,6 +9,7 @@ struct ItemAsset {
 // Equipment IDs use nine bits. 511 remains the class visual-policy sentinel.
 class ItemData {
   public:
+    static constexpr int equipmentTypeOffset = 4;
     static constexpr int retailCount = 278, maximumCount = 511;
     static constexpr quint32 retailBase = 0x8018c400;
     static ItemData load(const Rom &);

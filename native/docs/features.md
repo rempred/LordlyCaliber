@@ -370,6 +370,28 @@ adding frames brings their timing. Native frame copies retain layers and equipme
 policies. Imports and copies are independent, undoable edits; Cancel and unfinished
 dialog recovery preserve the prior project.
 
+**Import weapon layers…** assigns a weapon set to the selected class, action and battle side.
+Choose an equipped item and assign a timed ZIP, a transparent PNG, or a numbered PNG
+sequence. Repeat for the other drawings. Items sharing a retail appearance slot share
+its drawing. Slot 0 supplies the fallback. Leave slot 0 empty for a transparent fallback.
+
+Keep the current pose to retain its body frames, movement, sound and timing. A still
+weapon can span the entire pose. Animated weapons must follow the current frame
+boundaries, or you can choose a matching body track to import both timelines
+together at 60 Hz. Select **Draw weapon behind the body** when appropriate.
+For a new body, check **Loop imported body** for a repeating action. Use **Preview
+equipped item** to see the first game frame, then **Apply layers**. The import replaces
+the selected pose's weapon set and switches a fixed-item class to equipped-item artwork.
+Its equipment permissions and front/middle/rear gameplay attacks are separate class settings.
+
+A pack can optionally supply **class-animations.json** at the class directory root.
+**Open class animation index…** fills the dialog for the current action and side.
+Version 1 uses format `lordly-class-animations` and a `sequences` array. Each entry has
+either a numeric `motion` selector or gameplay `attack` ID, `side` (`player` or `enemy`),
+optional `blocked`, `loop` and `behind` booleans, an optional relative `body` track path,
+and `weapons` entries with a relative `path` and numeric `items` array. For example,
+Crimson Note is attack 40 even when the source art was drawn for pose 42.
+
 **Replace animation…**, or **Create animation…** for an empty/new animation,
 replaces a whole sequence using the same source choices. PNG frames, exported
 frame-sequence ZIPs and sprite assets are supported. Advanced assignment holds

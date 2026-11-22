@@ -246,3 +246,23 @@ Run `LordlyCaliber-cli --rom <rom> --project <project> --workspace -`. The proje
 Use the returned Save button's numeric `id` with `activate`, then send `{"op":"save","path":"My Campaign.json"}`. Each open dialog becomes the active root. A reply with `state` set to `awaitingDesktopInteraction` means the action opened another desktop interaction. Inspect its controls to continue. `controls` returns IDs, names, labels, geometry, visibility through the current window and enabled state. IDs last for that object in that session. `items` pages through a combo, tabs or view model. A tree path uses zero-based row ordinals and an optional column. `expand`, `select` and `edit` operate on that model. `inspect` returns a control's state. `image` returns a PNG of a control or the current window.
 
 Use `focus` and `key` for keyboard commands, `pointer` with `press`, `move`, `release`, `double` or `context` for canvas tools, and `wheel` with angle deltas for scrolling. Coordinates are local to the target widget. Item views and canvases commonly receive input on their viewport. Pointer and wheel commands accept `modifiers` from `shift`, `ctrl`, `alt` and `meta`. `drop` accepts file `paths`, `text`, or `mime` and `base64`. `file` selects a `path` in an open file dialog. `reject` cancels a dialog. `clipboard` reads or sets text. For long-running actions, inspect the active controls until the relevant result is ready.
+
+## Class combat weapon layers
+
+Use `combat.weaponLayers` to import artwork from local files for a class, battle side and
+motion selector or attack ID. This example replaces a class's player Idle art and assigns
+two different spear drawings. Save the result with `--save-project`. The saved project
+embeds the converted artwork. Use `--schema-op combat.weaponLayers` for the full contract.
+
+```json
+[{"op":"combat.weaponLayers","classId":8,"side":"player","motion":0,"loop":true,
+  "body":{"files":["Body/Timed.zip"]},
+  "weapons":[{"items":[73,74],"files":["Leaf_Spear/Timed.zip"]},
+             {"items":[75],"files":["Bronze_Partisan/Timed.zip"]}]}]
+```
+
+Omit `body` to retain the pose's body frames and control instructions. Each track accepts
+a timed ZIP or an ordered set of PNG files, with optional PNG `fps` and `anchor` coordinates.
+Use a single still PNG for a weapon held throughout the pose. One appearance slot uses
+one drawing across all items sharing that slot. Imported equipment artwork is specific
+to the selected pose and side.

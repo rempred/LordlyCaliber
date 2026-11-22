@@ -1,6 +1,7 @@
 #include "app/combat_animation_editor.h"
 #include "app/animation_sequence_editor.h"
 #include "app/combat_animation_replace.h"
+#include "app/combat_weapon_import.h"
 #include "app/content_refresh.h"
 #include "engine/actor_art.h"
 #include <QCheckBox>
@@ -127,6 +128,31 @@ CombatAnimationEditor::CombatAnimationEditor(Project *project, QUndoStack *undo,
                                        animations_->currentData().toInt());
             refresh(true);
         } catch (const std::exception &e) { notice_->setText(QString::fromUtf8(e.what())); notice_->show(); }
+    });
+    auto weapons = new QPushButton("Import weapon layers…");
+    weapons->setObjectName("combatWeaponLayers");
+    sequence_->findChild<QHBoxLayout *>("sequenceFrameImportActions")->insertWidget(1, weapons);
+    connect(weapons, &QPushButton::clicked, this, [this] {
+        try {
+            const CombatAnimationTarget target{classId(), flags(), actions_->currentData().toInt(),
+                                               mode_->isEnabled() && mode_->currentIndex() == 1};
+            const auto sequences = project_->animationSequences()->json();
+            const auto overrides = project_->animationOverrides()->json();
+            const auto routes = project_->animationRoutes()->json();
+            const auto candidate = chooseCombatWeaponLayers(*project_, target, this);
+            if (candidate && (sequences != project_->animationSequences()->json() ||
+                              overrides != project_->animationOverrides()->json() ||
+                              routes != project_->animationRoutes()->json()))
+                throw Error("Class animations changed while importing. Reopen the dialog to use "
+                            "the current artwork.");
+            if (candidate) {
+                sequence_->applyReplacement(*candidate, "Import combat weapon layers");
+                refresh(true);
+            }
+        } catch (const std::exception &e) {
+            notice_->setText(QString::fromUtf8(e.what()));
+            notice_->show();
+        }
     });
     connect(replace_, &QPushButton::clicked, this, [this] {
         try {

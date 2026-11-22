@@ -6,6 +6,8 @@
 #include "app/agent_patch_inspect.h"
 #include "app/agent_routine_check.h"
 #include "engine/agent_activity.h"
+#include "engine/animation_file_import.h"
+#include "engine/combat_weapon_layers.h"
 #include "engine/archive.h"
 #include "engine/consumable_visual.h"
 #include "engine/project_references.h"
@@ -104,6 +106,8 @@ const QMap<QString, QString> operations = {
              "locations"},
     {"issues", "review current export issues and their editor locations"},
     {"domain", "name; read the desktop domain model"},
+    {"combat.weaponLayers",
+     "import separate body and equipped-weapon tracks for one class animation"},
     {"domain.set", "name and value object; apply the desktop domain validator"},
     {"create", "table (classes or items), name, optional template ID"},
     {"text", "bank and id; omit bank to list banks"},
@@ -486,6 +490,61 @@ QJsonValue execute(Project &p, const QJsonObject &o, const QDir &root, const QSt
                                           {"location", location(ref.location)}});
         }
         return result;
+    }
+    if (op == "combat.weaponLayers") {
+        if (o.contains("motion") == o.contains("attack"))
+            throw Error("Choose one motion or attack ID");
+        const int id = integer(o["classId"], "classId");
+        if (id < 1 || id >= p.records(Table::Classes).size())
+            throw Error("Unknown class ID");
+        int action = -1;
+        if (o.contains("motion")) {
+            const int pose = integer(o["motion"], "motion");
+            if (!combatMotions().values().contains(pose))
+                throw Error("Unknown combat motion selector");
+            action = combatMotions().key(pose);
+        } else {
+            action = integer(o["attack"], "attack");
+            if (action < 0 || action > 254)
+                throw Error("Invalid attack ID");
+        }
+        const auto side = required(o, "side");
+        if (side != "player" && side != "enemy")
+            throw Error("Side must be player or enemy");
+        int flags = side == "player" ? 0 : 3;
+        if (o["alternate"].toBool())
+            flags ^= 2;
+        auto loadTrack = [&](const QJsonObject &track) {
+            QStringList files;
+            for (const auto &v : track["files"].toArray()) {
+                if (!v.isString())
+                    throw Error("Expected artwork file paths");
+                files << v.toString();
+            }
+            auto art = importCombatLayerFiles(files, track["fps"].toInt(15));
+            if (track.contains("anchor")) {
+                const auto xy = track["anchor"].toArray();
+                if (xy.size() != 2)
+                    throw Error("Expected a two-coordinate anchor");
+                art.anchor = {int(integer(xy[0], "anchor X")), int(integer(xy[1], "anchor Y"))};
+            }
+            return art;
+        };
+        CombatWeaponLayers layers;
+        if (o.contains("body"))
+            layers.body = loadTrack(o["body"].toObject());
+        layers.loop = o["loop"].toBool();
+        layers.behind = o["behind"].toBool();
+        for (const auto &v : o["weapons"].toArray()) {
+            const auto w = v.toObject();
+            QVector<int> items;
+            for (const auto &item : w["items"].toArray())
+                items << integer(item, "item");
+            layers.weapons << CombatWeaponTrack{items, loadTrack(w)};
+        }
+        p = importCombatWeaponLayers(p, {id, flags, action, o["blocked"].toBool()}, layers);
+        edited = true;
+        return id;
     }
     if (op == "domain" || op == "domain.set") {
         const auto name = required(o, "name");

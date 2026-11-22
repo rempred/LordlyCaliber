@@ -1,7 +1,8 @@
 #include "engine/combat_animation_edit.h"
-#include "engine/sprite_colors.h"
 #include "engine/actor_art.h"
 #include "engine/animation_transfer.h"
+#include "engine/combat_weapon_layers.h"
+#include "engine/sprite_colors.h"
 #include <QJsonArray>
 #include <QSet>
 #include <algorithm>
@@ -266,6 +267,39 @@ Project replaceCombatAnimation(Project p, CombatAnimationTarget t, const SpriteA
         framePrograms(bank, secondary, holds, loop);
     }
     d.setPoses(bank);
+    finish(p, t, d, pose);
+    return p;
+}
+QVector<QPair<int, int>> buildWeaponFrames(Project &, AnimationDescriptor &, int,
+                                           const CombatWeaponLayers &, bool);
+Project importCombatWeaponLayers(Project p, CombatAnimationTarget t,
+                                 const CombatWeaponLayers &input) {
+    const int pose = prepare(p, t);
+    auto d = *p.animationSequences()->find(t.classId, t.flags);
+    const auto frames = buildWeaponFrames(p, d, pose, input,
+                                          p.animationRoutes()->entry(t.classId).equipmentChildArt);
+    if (input.body) {
+        const int secondary = companion(p, t, pose);
+        if (linked(p, t.classId) && secondary < 0)
+            throw Error("Missing linked body animation");
+        auto bank = d.poses();
+        framePrograms(bank, pose, frames, input.loop);
+        if (secondary >= 0) {
+            auto companionFrames = frames;
+            const int empty = transparentFrame(d);
+            for (auto &frame : companionFrames)
+                frame.first = empty;
+            framePrograms(bank, secondary, companionFrames, input.loop);
+        }
+        d.setPoses(bank);
+    }
+    auto routes = *p.animationRoutes();
+    auto entry = routes.entry(t.classId);
+    if (entry.equipmentArt >= 0) {
+        entry.equipmentArt = -1;
+        routes.setEntry(t.classId, entry);
+        p.setAnimationRoutes(routes.json());
+    }
     finish(p, t, d, pose);
     return p;
 }

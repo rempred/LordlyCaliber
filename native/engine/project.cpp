@@ -125,7 +125,7 @@ const QVector<Field> &fields(Table table) {
         return f;
     }();
     static const auto items = [] {
-        QVector<Field> f = {{"equipType", "Equipment type", "Identity", 4, 1, false, "EQUIP_TYPES"},
+        QVector<Field> f = {{"equipType", "Equipment type", "Identity", ItemData::equipmentTypeOffset, 1, false, "EQUIP_TYPES"},
                             {"element", "Element", "Identity", 5, 1, false, "ELEMENT_NAMES"},
                             {"grade", "Grade", "Identity", 6},
                             {"price", "Price", "Identity", 8, 2}};

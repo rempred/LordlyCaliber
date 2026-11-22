@@ -91,6 +91,31 @@ QJsonObject agentSchema(const QString &operation) {
     add("domain", {{"name", text()}}, {"name"}, object(), {{"name", "shops"}},
         "Domain payloads are desktop models: read the current domain, preserve unknown fields, "
         "and pass the edited object to domain.set. Domain validators enforce the current ROM layout.");
+    const auto trackFields =
+        QJsonObject{{"files", list(text())}, {"fps", number()}, {"anchor", list(number())}};
+    auto weaponFields = trackFields;
+    weaponFields["items"] = list(number());
+    add("combat.weaponLayers",
+        {{"classId", number()},
+         {"side", options({"player", "enemy"})},
+         {"motion", number()},
+         {"attack", number()},
+         {"blocked", type("boolean")},
+         {"alternate", type("boolean")},
+         {"body", shape(trackFields, {"files"})},
+         {"weapons", list(shape(weaponFields, {"files", "items"}))},
+         {"loop", type("boolean")},
+         {"behind", type("boolean")}},
+        {"classId", "side", "weapons"}, number(),
+        {{"classId", 8},
+         {"side", "player"},
+         {"motion", 0},
+         {"weapons", QJsonArray{QJsonObject{{"items", QJsonArray{75}},
+                                            {"files", QJsonArray{"partisan.png"}}}}}},
+        "Select exactly one motion selector or attack ID. Supply synchronized timed ZIPs or loose "
+        "PNGs. "
+        "Omit body to keep the current pose. Items with a common appearance slot share one weapon "
+        "track.");
     add("domain.set", {{"name", text()}, {"value", object()}}, {"name", "value"}, text(),
         {{"name", "shops"}, {"value", QJsonObject{}}},
         "Example is structural. Use the actual value returned by domain; do not replace a domain "

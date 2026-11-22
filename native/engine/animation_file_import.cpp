@@ -1,5 +1,6 @@
 #include "engine/animation_file_import.h"
 #include "engine/image_colors.h"
+#include "engine/sprite_colors.h"
 #include <QBuffer>
 #include <QCollator>
 #include <QFile>
@@ -159,12 +160,23 @@ void append(SpriteAsset &asset, const QImage &image, int steps) {
     }
 }
 } // namespace
-SpriteAsset importAnimationFiles(QStringList paths, int fps) {
+static SpriteAsset readAnimation(QStringList paths, int fps, int clock) {
     if (paths.isEmpty() || fps < 1 || fps > 120)
         throw Error("Choose animation files and a valid frame rate");
     const auto suffix = QFileInfo(paths.first()).suffix().toLower();
-    if (paths.size() == 1 && (suffix == "json" || suffix == "lcsprite"))
-        return SpriteAsset::fromAssetFile(QJsonDocument::fromJson(read(paths.first())).object());
+    if (paths.size() == 1 && (suffix == "json" || suffix == "lcsprite")) {
+        auto asset =
+            SpriteAsset::fromAssetFile(QJsonDocument::fromJson(read(paths.first())).object());
+        if (clock == 30)
+            return asset;
+        asset = spriteToSrgb(asset);
+        auto timed = asset;
+        timed.frames.clear();
+        for (int i = 0; i < asset.frames.size(); ++i)
+            append(timed, asset.composite(i), 2 * std::max(1, asset.frames[i].ticks));
+        timed.provenance["timing"] = "60-hz-game-ticks";
+        return timed;
+    }
     SpriteAsset result;
     result.id = SpriteLibrary::newId();
     result.name = QFileInfo(paths.first()).completeBaseName().left(120);
@@ -205,9 +217,9 @@ SpriteAsset importAnimationFiles(QStringList paths, int fps) {
                 encoded == previousPng ? previousImage : png(encoded, pixels, result.size);
             previousPng = encoded;
             previousImage = image;
-            const int before = qRound(double(tick) * 30 / fps);
+            const int before = qRound(double(tick) * clock / fps);
             tick += duration;
-            append(result, image, qRound(double(tick) * 30 / fps) - before);
+            append(result, image, qRound(double(tick) * clock / fps) - before);
         }
         if (tick != total)
             throw Error("Animation duration differs from its frame list");
@@ -228,11 +240,18 @@ SpriteAsset importAnimationFiles(QStringList paths, int fps) {
                 result.size = image.size();
                 result.anchor = {image.width() / 2, image.height()};
             }
-            append(result, image, qRound(double(i + 1) * 30 / fps) - qRound(double(i) * 30 / fps));
+            append(result, image,
+                   qRound(double(i + 1) * clock / fps) - qRound(double(i) * clock / fps));
         }
     }
-    result.provenance["timing"] = "30-hz-preview-steps";
+    result.provenance["timing"] = clock == 60 ? "60-hz-game-ticks" : "30-hz-preview-steps";
     result.validate();
     return result;
+}
+SpriteAsset importAnimationFiles(QStringList paths, int fps) {
+    return readAnimation(std::move(paths), fps, 30);
+}
+SpriteAsset importCombatLayerFiles(QStringList paths, int fps) {
+    return readAnimation(std::move(paths), fps, 60);
 }
 } // namespace lordly
