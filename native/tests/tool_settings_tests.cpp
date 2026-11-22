@@ -658,6 +658,24 @@ class ToolSettingsTests : public QObject {
                 QCOMPARE(upgraded.tools()->json(), settings);
                 QCOMPARE(rebuild(upgraded, tools, work.path()).image, expected);
                 auto reopened = Project::fromRom(save(project, built, QString::number(mask)));
+                if (mask == 2) {
+                    const auto &sites = cases[1].toObject()["previousComponents"].toArray();
+                    auto mixed = built.image;
+                    for (const auto &value : sites) {
+                        const auto site = value.toObject();
+                        if (site["name"] == "source-loader") {
+                            const auto bytes = QByteArray::fromHex(site["dataHex"].toString().toLatin1());
+                            mixed.replace(site["romStart"].toInt(), bytes.size(), bytes);
+                        }
+                    }
+                    QVERIFY(!DisplayTool::load(Rom::fromBytes(mixed), ToolLabel::Alignment).available());
+                    QProcess replay;
+                    const auto exported = QDir(output.filePath(QString::number(mask)))
+                                              .filePath(QFileInfo(path).fileName());
+                    replay.start("node", {QFINDTESTDATA("squad-list-ali-mips.cjs"), exported});
+                    QVERIFY(replay.waitForFinished(30000));
+                    QVERIFY2(replay.exitCode() == 0, replay.readAllStandardError().constData());
+                }
                 reopened.loadTools();
                 QCOMPARE(reopened.tools()->json(), settings);
                 QCOMPARE(rebuild(reopened, tools, work.path()).image, expected);

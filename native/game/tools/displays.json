@@ -76,10 +76,13 @@
           "size": 192,
           "payloadBytes": 192,
           "retailSha256": "5d89f056865052bcb89c910d2d62872e029fb273c3db03f8968a52a41593c1b5",
-          "normalizedSha256": "32917c8b0b4b70551c5af40f5ef5639ec654fefa02e18a420cd40e2babf1bb14",
+          "normalizedSha256": "d20d79f532c2cd7e339a314976a6721d42a8a29cadeff58127552e85ba0bcd06",
           "legacyRom": 217536,
           "legacyBytes": 192,
-          "legacySha256": "76d49a9b7b895d9107a8ef03b8f6356123f163fd081676e18217067f5a99ffe3"
+          "legacySha256": "76d49a9b7b895d9107a8ef03b8f6356123f163fd081676e18217067f5a99ffe3",
+          "previousNativeSha256": [
+            "32917c8b0b4b70551c5af40f5ef5639ec654fefa02e18a420cd40e2babf1bb14"
+          ]
         },
         {
           "name": "native-hook",
@@ -102,10 +105,13 @@
           "size": 4096,
           "payloadBytes": 3328,
           "retailSha256": "f47a8ec3e9aff2318d896942282ad4fe37d6391c82914f54a5da8a37de1300c6",
-          "normalizedSha256": "9488470270d778e0a12bf3758a40e6a414c8c60a5735e9a19de11fff2caf8c5f",
+          "normalizedSha256": "387d9513f2febcfbb52b5b2697858df5e4a0c0391a3d10d39aea7377f8c1ec9e",
           "legacyRom": 41881600,
           "legacyBytes": 3328,
-          "legacySha256": "8d12eb43820821c0ca9251ef1a253fb43aac4a6b5cc20e1b0e9eeb492cfcbd83"
+          "legacySha256": "8d12eb43820821c0ca9251ef1a253fb43aac4a6b5cc20e1b0e9eeb492cfcbd83",
+          "previousNativeSha256": [
+            "9488470270d778e0a12bf3758a40e6a414c8c60a5735e9a19de11fff2caf8c5f"
+          ]
         }
       ]
     }

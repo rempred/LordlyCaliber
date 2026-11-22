@@ -1,6 +1,6 @@
 # Maintained alignment source adapted from parent tools/luck_alignment_display_patch.py.
-# Module version 10; assembled during user export.
-    .word 0x4f42414c,0x0000000a,0x00000d00,0x00000100
+# Module version 11; assembled during user export.
+    .word 0x4f42414c,0x0000000b,0x00000d00,0x00000100
     .word 0x00000500,0x00000520,0x00000720,0x000005d0
     .word 0x00880014
 .org 0x100
@@ -24,25 +24,33 @@ alignment_after_native_row_draw:
     lw $t0,0x1d4($sp)
     beq $t0,$zero,alignment_row_done
     nop
-    addiu $t1,$zero,0x6
-    beq $t9,$t1,alignment_batch_prepare
-    nop
-    lbu $t1,0xd($t0)
-    andi $t2,$t1,0x80
+    # The renderer supplies the actual visible count, including on a short page.
+    lbu $t3,0x11f($sp)
+    addu $t4,$t9,$zero
+    addu $t5,$t0,$zero
+alignment_find_last:
+    sltu $t2,$t4,$t3
     beq $t2,$zero,alignment_batch_prepare
     nop
-    lbu $t2,0xc($t0)
+    addiu $t5,$t5,8
+    lbu $t2,4($t5)
     andi $t2,$t2,0x1
-    bne $t2,$zero,alignment_batch_prepare
-    nop
-    andi $t1,$t1,0x7f
-    beq $t1,$zero,alignment_batch_prepare
-    nop
-    addiu $t1,$t1,-1
-    sltiu $t2,$t1,0x28
+    bne $t2,$zero,alignment_find_last
+    addiu $t4,$t4,1
+    lbu $t1,5($t5)
+    addiu $t1,$t1,-129
+    sltiu $t2,$t1,30
     bne $t2,$zero,alignment_row_done
     nop
+    b alignment_find_last
+    nop
 alignment_batch_prepare:
+    # Only the final numbered player row may submit the batch.
+    lbu $t1,5($t0)
+    addiu $t1,$t1,-129
+    sltiu $t2,$t1,30
+    beq $t2,$zero,alignment_row_done
+    nop
     sll $t1,$s7,0x3
     subu $t0,$t0,$t1
     sw $t0,0x1c($sp)
@@ -50,21 +58,22 @@ alignment_batch_prepare:
     sw $t9,0x24($sp)
 alignment_batch_loop:
     lw $t0,0x1c($sp)
-    lbu $t1,0x5($t0)
-    andi $t1,$t1,0x7f
-    beq $t1,$zero,alignment_batch_fallback
+    lbu $t1,4($t0)
+    andi $t1,$t1,1
+    bne $t1,$zero,alignment_batch_next
     nop
-    addiu $a0,$t1,-1
-    sltiu $t9,$a0,0x28
-    beq $t9,$zero,alignment_batch_fallback
+    lbu $t1,5($t0)
+    addiu $t1,$t1,-129
+    sltiu $t1,$t1,30
+    beq $t1,$zero,alignment_batch_next
+    nop
+    jal alignment_row_index
+    lw $a0,0x20($sp)
+    sltiu $t9,$a0,30
+    beq $t9,$zero,alignment_batch_next
     nop
     jal alignment_average
     nop
-    j alignment_batch_value_ready
-    nop
-alignment_batch_fallback:
-    addiu $v1,$zero,0x32
-alignment_batch_value_ready:
     lw $t1,0x20($sp)
     sll $t0,$t1,0x8
     sll $t2,$t1,0x3
@@ -74,6 +83,7 @@ alignment_batch_value_ready:
     addu $a3,$a3,$t0
     jal display_draw
     nop
+alignment_batch_next:
     lw $t0,0x1c($sp)
     addiu $t0,$t0,0x8
     sw $t0,0x1c($sp)
@@ -89,17 +99,63 @@ alignment_row_done:
     addiu $sp,$sp,0x30
     jr $ra
     nop
-alignment_average:
-    sltiu $t9,$a0,0x28
-    beq $t9,$zero,alignment_average_fallback
+# Return the same runtime unit index that the event passes to func_0012FBB8.
+# func_00159FD4 formats a scrolled page from one of four menu lists.
+alignment_row_index:
+    lui $t0,0x8021
+    lw $t0,0x3778($t0)
+    lw $t1,0x124($sp)          # renderer's selected list state (caller sp+244)
+    lbu $t1,3($t1)             # first visible list index
+    addu $t1,$t1,$a0
+    lbu $t2,0x5e($t0)
+    beq $t2,$zero,alignment_unit_entry
+    addiu $a0,$zero,-1
+    addiu $t3,$zero,2
+    beq $t2,$t3,alignment_secondary_list
     nop
+    addiu $t3,$zero,3
+    bne $t2,$t3,alignment_index_done
+    nop
+    # The selection list is built from a word array of runtime unit indices.
+    # func_00159474 inserts separator rows (0xfe) without consuming an index.
+    addiu $t2,$t0,984
+    addu $t3,$zero,$zero
+alignment_selection_loop:
+    beq $t1,$zero,alignment_selection_index
+    addiu $t4,$zero,254
+    lbu $t5,4($t2)
+    addiu $t2,$t2,8
+    beq $t5,$t4,alignment_selection_loop
+    addiu $t1,$t1,-1
+    b alignment_selection_loop
+    addiu $t3,$t3,4
+alignment_selection_index:
+    lui $t2,0x800e
+    lw $t2,0x7a94($t2)
+    addu $t2,$t2,$t3
+    jr $ra
+    lw $a0,0($t2)
+alignment_secondary_list:
+    lbu $t2,0x5f7($t0)
+    addu $t1,$t1,$t2
+alignment_unit_entry:
+    sll $t2,$t1,1
+    addu $t2,$t2,$t1
+    sll $t2,$t2,2
+    addu $t0,$t0,$t2
+    lbu $a0,0x60($t0)          # sorted unit record +0; +1 is its printed label
+alignment_index_done:
+    jr $ra
+    nop
+alignment_average:
     sll $t2,$a0,0x4
     sll $t3,$a0,0x3
     addu $t2,$t2,$t3
     addu $t2,$t2,$a0
-    lui $t3,0x8019
-    ori $t3,$t3,0x71f2
+    lui $t3,0x8018
+    lw $t3,0x7454($t3)        # active squad table from the resident save descriptor
     addu $t2,$t2,$t3
+    addiu $t2,$t2,2            # five member IDs at squad+2
     addiu $t3,$zero,0x5
     addiu $t5,$zero,0x0
     addiu $t6,$zero,0x0
