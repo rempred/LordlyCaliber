@@ -17,6 +17,9 @@ QVector<NamedCombatAnimation> combatMotionTypes();
 QVector<NamedCombatAnimation> namedCombatAnimations(Project &, int classId, int flags);
 int combatAnimationPose(Project &, CombatAnimationTarget);
 QString combatAnimationName(Project &, CombatAnimationTarget);
+// Empty for native scripts with timing, branches or side effects beyond a plain frame track.
+std::optional<bool> combatFrameLoop(Project &, int classId, int flags, int pose);
+Project setCombatFrameLoop(Project, int classId, int flags, int pose, bool loop);
 Project replaceCombatAnimation(Project, CombatAnimationTarget, const SpriteAsset &, bool loop,
                                bool dither = false);
 Project copyCombatAnimation(Project, CombatAnimationTarget, CombatAnimationTarget source);

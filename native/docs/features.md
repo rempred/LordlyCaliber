@@ -384,6 +384,14 @@ equipped item** to see the first game frame, then **Apply layers**. The import r
 the selected pose's weapon set and switches a fixed-item class to equipped-item artwork.
 Its equipment permissions and front/middle/rear gameplay attacks are separate class settings.
 
+To change an imported sequence later, select the class, animation and side in **Combat animations**.
+Choose **Loop frames** to repeat until the battle selects another pose, or **Play once** to let
+the game resume its normal idle selection at the end. This changes the displayed sequence and
+its linked body part. Its drawings, frame timings and equipment layers stay intact. Scripted
+retail poses with other control instructions retain their own endings. The CLI exposes the
+same setting through `combat.loop` and `combat.loop.set` with the sequence number from `combat.assignments`.
+Re-export earlier projects from the clean source ROM to apply the battle playback correction.
+
 A pack can optionally supply **class-animations.json** at the class directory root.
 **Open class animation index…** fills the dialog for the current action and side.
 Version 1 uses format `lordly-class-animations` and a `sequences` array. Each entry has

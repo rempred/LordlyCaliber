@@ -101,6 +101,15 @@ QJsonObject agentSchema(const QString &operation) {
         "Read-only. Each row identifies an attack and mode or a motion, the requested sequence, "
         "the program it reads, sprite source and any recorded import name. Formation lists the "
         "class rows that use this attack. Other catalog attacks are included for inspection.");
+    QJsonObject endingFields{{"classId", number()}, {"side", options({"player", "enemy"})},
+                             {"sequence", number()}, {"alternate", type("boolean")}};
+    add("combat.loop", endingFields, {"classId", "side", "sequence"}, object(),
+        {{"classId", 8}, {"side", "player"}, {"sequence", 5}},
+        "Inspect the ending of a sequence from combat.assignments. Editable frame tracks report their loop setting.");
+    endingFields["loop"] = type("boolean");
+    add("combat.loop.set", endingFields, {"classId", "side", "sequence", "loop"}, object(),
+        {{"classId", 8}, {"side", "player"}, {"sequence", 5}, {"loop", true}},
+        "Change how a private frame sequence ends. All assignments of this sequence on this side share the change.");
     add("combat.weaponLayers",
         {{"classId", number()},
          {"side", options({"player", "enemy"})},

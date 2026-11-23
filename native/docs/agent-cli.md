@@ -261,6 +261,16 @@ embeds the converted artwork. Use `--schema-op combat.weaponLayers` for the full
              {"items":[75],"files":["Bronze_Partisan/Timed.zip"]}]}]
 ```
 
+To change just the ending later, read the sequence number from `combat.assignments`.
+For example, these commands inspect player sequence 5 and set it to loop. The project
+retains its body drawings, weapon layers and frame timing. A scripted sequence reports
+`"editable": false` when its native controls cannot be represented by this setting.
+
+```json
+[{"op":"combat.loop","classId":8,"side":"player","sequence":5},
+ {"op":"combat.loop.set","classId":8,"side":"player","sequence":5,"loop":true}]
+```
+
 Omit `body` to retain the pose's body frames and control instructions. Each track accepts
 a timed ZIP or an ordered set of PNG files, with optional PNG `fps` and `anchor` coordinates.
 Use a single still PNG for a weapon held throughout the pose. One appearance slot uses

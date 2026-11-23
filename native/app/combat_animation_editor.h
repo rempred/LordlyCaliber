@@ -26,6 +26,7 @@ class CombatAnimationEditor : public QWidget {
     int assignedPose(int mode) const;
     Project *project_;
     bool refreshing_ = false;
+    QComboBox *ending_;
     QComboBox *classes_, *actions_, *side_, *mode_, *variant_, *animations_;
     QLabel *assignment_, *formation_, *notice_;
     QJsonArray assignments_;

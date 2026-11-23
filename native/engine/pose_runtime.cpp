@@ -1,5 +1,12 @@
 #include "engine/pose_runtime.h"
 namespace lordly {
+int PoseRuntimeImage::battleTransferMode(const Rom &rom) {
+    const auto code = sha256(rom.bytes().mid(battleTransferOffset, battleTransferSize));
+    const auto dispatch = u32(rom.bytes(), battleDispatchOffset);
+    if (dispatch == 0x1040016dU && code == "d1e9fa11216065c7a1da38fa1e9f1087ca42d514a2779e6d1c7f817c4a6f85e1") return 0;
+    if (dispatch == 0x1040ffd3U && code == "41f89b37adde8b462448919e7b37aee42516ebc8c12d6054e50e9a0f98317c12") return 1;
+    return -1;
+}
 int PoseRuntimeImage::count(const Rom &rom) {
     const auto header = rom.bytes().mid(descriptorOffset, descriptorSize);
     const auto pose = rom.bytes().mid(poseOffset, poseSize),
@@ -16,9 +23,10 @@ int PoseRuntimeImage::count(const Rom &rom) {
                    ? 0
                    : -1;
     if (header.size() != descriptorSize || !header.startsWith("LC05POSE") || u32(header, 8) < 1 ||
-        u32(header, 8) > 3 || u32(header, 12) > 256 || u32(header, 16) > 1 ||
+        u32(header, 8) > 4 || u32(header, 12) > 256 || u32(header, 16) > 1 ||
         u32(header, 20) < readerAddress || u32(header, 20) >= readerAddress + readerSize ||
         u32(header, 20) % 4 || u32(header, 24) > (u32(header, 8) >= 2 ? 1U : 0U) ||
+        (u32(header, 8) == 4 && (battleTransferMode(rom) != 1 || !u32(header, 16))) ||
         u32(header, 28) || u8(widths, 22) != (u32(header, 16) ? 3 : 0) ||
         header.mid(64, 32) != QByteArray::fromHex(sha256(pose)) ||
         header.mid(96, 32) != QByteArray::fromHex(sha256(reader)) ||

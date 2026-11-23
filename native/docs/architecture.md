@@ -2707,6 +2707,12 @@ existing 48-byte width area at z64 212370; its other unused bytes are preserved.
 No additional high-RAM code allocation is introduced. Existing OBSO assignments
 retain their Expansion Pak requirement.
 
+Ordinary single-program frame imports repeat with retail opcode 4. Saved projects and
+multi-program sequences can use opcode 22. LC05POSE v4 also installs and verifies
+battle playback of that transfer in func_001F1218. The two identical plain-read paths
+share their second block. The first block, at z64 1F1280, handles the little-endian
+state target and resumes at record zero. Unrecognized opcodes take the retail default.
+
 LC05POSE at z64 27C5000 (160 bytes) authenticates map count/hash, wide flag, query
 address, both compiled owners and width data. Source validation distinguishes
 loaded ROM programs from staged edits. Removal rebuilds baseline C semantics;

@@ -143,7 +143,9 @@ void framePrograms(PoseBank &bank, int pose, const QVector<QPair<int, int>> &fra
                                           QByteArray(1, char(ticks))};
         }
         const int next = n + 1 < states.size() ? states[n + 1] : loop ? pose : -1;
-        if (next >= 0)
+        if (next == states[n])
+            records << PoseRecord{4, QByteArray(1, 0)}; // Repeat this program in both native players.
+        else if (next >= 0)
             records << PoseRecord{22, QByteArray(1, char(next)) + QByteArray(1, char(next >> 8))};
         else
             records << PoseRecord{0, {}};
@@ -154,6 +156,83 @@ void framePrograms(PoseBank &bank, int pose, const QVector<QPair<int, int>> &fra
             records.append(PoseRecord(records.first()));
         bank.setProgram(states[n], PoseBank::encodeProgram(records));
     }
+}
+struct FrameTrack {
+    QVector<int> states;
+    int ending = 0;
+    bool loop = false;
+};
+std::optional<FrameTrack> readFrameTrack(const PoseBank &bank, int pose) {
+    FrameTrack track;
+    QSet<int> visited;
+    int state = pose;
+    while (state >= 0 && state < bank.programs().size() && !visited.contains(state)) {
+        visited.insert(state);
+        track.states << state;
+        const auto &rows = bank.effective(state).records;
+        int i = 0;
+        while (i < rows.size() && (rows[i].opcode == 1 || rows[i].opcode == 21)) ++i;
+        track.ending = i;
+        if (!i || i == rows.size()) return {};
+        const auto &end = rows[i];
+        // The body loader also reads a second marker after the playback ending for a single petrification frame.
+        if (i + 1 != rows.size() && !((pose == 38 || pose == 88) && state == pose &&
+                i == 1 && rows.size() == 3 && rows.last().opcode == rows.first().opcode &&
+                rows.last().operands == rows.first().operands)) return {};
+        if (end.opcode == 0) return track;
+        if (end.opcode == 4 && u8(end.operands, 0) == 0 && state == pose) {
+            track.loop = true;
+            return track;
+        }
+        if (end.opcode != 22) return {};
+        state = u8(end.operands, 0) + 256 * u8(end.operands, 1);
+        if (state == pose) {
+            track.loop = true;
+            return track;
+        }
+    }
+    return {};
+}
+void changeFrameEnding(PoseBank &bank, const FrameTrack &track, bool loop, QSet<int> shared) {
+    if (track.loop == loop) return;
+    const int first = track.states.first();
+    const auto transfer = [](int dest) {
+        return PoseRecord{22, QByteArray(1, char(dest)) + QByteArray(1, char(dest >> 8))};
+    };
+    int tail = track.states.last();
+    if (track.states.size() > 1) {
+        // A copied track can share its continuation with another pose. Detach the
+        // shared suffix before changing its ending. Keep exclusive chunks in place.
+        QSet<int> seen;
+        for (const auto &program : bank.programs()) {
+            for (const auto &r : program.records) {
+                if (r.opcode != 5 && r.opcode != 15 && r.opcode != 22) continue;
+                const int to = u8(r.operands, 0) + (r.opcode == 22 ? 256 * u8(r.operands, 1) : 0);
+                if (seen.contains(to)) shared.insert(to);
+                seen.insert(to);
+            }
+        }
+        bool detach = false;
+        int previous = first;
+        for (int i = 1; i < track.states.size(); ++i) {
+            int state = track.states[i];
+            detach |= state < 256 || shared.contains(state) || bank.programs()[state].source.isEmpty() ||
+                      bank.programs()[state - 1].source.isEmpty();
+            if (detach) {
+                state = bank.appendProgram(bank.effective(state).source);
+                auto rows = bank.effective(previous).records;
+                rows.last() = transfer(state);
+                bank.setProgram(previous, PoseBank::encodeProgram(rows));
+            }
+            previous = state;
+        }
+        tail = previous;
+    }
+    auto rows = bank.effective(tail).records;
+    PoseRecord ending{0, {}};
+    if (loop) ending = tail == first ? PoseRecord{4, QByteArray(1, 0)} : transfer(first);
+    rows[track.ending] = ending;
+    bank.setProgram(tail, PoseBank::encodeProgram(rows));
 }
 int transparentFrame(AnimationDescriptor &d) {
     QImage image(1, 1, QImage::Format_RGBA8888);
@@ -230,6 +309,46 @@ QVector<NamedCombatAnimation> namedCombatAnimations(Project &p, int id, int flag
         add(action, true);
     }
     return out;
+}
+std::optional<bool> combatFrameLoop(Project &p, int id, int flags, int pose) {
+    p.loadAnimationRoutes();
+    const auto *d = p.animationSequences()->find(id, flags);
+    if (!d) return {};
+    const auto bank = d->poses();
+    const auto primary = readFrameTrack(bank, pose);
+    if (!primary) return {};
+    const int second = companion(p, {id, flags}, pose);
+    if (linked(p, id)) {
+        const auto companionTrack = readFrameTrack(bank, second);
+        if (!companionTrack || companionTrack->loop != primary->loop) return {};
+    }
+    return primary->loop;
+}
+Project setCombatFrameLoop(Project p, int id, int flags, int pose, bool loop) {
+    const auto current = combatFrameLoop(p, id, flags, pose);
+    if (!current)
+        throw Error("Choose a private frame sequence. Scripted sequences retain their native controls.");
+    if (*current == loop) return p;
+    auto sequences = *p.animationSequences();
+    const auto &group = sequences.groups().constFind(id * 4 + flags).value();
+    const auto names = group.sourceNames;
+    QSet<int> shared;
+    for (int state : group.pairedPoses) shared.insert(state);
+    for (auto it = names.cbegin(); it != names.cend(); ++it) shared.insert(it.key());
+    auto descriptor = *sequences.find(id, flags);
+    auto bank = descriptor.poses();
+    const int second = companion(p, {id, flags}, pose);
+    for (int state : {pose, second}) {
+        if (state < 0) continue;
+        const auto track = *readFrameTrack(bank, state);
+        changeFrameEnding(bank, track, loop, shared);
+    }
+    descriptor.setPoses(bank);
+    sequences.setDescriptor(id, flags, descriptor);
+    for (int state : {pose, second})
+        if (names.contains(state)) sequences.setSourceName(id, flags, state, names[state]);
+    p.setAnimationSequences(sequences.json());
+    return p;
 }
 Project replaceCombatAnimation(Project p, CombatAnimationTarget t, const SpriteAsset &asset,
                                bool loop, bool dither) {

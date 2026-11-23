@@ -115,6 +115,20 @@ CombatAnimationEditor::CombatAnimationEditor(Project *project, QUndoStack *undo,
     connect(overview, &QPushButton::clicked, this, &CombatAnimationEditor::showAssignments);
     replace_ = new QPushButton("Replace animation…", this);
     replace_->setObjectName("combatAnimationReplace");
+    ending_ = new QComboBox;
+    ending_->setObjectName("combatFrameEnding");
+    ending_->addItems({"Play once", "Loop frames"});
+    ending_->setAccessibleName("Sequence playback");
+    ending_->setToolTip("Set how the displayed frame sequence plays on this side. All uses of this sequence share the setting.");
+    primary->addWidget(ending_);
+    connect(ending_, &QComboBox::activated, this, [this](int index) {
+        try {
+            const int pose = animations_->currentData().toInt();
+            auto candidate = setCombatFrameLoop(*project_, classId(), flags(), pose, index == 1);
+            sequence_->applyReplacement(candidate, index == 1 ? "Loop combat sequence" : "Play combat sequence once");
+            refresh(true);
+        } catch (const std::exception &e) { refresh(true); notice_->setText(QString::fromUtf8(e.what())); notice_->show(); }
+    });
     auto advanced = new QCheckBox("Advanced assignment");
     advanced->setObjectName("combatAnimationAdvanced");
     primary->addWidget(advanced);
@@ -161,6 +175,7 @@ CombatAnimationEditor::CombatAnimationEditor(Project *project, QUndoStack *undo,
         else preview();
         findChild<QPushButton *>("combatAssignmentOverview")->setEnabled(chosen);
         if (!chosen) {
+            ending_->hide();
             formation_->clear();
             assignment_->clear();
         }
@@ -246,6 +261,7 @@ int CombatAnimationEditor::assignedPose(int mode) const {
 void CombatAnimationEditor::refresh(bool assigned) {
     if (refreshing_ || !sequence_) return;
     QScopedValueRollback guard(refreshing_, true);
+    ending_->hide();
     setEditingEnabled(false);
     auto overview = findChild<QPushButton *>("combatAssignmentOverview");
     overview->setEnabled(false);
@@ -487,6 +503,7 @@ void CombatAnimationEditor::showAssignments() {
     refresh(true);
 }
 void CombatAnimationEditor::preview() {
+    ending_->hide();
     try {
         if (animations_->currentIndex() < 0)
             return;
@@ -497,6 +514,10 @@ void CombatAnimationEditor::preview() {
                                                     ? actions_->currentText()
                                                     : animations_->currentText());
         sequence_->setContext(classId(), flags(), pose);
+        if (const auto loop = combatFrameLoop(*project_, classId(), flags(), pose)) {
+            ending_->setCurrentIndex(*loop ? 1 : 0);
+            ending_->show();
+        }
         setEditingEnabled(true);
         const int active = assignedPose(mode_->currentData().toInt());
         assign_->setEnabled(pose != active ||

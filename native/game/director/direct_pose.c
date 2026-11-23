@@ -84,6 +84,10 @@ int lordly_direct_advance(uint8_t *p, LordlyPoseInvocation *invocation, int budg
             next[0x46]++;
             /* fall through */
         case 5: put(next, 6, 65535); put(next, 4, r.operands[0]); break;
+        case 22:
+            put(next, 6, 65535);
+            put(next, 4, r.operands[0] + 256U * r.operands[1]);
+            break;
         case 14:
             depth = next[0x47];
             if (depth > 4) return LORDLY_POSE_INVALID;

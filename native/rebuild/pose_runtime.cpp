@@ -93,11 +93,16 @@ QByteArray rebuildPoseRuntime(const Rom &target, const Rom &original, const QByt
     for (const auto &[offset, size] :
          {QPair<int, int>{PoseRuntimeImage::poseOffset, PoseRuntimeImage::poseSize},
           {PoseRuntimeImage::readerOffset, PoseRuntimeImage::readerSize},
+          {PoseRuntimeImage::battleTransferOffset, PoseRuntimeImage::battleTransferSize},
+          {PoseRuntimeImage::battleDispatchOffset, 4},
           {PoseRuntimeImage::widthsOffset, PoseRuntimeImage::widthsSize},
           {PoseRuntimeImage::descriptorOffset, PoseRuntimeImage::descriptorSize}})
         if (target.bytes().mid(offset, size) != original.bytes().mid(offset, size))
             throw Error("Another export owner changed pose execution code or data");
-    if (header.startsWith("LC05POSE") && (!bodyPolicies || u32(header, 8) == 3) && before * 8 == mappings.size() &&
+    const int battleMode = PoseRuntimeImage::battleTransferMode(original);
+    if ((wide || u32(header, 8) == 4) && battleMode < 0)
+        throw Error("The battle pose player has an unknown transfer handler");
+    if (header.startsWith("LC05POSE") && (!wide || u32(header, 8) == 4) && (!bodyPolicies || u32(header, 8) >= 3) && before * 8 == mappings.size() &&
         u32(header, 16) == quint32(wide) && u32(header, 24) == quint32(bodyPolicies) &&
         header.mid(32, 32) == QByteArray::fromHex(sha256(mappings)))
         return target.bytes();
@@ -146,9 +151,25 @@ QByteArray rebuildPoseRuntime(const Rom &target, const Rom &original, const QByt
     image.replace(PoseRuntimeImage::poseOffset, poseBytes.size(), poseBytes);
     image.replace(PoseRuntimeImage::readerOffset, readerBytes.size(), readerBytes);
     image.replace(PoseRuntimeImage::widthsOffset, widths.size(), compiledWidths);
+    if (wide && battleMode == 0) {
+        const auto code = compiler.assembleOwner(source("battle-pose-transfer", ".s"), directory,
+            "battle_pose_transfer", 0x801addf0,
+            {{"plain_reader", 0x801ade3c}, {"set_state_and_restart", 0x801ae3a8}, {"finish_record", 0x801ae460}});
+        if (code.size() != PoseRuntimeImage::battleTransferSize)
+            throw Error("Battle transfer handler exceeds its allocation");
+        image.replace(PoseRuntimeImage::battleTransferOffset, code.size(), code);
+        put32(image, PoseRuntimeImage::battleDispatchOffset, 0x1040ffd3); // beq v0,zero,wide_dispatch
+    } else if (!wide && battleMode == 1) {
+        // The two original plain-reader blocks are identical, including their absolute jumps.
+        image.replace(PoseRuntimeImage::battleTransferOffset, PoseRuntimeImage::battleTransferSize,
+                      original.bytes().mid(0x1f12cc, PoseRuntimeImage::battleTransferSize));
+        put32(image, PoseRuntimeImage::battleDispatchOffset, 0x1040016d);
+    }
+    if ((wide || battleMode == 1) && PoseRuntimeImage::battleTransferMode(Rom::fromBytes(image)) != int(wide))
+        throw Error("Battle pose transfer installation differs from its checked instructions");
     QByteArray next(PoseRuntimeImage::descriptorSize, 0);
     next.replace(0, 8, "LC05POSE");
-    put32(next, 8, bodyPolicies ? 3 : 1);
+    put32(next, 8, wide ? 4 : bodyPolicies ? 3 : 1);
     put32(next, 12, quint32(mappings.size() / 8));
     put32(next, 16, quint32(wide));
     put32(next, 20, query);

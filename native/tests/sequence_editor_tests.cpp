@@ -743,6 +743,26 @@ class SequenceEditorTests : public QObject {
             QCOMPARE(longPlayed->frames.size(), 270);
             for (int i = 0; i < 270; ++i)
                 QCOMPARE(longPlayed->composite(i), longAsset.composite(i));
+            // Changing a long clip's ending must keep every frame and leave a
+            // different animation that shares the same continuation independent.
+            auto tracks = *longProject.animationSequences();
+            auto longDescriptor = *tracks.find(2, 0);
+            auto longBank = longDescriptor.poses();
+            longBank.setProgram(5, longBank.effective(0).source);
+            longDescriptor.setPoses(longBank);
+            tracks.setDescriptor(2, 0, longDescriptor);
+            longProject.setAnimationSequences(tracks.json());
+            auto looping = setCombatFrameLoop(longProject, 2, 0, 5, true);
+            QCOMPARE(combatFrameLoop(looping, 2, 0, 5), std::optional<bool>(true));
+            QCOMPARE(combatFrameLoop(looping, 2, 0, 0), std::optional<bool>(false));
+            const auto repeated = capture(looping, {2, 0, -2});
+            QVERIFY(repeated);
+            QCOMPARE(repeated->frames.size(), longPlayed->frames.size());
+            for (int i = 0; i < repeated->frames.size(); ++i)
+                QCOMPARE(repeated->composite(i), longPlayed->composite(i));
+            const auto exclusive = looping.animationSequences()->find(2, 0)->poses().programs().size();
+            looping = setCombatFrameLoop(looping, 2, 0, 5, false);
+            QCOMPARE(looping.animationSequences()->find(2, 0)->poses().programs().size(), exclusive);
             const int created = replaced.createClass("Animation test class");
             replaced = replaceCombatAnimation(replaced, {created, 0, -1, false}, imported, true);
             QCOMPARE(capture(replaced, {created, 0, -1, false})->composite(0),
@@ -1043,6 +1063,23 @@ class SequenceEditorTests : public QObject {
                                             .arg(QString(weapon.rgba.toHex()))));
                     QCOMPARE(u8(weapon.rgba, 4 * i + 3), 255);
                 }
+                auto ending = editor.findChild<QComboBox *>("combatFrameEnding");
+                QVERIFY(ending && ending->isVisible());
+                QCOMPARE(ending->currentText(), QString("Loop frames"));
+                const auto looped = p.animationSequences()->json();
+                QTest::keyClick(ending, Qt::Key_Home);
+                QCOMPARE(ending->currentText(), QString("Play once"));
+                const auto *once = p.animationSequences()->find(64, 0);
+                QCOMPARE(once->poses().effective(0).records.last().opcode, 0);
+                QCOMPARE(once->frame(token), row);
+                QCOMPARE(once->poses().effective(0).records.first().operands, frame.operands);
+                const auto saved = dir.filePath("once.json");
+                p.saveJsonFile(saved);
+                auto reopened = Project::fromRom(p.rom());
+                reopened.applyManifest(Project::readProject(saved));
+                QCOMPARE(combatFrameLoop(reopened, 64, 0, 0), std::optional<bool>(false));
+                undo.undo();
+                QCOMPARE(p.animationSequences()->json(), looped);
                 undo.undo();
                 QCOMPARE(p.animationSequences()->json(), baseline);
                 QCOMPARE(p.animationRoutes()->entry(64).equipmentArt, 2);

@@ -432,6 +432,7 @@ class AnimationSequencesTests : public QObject {
                 qInfo().noquote() << process.readAll();
             };
             run(QFINDTESTDATA("private-pose-mips.cjs"), {path, output});
+            run(QFINDTESTDATA("battle-wide-pose-mips.cjs"), {output});
             atomicWrite(work.filePath("pose.bin"), built.image.mid(PoseRuntimeImage::poseOffset, PoseRuntimeImage::poseSize));
             atomicWrite(work.filePath("reader.bin"), built.image.mid(PoseRuntimeImage::readerOffset, PoseRuntimeImage::readerSize));
             atomicWrite(work.filePath("widths.bin"), built.image.mid(PoseRuntimeImage::widthsOffset, PoseRuntimeImage::widthsSize));
@@ -446,7 +447,8 @@ class AnimationSequencesTests : public QObject {
                 run(script, {path, changed, "linked", work.filePath("pose.bin"), work.filePath("reader.bin"), work.filePath("widths.bin")});
                 QVERIFY2(rows(baseline) == rows(changed), kind);
             }
-            for (int offset : {PoseRuntimeImage::poseOffset, PoseRuntimeImage::readerOffset, PoseRuntimeImage::widthsOffset + 22}) {
+            for (int offset : {PoseRuntimeImage::poseOffset, PoseRuntimeImage::readerOffset, PoseRuntimeImage::widthsOffset + 22,
+                               PoseRuntimeImage::battleTransferOffset, PoseRuntimeImage::battleDispatchOffset}) {
                 auto bytes = built.image; bytes[offset] ^= 1;
                 auto bad = Project::fromRom(Rom::fromBytes(bytes));
                 QVERIFY_THROWS_EXCEPTION(Error, bad.loadAnimationRoutes());
