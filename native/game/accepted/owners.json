@@ -1,7 +1,7 @@
 {
   "generator": "native/tools/generate-accepted-owners.cjs",
-  "revision": "87530794db28903f4d21a6a215518c286aceca55",
-  "acceptedFingerprint": "6B883163AED3729C48775E3604641A7F048C2DA2C035A563B9CC0E18CC7700A9",
+  "revision": "662d6b24fd1b63554ef162dc0370a15c045f1ee2",
+  "acceptedFingerprint": "922C8E4DFB84AEAC0640C90CABC7EC8142CBE931E9F96617D6C13A4BC9DA4895",
   "owners": [
     {
       "start": 2289108,
@@ -131,7 +131,7 @@
       "symbol": "func_0013C060",
       "source": "accepted/library/src/lib/func_0013c060.c",
       "sourceClass": "PURE_C",
-      "sourceSha256": "56045361164442e911a68f22e0f9b4dfdee33936493599a3dd25a36ec0be20e4",
+      "sourceSha256": "c32ea5d3247a51ad6ad366ac61bf0cea3d0c9c3ecf7083fc1a5ba952980230c5",
       "sha256": "dbaa9242f9dd566468fa8f5fd4492e93a69be37dd59f80931e28d81835c5d8cd",
       "symbols": {
         "D_8018F481": 2149119105,
@@ -164,7 +164,13 @@
         "D_801ED77E": 2149504894,
         "D_801ED760": 2149504864
       },
-      "headers": [],
+      "headers": [
+        {
+          "name": "common/syncprintf.h",
+          "source": "accepted/library/include/common/syncprintf.h",
+          "sha256": "e5aa5c22c7f362e0d4cd76c8976fabe7ab87f216ecf2d538df3c7af93ffc0970"
+        }
+      ],
       "tables": []
     },
     {
@@ -371,7 +377,7 @@
       "symbol": "func_000E5968",
       "source": "accepted/library/src/lib/func_000E5968.c",
       "sourceClass": "PURE_C",
-      "sourceSha256": "86260e813c15c3ada0d4de7619c3c5d5afb45c22555d36c3a802ac645830f0d2",
+      "sourceSha256": "f98f3a857da36bfa3af0a510e8d57ffe01e9ee1dc36b210932d71a59e7e2b51d",
       "sha256": "f681a58add89ea811ce1d164c08bd6638d5bd707340b12af2ce40df8bb7d5cc6",
       "symbols": {
         "D_800E7A32": 2148432434,
@@ -394,9 +400,14 @@
       },
       "headers": [
         {
+          "name": "common/syncprintf.h",
+          "source": "accepted/library/include/common/syncprintf.h",
+          "sha256": "e5aa5c22c7f362e0d4cd76c8976fabe7ab87f216ecf2d538df3c7af93ffc0970"
+        },
+        {
           "name": "game/boot_command_stream.h",
           "source": "accepted/library/include/game/boot_command_stream.h",
-          "sha256": "34374a314abb7181d3622c59dbc1f65a259b8a6f8ba10a1de4e749959858020b"
+          "sha256": "8c9271b42f27feff106401c5b6a2a2938a41cfdfe45ae3f2202284d5fcfdc6f5"
         }
       ],
       "tables": []

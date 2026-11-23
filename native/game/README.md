@@ -89,8 +89,9 @@ checks cover the consumers; Decomp's matching verification is reused upstream.
 
 ## Accepted stock and character initialization
 
-`accepted/gameplay-imports.json` identifies the unchanged matching originals for
-this integration. `shops/stock.c` adapts `func_0019BE40` into a complete ROM-side
+`accepted/gameplay-imports.json` records the original shop and character imports.
+The current matching shop source is `accepted/library/src/lib/func_0019BE40.c`.
+`shops/stock.c` uses its shared boot command declarations in a complete ROM-side
 function compiled during export. Allocation, scenario/site-to-stronghold lookup,
 and archive cleanup follow the recovered C. Authored halfword stock replaces the
 retail archive range and fixed consumables, retaining expanded items and shops.

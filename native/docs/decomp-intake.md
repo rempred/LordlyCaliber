@@ -1,5 +1,15 @@
 # Using newly accepted Decomp C
 
+## November 23 boot resource calls and diagnostic declarations
+
+The editor bundles Decomp revision `662d6b24`, verified state `922C8E4D`. It updates 28 matching C files and three headers. Another 13 C files depend on a revised header. Decomp’s interface checker can now read all 2,519 C inputs with zero exceptions. The matching total remains 2,650 accepted targets. The portable CLI’s source workspace includes all 2,519 C files and 114 headers. [Published Decomp revision](https://github.com/rempred/OB64-Decomp/commit/662d6b24fd1b63554ef162dc0370a15c045f1ee2)
+
+For patches that load or release game resources, use `game/boot_command_stream.h` in the extracted matching-C library. The first word selects the resource or operation. Further words depend on that operation. The custom shop stock builder now uses this header for both its archive lookups and its cleanup call. Movement and expanded-army builds also use the revised declarations. For patches that call the retail diagnostic stubs, `common/syncprintf.h` declares the format string and optional arguments. The US Rev 0 stubs produce no text.
+
+If your project replaces the `shop_stock` C module itself, compare your replacement with the source from a fresh CLI build plan before updating its `expectedSourceSha256`. Ordinary shop inventory edits use the updated builder automatically.
+
+The portable editor reproduced all 41,943,040 retail bytes. Exported game instructions passed checks for shop stock and cleanup, custom encounters, movement and expanded armies. Dialogue initialization and scene panels agreed with the retail instruction references. The saved Flarebrass project reproduced its previously played ROM.
+
 ## November 23 shared C interfaces
 
 The editor uses published Decomp revision `87530794`, verified state `6B883163`. The 2,650 accepted targets comprise 2,615 pure C and 35 hybrid C targets. Upstream revised 863 of the 2,519 bundled C files. Another 277 use a changed set of headers or changed header contents. The library gained 63 headers and refreshed 16 existing ones. The separate parser follow-up is outside this revision. [Published Decomp revision](https://github.com/rempred/OB64-Decomp/commit/87530794db28903f4d21a6a215518c286aceca55)

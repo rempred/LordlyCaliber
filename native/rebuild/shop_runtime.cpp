@@ -6,10 +6,10 @@
 #include <QJsonArray>
 
 namespace lordly {
-static QByteArray source(const QString &name) {
-    QFile file(":/game/shops/" + name);
+static QByteArray source(const QString &path) {
+    QFile file(":/game/" + path);
     if (!file.open(QIODevice::ReadOnly))
-        throw Error("Missing maintained shop source");
+        throw Error("Missing shop build input " + path);
     return file.readAll();
 }
 QByteArray rebuildShops(const Rom &rom, const Shops &shops, const Compiler &compiler,
@@ -41,8 +41,9 @@ QByteArray rebuildShops(const Rom &rom, const Shops &shops, const Compiler &comp
     if (data != rows)
         throw Error("Compiled shop rows disagree with the authored inventory");
     const auto stock = compiler.compileModule(
-        "#define LC_SHOP_COUNT " + QByteArray::number(shops.size()) + "\n" + source("stock.c"),
-        directory, "shop_stock", ShopPlacement::stockOffset + ShopPlacement::slabDelta, {},
+        "#define LC_SHOP_COUNT " + QByteArray::number(shops.size()) + "\n" + source("shops/stock.c"),
+        directory, "shop_stock", ShopPlacement::stockOffset + ShopPlacement::slabDelta,
+        {{"game/boot_command_stream.h", source("accepted/library/include/game/boot_command_stream.h")}},
         {{"lc_shop_rows", offset}, {"lc_dma_read", 0x8009da50},
          {"resource_alloc", 0x80070f30}, {"memset_00023780", 0x80093380},
          {"boot_command_stream_dispatch", 0x8007938c},
@@ -52,7 +53,7 @@ QByteArray rebuildShops(const Rom &rom, const Shops &shops, const Compiler &comp
     if (stock.entries.value("func_0019BE40") != stock.address)
         throw Error("Compiled shop entry moved from its original address");
     auto producer = stock.fitOwner(ShopPlacement::guardOffset - ShopPlacement::stockOffset);
-    auto guard = compiler.compileModule(source("selection-guard.c"), directory, "shop_guard",
+    auto guard = compiler.compileModule(source("shops/selection-guard.c"), directory, "shop_guard",
         ShopPlacement::guardOffset + ShopPlacement::slabDelta, {}, {{"D_80219F40", 0x80219f40}}).bytes;
     const auto guardSpace = ShopPlacement::stockOffset + ShopPlacement::stockSize - ShopPlacement::guardOffset;
     if (guard.size() > guardSpace)

@@ -1,6 +1,6 @@
 {
   "generator": "native/tools/generate-agent-rom-index.cjs",
-  "revision": "87530794db28903f4d21a6a215518c286aceca55",
+  "revision": "662d6b24fd1b63554ef162dc0370a15c045f1ee2",
   "profile": "us-rev0",
   "sources": {
     "ranges": "config/splat/us_rev0.semantic.json",

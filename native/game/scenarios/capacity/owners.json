@@ -137,7 +137,7 @@
       "start": 1663144,
       "size": 5776,
       "address": 2149669912,
-      "sourceSha256": "14610f7135a41aa5642545161f329dc1cd149c965eaf2005e9351e550829c6c1",
+      "sourceSha256": "3fb3e634fea46a35ceca06a6c653a19fc54958ae4b31300c442c099794a92996",
       "retailSha256": "9c56d2edc784bce4b789a3a5fe3a0226c10f9ec60cdd90dd27a2a41c834f46f6",
       "symbols": {
         "D_800E7AC6": 2148432582,
@@ -289,7 +289,7 @@
         {
           "path": "include/game/boot_command_stream.h",
           "file": "game/accepted/library/include/game/boot_command_stream.h",
-          "sha256": "34374A314ABB7181D3622C59DBC1F65A259B8A6F8BA10A1DE4E749959858020B"
+          "sha256": "8C9271B42F27FEFF106401C5B6A2A2938A41CFDFE45AE3F2202284D5FCFDC6F5"
         },
         {
           "path": "include/game/character_record.h",
@@ -313,7 +313,7 @@
         }
       ],
       "adaptedSource": "game/scenarios/capacity/func_001960A8.c",
-      "adaptedSha256": "c5b67ac175be772dc6faec434aac564da19b197d286f9680a58d7beca05ac968"
+      "adaptedSha256": "9b286b8a6fda0a279bb8967312684a5d4983ae0ef746c6d59af6a952dd0b3604"
     },
     {
       "source": "game/accepted/library/src/lib/func_00129068.c",

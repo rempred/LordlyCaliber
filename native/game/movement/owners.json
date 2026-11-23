@@ -637,10 +637,10 @@
     {
       "name": "func_00125460",
       "source": "game/movement/func_00125460.c",
-      "sha256": "ddbed2f025d6eb0b032a328f93f8ded76b2b2d98400f885c7e62da88933c498e",
+      "sha256": "199bf055a8db5fe9c3b15854ce67d2a4d072105c30c2aab32feecbfef8062b2c",
       "capacity": false,
       "originalSource": "game/accepted/library/src/lib/movement_125460_125f84.c",
-      "originalSha256": "A9F744CDC327BCFAFF10F5408215DF7B75D3DDDF2805A8A38DCC5C962A636A09",
+      "originalSha256": "6BEA7553B01A467888B79E430BC3446108D7FD4F4271F0B9B32669C349CAA2AA",
       "bindings": {
         "func_0011AB74": 2149344308,
         "func_801A66C8": 2149213896,
@@ -685,6 +685,11 @@
         "func_0011AECC": 2149345164
       },
       "headers": [
+        {
+          "path": "include/common/syncprintf.h",
+          "file": "game/accepted/library/include/common/syncprintf.h",
+          "sha256": "E5AA5C22C7F362E0D4CD76C8976FABE7AB87F216ECF2D538DF3C7AF93FFC0970"
+        },
         {
           "path": "include/game/unit_cleanup.h",
           "file": "game/accepted/library/include/game/unit_cleanup.h",
@@ -978,10 +983,10 @@
     {
       "name": "func_001960A8",
       "source": "game/movement/func_001960A8.c",
-      "sha256": "657a3b94c0e6627608fa9da18605aaeb47f87e9833443d44bad0fb69665ccae6",
+      "sha256": "0cc829d4e7dc1ecbf00b22a71b79c62c4550e3224bb326cd364e1c4472e7cf2c",
       "capacity": false,
       "originalSource": "game/accepted/library/src/lib/func_001960A8.c",
-      "originalSha256": "14610F7135A41AA5642545161F329DC1CD149C965EAF2005E9351E550829C6C1",
+      "originalSha256": "3FB3E634FEA46A35CECA06A6C653A19FC54958AE4B31300C442C099794A92996",
       "bindings": {
         "D_800E7AC6": 2148432582,
         "D_8018F481": 2149119105,
@@ -1132,7 +1137,7 @@
         {
           "path": "include/game/boot_command_stream.h",
           "file": "game/accepted/library/include/game/boot_command_stream.h",
-          "sha256": "34374A314ABB7181D3622C59DBC1F65A259B8A6F8BA10A1DE4E749959858020B"
+          "sha256": "8C9271B42F27FEFF106401C5B6A2A2938A41CFDFE45AE3F2202284D5FCFDC6F5"
         },
         {
           "path": "include/game/character_record.h",
@@ -1167,10 +1172,10 @@
     {
       "name": "func_001960A8",
       "source": "game/movement/func_001960A8-capacity.c",
-      "sha256": "329859669a4fd81afb50e990e556985cec7f4289cfa9beeb1cf51e08798970a7",
+      "sha256": "f1ff9cf776006bc1feb708ff14d50e8b7baf0b082e69efd763edf5afbd57c01e",
       "capacity": true,
       "originalSource": "game/accepted/library/src/lib/func_001960A8.c",
-      "originalSha256": "14610F7135A41AA5642545161F329DC1CD149C965EAF2005E9351E550829C6C1",
+      "originalSha256": "3FB3E634FEA46A35CECA06A6C653A19FC54958AE4B31300C442C099794A92996",
       "bindings": {
         "D_800E7AC6": 2148432582,
         "D_8018F481": 2149119105,
@@ -1321,7 +1326,7 @@
         {
           "path": "include/game/boot_command_stream.h",
           "file": "game/accepted/library/include/game/boot_command_stream.h",
-          "sha256": "34374A314ABB7181D3622C59DBC1F65A259B8A6F8BA10A1DE4E749959858020B"
+          "sha256": "8C9271B42F27FEFF106401C5B6A2A2938A41CFDFE45AE3F2202284D5FCFDC6F5"
         },
         {
           "path": "include/game/character_record.h",

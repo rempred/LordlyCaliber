@@ -2,21 +2,21 @@
   "schemaVersion": 1,
   "upstream": "OB64 Decomp",
   "evidenceSchemaVersion": 7,
-  "revision": "87530794db28903f4d21a6a215518c286aceca55",
-  "verifiedAt": "2026-11-22T22:04:58.750Z",
+  "revision": "662d6b24fd1b63554ef162dc0370a15c045f1ee2",
+  "verifiedAt": "2026-11-23T05:47:35.668Z",
   "sourceClasses": [
     "PURE_C",
     "HYBRID_C"
   ],
-  "fingerprint": "6B883163AED3729C48775E3604641A7F048C2DA2C035A563B9CC0E18CC7700A9",
-  "verificationSha256": "2ACC22FFC3EABE71FF3EA6C251B82B2ED80B3AF368CBA18F57C78A229C14EC0F",
-  "freshCompilationSha256": "C979BA0954B58BFBF32D40394AFED3C1798F4DA62DD2C791506703A58A76766C",
+  "fingerprint": "922C8E4DFB84AEAC0640C90CABC7EC8142CBE931E9F96617D6C13A4BC9DA4895",
+  "verificationSha256": "23621DCA38E325814235AD27575B3968D447F238069BF736CAFF8F3DEB6AACEF",
+  "freshCompilationSha256": "8C0E68100CB203B97F243FBDECBC034CD39087D68294940B7F8875C2C684CA85",
   "purpose": "Complete accepted matching C and hybrid-C source library. ROM and preview manifests qualify active adoption; existing adaptations retain their own baselines.",
   "counts": {
     "owners": 2650,
     "functions": 2723,
     "producerSources": 2519,
-    "sourceAndHeaderFiles": 2632
+    "sourceAndHeaderFiles": 2633
   },
   "imports": [
     {
@@ -1041,7 +1041,7 @@
     {
       "source": "src/battle/func_0021CBC4.c",
       "sourceClass": "PURE_C",
-      "sourceSha256": "F391C463421DEC97FCCE88470A75D337E8AC9BC37A5A856378BAE691CD174628",
+      "sourceSha256": "62B2723168F506E11A3D26523564E2217EF9EE6BAAB0D43A47EBF534F309FEF4",
       "file": "game/accepted/library/src/battle/func_0021CBC4.c",
       "symbols": [
         "func_0021CBC4"
@@ -1054,8 +1054,8 @@
           ],
           "proof": {
             "path": "generated/c/func_0021CBC4.source-object-proof.json",
-            "bytes": 129603,
-            "sha256": "733F33DE5BA37BF537ED63A67896F33D1A64182E3C445D2374CDA74EE00441B1"
+            "bytes": 129778,
+            "sha256": "FB01E68331C037AFDDD3EDA44174C15357B9C108417FFB1C92DC6AF4C8876107"
           },
           "textMode": "section-assigned",
           "physicalOwners": [
@@ -1068,7 +1068,14 @@
           ]
         }
       ],
-      "dependencies": [],
+      "dependencies": [
+        {
+          "path": "include/common/syncprintf.h",
+          "bytes": 394,
+          "sha256": "E5AA5C22C7F362E0D4CD76C8976FABE7AB87F216ECF2D538DF3C7AF93FFC0970",
+          "file": "game/accepted/library/include/common/syncprintf.h"
+        }
+      ],
       "compiler": {
         "manifestPath": "docs/external-intake/phase6-kmc-reproduction-20260801/reproduction-manifest.json",
         "manifestSha256": "98C8ACC06A8FBF40DADBD25AE20C2539E8765E14EA12895158C37CC413D06C26",
@@ -4542,7 +4549,7 @@
           "proof": {
             "path": "generated/c/boot_command_stream_dispatch.source-object-proof.json",
             "bytes": 111539,
-            "sha256": "F57B7D74DE2200B269B37E3D0FE1D974FAF2856CDE0C4061978A5C9B65B61F16"
+            "sha256": "F33D27239BBEC81FBC74DA6794A22881626897B1273B7A8DDCB477839C7323B6"
           },
           "textMode": "section-assigned",
           "physicalOwners": [
@@ -4564,8 +4571,8 @@
         },
         {
           "path": "include/game/boot_archive_record.h",
-          "bytes": 2914,
-          "sha256": "943302D6BDC52A46C98866E27933AEF3347AE7B7B08178268BFBEFC719ECA3FA",
+          "bytes": 3349,
+          "sha256": "819969DE02457AF7D0B1BDBC51607BCA21DB653AA042C5FD9E6F1358547C29F4",
           "file": "game/accepted/library/include/game/boot_archive_record.h"
         },
         {
@@ -4598,7 +4605,7 @@
     {
       "source": "src/boot/boot_command_stream_resource_node_dispatch.c",
       "sourceClass": "PURE_C",
-      "sourceSha256": "53AD145A11AEF91AB536C5B379EDD0AE442BCC8459FAF05D738684F60843342D",
+      "sourceSha256": "3895D19ED2BEF53664823F7990CA7370530A4940A2EA337C7A571052B5D3F6CF",
       "file": "game/accepted/library/src/boot/boot_command_stream_resource_node_dispatch.c",
       "symbols": [
         "boot_command_stream_resource_node_dispatch"
@@ -4611,8 +4618,8 @@
           ],
           "proof": {
             "path": "generated/c/boot_command_stream_resource_node_dispatch.source-object-proof.json",
-            "bytes": 52230,
-            "sha256": "C0132EBF31AE8E14531E468457DF305C00270E5EE1A4A2DE63CE69B49DEA893E"
+            "bytes": 52935,
+            "sha256": "FF1530E632E7386860E6BD7127AA3C6BED841E4C5580A13110D812E452B24EEA"
           },
           "textMode": "section-assigned",
           "physicalOwners": [
@@ -4625,7 +4632,32 @@
           ]
         }
       ],
-      "dependencies": [],
+      "dependencies": [
+        {
+          "path": "include/common/types.h",
+          "bytes": 219,
+          "sha256": "943133AAE4A5A2DF5FC41F480D969DF1DAD701C2C238B70E2DB42E168C922AB7",
+          "file": "game/accepted/library/include/common/types.h"
+        },
+        {
+          "path": "include/game/boot_archive_record.h",
+          "bytes": 3349,
+          "sha256": "819969DE02457AF7D0B1BDBC51607BCA21DB653AA042C5FD9E6F1358547C29F4",
+          "file": "game/accepted/library/include/game/boot_archive_record.h"
+        },
+        {
+          "path": "include/game/boot_archive_stream.h",
+          "bytes": 584,
+          "sha256": "F93B3DDF6B5EDDB9A966257710F517F4B174CC8AAB9B998A8866C1F0B582718C",
+          "file": "game/accepted/library/include/game/boot_archive_stream.h"
+        },
+        {
+          "path": "include/game/boot_command_stream.h",
+          "bytes": 541,
+          "sha256": "8C9271B42F27FEFF106401C5B6A2A2938A41CFDFE45AE3F2202284D5FCFDC6F5",
+          "file": "game/accepted/library/include/game/boot_command_stream.h"
+        }
+      ],
       "compiler": {
         "manifestPath": "docs/external-intake/phase6-kmc-reproduction-20260801/reproduction-manifest.json",
         "manifestSha256": "98C8ACC06A8FBF40DADBD25AE20C2539E8765E14EA12895158C37CC413D06C26",
@@ -5377,7 +5409,7 @@
           "proof": {
             "path": "generated/c/boot_resource_archive_load_many.source-object-proof.json",
             "bytes": 37816,
-            "sha256": "12E668E87AC39296EDE8B620C41A5BCCE0BA71C32947F364736D2BAE8BA594C0"
+            "sha256": "F7457EB233540AC730B1C886F978D3CEB2B09D4FA0592C245D3075A57C0B6364"
           },
           "textMode": "section-assigned",
           "physicalOwners": [
@@ -5399,8 +5431,8 @@
         },
         {
           "path": "include/game/boot_archive_record.h",
-          "bytes": 2914,
-          "sha256": "943302D6BDC52A46C98866E27933AEF3347AE7B7B08178268BFBEFC719ECA3FA",
+          "bytes": 3349,
+          "sha256": "819969DE02457AF7D0B1BDBC51607BCA21DB653AA042C5FD9E6F1358547C29F4",
           "file": "game/accepted/library/include/game/boot_archive_record.h"
         },
         {
@@ -5447,7 +5479,7 @@
           "proof": {
             "path": "generated/c/func_0000B29C.source-object-proof.json",
             "bytes": 22982,
-            "sha256": "F7EE417B488014FBCDD3163F23CFFC6ACB14AB9CC096461526017F2DE9725EFE"
+            "sha256": "CB94F6AEF7DED0811FFE59C62B9E0421BE2F03A53D88710616883A3D1338433E"
           },
           "textMode": "section-assigned",
           "physicalOwners": [
@@ -5469,8 +5501,8 @@
         },
         {
           "path": "include/game/boot_archive_record.h",
-          "bytes": 2914,
-          "sha256": "943302D6BDC52A46C98866E27933AEF3347AE7B7B08178268BFBEFC719ECA3FA",
+          "bytes": 3349,
+          "sha256": "819969DE02457AF7D0B1BDBC51607BCA21DB653AA042C5FD9E6F1358547C29F4",
           "file": "game/accepted/library/include/game/boot_archive_record.h"
         },
         {
@@ -6144,7 +6176,7 @@
     {
       "source": "src/boot/boot_resource_node_cleanup_group.c",
       "sourceClass": "PURE_C",
-      "sourceSha256": "DDA49437B1597983708215AC161F18DC0A45965AE19313AED711338BCC067A45",
+      "sourceSha256": "3B92FA074A861B3198851B4CE837585CEB8CA26964C408AE52B10EEBD80498C0",
       "file": "game/accepted/library/src/boot/boot_resource_node_cleanup_group.c",
       "symbols": [
         "boot_resource_node_recursive_child_free",
@@ -6159,8 +6191,8 @@
           ],
           "proof": {
             "path": "generated/c/boot_resource_node_recursive_child_free.source-object-proof.json",
-            "bytes": 38315,
-            "sha256": "BF10B18AA0A98B331D042B56924A931B9FFF07A187E6B8998E16536FC8DE01CB"
+            "bytes": 38842,
+            "sha256": "A9BBCF077FD38CA3F4789714BBE5CA9380D08B5B3F6BD4B1AC46CA048DA4AA4F"
           },
           "textMode": "native-text-owner-projection",
           "physicalOwners": [
@@ -6179,8 +6211,8 @@
           ],
           "proof": {
             "path": "generated/c/boot_resource_node_recursive_field0c_rewrite.source-object-proof.json",
-            "bytes": 38240,
-            "sha256": "70AD7D2BF978D03C6F96A993C1F8502AF55B7BAA0E8BD1523BE6E44916FBFCE2"
+            "bytes": 38767,
+            "sha256": "D53CFDD3234E44604CBC21982810D9ED4AA8DC2056A0FDF792B00B84B729384B"
           },
           "textMode": "native-text-owner-projection",
           "physicalOwners": [
@@ -6199,8 +6231,8 @@
           ],
           "proof": {
             "path": "generated/c/boot_resource_node_recursive_key_field_clear.source-object-proof.json",
-            "bytes": 40073,
-            "sha256": "4916B2486C113F5C3204021B1EEFCB5F29D94730CF065BBADCCF9537EAE81B17"
+            "bytes": 40600,
+            "sha256": "8130124C53956CF75B21D459E1FF69D9DBAF681A05EF8463159EFD396F298A51"
           },
           "textMode": "native-text-owner-projection",
           "physicalOwners": [
@@ -6213,7 +6245,26 @@
           ]
         }
       ],
-      "dependencies": [],
+      "dependencies": [
+        {
+          "path": "include/common/types.h",
+          "bytes": 219,
+          "sha256": "943133AAE4A5A2DF5FC41F480D969DF1DAD701C2C238B70E2DB42E168C922AB7",
+          "file": "game/accepted/library/include/common/types.h"
+        },
+        {
+          "path": "include/game/boot_archive_record.h",
+          "bytes": 3349,
+          "sha256": "819969DE02457AF7D0B1BDBC51607BCA21DB653AA042C5FD9E6F1358547C29F4",
+          "file": "game/accepted/library/include/game/boot_archive_record.h"
+        },
+        {
+          "path": "include/game/boot_archive_stream.h",
+          "bytes": 584,
+          "sha256": "F93B3DDF6B5EDDB9A966257710F517F4B174CC8AAB9B998A8866C1F0B582718C",
+          "file": "game/accepted/library/include/game/boot_archive_stream.h"
+        }
+      ],
       "compiler": {
         "manifestPath": "docs/external-intake/phase6-kmc-reproduction-20260801/reproduction-manifest.json",
         "manifestSha256": "98C8ACC06A8FBF40DADBD25AE20C2539E8765E14EA12895158C37CC413D06C26",
@@ -6270,7 +6321,7 @@
           "proof": {
             "path": "generated/c/boot_resource_node_context_materialize.source-object-proof.json",
             "bytes": 34190,
-            "sha256": "8C2FCEC8C3DA3514460058DC0BA279AE6962AE169078C46675C77228D38A3C4D"
+            "sha256": "A2EA687C7C4FF555E03D893C43CB977334FF2120E77D2C278E382E7CB7F902B5"
           },
           "textMode": "section-assigned",
           "physicalOwners": [
@@ -6292,8 +6343,8 @@
         },
         {
           "path": "include/game/boot_archive_record.h",
-          "bytes": 2914,
-          "sha256": "943302D6BDC52A46C98866E27933AEF3347AE7B7B08178268BFBEFC719ECA3FA",
+          "bytes": 3349,
+          "sha256": "819969DE02457AF7D0B1BDBC51607BCA21DB653AA042C5FD9E6F1358547C29F4",
           "file": "game/accepted/library/include/game/boot_archive_record.h"
         },
         {
@@ -6340,7 +6391,7 @@
           "proof": {
             "path": "generated/c/boot_resource_node_insert_find.source-object-proof.json",
             "bytes": 25088,
-            "sha256": "6DE2C23E3D9B8441CE766A3389BB75EF665D92DBF0071832B59AC02638F374E9"
+            "sha256": "E437FA636913B52198CC4DF0A077D3BF6DC85EB76574011EF81366964A7E8B60"
           },
           "textMode": "section-assigned",
           "physicalOwners": [
@@ -6362,8 +6413,8 @@
         },
         {
           "path": "include/game/boot_archive_record.h",
-          "bytes": 2914,
-          "sha256": "943302D6BDC52A46C98866E27933AEF3347AE7B7B08178268BFBEFC719ECA3FA",
+          "bytes": 3349,
+          "sha256": "819969DE02457AF7D0B1BDBC51607BCA21DB653AA042C5FD9E6F1358547C29F4",
           "file": "game/accepted/library/include/game/boot_archive_record.h"
         },
         {
@@ -6410,7 +6461,7 @@
           "proof": {
             "path": "generated/c/func_00009EFC.source-object-proof.json",
             "bytes": 35496,
-            "sha256": "9AA6D1BA88429BA3B65FAAC319FF3401445690EE47319EE0F5B70CA788DF531B"
+            "sha256": "BFC97D2DA6989B59C2175FD2C4C6B9ACD453F4CCF79F9849144413D8257191D3"
           },
           "textMode": "section-assigned",
           "physicalOwners": [
@@ -6432,8 +6483,8 @@
         },
         {
           "path": "include/game/boot_archive_record.h",
-          "bytes": 2914,
-          "sha256": "943302D6BDC52A46C98866E27933AEF3347AE7B7B08178268BFBEFC719ECA3FA",
+          "bytes": 3349,
+          "sha256": "819969DE02457AF7D0B1BDBC51607BCA21DB653AA042C5FD9E6F1358547C29F4",
           "file": "game/accepted/library/include/game/boot_archive_record.h"
         },
         {
@@ -6480,7 +6531,7 @@
           "proof": {
             "path": "generated/c/boot_resource_node_overlay_context_materialize.source-object-proof.json",
             "bytes": 35875,
-            "sha256": "159EFDF1A949AB99DEFF57C40BDA4E7B72CCC8D56A1E3B791DCD1C259F2271CA"
+            "sha256": "B3DEDE02F357423F9DD137C43F67702BA2AA2495BA9994B5767E768FDEA8E490"
           },
           "textMode": "section-assigned",
           "physicalOwners": [
@@ -6502,8 +6553,8 @@
         },
         {
           "path": "include/game/boot_archive_record.h",
-          "bytes": 2914,
-          "sha256": "943302D6BDC52A46C98866E27933AEF3347AE7B7B08178268BFBEFC719ECA3FA",
+          "bytes": 3349,
+          "sha256": "819969DE02457AF7D0B1BDBC51607BCA21DB653AA042C5FD9E6F1358547C29F4",
           "file": "game/accepted/library/include/game/boot_archive_record.h"
         },
         {
@@ -6550,7 +6601,7 @@
           "proof": {
             "path": "generated/c/boot_resource_node_payload_materialize.source-object-proof.json",
             "bytes": 15979,
-            "sha256": "56C86AA591EFDF0493D0527387F283839A98B43A78F30794B954AB88A2364B1A"
+            "sha256": "0443B8BA5894B4CF66FB3FB7C07D5AD391B023F6A19FEC949D882607C703CE45"
           },
           "textMode": "section-assigned",
           "physicalOwners": [
@@ -6572,8 +6623,8 @@
         },
         {
           "path": "include/game/boot_archive_record.h",
-          "bytes": 2914,
-          "sha256": "943302D6BDC52A46C98866E27933AEF3347AE7B7B08178268BFBEFC719ECA3FA",
+          "bytes": 3349,
+          "sha256": "819969DE02457AF7D0B1BDBC51607BCA21DB653AA042C5FD9E6F1358547C29F4",
           "file": "game/accepted/library/include/game/boot_archive_record.h"
         },
         {
@@ -6606,7 +6657,7 @@
     {
       "source": "src/boot/boot_resource_node_recursive_cleanup_free.c",
       "sourceClass": "PURE_C",
-      "sourceSha256": "5C6825CF7EAA09BB8A4D179755B5205E2C895ED3A5F9781481A3B9B1B47D37C8",
+      "sourceSha256": "230C7B7DEB27AFF7EFE1AC0162AF56561220D71BE2839ED7EA3573E91DB9036A",
       "file": "game/accepted/library/src/boot/boot_resource_node_recursive_cleanup_free.c",
       "symbols": [
         "boot_resource_node_recursive_cleanup_free"
@@ -6619,8 +6670,8 @@
           ],
           "proof": {
             "path": "generated/c/boot_resource_node_recursive_cleanup_free.source-object-proof.json",
-            "bytes": 19013,
-            "sha256": "581ACDC29408CE38374A2B5A56BF274461CEA15233D50F8E2B17085E92203774"
+            "bytes": 19543,
+            "sha256": "C1EC290BABE2879AB7E4642FDDAC43A27AAB7EFF60EF933DF51E5044852F722E"
           },
           "textMode": "section-assigned",
           "physicalOwners": [
@@ -6633,7 +6684,26 @@
           ]
         }
       ],
-      "dependencies": [],
+      "dependencies": [
+        {
+          "path": "include/common/types.h",
+          "bytes": 219,
+          "sha256": "943133AAE4A5A2DF5FC41F480D969DF1DAD701C2C238B70E2DB42E168C922AB7",
+          "file": "game/accepted/library/include/common/types.h"
+        },
+        {
+          "path": "include/game/boot_archive_record.h",
+          "bytes": 3349,
+          "sha256": "819969DE02457AF7D0B1BDBC51607BCA21DB653AA042C5FD9E6F1358547C29F4",
+          "file": "game/accepted/library/include/game/boot_archive_record.h"
+        },
+        {
+          "path": "include/game/boot_archive_stream.h",
+          "bytes": 584,
+          "sha256": "F93B3DDF6B5EDDB9A966257710F517F4B174CC8AAB9B998A8866C1F0B582718C",
+          "file": "game/accepted/library/include/game/boot_archive_stream.h"
+        }
+      ],
       "compiler": {
         "manifestPath": "docs/external-intake/phase6-kmc-reproduction-20260801/reproduction-manifest.json",
         "manifestSha256": "98C8ACC06A8FBF40DADBD25AE20C2539E8765E14EA12895158C37CC413D06C26",
@@ -6657,7 +6727,7 @@
     {
       "source": "src/boot/boot_resource_node_recursive_insert_slot_search.c",
       "sourceClass": "PURE_C",
-      "sourceSha256": "9A7BD64B13410929EFA7CDFAB7DC3CFD921F2061034EF0F3E21AA33B6EC0FB62",
+      "sourceSha256": "EE90679E06D7242148C3B3FC0314C885067F304EF024E5423182D6773268C0C3",
       "file": "game/accepted/library/src/boot/boot_resource_node_recursive_insert_slot_search.c",
       "symbols": [
         "boot_resource_node_recursive_insert_slot_search",
@@ -6673,7 +6743,7 @@
           "proof": {
             "path": "generated/c/boot_resource_node_recursive_insert_slot_search.source-object-proof.json",
             "bytes": 26610,
-            "sha256": "11847AB3A3AF569B1D87D568A27E30469DB0F88C8AC81F957D602A474FA488A2"
+            "sha256": "BD621FB52A2AE40727EA399BDDB2B63E8B699BA9B60C0B1E29F831DD399803F5"
           },
           "textMode": "section-assigned",
           "physicalOwners": [
@@ -6695,8 +6765,8 @@
         },
         {
           "path": "include/game/boot_archive_record.h",
-          "bytes": 2914,
-          "sha256": "943302D6BDC52A46C98866E27933AEF3347AE7B7B08178268BFBEFC719ECA3FA",
+          "bytes": 3349,
+          "sha256": "819969DE02457AF7D0B1BDBC51607BCA21DB653AA042C5FD9E6F1358547C29F4",
           "file": "game/accepted/library/include/game/boot_archive_record.h"
         },
         {
@@ -6729,7 +6799,7 @@
     {
       "source": "src/boot/boot_resource_node_recursive_payload_clear.c",
       "sourceClass": "PURE_C",
-      "sourceSha256": "B59775EC359D99B072F7E1408061B7531FF1E034F2B4D8AA2106343BCFB64DBA",
+      "sourceSha256": "7E305551B8A823A71B0E9D7906EE05350AE132238C1D7B78273C8AA58B3032CF",
       "file": "game/accepted/library/src/boot/boot_resource_node_recursive_payload_clear.c",
       "symbols": [
         "func_0000A1F8"
@@ -6742,8 +6812,8 @@
           ],
           "proof": {
             "path": "generated/c/func_0000A1F8.source-object-proof.json",
-            "bytes": 16220,
-            "sha256": "C26B85E3B92C0E28BE2C9C6B5A5BB8FAF9FD2BD19709AD333FF9932DFCE3E076"
+            "bytes": 16750,
+            "sha256": "F5A5398D551E8BCC2FE1C70A1A7013AEABD842667A037B27152E23F6B051E528"
           },
           "textMode": "section-assigned",
           "physicalOwners": [
@@ -6756,7 +6826,26 @@
           ]
         }
       ],
-      "dependencies": [],
+      "dependencies": [
+        {
+          "path": "include/common/types.h",
+          "bytes": 219,
+          "sha256": "943133AAE4A5A2DF5FC41F480D969DF1DAD701C2C238B70E2DB42E168C922AB7",
+          "file": "game/accepted/library/include/common/types.h"
+        },
+        {
+          "path": "include/game/boot_archive_record.h",
+          "bytes": 3349,
+          "sha256": "819969DE02457AF7D0B1BDBC51607BCA21DB653AA042C5FD9E6F1358547C29F4",
+          "file": "game/accepted/library/include/game/boot_archive_record.h"
+        },
+        {
+          "path": "include/game/boot_archive_stream.h",
+          "bytes": 584,
+          "sha256": "F93B3DDF6B5EDDB9A966257710F517F4B174CC8AAB9B998A8866C1F0B582718C",
+          "file": "game/accepted/library/include/game/boot_archive_stream.h"
+        }
+      ],
       "compiler": {
         "manifestPath": "docs/external-intake/phase6-kmc-reproduction-20260801/reproduction-manifest.json",
         "manifestSha256": "98C8ACC06A8FBF40DADBD25AE20C2539E8765E14EA12895158C37CC413D06C26",
@@ -7583,7 +7672,7 @@
           "proof": {
             "path": "generated/c/boot_resource_tag_record_decode.source-object-proof.json",
             "bytes": 285411,
-            "sha256": "C290121EFC41617B01884DBA6D8C6F46E6BCE8F7A8F45EE003DD2E8B1388E1D7"
+            "sha256": "ECDC0383F78540BDEC06547A6FE13F5DDBB4115A3B3E10A989D86C7A1ECFAE2C"
           },
           "textMode": "section-assigned",
           "physicalOwners": [
@@ -7605,8 +7694,8 @@
         },
         {
           "path": "include/game/boot_archive_record.h",
-          "bytes": 2914,
-          "sha256": "943302D6BDC52A46C98866E27933AEF3347AE7B7B08178268BFBEFC719ECA3FA",
+          "bytes": 3349,
+          "sha256": "819969DE02457AF7D0B1BDBC51607BCA21DB653AA042C5FD9E6F1358547C29F4",
           "file": "game/accepted/library/include/game/boot_archive_record.h"
         },
         {
@@ -8319,7 +8408,7 @@
     {
       "source": "src/boot/func_0000BFF4.c",
       "sourceClass": "PURE_C",
-      "sourceSha256": "0A170845D85BF29FC8C2C5FFF22FF171EEDB26B7F99AF26476FD62010BA778CB",
+      "sourceSha256": "955DE50B87C91BD9BA361B4E6579D174CC4362CD6FB93AD8F597BAE6DFC42E57",
       "file": "game/accepted/library/src/boot/func_0000BFF4.c",
       "symbols": [
         "func_0000BFF4"
@@ -8332,8 +8421,8 @@
           ],
           "proof": {
             "path": "generated/c/func_0000BFF4.source-object-proof.json",
-            "bytes": 18024,
-            "sha256": "CDA4B358B0853C285594C29241ABA136626B413D47576B0A2E59F0718C5F8775"
+            "bytes": 18195,
+            "sha256": "D2B3FC5B9029E9368114833A80DC05D649BED76D2C472C60AB30E80216F91F35"
           },
           "textMode": "section-assigned",
           "physicalOwners": [
@@ -8348,6 +8437,12 @@
       ],
       "dependencies": [
         {
+          "path": "include/common/syncprintf.h",
+          "bytes": 394,
+          "sha256": "E5AA5C22C7F362E0D4CD76C8976FABE7AB87F216ECF2D538DF3C7AF93FFC0970",
+          "file": "game/accepted/library/include/common/syncprintf.h"
+        },
+        {
           "path": "include/common/types.h",
           "bytes": 219,
           "sha256": "943133AAE4A5A2DF5FC41F480D969DF1DAD701C2C238B70E2DB42E168C922AB7",
@@ -8355,8 +8450,8 @@
         },
         {
           "path": "include/game/boot_archive_record.h",
-          "bytes": 2914,
-          "sha256": "943302D6BDC52A46C98866E27933AEF3347AE7B7B08178268BFBEFC719ECA3FA",
+          "bytes": 3349,
+          "sha256": "819969DE02457AF7D0B1BDBC51607BCA21DB653AA042C5FD9E6F1358547C29F4",
           "file": "game/accepted/library/include/game/boot_archive_record.h"
         },
         {
@@ -40054,7 +40149,7 @@
     {
       "source": "src/lib/func_000496d0.c",
       "sourceClass": "PURE_C",
-      "sourceSha256": "03E794A5A3FD0B2AA74977728A9FBDEDBB4C1D271F152D26629507B1A0D297DC",
+      "sourceSha256": "9A6F93AE9AF3159D48BE31FB98584C9DFE26E676613350326672E668062D0C1D",
       "file": "game/accepted/library/src/lib/func_000496d0.c",
       "symbols": [
         "func_000496d0"
@@ -40067,8 +40162,8 @@
           ],
           "proof": {
             "path": "generated/c/func_000496d0.source-object-proof.json",
-            "bytes": 20812,
-            "sha256": "FD1C37C75ACE51CCDBA0001E070F27F067351472840DCB8AF4021F96447F2CAE"
+            "bytes": 20994,
+            "sha256": "59447C72427602DF3C76908D642FD2ADCDC9EB3653654316285326C4D65BFB7C"
           },
           "textMode": "section-assigned",
           "physicalOwners": [
@@ -40081,7 +40176,14 @@
           ]
         }
       ],
-      "dependencies": [],
+      "dependencies": [
+        {
+          "path": "include/game/boot_command_stream.h",
+          "bytes": 541,
+          "sha256": "8C9271B42F27FEFF106401C5B6A2A2938A41CFDFE45AE3F2202284D5FCFDC6F5",
+          "file": "game/accepted/library/include/game/boot_command_stream.h"
+        }
+      ],
       "compiler": {
         "manifestPath": "docs/external-intake/phase6-kmc-reproduction-20260801/reproduction-manifest.json",
         "manifestSha256": "98C8ACC06A8FBF40DADBD25AE20C2539E8765E14EA12895158C37CC413D06C26",
@@ -44493,7 +44595,7 @@
     {
       "source": "src/lib/func_0004ea5c.c",
       "sourceClass": "PURE_C",
-      "sourceSha256": "031CEB29379B673A65E2805F06327184BC6DB92C25F0EEFFF937788490ED3311",
+      "sourceSha256": "C7B41A6A79B60C68A7671818BE7697EEA05AC286E5D00B8E48EBA9382E2305CB",
       "file": "game/accepted/library/src/lib/func_0004ea5c.c",
       "symbols": [
         "func_0004ea5c"
@@ -44507,7 +44609,7 @@
           "proof": {
             "path": "generated/c/func_0004ea5c.source-object-proof.json",
             "bytes": 32530,
-            "sha256": "3938813BAE84C1BF1564ABAE5CE754ADB62F333D1D68F6745E09B2A9686355A8"
+            "sha256": "FD844A63E736CFC1824BDC1B81B52BD5340604D0EC4D567680216017E91103C3"
           },
           "textMode": "section-assigned",
           "physicalOwners": [
@@ -52981,7 +53083,7 @@
     {
       "source": "src/lib/func_000E5968.c",
       "sourceClass": "PURE_C",
-      "sourceSha256": "86260E813C15C3ADA0D4DE7619C3C5D5AFB45C22555D36C3A802AC645830F0D2",
+      "sourceSha256": "F98F3A857DA36BFA3AF0A510E8D57FFE01E9EE1DC36B210932D71A59E7E2B51D",
       "file": "game/accepted/library/src/lib/func_000E5968.c",
       "symbols": [
         "func_000E5968"
@@ -52994,8 +53096,8 @@
           ],
           "proof": {
             "path": "generated/c/func_000E5968.source-object-proof.json",
-            "bytes": 261776,
-            "sha256": "FB72ACECE0E0E9E32FF053C2BE942436A22300A2E85FCEC780DC70BE584B0947"
+            "bytes": 261947,
+            "sha256": "BEA523F7A53A3B1F1207D6CE5EF6D3F00E02428FED4964DDCB744991F3360F39"
           },
           "textMode": "section-assigned",
           "physicalOwners": [
@@ -53010,9 +53112,15 @@
       ],
       "dependencies": [
         {
+          "path": "include/common/syncprintf.h",
+          "bytes": 394,
+          "sha256": "E5AA5C22C7F362E0D4CD76C8976FABE7AB87F216ECF2D538DF3C7AF93FFC0970",
+          "file": "game/accepted/library/include/common/syncprintf.h"
+        },
+        {
           "path": "include/game/boot_command_stream.h",
-          "bytes": 280,
-          "sha256": "34374A314ABB7181D3622C59DBC1F65A259B8A6F8BA10A1DE4E749959858020B",
+          "bytes": 541,
+          "sha256": "8C9271B42F27FEFF106401C5B6A2A2938A41CFDFE45AE3F2202284D5FCFDC6F5",
           "file": "game/accepted/library/include/game/boot_command_stream.h"
         }
       ],
@@ -54352,7 +54460,7 @@
     {
       "source": "src/lib/func_00102fa0.c",
       "sourceClass": "PURE_C",
-      "sourceSha256": "6EEEBE6C1B169EF5F914DC067C7EDCD9E3EA76ED719E9B2CB624B6555E814971",
+      "sourceSha256": "BFE7E696BC16398C2A7504A5138B6EC3DB1241A4395501FEB7B39F90A82EED00",
       "file": "game/accepted/library/src/lib/func_00102fa0.c",
       "symbols": [
         "func_00102FA0"
@@ -54365,8 +54473,8 @@
           ],
           "proof": {
             "path": "generated/c/func_00102FA0.source-object-proof.json",
-            "bytes": 1424279,
-            "sha256": "197E0194BA2AB2D1489D99F11EE40DF39E1406901216DDDC88C93F1279C6F4AB"
+            "bytes": 1424457,
+            "sha256": "58FB880511979D11DD5402475920A12B884AFCE962238047C6949FE7361812D8"
           },
           "textMode": "section-assigned",
           "physicalOwners": [
@@ -54380,6 +54488,12 @@
         }
       ],
       "dependencies": [
+        {
+          "path": "include/game/boot_command_stream.h",
+          "bytes": 541,
+          "sha256": "8C9271B42F27FEFF106401C5B6A2A2938A41CFDFE45AE3F2202284D5FCFDC6F5",
+          "file": "game/accepted/library/include/game/boot_command_stream.h"
+        },
         {
           "path": "include/game/sound_channel.h",
           "bytes": 477,
@@ -54492,7 +54606,7 @@
     {
       "source": "src/lib/func_00108AA0_group.c",
       "sourceClass": "PURE_C",
-      "sourceSha256": "C871DF9CB99BB7EF7427256B49B9BD4F3B5254AD12E0E104D1909C1F05923368",
+      "sourceSha256": "AF818ABE9C2AEBA83319F36C9BE7CE02101E095E29FFFF5A0805B57DB61845A2",
       "file": "game/accepted/library/src/lib/func_00108AA0_group.c",
       "symbols": [
         "func_00108AA0",
@@ -54513,8 +54627,8 @@
           ],
           "proof": {
             "path": "generated/c/func_00108AA0.source-object-proof.json",
-            "bytes": 1529325,
-            "sha256": "A219D650FFD4DE6CF0DCB869F46022F8F7A64976B9C6FD0827D0CA1694806DA1"
+            "bytes": 1529496,
+            "sha256": "00F7907227803F64ABFB1759FBF947E6ADF7D024FF4F2616C8E4D3E5A7BB3504"
           },
           "textMode": "native-text-readonly-owner-projection",
           "physicalOwners": [
@@ -54533,8 +54647,8 @@
           ],
           "proof": {
             "path": "generated/c/func_00108C1C.source-object-proof.json",
-            "bytes": 1745748,
-            "sha256": "7B7EE378B3D6170E540992FA21DC1887B5A35F87D5C31E102E5D1C3C9AA814B6"
+            "bytes": 1745919,
+            "sha256": "792F81BDBD1393339E56D50F4D627329F500466E30AC41EC8C50BC9B3EDEA395"
           },
           "textMode": "native-text-readonly-owner-projection",
           "physicalOwners": [
@@ -54553,8 +54667,8 @@
           ],
           "proof": {
             "path": "generated/c/func_001094BC.source-object-proof.json",
-            "bytes": 1592863,
-            "sha256": "543F47CEA28BDB7DA19DDE63A6A2E2FE1EC63D8783DB2CB8868513F90F285B37"
+            "bytes": 1593034,
+            "sha256": "CCAB52FC3B9E5CD4079FEEF44561EACEF0966DDF5F97473313C1EA694C325391"
           },
           "textMode": "native-text-readonly-owner-projection",
           "physicalOwners": [
@@ -54573,8 +54687,8 @@
           ],
           "proof": {
             "path": "generated/c/func_00109A48.source-object-proof.json",
-            "bytes": 1518131,
-            "sha256": "5129E1121C8491440F2E1963B5AABAE6BBF937DEC5C7F3F25C4968B694B830E1"
+            "bytes": 1518302,
+            "sha256": "A39897DCE508321D870CF42C83BCE34B213C858113C1653B0CE73D4A82AA8E2F"
           },
           "textMode": "native-text-readonly-owner-projection",
           "physicalOwners": [
@@ -54593,8 +54707,8 @@
           ],
           "proof": {
             "path": "generated/c/func_00109C04.source-object-proof.json",
-            "bytes": 1505130,
-            "sha256": "F96EA20E3A9FAFD2677EFDA6F3B253395059473AAFFAA4E3CF2F4713C3F06C18"
+            "bytes": 1505301,
+            "sha256": "E3342E6E49DC7D8F5C5D387160BF4F1525E6118C57BBC00DA94FC047E86001D3"
           },
           "textMode": "native-text-readonly-owner-projection",
           "physicalOwners": [
@@ -54613,8 +54727,8 @@
           ],
           "proof": {
             "path": "generated/c/func_00109C3C.source-object-proof.json",
-            "bytes": 1565329,
-            "sha256": "7CE5299FB21D2CCDAA9036C1BCA17785E4E4C2C64D3290DCE9D1BB806F39AD80"
+            "bytes": 1565500,
+            "sha256": "F99F5F0DE73703DFDF442A205A77532731BAE8C8C4BDC7A98AFB2BE3F1A8E2F1"
           },
           "textMode": "native-text-readonly-owner-projection",
           "physicalOwners": [
@@ -54633,8 +54747,8 @@
           ],
           "proof": {
             "path": "generated/c/func_0010A128.source-object-proof.json",
-            "bytes": 1556985,
-            "sha256": "EC2806E87DE4A82643096C2EE3774B4DA7D66A87CBFC07124E50817B68692DB6"
+            "bytes": 1557156,
+            "sha256": "D1DAC55875C6E87E9332C89441A25FBF5F297CD10AB99CCCED84C31F7F37A18A"
           },
           "textMode": "native-text-readonly-owner-projection",
           "physicalOwners": [
@@ -54653,8 +54767,8 @@
           ],
           "proof": {
             "path": "generated/c/func_0010A718.source-object-proof.json",
-            "bytes": 1587852,
-            "sha256": "31960E93D94CB6F5CB18FBCDEC7B2A0E769AF06CC79C3AE1948BC9A44FAEE7F8"
+            "bytes": 1588023,
+            "sha256": "83EA20D356CC5ADC79D75FBAAC7C1DABF378F3535B711642A276F8F65C375E4B"
           },
           "textMode": "native-text-readonly-owner-projection",
           "physicalOwners": [
@@ -54673,8 +54787,8 @@
           ],
           "proof": {
             "path": "generated/c/func_0010ADB8.source-object-proof.json",
-            "bytes": 1552477,
-            "sha256": "65EFE3C82704052FE037F7385F933BEDE54D9C8190D688665BD6D168D4839469"
+            "bytes": 1552648,
+            "sha256": "F110804CBDB7ECD52487F81CF73F22C646961FFF6CE581469DE83C00106A8E90"
           },
           "textMode": "native-text-readonly-owner-projection",
           "physicalOwners": [
@@ -54688,6 +54802,12 @@
         }
       ],
       "dependencies": [
+        {
+          "path": "include/common/syncprintf.h",
+          "bytes": 394,
+          "sha256": "E5AA5C22C7F362E0D4CD76C8976FABE7AB87F216ECF2D538DF3C7AF93FFC0970",
+          "file": "game/accepted/library/include/common/syncprintf.h"
+        },
         {
           "path": "include/game/unit_record_lookup.h",
           "bytes": 386,
@@ -56248,7 +56368,7 @@
     {
       "source": "src/lib/func_001237F0.c",
       "sourceClass": "PURE_C",
-      "sourceSha256": "B21F11629E362256AF06C8413C6371EDC45974388B5BB1F8C884B511D2FB4489",
+      "sourceSha256": "92D0082D517EFCDB1FB381F091BD0CACACBDFAC3D9A6F73E33B21EDB1A452965",
       "file": "game/accepted/library/src/lib/func_001237F0.c",
       "symbols": [
         "func_001237F0"
@@ -56261,8 +56381,8 @@
           ],
           "proof": {
             "path": "generated/c/func_001237F0.source-object-proof.json",
-            "bytes": 123987,
-            "sha256": "A5061DF7129D04BB961B6232D6E8500BB4732BEEE284ED5AD5A45A3597A63C89"
+            "bytes": 124158,
+            "sha256": "824B2523BDA16F454972FA32798C9230C6A55FEADFF4E360CA18D818AB7417BE"
           },
           "textMode": "section-assigned",
           "physicalOwners": [
@@ -56276,6 +56396,12 @@
         }
       ],
       "dependencies": [
+        {
+          "path": "include/common/syncprintf.h",
+          "bytes": 394,
+          "sha256": "E5AA5C22C7F362E0D4CD76C8976FABE7AB87F216ECF2D538DF3C7AF93FFC0970",
+          "file": "game/accepted/library/include/common/syncprintf.h"
+        },
         {
           "path": "include/game/unit_record_lookup.h",
           "bytes": 386,
@@ -56690,7 +56816,7 @@
     {
       "source": "src/lib/func_00127830.c",
       "sourceClass": "PURE_C",
-      "sourceSha256": "7D02744BAD0E99112E0F438F5913245C381A553FEF9857A80C6F0F5C7E96270B",
+      "sourceSha256": "F0FE3CBABF9EB45959F1F0C2831008582934CCF08CC1473B4106B9D17D7DBE03",
       "file": "game/accepted/library/src/lib/func_00127830.c",
       "symbols": [
         "func_00127830"
@@ -56703,8 +56829,8 @@
           ],
           "proof": {
             "path": "generated/c/func_00127830.source-object-proof.json",
-            "bytes": 66930,
-            "sha256": "7BA51ECC49F7832F7B8AECF2C10560285766A00ACBA4966BC81DDF1447BA14D9"
+            "bytes": 67101,
+            "sha256": "CD9CD0D487DA249606238BAB13239AB58E2A8216A4713FA80DE4CABF1FB26C86"
           },
           "textMode": "section-assigned",
           "physicalOwners": [
@@ -56719,9 +56845,15 @@
       ],
       "dependencies": [
         {
+          "path": "include/common/syncprintf.h",
+          "bytes": 394,
+          "sha256": "E5AA5C22C7F362E0D4CD76C8976FABE7AB87F216ECF2D538DF3C7AF93FFC0970",
+          "file": "game/accepted/library/include/common/syncprintf.h"
+        },
+        {
           "path": "include/game/boot_command_stream.h",
-          "bytes": 280,
-          "sha256": "34374A314ABB7181D3622C59DBC1F65A259B8A6F8BA10A1DE4E749959858020B",
+          "bytes": 541,
+          "sha256": "8C9271B42F27FEFF106401C5B6A2A2938A41CFDFE45AE3F2202284D5FCFDC6F5",
           "file": "game/accepted/library/include/game/boot_command_stream.h"
         }
       ],
@@ -59764,7 +59896,7 @@
     {
       "source": "src/lib/func_0013c060.c",
       "sourceClass": "PURE_C",
-      "sourceSha256": "56045361164442E911A68F22E0F9B4DFDEE33936493599A3DD25A36EC0BE20E4",
+      "sourceSha256": "C32EA5D3247A51AD6AD366AC61BF0CEA3D0C9C3ECF7083FC1A5BA952980230C5",
       "file": "game/accepted/library/src/lib/func_0013c060.c",
       "symbols": [
         "func_0013C060"
@@ -59777,8 +59909,8 @@
           ],
           "proof": {
             "path": "generated/c/func_0013C060.source-object-proof.json",
-            "bytes": 95793,
-            "sha256": "D8DC0E8367923C13AFE745C434D7CC083F60B8509A0069C26E5139C92BFD35FC"
+            "bytes": 95968,
+            "sha256": "EB983415B9173389796D454510AE73B56C8CA19082F7A3F7E13E9B57841190EA"
           },
           "textMode": "section-assigned",
           "physicalOwners": [
@@ -59791,7 +59923,14 @@
           ]
         }
       ],
-      "dependencies": [],
+      "dependencies": [
+        {
+          "path": "include/common/syncprintf.h",
+          "bytes": 394,
+          "sha256": "E5AA5C22C7F362E0D4CD76C8976FABE7AB87F216ECF2D538DF3C7AF93FFC0970",
+          "file": "game/accepted/library/include/common/syncprintf.h"
+        }
+      ],
       "compiler": {
         "manifestPath": "docs/external-intake/phase6-kmc-reproduction-20260801/reproduction-manifest.json",
         "manifestSha256": "98C8ACC06A8FBF40DADBD25AE20C2539E8765E14EA12895158C37CC413D06C26",
@@ -60893,7 +61032,7 @@
     {
       "source": "src/lib/func_00172364.c",
       "sourceClass": "PURE_C",
-      "sourceSha256": "C441D0F8871DB1493633BADE6EA991EB9B91F6F42BCA09076BF9D14E8F9F305B",
+      "sourceSha256": "39A7A18FAD106D5A65EB4B2E5FEC0DD32D64E0DE2F17F7C10231B84075FAC4D6",
       "file": "game/accepted/library/src/lib/func_00172364.c",
       "symbols": [
         "func_00172364"
@@ -60906,8 +61045,8 @@
           ],
           "proof": {
             "path": "generated/c/func_00172364.source-object-proof.json",
-            "bytes": 17299,
-            "sha256": "42DDDBC48E83BBEDA3D955125F358DE7231B66C575A81D06F0D4E3A514E28A38"
+            "bytes": 17481,
+            "sha256": "6CBA2B56CAFDE8D1EDEE24A02DF4C441017FAE348CFDC72B10CF5F7592A24665"
           },
           "textMode": "section-assigned",
           "physicalOwners": [
@@ -60920,7 +61059,14 @@
           ]
         }
       ],
-      "dependencies": [],
+      "dependencies": [
+        {
+          "path": "include/game/boot_command_stream.h",
+          "bytes": 541,
+          "sha256": "8C9271B42F27FEFF106401C5B6A2A2938A41CFDFE45AE3F2202284D5FCFDC6F5",
+          "file": "game/accepted/library/include/game/boot_command_stream.h"
+        }
+      ],
       "compiler": {
         "manifestPath": "docs/external-intake/phase6-kmc-reproduction-20260801/reproduction-manifest.json",
         "manifestSha256": "98C8ACC06A8FBF40DADBD25AE20C2539E8765E14EA12895158C37CC413D06C26",
@@ -61879,7 +62025,7 @@
     {
       "source": "src/lib/func_001957D0.c",
       "sourceClass": "PURE_C",
-      "sourceSha256": "5C6E9B52C15500205C25BA573E524F1198007A62B4265B6B2BEEE4204DAAC6DB",
+      "sourceSha256": "80B9F163EF31864B8506EEA3EE2DCAD25B7840D12926F011A8EFDB96080A7021",
       "file": "game/accepted/library/src/lib/func_001957D0.c",
       "symbols": [
         "func_001957D0"
@@ -61892,8 +62038,8 @@
           ],
           "proof": {
             "path": "generated/c/func_001957D0.source-object-proof.json",
-            "bytes": 100880,
-            "sha256": "35E494696581EE5D7AEBE2130308282DCF302831F46B38E2B39CCB8E2E619384"
+            "bytes": 101051,
+            "sha256": "FA19019EC67E41562AFCE234CD4B9DF023D3916EB7098C92CB1F1C193DB13735"
           },
           "textMode": "section-assigned",
           "physicalOwners": [
@@ -61907,6 +62053,12 @@
         }
       ],
       "dependencies": [
+        {
+          "path": "include/common/syncprintf.h",
+          "bytes": 394,
+          "sha256": "E5AA5C22C7F362E0D4CD76C8976FABE7AB87F216ECF2D538DF3C7AF93FFC0970",
+          "file": "game/accepted/library/include/common/syncprintf.h"
+        },
         {
           "path": "include/common/types.h",
           "bytes": 219,
@@ -62019,7 +62171,7 @@
     {
       "source": "src/lib/func_001960A8.c",
       "sourceClass": "PURE_C",
-      "sourceSha256": "14610F7135A41AA5642545161F329DC1CD149C965EAF2005E9351E550829C6C1",
+      "sourceSha256": "3FB3E634FEA46A35CECA06A6C653A19FC54958AE4B31300C442C099794A92996",
       "file": "game/accepted/library/src/lib/func_001960A8.c",
       "symbols": [
         "func_001960A8"
@@ -62033,7 +62185,7 @@
           "proof": {
             "path": "generated/c/func_001960A8.source-object-proof.json",
             "bytes": 506945,
-            "sha256": "E8852D3C7CF94DBAFA1C4B0651EED5E72A955EAE4F2D9F08F33AB0BBC0B4FAC4"
+            "sha256": "2B251881265DC290D47C0AAC75F55410DCFD34AB694310F0EFBBDEBDA6F29A72"
           },
           "textMode": "section-assigned",
           "physicalOwners": [
@@ -62055,8 +62207,8 @@
         },
         {
           "path": "include/game/boot_command_stream.h",
-          "bytes": 280,
-          "sha256": "34374A314ABB7181D3622C59DBC1F65A259B8A6F8BA10A1DE4E749959858020B",
+          "bytes": 541,
+          "sha256": "8C9271B42F27FEFF106401C5B6A2A2938A41CFDFE45AE3F2202284D5FCFDC6F5",
           "file": "game/accepted/library/include/game/boot_command_stream.h"
         },
         {
@@ -63526,7 +63678,7 @@
     {
       "source": "src/lib/func_0019BE40.c",
       "sourceClass": "PURE_C",
-      "sourceSha256": "83278D454D91E756B79FFA5879BD32A31A73E0FCB92B3FD0FE9251E383876BED",
+      "sourceSha256": "9E224C435C1E01B0D3F16D71E3E2304AABD53158000A0F95B7EB6F97ECAC422E",
       "file": "game/accepted/library/src/lib/func_0019BE40.c",
       "symbols": [
         "func_0019BE40"
@@ -63540,7 +63692,7 @@
           "proof": {
             "path": "generated/c/func_0019BE40.source-object-proof.json",
             "bytes": 28547,
-            "sha256": "C168EB3C04833F49E45647D42E24A28229071474ECDE4EF7DB11DD131D66B431"
+            "sha256": "00BA16E2F91D81015D3AF06CFAE62E638DF574E30876E38AC8136871CF99CD8F"
           },
           "textMode": "section-assigned",
           "physicalOwners": [
@@ -63556,8 +63708,8 @@
       "dependencies": [
         {
           "path": "include/game/boot_command_stream.h",
-          "bytes": 280,
-          "sha256": "34374A314ABB7181D3622C59DBC1F65A259B8A6F8BA10A1DE4E749959858020B",
+          "bytes": 541,
+          "sha256": "8C9271B42F27FEFF106401C5B6A2A2938A41CFDFE45AE3F2202284D5FCFDC6F5",
           "file": "game/accepted/library/include/game/boot_command_stream.h"
         }
       ],
@@ -74045,7 +74197,7 @@
           "proof": {
             "path": "generated/c/func_0023A5EC.source-object-proof.json",
             "bytes": 200564,
-            "sha256": "1F67F44293B67E7E630696CB52BEF4FB513B89DD02F4333276B8B12BBE9BB57A"
+            "sha256": "B1CD0E9C9D6F10F3C9FCF739108A0155EA15F87C56FA655D0ABE723B4ECFC3D1"
           },
           "textMode": "section-assigned",
           "physicalOwners": [
@@ -74067,8 +74219,8 @@
         },
         {
           "path": "include/game/boot_archive_record.h",
-          "bytes": 2914,
-          "sha256": "943302D6BDC52A46C98866E27933AEF3347AE7B7B08178268BFBEFC719ECA3FA",
+          "bytes": 3349,
+          "sha256": "819969DE02457AF7D0B1BDBC51607BCA21DB653AA042C5FD9E6F1358547C29F4",
           "file": "game/accepted/library/include/game/boot_archive_record.h"
         },
         {
@@ -75664,7 +75816,7 @@
           "proof": {
             "path": "generated/c/func_00249A14.source-object-proof.json",
             "bytes": 43835,
-            "sha256": "4D7363B7B5821C1790B16576C40F72B75678F35392EA381D45665DDC1026ADDE"
+            "sha256": "81285FC54EB056051F6B7FC124E81A79BCB92A9638E1D57F371F9991E6379E85"
           },
           "textMode": "section-assigned",
           "physicalOwners": [
@@ -75686,8 +75838,8 @@
         },
         {
           "path": "include/game/boot_archive_record.h",
-          "bytes": 2914,
-          "sha256": "943302D6BDC52A46C98866E27933AEF3347AE7B7B08178268BFBEFC719ECA3FA",
+          "bytes": 3349,
+          "sha256": "819969DE02457AF7D0B1BDBC51607BCA21DB653AA042C5FD9E6F1358547C29F4",
           "file": "game/accepted/library/include/game/boot_archive_record.h"
         },
         {
@@ -98403,7 +98555,7 @@
     {
       "source": "src/lib/func_0028b0e0.c",
       "sourceClass": "PURE_C",
-      "sourceSha256": "17B1BE419C788171EF4EA877E52618CF93DBF8F92FC68829BF7102602137457F",
+      "sourceSha256": "CED850388AEDB6D93F729CBFCB34B71A72B4B178F4B3B44F0A6B0CBB4EE19ABC",
       "file": "game/accepted/library/src/lib/func_0028b0e0.c",
       "symbols": [
         "func_0028b0e0"
@@ -98416,8 +98568,8 @@
           ],
           "proof": {
             "path": "generated/c/func_0028b0e0.source-object-proof.json",
-            "bytes": 50712,
-            "sha256": "D0E9F4023E9315B8B51FFF6038B19FB0B60347DB237390DED59A4F9847C9A0C4"
+            "bytes": 50890,
+            "sha256": "C84024AFEF71310BA6EACE57A6940AE70CCF757CD8E7CFE6C9AA74EB85AA59FD"
           },
           "textMode": "section-assigned",
           "physicalOwners": [
@@ -98436,6 +98588,12 @@
           "bytes": 219,
           "sha256": "943133AAE4A5A2DF5FC41F480D969DF1DAD701C2C238B70E2DB42E168C922AB7",
           "file": "game/accepted/library/include/common/types.h"
+        },
+        {
+          "path": "include/game/boot_command_stream.h",
+          "bytes": 541,
+          "sha256": "8C9271B42F27FEFF106401C5B6A2A2938A41CFDFE45AE3F2202284D5FCFDC6F5",
+          "file": "game/accepted/library/include/game/boot_command_stream.h"
         },
         {
           "path": "include/game/combat_draw.h",
@@ -107437,7 +107595,7 @@
     {
       "source": "src/lib/movement_125460_125f84.c",
       "sourceClass": "PURE_C",
-      "sourceSha256": "A9F744CDC327BCFAFF10F5408215DF7B75D3DDDF2805A8A38DCC5C962A636A09",
+      "sourceSha256": "6BEA7553B01A467888B79E430BC3446108D7FD4F4271F0B9B32669C349CAA2AA",
       "file": "game/accepted/library/src/lib/movement_125460_125f84.c",
       "symbols": [
         "func_00125460",
@@ -107451,8 +107609,8 @@
           ],
           "proof": {
             "path": "generated/c/func_00125460.source-object-proof.json",
-            "bytes": 227733,
-            "sha256": "8F7189A32CC1BA27D5B53A9736969323FE39CE9F5F880DADA581D4A43075928A"
+            "bytes": 227904,
+            "sha256": "617CA7C86E0F4EB0EEEB023026F0BF2B58D7F46F0F00E79E3D9CACA87961CB79"
           },
           "textMode": "native-text-owner-projection",
           "physicalOwners": [
@@ -107471,8 +107629,8 @@
           ],
           "proof": {
             "path": "generated/c/func_00125F84.source-object-proof.json",
-            "bytes": 262883,
-            "sha256": "24CB22627A9B71EC513D7672B04AE69274FFADCD1DC70FC3E3CEC971D535AE1A"
+            "bytes": 263054,
+            "sha256": "BB5D4D368B7976B8A15BC0701B0F8A1C9460B76F1D534C5C089BBDDEDBD9CD22"
           },
           "textMode": "native-text-owner-projection",
           "physicalOwners": [
@@ -107486,6 +107644,12 @@
         }
       ],
       "dependencies": [
+        {
+          "path": "include/common/syncprintf.h",
+          "bytes": 394,
+          "sha256": "E5AA5C22C7F362E0D4CD76C8976FABE7AB87F216ECF2D538DF3C7AF93FFC0970",
+          "file": "game/accepted/library/include/common/syncprintf.h"
+        },
         {
           "path": "include/game/unit_cleanup.h",
           "bytes": 241,
@@ -112036,7 +112200,7 @@
     {
       "source": "src/lib/syncprintf_00023940.c",
       "sourceClass": "PURE_C",
-      "sourceSha256": "D63232F203B1684238F15E2688537C0461214582A0BB27DD703D7D3E408AE470",
+      "sourceSha256": "5354DA296CFAEBC57955D6356E55D535D9921B6053C8929A8FB534B399923FF0",
       "file": "game/accepted/library/src/lib/syncprintf_00023940.c",
       "symbols": [
         "func_00023940",
@@ -112050,8 +112214,8 @@
           ],
           "proof": {
             "path": "generated/c/func_00023940.source-object-proof.json",
-            "bytes": 18877,
-            "sha256": "B9C7DDD1A7104EB5A1E7FE157684E220C6AD2D7B9C20374A40ABFAA0181043BE"
+            "bytes": 19052,
+            "sha256": "A29D871AFE5BEFBD8F6442C148C7D2710BC2EAAD4266BC72BD5117F684739B04"
           },
           "textMode": "native-text-owner-projection",
           "physicalOwners": [
@@ -112070,8 +112234,8 @@
           ],
           "proof": {
             "path": "generated/c/func_00023954.source-object-proof.json",
-            "bytes": 19049,
-            "sha256": "6163EFEEC2F28D3BA54C57B4A7C8E612AAADCB6BF894C6A44FE99382FB3C6C74"
+            "bytes": 19224,
+            "sha256": "F76CAF753254AC6B053B03B316694E7E148049702F0BA613577062A74DA9302A"
           },
           "textMode": "native-text-owner-projection",
           "physicalOwners": [
@@ -112084,7 +112248,14 @@
           ]
         }
       ],
-      "dependencies": [],
+      "dependencies": [
+        {
+          "path": "include/common/syncprintf.h",
+          "bytes": 394,
+          "sha256": "E5AA5C22C7F362E0D4CD76C8976FABE7AB87F216ECF2D538DF3C7AF93FFC0970",
+          "file": "game/accepted/library/include/common/syncprintf.h"
+        }
+      ],
       "compiler": {
         "manifestPath": "docs/external-intake/phase6-kmc-reproduction-20260801/reproduction-manifest.json",
         "manifestSha256": "98C8ACC06A8FBF40DADBD25AE20C2539E8765E14EA12895158C37CC413D06C26",
@@ -113551,7 +113722,7 @@
     {
       "source": "src/overlays/descriptor_03/func_000f039c.c",
       "sourceClass": "PURE_C",
-      "sourceSha256": "726C9DF877CAC82971774DA03AF74021B4D610840F19B55283F3C2C323F99C31",
+      "sourceSha256": "A0A6365E68EAE774A2F938C52211D4B11655520FA18EA81F562BD2E749FCBB27",
       "file": "game/accepted/library/src/overlays/descriptor_03/func_000f039c.c",
       "symbols": [
         "func_000f039c"
@@ -113564,8 +113735,8 @@
           ],
           "proof": {
             "path": "generated/c/func_000f039c.source-object-proof.json",
-            "bytes": 16154,
-            "sha256": "8C95BB355164CA58C063377A8A072C0E18548DD61F0D0DE431FFDBFA6B862260"
+            "bytes": 16336,
+            "sha256": "1B7BB1E790552CA56EE81818DAAF9EB96E4698417EF32A8E056A9400623AC372"
           },
           "textMode": "section-assigned",
           "physicalOwners": [
@@ -113578,7 +113749,14 @@
           ]
         }
       ],
-      "dependencies": [],
+      "dependencies": [
+        {
+          "path": "include/game/boot_command_stream.h",
+          "bytes": 541,
+          "sha256": "8C9271B42F27FEFF106401C5B6A2A2938A41CFDFE45AE3F2202284D5FCFDC6F5",
+          "file": "game/accepted/library/include/game/boot_command_stream.h"
+        }
+      ],
       "compiler": {
         "manifestPath": "docs/external-intake/phase6-kmc-reproduction-20260801/reproduction-manifest.json",
         "manifestSha256": "98C8ACC06A8FBF40DADBD25AE20C2539E8765E14EA12895158C37CC413D06C26",
@@ -116627,7 +116805,7 @@
     {
       "source": "src/overlays/descriptor_07/func_00131C70.c",
       "sourceClass": "PURE_C",
-      "sourceSha256": "B3B8A005CC3A4ACD2730C438EA5DEAE7E9716258B57818F1806BFCB0800143D1",
+      "sourceSha256": "ED249A8AF6C6B4A9096F7ABED47D2964E0D2A4FA945E3B762D4E54E410AE888E",
       "file": "game/accepted/library/src/overlays/descriptor_07/func_00131C70.c",
       "symbols": [
         "func_00131C70"
@@ -116640,8 +116818,8 @@
           ],
           "proof": {
             "path": "generated/c/func_00131C70.source-object-proof.json",
-            "bytes": 24388,
-            "sha256": "768BA1CFCA1566004D0BB185AC23FC3B7641FFBE9D653FF4F0753D6F304F3D3A"
+            "bytes": 24570,
+            "sha256": "E62A3F0BA110CC7CD692DD2C2CED7CAE4123327D349F49E60B9C1237E74AE3F8"
           },
           "textMode": "section-assigned",
           "physicalOwners": [
@@ -116654,7 +116832,14 @@
           ]
         }
       ],
-      "dependencies": [],
+      "dependencies": [
+        {
+          "path": "include/game/boot_command_stream.h",
+          "bytes": 541,
+          "sha256": "8C9271B42F27FEFF106401C5B6A2A2938A41CFDFE45AE3F2202284D5FCFDC6F5",
+          "file": "game/accepted/library/include/game/boot_command_stream.h"
+        }
+      ],
       "compiler": {
         "manifestPath": "docs/external-intake/phase6-kmc-reproduction-20260801/reproduction-manifest.json",
         "manifestSha256": "98C8ACC06A8FBF40DADBD25AE20C2539E8765E14EA12895158C37CC413D06C26",
@@ -119330,7 +119515,7 @@
     {
       "source": "src/overlays/descriptor_09/func_00156E90.c",
       "sourceClass": "PURE_C",
-      "sourceSha256": "C8C08517C80BF8E0CF2F51245F2B2B94022C7AAA76378A3ED37CA0EB39070E90",
+      "sourceSha256": "F73D3C0973B8DE436FFF5D212F7B5730CD237BA16A0789D85B9AE81C9DCF9EF1",
       "file": "game/accepted/library/src/overlays/descriptor_09/func_00156E90.c",
       "symbols": [
         "func_00156E90"
@@ -119343,8 +119528,8 @@
           ],
           "proof": {
             "path": "generated/c/func_00156E90.source-object-proof.json",
-            "bytes": 28043,
-            "sha256": "308C042EC2B8FD9130E75F3BE632F0CC15C20CF5997296F14D807FB99C2FE244"
+            "bytes": 28218,
+            "sha256": "9C5F6ADB30FDFEA3F4FEA55165B2461223ECCBCBC6D7D09E110EE1F52E0DEAEC"
           },
           "textMode": "section-assigned",
           "physicalOwners": [
@@ -119357,7 +119542,14 @@
           ]
         }
       ],
-      "dependencies": [],
+      "dependencies": [
+        {
+          "path": "include/common/syncprintf.h",
+          "bytes": 394,
+          "sha256": "E5AA5C22C7F362E0D4CD76C8976FABE7AB87F216ECF2D538DF3C7AF93FFC0970",
+          "file": "game/accepted/library/include/common/syncprintf.h"
+        }
+      ],
       "compiler": {
         "manifestPath": "docs/external-intake/phase6-kmc-reproduction-20260801/reproduction-manifest.json",
         "manifestSha256": "98C8ACC06A8FBF40DADBD25AE20C2539E8765E14EA12895158C37CC413D06C26",
@@ -123631,7 +123823,7 @@
           "proof": {
             "path": "generated/c/func_0020F5B4.source-object-proof.json",
             "bytes": 25230,
-            "sha256": "02C527083E2B764DF850678F8A38FAB5164883F789140D32534CE4F98F4C22B2"
+            "sha256": "AA2AB83E539AC7D0C15516981CC8D5833FB98A01933BA45346E3AA67B2D4EAAA"
           },
           "textMode": "section-assigned",
           "physicalOwners": [
@@ -123653,8 +123845,8 @@
         },
         {
           "path": "include/game/boot_archive_record.h",
-          "bytes": 2914,
-          "sha256": "943302D6BDC52A46C98866E27933AEF3347AE7B7B08178268BFBEFC719ECA3FA",
+          "bytes": 3349,
+          "sha256": "819969DE02457AF7D0B1BDBC51607BCA21DB653AA042C5FD9E6F1358547C29F4",
           "file": "game/accepted/library/include/game/boot_archive_record.h"
         },
         {
@@ -147065,7 +147257,7 @@
           "proof": {
             "path": "generated/c/func_001CEAD0.source-object-proof.json",
             "bytes": 24990,
-            "sha256": "D4B39111D800D36EDFBFED405AFB68ED77425108FBE73FE40D2AB056906F1013"
+            "sha256": "4C49F9515815DF2C1184BCC97CC891F9BA2E35DF8B94A16E9F1A703C5C6356D8"
           },
           "textMode": "section-assigned",
           "physicalOwners": [
@@ -147087,8 +147279,8 @@
         },
         {
           "path": "include/game/boot_archive_record.h",
-          "bytes": 2914,
-          "sha256": "943302D6BDC52A46C98866E27933AEF3347AE7B7B08178268BFBEFC719ECA3FA",
+          "bytes": 3349,
+          "sha256": "819969DE02457AF7D0B1BDBC51607BCA21DB653AA042C5FD9E6F1358547C29F4",
           "file": "game/accepted/library/include/game/boot_archive_record.h"
         },
         {
@@ -148320,7 +148512,7 @@
     {
       "source": "src/overlays/descriptor_16/func_0027B450.c",
       "sourceClass": "PURE_C",
-      "sourceSha256": "4D9236F82F0C491ECE65D875C14E3A7381999A2554C4B7075D7780F0CE927694",
+      "sourceSha256": "CB190D1CCC9A057C7F9210F92F173788404AFB235FE03945B19EF735E8B403D0",
       "file": "game/accepted/library/src/overlays/descriptor_16/func_0027B450.c",
       "symbols": [
         "func_0027B450"
@@ -148333,8 +148525,8 @@
           ],
           "proof": {
             "path": "generated/c/func_0027B450.source-object-proof.json",
-            "bytes": 52431,
-            "sha256": "C2DCC2BD03BCFCA79D9BEC091FDB634E650B72EBE2B2223B1ED7E306B9F721CC"
+            "bytes": 52613,
+            "sha256": "54B9017455A72B2C1B33DD1EF06F5E4D2BA9A55BBED784A89005F6C3BF331170"
           },
           "textMode": "section-assigned",
           "physicalOwners": [
@@ -148347,7 +148539,14 @@
           ]
         }
       ],
-      "dependencies": [],
+      "dependencies": [
+        {
+          "path": "include/game/boot_command_stream.h",
+          "bytes": 541,
+          "sha256": "8C9271B42F27FEFF106401C5B6A2A2938A41CFDFE45AE3F2202284D5FCFDC6F5",
+          "file": "game/accepted/library/include/game/boot_command_stream.h"
+        }
+      ],
       "compiler": {
         "manifestPath": "docs/external-intake/phase6-kmc-reproduction-20260801/reproduction-manifest.json",
         "manifestSha256": "98C8ACC06A8FBF40DADBD25AE20C2539E8765E14EA12895158C37CC413D06C26",
@@ -149340,7 +149539,7 @@
     {
       "source": "src/overlays/descriptor_18/func_001BA3EC.c",
       "sourceClass": "PURE_C",
-      "sourceSha256": "617499A769574F560245FF18C0765DC5A704139A2C11D2A3AD03AF2A77ED2902",
+      "sourceSha256": "432FED47E98FBAF547DECD7FBCE50D01F672EEB48F2DED2FBE56B695AA7A646A",
       "file": "game/accepted/library/src/overlays/descriptor_18/func_001BA3EC.c",
       "symbols": [
         "func_001BA3EC"
@@ -149354,7 +149553,7 @@
           "proof": {
             "path": "generated/c/func_001BA3EC.source-object-proof.json",
             "bytes": 24537,
-            "sha256": "35FAEE7E546FAA445EE0240079A1702421EDA999E38628E87594DCE0B0447C7A"
+            "sha256": "8E9935CA079E2234E2381C50610DA41341966C78F10976148EC5D4A2F6DA405D"
           },
           "textMode": "section-assigned",
           "physicalOwners": [
@@ -149370,8 +149569,8 @@
       "dependencies": [
         {
           "path": "include/game/boot_command_stream.h",
-          "bytes": 280,
-          "sha256": "34374A314ABB7181D3622C59DBC1F65A259B8A6F8BA10A1DE4E749959858020B",
+          "bytes": 541,
+          "sha256": "8C9271B42F27FEFF106401C5B6A2A2938A41CFDFE45AE3F2202284D5FCFDC6F5",
           "file": "game/accepted/library/include/game/boot_command_stream.h"
         }
       ],
@@ -149857,7 +150056,7 @@
     {
       "source": "src/overlays/descriptor_18/func_001BADD0.c",
       "sourceClass": "PURE_C",
-      "sourceSha256": "886D6CCF7E2BB051647BDBD2686CAB0EC37DBED7042281B8CEF42BD98AB9E4EA",
+      "sourceSha256": "A17DF84AB578507E9AABF4FD6FCBEC9EACFCA08C3F566F2C90EC4EAEA108A909",
       "file": "game/accepted/library/src/overlays/descriptor_18/func_001BADD0.c",
       "symbols": [
         "func_001BADD0"
@@ -149870,8 +150069,8 @@
           ],
           "proof": {
             "path": "generated/c/func_001BADD0.source-object-proof.json",
-            "bytes": 29113,
-            "sha256": "CB91C81C7EC3D26014998276179795B0403226B8AA1BB79B2FF9FB5DA511A8ED"
+            "bytes": 29295,
+            "sha256": "F294B6A6CC3ED8C2844C5B2DC79BCFDAE44CC616A56541B2AD2249E17ED3B73A"
           },
           "textMode": "section-assigned",
           "physicalOwners": [
@@ -149884,7 +150083,14 @@
           ]
         }
       ],
-      "dependencies": [],
+      "dependencies": [
+        {
+          "path": "include/game/boot_command_stream.h",
+          "bytes": 541,
+          "sha256": "8C9271B42F27FEFF106401C5B6A2A2938A41CFDFE45AE3F2202284D5FCFDC6F5",
+          "file": "game/accepted/library/include/game/boot_command_stream.h"
+        }
+      ],
       "compiler": {
         "manifestPath": "docs/external-intake/phase6-kmc-reproduction-20260801/reproduction-manifest.json",
         "manifestSha256": "98C8ACC06A8FBF40DADBD25AE20C2539E8765E14EA12895158C37CC413D06C26",
