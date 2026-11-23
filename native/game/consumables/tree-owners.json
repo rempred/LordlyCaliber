@@ -61,12 +61,17 @@
       "name": "func_000c9850",
       "source": "consumables/tree-func_000c9850.c",
       "sourcePath": "src/lib/func_000c9850.c",
-      "sourceSha256": "90d9ea7908afe91b6b4a3e6004eebf7a7b3c87eb4f300539cad4675a7fa919e1",
+      "sourceSha256": "ba3a6e0fa07a8617077568b901f2bcd1d398d2565c577ae0e0f98307bd5e6fba",
       "headers": [
         {
           "path": "include/common/types.h",
           "file": "game/accepted/library/include/common/types.h",
           "sha256": "943133AAE4A5A2DF5FC41F480D969DF1DAD701C2C238B70E2DB42E168C922AB7"
+        },
+        {
+          "path": "include/game/menu_cursor_stack.h",
+          "file": "game/accepted/library/include/game/menu_cursor_stack.h",
+          "sha256": "F89F98BE48E73AA389842EE4D01EBF91887134675B76A0797EFC6A72E87F1484"
         },
         {
           "path": "include/game/scenario_item_views.h",
@@ -146,7 +151,7 @@
         "func_000c9850"
       ],
       "originalSource": "game/accepted/library/src/lib/func_000c9850.c",
-      "originalSourceSha256": "472fb0c67f1f6644688e4c2ced214ba4efa3c41c5eeef88a86f4c5e31d84941a"
+      "originalSourceSha256": "5786f5e228cf02a3102dc2b62c224cb075870f81264f2dfcafcd12385c5c1bed"
     },
     {
       "name": "func_001AD8CC",
@@ -293,12 +298,32 @@
       "name": "func_001A9290",
       "source": "consumables/tree-func_001a9290.c",
       "sourcePath": "src/lib/func_001A9290.c",
-      "sourceSha256": "9b0429b5d247345d2d0f2af0a157e06087aebca2746e621ed23ee9bf179ad549",
+      "sourceSha256": "ae46be75b002f8f790c5506912b2f075777f58973abd82929bc4e2adf871f3de",
       "headers": [
         {
           "path": "include/common/types.h",
           "file": "game/accepted/library/include/common/types.h",
           "sha256": "943133AAE4A5A2DF5FC41F480D969DF1DAD701C2C238B70E2DB42E168C922AB7"
+        },
+        {
+          "path": "include/game/combat_draw.h",
+          "file": "game/accepted/library/include/game/combat_draw.h",
+          "sha256": "DEA4C4DDDEA3D523C088558D41D15EDFCCC28C9467F48DA03E779F4F2F1A0B08"
+        },
+        {
+          "path": "include/game/cutscene_panels.h",
+          "file": "game/accepted/library/include/game/cutscene_panels.h",
+          "sha256": "14024A8725BCC7903FF6AF75AB49F6A76F8FC88A8640A6CA87946013107EFA5A"
+        },
+        {
+          "path": "include/game/indexed_record_lookup.h",
+          "file": "game/accepted/library/include/game/indexed_record_lookup.h",
+          "sha256": "E42A601D1243E969AAAFF6FF967279BB49AC3627EF124D7BDBAFA1B587FB3AC5"
+        },
+        {
+          "path": "include/game/panel_constructor.h",
+          "file": "game/accepted/library/include/game/panel_constructor.h",
+          "sha256": "F2DE0161B31ADE9066F32D417A5DEFE2F6C8A94503A7B1ECC7BE28FD02250803"
         },
         {
           "path": "include/game/scenario_item_views.h",
@@ -407,7 +432,7 @@
         "func_001A9290"
       ],
       "originalSource": "game/accepted/library/src/lib/func_001A9290.c",
-      "originalSourceSha256": "644f5ff93cbf6340d0254959fe4c15ef3019c97adbbd4d857c17a52796f650db"
+      "originalSourceSha256": "6bbaf45491a7de27ecf3b993ac7103146654ccf7ca0feaec1c25b4199e7400de"
     }
   ]
 }

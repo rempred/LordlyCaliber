@@ -101,12 +101,12 @@ for(const policy of [false,true])for(const wide of [false,true]){
 }
 {
  let {s}=original('002AAC60');
- s=queryDeclaration+range(s,'        } else if (unit->classId == 0x87) {','        func_002A9364(i, unit->classId',`        } else if (lc_visual_policy(unit->classId) & 0x1800) {
+ s=queryDeclaration+range(s,'        } else if (unit->class48.word == 0x87) {','        func_002A9364(i, unit->class48.word',`        } else if (lc_visual_policy(unit->class48.word) & 0x1800) {
             states[i] = 4;
             continue;
         }
 `);
- s=replace(s,'if (unit->classId == 0x87) seenLeader = 1;','if (lc_visual_policy(unit->classId) & 0x800) seenLeader = 1;');
+ s=replace(s,'if (unit->class48.word == 0x87) seenLeader = 1;','if (lc_visual_policy(unit->class48.word) & 0x800) seenLeader = 1;');
  qualify('002AAC60','policy',s);
 }
 {

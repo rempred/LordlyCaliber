@@ -6,15 +6,8 @@ extern int lc_movement_profile_selector(unsigned int, int);
 extern unsigned char lc_movement_raw(int, int);
 extern float lc_movement_factor(unsigned int, float, int);
 #include "game/effect_math_e04.h"
-typedef struct TerminalMotionActor {
-    unsigned char prefix[0x48];
-    int sourceArt;
-    int ownerContext;
-    unsigned char gap50[0xC];
-    unsigned int word5C;
-    unsigned int word60;
-    unsigned int word64;
-} TerminalMotionActor;
+#include "game/battle_roster_record.h"
+#include "game/class_field_lookups.h"
 
 /* Each observed profile has at most seven entries in the 0x84 allocation. */
 typedef struct TerminalProfile {
@@ -45,7 +38,7 @@ typedef struct TerminalMotionState {
     short coordinate2A;
     short coordinate2C;
     unsigned char gap2E[0x12];
-    TerminalMotionActor *actor;
+    BattleRosterRecord *actor;
     unsigned char gap44[0x54];
     float destinationX;
     float destinationZ;
@@ -63,10 +56,7 @@ float func_002016F4(int sourceArt, int ownerContext);
 float func_0002d3e0(float z, float x);
 double cos(double angle);
 double sin(double angle);
-unsigned char func_00043ad8(int sourceArt, int ownerContext);
-typedef struct TerminalObject TerminalObject;
-int func_00222344(TerminalObject *object, int x0, int z0, int x1, int z1);
-int resource_free(unsigned char *resource);
+void *resource_free(void *resource);
 void *resource_alloc(unsigned int bytes);
 void memset_00023780(void *destination, int bytes);
 void memcpy(void *source, void *destination, unsigned int bytes);
@@ -98,7 +88,7 @@ void func_0021E50C(TerminalMotionState *state)
 
     dx = (float)(state->coordinate28 - state->currentX);
     dz = (float)(state->coordinate2C - state->currentZ);
-    speed = func_002016F4(state->actor->sourceArt, state->actor->ownerContext);
+    speed = func_002016F4(state->actor->class48.word, state->actor->variant4C.word);
     incrementX = dx;
     if (dx != 0.0f) {
         angle = func_0002d3e0(dz, dx);
@@ -125,9 +115,9 @@ void func_0021E50C(TerminalMotionState *state)
     state->startX = (float)state->currentX;
     state->startZ = (float)state->currentZ;
 
-    if (func_00043ad8(state->actor->sourceArt & 0xFF,
-                     state->actor->ownerContext & 0xFF) == 1) {
-        duration = func_00222344((TerminalObject *)state->actor,
+    if (func_00043ad8(state->actor->class48.word & 0xFF,
+                     state->actor->variant4C.word & 0xFF) == 1) {
+        duration = func_00222344(state->actor,
             state->currentX, state->currentZ, state->coordinate28, state->coordinate2C);
         duration++;
         slot = ((TerminalProfileContext *)D_801CE8BC)->nextProfile % 10;
@@ -141,7 +131,7 @@ void func_0021E50C(TerminalMotionState *state)
         ((TerminalProfileContext *)D_801CE8BC)->nextProfile++;
         state->profile = ((TerminalProfileContext *)D_801CE8BC)->profiles[slot];
 
-        selector = lc_movement_profile_selector(lc_movement_raw(state->actor->sourceArt, state->actor->ownerContext), state->actor->ownerContext);
+        selector = lc_movement_profile_selector(lc_movement_raw(state->actor->class48.word, state->actor->variant4C.word), state->actor->variant4C.word);
         /* Preserve the retail predicate groups with the pinned compiler. */
         if (selector == 0x4A) {
             count = 5;

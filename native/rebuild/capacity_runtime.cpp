@@ -154,10 +154,20 @@ void compileCapacityRuntime(CapacityRuntimeBuild &b, quint32 codeAddress,
         if (quint64(b.codeAddress)+b.code.size()>0x80400000)
             throw Error("Capacity runtime exceeds 4 MB RAM");
     };
-    auto module=[&](const QString &name,const QByteArray &text,QMap<QString,quint32> symbols) {
+    auto module=[&](const QString &name,const QByteArray &text,QMap<QString,quint32> symbols,
+                    const QJsonArray &dependencies = {}) {
+        auto includes = headers;
+        for (const auto &value : dependencies) {
+            const auto header = value.toObject();
+            const auto key = header["path"].toString().sliced(8); // include/
+            const auto bytes = source(header["file"].toString().sliced(5)); // game/
+            if (sha256(bytes).toUpper() != header["sha256"].toString().toLatin1())
+                throw Error("Accepted capacity header changed: " + key);
+            includes.insert(key, bytes);
+        }
         symbols.insert(bindings); symbols.insert(b.entries);
         const auto compiled=compiler.compileModule(text,directory,"capacity_"+name,
-            b.codeAddress+quint32(b.code.size()),headers,symbols,true);
+            b.codeAddress+quint32(b.code.size()),includes,symbols,true);
         b.entries.insert(compiled.entries); append(compiled.bytes); return compiled;
     };
     auto core=source("scenarios/enemy-capacity.c")+"\n"+source("scenarios/capacity-tags.c")+
@@ -186,7 +196,8 @@ void compileCapacityRuntime(CapacityRuntimeBuild &b, quint32 codeAddress,
             symbols["D_8019367C"] = groupBase(b, "drops_source_index");
             if (b.missionWorldTable) symbols["D_801E7E16"] = b.missionWorldTable + 6;
         }
-        module(QFileInfo(o["adaptedSource"].toString()).baseName(),text,symbols);
+        module(QFileInfo(o["adaptedSource"].toString()).baseName(),text,symbols,
+               o["headers"].toArray());
     }
     QMap<QString,quint32> training{{"load_resource",0x8009dbb8},{"resource_size",0x8009daf4},
         {"free_resource",0x800712c4},{"load_archive",0x8007acb0},{"copy_bytes",0x80080998},

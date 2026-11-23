@@ -1,3 +1,5 @@
+#include "game/combat_state.h"
+
 typedef signed char s8;
 typedef unsigned char u8;
 typedef short s16;
@@ -6,16 +8,16 @@ typedef int s32;
 typedef unsigned int u32;
 
 extern u8 func_00043d70(int, int);
-extern int func_00204F34(int, int, int, int, int, int, u8 *, u8 *, u8 *);
-extern int func_002050AC(int, int, int, u8 *, u8 *, u8 *);
-extern void func_00208DC8(const void *, int);
+extern u32 func_00204F34(int, int, int, int, u32, u32, u8 *, u8 *, u8 *);
+extern u32 func_002050AC(u32, u32, u32, u8 *, u8 *, u8 *);
+extern void func_00208DC8(void *, int);
 extern int func_0020C014(void *);
-extern void func_0020C4B8(int, int, int, int *, int);
+extern void func_0020C4B8(int, int, int, int *, int *);
 extern void func_80093380(void *, unsigned int);
 extern void *func_0002CD70(void *, int, unsigned int);
 extern int rand(void);
-extern const u8 g_func_0015DF10_match[];
-extern const u8 g_func_0015DF10_default[];
+extern u8 g_func_0015DF10_match[];
+extern u8 g_func_0015DF10_default[];
 extern u16 D_801CF3F0[];
 extern u16 D_801CF3F2[];
 extern u16 D_801CF3F4[];
@@ -25,16 +27,6 @@ extern u8 D_80193BD4[];
 extern u8 D_80195574[];
 extern u8 D_801976DC;
 extern u8 D_801976E8;
-
-typedef struct {
-    s32 field00;
-    s16 field04, field06, field08, field0A, field0C, field0E, field10;
-    u8 field12[16];
-    s8 field22[16];
-    u8 field32[4], field36[4], field3A[4], field3E[4], field42[4];
-    u8 field46, field47, field48, pad49[3];
-    void *field4C;
-} Func001F1218State;
 
 void func_001F1218(Func001F1218State *state, int arg1, int arg2, int arg3, int arg4)
 {
@@ -49,7 +41,7 @@ void func_001F1218(Func001F1218State *state, int arg1, int arg2, int arg3, int a
     int classValue;
     int sum;
     void *positionChild;
-    const void *recipient;
+    void *recipient;
     void *child;
     void *parent;
     unsigned int i;

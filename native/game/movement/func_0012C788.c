@@ -5,6 +5,8 @@ extern int lc_movement_rule(unsigned int, unsigned int);
 extern int lc_movement_profile_selector(unsigned int, int);
 extern unsigned char lc_movement_raw(int, int);
 extern float lc_movement_factor(unsigned int, float, int);
+#include "game/unit_cleanup.h"
+
 typedef unsigned char u8;
 typedef unsigned int u32;
 typedef signed int s32;
@@ -22,11 +24,10 @@ extern f32 func_00106E48(RuntimeUnit *unit, f32 x, f32 z);
 extern f32 func_0002CB80(f32 x, f32 z);
 extern f32 func_8009CFE0(f32 first, f32 second);
 extern void func_00106CE0(f32 *current, f32 *target, f32 amount);
-extern void func_000016C4(void *pointer);
+extern void *func_000016C4(void *pointer);
 extern void func_0011B344(RuntimeUnit *unit);
 extern void func_00106F34(RuntimeUnit *unit);
 extern void func_00131828(RuntimeUnit *unit);
-extern void func_001072B8(RuntimeUnit *unit);
 extern s32 func_0012FB64(RuntimeUnit *unit, s32 index);
 
 static inline f32 float_word(u32 word)

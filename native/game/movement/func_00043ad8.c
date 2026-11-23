@@ -6,7 +6,7 @@ extern int lc_movement_profile_selector(unsigned int, int);
 extern unsigned char lc_movement_raw(int, int);
 extern float lc_movement_factor(unsigned int, float, int);
 extern unsigned char lc_movement_class_records[];
-typedef unsigned char u8;
+#include "game/class_field_lookups.h"
 
 typedef struct ClassEntry {
     u8 unk_00[0x28];

@@ -14,16 +14,16 @@ typedef s16 M2C_UNK16;
 typedef s32 M2C_UNK32;
 typedef s64 M2C_UNK64;
 
-M2C_UNK func_00208DC8(void *, M2C_UNK);
+void func_00208DC8(void *, s32);
 s32 func_0020BF7C();
 s32 func_0020BF8C();
 s32 func_0020F80C();
-M2C_UNK func_0021C3B0();
-s32 func_0021C970();
+void func_0021C3B0(void);
+u32 func_0021C970(u32 offset);
 M2C_UNK func_801EFAAC();
 M2C_UNK func_00023460(void *, void *, M2C_UNK);
-void *func_80070F30(M2C_UNK);
-M2C_UNK func_800712C4(void *);
+void *func_80070F30(u32);
+void *func_800712C4(void *);
 
 extern u8 *D_801CE8BC;
 extern u8 *D_801CE8C0;
@@ -142,7 +142,7 @@ block_22:
         *(u8 *)((s8 *)field_ptr + 0x13) = D_801E5C70[temp_a1_87];
     }
 block_23:
-    var_a0_75 = func_0021C970();
+    var_a0_75 = (s32)func_0021C970((u32)var_a0_75);
     if (var_a0_75 >= 0) {
         goto loop_5;
     }

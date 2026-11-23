@@ -3,8 +3,7 @@
 // Upstream is read-only; only its named, hash-bound proofs supply placement.
 const fs = require('node:fs'), path = require('node:path'), assert = require('node:assert/strict');
 const {readAcceptedEvidence, digest} = require('./decomp-evidence.cjs');
-function generate(root, native, stateFile) {
-  const evidence = readAcceptedEvidence(root, stateFile);
+function generate(root, native, stateFile, evidence = readAcceptedEvidence(root, stateFile)) {
   const imports = JSON.parse(fs.readFileSync(path.join(native, 'game/accepted/library-imports.json')));
   assert.equal(imports.fingerprint, evidence.state.fingerprint, 'Import accepted sources first');
   const groups = new Map();
@@ -120,10 +119,50 @@ function generate(root, native, stateFile) {
   return {schemaVersion: 1, generator: 'native/tools/generate-accepted-owners.cjs',
     fingerprint: evidence.state.fingerprint, revision: imports.revision, counts: imports.counts, sources};
 }
+// These runtime patches recompile the complete retail owner before applying an edit.
+function exportOwners(native, evidence, baseline) {
+  const names = ['func_0022EDD4','func_0022EC08','func_0022A964','func_000c37ec',
+    'func_0013C060','func_00101DDC','func_000E5968','func_00215CF0','func_002159D0',
+    'func_0010DDB4','func_0021EBBC'];
+  const owners = names.map(symbol => {
+    const target = evidence.targets.find(t => t.symbol === symbol);
+    const group = baseline.sources.find(g => g.targets.includes(symbol));
+    assert.ok(target && group && group.targets.length === 1, symbol);
+    const text = group.parts.filter(p => p.code);
+    const start = text[0].start, address = group.address;
+    let size = 0;
+    for (const part of text) {
+      assert.equal(part.start, start + size);
+      assert.equal(part.address, address + size);
+      assert.equal(part.offset, size);
+      size += part.size;
+    }
+    const source = target.sourceClass === 'HYBRID_C' ? 'accepted/hybrid/' + path.basename(group.source)
+        : group.source.slice('game/'.length);
+    assert.equal(digest(fs.readFileSync(path.join(native, 'game', source))), group.sourceSha256);
+    return {start, size, address, symbol, source, sourceClass: target.sourceClass,
+      sourceSha256: group.sourceSha256.toLowerCase(), sha256: target.linkedTargetSha256.toLowerCase(),
+      symbols: group.bindings,
+      headers: group.headers.map(h => ({name:h.path.slice('include/'.length),
+        source:h.file.slice('game/'.length), sha256:h.sha256.toLowerCase()})),
+      tables: group.parts.filter(p => !p.code).map(p => ({offset:p.offset, size:p.size,
+        address:p.address, sha256:p.sha256.toLowerCase()}))};
+  });
+  return {generator: 'native/tools/generate-accepted-owners.cjs', revision:baseline.revision,
+    acceptedFingerprint:baseline.fingerprint, owners};
+}
 if (require.main === module) {
   const native = path.resolve(__dirname, '..');
-  const result = generate(path.resolve(process.argv[2]), native, process.argv[3]);
-  fs.writeFileSync(path.join(native, 'game/accepted/rom-owners.json'), JSON.stringify(result, null, 2) + '\n');
+  const root = path.resolve(process.argv[2]), stateFile = process.argv[3];
+  const evidence = readAcceptedEvidence(root, stateFile);
+  const result = generate(root, native, stateFile, evidence);
+  const patches = exportOwners(native, evidence, result);
+  const effects = require('./generate-effect-owners.cjs').generate(root, native, stateFile, evidence);
+  for (const [name, catalog] of Object.entries({'owners.json':patches, 'effect-owners.json':effects,
+                                                'rom-owners.json':result})) {
+    const file = path.join(native, 'game/accepted', name), contents = JSON.stringify(catalog, null, 2) + '\n';
+    if (!fs.existsSync(file) || fs.readFileSync(file, 'utf8') !== contents) fs.writeFileSync(file, contents);
+  }
   require('node:child_process').execFileSync(process.execPath,
     [path.join(__dirname, 'generate-agent-rom-index.cjs'), path.resolve(process.argv[2])], {stdio: 'inherit'});
   console.log('Qualified ' + result.sources.length + ' complete accepted C sources');

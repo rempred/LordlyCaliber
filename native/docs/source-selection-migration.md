@@ -20,9 +20,11 @@ No user installation of Decomp is required.
 
 `game/accepted/owners.json` records the source hashes, headers, original ROM and
 RAM placement, linker bindings, original text hashes and switch-table hashes.
-The parent generator `tools/qualify_native_c_owners.py` freshly compiles each
-source and qualifies text and tables against the read-only master ROM. Its
-inputs are the authenticated accepted reports, bundled source and pinned tools.
+The parent generator `tools/qualify_native_c_owners.py` established the original
+qualification against the master ROM. The current intake generator
+`native/tools/generate-accepted-owners.cjs` derives these eleven entries from the
+same verified code, headers, relocation bindings and text hashes used by the full
+ROM catalog. The native build recompiles the sources with the pinned tools.
 Hybrid C is kept separately from the pure-C library, retaining its classification.
 
 `Compiler::compileAcceptedOwner` authenticates that source closure, compiles C,

@@ -6,7 +6,7 @@
       "size": 4580,
       "address": 2149666688,
       "source": "shops/func_001977E0.c",
-      "sourceSha256": "e0a710bbd0c99dd27d371ab75f3b3c041da5c33b0ac77f5bde97b1f4e4c96f2c",
+      "sourceSha256": "e8b4e53328c2e5ed176d26435390d3c9151e035582e270d937a39b4aa48afa0e",
       "sha256": "16c4698be6c1266df2d89a7ed46d020739d665cc84e39864fa3fcef71b7ece21",
       "cSourceSha256": "16c4698be6c1266df2d89a7ed46d020739d665cc84e39864fa3fcef71b7ece21",
       "padToOwner": true,
@@ -17,9 +17,34 @@
           "sha256": "943133aae4a5a2df5fc41f480d969df1dad701c2c238b70e2db42e168c922ab7"
         },
         {
+          "name": "game/combat_draw.h",
+          "source": "accepted/library/include/game/combat_draw.h",
+          "sha256": "dea4c4dddea3d523c088558d41d15edfccc28c9467f48da03e779f4f2f1a0b08"
+        },
+        {
+          "name": "game/cutscene_panels.h",
+          "source": "accepted/library/include/game/cutscene_panels.h",
+          "sha256": "14024a8725bcc7903ff6af75ab49f6a76f8fc88a8640a6ca87946013107efa5a"
+        },
+        {
+          "name": "game/indexed_record_lookup.h",
+          "source": "accepted/library/include/game/indexed_record_lookup.h",
+          "sha256": "e42a601d1243e969aaaff6ff967279bb49ac3627ef124d7bdbafa1b587fb3ac5"
+        },
+        {
+          "name": "game/panel_constructor.h",
+          "source": "accepted/library/include/game/panel_constructor.h",
+          "sha256": "f2de0161b31ade9066f32d417a5defe2f6c8a94503a7b1ecc7be28fd02250803"
+        },
+        {
           "name": "game/scenario_source_record.h",
           "source": "accepted/library/include/game/scenario_source_record.h",
           "sha256": "32c1b9f2c5c013955490f7e2c7a11ea914158d21927bcb6f20877927e0e1fd51"
+        },
+        {
+          "name": "game/sound_channel.h",
+          "source": "accepted/library/include/game/sound_channel.h",
+          "sha256": "84f6ad6060e16a913f3bb10306cfc7d4831fadf2f346ee2080eb61e30f749f41"
         }
       ],
       "symbols": {
@@ -121,7 +146,7 @@
       "size": 2800,
       "address": 2149671268,
       "source": "shops/func_001989C4.c",
-      "sourceSha256": "2731ef3320161da7048265cd1667f2644fd066c0a45003f88844bd43115ff244",
+      "sourceSha256": "f737ed03b6e93e78b6065ca6a29cf9f033d0016f460d449fb249776d327863fa",
       "sha256": "27a40b404160c387e5997d190bfa0a821caf448cdc6dae9f8e113a7e3a1a8925",
       "cSourceSha256": "27a40b404160c387e5997d190bfa0a821caf448cdc6dae9f8e113a7e3a1a8925",
       "padToOwner": true,
@@ -130,6 +155,21 @@
           "name": "common/types.h",
           "source": "accepted/library/include/common/types.h",
           "sha256": "943133aae4a5a2df5fc41f480d969df1dad701c2c238b70e2db42e168c922ab7"
+        },
+        {
+          "name": "game/combat_draw.h",
+          "source": "accepted/library/include/game/combat_draw.h",
+          "sha256": "dea4c4dddea3d523c088558d41d15edfccc28c9467f48da03e779f4f2f1a0b08"
+        },
+        {
+          "name": "game/cutscene_panels.h",
+          "source": "accepted/library/include/game/cutscene_panels.h",
+          "sha256": "14024a8725bcc7903ff6af75ab49f6a76f8fc88a8640a6ca87946013107efa5a"
+        },
+        {
+          "name": "game/indexed_record_lookup.h",
+          "source": "accepted/library/include/game/indexed_record_lookup.h",
+          "sha256": "e42a601d1243e969aaaff6ff967279bb49ac3627ef124d7bdbafa1b587fb3ac5"
         },
         {
           "name": "game/shop_price_interface.h",
@@ -201,7 +241,7 @@
       "size": 3320,
       "address": 2149674068,
       "source": "shops/func_001994B4.c",
-      "sourceSha256": "4fde4586c8f9a6194abd6e433a5b13f1d932b72ccae9085e76e3c02c36d36153",
+      "sourceSha256": "cc00f7d4f4fc504aa5313f5e4c5aac285762ec6af0ee26100a51a0f0126ef0eb",
       "sha256": "d127a36fdd49fd995ff6bf5869adc0a40e0a62aa4756c7bbd6a37d7e65cda699",
       "cSourceSha256": "d127a36fdd49fd995ff6bf5869adc0a40e0a62aa4756c7bbd6a37d7e65cda699",
       "padToOwner": true,
@@ -210,6 +250,16 @@
           "name": "common/types.h",
           "source": "accepted/library/include/common/types.h",
           "sha256": "943133aae4a5a2df5fc41f480d969df1dad701c2c238b70e2db42e168c922ab7"
+        },
+        {
+          "name": "game/combat_draw.h",
+          "source": "accepted/library/include/game/combat_draw.h",
+          "sha256": "dea4c4dddea3d523c088558d41d15edfccc28c9467f48da03e779f4f2f1a0b08"
+        },
+        {
+          "name": "game/cutscene_panels.h",
+          "source": "accepted/library/include/game/cutscene_panels.h",
+          "sha256": "14024a8725bcc7903ff6af75ab49f6a76f8fc88a8640a6ca87946013107efa5a"
         }
       ],
       "symbols": {
@@ -281,7 +331,7 @@
       "size": 1904,
       "address": 2149677620,
       "source": "shops/func_0019A294.c",
-      "sourceSha256": "0e76c7bb3a69b2d4904543d95223720a8646a8efdc75ab105f8586c4679cd199",
+      "sourceSha256": "f5daa483ec18f0f0671c37e4c0b2e9ac47bd8a12994cc5d54807c9b201a149a4",
       "sha256": "03dc44e6a63142737fe0433ca6fbee786b2a7511b0d5fa6ab965061479015f62",
       "cSourceSha256": "03dc44e6a63142737fe0433ca6fbee786b2a7511b0d5fa6ab965061479015f62",
       "padToOwner": true,
@@ -290,6 +340,16 @@
           "name": "common/types.h",
           "source": "accepted/library/include/common/types.h",
           "sha256": "943133aae4a5a2df5fc41f480d969df1dad701c2c238b70e2db42e168c922ab7"
+        },
+        {
+          "name": "game/combat_draw.h",
+          "source": "accepted/library/include/game/combat_draw.h",
+          "sha256": "dea4c4dddea3d523c088558d41d15edfccc28c9467f48da03e779f4f2f1a0b08"
+        },
+        {
+          "name": "game/cutscene_panels.h",
+          "source": "accepted/library/include/game/cutscene_panels.h",
+          "sha256": "14024a8725bcc7903ff6af75ab49f6a76f8fc88a8640a6ca87946013107efa5a"
         },
         {
           "name": "game/shop_price_interface.h",

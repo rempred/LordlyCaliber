@@ -42,6 +42,11 @@ set(LORDLY_N64_TOOLS "${CMAKE_CURRENT_SOURCE_DIR}/.local/n64-toolchain" CACHE PA
 file(GLOB_RECURSE accepted_effect_inputs CONFIGURE_DEPENDS
   "${CMAKE_CURRENT_SOURCE_DIR}/game/accepted/library/*.c"
   "${CMAKE_CURRENT_SOURCE_DIR}/game/accepted/library/*.h")
+set(accepted_headers ${accepted_effect_inputs})
+list(FILTER accepted_headers INCLUDE REGEX "\\.h$")
+qt_add_resources(lordly_engine accepted_headers PREFIX "/" BASE . FILES ${accepted_headers})
+set_property(SOURCE game/accepted/library/src/lib/func_00045e5c.c APPEND PROPERTY
+  INCLUDE_DIRECTORIES "${CMAKE_CURRENT_SOURCE_DIR}/game/accepted/library/include")
 set(accepted_effect_binary "${CMAKE_CURRENT_BINARY_DIR}/accepted-effects.bin")
 add_custom_command(OUTPUT "${accepted_effect_binary}"
   COMMAND "${NODE_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tools/build-accepted-effects.cjs"
@@ -142,9 +147,6 @@ target_sources(lordly_engine PRIVATE engine/body_markers.cpp rebuild/body_marker
 qt_add_resources(lordly_engine body_marker_sources PREFIX "/" BASE . FILES game/art/body-markers.s game/art/body-selection.c game/art/body-record.c game/art/pose-advance.c game/art/leader-slots.c game/art/equipment-register.s game/art/equipment-allocate.s game/art/equipment-image.s game/art/equipment-image-context.s game/art/equipment-image-kind.s game/art/body-construction.s game/art/body-roster-sticky.s game/art/body-entrance-skip.s game/art/body-entrance-sticky.s)
 file(GLOB body_policy_c CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/game/art/body-policy-*.c")
 qt_add_resources(lordly_engine body_policy_c_sources PREFIX "/" BASE . FILES ${body_policy_c} game/art/body-policy-c.json
-  game/accepted/library/include/game/combat_pose_pool.h
-  game/accepted/library/include/game/combat_pose_record.h
-  game/accepted/library/include/game/combat_types.h
   game/accepted/library/src/lib/func_00205C88.c
   game/accepted/library/src/lib/func_00206340.c
   game/accepted/library/src/lib/func_00207658.c
@@ -264,8 +266,7 @@ target_sources(lordly_engine PRIVATE engine/consumable_tree.cpp engine/consumabl
 qt_add_resources(lordly_engine consumable_tree_sources PREFIX "/" BASE . FILES
   game/consumables/tree.c game/consumables/tree-owners.json
   game/consumables/tree-func_000c4650.c game/consumables/tree-func_000c9850.c
-  game/consumables/tree-func_001ad8cc.c game/consumables/tree-func_001ad0e4.c game/consumables/tree-func_001a9290.c
-  game/accepted/library/include/common/types.h)
+  game/consumables/tree-func_001ad8cc.c game/consumables/tree-func_001ad0e4.c game/consumables/tree-func_001a9290.c)
 target_sources(lordly_engine PRIVATE engine/encounters.cpp engine/encounter_rate.cpp)
 target_sources(lordly_engine PRIVATE engine/creature_rewards.cpp rebuild/creature_rewards.cpp)
 target_sources(lordly_engine PRIVATE engine/scenario_rates.cpp rebuild/scenario_rates.cpp)
@@ -279,7 +280,7 @@ qt_add_resources(lordly_engine custom_callers PREFIX "/" BASE . FILES
   game/encounters/custom-owners/recruit.s game/encounters/custom-owners/talk_results.s)
 qt_add_resources(lordly_engine encounter_sources PREFIX "/" BASE . FILES game/encounters/dispatcher-hook-0.s game/encounters/dispatcher-hook-1.s game/encounters/dispatcher-hook-2.s game/encounters/dispatcher.json)
 qt_add_resources(lordly_engine encounter_labels PREFIX "/" BASE . FILES game/encounters/labels.json)
-qt_add_resources(lordly_engine consumable_sources PREFIX "/" BASE . FILES game/consumables/effects.json game/consumables/effects.s game/consumables/effects.c game/consumables/effects-c.json game/accepted/library/include/game/scenario_item_views.h)
+qt_add_resources(lordly_engine consumable_sources PREFIX "/" BASE . FILES game/consumables/effects.json game/consumables/effects.s game/consumables/effects.c game/consumables/effects-c.json)
 qt_add_resources(lordly_engine shop_sources PREFIX "/" BASE . FILES game/shops/owners.json game/shops/stock.c game/shops/selection-guard.c game/shops/consumers.json game/shops/func_001977E0.c game/shops/func_001989C4.c game/shops/func_001994B4.c game/shops/func_0019A294.c)
 target_link_libraries(lordly_engine PUBLIC Qt6::Core Qt6::Gui PRIVATE Qt6::Qml)
 target_sources(lordly_engine PRIVATE engine/project64_session.cpp)
@@ -680,9 +681,6 @@ endforeach()
 
 qt_add_resources(lordly_engine accepted_owner_sources PREFIX "/" BASE . FILES
   game/accepted/hybrid/func_000c37ec.c
-  game/accepted/library/include/common/types.h
-  game/accepted/library/include/game/scenario_source_record.h
-  game/accepted/library/include/game/shop_price_interface.h
   game/accepted/library/src/lib/sptask.c
   game/tools/chaos-call.json game/tools/chaos-task.c
   game/accepted/library/src/battle/func_002159D0.c
@@ -706,7 +704,7 @@ qt_add_resources(lordly_engine campaign_sources PREFIX "/" BASE . FILES game/cam
 target_sources(lordly_ui PRIVATE app/custom_content.cpp)
 
 file(GLOB movement_c_sources CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/game/movement/*")
-qt_add_resources(lordly_engine movement_sources PREFIX "/" BASE . FILES ${movement_c_sources} game/accepted/library/include/common/types.h game/accepted/library/include/game/effect_math_e04.h game/scenarios/enemy-capacity.h)
+qt_add_resources(lordly_engine movement_sources PREFIX "/" BASE . FILES ${movement_c_sources} game/scenarios/enemy-capacity.h)
 
 if(BUILD_TESTING)
   qt_add_executable(movement_types_tests tests/movement_types_tests.cpp)

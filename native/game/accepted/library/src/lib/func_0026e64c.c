@@ -1,3 +1,5 @@
+#include "game/effect_presentation_p06_internal.h"
+
 #include "game/effect_adapters_e08.h"
 #include "game/effect_dispatch_e07.h"
 #include "game/effect_math_e04.h"
@@ -33,20 +35,18 @@ typedef struct P02StateE64C {
     P02MotionE64C *value_2C;
 } P02StateE64C;
 
-extern void func_000016C4(void *);
+extern void *func_000016C4(void *);
 extern void func_00262B68(void);
 extern void func_00023780(void *, s32);
 extern void *func_00001330(u32);
 
-extern void func_00262830(s32);
+extern void func_00262830(s16);
 
 
 extern void func_00262C94(void *, s32, s32);
-extern void func_0026241C(P02RenderE64C *, s32, s32);
 extern void *func_0020C478(u32);
 
 extern void func_0020BDCC(s16, s32);
-extern void func_002623C4(P02RenderE64C *);
 extern u8 *p01_context_80220F68;
 extern u8 D_800EB290[], D_800EB240[];
 extern P02Vec3 p02_data_80220700;
@@ -87,8 +87,11 @@ static __inline__ void p02_message_1009(P02StateE64C *state)
     func_00262830(0x100A);
 }
 
-s32 func_0026e64c(u16 message, P02StateE64C *state)
+/* Use the payload address directly to retain KMC register allocation. */
+#define state ((P02StateE64C *)payload)
+s32 func_0026e64c(u32 command, void *payload)
 {
+    u16 message = (u16)command;
     s32 result = 0;
     P02Vec3 target;
     P02Vec3 position;
@@ -253,3 +256,4 @@ update_counter:
     }
     return result;
 }
+#undef state

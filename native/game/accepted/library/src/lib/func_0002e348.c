@@ -7,7 +7,7 @@ extern u32 D_800ABD74;
 extern u32 D_800ABD70;
 extern u32 D_800C47E0;
 extern u8 resource_archive_rom_base[];
-extern void func_0001A380(u32 rom_address, void *destination, u32 bytes);
+extern void func_0001A380(u32 rom_address, u8 *destination, u32 bytes);
 
 static inline u32 resource_header_word(u32 key)
 {
@@ -42,9 +42,9 @@ extern void *func_80071C04(u32 bytes);
 extern void *func_80070F30(u32 bytes);
 extern void *func_80071288(u32 bytes);
 extern void *func_8009DBB8(void *, u32);
-extern u32 func_8007A7E0(void *);
-extern void func_8007A110(void *, void *);
-extern void func_800712C4(void *);
+extern u32 func_8007A7E0(const u8 *src);
+extern u32 func_8007A110(u8 *dst, const u8 *src);
+extern void *func_800712C4(void *);
 
 void *func_0002e348(u32 key)
 {

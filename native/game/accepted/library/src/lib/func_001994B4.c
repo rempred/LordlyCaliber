@@ -1,3 +1,4 @@
+#include "game/cutscene_panels.h"
 #include "common/types.h"
 
 typedef struct { u32 w0, w1; } ShopGfx;
@@ -15,15 +16,16 @@ extern ShopCallback D_80219D28[], D_80219D40[];
 extern u8 *D_801F36C0, *D_801F0B90;
 extern u8 D_80210258[], D_80210298[], D_802102B8[], D_80212948[], D_802129D0[];
 extern u8 func_0019B21C(u8 category);
-extern u8 func_8016F500(u32 item), func_8016F540(u32 item);
-extern u8 func_8016F5C8(u32 item), func_8016F5E0(u32 item);
-extern u32 func_8016F580(u32 item), func_8016F598(u32 item);
+extern u8 func_8016F500(s32 item), func_8016F540(s32 item);
+extern u8 func_8016F5C8(s32 item);
+extern s32 func_8016F580(s32 item), func_8016F5E0(s32 item);
+extern u8 func_8016F598(s32 item);
 extern s32 func_8017B58C(void *text);
 extern void func_8017C4B4(s32 value);
 extern void func_80179034(void *text, s32 x, s32 y);
-extern void func_8009C550(void *dest, void *source);
-extern void func_8009C620(void *dest, void *source);
-extern s32 func_80093460(void *text);
+extern unsigned char *func_8009C550(unsigned char *destination, const unsigned char *source);
+extern u8 *func_8009C620(u8 *, const u8 *);
+extern s32 func_80093460(const signed char *text);
 extern void func_802027DC(void);
 extern void func_802012D8(void *data);
 extern void func_802001A8(s32 x, s32 y, s32 value, s32 digits);
@@ -228,15 +230,16 @@ extern void func_80200DD0(s32 x, s32 y, s32 size);
     COMMAND_WORK_PHASE(0xF1000000, wrapped_x, presence_or_scan_draw_word); \
 }
 
-void func_001994B4(u8 *window, u32 slot_word)
+void func_001994B4(Panel *panel, s32 slot)
 {
+    u8 *window = (u8 *)panel;
     s32 x, y;
     s32 row;
     u32 item, argument_item;
     u32 cached_loop_sync, flag_grid_or_vertical_word, byte_or_final_sync_word, first_byte_or_texture_y_word;
     u32 presence_or_scan_draw_word;
     char buffer[64];
-    slot_word = (slot_word << 1) + (u32)window;
+    u32 slot_word = ((u32)slot << 1) + (u32)window;
     if (*(s16 *)(slot_word + 0x18) == 0) { return; }
     /* This scratch first transports the X field word, then retains Y. */
     y = *(s32 *)(window + 0x2C);
@@ -296,9 +299,9 @@ void func_001994B4(u8 *window, u32 slot_word)
             tail = buffer + 1;
             buffer[0] = 14;
             func_8009C550(tail, D_80219BF8);
-            func_8009C620(buffer, D_80219DB0);
-            func_8009C620(buffer, D_80187BD4[func_8016F5E0(argument_item)]);
-            length = func_80093460(buffer);
+            func_8009C620((u8 *)buffer, D_80219DB0);
+            func_8009C620((u8 *)buffer, D_80187BD4[(u8)func_8016F5E0(argument_item)]);
+            length = func_80093460((const signed char *)buffer);
             buffer[length] = 15;
             tail[length] = 0;
             func_80179034(buffer, x + 2, y + 16);
@@ -318,7 +321,7 @@ void func_001994B4(u8 *window, u32 slot_word)
                     buffer[0] = 14;
                     tail = buffer + 1;
                     func_8009C550(tail, D_80213140[flag_index]);
-                    func_8009C620(buffer, D_80219DB4);
+                    func_8009C620((u8 *)buffer, D_80219DB4);
                     append_base = buffer;
                     suffix = D_80219C04;
                 } else if (byte_or_final_sync_word != 0) {
@@ -332,14 +335,14 @@ void func_001994B4(u8 *window, u32 slot_word)
                     buffer[0] = 14;
                     tail = buffer + 1;
                     func_8009C550(tail, D_80213140[flag_index]);
-                    func_8009C620(buffer, D_80219DB4);
+                    func_8009C620((u8 *)buffer, D_80219DB4);
                     append_base = buffer;
                     suffix = D_80219C0C;
                 } else {
                     goto display_secondary_text;
                 }
-                func_8009C620(append_base, suffix);
-                length = func_80093460(buffer);
+                func_8009C620((u8 *)append_base, suffix);
+                length = func_80093460((const signed char *)buffer);
                 delimiter = buffer;
                 delimiter += length;
                 flag_index = 15;
@@ -351,7 +354,7 @@ void func_001994B4(u8 *window, u32 slot_word)
             func_80179034(buffer, x + 8, y + 29);
         } else {
             func_80179034(D_80219BF8, x + 4, y + 16);
-            func_80179034(D_80187BD4[func_8016F5E0(argument_item)], x + 32, y + 29);
+            func_80179034(D_80187BD4[(u8)func_8016F5E0(argument_item)], x + 32, y + 29);
         }
     }
     func_802027DC();

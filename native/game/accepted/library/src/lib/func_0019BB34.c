@@ -1,18 +1,17 @@
-#include "common/types.h"
+#include "game/class_sprite.h"
 
 extern u32 D_8021A010[50];
 extern void *D_80219F48[50];
 extern void *D_8021A128, *D_8021A12C, *D_8021A130;
-extern u8 D_8021A134[];
+extern u16 *D_8021A134;
 extern s32 D_801F3658;
 extern u8 D_801971F2[][25];
 extern u8 D_80193BD1[][56];
 
-extern void *resource_alloc(s32 size);
-extern void resource_free(void *resource);
-extern u8 *func_0002E138(u32 key);
+extern void *resource_alloc(u32 size);
+extern void *resource_free(void *resource);
+extern void *func_0002E138(u32 key);
 extern void func_00023460(const void *source, void *destination, u32 size);
-extern void *func_8016FBE0(u32 field, s32 mode, void *output);
 
 void func_0019BB34(void)
 {
@@ -52,5 +51,5 @@ void func_0019BB34(void)
     D_8021A128 = func_0002E138(0x01DC2EE8);
     D_8021A12C = func_0002E138(0x01DCBFC2);
     D_8021A130 = func_8016FBE0(
-        D_80193BD1[D_801971F2[D_801F3658][0]][0], 0, D_8021A134);
+        D_80193BD1[D_801971F2[D_801F3658][0]][0], 0, &D_8021A134);
 }

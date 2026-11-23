@@ -7,11 +7,12 @@ param(
 $ErrorActionPreference = 'Stop'
 $sourceRoot = Split-Path -Parent $PSScriptRoot
 $accepted = Join-Path $sourceRoot 'game/accepted'
-$revisions = @('library-imports.json','rom-owners.json','rom-index.json') | ForEach-Object {
+$catalogs = @('library-imports.json','rom-owners.json','rom-index.json','owners.json','effect-owners.json')
+$revisions = $catalogs | ForEach-Object {
     (Get-Content -Raw -LiteralPath (Join-Path $accepted $_) | ConvertFrom-Json).revision
 }
-if ($revisions.Count -ne 3 -or !$revisions[0] -or @($revisions | Select-Object -Unique).Count -ne 1) {
-    throw 'The matching C library and ROM maps must use the same revision. Regenerate them with generate-accepted-owners.cjs before packaging.'
+if ($revisions.Count -ne $catalogs.Count -or !$revisions[0] -or @($revisions | Select-Object -Unique).Count -ne 1) {
+    throw 'The matching C library, ROM maps, export and effect preview catalogs must use the same revision. Regenerate them with generate-accepted-owners.cjs before packaging.'
 }
 $buildRoot = Join-Path $sourceRoot 'build\Release'
 $packageVersion = (Get-Item -LiteralPath (Join-Path $buildRoot 'LordlyCaliber.exe')).VersionInfo.ProductVersion

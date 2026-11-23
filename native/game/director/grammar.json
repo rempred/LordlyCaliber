@@ -1,8 +1,8 @@
 {
   "generator": "native/tools/generate-director-grammar.cjs",
   "source": "native/game/accepted/library/src/lib/func_00284288.c",
-  "sourceSha256": "897F1734CEF9A5D235FAAB1F3186D904B34A9DC448B91B3079A38CF99BADB585",
-  "sourceCommit": "fa42b5e8465332ffd9731acbfd37c3fbdf3791cc",
+  "sourceSha256": "334CF5E4B1B66488385DA3FB7CE0AFC7F7833BC0F4ABE5C550AB6F7767733CAF",
+  "sourceCommit": "87530794db28903f4d21a6a215518c286aceca55",
   "rows": [
     {
       "opcode": 0,

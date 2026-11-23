@@ -4,7 +4,7 @@ typedef signed short s16;
 typedef signed int s32;
 typedef unsigned int u32;
 
-typedef struct {
+typedef struct Func0004ED60Launch {
     s16 terminal_class;
     s16 environment;
     s16 field_4;
@@ -13,12 +13,13 @@ typedef struct {
 
 u32 func_8009DAF4(u32 resource);
 void *func_80071C04(u32 size);
-void func_8009DBB8(void *destination, u32 resource);
-s32 func_800712C4(void *pointer);
-u32 func_8007A7E0(void *source);
-void func_8007A110(void *destination, void *source);
+void *func_8009DBB8(void *destination, u32 resource);
+void *func_800712C4(void *pointer);
+u32 func_8007A7E0(const u8 *source);
+u32 func_8007A110(u8 *destination, const u8 *source);
 
-s32 func_0004ed60(s32 selector, Func0004ED60Launch *launch)
+s32 func_0004ed60(s32 selector, Func0004ED60Launch *launch,
+                   const Func0004ED60Launch *defaults, s32 selector_copy)
 {
     register u32 *buffer asm("$17");
     u32 flags;
@@ -37,9 +38,9 @@ s32 func_0004ed60(s32 selector, Func0004ED60Launch *launch)
 
     buffer = func_80071C04(func_8009DAF4(resource));
     func_8009DBB8(buffer, resource);
-    selector = func_8007A7E0(buffer);
+    selector = (s32)func_8007A7E0((const u8 *)buffer);
     decoded = func_80071C04(selector);
-    func_8007A110(decoded, buffer);
+    func_8007A110((u8 *)decoded, (const u8 *)buffer);
     func_800712C4(buffer);
 
     word_count = selector / 4;
@@ -72,7 +73,7 @@ s32 func_0004ed60(s32 selector, Func0004ED60Launch *launch)
             selector++;
         } while (selector < word_count);
     }
-    return func_800712C4(decoded);
+    return (s32)func_800712C4(decoded);
 }
 
 asm(".word 0\n.word 0\n.size func_0004ed60, .-func_0004ed60");

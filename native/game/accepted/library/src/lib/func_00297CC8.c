@@ -30,11 +30,11 @@ extern void *func_00294940(s32, u16 *, PanelSlot *);
 extern void func_00294B8C(PanelContent *, u8, PanelSlot *);
 extern void *func_00294C54(s32, u8, u16 *, PanelSlot *);
 extern void *func_00294FAC(void);
-extern s32 func_00294FEC(s32);
+extern s16 func_00294FEC(s32);
 extern void func_002950A0(PanelContent *, u8, PanelSlot *);
 extern void func_002952D4(PanelContent *, s32);
-extern s32 func_002953E0(s32);
-extern s32 func_002954B0(u16);
+extern s16 func_002953E0(s32);
+extern s32 func_002954B0(s32);
 extern void func_002956F8(PanelContent *, u8, PanelSlot *);
 extern void func_00295A54(PanelContent *, s32);
 extern void func_00295B9C(PanelContent *, u16);
@@ -90,7 +90,7 @@ void func_00297CC8(s32 slot, s32 preset)
         if (D_8018FDC0->link04 != panel) {
             Panel *link04 = panel->link04;
             Panel *link00 = panel->link00;
-            Panel *list;
+            PanelList *list;
             if (link04 != 0) {
                 link04->link00 = link00;
             }
@@ -261,7 +261,7 @@ void func_00297CC8(s32 slot, s32 preset)
         if (D_8018FDC0->link04 != panel) {
             Panel *link04 = panel->link04;
             Panel *link00 = panel->link00;
-            Panel *list;
+            PanelList *list;
             if (link04 != 0) {
                 link04->link00 = link00;
             }

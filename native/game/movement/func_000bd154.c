@@ -5,7 +5,7 @@ extern int lc_movement_rule(unsigned int, unsigned int);
 extern int lc_movement_profile_selector(unsigned int, int);
 extern unsigned char lc_movement_raw(int, int);
 extern float lc_movement_factor(unsigned int, float, int);
-typedef unsigned char u8;
+#include "game/class_field_lookups.h"
 
 typedef struct AssignmentEntry {
     u8 bytes[54];
@@ -23,8 +23,7 @@ typedef struct CharacterEntry {
     u8 unk_13[0x25];
 } CharacterEntry;
 
-extern u8 func_0016DBD8(u8, u8);
-extern int func_0016B088(u8, u8, u8, u8, int);
+extern int func_0016B088(u8, u8, u8, u8, u8);
 extern CharacterEntry D_80193BC0[];
 
 int func_000bd154(int arg0)

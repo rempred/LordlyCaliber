@@ -1,11 +1,12 @@
 #include "game/scenario_item_views.h"
+#include "game/menu_cursor_stack.h"
 
 extern u8 *D_80196AF8;
 extern u16 D_800E8100;
 extern u8 D_801939D4, D_801939D5;
 extern u8 D_8019A384[], D_8019A3DC[], D_8019A41C[];
-extern void *func_00001330(s32);
-extern void func_000016C4(void *);
+extern void *func_00001330(u32);
+extern void *func_000016C4(void *);
 extern void *func_0002e138(u32);
 extern s32 rand(void);
 extern u8 func_00045440(s32);
@@ -16,11 +17,10 @@ extern void func_000c54c0(s32);
 extern void func_000c6fe8(u16);
 extern u16 func_000c8d28(s16 *);
 extern void func_000c8f04(s16 *);
-extern void func_000ae30c(s32,s32,s32);
 extern void func_000b1f00(void);
 extern void func_000b1f4c(s32,s32,s32);
-extern void func_000b4a70(u32);
-extern void func_000b4b08(u32);
+extern void func_000b4a70(s32);
+extern void func_000b4b08(s32);
 extern void func_000b4bb8(void);
 extern void func_000b6b70(void),func_000b6ba8(void);
 extern void func_000b8a94(void),func_000b8aec(void),func_000b8b60(void),func_000b8d70(void);

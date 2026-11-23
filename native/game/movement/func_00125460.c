@@ -5,6 +5,8 @@ extern int lc_movement_rule(unsigned int, unsigned int);
 extern int lc_movement_profile_selector(unsigned int, int);
 extern unsigned char lc_movement_raw(int, int);
 extern float lc_movement_factor(unsigned int, float, int);
+#include "game/unit_cleanup.h"
+
 typedef unsigned char u8;
 typedef unsigned int u32;
 typedef signed int s32;
@@ -15,7 +17,7 @@ typedef struct RuntimeUnit RuntimeUnit;
 extern RuntimeUnit *D_801F0CB0[];
 extern u8 D_801F0D98[];
 extern f64 D_801EE730, D_801EE738;
-extern void resource_free(void *object);
+extern void *resource_free(void *object);
 extern f32 func_0002CB80(f32 first, f32 second);
 extern f32 func_8009CFE0(f32 first, f32 second);
 extern f32 func_801A63FC(s32 selector, f32 first, f32 second);
@@ -416,17 +418,16 @@ extern u16 *D_801F0DB4;
 extern u16 D_801F36D8[];
 extern u8 D_801EE740[];
 extern void *resource_alloc(u32 bytes);
-extern void resource_free(void *object);
+extern void *resource_free(void *object);
 extern void func_80093380(void *destination, s32 bytes);
 extern void func_80093540(const void *message);
 extern void func_00106CE0(f32 *first, f32 *second, f32 step);
 extern s32 func_00125298(RuntimeUnit *unit);
 extern s32 func_00107E38(MovementAux *aux);
 extern void func_00125460(s32 selector, RuntimeUnit *unit);
-extern void func_001072B8(RuntimeUnit *unit);
 extern void func_001289BC(RuntimeUnit *unit);
 extern s32 func_0012469C(RuntimeUnit *unit, f32 *point);
-extern s32 *func_00107D60(s32 first, s32 second, void *predecessors);
+extern s32 *func_00107D60(s32 first, s32 last, s32 *predecessors);
 extern void func_0011AECC(RuntimeUnit *unit);
 
 /* The complete owner contains the return delay and a four-byte original
@@ -648,7 +649,7 @@ unavailable_target:
         target = *(volatile s32 *)((u32)unit + (position << 2) + 0x54);
         if (visited[target] != 0) {
 construct_path:
-        path = func_00107D60(FIELD(unit, s32, 0x14), target, FIELD(aux, void *, 0x24));
+        path = func_00107D60(FIELD(unit, s32, 0x14), target, FIELD(aux, s32 *, 0x24));
             goto path_ready;
         }
     }

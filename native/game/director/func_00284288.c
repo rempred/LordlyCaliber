@@ -1,11 +1,5 @@
-/* Command-stream dispatcher, ROM 00284288..002861C8.
-* Numeric commands and field offsets retain uncertainty in their meanings.
-* Cursor updates after mode-dependent blocks are deliberately shared: KMC
-* merges their tails before filling the retail branch and call delay slots.
-* The two scalar control flags are separate locals, not a synthetic stack record.
-*/
-#ifndef OB64_GAME_CUTSCENE_AUDIO_ENVELOPE_H
-#define OB64_GAME_CUTSCENE_AUDIO_ENVELOPE_H
+#ifndef OB64_GAME_BATTLE_PANEL_RECORD_H
+#define OB64_GAME_BATTLE_PANEL_RECORD_H
 
 #ifndef OB64_COMMON_TYPES_H
 #define OB64_COMMON_TYPES_H
@@ -18,6 +12,37 @@ typedef signed int s32;
 typedef unsigned int u32;
 
 #endif
+
+typedef struct Panel1F {
+    u8 unk00[4];
+    s16 h4;
+    s16 h6;
+    s16 h8;
+    u8 unk0A[2];
+    s16 hC;
+    s16 hE;
+    s16 h10;
+    u8 marks[0x10];
+    u8 zero[0x10];
+    u8 unk32[0x14];
+    u8 b46;
+    u8 b47;
+} Panel1F;
+
+void func_001F0E04(Panel1F *panel, s32 state);
+
+#endif
+
+/* Command-stream dispatcher, ROM 00284288..002861C8.
+* Numeric commands and field offsets retain uncertainty in their meanings.
+* Cursor updates after mode-dependent blocks are deliberately shared: KMC
+* merges their tails before filling the retail branch and call delay slots.
+* The two scalar control flags are separate locals, not a synthetic stack record.
+*/
+#ifndef OB64_GAME_CUTSCENE_AUDIO_ENVELOPE_H
+#define OB64_GAME_CUTSCENE_AUDIO_ENVELOPE_H
+
+
 
 typedef struct CutsceneAudioEnvelope {
     s16 step;
@@ -51,10 +76,9 @@ void func_0001a050(void);
 void func_00045cb0(s8);
 s32 func_00045df4(s16);
 void func_000466f4();
-void func_00048024();
+s32 func_00048024(void);
 void func_00048294();
 void func_0004ecfc();
-void func_001F0E04(s32, s32);
 s32 func_0026285C(void *, u16);
 void func_0028308C(s32, s32, s32);
 void func_002831E0(s32, s32);
@@ -68,18 +92,18 @@ void func_00283740(void);
 void func_00283748(s32);
 void func_002838AC(s32, s32, s32, s32, s32, s32);
 void func_002839A8();
-s32 func_002839C4();
+s32 func_002839C4(void);
 void func_00283B30(void);
 s32 func_00283E14(s32);
 void func_00283FA8(s32, s32);
 s32 func_002861C8(s32 *nesting, s32 cursor, s32 *stream, s32 value, s32 skip, s32 scan_mode);
 s32 func_002864F8(s32);
-void func_0029A4C0(void *);
+void func_0029A4C0(s32 *);
 void func_0029A59C(s32, s32, s32, s32);
 void func_0029A7C4(u8, s32, s32, s32, s32, s32, s32, s32, s32);
 void func_0029AC44(s32);
 void func_0029AF24();
-void func_0029B78C(void *);
+void func_0029B78C(s32 *);
 void func_0029B9E0(s32);
 void func_0029BA80(s32, s32, s32, s32, s32, s32, s32, s32, s32);
 s32 func_0029BDC4(s32);
@@ -135,14 +159,14 @@ void func_002AF5C4();
 void func_002AF6C0(void *);
 void func_002AAC60(s32);
 void func_002AB2A8(s16);
-s16 func_002AB4DC();
+s32 func_002AB4DC(void);
 void func_00297CC8(s32, s32);
 void func_002AB508(s32);
-void func_002B0D30(s32, s32);
+s16 func_002B0D30(s32, s32);
 void func_002B0E8C(s32, s32, s32);
 s32 func_002B1014(void);
 void func_002B1028(s32, s32, s32);
-void func_002ABB3C(s32, s32, s32);
+s32 func_002ABB3C(s32, s32, s32);
 s32 func_002ABF64(s32);
 void func_002ABFD4(s32);
 void func_00298914(s32, s32);
@@ -177,7 +201,7 @@ void func_002B6CD0(u8, s32, s32, s32, s32, s32, s32, s32, s32, s32);
 void func_002B6E30(u8, s32, s32, s32);
 s32 func_002B6EDC(s32);
 s32 func_002B88C8(s16, s16);
-void resource_free(void *);
+void *resource_free(void *);
 extern u16 D_800E8100;
 extern u16 D_8018F1A0;
 extern void * D_8018F1A4;
@@ -499,7 +523,7 @@ s32 func_00284288(void) {
             command_result = func_002a3efc(*(s32 *)((s8 *)(((s32 *)(cursor * 4 + (s32)stream))) + (0xC)));
             break;
         case 0x28:
-            func_0029B78C((u8 *)stream + (cursor_byte_offset + 4));
+            func_0029B78C((s32 *)((u8 *)stream + (cursor_byte_offset + 4)));
             cursor += 8;
             break;
         case 0x29:
@@ -571,7 +595,7 @@ s32 func_00284288(void) {
             cursor += 7;
             break;
         case 0x36:
-            func_0029A4C0((u8 *)stream + (cursor * 4 + 4));
+            func_0029A4C0((s32 *)((u8 *)stream + (cursor * 4 + 4)));
             cursor += 7;
             break;
         case 0x39:
@@ -633,7 +657,7 @@ s32 func_00284288(void) {
             func_002AB2A8(args_3d);
             break;
         case 0x3E:
-            command_result = func_002AB4DC();
+            command_result = (s16)func_002AB4DC();
             scan_mode = 0;
             break;
         case 0x3F:
@@ -794,14 +818,14 @@ s32 func_00284288(void) {
             { s32 *args = (s32 *)(cursor * 4 + (s32)stream);
                 s32 index = args[1];
                 s32 value = args[2];
-                func_001F0E04(D_801D07D0 + index * 0x64 + 0x14, value);
+                func_001F0E04((struct Panel1F *)(D_801D07D0 + index * 0x64 + 0x14), value);
                 cursor += 2;
             }
             break;
         case 0x61:
             cursor += 2;
             func_001F0E04(
-                *(s32 *)((*(s32 *)((u8 *)command_address + 4) * 0xF8) + D_801D07D8) + 0x44,
+                (struct Panel1F *)(*(s32 *)((*(s32 *)((u8 *)command_address + 4) * 0xF8) + D_801D07D8) + 0x44),
                 *(s32 *)((u8 *)command_address + 8));
             break;
         case 0x62:

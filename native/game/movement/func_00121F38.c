@@ -5,6 +5,8 @@ extern int lc_movement_rule(unsigned int, unsigned int);
 extern int lc_movement_profile_selector(unsigned int, int);
 extern unsigned char lc_movement_raw(int, int);
 extern float lc_movement_factor(unsigned int, float, int);
+#include "game/unit_cleanup.h"
+
 typedef signed char s8;
 typedef unsigned char u8;
 typedef unsigned short u16;
@@ -35,7 +37,6 @@ extern u8 D_801971F1[];
 
 f32 func_000F315C(u8, f32, f32);                    /* extern */
 f32 func_000F3428(u8, f32, f32);                    /* extern */
-void func_001072B8(void *);                      /* extern */
 void func_0012EA80(s32, f32 *);                  /* extern */
 
 

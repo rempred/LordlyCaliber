@@ -120,11 +120,18 @@ def replace(text, old, new, count, name):
 output = NATIVE / 'game/scenarios/capacity'
 output.mkdir(exist_ok=True)
 catalog = []
+accepted = {row['source']: row for row in
+            json.loads((NATIVE / 'game/accepted/rom-owners.json').read_bytes())['sources']}
 for name, edits in EDITS.items():
     metadata = json.loads((args.bindings / name / 'bindings.json').read_text())
+    metadata['source'] = metadata['source'].replace('\\', '/')
+    owner = accepted[metadata['source']]
+    assert metadata['sourceSha256'].upper() == owner['sourceSha256']
+    if owner['headers']:
+        metadata['headers'] = owner['headers']
     source = NATIVE / metadata['source']
     assert hashlib.sha256(source.read_bytes()).hexdigest() == metadata['sourceSha256']
-    text = source.read_text()
+    text = source.read_text(encoding='utf-8')
     for old, new, count in edits:
         text = replace(text, old, new, count, name)
     if name in ROWS:

@@ -1,3 +1,7 @@
+#include "game/sound_channel.h"
+
+#include "game/panel_constructor.h"
+#include "game/indexed_record_lookup.h"
 #include "game/scenario_source_record.h"
 
 typedef double f64;
@@ -106,36 +110,38 @@ extern u8 D_801971F2[][25];
 extern u8 D_801971FD[][25];
 extern ShopValueRecord56 D_80193BC0[];
 extern f64 D_80219DA0, D_80219DA8;
-extern u8 D_800EB1F0;
-extern u8 D_80216164, D_80216C54, D_8021794C, D_80217A34;
-extern u8 D_802182E4, D_802181A4;
+extern SoundChannel D_800EB1F0;
+extern void D_80216164(Panel *panel, s32 slot);
+extern void D_80216C54(Panel *panel, s32 slot);
+extern void D_8021794C(Panel *panel, s32 slot);
+extern void D_80217A34(Panel *panel, s32 slot);
+extern void D_802182E4(Panel *panel, s32 slot);
+extern void D_802181A4(Panel *panel, s32 slot);
 
 extern void memset_00023780(void *destination, s32 size);
-extern void *resource_alloc(s32 size);
-extern void resource_free(void *resource);
+extern void *resource_alloc(u32 size);
+extern void *resource_free(void *resource);
 extern u8 func_0019B1B0(u32 equipment_id);
 extern void func_0019B800(s32 count);
 extern void func_0019BB34(void);
-extern void *func_00051eb0(s32, s32, const void *, s32, s32, s32,
-                           s32, s32, s32, s32, s32);
-extern void func_0019ADF0(void *object, s32 item, s32 mode);
+typedef struct ShopWindowBufferView ShopWindowBufferView;
+extern void func_0019ADF0(ShopWindowBufferView *window, s32 item, u8 mode);
 extern s32 func_801DCF90(void *unit);
 extern s32 func_0005148c(void *record);
 extern void func_0019BAB4(void);
-extern void func_0015DF10(s32 value);
+extern void func_0015DF10(u32 value);
 extern u8 func_802189BC(u8 category);
 extern u32 func_0019BD14(void);
 extern u8 func_0019B26C(u16 selected, u8 mode);
-extern s32 func_000453e0(u16 value);
-extern s32 func_000454b0(u16 value);
-extern void func_0019BAE4(u8 quantity, void *payload);
+extern signed char *func_000454b0(s32 value);
+extern void func_0019BAE4(s32 quantity, u8 *payload);
 extern void func_0019B710(u8 *quantity, u8 value);
-extern void func_0019B4C4(u16 selected, u8 quantity, s32 consumable);
+extern void func_0019B4C4(u16 selected, u32 quantity, u8 consumable);
 extern u8 func_001349BC(u8, void *, void *, s32, s32, s32, s32);
 extern u32 func_0014F300(s32 source_word);
-extern void func_0003fb94(const void *, s32);
+extern void func_0003fb94(SoundChannel *, s32);
 extern s32 func_00134830(u8, void *, s32, s32, u8, s32);
-extern void func_0019B63C(u16 selected, u8 count);
+extern void func_0019B63C(u16 selected, u32 count);
 extern void func_00052284(void *object);
 extern void func_0019BCA0(void);
 extern void func_0005219c(void *, s32, s16, s32, s32);
@@ -405,10 +411,10 @@ u8 func_001977E0(void)
         if (mask & input_words[0]) {
             if (D_8021A121 == D_8021A122) {
                 D_80219F00.arg_10 =
-                    (void *)func_000453e0((u16)D_80219F00.selected_id);
+                    func_000453e0((u16)D_80219F00.selected_id);
             } else {
                 D_80219F00.arg_10 =
-                    (void *)func_000454b0((u16)D_80219F00.selected_id);
+                    func_000454b0((u16)D_80219F00.selected_id);
             }
             func_0019BAE4(D_8021A123 & 0x7F,
                             D_80219F00.payload_18);
@@ -459,7 +465,7 @@ u8 func_001977E0(void)
             u8 selector = D_801971F2[D_801F3658][0];
             D_80219F00.arg_10 = &D_80193BC0[selector];
             D_80219F00.arg_14 =
-                (void *)func_000453e0((u16)D_80219F00.selected_id);
+                func_000453e0((u16)D_80219F00.selected_id);
             D_80219F00.prompt_code = 0x55;
             D_80219D24 = 8;
         }
@@ -551,7 +557,7 @@ u8 func_001977E0(void)
         if (mask & input_words[0]) {
             func_0019BAB4();
             D_80219F00.arg_10 =
-                (void *)func_000453e0((u16)D_80219F00.selected_id);
+                func_000453e0((u16)D_80219F00.selected_id);
             D_80219F00.prompt_code = 0x58;
             D_80219F00.prompt_variant = 2;
             D_80219D24 = 12;
@@ -609,7 +615,7 @@ u8 func_001977E0(void)
     case 13: {
         if (D_80219F00.tick >= 9) {
             D_80219F00.arg_10 =
-                (void *)func_000453e0((u16)D_80219F00.selected_id);
+                func_000453e0((u16)D_80219F00.selected_id);
             D_80219F00.prompt_code = 0x57;
             D_80219F00.prompt_variant = 2;
             D_80219D24 = 11;

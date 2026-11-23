@@ -24,14 +24,19 @@
       "size": 1124,
       "address": 2149328888,
       "source": "accepted/library/src/lib/func_00205C88.c",
-      "sourceSha256": "341b819486d390f8ea8dd5d668e3037852f65cc1dae7027c19cdc9a7fd1612c2",
+      "sourceSha256": "0011e234b7a4cabc1a71ce241e61fd8251dd3a40b8632a3e66260f31d2180acb",
       "sha256": "e19428f37be11fef7fc305b8c00656a123a2ee8fc29ce141faf0de09e572ba95",
       "padToOwner": true,
       "headers": [
         {
+          "name": "game/combat_pose_lookup.h",
+          "source": "accepted/library/include/game/combat_pose_lookup.h",
+          "sha256": "880d22f3410310f191038ce1c6594d9730aa03d49fd354e1195256233f4c5dda"
+        },
+        {
           "name": "game/combat_pose_pool.h",
           "source": "accepted/library/include/game/combat_pose_pool.h",
-          "sha256": "a7f8f0a2d927f54eb1e49a9bbd771e43ca9a58435baca9d6c6f5530c0fce35a1"
+          "sha256": "cee2400f08728cd9998777a5f3423d656c9e18afb3f2361013f540724d38362e"
         },
         {
           "name": "game/combat_types.h",
@@ -39,9 +44,14 @@
           "sha256": "dd2b627c22f084db4f668d27e8de3c3f3d8fdfc352f690034fe3e1a5655959d6"
         },
         {
+          "name": "combat_pose_lookup.h",
+          "source": "accepted/library/include/game/combat_pose_lookup.h",
+          "sha256": "880d22f3410310f191038ce1c6594d9730aa03d49fd354e1195256233f4c5dda"
+        },
+        {
           "name": "combat_pose_pool.h",
           "source": "accepted/library/include/game/combat_pose_pool.h",
-          "sha256": "a7f8f0a2d927f54eb1e49a9bbd771e43ca9a58435baca9d6c6f5530c0fce35a1"
+          "sha256": "cee2400f08728cd9998777a5f3423d656c9e18afb3f2361013f540724d38362e"
         },
         {
           "name": "combat_types.h",
@@ -80,19 +90,24 @@
       "size": 1352,
       "address": 2149330608,
       "source": "accepted/library/src/lib/func_00206340.c",
-      "sourceSha256": "78fbcf62a00579de02964e44da0dd302c23d3712b11eb295c37f42d6df203c2c",
+      "sourceSha256": "91bc725af52f378cb79a87a8f31cc525962194c18d065e9a6382ebb3cfac1706",
       "sha256": "6753b83ff5572518870614acf12801a678ad7e32a1b982d237d5db606969f9ef",
       "padToOwner": true,
       "headers": [
         {
+          "name": "game/combat_pose_lookup.h",
+          "source": "accepted/library/include/game/combat_pose_lookup.h",
+          "sha256": "880d22f3410310f191038ce1c6594d9730aa03d49fd354e1195256233f4c5dda"
+        },
+        {
           "name": "game/combat_pose_pool.h",
           "source": "accepted/library/include/game/combat_pose_pool.h",
-          "sha256": "a7f8f0a2d927f54eb1e49a9bbd771e43ca9a58435baca9d6c6f5530c0fce35a1"
+          "sha256": "cee2400f08728cd9998777a5f3423d656c9e18afb3f2361013f540724d38362e"
         },
         {
           "name": "game/combat_pose_record.h",
           "source": "accepted/library/include/game/combat_pose_record.h",
-          "sha256": "3ecff3eea02a4a2ab76e7e489b00ecdb2ffa2511382e95cd936f376509457815"
+          "sha256": "7fa97e41eb45509445c67849926cccdd650005ce7cb3b98d5af743ee6aaa6cba"
         },
         {
           "name": "game/combat_types.h",
@@ -100,14 +115,19 @@
           "sha256": "dd2b627c22f084db4f668d27e8de3c3f3d8fdfc352f690034fe3e1a5655959d6"
         },
         {
+          "name": "combat_pose_lookup.h",
+          "source": "accepted/library/include/game/combat_pose_lookup.h",
+          "sha256": "880d22f3410310f191038ce1c6594d9730aa03d49fd354e1195256233f4c5dda"
+        },
+        {
           "name": "combat_pose_pool.h",
           "source": "accepted/library/include/game/combat_pose_pool.h",
-          "sha256": "a7f8f0a2d927f54eb1e49a9bbd771e43ca9a58435baca9d6c6f5530c0fce35a1"
+          "sha256": "cee2400f08728cd9998777a5f3423d656c9e18afb3f2361013f540724d38362e"
         },
         {
           "name": "combat_pose_record.h",
           "source": "accepted/library/include/game/combat_pose_record.h",
-          "sha256": "3ecff3eea02a4a2ab76e7e489b00ecdb2ffa2511382e95cd936f376509457815"
+          "sha256": "7fa97e41eb45509445c67849926cccdd650005ce7cb3b98d5af743ee6aaa6cba"
         },
         {
           "name": "combat_types.h",
@@ -144,14 +164,19 @@
       "size": 1048,
       "address": 2149335496,
       "source": "accepted/library/src/lib/func_00207658.c",
-      "sourceSha256": "5388fdc19aa3603c3cc92920cda461be4a13db97c51be284c4bdb850909dc5d7",
+      "sourceSha256": "504ef31c48f973a3078bf2dd6a0d54857e8186bcb85a1027ad29c554cb06fe76",
       "sha256": "9ee0cd8ae020a0bd45351f069b10b8d4535ba3edfe2d389eaf02758f64dd2b95",
       "padToOwner": true,
       "headers": [
         {
+          "name": "game/combat_pose_lookup.h",
+          "source": "accepted/library/include/game/combat_pose_lookup.h",
+          "sha256": "880d22f3410310f191038ce1c6594d9730aa03d49fd354e1195256233f4c5dda"
+        },
+        {
           "name": "game/combat_pose_pool.h",
           "source": "accepted/library/include/game/combat_pose_pool.h",
-          "sha256": "a7f8f0a2d927f54eb1e49a9bbd771e43ca9a58435baca9d6c6f5530c0fce35a1"
+          "sha256": "cee2400f08728cd9998777a5f3423d656c9e18afb3f2361013f540724d38362e"
         },
         {
           "name": "game/combat_types.h",
@@ -159,9 +184,14 @@
           "sha256": "dd2b627c22f084db4f668d27e8de3c3f3d8fdfc352f690034fe3e1a5655959d6"
         },
         {
+          "name": "combat_pose_lookup.h",
+          "source": "accepted/library/include/game/combat_pose_lookup.h",
+          "sha256": "880d22f3410310f191038ce1c6594d9730aa03d49fd354e1195256233f4c5dda"
+        },
+        {
           "name": "combat_pose_pool.h",
           "source": "accepted/library/include/game/combat_pose_pool.h",
-          "sha256": "a7f8f0a2d927f54eb1e49a9bbd771e43ca9a58435baca9d6c6f5530c0fce35a1"
+          "sha256": "cee2400f08728cd9998777a5f3423d656c9e18afb3f2361013f540724d38362e"
         },
         {
           "name": "combat_types.h",
@@ -193,10 +223,31 @@
       "size": 812,
       "address": 2149826736,
       "source": "accepted/library/src/lib/func_002AB810.c",
-      "sourceSha256": "0a9b3ae271ac1b0214469301bacef8a8e68a95f9abcd53724fe890d603a0fb3e",
+      "sourceSha256": "fc051582ab53ee0c061c0ed2552d31b53f7611a0aae0952b1ee80c3e9586144a",
       "sha256": "a7f63418950ee849795e64ef0347e01efc79301b8e3e9da77c1d0c82cc69be31",
       "padToOwner": true,
-      "headers": [],
+      "headers": [
+        {
+          "name": "game/battle_record_flag.h",
+          "source": "accepted/library/include/game/battle_record_flag.h",
+          "sha256": "7193c1bfb114a9a9e7664607af8f52585e70a0138baac7cf98337ee4607ccd07"
+        },
+        {
+          "name": "game/battle_roster_record.h",
+          "source": "accepted/library/include/game/battle_roster_record.h",
+          "sha256": "5e67c8e3f99d2e619a65f3325e93766dd17c738862b2a97de6c0f3604c7a79cb"
+        },
+        {
+          "name": "battle_record_flag.h",
+          "source": "accepted/library/include/game/battle_record_flag.h",
+          "sha256": "7193c1bfb114a9a9e7664607af8f52585e70a0138baac7cf98337ee4607ccd07"
+        },
+        {
+          "name": "battle_roster_record.h",
+          "source": "accepted/library/include/game/battle_roster_record.h",
+          "sha256": "5e67c8e3f99d2e619a65f3325e93766dd17c738862b2a97de6c0f3604c7a79cb"
+        }
+      ],
       "symbols": {
         "func_0020C104": 2149354612,
         "func_0020C120": 2149354640,
@@ -216,10 +267,31 @@
       "size": 1176,
       "address": 2149823744,
       "source": "accepted/library/src/lib/func_002AAC60.c",
-      "sourceSha256": "9df05037cb46aee956e9825fde729317dd393feca795d5892f195ce1fdfe3020",
+      "sourceSha256": "2e12c17dad5c40a4efcad4e8e8fc04906e97bd47006759729d3ef1dbc91b6c6b",
       "sha256": "efa5492bfa568946dc485cd49e96fd6bfb58911d9a7e5fc5e3fe37fdbcd29fdf",
       "padToOwner": true,
-      "headers": [],
+      "headers": [
+        {
+          "name": "game/battle_record_flag.h",
+          "source": "accepted/library/include/game/battle_record_flag.h",
+          "sha256": "7193c1bfb114a9a9e7664607af8f52585e70a0138baac7cf98337ee4607ccd07"
+        },
+        {
+          "name": "game/battle_roster_record.h",
+          "source": "accepted/library/include/game/battle_roster_record.h",
+          "sha256": "5e67c8e3f99d2e619a65f3325e93766dd17c738862b2a97de6c0f3604c7a79cb"
+        },
+        {
+          "name": "battle_record_flag.h",
+          "source": "accepted/library/include/game/battle_record_flag.h",
+          "sha256": "7193c1bfb114a9a9e7664607af8f52585e70a0138baac7cf98337ee4607ccd07"
+        },
+        {
+          "name": "battle_roster_record.h",
+          "source": "accepted/library/include/game/battle_roster_record.h",
+          "sha256": "5e67c8e3f99d2e619a65f3325e93766dd17c738862b2a97de6c0f3604c7a79cb"
+        }
+      ],
       "symbols": {
         "D_8022A974": 2149755252,
         "resource_alloc": 2147946288,
@@ -247,10 +319,41 @@
       "size": 1064,
       "address": 2149827548,
       "source": "accepted/library/src/lib/func_002ABB3C.c",
-      "sourceSha256": "c732bc71fb13d1e2ce3c206e288830284d5e77a38cb089b7455e0f5bd774adac",
+      "sourceSha256": "3ad08cb79e14d3dc12f8eddb995abd731148322ffecefdcaaa6165441f238aef",
       "sha256": "c929df3aaf03d0de0969c4ec5acbbcbb3307e6c35fab22597f40097cfe1b4604",
       "padToOwner": true,
-      "headers": [],
+      "headers": [
+        {
+          "name": "game/battle_record_flag.h",
+          "source": "accepted/library/include/game/battle_record_flag.h",
+          "sha256": "7193c1bfb114a9a9e7664607af8f52585e70a0138baac7cf98337ee4607ccd07"
+        },
+        {
+          "name": "game/battle_roster_record.h",
+          "source": "accepted/library/include/game/battle_roster_record.h",
+          "sha256": "5e67c8e3f99d2e619a65f3325e93766dd17c738862b2a97de6c0f3604c7a79cb"
+        },
+        {
+          "name": "game/class_comparison.h",
+          "source": "accepted/library/include/game/class_comparison.h",
+          "sha256": "d4c196e80b9e8a79806f51c18c55c4bf6ea1f5f150e0c1484a5f00a43be6dca8"
+        },
+        {
+          "name": "battle_record_flag.h",
+          "source": "accepted/library/include/game/battle_record_flag.h",
+          "sha256": "7193c1bfb114a9a9e7664607af8f52585e70a0138baac7cf98337ee4607ccd07"
+        },
+        {
+          "name": "battle_roster_record.h",
+          "source": "accepted/library/include/game/battle_roster_record.h",
+          "sha256": "5e67c8e3f99d2e619a65f3325e93766dd17c738862b2a97de6c0f3604c7a79cb"
+        },
+        {
+          "name": "class_comparison.h",
+          "source": "accepted/library/include/game/class_comparison.h",
+          "sha256": "d4c196e80b9e8a79806f51c18c55c4bf6ea1f5f150e0c1484a5f00a43be6dca8"
+        }
+      ],
       "symbols": {
         "D_8022AC80": 2149756032,
         "D_801CE8BC": 2149378236,
@@ -278,20 +381,25 @@
       "size": 1120,
       "address": 2149328888,
       "source": "art/body-policy-00205C88-retail-narrow.c",
-      "sourceSha256": "f29e87718d30840f491edc0499f2c87aed557de954213c45ed1b58a98703a1f3",
+      "sourceSha256": "58ad6f5980abbcfe933398913eb3ef2cd0e9ff0ba9db5a9a93d242efad9f6105",
       "sha256": "9ff2c688adbf3b513dfb0595826b7d2fdc195786be8171d27160af01f42e18a9",
       "padToOwner": true,
       "original": {
         "source": "accepted/library/src/lib/func_00205C88.c",
-        "sourceSha256": "341b819486d390f8ea8dd5d668e3037852f65cc1dae7027c19cdc9a7fd1612c2",
+        "sourceSha256": "0011e234b7a4cabc1a71ce241e61fd8251dd3a40b8632a3e66260f31d2180acb",
         "size": 1124,
         "sha256": "e19428f37be11fef7fc305b8c00656a123a2ee8fc29ce141faf0de09e572ba95"
       },
       "headers": [
         {
+          "name": "game/combat_pose_lookup.h",
+          "source": "accepted/library/include/game/combat_pose_lookup.h",
+          "sha256": "880d22f3410310f191038ce1c6594d9730aa03d49fd354e1195256233f4c5dda"
+        },
+        {
           "name": "game/combat_pose_pool.h",
           "source": "accepted/library/include/game/combat_pose_pool.h",
-          "sha256": "a7f8f0a2d927f54eb1e49a9bbd771e43ca9a58435baca9d6c6f5530c0fce35a1"
+          "sha256": "cee2400f08728cd9998777a5f3423d656c9e18afb3f2361013f540724d38362e"
         },
         {
           "name": "game/combat_types.h",
@@ -299,9 +407,14 @@
           "sha256": "dd2b627c22f084db4f668d27e8de3c3f3d8fdfc352f690034fe3e1a5655959d6"
         },
         {
+          "name": "combat_pose_lookup.h",
+          "source": "accepted/library/include/game/combat_pose_lookup.h",
+          "sha256": "880d22f3410310f191038ce1c6594d9730aa03d49fd354e1195256233f4c5dda"
+        },
+        {
           "name": "combat_pose_pool.h",
           "source": "accepted/library/include/game/combat_pose_pool.h",
-          "sha256": "a7f8f0a2d927f54eb1e49a9bbd771e43ca9a58435baca9d6c6f5530c0fce35a1"
+          "sha256": "cee2400f08728cd9998777a5f3423d656c9e18afb3f2361013f540724d38362e"
         },
         {
           "name": "combat_types.h",
@@ -343,20 +456,25 @@
       "size": 1120,
       "address": 2149328888,
       "source": "art/body-policy-00205C88-retail-wide.c",
-      "sourceSha256": "e11be1698bbd8aa7dc6a02645b93b8111986d115547eb0867e02543c004f1e3e",
+      "sourceSha256": "fccbf9569231983401a00693e9c451af8fcecda23b148188860f0ca9d1cf80fd",
       "sha256": "728ae6f71e91d363d01868138f6940e1f554c2dbd7038ed79572805a24c9f72c",
       "padToOwner": true,
       "original": {
         "source": "accepted/library/src/lib/func_00205C88.c",
-        "sourceSha256": "341b819486d390f8ea8dd5d668e3037852f65cc1dae7027c19cdc9a7fd1612c2",
+        "sourceSha256": "0011e234b7a4cabc1a71ce241e61fd8251dd3a40b8632a3e66260f31d2180acb",
         "size": 1124,
         "sha256": "e19428f37be11fef7fc305b8c00656a123a2ee8fc29ce141faf0de09e572ba95"
       },
       "headers": [
         {
+          "name": "game/combat_pose_lookup.h",
+          "source": "accepted/library/include/game/combat_pose_lookup.h",
+          "sha256": "880d22f3410310f191038ce1c6594d9730aa03d49fd354e1195256233f4c5dda"
+        },
+        {
           "name": "game/combat_pose_pool.h",
           "source": "accepted/library/include/game/combat_pose_pool.h",
-          "sha256": "a7f8f0a2d927f54eb1e49a9bbd771e43ca9a58435baca9d6c6f5530c0fce35a1"
+          "sha256": "cee2400f08728cd9998777a5f3423d656c9e18afb3f2361013f540724d38362e"
         },
         {
           "name": "game/combat_types.h",
@@ -364,9 +482,14 @@
           "sha256": "dd2b627c22f084db4f668d27e8de3c3f3d8fdfc352f690034fe3e1a5655959d6"
         },
         {
+          "name": "combat_pose_lookup.h",
+          "source": "accepted/library/include/game/combat_pose_lookup.h",
+          "sha256": "880d22f3410310f191038ce1c6594d9730aa03d49fd354e1195256233f4c5dda"
+        },
+        {
           "name": "combat_pose_pool.h",
           "source": "accepted/library/include/game/combat_pose_pool.h",
-          "sha256": "a7f8f0a2d927f54eb1e49a9bbd771e43ca9a58435baca9d6c6f5530c0fce35a1"
+          "sha256": "cee2400f08728cd9998777a5f3423d656c9e18afb3f2361013f540724d38362e"
         },
         {
           "name": "combat_types.h",
@@ -408,20 +531,25 @@
       "size": 1120,
       "address": 2149328888,
       "source": "art/body-policy-00205C88-policy-narrow.c",
-      "sourceSha256": "12ec0a6d62a137f9ff86ff1ab7372d6ea15b4c451dbc5690edbcd77f31fa2503",
+      "sourceSha256": "ec4b344c6675b05df7ed7433aa27e915ac3fe1847e5913f8284466e0e5688b93",
       "sha256": "bf04c0f0a5bc2394dbff85b1d101a9f887990891863147f2b0b5e60eb235a130",
       "padToOwner": true,
       "original": {
         "source": "accepted/library/src/lib/func_00205C88.c",
-        "sourceSha256": "341b819486d390f8ea8dd5d668e3037852f65cc1dae7027c19cdc9a7fd1612c2",
+        "sourceSha256": "0011e234b7a4cabc1a71ce241e61fd8251dd3a40b8632a3e66260f31d2180acb",
         "size": 1124,
         "sha256": "e19428f37be11fef7fc305b8c00656a123a2ee8fc29ce141faf0de09e572ba95"
       },
       "headers": [
         {
+          "name": "game/combat_pose_lookup.h",
+          "source": "accepted/library/include/game/combat_pose_lookup.h",
+          "sha256": "880d22f3410310f191038ce1c6594d9730aa03d49fd354e1195256233f4c5dda"
+        },
+        {
           "name": "game/combat_pose_pool.h",
           "source": "accepted/library/include/game/combat_pose_pool.h",
-          "sha256": "a7f8f0a2d927f54eb1e49a9bbd771e43ca9a58435baca9d6c6f5530c0fce35a1"
+          "sha256": "cee2400f08728cd9998777a5f3423d656c9e18afb3f2361013f540724d38362e"
         },
         {
           "name": "game/combat_types.h",
@@ -429,9 +557,14 @@
           "sha256": "dd2b627c22f084db4f668d27e8de3c3f3d8fdfc352f690034fe3e1a5655959d6"
         },
         {
+          "name": "combat_pose_lookup.h",
+          "source": "accepted/library/include/game/combat_pose_lookup.h",
+          "sha256": "880d22f3410310f191038ce1c6594d9730aa03d49fd354e1195256233f4c5dda"
+        },
+        {
           "name": "combat_pose_pool.h",
           "source": "accepted/library/include/game/combat_pose_pool.h",
-          "sha256": "a7f8f0a2d927f54eb1e49a9bbd771e43ca9a58435baca9d6c6f5530c0fce35a1"
+          "sha256": "cee2400f08728cd9998777a5f3423d656c9e18afb3f2361013f540724d38362e"
         },
         {
           "name": "combat_types.h",
@@ -465,20 +598,25 @@
       "size": 1120,
       "address": 2149328888,
       "source": "art/body-policy-00205C88-policy-wide.c",
-      "sourceSha256": "52bef2635bf8a11f01e9f2af7e1ebe5a33b0edab46d47acddc7ee9c288b1f265",
+      "sourceSha256": "847440813ab2206be4f8b1af9e6b8036a13733cfb41b5e4f29710b9b804f88db",
       "sha256": "4c10dfd62520a1ff6c849ed55bbfba580504c4e87c97c8db5985741bc9f60e91",
       "padToOwner": true,
       "original": {
         "source": "accepted/library/src/lib/func_00205C88.c",
-        "sourceSha256": "341b819486d390f8ea8dd5d668e3037852f65cc1dae7027c19cdc9a7fd1612c2",
+        "sourceSha256": "0011e234b7a4cabc1a71ce241e61fd8251dd3a40b8632a3e66260f31d2180acb",
         "size": 1124,
         "sha256": "e19428f37be11fef7fc305b8c00656a123a2ee8fc29ce141faf0de09e572ba95"
       },
       "headers": [
         {
+          "name": "game/combat_pose_lookup.h",
+          "source": "accepted/library/include/game/combat_pose_lookup.h",
+          "sha256": "880d22f3410310f191038ce1c6594d9730aa03d49fd354e1195256233f4c5dda"
+        },
+        {
           "name": "game/combat_pose_pool.h",
           "source": "accepted/library/include/game/combat_pose_pool.h",
-          "sha256": "a7f8f0a2d927f54eb1e49a9bbd771e43ca9a58435baca9d6c6f5530c0fce35a1"
+          "sha256": "cee2400f08728cd9998777a5f3423d656c9e18afb3f2361013f540724d38362e"
         },
         {
           "name": "game/combat_types.h",
@@ -486,9 +624,14 @@
           "sha256": "dd2b627c22f084db4f668d27e8de3c3f3d8fdfc352f690034fe3e1a5655959d6"
         },
         {
+          "name": "combat_pose_lookup.h",
+          "source": "accepted/library/include/game/combat_pose_lookup.h",
+          "sha256": "880d22f3410310f191038ce1c6594d9730aa03d49fd354e1195256233f4c5dda"
+        },
+        {
           "name": "combat_pose_pool.h",
           "source": "accepted/library/include/game/combat_pose_pool.h",
-          "sha256": "a7f8f0a2d927f54eb1e49a9bbd771e43ca9a58435baca9d6c6f5530c0fce35a1"
+          "sha256": "cee2400f08728cd9998777a5f3423d656c9e18afb3f2361013f540724d38362e"
         },
         {
           "name": "combat_types.h",
@@ -522,25 +665,30 @@
       "size": 1352,
       "address": 2149330608,
       "source": "art/body-policy-00206340-policy.c",
-      "sourceSha256": "25cb53bb059946fdc3e0a1a36501555b03300042750f796c41c317d0007ff805",
+      "sourceSha256": "b17f8e12b3ea57d3a4482abb486d046814abbdc76d73a28754e3cdf4f9302be7",
       "sha256": "a4b2632b52f6b078d25c39e9c93eb93f52c68ae850b6438e1ccf07268f0b5f2d",
       "padToOwner": true,
       "original": {
         "source": "accepted/library/src/lib/func_00206340.c",
-        "sourceSha256": "78fbcf62a00579de02964e44da0dd302c23d3712b11eb295c37f42d6df203c2c",
+        "sourceSha256": "91bc725af52f378cb79a87a8f31cc525962194c18d065e9a6382ebb3cfac1706",
         "size": 1352,
         "sha256": "6753b83ff5572518870614acf12801a678ad7e32a1b982d237d5db606969f9ef"
       },
       "headers": [
         {
+          "name": "game/combat_pose_lookup.h",
+          "source": "accepted/library/include/game/combat_pose_lookup.h",
+          "sha256": "880d22f3410310f191038ce1c6594d9730aa03d49fd354e1195256233f4c5dda"
+        },
+        {
           "name": "game/combat_pose_pool.h",
           "source": "accepted/library/include/game/combat_pose_pool.h",
-          "sha256": "a7f8f0a2d927f54eb1e49a9bbd771e43ca9a58435baca9d6c6f5530c0fce35a1"
+          "sha256": "cee2400f08728cd9998777a5f3423d656c9e18afb3f2361013f540724d38362e"
         },
         {
           "name": "game/combat_pose_record.h",
           "source": "accepted/library/include/game/combat_pose_record.h",
-          "sha256": "3ecff3eea02a4a2ab76e7e489b00ecdb2ffa2511382e95cd936f376509457815"
+          "sha256": "7fa97e41eb45509445c67849926cccdd650005ce7cb3b98d5af743ee6aaa6cba"
         },
         {
           "name": "game/combat_types.h",
@@ -548,14 +696,19 @@
           "sha256": "dd2b627c22f084db4f668d27e8de3c3f3d8fdfc352f690034fe3e1a5655959d6"
         },
         {
+          "name": "combat_pose_lookup.h",
+          "source": "accepted/library/include/game/combat_pose_lookup.h",
+          "sha256": "880d22f3410310f191038ce1c6594d9730aa03d49fd354e1195256233f4c5dda"
+        },
+        {
           "name": "combat_pose_pool.h",
           "source": "accepted/library/include/game/combat_pose_pool.h",
-          "sha256": "a7f8f0a2d927f54eb1e49a9bbd771e43ca9a58435baca9d6c6f5530c0fce35a1"
+          "sha256": "cee2400f08728cd9998777a5f3423d656c9e18afb3f2361013f540724d38362e"
         },
         {
           "name": "combat_pose_record.h",
           "source": "accepted/library/include/game/combat_pose_record.h",
-          "sha256": "3ecff3eea02a4a2ab76e7e489b00ecdb2ffa2511382e95cd936f376509457815"
+          "sha256": "7fa97e41eb45509445c67849926cccdd650005ce7cb3b98d5af743ee6aaa6cba"
         },
         {
           "name": "combat_types.h",
@@ -587,20 +740,25 @@
       "size": 984,
       "address": 2149335496,
       "source": "art/body-policy-00207658-policy.c",
-      "sourceSha256": "cfc6c8a153907b5394ea682d2d2b880334c042826c3350cf332576c48f8e858c",
+      "sourceSha256": "25e957ad3020eee345c14d13180c8b534a68d729d0e3ac8c267cffbcbff6ba8c",
       "sha256": "3075131733e7b3bf67a71ce7aded7cca696cfdf2ea497a149c1f7b87f45cdc9f",
       "padToOwner": true,
       "original": {
         "source": "accepted/library/src/lib/func_00207658.c",
-        "sourceSha256": "5388fdc19aa3603c3cc92920cda461be4a13db97c51be284c4bdb850909dc5d7",
+        "sourceSha256": "504ef31c48f973a3078bf2dd6a0d54857e8186bcb85a1027ad29c554cb06fe76",
         "size": 1048,
         "sha256": "9ee0cd8ae020a0bd45351f069b10b8d4535ba3edfe2d389eaf02758f64dd2b95"
       },
       "headers": [
         {
+          "name": "game/combat_pose_lookup.h",
+          "source": "accepted/library/include/game/combat_pose_lookup.h",
+          "sha256": "880d22f3410310f191038ce1c6594d9730aa03d49fd354e1195256233f4c5dda"
+        },
+        {
           "name": "game/combat_pose_pool.h",
           "source": "accepted/library/include/game/combat_pose_pool.h",
-          "sha256": "a7f8f0a2d927f54eb1e49a9bbd771e43ca9a58435baca9d6c6f5530c0fce35a1"
+          "sha256": "cee2400f08728cd9998777a5f3423d656c9e18afb3f2361013f540724d38362e"
         },
         {
           "name": "game/combat_types.h",
@@ -608,9 +766,14 @@
           "sha256": "dd2b627c22f084db4f668d27e8de3c3f3d8fdfc352f690034fe3e1a5655959d6"
         },
         {
+          "name": "combat_pose_lookup.h",
+          "source": "accepted/library/include/game/combat_pose_lookup.h",
+          "sha256": "880d22f3410310f191038ce1c6594d9730aa03d49fd354e1195256233f4c5dda"
+        },
+        {
           "name": "combat_pose_pool.h",
           "source": "accepted/library/include/game/combat_pose_pool.h",
-          "sha256": "a7f8f0a2d927f54eb1e49a9bbd771e43ca9a58435baca9d6c6f5530c0fce35a1"
+          "sha256": "cee2400f08728cd9998777a5f3423d656c9e18afb3f2361013f540724d38362e"
         },
         {
           "name": "combat_types.h",
@@ -637,16 +800,37 @@
       "size": 812,
       "address": 2149826736,
       "source": "art/body-policy-002AB810-policy.c",
-      "sourceSha256": "1ec566dab4754033d5450323200110243822dc53af3e1373940584c3def3c6ad",
+      "sourceSha256": "f804efe612994d7a91a0e3b97db63d74f1ab2bdf7d6d842ef5faac5e363fb163",
       "sha256": "f6be442f14104f83c3546cb358c19c845430d92272f5830b0a2dfd04c38d5f38",
       "padToOwner": true,
       "original": {
         "source": "accepted/library/src/lib/func_002AB810.c",
-        "sourceSha256": "0a9b3ae271ac1b0214469301bacef8a8e68a95f9abcd53724fe890d603a0fb3e",
+        "sourceSha256": "fc051582ab53ee0c061c0ed2552d31b53f7611a0aae0952b1ee80c3e9586144a",
         "size": 812,
         "sha256": "a7f63418950ee849795e64ef0347e01efc79301b8e3e9da77c1d0c82cc69be31"
       },
-      "headers": [],
+      "headers": [
+        {
+          "name": "game/battle_record_flag.h",
+          "source": "accepted/library/include/game/battle_record_flag.h",
+          "sha256": "7193c1bfb114a9a9e7664607af8f52585e70a0138baac7cf98337ee4607ccd07"
+        },
+        {
+          "name": "game/battle_roster_record.h",
+          "source": "accepted/library/include/game/battle_roster_record.h",
+          "sha256": "5e67c8e3f99d2e619a65f3325e93766dd17c738862b2a97de6c0f3604c7a79cb"
+        },
+        {
+          "name": "battle_record_flag.h",
+          "source": "accepted/library/include/game/battle_record_flag.h",
+          "sha256": "7193c1bfb114a9a9e7664607af8f52585e70a0138baac7cf98337ee4607ccd07"
+        },
+        {
+          "name": "battle_roster_record.h",
+          "source": "accepted/library/include/game/battle_roster_record.h",
+          "sha256": "5e67c8e3f99d2e619a65f3325e93766dd17c738862b2a97de6c0f3604c7a79cb"
+        }
+      ],
       "symbols": {
         "func_0020C104": 2149354612,
         "func_0020C120": 2149354640,
@@ -669,16 +853,37 @@
       "size": 1176,
       "address": 2149823744,
       "source": "art/body-policy-002AAC60-policy.c",
-      "sourceSha256": "454cca8bcd1a550967659bf6a92a485af0e044d5a956c09f0ddbcca10c1c7571",
+      "sourceSha256": "57d0780a147d896da8c63db5ce92ea39661b3398dfb098cdd3a4c85d9f8a9cbb",
       "sha256": "c039e745f1d30efbab71c899c1c8e784c8a8e60b4390bdf9bbbb8d16a93451c5",
       "padToOwner": true,
       "original": {
         "source": "accepted/library/src/lib/func_002AAC60.c",
-        "sourceSha256": "9df05037cb46aee956e9825fde729317dd393feca795d5892f195ce1fdfe3020",
+        "sourceSha256": "2e12c17dad5c40a4efcad4e8e8fc04906e97bd47006759729d3ef1dbc91b6c6b",
         "size": 1176,
         "sha256": "efa5492bfa568946dc485cd49e96fd6bfb58911d9a7e5fc5e3fe37fdbcd29fdf"
       },
-      "headers": [],
+      "headers": [
+        {
+          "name": "game/battle_record_flag.h",
+          "source": "accepted/library/include/game/battle_record_flag.h",
+          "sha256": "7193c1bfb114a9a9e7664607af8f52585e70a0138baac7cf98337ee4607ccd07"
+        },
+        {
+          "name": "game/battle_roster_record.h",
+          "source": "accepted/library/include/game/battle_roster_record.h",
+          "sha256": "5e67c8e3f99d2e619a65f3325e93766dd17c738862b2a97de6c0f3604c7a79cb"
+        },
+        {
+          "name": "battle_record_flag.h",
+          "source": "accepted/library/include/game/battle_record_flag.h",
+          "sha256": "7193c1bfb114a9a9e7664607af8f52585e70a0138baac7cf98337ee4607ccd07"
+        },
+        {
+          "name": "battle_roster_record.h",
+          "source": "accepted/library/include/game/battle_roster_record.h",
+          "sha256": "5e67c8e3f99d2e619a65f3325e93766dd17c738862b2a97de6c0f3604c7a79cb"
+        }
+      ],
       "symbols": {
         "D_8022A974": 2149755252,
         "resource_alloc": 2147946288,
@@ -709,16 +914,47 @@
       "size": 1064,
       "address": 2149827548,
       "source": "art/body-policy-002ABB3C-policy.c",
-      "sourceSha256": "f611b70314ce654140a2e49b08871a1b1df978172fb89f625c770996b77dc97c",
-      "sha256": "3fff97fd106a34f84ceba3fddf478a7c385cb0fb252ce3afc6dd2f589b4bd84e",
+      "sourceSha256": "a41d1d7c0df4b1406113ce2477b6d9451d6f88398fe072fbf7cc9e614a7defc9",
+      "sha256": "af4187141737041659a9e61a603a9288dfcf1608bd9ae7373aa1efcd88148b95",
       "padToOwner": true,
       "original": {
         "source": "accepted/library/src/lib/func_002ABB3C.c",
-        "sourceSha256": "c732bc71fb13d1e2ce3c206e288830284d5e77a38cb089b7455e0f5bd774adac",
+        "sourceSha256": "3ad08cb79e14d3dc12f8eddb995abd731148322ffecefdcaaa6165441f238aef",
         "size": 1064,
         "sha256": "c929df3aaf03d0de0969c4ec5acbbcbb3307e6c35fab22597f40097cfe1b4604"
       },
-      "headers": [],
+      "headers": [
+        {
+          "name": "game/battle_record_flag.h",
+          "source": "accepted/library/include/game/battle_record_flag.h",
+          "sha256": "7193c1bfb114a9a9e7664607af8f52585e70a0138baac7cf98337ee4607ccd07"
+        },
+        {
+          "name": "game/battle_roster_record.h",
+          "source": "accepted/library/include/game/battle_roster_record.h",
+          "sha256": "5e67c8e3f99d2e619a65f3325e93766dd17c738862b2a97de6c0f3604c7a79cb"
+        },
+        {
+          "name": "game/class_comparison.h",
+          "source": "accepted/library/include/game/class_comparison.h",
+          "sha256": "d4c196e80b9e8a79806f51c18c55c4bf6ea1f5f150e0c1484a5f00a43be6dca8"
+        },
+        {
+          "name": "battle_record_flag.h",
+          "source": "accepted/library/include/game/battle_record_flag.h",
+          "sha256": "7193c1bfb114a9a9e7664607af8f52585e70a0138baac7cf98337ee4607ccd07"
+        },
+        {
+          "name": "battle_roster_record.h",
+          "source": "accepted/library/include/game/battle_roster_record.h",
+          "sha256": "5e67c8e3f99d2e619a65f3325e93766dd17c738862b2a97de6c0f3604c7a79cb"
+        },
+        {
+          "name": "class_comparison.h",
+          "source": "accepted/library/include/game/class_comparison.h",
+          "sha256": "d4c196e80b9e8a79806f51c18c55c4bf6ea1f5f150e0c1484a5f00a43be6dca8"
+        }
+      ],
       "symbols": {
         "D_8022AC80": 2149756032,
         "D_801CE8BC": 2149378236,

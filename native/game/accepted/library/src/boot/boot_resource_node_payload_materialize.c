@@ -1,17 +1,10 @@
-typedef unsigned int u32;
-
-typedef struct ResourceNode {
-    u32 field_00;
-    void *field_04;
-    u32 field_08;
-    void *field_0C;
-} ResourceNode;
+#include "game/boot_archive_record.h"
 
 extern u32 func_0002DEF4(u32 key);
 extern void *func_00001330(u32 bytes);
-extern void func_0002DFB8(void *destination, u32 key);
+extern void *func_0002DFB8(void *destination, u32 key);
 
-ResourceNode *boot_resource_node_payload_materialize(ResourceNode *node)
+ResourceNode28 *boot_resource_node_payload_materialize(ResourceNode28 *node)
 {
     if (node->field_04 == 0) {
         node->field_08 = func_0002DEF4(node->field_00);

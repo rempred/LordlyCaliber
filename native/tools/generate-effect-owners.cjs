@@ -3,8 +3,7 @@
 // Normal builds need only the carried sources and this generated manifest.
 const fs = require('node:fs'), path = require('node:path'), assert = require('node:assert/strict');
 const {readAcceptedEvidence, digest} = require('./decomp-evidence.cjs');
-function generate(root, native) {
-  const evidence = readAcceptedEvidence(root);
+function generate(root, native, stateFile, evidence = readAcceptedEvidence(root, stateFile)) {
   const inventoryBytes = fs.readFileSync(path.join(root, 'docs/Plans/attack-effects-program-draft/inventory.json'));
   const inventory = JSON.parse(inventoryBytes);
   const supplemental = ['000458f0', '00045934', '00045a50', '00050918', '000509f4',
@@ -116,7 +115,7 @@ function generate(root, native) {
 }
 if (require.main === module) {
   const root = path.resolve(process.argv[2]), native = path.resolve(__dirname, '..');
-  const result = generate(root, native);
+  const result = generate(root, native, process.argv[3]);
   fs.writeFileSync(path.join(native, 'game/accepted/effect-owners.json'), JSON.stringify(result, null, 2) + '\n');
   console.log('Qualified ' + result.owners.length + ' accepted C owners');
 }

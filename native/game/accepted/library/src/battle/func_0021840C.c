@@ -1,3 +1,7 @@
+#include "game/battle_record_flag.h"
+
+#include "game/combat_selector.h"
+
 typedef signed char s8;
 typedef unsigned char u8;
 typedef signed short s16;
@@ -31,18 +35,15 @@ struct _m2c_stack_func_0021840C {
                char pad1C[0x34];
 };                                                                   
 
-M2C_UNK func_001F0E64(void *, M2C_UNK);                         
-M2C_UNK func_0020BD5C(M2C_UNK);                                 
+void func_0020BD5C(s32 selector);                                 
 s32 func_0020BF7C();                                            
 s32 func_0020BF8C();                                            
 s32 func_0020BFE4();                                            
-s32 func_0020C014(void **);                                     
-s32 func_0020C2C0(void **);                                     
-s32 func_0020C32C(void **);                                     
-void **func_0020C478(s32);                                      
-M2C_UNK func_0021824C(s32 *, s32 *, M2C_UNK *, M2C_UNK *);             
-void func_0021EAF0(void *);
-u16 func_002224F4();                                            
+void *func_0020C478(unsigned int index);                                      
+void func_0021824C(s32 *, s32 *, s32 *, s32 *);
+struct TerminalBridgeState;
+void func_0021EAF0(struct TerminalBridgeState *);
+s32 func_002224F4(void);
 
 extern void *D_801CE8BC;
 extern u8 D_801CEAAB;
@@ -105,7 +106,7 @@ void func_0021840C(void) {
         do {
             temp_v0_54 = func_0020C478(var_s3_49);
             if ((func_0020C2C0(temp_v0_54) == 0) && (func_0020C32C(temp_v0_54) == 0)) {
-                func_0021EAF0(temp_v0_54);
+                func_0021EAF0((struct TerminalBridgeState *)temp_v0_54);
                 var_s1_67 = 0;
                 var_s0_68 = (s8 *) temp_v0_54;
                 do {
@@ -144,14 +145,14 @@ void func_0021840C(void) {
                         if (var_a0_102 != 0) {
                             if (func_0020C014(temp_v0_54) != 0) {
                                 if (sp10 == 0) {
-                                    func_001F0E64((s8 *) (*(void **) var_s0_92) + 0x44, 8);
+                                    func_001F0E64((Func001F0E64Record *)((s8 *) (*(void **) var_s0_92) + 0x44), 8);
                                 } else if (sp10 == terminal_state) {
-                                    func_001F0E64((s8 *) (*(void **) var_s0_92) + 0x44, 0x24);
+                                    func_001F0E64((Func001F0E64Record *)((s8 *) (*(void **) var_s0_92) + 0x44), 0x24);
                                 }
                             } else if (sp14 == 0) {
-                                func_001F0E64((s8 *) (*(void **) var_s0_92) + 0x44, 8);
+                                func_001F0E64((Func001F0E64Record *)((s8 *) (*(void **) var_s0_92) + 0x44), 8);
                             } else if (sp14 == terminal_state) {
-                                func_001F0E64((s8 *) (*(void **) var_s0_92) + 0x44, 0x24);
+                                func_001F0E64((Func001F0E64Record *)((s8 *) (*(void **) var_s0_92) + 0x44), 0x24);
                             }
                         }
                     }

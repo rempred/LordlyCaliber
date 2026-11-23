@@ -5,6 +5,11 @@ extern int lc_movement_rule(unsigned int, unsigned int);
 extern int lc_movement_profile_selector(unsigned int, int);
 extern unsigned char lc_movement_raw(int, int);
 extern float lc_movement_factor(unsigned int, float, int);
+#include "game/runtime_unit_source.h"
+#include "game/unit_record_lookup.h"
+
+#include "game/unit_cleanup.h"
+
 #include "common/types.h"
 typedef float f32;
 typedef struct Q7Unit Q7Unit;
@@ -23,16 +28,11 @@ extern void func_00113C28(void);
 extern void *resource_alloc(u32);
 extern void func_00105498(s32);
 extern s32 func_00119454(void);
-extern s32 func_0012DA9C(Q7Unit *);
-extern s32 func_0012DA10(Q7Unit *);
 extern s32 func_801DD2B0(Q7Unit *);
-extern void *func_0012E7E8(Q7Unit *);
-extern void func_0010746C(Q7Unit *);
-extern s32 func_00022E60(void);
+extern u32 func_00022E60(void);
 extern void func_00132B80(s32);
-extern void func_00130E60(s32, s32);
+extern void func_00130E60(u16, u8);
 extern s32 func_00130794(void);
-extern s32 func_0012F530(Q7Unit *);
 extern void *func_0002e138(u32);
 extern void *boot_command_stream_dispatch(u32, ...);
 extern void func_8020E9A4(void);
@@ -298,7 +298,7 @@ void func_00101DDC(void)
                     goto table_compare;
             } while (0);
 table_end:;
-            code = FIELD(D_801EDB1A, u16, (index * 4 + func_00022E60() % 3) * 2);
+            code = FIELD(D_801EDB1A, u16, (index * 4 + (s32)func_00022E60() % 3) * 2);
             if (!(D_80193670 & 0x10))
                 goto reset_state;
             if (!func_0012DA10(other))
@@ -343,7 +343,7 @@ table_end:;
             }
             if (blocked || !(code & 0x7FFF))
                 goto reset_state;
-            if (func_00022E60() % 100 >= 80)
+            if ((s32)func_00022E60() % 100 >= 80)
                 goto reset_state;
             D_801F0DE0 = 30;
             D_801F0DE8 = -1;
@@ -364,7 +364,7 @@ table_end:;
             }
             if (source_index == 30 || !(code & 0x7FFF))
                 goto reset_state;
-            if (!func_00130794() && func_00022E60() % 100 >= 80)
+            if (!func_00130794() && (s32)func_00022E60() % 100 >= 80)
                 goto reset_state;
             D_801F0DE8 = -1;
             D_801F0DE0 = 30;

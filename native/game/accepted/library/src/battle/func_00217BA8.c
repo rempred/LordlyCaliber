@@ -1,3 +1,6 @@
+#include "game/battle_record_flag.h"
+#include "game/battle_roster_record.h"
+
 typedef signed char s8;
 typedef unsigned char u8;
 typedef signed short s16;
@@ -14,17 +17,14 @@ typedef s16 M2C_UNK16;
 typedef s32 M2C_UNK32;
 typedef s64 M2C_UNK64;
 M2C_UNK func_0020019C();
-M2C_UNK func_0020BD5C(M2C_UNK, u8);
+void func_0020BD5C(s32 selector);
 s32 func_0020BFE4();
-s32 func_0020C32C(s32);
-s32 func_0020C788();
-s32 func_0020C810();
-M2C_UNK func_002159D0(void);
-M2C_UNK func_0021C3B0();
+void func_002159D0(void);
+void func_0021C3B0(void);
 M2C_UNK func_801EFAAC();
 M2C_UNK func_00023460(void *, void *, M2C_UNK);
-void *func_80070F30(M2C_UNK, void *, s32);
-M2C_UNK func_800712C4(void *);
+void *func_80070F30(u32 requested);
+void *func_800712C4(void *pointer);
 
 extern u16 D_800E8100;
 extern u8 D_801976DC;
@@ -42,8 +42,8 @@ extern s16 D_801D0760;
 
 void func_00217BA8(void) {
     s32 temp_s2_120;
-    s32 temp_v0_41;
-    s32 temp_v0_55;
+    struct RosterRow *temp_v0_41;
+    struct RosterRow *temp_v0_55;
     s32 temp_v1_71;
     s32 var_a2_84;
     u16 temp_v0_107;
@@ -117,11 +117,11 @@ void func_00217BA8(void) {
     temp_s2_120 = var_a2_84 + 0x10;
     (*(s32 *)((s8 *)(temp_a0_88) + (0x604C))) = (s32) ((*(s32 *)((s8 *)(temp_a0_88) + (0x604C))) | 1);
     if ((*(s32 *)((s8 *)(temp_a0_88) + (0x6048))) == temp_s2_120) {
-        temp_s0_128 = func_80070F30(0x6094, timer_x, var_a2_84);
+        temp_s0_128 = func_80070F30(0x6094);
         temp_a1_131 = D_801CE8BC;
         /* Transfer experiment from 158E4: identical real operations in both
          * arms; the owner bit has no inferred meaning. Keep the owner read
-         * after allocation and preserve the allocator's existing arguments.
+         * after allocation.
          */
         if ((u32)temp_a1_131 & 1) {
             *(s32 *)(D_801CE8C0 + 0x814) = 0;
@@ -154,7 +154,7 @@ void func_00217BA8(void) {
             D_801CEAAB = (u8)(temp_a1_185 - 5);
         }
         if (D_801CEAAB == 0) {
-            func_0020BD5C(1, temp_a1_185);
+            func_0020BD5C(1);
             return;
         }
         goto block_23;

@@ -1,3 +1,6 @@
+#include "game/battle_predicates.h"
+#include "game/battle_record_flag.h"
+
 typedef unsigned char u8;
 typedef unsigned short u16;
 typedef signed int s32;
@@ -17,30 +20,32 @@ typedef struct {
     s32 actsMax;
 } BattleUnit;
 extern u8 *D_801CE8BC;
-s32 func_0020C014(BattleUnit *u);
-extern inline s32 func_0020C014(BattleUnit *u) {
+extern inline int func_0020C014(void *record) {
+    BattleUnit *u = record;
+
     if (u == ((void *)0)) {
         return 0;
     }
     return ((u->flags >> 8) ^ 1) & 1;
 }
-extern inline s32 func_0020C0CC(BattleUnit *u) {
+extern inline s32 func_0020C0CC(void *record) {
+    BattleRosterRecord *u = record;
     if (u == ((void *)0)) {
         return 0;
     }
-    return (u->flags >> 12) & 1;
+    return (u->flags40 >> 12) & 1;
 }
-extern inline s32 func_0020C2C0(BattleUnit *u) {
-    if (u == ((void *)0)) {
+extern inline int func_0020C2C0(void *record) {
+    if (record == 0) {
         return 1;
     }
-    return u->flags & 1;
+    return *(const unsigned int *)((const unsigned char *)record + 0x40) & 1;
 }
-extern inline s32 func_0020C32C(BattleUnit *u) {
-    if (u == ((void *)0)) {
+extern inline int func_0020C32C(void *record) {
+    if (record == 0) {
         return 0;
     }
-    return (u->flags >> 1) & 1;
+    return (*(const unsigned int *)((const unsigned char *)record + 0x40) >> 1) & 1;
 }
 extern inline BattleUnit *BattleGetUnit(u32 i) {
     u8 *base = D_801CE8BC;

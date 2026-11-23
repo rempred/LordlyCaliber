@@ -1,5 +1,5 @@
 #include "actor_roster.h"
-extern int func_00045e5c(uint8_t a, uint8_t b);
+#include "game/accepted/library/include/game/class_comparison.h"
 int lordly_roster_same(uint8_t a, uint8_t b) {
     return func_00045e5c(a, b);
 }

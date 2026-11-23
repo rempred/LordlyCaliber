@@ -1,8 +1,6 @@
-typedef unsigned short u16;
-typedef signed int s32;
-void *D_8017F334(u16 id);
-void D_8017C2FC(void *p);
-void func_000016C4(void *p);
+#include "game/panel_list_aliases.h"
+
+void *func_000016C4(void *p);
 extern void *D_8022A260[];
 void func_001BDCF8(void) {
     void *o = D_8017F334(0x5100);

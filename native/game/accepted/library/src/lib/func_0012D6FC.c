@@ -19,11 +19,11 @@ extern u8 *D_801F0DB0;
 extern u16 *D_801F0DB4;
 extern u16 D_801F36D8[];
 extern void *resource_alloc(u32 bytes);
-extern void resource_free(void *object);
-extern s32 *func_00107D60(s32 first, s32 second, void *third);
+extern void *resource_free(void *object);
+extern s32 *func_00107D60(s32 first, s32 last, s32 *predecessors);
 extern s32 func_00107E38(MovementAux *object);
 extern void func_0011AECC(RuntimeUnit *unit);
-extern void func_0012C788(u8 first, RuntimeUnit *unit, s32 third, s32 fourth);
+extern void func_0012C788(s32 selector, RuntimeUnit *unit, s32 context, s32 mode);
 
 void func_0012D6FC(RuntimeUnit *unit, u8 selector, s32 *state)
 {
@@ -117,7 +117,7 @@ dispatch:
         aux = current;
         result = func_00107D60(FIELD(unit, s32, 0x14),
                                   *(s32 *)((u32)unit + (FIELD(unit, s32, 0x24) << 2) + 0x54),
-                                  FIELD(aux, void *, 0x24));
+                                  FIELD(aux, s32 *, 0x24));
         if (result != 0) {
             FIELD(unit, s32 *, 0x68) = result;
             resource_free(FIELD(aux, void *, 0x1C));

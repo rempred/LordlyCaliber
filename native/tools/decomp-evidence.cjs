@@ -166,7 +166,8 @@ function readAcceptedEvidence(root, stateFile) {
     }
     requireEvidence(nonempty(functions) && functions.every(f => typeof f.symbol === 'string') && nonempty(owners),
       'Missing compiler function/owner census: ' + target.symbol);
-    targets.push({...target, dependencies, functions, owners, provenance});
+    targets.push({...target, dependencies, functions, owners, provenance,
+      linkedTargetSha256: match.linkedTargetSha256});
   }
   const bySymbol = new Map(targets.map(t => [t.symbol, t]));
   for (const target of targets) {

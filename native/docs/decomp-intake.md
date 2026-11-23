@@ -1,5 +1,15 @@
 # Using newly accepted Decomp C
 
+## November 23 shared C interfaces
+
+The editor uses published Decomp revision `87530794`, verified state `6B883163`. The 2,650 accepted targets comprise 2,615 pure C and 35 hybrid C targets. Upstream revised 863 of the 2,519 bundled C files. Another 277 use a changed set of headers or changed header contents. The library gained 63 headers and refreshed 16 existing ones. The separate parser follow-up is outside this revision. [Published Decomp revision](https://github.com/rempred/OB64-Decomp/commit/87530794db28903f4d21a6a215518c286aceca55)
+
+The export compiler and the effects preview use the same source revision. The editor also carries the new declarations into its story dispatcher, class artwork, movement, expanded-army, consumable, shop and Goth settlement patches. For example, the dispatcher now uses the shared battle-panel declarations, while movement and class artwork read the identified words in the battle roster record. The preview still needs the active overlay to identify a fixed-address effect callback.
+
+The cutscene cast and party preview now calls the game's class-equivalence function through its shared declaration. The function returns an unsigned byte. The host caller previously declared an integer result, which could make it read bits outside that byte when choosing a cast member.
+
+The portable editor exported and reopened all 41,943,040 US Rev 0 bytes unchanged. Its source workspace contains 2,519 matching C files, 113 headers and 6,184 assembly files. The effect preview drew all 133 retail effects in the existing playback test. The authored story dispatcher passed its 31 original-instruction and custom-command checks. A saved Flarebrass project also exported identically to its previously played ROM.
+
 ## November 21 unit panels, squad information and cutscene effects
 
 Connor (`cosburn92`) contributed 40 source files in PR #3. The merged build links 39 new pure-C targets, bringing the editor to **2,650 accepted targets** (2,615 pure C and 35 hybrid). The boot display-list setup still links from assembly. The editor also incorporates 15 revised existing sources and the shared audio-channel header. Its export baseline compiles 2,519 translation units covering 2,665 code regions and 78 data regions at fingerprint `A448B537`. [Merged Decomp revision](https://github.com/rempred/OB64-Decomp/commit/fa42b5e8465332ffd9731acbfd37c3fbdf3791cc) · [Maintainer’s notes and attribution](https://github.com/rempred/OB64-Decomp/pull/3#issuecomment-7068054145)
@@ -14,7 +24,7 @@ Connor (`cosburn92`) contributed 40 source files in PR #3. The merged build link
 
 The [39-function inventory](accepted-c-20261121.tsv) links each new owner to its ROM range, available source and reviewed editor consumers. The expanded-army hooks retain their relocated storage. A fixed call address alone cannot identify the loaded overlay. To inspect these owners offline, run `--rom ROM --extract-sources NEW_FOLDER` and search `matching-c.tsv` for the symbol or ROM offset.
 
-For the next intake, run `import-accepted-c.cjs --decomp CHECKOUT --state STATE --write`, then `generate-accepted-owners.cjs CHECKOUT STATE`. The second command also refreshes the assembly and asset location map used by the portable CLI. Packaging checks that both maps and the source library name the same revision.
+For the next intake, run `import-accepted-c.cjs --decomp CHECKOUT --state STATE --write`, then `generate-accepted-owners.cjs CHECKOUT STATE`. Use the exact published checkout and its sealed state file. The second command refreshes the complete ROM catalog, the eleven retail owners recompiled by individual patches, the effect-preview catalog, and the assembly and asset map used by the portable CLI. Packaging checks all five revisions. Regenerate affected patch sources with the generator named in each patch catalog and exercise their export paths.
 
 ## November 20 audio argument corrections
 

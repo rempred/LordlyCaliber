@@ -1,6 +1,5 @@
-typedef unsigned char u8;
-typedef unsigned short u16;
-typedef signed int s32;
+#include "game/panel_list_aliases.h"
+
 typedef struct {
     u8 unk00;
     u8 state;
@@ -15,8 +14,6 @@ typedef struct {
     u8 unk2A[2];
     u16 cond;
 } ScriptCtx;
-void *D_8017F334(u16 id);
-void D_8017C2FC(void *o);
 void D_8017C384(void *o);
 s32 func_001BB4AC(ScriptCtx *c) {
     void *o = D_8017F334(c->pc[3] | 0x5200);
