@@ -196,6 +196,17 @@ int LeaderAffinity::groupFor(int member) const {
     for(int group=0;group<groups_.size();++group)if(groups_[group].members.contains(member))return group;
     return -1;
 }
+void LeaderAffinity::copyClass(int source, int target) {
+    if (rows_.contains(source)) rows_[target] = rows_.value(source);
+    else rows_.remove(target);
+    for (auto &group : groups_) {
+        group.members.removeAll(target);
+        if (group.members.contains(source)) {
+            group.members.append(target);
+            std::sort(group.members.begin(), group.members.end());
+        }
+    }
+}
 void LeaderAffinity::set(int leader,int group,int value) {
     if(!unavailable_.isEmpty())throw Error(unavailable_);
     if(leader<1 || leader>255 || group<0 || group>=groups_.size() || value< -100 || value>100)

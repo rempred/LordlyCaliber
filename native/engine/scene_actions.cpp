@@ -365,7 +365,7 @@ QVector<SceneAction> SceneActions::inspect(const DirectorProgram &program) {
             field("Portrait side", 7, 1, 0, 1);
             field("Mirror portrait", 8, 1, 0, 1);
             field("Pointer edge", 9, 1, 0, 1);
-            field("Portrait ID (-1 uses Actor, 0 hides)", 10, 1, -1, 255);
+            field("Portrait ID (-1 uses Actor, 0 uses text)", 10, 1, -1, 511);
             field("Portrait variant", 11, 1, 0, 1);
             field("Placement (0 follows Actor, 1 fixed)", 12, 1, 0, 1);
             break;

@@ -82,6 +82,33 @@ for group, filename, base, end in groups:
             reference['fixedAddress'] = True
         owner(row)['references'].append(reference)
 
+# The normal field-unit graphic is keyed by the leader's class byte. The
+# alternate-object branch and the sprite-slot-to-resource table stay in overlay 8.
+sprite_reader = next(row for row in rows if row['romStart'] == 0x145210)
+assert sprite_reader['romEndExclusive'] == 0x145280
+assert [word(p) for p in (0x14525C, 0x145260, 0x145264)] == [0x3C028020, 0x00441021, 0x9042CE94]
+owner(sprite_reader)['references'].append(dict(high=0x4C, low=0x54, group='fieldSprites', addend=0))
+
+# Dialogue's byte IDs overlap added classes. Roster speakers use a second
+# 256-row bank. Literal story faces (including the other copy of the window
+# opener in overlay 16) continue to use the original bank.
+def portrait_word(start, site, original, expanded):
+    row = next(row for row in rows if row['romStart'] == start)
+    assert site < row['romEndExclusive'] and word(site) == original
+    owner(row).setdefault('portraitWords', []).append(
+        dict(offset=site-start, original=original, expanded=expanded))
+
+portrait_word(0xEC838, 0xEC910, 0x00162202, 0x0016202B)  # sltu a0,zero,s6: nonzero class high byte
+portrait_word(0xEAD04, 0xEAD0C, 0x308400FF, 0x308401FF)
+for site in (0x45C08, 0x45C2C):
+    portrait_word(0x45BEC, site, 0x308300FF, 0x308301FF)
+# Only the roster branch of the automatic scene speaker returns a class ID.
+# Preserve the signed low halfword, -1 for an absent class, and NPC returns.
+portrait_word(0x29FF74, 0x2A0060, 0x10400003, 0x1040FFCF)  # empty -> existing -1 return at 29FFA0
+portrait_word(0x29FF74, 0x2A0068, 0x0808C211, 0x00021403)  # sra v0,v0,16
+portrait_word(0x29FF74, 0x2A006C, 0x00021403, 0x5C400001)  # bgtzl v0,epilogue
+portrait_word(0x29FF74, 0x2A0070, 0x2402FFFF, 0x34420100)  # positive class only
+
 services = {0x80070C60: 'lc_heap_reset', 0x80070F14: 'lc_secondary_reset'}
 for row in rows:
     if 'code_original_mips' not in row['name']:
@@ -105,7 +132,7 @@ assert word(0x1148) == 0x2C420004 and word(0x2438) == 0x3C058018 and word(0x243C
 result = dict(generator='native/tools/generate-class-relocations.py',
               inputRomSha256=digest,
               originalBases=dict(classes=0x80187BCC, appearances=0x8018ECE0,
-                                 directory=0x800AEDB0),
+                                 directory=0x800AEDB0, fieldSprites=0x801FCE94),
               owners=sorted(owners.values(), key=lambda item: item['start']))
 output = root / 'native/game/classes/relocations.json'
 output.write_text(json.dumps(result, indent=2) + '\n')

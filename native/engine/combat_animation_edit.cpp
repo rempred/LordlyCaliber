@@ -147,6 +147,11 @@ void framePrograms(PoseBank &bank, int pose, const QVector<QPair<int, int>> &fra
             records << PoseRecord{22, QByteArray(1, char(next)) + QByteArray(1, char(next >> 8))};
         else
             records << PoseRecord{0, {}};
+        // The body loader scans the counted records of poses 38/88 for the
+        // last two frame tokens, even past an end or jump. A single authored
+        // drawing must refer back to itself. Keep its exact playback duration.
+        if ((pose == 38 || pose == 88) && frames.size() == 1)
+            records.append(PoseRecord(records.first()));
         bank.setProgram(states[n], PoseBank::encodeProgram(records));
     }
 }

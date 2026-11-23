@@ -18,6 +18,7 @@ QJsonArray classOwnerReferences(const QJsonObject &owner, const QByteArray &byte
 struct ClassAsset {
     QByteArray record, appearance, name;
     quint8 namedAlias = 0;
+    quint8 fieldSpriteSlot = 0;
 };
 struct ClassDataLayout {
     quint32 indexBase = 0, records = 0, appearances = 0, aliases = 0, names = 0;
@@ -30,6 +31,14 @@ struct ClassDataLayout {
     quint32 dialogueAppearances() const {
         const quint32 start = (appearances + count * 6 + 15U) & ~15U;
         return aliases >= start + 256 * 6 ? start : appearances;
+    }
+    static constexpr quint32 retailFieldSprites = 0x801fce94;
+    bool hasClassDialoguePortraits() const {
+        return aliases >= dialogueAppearances() + 512 * 6 + 256;
+    }
+    quint32 fieldSprites() const {
+        const auto start = dialogueAppearances() + (hasClassDialoguePortraits() ? 512 : 256) * 6;
+        return aliases >= start + 256 ? start : retailFieldSprites;
     }
 };
 struct ClassDataImage {
@@ -88,6 +97,7 @@ class ClassData {
     int append(int templateId, const QByteArray &encodedName);
     void set(int id, const ClassAsset &asset);
     quint16 dialoguePortraitToken(int identity, int selector) const;
+    int dialogueClass(int identity) const;
     // Menu class for a newly created character using this class's default.
     // Existing characters can have a different current class.
     int defaultPromotionClass(int id) const;

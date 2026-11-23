@@ -39,7 +39,12 @@ qint32 SceneActors::dialoguePortrait(int slot) const {
     const int identity = u8(record, 0x147);
     if (identity != 255) {
         const auto value = u32(bodyRow(identity), 0x48);
-        return value ? qint16(value) : -1;
+        const int portrait = value ? qint16(value) : -1;
+        if (portrait <= 0) return portrait;
+        const auto placement = bodyData_ ? std::nullopt : ClassPlacement::read(rom_);
+        const bool expanded = bodyData_ ? bodyData_->classes().entries().size() > 165
+                                        : placement && placement->layout.hasClassDialoguePortraits();
+        return expanded ? portrait | 256 : portrait;
     }
     rom_.requireSupported();
     if (rom_.revision())

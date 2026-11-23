@@ -42,6 +42,7 @@ class ToolSettings {
     }
     const GameRules &gameRules() const { return rules_; }
     const LeaderAffinity &leaderAffinity() const { return affinity_; }
+    void copyClassAffinity(int source, int target) { affinity_.copyClass(source, target); }
     void setExperiencePercent(int);
     QJsonObject json() const {
         return {{"version", 6},

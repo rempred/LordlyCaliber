@@ -86,7 +86,7 @@ DialogueTexture DialogueDrawing::frame(int index) {
 }
 DialogueTexture DialogueDrawing::portrait(int identity, bool variant) const {
     if (portraits_) {
-        const auto words = portraits_(identity & 255, variant);
+        const auto words = portraits_(identity, variant);
         DialogueTexture result{40, 48, 40, 8, QByteArray(1920, 0), QVector<quint16>(80, 0)};
         if (words.isEmpty())
             return result;
@@ -100,8 +100,7 @@ DialogueTexture DialogueDrawing::portrait(int identity, bool variant) const {
         classes_ = ClassData::load(rom_);
     if (!avatars_)
         avatars_ = AvatarLibrary::load(rom_);
-    const int id = identity & 255;
-    const auto token = classes_->dialoguePortraitToken(id, variant ? 1 : 0);
+    const auto token = classes_->dialoguePortraitToken(identity, variant ? 1 : 0);
     DialogueTexture texture{40, 48, 40, 8, QByteArray(1920, 0), QVector<quint16>(80, 0)};
     if (!token)
         return texture;

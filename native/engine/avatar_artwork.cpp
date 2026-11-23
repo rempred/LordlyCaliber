@@ -47,7 +47,8 @@ QByteArray AvatarArtwork::words(const ClassData &data, int id, int selector) con
 }
 QByteArray AvatarArtwork::dialogueWords(const ClassData &data, int id, int selector) const {
     const auto token = data.dialoguePortraitToken(id, selector);
-    return id < 165 ? words(data, id, selector) : library_.words(token);
+    const int cls = data.dialogueClass(id);
+    return cls >= 0 ? words(data, cls, selector) : library_.words(token);
 }
 QImage AvatarArtwork::render(const QByteArray &words) {
     QImage image(40, 48, QImage::Format_RGBA8888);

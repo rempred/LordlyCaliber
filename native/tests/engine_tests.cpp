@@ -4797,7 +4797,7 @@ class EngineTests : public QObject {
         QCOMPARE(names.assignment(81), 0);
         QCOMPARE(names.assignment(114), -1);
         QCOMPARE(classes.append(90, "Sentinel"), 165);
-        QCOMPARE(classes.entries()[165].namedAlias, quint8(0));
+        QCOMPARE(classes.entries()[165].namedAlias, classes.entries()[90].namedAlias);
         QCOMPARE(classes.entries()[90].namedAlias, quint8(24));
         for (int id = 166; id < 256; ++id)
             QCOMPARE(classes.append(5, "Knight"), id);

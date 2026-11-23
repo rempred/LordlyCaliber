@@ -52,7 +52,12 @@ std::optional<SceneParty> SceneParty::infer(const DirectorProgram &program, int 
                 party.classes << c;
     party.deployed = binding >= 0 && (reset < 0 || binding < reset);
     QMap<int, int> speakers, members;
-    auto portrait = [](const DirectorCommand &c) { return c.operands[10]; };
+    auto portrait = [](const DirectorCommand &c) {
+        const auto face = c.operands[10];
+        if (face < 165) return face;
+        if (face >= 256 && face < 512) return face - 256;
+        return quint32(0); // An explicit story face or automatic speaker cannot identify a class.
+    };
     if (hasRoster) {
         for (const auto &c : program.commands)
             if (c.opcode == 0xbf && c.operands.size() >= 11) {

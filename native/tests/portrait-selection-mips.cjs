@@ -46,6 +46,53 @@ if(process.argv[4]) {
   if(identity>=165)assert.equal(token,originalToken,`NPC ${identity}, variant ${variant}`);
   candidatePortraits.push([identity,variant,token]);
  }
+ // Use each real dialogue window constructor. Only window allocation, clearing
+ // its argument buffer and fetching the cached image are supplied by the test.
+ const loadOverlay = (descriptor, start, end) => {
+  const row = 0x387c0 + descriptor * 40;
+  const address = candidate.readUInt32BE(row) + start - candidate.readUInt32BE(row+8);
+  m.load(address,candidate.subarray(start,end));
+  return address;
+ };
+ const field = loadOverlay(3,0xec838,0xec9ec);
+ const story = loadOverlay(16,0x27add4,0x27af88);
+ const draw = loadOverlay(2,0xead04,0xead1c);
+ const stack = 0x803ffe00;
+ m.trap(0x8007f648,c=>c.set('v0',0));
+ m.trap(0x80093380,c=>m.load(c.get('a0'),Buffer.alloc(c.get('a1'))));
+ function windowFace(entry,id) {
+  m.set('sp',stack);
+  m.load(stack+16,Buffer.alloc(32));
+  m.w32(stack+24,id);
+  m.call(entry);
+  return m.r16(0x800e835a);
+ }
+ function drawnToken(id,variant) {
+  member=-1;
+  m.set('sp',stack);m.set('a0',id);m.set('a1',variant);
+  m.call(draw,draw+24);
+  return m.get('v0') ? member*8+(m.r32(stack-32+16)-image-1920)/160 : 0;
+ }
+ const count=candidate.readUInt32BE(0x5dc80+20);
+ const appearances=candidate.readUInt32BE(0x5dc80+32);
+ for(let id=0;id<count;++id) {
+  const face=windowFace(field,id);
+  assert.equal(face,id ? 256+id : 0);
+  for(const variant of [0,1])
+   assert.equal(drawnToken(face,variant),m.r16(appearances+id*6+variant*2),'roster class '+id);
+ }
+ for(const [id,variant,token] of portraits.filter(row=>row[0]>=165))
+  assert.equal(drawnToken(windowFace(story,id),variant),token,'literal NPC '+id);
+
+ // The cutscene automatic-portrait getter's roster branch reads the primary
+ // class from a 248-byte member row. Its ordinary scene-bank branch is separate.
+ const actorGetter=0x80230744, actor=0x80318000, root=0x80310000, rows=0x80360000;
+ m.load(actorGetter,candidate.subarray(0x29ff74,0x2a0088));
+ m.w32(0x8022a974,root);m.w32(root+24,actor);m.w8(actor+0x147,0);m.w32(0x801ce8bc,rows);
+ for(const id of [0,22,165,count-1,0xffffffff]) {
+  m.w32(rows+524,id);m.set('a0',0);m.set('sp',stack);m.call(actorGetter);
+  assert.equal(m.get('v0')|0,id===0||id===0xffffffff ? -1 : 256+id);
+ }
 }
 fs.writeFileSync(process.argv[3],JSON.stringify({cards,portraits,candidatePortraits}));
 console.log(`${cards.length} Army identity selections; ${portraits.length} portrait slots.`);

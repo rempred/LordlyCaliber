@@ -13,6 +13,7 @@ struct PersuasionGroup {
 // remain owned by the existing Talk resolver.
 class Persuasion {
   public:
+    void copyClass(int source, int target);
     static constexpr int ownerOffset = 0x214750, ownerSize = 0x13c;
     static constexpr quint32 ownerAddress = 0x801d1480;
     static Persuasion load(const Rom &);

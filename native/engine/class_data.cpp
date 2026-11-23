@@ -305,6 +305,7 @@ static QByteArray transformReferences(const ClassPlacement &placement, const QBy
         {"classes", placement.layout.indexBase},
         {"appearances", placement.layout.appearances},
         {"dialogueAppearances", placement.layout.dialogueAppearances()},
+        {"fieldSprites", placement.layout.fieldSprites()},
         {"directory", placement.directory},
         {"items", placement.layout.items ? placement.layout.items : 0x8018c400U}};
     auto result = bytes;
@@ -314,6 +315,15 @@ static QByteArray transformReferences(const ClassPlacement &placement, const QBy
             continue;
         if (owner["size"].toInt() != bytes.size())
             throw Error("Class reference owner extent has changed");
+        if (placement.layout.hasClassDialoguePortraits()) {
+            for (const auto &v : owner["portraitWords"].toArray()) {
+                const auto rule = v.toObject();
+                const int at = rule["offset"].toInt();
+                if (u32(bytes, at) != quint32(rule[canonical ? "expanded" : "original"].toInteger()))
+                    throw Error("Dialogue speaker code disagrees with the class allocation");
+                put32(result, at, quint32(rule[canonical ? "original" : "expanded"].toInteger()));
+            }
+        }
         QMap<QString, quint32> bases = current;
         if (!canonical)
             for (auto it = bases.begin(); it != bases.end(); ++it)
@@ -352,6 +362,8 @@ QByteArray ClassPlacement::placedReferences(const QByteArray &bytes, qsizetype s
     return transformReferences(*this, bytes, start, false);
 }
 void ClassData::validate(const ClassAsset &asset) {
+    if (asset.fieldSpriteSlot > 80)
+        throw Error("Squad leader sprite is outside the field sprite directory");
     if (asset.record.size() != recordSize || asset.appearance.size() != appearanceSize)
         throw Error("Class data needs a 72-byte record and a 6-byte appearance record");
     if (asset.name.isEmpty() || asset.name.contains(char(0)))
@@ -459,6 +471,7 @@ ClassData ClassData::loadRetail(const Rom &rom) {
         entry.record = rom.bytes().mid(0x5db14 + id * recordSize, recordSize);
         entry.appearance = rom.bytes().mid(0x64be0 + id * appearanceSize, appearanceSize);
         entry.namedAlias = u8(rom.bytes(), 0xdbe18 + id);
+        entry.fieldSpriteSlot = u8(rom.bytes(), 0x14e074 + id);
         const auto address = u32(entry.record, 0);
         if (address < nameRamStart || address >= nameRamEnd)
             throw Error("Class name pointer requires a different runtime layout");
@@ -499,6 +512,10 @@ ClassData ClassData::load(const Rom &rom) {
         entry.record = bytes.mid(l.records - l.indexBase + id * 72, 72);
         entry.appearance = bytes.mid(l.appearances - l.indexBase + id * 6, 6);
         entry.namedAlias = u8(bytes, l.aliases - l.indexBase + id);
+        if (l.fieldSprites() != ClassDataLayout::retailFieldSprites)
+            entry.fieldSpriteSlot = u8(bytes, l.fieldSprites() - l.indexBase + id);
+        else if (id < retailCount)
+            entry.fieldSpriteSlot = u8(rom.bytes(), 0x14e074 + id);
         const auto pointer = u32(entry.record, 0);
         if (pointer < l.names || pointer >= l.discovery)
             throw Error("Relocated class name pointer is outside the names allocation");
@@ -524,8 +541,6 @@ int ClassData::append(int templateId, const QByteArray &encodedName) {
     // the class-copy match still selects the new class's independent records.
     if (!u8(entry.record, 69) && (templateId == 10 || templateId == 25 || templateId == 123))
         put8(entry.record, 69, quint8(templateId));
-    // A new ordinary class does not inherit a unique character's alias rule.
-    entry.namedAlias = 0;
     validate(entry);
     entries_.push_back(std::move(entry));
     return int(entries_.size()) - 1;
@@ -536,11 +551,19 @@ void ClassData::set(int id, const ClassAsset &asset) {
     validate(asset);
     entries_[id] = asset;
 }
+int ClassData::dialogueClass(int identity) const {
+    const int index = identity & (entries_.size() > retailCount ? 511 : 255);
+    if (index < retailCount) return index;
+    if (index >= 256 && index - 256 < entries_.size()) return index - 256;
+    return -1;
+}
 quint16 ClassData::dialoguePortraitToken(int identity, int selector) const {
-    if (identity < 0 || identity > 255 || selector < 0 || selector > 1)
-        throw Error("Dialogue portrait is outside the native byte selector range");
-    return identity < retailCount ? u16(entries_[identity].appearance, selector * 2)
-        : u16(dialogueTail_, (identity - retailCount) * appearanceSize + selector * 2);
+    if (selector < 0 || selector > 1) throw Error("Invalid dialogue portrait variant");
+    const int id = dialogueClass(identity);
+    if (id >= 0) return u16(entries_[id].appearance, selector * 2);
+    const int index = identity & 511;
+    if (entries_.size() > retailCount && index >= 256) return 0;
+    return u16(dialogueTail_, ((identity & 255) - retailCount) * appearanceSize + selector * 2);
 }
 ClassDataImage ClassData::build(quint32 ramBase, quint32 ramEnd) const {
     if (entries_.size() < retailCount || entries_.size() > 256 || prefix_.size() != recordSize ||
@@ -565,6 +588,10 @@ ClassDataImage ClassData::build(quint32 ramBase, quint32 ramEnd) const {
     layout.records = allocate(entries_.size() * recordSize, 4);
     layout.appearances = allocate(entries_.size() * appearanceSize, 16);
     const auto dialogueAppearances = allocate(256 * appearanceSize, 16);
+    if (entries_.size() > retailCount) {
+        allocate(256 * appearanceSize, 16); // Tagged roster portrait, slot 256 + class ID.
+        allocate(256, 16);
+    }
     layout.aliases = allocate(entries_.size(), 16);
     layout.names = allocate(0, 16);
     const auto personal = personalNames_.build(layout.names);
@@ -597,7 +624,12 @@ ClassDataImage ClassData::build(quint32 ramBase, quint32 ramEnd) const {
         if (id < retailCount)
             result.bytes.replace(dialogueAppearances - ramBase + id * appearanceSize,
                                  appearanceSize, entry.appearance);
+        if (layout.hasClassDialoguePortraits())
+            result.bytes.replace(dialogueAppearances - ramBase + (256 + id) * appearanceSize,
+                                 appearanceSize, entry.appearance);
         put8(result.bytes, layout.aliases - ramBase + id, entry.namedAlias);
+        if (layout.fieldSprites() != ClassDataLayout::retailFieldSprites)
+            put8(result.bytes, layout.fieldSprites() - ramBase + id, entry.fieldSpriteSlot);
     }
     for (auto it = pointers.begin(); it != pointers.end(); ++it)
         result.bytes.replace(it.value() - ramBase, it.key().size(), it.key());

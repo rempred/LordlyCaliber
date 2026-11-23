@@ -34,6 +34,7 @@ class LeaderAffinity {
     bool modified() const { return json() != original_; }
     bool extended() const { return extended_; }
     void set(int leader, int group, int strength);
+    void copyClass(int source, int target);
     QJsonObject json() const;
     void apply(const QJsonObject &);
     QByteArray image() const;

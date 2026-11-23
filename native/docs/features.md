@@ -1550,6 +1550,20 @@ shows the selected class ID and edits the actual in-game name, with up to two
 lines, inline validation, Save and Cancel. Renames use the existing Undo history
 and keep the selected class visible after sorting or filtering changes.
 
+Copy class starts with the selected class's current settings, including its
+leader eligibility, field-map sprite, Army and battle art, equipment, attacks,
+promotion settings, personal-name assignment, combat leader bonuses and neutral
+Talk scores and groups. Importing a battle animation replaces the selected
+assignment. A copied Sword Master can use custom Ronin battle art and still
+use the Sword Master sprite when its squad deploys. Existing squads and story
+events keep their assigned class IDs.
+
+Field speech uses the speaking character's class portrait, including either
+portrait edited under Portraits. In the story dialogue picker, select a custom
+class by name for an explicit face, or use the window owner's game portrait for
+a roster actor. Story NPC portraits keep their own entries even when their
+numbers overlap a custom class.
+
 ## World-map road follow-up — source only (November 3)
 
 Overlapping dots share a drawing position in the editor; connections remain

@@ -1196,18 +1196,23 @@ void SceneActionEditor::changeDialogue(bool create, bool choice, bool atPlayhead
                 project_->loadAvatarArtwork();
                 const auto classes = project_->classData();
                 const auto &names = project_->records(Table::Classes);
-                for (int id = 1; id <= 255; ++id) {
-                    if (!classes.dialoguePortraitToken(id, 0))
-                        continue;
-                    const auto pixels = project_->avatarArtwork()->dialogueWords(classes, id, 0);
+                const auto addPortrait = [&](int id, const QString &label) {
+                    auto pixels = project_->avatarArtwork()->dialogueWords(classes, id, 0);
+                    if (pixels.isEmpty()) pixels = project_->avatarArtwork()->dialogueWords(classes, id, 1);
                     if (pixels.isEmpty())
-                        continue;
+                        return;
                     const auto icon = QPixmap::fromImage(AvatarArtwork::render(pixels));
-                    // The dialogue table after the original 165 classes contains story faces.
-                    const auto name =
-                        id < 165 && id < names.size() ? names[id].name : tr("Story portrait");
-                    portrait->addItem(QIcon(icon), tr("%1 · %2").arg(name).arg(id), id);
+                    portrait->addItem(QIcon(icon), label, id);
+                };
+                // Retail has 165 classes followed by 21 scripted NPC faces.
+                for (int id = 1; id <= 185; ++id) {
+                    if (id < 165) addPortrait(id, tr("%1 · Class %2").arg(names[id].name).arg(id));
+                    else if (classes.dialoguePortraitToken(id, 0) || classes.dialoguePortraitToken(id, 1))
+                        addPortrait(id, tr("Story portrait · %1").arg(id));
                 }
+                for (int cls = 165; cls < names.size(); ++cls)
+                    if (!project_->contentDeleted("classes", cls))
+                        addPortrait(256 + cls, tr("%1 · Class %2").arg(names[cls].name).arg(cls));
             } catch (const Error &e) {
                 portrait->setToolTip(tr("Some portrait artwork could not be loaded. %1")
                                          .arg(QString::fromUtf8(e.what())));

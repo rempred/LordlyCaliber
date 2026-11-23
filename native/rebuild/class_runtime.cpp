@@ -312,6 +312,7 @@ QByteArray linkClassRuntime(const Rom &rom, const ClassRuntimeBuild &build,
         {"classes", build.data.layout.indexBase},
         {"appearances", build.data.layout.appearances},
         {"dialogueAppearances", build.data.layout.dialogueAppearances()},
+        {"fieldSprites", build.data.layout.fieldSprites()},
         {"directory", build.placement.directory},
         {"items", build.data.layout.items ? build.data.layout.items : 0x8018c400U}};
     const QMap<QString, quint32> previousBases = {
@@ -320,6 +321,7 @@ QByteArray linkClassRuntime(const Rom &rom, const ClassRuntimeBuild &build,
          prior ? prior->layout.appearances : quint32(original["appearances"].toDouble())},
         {"dialogueAppearances", prior ? prior->layout.dialogueAppearances()
                                      : quint32(original["dialogueAppearances"].toDouble())},
+        {"fieldSprites", prior ? prior->layout.fieldSprites() : ClassDataLayout::retailFieldSprites},
         {"directory", prior ? prior->directory : quint32(original["directory"].toDouble())},
         {"items", prior && prior->layout.items ? prior->layout.items : 0x8018c400U}};
     const QMap<QString, quint32> nextCalls = {
@@ -349,6 +351,16 @@ QByteArray linkClassRuntime(const Rom &rom, const ClassRuntimeBuild &build,
             if (!owner["calls"].toArray().isEmpty() || !owner["constants"].toArray().isEmpty())
                 throw Error("Configured menu overlaps class initialization instructions");
             continue; // Already verified; relocated with its actual reference map below.
+        }
+        for (const auto &value : owner["portraitWords"].toArray()) {
+            const auto rule = value.toObject();
+            const int offset = rule["offset"].toInt();
+            const quint32 originalWord = quint32(rule["original"].toInteger());
+            const quint32 expandedWord = quint32(rule["expanded"].toInteger());
+            if (u32(canonical, offset) != (prior && prior->layout.hasClassDialoguePortraits() ? expandedWord : originalWord))
+                throw Error("Unexpected dialogue speaker instruction at z64 " + QString::number(start + offset, 16));
+            put32(canonical, offset, originalWord);
+            patch(start + offset, build.data.layout.hasClassDialoguePortraits() ? expandedWord : originalWord);
         }
         for (const auto value : classOwnerReferences(owner, canonical, previousBases, original)) {
             const auto ref = value.toObject();

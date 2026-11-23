@@ -4,7 +4,8 @@
   "originalBases": {
     "classes": 2149088204,
     "appearances": 2149117152,
-    "directory": 2148199856
+    "directory": 2148199856,
+    "fieldSprites": 2149568148
   },
   "owners": [
     {
@@ -2046,7 +2047,19 @@
           "addend": 2
         }
       ],
-      "calls": []
+      "calls": [],
+      "portraitWords": [
+        {
+          "offset": 28,
+          "original": 813891839,
+          "expanded": 813892095
+        },
+        {
+          "offset": 64,
+          "original": 813891839,
+          "expanded": 813892095
+        }
+      ]
     },
     {
       "start": 297796,
@@ -2649,6 +2662,34 @@
       "calls": []
     },
     {
+      "start": 961796,
+      "size": 504,
+      "retailSha256": "abb8ec9fbd10c00e626685a8cf7deac2474238c2aa95f64d96e4f3eb955ca4ff",
+      "references": [],
+      "calls": [],
+      "portraitWords": [
+        {
+          "offset": 8,
+          "original": 813957375,
+          "expanded": 813957631
+        }
+      ]
+    },
+    {
+      "start": 968760,
+      "size": 436,
+      "retailSha256": "fb234d80c27390084086ef71647c33c3ea942c0d1a46f5ffc0233a510af2ac17",
+      "references": [],
+      "calls": [],
+      "portraitWords": [
+        {
+          "offset": 216,
+          "original": 1450498,
+          "expanded": 1450027
+        }
+      ]
+    },
+    {
       "start": 1105332,
       "size": 9132,
       "retailSha256": "77d2e54439c7fb2e96a77920ffe0efcd5a2c68329fd893cb28846154b8e3739b",
@@ -2730,6 +2771,20 @@
           "low": 5360,
           "group": "appearances",
           "addend": 4
+        }
+      ],
+      "calls": []
+    },
+    {
+      "start": 1331728,
+      "size": 112,
+      "retailSha256": "04249b5721c8f315d5d957177972db5ebbeea4d28e23934e65c9b4f07edf6a57",
+      "references": [
+        {
+          "high": 76,
+          "low": 84,
+          "group": "fieldSprites",
+          "addend": 0
         }
       ],
       "calls": []
@@ -3493,6 +3548,35 @@
         }
       ],
       "calls": []
+    },
+    {
+      "start": 2752372,
+      "size": 276,
+      "retailSha256": "af742615d7d8947851fd00753e24d4b1b5653706fe2d8d173660992180314c11",
+      "references": [],
+      "calls": [],
+      "portraitWords": [
+        {
+          "offset": 236,
+          "original": 272629763,
+          "expanded": 272695247
+        },
+        {
+          "offset": 244,
+          "original": 134791697,
+          "expanded": 136195
+        },
+        {
+          "offset": 248,
+          "original": 136195,
+          "expanded": 1547698177
+        },
+        {
+          "offset": 252,
+          "original": 604176383,
+          "expanded": 876740864
+        }
+      ]
     }
   ]
 }

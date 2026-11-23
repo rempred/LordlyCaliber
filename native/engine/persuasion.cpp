@@ -43,6 +43,28 @@ int Persuasion::groupFor(int member) const {
         if (groups_[g].members.contains(member)) return g;
     return 0;
 }
+void Persuasion::copyClass(int source, int target) {
+    // A user-added leader with no target membership has its own derived leader
+    // group. Retain that group when a second class joins it.
+    if (leaderGroups_.isEmpty() && rows_.contains(source) &&
+        std::none_of(groups_.cbegin(), groups_.cend(), [source](const auto &g) { return g.members.contains(source); }))
+        leaderGroups_ = leaderGroups();
+    if (rows_.contains(source)) rows_[target] = rows_.value(source);
+    else rows_.remove(target);
+    // An empty explicit leader list uses the groups derived from rows and
+    // target memberships. Preserve that representation for ordinary copies.
+    for (auto *list : {&groups_, &leaderGroups_}) {
+        for (auto &group : *list) {
+            group.members.removeAll(target);
+            if (group.members.contains(source)) {
+                group.members.append(target);
+                std::sort(group.members.begin(), group.members.end());
+            }
+        }
+    }
+    leaderGroups_.erase(std::remove_if(leaderGroups_.begin(), leaderGroups_.end(),
+        [](const auto &group) { return group.members.isEmpty(); }), leaderGroups_.end());
+}
 QVector<PersuasionGroup> Persuasion::leaderGroups() const {
     if (!leaderGroups_.isEmpty()) return leaderGroups_;
     QVector<PersuasionGroup> result;

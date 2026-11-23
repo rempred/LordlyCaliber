@@ -248,6 +248,13 @@ snapshots provide undo/redo. Reference checks cover gameplay assignments before
 removal; native portrait selectors are a separate namespace from identity IDs.
 Reused class slots reset personal-name and visual assignments from the new source.
 
+In expanded exports the low 256 dialogue selectors retain the original story
+portrait table. A roster speaker uses selector `256 + class ID` for its two
+class portrait variants. The field speech window sets this for a nonzero
+speaker. The automatic scene portrait getter sets it on the roster branch only.
+Both selectors survive the dialogue texture loader and its cached lookup.
+Zero and the no-actor sentinel keep their original behavior.
+
 World-map road edits retain their endpoint anchors and authored dot positions in
 project metadata. Endpoint movement adjusts the dot positions live; export emits
 native road dots and the existing C-backed route consumers. Removed roads keep
@@ -5576,8 +5583,8 @@ thread. Rendering consumes snapshots; widget lifetime does not own game state.
 
 `engine/class_data.*` owns the relocatable class-data input and layout builder.
 It keeps raw 72-byte records, six-byte appearance entries, encoded names and
-named-character aliases. Appending clones a chosen record/appearance without
-inheriting a unique character alias. The builder deduplicates names, regenerates
+promotion-menu aliases and field-map sprite slots. Appending copies these
+lookups together with the chosen record and appearance. The builder deduplicates names, regenerates
 their pointers, preserves the preceding 72 bytes used by legacy index bases,
 and calculates aligned record/appearance/alias/name/discovery allocations within
 an explicit 4 MB RAM interval. Its 256-entry representation limit is not a claim
@@ -5775,8 +5782,8 @@ Later growth moves around unrelated allocations. Shared help entries retain thei
 indices and raw bytes. New-class description index routing is installed with the class runtime.
 
 The Project model now appends classes atomically with their cloned appearance,
-raw record, name, description and promotion state. New named-character aliases
-start at zero. New description entries start at index 225, after all 225 retained
+raw record, name, description and promotion state. Copies retain the template's
+promotion-menu alias. New description entries start at index 225, after all 225 retained
 retail entries; class ID165 maps to225. Project manifests persist the baseline
 assets and subsequent edits separately. Added records have no original ROM
 offset. Folder/archive reload and whole-operation undo cover all 91 available

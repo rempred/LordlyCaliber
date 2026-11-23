@@ -122,6 +122,13 @@ class AvatarArtworkTests : public QObject {
             QCOMPARE(decoded(drawing.portrait(165, false)),
                      AvatarLibrary::load(rom).words(u16(rom.bytes(), 0x64be0 + 165 * 6)));
             QCOMPARE(project.avatarArtwork()->words(project.classData(), 165, 0), original);
+            QCOMPARE(decoded(drawing.portrait(256+165, false)),original);
+            auto custom = *project.avatarArtwork();
+            custom.setWords(project.classData(),165,1,reduced);
+            project.setAvatarArtwork(custom.json());
+            QCOMPARE(decoded(drawing.portrait(256+165, true)),reduced);
+            QCOMPARE(decoded(drawing.portrait(165, false)),
+                     AvatarLibrary::load(rom).words(u16(rom.bytes(), 0x64be0 + 165 * 6)));
         } catch (const Error &e) {
             QFAIL(e.what());
         }

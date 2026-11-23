@@ -14,6 +14,97 @@ using namespace lordly;
 class AnimationRoutesTests : public QObject {
     Q_OBJECT
   private slots:
+    void copiedClassFieldSprite() {
+        const auto path = qEnvironmentVariable("LORDLY_TEST_ROM");
+        const auto tools = qEnvironmentVariable("LORDLY_N64_TOOLCHAIN");
+        if (path.isEmpty() || tools.isEmpty()) QSKIP("Private ROM and compiler required");
+        try {
+            const auto rom = Rom::open(path);
+            auto project = Project::fromRom(rom);
+            const int ronin = project.appendClass(22, "Ronin");
+            QCOMPARE(project.appendClass(ronin, "Descendant"), 166);
+            const QList<int> sources{22, 22, 11, 9, 57, 81, 90};
+            for (int i = 2; i < sources.size(); ++i) {
+                if (i == sources.size() - 1) {
+                    const int unused = project.createClass("Temporary");
+                    project.deleteCustomContent("classes", unused);
+                }
+                QCOMPARE(project.appendClass(sources[i], QString("Clone %1").arg(i)), 165 + i);
+            }
+            const auto check = [&](Project &p) {
+                const auto classes = p.classData();
+                p.loadTools();
+                p.loadEncounters();
+                const auto &affinity = p.tools()->leaderAffinity();
+                const auto &talk = p.encounters()->persuasion();
+                for (int i = 0; i < sources.size(); ++i) {
+                    const int from = sources[i], to = 165 + i;
+                    QCOMPARE(classes.entries()[to].fieldSpriteSlot, u8(rom.bytes(), 0x14e074 + from));
+                    QCOMPARE(u8(classes.entries()[to].record, 6), u8(classes.entries()[from].record, 6));
+                    QCOMPARE(classes.entries()[to].namedAlias, classes.entries()[from].namedAlias);
+                    QCOMPARE(p.personalNames().assignment(to), p.personalNames().assignment(from));
+                    QCOMPARE(affinity.groupFor(to), affinity.groupFor(from));
+                    for (int group = 0; group < affinity.groups().size(); ++group)
+                        QCOMPARE(affinity.strength(to, group), affinity.strength(from, group));
+                    QCOMPARE(talk.groupFor(to), talk.groupFor(from));
+                    for (int group = 0; group < talk.groups().size(); ++group)
+                        QCOMPARE(talk.score(to, group), talk.score(from, group));
+                }
+            };
+            check(project);
+            auto customTalk = project.encounters()->persuasion();
+            customTalk.addLeader(200);
+            customTalk.copyClass(200, 201);
+            const auto leaderGroups = customTalk.leaderGroups();
+            QVERIFY(std::any_of(leaderGroups.cbegin(), leaderGroups.cend(), [](const auto &g) {
+                return g.members.contains(200) && g.members.contains(201);
+            }));
+            auto manifest = project.manifest();
+            auto saved = Project::fromRom(rom);
+            saved.applyManifest(manifest);
+            check(saved);
+            auto additions = manifest["addedClasses"].toArray();
+            for (int i = 0; i < additions.size(); ++i) {
+                auto row = additions[i].toObject();
+                row.remove("fieldSpriteSlot");
+                row.remove("namedAlias");
+                additions[i] = row;
+            }
+            manifest["addedClasses"] = additions;
+            auto replacements = manifest["replacedClassAssets"].toObject();
+            for (auto it = replacements.begin(); it != replacements.end(); ++it) {
+                auto row = it.value().toObject();
+                row.remove("fieldSpriteSlot");
+                row.remove("namedAlias");
+                it.value() = row;
+            }
+            manifest["replacedClassAssets"] = replacements;
+            for (const auto key : {"personalNames", "tools", "encounters"}) manifest.remove(key);
+            auto legacy = Project::fromRom(rom);
+            legacy.applyManifest(manifest);
+            check(legacy);
+            QTemporaryDir work;
+            const auto built = rebuild(saved, tools, work.path());
+            QTemporaryDir output(QFileInfo(path).dir().filePath("Test ROMs/field-leader-XXXXXX"));
+            QVERIFY(output.isValid());
+            const auto file = output.filePath(QFileInfo(path).fileName());
+            exportRom(saved, built, file);
+            auto reopened = Project::fromRom(Rom::open(file));
+            check(reopened);
+            const auto placement = ClassPlacement::read(reopened.rom());
+            QVERIFY(placement);
+            QStringList args{QFINDTESTDATA("field-leader-mips.cjs"), path, file,
+                             QString::number(placement->dataRomOffset),
+                             QString::number(placement->layout.indexBase),
+                             QString::number(placement->layout.end - placement->layout.indexBase)};
+            for (int source : sources) args << QString::number(source);
+            QProcess probe;
+            probe.start("node", args);
+            QVERIFY(probe.waitForFinished(30000));
+            QVERIFY2(probe.exitCode() == 0, probe.readAllStandardError().constData());
+            QCOMPARE(rebuild(reopened, tools, work.path()).image, built.image);
+        } catch (const Error &e) { QFAIL(e.what()); }
+    }
     void equipmentPolicyInheritance() {
         const auto path = qEnvironmentVariable("LORDLY_TEST_ROM"), tools = qEnvironmentVariable("LORDLY_N64_TOOLCHAIN");
         if (path.isEmpty() || tools.isEmpty()) QSKIP("Private ROM and compiler required");

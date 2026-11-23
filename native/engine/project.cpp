@@ -743,9 +743,8 @@ int Project::appendClassAsset(const ClassAsset &asset, const QByteArray &descrip
     const auto id = nextContentId("classes",classes.entries().size());
     if (id==classes.entries().size()) classes.append(0,asset.name);
     classes.set(id, asset);
-    if (asset.namedAlias || description.contains("\r\n"))
-        throw Error(
-            "New classes cannot inherit a named-character alias or a description delimiter");
+    if (description.contains("\r\n"))
+        throw Error("Class descriptions cannot contain a description delimiter");
     loadTexts();
     loadPromotion();
     auto &bank = texts_["classes"];
@@ -779,13 +778,13 @@ int Project::appendClassAsset(const ClassAsset &asset, const QByteArray &descrip
     return id;
 }
 int Project::appendClass(int templateId, const QString &name) {
-    if (templateId < 1 || templateId >= records(Table::Classes).size())
+    if (templateId < 1 || templateId >= records(Table::Classes).size() || contentDeleted("classes", templateId))
         throw Error("Choose an existing nonempty class as the template");
     auto candidate = *this;
     candidate.loadTexts();
     auto classes = candidate.classData();
     const int id=candidate.nextContentId("classes",classes.entries().size());
-    auto asset=classes.entries()[templateId];asset.name=encodeClassName(name);asset.namedAlias=0;
+    auto asset=classes.entries()[templateId];asset.name=encodeClassName(name);
     if (!u8(asset.record,69) && (templateId==10 || templateId==25 || templateId==123)) put8(asset.record,69,quint8(templateId));
     const auto sourceText = classDescriptionIndex(templateId);
     const auto &bank = candidate.texts_["classes"];
@@ -793,6 +792,13 @@ int Project::appendClass(int templateId, const QString &name) {
         throw Error("The template class description is missing");
     candidate.appendClassAsset(asset, bank.entries[sourceText].bytes, templateId);
     candidate.copyClassVisuals(templateId, id);
+    auto names = candidate.personalNames();
+    names.assign(id, names.assignment(templateId));
+    candidate.setPersonalNames(names.json());
+    candidate.loadTools();
+    candidate.tools_->copyClassAffinity(templateId, id);
+    candidate.loadEncounters();
+    candidate.encounters_->copyClassPersuasion(templateId, id);
     *this = std::move(candidate);
     return id;
 }
@@ -801,7 +807,7 @@ int Project::createClass(const QString &name) {
     const int id = candidate.nextContentId("classes",candidate.records(Table::Classes).size());
     // The starter uses existing visuals, but no existing class's gameplay record.
     ClassAsset asset{QByteArray(72, 0), candidate.classData().entries()[5].appearance,
-                     encodeClassName(name), 0};
+                     encodeClassName(name), 0, candidate.classAsset(5).fieldSpriteSlot};
     put8(asset.record, ClassData::unitSizeOffset, 1);
     put16(asset.record, 8, 1); // Nonzero starting HP and six base stats.
     for (int offset = 12; offset <= 32; offset += 4)
@@ -857,6 +863,7 @@ void Project::copyClassVisuals(int sourceId, int targetId) {
         const auto current = classData();
         for (int selector = 0; selector < 2; ++selector) {
             const auto words = avatars_->words(current, sourceId, selector);
+            avatars_->restore(targetId, selector);
             if (!words.isEmpty())
                 avatars_->setWords(current, targetId, selector, words);
         }
@@ -1362,6 +1369,8 @@ QJsonObject Project::manifest() const {
         additions << QJsonObject{
             {"record", QString::fromLatin1(asset.record.toHex())},
             {"appearance", QString::fromLatin1(asset.appearance.toHex())},
+            {"fieldSpriteSlot", asset.fieldSpriteSlot},
+            {"namedAlias", asset.namedAlias},
             {"name", QString::fromLatin1(asset.name.toHex())},
             {"description",
              QString::fromLatin1(
@@ -1375,7 +1384,7 @@ QJsonObject Project::manifest() const {
     else result["deletedContent"]=deletedContent_;
     QJsonObject replaced;
     for (auto it=replacedClassAssets_.begin();it!=replacedClassAssets_.end();++it)
-        replaced[QString::number(it.key())]=QJsonObject{{"name",QString::fromLatin1(it->name.toHex())},{"appearance",QString::fromLatin1(it->appearance.toHex())}};
+        replaced[QString::number(it.key())]=QJsonObject{{"name",QString::fromLatin1(it->name.toHex())},{"appearance",QString::fromLatin1(it->appearance.toHex())},{"fieldSpriteSlot",it->fieldSpriteSlot},{"namedAlias",it->namedAlias}};
     if (replaced.isEmpty()) result.remove("replacedClassAssets");else result["replacedClassAssets"]=replaced;
     if (personalNames_) result["personalNames"] = personalNames_->json();
     else result.remove("personalNames");
@@ -1592,6 +1601,59 @@ void Project::applyManifest(const QJsonObject &object, SourcePolicy sourcePolicy
         candidate.loadScenePrograms();
     if (object.contains("addedClasses") && !object["addedClasses"].isArray())
         throw Error("Added classes must be an array");
+    QMap<int,int> legacyClassTemplates;
+    const auto restoreClassLookups = [&](const QJsonObject &row, ClassAsset &asset, int id,
+                                         bool reused) {
+        legacyClassTemplates.remove(id);
+        const int alias = row.value("namedAlias").toInt(0);
+        if (row.contains("namedAlias") && (row["namedAlias"].toInt(-1) < 0 || alias > 255))
+            throw Error("Invalid saved promotion class alias");
+        asset.namedAlias = quint8(alias);
+        if (row.contains("fieldSpriteSlot")) {
+            const int slot = row["fieldSpriteSlot"].toInt(-1);
+            if (slot < 0 || slot > 80)
+                throw Error("Invalid saved squad leader sprite slot");
+            asset.fieldSpriteSlot = quint8(slot);
+            return;
+        }
+        // Older copies retained the template's original name pointer, including
+        // when the user edited the clone's displayed name or gameplay fields.
+        if (asset.record.size() != 72) return; // The class validator reports the malformed record.
+        const auto &originals = candidate.originalClasses_->entries();
+        const auto pointer = u32(asset.record, 0);
+        if (!reused && !pointer && asset.appearance == originals[5].appearance) {
+            asset.fieldSpriteSlot = originals[5].fieldSpriteSlot; // Blank-class starter visuals.
+            return;
+        }
+        QSet<int> spriteSlots;
+        QVector<int> matches;
+        int best = 0;
+        for (int sourceId = 1; sourceId < originals.size(); ++sourceId) {
+            const auto &source = originals[sourceId];
+            // Reusing an ID retained its former name pointer. Only the
+            // remaining record bytes identify the replacement's template.
+            const bool sameRecord = source.record.sliced(4) == asset.record.sliced(4);
+            if (reused ? !sameRecord : u32(source.record, 0) != pointer) continue;
+            const int rank = 1 + int(source.appearance == asset.appearance) +
+                             2 * int(sameRecord);
+            if (rank < best) continue;
+            if (rank > best) {
+                matches.clear();
+                spriteSlots.clear();
+                best = rank;
+            }
+            matches.append(sourceId);
+            spriteSlots.insert(source.fieldSpriteSlot);
+        }
+        if (matches.size() == 1) {
+            legacyClassTemplates[id] = matches.first();
+            if (!row.contains("namedAlias")) asset.namedAlias = originals[matches.first()].namedAlias;
+        }
+        if (spriteSlots.size() == 1)
+            asset.fieldSpriteSlot = quint8(*spriteSlots.begin());
+        else
+            candidate.importWarnings_ << QString("Could not identify the original field sprite for %1 in this older project.").arg(decodeText(asset.name));
+    };
     for (const auto &value : object["addedClasses"].toArray()) {
         if (!value.isObject())
             throw Error("Invalid added class");
@@ -1603,8 +1665,9 @@ void Project::applyManifest(const QJsonObject &object, SourcePolicy sourcePolicy
                 throw Error("Invalid added class " + field);
             return bytes;
         };
-        candidate.appendClassAsset({raw("record"), raw("appearance"), raw("name"), 0},
-                                   raw("description"), 0);
+        ClassAsset asset{raw("record"), raw("appearance"), raw("name"), 0};
+        restoreClassLookups(row, asset, candidate.records(Table::Classes).size(), false);
+        candidate.appendClassAsset(asset, raw("description"), 0);
     }
     if (object.contains("addedItems") && !object["addedItems"].isArray())
         throw Error("Added items must be an array");
@@ -1668,6 +1731,8 @@ void Project::applyManifest(const QJsonObject &object, SourcePolicy sourcePolicy
         auto asset=candidate.classAsset(id);
         asset.name=QByteArray::fromHex(row["name"].toString().toLatin1());
         asset.appearance=QByteArray::fromHex(row["appearance"].toString().toLatin1());asset.namedAlias=0;
+        asset.record=candidate.record(Table::Classes,id).bytes;
+        restoreClassLookups(row,asset,id,true);
         auto data=candidate.classData();data.set(id,asset);
         candidate.replacedClassAssets_[id]=asset;candidate.setClassNameBytes(id,asset.name);
     }
@@ -1818,6 +1883,22 @@ void Project::applyManifest(const QJsonObject &object, SourcePolicy sourcePolicy
         candidate.importLegacyScenarioRates(candidate.legacy_);
     if (!object["encounters"].toObject().contains("customSquads"))
         candidate.importLegacyCustomSquads(candidate.legacy_);
+    for (auto it = legacyClassTemplates.cbegin(); it != legacyClassTemplates.cend(); ++it) {
+        const int target = it.key(), source = it.value();
+        if (!object.contains("personalNames")) {
+            auto personal = candidate.personalNames();
+            personal.assign(target, personal.assignment(source));
+            candidate.setPersonalNames(personal.json());
+        }
+        if (!object["tools"].toObject().contains("leaderAffinity")) {
+            candidate.loadTools();
+            candidate.tools_->copyClassAffinity(source, target);
+        }
+        if (!object["encounters"].toObject().contains("persuasion")) {
+            candidate.loadEncounters();
+            candidate.encounters_->copyClassPersuasion(source, target);
+        }
+    }
     if (object.contains("scenarios")) {
         if (!object["scenarios"].isObject())
             throw Error("Invalid saved scenarios");

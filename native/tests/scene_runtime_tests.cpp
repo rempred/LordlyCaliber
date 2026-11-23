@@ -250,6 +250,15 @@ class SceneRuntimeTests : public QObject {
         QVERIFY(inferred);
         QVERIFY(inferred->deployed);
         QCOMPARE(inferred->encounter.first(), 12); // Dialogue names the Wizard member.
+        auto customSpeaker = scenes.program(0x1f40650 - 0x594284);
+        for (auto &command : customSpeaker.commands)
+            if (command.opcode == 0xbf && command.operands[10] == 12)
+                command.operands[10] = 256 + 165;
+        QCOMPARE(SceneParty::infer(customSpeaker, 166)->encounter.value(0), 165);
+        for (auto &command : customSpeaker.commands)
+            if (command.opcode == 0xbf && command.operands[10] == 256 + 165)
+                command.operands[10] = 165; // The original NPC cannot identify a roster class.
+        QVERIFY(!SceneParty::infer(customSpeaker, 166)->encounter.contains(165));
         auto ordinary =
             SceneParty::infer(scenes.program(0x1fa8bf4 - 0x594284), classes.entries().size());
         QVERIFY(!ordinary); // Independent dynamic story-cast launch remains separate.

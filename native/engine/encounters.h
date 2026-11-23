@@ -63,6 +63,7 @@ class Encounters {
         return customSquads_;
     }
     const Persuasion &persuasion() const { return persuasion_; }
+    void copyClassPersuasion(int source, int target) { persuasion_.copyClass(source, target); }
     void setPersuasion(const QJsonObject &value, int classCount) { persuasion_.apply(value, classCount); }
     void setCustomSquad(const CustomSquad &value, int classCount) {
         customSquads_.set(value, classCount);
