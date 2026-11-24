@@ -393,7 +393,7 @@ Battle results run a small state machine at combat state `+0x6048`. The award pa
 
 **Level increase**
 
-`func_0021C140` (export), then `func_00044AA4` (growth, on the character record), then `func_0021C074` (reload).
+`func_0021C140` (export), then `character_apply_level_up` (growth, on the character record), then `func_0021C074` (reload).
 
 **Order**
 

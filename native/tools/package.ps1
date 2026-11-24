@@ -71,6 +71,23 @@ Get-ChildItem -LiteralPath $redist -File -Filter '*.dll' | Copy-Item -Destinatio
 $toolDest = New-Item -ItemType Directory -Path (Join-Path $Destination 'n64-toolchain') -Force
 foreach ($pin in $pins.tools.PSObject.Properties) { Copy-Item -LiteralPath (Join-Path $N64Tools $pin.Name) -Destination $toolDest }
 Copy-Item -LiteralPath (Join-Path $sourceRoot 'game') -Destination $Destination -Recurse -Force
+if ($Live) {
+    # Copy-Item merges directories. Keep retired matching sources out of CLI extractions.
+    $sourceLibrary = Join-Path $sourceRoot 'game/accepted/library'
+    $liveLibrary = (Resolve-Path -LiteralPath (Join-Path $Destination 'game/accepted/library')).Path
+    $retiredDirectory = $null
+    foreach ($file in (Get-ChildItem -LiteralPath $liveLibrary -File -Recurse)) {
+        $relative = $file.FullName.Substring($liveLibrary.Length + 1)
+        if (Test-Path -LiteralPath (Join-Path $sourceLibrary $relative) -PathType Leaf) { continue }
+        if (!$retiredDirectory) {
+            $retiredDirectory = Join-Path ([IO.Path]::GetTempPath()) ("LordlyCaliber-retired-sources-" + [guid]::NewGuid())
+            Write-Output "Preserving retired library files in $retiredDirectory"
+        }
+        $retiredFile = Join-Path $retiredDirectory $relative
+        [IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($retiredFile)) | Out-Null
+        Move-Item -LiteralPath $file.FullName -Destination $retiredFile -ErrorAction Stop
+    }
+}
 $reference = New-Item -ItemType Directory -Path (Join-Path $Destination 'reference') -Force
 foreach ($name in @('agent-cli.md','agent-game-code.md','agent-patch-example.py','agent-research-workbook.md','agent-routine-check.md','agent-extension-selection.md','lordly_client.py','features.md','architecture.md','export-contracts.md','decomp-intake.md','accepted-c-20261120.tsv','accepted-c-20261121.tsv')) {
     Copy-Item -LiteralPath (Join-Path $sourceRoot "docs/$name") -Destination $reference

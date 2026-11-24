@@ -120,6 +120,12 @@ function main(args) {
     check('body/equipment ' + owner.id + ' ' + owner.variant, owner.start,
       owner.original.size, 'adapted-c', 'rebuild/body_visual_policy.cpp; rebuild/body_markers.cpp',
       'game/' + owner.source);
+  const poseHeader = fs.readFileSync(path.join(native, 'engine/pose_runtime.h'), 'utf8');
+  const poseValue = key => Number(poseHeader.match(new RegExp('\\b' + key + ' = (0x[0-9a-f]+|[0-9]+)', 'i'))?.[1]);
+  check('16-bit battle pose reader', poseValue('battleTransferOffset'), poseValue('battleTransferSize'),
+    'extension-hook', 'rebuild/pose_runtime.cpp', 'game/art/battle-pose-transfer.s');
+  check('16-bit battle pose dispatch', poseValue('battleDispatchOffset'), 4,
+    'extension-hook', 'rebuild/pose_runtime.cpp', 'engine/pose_runtime.h');
 
   for (const [header, name, startKey, sizeKey, consumer] of [
     ['persuasion', 'persuasion table lookup', 'ownerOffset', 'ownerSize', 'rebuild/persuasion.cpp'],

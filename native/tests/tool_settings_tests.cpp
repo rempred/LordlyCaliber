@@ -37,7 +37,7 @@ class ToolSettingsTests : public QObject {
             const auto bootstrap=read(QFINDTESTDATA("../game/tools/reserve-bootstrap.s"));
             const auto module=read(QFINDTESTDATA("../game/tools/reserve-xp.s"));
             const QMap<QString,quint32> symbols{{"RESERVE_INVALIDATE_I",0x800900c0},{"RESERVE_INVALIDATE_D",0x80090010},
-                {"RESERVE_ENTRY",0x804c0010},{"RESERVE_ITEM",0x801dc720},{"RESERVE_GROW",0x8016eba4}};
+                {"RESERVE_ENTRY",0x804c0010},{"RESERVE_ITEM",0x801dc720},{"character_apply_level_up",0x8016eba4}};
             for(int reserve:{0,25}) {
                 auto old=rom.bytes();auto source=QByteArray(".set LOW_DIVISOR,10\n.set HIGH_DIVISOR,100\n")+formula;
                 // The prior format placed its bootstrap in the formula's spare space.

@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "generator": "native/tools/generate-effect-owners.cjs",
-  "fingerprint": "922C8E4DFB84AEAC0640C90CABC7EC8142CBE931E9F96617D6C13A4BC9DA4895",
-  "revision": "662d6b24fd1b63554ef162dc0370a15c045f1ee2",
+  "fingerprint": "261CEEE67BC2749E0E732BC05CD32C093B2E81736A1071208C8E51ED2885A18C",
+  "revision": "d59faaf24daae86d41a982c409893e90f3b7576c",
   "scope": {
     "inventorySha256": "AFD1CE586CBEC30D1DA458E8B291F63912980AC7715833EDB839E435D38BC70B",
     "targets": 529,
@@ -49,7 +49,7 @@
         {
           "name": "game/character_record.h",
           "file": "game/accepted/library/include/game/character_record.h",
-          "sha256": "3DF3C99D390D5410548E92AD0F1A1D9290B8753011BFE00DB55B99B6E8EB87D0"
+          "sha256": "511A23362DF67F121591038D583B4AFE66B91FE18407325AA29D89C287DB922E"
         }
       ],
       "tables": []
@@ -114,7 +114,7 @@
         {
           "name": "game/character_record.h",
           "file": "game/accepted/library/include/game/character_record.h",
-          "sha256": "3DF3C99D390D5410548E92AD0F1A1D9290B8753011BFE00DB55B99B6E8EB87D0"
+          "sha256": "511A23362DF67F121591038D583B4AFE66B91FE18407325AA29D89C287DB922E"
         }
       ],
       "tables": []

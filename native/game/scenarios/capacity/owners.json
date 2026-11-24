@@ -294,7 +294,7 @@
         {
           "path": "include/game/character_record.h",
           "file": "game/accepted/library/include/game/character_record.h",
-          "sha256": "3DF3C99D390D5410548E92AD0F1A1D9290B8753011BFE00DB55B99B6E8EB87D0"
+          "sha256": "511A23362DF67F121591038D583B4AFE66B91FE18407325AA29D89C287DB922E"
         },
         {
           "path": "include/game/character_template.h",

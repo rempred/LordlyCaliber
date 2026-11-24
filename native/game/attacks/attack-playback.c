@@ -128,7 +128,9 @@ extern void func_0004196c(int, int);
 extern u16 func_00043e88(int, int), func_00043edc(int, int);
 extern u16 func_00043f30(int, int), func_00043f84(int, int);
 extern int func_00044238(int, int, int), func_00044340(int);
-extern void func_00044aa4(void *), func_00045d78(int, int);
+struct CharacterRecord;
+extern void character_apply_level_up(struct CharacterRecord *);
+extern void func_00045d78(int, int);
 extern void func_000466f4(void), func_00048294(void);
 /* Director2069 binds the compatible return view to a future combined source
  * correction; accepted 4813C remains void until that integration. */
@@ -878,7 +880,7 @@ after_record_dispatch:
             func_002267A8(record, 12, 0);
             record->byte32 = 0;
             func_0021C140(record);
-            func_00044aa4(D_80193BC0 + record->byteF6 * 56);
+            character_apply_level_up((struct CharacterRecord *)(D_80193BC0 + record->byteF6 * 56));
             func_0021C074(record);
             break;
         case 0x2E: /* 220A78 */

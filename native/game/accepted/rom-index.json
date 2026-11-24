@@ -1,6 +1,6 @@
 {
   "generator": "native/tools/generate-agent-rom-index.cjs",
-  "revision": "662d6b24fd1b63554ef162dc0370a15c045f1ee2",
+  "revision": "d59faaf24daae86d41a982c409893e90f3b7576c",
   "profile": "us-rev0",
   "sources": {
     "ranges": "config/splat/us_rev0.semantic.json",
@@ -1221,7 +1221,7 @@
     {"name":"func_0004440c","offset":279564,"size":1320,"kind":"code","assembly":"asm/original/rev0/lib/func_0004440c.s"},
     {"name":"func_00044934","offset":280884,"size":184,"kind":"code","assembly":"asm/original/rev0/lib/func_00044934.s"},
     {"name":"func_000449ec","offset":281068,"size":184,"kind":"code","assembly":"asm/original/rev0/lib/func_000449ec.s"},
-    {"name":"func_00044aa4","offset":281252,"size":1400,"kind":"code","assembly":"asm/original/rev0/lib/func_00044aa4.s"},
+    {"name":"character_apply_level_up","offset":281252,"size":1400,"kind":"code","assembly":"asm/original/rev0/lib/character_apply_level_up.s"},
     {"name":"func_0004501c","offset":282652,"size":964,"kind":"code","assembly":"asm/original/rev0/lib/func_0004501c.s"},
     {"name":"func_000453e0","offset":283616,"size":32,"kind":"code","assembly":"asm/original/rev0/lib/func_000453e0.s"},
     {"name":"func_00045400","offset":283648,"size":32,"kind":"code","assembly":"asm/original/rev0/lib/func_00045400.s"},

@@ -10,7 +10,8 @@ extern u8 lc_item_native_pixels[], lc_item_native_palettes[];
 extern s32 rand(void);
 extern void osWritebackDCache(void *, s32);
 extern s32 lc_base_effect(u8,s32,u16,u8);
-extern void func_00044aa4(void *);
+struct CharacterRecord;
+extern void character_apply_level_up(struct CharacterRecord *);
 typedef struct { s32 amount; u8 op,percent,pad[2]; } Step;
 typedef struct { u16 item; u8 count,valid; Step steps[16]; } Plan;
 #define PLANS ((Plan *)lc_tree_state)
@@ -134,7 +135,7 @@ static void apply_step(int id,Step *s){
     if(id>=100)return;
     if(op==2){c->field32=clamp(c->field32-n,255);return;}
     if(op==4){if(c->field18==0){value=s->percent?c->field16*n/100:n;if(value<1)value=1;c->field18=clamp(value,c->field16);c->field33&=~4;}return;}
-    if(op==5){for(i=0;i<n&&c->field13<99;i++)func_00044aa4(c);return;}
+    if(op==5){for(i=0;i<n&&c->field13<99;i++)character_apply_level_up((struct CharacterRecord *)c);return;}
     n=stat_change(op,n,c);
     if(op==6){
         c->field16+=n;

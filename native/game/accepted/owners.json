@@ -1,7 +1,7 @@
 {
   "generator": "native/tools/generate-accepted-owners.cjs",
-  "revision": "662d6b24fd1b63554ef162dc0370a15c045f1ee2",
-  "acceptedFingerprint": "922C8E4DFB84AEAC0640C90CABC7EC8142CBE931E9F96617D6C13A4BC9DA4895",
+  "revision": "d59faaf24daae86d41a982c409893e90f3b7576c",
+  "acceptedFingerprint": "261CEEE67BC2749E0E732BC05CD32C093B2E81736A1071208C8E51ED2885A18C",
   "owners": [
     {
       "start": 2289108,
@@ -685,7 +685,7 @@
       "symbol": "func_0021EBBC",
       "source": "accepted/library/src/battle/func_0021EBBC.c",
       "sourceClass": "PURE_C",
-      "sourceSha256": "ee2a2f5c25ff284721a6cd8f9adea5290d1c420ca6b6572a9ae87eacfe874b43",
+      "sourceSha256": "9a313df41a29179b4c80c7530c7b2e37391f6ac6bb79a749642eca986133e3f0",
       "sha256": "fb00f50a286089c39efdd6777416ccd2c9e47b974503554059eaf98a1a0d7a87",
       "symbols": {
         "D_801CE8C0": 2149378240,
@@ -754,7 +754,7 @@
         "func_0021D7A8": 2149426392,
         "func_0021C140": 2149420656,
         "D_80193BC0": 2149137344,
-        "func_00044aa4": 2148985764,
+        "character_apply_level_up": 2148985764,
         "func_0021C074": 2149420452,
         "func_001FF868": 2149303256,
         "D_801CEAAC": 2149378732,
@@ -812,7 +812,7 @@
         {
           "name": "game/character_record.h",
           "source": "accepted/library/include/game/character_record.h",
-          "sha256": "3df3c99d390d5410548e92ad0f1a1d9290b8753011bfe00db55b99b6e8eb87d0"
+          "sha256": "511a23362df67f121591038d583b4afe66b91fe18407325aa29d89c287db922e"
         },
         {
           "name": "game/class_field_lookups.h",

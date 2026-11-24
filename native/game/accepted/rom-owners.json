@@ -1,13 +1,13 @@
 {
   "schemaVersion": 1,
   "generator": "native/tools/generate-accepted-owners.cjs",
-  "fingerprint": "922C8E4DFB84AEAC0640C90CABC7EC8142CBE931E9F96617D6C13A4BC9DA4895",
-  "revision": "662d6b24fd1b63554ef162dc0370a15c045f1ee2",
+  "fingerprint": "261CEEE67BC2749E0E732BC05CD32C093B2E81736A1071208C8E51ED2885A18C",
+  "revision": "d59faaf24daae86d41a982c409893e90f3b7576c",
   "counts": {
-    "owners": 2650,
-    "functions": 2723,
-    "producerSources": 2519,
-    "sourceAndHeaderFiles": 2633
+    "owners": 2651,
+    "functions": 2724,
+    "producerSources": 2520,
+    "sourceAndHeaderFiles": 2634
   },
   "sources": [
     {
@@ -1471,7 +1471,7 @@
       "name": "func_0021EBBC",
       "source": "game/accepted/library/src/battle/func_0021EBBC.c",
       "sourcePath": "src/battle/func_0021EBBC.c",
-      "sourceSha256": "EE2A2F5C25FF284721A6CD8F9ADEA5290D1C420CA6B6572A9AE87EACFE874B43",
+      "sourceSha256": "9A313DF41A29179B4C80C7530C7B2E37391F6AC6BB79A749642ECA986133E3F0",
       "headers": [
         {
           "path": "include/common/types.h",
@@ -1501,7 +1501,7 @@
         {
           "path": "include/game/character_record.h",
           "file": "game/accepted/library/include/game/character_record.h",
-          "sha256": "3DF3C99D390D5410548E92AD0F1A1D9290B8753011BFE00DB55B99B6E8EB87D0"
+          "sha256": "511A23362DF67F121591038D583B4AFE66B91FE18407325AA29D89C287DB922E"
         },
         {
           "path": "include/game/class_field_lookups.h",
@@ -1577,7 +1577,7 @@
         "func_0021D7A8": 2149426392,
         "func_0021C140": 2149420656,
         "D_80193BC0": 2149137344,
-        "func_00044aa4": 2148985764,
+        "character_apply_level_up": 2148985764,
         "func_0021C074": 2149420452,
         "func_001FF868": 2149303256,
         "D_801CEAAC": 2149378732,
@@ -7683,6 +7683,60 @@
       ],
       "targets": [
         "bump_alloc"
+      ]
+    },
+    {
+      "name": "character_apply_level_up",
+      "source": "game/accepted/library/src/lib/character_apply_level_up.c",
+      "sourcePath": "src/lib/character_apply_level_up.c",
+      "sourceSha256": "7691239D50710C3905FBAB2A8425BFF028B5DEFE569C8BD88691C590B2A637B9",
+      "headers": [
+        {
+          "path": "include/common/types.h",
+          "file": "game/accepted/library/include/common/types.h",
+          "sha256": "943133AAE4A5A2DF5FC41F480D969DF1DAD701C2C238B70E2DB42E168C922AB7"
+        },
+        {
+          "path": "include/game/character_record.h",
+          "file": "game/accepted/library/include/game/character_record.h",
+          "sha256": "511A23362DF67F121591038D583B4AFE66B91FE18407325AA29D89C287DB922E"
+        },
+        {
+          "path": "include/game/class_field_lookups.h",
+          "file": "game/accepted/library/include/game/class_field_lookups.h",
+          "sha256": "23F7D914A7BDA1462D408105EF1219B0304AAA1FA3CB22C7BDA468F8FF36D8AB"
+        }
+      ],
+      "address": 2148985764,
+      "bindings": {
+        "g_func_0019554C_class_records": 2149088276,
+        "rand": 2148124620,
+        "g_func_0018B494_equipment_selectors": 2149102740,
+        "func_000457e4": 2148989156,
+        "func_00045820": 2148989216,
+        "func_00045840": 2148989248,
+        "func_0004585c": 2148989276,
+        "func_00045878": 2148989304,
+        "func_00045898": 2148989336,
+        "func_000458b8": 2148989368
+      },
+      "sections": {
+        ".text": 2148985764
+      },
+      "projections": [],
+      "parts": [
+        {
+          "section": ".text",
+          "offset": 0,
+          "start": 281252,
+          "address": 2148985764,
+          "size": 1400,
+          "sha256": "CD555FA3D89D4DE16927FB233DC1F02D1B4C2114F1E88038EA4A926074208AC1",
+          "code": 1
+        }
+      ],
+      "targets": [
+        "character_apply_level_up"
       ]
     },
     {
@@ -18815,7 +18869,7 @@
       "name": "func_00041098",
       "source": "game/accepted/library/src/lib/func_00041098.c",
       "sourcePath": "src/lib/func_00041098.c",
-      "sourceSha256": "A95DCDE9AC0A9723BFCEB34A4A1E4AB7E9E2028EA3152636D50F09E67DE8AB70",
+      "sourceSha256": "E15B22F811CE686AF51AF694815A37F057E4161ADCB2C14258FF8334CEA7CBA1",
       "headers": [
         {
           "path": "include/common/types.h",
@@ -18835,7 +18889,7 @@
         "D_80190F82": 2149126018,
         "D_80191010": 2149126160,
         "rand": 2148124620,
-        "func_00044aa4": 2148985764
+        "character_apply_level_up": 2148985764
       },
       "sections": {
         ".text": 2148970904,
@@ -19500,7 +19554,7 @@
         {
           "path": "include/game/character_record.h",
           "file": "game/accepted/library/include/game/character_record.h",
-          "sha256": "3DF3C99D390D5410548E92AD0F1A1D9290B8753011BFE00DB55B99B6E8EB87D0"
+          "sha256": "511A23362DF67F121591038D583B4AFE66B91FE18407325AA29D89C287DB922E"
         }
       ],
       "address": 2148978372,
@@ -19586,7 +19640,7 @@
         {
           "path": "include/game/character_record.h",
           "file": "game/accepted/library/include/game/character_record.h",
-          "sha256": "3DF3C99D390D5410548E92AD0F1A1D9290B8753011BFE00DB55B99B6E8EB87D0"
+          "sha256": "511A23362DF67F121591038D583B4AFE66B91FE18407325AA29D89C287DB922E"
         }
       ],
       "address": 2148978792,
@@ -21292,7 +21346,7 @@
         {
           "path": "include/game/character_record.h",
           "file": "game/accepted/library/include/game/character_record.h",
-          "sha256": "3DF3C99D390D5410548E92AD0F1A1D9290B8753011BFE00DB55B99B6E8EB87D0"
+          "sha256": "511A23362DF67F121591038D583B4AFE66B91FE18407325AA29D89C287DB922E"
         },
         {
           "path": "include/game/class_field_lookups.h",
@@ -21324,64 +21378,10 @@
       ]
     },
     {
-      "name": "func_00044aa4",
-      "source": "game/accepted/library/src/lib/func_00044aa4.c",
-      "sourcePath": "src/lib/func_00044aa4.c",
-      "sourceSha256": "3FD7770DB45C37979B7B44756DE9A06833C3764D7D1DAE945F56EA200DEEBDA7",
-      "headers": [
-        {
-          "path": "include/common/types.h",
-          "file": "game/accepted/library/include/common/types.h",
-          "sha256": "943133AAE4A5A2DF5FC41F480D969DF1DAD701C2C238B70E2DB42E168C922AB7"
-        },
-        {
-          "path": "include/game/character_record.h",
-          "file": "game/accepted/library/include/game/character_record.h",
-          "sha256": "3DF3C99D390D5410548E92AD0F1A1D9290B8753011BFE00DB55B99B6E8EB87D0"
-        },
-        {
-          "path": "include/game/class_field_lookups.h",
-          "file": "game/accepted/library/include/game/class_field_lookups.h",
-          "sha256": "23F7D914A7BDA1462D408105EF1219B0304AAA1FA3CB22C7BDA468F8FF36D8AB"
-        }
-      ],
-      "address": 2148985764,
-      "bindings": {
-        "g_func_0019554C_class_records": 2149088276,
-        "rand": 2148124620,
-        "g_func_0018B494_equipment_selectors": 2149102740,
-        "func_000457e4": 2148989156,
-        "func_00045820": 2148989216,
-        "func_00045840": 2148989248,
-        "func_0004585c": 2148989276,
-        "func_00045878": 2148989304,
-        "func_00045898": 2148989336,
-        "func_000458b8": 2148989368
-      },
-      "sections": {
-        ".text": 2148985764
-      },
-      "projections": [],
-      "parts": [
-        {
-          "section": ".text",
-          "offset": 0,
-          "start": 281252,
-          "address": 2148985764,
-          "size": 1400,
-          "sha256": "CD555FA3D89D4DE16927FB233DC1F02D1B4C2114F1E88038EA4A926074208AC1",
-          "code": 1
-        }
-      ],
-      "targets": [
-        "func_00044aa4"
-      ]
-    },
-    {
       "name": "func_0004501C",
       "source": "game/accepted/library/src/lib/func_0004501C.c",
       "sourcePath": "src/lib/func_0004501C.c",
-      "sourceSha256": "CD7C417729426881ADDAB3925469077D27CD072FE4217AEF5F34E26553ACDF05",
+      "sourceSha256": "5F2CF0239E49284C905A61D8EC69385D4C3A3113F7F86DF31F129D64D04CEFE4",
       "headers": [
         {
           "path": "include/common/types.h",
@@ -21391,14 +21391,14 @@
         {
           "path": "include/game/character_record.h",
           "file": "game/accepted/library/include/game/character_record.h",
-          "sha256": "3DF3C99D390D5410548E92AD0F1A1D9290B8753011BFE00DB55B99B6E8EB87D0"
+          "sha256": "511A23362DF67F121591038D583B4AFE66B91FE18407325AA29D89C287DB922E"
         }
       ],
       "address": 2148987164,
       "bindings": {
         "g_func_0019554C_class_records": 2149088276,
         "func_0002CBCC": 2148124620,
-        "func_00044aa4": 2148985764
+        "character_apply_level_up": 2148985764
       },
       "sections": {
         ".text": 2148987164
@@ -37956,6 +37956,37 @@
       ]
     },
     {
+      "name": "func_0012EC6C",
+      "source": "game/accepted/library/src/lib/func_0012EC6C.c",
+      "sourcePath": "src/lib/func_0012EC6C.c",
+      "sourceSha256": "E9001064F062118FFF69BC4E23BB167ED09BB7F11B9C869941282FC781B4AEC5",
+      "headers": [],
+      "address": 2149426476,
+      "bindings": {
+        "func_0012EA80": 2149425984,
+        "hypotf": 2148124544,
+        "D_801EE8B8": 2149509304
+      },
+      "sections": {
+        ".text": 2149426476
+      },
+      "projections": [],
+      "parts": [
+        {
+          "section": ".text",
+          "offset": 0,
+          "start": 1240172,
+          "address": 2149426476,
+          "size": 112,
+          "sha256": "F5AE2355FE91F6E7C0D63D1334D18561E9826FA4689CA97F0335516F6B11731C",
+          "code": 1
+        }
+      ],
+      "targets": [
+        "func_0012EC6C"
+      ]
+    },
+    {
       "name": "func_0012ECDC",
       "source": "game/accepted/library/src/lib/func_0012ECDC.c",
       "sourcePath": "src/lib/func_0012ECDC.c",
@@ -40095,7 +40126,7 @@
         {
           "path": "include/game/character_record.h",
           "file": "game/accepted/library/include/game/character_record.h",
-          "sha256": "3DF3C99D390D5410548E92AD0F1A1D9290B8753011BFE00DB55B99B6E8EB87D0"
+          "sha256": "511A23362DF67F121591038D583B4AFE66B91FE18407325AA29D89C287DB922E"
         }
       ],
       "address": 2149666688,
@@ -40136,7 +40167,7 @@
         {
           "path": "include/game/character_record.h",
           "file": "game/accepted/library/include/game/character_record.h",
-          "sha256": "3DF3C99D390D5410548E92AD0F1A1D9290B8753011BFE00DB55B99B6E8EB87D0"
+          "sha256": "511A23362DF67F121591038D583B4AFE66B91FE18407325AA29D89C287DB922E"
         },
         {
           "path": "include/game/character_template.h",
@@ -40201,7 +40232,7 @@
         {
           "path": "include/game/character_record.h",
           "file": "game/accepted/library/include/game/character_record.h",
-          "sha256": "3DF3C99D390D5410548E92AD0F1A1D9290B8753011BFE00DB55B99B6E8EB87D0"
+          "sha256": "511A23362DF67F121591038D583B4AFE66B91FE18407325AA29D89C287DB922E"
         },
         {
           "path": "include/game/character_template.h",
@@ -40326,7 +40357,7 @@
         {
           "path": "include/game/character_record.h",
           "file": "game/accepted/library/include/game/character_record.h",
-          "sha256": "3DF3C99D390D5410548E92AD0F1A1D9290B8753011BFE00DB55B99B6E8EB87D0"
+          "sha256": "511A23362DF67F121591038D583B4AFE66B91FE18407325AA29D89C287DB922E"
         },
         {
           "path": "include/game/character_template.h",
@@ -48572,7 +48603,7 @@
         {
           "path": "include/game/character_record.h",
           "file": "game/accepted/library/include/game/character_record.h",
-          "sha256": "3DF3C99D390D5410548E92AD0F1A1D9290B8753011BFE00DB55B99B6E8EB87D0"
+          "sha256": "511A23362DF67F121591038D583B4AFE66B91FE18407325AA29D89C287DB922E"
         },
         {
           "path": "include/game/class_entry.h",
@@ -48649,7 +48680,7 @@
         {
           "path": "include/game/character_record.h",
           "file": "game/accepted/library/include/game/character_record.h",
-          "sha256": "3DF3C99D390D5410548E92AD0F1A1D9290B8753011BFE00DB55B99B6E8EB87D0"
+          "sha256": "511A23362DF67F121591038D583B4AFE66B91FE18407325AA29D89C287DB922E"
         }
       ],
       "address": 2149386892,
@@ -49575,7 +49606,7 @@
         {
           "path": "include/game/character_record.h",
           "file": "game/accepted/library/include/game/character_record.h",
-          "sha256": "3DF3C99D390D5410548E92AD0F1A1D9290B8753011BFE00DB55B99B6E8EB87D0"
+          "sha256": "511A23362DF67F121591038D583B4AFE66B91FE18407325AA29D89C287DB922E"
         },
         {
           "path": "include/game/class_entry.h",

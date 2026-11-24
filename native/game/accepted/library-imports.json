@@ -2,21 +2,21 @@
   "schemaVersion": 1,
   "upstream": "OB64 Decomp",
   "evidenceSchemaVersion": 7,
-  "revision": "662d6b24fd1b63554ef162dc0370a15c045f1ee2",
-  "verifiedAt": "2026-11-23T05:47:35.668Z",
+  "revision": "d59faaf24daae86d41a982c409893e90f3b7576c",
+  "verifiedAt": "2026-11-23T22:43:54.646Z",
   "sourceClasses": [
     "PURE_C",
     "HYBRID_C"
   ],
-  "fingerprint": "922C8E4DFB84AEAC0640C90CABC7EC8142CBE931E9F96617D6C13A4BC9DA4895",
-  "verificationSha256": "23621DCA38E325814235AD27575B3968D447F238069BF736CAFF8F3DEB6AACEF",
-  "freshCompilationSha256": "8C0E68100CB203B97F243FBDECBC034CD39087D68294940B7F8875C2C684CA85",
+  "fingerprint": "261CEEE67BC2749E0E732BC05CD32C093B2E81736A1071208C8E51ED2885A18C",
+  "verificationSha256": "671CE49C7647746574551AF991C341896002890CA8D81405CED8D1EC1243FF6A",
+  "freshCompilationSha256": "5928EA7CA2477BC0373C558BE2A9712E262C2FF13E02BAB3ABD226DBBE3F4CBC",
   "purpose": "Complete accepted matching C and hybrid-C source library. ROM and preview manifests qualify active adoption; existing adaptations retain their own baselines.",
   "counts": {
-    "owners": 2650,
-    "functions": 2723,
-    "producerSources": 2519,
-    "sourceAndHeaderFiles": 2633
+    "owners": 2651,
+    "functions": 2724,
+    "producerSources": 2520,
+    "sourceAndHeaderFiles": 2634
   },
   "imports": [
     {
@@ -1984,7 +1984,7 @@
     {
       "source": "src/battle/func_0021EBBC.c",
       "sourceClass": "PURE_C",
-      "sourceSha256": "EE2A2F5C25FF284721A6CD8F9ADEA5290D1C420CA6B6572A9AE87EACFE874B43",
+      "sourceSha256": "9A313DF41A29179B4C80C7530C7B2E37391F6AC6BB79A749642ECA986133E3F0",
       "file": "game/accepted/library/src/battle/func_0021EBBC.c",
       "symbols": [
         "func_0021EBBC"
@@ -1997,8 +1997,8 @@
           ],
           "proof": {
             "path": "generated/c/func_0021EBBC.source-object-proof.json",
-            "bytes": 19545795,
-            "sha256": "FE912AB3B02E9F5F9C48145FB67BCC438DF21A80731A02BE5AA078CB28E07166"
+            "bytes": 19546809,
+            "sha256": "6CF29D51A4B696AAB65816FF4AA360C44B4EE14311AB0A86579CF7BD16F0368F"
           },
           "textMode": "atomic-contiguous-owner-union",
           "physicalOwners": [
@@ -2050,8 +2050,8 @@
         },
         {
           "path": "include/game/character_record.h",
-          "bytes": 2290,
-          "sha256": "3DF3C99D390D5410548E92AD0F1A1D9290B8753011BFE00DB55B99B6E8EB87D0",
+          "bytes": 2324,
+          "sha256": "511A23362DF67F121591038D583B4AFE66B91FE18407325AA29D89C287DB922E",
           "file": "game/accepted/library/include/game/character_record.h"
         },
         {
@@ -5615,7 +5615,7 @@
           "proof": {
             "path": "generated/c/boot_resource_probe_indexed_record_copy_flag.source-object-proof.json",
             "bytes": 372723,
-            "sha256": "00EDF007FB4F88BE2B2F4129CF58174094FCE712E038DF8C0E0E2CF33800E3FC"
+            "sha256": "A1278B5882C8F1E14EEA424351B465D6FC4DA6835406428A9402F41A986595F3"
           },
           "textMode": "native-text-owner-functions-projection",
           "physicalOwners": [
@@ -5635,7 +5635,7 @@
           "proof": {
             "path": "generated/c/boot_resource_probe_large_record_copy_flag.source-object-proof.json",
             "bytes": 372709,
-            "sha256": "FEBC6335F4C2DAAE77759F34466907E5797839C7EB0A1873AC938854775A22AF"
+            "sha256": "F16D69304D4FF15A5366360C086A03E16152E19AE8FD8A9B384F721CB760C331"
           },
           "textMode": "native-text-owner-functions-projection",
           "physicalOwners": [
@@ -5655,7 +5655,7 @@
           "proof": {
             "path": "generated/c/boot_resource_probe_small_record_copy_flag.source-object-proof.json",
             "bytes": 372709,
-            "sha256": "CEFE51E200EFF6E38B467001249B53DF3BC653E561B42FC9A77CCBA9BF2B9695"
+            "sha256": "82CAC5D918A296E72B1D1D770BA6B0E275DF08B54F43A5C2FDFB49167B6DE1C3"
           },
           "textMode": "native-text-owner-functions-projection",
           "physicalOwners": [
@@ -5675,7 +5675,7 @@
           "proof": {
             "path": "generated/c/func_00005760.source-object-proof.json",
             "bytes": 367307,
-            "sha256": "E49EF3F08BDAD50E301447B9384C1B9B323F933E707C0F586223D2F8E5782691"
+            "sha256": "7CD6E1073CF080CB53C360BBD2E299FEA3A777BE359B3DBB58625BA7FAE050A2"
           },
           "textMode": "native-text-owner-functions-projection",
           "physicalOwners": [
@@ -5695,7 +5695,7 @@
           "proof": {
             "path": "generated/c/func_0000581C.source-object-proof.json",
             "bytes": 377228,
-            "sha256": "326238E7DC75DBBFFA20245634724699B207BA27295B888C20BFFD0518F30060"
+            "sha256": "C5B7752FD4CF6BB4B751A76CD628C7D4E8C3130AFBE9D2BB9FD6C4451305AC14"
           },
           "textMode": "native-text-owner-functions-projection",
           "physicalOwners": [
@@ -5715,7 +5715,7 @@
           "proof": {
             "path": "generated/c/func_00005978.source-object-proof.json",
             "bytes": 377228,
-            "sha256": "F3B090D96C7CFA178C88E6D2AB5C523ACD40D0CE33160C715837459EA763915D"
+            "sha256": "BE94A818FC08D8EE87761EDC1E1167ACAC3E7287A439C87387C25952A302B024"
           },
           "textMode": "native-text-owner-functions-projection",
           "physicalOwners": [
@@ -5735,7 +5735,7 @@
           "proof": {
             "path": "generated/c/func_00005A88.source-object-proof.json",
             "bytes": 377232,
-            "sha256": "FD75DBF5011E55911E7EA0072B8ACBAEA68A48CAEF451FFE2985B23503002A34"
+            "sha256": "7C2D678FC24C4B9D82E6711AA5F9862FA648B480574C69F889268B362A6FD34B"
           },
           "textMode": "native-text-owner-functions-projection",
           "physicalOwners": [
@@ -5759,7 +5759,7 @@
           "proof": {
             "path": "generated/c/func_00005D9C.source-object-proof.json",
             "bytes": 370632,
-            "sha256": "4E9C9439EA999A4722FEAECCF63334FE0B6706B2936A0BF6BBCE1923B1A8E040"
+            "sha256": "5813839A44FE7BE9B9B63390CF23A8B0733420F418CBC1434DD5CB5986A05784"
           },
           "textMode": "native-text-owner-functions-projection",
           "physicalOwners": [
@@ -9474,7 +9474,7 @@
           "proof": {
             "path": "generated/c/func_0001c9f0.source-object-proof.json",
             "bytes": 1234294,
-            "sha256": "11DAAEBE19E2A5129458A555DD7852761106DC76ABB16683E9A86672CAEFAE03"
+            "sha256": "B366F105A9231736BB6860DC819B2B4C8562BF7570454284F737D27BAF81CE4E"
           },
           "textMode": "native-text-owner-functions-mixed-readonly-fragment-projection",
           "physicalOwners": [
@@ -9494,7 +9494,7 @@
           "proof": {
             "path": "generated/c/func_0001ca94.source-object-proof.json",
             "bytes": 1307028,
-            "sha256": "8A403A7B4E57BBE56FA54B43B33830A471AFB618BB6A9669D0CDBE4488F5C0AE"
+            "sha256": "9103F039A39DBB94DB1ECFECF43F02D7A2C2BD562D7CD766FC6DABE7E2F8A23F"
           },
           "textMode": "native-text-owner-functions-mixed-readonly-fragment-projection",
           "physicalOwners": [
@@ -9514,7 +9514,7 @@
           "proof": {
             "path": "generated/c/func_0001cf2c.source-object-proof.json",
             "bytes": 1240850,
-            "sha256": "B058D6C4E8ECAC2B4DCC2F8C39A6FCAB3DD67A390DBC0E5D4278C347D1505B18"
+            "sha256": "C32F496949B83D85F1921846F9F8F2D38F981A4BB26BE8EB7FE76B69BB84515F"
           },
           "textMode": "native-text-owner-functions-mixed-readonly-fragment-projection",
           "physicalOwners": [
@@ -9534,7 +9534,7 @@
           "proof": {
             "path": "generated/c/func_0001cfe4.source-object-proof.json",
             "bytes": 1242463,
-            "sha256": "E12EB963A001F3CB7377214823192D403400C77773CDC7B4E78E224604205DAE"
+            "sha256": "6622F9AE24FA610D7232243D0F60982F2A2B313B5A77D0FE92E2AF7853C263E9"
           },
           "textMode": "native-text-owner-functions-mixed-readonly-fragment-projection",
           "physicalOwners": [
@@ -9554,7 +9554,7 @@
           "proof": {
             "path": "generated/c/func_0001d094.source-object-proof.json",
             "bytes": 1240850,
-            "sha256": "FB60384E173333717FB10728EFEB54188C6849AF475BDDFCE6919C25A0E22007"
+            "sha256": "479A6A0A152835038188F20712971CA64E0F4F12834A24DCFCC31D0419C1B5F9"
           },
           "textMode": "native-text-owner-functions-mixed-readonly-fragment-projection",
           "physicalOwners": [
@@ -9574,7 +9574,7 @@
           "proof": {
             "path": "generated/c/func_0001d120.source-object-proof.json",
             "bytes": 1239226,
-            "sha256": "EFAA6EB5FAF6E185EA0139A3ECF408910BB55111DD848EFF870DAC92FA631937"
+            "sha256": "94834583CA728FF8199E4C72C5747CBE65CACE777FB39BA0BC5236A96D8D6764"
           },
           "textMode": "native-text-owner-functions-mixed-readonly-fragment-projection",
           "physicalOwners": [
@@ -9594,7 +9594,7 @@
           "proof": {
             "path": "generated/c/func_0001d17c.source-object-proof.json",
             "bytes": 1239220,
-            "sha256": "0CF467B87BF24FD36DE39AB8CC0F074983DE244A9AB916FA33A77D682F9A6EF0"
+            "sha256": "32993A99602CB23C2992031899938CC61462551088ADA3D7787F0F0853EC9B18"
           },
           "textMode": "native-text-owner-functions-mixed-readonly-fragment-projection",
           "physicalOwners": [
@@ -9614,7 +9614,7 @@
           "proof": {
             "path": "generated/c/func_0001d1d8.source-object-proof.json",
             "bytes": 1239756,
-            "sha256": "173D6A9A3254D1B3BD82D27E6C4B1D9FB6954A49AFDDA36BC0D4FC768213254C"
+            "sha256": "2029E4F7C6AD8CBBB6C4A2E5AD7DB36A3DFBCB3B46E81108D431AEF0EE2E19BB"
           },
           "textMode": "native-text-owner-functions-mixed-readonly-fragment-projection",
           "physicalOwners": [
@@ -9747,7 +9747,7 @@
           "proof": {
             "path": "generated/c/float_ldexp_d.source-object-proof.json",
             "bytes": 1277497,
-            "sha256": "07C04864B3754A6D2110B1951AC94F3B45ADDBF20D5E1F039D0946AA3A9AD7EF"
+            "sha256": "F70DC0960E66B549DEBA072222E6C11126FEB6E3A6744AD93A07082A64A01608"
           },
           "textMode": "native-text-owner-functions-mixed-readonly-fragment-projection",
           "physicalOwners": [
@@ -9767,7 +9767,7 @@
           "proof": {
             "path": "generated/c/func_0001de40.source-object-proof.json",
             "bytes": 1327682,
-            "sha256": "F8B6B22E43F8A8128C45E7C5F762796C78B6F49A253E7A35AE6970562EA629C3"
+            "sha256": "503B7116102B5D60ED5E9A2C472B6640F5649D60D9D24589E2EF4702579BF754"
           },
           "textMode": "native-text-owner-functions-mixed-readonly-fragment-projection",
           "physicalOwners": [
@@ -9787,7 +9787,7 @@
           "proof": {
             "path": "generated/c/func_0001e340.source-object-proof.json",
             "bytes": 1285450,
-            "sha256": "4340A87BAC698833AAD0A45BFE04039B26A9253DBCE7C0A79DF3779105DDF4BF"
+            "sha256": "B3C9F358EE296CEAF68E201C3677DBD30FC1F51DB427268AA7EB4C6A10FD4239"
           },
           "textMode": "native-text-owner-functions-mixed-readonly-fragment-projection",
           "physicalOwners": [
@@ -9807,7 +9807,7 @@
           "proof": {
             "path": "generated/c/func_0001e414.source-object-proof.json",
             "bytes": 1292059,
-            "sha256": "32807983D34258BC354EAC56EFCA1CA66F0B2B7E7AF24A731E610C18E66845A0"
+            "sha256": "6E24DE574EDBC55DBD5C721CE8B35E5885901209C9D793C4B14508D121D133F4"
           },
           "textMode": "native-text-owner-functions-mixed-readonly-fragment-projection",
           "physicalOwners": [
@@ -9827,7 +9827,7 @@
           "proof": {
             "path": "generated/c/func_0001e6e8.source-object-proof.json",
             "bytes": 1288972,
-            "sha256": "E69C722E06AEAAF355D71502549035DBC4C0B158E4E78DA0CA95F2C47ED6DF41"
+            "sha256": "6F644CC953A6692DDA7C8337B4C92C21F23649805915D9EE8E16ECAAF27D645F"
           },
           "textMode": "native-text-owner-functions-mixed-readonly-fragment-projection",
           "physicalOwners": [
@@ -9847,7 +9847,7 @@
           "proof": {
             "path": "generated/c/func_0001e7ec.source-object-proof.json",
             "bytes": 1316819,
-            "sha256": "DA2E6740647EFEF8769E4A415C89B7D233E4E3034F2FCAAF9DC659ED0E8129E1"
+            "sha256": "8B8F14B8C8DCB2F4AF840ED4228D34997D51EADD0AF7B1DF086408A80EAC2532"
           },
           "textMode": "native-text-owner-functions-mixed-readonly-fragment-projection",
           "physicalOwners": [
@@ -9867,7 +9867,7 @@
           "proof": {
             "path": "generated/c/func_0001ea6c.source-object-proof.json",
             "bytes": 1279658,
-            "sha256": "EA2C7E8A92555BCB4335EC33F9BC4250B9DF50895C4E25DF41A848EFEA75B388"
+            "sha256": "14D35A3D35FD144715761884E2CE3CE79F8A53DD9F9DDA6640C72F9AF59F5D6F"
           },
           "textMode": "native-text-owner-functions-mixed-readonly-fragment-projection",
           "physicalOwners": [
@@ -10238,7 +10238,7 @@
           "proof": {
             "path": "generated/c/func_0001ec80.source-object-proof.json",
             "bytes": 434599,
-            "sha256": "E44572EA5AD68E87AFBB6BE39F768712343AE222346121B92C929ECB9FAC3E98"
+            "sha256": "99BEBA695EE692DEB7503AE01C275B1989C1F13845FBF0FDA8255685E12CC1A1"
           },
           "textMode": "native-text-owner-functions-mixed-readonly-fragment-projection",
           "physicalOwners": [
@@ -10258,7 +10258,7 @@
           "proof": {
             "path": "generated/c/func_0001ee6c.source-object-proof.json",
             "bytes": 451147,
-            "sha256": "2A9E5C853BFFFFBB1FD550C5C9B0E7D55CDF31B5B2827B39A87E70FAB9EB2E93"
+            "sha256": "C5DC845DEF2F7F19959B8CAED3A89367D934BC17F95FDC2353296AC5435F89AC"
           },
           "textMode": "native-text-owner-functions-mixed-readonly-fragment-projection",
           "physicalOwners": [
@@ -10350,7 +10350,7 @@
           "proof": {
             "path": "generated/c/func_0001ef30.source-object-proof.json",
             "bytes": 888391,
-            "sha256": "B2DABCC3130B8F083AA77CBC6631D3237EBDCE4809494F9BD663380CD623B99B"
+            "sha256": "013D3C6C9CFE22C0248718B8C24BBA81D418B374A01B711BFDF02A9FBD6085AB"
           },
           "textMode": "native-text-owner-functions-mixed-readonly-fragment-projection",
           "physicalOwners": [
@@ -10370,7 +10370,7 @@
           "proof": {
             "path": "generated/c/func_0001f2a4.source-object-proof.json",
             "bytes": 875726,
-            "sha256": "0C9EF8F5F7AFE27DD61FC9A8DAC3337AA57959E5B3F8506C4780DD30FEA004F4"
+            "sha256": "E5581F447346B5C31D92694DD89859F121E6BB0EE7C57965172261F639351486"
           },
           "textMode": "native-text-owner-functions-mixed-readonly-fragment-projection",
           "physicalOwners": [
@@ -10390,7 +10390,7 @@
           "proof": {
             "path": "generated/c/func_0001f2b8.source-object-proof.json",
             "bytes": 912285,
-            "sha256": "2D9AA0FED934EA96FFBE678342FCABCEC635ACCF16E8BB522B0CC86E0FAC0190"
+            "sha256": "E4CBBB5BCC3F6FC68B9678E5ACD6EF32999E7A9A8254E4E0704AA7D65BCEE438"
           },
           "textMode": "native-text-owner-functions-mixed-readonly-fragment-projection",
           "physicalOwners": [
@@ -10410,7 +10410,7 @@
           "proof": {
             "path": "generated/c/func_0001f4a8.source-object-proof.json",
             "bytes": 887044,
-            "sha256": "3E2B2917A87D799D1585998AE5C61D3F42A3849BA62E0C8EC66DC37B1F711930"
+            "sha256": "B3CAF95B85FD2385D7F2CD15EAEE4442F0751A87F61BC0B39C8BD11BF399E5A6"
           },
           "textMode": "native-text-owner-functions-mixed-readonly-fragment-projection",
           "physicalOwners": [
@@ -10430,7 +10430,7 @@
           "proof": {
             "path": "generated/c/func_0001f6c0.source-object-proof.json",
             "bytes": 880689,
-            "sha256": "F9847A813B79B5676F9567693A1B8832BDEB6A3C924B5FED53EE3AF96D8399CA"
+            "sha256": "FDB545EF3A0F7489B99DBBC75CEE43C629751DAEE2E73868A93BE21724DFFCCB"
           },
           "textMode": "native-text-owner-functions-mixed-readonly-fragment-projection",
           "physicalOwners": [
@@ -10450,7 +10450,7 @@
           "proof": {
             "path": "generated/c/func_0001f830.source-object-proof.json",
             "bytes": 882356,
-            "sha256": "B138320753F31F14D641F804A09A2DA3AE4293DAB164C4D828CFD95C43FA874D"
+            "sha256": "9D9F82C135DBBC42C5805BA05453602DAD78EA1A93DF4ED2A7D419B7BE3D73A4"
           },
           "textMode": "native-text-owner-functions-mixed-readonly-fragment-projection",
           "physicalOwners": [
@@ -10470,7 +10470,7 @@
           "proof": {
             "path": "generated/c/func_0001f9a0.source-object-proof.json",
             "bytes": 879108,
-            "sha256": "CC7B3F2D9167B5AF245B2F57774E1CDC06CA1CCA53EFB737DA276A282F4CDE15"
+            "sha256": "041F5B16CB4FE5BB31111648F51E6D0F48789750D80399886A3EE4B367A6264D"
           },
           "textMode": "native-text-owner-functions-mixed-readonly-fragment-projection",
           "physicalOwners": [
@@ -10490,7 +10490,7 @@
           "proof": {
             "path": "generated/c/func_0001fa3c.source-object-proof.json",
             "bytes": 886158,
-            "sha256": "AFE1A58CEB06A0F97D812AB0C4E6E82729BA6179FA46D48441EB08AB641F588A"
+            "sha256": "04634466397A7C1324E99B8FF28D6B96EA01AE7BAB6AE9108D30A5FE23103840"
           },
           "textMode": "native-text-owner-functions-mixed-readonly-fragment-projection",
           "physicalOwners": [
@@ -10875,7 +10875,7 @@
           "proof": {
             "path": "generated/c/func_0001fd20.source-object-proof.json",
             "bytes": 336157,
-            "sha256": "C8C9211A6AFDF5DFC37383AB765F5C655BA7C0737D717F27957D3A2F44694F48"
+            "sha256": "B9F80448640E97421A0E7EE26C0489B7A2B136E4095DC8128E01D5D7BBDBC6AF"
           },
           "textMode": "native-text-owner-retained-literal-run-projection",
           "physicalOwners": [
@@ -10895,7 +10895,7 @@
           "proof": {
             "path": "generated/c/func_0001ffec.source-object-proof.json",
             "bytes": 311654,
-            "sha256": "364FC8C361D9C48E36BAC2FAB592D7DC294491B50FB2A50ED1565A6022A00265"
+            "sha256": "4E02BB65D7969E11A5F733FD6141F4F0D685B28D892EAC867DD0A83F0317C026"
           },
           "textMode": "native-text-owner-retained-literal-run-projection",
           "physicalOwners": [
@@ -10915,7 +10915,7 @@
           "proof": {
             "path": "generated/c/func_0002019c.source-object-proof.json",
             "bytes": 303754,
-            "sha256": "22D8A065A11A77D7B7D55D3C2A0E66FABA75DB6C72B10659C9F3427CD3553C47"
+            "sha256": "705A7858C3A957A1D23261BC7F0F6D2275FE51D7B93CCE8369AA1BEA600BBDC8"
           },
           "textMode": "native-text-owner-retained-literal-run-projection",
           "physicalOwners": [
@@ -10935,7 +10935,7 @@
           "proof": {
             "path": "generated/c/func_000201c8.source-object-proof.json",
             "bytes": 303754,
-            "sha256": "21267AAE503D0032DC5D7EBD5729DAD6B73E3CE1C1F97BB06C4FF3AA4B5CAE75"
+            "sha256": "F25208E9D04E8BA248866A08A4D315648A74A02D0C9C0DA4DD5DA118E6D86FAD"
           },
           "textMode": "native-text-owner-retained-literal-run-projection",
           "physicalOwners": [
@@ -10955,7 +10955,7 @@
           "proof": {
             "path": "generated/c/func_000201e0.source-object-proof.json",
             "bytes": 303693,
-            "sha256": "199750BF512736C6C3B107EC9688B6720F88CE282FCA13DE0F1185E9B6CFE514"
+            "sha256": "CE5BB60F2682FD61592E80E141CD727B2497CD87DB1F1DA17663B053D369A059"
           },
           "textMode": "native-text-owner-retained-literal-run-projection",
           "physicalOwners": [
@@ -10975,7 +10975,7 @@
           "proof": {
             "path": "generated/c/func_00020234.source-object-proof.json",
             "bytes": 303693,
-            "sha256": "406BE9E5CAB39F3927308602E2D23386825CC6C2A292809BC12AA6C63C25B8D9"
+            "sha256": "115D33DAFE8BAF942D0B28DABA03EAB371E2EE0D068835E40554C7FA381ABA54"
           },
           "textMode": "native-text-owner-retained-literal-run-projection",
           "physicalOwners": [
@@ -10995,7 +10995,7 @@
           "proof": {
             "path": "generated/c/func_00020274.source-object-proof.json",
             "bytes": 307071,
-            "sha256": "B353B79538ABAAF4F803EC67BE6D8CB8C242CC3AD19F4CE3F8A40EB23D5603F2"
+            "sha256": "1B17F7AE7E6F811D286CED525B2EFA44FBEFF88B5906B6169A41E0EBAE9FB311"
           },
           "textMode": "native-text-owner-retained-literal-run-projection",
           "physicalOwners": [
@@ -11015,7 +11015,7 @@
           "proof": {
             "path": "generated/c/func_000202bc.source-object-proof.json",
             "bytes": 307071,
-            "sha256": "AB9103597C209035F82AE57D2EC3DDD59B83DDEA54BCDD25107B406BE9719E24"
+            "sha256": "F7EB5BB7633CDFD72E7C7AF2705BC95579A52771CD5D74F5C55559199839D900"
           },
           "textMode": "native-text-owner-retained-literal-run-projection",
           "physicalOwners": [
@@ -11035,7 +11035,7 @@
           "proof": {
             "path": "generated/c/func_00020308.source-object-proof.json",
             "bytes": 300479,
-            "sha256": "42AC982815A889D782451819C162A65C9AF32AB7DE7BE7C38AA1BD2B6C9A592E"
+            "sha256": "914FDEBC0D8AB99EA783A22F46EF9C5A72B978BF14B79236A00283BA24D38D52"
           },
           "textMode": "native-text-owner-retained-literal-run-projection",
           "physicalOwners": [
@@ -11161,6 +11161,76 @@
           "bytes": 290,
           "sha256": "C80CC6128D69B2DE595CA2C7B5042050149AAA8C4ACE4D6C9B4EBF190E42AD5F",
           "file": "game/accepted/library/include/common/audio_heap.h"
+        }
+      ],
+      "compiler": {
+        "manifestPath": "docs/external-intake/phase6-kmc-reproduction-20260801/reproduction-manifest.json",
+        "manifestSha256": "98C8ACC06A8FBF40DADBD25AE20C2539E8765E14EA12895158C37CC413D06C26",
+        "executableSha256": "F3F1C99A322F5B3D8C108C2A44AF1D6D084DD27575C5D60BF0F0D33FFF34B1C6",
+        "flags": [
+          "-quiet",
+          "-O2",
+          "-meb",
+          "-mips3",
+          "-mgp32",
+          "-mfp32",
+          "-G",
+          "0",
+          "-fno-PIC",
+          "-mno-abicalls",
+          "-fno-builtin",
+          "-funsigned-char"
+        ]
+      }
+    },
+    {
+      "source": "src/lib/character_apply_level_up.c",
+      "sourceClass": "PURE_C",
+      "sourceSha256": "7691239D50710C3905FBAB2A8425BFF028B5DEFE569C8BD88691C590B2A637B9",
+      "file": "game/accepted/library/src/lib/character_apply_level_up.c",
+      "symbols": [
+        "character_apply_level_up"
+      ],
+      "owners": [
+        {
+          "symbol": "character_apply_level_up",
+          "functions": [
+            "character_apply_level_up"
+          ],
+          "proof": {
+            "path": "generated/c/character_apply_level_up.source-object-proof.json",
+            "bytes": 49235,
+            "sha256": "392383BC6394F1809A02C0993AAE06B8C649C014F68F77788330B3FB0FE7BA29"
+          },
+          "textMode": "section-assigned",
+          "physicalOwners": [
+            {
+              "romStart": 281252,
+              "bytes": 1400,
+              "sectionName": ".ob64.r0909",
+              "sha256": "CD555FA3D89D4DE16927FB233DC1F02D1B4C2114F1E88038EA4A926074208AC1"
+            }
+          ]
+        }
+      ],
+      "dependencies": [
+        {
+          "path": "include/common/types.h",
+          "bytes": 219,
+          "sha256": "943133AAE4A5A2DF5FC41F480D969DF1DAD701C2C238B70E2DB42E168C922AB7",
+          "file": "game/accepted/library/include/common/types.h"
+        },
+        {
+          "path": "include/game/character_record.h",
+          "bytes": 2324,
+          "sha256": "511A23362DF67F121591038D583B4AFE66B91FE18407325AA29D89C287DB922E",
+          "file": "game/accepted/library/include/game/character_record.h"
+        },
+        {
+          "path": "include/game/class_field_lookups.h",
+          "bytes": 1574,
+          "sha256": "23F7D914A7BDA1462D408105EF1219B0304AAA1FA3CB22C7BDA468F8FF36D8AB",
+          "file": "game/accepted/library/include/game/class_field_lookups.h"
         }
       ],
       "compiler": {
@@ -25865,7 +25935,7 @@
           "proof": {
             "path": "generated/c/func_0001c2b0.source-object-proof.json",
             "bytes": 263177,
-            "sha256": "EBDD82DF124F246474C739BCB14AFF5193E9BDD08D3F9FFC50B1BF5F95C09E73"
+            "sha256": "F0086986AA9CD8EA4D1548EB55F8C06BB6442CC00C35CCD082A8FB9E2B13D070"
           },
           "textMode": "native-text-single-owner-readonly-fragment-projection",
           "physicalOwners": [
@@ -28626,7 +28696,7 @@
     {
       "source": "src/lib/func_00041098.c",
       "sourceClass": "PURE_C",
-      "sourceSha256": "A95DCDE9AC0A9723BFCEB34A4A1E4AB7E9E2028EA3152636D50F09E67DE8AB70",
+      "sourceSha256": "E15B22F811CE686AF51AF694815A37F057E4161ADCB2C14258FF8334CEA7CBA1",
       "file": "game/accepted/library/src/lib/func_00041098.c",
       "symbols": [
         "func_00041098"
@@ -28639,8 +28709,8 @@
           ],
           "proof": {
             "path": "generated/c/func_00041098.source-object-proof.json",
-            "bytes": 98569,
-            "sha256": "F2B8C3534E6B523ABFC3BCD92B1906A058E50C05DAA28B5A0020024B636FCC22"
+            "bytes": 98635,
+            "sha256": "00FD104F2FF7BCCBD31998CAC93BF5D3FE26C90F8DB6648CEC2C484F7F838408"
           },
           "textMode": "section-assigned",
           "physicalOwners": [
@@ -29719,7 +29789,7 @@
           "proof": {
             "path": "generated/c/func_00042dc4.source-object-proof.json",
             "bytes": 28547,
-            "sha256": "5E45FED64C53B983323340C3E99877B89B7DD97795B9AAD9BE6C8C2406FF049D"
+            "sha256": "509452DE580C63469ADC4F81B2C2A83604C9C244EC9901C4C77AB1301B1074C0"
           },
           "textMode": "section-assigned",
           "physicalOwners": [
@@ -29741,8 +29811,8 @@
         },
         {
           "path": "include/game/character_record.h",
-          "bytes": 2290,
-          "sha256": "3DF3C99D390D5410548E92AD0F1A1D9290B8753011BFE00DB55B99B6E8EB87D0",
+          "bytes": 2324,
+          "sha256": "511A23362DF67F121591038D583B4AFE66B91FE18407325AA29D89C287DB922E",
           "file": "game/accepted/library/include/game/character_record.h"
         }
       ],
@@ -29834,7 +29904,7 @@
           "proof": {
             "path": "generated/c/func_00042f68.source-object-proof.json",
             "bytes": 23856,
-            "sha256": "87D13583CC476556587E1A3ECEB302E670106FBF0D79C47211CED00E4CDF6FC4"
+            "sha256": "C9701477B0615D218A48B0EA9051901BD76A17C9E9F2B99F9AA61EB18230B3E6"
           },
           "textMode": "section-assigned",
           "physicalOwners": [
@@ -29856,8 +29926,8 @@
         },
         {
           "path": "include/game/character_record.h",
-          "bytes": 2290,
-          "sha256": "3DF3C99D390D5410548E92AD0F1A1D9290B8753011BFE00DB55B99B6E8EB87D0",
+          "bytes": 2324,
+          "sha256": "511A23362DF67F121591038D583B4AFE66B91FE18407325AA29D89C287DB922E",
           "file": "game/accepted/library/include/game/character_record.h"
         }
       ],
@@ -32920,7 +32990,7 @@
           "proof": {
             "path": "generated/c/func_000449ec.source-object-proof.json",
             "bytes": 20224,
-            "sha256": "543A146D81E19A9E15A89E53434E252A01387B0754D547A706369DE976851D4D"
+            "sha256": "D6A38C8AFA5DEFEDC8E8171448EA1C0724784C4215F22BABBD0E90BAC0F6C1C8"
           },
           "textMode": "section-assigned",
           "physicalOwners": [
@@ -32942,78 +33012,8 @@
         },
         {
           "path": "include/game/character_record.h",
-          "bytes": 2290,
-          "sha256": "3DF3C99D390D5410548E92AD0F1A1D9290B8753011BFE00DB55B99B6E8EB87D0",
-          "file": "game/accepted/library/include/game/character_record.h"
-        },
-        {
-          "path": "include/game/class_field_lookups.h",
-          "bytes": 1574,
-          "sha256": "23F7D914A7BDA1462D408105EF1219B0304AAA1FA3CB22C7BDA468F8FF36D8AB",
-          "file": "game/accepted/library/include/game/class_field_lookups.h"
-        }
-      ],
-      "compiler": {
-        "manifestPath": "docs/external-intake/phase6-kmc-reproduction-20260801/reproduction-manifest.json",
-        "manifestSha256": "98C8ACC06A8FBF40DADBD25AE20C2539E8765E14EA12895158C37CC413D06C26",
-        "executableSha256": "F3F1C99A322F5B3D8C108C2A44AF1D6D084DD27575C5D60BF0F0D33FFF34B1C6",
-        "flags": [
-          "-quiet",
-          "-O2",
-          "-meb",
-          "-mips3",
-          "-mgp32",
-          "-mfp32",
-          "-G",
-          "0",
-          "-fno-PIC",
-          "-mno-abicalls",
-          "-fno-builtin",
-          "-funsigned-char"
-        ]
-      }
-    },
-    {
-      "source": "src/lib/func_00044aa4.c",
-      "sourceClass": "PURE_C",
-      "sourceSha256": "3FD7770DB45C37979B7B44756DE9A06833C3764D7D1DAE945F56EA200DEEBDA7",
-      "file": "game/accepted/library/src/lib/func_00044aa4.c",
-      "symbols": [
-        "func_00044aa4"
-      ],
-      "owners": [
-        {
-          "symbol": "func_00044aa4",
-          "functions": [
-            "func_00044aa4"
-          ],
-          "proof": {
-            "path": "generated/c/func_00044aa4.source-object-proof.json",
-            "bytes": 49026,
-            "sha256": "10236360437C78F55DD782799458F27A4121CE91E158D3D1997B79E41DCD32BC"
-          },
-          "textMode": "section-assigned",
-          "physicalOwners": [
-            {
-              "romStart": 281252,
-              "bytes": 1400,
-              "sectionName": ".ob64.r0909",
-              "sha256": "CD555FA3D89D4DE16927FB233DC1F02D1B4C2114F1E88038EA4A926074208AC1"
-            }
-          ]
-        }
-      ],
-      "dependencies": [
-        {
-          "path": "include/common/types.h",
-          "bytes": 219,
-          "sha256": "943133AAE4A5A2DF5FC41F480D969DF1DAD701C2C238B70E2DB42E168C922AB7",
-          "file": "game/accepted/library/include/common/types.h"
-        },
-        {
-          "path": "include/game/character_record.h",
-          "bytes": 2290,
-          "sha256": "3DF3C99D390D5410548E92AD0F1A1D9290B8753011BFE00DB55B99B6E8EB87D0",
+          "bytes": 2324,
+          "sha256": "511A23362DF67F121591038D583B4AFE66B91FE18407325AA29D89C287DB922E",
           "file": "game/accepted/library/include/game/character_record.h"
         },
         {
@@ -33046,7 +33046,7 @@
     {
       "source": "src/lib/func_0004501C.c",
       "sourceClass": "PURE_C",
-      "sourceSha256": "CD7C417729426881ADDAB3925469077D27CD072FE4217AEF5F34E26553ACDF05",
+      "sourceSha256": "5F2CF0239E49284C905A61D8EC69385D4C3A3113F7F86DF31F129D64D04CEFE4",
       "file": "game/accepted/library/src/lib/func_0004501C.c",
       "symbols": [
         "func_0004501C"
@@ -33059,8 +33059,8 @@
           ],
           "proof": {
             "path": "generated/c/func_0004501C.source-object-proof.json",
-            "bytes": 76067,
-            "sha256": "964C4E3F360B097E91CFF0DFC818FC64DB6FCDDEB46A6333F8E8377E0D1B3F4F"
+            "bytes": 76133,
+            "sha256": "108BD979010A9F2AB231A7800DDECB0103523CFFB8058D0AF40E45506F673A27"
           },
           "textMode": "section-assigned",
           "physicalOwners": [
@@ -33082,8 +33082,8 @@
         },
         {
           "path": "include/game/character_record.h",
-          "bytes": 2290,
-          "sha256": "3DF3C99D390D5410548E92AD0F1A1D9290B8753011BFE00DB55B99B6E8EB87D0",
+          "bytes": 2324,
+          "sha256": "511A23362DF67F121591038D583B4AFE66B91FE18407325AA29D89C287DB922E",
           "file": "game/accepted/library/include/game/character_record.h"
         }
       ],
@@ -58780,6 +58780,57 @@
       }
     },
     {
+      "source": "src/lib/func_0012EC6C.c",
+      "sourceClass": "PURE_C",
+      "sourceSha256": "E9001064F062118FFF69BC4E23BB167ED09BB7F11B9C869941282FC781B4AEC5",
+      "file": "game/accepted/library/src/lib/func_0012EC6C.c",
+      "symbols": [
+        "func_0012EC6C"
+      ],
+      "owners": [
+        {
+          "symbol": "func_0012EC6C",
+          "functions": [
+            "func_0012EC6C"
+          ],
+          "proof": {
+            "path": "generated/c/func_0012EC6C.source-object-proof.json",
+            "bytes": 16123,
+            "sha256": "03B16CEE5A667AA14BFDACC5443836C1C8E3A246A86C07E8EA56D6BB8503BC6B"
+          },
+          "textMode": "section-assigned",
+          "physicalOwners": [
+            {
+              "romStart": 1240172,
+              "bytes": 112,
+              "sectionName": ".ob64.r2434",
+              "sha256": "F5AE2355FE91F6E7C0D63D1334D18561E9826FA4689CA97F0335516F6B11731C"
+            }
+          ]
+        }
+      ],
+      "dependencies": [],
+      "compiler": {
+        "manifestPath": "docs/external-intake/phase6-kmc-reproduction-20260801/reproduction-manifest.json",
+        "manifestSha256": "98C8ACC06A8FBF40DADBD25AE20C2539E8765E14EA12895158C37CC413D06C26",
+        "executableSha256": "F3F1C99A322F5B3D8C108C2A44AF1D6D084DD27575C5D60BF0F0D33FFF34B1C6",
+        "flags": [
+          "-quiet",
+          "-O2",
+          "-meb",
+          "-mips3",
+          "-mgp32",
+          "-mfp32",
+          "-G",
+          "0",
+          "-fno-PIC",
+          "-mno-abicalls",
+          "-fno-builtin",
+          "-funsigned-char"
+        ]
+      }
+    },
+    {
       "source": "src/lib/func_0012ECDC.c",
       "sourceClass": "PURE_C",
       "sourceSha256": "55532F663D0BF5782FFF113190EE691F61F7C980BF8025D6C58889FC40170AFC",
@@ -61899,7 +61950,7 @@
           "proof": {
             "path": "generated/c/func_00195410.source-object-proof.json",
             "bytes": 30244,
-            "sha256": "6084955550FE36B5492FEC98C372D6EB95CD0FA6EEC43F4ED94CDA1C2B3B7D41"
+            "sha256": "6528C40EBAB0DD6AC8EC64407C08B723987A4DEC6E0EA20FF42AF97174FA2C0A"
           },
           "textMode": "section-assigned",
           "physicalOwners": [
@@ -61921,8 +61972,8 @@
         },
         {
           "path": "include/game/character_record.h",
-          "bytes": 2290,
-          "sha256": "3DF3C99D390D5410548E92AD0F1A1D9290B8753011BFE00DB55B99B6E8EB87D0",
+          "bytes": 2324,
+          "sha256": "511A23362DF67F121591038D583B4AFE66B91FE18407325AA29D89C287DB922E",
           "file": "game/accepted/library/include/game/character_record.h"
         }
       ],
@@ -61963,7 +62014,7 @@
           "proof": {
             "path": "generated/c/func_0019554C.source-object-proof.json",
             "bytes": 49581,
-            "sha256": "77BEA2B6C6783B5CB1013FA7ADC0E0A2C1C0AE958827B69F06D1FD3820CE83C8"
+            "sha256": "EEE7D39E205A205C0F969F4D893C5F6264731D08DD0D81C637BE699E96A63A01"
           },
           "textMode": "section-assigned",
           "physicalOwners": [
@@ -61985,8 +62036,8 @@
         },
         {
           "path": "include/game/character_record.h",
-          "bytes": 2290,
-          "sha256": "3DF3C99D390D5410548E92AD0F1A1D9290B8753011BFE00DB55B99B6E8EB87D0",
+          "bytes": 2324,
+          "sha256": "511A23362DF67F121591038D583B4AFE66B91FE18407325AA29D89C287DB922E",
           "file": "game/accepted/library/include/game/character_record.h"
         },
         {
@@ -62039,7 +62090,7 @@
           "proof": {
             "path": "generated/c/func_001957D0.source-object-proof.json",
             "bytes": 101051,
-            "sha256": "FA19019EC67E41562AFCE234CD4B9DF023D3916EB7098C92CB1F1C193DB13735"
+            "sha256": "AC845775461D59F09099770F24A0F9517A40E43891E7E4951561610616916208"
           },
           "textMode": "section-assigned",
           "physicalOwners": [
@@ -62067,8 +62118,8 @@
         },
         {
           "path": "include/game/character_record.h",
-          "bytes": 2290,
-          "sha256": "3DF3C99D390D5410548E92AD0F1A1D9290B8753011BFE00DB55B99B6E8EB87D0",
+          "bytes": 2324,
+          "sha256": "511A23362DF67F121591038D583B4AFE66B91FE18407325AA29D89C287DB922E",
           "file": "game/accepted/library/include/game/character_record.h"
         },
         {
@@ -62185,7 +62236,7 @@
           "proof": {
             "path": "generated/c/func_001960A8.source-object-proof.json",
             "bytes": 506945,
-            "sha256": "2B251881265DC290D47C0AAC75F55410DCFD34AB694310F0EFBBDEBDA6F29A72"
+            "sha256": "305AEFDF791157F3170A255A05345545FB9D26D27C398F0D763DE7299ADE19F4"
           },
           "textMode": "section-assigned",
           "physicalOwners": [
@@ -62213,8 +62264,8 @@
         },
         {
           "path": "include/game/character_record.h",
-          "bytes": 2290,
-          "sha256": "3DF3C99D390D5410548E92AD0F1A1D9290B8753011BFE00DB55B99B6E8EB87D0",
+          "bytes": 2324,
+          "sha256": "511A23362DF67F121591038D583B4AFE66B91FE18407325AA29D89C287DB922E",
           "file": "game/accepted/library/include/game/character_record.h"
         },
         {
@@ -74115,7 +74166,7 @@
           "proof": {
             "path": "generated/c/func_0023A3A0.source-object-proof.json",
             "bytes": 41655,
-            "sha256": "AB4B26769B93A7A0345919ED4001E2B690DA5BF4B63FD811297718845E5D4206"
+            "sha256": "EB02A1F5F790D70DD4A46B136AD56D5257C1FB07B56505F7B6152209C9A67551"
           },
           "textMode": "section-assigned",
           "physicalOwners": [
@@ -74137,8 +74188,8 @@
         },
         {
           "path": "include/game/character_record.h",
-          "bytes": 2290,
-          "sha256": "3DF3C99D390D5410548E92AD0F1A1D9290B8753011BFE00DB55B99B6E8EB87D0",
+          "bytes": 2324,
+          "sha256": "511A23362DF67F121591038D583B4AFE66B91FE18407325AA29D89C287DB922E",
           "file": "game/accepted/library/include/game/character_record.h"
         },
         {
@@ -74197,7 +74248,7 @@
           "proof": {
             "path": "generated/c/func_0023A5EC.source-object-proof.json",
             "bytes": 200564,
-            "sha256": "B1CD0E9C9D6F10F3C9FCF739108A0155EA15F87C56FA655D0ABE723B4ECFC3D1"
+            "sha256": "79EE10EB46D17610FFB9333A46FCED4FEBABC2046D9731C80BF14814CA60FD44"
           },
           "textMode": "section-assigned",
           "physicalOwners": [
@@ -74231,8 +74282,8 @@
         },
         {
           "path": "include/game/character_record.h",
-          "bytes": 2290,
-          "sha256": "3DF3C99D390D5410548E92AD0F1A1D9290B8753011BFE00DB55B99B6E8EB87D0",
+          "bytes": 2324,
+          "sha256": "511A23362DF67F121591038D583B4AFE66B91FE18407325AA29D89C287DB922E",
           "file": "game/accepted/library/include/game/character_record.h"
         }
       ],
@@ -75734,7 +75785,7 @@
           "proof": {
             "path": "generated/c/func_00249290.source-object-proof.json",
             "bytes": 167265,
-            "sha256": "711FE0577D243C4B85551C1773E71CC36DE437E9FDE764147352A56F4494B372"
+            "sha256": "18A4A37364F3C713161E412E028E89F323B123129B766369B9CEBB4F5053E636"
           },
           "textMode": "section-assigned",
           "physicalOwners": [
@@ -75756,8 +75807,8 @@
         },
         {
           "path": "include/game/character_record.h",
-          "bytes": 2290,
-          "sha256": "3DF3C99D390D5410548E92AD0F1A1D9290B8753011BFE00DB55B99B6E8EB87D0",
+          "bytes": 2324,
+          "sha256": "511A23362DF67F121591038D583B4AFE66B91FE18407325AA29D89C287DB922E",
           "file": "game/accepted/library/include/game/character_record.h"
         },
         {
@@ -112321,7 +112372,7 @@
           "proof": {
             "path": "generated/c/func_000240b0.source-object-proof.json",
             "bytes": 503801,
-            "sha256": "5FBA436115C12D6913AF4C69694DC528CC190DC588F591EF3445CDF162B5D0BA"
+            "sha256": "7594BD17A4C995691582DE967EF7A9AA6FF2059D5FC88FAF3F206212E449CA0E"
           },
           "textMode": "native-text-owner-functions-readonly-fragment-projection",
           "physicalOwners": [
@@ -112341,7 +112392,7 @@
           "proof": {
             "path": "generated/c/func_000241f8.source-object-proof.json",
             "bytes": 482746,
-            "sha256": "8AE01A9D2F6ED8A36C52C72BBF1440EC84405699EF6A4A9B8CAE3D250F1E64FE"
+            "sha256": "C5E4A1D5103BFFEE9593F5B130868082B674AC4BD5ACECFD629E9A7353EDBB09"
           },
           "textMode": "native-text-owner-functions-readonly-fragment-projection",
           "physicalOwners": [
@@ -112361,7 +112412,7 @@
           "proof": {
             "path": "generated/c/func_00024250.source-object-proof.json",
             "bytes": 485776,
-            "sha256": "A84D3889302B6FADFAFE87665CCC3DFBFD3CAC5AA40206EEF0E9B668AF7B4016"
+            "sha256": "7AF0E7D204B4F014F242F0B530484ADAAE44074BAE1B6CC704D6B1BF1F2C1F2B"
           },
           "textMode": "native-text-owner-functions-readonly-fragment-projection",
           "physicalOwners": [
@@ -112381,7 +112432,7 @@
           "proof": {
             "path": "generated/c/func_000242e0.source-object-proof.json",
             "bytes": 479321,
-            "sha256": "643E4544D7F8D71121C11A5FDF8FF05D87B215C3142BF3E6033B394FF1332D19"
+            "sha256": "08FB32AC2654751423D8A786CAD94A7E21871EF8FF2DEAC45EAAD70BA8D5FAEA"
           },
           "textMode": "native-text-owner-functions-readonly-fragment-projection",
           "physicalOwners": [
@@ -112401,7 +112452,7 @@
           "proof": {
             "path": "generated/c/func_000242e8.source-object-proof.json",
             "bytes": 496785,
-            "sha256": "A652C968718359F832489BD0BA7854DABE6D2AB9A6C5A7AE53A3A7B667486670"
+            "sha256": "4D00170C50FED465410E9DE15AF1E09DDE98E558CBB51A7BCF8B777A6CAB88C4"
           },
           "textMode": "native-text-owner-functions-readonly-fragment-projection",
           "physicalOwners": [
@@ -112421,7 +112472,7 @@
           "proof": {
             "path": "generated/c/func_000243ec.source-object-proof.json",
             "bytes": 492062,
-            "sha256": "65EAF46D844E8951F414228D3816E1D2E24C4356D1DF345688A1F8E1DC635957"
+            "sha256": "6E0806445AFD4023C566DA1037B451D66842698261B28B0874A55DEF363724A3"
           },
           "textMode": "native-text-owner-functions-readonly-fragment-projection",
           "physicalOwners": [
@@ -112441,7 +112492,7 @@
           "proof": {
             "path": "generated/c/func_000244ec.source-object-proof.json",
             "bytes": 487341,
-            "sha256": "FF2BCD14A893CB60F57635E669E52631BCC1D2F4884FDBFF1408CBF84E0BC897"
+            "sha256": "B4F84C69C5093F122F7CC47ECADED002E568FED6229DAE62E3F4B9B402324498"
           },
           "textMode": "native-text-owner-functions-readonly-fragment-projection",
           "physicalOwners": [
@@ -112461,7 +112512,7 @@
           "proof": {
             "path": "generated/c/func_000245dc.source-object-proof.json",
             "bytes": 484117,
-            "sha256": "F5674E11C90B6198A6B33D41F67D83FCABB06DBC51902F51B242696111CE766D"
+            "sha256": "1B688309505B67B70ECC942DCAF1FF8239B6C7051FB53A105D840E53BF48137B"
           },
           "textMode": "native-text-owner-functions-readonly-fragment-projection",
           "physicalOwners": [
@@ -112481,7 +112532,7 @@
           "proof": {
             "path": "generated/c/func_0002466c.source-object-proof.json",
             "bytes": 484326,
-            "sha256": "769ECFA12133E8CAD76B3D5AD1E03481CDBC7FA3A249A6DFF1C31CEE89CBAA46"
+            "sha256": "E547A3EE7B2DD3E4265A19FC0B20CD0C0F78354CEADDC5D766641966C96ECE4B"
           },
           "textMode": "native-text-owner-functions-readonly-fragment-projection",
           "physicalOwners": [
@@ -112502,7 +112553,7 @@
           "proof": {
             "path": "generated/c/func_000246C0.source-object-proof.json",
             "bytes": 493454,
-            "sha256": "D455483AA7DDD9FC382BEE3743BD52EE78FD45208B4F409CC5D2FEDF8003CBA0"
+            "sha256": "96A9A3A999D4F995D37ADF782A18D626F0E338A00675F9B966484E21826C5A06"
           },
           "textMode": "native-text-owner-functions-readonly-fragment-projection",
           "physicalOwners": [
@@ -112522,7 +112573,7 @@
           "proof": {
             "path": "generated/c/func_000247a4.source-object-proof.json",
             "bytes": 492499,
-            "sha256": "870ABA36B5888EAA4BC4BAC6BC2646F65E44E88B3A1560B92A26D9250E94E167"
+            "sha256": "D37F939AE298015D6D2310B7D24FD553D46B462E4AF167395AD12C215F500ADB"
           },
           "textMode": "native-text-owner-functions-readonly-fragment-projection",
           "physicalOwners": [
@@ -112542,7 +112593,7 @@
           "proof": {
             "path": "generated/c/func_00024874.source-object-proof.json",
             "bytes": 480989,
-            "sha256": "9D007DC12626F8872FD12BB165FF34D5AD25FA2A335DD90F33692C5AE15186DD"
+            "sha256": "5B04D64B349B19E5A75E9D4D4401D451151FC446B2EA175963FA5E574439BE16"
           },
           "textMode": "native-text-owner-functions-readonly-fragment-projection",
           "physicalOwners": [
@@ -112562,7 +112613,7 @@
           "proof": {
             "path": "generated/c/func_000248ac.source-object-proof.json",
             "bytes": 504510,
-            "sha256": "CCB3287FAB872A90435BC059B2317A86ADC4FE86740166608B6B36D44417C8F4"
+            "sha256": "7D13FE8F99FDD767506164F63C3F4B73F6F0D894A748EEF5E4687B58AFF7D329"
           },
           "textMode": "native-text-owner-functions-readonly-fragment-projection",
           "physicalOwners": [
@@ -113165,7 +113216,7 @@
           "proof": {
             "path": "generated/c/_Printf.source-object-proof.json",
             "bytes": 546005,
-            "sha256": "96B7ECF6048DDDA1FB5F86782BC8CE93A885453D17588070945AA331E552569B"
+            "sha256": "3E677A42BFEE8F12DB8A26185E101CF9541BF2F9D01193F0ECBB09CC6FC44493"
           },
           "textMode": "native-text-owner-functions-readonly-fragment-projection",
           "physicalOwners": [
@@ -113185,7 +113236,7 @@
           "proof": {
             "path": "generated/c/func_0002a560.source-object-proof.json",
             "bytes": 601738,
-            "sha256": "364B9189E843D6E1D5343C3BFCEE35DF10660C75ED35D739BE5298503F6386F8"
+            "sha256": "D116DA91E2B9577F8E8CECB3EAF9B295D3117D3D6BCBA464DA9D89BC8C7FC1E4"
           },
           "textMode": "native-text-owner-functions-readonly-fragment-projection",
           "physicalOwners": [

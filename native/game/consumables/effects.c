@@ -9,7 +9,7 @@ extern u16 D_80190EBC[];
 extern u8 D_80191010[];
 extern s32 rand(void);
 struct CharacterRecord;
-extern void func_00044aa4(struct CharacterRecord *);
+extern void character_apply_level_up(struct CharacterRecord *);
 
 s32 func_00041098(u8 apply, s32 value, u16 item, u8 target)
 {
@@ -67,7 +67,7 @@ s32 func_00041098(u8 apply, s32 value, u16 item, u8 target)
     }
     if (item == 9) {
         if (!apply) { rand(); return 1; }
-        func_00044aa4((struct CharacterRecord *)character);
+        character_apply_level_up((struct CharacterRecord *)character);
         return 0;
     }
     if (item < 10 || item > 19) return 0;

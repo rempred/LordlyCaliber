@@ -71,7 +71,7 @@ addu $t0,$t0,$s3
 sltiu $t1,$t0,100
 bnez $t1,.Lstorexp
 nop
-jal RESERVE_GROW
+jal character_apply_level_up
 addu $a0,$s0,$zero
 addu $t0,$zero,$zero
 .Lstorexp:

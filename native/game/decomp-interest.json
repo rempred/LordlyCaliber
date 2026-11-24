@@ -466,7 +466,7 @@
     {
       "id": "character-creation", "priority": 2,
       "behavior": "New unit base stats, growth family and equipment",
-      "symbols": ["func_0004501C", "func_00044aa4", "func_000457e4", "func_00045820", "func_00045840", "func_0004585c", "func_00045878", "func_00045898", "func_000458b8"],
+      "symbols": ["func_0004501C", "character_apply_level_up", "func_000457e4", "func_00045820", "func_00045840", "func_0004585c", "func_00045878", "func_00045898", "func_000458b8"],
       "editorFiles": ["game/army/character.c", "engine/save_document.cpp"],
       "editorUse": "adapted",
       "benefit": "Use accepted initialization logic for the save editor's Add unit workflow.",

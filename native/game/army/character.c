@@ -1,5 +1,5 @@
 #include "character.h"
-/* PC adaptation of accepted func_0004501C and func_00044aa4. Explicit
+/* PC adaptation of accepted func_0004501C and character_apply_level_up. Explicit
  * big-endian records replace N64 structs; callers supply tables and RNG.
  * The matching originals and equipment getters are in game/accepted. */
 static unsigned be16(const uint8_t *p) { return ((unsigned)p[0] << 8) | p[1]; }

@@ -1,10 +1,10 @@
 {
   "generator": "native/tools/generate-consumable-c.cjs",
   "source": "consumables/effects.c",
-  "sourceSha256": "85aa22de31e03c43b2b06774a5590f6cb6c60057206d30d3cdd65645e784db4e",
+  "sourceSha256": "07eda66e23a9e5e123796048ea6b62b5f9941c73b3e9ab1278a09dbee578b153",
   "original": {
     "source": "game/accepted/library/src/lib/func_00041098.c",
-    "sourceSha256": "A95DCDE9AC0A9723BFCEB34A4A1E4AB7E9E2028EA3152636D50F09E67DE8AB70",
+    "sourceSha256": "E15B22F811CE686AF51AF694815A37F057E4161ADCB2C14258FF8334CEA7CBA1",
     "start": 266392,
     "size": 1380
   },
@@ -18,7 +18,7 @@
     "D_80190F82": 2149126018,
     "D_80191010": 2149126160,
     "rand": 2148124620,
-    "func_00044aa4": 2148985764,
+    "character_apply_level_up": 2148985764,
     "lc_effect_parameters": 2148972252
   },
   "headers": [

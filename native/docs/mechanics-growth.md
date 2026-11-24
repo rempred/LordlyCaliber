@@ -313,7 +313,7 @@ Where this page’s rules live. Function addresses are the z64 ROM start of the 
 
 | Name | Type | Address | What it does |
 | --- | --- | --- | --- |
-| `func_00044aa4` | Function | z64 `0x00044AA4` | Level-gain writer |
+| `character_apply_level_up` | Function | z64 `0x00044AA4` | Level-gain writer |
 | Class growth bytes | Table / data | Class table at z64 `0x0005DAD8`, 72 bytes per class | Each class record stores an initial value and a growth byte for max HP and each attribute. |
 | `func_000457e4` | Function | z64 `0x000457E4` | Equipment growth lanes |
 | `func_0004501c` | Function | z64 `0x0004501C` | Character initializer |
@@ -322,11 +322,11 @@ Where this page’s rules live. Function addresses are the z64 ROM start of the 
 
 ### Level-gain writer
 
-`func_00044AA4` takes a character record. If the level is below 99 it adds one level, reads the runtime class record for the secondary class (`+0x12`), and adds to each of max HP and the six attributes the class growth + `rand() % 2` + `rand() % 2` + equipment lanes. Soldiers (class 1) get a fixed +1 instead of the two random bits. Luck gets only its equipment lane. Results are capped at 999, and Luck is clamped to 0–100.
+`character_apply_level_up` takes a character record. If the level is below 99 it adds one level, reads the runtime class record for the secondary class (`+0x12`), and adds to each of max HP and the six attributes the class growth + `rand() % 2` + `rand() % 2` + equipment lanes. Soldiers (class 1) get a fixed +1 instead of the two random bits. Luck gets only its equipment lane. Results are capped at 999, and Luck is clamped to 0–100.
 
 **Code**
 
-`func_00044AA4` (z64 `0x00044AA4`–`0x0004501C`), resident at RAM `0x8016EBA4`; accepted matching C `func_00044aa4.c`.
+`character_apply_level_up` (z64 `0x00044AA4`–`0x0004501C`), resident at RAM `0x8016EBA4`; accepted matching C `character_apply_level_up.c`.
 
 **Class records read**
 
@@ -355,7 +355,7 @@ Class and item changes need no code. To give every class the Soldier’s fixed +
 
 **Show original code, bytes, and field layout**
 
-Function: `func_00044aa4`
+Function: `character_apply_level_up`
 
 | Address space | Value | Use |
 | --- | --- | --- |

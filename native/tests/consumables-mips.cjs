@@ -6,10 +6,20 @@ const {Mips}=require('../../tests/lib/mips-interpreter.cjs');
 const fixture=JSON.parse(fs.readFileSync(process.argv[2]));
 const rom=fs.readFileSync(fixture.rom);if(rom.readUInt32BE(0)===0x37804012)rom.swap16();
 const models=fixture.models,entry=0x8016b198,characters=0x80193bc0;
+const descriptor=0x27c5400;
+let itemModule;
+if(rom.toString('ascii',descriptor,descriptor+8)==='LCITEMT1'){
+  const offset=rom.readUInt32BE(descriptor+12),address=rom.readUInt32BE(descriptor+16);
+  const size=rom.readUInt32BE(descriptor+20);
+  assert.ok(size>0 && offset+size<=rom.length && address>=0x80000000 && address+size<=0x80400000);
+  assert.equal(rom.toString('ascii',offset,offset+8),'LCITEMD1');
+  itemModule={address,bytes:rom.subarray(offset,offset+size)};
+}
 function cpu(){
   const m=new Mips();m.ram=new Uint8Array(0x400000);
   m.load(entry,rom.subarray(0x41098,0x415fc));
   m.load(0x8018fe60,rom.subarray(0x65d60,0x65dac));
+  if(itemModule)m.load(itemModule.address,itemModule.bytes);
   m.set('sp',0x803f0000);
   return m;
 }

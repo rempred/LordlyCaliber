@@ -1,5 +1,15 @@
 # Using newly accepted Decomp C
 
+## November 23 character growth and map-unit distance
+
+The editor and portable CLI use Decomp revision `d59faaf2` (verified state `261CEEE6`). The library contains **2,651 accepted targets** (2,616 pure C and 35 hybrid), represented by 2,520 C files and 114 headers.
+
+For recruitment, consumable or battle patches, search for `character_apply_level_up`, previously `func_00044aa4`. Its argument is a pointer to the character to advance. The character initializer, level-up consumables and battle command `0x37` call the same routine at resident RAM `0x8016EBA4`. It retains retail growth rolls and the level-99 cap. Projects with ordinary feature edits pick up the binding automatically. If your project replaces a C module and its source guard reports a mismatch, compare your replacement with a fresh CLI build plan and update the call and guard together.
+
+Connor (Cosburn, `cosburn92`) supplied the matching source for `func_0012EC6C`. It checks whether a map unit is strictly less than 0.5 units from site `-1` in the horizontal plane. The CLI source workspace links it to its assembly and normalized ROM offset `0x0012EC6C`. The original repository, function name and commit credit are preserved in the [bundled source](../game/accepted/library/src/lib/func_0012EC6C.c).
+
+The portable editor reproduced all 41,943,040 bytes of US Rev 0 and reopened the export with zero edits. Exported instructions advanced the selected character in battle, applied both the stock one-level item and an authored two-level item, and stopped at level 99. Army initialization, reserve XP, expanded-army movement and seven positions around the map-unit distance boundary also passed their checks.
+
 ## November 23 boot resource calls and diagnostic declarations
 
 The editor bundles Decomp revision `662d6b24`, verified state `922C8E4D`. It updates 28 matching C files and three headers. Another 13 C files depend on a revised header. Decomp’s interface checker can now read all 2,519 C inputs with zero exceptions. The matching total remains 2,650 accepted targets. The portable CLI’s source workspace includes all 2,519 C files and 114 headers. [Published Decomp revision](https://github.com/rempred/OB64-Decomp/commit/662d6b24fd1b63554ef162dc0370a15c045f1ee2)

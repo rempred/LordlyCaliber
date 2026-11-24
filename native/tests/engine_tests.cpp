@@ -3721,6 +3721,10 @@ class EngineTests : public QObject {
             const auto target=output.filePath(QFileInfo(path).fileName());exportRom(project,built,target);
             atomicWrite(output.filePath("effects.json"),QJsonDocument(QJsonObject{{"rom",target},{"models",effects.models()}}).toJson());
             qInfo().noquote()<<"Consumable C limits and legacy upgrade:"<<output.filePath("effects.json");
+            QProcess instructions;
+            instructions.start("node", {QFINDTESTDATA("consumables-mips.cjs"), output.filePath("effects.json")});
+            QVERIFY(instructions.waitForFinished(60000));
+            QVERIFY2(instructions.exitCode() == 0, instructions.readAllStandardError().constData());
             reopened.editConsumableEffect("healLeaf",{{"magnitude",200}});reopened.saveFolder(work.filePath("project"));
             auto restored=Project::fromRom(Rom::fromBytes(built.image));restored.applyManifest(Project::readProject(work.filePath("project")));restored.loadConsumableEffects();
             QCOMPARE(restored.consumableEffects()->json(),reopened.consumableEffects()->json());

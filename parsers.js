@@ -1608,7 +1608,7 @@ OB64.parseItemStats = function(z64) {
       resVirtue: OB64.signedByte(z64[off + 18]),  // byte 18: Virtue/Holy resist
       resBane: OB64.signedByte(z64[off + 19]),    // byte 19: Bane/Dark resist
       // --- Permanent level-up additions (B20-B21, eight packed 2-bit lanes) ---
-      // func_00044AA4 sums the seven functioning lanes across the character's
+      // character_apply_level_up sums the seven functioning lanes across the character's
       // four resolved equipment slots. Retail calls B20 bits 7:6 for both HP
       // and STR. Layout symmetry suggests bits 5:4 may have been intended for
       // STR, but its accessor has no accepted retail caller; intent is unproven.

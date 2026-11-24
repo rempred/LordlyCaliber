@@ -102,7 +102,7 @@ inventory relocation; versions 1–3 remain readable and upgrade during export.
 `shops/producer.s` is the earlier producer retained for compatibility research,
 not a source used by new exports.
 
-`army/character.c` adapts `func_0004501C`, `func_00044aa4` and their seven item
+`army/character.c` adapts `func_0004501C`, `character_apply_level_up` and their seven item
 growth getters into the PC engine. Save recruitment now offers levels 1–99 for
 both reserve characters and new squad leaders. It uses the project's class and
 item tables, growth-class transitions, randomized growth, default equipment,
