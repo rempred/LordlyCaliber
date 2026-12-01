@@ -38,7 +38,8 @@ struct EventRequest {
 class EventScript {
   public:
     static const EventRequest &request(int operand);
-    static QMap<int, QString> requestChoices(int current, bool finishOnOne);
+    static bool restartsTriggerOnTokenOne(int eventRow);
+    static QMap<int, QString> requestChoices(int current, bool finishOnOne, bool restartTriggerOnOne = false);
     static QString operationText(int operand);
     static QVector<EventHandler> decode(const QByteArray &, int eventRow = -1);
     // Presentation only: authenticated retail descriptions, with current-byte

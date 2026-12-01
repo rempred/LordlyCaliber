@@ -65,16 +65,20 @@ ScenarioEventEditor::ScenarioEventEditor(Project *p, QUndoStack *undo, std::func
     auto outer=new QVBoxLayout(this);
     auto mode=new QHBoxLayout;viewChoice_=new QTabBar;viewChoice_->setObjectName("scenarioEventViewChoice");
     viewChoice_->setExpanding(false);viewChoice_->addTab("Triggers and rules");viewChoice_->addTab("Scenario flowchart");mode->addWidget(viewChoice_);mode->addStretch();
+    createScenario_=new QPushButton("Create scenario…");createScenario_->setObjectName("storyCreateScenario");mode->addWidget(createScenario_);createScenario_->hide();
+    connect(createScenario_,&QPushButton::clicked,this,[this]{if(createScenarioCallback_&&location_>0)createScenarioCallback_(location_);});
     otherPrograms_=new QCheckBox("All event programs");otherPrograms_->setObjectName("scenarioEventOtherPrograms");mode->addWidget(otherPrograms_);
     raw_=new QCheckBox("Raw instructions");raw_->setObjectName("scenarioEventRaw");mode->addWidget(raw_);outer->addLayout(mode);
-    auto locationLine=new QHBoxLayout;
-    locationLabel_=new QLabel("Map location");locationLine->addWidget(locationLabel_);
-    locations_=new QComboBox;locations_->setObjectName("scenarioEventLocation");locationLine->addWidget(locations_,1);outer->addLayout(locationLine);
-    createScenario_=new QPushButton("Create scenario…");createScenario_->setObjectName("storyCreateScenario");locationLine->addWidget(createScenario_);createScenario_->hide();
-    connect(createScenario_,&QPushButton::clicked,this,[this]{if(createScenarioCallback_&&location_>0)createScenarioCallback_(location_);});
+    auto contextBar=new QHBoxLayout;
+    locationLabel_=new QLabel("Map location");contextBar->addWidget(locationLabel_);
+    locations_=new QComboBox;locations_->setObjectName("scenarioEventLocation");
+    locations_->setMinimumContentsLength(18);locations_->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
+    contextBar->addWidget(locations_);
     phases_=new QTabBar;phases_->setObjectName("scenarioEventPhase");phases_->setExpanding(false);
-    phases_->addTab("Arrival");phases_->addTab("Mission");phases_->addTab("Area Investigation");outer->addWidget(phases_);
-    rows_ = new QComboBox; rows_->setObjectName("scenarioEventRow");outer->addWidget(rows_);
+    phases_->addTab("Arrival");phases_->addTab("Mission");phases_->addTab("Area Investigation");contextBar->addWidget(phases_);
+    rows_ = new QComboBox; rows_->setObjectName("scenarioEventRow");
+    rows_->setMinimumContentsLength(22);rows_->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
+    contextBar->addWidget(rows_,1);contextBar->addStretch();outer->addLayout(contextBar);
     views_=new QStackedWidget;outer->addWidget(views_,1);
     eventsView_=new EventFlowEditor(project_,undo_,[this]{refresh();changed_();},this);views_->addWidget(eventsView_);
     eventsView_->rawInstructions=[this](int at){setRawInstructions(true);selectEventRow(rows_->currentData().toInt(),at);};
@@ -435,10 +439,21 @@ void ScenarioEventEditor::showRow() {
         const auto bytes = project_->sceneEvents()->program(row);
         // Reopened ROMs can contain changed scene/dialogue resources without
         // pending project edits. Narrative meanings require the researched base.
-        const bool originalScenes = sha256(project_->runtimeRom().bytes()) ==
-            "571e83396bc81e70da4c0a20313d82dbd7dfe685f2c37418c8e27f927e2cc67a" &&
-            !project_->scenePrograms()->modified() &&
-            (!project_->dialogues() || !project_->dialogues()->modified());
+        const bool baseRetail = sha256(project_->runtimeRom().bytes()) ==
+            "571e83396bc81e70da4c0a20313d82dbd7dfe685f2c37418c8e27f927e2cc67a";
+        bool originalScenes = baseRetail;
+        if (originalScenes) {
+            const auto &sp = *project_->scenePrograms();
+            for (const auto &site : SceneEvents::sites()) {
+                if (site.row != row) continue;
+                const int sel = project_->sceneEvents()->target(site.id);
+                const quint32 key = sp.original().selectors().value(sel);
+                if (sel != site.selector || !key || sp.plan().contains(key) || sp.replacementNames().contains(key)) {
+                    originalScenes = false;
+                    break;
+                }
+            }
+        }
         const bool replaced=project_->sceneEvents()->flagEdits()[QString::number(row)].toObject()["replace"].toBool();
         const auto handlers = replaced?EventScript::decode(bytes,row):EventScript::display(bytes, row, originalScenes);
         const auto retailOffsets=replaced?QSet<int>{}:EventScript::instructionOffsets(row);

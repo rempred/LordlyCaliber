@@ -23,16 +23,20 @@ CompiledModule buildRetailEventGateRuntime(const Compiler &compiler,const QStrin
 extern unsigned short lc_event_gate_frame[];
 extern unsigned char lc_event_phase;
 extern unsigned char *lc_mission_program;
+extern unsigned char *lc_secondary_program;
 int lc_event_gate_lookup(const unsigned char *handler, unsigned short *registers,
                          unsigned int selector)
 {
     const unsigned char *program;
     unsigned int table, target, mode, i, handlerOffset;
     const unsigned char *directory, *entry;
-    /* Mission dispatch passes the individual handler in s7. The directory
-       belongs to the row. Native cursors count words from the handler. */
-    if (lc_event_phase != 1 || !lc_mission_program) return -1;
-    program = lc_mission_program;
+    /* Mission dispatch passes the individual handler in s7. Phase 0 runs the
+       shared mission program in 0x80197b1c (row 65); phase 1 runs the active
+       mission or investigation program in 0x80197b18. */
+    if (lc_event_phase == 1) program = lc_mission_program;
+    else if (lc_event_phase == 0) program = lc_secondary_program;
+    else return -1;
+    if (!program || (unsigned int)handler < (unsigned int)program) return -1;
     handlerOffset = (unsigned int)handler - (unsigned int)program;
     table = ((unsigned int)program[0] << 8) | program[1];
     if (table < 1040U || handlerOffset < 12 || handlerOffset >= table - 1028U || (handlerOffset & 1U)) return -1;
@@ -52,7 +56,7 @@ int lc_event_gate_lookup(const unsigned char *handler, unsigned short *registers
 }
 )C";
     auto result=compiler.compileModule(source,directory,"retail_event_gate_lookup",address+16,
-        {},{{"lc_event_gate_frame",address},{"lc_event_phase",0x80197b03},{"lc_mission_program",0x80197b18}});
+        {},{{"lc_event_gate_frame",address},{"lc_event_phase",0x80197b03},{"lc_mission_program",0x80197b18},{"lc_secondary_program",0x80197b1c}});
     result.address=address;result.bytes.prepend(QByteArray(16,0));
     while(result.bytes.size()%16)result.bytes.append(char(0));
     result.bytes.append(marker);

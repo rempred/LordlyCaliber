@@ -181,7 +181,10 @@ void annotate(QVector<EventStep> &steps, const QByteArray &bytes,
             if (r[0].kind == Value::Constant) {
                 const int token = (arg << 8) | (r[0].number & 255);
                 const auto &request = EventScript::request(token);
-                step.text = token == 1 ? QStringLiteral("Finish this handler (transition request 1)")
+                step.text = token == 1
+                    ? (EventScript::restartsTriggerOnTokenOne(row)
+                           ? QStringLiteral("Restart this trigger from Rule 1 (transition request 1)")
+                           : QStringLiteral("Finish this handler (transition request 1)"))
                     : QString("Request transition %1 · %2. %3").arg(token).arg(request.name, request.detail(false));
             } else {
                 step.text = QString("Request transition (R0 low byte; operand %1)").arg(arg);

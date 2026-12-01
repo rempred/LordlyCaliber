@@ -38,7 +38,7 @@ QMap<int,QString> named(const QString &kind,int row){
 }
 QMap<int,QString> scenes(Project *p){QMap<int,QString> out;for(const auto &id:p->scenePrograms()->scenes())for(int n:p->scenePrograms()->resource(id).selectors)out[n]=p->scenePrograms()->displayName(id);return out;}
 QMap<int,QString> targets(int row,int group){auto out=named(group<=2?"scenario-site":"scenario-squad",row);out[-1]="Any";return out;}
-QString chooseAction(QWidget *parent) {
+QString chooseAction(QWidget *parent, int eventRow, int triggerGroup) {
     QDialog dialog(parent);
     dialog.setObjectName("eventActionPicker");
     dialog.setWindowTitle("Add action");
@@ -64,7 +64,7 @@ QString chooseAction(QWidget *parent) {
     table->setSelectionBehavior(QAbstractItemView::SelectRows);
     table->setSelectionMode(QAbstractItemView::SingleSelection);
     table->setEditTriggers(QAbstractItemView::NoEditTriggers);
-    auto types = EventAuthoring::actionTypes();
+    auto types = EventAuthoring::actionTypesFor(eventRow, triggerGroup);
     std::sort(types.begin(), types.end(), [](const auto &a, const auto &b) {
         return a.group == b.group ? a.name.localeAwareCompare(b.name) < 0
                                  : a.group.localeAwareCompare(b.group) < 0;
@@ -156,9 +156,10 @@ class TreeDialog:public QDialog {
         if(value["id"]!="condition-editor-draft") {
             project->loadCampaignMap();
             for(const auto &e:EventFlow::read(project->rom(),flagState,*project->scenePrograms(),row,false,false,&*project->campaignMap())) {
-                if(e.ruleIndex<0 || (!e.authoredId.isEmpty() && e.authoredId==value["id"].toString()))continue;
+                if((e.ruleIndex<0 && !e.disabled) || (!e.authoredId.isEmpty() && e.authoredId==value["id"].toString()))continue;
                 QVariant key=e.authoredId.isEmpty()?QVariant(e.entry):QVariant(e.authoredId);
-                anchors[e.group].append({QString("%1. %2").arg(e.ruleIndex+1).arg(e.title),key});
+                const QString prefix=e.disabled?QString("[Disabled] "):QString("%1. ").arg(e.ruleIndex+1);
+                anchors[e.group].append({prefix+e.title,key});
             }
         }
         auto refreshPlacement=[this,anchors](QVariant selected){
@@ -181,7 +182,7 @@ class TreeDialog:public QDialog {
         for(const auto &v:value["nodes"].toArray())append(tree->invisibleRootItem(),v.toObject(),"node");tree->expandAll();
         connect(tree,&QTreeWidget::currentItemChanged,this,[this]{showFields();});
         connect(addIf,&QPushButton::clicked,this,[this]{addNode(actionDefault("if"));});
-        connect(addAction,&QPushButton::clicked,this,[this]{const auto type=chooseAction(this);if(!type.isEmpty()){auto v=actionDefault(type);if(type=="scene"&&!scenes(project).isEmpty())v["scene"]=scenes(project).firstKey();addNode(v);}});
+        connect(addAction,&QPushButton::clicked,this,[this]{const auto type=chooseAction(this,row,trigger->currentData().toInt());if(!type.isEmpty()){auto v=actionDefault(type);if(type=="scene"&&!scenes(project).isEmpty())v["scene"]=scenes(project).firstKey();addNode(v);}});
         connect(addCondition,&QPushButton::clicked,this,[this]{auto item=tree->currentItem();if(!item)return;
             if(item->data(0,Qt::UserRole).toJsonObject()["type"]=="if")item=item->child(0);
             if(item->data(0,Qt::UserRole+1)!="condition"){error->setText("Select the IF condition to add another test.");return;}
@@ -424,7 +425,7 @@ std::optional<QJsonObject> editEventTree(Project *p,int row,QJsonObject tree,QWi
     if(edit!=ChartTreeEdit::Edit){
         if(path.isEmpty())dialog.tree->setCurrentItem(nullptr);
         if(edit==ChartTreeEdit::AddDecision)dialog.addNode(actionDefault("if"));
-        if(edit==ChartTreeEdit::AddAction){const auto type=chooseAction(parent);if(type.isEmpty())return {};
+        if(edit==ChartTreeEdit::AddAction){const auto type=chooseAction(parent,row,dialog.trigger->currentData().toInt());if(type.isEmpty())return {};
             auto node=actionDefault(type);if(type=="scene"){auto options=scenes(p);if(!options.isEmpty())node["scene"]=options.firstKey();}
             dialog.addNode(node);}
         if(edit==ChartTreeEdit::Remove){

@@ -422,8 +422,26 @@ QVector<StoryEvent> EventFlow::read(const Rom &rom,const SceneEvents &events,con
         }
     }
     const auto triggerChanges=events.flagEdits()[QString::number(row)].toObject()["triggers"].toObject();
-    for(int n=0;n<nativeHandlers.size();++n){auto h=nativeHandlers[n].toObject();const auto change=triggerChanges[QString::number(h["entry"].toInt())].toObject();if(!change.isEmpty()){h["group"]=change["group"];nativeHandlers[n]=h;}}
-    const bool scopedNames=originalSceneText&&!scenes.modified()&&bytes==retail&&events.json()["bindings"].toObject().isEmpty();
+    for(int n=0;n<nativeHandlers.size();++n){
+        auto h=nativeHandlers[n].toObject();
+        const auto change=triggerChanges[QString::number(h["entry"].toInt())].toObject();
+        if(!change.isEmpty()){
+            if(change.contains("group"))h["group"]=change["group"];
+            if(change["disabled"].toBool())h["disabled"]=true;
+            nativeHandlers[n]=h;
+        }
+    }
+    QMap<int,SceneEventSite> launches;for(const auto &s:SceneEvents::sites())if(s.row==row)launches[s.offset]=s;
+    QSet<int> modifiedSelectors;
+    for(const auto &id:scenes.scenes()){
+        const auto &res=scenes.resource(id);
+        const bool changed=!id.authoredId.isEmpty()||scenes.plan().contains(id.nativeKey)||scenes.replacementNames().contains(id.nativeKey);
+        if(changed)for(int sel:res.selectors)modifiedSelectors.insert(sel);
+    }
+    bool rowLaunchesOriginal=true;
+    for(const auto &s:launches)
+        if(events.target(s.id)!=s.selector||modifiedSelectors.contains(events.target(s.id)))rowLaunchesOriginal=false;
+    const bool scopedNames=originalSceneText&&bytes==retail&&rowLaunchesOriginal;
     QSet<int> entrances;QMap<int,QSet<int>> incoming;
     for(const auto &h:nativeHandlers){const int entry=h.toObject()["entry"].toInt();entrances.insert(entry);incoming[entry].insert(-1);}
     // The audited VM also follows non-adjacent producers and local calls. Keep
@@ -454,10 +472,9 @@ QVector<StoryEvent> EventFlow::read(const Rom &rom,const SceneEvents &events,con
         }
         return values;
     };
-    QMap<int,SceneEventSite> launches;for(const auto &s:SceneEvents::sites())if(s.row==row)launches[s.offset]=s;
     QMap<int,QString> sceneNames;
     for(const auto &id:scenes.scenes())for(int selector:scenes.resource(id).selectors)sceneNames[selector]=scenes.displayName(id);
-    if(originalSceneText&&!scenes.modified()){const auto known=names("scene");for(auto i=known.begin();i!=known.end();++i)if(sceneNames.contains(i.key()))sceneNames[i.key()]=i.value();}
+    if(originalSceneText){const auto known=names("scene");for(auto i=known.begin();i!=known.end();++i)if(sceneNames.contains(i.key())&&!modifiedSelectors.contains(i.key()))sceneNames[i.key()]=i.value();}
     QMap<int,EventStep> flagControls;try{flagControls=EventScript::flagSteps(SceneEvents::retailRow(rom,row));}catch(const Error &){}
     QMap<int,QString> towns;
     const auto keys=info["scenarioKeys"].toArray();
@@ -472,7 +489,7 @@ QVector<StoryEvent> EventFlow::read(const Rom &rom,const SceneEvents &events,con
     };
     QVector<StoryEvent> result;
     for(int h=0;h<nativeHandlers.size();++h){const auto entry=nativeHandlers[h].toObject();
-        StoryEvent event;event.entry=entry["entry"].toInt();event.group=entry["group"].toInt(-1);event.trigger=trigger(event.group);
+        StoryEvent event;event.entry=entry["entry"].toInt();event.group=entry["group"].toInt(-1);event.disabled=entry["disabled"].toBool();event.trigger=trigger(event.group);
         if(entry["group"]=="world-location")event.trigger=row==70?"Choose Area Investigation":"Arrive at map location";
         else if (sharedCallers.contains(event.entry)) event.trigger = sharedCallers.value(event.entry).join(" / ");
         else if(row==1)event.trigger="New Game";
@@ -483,8 +500,9 @@ QVector<StoryEvent> EventFlow::read(const Rom &rom,const SceneEvents &events,con
         else if(row>=110)event.trigger="Chapter introduction";
         const int end=h+1<nativeHandlers.size()?nativeHandlers[h+1].toObject()["entry"].toInt():info["byteLength"].toInt();
         bool original=originalSceneText&&bytes.mid(event.entry,end-event.entry)==retail.mid(event.entry,end-event.entry);
-        for(const auto &launch:launches)if(launch.offset>=event.entry&&launch.offset<end&&events.target(launch.id)!=launch.selector)original=false;
-        event.title=original?entry["title"].toString():event.trigger+QString(" · event %1").arg(h+1);
+        for(const auto &launch:launches)if(launch.offset>=event.entry&&launch.offset<end&&(events.target(launch.id)!=launch.selector||modifiedSelectors.contains(events.target(launch.id))))original=false;
+        const QString retailTitle=entry["title"].toString();
+        event.title=original?retailTitle:(originalSceneText&&!retailTitle.isEmpty()?retailTitle+" (edited)":event.trigger+QString(" · event %1").arg(h+1));
         auto owns=[&](int at,int count){for(int n=0;n<count;++n)if(at+n*2>=end||!offsets.contains(at+n*2)||(n&&entrances.contains(at+n*2)))return false;return true;};
         auto closed=[&](int at,int count){for(int n=0;n<count;++n){const int pc=at+n*2;if(pc>=end||!offsets.contains(pc))return false;
             if(n)for(int from:incoming.value(pc))if(from<at||from>=at+count*2)return false;}return true;};
@@ -551,7 +569,7 @@ QVector<StoryEvent> EventFlow::read(const Rom &rom,const SceneEvents &events,con
                 auto f=field(at+2,"value","Answer");f.kind="dialogue-answer";f.choices.clear();
                 if(lastScene>=0 && dialogues)
                     for(const auto &[value,text]:questionAnswers(lastScene,scenes,*dialogues))f.choices[value]=text;
-                if(f.choices.isEmpty()&&lastScene>=0&&originalSceneText&&!scenes.modified()){
+                if(f.choices.isEmpty()&&lastScene>=0&&originalSceneText&&!modifiedSelectors.contains(lastScene)){
                     QMap<int,QStringList> captions;
                     for(const auto &v:catalog()["answers"].toArray()){
                         const auto a=v.toArray();if(a[0].toInt()!=lastScene||a[1].toInt()!=3)continue;
@@ -609,11 +627,13 @@ QVector<StoryEvent> EventFlow::read(const Rom &rom,const SceneEvents &events,con
                 }else if(load&&reg==0&&owns(at,literalWords+1)&&u8(bytes,after)==0x11){
                     const int token=(u8(bytes,after+1)<<8)|(value&255);action.kind="action";
                     const auto &request = EventScript::request(token);
-                    action.title=token==1?"Finish this event":token==0?"Return to gameplay":"Request · "+request.name;
-                    if (token != 1) action.detail = request.detail(false);
+                    const bool restartTrigger = EventScript::restartsTriggerOnTokenOne(row);
+                    action.title=token==1?(restartTrigger?"Restart this trigger from Rule 1":"Finish this event"):token==0?"Return to gameplay":"Request · "+request.name;
+                    if (token == 1 && restartTrigger) action.detail = "Resets this trigger's rule index so Rule 1 runs again with updated flags.";
+                    else if (token != 1) action.detail = request.detail(false);
                     auto f=field(at,"value","Next operation");
                     f.kind = "named-state";
-                    f.choices = EventScript::requestChoices(token & 255, u8(bytes,after+1) == 0);
+                    f.choices = EventScript::requestChoices(token & 255, u8(bytes,after+1) == 0, restartTrigger);
                     f.mask=255;f.value&=255;f.maximum=255;action.fields<<f;consume(literalWords+1);lastScene=-1;
                 }else if(load&&reg==0&&owns(at,literalWords+1)&&u8(bytes,after)==0x12){
                     action.kind="program";action.title="Load event program · "+EventScript::rowName(u8(bytes,after+1));
@@ -938,9 +958,13 @@ QVector<StoryEvent> EventFlow::read(const Rom &rom,const SceneEvents &events,con
         for(auto &e:result)e.ruleIndex=positions.value({e.group,e.entry},-1);
     }
     std::stable_sort(result.begin(),result.end(),[](const auto &a,const auto &b){
-        if((a.ruleIndex<0)!=(b.ruleIndex<0))return a.ruleIndex>=0;
-        if(a.ruleIndex<0)return a.entry<b.entry;
-        return std::tie(a.group,a.ruleIndex)<std::tie(b.group,b.ruleIndex);
+        const bool aGrouped=a.ruleIndex>=0||a.disabled,bGrouped=b.ruleIndex>=0||b.disabled;
+        if(aGrouped!=bGrouped)return aGrouped;
+        if(!aGrouped)return a.entry<b.entry;
+        if(a.group!=b.group)return a.group<b.group;
+        if(a.disabled!=b.disabled)return !a.disabled;
+        if(a.disabled)return a.entry<b.entry;
+        return a.ruleIndex<b.ruleIndex;
     });
     return result;
 }

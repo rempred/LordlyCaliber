@@ -95,7 +95,8 @@ QByteArray RetailEventGate::compile(const QByteArray &compiled,const QByteArray 
             continue;
         }
         if(mode!="if"||gate.size()!=4||!gate["condition"].isObject())throw Error("Invalid inserted-condition settings");
-        const int group=groupAt(compiled,row,at);
+        int group=groupAt(compiled,row,at);
+        if(group<0)group=groupAt(retail,row,at);
         if(group<0||group>5)throw Error("This shared condition has no unambiguous event context");
         const int original=bytes.size();
         word(bytes,opcode,1);

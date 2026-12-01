@@ -77,8 +77,7 @@ struct Compiler {
             else if(type=="recruit") {load(bytes,0,number(n,"template",0,555));word(bytes,0x16,number(n,"mode",0,1,1));word(bytes,0x13,22);}
             else if(type=="goth"||type=="days") {int amount=number(n,"amount",-32767,32767);if(type=="goth")amount=-amount;load(bytes,0,amount&255);word(bytes,type=="goth"?0x2e:0x17,(amount>>8)&255);}
             else if(type=="chaos") {load(bytes,0,number(n,"value",0,100,50));word(bytes,0x70,0xff);}
-            else if(type=="program") {const int from=number(n,"clearFrom",0,255,200),to=number(n,"clearTo",0,255,255);if(from>to)throw Error("Flag range must be ascending");
-                load(bytes,0,from|(to<<8));word(bytes,0x12,number(n,"program",1,SceneEvents::rowCapacity-1,4));}
+            else if(type=="program") {throw Error("Load event program (opcode 0x12) is only valid in world-map routing; use Arrival or Mission completion rules instead");}
             else if(type=="prepareBattlefield") {
                 if(group!=0)throw Error("Prepare battlefield belongs in Mission entry");
                 word(bytes,0x68,number(n,"battlefield",1,ScenarioResources::keyCount-1));word(bytes,0x70,0xe9);
@@ -133,12 +132,16 @@ QVector<QVector<int>> tables(const QByteArray &source){
 QByteArray compileAll(const QByteArray &source,int row,const QJsonArray &trees,const QJsonObject &changes,QMap<QString,int> *entries){
     if(trees.isEmpty()&&changes.isEmpty())return source;
     if(!EventAuthoring::supported(row))throw Error("This shared program does not use editable event triggers");
-    auto groups=tables(source);Compiler c;c.bytes=source;QSet<int> changed;
+    auto groups=tables(source);Compiler c;c.bytes=source;QSet<int> changed,disabledEntries;
     for(auto it=changes.begin();it!=changes.end();++it){bool ok=false;const int entry=it.key().toInt(&ok);const auto change=it.value().toObject();
         if(!ok||QString::number(entry)!=it.key()||!it.value().isObject())throw Error("Invalid trigger edit");
-        const int group=number(change,"group",0,5),guard=number(change,"guard",-1,65534,-1),target=number(change,"target",-1,255,-1);
+        for(const auto &k:change.keys())if(k!="group"&&k!="guard"&&k!="target"&&k!="disabled")throw Error("Invalid trigger edit");
+        if(change.contains("disabled")&&!change["disabled"].isBool())throw Error("Invalid trigger disabled state");
+        const bool disabled=change["disabled"].toBool();
         int old=-1;for(int g=0;g<6;++g)if(groups[g].contains(entry)){if(old>=0)throw Error("Shared handlers cannot change triggers independently");old=g;}
         if(old<0)throw Error("Trigger handler is absent");
+        const int group=change.contains("group")?number(change,"group",0,5):old;
+        const int guard=number(change,"guard",-1,65534,-1),target=number(change,"target",-1,255,-1);
         const bool contact=group>=1&&group<=4;
         if(guard>=0){if(guard+8>source.size()||u8(source,guard)!=0x61||(u8(source,guard+1)!=0xf8&&u8(source,guard+1)!=0xfd)||
             u8(source,guard+2)!=0x6a||u16(source,guard+4)!=0xa601||u16(source,guard+6)!=0x2f00)throw Error("The event's original target guard has changed");
@@ -146,7 +149,9 @@ QByteArray compileAll(const QByteArray &source,int row,const QJsonArray &trees,c
             else { // Always take the existing true edge, without moving its body.
                 c.bytes.replace(guard,6,QByteArray::fromHex("69006a00a601"));}
         }else if(contact&&target>=0)throw Error("This handler needs an explicit target condition; choose Any or create a new event");
-        if(old!=group){groups[old].removeAll(entry);groups[group]<<entry;}changed.insert(old);changed.insert(group);
+        if(old!=group){groups[old].removeAll(entry);groups[group]<<entry;}
+        if(disabled)disabledEntries.insert(entry);
+        changed.insert(old);changed.insert(group);
     }
     if(trees.size()>128)throw Error("A program supports up to 128 added events");
     QMap<QString,int> authoredEntries;
@@ -177,14 +182,15 @@ QByteArray compileAll(const QByteArray &source,int row,const QJsonArray &trees,c
     for(int group:changed){
         const int at=c.bytes.size();
         if(at>65534)throw Error("Event table exceeds its native pointer range");
-        int count=0;
+        int count=0,activeRetail=0;
+        for(int entry:groups[group])if(!disabledEntries.contains(entry))++activeRetail;
         auto writeRule=[&](auto &self,int entry)->void {
             for(int other:before[group].value(entry))self(self,other);
-            word(c.bytes,entry>>8,entry);++count;
+            if(!disabledEntries.contains(entry)){word(c.bytes,entry>>8,entry);++count;}
             for(int other:after[group].value(entry))self(self,other);
         };
         for(int entry:first[group]+groups[group]+last[group])writeRule(writeRule,entry);
-        if(count!=groups[group].size()+authoredGroups.values().count(group))
+        if(count!=activeRetail+authoredGroups.values().count(group))
             throw Error("These rules refer to each other for their position. Choose a different rule.");
         word(c.bytes,255,255);put16(c.bytes,group*2,at);
     }
@@ -245,9 +251,24 @@ QVector<EventActionType> EventAuthoring::actionTypes() {
             {"chaos", "Set Chaos Frame", "Time and campaign"},
             {"flag", "Set / clear story flag", "Flags and event flow"},
             {"program", "Load event program", "Flags and event flow"},
-            {"stop", "Finish this handler (caller can check again)", "Flags and event flow"},
+            {"stop", "Restart this trigger from Rule 1", "Flags and event flow"},
             {"return", "Return to gameplay", "Flags and event flow"},
             {"continue", "Continue with other events", "Flags and event flow"}};
+}
+QVector<EventActionType> EventAuthoring::actionTypesFor(int row, int group) {
+    QVector<EventActionType> filtered;
+    for (const auto &action : actionTypes()) {
+        if (action.type == "program" || action.type == "stop")
+            continue;
+        if ((action.type == "startingArmy" || action.type == "beginCampaign") && (row != 1 || group != 0))
+            continue;
+        if ((action.type == "prepareBattlefield" || action.type == "startBattlefield") && (row == 1 || group != 0))
+            continue;
+        if (action.type == "completeMission" && (row == 1 || group != 5))
+            continue;
+        filtered << action;
+    }
+    return filtered;
 }
 QMap<QString,QString> EventAuthoring::actions() {
     QMap<QString,QString> result;

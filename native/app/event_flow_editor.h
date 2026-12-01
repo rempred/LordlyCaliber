@@ -8,8 +8,10 @@ class QComboBox;
 class QLineEdit;
 class QScrollArea;
 class QLabel;
+class QPushButton;
 class QUndoStack;
 class QFormLayout;
+class QVBoxLayout;
 namespace lordly {
 class EventFlowEditor : public QWidget {
   public:
@@ -26,6 +28,10 @@ class EventFlowEditor : public QWidget {
   private:
     void showEvent();
     void filter();
+    void updateSharedRuleBar();
+    void addRetailRuleControls(QVBoxLayout *, const StoryEvent &);
+    void toggleRetailRule(const StoryEvent &);
+    void replaceRetailRule(const StoryEvent &);
     void addField(QFormLayout *,StoryField);
     void addCondition(QFormLayout *,const StoryCondition &);
     void change(StoryField,int);
@@ -37,6 +43,7 @@ class EventFlowEditor : public QWidget {
     QUndoStack *undo_;
     std::function<void()> changed_;
     int row_=-1;
+    int returnMissionRow_=-1;
     int page_=0;
     int entryFilter_=-1, revealedEntry_=-1, focusOffset_=-1;
     QString selectedAuthoredId_;
@@ -45,6 +52,9 @@ class EventFlowEditor : public QWidget {
     bool originalSceneText_=false;
     QByteArray program_;
     SceneEvents *chartDraft_=nullptr;
+    QWidget *sharedRuleBar_=nullptr;
+    QLabel *sharedRuleLabel_=nullptr;
+    QPushButton *sharedRuleButton_=nullptr;
     QListWidget *list_;
     QComboBox *triggerFilter_;
     QLineEdit *search_;

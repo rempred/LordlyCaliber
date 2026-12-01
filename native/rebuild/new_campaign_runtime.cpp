@@ -11,12 +11,11 @@ NewCampaignInput prepareNewCampaign(const Project &project) {
     if(!project.sceneEvents())return result;
     result.settings=NewCampaign::settings(*project.sceneEvents());
     NewCampaign::validate(result.settings);
-    if(!result.settings.isEmpty()) {
-        const auto map=project.campaignMap()?*project.campaignMap():CampaignMap(project.rom());
-        result.location=map.position(result.settings["location"].toInt());
-    }
-    for(const auto &v:result.settings["armies"].toArray()) {
-        const int id=v.toObject()["id"].toInt();
+    if(result.settings.isEmpty())return result;
+    const auto map=project.campaignMap()?*project.campaignMap():CampaignMap(project.rom());
+    result.location=map.position(result.settings.value("location").toInt());
+    for(const auto &v:result.settings.value("armies").toArray()) {
+        const int id=v.toObject().value("id").toInt();
         result.armies[id]=NewCampaign::armyMemory(project,NewCampaign::armyBytes(result.settings,id));
     }
     return result;

@@ -1,4 +1,5 @@
 #include "rebuild/export_contracts.h"
+#include "engine/campaign_map.h"
 #include "engine/class_data.h"
 #include "engine/mission_tables.h"
 #include "engine/mission_runtime.h"
@@ -263,5 +264,11 @@ void configureExportComposition(ExportPlan &plan) {
     composeCatalog(plan, "high-attack", "class-runtime");
     composeCatalog(plan, "high-attack", "custom-encounters");
     composeCatalog(plan, "battlefield-loaders", "mission-tables");
+    // Placing or relabeling a world-map node sets its retail label pointer; the
+    // campaign runtime then binds any relocated custom location name on top.
+    ExportPlan::Ranges campaignNamePointers;
+    for (int id = 0; id < CampaignMap::nodeCount; ++id)
+        campaignNamePointers.append({0x864a0 + id * 8 + 4, 0x864a0 + id * 8 + 8});
+    plan.compose("world-map-runtime", "world-map", campaignNamePointers);
 }
 }

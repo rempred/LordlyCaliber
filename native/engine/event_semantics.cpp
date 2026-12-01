@@ -199,7 +199,11 @@ const EventRequest &EventScript::request(int operand) {
     }();
     return requests[quint8(operand)];
 }
-QMap<int, QString> EventScript::requestChoices(int current, bool finishOnOne) {
+bool EventScript::restartsTriggerOnTokenOne(int eventRow) {
+    return (eventRow >= 1 && eventRow <= 61) || eventRow == 65 || eventRow == 68 ||
+           (eventRow >= 71 && eventRow <= 109) || eventRow >= 115;
+}
+QMap<int, QString> EventScript::requestChoices(int current, bool finishOnOne, bool restartTriggerOnOne) {
     static const auto distinct = [] {
         QMap<int, QString> result;
         for (int i = 0; i < 256; ++i)
@@ -211,7 +215,7 @@ QMap<int, QString> EventScript::requestChoices(int current, bool finishOnOne) {
     if (!choices.contains(current))
         choices[current] = request(current).name + QString(" · existing value %1").arg(current);
     if (finishOnOne)
-        choices[1] = "Finish this event";
+        choices[1] = restartTriggerOnOne ? "Restart this trigger from Rule 1" : "Finish this event";
     return choices;
 }
 QString EventRequest::detail(bool resume) const {

@@ -1,4 +1,5 @@
 #include "engine/retail_event_gate.h"
+#include "engine/effect_machine.h"
 #include "engine/event_script.h"
 #include "engine/scene_events.h"
 #include "engine/event_flag_links.h"
@@ -86,6 +87,66 @@ class RetailEventGateTests final : public QObject {
                 QVERIFY(handler>=12 && handler<=pc);
                 write("gate.json",QJsonDocument(QJsonObject{{"row",10},{"handler",handler},{"pc",pc},{"yes",pc+2+qint8(u8(original,pc+1))*2},{"no",pc+2},{"flag",34},{"bridge",double(runtime.entries.value("lc_event_gate_bridge"))}}).toJson());
             }
+        }catch(const std::exception &e){QFAIL(e.what());}
+    }
+    void phaseZeroRow65RuntimeExecution() {
+        const auto path=qEnvironmentVariable("LORDLY_TEST_ROM"),tools=qEnvironmentVariable("LORDLY_N64_TOOLCHAIN");
+        if(path.isEmpty()||tools.isEmpty())QSKIP("Private ROM and N64 compiler required");
+        try {
+            const auto rom=Rom::open(path);
+            const auto original=SceneEvents::retailRow(rom,65);
+            int pc=-1;
+            for(int at=18;at+2<=original.size();at+=2)
+                if(RetailEventGate::supports(original,65,at)){pc=at;break;}
+            QVERIFY(pc>=18);
+            const QJsonObject condition{{"type","flag"},{"flag",200},{"value",1}};
+            const QJsonObject gate{{"mode","if"},{"condition",condition},{"yes","yes"},{"no","no"}};
+            const auto program=RetailEventGate::compile(original,original,65,{{QString::number(pc),gate}});
+            QCOMPARE(u8(program,pc),8);
+            QTemporaryDir work;Compiler compiler(tools);
+            const auto runtime=buildRetailEventGateRuntime(compiler,work.path(),0x80188000);
+            const quint32 lookup=runtime.entries.value("lc_event_gate_lookup");
+            QVERIFY(lookup>=runtime.address);
+
+            EffectMachine m;
+            constexpr quint32 secondaryAddr=0x80600000, missionAddr=0x80650000, regsAddr=0x807fe000;
+            m.mount(runtime.address,runtime.bytes,true);
+            m.mount(secondaryAddr,program);
+            m.mount(missionAddr,SceneEvents::retailRow(rom,10));
+            m.registers[29]=0x807ff000;
+            for(int r=0;r<8;++r)m.half(regsAddr+r*2,quint16(0x1100+r));
+
+            // Phase 0 (D_80197B03 == 0) executes shared row 65 from 0x80197b1c while 0x80197b18 holds the mission row.
+            m.byte(0x80197b03,0);
+            m.word(0x80197b18,missionAddr);
+            m.word(0x80197b1c,secondaryAddr);
+            m.registers[4]=secondaryAddr+18; // handler entry in row 65
+            m.registers[5]=regsAddr;
+            m.registers[6]=u8(program,pc+1);
+            m.call(lookup,4096);
+            const auto expectedEntry=RetailEventGate::destination(program,pc);
+            QVERIFY(expectedEntry.has_value());
+            QCOMPARE(quint16(m.registers[2]),quint16((*expectedEntry-18)/2-1));
+            // Mode 1 saved the caller's registers into lc_event_gate_frame.
+            for(int r=0;r<8;++r)QCOMPARE(m.half(runtime.address+r*2),quint16(0x1100+r));
+
+            // Corrupt caller registers as condition evaluation would, then run mode 2 exit selector (index 2 = trueJump).
+            for(int r=0;r<8;++r)m.half(regsAddr+r*2,0);
+            m.registers[4]=secondaryAddr+18;
+            m.registers[5]=regsAddr;
+            m.registers[6]=2;
+            m.call(lookup,4096);
+            const int yesTarget=pc+2+qint8(u8(original,pc+1))*2;
+            QCOMPARE(quint16(m.registers[2]),quint16((yesTarget-18)/2-1));
+            for(int r=0;r<8;++r)QCOMPARE(m.half(regsAddr+r*2),quint16(0x1100+r));
+
+            // Phase 2 must still return -1.
+            m.byte(0x80197b03,2);
+            m.registers[4]=secondaryAddr+18;
+            m.registers[5]=regsAddr;
+            m.registers[6]=u8(program,pc+1);
+            m.call(lookup,4096);
+            QCOMPARE(qint32(m.registers[2]),-1);
         }catch(const std::exception &e){QFAIL(e.what());}
     }
 };

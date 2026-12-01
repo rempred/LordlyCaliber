@@ -221,8 +221,7 @@ QVector<ChartEvent> scenarioChart(Project &project,const QVector<QPair<QString,E
     project.loadCampaignMap();
     project.loadDialogues();
     const auto &events=*project.sceneEvents();
-    const bool original=!project.scenePrograms()->modified()&&(!project.dialogues()||!project.dialogues()->modified())&&
-        sha256(project.runtimeRom().bytes())=="571e83396bc81e70da4c0a20313d82dbd7dfe685f2c37418c8e27f927e2cc67a";
+    const bool original=sha256(project.runtimeRom().bytes())=="571e83396bc81e70da4c0a20313d82dbd7dfe685f2c37418c8e27f927e2cc67a";
     QSet<QPair<int,int>> seen;
     QSet<int> shownMissionEnd;
     std::optional<ChartEvent> missionEnd;
@@ -258,6 +257,7 @@ QVector<ChartEvent> scenarioChart(Project &project,const QVector<QPair<QString,E
             }
         }
         for(const auto &e:flow) {
+            if(e.disabled)continue;
             if(choice.entry>=0&&!include.contains(e.entry))continue;
             if(e.group==5&&!shownMissionEnd.contains(choice.row)) {
                 if(!missionEnd)missionEnd=missionEndFlow(project);

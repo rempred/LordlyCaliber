@@ -31,15 +31,16 @@ std::optional<EventReaction> storyReaction(const QByteArray &bytes, int row, int
     m.mount(0x80172124, acceptedRomBytes(0x48024, 280), true);
     m.mount(program, bytes);
     m.registers[29] = 0x807ff000;
+    const bool sharedPhase = (row == 65);
     m.byte(context, group);
     m.byte(context + 1, slot);
     m.byte(context + 2, 1);
-    m.byte(context + 3, 1); // Mission-specific phase after the common handlers.
+    m.byte(context + 3, sharedPhase ? 0 : 1);
     m.half(context + 4, (request - entry) / 2);
     m.half(context + 6, row);
     m.word(context + 12, 1u << group);
     m.word(context + 16, 1u << group);
-    m.word(context + 24, program);
+    m.word(context + (sharedPhase ? 28 : 24), program);
     m.byte(0x801936a8, row);
     m.service(0x80093380, [&] {
         if (m.registers[4] != 0x80196f60 || m.registers[5] != 512) throw UnknownEventInput{};

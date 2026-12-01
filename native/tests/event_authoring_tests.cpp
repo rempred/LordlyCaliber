@@ -14,6 +14,8 @@
 #include "engine/event_flow.h"
 #include "engine/event_script.h"
 #include "engine/entry_conditions.h"
+#include "engine/effect_machine.h"
+#include "rebuild/accepted_rom.h"
 #include "rebuild/compiler.h"
 #include <QDialog>
 #include <QDialogButtonBox>
@@ -653,6 +655,135 @@ class EventAuthoringTests:public QObject {
      QFile script(folder.filePath("event-4.bin"));QVERIFY(script.open(QIODevice::WriteOnly));script.write(SceneEvents::readRow(out,4));script.close();qInfo().noquote()<<"Authored export:"<<folder.path();
      auto edited=*reopened.sceneEvents();edited.setTrees(4,{},*reopened.scenePrograms());edited.setTrigger(4,0x1bc,{},*reopened.scenePrograms());QCOMPARE(edited.program(4),SceneEvents::retailRow(rom,4));
    }catch(const std::exception &e){QFAIL(e.what());}}
+  void disableAndReplaceRetailRuleWorkflow(){
+    const auto path=qEnvironmentVariable("LORDLY_TEST_ROM"),tools=qEnvironmentVariable("LORDLY_N64_TOOLCHAIN");
+    if(path.isEmpty()||tools.isEmpty())QSKIP("ROM and tools required");
+    try{
+      // 1. Context-filtered action types exclude hang-inducing opcode 0x12 ("program") and "stop".
+      QSet<QString> strongholdTypes;
+      for(const auto &a:EventAuthoring::actionTypesFor(4,2))strongholdTypes.insert(a.type);
+      QVERIFY(strongholdTypes.contains("scene") && strongholdTypes.contains("flag") && strongholdTypes.contains("return") && strongholdTypes.contains("continue"));
+      QVERIFY(!strongholdTypes.contains("program") && !strongholdTypes.contains("stop") && !strongholdTypes.contains("startingArmy") && !strongholdTypes.contains("prepareBattlefield") && !strongholdTypes.contains("completeMission"));
+      auto bad=tree();bad["nodes"]=QJsonArray{QJsonObject{{"type","program"},{"program",5}}};
+      QVERIFY_EXCEPTION_THROWN(EventAuthoring::compile(QByteArray::fromHex("000c000c000c000c000c000cffff"),4,{bad},{}),Error);
+
+      // 2. Disable and re-enable a retail stronghold rule cleanly (zero residual changes after re-enable).
+      const auto rom=Rom::open(path);auto p=Project::fromRom(rom);p.loadSceneEvents();
+      const auto retailRow4=SceneEvents::retailRow(rom,4);
+      QUndoStack undo;EventFlowEditor *view=nullptr;
+      EventFlowEditor widget(&p,&undo,[&]{view->setRow(4);});view=&widget;
+      view->resize(1400,900);view->show();view->setRow(4);view->selectOffset(150);QApplication::processEvents();
+
+      auto tableEntries=[&](const QByteArray &bytes,int group){
+        QVector<int> out;for(int at=u16(bytes,group*2);u16(bytes,at)!=0xffff;at+=2)out<<u16(bytes,at);return out;
+      };
+      const auto origTable=tableEntries(retailRow4,2);
+      QCOMPARE(origTable.first(),150);
+
+      auto toggle=view->findChild<QPushButton *>("storyToggleRetailRule");QVERIFY(toggle);
+      QCOMPARE(toggle->text(),QString("Disable rule"));
+      toggle->click();QApplication::processEvents();
+      QCOMPARE(undo.count(),1);
+      const auto disabledTable=tableEntries(p.sceneEvents()->program(4),2);
+      QCOMPARE(disabledTable.size(),origTable.size()-1);
+      QVERIFY(!disabledTable.contains(150));
+
+      // Every retail instruction offset in row 4 remains accounted for while disabled.
+      QSet<int> seen;
+      for(const auto &e:EventFlow::read(rom,*p.sceneEvents(),*p.scenePrograms(),4)){
+        for(int at:e.triggerInstructions)seen.insert(at);
+        for(const auto &r:e.requirements)for(int at:r.instructions)seen.insert(at);
+        for(const auto &a:e.actions)for(int at:a.instructions)seen.insert(at);
+      }
+      QCOMPARE(seen,EventScript::instructionOffsets(4));
+
+      // Re-enabling returns the project to zero edits and byte-identical retail row 4.
+      toggle=view->findChild<QPushButton *>("storyToggleRetailRule");QVERIFY(toggle);
+      QCOMPARE(toggle->text(),QString("Enable rule"));
+      toggle->click();QApplication::processEvents();
+      QCOMPARE(p.sceneEvents()->changedSites(),0);
+      QCOMPARE(p.sceneEvents()->program(4),retailRow4);
+      undo.clear();
+
+      // 3. Replace retail rule 150 (Zemio) in-place with a custom rule in a single Undo step, then export & reopen ROM.
+      view->selectOffset(150);QApplication::processEvents();
+      auto replaceBtn=view->findChild<QPushButton *>("storyReplaceRetailRule");QVERIFY(replaceBtn);
+      QTimer::singleShot(0,[&]{
+        auto dialog=qobject_cast<QDialog *>(QApplication::activeModalWidget());QVERIFY(dialog);
+        QTimer::singleShot(8000,dialog,&QDialog::reject);
+        QCOMPARE(dialog->findChild<QComboBox *>("ruleRelativeTo")->currentData().toInt(),150);
+        QCOMPARE(dialog->findChild<QComboBox *>("rulePosition")->currentIndex(),0);
+        auto steps=dialog->findChild<QTreeWidget *>("eventTreeSteps");QVERIFY(steps);
+        QVERIFY(steps->topLevelItemCount()>=1); // Pre-populated from retail visit!
+        steps->setCurrentItem(steps->topLevelItem(0));
+        QTimer::singleShot(0,[]{
+          auto picker=qobject_cast<QDialog *>(QApplication::activeModalWidget());QVERIFY(picker);
+          auto actions=picker->findChild<QTableWidget *>("eventActionList");QVERIFY(actions);
+          for(int r=0;r<actions->rowCount();++r)if(actions->item(r,0)->data(Qt::UserRole)=="flag"){actions->setCurrentCell(r,0);picker->accept();return;}
+          picker->reject();
+        });
+        dialog->findChild<QPushButton *>("eventTreeAddAction")->click();
+        QCoreApplication::sendPostedEvents(nullptr,QEvent::DeferredDelete);
+        dialog->findChild<QLineEdit *>("eventTreeName")->setText("Zemio custom replacement");
+        dialog->findChild<QDialogButtonBox *>()->button(QDialogButtonBox::Ok)->click();
+      });
+      replaceBtn->click();QApplication::processEvents();
+      QCOMPARE(undo.count(),1);
+      const auto replacedTable=tableEntries(p.sceneEvents()->program(4),2);
+      QCOMPARE(replacedTable.size(),origTable.size());
+      QVERIFY(!replacedTable.contains(150));
+      QVERIFY(replacedTable.first()>=retailRow4.size());
+      QCOMPARE(replacedTable.mid(1),origTable.mid(1));
+
+      const auto replacedJson=p.sceneEvents()->json();
+      undo.undo();QCOMPARE(p.sceneEvents()->program(4),retailRow4);
+      undo.redo();QCOMPARE(p.sceneEvents()->json(),replacedJson);
+
+      QTemporaryDir work;
+      const auto built=rebuild(p,tools,work.path());
+      auto crc=built.image;Rom::updateChecksum(crc);QCOMPARE(crc,built.image);
+      const auto outRom=Rom::fromBytes(built.image);
+      auto reopened=Project::fromRom(outRom);reopened.loadSceneEvents();
+      QCOMPARE(reopened.sceneEvents()->json(),replacedJson);
+      const auto exportedRow4=SceneEvents::readRow(outRom,4);
+      QCOMPARE(exportedRow4,p.sceneEvents()->program(4));
+
+      // 4. Execute exported Row 4 through the retail MIPS scheduler (func_00048024 + func_00047a94 + func_00046854)
+      // on Enter Stronghold at Zemio (town 1): prove disabled retail entry 150 never runs and replacement rule runs.
+      EffectMachine m;
+      constexpr quint32 progAddr=0x80600000,ctx=0x80197b00,townRead=0x80005010,flagWrite=0x80005008;
+      m.mount(0x80170838,acceptedRomBytes(0x46738,284),true);
+      m.mount(0x801906c8,acceptedRomBytes(0x665c8,108));
+      m.mount(0x80170954,acceptedRomBytes(0x46854,4672),true);
+      m.mount(0x80190738,acceptedRomBytes(0x66638,1308));
+      m.mount(0x80171b94,acceptedRomBytes(0x47a94,836),true);
+      m.mount(0x80172124,acceptedRomBytes(0x48024,280),true);
+      m.mount(progAddr,exportedRow4);
+      m.registers[29]=0x807ff000;
+      m.byte(ctx+0,2);m.byte(ctx+1,0);m.byte(ctx+2,0);m.byte(ctx+3,1);
+      m.half(ctx+4,0);m.half(ctx+6,4);
+      m.word(ctx+12,1u<<2);m.word(ctx+16,1u<<2);m.word(ctx+24,progAddr);
+      m.byte(0x801936a8,4);
+      m.service(0x80093380,[&]{m.mount(m.registers[4],QByteArray(m.registers[5],0));});
+      m.word(0x8018f1b0+(0xf8>>3)*4,townRead);
+      m.word(0x8018f220+(0x60>>3)*4,flagWrite);
+      m.service(townRead,[&]{m.registers[2]=1;}); // Visited town = 1 (Zemio)
+      QMap<int,bool> writtenFlags;
+      m.service(flagWrite,[&]{writtenFlags[qint16(m.registers[4])]=m.registers[6]==1;});
+      bool enteredDisabledRetail=false,enteredReplacement=false;
+      m.observe(0x80170954,[&]{
+        if(m.registers[4]==progAddr+150)enteredDisabledRetail=true;
+        if(m.registers[4]==progAddr+quint32(replacedTable.first()))enteredReplacement=true;
+      });
+      // First pass hits cutscene launch (op 0x10) inside replacement rule; resume via func_00048024 runs Flag 200 = ON and returns to gameplay.
+      QVERIFY(m.callUntil(0x80172124,0x80170ac0,20000));
+      m.byte(ctx+2,1); // Cutscene completed -> resume next instruction
+      m.call(0x80172124,20000);
+      QVERIFY(enteredReplacement);
+      QVERIFY(!enteredDisabledRetail);
+      QVERIFY(writtenFlags.value(200));
+    }catch(const std::exception &e){QFAIL(e.what());}
+  }
 };
 QTEST_MAIN(EventAuthoringTests)
 #include "event_authoring_tests.moc"

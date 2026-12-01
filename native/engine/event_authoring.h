@@ -21,6 +21,7 @@ class EventAuthoring {
     static bool endsHandler(const QString &type);
     static bool fallsThrough(const QJsonArray &nodes);
     static QVector<EventActionType> actionTypes();
+    static QVector<EventActionType> actionTypesFor(int row, int group);
     static QByteArray compile(const QByteArray &, int row, const QJsonArray &trees,
                               const QJsonObject &triggers);
     static QMap<QString, int> entries(const QByteArray &, int row, const QJsonArray &trees,

@@ -3,8 +3,10 @@
 #include "app/scenario_flowchart.h"
 #include "engine/event_flag_links.h"
 #include "engine/event_authoring.h"
+#include "engine/effect_machine.h"
 #include "engine/event_reaction.h"
 #include "engine/scene_actions.h"
+#include "rebuild/accepted_rom.h"
 #include <QGraphicsView>
 #include <QGraphicsItem>
 #include <QDialogButtonBox>
@@ -136,10 +138,12 @@ class EventFlowTests:public QObject {
         undo.undo();
         QCOMPARE(project.sceneEvents()->program(1), before);
         QVERIFY(actionAt(1,2178).detail.contains("child"));
-        // Wentinus's orders exit uses the other opcode. Its token 1 finishes this handler.
+        // Wentinus's orders exit uses transition request 1; in group-dispatched mission
+        // rows (func_00047a94), D_80197B01 = 0xFF wraps to 0 and restarts from Rule 1.
         const auto battle = actionAt(22,584);
         QVERIFY(!battle.fields.isEmpty());
-        QCOMPARE(battle.fields.first().choices.value(1), QString("Finish this event"));
+        QCOMPARE(battle.fields.first().choices.value(1), QString("Restart this trigger from Rule 1"));
+        QCOMPARE(EventScript::requestChoices(1, true, false).value(1), QString("Finish this event"));
         QVERIFY(battle.detail.contains("Replace"));
         EventFlow::set(events, scenes, 22, battle.fields.first(), 12);
         const auto child = actionAt(22,584);
@@ -749,6 +753,77 @@ class EventFlowTests:public QObject {
             QDir parent(QFileInfo(path).absolutePath());QVERIFY(parent.mkpath("Test ROMs"));QTemporaryDir folder(parent.filePath("Test ROMs/event-flow-XXXXXX"));QVERIFY(folder.isValid());folder.setAutoRemove(false);
             exportRom(loaded,built,folder.filePath(QFileInfo(path).fileName()));QFile event(folder.filePath("event-4.bin"));QVERIFY(event.open(QIODevice::WriteOnly));event.write(SceneEvents::readRow(output,4));event.close();
             qInfo().noquote()<<"Grouped event export:"<<folder.path();
+        }catch(const std::exception &e){QFAIL(e.what());}
+    }
+    void triggerRestartAndPerSceneTitles(){
+        const auto path=qEnvironmentVariable("LORDLY_TEST_ROM");if(path.isEmpty())QSKIP("Private ROM required");
+        try{
+            // 1. Verify in real guest MIPS (func_00047a94 + func_00046854) that 68 01; 11 00
+            // restarts the current trigger group from Rule 0, whereas 2F 00 exits after the last rule.
+            auto runGroup=[&](bool restartWithTokenOne){
+                // Header: group 0 table at offset 12, groups 1..5 empty at offset 18.
+                // Table at 12: [20, 38, 0xffff]; empty at 18: [0xffff].
+                // Rule 0 (at 20, 18 bytes): if Flag 200 == OFF (69 c8; 60 61; ac 05) -> 36 (2f 00);
+                //   else SET Flag 201 = ON (68 c9; 69 01; 71 60) and return to gameplay (68 00; 11 00); 2f 00.
+                // Rule 1 (at 38, 10 bytes): SET Flag 200 = ON (68 c8; 69 01; 71 60);
+                //   then either 68 01; 11 00 (restart group) or 2f 00 (finish rule).
+                QByteArray prog=QByteArray::fromHex("000c00120012001200120012" "00140026ffff" "ffff"
+                                                    "69c86061ac0568c969017160680011002f00"
+                                                    "68c869017160");
+                prog += restartWithTokenOne ? QByteArray::fromHex("68011100") : QByteArray::fromHex("2f002f00");
+                EffectMachine m;
+                constexpr quint32 progAddr=0x80600000, ctx=0x80197b00, flagRead=0x80005004, flagWrite=0x80005008;
+                m.mount(0x80170838,acceptedRomBytes(0x46738,284),true);
+                m.mount(0x801906c8,acceptedRomBytes(0x665c8,108));
+                m.mount(0x80170954,acceptedRomBytes(0x46854,4672),true);
+                m.mount(0x80190738,acceptedRomBytes(0x66638,1308));
+                m.mount(0x80171b94,acceptedRomBytes(0x47a94,836),true);
+                for(int g=0;g<6;++g)m.half(0x8018f2f8+g*2,1<<g);
+                // func_00047a94 calls func_00048294 (0x80172394) only when 0x801936a8 == 0; here row == 4.
+                m.mount(progAddr,prog);
+                m.registers[29]=0x807ff000;
+                m.byte(ctx+0,0);m.byte(ctx+1,0);m.byte(ctx+2,0);m.byte(ctx+3,1);
+                m.half(ctx+4,0);m.half(ctx+6,4);
+                m.word(ctx+12,1u);m.word(ctx+16,1u);m.word(ctx+24,progAddr);
+                m.byte(0x801936a8,4);
+                QMap<int,bool> flags;
+                m.word(0x8018f1b0+(0x60>>3)*4,flagRead);
+                m.word(0x8018f220+(0x60>>3)*4,flagWrite);
+                m.service(flagRead,[&]{const int k=qint16(m.registers[4]);const bool v=flags.value(std::abs(k),false);m.registers[2]=k<0?!v:v;});
+                m.service(flagWrite,[&]{flags[qint16(m.registers[4])]=m.registers[6]==1;});
+                m.call(0x80171b94,20000);
+                return flags;
+            };
+            const auto restarted=runGroup(true),advanced=runGroup(false);
+            QVERIFY(restarted.value(200) && restarted.value(201));
+            QVERIFY(advanced.value(200) && !advanced.value(201));
+
+            // 2. Verify that editing one dialogue and one cutscene does NOT wipe researched titles across other rows,
+            // and verify Phase-0 shared rule navigation between a mission row and Program 65.
+            auto p=Project::fromRom(Rom::open(path));p.loadSceneEvents();p.loadDialogues();
+            const auto baselineGunther=entry(EventFlow::read(p.rom(),*p.sceneEvents(),*p.scenePrograms(),10),74).title;
+            QVERIFY(!baselineGunther.isEmpty() && !baselineGunther.contains(" · event "));
+            auto dlg=*p.dialogues();dlg.setEntry(Dialogues::Table::Primary,1,0,Dialogues::spokenText("Magnus","Updated line."));
+            p.setDialogues(dlg.json());
+            auto sp=*p.scenePrograms();const auto customId=sp.createScene("Custom Interlude",0x1fa8bf4-0x594284,true);
+            QVERIFY(customId);p.setScenePrograms(sp.json());
+            QVERIFY(p.scenePrograms()->modified() && p.dialogues()->modified());
+
+            QUndoStack undo;ScenarioEventEditor editor(&p,&undo,[]{});editor.showAllRows();editor.show();editor.selectEventRow(10,74);
+            QApplication::processEvents();
+            const auto afterGunther=entry(EventFlow::read(p.rom(),*p.sceneEvents(),*p.scenePrograms(),10,true,true,&*p.campaignMap(),&*p.dialogues()),74).title;
+            QCOMPARE(afterGunther,baselineGunther);
+
+            // Navigate from mission row 4 to Phase-0 shared Program 65 and back.
+            editor.selectEventRow(4,150);QApplication::processEvents();
+            auto sharedBar=editor.findChild<QWidget *>("storySharedPreRules");
+            auto sharedBtn=editor.findChild<QPushButton *>("storyOpenSharedPreRule");
+            QVERIFY(sharedBar && sharedBar->isVisible() && sharedBtn);
+            sharedBtn->click();QApplication::processEvents();
+            QCOMPARE(editor.findChild<QComboBox *>("scenarioEventRow")->currentData().toInt(),65);
+            QVERIFY(sharedBar->isVisible());
+            sharedBtn->click();QApplication::processEvents();
+            QCOMPARE(editor.findChild<QComboBox *>("scenarioEventRow")->currentData().toInt(),4);
         }catch(const std::exception &e){QFAIL(e.what());}
     }
 };

@@ -372,10 +372,26 @@ and compact view project these changes from the same graph.
 SceneEvents JSON version 7 records mission names and original-comparison
 edits; version 8 adds the extended event rows. The ROM's LC05SCPT version 7
 authenticates the relocated directory. An added comparison uses the verified unused VM opcode 8 and a bounded
-resident bridge. The bridge saves and restores the eight temporary registers
+resident bridge. In mission play, `lc_event_gate_lookup` resolves both Phase 0
+(`0x80197b1c`, shared Program 65) and Phase 1 (`0x80197b18`, the active mission
+or investigation program). The bridge saves and restores the eight temporary registers
 without consuming the original interpreter's value stack. Original instruction
 addresses remain stable. Removing the final added comparison restores the
 original dispatcher. Flag references include the added predicates.
+
+In **Triggers and rules**, retail rules in supported programs expose the same
+rule-level workflow as custom rules: **Replace with custom rule…** pre-populates
+an authored rule anchored in the retail handler's exact slot and disables the
+retail handler in one Undo step; **Disable rule / Enable rule** toggles native
+group-table membership via `triggers[entry].disabled` while preserving original
+instruction offsets; and comparison steps offer **Add / override condition…**
+and **Keep one branch…** directly inline. Mission programs also surface shared
+Phase-0 Program 65 (**Character defeated**) above the rule list with one-click
+navigation to and from the shared rule. Researched US Rev 0 scene and handler
+titles are qualified per scene and per handler rather than cleared globally when
+unrelated scenes or dialogues are edited. Authored mission/investigation action
+pickers filter by trigger phase and exclude world-only opcode `0x12` (`Load
+event program`) and group-restarting request `1` (`68 01; 11 00`).
 
 Opening templates select the private battlefield, play loading cutscene 1078,
 optionally play an introduction, and request battle entry. Native settlement
