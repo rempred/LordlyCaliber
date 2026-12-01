@@ -28,6 +28,8 @@ class AnimationSequenceEditor : public QWidget {
     void translateFrames(const QMap<int, QSet<int>> &, QPoint, int layer = -1, bool sceneSpace = false);
     void setContext(int classId, int flags, int pose);
     void setGuided(bool);
+    QWidget *stageHeaderHost() const { return stageHeaderHost_; }
+    void setInspectorWidget(QWidget *inspector);
     void assignAnimation(int action, bool blocked, int pose);
     void applyReplacement(const Project &candidate, const QString &label = "Replace combat animation") { publish(candidate, label); }
     void moveVisibleFrame(int from, int to);
@@ -85,8 +87,8 @@ class AnimationSequenceEditor : public QWidget {
     QWidget *assignmentControls_ = nullptr;
     bool guided_ = false, durationEdit_ = false;
     QWidget *rawWorkspace_ = nullptr, *frameWorkspace_ = nullptr, *frameTools_ = nullptr;
-    QWidget *framePreviewHost_ = nullptr;
-    QSplitter *rawSplit_ = nullptr;
+    QWidget *framePreviewHost_ = nullptr, *stageHeaderHost_ = nullptr;
+    QSplitter *rawSplit_ = nullptr, *stageSplit_ = nullptr;
     QListWidget *frames_ = nullptr;
     QLabel *frameHeading_ = nullptr, *frameSelection_ = nullptr, *frameStatus_ = nullptr;
     QLabel *emptyPreview_ = nullptr;

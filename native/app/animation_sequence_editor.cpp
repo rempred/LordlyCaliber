@@ -397,7 +397,7 @@ void AnimationSequenceEditor::setGuided(bool value) {
     rawWorkspace_->setVisible(!value);
     if (frameWorkspace_) frameWorkspace_->setVisible(value);
     if (value && preview_->parentWidget() != framePreviewHost_)
-        qobject_cast<QVBoxLayout *>(framePreviewHost_->layout())->insertWidget(1, preview_, 1);
+        qobject_cast<QVBoxLayout *>(framePreviewHost_->layout())->insertWidget(2, preview_, 1);
     if (!value) rawSplit_->addWidget(preview_);
     preview_->setFrameEditing(value);
     for (auto widget : advanced_) widget->setVisible(!value);
@@ -407,6 +407,15 @@ void AnimationSequenceEditor::setGuided(bool value) {
     remove_->setText(value ? "Restore this animation set" : "Remove private copy");
     remove_->setToolTip("Restores all animations and assignments in this class, side and artwork variant. Undo can recover the edits.");
     if (value) refresh();
+}
+void AnimationSequenceEditor::setInspectorWidget(QWidget *inspector) {
+    if (!inspector) return;
+    if (!frameWorkspace_) buildFrameWorkspace();
+    if (!stageSplit_) return;
+    stageSplit_->addWidget(inspector);
+    stageSplit_->setStretchFactor(0, 1);
+    stageSplit_->setStretchFactor(1, 0);
+    stageSplit_->setSizes({540, 275});
 }
 void AnimationSequenceEditor::assignAnimation(int action, bool blocked, int pose) {
     const int id = selectedClass(), flags = routes_->currentIndex();

@@ -296,12 +296,15 @@ ActorPoseEditor::ActorPoseEditor(const Rom &rom, QWidget *parent)
     bodyLayout->addWidget(bodyPalette_);
     layout->addWidget(bodyControls_);
     auto controls = new QHBoxLayout;
+    controls->setSpacing(4);
     play_ = new QPushButton("Play");
     play_->setObjectName("actorPlay");
     play_->setCheckable(true);
-    auto next = new QPushButton("Step"), fit = new QPushButton("Fit"), actual = new QPushButton("Actual pixels");
+    auto next = new QPushButton("Step"), reset = new QPushButton("Restart"),
+         fit = new QPushButton("Fit"), actual = new QPushButton("Actual pixels");
     loop_ = new QCheckBox("Loop");loop_->setObjectName("actorLoop");
     next->setObjectName("actorStep");
+    reset->setObjectName("actorRestart");
 
     position_ = new QSpinBox;
     position_->setObjectName("actorPosition");
@@ -312,6 +315,7 @@ ActorPoseEditor::ActorPoseEditor(const Rom &rom, QWidget *parent)
     speed_->setSuffix(" steps/s");
     controls->addWidget(play_);
     controls->addWidget(next);
+    controls->addWidget(reset);
     controls->addWidget(loop_);
     sounds_ = new QPushButton("Sound cues…");sounds_->setObjectName("actorSoundCues");
     controls->addWidget(sounds_);
@@ -537,6 +541,7 @@ ActorPoseEditor::ActorPoseEditor(const Rom &rom, QWidget *parent)
         stop();
         step();
     });
+    connect(reset, &QPushButton::clicked, this, &ActorPoseEditor::restart);
 
     connect(position_, &QSpinBox::valueChanged, this, &ActorPoseEditor::seek);
     connect(banks_, &QComboBox::currentIndexChanged, this, &ActorPoseEditor::loadBank);
@@ -916,6 +921,7 @@ void ActorPoseEditor::showReplacementPreview() {
 }
 void ActorPoseEditor::setFrameEditing(bool enabled) {
     frameEditing_ = enabled;
+    layout()->setContentsMargins(enabled ? QMargins(2, 2, 2, 2) : QMargins(9, 9, 9, 9));
     positionControls_->setVisible(enabled);
     static_cast<PoseView *>(view_)->groundGuides = enabled;
     view_->viewport()->update();

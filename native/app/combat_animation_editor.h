@@ -2,10 +2,15 @@
 #include "engine/project.h"
 #include <QJsonArray>
 #include <QWidget>
+#include <array>
 #include <functional>
+class QCheckBox;
 class QComboBox;
 class QLabel;
+class QLineEdit;
+class QListWidget;
 class QPushButton;
+class QSpinBox;
 class QUndoStack;
 namespace lordly {
 class AnimationSequenceEditor;
@@ -17,6 +22,9 @@ class CombatAnimationEditor : public QWidget {
     void selectAttack(int classId, int actionId);
   private:
     void refresh(bool assigned = false);
+    void populateMoveList();
+    void syncStagePills();
+    void refreshBodySettings();
     void preview();
     void showAssignments();
     void setEditingEnabled(bool);
@@ -25,13 +33,23 @@ class CombatAnimationEditor : public QWidget {
     int flags() const;
     int assignedPose(int mode) const;
     Project *project_;
+    QUndoStack *undo_ = nullptr;
+    std::function<void()> changed_;
     bool refreshing_ = false;
-    QComboBox *ending_;
-    QComboBox *classes_, *actions_, *side_, *mode_, *variant_, *animations_;
-    QLabel *assignment_, *formation_, *notice_;
+    QComboBox *ending_ = nullptr;
+    QComboBox *classes_ = nullptr, *actions_ = nullptr, *side_ = nullptr, *mode_ = nullptr,
+              *variant_ = nullptr, *animations_ = nullptr, *previewWeapon_ = nullptr;
+    QLineEdit *moveFilter_ = nullptr;
+    QCheckBox *showAllActions_ = nullptr;
+    QListWidget *moveList_ = nullptr;
+    std::array<QPushButton *, 2> sidePills_{}, variantPills_{}, modePills_{};
+    QWidget *modePillHost_ = nullptr;
+    std::array<QSpinBox *, 2> bodySpeeds_{};
+    QComboBox *bodyEquipmentArt_ = nullptr, *bodyCopySource_ = nullptr;
+    QLabel *assignment_ = nullptr, *formation_ = nullptr, *notice_ = nullptr;
     QJsonArray assignments_;
     int mapClass_ = -1, mapFlags_ = -1;
-    QPushButton *assign_, *replace_;
+    QPushButton *assign_ = nullptr, *replace_ = nullptr;
     AnimationSequenceEditor *sequence_ = nullptr;
 };
 } // namespace lordly

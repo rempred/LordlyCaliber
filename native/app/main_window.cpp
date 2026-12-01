@@ -347,15 +347,11 @@ void MainWindow::installProject(Project project) {
     if(project_->rom().revision()==0) {
         auto attacks=new AttackEditor(project_.get(),undo_,[this]{updateStatus();});
         workspaces_->addTab(attacks,"Attacks");
-        connect(attacks,&AttackEditor::editAnimation,this,[this](int classId,int attackId){
-            if(auto editor=findChild<CombatAnimationEditor *>()) {
-                for (auto parent = editor->parentWidget(); parent; parent = parent->parentWidget())
-                    if (auto tabs = qobject_cast<QTabWidget *>(parent))
-                        for (int i = 0; i < tabs->count(); ++i)
-                            if (tabs->widget(i) == editor || tabs->widget(i)->isAncestorOf(editor))
-                                tabs->setCurrentIndex(i);
-                editor->selectAttack(classId,attackId);
-            }
+        auto combatAnimations = new CombatAnimationEditor(project_.get(), undo_, [this] { updateStatus(); });
+        workspaces_->addTab(combatAnimations, "Combat Animations");
+        connect(attacks,&AttackEditor::editAnimation,this,[this, combatAnimations](int classId,int attackId){
+            workspaces_->setCurrentWidget(combatAnimations);
+            combatAnimations->selectAttack(classId,attackId);
         });
     }
     addRecordWorkspace(Table::Items, "Items");
@@ -385,25 +381,8 @@ void MainWindow::installProject(Project project) {
                         "Portraits");
         artwork->addTab(new ArmyEditor(project_.get(), undo_, [this] { updateStatus(); }),
                         "Army sprites");
-        artwork->addTab(new CombatAnimationEditor(project_.get(), undo_, [this] { updateStatus(); }),
-                        "Combat animations");
-        auto advanced = new QStackedWidget;
-        advanced->addWidget(new CombatEditor(project_.get(), undo_, [this] { updateStatus(); }));
-        advanced->addWidget(new AnimationEditor(project_.get(), undo_, [this] { updateStatus(); }));
-        advanced->addWidget(new AnimationOverrideEditor(project_.get(), undo_, [this] { updateStatus(); }));
-        advanced->addWidget(new AnimationSequenceEditor(project_.get(), undo_, [this] { updateStatus(); }));
-        artwork->addTab(advanced, "Advanced animations");
-        auto advancedTool = new QComboBox;
-        advancedTool->setObjectName("advancedAnimationTool");
-        advancedTool->setAccessibleName("Advanced animation tool");
-        advancedTool->setToolTip("Choose an advanced animation editor");
-        advancedTool->addItems({"Shared combat artwork", "Class animation settings", "Attack overrides", "Private sequences"});
-        artwork->setCornerWidget(advancedTool, Qt::TopRightCorner);
-        advancedTool->hide();
-        connect(advancedTool, &QComboBox::currentIndexChanged, advanced, &QStackedWidget::setCurrentIndex);
-        connect(artwork, &QTabWidget::currentChanged, advancedTool, [artwork, advanced, advancedTool](int index) {
-            advancedTool->setVisible(artwork->widget(index) == advanced);
-        });
+        artwork->addTab(new CombatEditor(project_.get(), undo_, [this] { updateStatus(); }),
+                        "Shared actor sprites");
         workspaces_->addTab(artwork, "Art and Animation");
     }
     workspaces_->addTab(new ToolsEditor(project_.get(), undo_, [this] { updateStatus(); }),

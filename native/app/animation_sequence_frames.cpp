@@ -187,9 +187,71 @@ void AnimationSequenceEditor::buildFrameWorkspace() {
     frameWorkspace_ = new QWidget;
     frameWorkspace_->setObjectName("sequenceFrameWorkspace");
     qobject_cast<QVBoxLayout *>(layout())->addWidget(frameWorkspace_, 1);
-    auto layout = new QVBoxLayout(frameWorkspace_);
-    layout->setContentsMargins(0, 0, 0, 0);
-    auto toolsRow = new QHBoxLayout;
+    auto rootLayout = new QVBoxLayout(frameWorkspace_);
+    rootLayout->setContentsMargins(0, 0, 0, 0);
+    rootLayout->setSpacing(4);
+
+    auto split = new QSplitter(Qt::Vertical);
+    split->setObjectName("sequenceFrameSplit");
+    split->setChildrenCollapsible(false);
+    rootLayout->addWidget(split, 1);
+
+    stageSplit_ = new QSplitter(Qt::Horizontal);
+    stageSplit_->setObjectName("sequenceStageSplit");
+    stageSplit_->setChildrenCollapsible(false);
+
+    auto stagePane = framePreviewHost_ = new QWidget;
+    stagePane->setMinimumWidth(300);
+    auto previewLayout = new QVBoxLayout(stagePane);
+    previewLayout->setContentsMargins(0, 0, 0, 0);
+    previewLayout->setSpacing(4);
+    stageHeaderHost_ = new QWidget;
+    stageHeaderHost_->setObjectName("sequenceStageHeader");
+    auto stageHeaderLayout = new QHBoxLayout(stageHeaderHost_);
+    stageHeaderLayout->setContentsMargins(0, 0, 0, 0);
+    stageHeaderLayout->setSpacing(4);
+    previewLayout->addWidget(stageHeaderHost_);
+
+    emptyPreview_ = new QLabel(
+        "<b>No frames yet</b><br><br>Add frames from another animation, Art Library or files.<br>"
+        "Use Create animation to import a complete sequence.");
+    emptyPreview_->setObjectName("sequenceEmptyPreview");
+    emptyPreview_->setWordWrap(true);
+    emptyPreview_->setAlignment(Qt::AlignCenter);
+    previewLayout->addWidget(emptyPreview_, 1);
+    previewLayout->addWidget(preview_, 1);
+
+    auto options = new QHBoxLayout;
+    options->setObjectName("sequenceStageFooter");
+    options->setContentsMargins(0, 0, 0, 0);
+    options->setSpacing(6);
+    onion_ = new QCheckBox("Onion skin");
+    onion_->setObjectName("sequenceOnionSkin");
+    onion_->setToolTip(
+        "Show the preceding frame faintly behind the selected artwork to compare its position.");
+    options->addWidget(onion_);
+    options->addStretch(1);
+    auto speed = new QComboBox;
+    speed->setObjectName("sequencePlaybackSpeed");
+    for (double rate : {.25, .5, 1., 2.})
+        speed->addItem(QString("%1× speed").arg(rate), rate);
+    speed->setCurrentIndex(2);
+    options->addWidget(speed);
+    connect(speed, &QComboBox::currentIndexChanged, this,
+            [this, speed] { preview_->setPlaybackRate(speed->currentData().toDouble()); });
+    connect(onion_, &QCheckBox::toggled, this, [this] { updateFrameTools(); });
+    previewLayout->addLayout(options);
+
+    stageSplit_->addWidget(stagePane);
+    split->addWidget(stageSplit_);
+
+    auto timelinePane = new QWidget;
+    timelinePane->setObjectName("sequenceTimelinePane");
+    timelinePane->setMinimumHeight(236);
+    auto column = new QVBoxLayout(timelinePane);
+    column->setContentsMargins(0, 2, 0, 0);
+    column->setSpacing(3);
+
     auto exportButton = exportButton_ = new QPushButton("Export…");
     exportButton->setObjectName("sequenceExport");
     auto exportMenu = new QMenu(exportButton);
@@ -221,22 +283,9 @@ void AnimationSequenceEditor::buildFrameWorkspace() {
                 [this, selected] { guarded([this, selected] { copyToLibrary(selected); }); });
     }
     exportButton->setMenu(exportMenu);
-    toolsRow->addStretch();
-    layout->addLayout(toolsRow);
     connect(png, &QAction::triggered, this, [this] { guarded([this] { chooseFrameExport(); }); });
-    auto split = new QSplitter;
-    split->setObjectName("sequenceFrameSplit");
-    split->setChildrenCollapsible(false);
-    layout->addWidget(split, 1);
-    auto left = new QWidget;
-    left->setMinimumWidth(430);
-    auto column = new QVBoxLayout(left);
-    column->setContentsMargins(0, 0, 0, 0);
-    auto heading = new QHBoxLayout;
-    frameHeading_ = new QLabel("Frames");
-    frameHeading_->setObjectName("sequenceFrameHeading");
-    heading->addWidget(frameHeading_, 1);
-    auto tools = new QPushButton("Advanced");
+
+    auto tools = new QPushButton("More…");
     tools->setObjectName("sequenceAnimationTools");
     auto menu = new QMenu(tools);
     const auto legacyAction = [&](const QString &label, const char *name) {
@@ -267,45 +316,83 @@ void AnimationSequenceEditor::buildFrameWorkspace() {
     connect(menu, &QMenu::aboutToShow, this,
             [this, restore] { restore->setEnabled(remove_->isEnabled()); });
     tools->setMenu(menu);
-    toolsRow->insertWidget(0, tools);
+
     auto add = new QPushButton("Add frames…");
     add->setObjectName("sequenceAdd");
     add->setToolTip(
         "Insert frames after the selected frame, from another animation, Art Library or files.");
     connect(add, &QPushButton::clicked, this,
             [this] { guarded([this] { chooseFrameSource(false); }); });
+
+    auto headerRow = new QHBoxLayout;
+    headerRow->setContentsMargins(0, 0, 0, 0);
+    headerRow->setSpacing(6);
+    frameHeading_ = new QLabel("Frames");
+    frameHeading_->setObjectName("sequenceFrameHeading");
+    frameHeading_->setStyleSheet("font-weight: 600;");
+    headerRow->addWidget(frameHeading_);
+    frameSelection_ = new QLabel;
+    frameSelection_->setObjectName("sequenceFrameSelection");
+    frameSelection_->setStyleSheet("color: #6a5233;");
+    headerRow->addWidget(frameSelection_);
+    headerRow->addStretch(1);
+    headerRow->addWidget(tools);
+    headerRow->addWidget(exportButton);
     for (bool redo : {false, true}) {
-        auto button = new QPushButton(redo ? "Redo" : "Undo");
-        button->setObjectName(redo ? "sequenceRedo" : "sequenceUndo");
-        button->setEnabled(redo ? undo_->canRedo() : undo_->canUndo());
-        connect(button, &QPushButton::clicked, undo_, redo ? &QUndoStack::redo : &QUndoStack::undo);
+        auto undoBtn = new QPushButton(redo ? "Redo" : "Undo");
+        undoBtn->setObjectName(redo ? "sequenceRedo" : "sequenceUndo");
+        undoBtn->setEnabled(redo ? undo_->canRedo() : undo_->canUndo());
+        connect(undoBtn, &QPushButton::clicked, undo_, redo ? &QUndoStack::redo : &QUndoStack::undo);
         if (redo)
-            connect(undo_, &QUndoStack::canRedoChanged, button, &QPushButton::setEnabled);
+            connect(undo_, &QUndoStack::canRedoChanged, undoBtn, &QPushButton::setEnabled);
         else
-            connect(undo_, &QUndoStack::canUndoChanged, button, &QPushButton::setEnabled);
-        heading->addWidget(button);
+            connect(undo_, &QUndoStack::canUndoChanged, undoBtn, &QPushButton::setEnabled);
+        headerRow->addWidget(undoBtn);
     }
-    column->addLayout(heading);
+    column->addLayout(headerRow);
+
+    frameTools_ = new QWidget;
+    auto bar = new QHBoxLayout(frameTools_);
+    bar->setContentsMargins(0, 0, 0, 0);
+    bar->setSpacing(5);
     auto imports = new QHBoxLayout;
     imports->setObjectName("sequenceFrameImportActions");
+    imports->setContentsMargins(0, 0, 0, 0);
+    imports->setSpacing(5);
     imports->addWidget(add);
-    imports->addStretch();
-    column->addLayout(imports);
-    auto hint = new QLabel(
-        "Select a frame to edit its sprite. Drag to reorder; type ticks below each frame.");
-    hint->setWordWrap(true);
-    column->addWidget(hint);
+    bar->addLayout(imports);
+
+    const auto button = [&](const QString &label, const char *name,
+                            const std::function<void()> &action) {
+        auto b = new QPushButton(label);
+        b->setObjectName(name);
+        bar->addWidget(b);
+        connect(b, &QPushButton::clicked, this, [this, action] { guarded(action); });
+        return b;
+    };
+    paint_ = button("Edit sprite…", "sequencePaint", [this] { editSprite(); });
+    auto replace =
+        button("Replace frame…", "sequenceCopyArtwork", [this] { chooseFrameSource(true); });
+    replace->setToolTip("Replace one frame's artwork from another animation, Art Library or files. "
+                        "Keeps its duration.");
+    button("Duplicate", "sequenceDuplicate", [this] { duplicateVisibleFrames(); });
+    button("Delete", "sequenceDelete", [this] { removeVisibleFrames(); });
+    bar->addStretch(1);
+    column->addWidget(frameTools_);
+
     auto board = new FrameBoard;
     frames_ = board;
     frames_->setObjectName("sequenceFrames");
     frames_->setViewMode(QListView::IconMode);
     frames_->setFlow(QListView::LeftToRight);
-    frames_->setWrapping(true);
+    frames_->setWrapping(false);
     frames_->setResizeMode(QListView::Adjust);
     frames_->setMovement(QListView::Static);
+    frames_->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    frames_->setHorizontalScrollBarPolicy(Qt::ScrollBarAsNeeded);
     frames_->setSpacing(5);
-    frames_->setIconSize({104, 100});
-    frames_->setGridSize({124, 160});
+    frames_->setIconSize({96, 88});
+    frames_->setGridSize({118, 148});
     frames_->setEditTriggers(QAbstractItemView::NoEditTriggers);
     frames_->setUniformItemSizes(true);
     frames_->setWordWrap(false);
@@ -318,39 +405,14 @@ void AnimationSequenceEditor::buildFrameWorkspace() {
         if (!refreshing_) guarded([&] { changeFrameDuration(record, ticks); });
     };
     frames_->setItemDelegate(delegate);
-    frames_->setMinimumHeight(155);
+    frames_->setMinimumHeight(176);
     board->move = [this](int from, int to) { guarded([&] { moveVisibleFrame(from, to); }); };
     connect(frames_, &QListWidget::currentRowChanged, this, [this] { selectVisibleFrames(); });
     connect(frames_, &QListWidget::itemSelectionChanged, this, [this] { selectVisibleFrames(); });
     connect(frames_, &QListWidget::itemDoubleClicked, this,
             [this] { guarded([this] { editSprite(); }); });
-    frameTools_ = new QWidget;
-    auto toolbar = new QGridLayout(frameTools_);
-    toolbar->setContentsMargins(0, 0, 0, 0);
-    frameSelection_ = new QLabel;
-    frameSelection_->setObjectName("sequenceFrameSelection");
-    toolbar->addWidget(frameSelection_, 0, 0, 1, 2);
-    const auto button = [&](const QString &label, const char *name, int row, int col,
-                            const std::function<void()> &action) {
-        auto b = new QPushButton(label);
-        b->setObjectName(name);
-        toolbar->addWidget(b, row, col);
-        connect(b, &QPushButton::clicked, this, [this, action] { guarded(action); });
-        return b;
-    };
-    paint_ = button("Edit sprite…", "sequencePaint", 1, 0, [this] { editSprite(); });
-    auto replace =
-        button("Replace frame…", "sequenceCopyArtwork", 1, 1, [this] { chooseFrameSource(true); });
-    replace->setToolTip("Replace one frame's artwork from another animation, Art Library or files. "
-                        "Keeps its duration.");
-    button("Duplicate", "sequenceDuplicate", 1, 2, [this] { duplicateVisibleFrames(); });
-    button("Delete", "sequenceDelete", 1, 3, [this] { removeVisibleFrames(); });
-    column->addWidget(frameTools_);
     column->addWidget(frames_, 1);
-    auto exports = new QHBoxLayout;
-    exports->addWidget(exportButton);
-    exports->addStretch();
-    column->addLayout(exports);
+
     auto frameMenu = new QMenu(frames_);
     frameMenu->setObjectName("sequenceFrameMenu");
     for (const auto &entry :
@@ -392,45 +454,14 @@ void AnimationSequenceEditor::buildFrameWorkspace() {
     frameStatus_ = new QLabel;
     frameStatus_->setWordWrap(true);
     frameStatus_->setObjectName("sequenceFrameStatus");
+    frameStatus_->setStyleSheet("color: #6a5233;");
     column->addWidget(frameStatus_);
-    split->addWidget(left);
-    auto right = framePreviewHost_ = new QWidget;
-    right->setMinimumWidth(340);
-    auto previewLayout = new QVBoxLayout(right);
-    previewLayout->setContentsMargins(0, 0, 0, 0);
-    previewLayout->addWidget(new QLabel("<b>Preview</b>"));
-    emptyPreview_ = new QLabel(
-        "<b>No frames yet</b><br><br>Add frames from another animation, Art Library or files.<br>"
-        "Use Create animation to import a complete sequence.");
-    emptyPreview_->setObjectName("sequenceEmptyPreview");
-    emptyPreview_->setWordWrap(true);
-    emptyPreview_->setAlignment(Qt::AlignCenter);
-    previewLayout->addWidget(emptyPreview_, 1);
-    previewLayout->addWidget(preview_, 1);
-    auto options = new QHBoxLayout;
-    onion_ = new QCheckBox("Previous frame overlay");
-    onion_->setObjectName("sequenceOnionSkin");
-    onion_->setToolTip(
-        "Show the preceding frame faintly behind the selected artwork to compare its position.");
-    options->addWidget(onion_, 1);
-    auto speed = new QComboBox;
-    speed->setObjectName("sequencePlaybackSpeed");
-    for (double rate : {.25, .5, 1., 2.})
-        speed->addItem(QString("%1× speed").arg(rate), rate);
-    speed->setCurrentIndex(2);
-    options->addWidget(speed);
-    connect(speed, &QComboBox::currentIndexChanged, this,
-            [this, speed] { preview_->setPlaybackRate(speed->currentData().toDouble()); });
-    connect(onion_, &QCheckBox::toggled, this, [this] { updateFrameTools(); });
-    previewLayout->addLayout(options);
-    auto note = new QLabel(
-        "Drag the selected sprite to position it. Scroll to zoom; drag the background to pan.");
-    note->setWordWrap(true);
-    previewLayout->addWidget(note);
-    split->insertWidget(0, right);
-    split->setSizes({480, 620});
-    split->setStretchFactor(0, 2);
-    split->setStretchFactor(1, 3);
+
+    split->addWidget(timelinePane);
+    split->setStretchFactor(0, 1);
+    split->setStretchFactor(1, 0);
+    split->setSizes({490, 232});
+
     connect(preview_, &ActorPoseEditor::framePresented, this,
             [this](int state, int record, int token, bool playback) {
                 if (!frames_ || !guided_)
@@ -504,19 +535,19 @@ void AnimationSequenceEditor::refreshFrames() {
         const int ticks = u8(records[r].operands, records[r].operands.size() - 1),
                   index = frames_->count();
         total += ticks;
-        QPixmap thumb(104, 100);
+        QPixmap thumb(96, 88);
         thumb.fill(QColor("#292e36"));
         if (asset && index < asset->frames.size()) {
             QPainter painter(&thumb);
             auto image =
-                asset->composite(index).scaled(96, 92, Qt::KeepAspectRatio, Qt::FastTransformation);
-            painter.drawImage(QPoint((104 - image.width()) / 2, (100 - image.height()) / 2), image);
+                asset->composite(index).scaled(90, 82, Qt::KeepAspectRatio, Qt::FastTransformation);
+            painter.drawImage(QPoint((96 - image.width()) / 2, (88 - image.height()) / 2), image);
         }
         QIcon icon(thumb);
         icon.addPixmap(thumb, QIcon::Selected); // Selection must not recolor the artwork.
         auto item = new QListWidgetItem(
             icon, QString("Frame %1").arg(index + 1), frames_);
-        item->setSizeHint({118, 155});
+        item->setSizeHint({114, 144});
         item->setTextAlignment(Qt::AlignHCenter);
         item->setData(Qt::UserRole, r);
         item->setData(Qt::UserRole + 2, frameToken(records[r]));

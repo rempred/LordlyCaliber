@@ -10,6 +10,7 @@
 #include "app/art_editor.h"
 #include "app/attack_editor.h"
 #include <QAction>
+#include <QCheckBox>
 #include <QTabBar>
 #include <QScrollArea>
 #include "app/project_review_dialog.h"
@@ -218,7 +219,11 @@ void MainWindow::navigateTo(const EditLocation &location) {
                 combo("combatAnimationSide", location.child & 1);
                 combo("combatAnimationVariant", location.child >> 1);
             }
-        } else if (kind == "animation") destination = combo("animationClass", id);
+        } else if (kind == "animation") {
+            destination = combo("combatAnimationClass", id);
+            if (auto adv = findChild<QCheckBox *>("combatAnimationAdvanced"); adv && !adv->isChecked())
+                adv->setChecked(true);
+        }
         else if (kind == "portrait") {
             clear("portraitSearch"); destination = list("portraitClasses", id);
             if(location.child>=0) if(auto variant=findChild<QComboBox *>("portraitVariant")) variant->setCurrentIndex(location.child);
@@ -249,7 +254,7 @@ void MainWindow::navigateTo(const EditLocation &location) {
             const QMap<QString, QString> panels{{"Optional tools", "toolsEditor"},
                 {"UI and Icons", "categoryIconEditor"}, {"Class families", "promotionEditor"},
                 {"Neutral encounters", "encounterEditor"}, {"Consumable effects", "consumableEditor"},
-                {"Animation assignments", "animationEditor"}, {"Cutscenes", "cutsceneScenes"},
+                {"Animation assignments", "combatAnimationEditor"}, {"Cutscenes", "cutsceneScenes"},
                 {"Cutscene events", "cutsceneScenes"}, {"Dialogue", "cutsceneScenes"}};
             if (panels.contains(kind)) destination = findChild<QWidget *>(panels.value(kind));
             else if (location.key == "description") {

@@ -1806,7 +1806,7 @@ class SequenceEditorTests : public QObject {
             actions->setCurrentIndex(actions->findData(action)); side->setCurrentIndex(1); mode->setCurrentIndex(1);
             const auto initial = project.animationSequences()->json(), overrides = project.animationOverrides()->json();
             const auto body = project.bodyAnimationData();
-            const int old = body->selector(2, 2, action, 2, 1), normal = body->selector(2, 2, action, 0, 1), player = body->selector(2, 2, action, 2, 0);
+            const int old = body->selector(2, 2, action, 2, 3), normal = body->selector(2, 2, action, 0, 3), player = body->selector(2, 2, action, 2, 0);
             QCOMPARE(choice->currentData().toInt(), old);
             const int replacement = old == 0 ? 40 : 0;
             QVERIFY(choice->findData(replacement) >= 0); choice->setCurrentIndex(choice->findData(replacement));
@@ -1817,10 +1817,10 @@ class SequenceEditorTests : public QObject {
             QCOMPARE(project.animationSequences()->json(), initial);
             classes->setEditText(classText);
             button("combatAnimationAssign")->click();
-            QVERIFY2(project.animationSequences()->find(2, 1), qPrintable(editor.findChild<QLabel *>("combatAnimationNotice")->text()));
+            QVERIFY2(project.animationSequences()->find(2, 3), qPrintable(editor.findChild<QLabel *>("combatAnimationNotice")->text()));
             QCOMPARE(undo.count(), 1);
-            QCOMPARE(project.bodyAnimationData()->selector(2, 2, action, 2, 1), replacement);
-            QCOMPARE(project.bodyAnimationData()->selector(2, 2, action, 0, 1), normal);
+            QCOMPARE(project.bodyAnimationData()->selector(2, 2, action, 2, 3), replacement);
+            QCOMPARE(project.bodyAnimationData()->selector(2, 2, action, 0, 3), normal);
             QCOMPARE(project.bodyAnimationData()->selector(2, 2, action, 2, 0), player);
             const auto assigned = project.animationSequences()->json();
             undo.undo(); QCOMPARE(project.animationSequences()->json(), initial); QCOMPARE(project.animationOverrides()->json(), overrides);
@@ -1829,7 +1829,7 @@ class SequenceEditorTests : public QObject {
             int selected = -1;
             for (int i = 0; i < records->rowCount(); ++i) if (records->item(i, 0)->text() == "Frame") { selected = i; break; }
             QVERIFY(selected >= 0); records->selectRow(selected);
-            const auto original = *project.animationSequences()->find(2, 1);
+            const auto original = *project.animationSequences()->find(2, 3);
             const auto command = original.poses().effective(replacement).records[selected];
             const auto frameToken = [](const PoseRecord &r) { return u8(r.operands, 0) + (r.opcode == 21 ? 256 * u8(r.operands, 1) : 0); };
             const auto frame = original.frame(frameToken(command)); const int artId = u16(frame, 2);
@@ -1873,7 +1873,7 @@ class SequenceEditorTests : public QObject {
             respond(true); button("sequenceEditSprite")->click();
             QVERIFY2(problem.isEmpty(), qPrintable(problem)); QCOMPARE(undo.count(), 2);
             QCOMPARE(project.animationSequences()->json(),recoveredPaint);
-            const auto changed = *project.animationSequences()->find(2, 1);
+            const auto changed = *project.animationSequences()->find(2, 3);
             const auto changedFrame = changed.frame(frameToken(changed.poses().effective(replacement).records[selected]));
             QCOMPARE(editor.findChild<QWidget *>("sequencePreview")->property("frameToken").toInt(),
                      frameToken(changed.poses().effective(replacement).records[selected]));
@@ -1922,9 +1922,9 @@ class SequenceEditorTests : public QObject {
             QVERIFY(candidates.isValid()); candidates.setAutoRemove(false);
             const auto output = candidates.filePath(QFileInfo(path).fileName()); exportRom(reopened, built, output);
             const auto exported = Rom::open(output); const auto runtime = BodyAnimationData::load(exported);
-            QCOMPARE(runtime->selector(2, 2, action, 2, 1), replacement);
-            QCOMPARE(runtime->selector(2, 2, action, 0, 1), normal); QCOMPARE(runtime->selector(2, 2, action, 2, 0), player);
-            const auto exportedArt = ActorArt::loadBody(exported, 2, 2, 0, 1, runtime);
+            QCOMPARE(runtime->selector(2, 2, action, 2, 3), replacement);
+            QCOMPARE(runtime->selector(2, 2, action, 0, 3), normal); QCOMPARE(runtime->selector(2, 2, action, 2, 0), player);
+            const auto exportedArt = ActorArt::loadBody(exported, 2, 2, 1, 1, runtime);
             const auto exportedDescriptor = AnimationDescriptor::load(exported, exportedArt.descriptorKey());
             QCOMPARE(exportedDescriptor.sprite(newArt), changed.sprite(newArt));
             qInfo().noquote() << "Guided combat candidate:" << output;
@@ -2759,6 +2759,83 @@ class SequenceEditorTests : public QObject {
             QCOMPARE(project.animationSequences()->json(), afterLayers);
             QVERIFY(editor.grab().save(QDir::current().filePath("private-sequence-editor.png")));
         } catch (const Error &e) {
+            QFAIL(e.what());
+        }
+    }
+    void studioRosterPillsAndBodySettings() {
+        const auto path = qEnvironmentVariable("LORDLY_TEST_ROM");
+        if (path.isEmpty()) QSKIP("Private ROM required");
+        try {
+            applyEditorTheme(*qApp);
+            auto project = Project::fromRom(Rom::open(path));
+            QUndoStack undo;
+            CombatAnimationEditor editor(&project, &undo, [] {});
+            editor.resize(1280, 820);
+            editor.show();
+
+            auto frames = editor.findChild<QListWidget *>("sequenceFrames");
+            auto moveList = editor.findChild<QListWidget *>("combatAnimationMoveList");
+            auto actions = editor.findChild<QComboBox *>("combatAnimationAction");
+            auto side = editor.findChild<QComboBox *>("combatAnimationSide");
+            auto variant = editor.findChild<QComboBox *>("combatAnimationVariant");
+            auto mode = editor.findChild<QComboBox *>("combatAnimationMode");
+            QVERIFY(frames && moveList && actions && side && variant && mode);
+            QVERIFY(!frames->isWrapping());
+            QCOMPARE(frames->flow(), QListView::LeftToRight);
+
+            // Clicking a motion in the left roster updates the active move without mutating the project.
+            int idleRow = -1;
+            for (int i = 0; i < moveList->count(); ++i)
+                if (moveList->item(i)->data(Qt::UserRole).toInt() == -1) { idleRow = i; break; }
+            QVERIFY(idleRow >= 0);
+            moveList->setCurrentRow(idleRow);
+            QCOMPARE(actions->currentData().toInt(), -1);
+
+            // Stage pills synchronize bidirectionally with backing side/variant/mode state.
+            editor.findChild<QPushButton *>("combatPillEnemy")->click();
+            QCOMPARE(side->currentIndex(), 1);
+            editor.findChild<QPushButton *>("combatPillAltArt")->click();
+            QCOMPARE(variant->currentIndex(), 1);
+            editor.findChild<QPushButton *>("combatPillPlayer")->click();
+            editor.findChild<QPushButton *>("combatPillDefaultArt")->click();
+            QCOMPARE(side->currentIndex(), 0);
+            QCOMPARE(variant->currentIndex(), 0);
+
+            int attackRow = -1;
+            for (int i = 0; i < moveList->count(); ++i)
+                if (moveList->item(i)->data(Qt::UserRole).toInt() > 0) { attackRow = i; break; }
+            QVERIFY(attackRow >= 0);
+            moveList->setCurrentRow(attackRow);
+            editor.findChild<QPushButton *>("combatPillBlocked")->click();
+            QCOMPARE(mode->currentData().toInt(), 2);
+            editor.findChild<QPushButton *>("combatPillNormal")->click();
+            QCOMPARE(mode->currentData().toInt(), 0);
+
+            // Stage weapon preview updates ActorPoseEditor without mutating project records.
+            auto weaponPreview = editor.findChild<QComboBox *>("combatPreviewWeapon");
+            QVERIFY(weaponPreview && weaponPreview->count() > 2);
+            weaponPreview->setCurrentIndex(2);
+            QCOMPARE(project.changedRecords(), 0);
+            QVERIFY(undo.isClean());
+
+            // Collapsible Class body & speeds section edits AnimationRoutes with Undo/Redo.
+            auto bodyToggle = editor.findChild<QCheckBox *>("combatAnimationAdvanced");
+            auto bodyBox = editor.findChild<QWidget *>("combatBodySettings");
+            QVERIFY(bodyToggle && bodyBox && !bodyBox->isVisible());
+            bodyToggle->setChecked(true);
+            QVERIFY(bodyBox->isVisible());
+            auto speed0 = editor.findChild<QSpinBox *>("combatBodySpeed0");
+            QVERIFY(speed0);
+            const int beforeSpeed = speed0->value();
+            const int nextSpeed = beforeSpeed == 64 ? 72 : 64;
+            speed0->setValue(nextSpeed);
+            QCOMPARE(int(project.animationRoutes()->entry(2).speeds[0]), nextSpeed);
+            QCOMPARE(undo.count(), 1);
+            undo.undo();
+            QCOMPARE(int(project.animationRoutes()->entry(2).speeds[0]), beforeSpeed);
+            undo.redo();
+            QCOMPARE(int(project.animationRoutes()->entry(2).speeds[0]), nextSpeed);
+        } catch (const std::exception &e) {
             QFAIL(e.what());
         }
     }

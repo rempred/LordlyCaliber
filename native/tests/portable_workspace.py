@@ -298,7 +298,7 @@ def artwork_audit(client):
         ("Class category icons","categoryIconExport","categoryIconTool","categoryIconCanvas"),
         ("Portraits","portraitExport","portraitTool","portraitCanvas"),
         ("Army sprites","armyExport","armyTool","armyCanvas"),
-        ("Advanced animations","combatExport","combatTool","combatCanvas"),
+        ("Shared actor sprites","combatExport","combatTool","combatCanvas"),
         ("Attack names","captionExport",None,"attackCaptionCanvas"),
     ]
     directory = client.work
@@ -419,7 +419,7 @@ def interaction_audit(client):
             if before!=after: break
         assert before!=after
         call("reject")
-        ui.page("Art and Animation","Combat animations")
+        ui.page("Combat Animations")
         view=ui.field("sequenceFrames")
         if call("items",id=view["id"])["count"]<2:
             call("activate",name="sequenceDuplicate")
@@ -453,7 +453,7 @@ def interaction_audit(client):
         ui.call("useWindow",id=next(w["id"] for w in ui.call("windows") if "terrain rules" in w["title"].lower()))
         assert ui.call("cell",name="terrainAssignments",index=[row],column=2)["text"]==after
         ui.call("reject")
-        ui.page("Art and Animation","Combat animations")
+        ui.page("Combat Animations")
         assert ui.call("cell",name="sequenceFrames",index=[destination],decoration=True).get("png")==initial.get("png")
     print("Verified menus, dialogs, clipboard, multi-file import, effect-tree moves, terrain pool assignment and frame reordering through ROM reopen.")
 
