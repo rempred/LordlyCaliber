@@ -2,6 +2,7 @@
 #include "app/view_position.h"
 #include "app/art_editor.h"
 #include "app/art_image_assignment.h"
+#include "app/pixel_toolbar.h"
 #include "app/sprite_editor.h"
 #include <QBuffer>
 #include <QCheckBox>
@@ -118,7 +119,12 @@ ArtEditor::ArtEditor(Project *project, QUndoStack *undo, std::function<void()> c
             undo_->push(new IconCommand(project_, "Restore item icon", candidate.json()));
     });
     actions->addStretch();
+    auto libToggle = new QPushButton("Project Library");
+    libToggle->setObjectName("artLibraryToggle");
+    libToggle->setCheckable(true);
+    actions->addWidget(libToggle);
     auto split = new QSplitter;
+    split->setChildrenCollapsible(false);
     outer->addWidget(split, 1);
     auto browser = new QWidget;
     auto browse = new QVBoxLayout(browser);
@@ -142,36 +148,15 @@ ArtEditor::ArtEditor(Project *project, QUndoStack *undo, std::function<void()> c
     split->addWidget(workspace);
     title_ = new QLabel;
     work->addWidget(title_);
-    auto controls = new QHBoxLayout;
-    work->addLayout(controls);
-    auto tool = new QComboBox;
-    tool->setObjectName("artPixelTool");
-    tool->addItems({"Pencil", "Eraser", "Fill", "Eyedropper", "Selection", "Move"});
-    controls->addWidget(tool);
-    controls->addWidget(new QLabel("Brush"));
-    auto brush = new QSpinBox;
-    brush->setRange(1, 16);
-    controls->addWidget(brush);
-    controls->addWidget(new QLabel("Zoom"));
-    auto zoom = new QSpinBox;
-    zoom->setRange(1, 32);
-    zoom->setValue(20);
-    zoom->setSuffix("×");
-    controls->addWidget(zoom);
-    auto grid = new QCheckBox("Grid");
-    grid->setChecked(true);
-    controls->addWidget(grid);
-    auto deselect = new QPushButton("Deselect");
-    controls->addWidget(deselect);
-    controls->addStretch();
+    canvas_ = new SpriteCanvas;
+    canvas_->setObjectName("artIconCanvas");
+    auto toolbar = new PixelToolbar(canvas_, "artPixelTool", 20, 32);
+    work->addWidget(toolbar);
     auto views = new QHBoxLayout;
     work->addLayout(views, 1);
     auto scroll = new QScrollArea;
     scroll->setAlignment(Qt::AlignCenter);
     scroll->setWidgetResizable(false);
-    canvas_ = new SpriteCanvas;
-    canvas_->setObjectName("artIconCanvas");
-    canvas_->setZoom(20);
     scroll->setWidget(canvas_);
     views->addWidget(scroll, 1);
     auto palettePanel = new QWidget;
@@ -215,6 +200,12 @@ ArtEditor::ArtEditor(Project *project, QUndoStack *undo, std::function<void()> c
     auto assign = new QPushButton("Assign to icon…");
     assign->setObjectName("artAssignLibrary");
     libraryRow->addWidget(assign);
+    auto drawer = new ProjectLibraryDrawer(
+        project_, undo_, [this] { guarded([this] { copyToLibrary(); }); },
+        [this](const QImage &img) { guarded([&] { prepareImage(img); }); });
+    drawer->hide();
+    split->addWidget(drawer);
+    connect(libToggle, &QPushButton::toggled, drawer, &QWidget::setVisible);
     connect(assign, &QPushButton::clicked, this, [this] {
         guarded([&] {
             if (library_->currentIndex() < 0)
@@ -230,12 +221,6 @@ ArtEditor::ArtEditor(Project *project, QUndoStack *undo, std::function<void()> c
         else
             frame_->setMaximum(1);
     });
-    connect(tool, &QComboBox::currentIndexChanged, this,
-            [this](int index) { canvas_->setTool(SpriteCanvas::Tool(index)); });
-    connect(brush, &QSpinBox::valueChanged, canvas_, &SpriteCanvas::setBrush);
-    connect(zoom, &QSpinBox::valueChanged, canvas_, &SpriteCanvas::setZoom);
-    connect(grid, &QCheckBox::toggled, canvas_, &SpriteCanvas::setGrid);
-    connect(deselect, &QPushButton::clicked, canvas_, &SpriteCanvas::clearSelection);
     connect(palette_, &QTableWidget::itemClicked, this, [this](QTableWidgetItem *item) {
         canvas_->setColor(item->data(Qt::UserRole).value<QColor>());
     });

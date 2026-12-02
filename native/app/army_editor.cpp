@@ -2,6 +2,7 @@
 #include "app/view_position.h"
 #include "app/army_editor.h"
 #include "app/art_image_assignment.h"
+#include "app/pixel_toolbar.h"
 #include "app/sprite_editor.h"
 #include <QBuffer>
 #include <QCheckBox>
@@ -112,7 +113,12 @@ ArmyEditor::ArmyEditor(Project *project, QUndoStack *undo, std::function<void()>
               "Create Army sprite plane");
     });
     actions->addStretch();
+    auto libToggle = new QPushButton("Project Library");
+    libToggle->setObjectName("armyLibraryToggle");
+    libToggle->setCheckable(true);
+    actions->addWidget(libToggle);
     auto split = new QSplitter;
+    split->setChildrenCollapsible(false);
     outer->addWidget(split, 1);
     auto browser = new QWidget;
     auto browse = new QVBoxLayout(browser);
@@ -190,42 +196,22 @@ ArmyEditor::ArmyEditor(Project *project, QUndoStack *undo, std::function<void()>
                         ArmyArtwork::classModel(asset), paletteOrdinal_);
         });
     });
-    auto tools = new QHBoxLayout;
-    edit->addLayout(tools);
+    canvas_ = new SpriteCanvas;
+    canvas_->setObjectName("armyCanvas");
+    auto toolbar = new PixelToolbar(canvas_, "armyTool", 12, 32);
     paletteSelect_ = new QComboBox;
     paletteSelect_->setObjectName("armyPalette");
     paletteSelect_->addItems({"Palette A", "Palette B"});
-    tools->addWidget(paletteSelect_);
-    auto tool = new QComboBox;
-    tool->setObjectName("armyTool");
-    tool->addItems({"Pencil", "Eraser", "Fill", "Pick index", "Select", "Move selection"});
-    tools->addWidget(tool);
+    toolbar->leadingLayout()->addWidget(paletteSelect_);
     ink_ = new QSpinBox;
     ink_->setObjectName("armyInk");
     ink_->setRange(0, 255);
     ink_->setValue(1);
     ink_->setPrefix("Index ");
-    tools->addWidget(ink_);
-    auto brush = new QSpinBox;
-    brush->setRange(1, 16);
-    brush->setPrefix("Brush ");
-    tools->addWidget(brush);
-    auto zoom = new QSpinBox;
-    zoom->setRange(1, 32);
-    zoom->setValue(12);
-    zoom->setPrefix("Zoom ");
-    tools->addWidget(zoom);
-    auto grid = new QCheckBox("Grid");
-    grid->setChecked(true);
-    tools->addWidget(grid);
-    auto deselect = new QPushButton("Deselect");
-    tools->addWidget(deselect);
-    tools->addStretch();
+    toolbar->leadingLayout()->addWidget(ink_);
+    edit->addWidget(toolbar);
     auto row = new QHBoxLayout;
     edit->addLayout(row, 1);
-    canvas_ = new SpriteCanvas;
-    canvas_->setObjectName("armyCanvas");
-    canvas_->setZoom(12);
     auto scroll = new QScrollArea;
     scroll->setWidget(canvas_);
     scroll->setAlignment(Qt::AlignCenter);
@@ -264,7 +250,13 @@ ArmyEditor::ArmyEditor(Project *project, QUndoStack *undo, std::function<void()>
     assign->setObjectName("armyAssignLibrary");
     libraryRow->addWidget(assign);
     split->addWidget(editing);
-    split->setSizes({290, 960});
+    auto drawer = new ProjectLibraryDrawer(
+        project_, undo_, [this] { guarded([this] { copyToLibrary(); }); },
+        [this](const QImage &img) { guarded([&] { prepareImage(img); }); });
+    drawer->hide();
+    split->addWidget(drawer);
+    connect(libToggle, &QPushButton::toggled, drawer, &QWidget::setVisible);
+    split->setSizes({290, 880, 230});
     split->setStretchFactor(1, 1);
     outer->addWidget(notice_);
     connect(atlasSelect_, &QComboBox::currentIndexChanged, this, [this](int i) {
@@ -300,15 +292,9 @@ ArmyEditor::ArmyEditor(Project *project, QUndoStack *undo, std::function<void()>
             models_->item(i)->setHidden(
                 !models_->item(i)->toolTip().contains(search_->text(), Qt::CaseInsensitive));
     });
-    connect(tool, &QComboBox::currentIndexChanged, this,
-            [this](int i) { canvas_->setTool(SpriteCanvas::Tool(i)); });
     connect(ink_, &QSpinBox::valueChanged, this,
             [this](int i) { canvas_->setIndexColor(quint8(i)); });
     connect(canvas_, &SpriteCanvas::indexPicked, ink_, &QSpinBox::setValue);
-    connect(brush, &QSpinBox::valueChanged, canvas_, &SpriteCanvas::setBrush);
-    connect(zoom, &QSpinBox::valueChanged, canvas_, &SpriteCanvas::setZoom);
-    connect(grid, &QCheckBox::toggled, canvas_, &SpriteCanvas::setGrid);
-    connect(deselect, &QPushButton::clicked, canvas_, &SpriteCanvas::clearSelection);
     connect(colors_, &QTableWidget::cellClicked, this,
             [this](int y, int x) { ink_->setValue(y * 16 + x); });
     connect(canvas_, &SpriteCanvas::indicesCommitted, this,
@@ -445,7 +431,8 @@ void ArmyEditor::refresh() {
     const auto selectedClass =
         class_ >= 0 ? class_ : routeClass_->currentData().isValid() ? routeClass_->currentData().toInt() : 1;
     for (auto widget : {static_cast<QWidget *>(routeClass_), static_cast<QWidget *>(assignRoute_),
-                        static_cast<QWidget *>(restoreRoute_), static_cast<QWidget *>(findChild<QPushButton *>("armyShowRoute"))})
+                        static_cast<QWidget *>(restoreRoute_), static_cast<QWidget *>(routeInfo_),
+                        static_cast<QWidget *>(findChild<QPushButton *>("armyShowRoute"))})
         widget->setVisible(viewMode_->currentIndex() == 1);
     {
         QSignalBlocker blocker(routeClass_);

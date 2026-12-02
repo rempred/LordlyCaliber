@@ -2,6 +2,7 @@
 #include "app/view_position.h"
 #include "app/combat_editor.h"
 #include "app/art_image_assignment.h"
+#include "app/pixel_toolbar.h"
 #include "app/sprite_editor.h"
 #include <QBuffer>
 #include <QCheckBox>
@@ -115,7 +116,12 @@ CombatEditor::CombatEditor(Project *project, QUndoStack *undo, std::function<voi
             undo_->push(new CombatCommand(project_, "Restore combat sprite child", next.json()));
     });
     actions->addStretch();
+    auto libToggle = new QPushButton("Project Library");
+    libToggle->setObjectName("combatLibraryToggle");
+    libToggle->setCheckable(true);
+    actions->addWidget(libToggle);
     auto split = new QSplitter;
+    split->setChildrenCollapsible(false);
     outer->addWidget(split, 1);
     auto browser = new QWidget;
     auto browse = new QVBoxLayout(browser);
@@ -153,17 +159,6 @@ CombatEditor::CombatEditor(Project *project, QUndoStack *undo, std::function<voi
     channel_->setObjectName("combatChannel");
     channel_->addItems({"Color indices", "Opacity", "Combined image"});
     tools->addWidget(channel_);
-    auto painting = new QHBoxLayout;
-    edit->addLayout(painting);
-    auto tool = new QComboBox;
-    tool->setObjectName("combatTool");
-    tool->addItems({"Pencil", "Eraser", "Fill", "Pick", "Select", "Move selection"});
-    painting->addWidget(tool);
-    ink_ = new QSpinBox;
-    ink_->setObjectName("combatInk");
-    ink_->setRange(0, 255);
-    ink_->setValue(1);
-    painting->addWidget(ink_);
     auto colorButton = new QPushButton("Paint color…");
     tools->addWidget(colorButton);
     connect(colorButton, &QPushButton::clicked, this, [this] {
@@ -174,26 +169,19 @@ CombatEditor::CombatEditor(Project *project, QUndoStack *undo, std::function<voi
             canvas_->setColor(color);
         }
     });
-    auto brush = new QSpinBox;
-    brush->setRange(1, 16);
-    brush->setPrefix("Brush ");
-    painting->addWidget(brush);
-    auto zoom = new QSpinBox;
-    zoom->setRange(1, 24);
-    zoom->setValue(8);
-    zoom->setPrefix("Zoom ");
-    painting->addWidget(zoom);
-    auto grid = new QCheckBox("Grid");
-    grid->setChecked(true);
-    painting->addWidget(grid);
-    auto deselect = new QPushButton("Deselect");
-    painting->addWidget(deselect);
     tools->addStretch();
-    auto row = new QHBoxLayout;
-    edit->addLayout(row, 1);
     canvas_ = new SpriteCanvas;
     canvas_->setObjectName("combatCanvas");
-    canvas_->setZoom(8);
+    auto toolbar = new PixelToolbar(canvas_, "combatTool", 8, 24);
+    ink_ = new QSpinBox;
+    ink_->setObjectName("combatInk");
+    ink_->setRange(0, 255);
+    ink_->setValue(1);
+    ink_->setPrefix("Index ");
+    toolbar->leadingLayout()->addWidget(ink_);
+    edit->addWidget(toolbar);
+    auto row = new QHBoxLayout;
+    edit->addLayout(row, 1);
     auto scroll = new QScrollArea;
     scroll->setWidget(canvas_);
     scroll->setAlignment(Qt::AlignCenter);
@@ -299,16 +287,16 @@ CombatEditor::CombatEditor(Project *project, QUndoStack *undo, std::function<voi
         if (!refreshing_)
             guarded([this] { refreshPixels(); });
     });
-    connect(tool, &QComboBox::currentIndexChanged, canvas_,
-            [this](int value) { canvas_->setTool(SpriteCanvas::Tool(value)); });
     connect(ink_, &QSpinBox::valueChanged, canvas_,
             [this](int value) { canvas_->setIndexColor(quint8(value)); });
     connect(canvas_, &SpriteCanvas::indexPicked, ink_, &QSpinBox::setValue);
     connect(canvas_, &SpriteCanvas::colorPicked, canvas_, &SpriteCanvas::setColor);
-    connect(brush, &QSpinBox::valueChanged, canvas_, &SpriteCanvas::setBrush);
-    connect(zoom, &QSpinBox::valueChanged, canvas_, &SpriteCanvas::setZoom);
-    connect(grid, &QCheckBox::toggled, canvas_, &SpriteCanvas::setGrid);
-    connect(deselect, &QPushButton::clicked, canvas_, &SpriteCanvas::clearSelection);
+    auto drawer = new ProjectLibraryDrawer(
+        project_, undo_, [this] { guarded([this] { copyToLibrary(); }); },
+        [this](const QImage &img) { guarded([&] { prepareImage(img); }); });
+    drawer->hide();
+    split->addWidget(drawer);
+    connect(libToggle, &QPushButton::toggled, drawer, &QWidget::setVisible);
     connect(palette_, &QTableWidget::cellClicked, this, [this](int row, int column) {
         if (channel_->currentIndex() != 2)
             ink_->setValue(row * 16 + column);

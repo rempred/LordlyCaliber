@@ -3,6 +3,7 @@
 #include "app/view_position.h"
 #include "app/portrait_editor.h"
 #include "app/art_image_assignment.h"
+#include "app/pixel_toolbar.h"
 #include "app/sprite_editor.h"
 #include <QBuffer>
 #include <QCheckBox>
@@ -114,12 +115,23 @@ PortraitEditor::PortraitEditor(Project *project, QUndoStack *undo, std::function
         if (next.json() != project_->avatarArtwork()->json())
             undo_->push(new PortraitCommand(project_, "Restore portrait", next.json()));
     })->setToolTip("Undo image edits for this class. This does not delete the class.");
+    auto moreToggle = new QPushButton("More…");
+    moreToggle->setObjectName("portraitMoreToggle");
+    moreToggle->setCheckable(true);
+    actions->addWidget(moreToggle);
     removeClass_ = action("Delete custom class", "portraitDeleteClass", [this] {
         if (selected_ >= 165) deleteCustomEntry(this, project_, undo_, "classes", selected_);
     });
     removeClass_->setToolTip("Delete this added class and its portrait assignments. Classes still in use cannot be deleted. Undo restores it.");
+    removeClass_->hide();
+    connect(moreToggle, &QPushButton::toggled, removeClass_, &QWidget::setVisible);
     actions->addStretch();
+    auto libToggle = new QPushButton("Project Library");
+    libToggle->setObjectName("portraitLibraryToggle");
+    libToggle->setCheckable(true);
+    actions->addWidget(libToggle);
     auto split = new QSplitter;
+    split->setChildrenCollapsible(false);
     outer->addWidget(split, 1);
     auto browser = new QWidget;
     auto browse = new QVBoxLayout(browser);
@@ -148,41 +160,15 @@ PortraitEditor::PortraitEditor(Project *project, QUndoStack *undo, std::function
     both_->setObjectName("portraitBoth");
     selectors->addWidget(both_);
     selectors->addStretch();
-    auto tools = new QHBoxLayout;
-    edit->addLayout(tools);
-    auto tool = new QComboBox;
-    tool->setObjectName("portraitTool");
-    for (auto [label, value] : {std::pair{"Pencil", SpriteCanvas::Tool::Pencil},
-                                {"Fill", SpriteCanvas::Tool::Fill},
-                                {"Pick color", SpriteCanvas::Tool::Pick},
-                                {"Select", SpriteCanvas::Tool::Select},
-                                {"Move selection", SpriteCanvas::Tool::Move}})
-        tool->addItem(label, int(value));
-    tools->addWidget(tool);
-    color_ = new QPushButton;
-    color_->setObjectName("portraitColor");
-    tools->addWidget(color_);
-    auto brush = new QSpinBox;
-    brush->setRange(1, 16);
-    brush->setPrefix("Brush ");
-    tools->addWidget(brush);
-    auto zoom = new QSpinBox;
-    zoom->setObjectName("portraitZoom");
-    zoom->setRange(1, 24);
-    zoom->setValue(8);
-    zoom->setPrefix("Zoom ");
-    tools->addWidget(zoom);
-    auto grid = new QCheckBox("Grid");
-    grid->setChecked(true);
-    tools->addWidget(grid);
-    auto clear = new QPushButton("Deselect");
-    tools->addWidget(clear);
-    tools->addStretch();
-    auto workspace = new QHBoxLayout;
-    edit->addLayout(workspace, 1);
     canvas_ = new SpriteCanvas;
     canvas_->setObjectName("portraitCanvas");
-    canvas_->setZoom(8);
+    auto toolbar = new PixelToolbar(canvas_, "portraitTool", 8, 24, "portraitZoom");
+    color_ = new QPushButton;
+    color_->setObjectName("portraitColor");
+    toolbar->leadingLayout()->addWidget(color_);
+    edit->addWidget(toolbar);
+    auto workspace = new QHBoxLayout;
+    edit->addLayout(workspace, 1);
     auto scroll = new QScrollArea;
     scroll->setWidget(canvas_);
     scroll->setAlignment(Qt::AlignCenter);
@@ -218,15 +204,15 @@ PortraitEditor::PortraitEditor(Project *project, QUndoStack *undo, std::function
     assign->setObjectName("portraitAssignLibrary");
     libraryRow->addWidget(assign);
     split->addWidget(editing);
-    split->setSizes({260, 950});
+    auto drawer = new ProjectLibraryDrawer(
+        project_, undo_, [this] { guarded([this] { copyToLibrary(); }); },
+        [this](const QImage &img) { guarded([&] { prepareImage(img); }); });
+    drawer->hide();
+    split->addWidget(drawer);
+    connect(libToggle, &QPushButton::toggled, drawer, &QWidget::setVisible);
+    split->setSizes({260, 860, 230});
     split->setStretchFactor(1, 1);
     outer->addWidget(notice_);
-    connect(tool, &QComboBox::currentIndexChanged, this,
-            [=] { canvas_->setTool(SpriteCanvas::Tool(tool->currentData().toInt())); });
-    connect(brush, &QSpinBox::valueChanged, canvas_, &SpriteCanvas::setBrush);
-    connect(zoom, &QSpinBox::valueChanged, canvas_, &SpriteCanvas::setZoom);
-    connect(grid, &QCheckBox::toggled, canvas_, &SpriteCanvas::setGrid);
-    connect(clear, &QPushButton::clicked, canvas_, &SpriteCanvas::clearSelection);
     connect(color_, &QPushButton::clicked, this, [this] {
         const auto color = QColorDialog::getColor(paint_, this, "Portrait paint color");
         if (color.isValid())

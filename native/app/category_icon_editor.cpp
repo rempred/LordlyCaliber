@@ -1,6 +1,7 @@
 #include "app/content_refresh.h"
 #include "app/category_icon_editor.h"
 #include "app/art_image_assignment.h"
+#include "app/pixel_toolbar.h"
 #include "app/sprite_editor.h"
 #include <QCheckBox>
 #include <QComboBox>
@@ -36,6 +37,18 @@ class CategoryCommand final : public QUndoCommand {
   private:
     Project *project_;
     QJsonObject before_, after_;
+};
+class CategoryLibraryCommand final : public QUndoCommand {
+  public:
+    CategoryLibraryCommand(Project *project, SpriteLibrary after)
+        : QUndoCommand("Copy category icon to Art Library"), project_(project),
+          before_(project->sprites()), after_(std::move(after)) {}
+    void undo() override { project_->setSprites(before_); }
+    void redo() override { project_->setSprites(after_); }
+
+  private:
+    Project *project_;
+    SpriteLibrary before_, after_;
 };
 } // namespace
 CategoryIconEditor::CategoryIconEditor(Project *project, QUndoStack *undo,
@@ -86,7 +99,12 @@ CategoryIconEditor::CategoryIconEditor(Project *project, QUndoStack *undo,
         commit("Restore class category icon", edited);
     });
     actions->addStretch();
+    auto libToggle = new QPushButton("Project Library");
+    libToggle->setObjectName("categoryLibraryToggle");
+    libToggle->setCheckable(true);
+    actions->addWidget(libToggle);
     auto split = new QSplitter;
+    split->setChildrenCollapsible(false);
     outer->addWidget(split, 1);
     icons_ = new QListWidget;
     icons_->setObjectName("categoryIcons");
@@ -96,33 +114,32 @@ CategoryIconEditor::CategoryIconEditor(Project *project, QUndoStack *undo,
     auto layout = new QVBoxLayout(work);
     layout->setContentsMargins(0, 0, 0, 0);
     split->addWidget(work);
-    auto controls = new QHBoxLayout;
-    layout->addLayout(controls);
-    auto tool = new QComboBox;
-    tool->setObjectName("categoryIconTool");
-    tool->addItems({"Pencil", "Clear to background", "Fill", "Eyedropper", "Selection", "Move"});
-    controls->addWidget(tool);
-    controls->addWidget(new QLabel("Zoom"));
-    auto zoom = new QSpinBox;
-    zoom->setRange(1, 32);
-    zoom->setValue(20);
-    zoom->setSuffix("×");
-    controls->addWidget(zoom);
-    auto grid = new QCheckBox("Grid");
-    grid->setChecked(true);
-    controls->addWidget(grid);
-    auto clear = new QPushButton("Deselect");
-    controls->addWidget(clear);
-    controls->addStretch();
+    canvas_ = new SpriteCanvas;
+    canvas_->setObjectName("categoryIconCanvas");
+    auto toolbar = new PixelToolbar(canvas_, "categoryIconTool", 20, 32);
+    layout->addWidget(toolbar);
     auto views = new QHBoxLayout;
     layout->addLayout(views, 1);
     auto scroll = new QScrollArea;
     scroll->setAlignment(Qt::AlignCenter);
-    canvas_ = new SpriteCanvas;
-    canvas_->setObjectName("categoryIconCanvas");
-    canvas_->setZoom(20);
     scroll->setWidget(canvas_);
     views->addWidget(scroll, 1);
+    auto drawer = new ProjectLibraryDrawer(
+        project_, undo_,
+        [this] {
+            guarded([this] {
+                auto library = project_->sprites();
+                auto asset = SpriteAsset::fromImage(
+                    project_->categoryIcons()->label(selected_) + " · Category icon",
+                    project_->categoryIcons()->image(selected_));
+                library.replace(asset);
+                undo_->push(new CategoryLibraryCommand(project_, std::move(library)));
+            });
+        },
+        [this](const QImage &img) { guarded([&] { prepareImage(img); }); });
+    drawer->hide();
+    split->addWidget(drawer);
+    connect(libToggle, &QPushButton::toggled, drawer, &QWidget::setVisible);
     auto colors = new QTableWidget(16, 16);
     colors->setObjectName("categoryIconPalette");
     colors->horizontalHeader()->hide();
@@ -180,11 +197,6 @@ CategoryIconEditor::CategoryIconEditor(Project *project, QUndoStack *undo,
         canvas_->setIndexColor(quint8(i));
         colors->setCurrentCell(i / 16, i % 16);
     });
-    connect(tool, &QComboBox::currentIndexChanged, this,
-            [this](int i) { canvas_->setTool(SpriteCanvas::Tool(i)); });
-    connect(zoom, &QSpinBox::valueChanged, canvas_, &SpriteCanvas::setZoom);
-    connect(grid, &QCheckBox::toggled, canvas_, &SpriteCanvas::setGrid);
-    connect(clear, &QPushButton::clicked, canvas_, &SpriteCanvas::clearSelection);
     connect(canvas_, &SpriteCanvas::indicesCommitted, this,
             [this](const QByteArray &pixels, QPoint position) {
                 guarded([&] {

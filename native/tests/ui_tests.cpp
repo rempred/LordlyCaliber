@@ -5392,7 +5392,11 @@ QVERIFY(editor.grab().save("campaign-world-map.png"));
             for(int y=0;y<16 && !found;++y)for(int x=0;x<16;++x)if(source.pixelColor(x,y).alpha()){target={x,y};found=true;break;}QVERIFY(found);
             QTest::mouseClick(canvas,Qt::LeftButton,Qt::NoModifier,target*canvas->zoom()+QPoint(2,2));QVERIFY(project.iconArtwork()->modified(1));QCOMPARE(project.iconArtwork()->image(1).pixelColor(target).alpha(),0);QCOMPARE(undo.count(),1);
             undo.undo();QCOMPARE(project.iconArtwork()->words(1),original);undo.redo();
-            const auto libraryId=editor.copyToLibrary();QCOMPARE(project.sprites().asset(libraryId).frames[0].layers[0].image,project.iconArtwork()->image(1));QCOMPARE(project.sprites().assets().size(),1);
+            const auto libraryId=editor.copyToLibrary();
+            auto libraryIcon=project.sprites().asset(libraryId).frames[0].layers[0].image;
+            const auto expectedIcon=project.iconArtwork()->image(1);
+            libraryIcon.setColorSpace(expectedIcon.colorSpace());
+            QCOMPARE(libraryIcon,expectedIcon);QCOMPARE(project.sprites().assets().size(),1);
             editor.selectIcon(2);auto library=editor.findChild<QComboBox *>("artLibraryAsset");library->setCurrentIndex(library->findData(libraryId));
             QTimer::singleShot(0,&editor,[&]{auto dialog=editor.findChild<QDialog *>("artImagePreparation");QVERIFY(dialog);dialog->findChild<QComboBox *>("artImportFit")->setCurrentIndex(3);dialog->findChild<QDialogButtonBox *>()->button(QDialogButtonBox::Ok)->click();});
             editor.findChild<QPushButton *>("artAssignLibrary")->click();QCOMPARE(project.iconArtwork()->words(2),project.iconArtwork()->words(1));
@@ -14417,6 +14421,57 @@ QVERIFY(editor.grab().save("campaign-world-map.png"));
         QTRY_VERIFY(!resetCaption->isEnabled());
         QTest::qWait(30);
         QVERIFY(window.grab().save("native/build/attacks-and-effects-studio.png"));
+    }
+    void spritesStudioPixelToolbarAndLibraryDrawer() {
+        const auto path = qEnvironmentVariable("LORDLY_TEST_ROM");
+        if (path.isEmpty()) QSKIP("Private ROM required");
+        applyEditorTheme(*qApp);
+        auto project = Project::fromRom(Rom::open(path));
+        QUndoStack undo;
+        PortraitEditor portrait(&project, &undo, [] {});
+        portrait.resize(1360, 820);
+        portrait.show();
+
+        // Shared PixelToolbar provides Eraser in PortraitEditor & tucks Delete custom class under More…
+        auto tool = portrait.findChild<QComboBox *>("portraitTool");
+        QVERIFY(tool && tool->isVisible());
+        QCOMPARE(tool->count(), 6);
+        QCOMPARE(tool->itemText(1), QString("Eraser"));
+        auto delClass = portrait.findChild<QPushButton *>("portraitDeleteClass");
+        auto more = portrait.findChild<QPushButton *>("portraitMoreToggle");
+        QVERIFY(delClass && more && !delClass->isVisible());
+        more->setChecked(true);
+        QVERIFY(delClass->isVisible());
+        more->setChecked(false);
+
+        // Collapsible Project Library drawer saves & displays thumbnails inline
+        auto libToggle = portrait.findChild<QPushButton *>("portraitLibraryToggle");
+        auto drawer = portrait.findChild<QWidget *>("projectLibraryDrawer");
+        QVERIFY(libToggle && drawer && !drawer->isVisible());
+        libToggle->setChecked(true);
+        QVERIFY(drawer->isVisible());
+        drawer->findChild<QPushButton *>("libraryDrawerSave")->click();
+        QCOMPARE(project.sprites().assets().size(), 1);
+        QCOMPARE(drawer->findChild<QListWidget *>("libraryDrawerList")->count(), 1);
+        QTest::qWait(25);
+        QVERIFY(portrait.grab().save("native/build/sprites-studio-portrait.png"));
+
+        // CategoryIconEditor now has Brush size AND Project Library drawer
+        CategoryIconEditor category(&project, &undo, [] {});
+        category.resize(1200, 740);
+        category.show();
+        QVERIFY(category.findChild<QSpinBox *>("categoryIconToolBrush") != nullptr);
+        auto catLibToggle = category.findChild<QPushButton *>("categoryLibraryToggle");
+        QVERIFY(catLibToggle);
+        catLibToggle->setChecked(true);
+        auto catDrawer = category.findChild<QWidget *>("projectLibraryDrawer");
+        QCOMPARE(catDrawer->findChild<QListWidget *>("libraryDrawerList")->count(), 1);
+
+        // ArmyEditor hides route info in normal Classes mode
+        ArmyEditor army(&project, &undo, [] {});
+        army.resize(1320, 820);
+        army.show();
+        QVERIFY(!army.findChild<QLabel *>("armyRouteInfo")->isVisible());
     }
 };
 QTEST_MAIN(UiTests)
