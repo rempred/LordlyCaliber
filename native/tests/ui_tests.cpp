@@ -6241,8 +6241,11 @@ QVERIFY(editor.grab().save("campaign-world-map.png"));
             integrated->loadBytes(original);
             auto group = window.findChild<QUndoGroup *>();
             QVERIFY(group);
-            auto tabs = window.findChild<QTabWidget *>();
-            tabs->setCurrentWidget(integrated);
+            auto tabs = qobject_cast<QTabWidget *>(window.centralWidget());
+            auto playtestTabs = window.findChild<QTabWidget *>("playtestWorkspace");
+            QVERIFY(tabs && playtestTabs);
+            tabs->setCurrentWidget(playtestTabs);
+            playtestTabs->setCurrentWidget(integrated);
             QCOMPARE(group->activeStack(), integrated->undoStack());
             QVERIFY(integrated->edit(SaveTable::Game, 0, "goth", 12345));
             QVERIFY(window.isWindowModified());
@@ -12040,7 +12043,7 @@ QVERIFY(editor.grab().save("campaign-world-map.png"));
         MainWindow window;window.resize(1100,780);window.loadRom(path);window.show();
         QTRY_VERIFY_WITH_TIMEOUT(window.findChild<QSpinBox *>("rule_deploymentLimit"),60000);
         auto navigation=window.findChild<QTabBar *>("workspaceNavigation");QVERIFY(navigation);
-        for(int i=0;i<navigation->count();++i)if(navigation->tabText(i)=="Tools")navigation->setCurrentIndex(i);
+        for(int i=0;i<navigation->count();++i)if(navigation->tabText(i)=="Rules and Balance")navigation->setCurrentIndex(i);
         auto spin=window.findChild<QSpinBox *>("rule_deploymentLimit");QVERIFY(spin);
         auto scenarios=window.findChild<QListWidget *>("scenarioList");QVERIFY(scenarios);
         QSignalSpy resets(scenarios->model(),&QAbstractItemModel::modelReset);
@@ -14359,6 +14362,61 @@ QVERIFY(editor.grab().save("campaign-world-map.png"));
         for(auto label:editor.findChildren<QLabel *>())
             if(label->wordWrap())QVERIFY2(label->height()>=label->heightForWidth(label->width()),qPrintable(label->text()));
         QVERIFY(inspector.grab().save("native/build/named-compatibility-category.png"));
+    }
+    void nineTabShellAndInlineAttackPresentation() {
+        const auto path = qEnvironmentVariable("LORDLY_TEST_ROM");
+        if (path.isEmpty()) QSKIP("Private ROM required");
+        applyEditorTheme(*qApp);
+        MainWindow window;
+        window.resize(1440, 920);
+        window.show();
+        window.loadRom(path);
+        QTRY_VERIFY_WITH_TIMEOUT(window.findChild<AttackEditor *>(), 30000);
+        auto nav = window.findChild<QTabBar *>("workspaceNavigation");
+        QVERIFY(nav);
+        QStringList titles;
+        for (int i = 0; i < nav->count(); ++i) titles << nav->tabText(i);
+        const QStringList expected{
+            "Classes", "Attacks and Effects", "Items and Shops", "Combat Animations",
+            "Sprites and Portraits", "World and Scenarios", "Story and Cutscenes",
+            "Rules and Balance", "Playtest and Saves"};
+        QCOMPARE(titles, expected);
+        QVERIFY(window.findChild<QAction *>("showAgentsDialog") != nullptr);
+
+        // Verify Attacks & Effects inline Presentation column and category filter
+        window.navigateTo({"attacks", 25});
+        auto attacks = window.findChild<AttackEditor *>();
+        QVERIFY(attacks && attacks->isVisible());
+        auto undo = window.findChild<QUndoStack *>();
+        QVERIFY(undo && undo->isClean());
+
+        auto catFilter = attacks->findChild<QComboBox *>("attackCategoryFilter");
+        auto list = attacks->findChild<QListWidget *>("attackList");
+        auto banner = attacks->findChild<QLabel *>("attackInlineBanner");
+        auto effectSummary = attacks->findChild<QLabel *>("attackEffectSummary");
+        auto genCaption = attacks->findChild<QPushButton *>("attackGenerateCaption");
+        auto resetCaption = attacks->findChild<QPushButton *>("attackResetCaption");
+        auto liveStage = attacks->findChild<QWidget *>("attackLiveStage");
+        QVERIFY(catFilter && list && banner && effectSummary && genCaption && resetCaption && liveStage);
+        QVERIFY(!banner->pixmap().isNull());
+        QVERIFY(!effectSummary->text().isEmpty());
+
+        catFilter->setCurrentIndex(catFilter->findData(2)); // Spells & invocations
+        int visibleSpells = 0;
+        for (int i = 0; i < list->count(); ++i) visibleSpells += !list->item(i)->isHidden();
+        QVERIFY(visibleSpells > 0 && visibleSpells < list->count());
+        catFilter->setCurrentIndex(0);
+        QVERIFY(undo->isClean());
+
+        // 1-click inline banner generation & undo/redo
+        QVERIFY(!resetCaption->isEnabled());
+        genCaption->click();
+        QCOMPARE(undo->count(), 1);
+        QTRY_VERIFY(resetCaption->isEnabled());
+        undo->undo();
+        QTRY_VERIFY(!resetCaption->isEnabled());
+        QTest::qWait(30);
+        QVERIFY(window.grab().save("native/build/attacks-and-effects-studio.png"));
     }
 };
 QTEST_MAIN(UiTests)

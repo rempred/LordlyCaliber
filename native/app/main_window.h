@@ -35,7 +35,9 @@ class MainWindow : public QMainWindow {
     bool eventFilter(QObject *, QEvent *) override;
 
   private:
+    QWidget *createRecordWorkspace(Table table);
     void addRecordWorkspace(Table table, const QString &title);
+    void updateActiveUndoStack();
     bool confirmDiscard();
     void openProject();
     void saveProject(bool archive);

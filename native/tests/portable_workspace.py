@@ -109,12 +109,12 @@ def audit(client):
     print("Testing mission seed:", choice["location"], choice["mission"], flush=True)
     with client.workspace() as ui:
         call = ui.call
-        ui.page("Save Editor")
+        ui.page("Playtest and Saves","Save and Army Editor")
         call("activate",name="openSave")
         ui.file(saved)
-        ui.page("Campaign","Scenarios","Orders")
+        ui.page("World and Scenarios","Scenarios","Orders")
         call("set",name="scenarioRouteAdvanced",value=True)
-        ui.page("Campaign","Storyline","Cutscenes","Stage")
+        ui.page("Story and Cutscenes","Cutscenes","Stage")
         call("activate",name="sceneOpenSetup")
         call("set",name="cutsceneRawToggle",value=True)
         call("reject")
@@ -151,7 +151,7 @@ def audit(client):
         assert set(call("items",name="workspaceNavigation")["items"]) == {path.split(" / ")[0] for path in census}
 
         def row_edit(page, name, column, value):
-            ui.page(page)
+            ui.page(*page)
             table = call("items", name=name, limit=10)
             col = table["headers"].index(column)
             row = next(r for r in range(10) if call("cell", name=name, index=[r], column=col)["editable"])
@@ -160,14 +160,14 @@ def audit(client):
             call("edit", name=name, index=[row], column=col, value=value)
             return (page, name, row, col, value)
 
-        class_check = row_edit("Classes", "classesTable", "STR base", 302)
-        item_check = row_edit("Items", "itemsTable", "STR", 8)
-        ui.page("Attacks")
+        class_check = row_edit(("Classes", "Class Roster"), "classesTable", "STR base", 302)
+        item_check = row_edit(("Items and Shops", "Equipment"), "itemsTable", "STR", 8)
+        ui.page("Attacks and Effects")
         call("select", name="attackList", index=[0])
         call("set", name="attackPower", value=113)
         print("Attacks power:", ui.field("attackPower")["value"], flush=True)
 
-        ui.page("Consumables")
+        ui.page("Items and Shops", "Consumables")
         rows = call("items",name="consumablesTable")["items"]
         leaf = next(i for i, row in enumerate(rows) if "Heal Leaf" in row)
         call("select",name="consumablesTable",index=[leaf])
@@ -175,37 +175,37 @@ def audit(client):
         call("select",name="assignmentEffect",text="Restore HP")
         call("set",name="assignmentAmount",value=47)
         ui.button("Save")
-        settings = next(r["path"] for r in paths if r["path"][0]=="Campaign" and r["path"][-1]=="Settings")
-        ui.page(*settings)
+        tools = ("Rules and Balance", "Battle and squads")
+        ui.page(*tools)
         day_length = call("set",name="rule_dayLength",value=117,readBack=True)["value"]
         assert day_length == 125
-        tools = next(r["path"] for r in paths if r["path"][-1]=="Battle and squads")
-        ui.page(*tools)
         call("set",name="rule_deploymentLimit",value=9)
         tool_edits = []
-        for tab, name in [("Status effects","rule_poisonStrength"),("Training","rule_trainingBonus"),
-                          ("Mission rewards","rule_gothLowDivisor"),("Movement Types","movementBaseSpeed")]:
-            ui.page("Tools",tab)
+        for tab_path, name in [(("Rules and Balance","Status effects"),"rule_poisonStrength"),
+                               (("Rules and Balance","Training"),"rule_trainingBonus"),
+                               (("Rules and Balance","Mission rewards"),"rule_gothLowDivisor"),
+                               (("Classes","Movement Types"),"movementBaseSpeed")]:
+            ui.page(*tab_path)
             state=ui.field(name)
             val=state["value"]+1 if state["value"]<state["maximum"] else state["value"]-1
             call("set",name=name,value=val)
-            tool_edits.append((tab,name,val))
-        ui.page("Tools","Display and options")
+            tool_edits.append((tab_path,name,val))
+        ui.page("Rules and Balance","Display and options")
         option="chaosCounter"
         toggled=not ui.field(option)["checked"]
         call("set",name=option,value=toggled)
-        ui.page("Campaign","World Map")
+        ui.page("World and Scenarios","World Map")
         node="campaignNodeX"
         state=ui.field(node)
         node_x=state["value"]+1 if state["value"]<state["maximum"] else state["value"]-1
         call("set",name=node,value=node_x)
         call("activate",name="campaignApplyNode")
-        relative=("Campaign","Scenarios","Neutral encounters","Global rates")
+        relative=("World and Scenarios","Neutral encounters","Global rates")
         ui.page(*relative)
         divisor=ui.field("encounterDivisor")["value"]+1
         call("set",name="encounterDivisor",value=divisor)
         call("activate",name="encounterApplyGlobal")
-        dialogue=("Campaign","Storyline","Cutscenes","Dialogue","Source")
+        dialogue=("Story and Cutscenes","Cutscenes","Dialogue","Source")
         ui.page(*dialogue)
         call("activate",name="dialogueAdd")
         entry=call("items",name="dialogueEntries")["count"]-1
@@ -220,14 +220,14 @@ def audit(client):
         for event,x in [("press",2),("move",canvas["width"]-2),("release",canvas["width"]-2)]:
             call("pointer",id=canvas["id"],event=event,x=x,y=y)
         call("activate",name="artCopyToLibrary")
-        ui.page("Art Library","Artwork")
+        ui.page("Sprites and Portraits","Sprite and Effect Library","Artwork")
         call("set",name="spriteName",value="Audit icon")
         call("key",name="spriteName",key="Return")
         call("activate",name="spriteDuplicateFrame")
         print("Art Library:",ui.field("spriteName")["text"],flush=True)
         call("save",path=str(project))
         # A battery save is an independent document, including when opened against an edited project.
-        ui.page("Save Editor")
+        ui.page("Playtest and Saves","Save and Army Editor")
         save_paths = call("pages")
         save_page=next(r["path"] for r in save_paths if r["path"][-1]=="Game state")
         ui.page(*save_page)
@@ -246,34 +246,33 @@ def audit(client):
     assert {"attacks", "consumableEffects", "tools", "spriteLibrary"} <= sections, sections
     assert "CLI edits" in changelog and "Consumable effects" in changelog
     with client.workspace("--project",project) as ui:
-        ui.page("Art Library","Artwork")
+        ui.page("Sprites and Portraits","Sprite and Effect Library","Artwork")
         assets = ui.call("items",name="spriteAssets")["items"]
         ui.call("select",name="spriteAssets",index=[next(i for i,row in enumerate(assets) if "Audit icon" in str(row))])
         assert ui.field("spriteName")["text"]=="Audit icon"
     with client.workspace(rom=exported) as ui:
         for page,name,row,col,val in [class_check,item_check]:
-            ui.page(page)
+            ui.page(*page)
             assert int(ui.call("cell",name=name,index=[row],column=col)["value"])==val
-        ui.page("Attacks")
+        ui.page("Attacks and Effects")
         ui.call("select",name="attackList",index=[0])
         assert ui.field("attackPower")["value"]==113
-        ui.page(*settings)
-        assert ui.field("rule_dayLength")["value"]==day_length
         ui.page(*tools)
+        assert ui.field("rule_dayLength")["value"]==day_length
         assert ui.field("rule_deploymentLimit")["value"]==9
-        for tab,name,val in tool_edits:
-            ui.page("Tools",tab)
-            assert ui.field(name)["value"]==val,(tab,name,val,ui.field(name))
-        ui.page("Tools","Display and options")
+        for tab_path,name,val in tool_edits:
+            ui.page(*tab_path)
+            assert ui.field(name)["value"]==val,(tab_path,name,val,ui.field(name))
+        ui.page("Rules and Balance","Display and options")
         assert ui.field(option)["checked"]==toggled
-        ui.page("Campaign","World Map")
+        ui.page("World and Scenarios","World Map")
         assert ui.field(node)["value"]==node_x
         ui.page(*relative)
         assert ui.field("encounterDivisor")["value"]==divisor
         ui.page(*dialogue)
         ui.call("select",name="dialogueEntries",index=[entry])
         assert "Portable audit." in ui.field("dialogueSource")["text"]
-        ui.page("Save Editor")
+        ui.page("Playtest and Saves","Save and Army Editor")
         ui.call("activate",name="openSave");ui.file(battery);ui.page(*save_page)
         assert int(ui.call("cell",name="saveGameState",index=[0],column=goth)["value"])==12345
     icon=dict(op="icon",table="items",id=1)
@@ -284,7 +283,7 @@ def audit(client):
     assert actual[1]["trees"]["1"] == [dict(type="heal",minimum=47,maximum=47)]
     # Desktop loaders may retain original data as a baseline and only serialize subsequent deltas.
     with client.workspace(rom=exported) as ui:
-        ui.page("Consumables")
+        ui.page("Items and Shops","Consumables")
         ui.call("select",name="consumablesTable",index=[leaf])
         ui.call("activate",name="assignConsumableUse")
         assert "47 HP" in ui.field("assignmentEffect")["text"]
@@ -316,7 +315,7 @@ def artwork_audit(client):
     with client.workspace() as ui:
         paths=ui.call("pages")
         for title,button,tool,canvas in cases:
-            path=next(r["path"] for r in paths if r["path"][0]=="Art and Animation" and r["path"][-1]==title)
+            path=next(r["path"] for r in paths if r["path"][0]=="Sprites and Portraits" and r["path"][-1]==title)
             ui.page(*path)
             initial=picture(ui,button,directory/(button+"-before.png"))
             if tool:
@@ -382,7 +381,7 @@ def interaction_audit(client):
         call("reject")
         call("clipboard",text="Portable")
         assert call("clipboard")=="Portable"
-        ui.page("Consumables");call("select",name="consumablesTable",index=[1])
+        ui.page("Items and Shops","Consumables");call("select",name="consumablesTable",index=[1])
         call("activate",name="editConsumableTree")
         tree=ui.field("itemEffectTree")
         # Root WHEN, its IF, and the THEN and ELSE branch rows.
@@ -402,7 +401,7 @@ def interaction_audit(client):
             ui.button("OK")
         if call("controls",query="itemVisualName")["controls"]:
             ui.button("OK")
-        terrain=("Campaign","Scenarios","Neutral encounters","Map encounters")
+        terrain=("World and Scenarios","Neutral encounters","Map encounters")
         ui.page(*terrain)
         call("activate",name="encounterAdvancedTerrain")
         call("useWindow",id=next(w["id"] for w in call("windows") if "terrain rules" in w["title"].lower()))

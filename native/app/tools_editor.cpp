@@ -107,7 +107,7 @@ class DisplayCommand final : public QUndoCommand {
 };
 } // namespace
 ToolsEditor::ToolsEditor(Project *project, QUndoStack *undo, std::function<void()> changed,
-                         QWidget *parent)
+                         QWidget *parent, bool standalone)
     : QWidget(parent), project_(project), undo_(undo), changed_(std::move(changed)) {
     setObjectName("toolsEditor");
     project_->loadTools();
@@ -120,7 +120,10 @@ ToolsEditor::ToolsEditor(Project *project, QUndoStack *undo, std::function<void(
     auto pages=new QTabWidget; pages->setObjectName("toolsPages");
     outer->addWidget(pages); pages->addTab(scroll,"Battle and squads");
     auto layout = new QVBoxLayout(content);
-    layout->addWidget(new GameRulesEditor(project_, undo_, changed_, {"deployment", "tactics", "fatigue", "recovery", "elements", "weapons", "resistance"}));
+    QStringList battleSections{"deployment", "tactics", "fatigue", "recovery", "elements", "weapons", "resistance"};
+    if (!standalone)
+        battleSections.insert(4, "clock");
+    layout->addWidget(new GameRulesEditor(project_, undo_, changed_, battleSections));
     auto page=[pages](const QString &name) {
         auto scroll=new QScrollArea;scroll->setWidgetResizable(true);scroll->setFrameShape(QFrame::NoFrame);
         auto body=new QWidget;scroll->setWidget(body);pages->addTab(scroll,name);return new QVBoxLayout(body);
@@ -137,9 +140,11 @@ ToolsEditor::ToolsEditor(Project *project, QUndoStack *undo, std::function<void(
     rewards->addWidget(new GameRulesEditor(project_,undo_,changed_,{"goth","soldierPopulation","soldierMinimum","reserve"}));
     rewards->addStretch();
     auto extras=page("Display and options");
-    pages->addTab(new MovementTypesEditor(project_,undo_,changed_),"Movement Types");
-    pages->addTab(new AgentsPage(project_, undo_), "Agents");
-    pages->addTab(new NamesTextEditor(project_,undo_,changed_),"Names and Text");
+    if (standalone) {
+        pages->addTab(new MovementTypesEditor(project_,undo_,changed_),"Movement Types");
+        pages->addTab(new AgentsPage(project_, undo_), "Agents");
+        pages->addTab(new NamesTextEditor(project_,undo_,changed_),"Names and Text");
+    }
     auto box = new QGroupBox("Battle experience");
     auto fields = new QVBoxLayout(box);
     auto description = new QLabel("Scale the size weight applied to every reward source. "

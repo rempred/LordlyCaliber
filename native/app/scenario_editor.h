@@ -12,6 +12,8 @@ class QCheckBox;
 class QLabel;
 class QTableWidget;
 class QPushButton;
+class QStackedWidget;
+class QTabBar;
 namespace lordly {
 class ScenarioSquadPanel;
 class ScenarioRouteEditor;
@@ -28,8 +30,12 @@ class ScenarioEditor : public QWidget {
     std::function<void(int)> openStoryline;
     void selectScenario(int key);
     int selectedScenario() const { return key(); }
+    ShopEditor *takeShops();
+    EncounterEditor *takeEncounters();
+    void detachGlobalClockRule();
 
   private:
+    void removePageWidget(QWidget *page);
     void refresh();
     void filter();
     void showScenario();
@@ -44,6 +50,9 @@ class ScenarioEditor : public QWidget {
     QLineEdit *search_;
     QListWidget *scenarios_, *squads_;
     QWidget *details_, *squadDetails_;
+    QStackedWidget *pages_ = nullptr;
+    QTabBar *navigation_ = nullptr;
+    QWidget *clockRule_ = nullptr;
     QTimeEdit *missionTime_;
     QComboBox *missionRewards_[2]{};
     QSpinBox *base_;

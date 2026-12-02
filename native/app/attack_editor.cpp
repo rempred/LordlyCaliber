@@ -2,6 +2,7 @@
 #include "app/effect_artwork.h"
 #include "app/actor_pose_editor.h"
 #include "app/attack_effect_editor.h"
+#include "app/effect_composer.h"
 #include "app/content_refresh.h"
 #include "app/custom_content.h"
 #include "engine/combat_animation_edit.h"
@@ -10,6 +11,7 @@
 #include <QCompleter>
 #include <QDialog>
 #include <QDialogButtonBox>
+#include <QFileDialog>
 #include <QFormLayout>
 #include <QGridLayout>
 #include <QGroupBox>
@@ -21,6 +23,7 @@
 #include <QPushButton>
 #include <QScopedValueRollback>
 #include <QScrollArea>
+#include <QShowEvent>
 #include <QSpinBox>
 #include <QSplitter>
 #include <QTableWidget>
@@ -28,6 +31,7 @@
 #include <QUndoStack>
 #include <QVBoxLayout>
 #include <algorithm>
+#include <climits>
 #include <cmath>
 
 namespace lordly {
@@ -210,6 +214,45 @@ QPair<QString, QString> nativeAfterRule(const Attack &a) {
                       (effect == 2 ? "Healing is capped by the attacker's missing HP."
                        : effect == 1 ? "Recoil can defeat the attacker." : "")};
 }
+QVector<QColor> captionPalette() {
+    return {Qt::transparent, Qt::black, QColor("#789880"), QColor("#ccffcc")};
+}
+QImage renderCaption(const QByteArray &pixels) {
+    const auto pal = captionPalette();
+    QImage image(90, 15, QImage::Format_ARGB32);
+    image.fill(Qt::transparent);
+    if (pixels.size() < 90 * 15) return image;
+    for (int y = 0; y < 15; ++y)
+        for (int x = 0; x < 90; ++x)
+            image.setPixelColor(x, y, pal.value(u8(pixels, y * 90 + x), Qt::transparent));
+    return image;
+}
+QByteArray quantizeCaption(const QImage &image) {
+    if (image.isNull() || image.size() != QSize(90, 15))
+        throw Error("Import a 90 × 15 PNG");
+    QByteArray out(1350, 0);
+    const auto pal = captionPalette();
+    for (int y = 0; y < 15; ++y)
+        for (int x = 0; x < 90; ++x) {
+            const auto c = image.pixelColor(x, y);
+            int best = 0, score = INT_MAX;
+            if (c.alpha() >= 128)
+                for (int i = 1; i < 4; ++i) {
+                    const int d = qAbs(c.red() - pal[i].red()) + qAbs(c.green() - pal[i].green()) +
+                                  qAbs(c.blue() - pal[i].blue());
+                    if (d < score) { score = d; best = i; }
+                }
+            out[y * 90 + x] = char(best);
+        }
+    return out;
+}
+int attackCategory(const Attack &a) {
+    if (AttackData::isTemplate(a.behavior)) return 3;
+    const int family = u8(a.data, 0);
+    if (family < 2) return 1;
+    if (family <= 5) return 2;
+    return 4;
+}
 } // namespace
 AttackEditor::AttackEditor(Project *p, QUndoStack *undo, std::function<void()> changed,
                            QWidget *parent)
@@ -218,20 +261,30 @@ AttackEditor::AttackEditor(Project *p, QUndoStack *undo, std::function<void()> c
     project_->loadAttacks();
     auto layout = new QVBoxLayout(this);
     auto split = new QSplitter;
+    split->setChildrenCollapsible(false);
     layout->addWidget(split);
     auto left = new QWidget;
+    left->setMinimumWidth(255);
     auto leftLayout = new QVBoxLayout(left);
     search_ = new QLineEdit;
     search_->setObjectName("attackSearch");
     search_->setPlaceholderText("Search attacks, effects, elements or IDs…");
     search_->setClearButtonEnabled(true);
     leftLayout->addWidget(search_);
+    categoryFilter_ = new QComboBox;
+    categoryFilter_->setObjectName("attackCategoryFilter");
+    categoryFilter_->addItem("All categories", 0);
+    categoryFilter_->addItem("Physical attacks", 1);
+    categoryFilter_->addItem("Spells & invocations", 2);
+    categoryFilter_->addItem("Spell arrays (templates)", 3);
+    categoryFilter_->addItem("Special / item effects", 4);
+    leftLayout->addWidget(categoryFilter_);
     list_ = new QListWidget;
     list_->setObjectName("attackList");
     list_->setTextElideMode(Qt::ElideNone);
     leftLayout->addWidget(list_, 1);
     auto actions = new QHBoxLayout;
-    auto add = new QPushButton("Create attack…"), copy = new QPushButton("Duplicate…");
+    auto add = new QPushButton("New…"), copy = new QPushButton("Duplicate…");
     add->setObjectName("createAttack");
     copy->setObjectName("duplicateAttack");
     actions->addWidget(add);
@@ -241,8 +294,12 @@ AttackEditor::AttackEditor(Project *p, QUndoStack *undo, std::function<void()> c
     leftLayout->addLayout(actions);
     capacity_ = text({}, leftLayout);
     split->addWidget(left);
+    auto inspectorSplit = new QSplitter;
+    inspectorSplit->setObjectName("attackInspectorSplit");
+    inspectorSplit->setChildrenCollapsible(false);
     auto scroll = new QScrollArea;
     scroll->setWidgetResizable(true);
+    scroll->setFrameShape(QFrame::NoFrame);
     details_ = new QWidget;
     auto right = new QVBoxLayout(details_);
     auto titleRow = new QHBoxLayout;
@@ -251,9 +308,6 @@ AttackEditor::AttackEditor(Project *p, QUndoStack *undo, std::function<void()> c
     renameButton->setObjectName("renameAttack");
     titleRow->addWidget(name_, 1);
     titleRow->addWidget(renameButton);
-    auto captionButton=new QPushButton("Edit battle name artwork…");captionButton->setObjectName("editAttackCaption");
-    titleRow->addWidget(captionButton);
-    connect(captionButton,&QPushButton::clicked,this,[this]{emit editCaption(selected());});
     right->addLayout(titleRow);
     shared_ = text({}, right);
     relationship_ = text({}, right);
@@ -436,29 +490,6 @@ AttackEditor::AttackEditor(Project *p, QUndoStack *undo, std::function<void()> c
     assign->setObjectName("assignAttack");
     usedLayout->addWidget(assign);
     right->addWidget(used);
-    auto animation = new QGroupBox("Animation");
-    auto animationLayout = new QVBoxLayout(animation);
-    auto animationRow = new QHBoxLayout;
-    previewClass_ = new QComboBox;
-    previewClass_->setObjectName("attackPreviewClass");
-    previewClass_->setMinimumContentsLength(16);
-    previewClass_->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
-    auto previewButton = new QPushButton("Preview class motion…"),
-         animationButton = new QPushButton("Edit in Combat Animations…");
-    previewButton->setObjectName("attackPreview");
-    animationButton->setObjectName("attackEditAnimation");
-    animationRow->addWidget(previewClass_, 1);
-    animationRow->addWidget(previewButton);
-    animationRow->addWidget(animationButton);
-    animationLayout->addLayout(animationRow);
-    text("Class motion belongs to a class, side and artwork variant. Two classes using the "
-         "same attack can use different body animations. Edit the attack's visual effect below.",
-         animationLayout);
-    auto effectButton = new QPushButton("Preview / edit attack effect…");
-    effectButton->setObjectName("attackEditEffect");
-    animationLayout->addWidget(effectButton);
-    connect(effectButton, &QPushButton::clicked, this, &AttackEditor::editEffect);
-    right->addWidget(animation);
     auto advancedToggle = new QCheckBox("Advanced: preserved field IDs");
     right->addWidget(advancedToggle);
     advanced_ = text({}, right);
@@ -468,10 +499,138 @@ AttackEditor::AttackEditor(Project *p, QUndoStack *undo, std::function<void()> c
     notice_->setObjectName("attackNotice");
     right->addStretch();
     scroll->setWidget(details_);
-    split->addWidget(scroll);
+    inspectorSplit->addWidget(scroll);
+
+    // Right Presentation Column: Inline Battle Name Banner, Visual Effect & Audio, Live Class Motion Stage
+    auto presentationScroll = new QScrollArea;
+    presentationScroll->setWidgetResizable(true);
+    presentationScroll->setFrameShape(QFrame::NoFrame);
+    presentationScroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    auto presentationPane = new QWidget;
+    presentationPane->setObjectName("attackPresentationPane");
+    auto presLayout = new QVBoxLayout(presentationPane);
+
+    auto bannerBox = new QGroupBox("Battle name banner (90 × 15)");
+    bannerBox->setObjectName("attackBannerBox");
+    auto bannerLayout = new QVBoxLayout(bannerBox);
+    bannerPreview_ = new QLabel;
+    bannerPreview_->setObjectName("attackInlineBanner");
+    bannerPreview_->setAlignment(Qt::AlignCenter);
+    bannerPreview_->setMinimumHeight(52);
+    bannerPreview_->setStyleSheet("background: #1b241d; border: 1px solid #8c6c3b; border-radius: 4px; padding: 6px;");
+    bannerLayout->addWidget(bannerPreview_);
+    bannerStatus_ = text({}, bannerLayout);
+    bannerStatus_->setObjectName("attackBannerStatus");
+    auto bannerBtns = new QHBoxLayout;
+    auto genCaption = new QPushButton("Auto-generate");
+    genCaption->setObjectName("attackGenerateCaption");
+    genCaption->setToolTip("Generate 90 × 15 battle lettering from the current attack name.");
+    auto importCaption = new QPushButton("Import PNG…");
+    importCaption->setObjectName("attackImportCaption");
+    auto captionButton = new QPushButton("Paint pixels…");
+    captionButton->setObjectName("editAttackCaption");
+    resetCaption_ = new QPushButton("Reset");
+    resetCaption_->setObjectName("attackResetCaption");
+    bannerBtns->addWidget(genCaption);
+    bannerBtns->addWidget(importCaption);
+    bannerBtns->addWidget(captionButton);
+    bannerBtns->addWidget(resetCaption_);
+    bannerLayout->addLayout(bannerBtns);
+    connect(captionButton, &QPushButton::clicked, this, [this] { emit editCaption(selected()); });
+    connect(genCaption, &QPushButton::clicked, this, [this] {
+        if (selected() < 1) return;
+        try {
+            auto data = *project_->attacks();
+            auto a = data.entry(selected());
+            a.caption = data.generateCaption(a.name);
+            data.set(selected(), a);
+            publish(data, "Generate attack caption");
+        } catch (const std::exception &e) { notice_->setText(e.what()); }
+    });
+    connect(importCaption, &QPushButton::clicked, this, [this] {
+        if (selected() < 1) return;
+        const auto path = QFileDialog::getOpenFileName(this, "Import 90 × 15 caption", {}, "PNG (*.png)");
+        if (path.isEmpty()) return;
+        try {
+            auto data = *project_->attacks();
+            auto a = data.entry(selected());
+            a.caption = quantizeCaption(QImage(path));
+            data.set(selected(), a);
+            publish(data, "Import attack caption");
+        } catch (const std::exception &e) { notice_->setText(e.what()); }
+    });
+    connect(resetCaption_, &QPushButton::clicked, this, [this] {
+        if (selected() < 1) return;
+        try {
+            auto data = *project_->attacks();
+            data.restoreCaption(selected());
+            publish(data, "Restore attack caption");
+        } catch (const std::exception &e) { notice_->setText(e.what()); }
+    });
+    presLayout->addWidget(bannerBox);
+
+    auto visualBox = new QGroupBox("Visual effect && sound");
+    visualBox->setObjectName("attackVisualBox");
+    auto visualLayout = new QVBoxLayout(visualBox);
+    effectSummary_ = text({}, visualLayout);
+    effectSummary_->setObjectName("attackEffectSummary");
+    auto effectButton = new QPushButton("Edit visual effect && sound cues…");
+    effectButton->setObjectName("attackEditEffect");
+    visualLayout->addWidget(effectButton);
+    auto effectSecondaryBtns = new QHBoxLayout;
+    composeEffect_ = new QPushButton("Compose multi-part effect…");
+    composeEffect_->setObjectName("attackComposeEffect");
+    resetEffect_ = new QPushButton("Reset to original");
+    resetEffect_->setObjectName("attackResetEffect");
+    effectSecondaryBtns->addWidget(composeEffect_);
+    effectSecondaryBtns->addWidget(resetEffect_);
+    visualLayout->addLayout(effectSecondaryBtns);
+    connect(effectButton, &QPushButton::clicked, this, &AttackEditor::editEffect);
+    connect(composeEffect_, &QPushButton::clicked, this, &AttackEditor::composeEffect);
+    connect(resetEffect_, &QPushButton::clicked, this, [this] {
+        edit("Restore original attack effect", [](Attack &a) { a.visual = {}; });
+    });
+    presLayout->addWidget(visualBox);
+
+    auto animation = new QGroupBox("Class motion preview");
+    animation->setObjectName("attackMotionBox");
+    auto animationLayout = new QVBoxLayout(animation);
+    auto classRow = new QHBoxLayout;
+    classRow->addWidget(new QLabel("Class"));
+    previewClass_ = new QComboBox;
+    previewClass_->setObjectName("attackPreviewClass");
+    previewClass_->setMinimumContentsLength(14);
+    previewClass_->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
+    classRow->addWidget(previewClass_, 1);
+    animationLayout->addLayout(classRow);
+    liveStage_ = new ActorPoseEditor(project_->rom());
+    liveStage_->setObjectName("attackLiveStage");
+    liveStage_->setMinimumHeight(230);
+    animationLayout->addWidget(liveStage_, 1);
+    auto animationRow = new QHBoxLayout;
+    auto previewButton = new QPushButton("Pop-out preview…"),
+         animationButton = new QPushButton("Edit in Combat Animations…");
+    previewButton->setObjectName("attackPreview");
+    animationButton->setObjectName("attackEditAnimation");
+    animationRow->addWidget(previewButton);
+    animationRow->addWidget(animationButton);
+    animationLayout->addLayout(animationRow);
+    presLayout->addWidget(animation, 1);
+
+    presentationScroll->setWidget(presentationPane);
+    inspectorSplit->addWidget(presentationScroll);
+    inspectorSplit->setStretchFactor(0, 5);
+    inspectorSplit->setStretchFactor(1, 4);
+    inspectorSplit->setSizes({520, 480});
+    split->addWidget(inspectorSplit);
+    split->setStretchFactor(0, 0);
     split->setStretchFactor(1, 1);
-    split->setSizes({300, 950});
+    split->setSizes({265, 1020});
     connect(search_, &QLineEdit::textChanged, this, [this] { filter(); });
+    connect(categoryFilter_, &QComboBox::currentIndexChanged, this, [this] { filter(); });
+    connect(previewClass_, &QComboBox::currentIndexChanged, this, [this] {
+        if (!refreshing_) updateLiveStage();
+    });
     connect(list_, &QListWidget::currentRowChanged, this, [this] {
         if (!refreshing_)
             showAttack();
@@ -569,11 +728,20 @@ AttackEditor::AttackEditor(Project *p, QUndoStack *undo, std::function<void()> c
     });
     refresh();
 }
+void AttackEditor::showEvent(QShowEvent *event) {
+    QWidget::showEvent(event);
+    updateLiveStage();
+}
 int AttackEditor::selected() const {
     return list_->currentItem() ? list_->currentItem()->data(Qt::UserRole).toInt() : -1;
 }
 void AttackEditor::selectAttack(int id) {
     search_->clear();
+    if (categoryFilter_) {
+        const QSignalBlocker block(categoryFilter_);
+        categoryFilter_->setCurrentIndex(0);
+    }
+    filter();
     for (int i = 0; i < list_->count(); ++i)
         if (list_->item(i)->data(Qt::UserRole).toInt() == id) {
             list_->setCurrentRow(i);
@@ -581,11 +749,14 @@ void AttackEditor::selectAttack(int id) {
         }
 }
 void AttackEditor::filter() {
-    for (int i = 0; i < list_->count(); ++i)
-        list_->item(i)->setHidden(!list_->item(i)
-                                       ->data(Qt::UserRole + 1)
-                                       .toString()
-                                       .contains(search_->text(), Qt::CaseInsensitive));
+    const int wantedCat = categoryFilter_ ? categoryFilter_->currentData().toInt() : 0;
+    for (int i = 0; i < list_->count(); ++i) {
+        auto item = list_->item(i);
+        const bool matchText =
+            item->data(Qt::UserRole + 1).toString().contains(search_->text(), Qt::CaseInsensitive);
+        const bool matchCat = !wantedCat || item->data(Qt::UserRole + 2).toInt() == wantedCat;
+        item->setHidden(!(matchText && matchCat));
+    }
 }
 void AttackEditor::refresh() {
     if (refreshing_)
@@ -609,6 +780,7 @@ void AttackEditor::refresh() {
         item->setData(Qt::UserRole + 1, item->text() + " " +
                                             AttackData::effects().value(u8(a.data, 3)) + " " +
                                             AttackData::elements().value(u8(a.data, 1)));
+        item->setData(Qt::UserRole + 2, attackCategory(a));
     }
     for(int row=0;row<list_->count();++row)if(list_->item(row)->data(Qt::UserRole).toInt()==id)list_->setCurrentRow(row);
     if(!list_->currentItem()&&list_->count())list_->setCurrentRow(0);
@@ -863,7 +1035,58 @@ void AttackEditor::showAttack() {
                            .arg(a.animation)
                            .arg(QString::fromLatin1(a.data.toHex(' '))));
     showUsers();
+    if (bannerPreview_) {
+        const auto pixels = attacks.captionPixels(id);
+        bannerPreview_->setPixmap(QPixmap::fromImage(renderCaption(pixels))
+                                      .scaled(270, 45, Qt::KeepAspectRatio, Qt::FastTransformation));
+        bannerStatus_->setText(
+            templ ? "Spell arrays show the resolved spell's banner in battle."
+                  : (a.caption.isEmpty() ? "Original ROM banner · 4 shades"
+                                         : "Custom project banner · 4 shades"));
+        if (resetCaption_) resetCaption_->setEnabled(!templ && !a.caption.isEmpty());
+    }
+    if (effectSummary_) {
+        const int retailEff = u8(a.data, 0) < 2 ? -1 : EffectPlayer::retailEffect(a.animation);
+        QStringList summaryParts;
+        if (templ) {
+            summaryParts << "Uses the resolved spell's visual effect and sound cues.";
+        } else {
+            if (a.visual.frames)
+                summaryParts << QString("<b>Custom frame sequence:</b> %1 frames · start delay %2 ticks")
+                                    .arg(a.visual.frames->frames.size())
+                                    .arg(a.visual.delay);
+            else if (a.visual.nativeEffect >= 0)
+                summaryParts << QString("<b>ROM effect #%1</b> (override)").arg(a.visual.nativeEffect);
+            else if (retailEff >= 0)
+                summaryParts << QString("<b>Original ROM effect #%1</b>").arg(retailEff);
+            else
+                summaryParts << "<b>Physical strike</b> (no spell overlay assigned)";
+            if (a.visual.nativeEdited())
+                summaryParts << "Tint / size / offset customized";
+            if (a.visual.audio.enabled)
+                summaryParts << QString("Custom sound cues (%1)").arg(a.visual.audio.sounds.size());
+        }
+        effectSummary_->setText(summaryParts.join("<br>"));
+        const bool hasCustomVisual = a.visual.modified();
+        if (resetEffect_) resetEffect_->setEnabled(!templ && hasCustomVisual);
+        if (composeEffect_) composeEffect_->setEnabled(!templ);
+    }
+    updateLiveStage();
     notice_->clear();
+}
+void AttackEditor::updateLiveStage() {
+    if (!liveStage_ || !isVisible() || selected() < 1 || previewClass_->currentIndex() < 0)
+        return;
+    try {
+        project_->loadCombatArtwork();
+        const int cls = previewClass_->currentData().toInt();
+        liveStage_->setBodyAnimations(project_->bodyAnimationData());
+        liveStage_->setArtwork(project_->combatArtwork()->previewEdits());
+        liveStage_->selectPrivateSequence(
+            cls, 0, combatAnimationPose(*project_, {cls, 0, selected(), false}));
+        liveStage_->showReplacementPreview();
+    } catch (...) {
+    }
 }
 void AttackEditor::publish(const AttackData &next, const QString &title) {
     if (next.json() != project_->attacks()->json())
@@ -902,6 +1125,30 @@ void AttackEditor::editEffect() {
         edited.visual = dialog.visual();
         next.set(id, edited);
         publish(next, "Edit attack visual effect");
+    } catch (const std::exception &e) {
+        notice_->setText(e.what());
+    }
+}
+void AttackEditor::composeEffect() {
+    if (selected() < 1) return;
+    try {
+        const int id = selected();
+        const auto before = project_->attacks()->entry(id);
+        if (AttackData::isTemplate(before.behavior)) {
+            notice_->setText("Choose a resolved spell above to compose its visual effect.");
+            return;
+        }
+        EffectComposition model;
+        const bool existing = before.visual.frames && EffectComposition::contains(*before.visual.frames);
+        if (existing) model = EffectComposition::fromAsset(*before.visual.frames);
+        EffectComposer dialog(project_, model, this);
+        if (!existing && before.visual.frames) dialog.addPiece(*before.visual.frames);
+        if (dialog.exec() != QDialog::Accepted) return;
+        auto next = *project_->attacks();
+        auto edited = before;
+        edited.visual.frames = dialog.asset();
+        next.set(id, edited);
+        publish(next, "Compose attack visual effect");
     } catch (const std::exception &e) {
         notice_->setText(e.what());
     }

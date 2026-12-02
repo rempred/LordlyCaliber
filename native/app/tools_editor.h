@@ -11,7 +11,8 @@ namespace lordly {
 class ToolsEditor : public QWidget {
     Q_OBJECT
   public:
-    ToolsEditor(Project *, QUndoStack *, std::function<void()> changed, QWidget *parent = nullptr);
+    ToolsEditor(Project *, QUndoStack *, std::function<void()> changed, QWidget *parent = nullptr,
+                bool standalone = true);
 
   private:
     void refresh();

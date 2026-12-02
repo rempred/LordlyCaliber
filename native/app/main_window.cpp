@@ -1,6 +1,7 @@
 #include "app/attack_caption_editor.h"
 #include "app/main_window.h"
 #include "app/movement_types_editor.h"
+#include "app/names_text_editor.h"
 #include "app/rom_build_dialog.h"
 #include "app/table_transfer.h"
 #include "engine/weapon_status.h"
@@ -174,9 +175,7 @@ MainWindow::MainWindow(QWidget *parent, bool agentSession)
     undoGroup_->setActiveStack(undo_);
     connect(workspaces_, &QTabWidget::currentChanged, this, [this] {
         if(workspaces_->currentIndex()>=0)qInfo().noquote()<<"Workspace:"<<workspaces_->tabText(workspaces_->currentIndex());
-        const auto save = qobject_cast<SaveEditor *>(workspaces_->currentWidget());
-        undoGroup_->setActiveStack(
-            save ? (save->hasPendingUnitEdits() ? nullptr : save->undoStack()) : undo_);
+        updateActiveUndoStack();
     });
     QFile catalog(":/catalog.json");
     if (catalog.open(QIODevice::ReadOnly))
@@ -199,6 +198,19 @@ MainWindow::MainWindow(QWidget *parent, bool agentSession)
     file->addAction("Project code patches…", this, [this] {
         if (project_) showCodePatches(this,*project_,*undo_);
     })->setObjectName("showProjectCodePatches");
+    file->addAction("CLI && agent activity…", this, [this] {
+        if (!project_) return;
+        QDialog dialog(this);
+        dialog.setObjectName("agentsDialog");
+        dialog.setWindowTitle("CLI & Agent Activity");
+        dialog.resize(920, 620);
+        auto layout = new QVBoxLayout(&dialog);
+        layout->addWidget(new AgentsPage(project_.get(), undo_, &dialog), 1);
+        auto buttons = new QDialogButtonBox(QDialogButtonBox::Close);
+        connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+        layout->addWidget(buttons);
+        dialog.exec();
+    })->setObjectName("showAgentsDialog");
     file->addAction("Save sharing &archive…", this, [this] { saveProject(true); })
         ->setObjectName("saveSharingArchive");
     auto review = file->addAction("Review project &changes…", this, [this] {
@@ -343,61 +355,147 @@ void MainWindow::installProject(Project project) {
     project_ = std::make_unique<Project>(std::move(project));
     if (agentSession_)
         agentBaseline_ = std::make_unique<Project>(*project_);
-    addRecordWorkspace(Table::Classes, "Classes");
-    if(project_->rom().revision()==0) {
-        auto attacks=new AttackEditor(project_.get(),undo_,[this]{updateStatus();});
-        workspaces_->addTab(attacks,"Attacks");
-        auto combatAnimations = new CombatAnimationEditor(project_.get(), undo_, [this] { updateStatus(); });
-        workspaces_->addTab(combatAnimations, "Combat Animations");
-        connect(attacks,&AttackEditor::editAnimation,this,[this, combatAnimations](int classId,int attackId){
-            workspaces_->setCurrentWidget(combatAnimations);
-            combatAnimations->selectAttack(classId,attackId);
-        });
+    const bool rev0 = project_->rom().revision() == 0;
+
+    // 1. Classes (+ Movement Types)
+    if (rev0) {
+        auto classesWorkspace = new QTabWidget;
+        classesWorkspace->setObjectName("classesWorkspace");
+        classesWorkspace->addTab(createRecordWorkspace(Table::Classes), "Class Roster");
+        classesWorkspace->addTab(
+            new MovementTypesEditor(project_.get(), undo_, [this] { updateStatus(); }),
+            "Movement Types");
+        workspaces_->addTab(classesWorkspace, "Classes");
+    } else {
+        addRecordWorkspace(Table::Classes, "Classes");
     }
-    addRecordWorkspace(Table::Items, "Items");
-    addRecordWorkspace(Table::Consumables, "Consumables");
-    if (project_->rom().revision() == 0)
-        workspaces_->addTab(new CampaignEditor(project_.get(), undo_, [this] { updateStatus(); }),
-                            "Campaign");
-    if (project_->rom().revision() == 0) {
+
+    // 2. Attacks & Effects (and pre-build Campaign/Scenarios on Rev 0 so Shops & Encounters can be placed cleanly)
+    AttackEditor *attacks = nullptr;
+    CombatAnimationEditor *combatAnimations = nullptr;
+    CampaignEditor *campaign = nullptr;
+    ShopEditor *shops = nullptr;
+    EncounterEditor *encounters = nullptr;
+    QTabWidget *storylineTabs = nullptr;
+    if (rev0) {
+        attacks = new AttackEditor(project_.get(), undo_, [this] { updateStatus(); });
+        workspaces_->addTab(attacks, "Attacks and Effects");
+        combatAnimations =
+            new CombatAnimationEditor(project_.get(), undo_, [this] { updateStatus(); });
+        connect(attacks, &AttackEditor::editAnimation, this,
+                [this, combatAnimations](int classId, int attackId) {
+                    workspaces_->setCurrentWidget(combatAnimations);
+                    combatAnimations->selectAttack(classId, attackId);
+                });
+        campaign = new CampaignEditor(project_.get(), undo_, [this] { updateStatus(); });
+        if (auto scenarios = campaign->scenarioEditor()) {
+            shops = scenarios->takeShops();
+            encounters = scenarios->takeEncounters();
+            scenarios->detachGlobalClockRule();
+        }
+        storylineTabs = campaign->takeStorylineTabs();
+    }
+
+    // 3. Items & Shops (Equipment, Consumables, Shops)
+    auto itemsWorkspace = new QTabWidget;
+    itemsWorkspace->setObjectName("itemsWorkspace");
+    itemsWorkspace->addTab(createRecordWorkspace(Table::Items), "Equipment");
+    itemsWorkspace->addTab(createRecordWorkspace(Table::Consumables), "Consumables");
+    if (shops)
+        itemsWorkspace->addTab(shops, "Shops");
+    workspaces_->addTab(itemsWorkspace, "Items and Shops");
+
+    // 4. Combat Animations
+    if (combatAnimations)
+        workspaces_->addTab(combatAnimations, "Combat Animations");
+
+    // 5. Sprites & Portraits (pixel editors + Sprite & Effect Library)
+    auto library = new QTabWidget;
+    library->setObjectName("artLibraryTabs");
+    auto libraryArtwork = new SpriteEditor(project_.get(), undo_, [this] { updateStatus(); });
+    library->addTab(libraryArtwork, "Artwork");
+    if (rev0) {
+        auto effects = new EffectLibraryEditor(project_.get(), undo_, [this] { updateStatus(); });
+        library->addTab(effects, "Effects");
+        connect(effects, &EffectLibraryEditor::editArtwork, this,
+                [library, libraryArtwork](const QString &id) {
+                    libraryArtwork->selectAsset(id);
+                    library->setCurrentWidget(libraryArtwork);
+                });
         auto artwork = new QTabWidget;
         artwork->setObjectName("artWorkspace");
+        artwork->addTab(new PortraitEditor(project_.get(), undo_, [this] { updateStatus(); }),
+                        "Portraits");
+        artwork->addTab(new ArmyEditor(project_.get(), undo_, [this] { updateStatus(); }),
+                        "Army sprites");
         auto icons = new QTabWidget;
         icons->setObjectName("uiAndIcons");
         icons->addTab(new ArtEditor(project_.get(), undo_, [this] { updateStatus(); }),
                       "Item icons");
         icons->addTab(new CategoryIconEditor(project_.get(), undo_, [this] { updateStatus(); }),
                       "Class category icons");
+        auto captions = new AttackCaptionEditor(project_.get(), undo_, [this] { updateStatus(); });
+        icons->addTab(captions, "Attack names");
         artwork->addTab(icons, "UI and Icons");
-        auto captions=new AttackCaptionEditor(project_.get(),undo_,[this]{updateStatus();});
-        artwork->addTab(captions,"Attack names");
-        if(auto attacks=workspaces_->findChild<AttackEditor *>()) {
-            connect(attacks,&AttackEditor::editCaption,this,[this,artwork,captions](int id){
-                workspaces_->setCurrentWidget(artwork);artwork->setCurrentWidget(captions);captions->selectAttack(id);
-            });
-            connect(captions,&AttackCaptionEditor::openAttack,this,[this,attacks](int id){workspaces_->setCurrentWidget(attacks);attacks->selectAttack(id);});
+        if (attacks) {
+            connect(attacks, &AttackEditor::editCaption, this,
+                    [this, artwork, icons, captions](int id) {
+                        workspaces_->setCurrentWidget(artwork);
+                        artwork->setCurrentWidget(icons);
+                        icons->setCurrentWidget(captions);
+                        captions->selectAttack(id);
+                    });
+            connect(captions, &AttackCaptionEditor::openAttack, this,
+                    [this, attacks](int id) {
+                        workspaces_->setCurrentWidget(attacks);
+                        attacks->selectAttack(id);
+                    });
         }
-        artwork->addTab(new PortraitEditor(project_.get(), undo_, [this] { updateStatus(); }),
-                        "Portraits");
-        artwork->addTab(new ArmyEditor(project_.get(), undo_, [this] { updateStatus(); }),
-                        "Army sprites");
         artwork->addTab(new CombatEditor(project_.get(), undo_, [this] { updateStatus(); }),
                         "Shared actor sprites");
-        workspaces_->addTab(artwork, "Art and Animation");
+        artwork->addTab(library, "Sprite and Effect Library");
+        workspaces_->addTab(artwork, "Sprites and Portraits");
+    } else {
+        workspaces_->addTab(library, "Sprites and Portraits");
     }
-    workspaces_->addTab(new ToolsEditor(project_.get(), undo_, [this] { updateStatus(); }),
-                        "Tools");
-    if (project_->rom().revision() == 0) {
+
+    // 6. World and Scenarios (World Map, Scenarios, Neutral Encounters)
+    if (campaign) {
+        if (encounters)
+            campaign->addWorkspaceTab(encounters, "Neutral encounters");
+        workspaces_->addTab(campaign, "World and Scenarios");
+    }
+
+    // 7. Story and Cutscenes (Flow, Branches, Event rows, Cutscenes, Names and Descriptions)
+    if (storylineTabs) {
+        storylineTabs->addTab(
+            new NamesTextEditor(project_.get(), undo_, [this] { updateStatus(); }),
+            "Names and Descriptions");
+        workspaces_->addTab(storylineTabs, "Story and Cutscenes");
+    }
+
+    // 8. Rules and Balance
+    workspaces_->addTab(
+        new ToolsEditor(project_.get(), undo_, [this] { updateStatus(); }, nullptr, !rev0),
+        "Rules and Balance");
+
+    // 9. Playtest and Saves
+    if (rev0) {
+        auto playtestWorkspace = new QTabWidget;
+        playtestWorkspace->setObjectName("playtestWorkspace");
+        auto testing = new TestingEditor(project_->rom().sourcePath());
+        playtestWorkspace->addTab(testing, "Quick Playtest");
         auto save = new SaveEditor(project_.get());
         undoGroup_->addStack(save->undoStack());
         connect(save, &SaveEditor::changed, this, &MainWindow::updateStatus);
-        workspaces_->addTab(save, "Save Editor");
+        playtestWorkspace->addTab(save, "Save and Army Editor");
+        connect(playtestWorkspace, &QTabWidget::currentChanged, this,
+                &MainWindow::updateActiveUndoStack);
+        workspaces_->addTab(playtestWorkspace, "Playtest and Saves");
         if (auto cutscenes = workspaces_->findChild<CutsceneEditor *>())
             cutscenes->setSaveProvider([save]() -> const SaveDocument * {
                 return save->document() ? &*save->document() : nullptr;
             });
-        auto testing = new TestingEditor(project_->rom().sourcePath());
-        workspaces_->addTab(testing, "Testing");
         testing->setProjectRevision(projectRevision_, false);
         testBuildLock_.reset();
         const auto sourceId = QString::fromLatin1(sha256(project_->runtimeRom().bytes()).left(16));
@@ -426,36 +524,39 @@ void MainWindow::installProject(Project project) {
         });
         for (auto widget : workspaces_->findChildren<QWidget *>())
             if (auto scenario = dynamic_cast<ScenarioEditor *>(widget))
-                scenario->testScenario = [this, testing](int key) {
-                    workspaces_->setCurrentWidget(testing); testing->selectScenario(key);
+                scenario->testScenario = [this, playtestWorkspace, testing](int key) {
+                    workspaces_->setCurrentWidget(playtestWorkspace);
+                    playtestWorkspace->setCurrentWidget(testing);
+                    testing->selectScenario(key);
                 };
         connect(testing, &TestingEditor::editDefaultArmy, this,
-                [this, save, testing](const QByteArray &bytes) {
-                    if (save->editDefaultArmy(bytes, [this, testing](const QByteArray &army) {
+                [this, playtestWorkspace, save, testing](const QByteArray &bytes) {
+                    if (save->editDefaultArmy(bytes, [this, playtestWorkspace, testing](const QByteArray &army) {
                             testing->setDefaultArmy(army);
-                            workspaces_->setCurrentWidget(testing);
-                        }))
-                        workspaces_->setCurrentWidget(save);
+                            workspaces_->setCurrentWidget(playtestWorkspace);
+                            playtestWorkspace->setCurrentWidget(testing);
+                        })) {
+                        workspaces_->setCurrentWidget(playtestWorkspace);
+                        playtestWorkspace->setCurrentWidget(save);
+                    }
                 });
     }
-    auto library = new QTabWidget;
-    library->setObjectName("artLibraryTabs");
-    auto artwork = new SpriteEditor(project_.get(), undo_, [this] { updateStatus(); });
-    library->addTab(artwork, "Artwork");
-    if (project_->rom().revision() == 0) {
-        auto effects = new EffectLibraryEditor(project_.get(), undo_, [this] { updateStatus(); });
-        library->addTab(effects, "Effects");
-        connect(effects, &EffectLibraryEditor::editArtwork, this, [library, artwork](const QString &id) {
-            artwork->selectAsset(id);
-            library->setCurrentWidget(artwork);
-        });
-    }
-    workspaces_->addTab(library, "Art Library");
     for (auto drafts : workspaces_->findChildren<PendingEdits *>())
         connect(drafts, &PendingEdits::changed, this, &MainWindow::updateStatus);
     updateStatus();
 }
+void MainWindow::updateActiveUndoStack() {
+    auto activePage = workspaces_->currentWidget();
+    if (auto subTabs = qobject_cast<QTabWidget *>(activePage))
+        activePage = subTabs->currentWidget();
+    const auto save = qobject_cast<SaveEditor *>(activePage);
+    undoGroup_->setActiveStack(
+        save ? (save->hasPendingUnitEdits() ? nullptr : save->undoStack()) : undo_);
+}
 void MainWindow::addRecordWorkspace(Table table, const QString &title) {
+    workspaces_->addTab(createRecordWorkspace(table), title);
+}
+QWidget *MainWindow::createRecordWorkspace(Table table) {
     auto page = new QWidget;
     auto layout = new QVBoxLayout(page);
     auto search = new QLineEdit;
@@ -1202,9 +1303,9 @@ void MainWindow::addRecordWorkspace(Table table, const QString &title) {
                 [=] { showColumns(columns->currentData().toString()); });
         columns->setCurrentIndex(columns->findData("Stats"));
     }
-    workspaces_->addTab(page, title);
     if (setup) sections->setCurrentIndex(sections->findText("Overview"));
     grid->selectRow(1);
+    return page;
 }
 void MainWindow::openProject() {
     if (loading_)

@@ -77,6 +77,19 @@ static int selected(QComboBox *box) {
         throw Error("Choose a listed value or finish the search before applying");
     return box->currentData().toInt();
 }
+static void revealAncestors(QWidget *widget) {
+    if (!widget) return;
+    for (auto parent = widget->parentWidget(); parent; parent = parent->parentWidget()) {
+        if (auto tabs = qobject_cast<QTabWidget *>(parent))
+            for (int i = 0; i < tabs->count(); ++i)
+                if (tabs->widget(i) == widget || tabs->widget(i)->isAncestorOf(widget))
+                    tabs->setCurrentIndex(i);
+        if (auto stack = qobject_cast<QStackedWidget *>(parent))
+            for (int i = 0; i < stack->count(); ++i)
+                if (stack->widget(i) == widget || stack->widget(i)->isAncestorOf(widget))
+                    stack->setCurrentIndex(i);
+    }
+}
 ScenarioEditor::ScenarioEditor(Project *project, QUndoStack *undo, std::function<void()> changed,
                                QWidget *parent)
     : QWidget(parent), project_(project), undo_(undo), changed_(std::move(changed)) {
@@ -84,7 +97,7 @@ ScenarioEditor::ScenarioEditor(Project *project, QUndoStack *undo, std::function
     auto layout = new QVBoxLayout(this);
     layout->setContentsMargins(0, 0, 0, 0);
     layout->setSpacing(0);
-    auto navigation = new QTabBar;
+    auto navigation = navigation_ = new QTabBar;
     navigation->setObjectName("scenarioNavigation");
     navigation->setExpanding(false);
     navigation->setDrawBase(false);
@@ -121,7 +134,7 @@ ScenarioEditor::ScenarioEditor(Project *project, QUndoStack *undo, std::function
     details_ = new QWidget;
     auto detail = new QVBoxLayout(details_);
     detail->setContentsMargins(0, 0, 0, 0);
-    auto pages = new QStackedWidget;
+    auto pages = pages_ = new QStackedWidget;
     pages->setProperty("navigationBar", QVariant::fromValue<QObject *>(navigation));
     pages->setObjectName("scenarioPages");
     detail->addWidget(pages, 1);
@@ -180,7 +193,8 @@ ScenarioEditor::ScenarioEditor(Project *project, QUndoStack *undo, std::function
     timeHelp->setWordWrap(true);
     clockForm->addRow(timeHelp);
     settingsLayout->addWidget(clockBox);
-    settingsLayout->addWidget(new GameRulesEditor(project_, undo_, changed_, {"clock"}));
+    clockRule_ = new GameRulesEditor(project_, undo_, changed_, {"clock"});
+    settingsLayout->addWidget(clockRule_);
     auto rewardBox = new QGroupBox("Completion item reward");
     auto rewardForm = new QFormLayout(rewardBox);
     auto rewardHelp = new QLabel("The completion screen awards the primary boss item. If that item was already collected or is None, it uses the fallback boss item. These choices also update the corresponding squad's drop.");
@@ -222,9 +236,10 @@ ScenarioEditor::ScenarioEditor(Project *project, QUndoStack *undo, std::function
         shops_ = new ShopEditor(project_, undo_, changed_);
         addPage(shops_, "Shops");
         shops_->findChild<QComboBox *>("shopScope")->setCurrentIndex(0);
-        map_->editShop = [this, pages](int id, int town) {
+        map_->editShop = [this](int id, int town) {
+            if (!shops_) return;
             shops_->selectShop(id, town);
-            pages->setCurrentWidget(shops_);
+            revealAncestors(shops_);
         };
     }
     if (project_->encounters()) {
@@ -311,6 +326,36 @@ ScenarioEditor::ScenarioEditor(Project *project, QUndoStack *undo, std::function
 int ScenarioEditor::key() const {
     const auto item = scenarios_->currentItem();
     return item && (item->flags() & Qt::ItemIsEnabled) ? item->data(Qt::UserRole).toInt() : -1;
+}
+void ScenarioEditor::removePageWidget(QWidget *page) {
+    if (!page || !pages_ || !navigation_) return;
+    const int idx = pages_->indexOf(page);
+    if (idx < 0) return;
+    const QSignalBlocker b1(pages_), b2(navigation_);
+    pages_->removeWidget(page);
+    navigation_->removeTab(idx);
+    if (pages_->count() > 0) {
+        const int next = std::clamp(pages_->currentIndex(), 0, pages_->count() - 1);
+        pages_->setCurrentIndex(next);
+        navigation_->setCurrentIndex(next);
+    }
+}
+ShopEditor *ScenarioEditor::takeShops() {
+    if (!shops_) return nullptr;
+    removePageWidget(shops_);
+    if (auto scope = shops_->findChild<QComboBox *>("shopScope"))
+        scope->setCurrentIndex(1);
+    return shops_;
+}
+EncounterEditor *ScenarioEditor::takeEncounters() {
+    if (!encounters_) return nullptr;
+    removePageWidget(encounters_);
+    return encounters_;
+}
+void ScenarioEditor::detachGlobalClockRule() {
+    if (!clockRule_) return;
+    delete clockRule_;
+    clockRule_ = nullptr;
 }
 void ScenarioEditor::selectScenario(int key) {
     search_->clear();

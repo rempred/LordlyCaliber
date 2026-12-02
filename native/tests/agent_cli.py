@@ -142,7 +142,7 @@ def main():
         y = canvas["height"] // 2
         for event, x in (("press", 2), ("move", canvas["width"] - 2), ("release", canvas["width"] - 2)):
             request("pointer", id=canvas["id"], event=event, x=x, y=y)
-        request("select", name="workspaceNavigation", text="Consumables")
+        request("openPage", path=["Items and Shops", "Consumables"])
         rows = request("items", name="consumablesTable")["items"]
         leaf = next(i for i, row in enumerate(rows) if "Heal Leaf" in row)
         request("select", name="consumablesTable", index=[leaf])

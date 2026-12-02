@@ -88,13 +88,12 @@ class StoryAuthoringTests : public QObject {
         window.show();
         window.loadRom(input);
         QTRY_VERIFY_WITH_TIMEOUT(window.findChild<QTabWidget *>("storylineTabs"), 30000);
-        auto campaign = window.findChild<QWidget *>("campaignEditor");
-        tab(qobject_cast<QTabWidget *>(window.centralWidget()), "Campaign");
-        tab(campaign->findChild<QTabWidget *>("campaignTabs"), "Storyline");
-        tab(campaign->findChild<QTabWidget *>("storylineTabs"), "Cutscenes");
-        auto scenes = campaign->findChild<QListWidget *>("cutsceneScenes");
+        auto storyline = window.findChild<QTabWidget *>("storylineTabs");
+        tab(qobject_cast<QTabWidget *>(window.centralWidget()), "Story and Cutscenes");
+        tab(storyline, "Cutscenes");
+        auto scenes = storyline->findChild<QListWidget *>("cutsceneScenes");
         QTRY_VERIFY_WITH_TIMEOUT(scenes && scenes->count() > 1000, 30000);
-        auto editor = campaign;
+        auto editor = storyline;
         QTimer::singleShot(0, [&] {
             auto d = qobject_cast<QDialog *>(QApplication::activeModalWidget());
             QVERIFY(d);
@@ -103,7 +102,7 @@ class StoryAuthoringTests : public QObject {
         });
         click(button(editor, "sceneCreate"));
         QCOMPARE(scenes->currentItem()->text(), "The Last Ferry");
-        auto stage = campaign->findChild<ScenePreview *>();
+        auto stage = storyline->findChild<ScenePreview *>();
         auto canvas = stage->findChild<QGraphicsView *>("sceneCanvas");
         auto tick = stage->findChild<QSpinBox *>("scenePosition");
         auto cast = stage->findChild<QComboBox *>("sceneLiveActors");

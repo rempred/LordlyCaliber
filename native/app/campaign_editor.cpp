@@ -39,6 +39,7 @@
 #include <QShowEvent>
 #include <QSpinBox>
 #include <QSplitter>
+#include <QStackedWidget>
 #include <QTabBar>
 #include <QTabWidget>
 #include <QTableWidget>
@@ -94,6 +95,19 @@ QString entryIdentity(const EntryConditions &entry) {
     for(const auto &condition:entry.numbers)checks.insert(condition.comparisonOffset);
     auto offsets=checks.values();std::sort(offsets.begin(),offsets.end());QString key=QString::number(entry.eventOffset);
     for(int at:offsets)key+="/"+QString::number(at);return key;
+}
+void revealAncestors(QWidget *widget) {
+    if (!widget) return;
+    for (auto parent = widget->parentWidget(); parent; parent = parent->parentWidget()) {
+        if (auto tabs = qobject_cast<QTabWidget *>(parent))
+            for (int i = 0; i < tabs->count(); ++i)
+                if (tabs->widget(i) == widget || tabs->widget(i)->isAncestorOf(widget))
+                    tabs->setCurrentIndex(i);
+        if (auto stack = qobject_cast<QStackedWidget *>(parent))
+            for (int i = 0; i < stack->count(); ++i)
+                if (stack->widget(i) == widget || stack->widget(i)->isAncestorOf(widget))
+                    stack->setCurrentIndex(i);
+    }
 }
 } // namespace
 class CampaignCanvas final : public QWidget {
@@ -567,7 +581,7 @@ CampaignEditor::CampaignEditor(Project *p, QUndoStack *undo, std::function<void(
     events_->editCutscene = [this](int selector,int row,int at) { openCutscene(selector,row,at); };
     scenarios_->openStoryline = [this](int key) {
         const auto rows = project_->sceneEvents()->scenarioRows(key);
-        tabs_->setCurrentWidget(story_);
+        revealAncestors(story_);
         story_->setCurrentIndex(0);
         refreshFlow();
         for (int i = 0; i < flow_->topLevelItemCount(); ++i) {
@@ -608,11 +622,12 @@ CampaignEditor::CampaignEditor(Project *p, QUndoStack *undo, std::function<void(
         else if (kind == "scene")
             openCutscene(id);
         else if (kind == "scenario") {
-            tabs_->setCurrentWidget(scenarios_);
+            revealAncestors(scenarios_);
             scenarios_->selectScenario(id);
             scenarios_->findChild<QTabBar *>("scenarioNavigation")->setCurrentIndex(0);
         } else if (kind == "node") {
             branchNode_->setCurrentIndex(branchNode_->findData(id));
+            revealAncestors(story_);
             story_->setCurrentIndex(1);
         }
     };
@@ -709,7 +724,7 @@ CampaignEditor::CampaignEditor(Project *p, QUndoStack *undo, std::function<void(
             return;
         branchNode_->setCurrentIndex(
             branchNode_->findData(nodes_->currentItem()->data(Qt::UserRole)));
-        tabs_->setCurrentWidget(story_);
+        revealAncestors(story_);
         story_->setCurrentIndex(1);
     });
     connect(addRule, &QPushButton::clicked, this, [this] { editRule(-1); });
@@ -865,6 +880,7 @@ void CampaignEditor::selectNode(int node) {
     for (int row = 0; row < nodes_->count(); ++row)
         if (nodes_->item(row)->data(Qt::UserRole).toInt() == node) {
             preferredNode_=node;
+            revealAncestors(this);
             tabs_->setCurrentIndex(0);
             nodes_->setCurrentRow(row);
             showNode();
@@ -872,20 +888,33 @@ void CampaignEditor::selectNode(int node) {
         }
 }
 void CampaignEditor::selectEvent(int row, int offset) {
-    tabs_->setCurrentWidget(story_);
+    revealAncestors(story_);
     story_->setCurrentWidget(events_);
     events_->selectEventRow(row, offset);
+}
+QTabWidget *CampaignEditor::takeStorylineTabs() {
+    if (!story_ || !tabs_) return story_;
+    const int idx = tabs_->indexOf(story_);
+    if (idx >= 0) {
+        tabs_->tabBar()->setTabButton(idx, QTabBar::RightSide, nullptr);
+        tabs_->removeTab(idx);
+    }
+    refreshFlow();
+    return story_;
+}
+void CampaignEditor::addWorkspaceTab(QWidget *page, const QString &title) {
+    if (page && tabs_) tabs_->addTab(page, title);
 }
 void CampaignEditor::openCutscene(int selector,int eventRow,int requestOffset) {
     for (const auto &id : project_->scenePrograms()->scenes())
         if (project_->scenePrograms()->resource(id).selectors.contains(selector)) {
-            tabs_->setCurrentWidget(story_);
+            revealAncestors(story_);
             story_->setCurrentIndex(3);
-            auto search = findChild<QLineEdit *>("cutsceneScenesSearch");
-            if(auto filter=findChild<QComboBox *>("cutsceneEventRow"))filter->setCurrentIndex(0);
+            auto search = story_->findChild<QLineEdit *>("cutsceneScenesSearch");
+            if(auto filter=story_->findChild<QComboBox *>("cutsceneEventRow"))filter->setCurrentIndex(0);
             if (search)
                 search->clear();
-            auto scenes = findChild<QListWidget *>("cutsceneScenes");
+            auto scenes = story_->findChild<QListWidget *>("cutsceneScenes");
             if (!scenes)
                 return;
             for (int row = 0; row < scenes->count(); ++row)
@@ -1004,10 +1033,10 @@ void CampaignEditor::showBranches() {
     else if(routeInfo_->text().isEmpty()){routeInfo_->setText("No entry branches for this location.");routeInfo_->show();}
     const auto selected=rules_->currentRow()>=0?rules_->item(rules_->currentRow(),0):nullptr;
     const bool custom=selected && selected->data(Qt::UserRole).toInt()>=0;
-    findChild<QPushButton *>("storylineEditBranch")->setEnabled(selected!=nullptr);
-    findChild<QPushButton *>("storylineEditBranch")->setText(custom?"Edit branch…":"Edit entry conditions…");
-    findChild<QPushButton *>("storylineRemoveBranch")->setEnabled(custom);
-    findChild<QPushButton *>("storylineOpenEvent")->setEnabled(selected!=nullptr);
+    story_->findChild<QPushButton *>("storylineEditBranch")->setEnabled(selected!=nullptr);
+    story_->findChild<QPushButton *>("storylineEditBranch")->setText(custom?"Edit branch…":"Edit entry conditions…");
+    story_->findChild<QPushButton *>("storylineRemoveBranch")->setEnabled(custom);
+    story_->findChild<QPushButton *>("storylineOpenEvent")->setEnabled(selected!=nullptr);
     rules_->resizeRowsToContents();
     showBranchConditions();
 }

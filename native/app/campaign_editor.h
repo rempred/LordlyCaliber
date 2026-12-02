@@ -23,6 +23,10 @@ class CampaignEditor : public QWidget {
     CampaignEditor(Project *, QUndoStack *, std::function<void()>, QWidget *parent = nullptr);
     void selectNode(int node);
     void selectEvent(int row, int offset = -1);
+    ScenarioEditor *scenarioEditor() const { return scenarios_; }
+    QTabWidget *storylineTabs() const { return story_; }
+    QTabWidget *takeStorylineTabs();
+    void addWorkspaceTab(QWidget *page, const QString &title);
 
   private:
     void refresh();

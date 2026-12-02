@@ -66,7 +66,10 @@ void MainWindow::navigateTo(const EditLocation &location) {
         QWidget *destination = nullptr;
         const auto &kind = location.editor;
         if (kind == "agents") {
-            reveal(findChild<QWidget *>("agentsPage"));
+            if (auto page = findChild<QWidget *>("agentsPage"))
+                reveal(page);
+            else if (auto action = findChild<QAction *>("showAgentsDialog"))
+                action->trigger();
             return;
         }
         if (kind == "Code patches") {
@@ -174,7 +177,7 @@ void MainWindow::navigateTo(const EditLocation &location) {
                     }
             } else {
                 for(auto widget:findChildren<QWidget *>())if(auto campaign=dynamic_cast<CampaignEditor *>(widget)) {
-                    reveal(campaign);campaign->selectEvent(id);destination=campaign;break;
+                    campaign->selectEvent(id);destination=findChild<QWidget *>("storylineEvents");break;
                 }
             }
         } else if (kind == "scenarios" || kind == "scenarioSettings" || kind == "map" || kind == "town" || kind == "battlefield") {
@@ -207,11 +210,11 @@ void MainWindow::navigateTo(const EditLocation &location) {
                 }
         } else if (kind == "story-event") {
             for(auto widget:findChildren<QWidget *>())if(auto campaign=dynamic_cast<CampaignEditor *>(widget)) {
-                reveal(campaign);campaign->selectEvent(id,location.child);destination=campaign;break;
+                campaign->selectEvent(id,location.child);destination=findChild<QWidget *>("storylineEvents");break;
             }
         } else if (kind == "campaignNode") {
             for(auto widget:findChildren<QWidget *>())if(auto campaign=dynamic_cast<CampaignEditor *>(widget)) {
-                reveal(campaign);campaign->selectNode(id);destination=campaign;break;
+                campaign->selectNode(id);destination=findChild<QWidget *>("campaignMapCanvas");break;
             }
         } else if (kind == "combatAnimation") {
             destination = combo("combatAnimationClass", id);
