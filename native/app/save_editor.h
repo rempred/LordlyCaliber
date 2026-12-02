@@ -16,7 +16,8 @@ class SaveEditor : public QWidget {
     explicit SaveEditor(Project *, QWidget *parent = nullptr);
     ~SaveEditor() override;
     void loadBytes(const QByteArray &, const QString &sourcePath = {});
-    bool editDefaultArmy(const QByteArray &, std::function<void(const QByteArray &)>);
+    bool editDefaultArmy(const QByteArray &, std::function<void(const QByteArray &)>,
+                         std::function<void()> onCancel = {});
     bool editStartingArmy(const QByteArray &, std::function<void(const QByteArray &)>);
     void exportFile(const QString &);
     const std::optional<SaveDocument> &document() const {
@@ -75,8 +76,11 @@ class SaveEditor : public QWidget {
     QLabel *status_, *error_;
     QTabWidget *tables_;
     QPushButton *export_, *restore_, *undoButton_, *redoButton_;
-    QPushButton *defaultArmy_;
+    QWidget *testerBanner_ = nullptr;
+    QLabel *testerBannerLabel_ = nullptr;
+    QPushButton *defaultArmy_, *cancelDefaultArmy_ = nullptr;
     std::function<void(const QByteArray &)> defaultArmySink_;
+    std::function<void()> defaultArmyCancel_;
     bool pendingUnitEdits_ = false;
 };
 } // namespace lordly

@@ -7,6 +7,7 @@
 #include <QCheckBox>
 #include <QComboBox>
 #include <QFormLayout>
+#include <QGroupBox>
 #include <QHBoxLayout>
 #include <QJsonArray>
 #include <QLabel>
@@ -65,7 +66,7 @@ class FamilyIconCommand final : public QUndoCommand {
     QJsonObject before_, after_;
 };
 PromotionEditor::PromotionEditor(Project *project, QUndoStack *undo, std::function<void()> changed,
-                                 QWidget *parent)
+                                 QWidget *parent, bool compactMode)
     : QWidget(parent), project_(project), undo_(undo), changed_(std::move(changed)) {
     setObjectName("promotionEditor");
     auto outer = new QVBoxLayout(this);
@@ -228,11 +229,22 @@ PromotionEditor::PromotionEditor(Project *project, QUndoStack *undo, std::functi
         edit("Assign class family",
              [this](Promotion &p) { p.assign(id_, families_->currentData().toInt()); });
     });
-    layout->addSpacing(18);
-    auto heading = new QLabel("Create a family");
-    layout->addWidget(heading);
+    layout->addSpacing(8);
+    auto manageFamiliesToggle = new QPushButton("Manage class families && links…");
+    manageFamiliesToggle->setObjectName("promotionManageFamiliesToggle");
+    manageFamiliesToggle->setCheckable(true);
+    manageFamiliesToggle->setChecked(!compactMode);
+    layout->addWidget(manageFamiliesToggle, 0, Qt::AlignLeft);
+    auto familyAdminBox = new QGroupBox("Class Families && Cross-Family Links");
+    familyAdminBox->setObjectName("promotionFamilyAdminBox");
+    familyAdminBox->setVisible(!compactMode);
+    connect(manageFamiliesToggle, &QPushButton::toggled, familyAdminBox, &QWidget::setVisible);
+    auto adminLayout = new QVBoxLayout(familyAdminBox);
+    layout->addWidget(familyAdminBox);
+    auto heading = new QLabel("<b>Create a family</b>");
+    adminLayout->addWidget(heading);
     auto familyForm = new QFormLayout;
-    layout->addLayout(familyForm);
+    adminLayout->addLayout(familyForm);
     name_ = new QLineEdit;
     name_->setPlaceholderText("Family name");
     name_->setMaxLength(80);
@@ -257,7 +269,7 @@ PromotionEditor::PromotionEditor(Project *project, QUndoStack *undo, std::functi
     createActions->addWidget(createIcon);
     auto deleteFamily=new QPushButton("Delete family…");deleteFamily->setObjectName("deleteFamily");createActions->addWidget(deleteFamily);
     connect(deleteFamily,&QPushButton::clicked,this,[this]{showCustomContent(this,project_,undo_,"families");});
-    layout->addLayout(createActions);
+    adminLayout->addLayout(createActions);
     connect(add, &QPushButton::clicked, this, [this] {
         edit("Create class family", [this](Promotion &p) {
             p.assign(id_, p.createFamily(name_->text(),
@@ -270,10 +282,10 @@ PromotionEditor::PromotionEditor(Project *project, QUndoStack *undo, std::functi
                    "Class-change rules control manual changes and optional special targets; "
                    "compatibility, stats, equipment and story conditions still apply.");
     detail->setWordWrap(true);
-    layout->addWidget(detail);
-    layout->addSpacing(18);
+    adminLayout->addWidget(detail);
+    adminLayout->addSpacing(10);
     auto linkHeading = new QLabel("<b>Family links — editor feature</b>");
-    layout->addWidget(linkHeading);
+    adminLayout->addWidget(linkHeading);
     auto linkHelp = new QLabel(
         "<p><b>Retail does not use links between separate class families.</b> This editor feature "
         "lets you keep separate families while sharing manual class-change choices.</p>"
@@ -286,17 +298,17 @@ PromotionEditor::PromotionEditor(Project *project, QUndoStack *undo, std::functi
         "apply. Family None cannot be linked.</p>");
     linkHelp->setObjectName("familyLinksHelp");
     linkHelp->setWordWrap(true);
-    layout->addWidget(linkHelp);
+    adminLayout->addWidget(linkHelp);
     linksTitle_ = new QLabel;
     linksTitle_->setWordWrap(true);
-    layout->addWidget(linksTitle_);
+    adminLayout->addWidget(linksTitle_);
     links_ = new QListWidget;
     links_->setObjectName("familyLinks");
     links_->setMaximumHeight(170);
-    layout->addWidget(links_);
+    adminLayout->addWidget(links_);
     auto applyLinks = new QPushButton("Apply family links");
     applyLinks->setObjectName("applyFamilyLinks");
-    layout->addWidget(applyLinks);
+    adminLayout->addWidget(applyLinks);
     connect(applyLinks, &QPushButton::clicked, this, [this] {
         QSet<int> links;
         for (int row = 0; row < links_->count(); ++row)

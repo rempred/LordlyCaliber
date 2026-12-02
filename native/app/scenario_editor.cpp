@@ -438,6 +438,7 @@ ShopEditor *ScenarioEditor::takeShops() {
     removePageWidget(shops_);
     if (auto scope = shops_->findChild<QComboBox *>("shopScope"))
         scope->setCurrentIndex(1);
+    shops_->setPriceCalculatorExpanded(false);
     return shops_;
 }
 EncounterEditor *ScenarioEditor::takeEncounters() {

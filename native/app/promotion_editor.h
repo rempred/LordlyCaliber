@@ -16,7 +16,7 @@ class PromotionEditor : public QWidget {
     Q_OBJECT
   public:
     PromotionEditor(Project *project, QUndoStack *undo, std::function<void()> changed,
-                    QWidget *parent = nullptr);
+                    QWidget *parent = nullptr, bool compactMode = false);
     void selectClass(int id);
     void showOwnEntry();
 

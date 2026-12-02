@@ -487,7 +487,7 @@ void MainWindow::installProject(Project project) {
     if (rev0) {
         auto playtestWorkspace = new QTabWidget;
         playtestWorkspace->setObjectName("playtestWorkspace");
-        auto testing = new TestingEditor(project_->rom().sourcePath());
+        auto testing = new TestingEditor(project_->rom().sourcePath(), nullptr, true);
         playtestWorkspace->addTab(testing, "Quick Playtest");
         auto save = new SaveEditor(project_.get());
         undoGroup_->addStack(save->undoStack());
@@ -535,11 +535,17 @@ void MainWindow::installProject(Project project) {
                 };
         connect(testing, &TestingEditor::editDefaultArmy, this,
                 [this, playtestWorkspace, save, testing](const QByteArray &bytes) {
-                    if (save->editDefaultArmy(bytes, [this, playtestWorkspace, testing](const QByteArray &army) {
-                            testing->setDefaultArmy(army);
-                            workspaces_->setCurrentWidget(playtestWorkspace);
-                            playtestWorkspace->setCurrentWidget(testing);
-                        })) {
+                    auto returnToTesting = [this, playtestWorkspace, testing] {
+                        workspaces_->setCurrentWidget(playtestWorkspace);
+                        playtestWorkspace->setCurrentWidget(testing);
+                    };
+                    if (save->editDefaultArmy(
+                            bytes,
+                            [testing, returnToTesting](const QByteArray &army) {
+                                testing->setDefaultArmy(army);
+                                returnToTesting();
+                            },
+                            returnToTesting)) {
                         workspaces_->setCurrentWidget(playtestWorkspace);
                         playtestWorkspace->setCurrentWidget(save);
                     }
@@ -1144,7 +1150,7 @@ QWidget *MainWindow::createRecordWorkspace(Table table) {
         }
     }
     if (table == Table::Classes) {
-        promotion = new PromotionEditor(project_.get(), undo_, [this] { updateStatus(); });
+        promotion = new PromotionEditor(project_.get(), undo_, [this] { updateStatus(); }, nullptr, true);
         connect(promotion, &PromotionEditor::promotionClassRequested, this, [this, promotion](int id) {
             navigateTo({"classes", id, -1, "section:Promotion"});
             promotion->showOwnEntry();

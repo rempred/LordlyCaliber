@@ -14643,6 +14643,68 @@ QVERIFY(editor.grab().save("campaign-world-map.png"));
         undo->undo();
         QCOMPARE(normalPass->value(), 51.0);
     }
+    void classesItemsAndPlaytestStudio() {
+        const auto path = qEnvironmentVariable("LORDLY_TEST_ROM");
+        if (path.isEmpty()) QSKIP("Private ROM required");
+        applyEditorTheme(*qApp);
+        MainWindow window;
+        window.resize(1440, 900);
+        window.show();
+        window.loadRom(path);
+        QTRY_VERIFY_WITH_TIMEOUT(window.findChild<TestingEditor *>(), 15000);
+
+        auto topTabs = qobject_cast<QTabWidget *>(window.findChild<QTabBar *>("workspaceNavigation")->parentWidget());
+        QVERIFY(topTabs);
+
+        // 1. Classes -> Promotion starts uncluttered with collapsible Class Families & Links
+        topTabs->setCurrentIndex(0);
+        auto section = window.findChild<QComboBox *>("classesInspectorSection");
+        QVERIFY(section);
+        section->setCurrentIndex(section->findText("Promotion"));
+        auto promoToggle = window.findChild<QPushButton *>("promotionManageFamiliesToggle");
+        auto promoBox = window.findChild<QWidget *>("promotionFamilyAdminBox");
+        QVERIFY(promoToggle && promoBox && !promoToggle->isChecked() && !promoBox->isVisible());
+        promoToggle->setChecked(true);
+        QVERIFY(promoBox->isVisible());
+
+        // 2. Items and Shops -> Shops starts with full-height stock lists + collapsible Price calculator
+        for (int i = 0; i < topTabs->count(); ++i)
+            if (topTabs->tabText(i) == "Items and Shops") topTabs->setCurrentIndex(i);
+        auto itemsTabs = qobject_cast<QTabWidget *>(topTabs->currentWidget());
+        QVERIFY(itemsTabs);
+        for (int i = 0; i < itemsTabs->count(); ++i)
+            if (itemsTabs->tabText(i) == "Shops") itemsTabs->setCurrentIndex(i);
+        auto priceToggle = window.findChild<QPushButton *>("shopPriceCalculatorToggle");
+        auto priceLabel = window.findChild<QLabel *>("shopPurchaseResult");
+        QVERIFY(priceToggle && priceLabel && !priceToggle->isChecked() && !priceLabel->isVisible());
+        priceToggle->setChecked(true);
+        QVERIFY(priceLabel->isVisible());
+
+        // 3. Playtest and Saves -> Quick Playtest compact launch bar + Tester Army Back banner
+        for (int i = 0; i < topTabs->count(); ++i)
+            if (topTabs->tabText(i) == "Playtest and Saves") topTabs->setCurrentIndex(i);
+        auto playtestTabs = qobject_cast<QTabWidget *>(topTabs->currentWidget());
+        auto testing = window.findChild<TestingEditor *>();
+        auto save = window.findChild<SaveEditor *>();
+        QVERIFY(playtestTabs && testing && save);
+        playtestTabs->setCurrentWidget(testing);
+        QTRY_VERIFY_WITH_TIMEOUT(testing->ready(), 30000);
+        auto setupToggle = testing->findChild<QPushButton *>("testingSetupToggle");
+        auto setupDrawer = testing->findChild<QWidget *>("testingSetupDrawer");
+        QVERIFY(setupToggle && setupDrawer && !setupToggle->isChecked() && !setupDrawer->isVisible());
+        QTest::qWait(25);
+        QVERIFY(window.grab().save("native/build/quick-playtest-studio.png"));
+
+        testing->findChild<QPushButton *>("seederEditArmy")->click();
+        QCOMPARE(playtestTabs->currentWidget(), save);
+        auto banner = save->findChild<QWidget *>("saveTesterArmyBanner");
+        auto backBtn = save->findChild<QPushButton *>("saveCancelDefaultArmy");
+        QVERIFY(banner && backBtn && banner->isVisible() && backBtn->isVisible());
+        QTest::qWait(25);
+        QVERIFY(window.grab().save("native/build/tester-army-banner.png"));
+        backBtn->click();
+        QCOMPARE(playtestTabs->currentWidget(), testing);
+    }
 };
 QTEST_MAIN(UiTests)
 #include "ui_tests.moc"

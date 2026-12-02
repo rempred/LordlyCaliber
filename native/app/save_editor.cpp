@@ -192,6 +192,30 @@ SaveEditor::SaveEditor(Project *project, QWidget *parent)
     : QWidget(parent), project_(project), undo_(new QUndoStack(this)) {
     setObjectName("saveEditor");
     auto layout = new QVBoxLayout(this);
+    testerBanner_ = new QGroupBox;
+    testerBanner_->setObjectName("saveTesterArmyBanner");
+    auto bannerRow = new QHBoxLayout(testerBanner_);
+    bannerRow->setContentsMargins(10, 6, 10, 6);
+    cancelDefaultArmy_ = new QPushButton("< Back to Quick Playtest");
+    cancelDefaultArmy_->setObjectName("saveCancelDefaultArmy");
+    bannerRow->addWidget(cancelDefaultArmy_);
+    testerBannerLabel_ = new QLabel(
+        "<b>Editing Tester Army (Slot 1)</b> — Customize squads, leaders, and gear, then click Use as Tester Army.");
+    testerBannerLabel_->setWordWrap(true);
+    bannerRow->addWidget(testerBannerLabel_, 1);
+    defaultArmy_ = new QPushButton("Use as Tester Army");
+    defaultArmy_->setObjectName("saveDefaultArmy");
+    defaultArmy_->setToolTip("Save this army for Testing, then return to the mission list. Story "
+                             "progress and loose inventory are supplied by the seeder.");
+    bannerRow->addWidget(defaultArmy_);
+    testerBanner_->hide();
+    layout->addWidget(testerBanner_);
+    connect(cancelDefaultArmy_, &QPushButton::clicked, this, [this] {
+        if (!confirmDiscard())
+            return;
+        if (defaultArmyCancel_)
+            defaultArmyCancel_();
+    });
     auto actions = new QHBoxLayout;
     auto open = new QPushButton("Open save…");
     open->setObjectName("openSave");
@@ -202,12 +226,6 @@ SaveEditor::SaveEditor(Project *project, QWidget *parent)
     actions->addWidget(open);
     actions->addWidget(export_);
     actions->addWidget(restore_);
-    defaultArmy_ = new QPushButton("Use as Tester Army");
-    defaultArmy_->setObjectName("saveDefaultArmy");
-    defaultArmy_->setToolTip("Save this army for Testing, then return to the mission list. Story "
-                             "progress and loose inventory are supplied by the seeder.");
-    defaultArmy_->hide();
-    actions->addWidget(defaultArmy_);
     connect(defaultArmy_, &QPushButton::clicked, this, [this] {
         if (!defaultArmySink_ || !document_)
             return;
@@ -421,7 +439,8 @@ void SaveEditor::loadBytes(const QByteArray &bytes, const QString &sourcePath) {
     candidate.setMovementRules(*project_);
     pendingUnitEdits_ = false; // The caller has already handled replacing the loaded document.
     defaultArmySink_ = {};
-    defaultArmy_->hide();
+    defaultArmyCancel_ = {};
+    testerBanner_->hide();
     undo_->clear();
     document_ = std::move(candidate);
     sourcePath_ = sourcePath;
@@ -429,13 +448,19 @@ void SaveEditor::loadBytes(const QByteArray &bytes, const QString &sourcePath) {
     refresh();
     emit changed();
 }
-bool SaveEditor::editDefaultArmy(const QByteArray &bytes, std::function<void(const QByteArray &)> sink) {
+bool SaveEditor::editDefaultArmy(const QByteArray &bytes, std::function<void(const QByteArray &)> sink,
+                                 std::function<void()> onCancel) {
     if (!confirmDiscard()) return false;
     loadBytes(bytes);
     document_->selectSlot(0);
     defaultArmySink_ = std::move(sink);
+    defaultArmyCancel_ = std::move(onCancel);
     defaultArmy_->setText("Use as Tester Army");
     defaultArmy_->show();
+    cancelDefaultArmy_->setVisible(bool(defaultArmyCancel_));
+    testerBannerLabel_->setText(
+        "<b>Editing Tester Army (Slot 1)</b> — Customize squads, leaders, and gear, then click Use as Tester Army.");
+    testerBanner_->show();
     error_->setText("Editing the tester army. Click Use as Tester Army when finished.");
     tables_->setCurrentIndex(0);
     return true;
@@ -443,6 +468,8 @@ bool SaveEditor::editDefaultArmy(const QByteArray &bytes, std::function<void(con
 bool SaveEditor::editStartingArmy(const QByteArray &bytes, std::function<void(const QByteArray &)> sink) {
     if(!editDefaultArmy(bytes,std::move(sink)))return false;
     defaultArmy_->setText("Use starting army");
+    cancelDefaultArmy_->hide();
+    testerBannerLabel_->setText("<b>Editing Starting Army</b> — Configure initial squads and click Use starting army.");
     slots_->hide();export_->hide();
     for(auto widget:findChildren<QPushButton *>())if(widget->objectName()=="openSave")widget->hide();
     for(int tab=0;tab<tables_->count();++tab)if(tables_->tabText(tab)=="Game state")tables_->setTabVisible(tab,false);

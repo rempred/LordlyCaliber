@@ -124,7 +124,13 @@ ShopEditor::ShopEditor(Project *project, QUndoStack *undo, std::function<void()>
     auto add = new QPushButton("Add shop");
     add->setObjectName("shopAdd");
     auto shopActions=new QHBoxLayout;shopActions->addWidget(add);
-    auto remove=new QPushButton("Delete shop");remove->setObjectName("deleteShop");shopActions->addWidget(remove);shopActions->addStretch();layout->addLayout(shopActions);
+    auto remove=new QPushButton("Delete shop");remove->setObjectName("deleteShop");shopActions->addWidget(remove);
+    priceCalcToggle_ = new QPushButton("Price calculator");
+    priceCalcToggle_->setObjectName("shopPriceCalculatorToggle");
+    priceCalcToggle_->setCheckable(true);
+    priceCalcToggle_->setChecked(true);
+    shopActions->addWidget(priceCalcToggle_);
+    shopActions->addStretch();layout->addLayout(shopActions);
     connect(remove,&QPushButton::clicked,this,[this]{if(selected()>=36)deleteCustomEntry(this,project_,undo_,"shops",selected());});
     connect(add, &QPushButton::clicked, this, [this] {
         try {
@@ -209,6 +215,7 @@ ShopEditor::ShopEditor(Project *project, QUndoStack *undo, std::function<void()>
     purchase_->setObjectName("shopPurchaseResult");
     sampleForm->addWidget(purchase_);
     detail->addWidget(sample);
+    connect(priceCalcToggle_, &QPushButton::toggled, sample, &QWidget::setVisible);
     auto actions = new QHBoxLayout;
     copyFrom_ = new QComboBox;
     copyFrom_->setObjectName("shopCopySource");
@@ -243,6 +250,10 @@ ShopEditor::ShopEditor(Project *project, QUndoStack *undo, std::function<void()>
     });
     shops_->setCurrentRow(0);
     refresh();
+}
+void ShopEditor::setPriceCalculatorExpanded(bool expanded) {
+    if (priceCalcToggle_)
+        priceCalcToggle_->setChecked(expanded);
 }
 QWidget *ShopEditor::makeInventory(bool equipment) {
     auto &inventory = equipment ? equipment_ : consumables_;

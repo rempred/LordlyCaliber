@@ -20,6 +20,7 @@ class ShopEditor : public QWidget {
     void setScenario(int key);
     void selectShop(int id, int town = -1);
     void showAllShops();
+    void setPriceCalculatorExpanded(bool expanded);
 
   private:
     struct Inventory {
@@ -52,5 +53,6 @@ class ShopEditor : public QWidget {
     bool previewEquipment_ = true;
     QSpinBox *year_, *month_, *day_, *goth_, *owned_;
     QLabel *purchase_ = nullptr;
+    QPushButton *priceCalcToggle_ = nullptr;
 };
 } // namespace lordly

@@ -35,7 +35,7 @@ QByteArray readSave(const QString &path) {
     return f.readAll();
 }
 } // namespace
-TestingEditor::TestingEditor(const QString &romPath, QWidget *parent)
+TestingEditor::TestingEditor(const QString &romPath, QWidget *parent, bool compactMode)
     : QWidget(parent), initialRom_(romPath) {
     setObjectName("testingEditor");
     QSettings settings;
@@ -45,31 +45,69 @@ TestingEditor::TestingEditor(const QString &romPath, QWidget *parent)
     savePath_ = settings.value("testing/completeSave").toString();
     saveRomPath_ = settings.value("testing/completeSaveRom").toString();
     auto layout = new QVBoxLayout(this);
-    auto heading = new QLabel("<b>Test your project</b>");
-    layout->addWidget(heading);
-    auto note = new QLabel(
-        "Build your edits and assign a mission or complete saved game to that ROM. "
-        "The ROM and assigned battery save stay on disk: open the same ROM directly in this "
-        "Project64 installation next time. "
-        "Seeding again replaces its saved progress; the previous battery save is backed up.");
-    note->setWordWrap(true);
-    layout->addWidget(note);
     controls_ = new QWidget;
     auto controls = new QVBoxLayout(controls_);
     controls->setContentsMargins(0, 0, 0, 0);
+    controls->setSpacing(6);
     layout->addWidget(controls_);
-    auto sourceRow = new QHBoxLayout;
-    sourceRow->addWidget(new QLabel("Test source"));
+
+    auto launchBar = new QHBoxLayout;
+    launchBar->addWidget(new QLabel("<b>Test source:</b>"));
     sourceMode_ = new QComboBox;
     sourceMode_->setObjectName("testingSourceMode");
     sourceMode_->addItems({"Current project — build automatically", "Existing ROM file"});
-    sourceRow->addWidget(sourceMode_);
-    sourceRow->addStretch();
-    controls->addLayout(sourceRow);
+    launchBar->addWidget(sourceMode_);
+    launchBar->addSpacing(10);
+    launchBar->addWidget(new QLabel("<b>Army:</b>"));
+    armyLabel_ = new QLabel;
+    armyLabel_->setObjectName("testingArmyName");
+    launchBar->addWidget(armyLabel_);
+    auto addArmyBtn = [&](const QString &title, const char *id) {
+        auto b = new QPushButton(title);
+        b->setObjectName(id);
+        launchBar->addWidget(b);
+        return b;
+    };
+    connect(addArmyBtn("Edit tester army…", "seederEditArmy"), &QPushButton::clicked, this, [this] {
+        guarded([&] {
+            if (!seeder_)
+                throw Error("Choose a supported ROM first");
+            emit editDefaultArmy(QFileInfo::exists(defaultArmyPath())
+                                     ? readSave(defaultArmyPath())
+                                     : seeder_->defaultArmyBytes());
+        });
+    });
+    connect(addArmyBtn("Use my saved army…", "seederUseArmy"), &QPushButton::clicked, this,
+            &TestingEditor::chooseArmy);
+    connect(addArmyBtn("Use tester army", "seederDefaultArmy"), &QPushButton::clicked, this, [this] {
+        armyPath_.clear();
+        QSettings().remove("testing/army");
+        updateArmyLabel();
+    });
+    launchBar->addStretch();
+    auto setupToggle = new QPushButton("Paths && saved-game setup…");
+    setupToggle->setObjectName("testingSetupToggle");
+    setupToggle->setCheckable(true);
+    setupToggle->setChecked(!compactMode);
+    launchBar->addWidget(setupToggle);
+    controls->addLayout(launchBar);
+
     freshness_ = new QLabel;
     freshness_->setObjectName("testingFreshness");
     freshness_->setWordWrap(true);
     controls->addWidget(freshness_);
+
+    auto setupDrawer = new QGroupBox("Paths && Complete Save Assignment");
+    setupDrawer->setObjectName("testingSetupDrawer");
+    setupDrawer->setVisible(!compactMode);
+    connect(setupToggle, &QPushButton::toggled, setupDrawer, &QWidget::setVisible);
+    auto setupLayout = new QVBoxLayout(setupDrawer);
+    auto note = new QLabel(
+        "Build your edits and assign any mission below or a complete saved game to the target ROM. "
+        "Load slot 1 in Project64, then travel to the marked destination; the previous battery save is backed up automatically.");
+    note->setWordWrap(true);
+    setupLayout->addWidget(note);
+
     auto outputRow = new QHBoxLayout;
     auto outputLocation = new QPushButton("Test ROM location…");
     outputLocation->setObjectName("testingBuildLocation");
@@ -79,7 +117,7 @@ TestingEditor::TestingEditor(const QString &romPath, QWidget *parent)
     buildPathLabel_->setWordWrap(true);
     buildPathLabel_->setTextInteractionFlags(Qt::TextSelectableByMouse);
     outputRow->addWidget(buildPathLabel_, 1);
-    controls->addLayout(outputRow);
+    setupLayout->addLayout(outputRow);
     connect(outputLocation, &QPushButton::clicked, this, &TestingEditor::buildLocationRequested);
     auto pathRow = [&](const QString &title, const char *id, QLabel *&label) {
         auto row = new QHBoxLayout;
@@ -90,7 +128,7 @@ TestingEditor::TestingEditor(const QString &romPath, QWidget *parent)
         label->setTextInteractionFlags(Qt::TextSelectableByMouse);
         label->setWordWrap(true);
         row->addWidget(label, 1);
-        controls->addLayout(row);
+        setupLayout->addLayout(row);
         return b;
     };
     auto rom = pathRow("Choose existing ROM…", "seederChooseRom", romLabel_);
@@ -99,9 +137,7 @@ TestingEditor::TestingEditor(const QString &romPath, QWidget *parent)
     auto p64 = pathRow("Project64 folder…", "seederChooseProject64", p64Label_);
     p64Label_->setText(project64_.isEmpty() ? "Choose the folder containing Project64.exe"
                                             : QFileInfo(project64_).absolutePath());
-    auto assignmentBoxes = new QHBoxLayout;
-    controls->addLayout(assignmentBoxes);
-    auto savedGame = new QGroupBox("Assign a saved game to a ROM");
+    auto savedGame = new QGroupBox("Assign a complete saved game to a ROM");
     savedGame->setObjectName("testingCompleteSave");
     auto savedLayout = new QVBoxLayout(savedGame);
     auto selectors = new QGridLayout;
@@ -130,7 +166,8 @@ TestingEditor::TestingEditor(const QString &romPath, QWidget *parent)
     saveStatus_->setObjectName("testingSaveAssignmentStatus");
     saveStatus_->setWordWrap(true);
     savedLayout->addWidget(saveStatus_);
-    assignmentBoxes->addWidget(savedGame, 1);
+    setupLayout->addWidget(savedGame);
+    controls->addWidget(setupDrawer);
     connect(chooseSave, &QPushButton::clicked, this, &TestingEditor::useSave);
     connect(chooseRom, &QPushButton::clicked, this, [this] {
         const auto path = QFileDialog::getOpenFileName(this, "Select the ROM for this saved game",
@@ -138,45 +175,6 @@ TestingEditor::TestingEditor(const QString &romPath, QWidget *parent)
         if (!path.isEmpty())
             loadSaveRom(path);
     });
-
-    auto missionArmy = new QGroupBox("Test any mission with an army");
-    auto armyLayout = new QVBoxLayout(missionArmy);
-    auto armyHelp =
-        new QLabel("Use your saved army in any mission below, or use the tester army. Seeding a "
-                   "mission creates the story progress needed to reach it and assigns that save to "
-                   "the ROM. Load slot 1 in game, then travel to the marked destination.");
-    armyHelp->setWordWrap(true);
-    armyLayout->addWidget(armyHelp);
-    auto actions = new QHBoxLayout;
-    armyLayout->addLayout(actions);
-    assignmentBoxes->addWidget(missionArmy, 1);
-    auto add = [&](const QString &title, const char *id) {
-        auto b = new QPushButton(title);
-        b->setObjectName(id);
-        actions->addWidget(b);
-        return b;
-    };
-    connect(add("Use my saved army in missions…", "seederUseArmy"), &QPushButton::clicked, this,
-            &TestingEditor::chooseArmy);
-    connect(add("Use tester army", "seederDefaultArmy"), &QPushButton::clicked, this, [this] {
-        armyPath_.clear();
-        QSettings().remove("testing/army");
-        updateArmyLabel();
-    });
-    connect(add("Edit tester army…", "seederEditArmy"), &QPushButton::clicked, this, [this] {
-        guarded([&] {
-            if (!seeder_)
-                throw Error("Choose a supported ROM first");
-            emit editDefaultArmy(QFileInfo::exists(defaultArmyPath())
-                                     ? readSave(defaultArmyPath())
-                                     : seeder_->defaultArmyBytes());
-        });
-    });
-    actions->addStretch();
-    armyLabel_ = new QLabel;
-    armyLabel_->setObjectName("testingArmyName");
-    armyLabel_->setWordWrap(true);
-    armyLayout->addWidget(armyLabel_);
     search_ = new QLineEdit;
     search_->setObjectName("seederSearch");
     search_->setPlaceholderText("Find a world map or mission…");
@@ -224,7 +222,9 @@ TestingEditor::TestingEditor(const QString &romPath, QWidget *parent)
     });
     connect(search_, &QLineEdit::textChanged, this, &TestingEditor::filter);
     connect(sourceMode_, &QComboBox::currentIndexChanged, this,
-            [this, rom, outputLocation](int index) {
+            [this, rom, outputLocation, setupToggle](int index) {
+                if (index == 1 && !setupToggle->isChecked())
+                    setupToggle->setChecked(true);
                 rom->setVisible(index == 1);
                 romLabel_->setVisible(index == 1);
                 outputLocation->setVisible(index == 0);

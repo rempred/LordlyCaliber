@@ -14,7 +14,8 @@ namespace lordly {
 class TestingEditor : public QWidget {
     Q_OBJECT
   public:
-    explicit TestingEditor(const QString &romPath, QWidget *parent = nullptr);
+    explicit TestingEditor(const QString &romPath, QWidget *parent = nullptr,
+                           bool compactMode = false);
     void loadRom(const QString &);
     void setDefaultArmy(const QByteArray &);
     void loadSave(const QString &);
