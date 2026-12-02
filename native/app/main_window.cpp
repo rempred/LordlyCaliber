@@ -27,6 +27,7 @@
 #include "app/attack_editor.h"
 #include "app/consumable_editor.h"
 #include "app/cutscene_editor.h"
+#include "app/dialogue_inspector.h"
 #include "app/campaign_editor.h"
 #include "app/encounter_editor.h"
 #include "app/leader_affinity_editor.h"
@@ -466,8 +467,11 @@ void MainWindow::installProject(Project project) {
         workspaces_->addTab(campaign, "World and Scenarios");
     }
 
-    // 7. Story and Cutscenes (Flow, Branches, Event rows, Cutscenes, Names and Descriptions)
+    // 7. Story and Cutscenes (Flow, Branches, Event rows, Cutscenes, Dialogue, Names and Descriptions)
     if (storylineTabs) {
+        if (auto cutscenes = storylineTabs->findChild<CutsceneEditor *>())
+            if (auto dialogue = cutscenes->takeDialogueTab())
+                storylineTabs->addTab(dialogue, "Dialogue");
         storylineTabs->addTab(
             new NamesTextEditor(project_.get(), undo_, [this] { updateStatus(); }),
             "Names and Descriptions");

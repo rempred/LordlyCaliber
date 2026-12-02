@@ -252,9 +252,16 @@ QWidget *createTextWorkspace(Project *project, QUndoStack *undo, std::function<v
     validation->setWordWrap(true);
     validation->setObjectName("descriptionValidation");
     layout->addWidget(validation);
+    auto actionRow = new QHBoxLayout;
     auto restore = new QPushButton("Restore original description");
     restore->setObjectName("descriptionRestore");
-    layout->addWidget(restore, 0, Qt::AlignLeft);
+    actionRow->addWidget(restore);
+    auto discard = new QPushButton("Discard invalid edit");
+    discard->setObjectName("descriptionDiscard");
+    discard->hide();
+    actionRow->addWidget(discard);
+    actionRow->addStretch();
+    layout->addLayout(actionRow);
     split->addWidget(details);
     split->setSizes({360, 900});
     struct Selection {
@@ -303,10 +310,7 @@ QWidget *createTextWorkspace(Project *project, QUndoStack *undo, std::function<v
         updateEntry(selected->row);
         heading->setText(entries->item(selected->row)->text());
         page->setProperty("invalidEdits", false);
-        entries->setEnabled(true);
-        banks->setEnabled(true);
-        search->setEnabled(true);
-        showEmpty->setEnabled(true);
+        discard->hide();
         validation->setText(editor->toPlainText().trimmed().isEmpty()
             ? "This record is empty. You can author a description here; no text will be added until you type."
             : "Edits are saved in the project as you type. Up to four game text lines.");
@@ -316,11 +320,18 @@ QWidget *createTextWorkspace(Project *project, QUndoStack *undo, std::function<v
         changed();
     };
     QObject::connect(entries, &QListWidget::currentRowChanged, page, [=](int row) {
+        const bool hadInvalid = page->property("invalidEdits").toBool();
         selected->row = row;
         editor->setEnabled(row >= 0);
         restore->setEnabled(row >= 0);
         heading->setText(row >= 0 ? entries->item(row)->text() : "Select a description");
+        if (row < 0) {
+            page->setProperty("invalidEdits", false);
+            discard->hide();
+        }
         refresh();
+        if (hadInvalid)
+            changed();
     });
     auto selectBank = [=] {
         const bool sameBank = selected->bank == banks->currentData().toString();
@@ -357,10 +368,7 @@ QWidget *createTextWorkspace(Project *project, QUndoStack *undo, std::function<v
             bank.setText(selected->row, editor->toPlainText());
             auto after = bank.entries[selected->row].bytes;
             page->setProperty("invalidEdits", false);
-            entries->setEnabled(true);
-            banks->setEnabled(true);
-            search->setEnabled(true);
-            showEmpty->setEnabled(true);
+            discard->hide();
             validation->setText(selected->bank == "locations" ? "Description updated."
                 : "Description updated. Hidden game references remain intact.");
             if (before != after) {
@@ -374,12 +382,13 @@ QWidget *createTextWorkspace(Project *project, QUndoStack *undo, std::function<v
             filter(true); // Keep the record in view while its text is being cleared or restored.
         } catch (const std::exception &e) {
             page->setProperty("invalidEdits", true);
-            entries->setEnabled(false);
-            banks->setEnabled(false);
-            search->setEnabled(false);
-            showEmpty->setEnabled(false);
+            discard->show();
             validation->setText(QString::fromUtf8(e.what()));
         }
+        changed();
+    });
+    QObject::connect(discard, &QPushButton::clicked, page, [=] {
+        refresh();
         changed();
     });
     QObject::connect(restore, &QPushButton::clicked, page, [=] {

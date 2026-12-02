@@ -36,6 +36,7 @@ class DialogueInspector : public QWidget {
     QUndoStack *undo_ = nullptr;
     std::function<void()> changed_;
     bool editing_ = false;
+    QWidget *tagBar_ = nullptr;
     QPushButton *add_, *restore_, *discard_;
     QTimer *previewTimer_;
     std::optional<DialogueArchive> archive_;

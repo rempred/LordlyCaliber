@@ -62,6 +62,12 @@ void CutsceneEditor::createWorkspace(QTabWidget *pages){
     title->setFont(font);
     title->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
     heading->addWidget(title, 1);
+    stepInspectorToggle_ = new QPushButton("Step inspector");
+    stepInspectorToggle_->setObjectName("sceneToggleStepInspector");
+    stepInspectorToggle_->setCheckable(true);
+    stepInspectorToggle_->setChecked(true);
+    stepInspectorToggle_->setToolTip("Show or hide the inline step inspector beside the stage.");
+    heading->addWidget(stepInspectorToggle_);
     auto trigger = new QPushButton("Event trigger…");
     trigger->setObjectName("sceneCreateTrigger");
     heading->addWidget(trigger);
@@ -71,9 +77,13 @@ void CutsceneEditor::createWorkspace(QTabWidget *pages){
     heading->addWidget(settings);
     layout->addLayout(heading);
 
+    auto stageSplit = new QSplitter(Qt::Horizontal);
+    stageSplit->setObjectName("cutsceneStageSplit");
+    stageSplit->setChildrenCollapsible(false);
+    layout->addWidget(stageSplit, 1);
+
     auto split = new QSplitter(Qt::Vertical);
     split->setChildrenCollapsible(false);
-    layout->addWidget(split, 1);
     pages->removeTab(pages->indexOf(scenePreview_));
     split->addWidget(scenePreview_);
     scenePreview_->show();
@@ -134,7 +144,7 @@ void CutsceneEditor::createWorkspace(QTabWidget *pages){
     setupLayout->insertWidget(2, findAction);
     connect(findAction, &QPushButton::clicked, details, &QDialog::accept);
     sequenceTools->addWidget(edit);
-    connect(edit, &QPushButton::clicked, this, [this,pages] { pages->setCurrentWidget(actionEditor_); });
+    connect(edit, &QPushButton::clicked, this, [this] { focusStepInspector(); });
     auto compose = new QPushButton("Add step…");
     compose->setObjectName("sceneComposeStep");
     sequenceTools->addWidget(compose);
@@ -173,7 +183,7 @@ void CutsceneEditor::createWorkspace(QTabWidget *pages){
         if (programs().program(id).source != before) {
             if (kind == 0xbf || kind == SceneActions::Choice)
                 scenePreview_->showEditFeedback(tr("Added %1 · %2").arg(action->currentText(),where->currentText()));
-            else pages->setCurrentWidget(actionEditor_);
+            else focusStepInspector();
         }
     });
     timeline_ = new SceneTimeline;
@@ -182,20 +192,33 @@ void CutsceneEditor::createWorkspace(QTabWidget *pages){
     split->setStretchFactor(0, 4);
     split->setStretchFactor(1, 1);
     split->setSizes({520, 185});
+
+    stageSplit->addWidget(split);
+    const int actionTab = pages->indexOf(actionEditor_);
+    if (actionTab >= 0)
+        pages->removeTab(actionTab);
+    actionEditor_->setMinimumWidth(250);
+    actionEditor_->show();
+    stageSplit->addWidget(actionEditor_);
+    stageSplit->setStretchFactor(0, 3);
+    stageSplit->setStretchFactor(1, 2);
+    stageSplit->setSizes({640, 320});
+    connect(stepInspectorToggle_, &QPushButton::toggled, actionEditor_, &QWidget::setVisible);
+
     pages->insertTab(0, workspace_, "Stage");
     pages->setCurrentWidget(workspace_);
     auto fitPage = [this, pages] {
-        pages->setSizePolicy(pages->currentWidget() == workspace_ ? QSizePolicy::Ignored : QSizePolicy::Expanding, QSizePolicy::Expanding);
+        const auto policy = pages->currentWidget() == workspace_ ? QSizePolicy::Ignored : QSizePolicy::Expanding;
+        pages->setSizePolicy(policy, policy);
     };
     connect(pages, &QTabWidget::currentChanged, pages, fitPage);
     fitPage();
-    pages->setTabText(pages->indexOf(actionEditor_), "Step details");
     for (int i = 0; i < pages->count(); ++i)
         if (pages->tabText(i) == "Commands") pages->setTabText(i, "Raw commands");
     connect(scenePreview_,&ScenePreview::timelineChanged,timeline_,&SceneTimeline::updatePlayback);
     connect(timeline_,&SceneTimeline::timeSelected,scenePreview_,&ScenePreview::seekToUpdate);
     connect(timeline_,&SceneTimeline::commandSelected,this,[this](int c){actionEditor_->selectCommand(c);timeline_->selectCommand(c);const auto &p=programs().program(selectedScene());if(c>=0&&c<p.commands.size()&&scenePreview_->commandTimes().contains(p.commands[c].word))scenePreview_->seekToCommand(p.commands[c].word);});
-    connect(timeline_,&SceneTimeline::commandActivated,this,[this,pages](int c){actionEditor_->selectCommand(c);pages->setCurrentWidget(actionEditor_);});
+    connect(timeline_,&SceneTimeline::commandActivated,this,[this](int c){actionEditor_->selectCommand(c);focusStepInspector();});
     connect(actionEditor_,&SceneActionEditor::commandSelected,timeline_,&SceneTimeline::selectCommand);
     connect(actionEditor_, &SceneActionEditor::dialogueLabelsChanged, timeline_, &SceneTimeline::setDialogueLabels);
     auto advanced = new QCheckBox("Show technical tabs");

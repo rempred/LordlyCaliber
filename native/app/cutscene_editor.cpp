@@ -163,6 +163,7 @@ CutsceneEditor::CutsceneEditor(const Rom &rom, QWidget *parent, Project *project
     detailLayout->addWidget(sceneStatus_);
     auto pages = new QTabWidget;
     pages->setObjectName("cutsceneDetailPages");
+    detailPages_ = pages;
     auto preview = new QWidget;
     auto previewLayout = new QVBoxLayout(preview);
     previewLayout->addWidget(createBackgroundControls());
@@ -306,9 +307,9 @@ CutsceneEditor::CutsceneEditor(const Rom &rom, QWidget *parent, Project *project
     pages->addTab(actorInspector, "Pose inspector");
     transformPreview_ = new TransformPreview(rom_);
     pages->addTab(transformPreview_, "Transform preview");
-    auto dialogue =
+    dialogue_ =
         project ? new DialogueInspector(project, undo, changed) : new DialogueInspector(rom_);
-    pages->addTab(dialogue, "Dialogue");
+    pages->addTab(dialogue_, "Dialogue");
     connect(pages, &QTabWidget::currentChanged, this, [this, pages] {
         if (project_ && (pages->currentWidget() == scenePreview_ || pages->currentWidget() == workspace_))
             scenePreview_->setDialogues(project_->dialogues());
@@ -316,7 +317,7 @@ CutsceneEditor::CutsceneEditor(const Rom &rom, QWidget *parent, Project *project
     commands_->setToolTip(
         "Double-click an Actor creation, dialogue or transform command to preview it.");
     connect(commands_, &QTableWidget::cellDoubleClicked, this,
-            [this, pages, dialogue, actorInspector](int row, int) {
+            [this, pages, actorInspector](int row, int) {
                 if (!directors_ || !scenes_->currentItem())
                     return;
                 const auto program = programs().program(selectedScene());
@@ -335,8 +336,8 @@ CutsceneEditor::CutsceneEditor(const Rom &rom, QWidget *parent, Project *project
                 }
                 if (command.opcode != 0xbf || command.operands.size() != 13)
                     return;
-                dialogue->selectEntry(quint16(command.operands[1]), quint16(command.operands[2]));
-                pages->setCurrentWidget(dialogue);
+                dialogue_->selectEntry(quint16(command.operands[1]), quint16(command.operands[2]));
+                revealDialogue();
             });
     if (project_) {
         pages->addTab(new SceneEventEditor(project_, undo_, changed), "Event launches");
@@ -383,7 +384,7 @@ CutsceneEditor::CutsceneEditor(const Rom &rom, QWidget *parent, Project *project
             }
             const bool actor = object.kind == SceneObjectKind::Actor;
             if (actor ? actionEditor_->selectActor(slot) : actionEditor_->selectSprite(slot)) {
-                pages->setCurrentWidget(actionEditor_);
+                focusStepInspector();
                 return;
             }
             if (!actor) {
@@ -413,9 +414,10 @@ CutsceneEditor::CutsceneEditor(const Rom &rom, QWidget *parent, Project *project
                     findObject(selector, {SceneObjectKind::Sprite, slot});
                 });
         connect(actionEditor_, &SceneActionEditor::editDialogue, this,
-                [dialogue, pages](int selector, int entry) {
-                    dialogue->selectEntry(selector, entry);
-                    pages->setCurrentWidget(dialogue);
+                [this](int selector, int entry) {
+                    if (!dialogue_) return;
+                    dialogue_->selectEntry(selector, entry);
+                    revealDialogue();
                 });
         connect(actionEditor_, &SceneActionEditor::commandSelected, this,
                 [this](int command) { commands_->setCurrentCell(command, 0); });
@@ -436,10 +438,10 @@ CutsceneEditor::CutsceneEditor(const Rom &rom, QWidget *parent, Project *project
                     scenePreview_->beginPositionPick(command, slot);
                 });
         connect(scenePreview_, &ScenePreview::positionPicked, this,
-                [this, pages](int command, SceneVector position) {
+                [this](int command, SceneVector position) {
                     if (invalidSceneInput()) return;
                     actionEditor_->applyPosition(command, position);
-                    pages->setCurrentWidget(actionEditor_);
+                    focusStepInspector();
                 });
         connect(actionEditor_, &SceneActionEditor::validityChanged, this,
                 &CutsceneEditor::refreshSceneInputState);
@@ -476,7 +478,11 @@ CutsceneEditor::CutsceneEditor(const Rom &rom, QWidget *parent, Project *project
     });
     connect(catalogTabs_, &QTabWidget::currentChanged, this, [this, pages](int tab) {
         if(commandEditor_)pages->setTabEnabled(pages->indexOf(commandEditor_->parentWidget()), tab == 0);
-        if (actionEditor_) pages->setTabEnabled(pages->indexOf(actionEditor_), tab == 0);
+        if (actionEditor_) {
+            const int idx = pages->indexOf(actionEditor_);
+            if (idx >= 0) pages->setTabEnabled(idx, tab == 0);
+            actionEditor_->setEnabled(tab == 0 && (!commandEditor_ || !commandEditor_->property("invalidEdits").toBool()));
+        }
         mode_->setEnabled(tab == 0);
         requests_->setEnabled(tab == 0);
         images_->setEnabled(tab == 0);
@@ -526,6 +532,45 @@ CutsceneEditor::CutsceneEditor(const Rom &rom, QWidget *parent, Project *project
 }
 void CutsceneEditor::setSaveProvider(std::function<const SaveDocument *()> provider) {
     scenePreview_->setSaveProvider(std::move(provider));
+}
+DialogueInspector *CutsceneEditor::takeDialogueTab() {
+    if (!dialogue_ || !detailPages_)
+        return nullptr;
+    const int idx = detailPages_->indexOf(dialogue_);
+    if (idx >= 0)
+        detailPages_->removeTab(idx);
+    dialogue_->show();
+    if (project_ && undo_) {
+        watchContentChanges(undo_, this, [this] {
+            if (project_ && project_->dialogues() && detailPages_ &&
+                (detailPages_->currentWidget() == scenePreview_ ||
+                 detailPages_->currentWidget() == workspace_))
+                scenePreview_->setDialogues(project_->dialogues());
+        });
+    }
+    return dialogue_;
+}
+void CutsceneEditor::focusStepInspector() {
+    if (!actionEditor_)
+        return;
+    if (stepInspectorToggle_ && !stepInspectorToggle_->isChecked())
+        stepInspectorToggle_->setChecked(true);
+    actionEditor_->show();
+    if (detailPages_ && workspace_)
+        detailPages_->setCurrentWidget(workspace_);
+    actionEditor_->setFocus(Qt::OtherFocusReason);
+}
+void CutsceneEditor::revealDialogue() {
+    if (!dialogue_)
+        return;
+    for (auto parent = dialogue_->parentWidget(); parent; parent = parent->parentWidget()) {
+        if (auto tabs = qobject_cast<QTabWidget *>(parent)) {
+            for (int i = 0; i < tabs->count(); ++i)
+                if (tabs->widget(i) == dialogue_ || tabs->widget(i)->isAncestorOf(dialogue_))
+                    tabs->setCurrentIndex(i);
+        }
+    }
+    dialogue_->setFocus(Qt::OtherFocusReason);
 }
 SceneId CutsceneEditor::selectedScene() const {
     const auto item = scenes_->currentItem();

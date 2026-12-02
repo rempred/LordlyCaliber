@@ -19,6 +19,7 @@ class QVBoxLayout;
 namespace lordly {
 class Project;
 class SaveDocument;
+class DialogueInspector;
 class SceneCommandEditor;
 class SceneActionEditor;
 class TransformPreview;
@@ -31,8 +32,11 @@ class CutsceneEditor : public QWidget {
     explicit CutsceneEditor(const Rom &rom, QWidget *parent = nullptr, Project *project = nullptr,
                             QUndoStack *undo = nullptr, std::function<void()> changed = {});
     void setSaveProvider(std::function<const SaveDocument *()>);
+    DialogueInspector *takeDialogueTab();
 
   private:
+    void focusStepInspector();
+    void revealDialogue();
     void selectScene();
     SceneId selectedScene() const;
     const ScenePrograms &programs() const;
@@ -70,6 +74,9 @@ class CutsceneEditor : public QWidget {
     ScenePreview *scenePreview_ = nullptr;
     SceneTimeline *timeline_ = nullptr;
     SceneKeyPicker *keyPicker_ = nullptr;
+    DialogueInspector *dialogue_ = nullptr;
+    QTabWidget *detailPages_ = nullptr;
+    QPushButton *stepInspectorToggle_ = nullptr;
     QWidget *workspace_ = nullptr;
     QComboBox *eventRows_ = nullptr;
     std::optional<Directors> directors_;

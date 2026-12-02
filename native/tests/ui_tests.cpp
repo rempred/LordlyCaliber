@@ -4119,7 +4119,7 @@ QVERIFY(editor.grab().save("campaign-world-map.png"));
             QCOMPARE(withDialogue.scenePrograms()->program(id).source, connected.source);
             QCOMPARE(withDialogue.dialogues()->entry(Dialogues::Table::Primary, 5, dialogueEntry),
                      QByteArray("Desktop dialogue action."));
-            pages->setCurrentWidget(actions);
+            pages->setCurrentWidget(editor.findChild<QWidget *>("cutsceneWorkspace"));
             QTRY_VERIFY(actions->findChild<QLineEdit *>("sceneActionField0"));
             QTRY_VERIFY(actions->findChild<QLineEdit *>("sceneActionField0")->isVisible());
             QCOMPARE(actions->findChild<QLineEdit *>("sceneActionField0")->text(), QString("7"));
@@ -6809,8 +6809,13 @@ QVERIFY(editor.grab().save("campaign-world-map.png"));
         auto cutscenes = window.findChild<CutsceneEditor *>();
         auto preview = window.findChild<ScenePreview *>();
         QVERIFY(save && cutscenes && preview);
-        window.findChild<QTabWidget *>()->setCurrentWidget(cutscenes);
-        cutscenes->findChild<QTabWidget *>("cutsceneDetailPages")->setCurrentWidget(preview);
+        for (auto p = cutscenes->parentWidget(); p; p = p->parentWidget())
+            if (auto tabs = qobject_cast<QTabWidget *>(p))
+                for (int i = 0; i < tabs->count(); ++i)
+                    if (tabs->widget(i) == cutscenes || tabs->widget(i)->isAncestorOf(cutscenes))
+                        tabs->setCurrentIndex(i);
+        cutscenes->findChild<QTabWidget *>("cutsceneDetailPages")->setCurrentWidget(
+            cutscenes->findChild<QWidget *>("cutsceneWorkspace"));
         auto sceneList = cutscenes->findChild<QListWidget *>("cutsceneScenes");
         QVERIFY(sceneList);
         QTRY_VERIFY_WITH_TIMEOUT(sceneList->count() >= 1498, 20000);
@@ -6885,7 +6890,8 @@ QVERIFY(editor.grab().save("campaign-world-map.png"));
         auto actions = cutscenes->findChild<SceneActionEditor *>();
         QVERIFY(actions && findActor->isEnabled());
         findActor->click();
-        QCOMPARE(pages->currentWidget(), actions);
+        QCOMPARE(pages->currentWidget()->objectName(), QString("cutsceneWorkspace"));
+        QVERIFY(actions->isVisible());
         auto actionList = actions->findChild<QListWidget *>("sceneActionList");
         QVERIFY(actionList->currentItem()->text().contains("Create Actor"));
         QCOMPARE(actions->findChild<QLineEdit *>("sceneActionField0")->text(), QString("1"));
@@ -6894,10 +6900,10 @@ QVERIFY(editor.grab().save("campaign-world-map.png"));
         field->setText("-");
         QMetaObject::invokeMethod(field, "editingFinished");
         QVERIFY(actions->property("invalidEdits").toBool());
-        pages->setCurrentWidget(preview);
+        pages->setCurrentWidget(cutscenes->findChild<QWidget *>("cutsceneWorkspace"));
         actors->setCurrentIndex(actors->findData(0));
         findActor->click();
-        QCOMPARE(pages->currentWidget(), preview);
+        QCOMPARE(pages->currentWidget()->objectName(), QString("cutsceneWorkspace"));
         QCOMPARE(actionList->currentRow(), selectedAction);
         QCOMPARE(field->text(), QString("-"));
         actions->findChild<QPushButton *>("sceneActionDiscard")->click();
@@ -13501,7 +13507,7 @@ QVERIFY(editor.grab().save("campaign-world-map.png"));
         auto search = page->findChild<QLineEdit *>("descriptionSearch");
         auto counts = page->findChild<QLabel *>("descriptionCounts");
         QCOMPARE(banks->currentData().toString(), QString("actions"));
-        QCOMPARE(counts->text(), QString("102 with text Â· 57 empty entries"));
+        QCOMPARE(counts->text(), QString::fromUtf8("102 with text · 57 empty entries"));
         QVERIFY(!entries->item(55)->isHidden());
         QVERIFY(entries->item(56)->isHidden());
         entries->setCurrentRow(55);
@@ -13520,7 +13526,7 @@ QVERIFY(editor.grab().save("campaign-world-map.png"));
         QVERIFY(!entries->item(56)->isHidden()); // Keep typing even when the label no longer matches.
         QCOMPARE(project.textBanks()["actions"].entries[55].bytes, action55);
         QVERIFY(!entries->item(56)->text().contains("Empty"));
-        QCOMPARE(counts->text(), QString("103 with text Â· 56 empty entries"));
+        QCOMPARE(counts->text(), QString::fromUtf8("103 with text · 56 empty entries"));
         search->clear();
         empty->setChecked(false);
         undo.undo();
@@ -13537,7 +13543,7 @@ QVERIFY(editor.grab().save("campaign-world-map.png"));
         search->clear();
         QVERIFY(editor->isEnabled());
         banks->setCurrentIndex(banks->findData("classes"));
-        QCOMPARE(counts->text(), QString("188 with text Â· 37 empty entries"));
+        QCOMPARE(counts->text(), QString::fromUtf8("188 with text · 37 empty entries"));
         QVERIFY(entries->item(165)->isHidden());
         QVERIFY(entries->item(165)->text().contains("Reserved slot"));
         QVERIFY(entries->item(200)->text().contains("Class-change help 2800"));
@@ -13545,7 +13551,7 @@ QVERIFY(editor.grab().save("campaign-world-map.png"));
         QCOMPARE(model.createClass("Blank hero"), 165);
         empty->setChecked(true);
         entries->setCurrentRow(225);
-        QVERIFY(entries->item(225)->text().contains("Class 165 Â· Blank hero"));
+        QVERIFY(entries->item(225)->text().contains(QString::fromUtf8("Class 165 · Blank hero")));
         QVERIFY(editor->toPlainText().isEmpty());
         banks->setCurrentIndex(banks->findData("consumables"));
         QVERIFY(entries->item(1)->text().contains(project.record(Table::Consumables, 1).name));
@@ -14472,6 +14478,90 @@ QVERIFY(editor.grab().save("campaign-world-map.png"));
         army.resize(1320, 820);
         army.show();
         QVERIFY(!army.findChild<QLabel *>("armyRouteInfo")->isVisible());
+    }
+    void storyStudioInlineStepInspectorAndDialogueTags() {
+        const auto path = qEnvironmentVariable("LORDLY_TEST_ROM");
+        if (path.isEmpty()) QSKIP("Private ROM required");
+        applyEditorTheme(*qApp);
+        MainWindow window;
+        window.resize(1440, 900);
+        window.show();
+        window.loadRom(path);
+        QTRY_VERIFY_WITH_TIMEOUT(window.findChild<CutsceneEditor *>(), 15000);
+
+        // Verify Story and Cutscenes has promoted Dialogue tab with a single DialogueInspector instance
+        auto topTabs = window.findChild<QTabBar *>("workspaceNavigation")->parentWidget();
+        auto workspaces = qobject_cast<QTabWidget *>(topTabs);
+        QVERIFY(workspaces);
+        int storyIdx = -1;
+        for (int i = 0; i < workspaces->count(); ++i)
+            if (workspaces->tabText(i) == "Story and Cutscenes") storyIdx = i;
+        QVERIFY(storyIdx >= 0);
+        workspaces->setCurrentIndex(storyIdx);
+        auto storyTabs = qobject_cast<QTabWidget *>(workspaces->widget(storyIdx));
+        QVERIFY(storyTabs);
+        QCOMPARE(window.findChildren<DialogueInspector *>().size(), 1);
+        int cutscenesIdx = -1, dialogueIdx = -1;
+        for (int i = 0; i < storyTabs->count(); ++i) {
+            if (storyTabs->tabText(i) == "Cutscenes") cutscenesIdx = i;
+            if (storyTabs->tabText(i) == "Dialogue") dialogueIdx = i;
+        }
+        QVERIFY(cutscenesIdx >= 0 && dialogueIdx >= 0);
+
+        // Cutscenes: Stage and inline Step Inspector are visible side-by-side
+        storyTabs->setCurrentIndex(cutscenesIdx);
+        auto cutscenes = window.findChild<CutsceneEditor *>();
+        auto scenes = cutscenes->findChild<QListWidget *>("cutsceneScenes");
+        QTRY_VERIFY_WITH_TIMEOUT(scenes->count() > 1000, 15000);
+        auto preview = cutscenes->findChild<ScenePreview *>();
+        auto actions = cutscenes->findChild<SceneActionEditor *>();
+        auto toggle = cutscenes->findChild<QPushButton *>("sceneToggleStepInspector");
+        QVERIFY(preview && actions && toggle);
+        QVERIFY(preview->isVisible() && actions->isVisible() && toggle->isChecked());
+        toggle->setChecked(false);
+        QVERIFY(!actions->isVisible());
+        toggle->setChecked(true);
+        QVERIFY(actions->isVisible());
+        QTest::qWait(30);
+        QVERIFY(window.grab().save("native/build/cutscenes-studio.png"));
+
+        // Dialogue: Tag chips insert control sequences & preview renders live in-place
+        storyTabs->setCurrentIndex(dialogueIdx);
+        auto dialogue = window.findChild<DialogueInspector *>();
+        auto source = dialogue->findChild<QPlainTextEdit *>("dialogueSource");
+        auto dlgPreview = dialogue->findChild<DialoguePreview *>();
+        auto newlineBtn = dialogue->findChild<QPushButton *>("dialogueInsertNewline");
+        QVERIFY(source && dlgPreview && newlineBtn);
+        QVERIFY(source->isVisible() && dlgPreview->isVisible() && newlineBtn->isVisible());
+        dialogue->findChild<QPushButton *>("dialogueAdd")->click();
+        source->setPlainText("Hello");
+        auto cursor = source->textCursor();
+        cursor.movePosition(QTextCursor::End);
+        source->setTextCursor(cursor);
+        newlineBtn->click();
+        QVERIFY(source->toPlainText().endsWith("Hello@n"));
+        QTest::qWait(30);
+        QVERIFY(window.grab().save("native/build/dialogue-studio.png"));
+
+        // Descriptions: >4 lines sets invalidEdits without freezing list navigation, and reverts on row switch
+        for (int i = 0; i < storyTabs->count(); ++i)
+            if (storyTabs->tabText(i) == "Names and Descriptions") storyTabs->setCurrentIndex(i);
+        auto descPage = window.findChild<QWidget *>("descriptionsWorkspace");
+        QVERIFY(descPage);
+        if (auto namesTabs = qobject_cast<QTabWidget *>(descPage->parentWidget()->parentWidget()))
+            namesTabs->setCurrentWidget(descPage);
+        auto descEntries = descPage->findChild<QListWidget *>("descriptionEntries");
+        auto descEditor = descPage->findChild<QPlainTextEdit *>("descriptionEditor");
+        auto descDiscard = descPage->findChild<QPushButton *>("descriptionDiscard");
+        QVERIFY(descPage && descEntries && descEditor && descDiscard);
+        descEntries->setCurrentRow(1);
+        descEditor->setPlainText("L1\nL2\nL3\nL4\nL5");
+        QVERIFY(descPage->property("invalidEdits").toBool());
+        QVERIFY(descEntries->isEnabled());
+        QVERIFY(descDiscard->isVisible());
+        descEntries->setCurrentRow(2);
+        QVERIFY(!descPage->property("invalidEdits").toBool());
+        QVERIFY(!descDiscard->isVisible());
     }
 };
 QTEST_MAIN(UiTests)

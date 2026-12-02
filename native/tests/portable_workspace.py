@@ -205,7 +205,7 @@ def audit(client):
         divisor=ui.field("encounterDivisor")["value"]+1
         call("set",name="encounterDivisor",value=divisor)
         call("activate",name="encounterApplyGlobal")
-        dialogue=("Story and Cutscenes","Cutscenes","Dialogue","Source")
+        dialogue=("Story and Cutscenes","Dialogue","Source")
         ui.page(*dialogue)
         call("activate",name="dialogueAdd")
         entry=call("items",name="dialogueEntries")["count"]-1

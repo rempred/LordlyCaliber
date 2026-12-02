@@ -4,6 +4,7 @@
 #include <QComboBox>
 #include <QDateTime>
 #include <QFontDatabase>
+#include <QHBoxLayout>
 #include <QLabel>
 #include <QLineEdit>
 #include <QListWidget>
@@ -102,6 +103,8 @@ DialogueInspector::DialogueInspector(Project *project, QUndoStack *undo,
     project_->loadDialogues();
     source_->setReadOnly(false);
     source_->setUndoRedoEnabled(false);
+    if (tagBar_)
+        tagBar_->show();
     add_->show();
     restore_->show();
     discard_->show();
@@ -191,12 +194,58 @@ DialogueInspector::DialogueInspector(const Rom &rom, QWidget *parent) : QWidget(
     source_->setObjectName("dialogueSource");
     source_->setAccessibleName("Exact dialogue source");
     source_->setReadOnly(true);
+    source_->setMinimumHeight(54);
+    source_->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Ignored);
     source_->setFont(QFontDatabase::systemFont(QFontDatabase::FixedFont));
+    tagBar_ = new QWidget;
+    tagBar_->setObjectName("dialogueTagBar");
+    auto tagRow = new QHBoxLayout(tagBar_);
+    tagRow->setContentsMargins(0, 0, 0, 0);
+    tagRow->setSpacing(4);
+    tagRow->addWidget(new QLabel("Insert:"));
+    struct TagChip {
+        const char *label;
+        const char *objectName;
+        const char *sequence;
+        const char *tip;
+    };
+    const TagChip chips[] = {
+        {"Line break (@n)", "dialogueInsertNewline", "@n", "Insert a game dialogue line break."},
+        {"Pause (@p)", "dialogueInsertPause", "@p", "Wait for player input before continuing."},
+        {"End page (@s@c)", "dialogueInsertEnd", "@s@c", "End and close the current dialogue page."},
+        {"Speaker (@=)", "dialogueInsertSpeaker", "@-@x@l3@r@S0@A@n@n@=", "Insert standard speaker box header."},
+        {"Indent ({T05})", "dialogueInsertTab", "{T05}", "Insert horizontal tab stop."},
+    };
+    for (const auto &chip : chips) {
+        auto btn = new QPushButton(QString::fromUtf8(chip.label));
+        btn->setObjectName(QString::fromUtf8(chip.objectName));
+        btn->setToolTip(QString::fromUtf8(chip.tip));
+        tagRow->addWidget(btn);
+        connect(btn, &QPushButton::clicked, this, [this, seq = QString::fromUtf8(chip.sequence)] {
+            if (source_->isReadOnly())
+                return;
+            source_->insertPlainText(seq);
+            source_->setFocus();
+        });
+    }
+    tagRow->addStretch();
+    tagBar_->hide();
+    auto sourcePane = new QWidget;
+    auto sourceLayout = new QVBoxLayout(sourcePane);
+    sourceLayout->setContentsMargins(0, 0, 0, 0);
+    sourceLayout->setSpacing(4);
+    sourceLayout->addWidget(tagBar_);
+    sourceLayout->addWidget(source_, 1);
+    preview_ = new DialoguePreview(rom_, this);
+    auto sourcePreviewSplit = new QSplitter(Qt::Vertical);
+    sourcePreviewSplit->setObjectName("dialogueSourcePreviewSplit");
+    sourcePreviewSplit->setChildrenCollapsible(false);
+    sourcePreviewSplit->addWidget(sourcePane);
+    sourcePreviewSplit->addWidget(preview_);
+    sourcePreviewSplit->setSizes({240, 360});
     auto pages = new QTabWidget;
     pages->setObjectName("dialogueDetailPages");
-    pages->addTab(source_, "Source");
-    preview_ = new DialoguePreview(rom_, this);
-    pages->addTab(preview_, "Playback");
+    pages->addTab(sourcePreviewSplit, "Source");
     split->addWidget(pages);
     split->setSizes({310, 690});
     layout->addWidget(split, 1);
