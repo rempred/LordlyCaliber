@@ -1590,11 +1590,19 @@ void ScenarioMapEditor::filterObjects() {
         auto item=objects_->item(row);item->setHidden((objectType_->currentData().toInt()>=0 && item->data(Qt::UserRole).toInt()!=objectType_->currentData().toInt()) || !item->text().contains(objectSearch_->text(),Qt::CaseInsensitive));
     }
 }
+void ScenarioMapEditor::selectObject(MapObject kind, int row) {
+    for (int i = 0; i < canvas_->markers.size(); ++i)
+        if (canvas_->markers[i].kind == kind && canvas_->markers[i].row == row) {
+            if (objects_->item(i)->isHidden()) {
+                objectSearch_->clear();
+                objectType_->setCurrentIndex(0);
+            }
+            objects_->setCurrentRow(i);
+            return;
+        }
+}
 void ScenarioMapEditor::selectSquad(int row) {
-    for(int i=0;i<canvas_->markers.size();++i)if(canvas_->markers[i].kind==MapObject::Squad && canvas_->markers[i].row==row) {
-        if(objects_->item(i)->isHidden()){objectSearch_->clear();objectType_->setCurrentIndex(0);}
-        objects_->setCurrentRow(i);return;
-    }
+    selectObject(MapObject::Squad, row);
 }
 void ScenarioMapEditor::select(int row) {
     if (loading_)

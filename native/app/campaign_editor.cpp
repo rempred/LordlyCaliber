@@ -462,6 +462,8 @@ CampaignEditor::CampaignEditor(Project *p, QUndoStack *undo, std::function<void(
     y_ = new QSpinBox;
     x_->setRange(1, 511);
     y_->setRange(1, 319);
+    x_->setKeyboardTracking(false);
+    y_->setKeyboardTracking(false);
     x_->setObjectName("campaignNodeX");
     y_->setObjectName("campaignNodeY");
     form->addRow("Map location name", label_);
@@ -670,18 +672,23 @@ CampaignEditor::CampaignEditor(Project *p, QUndoStack *undo, std::function<void(
             label_->setFocus();label_->selectAll();
         }catch(const Error &e){notice_->setText(QString::fromUtf8(e.what()));}
     };
-    connect(apply, &QPushButton::clicked, this, [this] {
-        if (!nodes_->currentItem())
+    auto applyNodeChanges = [this] {
+        if (loading_ || !nodes_->currentItem())
             return;
         try {
             auto map = *project_->campaignMap();
-            const int id=nodes_->currentItem()->data(Qt::UserRole).toInt();
-            map.setNode(id,{x_->value(), y_->value()},map.label(id));map.setName(id,label_->text());
+            const int id = nodes_->currentItem()->data(Qt::UserRole).toInt();
+            map.setNode(id, {x_->value(), y_->value()}, map.label(id));
+            map.setName(id, label_->text());
             commitMap(map, "Edit map location");
         } catch (const Error &e) {
             notice_->setText(QString::fromUtf8(e.what()));
         }
-    });
+    };
+    connect(apply, &QPushButton::clicked, this, applyNodeChanges);
+    connect(x_, &QSpinBox::valueChanged, this, applyNodeChanges);
+    connect(y_, &QSpinBox::valueChanged, this, applyNodeChanges);
+    connect(label_, &QLineEdit::editingFinished, this, applyNodeChanges);
     connect(icon_,&QComboBox::activated,this,[this] {
         if(loading_ || !nodes_->currentItem())return;
         try {auto map=*project_->campaignMap();map.setIcon(nodes_->currentItem()->data(Qt::UserRole).toInt(),icon_->currentData().toInt());commitMap(map,"Change location icon");}
@@ -865,9 +872,12 @@ void CampaignEditor::showNode() {
         canvas_->selectedRoad=roads_->currentItem()?roads_->currentItem()->data(Qt::UserRole).toInt():0;
         findChild<QPushButton *>("campaignRemoveRoad")->setEnabled(canvas_->selectedRoad>0);
     }
-    x_->setValue(map.position(node).x());
-    y_->setValue(map.position(node).y());
-    label_->setText(map.name(node));
+    {
+        const QSignalBlocker bx(x_), by(y_), bl(label_);
+        x_->setValue(map.position(node).x());
+        y_->setValue(map.position(node).y());
+        label_->setText(map.name(node));
+    }
     description_->selectDescription("locations", node - 1);
     {const QSignalBlocker block(icon_);icon_->setCurrentIndex(icon_->findData(map.icon(node)));}
     canvas_->selected = node;

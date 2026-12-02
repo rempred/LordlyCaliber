@@ -48,15 +48,17 @@ void select(QComboBox *box, int value) {
 }
 } // namespace
 ScenarioWorldEditor::ScenarioWorldEditor(Project *project, QUndoStack *undo,
-                                         std::function<void()> changed, QWidget *parent)
-    : QWidget(parent), project_(project), undo_(undo), changed_(std::move(changed)) {
+                                         std::function<void()> changed, QWidget *parent,
+                                         const QString &prefix)
+    : QWidget(parent), project_(project), undo_(undo), changed_(std::move(changed)),
+      prefix_(prefix) {
     project_->loadWorld();
     project_->loadShops();
-    setObjectName("mapWorldInspector");
+    setObjectName(prefix_ == "world" ? QString("mapWorldInspector") : prefix_ + "Inspector");
     auto layout = new QVBoxLayout(this);
     layout->setContentsMargins(0, 0, 0, 0);
     siteFields_ = new QWidget;
-    siteFields_->setObjectName("worldSiteFields");
+    siteFields_->setObjectName(prefix_ + "SiteFields");
     layout->addWidget(siteFields_);
     auto siteLayout = new QVBoxLayout(siteFields_);
     siteLayout->setContentsMargins(0, 0, 0, 0);
@@ -67,28 +69,28 @@ ScenarioWorldEditor::ScenarioWorldEditor(Project *project, QUndoStack *undo,
     form->setRowWrapPolicy(QFormLayout::WrapLongRows);
     siteLayout->addLayout(form);
     name_ = new QLineEdit;
-    name_->setObjectName("worldSiteName");
+    name_->setObjectName(prefix_ + "SiteName");
     name_->setMaxLength(20);
     form->addRow("Site name", name_);
-    population_ = spin("worldPopulation", 65535);
+    population_ = spin(prefix_ + "Population", 65535);
     form->addRow("Population", population_);
-    morale_ = spin("worldMorale", 127);
+    morale_ = spin(prefix_ + "Morale", 127);
     form->addRow("Morale (0–127)", morale_);
     morale_->setToolTip("Compared with the capturing squad's average Alignment to determine the Chaos Frame change.");
     takeoverPenalty_ = new QCheckBox("Takeover penalty");
-    takeoverPenalty_->setObjectName("worldTakeoverPenalty");
+    takeoverPenalty_->setObjectName(prefix_ + "TakeoverPenalty");
     takeoverPenalty_->setToolTip("Adds 40 to the takeover score, making capture lower Chaos Frame. "
                                 "This is independent of the site's starting allegiance. "
                                 "Penalized sites support morale 0–126; 127 is reserved for mission objectives.");
     form->addRow(takeoverPenalty_);
     objective_ = new QCheckBox("Mission objective");
-    objective_->setObjectName("worldObjective");
+    objective_->setObjectName(prefix_ + "Objective");
     objective_->setToolTip("Store the special objective-site value instead of morale. This marks "
                            "an objective site and prevents its shop from opening; it does not "
                            "create or rewrite the mission's victory events.");
     form->addRow(objective_);
     type_ = new QComboBox;
-    type_->setObjectName("worldSiteType");
+    type_->setObjectName(prefix_ + "SiteType");
     type_->addItem("Town", 9);
     type_->addItem("Fort", 0x29);
     type_->addItem("Boss fort", 0x49);
@@ -100,7 +102,7 @@ ScenarioWorldEditor::ScenarioWorldEditor(Project *project, QUndoStack *undo,
     auto facilityRow = new QGridLayout;
     for (const auto &label : {"Shop", "Witch’s den", "Treasure", "Mine"}) {
         auto check = new QCheckBox(label);
-        check->setObjectName(QString("worldFacility%1").arg(facilities_.size()));
+        check->setObjectName(QString("%1Facility%2").arg(prefix_).arg(facilities_.size()));
         facilities_ << check;
         if (facilities_.size() == 2)
             check->setToolTip(
@@ -122,30 +124,30 @@ ScenarioWorldEditor::ScenarioWorldEditor(Project *project, QUndoStack *undo,
         "Export the ROM and enter the mission from the world map to test them.");
     facilityHelp->setWordWrap(true);
     form->addRow(facilityHelp);
-    shop_ = spin("worldShop", project_->shops()->size() - 1);
+    shop_ = spin(prefix_ + "Shop", project_->shops()->size() - 1);
     shop_->setSpecialValueText("None");
     shop_->setToolTip("Choose an existing inventory, or None to remove the shop. "
                       "Checking Shop creates an inventory when this site has none.");
     form->addRow("Shop ID", shop_);
-    auto editStock = new QPushButton("Edit shop inventory…");
-    editStock->setObjectName("worldEditShop");
-    form->addRow(editStock);
-    connect(editStock, &QPushButton::clicked, this, [this] {
+    editShopButton_ = new QPushButton("Edit shop inventory…");
+    editShopButton_->setObjectName(prefix_ + "EditShop");
+    form->addRow(editShopButton_);
+    connect(editShopButton_, &QPushButton::clicked, this, [this] {
         if (siteId() >= 0 && shop_->value() > 0 && editShop) editShop(shop_->value(), siteId());
     });
     allegiance_ = new QComboBox;
-    allegiance_->setObjectName("worldAllegiance");
+    allegiance_->setObjectName(prefix_ + "Allegiance");
     allegiance_->addItem("Keep loaded value", -1);
     allegiance_->addItem("Neutral", 0);
     allegiance_->addItem("Allied", 1);
     allegiance_->addItem("Enemy", 2);
     form->addRow("Initial allegiance", allegiance_);
     auto restoreSite = new QPushButton("Restore loaded site metadata");
-    restoreSite->setObjectName("worldSiteRestore");
+    restoreSite->setObjectName(prefix_ + "SiteRestore");
     siteLayout->addWidget(restoreSite);
     siteLayout->addStretch();
     treasureFields_ = new QWidget;
-    treasureFields_->setObjectName("worldTreasureFields");
+    treasureFields_->setObjectName(prefix_ + "TreasureFields");
     layout->addWidget(treasureFields_);
     auto treasureLayout = new QVBoxLayout(treasureFields_);
     treasureLayout->setContentsMargins(0, 0, 0, 0);
@@ -159,31 +161,31 @@ ScenarioWorldEditor::ScenarioWorldEditor(Project *project, QUndoStack *undo,
     auto treasureForm = new QFormLayout;
     treasureForm->setRowWrapPolicy(QFormLayout::WrapLongRows);
     treasureLayout->addLayout(treasureForm);
-    x_ = spin("worldTreasureX", 255);
-    z_ = spin("worldTreasureZ", 255);
+    x_ = spin(prefix_ + "TreasureX", 255);
+    z_ = spin(prefix_ + "TreasureZ", 255);
     treasureForm->addRow("X", x_);
     treasureForm->addRow("Z", z_);
     table_ = new QComboBox;
-    table_->setObjectName("worldTreasureTable");
+    table_->setObjectName(prefix_ + "TreasureTable");
     table_->addItem("Equipment", 1);
     table_->addItem("Consumable", 2);
     item_ = new QComboBox;
-    item_->setObjectName("worldTreasureItem");
+    item_->setObjectName(prefix_ + "TreasureItem");
     item_->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
     item_->setMinimumContentsLength(16);
     treasureForm->addRow("Item table", table_);
     treasureForm->addRow("Item", item_);
     auto remove = new QPushButton("Remove treasure");
-    remove->setObjectName("worldTreasureRemove");
+    remove->setObjectName(prefix_ + "TreasureRemove");
     treasureLayout->addWidget(remove);
     treasureLayout->addStretch();
     auto restore = new QPushButton("Restore scenario treasure and allegiance");
-    restore->setObjectName("worldScenarioRestore");
+    restore->setObjectName(prefix_ + "ScenarioRestore");
     restore->setToolTip("Restore all loaded treasure and initial site allegiances in this scenario.");
     layout->addWidget(restore);
     notice_ = new QLabel;
     notice_->setWordWrap(true);
-    notice_->setObjectName("worldNotice");
+    notice_->setObjectName(prefix_ + "Notice");
     layout->addWidget(notice_);
     for (int i = 0; i < facilities_.size(); ++i)
         connect(facilities_[i], &QCheckBox::toggled, this,
@@ -317,7 +319,8 @@ void ScenarioWorldEditor::showSite() {
     select(type_, u8(record, 26));
     shop_->setMaximum(std::max(project_->shops()->size() - 1, int(u8(record, 27))));
     shop_->setValue(u8(record, 27));
-    findChild<QPushButton *>("worldEditShop")->setEnabled(!objective && (u8(record, 25) & 1) && u8(record, 27) > 0);
+    if (editShopButton_)
+        editShopButton_->setEnabled(!objective && (u8(record, 25) & 1) && u8(record, 27) > 0);
     if ((u8(record, 25) & 1) && u8(record, 27)) rememberedShops_[id] = u8(record, 27);
     for (int i = 0; i < 4; ++i)
         facilities_[i]->setChecked(u8(record, 25) & (1 << i));
@@ -331,7 +334,7 @@ void ScenarioWorldEditor::showSite() {
         QString("Stored descriptor: 0x%1. An explicit choice uses the game's standard value.")
             .arg(raw, 4, 16, QChar('0')));
     allegiance_->setCurrentIndex(0);
-    siteHelp_->setObjectName("townEditImpact");
+    siteHelp_->setObjectName(prefix_ == "world" ? QString("townEditImpact") : prefix_ + "Impact");
     showEditImpact(siteHelp_, "Town details and shop are shared by these missions",
                    findProjectUses(*project_, "town", id), "Allegiance changes only the selected mission. Changes apply automatically and can be undone.");
     loading_ = false;

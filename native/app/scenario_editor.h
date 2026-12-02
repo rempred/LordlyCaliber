@@ -19,6 +19,7 @@ class ScenarioSquadPanel;
 class ScenarioRouteEditor;
 class ScenarioMapEditor;
 class ScenarioEventEditor;
+class ScenarioWorldEditor;
 class ShopEditor;
 class EncounterEditor;
 class ScenarioEditor : public QWidget {
@@ -40,6 +41,8 @@ class ScenarioEditor : public QWidget {
     void filter();
     void showScenario();
     void showSquad();
+    void refreshWorldBrowser();
+    void filterWorldBrowser();
     void commit(const Scenarios &next, const QString &label);
     void change(const QString &label, const std::function<void(Scenarios &)> &edit);
     int key() const;
@@ -47,7 +50,10 @@ class ScenarioEditor : public QWidget {
     Project *project_;
     QUndoStack *undo_;
     std::function<void()> changed_;
-    QLineEdit *search_;
+    QLineEdit *search_, *worldSearch_ = nullptr;
+    QComboBox *worldFilter_ = nullptr;
+    QTableWidget *worldObjects_ = nullptr;
+    ScenarioWorldEditor *worldBrowser_ = nullptr;
     QListWidget *scenarios_, *squads_;
     QWidget *details_, *squadDetails_;
     QStackedWidget *pages_ = nullptr;

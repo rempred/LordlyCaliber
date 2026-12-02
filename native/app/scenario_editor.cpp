@@ -7,6 +7,7 @@
 #include "app/scenario_map_editor.h"
 #include "app/scenario_route_editor.h"
 #include "app/scenario_event_editor.h"
+#include "app/scenario_world_editor.h"
 #include "app/shop_editor.h"
 #include "app/encounter_editor.h"
 #include <QCheckBox>
@@ -246,6 +247,83 @@ ScenarioEditor::ScenarioEditor(Project *project, QUndoStack *undo, std::function
         encounters_ = new EncounterEditor(project_, undo_, changed_);
         addPage(encounters_, "Neutral encounters");
     }
+    if (project_->rom().revision() == 0) {
+        project_->loadWorld();
+        if (project_->world()) {
+            auto townsPage = new QWidget;
+            townsPage->setObjectName("scenarioTownsPage");
+            auto townsLayout = new QVBoxLayout(townsPage);
+            auto townsToolbar = new QHBoxLayout;
+            worldFilter_ = new QComboBox;
+            worldFilter_->setObjectName("townBrowserFilter");
+            worldFilter_->addItem("All strongholds & treasures", 0);
+            worldFilter_->addItem("Strongholds only", 1);
+            worldFilter_->addItem("Buried treasures only", 2);
+            townsToolbar->addWidget(worldFilter_);
+            worldSearch_ = new QLineEdit;
+            worldSearch_->setObjectName("townBrowserSearch");
+            worldSearch_->setPlaceholderText("Find a town, stronghold, shop, or buried item…");
+            worldSearch_->setClearButtonEnabled(true);
+            townsToolbar->addWidget(worldSearch_, 1);
+            auto locateWorld = new QPushButton("Show on map");
+            locateWorld->setObjectName("scenarioWorldLocateOnMap");
+            townsToolbar->addWidget(locateWorld);
+            townsLayout->addLayout(townsToolbar);
+            auto townsSplit = new QSplitter;
+            townsSplit->setChildrenCollapsible(false);
+            worldObjects_ = new QTableWidget(0, 4);
+            worldObjects_->setObjectName("townBrowserTable");
+            worldObjects_->setHorizontalHeaderLabels({"Kind", "Name / Item", "Allegiance / Coords", "Details"});
+            worldObjects_->verticalHeader()->hide();
+            worldObjects_->setSelectionBehavior(QAbstractItemView::SelectRows);
+            worldObjects_->setSelectionMode(QAbstractItemView::SingleSelection);
+            worldObjects_->setEditTriggers(QAbstractItemView::NoEditTriggers);
+            worldObjects_->setAlternatingRowColors(true);
+            worldObjects_->horizontalHeader()->setSectionResizeMode(0, QHeaderView::ResizeToContents);
+            worldObjects_->horizontalHeader()->setSectionResizeMode(1, QHeaderView::Stretch);
+            worldObjects_->horizontalHeader()->setSectionResizeMode(2, QHeaderView::ResizeToContents);
+            worldObjects_->horizontalHeader()->setSectionResizeMode(3, QHeaderView::Stretch);
+            townsSplit->addWidget(worldObjects_);
+            auto worldScroll = new QScrollArea;
+            worldScroll->setWidgetResizable(true);
+            worldScroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+            worldBrowser_ = new ScenarioWorldEditor(project_, undo_, changed_, nullptr, "townBrowser");
+            worldBrowser_->setMinimumWidth(300);
+            if (shops_) {
+                worldBrowser_->editShop = [this](int id, int town) {
+                    if (!shops_) return;
+                    shops_->selectShop(id, town);
+                    revealAncestors(shops_);
+                };
+            }
+            worldScroll->setWidget(worldBrowser_);
+            townsSplit->addWidget(worldScroll);
+            townsSplit->setSizes({640, 380});
+            townsLayout->addWidget(townsSplit, 1);
+            addPage(townsPage, "Towns and Treasures");
+            connect(worldSearch_, &QLineEdit::textChanged, this, [this] { filterWorldBrowser(); });
+            connect(worldFilter_, &QComboBox::currentIndexChanged, this, [this] { filterWorldBrowser(); });
+            connect(worldObjects_, &QTableWidget::currentCellChanged, this, [this](int row, int, int, int) {
+                if (loading_ || !worldBrowser_ || row < 0 || row >= worldObjects_->rowCount()) return;
+                auto item = worldObjects_->item(row, 0);
+                if (!item) return;
+                const bool treasure = item->data(Qt::UserRole).toBool();
+                const int objRow = item->data(Qt::UserRole + 1).toInt();
+                worldBrowser_->selectObject(treasure, objRow);
+            });
+            auto jumpToMap = [this, pages] {
+                if (!worldObjects_ || worldObjects_->currentRow() < 0) return;
+                auto item = worldObjects_->item(worldObjects_->currentRow(), 0);
+                if (!item) return;
+                const bool treasure = item->data(Qt::UserRole).toBool();
+                const int objRow = item->data(Qt::UserRole + 1).toInt();
+                map_->selectObject(treasure ? MapObject::Treasure : MapObject::Site, objRow);
+                pages->setCurrentWidget(map_);
+            };
+            connect(locateWorld, &QPushButton::clicked, this, jumpToMap);
+            connect(worldObjects_, &QTableWidget::cellDoubleClicked, this, [jumpToMap](int, int) { jumpToMap(); });
+        }
+    }
     connect(missionTime_, &QTimeEdit::timeChanged, this, [this](QTime time) {
         if (loading_ || key() < 0) return;
         change("Change mission starting time", [this, time](Scenarios &next) {
@@ -270,9 +348,24 @@ ScenarioEditor::ScenarioEditor(Project *project, QUndoStack *undo, std::function
     body->addWidget(roster);
     squadDetails_ = new QWidget;
     auto squad = new QVBoxLayout(squadDetails_);
-    auto locate = new QPushButton("Show selected squad on map"); locate->setObjectName("scenarioLocateSquad");
-    squad->addWidget(locate);
-    connect(locate,&QPushButton::clicked,this,[this,pages]{map_->selectSquad(editingRow_);pages->setCurrentWidget(map_);});
+    auto squadHeader = new QHBoxLayout;
+    auto locate = new QPushButton("Show selected squad on map");
+    locate->setObjectName("scenarioLocateSquad");
+    squadHeader->addWidget(locate);
+    connect(locate, &QPushButton::clicked, this, [this, pages] {
+        map_->selectSquad(editingRow_);
+        pages->setCurrentWidget(map_);
+    });
+    auto openOrders = new QPushButton("Edit AI orders && patrol…");
+    openOrders->setObjectName("scenarioOpenSquadOrders");
+    openOrders->setToolTip("Open this squad's AI orders and patrol waypoints.");
+    squadHeader->addWidget(openOrders);
+    connect(openOrders, &QPushButton::clicked, this, [this, pages] {
+        routes_->selectSquad(editingRow_);
+        pages->setCurrentWidget(routes_);
+    });
+    squadHeader->addStretch();
+    squad->addLayout(squadHeader);
     auto panelScroll = new QScrollArea;panelScroll->setWidgetResizable(true);panelScroll->setFrameShape(QFrame::NoFrame);
     squadPanel_=new ScenarioSquadPanel(project_,[this](const Scenarios &next,const QString &label){commit(next,label);},"scenario");
     panelScroll->setWidget(squadPanel_);squad->addWidget(panelScroll,1);
@@ -451,6 +544,8 @@ void ScenarioEditor::showScenario() {
         routes_->refresh(-1);
         map_->refresh(-1);
         events_->selectScenario(-1);
+        if (worldBrowser_) worldBrowser_->refresh(-1);
+        if (worldObjects_) worldObjects_->setRowCount(0);
         return;
     }
     QSignalBlocker block(squads_);
@@ -496,6 +591,115 @@ void ScenarioEditor::showScenario() {
     routes_->refresh(key());
     map_->refresh(key());
     events_->selectScenario(key());
+    refreshWorldBrowser();
+}
+void ScenarioEditor::refreshWorldBrowser() {
+    if (!worldObjects_ || !worldBrowser_ || !project_->world())
+        return;
+    const int k = key();
+    worldBrowser_->refresh(k);
+    if (k <= 0) {
+        worldObjects_->setRowCount(0);
+        return;
+    }
+    bool prevTreasure = false;
+    int prevRow = 0;
+    if (worldObjects_->currentRow() >= 0) {
+        if (auto cur = worldObjects_->item(worldObjects_->currentRow(), 0)) {
+            prevTreasure = cur->data(Qt::UserRole).toBool();
+            prevRow = cur->data(Qt::UserRole + 1).toInt();
+        }
+    }
+    const QSignalBlocker block(worldObjects_);
+    worldObjects_->setRowCount(0);
+    const auto &world = *project_->world();
+    const auto &sc = world.scenario(k);
+    const int siteCount = world.siteCount(k);
+    for (int r = 0; r < siteCount; ++r) {
+        const int id = u16(sc.sites, 1 + r * 4);
+        const auto record = world.town(id);
+        const auto name = world.townName(id);
+        const int typeByte = u8(record, 26);
+        const QString typeName = typeByte == 0x89 ? "Castle"
+                               : typeByte == 0x49 ? "Boss fort"
+                               : typeByte == 0x29 ? "Fort"
+                                                  : "Town";
+        const int raw = u16(sc.sites, 3 + r * 4);
+        const QString allegiance = raw == 0                                     ? "Neutral"
+                                 : raw == 4                                   ? "Enemy"
+                                 : raw == 0x2012 || raw == 0x2002 || raw == 2 ? "Allied"
+                                                                              : "Custom";
+        const bool objective = u8(record, 24) == 255;
+        const int morale = u8(record, 24) & 127;
+        const int flags = u8(record, 25);
+        const int shopId = u8(record, 27);
+        QStringList details;
+        details << (objective ? QString("Objective") : QString("Morale %1").arg(morale));
+        if ((flags & 1) && shopId > 0) details << QString("Shop %1").arg(shopId);
+        else if (flags & 2) details << "Witch's den";
+        const int row = worldObjects_->rowCount();
+        worldObjects_->insertRow(row);
+        auto kindItem = new QTableWidgetItem(typeName);
+        kindItem->setData(Qt::UserRole, false);
+        kindItem->setData(Qt::UserRole + 1, r);
+        worldObjects_->setItem(row, 0, kindItem);
+        worldObjects_->setItem(row, 1, new QTableWidgetItem(QString("%1 · %2").arg(id).arg(name)));
+        worldObjects_->setItem(row, 2, new QTableWidgetItem(allegiance));
+        worldObjects_->setItem(row, 3, new QTableWidgetItem(details.join(" · ")));
+    }
+    const int treasureCount = ScenarioWorld::treasureCount(sc.treasures);
+    for (int r = 0; r < treasureCount; ++r) {
+        const auto rec = ScenarioWorld::treasureRecord(sc.treasures, r);
+        const int tbl = u8(rec, 3);
+        const int itemId = u16(rec, 4);
+        const auto &records = project_->records(tbl == 1 ? Table::Items : Table::Consumables);
+        const QString itemName = itemId >= 0 && itemId < records.size()
+                                     ? records[itemId].name.simplified()
+                                     : QString("Item %1").arg(itemId);
+        const int row = worldObjects_->rowCount();
+        worldObjects_->insertRow(row);
+        auto kindItem = new QTableWidgetItem("Treasure");
+        kindItem->setData(Qt::UserRole, true);
+        kindItem->setData(Qt::UserRole + 1, r);
+        worldObjects_->setItem(row, 0, kindItem);
+        worldObjects_->setItem(row, 1, new QTableWidgetItem(itemName));
+        worldObjects_->setItem(row, 2, new QTableWidgetItem(QString("(%1, %2)").arg(u8(rec, 1)).arg(u8(rec, 2))));
+        worldObjects_->setItem(row, 3, new QTableWidgetItem(
+            QString("%1 · Flag %2").arg(tbl == 1 ? "Equipment" : "Consumable").arg(u8(rec, 0))));
+    }
+    filterWorldBrowser();
+    int selectRow = -1;
+    for (int i = 0; i < worldObjects_->rowCount(); ++i) {
+        if (worldObjects_->isRowHidden(i)) continue;
+        if (selectRow < 0) selectRow = i;
+        auto it = worldObjects_->item(i, 0);
+        if (it->data(Qt::UserRole).toBool() == prevTreasure &&
+            it->data(Qt::UserRole + 1).toInt() == prevRow) {
+            selectRow = i;
+            break;
+        }
+    }
+    if (selectRow >= 0) {
+        worldObjects_->setCurrentCell(selectRow, 0);
+        auto it = worldObjects_->item(selectRow, 0);
+        worldBrowser_->selectObject(it->data(Qt::UserRole).toBool(), it->data(Qt::UserRole + 1).toInt());
+    }
+}
+void ScenarioEditor::filterWorldBrowser() {
+    if (!worldObjects_) return;
+    const int mode = worldFilter_ ? worldFilter_->currentData().toInt() : 0;
+    const QString q = worldSearch_ ? worldSearch_->text().trimmed() : QString();
+    for (int r = 0; r < worldObjects_->rowCount(); ++r) {
+        const bool treasure = worldObjects_->item(r, 0)->data(Qt::UserRole).toBool();
+        bool show = mode == 0 || (mode == 1 && !treasure) || (mode == 2 && treasure);
+        if (show && !q.isEmpty()) {
+            QString hay;
+            for (int c = 0; c < worldObjects_->columnCount(); ++c)
+                if (auto cell = worldObjects_->item(r, c)) hay += cell->text() + " ";
+            show = hay.contains(q, Qt::CaseInsensitive);
+        }
+        worldObjects_->setRowHidden(r, !show);
+    }
 }
 void ScenarioEditor::showSquad() {
     if(loading_) return;

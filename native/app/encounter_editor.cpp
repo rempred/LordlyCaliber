@@ -271,6 +271,43 @@ EncounterEditor::EncounterEditor(Project *project, QUndoStack *undo, std::functi
     areaChance_ = addRateReadout("Area Investigation", "encounterAreaChance");
     missionChance_ = addRateReadout("In Mission", "encounterMissionChance");
     globalLayout->addWidget(rateSummary);
+    auto presetBar = new QWidget;
+    presetBar->setObjectName("encounterPresetBar");
+    auto presetRow = new QHBoxLayout(presetBar);
+    presetRow->setContentsMargins(0, 0, 0, 0);
+    presetRow->addWidget(new QLabel("Quick frequency:"));
+    struct RatePreset {
+        const char *label;
+        const char *name;
+        double divisor;
+        double areaPass;
+        double missionPass;
+    };
+    const RatePreset presets[] = {
+        {"Off (0×)", "encounterPresetOff", 72000.0, 0.0, 0.0},
+        {"Half (0.5×)", "encounterPresetHalf", 72000.0, 26.0, 6.0},
+        {"Retail (1×)", "encounterPresetRetail", 72000.0, 51.0, 11.0},
+        {"Double (2×)", "encounterPresetDouble", 72000.0, 102.0, 22.0},
+        {"Frequent (5×)", "encounterPresetFrequent", 72000.0, 255.0, 55.0},
+    };
+    for (const auto &p : presets) {
+        auto btn = new QPushButton(QString::fromUtf8(p.label));
+        btn->setObjectName(QString::fromUtf8(p.name));
+        presetRow->addWidget(btn);
+        connect(btn, &QPushButton::clicked, this, [this, p] {
+            const QSignalBlocker b1(divisor_), b2(normalPass_), b3(alternatePass_), b4(linkedRates_);
+            if (p.areaPass != p.missionPass)
+                linkedRates_->setChecked(false);
+            alternatePass_->setEnabled(!linkedRates_->isChecked());
+            divisor_->setValue(p.divisor);
+            normalPass_->setValue(p.areaPass);
+            alternatePass_->setValue(p.missionPass);
+            showGlobalRatio();
+            applyGlobalRate(false);
+        });
+    }
+    presetRow->addStretch();
+    globalLayout->addWidget(presetBar);
     auto globalExplanation = new QLabel(
         "The first encounter check draws a value below the number of possible outcomes. "
         "It passes when the value is below the successful-outcome count. The game selects "

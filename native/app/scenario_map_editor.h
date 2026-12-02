@@ -29,6 +29,7 @@ class ScenarioMapEditor : public QWidget {
                       std::function<void(MapObject, int)> editFields, QWidget *parent = nullptr);
     void refresh(int key);
     void selectSquad(int row);
+    void selectObject(MapObject kind, int row);
     std::function<void(int)> squadSelected;
     std::function<void(int, int)> editShop;
 

@@ -14563,6 +14563,86 @@ QVERIFY(editor.grab().save("campaign-world-map.png"));
         QVERIFY(!descPage->property("invalidEdits").toBool());
         QVERIFY(!descDiscard->isVisible());
     }
+    void worldScenariosAndEncountersStudio() {
+        const auto path = qEnvironmentVariable("LORDLY_TEST_ROM");
+        if (path.isEmpty()) QSKIP("Private ROM required");
+        applyEditorTheme(*qApp);
+        MainWindow window;
+        window.resize(1440, 900);
+        window.show();
+        window.loadRom(path);
+        QTRY_VERIFY_WITH_TIMEOUT(window.findChild<QWidget *>("campaignEditor"), 15000);
+        auto undo = window.findChild<QUndoStack *>();
+        QVERIFY(undo);
+
+        // 1. World Map auto-commits X/Y/Name without requiring campaignApplyNode click
+        auto topTabs = qobject_cast<QTabWidget *>(window.findChild<QTabBar *>("workspaceNavigation")->parentWidget());
+        int worldIdx = -1;
+        for (int i = 0; i < topTabs->count(); ++i)
+            if (topTabs->tabText(i) == "World and Scenarios") worldIdx = i;
+        QVERIFY(worldIdx >= 0);
+        topTabs->setCurrentIndex(worldIdx);
+        auto campaign = dynamic_cast<CampaignEditor *>(window.findChild<QWidget *>("campaignEditor"));
+        QVERIFY(campaign);
+        campaign->selectNode(6);
+        auto nodeX = campaign->findChild<QSpinBox *>("campaignNodeX");
+        QVERIFY(nodeX && nodeX->isVisible());
+        const int origX = nodeX->value();
+        nodeX->setValue(origX + 2);
+        QCOMPARE(undo->count(), 1);
+        campaign->findChild<QPushButton *>("campaignApplyNode")->click();
+        QCOMPARE(undo->count(), 1); // Idempotent, no duplicate undo step!
+        undo->undo();
+        QCOMPARE(nodeX->value(), origX);
+
+        // 2. Scenarios: Squads -> Edit AI orders & patrol, plus Towns and Treasures browser
+        auto campaignTabs = campaign->findChild<QTabWidget *>("campaignTabs");
+        auto scenarios = dynamic_cast<ScenarioEditor *>(window.findChild<QWidget *>("scenarioEditor"));
+        QVERIFY(campaignTabs && scenarios);
+        campaignTabs->setCurrentWidget(scenarios);
+        scenarios->selectScenario(1);
+        auto nav = scenarios->findChild<QTabBar *>("scenarioNavigation");
+        QVERIFY(nav);
+        int townsIdx = -1;
+        for (int i = 0; i < nav->count(); ++i)
+            if (nav->tabText(i) == "Towns and Treasures") townsIdx = i;
+        QVERIFY(townsIdx >= 5); // Keeps indices 0..4 (Map, Squads, Orders, Settings, Events) intact!
+        nav->setCurrentIndex(1); // Squads
+        auto openOrders = scenarios->findChild<QPushButton *>("scenarioOpenSquadOrders");
+        QVERIFY(openOrders && openOrders->isVisible());
+        openOrders->click();
+        QCOMPARE(nav->currentIndex(), 2); // Orders
+
+        nav->setCurrentIndex(townsIdx);
+        auto townTable = scenarios->findChild<QTableWidget *>("townBrowserTable");
+        auto townName = scenarios->findChild<QLineEdit *>("townBrowserSiteName");
+        auto locateOnMap = scenarios->findChild<QPushButton *>("scenarioWorldLocateOnMap");
+        QVERIFY(townTable && townName && locateOnMap);
+        QVERIFY(townTable->rowCount() > 0);
+        QVERIFY(townTable->isVisible() && townName->isVisible());
+        QTest::qWait(25);
+        QVERIFY(window.grab().save("native/build/scenarios-towns-treasures.png"));
+        locateOnMap->click();
+        QCOMPARE(nav->currentIndex(), 0); // Jumps to Map with that site selected
+
+        // 3. Neutral encounters: 1-click frequency presets
+        auto encounters = dynamic_cast<EncounterEditor *>(window.findChild<QWidget *>("encounterEditor"));
+        QVERIFY(encounters);
+        campaignTabs->setCurrentWidget(encounters);
+        auto encTabs = encounters->findChild<QTabWidget *>("encounterTabs");
+        encTabs->setCurrentIndex(1); // Global rates
+        auto doubleBtn = encounters->findChild<QPushButton *>("encounterPresetDouble");
+        auto retailBtn = encounters->findChild<QPushButton *>("encounterPresetRetail");
+        auto normalPass = encounters->findChild<QDoubleSpinBox *>("encounterNormalPass");
+        QVERIFY(doubleBtn && retailBtn && normalPass);
+        doubleBtn->click();
+        QCOMPARE(normalPass->value(), 102.0);
+        QCOMPARE(undo->count(), 1);
+        QTest::qWait(25);
+        QVERIFY(window.grab().save("native/build/encounters-global-rates.png"));
+        undo->undo();
+        QCOMPARE(normalPass->value(), 51.0);
+    }
 };
 QTEST_MAIN(UiTests)
 #include "ui_tests.moc"
