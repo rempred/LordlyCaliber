@@ -33,16 +33,20 @@ if ($metadata.schemaVersion -ne 1 -or $metadata.sourceHasChanges -isnot [bool]) 
 if ($RequireClean -and $metadata.sourceHasChanges) { throw 'Release was made from modified source.' }
 $files = @(Get-ChildItem -LiteralPath $package -File -Recurse)
 $recorded = @{}
-foreach ($line in (Get-Content -LiteralPath (Join-Path $package 'FILES.sha256'))) {
-    if ($line -cnotmatch '^([0-9a-f]{64})  (.+)$') { throw 'Malformed package file checksum.' }
-    $digest = $Matches[1]; $name = $Matches[2]
-    if ($name -match '(^|/)\.\.?(/|$)|:|\\' -or $name.StartsWith('/') -or $recorded.ContainsKey($name)) {
-        throw "Unexpected package manifest path: $name"
+$sha256 = [Security.Cryptography.SHA256]::Create()
+try {
+    foreach ($line in (Get-Content -LiteralPath (Join-Path $package 'FILES.sha256'))) {
+        if ($line -cnotmatch '^([0-9a-f]{64})  (.+)$') { throw 'Malformed package file checksum.' }
+        $digest = $Matches[1]; $name = $Matches[2]
+        if ($name -match '(^|/)\.\.?(/|$)|:|\\' -or $name.StartsWith('/') -or $recorded.ContainsKey($name)) {
+            throw "Unexpected package manifest path: $name"
+        }
+        $path = Join-Path $package $name
+        $actual = [BitConverter]::ToString($sha256.ComputeHash([IO.File]::ReadAllBytes($path))).Replace('-', '').ToLowerInvariant()
+        if ($actual -cne $digest) { throw "Package checksum mismatch: $name" }
+        $recorded[$name] = $true
     }
-    $path = Join-Path $package $name
-    if ((Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash -ne $digest) { throw "Package checksum mismatch: $name" }
-    $recorded[$name] = $true
-}
+} finally { $sha256.Dispose() }
 if ($recorded.Count -ne $files.Count - 1 -or $recorded.ContainsKey('FILES.sha256')) {
     throw 'Package manifest does not cover exactly the shipped files.'
 }

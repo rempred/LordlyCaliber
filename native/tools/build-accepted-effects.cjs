@@ -60,7 +60,9 @@ async function build(native, tools, output) {
     }
   }
 
-  const cachePath = path.join(work, 'blocks-cache.json');
+  const cacheDir = path.join(native, '.local/accepted-cache');
+  fs.mkdirSync(cacheDir, {recursive: true});
+  const cachePath = path.join(cacheDir, 'effects-blocks.json');
   const pinDigest = digest(Buffer.from(JSON.stringify(pins)));
   let priorCache = {};
   if (fs.existsSync(cachePath)) {
@@ -70,6 +72,33 @@ async function build(native, tools, output) {
     } catch (_) { priorCache = {}; }
   }
   const nextCache = {};
+
+  const verifyCachedOwner = (o, entry) => {
+    const expectedCount = 1 + (o.tables.length ? 1 : 0);
+    if (!Array.isArray(entry) || entry.length !== expectedCount) return null;
+    const textBlock = entry[0];
+    if (!textBlock || textBlock.start !== o.start || textBlock.address !== o.address || textBlock.code !== 1 || typeof textBlock.hex !== 'string')
+      return null;
+    const textBytes = Buffer.from(textBlock.hex, 'hex');
+    if (textBytes.length !== o.size) return null;
+    let extent = 0;
+    for (const part of o.parts) {
+      if (part.offset !== extent) return null;
+      extent += part.size;
+      if (digest(textBytes.subarray(part.offset, extent)) !== part.sha256) return null;
+    }
+    if (extent !== o.size) return null;
+    const result = [{start: o.start, address: o.address, code: 1, bytes: textBytes}];
+    if (o.tables.length) {
+      const table = o.tables[0], tableBlock = entry[1];
+      if (!tableBlock || tableBlock.start !== Number(table.romStart) || tableBlock.address !== Number(table.vramStart) || tableBlock.code !== 0 || typeof tableBlock.hex !== 'string')
+        return null;
+      const tableBytes = Buffer.from(tableBlock.hex, 'hex');
+      if (tableBytes.length !== table.bytes || digest(tableBytes) !== table.expectedLinkedSha256) return null;
+      result.push({start: tableBlock.start, address: tableBlock.address, code: 0, bytes: tableBytes});
+    }
+    return result;
+  };
 
   const ownerResults = new Array(manifest.owners.length);
   const cpus = os.availableParallelism ? os.availableParallelism() : os.cpus().length;
@@ -84,11 +113,10 @@ async function build(native, tools, output) {
       if (index >= manifest.owners.length) break;
       const o = manifest.owners[index];
       const unitKey = digest(Buffer.from(JSON.stringify(o)));
-      if (priorCache[unitKey]) {
+      const verifiedCached = priorCache[unitKey] ? verifyCachedOwner(o, priorCache[unitKey]) : null;
+      if (verifiedCached) {
         nextCache[unitKey] = priorCache[unitKey];
-        ownerResults[index] = priorCache[unitKey].map(b => ({
-          start: b.start, address: b.address, code: b.code, bytes: Buffer.from(b.hex, 'hex')
-        }));
+        ownerResults[index] = verifiedCached;
         continue;
       }
       const sourceFile = path.join(native, o.source);

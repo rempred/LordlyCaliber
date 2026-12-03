@@ -75,7 +75,9 @@ async function build(native, tools, output, sourceFilter) {
     }
   }
 
-  const cachePath = path.join(work, 'blocks-cache.json');
+  const cacheDir = path.join(native, '.local/accepted-cache');
+  fs.mkdirSync(cacheDir, {recursive: true});
+  const cachePath = path.join(cacheDir, 'rom-blocks.json');
   const pinDigest = digest(Buffer.from(JSON.stringify(pins)));
   let priorCache = {};
   if (!sourceFilter && fs.existsSync(cachePath)) {
@@ -85,6 +87,20 @@ async function build(native, tools, output, sourceFilter) {
     } catch (_) { priorCache = {}; }
   }
   const nextCache = {};
+
+  const verifyCachedSource = (g, entry) => {
+    if (!Array.isArray(entry) || entry.length !== g.parts.length) return null;
+    const result = [];
+    for (let i = 0; i < g.parts.length; ++i) {
+      const part = g.parts[i], cached = entry[i];
+      if (!cached || cached.start !== part.start || cached.address !== part.address || cached.code !== part.code || cached.size !== part.size || typeof cached.hex !== 'string')
+        return null;
+      const bytes = Buffer.from(cached.hex, 'hex');
+      if (bytes.length !== part.size || digest(bytes) !== part.sha256) return null;
+      result.push({start: part.start, address: part.address, code: part.code, size: part.size, bytes});
+    }
+    return result;
+  };
 
   const sourceResults = new Array(sources.length);
   const cpus = os.availableParallelism ? os.availableParallelism() : os.cpus().length;
@@ -99,11 +115,10 @@ async function build(native, tools, output, sourceFilter) {
       if (index >= sources.length) break;
       const g = sources[index];
       const unitKey = digest(Buffer.from(JSON.stringify(g)));
-      if (!sourceFilter && priorCache[unitKey]) {
+      const verifiedCached = (!sourceFilter && priorCache[unitKey]) ? verifyCachedSource(g, priorCache[unitKey]) : null;
+      if (verifiedCached) {
         nextCache[unitKey] = priorCache[unitKey];
-        sourceResults[index] = priorCache[unitKey].map(b => ({
-          start: b.start, address: b.address, code: b.code, size: b.size, bytes: Buffer.from(b.hex, 'hex')
-        }));
+        sourceResults[index] = verifiedCached;
         continue;
       }
       const input = path.join(native, g.source);

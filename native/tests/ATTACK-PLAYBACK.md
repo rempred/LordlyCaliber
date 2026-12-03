@@ -9,7 +9,7 @@ Run the Qt test with `LORDLY_TEST_ROM` pointing at the read-only master and
 `LORDLY_N64_TOOLCHAIN` pointing at the authenticated compiler directory:
 
 ```powershell
-./native/build/Release/attack_data_tests.exe playbackPipeline
+./native/build/Release/engine_suite_tests.exe attack_data_tests playbackPipeline
 ```
 
 The test prints the candidate path under the parent `Test ROMs` directory.

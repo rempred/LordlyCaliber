@@ -54,10 +54,26 @@ jobs:
           "PACKAGE_PATH=$env:GITHUB_WORKSPACE/native/dist/$name" >> $env:GITHUB_ENV
           "TOOLS_ROOT=$env:RUNNER_TEMP/lordly-tools" >> $env:GITHUB_ENV
 
+      - name: Cache authenticated build dependencies
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ${{ runner.temp }}/lordly-tools
+            native/.local/dependency-sources
+          key: lordly-deps-${{ hashFiles('native/dependencies.json', 'native/rebuild/dependency-sources.json') }}
+
       - name: Install authenticated build dependencies
         run: |
           ./native/tools/bootstrap.ps1 -ToolsRoot $env:TOOLS_ROOT
           ./native/tools/bootstrap-n64.ps1
+
+      - name: Cache SHA-verified accepted C baseline blocks
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: native/.local/accepted-cache
+          key: lordly-accepted-c-${{ hashFiles('native/rebuild/toolchain.json', 'native/game/accepted/effect-owners.json', 'native/game/accepted/rom-owners.json') }}
+          restore-keys: |
+            lordly-accepted-c-
 
       - name: Set up the compiler cache
         uses: mozilla-actions/sccache-action@fc920bf0ec8de6ee65d409111f7ec508035751ba # v0.0.11

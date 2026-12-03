@@ -31,11 +31,14 @@ $metadata = [ordered]@{
 }
 [IO.File]::WriteAllText((Join-Path $Package 'build-info.json'), ($metadata | ConvertTo-Json -Depth 5) + "`n", [Text.UTF8Encoding]::new($false))
 $manifest = Join-Path $Package 'FILES.sha256'
-$rows = @(Get-ChildItem -LiteralPath $Package -File -Recurse | Where-Object { $_.FullName -ne $manifest } |
-    Sort-Object FullName | ForEach-Object {
-        $relative = [IO.Path]::GetRelativePath($Package, $_.FullName).Replace('\', '/')
-        $hash = (Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
-        "$hash  $relative"
-    })
+$sha256 = [Security.Cryptography.SHA256]::Create()
+try {
+    $rows = @(Get-ChildItem -LiteralPath $Package -File -Recurse | Where-Object { $_.FullName -ne $manifest } |
+        Sort-Object FullName | ForEach-Object {
+            $relative = $_.FullName.Substring($Package.Length).TrimStart('\', '/').Replace('\', '/')
+            $hash = [BitConverter]::ToString($sha256.ComputeHash([IO.File]::ReadAllBytes($_.FullName))).Replace('-', '').ToLowerInvariant()
+            "$hash  $relative"
+        })
+} finally { $sha256.Dispose() }
 [IO.File]::WriteAllText($manifest, ($rows -join "`n") + "`n", [Text.UTF8Encoding]::new($false))
 Write-Output "Recorded source commit and $($rows.Count) package file checksums."
