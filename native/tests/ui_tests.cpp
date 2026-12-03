@@ -1451,8 +1451,8 @@ QVERIFY(editor.grab().save("campaign-world-map.png"));
         auto attacks=window.findChild<AttackEditor *>();window.navigateTo({"attacks",4});QVERIFY(attacks->isVisible());
         auto previewClass=attacks->findChild<QComboBox *>("attackPreviewClass");previewClass->setCurrentIndex(previewClass->findData(2));
         attacks->findChild<QPushButton *>("attackEditAnimation")->click();QCoreApplication::processEvents();
-        auto action=window.findChild<QComboBox *>("combatAnimationAction");auto cls=window.findChild<QComboBox *>("combatAnimationClass");QVERIFY(action);QVERIFY(cls);
-        QCOMPARE(cls->currentData().toInt(),2);QCOMPARE(action->currentData().toInt(),4);QVERIFY(action->isVisible());
+        auto action=window.findChild<QComboBox *>("combatAnimationAction");auto cls=window.findChild<QComboBox *>("combatAnimationClass");auto moveList=window.findChild<QListWidget *>("combatAnimationMoveList");QVERIFY(action);QVERIFY(cls);QVERIFY(moveList);
+        QCOMPARE(cls->currentData().toInt(),2);QCOMPARE(action->currentData().toInt(),4);QVERIFY(cls->isVisible());QVERIFY(moveList->isVisible());
     }
     void cliDesktopNamedProjectRoundTrip() {
         const auto rom = qEnvironmentVariable("LORDLY_TEST_ROM");

@@ -37,6 +37,10 @@ class AnimationSequenceEditor : public QWidget {
     enum class AnimationExport { AnimatedPng, FramesZip, Webm };
     bool exportAnimation(const QString &path, AnimationExport);
     bool exportWebm(const QString &path);
+    void setSelectedFrameTicks(int ticks);
+
+  signals:
+    void frameStateChanged(int totalFrames, int selectedCount, int currentTicks);
 
   private:
     void refresh();

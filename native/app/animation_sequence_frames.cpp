@@ -213,8 +213,9 @@ void AnimationSequenceEditor::buildFrameWorkspace() {
     previewLayout->addWidget(stageHeaderHost_);
 
     emptyPreview_ = new QLabel(
-        "<b>No frames yet</b><br><br>Add frames from another animation, Art Library or files.<br>"
-        "Use Create animation to import a complete sequence.");
+        "<b>No frames in this slot</b><br><br>"
+        "This class does not use this motion in the base game.<br>"
+        "Click <b>Create animation…</b> on the right (or <b>+ Add frames…</b> below) to add artwork.");
     emptyPreview_->setObjectName("sequenceEmptyPreview");
     emptyPreview_->setWordWrap(true);
     emptyPreview_->setAlignment(Qt::AlignCenter);
@@ -317,7 +318,7 @@ void AnimationSequenceEditor::buildFrameWorkspace() {
             [this, restore] { restore->setEnabled(remove_->isEnabled()); });
     tools->setMenu(menu);
 
-    auto add = new QPushButton("Add frames…");
+    auto add = new QPushButton("+ Add frames…");
     add->setObjectName("sequenceAdd");
     add->setToolTip(
         "Insert frames after the selected frame, from another animation, Art Library or files.");
@@ -370,9 +371,10 @@ void AnimationSequenceEditor::buildFrameWorkspace() {
         connect(b, &QPushButton::clicked, this, [this, action] { guarded(action); });
         return b;
     };
-    paint_ = button("Edit sprite…", "sequencePaint", [this] { editSprite(); });
+    paint_ = button("Paint pixels…", "sequencePaint", [this] { editSprite(); });
+    paint_->setToolTip("Open the pixel editor to draw or recolor the selected frame.");
     auto replace =
-        button("Replace frame…", "sequenceCopyArtwork", [this] { chooseFrameSource(true); });
+        button("Replace image…", "sequenceCopyArtwork", [this] { chooseFrameSource(true); });
     replace->setToolTip("Replace one frame's artwork from another animation, Art Library or files. "
                         "Keeps its duration.");
     button("Duplicate", "sequenceDuplicate", [this] { duplicateVisibleFrames(); });
@@ -632,6 +634,16 @@ void AnimationSequenceEditor::updateFrameTools() {
         onion_->isChecked() && index > 0
             ? std::optional<int>(frames_->item(index - 1)->data(Qt::UserRole + 2).toInt())
             : std::nullopt);
+    const int currentTicks = (selected.size() == 1 && index >= 0 && frames_->item(index))
+                                 ? frames_->item(index)->data(Qt::UserRole + 3).toInt()
+                                 : 0;
+    emit frameStateChanged(frames_->count(), int(selected.size()), currentTicks);
+}
+void AnimationSequenceEditor::setSelectedFrameTicks(int ticks) {
+    if (!frames_ || selectedFrameRecords().size() != 1 || !frames_->currentItem())
+        return;
+    const int record = frames_->currentItem()->data(Qt::UserRole).toInt();
+    guarded([&] { changeFrameDuration(record, ticks); });
 }
 void AnimationSequenceEditor::chooseFrameSource(bool replace) {
     const auto before = project_->animationSequences()->json();

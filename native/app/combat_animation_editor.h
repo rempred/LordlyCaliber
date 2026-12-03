@@ -37,16 +37,23 @@ class CombatAnimationEditor : public QWidget {
     std::function<void()> changed_;
     bool refreshing_ = false;
     QComboBox *ending_ = nullptr;
+    QLabel *endingFixedLabel_ = nullptr;
     QComboBox *classes_ = nullptr, *actions_ = nullptr, *side_ = nullptr, *mode_ = nullptr,
               *variant_ = nullptr, *animations_ = nullptr, *previewWeapon_ = nullptr;
     QLineEdit *moveFilter_ = nullptr;
-    QCheckBox *showAllActions_ = nullptr;
+    QCheckBox *showAllActions_ = nullptr, *showRawSlots_ = nullptr;
     QListWidget *moveList_ = nullptr;
+    QSet<int> emptyMotionActions_;
     std::array<QPushButton *, 2> sidePills_{}, variantPills_{}, modePills_{};
     QWidget *modePillHost_ = nullptr;
     std::array<QSpinBox *, 2> bodySpeeds_{};
     QComboBox *bodyEquipmentArt_ = nullptr, *bodyCopySource_ = nullptr;
+    QLabel *activeMoveTitle_ = nullptr, *activeMoveSource_ = nullptr;
     QLabel *assignment_ = nullptr, *formation_ = nullptr, *notice_ = nullptr;
+    QLabel *frameCardHint_ = nullptr;
+    QSpinBox *inspectorTicks_ = nullptr;
+    QPushButton *framePaintBtn_ = nullptr, *frameReplaceBtn_ = nullptr, *frameAddBtn_ = nullptr,
+                *frameDupBtn_ = nullptr, *frameDelBtn_ = nullptr, *frameLayersBtn_ = nullptr;
     QJsonArray assignments_;
     int mapClass_ = -1, mapFlags_ = -1;
     QPushButton *assign_ = nullptr, *replace_ = nullptr;

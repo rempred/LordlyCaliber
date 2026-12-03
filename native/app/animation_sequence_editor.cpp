@@ -415,7 +415,7 @@ void AnimationSequenceEditor::setInspectorWidget(QWidget *inspector) {
     stageSplit_->addWidget(inspector);
     stageSplit_->setStretchFactor(0, 1);
     stageSplit_->setStretchFactor(1, 0);
-    stageSplit_->setSizes({540, 275});
+    stageSplit_->setSizes({520, 285});
 }
 void AnimationSequenceEditor::assignAnimation(int action, bool blocked, int pose) {
     const int id = selectedClass(), flags = routes_->currentIndex();

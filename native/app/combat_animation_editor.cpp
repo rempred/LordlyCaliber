@@ -5,6 +5,7 @@
 #include "app/content_refresh.h"
 #include "engine/actor_art.h"
 #include "engine/text.h"
+#include <QAction>
 #include <QButtonGroup>
 #include <QCheckBox>
 #include <QComboBox>
@@ -91,8 +92,8 @@ QMap<int, QString> actionNames(Project *project) {
         result[it.key().toInt()] = it->toString();
     return result;
 }
-QPushButton *makePill(const QString &text, const char *name) {
-    auto btn = new QPushButton(text);
+QPushButton *makePill(const QString &text, const char *name, QWidget *parent = nullptr) {
+    auto btn = new QPushButton(text, parent);
     btn->setObjectName(name);
     btn->setCheckable(true);
     return btn;
@@ -131,10 +132,9 @@ CombatAnimationEditor::CombatAnimationEditor(Project *project, QUndoStack *undo,
     root->addWidget(notice_);
 
     // Backing selectors kept synchronized with the Studio roster & stage pills.
-    actions_ = new QComboBox;
+    actions_ = new QComboBox(this);
     actions_->setObjectName("combatAnimationAction");
-    actions_->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
-    actions_->setMinimumContentsLength(14);
+    actions_->hide();
     side_ = new QComboBox(this);
     side_->setObjectName("combatAnimationSide");
     side_->addItems({"Player", "Enemy"});
@@ -194,6 +194,11 @@ CombatAnimationEditor::CombatAnimationEditor(Project *project, QUndoStack *undo,
     showAllActions_->setToolTip("Also list game attacks not currently equipped by this class.");
     rosterLayout->addWidget(showAllActions_);
 
+    showRawSlots_ = new QCheckBox("Show unused / raw slots");
+    showRawSlots_->setObjectName("combatShowRawSlots");
+    showRawSlots_->setToolTip("Show empty reaction slots and unidentified N64 table indices.");
+    rosterLayout->addWidget(showRawSlots_);
+
     auto overview = new QPushButton("All assignments…");
     overview->setObjectName("combatAssignmentOverview");
     overview->setToolTip("Inspect all moves, modes, sequence numbers, and import sources for this class.");
@@ -227,50 +232,57 @@ CombatAnimationEditor::CombatAnimationEditor(Project *project, QUndoStack *undo,
 
     // Zone 2 Header: Stage Pill Bar above Battle Stage Canvas
     if (auto stageHeader = sequence_->stageHeaderHost()) {
+        stageHeader->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Fixed);
         auto bar = qobject_cast<QHBoxLayout *>(stageHeader->layout());
         auto sideGroup = new QButtonGroup(this);
-        sidePills_[0] = makePill("Player", "combatPillPlayer");
-        sidePills_[1] = makePill("Enemy", "combatPillEnemy");
+        sidePills_[0] = makePill("Player", "combatPillPlayer", stageHeader);
+        sidePills_[1] = makePill("Enemy", "combatPillEnemy", stageHeader);
         sidePills_[0]->setChecked(true);
         for (int i = 0; i < 2; ++i) {
             sideGroup->addButton(sidePills_[i], i);
             bar->addWidget(sidePills_[i]);
+            sidePills_[i]->show();
         }
         connect(sideGroup, &QButtonGroup::idClicked, this, [this](int index) {
             if (side_->currentIndex() != index) side_->setCurrentIndex(index);
         });
 
-        auto sep1 = new QFrame;
+        auto sep1 = new QFrame(stageHeader);
         sep1->setFrameShape(QFrame::VLine);
         bar->addWidget(sep1);
+        sep1->show();
 
         auto variantGroup = new QButtonGroup(this);
-        variantPills_[0] = makePill("Default", "combatPillDefaultArt");
-        variantPills_[1] = makePill("Alt", "combatPillAltArt");
+        variantPills_[0] = makePill("Default", "combatPillDefaultArt", stageHeader);
+        variantPills_[1] = makePill("Alt", "combatPillAltArt", stageHeader);
         variantPills_[0]->setChecked(true);
         variantPills_[0]->setToolTip("Default artwork selected when the game creates this unit on this side.");
         variantPills_[1]->setToolTip("Preview or edit the alternate color/body bank.");
         for (int i = 0; i < 2; ++i) {
             variantGroup->addButton(variantPills_[i], i);
             bar->addWidget(variantPills_[i]);
+            variantPills_[i]->show();
         }
         connect(variantGroup, &QButtonGroup::idClicked, this, [this](int index) {
             if (variant_->currentIndex() != index) variant_->setCurrentIndex(index);
         });
 
-        modePillHost_ = new QWidget;
+        modePillHost_ = new QWidget(stageHeader);
         auto modeLayout = new QHBoxLayout(modePillHost_);
         modeLayout->setContentsMargins(0, 0, 0, 0);
         modeLayout->setSpacing(4);
-        auto sep2 = new QFrame;
+        auto sep2 = new QFrame(modePillHost_);
         sep2->setFrameShape(QFrame::VLine);
         modeLayout->addWidget(sep2);
+        auto swingLabel = new QLabel("Swing:", modePillHost_);
+        swingLabel->setStyleSheet("color: #6a5233;");
+        modeLayout->addWidget(swingLabel);
         auto modeGroup = new QButtonGroup(this);
-        modePills_[0] = makePill("Hit", "combatPillNormal");
-        modePills_[1] = makePill("Blocked", "combatPillBlocked");
+        modePills_[0] = makePill("Normal", "combatPillNormal", modePillHost_);
+        modePills_[1] = makePill("Blocked", "combatPillBlocked", modePillHost_);
         modePills_[0]->setChecked(true);
-        modePills_[0]->setToolTip("Normal attack motion (applies to normal modes 0 and 1).");
-        modePills_[1]->setToolTip("Motion played when the target blocks this attack (mode 2).");
+        modePills_[0]->setToolTip("Normal attack motion played when this attack is used.");
+        modePills_[1]->setToolTip("Alternate motion played if the defender blocks this attack.");
         for (int i = 0; i < 2; ++i) {
             modeGroup->addButton(modePills_[i], i);
             modeLayout->addWidget(modePills_[i]);
@@ -281,9 +293,7 @@ CombatAnimationEditor::CombatAnimationEditor(Project *project, QUndoStack *undo,
             if (comboIdx >= 0 && mode_->currentIndex() != comboIdx) mode_->setCurrentIndex(comboIdx);
         });
         bar->addWidget(modePillHost_);
-
         bar->addStretch(1);
-        bar->addWidget(ending_);
 
         previewWeapon_ = new QComboBox;
         previewWeapon_->setObjectName("combatPreviewWeapon");
@@ -320,60 +330,205 @@ CombatAnimationEditor::CombatAnimationEditor(Project *project, QUndoStack *undo,
         }
     });
 
-    // Zone 3: Right Context Inspector (Move Swap, Pose Assignment, Collapsible Class Body & Speeds)
+    // Zone 3: Right Context Inspector (1. Selected Frame, 2. Whole Move, Collapsible Body & Speeds)
     auto inspectorPane = new QWidget;
     inspectorPane->setObjectName("combatStudioInspector");
-    inspectorPane->setMinimumWidth(190);
+    inspectorPane->setMinimumWidth(264);
     auto inspectorOuter = new QVBoxLayout(inspectorPane);
     inspectorOuter->setContentsMargins(2, 0, 0, 0);
     inspectorOuter->setSpacing(5);
 
-    // Primary unclipped action buttons at top of inspector
-    inspectorOuter->addWidget(replace_);
-    auto weapons = new QPushButton("Import weapon layers…");
-    weapons->setObjectName("combatWeaponLayers");
-    weapons->setToolTip("Attach per-weapon sprite variants to this animation.");
-    inspectorOuter->addWidget(weapons);
-
     auto inspectorScroll = new QScrollArea;
     inspectorScroll->setWidgetResizable(true);
+    inspectorScroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     inspectorScroll->setFrameShape(QFrame::NoFrame);
     auto inspectorBody = new QWidget;
     auto inspectorLayout = new QVBoxLayout(inspectorBody);
-    inspectorLayout->setContentsMargins(0, 0, 2, 0);
+    inspectorLayout->setContentsMargins(0, 0, 6, 0);
     inspectorLayout->setSpacing(6);
 
-    auto moveBox = new QGroupBox("Current move");
-    auto moveBoxLayout = new QVBoxLayout(moveBox);
-    moveBoxLayout->addWidget(actions_);
-    formation_ = new QLabel;
+    // Compact header showing the selected move & sprite source (no duplicate dropdown)
+    auto summaryHeader = new QWidget;
+    auto summaryLayout = new QVBoxLayout(summaryHeader);
+    summaryLayout->setContentsMargins(2, 0, 2, 2);
+    summaryLayout->setSpacing(2);
+    activeMoveTitle_ = new QLabel;
+    activeMoveTitle_->setObjectName("combatActiveMoveTitle");
+    activeMoveTitle_->setWordWrap(true);
+    auto titleFont = activeMoveTitle_->font();
+    titleFont.setBold(true);
+    titleFont.setPointSize(titleFont.pointSize() + 1);
+    activeMoveTitle_->setFont(titleFont);
+    summaryLayout->addWidget(activeMoveTitle_);
+    activeMoveSource_ = new QLabel;
+    activeMoveSource_->setObjectName("combatActiveMoveSource");
+    activeMoveSource_->setWordWrap(true);
+    activeMoveSource_->setStyleSheet("color: #6a5233;");
+    summaryLayout->addWidget(activeMoveSource_);
+    inspectorLayout->addWidget(summaryHeader);
+
+    formation_ = new QLabel(this);
     formation_->setObjectName("combatFormationAssignments");
     formation_->setWordWrap(true);
-    moveBoxLayout->addWidget(formation_);
-    assignment_ = new QLabel;
-    assignment_->setObjectName("combatAnimationAssignment");
-    assignment_->setWordWrap(true);
-    assignment_->setStyleSheet("color: #55391a;");
-    moveBoxLayout->addWidget(assignment_);
-    inspectorLayout->addWidget(moveBox);
+    formation_->hide();
 
-    auto poseBox = new QGroupBox("Use pose in body");
+    // Card 1: Edit Selected Frame
+    auto frameBox = new QGroupBox("1. Edit Selected Frame");
+    frameBox->setObjectName("combatFrameEditBox");
+    auto frameBoxLayout = new QVBoxLayout(frameBox);
+    frameBoxLayout->setSpacing(5);
+    frameCardHint_ = new QLabel("Select a frame card below (or double-click it to paint).");
+    frameCardHint_->setWordWrap(true);
+    frameCardHint_->setStyleSheet("color: #6a5233;");
+    frameBoxLayout->addWidget(frameCardHint_);
+
+    framePaintBtn_ = new QPushButton("Paint Frame Pixels…");
+    framePaintBtn_->setObjectName("combatInspectorPaint");
+    framePaintBtn_->setToolTip("Open the pixel editor to draw or recolor the selected frame.");
+    frameBoxLayout->addWidget(framePaintBtn_);
+    connect(framePaintBtn_, &QPushButton::clicked, this, [this] {
+        if (auto b = sequence_->findChild<QPushButton *>("sequencePaint")) b->click();
+    });
+
+    auto frameGrid = new QGridLayout;
+    frameGrid->setHorizontalSpacing(4);
+    frameGrid->setVerticalSpacing(4);
+    frameReplaceBtn_ = new QPushButton("Replace Image…");
+    frameReplaceBtn_->setObjectName("combatInspectorReplaceFrame");
+    frameReplaceBtn_->setToolTip("Swap this frame's image from a PNG, Library, or another class.");
+    frameAddBtn_ = new QPushButton("+ Add Frames…");
+    frameAddBtn_->setObjectName("combatInspectorAddFrames");
+    frameAddBtn_->setToolTip("Insert new frames after the selected frame.");
+    frameDupBtn_ = new QPushButton("Duplicate");
+    frameDupBtn_->setObjectName("combatInspectorDuplicate");
+    frameDelBtn_ = new QPushButton("Delete");
+    frameDelBtn_->setObjectName("combatInspectorDelete");
+    frameGrid->addWidget(frameReplaceBtn_, 0, 0);
+    frameGrid->addWidget(frameAddBtn_, 0, 1);
+    frameGrid->addWidget(frameDupBtn_, 1, 0);
+    frameGrid->addWidget(frameDelBtn_, 1, 1);
+    frameBoxLayout->addLayout(frameGrid);
+
+    connect(frameReplaceBtn_, &QPushButton::clicked, this, [this] {
+        if (auto b = sequence_->findChild<QPushButton *>("sequenceCopyArtwork")) b->click();
+    });
+    connect(frameAddBtn_, &QPushButton::clicked, this, [this] {
+        if (auto b = sequence_->findChild<QPushButton *>("sequenceAdd")) b->click();
+    });
+    connect(frameDupBtn_, &QPushButton::clicked, this, [this] {
+        if (auto b = sequence_->findChild<QPushButton *>("sequenceDuplicate")) b->click();
+    });
+    connect(frameDelBtn_, &QPushButton::clicked, this, [this] {
+        if (auto b = sequence_->findChild<QPushButton *>("sequenceDelete")) b->click();
+    });
+
+    auto frameExtraRow = new QHBoxLayout;
+    frameLayersBtn_ = new QPushButton("Frame Layers…");
+    frameLayersBtn_->setObjectName("combatInspectorLayers");
+    frameLayersBtn_->setToolTip("Adjust X/Y offset or multi-part sprite layers on this frame.");
+    frameExtraRow->addWidget(frameLayersBtn_);
+    connect(frameLayersBtn_, &QPushButton::clicked, this, [this] {
+        if (auto act = sequence_->findChild<QAction *>("sequenceLayers")) act->trigger();
+    });
+    inspectorTicks_ = new QSpinBox;
+    inspectorTicks_->setObjectName("combatInspectorTicks");
+    inspectorTicks_->setRange(0, 255);
+    inspectorTicks_->setSuffix(" ticks");
+    inspectorTicks_->setKeyboardTracking(false);
+    inspectorTicks_->setToolTip("How long the selected frame stays on screen (60 ticks = 1 second).");
+    frameExtraRow->addWidget(inspectorTicks_);
+    frameBoxLayout->addLayout(frameExtraRow);
+    connect(inspectorTicks_, &QSpinBox::valueChanged, this, [this](int val) {
+        if (!refreshing_ && sequence_) sequence_->setSelectedFrameTicks(val);
+    });
+    inspectorLayout->addWidget(frameBox);
+
+    // Card 2: Change Whole Move
+    auto wholeMoveBox = new QGroupBox("2. Change Whole Move");
+    wholeMoveBox->setObjectName("combatWholeMoveBox");
+    auto wholeMoveLayout = new QVBoxLayout(wholeMoveBox);
+    wholeMoveLayout->setSpacing(5);
+    wholeMoveLayout->addWidget(replace_);
+    auto replaceHint = new QLabel("Copy from another class, import PNGs / ZIP, or pick from Library.");
+    replaceHint->setWordWrap(true);
+    replaceHint->setStyleSheet("color: #6a5233;");
+    wholeMoveLayout->addWidget(replaceHint);
+
+    auto weapons = new QPushButton("Weapon Sprite Layers…");
+    weapons->setObjectName("combatWeaponLayers");
+    weapons->setToolTip("Attach per-weapon sprite variants to this animation.");
+    wholeMoveLayout->addWidget(weapons);
+
+    auto playbackRow = new QHBoxLayout;
+    playbackRow->addWidget(new QLabel("Playback:"));
+    playbackRow->addWidget(ending_, 1);
+    endingFixedLabel_ = new QLabel("Native script timing");
+    endingFixedLabel_->setStyleSheet("color: #6a5233;");
+    playbackRow->addWidget(endingFixedLabel_, 1);
+    wholeMoveLayout->addLayout(playbackRow);
+
+    auto reuseToggle = new QCheckBox("Reuse another clip on this class");
+    reuseToggle->setObjectName("combatReuseClipToggle");
+    reuseToggle->setToolTip("Point this move at a different existing animation clip inside this class's own sprite bank.");
+    wholeMoveLayout->addWidget(reuseToggle);
+
+    auto poseBox = new QWidget;
     poseBox->setObjectName("combatAnimationOptions");
     auto poseBoxLayout = new QVBoxLayout(poseBox);
+    poseBoxLayout->setContentsMargins(0, 2, 0, 0);
+    poseBoxLayout->setSpacing(4);
     animations_ = new QComboBox;
     animations_->setObjectName("combatAnimationChoice");
     animations_->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
-    animations_->setMinimumContentsLength(16);
+    animations_->setMinimumContentsLength(14);
     poseBoxLayout->addWidget(animations_);
     auto poseButtons = new QHBoxLayout;
-    assign_ = new QPushButton("Assign");
+    assign_ = new QPushButton("Apply clip");
     assign_->setObjectName("combatAnimationAssign");
-    auto current = new QPushButton("Show assigned");
+    auto current = new QPushButton("Reset preview");
     current->setObjectName("combatAnimationShowAssigned");
     poseButtons->addWidget(assign_);
     poseButtons->addWidget(current);
     poseBoxLayout->addLayout(poseButtons);
-    inspectorLayout->addWidget(poseBox);
+    assignment_ = new QLabel;
+    assignment_->setObjectName("combatAnimationAssignment");
+    assignment_->setWordWrap(true);
+    assignment_->setStyleSheet("color: #55391a;");
+    poseBoxLayout->addWidget(assignment_);
+    poseBox->hide();
+    wholeMoveLayout->addWidget(poseBox);
+    connect(reuseToggle, &QCheckBox::toggled, this, [this, poseBox](bool checked) {
+        poseBox->setVisible(checked);
+        if (!checked && animations_->currentIndex() >= 0 &&
+            animations_->currentData().toInt() != assignedPose(mode_->currentData().toInt()))
+            refresh(true);
+    });
+    inspectorLayout->addWidget(wholeMoveBox);
+
+    connect(sequence_, &AnimationSequenceEditor::frameStateChanged, this,
+            [this](int totalFrames, int selectedCount, int currentTicks) {
+                const bool hasSingle = selectedCount == 1 && totalFrames > 0;
+                const bool hasSelection = selectedCount > 0 && totalFrames > 0;
+                if (framePaintBtn_) framePaintBtn_->setEnabled(hasSingle);
+                if (frameReplaceBtn_) frameReplaceBtn_->setEnabled(hasSingle);
+                if (frameLayersBtn_) frameLayersBtn_->setEnabled(hasSingle);
+                if (frameAddBtn_) frameAddBtn_->setEnabled(true);
+                if (frameDupBtn_) frameDupBtn_->setEnabled(hasSelection);
+                if (frameDelBtn_) frameDelBtn_->setEnabled(hasSelection && totalFrames > selectedCount);
+                if (inspectorTicks_) {
+                    const QSignalBlocker block(inspectorTicks_);
+                    inspectorTicks_->setEnabled(hasSingle);
+                    if (hasSingle) inspectorTicks_->setValue(currentTicks);
+                }
+                if (frameCardHint_) {
+                    frameCardHint_->setText(
+                        totalFrames == 0
+                            ? "No frames in this slot yet — click Create animation… below or + Add Frames…."
+                            : selectedCount == 1
+                                  ? QString("Editing selected frame (%1 total · double-click card to paint)").arg(totalFrames)
+                                  : QString("%1 of %2 frames selected").arg(selectedCount).arg(totalFrames));
+                }
+            });
 
     auto advanced = new QCheckBox("Class body && speeds");
     advanced->setObjectName("combatAnimationAdvanced");
@@ -482,6 +637,9 @@ CombatAnimationEditor::CombatAnimationEditor(Project *project, QUndoStack *undo,
     connect(showAllActions_, &QCheckBox::toggled, this, [this] {
         if (!refreshing_) populateMoveList();
     });
+    connect(showRawSlots_, &QCheckBox::toggled, this, [this] {
+        if (!refreshing_) populateMoveList();
+    });
     connect(moveList_, &QListWidget::currentItemChanged, this, [this](QListWidgetItem *item) {
         if (refreshing_ || !item) return;
         const int action = item->data(Qt::UserRole).toInt();
@@ -504,8 +662,11 @@ CombatAnimationEditor::CombatAnimationEditor(Project *project, QUndoStack *undo,
         findChild<QPushButton *>("combatAssignmentOverview")->setEnabled(chosen);
         if (!chosen) {
             ending_->hide();
+            if (endingFixedLabel_) endingFixedLabel_->show();
             formation_->clear();
             assignment_->clear();
+            if (activeMoveTitle_) activeMoveTitle_->setText("Select a class");
+            if (activeMoveSource_) activeMoveSource_->clear();
         }
     });
     connect(animations_, &QComboBox::currentIndexChanged, this, [this] {
@@ -581,6 +742,10 @@ void CombatAnimationEditor::setEditingEnabled(bool enabled) {
     sequence_->setEnabled(enabled);
     if (auto w = findChild<QPushButton *>("combatWeaponLayers"))
         w->setEnabled(enabled);
+    if (auto box = findChild<QWidget *>("combatFrameEditBox"))
+        box->setEnabled(enabled);
+    if (frameAddBtn_)
+        frameAddBtn_->setEnabled(enabled);
     findChild<QPushButton *>("sequenceExport")
         ->setEnabled(enabled && sequence_->findChild<QListWidget *>("sequenceFrames")->count() > 0);
     findChild<QPushButton *>("sequenceAnimationTools")->setEnabled(enabled);
@@ -615,7 +780,7 @@ void CombatAnimationEditor::syncStagePills() {
         variantPills_[1]->setChecked(variant_->currentIndex() == 1);
     }
     const bool isAttack = actions_->currentData().toInt() >= 0;
-    if (modePillHost_) modePillHost_->setEnabled(isAttack);
+    if (modePillHost_) modePillHost_->setVisible(isAttack);
     if (modePills_[0] && modePills_[1]) {
         const QSignalBlocker b0(modePills_[0]), b1(modePills_[1]);
         const bool blocked = mode_->currentData().toInt() == 2;
@@ -647,13 +812,21 @@ void CombatAnimationEditor::populateMoveList() {
         if (section == 2 && !showAllActions_->isChecked() && action != currentAction)
             continue;
         const QString label = actions_->itemText(i);
-        if (!query.isEmpty() && !label.contains(query, Qt::CaseInsensitive))
+        const bool isEmptyMotion = section == 1 && emptyMotionActions_.contains(action);
+        const bool isUnidentified = section == 1 && label.startsWith("Unidentified animation");
+        if ((isEmptyMotion || isUnidentified) && (!showRawSlots_ || !showRawSlots_->isChecked()) &&
+            action != currentAction)
+            continue;
+        const QString displayLabel = isEmptyMotion ? label + " (empty)" : label;
+        if (!query.isEmpty() && !displayLabel.contains(query, Qt::CaseInsensitive))
             continue;
         if (!sectionHeaderAdded && section < sectionTitles.size()) {
             addSectionHeader(moveList_, sectionTitles[section]);
             sectionHeaderAdded = true;
         }
-        auto item = new QListWidgetItem(label, moveList_);
+        auto item = new QListWidgetItem(displayLabel, moveList_);
+        if (isEmptyMotion)
+            item->setForeground(QColor("#7a6850"));
         item->setData(Qt::UserRole, action);
         if (action == currentAction)
             selectedItem = item;
@@ -693,6 +866,7 @@ void CombatAnimationEditor::refresh(bool assigned) {
     if (refreshing_ || !sequence_) return;
     QScopedValueRollback guard(refreshing_, true);
     ending_->hide();
+    if (endingFixedLabel_) endingFixedLabel_->show();
     setEditingEnabled(false);
     auto overview = findChild<QPushButton *>("combatAssignmentOverview");
     overview->setEnabled(false);
@@ -743,11 +917,38 @@ void CombatAnimationEditor::refresh(bool assigned) {
             if (!used.contains(it.key())) actions_->addItem(it.value(), it.key());
         actions_->setCurrentIndex(std::max(0, actions_->findData(previousAction)));
 
+        const int route = flags();
+        const auto art = ActorArt::loadBody(project_->rom(), classId(), owner(), route >> 1, route & 1, project_->bodyAnimationData());
+        const auto privateData = project_->animationSequences()->find(classId(), route);
+        const auto descriptor = privateData ? *privateData : AnimationDescriptor::load(project_->rom(), art.descriptorKey(), project_->combatArtwork()->previewEdits().value(art.descriptorKey()));
+        const auto bank = descriptor.poses();
+
+        emptyMotionActions_.clear();
+        for (const auto &motion : combatMotionTypes()) {
+            bool emptySlot = motion.pose < 0 || motion.pose >= bank.programs().size();
+            if (!emptySlot) {
+                try {
+                    bank.validateEntry(motion.pose);
+                    emptySlot = bank.effective(motion.pose).records.isEmpty();
+                } catch (const Error &) {
+                    emptySlot = true;
+                }
+            }
+            if (emptySlot)
+                emptyMotionActions_.insert(motion.action);
+        }
+
+        // If the previously selected motion is now hidden & empty (e.g. after switching classes), fall back to first playable row.
+        if (actions_->currentData().toInt() < 0 && emptyMotionActions_.contains(actions_->currentData().toInt()) &&
+            (!showRawSlots_ || !showRawSlots_->isChecked()) && previousAction == -999) {
+            actions_->setCurrentIndex(0);
+        }
+
         populateMoveList();
         syncStagePills();
         refreshBodySettings();
 
-        const int action = actions_->currentData().toInt(), route = flags();
+        const int action = actions_->currentData().toInt();
         if (mapClass_ != classId() || mapFlags_ != route) {
             assignments_ = combatAssignments(*project_, classId(), route);
             mapClass_ = classId();
@@ -769,10 +970,6 @@ void CombatAnimationEditor::refresh(bool assigned) {
         overview->setEnabled(true);
         mode_->setEnabled(action >= 0);
         const int active = assignedPose(mode_->currentData().toInt());
-        const auto art = ActorArt::loadBody(project_->rom(), classId(), owner(), route >> 1, route & 1, project_->bodyAnimationData());
-        const auto privateData = project_->animationSequences()->find(classId(), route);
-        const auto descriptor = privateData ? *privateData : AnimationDescriptor::load(project_->rom(), art.descriptorKey(), project_->combatArtwork()->previewEdits().value(art.descriptorKey()));
-        const auto bank = descriptor.poses();
         QMap<int, QStringList> labels;
         for (auto it = motions.cbegin(); it != motions.cend(); ++it) labels[it.value()] << motionNames[it.key()];
         if (action >= 0) labels[active] << names.value(action, QString("Action %1").arg(action));
@@ -836,6 +1033,13 @@ void CombatAnimationEditor::refresh(bool assigned) {
         replace_->setToolTip("Replace the whole animation with one from another class, Art Library "
                              "or files. Preview before applying.");
         replace_->setEnabled(true);
+        if (activeMoveTitle_)
+            activeMoveTitle_->setText(actions_->currentText());
+        if (activeMoveSource_)
+            activeMoveSource_->setText(empty ? "Unused slot — click Create animation… below"
+                                             : QString());
+        if (frameCardHint_ && selection < 0)
+            frameCardHint_->setText("No animation program in this slot yet — click Create animation… below.");
         assign_->setEnabled(selection >= 0 && (active != animations_->currentData().toInt() ||
                                                (action >= 0 && mode_->currentData().toInt() != 2 &&
                                                 assignedPose(0) != assignedPose(1))));
@@ -947,6 +1151,7 @@ void CombatAnimationEditor::showAssignments() {
 
 void CombatAnimationEditor::preview() {
     ending_->hide();
+    if (endingFixedLabel_) endingFixedLabel_->show();
     try {
         if (animations_->currentIndex() < 0)
             return;
@@ -966,6 +1171,7 @@ void CombatAnimationEditor::preview() {
         if (const auto loop = combatFrameLoop(*project_, classId(), flags(), pose)) {
             ending_->setCurrentIndex(*loop ? 1 : 0);
             ending_->show();
+            if (endingFixedLabel_) endingFixedLabel_->hide();
         }
         setEditingEnabled(true);
         const int active = assignedPose(mode_->currentData().toInt());
@@ -981,6 +1187,24 @@ void CombatAnimationEditor::preview() {
                 info = row;
                 break;
             }
+        }
+        if (activeMoveTitle_)
+            activeMoveTitle_->setText(actions_->currentText());
+        if (activeMoveSource_) {
+            const int frameCount =
+                sequence_->findChild<QListWidget *>("sequenceFrames")->count();
+            QString sourceSummary;
+            if (pose != active)
+                sourceSummary = QString("Previewing clip %1 (click Apply clip below to save)").arg(pose);
+            else if (frameCount == 0)
+                sourceSummary = "Unused slot — no frames yet";
+            else if (!info["importedFrom"].toString().isEmpty())
+                sourceSummary = "Imported from " + info["importedFrom"].toString();
+            else if (!info.isEmpty())
+                sourceSummary = artworkText(info);
+            else
+                sourceSummary = "Custom animation";
+            activeMoveSource_->setText(sourceSummary);
         }
         QString label =
             pose == active

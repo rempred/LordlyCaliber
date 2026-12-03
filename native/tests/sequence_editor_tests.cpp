@@ -2783,13 +2783,41 @@ class SequenceEditorTests : public QObject {
             QVERIFY(!frames->isWrapping());
             QCOMPARE(frames->flow(), QListView::LeftToRight);
 
-            // Clicking a motion in the left roster updates the active move without mutating the project.
+            // Empty and "Unidentified animation" slots are hidden by default until raw toggle is checked.
+            auto showRaw = editor.findChild<QCheckBox *>("combatShowRawSlots");
+            QVERIFY(showRaw && !showRaw->isChecked());
+            for (int i = 0; i < moveList->count(); ++i)
+                QVERIFY(!moveList->item(i)->text().startsWith("Unidentified animation"));
+            const int defaultMoveCount = moveList->count();
+            showRaw->setChecked(true);
+            QVERIFY(moveList->count() > defaultMoveCount);
+            showRaw->setChecked(false);
+            QCOMPARE(moveList->count(), defaultMoveCount);
+
+            // Duplicate Current move combo and advanced Use-pose-in-body clip picker are hidden by default.
+            QVERIFY(!actions->isVisible());
+            auto reuseToggle = editor.findChild<QCheckBox *>("combatReuseClipToggle");
+            auto poseBox = editor.findChild<QWidget *>("combatAnimationOptions");
+            QVERIFY(reuseToggle && poseBox && !reuseToggle->isChecked() && !poseBox->isVisible());
+            reuseToggle->setChecked(true);
+            QVERIFY(poseBox->isVisible());
+            reuseToggle->setChecked(false);
+            QVERIFY(!poseBox->isVisible());
+
+            // Clicking a motion in the left roster updates the active move without mutating the project,
+            // and hides attack-only Swing [Normal / If blocked] pills on body motions.
             int idleRow = -1;
             for (int i = 0; i < moveList->count(); ++i)
                 if (moveList->item(i)->data(Qt::UserRole).toInt() == -1) { idleRow = i; break; }
             QVERIFY(idleRow >= 0);
             moveList->setCurrentRow(idleRow);
+            QCoreApplication::processEvents();
             QCOMPARE(actions->currentData().toInt(), -1);
+            QVERIFY(editor.findChild<QPushButton *>("combatPillPlayer")->isVisible());
+            QVERIFY(editor.findChild<QWidget *>("sequenceStageHeader")->height() >= 20);
+            QVERIFY(!editor.findChild<QPushButton *>("combatPillBlocked")->isVisible());
+            QCOMPARE(editor.findChild<QLabel *>("combatActiveMoveTitle")->text(), QString("Idle"));
+            QVERIFY(editor.grab().save("native/build/combat-studio-motion-v2.png"));
 
             // Stage pills synchronize bidirectionally with backing side/variant/mode state.
             editor.findChild<QPushButton *>("combatPillEnemy")->click();
@@ -2806,10 +2834,26 @@ class SequenceEditorTests : public QObject {
                 if (moveList->item(i)->data(Qt::UserRole).toInt() > 0) { attackRow = i; break; }
             QVERIFY(attackRow >= 0);
             moveList->setCurrentRow(attackRow);
+            QVERIFY(editor.findChild<QPushButton *>("combatPillBlocked")->isVisible());
             editor.findChild<QPushButton *>("combatPillBlocked")->click();
             QCOMPARE(mode->currentData().toInt(), 2);
             editor.findChild<QPushButton *>("combatPillNormal")->click();
             QCOMPARE(mode->currentData().toInt(), 0);
+            QVERIFY(editor.grab().save("native/build/combat-studio-attack-v2.png"));
+
+            // Inspector frame duration spinbox stays synced with selected frame and edits ticks with Undo/Redo.
+            frames->setCurrentRow(0, QItemSelectionModel::ClearAndSelect);
+            auto inspectorTicks = editor.findChild<QSpinBox *>("combatInspectorTicks");
+            QVERIFY(inspectorTicks && inspectorTicks->isEnabled());
+            const int origTicks = frames->item(0)->data(Qt::UserRole + 3).toInt();
+            QCOMPARE(inspectorTicks->value(), origTicks);
+            const int newTicks = origTicks == 10 ? 14 : 10;
+            inspectorTicks->setValue(newTicks);
+            QCOMPARE(frames->item(0)->data(Qt::UserRole + 3).toInt(), newTicks);
+            QCOMPARE(undo.count(), 1);
+            undo.undo();
+            QCOMPARE(frames->item(0)->data(Qt::UserRole + 3).toInt(), origTicks);
+            undo.clear();
 
             // Stage weapon preview updates ActorPoseEditor without mutating project records.
             auto weaponPreview = editor.findChild<QComboBox *>("combatPreviewWeapon");
