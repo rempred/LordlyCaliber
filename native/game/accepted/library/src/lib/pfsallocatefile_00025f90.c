@@ -1,3 +1,4 @@
+#include "common/bcopy.h"
 #include "common/os_pfs.h"
 
 typedef PfsInode Node;
@@ -13,8 +14,6 @@ typedef struct {
 } DirectoryEntry;
 
 extern int func_00026d80(OSPfs *state, int *bytes);
-extern void func_00023460(const void *source, void *destination,
-                         unsigned int bytes);
 extern int func_000281c0(void *queue, int channel, unsigned short address,
                         unsigned char *data, int mode);
 int func_0002629c(OSPfs *state, Node *table, int pages, int *first,

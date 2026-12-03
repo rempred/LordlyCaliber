@@ -1,10 +1,10 @@
+#include "common/bcopy.h"
 #include "game/descriptor_10_resource_header.h"
 
 typedef Descriptor10ResourceHeader Header;
 extern u32 func_00201E38(s32, u32);
 extern void *resource_alloc(u32);
 extern void *resource_free(void *);
-extern void memcpy(void *source, void *destination, u32 size);
 
 static __inline__ u8 *primary_data(Header *header)
 {

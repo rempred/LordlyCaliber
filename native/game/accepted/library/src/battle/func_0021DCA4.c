@@ -1,3 +1,4 @@
+#include "common/bcopy.h"
 #include "game/effect_math_e04.h"
 #include "game/battle_roster_record.h"
 
@@ -47,7 +48,6 @@ double sin(double angle);
 void *resource_free(void *resource);
 void *resource_alloc(unsigned int bytes);
 void memset_00023780(void *destination, int bytes);
-void memcpy(void *source, void *destination, unsigned int bytes);
 extern void *D_801CE8BC;
 typedef struct TerminalTriple { float values[3]; } TerminalTriple;
 extern TerminalTriple D_801E6C30;
@@ -69,11 +69,11 @@ void func_0021DCA4(TerminalMotionState *state, BattleRosterRecord *target)
     unsigned int i;
     void *allocation;
 
-    state->destinationX = (float)(int)target->word5C;
-    state->destinationZ = (float)(int)target->word64;
-    dx = (float)(int)(target->word5C - state->currentX);
-    dz = (float)(int)(target->word64 - state->currentZ);
-    speed = func_00201670(state->actor->class48.word, state->actor->variant4C.word);
+    state->destinationX = (float)(int)target->world_x;
+    state->destinationZ = (float)(int)target->world_z;
+    dx = (float)(int)(target->world_x - state->currentX);
+    dz = (float)(int)(target->world_z - state->currentZ);
+    speed = func_00201670(state->actor->primary_class_id.word, state->actor->secondary_class_id.word);
     speed += speed;
     incrementX = dx;
     if (dx != 0.0f) {

@@ -1,5 +1,6 @@
 #ifndef GAME_EFFECT_MODEL_E06_INTERNAL_H
 #define GAME_EFFECT_MODEL_E06_INTERNAL_H
+#include "common/bcopy.h"
 
 #include "game/effect_model_e06.h"
 #include "game/effect_runtime_e03.h"
@@ -246,7 +247,6 @@ extern void func_002619A4(struct ResourceBlock *block);
 extern void func_00260C24(void *data);
 extern void *func_800712C4(void *pointer);
 extern void *func_002637DC(u16 code, s32 key04);
-extern void func_80093060(const void *source, void *destination, u32 bytes);
 extern void func_00028C40(float matrix[4][4]);
 
 #endif

@@ -1,9 +1,11 @@
+#include "game/battle_roster_types.h"
+
 typedef unsigned char u8;
 typedef unsigned short u16;
 typedef unsigned int u32;
 typedef signed int s32;
 
-s32 func_0020C014(void *record);
+s32 battle_actor_is_side_zero(void *record);
 
 void func_0022A414(void *record)
 {
@@ -12,10 +14,10 @@ void func_0022A414(void *record)
     u8 *cursor;
     u8 *entry;
 
-    mode = func_0020C014(record);
+    mode = battle_actor_is_side_zero(record);
     index = 0;
     if (mode != 0) {
-        *(s32 *)((u8 *)record + 0x58) += 1;
+        ((BattleRosterRecord *)record)->formation_row += 1;
         *(s32 *)((u8 *)record + 0x5C) += 0x26;
         cursor = record;
         do {
@@ -29,7 +31,7 @@ void func_0022A414(void *record)
             cursor += 4;
         } while (index < 3);
     } else {
-        *(s32 *)((u8 *)record + 0x58) -= 1;
+        ((BattleRosterRecord *)record)->formation_row -= 1;
         *(s32 *)((u8 *)record + 0x5C) -= 0x26;
         cursor = record;
         do {

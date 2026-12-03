@@ -227,7 +227,8 @@
         "service_8016e030": 2148982832,
         "service_8016e084": 2148982916,
         "service_8016b6fc": 2148972284
-      }
+      },
+      "acceptedC": true
     },
     {
       "name": "talk_results",
@@ -286,7 +287,8 @@
         "service_800712c4": 2147947204,
         "service_801d90e0": 2149421280,
         "service_801c88cc": 2149353676
-      }
+      },
+      "acceptedC": true
     },
     {
       "name": "action_budget",

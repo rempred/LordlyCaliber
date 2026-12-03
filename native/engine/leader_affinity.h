@@ -14,7 +14,7 @@ struct LeaderAffinityGroup {
 // Combat leader bonuses, separate from encounter persuasion bonuses.
 class LeaderAffinity {
   public:
-    static constexpr int offset = 0x2347b8, size = 0x218;
+    static constexpr int offset = 0x2347b8, size = 0x218, head = 0x5c, tail = 0x204;
     static constexpr quint32 address = 0x801f14e8;
     using Bonuses = std::array<int, 4>;
     static LeaderAffinity load(const Rom &);
@@ -38,9 +38,9 @@ class LeaderAffinity {
     QJsonObject json() const;
     void apply(const QJsonObject &);
     QByteArray image() const;
-    QByteArray assembly() const;
     QByteArray runtimeData() const;
-    QByteArray extendedOwner(quint32 romOffset, quint32 address, const QByteArray &, quint32 entry) const;
+    QByteArray extendedOwner(quint32 romOffset, quint32 address, const QByteArray &, quint32 entry,
+                             const QByteArray &compiledOwner = {}, const QByteArray &compiledBridge = {}) const;
     void validateClasses(int classCount) const;
 
   private:

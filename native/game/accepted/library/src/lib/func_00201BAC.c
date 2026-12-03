@@ -1,9 +1,9 @@
+#include "common/bcopy.h"
 #include "game/resource_arena.h"
 
 extern u32 func_0002def4(u32 key);
 extern void *func_0002dfb8(void *data, u32 key);
 extern void *resource_alloc(u32 size);
-extern void memcpy(void *source, void *destination, u32 size);
 extern void *resource_free(void *resource);
 
 extern u8 *D_801D06AC;

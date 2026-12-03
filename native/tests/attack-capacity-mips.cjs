@@ -32,8 +32,8 @@ for(let i=0;i<3;i++)m.w32(input+i*4,actors+i*0x100);
 let side=1,checks=0;
 m.trap(combined.func_00023780,()=>{});
 m.trap(combined.func_00022e60,c=>c.set('v0',50));
-m.trap(combined.func_0020C014,c=>c.set('v0',side));
-m.trap(combined.func_0020C2C0,c=>{checks++;c.set('v0',1);});
+m.trap(combined.battle_actor_is_side_zero,c=>c.set('v0',side));
+m.trap(combined.battle_actor_is_absent_or_has_flag_0,c=>{checks++;c.set('v0',1);});
 for(side of [0,1])for(const slot of [30,59,60])for(const morale of [0,100]){
  m.w8(combined.D_801976DC,slot);m.w8(combined.D_801976E8,slot);
  m.w8(0x801971f0+slot*25+12,100-morale); // Opposite result in stale memory.

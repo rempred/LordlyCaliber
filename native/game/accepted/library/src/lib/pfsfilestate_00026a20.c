@@ -1,3 +1,4 @@
+#include "common/bcopy.h"
 #include "common/os_pfs.h"
 
 typedef OSPfs PfsState;
@@ -15,8 +16,6 @@ typedef PfsInode Node;
 
 extern int func_00027fd0(void *queue, int channel, unsigned short address,
                          unsigned char *data);
-extern void func_00023460(const void *source, void *destination,
-                          unsigned int bytes);
 extern int func_000272c0(void *queue, int channel);
 
 int func_00026a20(PfsState *state, int file, OSPfsFileState *output)

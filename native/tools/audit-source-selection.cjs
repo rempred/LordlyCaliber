@@ -87,6 +87,7 @@ function main(args) {
     'rebuild/compiler.cpp', 'game/consumables/effects.c');
   const dataRules = new Set(['tactics', 'elements', 'weapons', 'soldierPopulation']);
   const partialRules = new Set(['deployment', 'deploymentMenu', 'deploymentMessage', 'trainingXp', 'resistance']);
+  const acceptedRules = new Set(['recovery', 'alignmentCap', 'restHealing']);
   for (const [name, owner] of Object.entries(game('tools/game-rules.json'))) {
     if (name === 'clock') {
       check(name, owner.offset, owner.size, 'adapted-c', 'rebuild/compiler.cpp', 'game/tools/clock.c');
@@ -98,15 +99,16 @@ function main(args) {
       continue;
     }
     check(name, owner.offset, owner.size, dataRules.has(name) ? 'data' : partialRules.has(name) ? 'instruction-patch' :
+      acceptedRules.has(name) ? 'compiled-c-with-bounded-hooks' :
       name === 'reserve' ? 'new-editor-module' : 'assembly-owner', 'engine/game_rules.cpp; rebuild/compiler.cpp',
-      'game/tools/game-rules.json');
+      acceptedRules.has(name) ? compiledSource(owner.offset) : 'game/tools/game-rules.json');
   }
   for (const [name, owner] of Object.entries(game('tools/status-effects.json')))
     check(name, owner.offset, owner.size, name === 'statusPoison' ? 'data' :
-      ['statusSleep', 'statusParalysis', 'statusWake'].includes(name) ? 'compiled-c-with-bounded-hooks' :
+      ['statusAttributes', 'statusSleep', 'statusParalysis', 'statusWake'].includes(name) ? 'compiled-c-with-bounded-hooks' :
       ['statusPowerUp', 'statusPowerDown'].includes(name) ? 'instruction-patch' : 'assembly-owner',
       'engine/status_rules.cpp; rebuild/compiler.cpp; rebuild/weapon_status.cpp',
-      ['statusSleep', 'statusParalysis', 'statusWake'].includes(name) ? compiledSource(owner.offset) : 'game/tools/status-effects.json');
+      ['statusAttributes', 'statusSleep', 'statusParalysis', 'statusWake'].includes(name) ? compiledSource(owner.offset) : 'game/tools/status-effects.json');
   for (const owner of game('shops/owners.json').owners)
     check('shop ' + hex(owner.start), owner.start, owner.size,
       'adapted-c', 'rebuild/shop_runtime.cpp',
@@ -127,15 +129,16 @@ function main(args) {
   check('16-bit battle pose dispatch', poseValue('battleDispatchOffset'), 4,
     'extension-hook', 'rebuild/pose_runtime.cpp', 'engine/pose_runtime.h');
 
-  for (const [header, name, startKey, sizeKey, consumer] of [
-    ['persuasion', 'persuasion table lookup', 'ownerOffset', 'ownerSize', 'rebuild/persuasion.cpp'],
-    ['leader_affinity', 'combat leader affinity lookup', 'offset', 'size', 'rebuild/compiler.cpp']
+  for (const [header, name, startKey, sizeKey, consumer, acceptedC] of [
+    ['persuasion', 'persuasion table lookup', 'ownerOffset', 'ownerSize', 'rebuild/persuasion.cpp', false],
+    ['leader_affinity', 'combat leader affinity lookup', 'offset', 'size', 'rebuild/leader_affinity.cpp; rebuild/class_runtime.cpp', true]
   ]) {
     const text = fs.readFileSync(path.join(native, 'engine', header + '.h'), 'utf8');
     const start = text.match(new RegExp('\\b' + startKey + '\\s*=\\s*(0x[0-9a-f]+|[0-9]+)', 'i'));
     const size = text.match(new RegExp('\\b' + sizeKey + '\\s*=\\s*(0x[0-9a-f]+|[0-9]+)', 'i'));
     if (!start || !size) throw Error(name + ' allocation needs audit support');
-    check(name, Number(start[1]), Number(size[1]), 'assembly-owner', consumer, 'engine/' + header + '.cpp');
+    check(name, Number(start[1]), Number(size[1]), acceptedC ? 'compiled-c-with-bounded-hooks' : 'assembly-owner',
+      consumer, acceptedC ? compiledSource(Number(start[1])) : 'engine/' + header + '.cpp');
   }
   // Small extension entry/return hooks are not C-only either. Keep them
   // separate from the larger behavior adapters, but join every site to C.
@@ -160,6 +163,15 @@ function main(args) {
   for (const owner of game('classes/save-owners.json').pakOwners)
     check(owner.symbol, owner.fragment, owner.fragmentSize, 'extension-hook',
       'rebuild/save_runtime.cpp', 'game/classes/' + owner.source);
+  for (const owner of game('scenarios/capacity-save-owners.json').owners) {
+    if (digest(fs.readFileSync(path.join(native, owner.adaptedSource))) !== owner.adaptedSha256.toUpperCase())
+      throw Error('Changed capacity suspend C adaptation: ' + owner.symbol);
+    const original = accepted.find(t => t.symbol === owner.symbol);
+    if (!original || original.sourceSha256 !== owner.originalSha256)
+      throw Error('Capacity suspend C provenance differs from accepted source: ' + owner.symbol);
+    check('capacity suspend ' + owner.symbol, owner.start, owner.size, 'adapted-c',
+      'rebuild/capacity_runtime.cpp', owner.adaptedSource);
+  }
   for (const file of ['capacity-predicates.json', 'capacity-extra.json'])
     for (const site of game('scenarios/' + file).patches)
       check(site.name, site.hook ?? site.site, site.expected.length * 4, 'extension-hook',
@@ -214,7 +226,7 @@ tools/luck-templates.s tools/reserve-bootstrap.s tools/reserve-xp.s`.split(/\s+/
   const deferredGroups = [
     {name: 'Expanded capacity', reason: `${coveredCapacityHooks.length} of ${capacityHooks.length} entry/return hooks overlap accepted C. Compiler-derived settlement data relocations are preserved separately.`},
     {name: 'High Attack and animation overrides', reason: 'High Attack also changes 546 runtime references in mixed C/assembly owners. Animation overrides share constructor 0021CBC4 and its fixed register/continuation contract.'},
-    {name: 'Custom encounters', reason: 'Materialization, persuasion, retreat, recruit and result consumers still include unrecovered full functions.'}
+    {name: 'Custom encounters', reason: 'Materialization, persuasion and retreat callers still include unrecovered full functions.'}
   ];
   const result = {generator: 'native/tools/audit-source-selection.cjs',
     status: gaps.length || unknown.length ? 'gaps-found' : partialWithC.length || hooksWithC.length ? 'partial-c-migrations-remain' : 'no-catalogued-gaps',

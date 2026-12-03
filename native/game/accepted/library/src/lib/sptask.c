@@ -1,3 +1,4 @@
+#include "common/bcopy.h"
 typedef struct SpTaskView {
     unsigned int type;
     unsigned int flags;
@@ -17,7 +18,6 @@ typedef struct SpTaskView {
     unsigned int field_3C;
 } SpTaskView;
 extern SpTaskView D_800C3560;
-extern void bcopy(const void *source, void *destination, int bytes);
 extern unsigned int osVirtualToPhysical(void *address);
 extern void osWritebackDCache(void *address, int bytes);
 extern void __osSpSetStatus(unsigned int status);

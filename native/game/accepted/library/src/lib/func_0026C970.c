@@ -1,6 +1,6 @@
+#include "common/bcopy.h"
 #include "game/effect_math_e04.h"
 
-extern void func_00023460(const void *, void *, unsigned int);
 
 void func_0026C970(void **objects, void *destination)
 {

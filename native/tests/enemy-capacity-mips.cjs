@@ -125,12 +125,12 @@ for(const owner of catalog.owners){
  const name=path.basename(owner.adaptedSource,'.c'),source=fs.readFileSync(path.join(native,owner.adaptedSource));
  assert.equal(hash(source),owner.adaptedSha256);assert.equal(hash(rom.subarray(owner.start,owner.start+owner.size)),owner.retailSha256);
  fs.writeFileSync(path.join(work,name+'.c'),source);
- run('cpp.exe',['-P','-undef','-nostdinc',name+'.c',name+'.i']);
+ run('cpp.exe',['-P','-undef','-nostdinc','-I',path.join(native,'game/accepted/library/include'),name+'.c',name+'.i']);
  run('cc1.exe',['-quiet','-O2','-meb','-mips3','-mgp32','-mfp32','-G','0','-fno-PIC','-mno-abicalls','-fno-builtin','-funsigned-char',name+'.i','-o',name+'.s']);
  run('mips-kmc-elf-as.exe',['-G','0','-mips3','-mabi=32','-force-n64align','-EB','-o',name+'.o',name+'.s']);
  const binds={...Object.fromEntries(Object.entries(owner.symbols).map(([n,a])=>[n,relocate(a)])),...symbols,...entries};
  binding[name]=binds;
- for(const [n,a] of Object.entries(owner.symbols))if(n.startsWith('func_'))m.trap(a,c=>c.set('v0',0));
+ for(const [n,a] of Object.entries(owner.symbols))if(/^(?:func_|battle_actor_|battle_roster_|resource_free)/.test(n))m.trap(a,c=>c.set('v0',0));
  fs.writeFileSync(path.join(work,name+'.ld'),Object.entries(binds).map(([n,a])=>`${n} = 0x${a.toString(16)};`).join('\n')+`\nSECTIONS { .text 0x${nextModule.toString(16)} : { *(.text) } }\n`);
  run('mips-kmc-elf-ld.exe',['-EB','-T',name+'.ld','-o',name+'.elf',name+'.o']);
  run('mips-kmc-elf-objcopy.exe',['-O','binary',...['.data','.bss','.reginfo','.pdr','.mdebug','.comment'].map(n=>'--remove-section='+n),name+'.elf',name+'.bin']);
@@ -180,8 +180,8 @@ const actor=0x80318000;
 for(const side of [0,1])for(const handle of [99,100,128,254])for(const kind of [1,2]){
  const {character:ch}=setupMember(handle,kind);m.load(actor,Buffer.alloc(248));m.w8(actor+0xf6,handle);m.w16(actor+0x20,71);m.w8(actor+0x34,28);
  m.w8(0x801976dc,side?35:0);m.w8(0x801976e8,side?0:35);
- const binds=binding.func_0021C3B0;m.trap(binds.func_0020C478,c=>c.set('v0',c.get('a0')===0?actor:0));m.trap(binds.func_0020C014,c=>c.set('v0',side));
- call(adapters.func_0021C3B0);
+ const binds=binding.battle_roster_write_back_members;m.trap(binds.battle_roster_lookup_actor,c=>c.set('v0',c.get('a0')===0?actor:0));m.trap(binds.battle_actor_is_side_zero,c=>c.set('v0',side));
+ call(adapters.battle_roster_write_back_members);
  assert.equal(kind===1?m.r16(ch+24):m.r16(symbols.lc_enemy_soldier_hp+handle*2),71);
  if(kind===1)assert.equal(m.r8(ch+27),28);adapterChecks++;guards();
 }

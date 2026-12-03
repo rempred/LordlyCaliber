@@ -22,7 +22,7 @@ const specs=[
 const tools=path.resolve(root,'native/.local/n64-toolchain'),build=path.join(root,'native/.local/custom-generator');
 const output=path.join(root,'native/game/encounters/custom-owners');fs.mkdirSync(build,{recursive:true});fs.mkdirSync(output,{recursive:true});
 const owners=[];
-const acceptedCStarts=new Set([0xe5968,0x10ddb4,0x215cf0,0x2159d0,0x21ebbc]);
+const acceptedCStarts=new Set([0xe5968,0x10ddb4,0x2142c4,0x219a14,0x215cf0,0x2159d0,0x21ebbc]);
 function run(name,args) {
  try {return cp.execFileSync(path.join(tools,name),args,{stdio:'pipe'});}
  catch(e) {throw Error(name+': '+String(e.stderr||e.message).split('\n').slice(0,12).join('\n'));}

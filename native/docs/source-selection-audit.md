@@ -1,5 +1,13 @@
 # Native export source audit
 
+## December 3 editor priority batch (`7C8EEA5D`)
+
+At Decomp `73590409` (verified state `7C8EEA5D`: **3,475 `PURE_C`** and **35 `HYBRID_C`** accepted owners), `audit-source-selection.cjs --require-whole-owners` reports **zero whole-owner assembly gaps**, **63 assembly files** (`recruit.s` and `talk_results.s` retired), and **zero unclassified assembly files**.
+
+- **Converted whole-owner patches (`owners.json`: 11 -> 18):** `func_002142C4` and `func_00219A14` (custom encounters), `func_00133700` (`recovery`), `func_00233210` (`alignmentCap`), `func_00133BE0` (`restHealing`), `func_0021D450` (`statusAttributes`), and `func_002347B8` (leader affinity) now compile from accepted C at export time and verify byte equivalence against their expected owner images.
+- **In-place suspend/restore C (`capacity-save-owners.json`):** `func_0005b008` and `func_0005b864` compile from maintained C adaptations (`capacity-suspend-load.c`, `capacity-suspend-save.c`) at their non-16-byte-aligned resident addresses (`0x80185108`, `0x80185964`) and verify word-for-word against the retail ROM outside the declared count, offset and relocated-pool sites.
+- **Remaining bounded partial adapters and extension hooks:** `2` partial instruction sites inside accepted C (`0x00237564` `resistance` inside `func_0023697C`, whose packed `.rodata` slice leaves no room for an extra float literal, and `0x001201A8` `deploymentMessage` immediate inside `func_00120080`) plus `120` extension hook sites inside accepted C (including expanded-army thunks that avoid relocating ~98 KiB of overlay functions into the 4 MiB permanent heap, animation carriers, High Attack hooks and Controller Pak bridges).
+
 ## November 20 contributor matches
 
 At verified fingerprint `43DEDF47`, the audit found zero whole-function

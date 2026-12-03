@@ -286,7 +286,7 @@ QVector<RuleBuild> GameRules::builds() const {
         RuleBuild build{name,site["offset"].toInt(),site["size"].toInt(),quint32(site["address"].toInteger()),{},owners_[name],{},name=="tactics" || name=="elements" || name=="weapons" || name=="soldierPopulation"};
         if(name=="alignmentCap" || name=="restHealing") {
             if(name=="alignmentCap") alignmentCap(build.expected,value(name)); else restHealing(build.expected,value(name));
-            build.source=words(build.expected);
+            build.acceptedOwner=true;
         } else if(name.startsWith("deployment")) {
             put16(build.expected,2,quint16(value("deploymentLimit")));build.source=words(build.expected);
         } else if(name=="reserve") {
@@ -318,7 +318,8 @@ QVector<RuleBuild> GameRules::builds() const {
             for(int i=0;i<4;++i) put8(build.expected,i,quint8(value(keys[i])));
         } else {
             period(build.expected,name,cycle(value(name=="fatigue"?"fatigueRate":"recoveryRate")));
-            build.source=words(build.expected);
+            if(name=="recovery") build.acceptedOwner=true;
+            else build.source=words(build.expected);
         }
         if(name=="goth" || name=="reserve") build.symbols={{"RESERVE_INVALIDATE_I",0x800900c0},
             {"RESERVE_INVALIDATE_D",0x80090010},{"RESERVE_ENTRY",0x804c0010},
@@ -327,5 +328,11 @@ QVector<RuleBuild> GameRules::builds() const {
     }
     result += buildStatusRules(*this,owners_);
     return result;
+}
+void applyCompiledGameRule(const QString &name, int setting, QByteArray &bytes) {
+    if (name == "alignmentCap") alignmentCap(bytes, setting);
+    else if (name == "restHealing") restHealing(bytes, setting);
+    else if (name == "recovery") period(bytes, name, cycle(setting));
+    else throw Error("Unsupported compiled game rule: " + name);
 }
 }

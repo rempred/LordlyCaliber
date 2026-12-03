@@ -521,6 +521,7 @@ class ToolSettingsTests : public QObject {
                 // Each foreign owner is independently recognized and preserved.
                 auto foreign = rom.bytes();
                 foreign[at] ^= 1;
+                Rom::updateChecksum(foreign);
                 auto held = Project::fromRom(Rom::fromBytes(foreign));
                 held.loadTools();
                 QVERIFY(!held.tools()->highAttack().available());

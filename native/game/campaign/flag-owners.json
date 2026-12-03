@@ -5,10 +5,16 @@
     "address": 2149002172,
     "size": 52,
     "source": "accepted/library/src/lib/func_00048abc.c",
-    "sourceSha256": "c93bce7a88992cb67a119d94f065573e27ce493d1888c39a63236eae2e6668b5",
+    "sourceSha256": "28aa840d00793b169cacb65b81b0329345a60d17fc0804ccac742a98538d46c2",
     "sha256": "af4c5c3b266602d9e780653d820fc1549b6e3ffc40bdab2056810e71461af57e",
     "padToOwner": true,
-    "headers": [],
+    "headers": [
+      {
+        "name": "common/types.h",
+        "source": "accepted/library/include/common/types.h",
+        "sha256": "943133aae4a5a2df5fc41f480d969df1dad701c2c238b70e2db42e168c922ab7"
+      }
+    ],
     "symbols": {}
   },
   "set": {
@@ -27,10 +33,16 @@
     "address": 2149002172,
     "size": 52,
     "source": "campaign/road-get.c",
-    "sourceSha256": "860cb92da94623d6b4330028a079182b9d1ca69e730f05b464626b7e18565945",
+    "sourceSha256": "ebc6e69c194fef2bd7bf1be7998fb5a2ea99f39917e8fe2176bea6302f7afb9a",
     "sha256": "deb8c67d4b4794764757c078daa16f73cf1c794a5dffe68ea01c085c21774d30",
     "padToOwner": true,
-    "headers": [],
+    "headers": [
+      {
+        "name": "common/types.h",
+        "source": "accepted/library/include/common/types.h",
+        "sha256": "943133aae4a5a2df5fc41f480d969df1dad701c2c238b70e2db42e168c922ab7"
+      }
+    ],
     "symbols": {}
   }
 }

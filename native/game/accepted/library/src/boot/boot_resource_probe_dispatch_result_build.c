@@ -1,3 +1,4 @@
+#include "common/bcopy.h"
 #include "common/types.h"
 
 typedef struct ProbeRecord {
@@ -13,7 +14,6 @@ extern s32 func_00005978(void *record);
 extern s32 func_0000581C(s32 id, void *record);
 extern void func_000050F0(void *record, u32 offset, u32 bytes);
 extern void func_00004FF0(u32 key);
-extern void func_00023460(const void *source, void *destination, u32 bytes);
 extern u8 D_800A8258[];
 
 void *boot_resource_probe_dispatch_result_build(s32 id)

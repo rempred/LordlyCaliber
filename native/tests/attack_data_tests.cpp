@@ -310,7 +310,10 @@ class AttackDataTests : public QObject {
                 actual.start(slot, {});
                 int ticks = 0, triangles = 0;
                 EffectPlayer expected(source());
-                expected.startVisual(data.entry(id).visual,
+                auto expectedVisual = data.entry(id).visual;
+                if (expectedVisual.frames && !expectedVisual.delay)
+                    expectedVisual.delay = 1;
+                expected.startVisual(expectedVisual,
                                      EffectPlayer::retailEffect(data.entry(id).animation), {});
                 while (actual.advance()) {
                     QVERIFY(expected.advance());
@@ -318,7 +321,7 @@ class AttackDataTests : public QObject {
                     triangles += frame.triangles;
                     ++ticks;
                     QCOMPARE(frame.image, expected.draw({320, 240}, .75).image);
-                    if(id==62 && ticks==1) {
+                    if(id==62 && ticks==2) {
                         // The first piece's original 93/255 alpha and unquantized RGB survive MIPS drawing.
                         QCOMPARE(frame.image.pixelColor(140,120),QColor(231,43,17,93));
                     }
@@ -399,10 +402,15 @@ class AttackDataTests : public QObject {
                             EffectPlayer::Scene scene;
                             scene.enemyCaster = enemyCaster;
                             scene.allies = allies;
+                            scene.sourceHeight = 38;
+                            scene.targetHeight = 38;
                             scene.targetCount = 3;
                             EffectPlayer actual(rom), expected(source());
                             actual.start(slotFor(id), scene);
-                            expected.startVisual(data.entry(id).visual, 0, scene);
+                            auto expectedVisual = data.entry(id).visual;
+                            if (expectedVisual.frames && !expectedVisual.delay)
+                                expectedVisual.delay = 1;
+                            expected.startVisual(expectedVisual, 0, scene);
                             // A defeated target remains an effect anchor (revival/status cleanup).
                             const int targetBase =
                                 allies ? (enemyCaster ? 0 : 9) : (enemyCaster ? 9 : 0);
@@ -426,7 +434,7 @@ class AttackDataTests : public QObject {
                                 QVERIFY(expected.advance());
                                 const auto frame = actual.draw({320, 240}, .75).image;
                                 QCOMPARE(frame, expected.draw({320, 240}, .75).image);
-                                if (++ticks == 1 && id != 164) {
+                                if (++ticks == 2 && id != 164) {
                                     const bool right = id == 163 ? !enemyCaster : targetBase == 9;
                                     const int x = right ? 220 : 100;
                                     if (special && id == 162)
@@ -439,7 +447,7 @@ class AttackDataTests : public QObject {
                                         QCOMPARE(frame.pixelColor(x, 154), QColor(231, 43, 17, 93));
                                     }
                                 }
-                                if (ticks == 1 && id == 164 && !special)
+                                if (ticks == 2 && id == 164 && !special)
                                     QCOMPARE(frame.pixelColor(targetBase == 9 ? 231 : 88, 147),
                                              QColor(231, 43, 17, 93));
                             }

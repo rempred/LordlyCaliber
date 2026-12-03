@@ -92,30 +92,30 @@ for(const policy of [false,true])for(const wide of [false,true]){
 }
 {
  let {s}=original('002AB810');
- s=queryDeclaration+range(s,'    } else if (classId == 0x87) {','\n    sceneWord =',`    } else {
-        kind = (lc_visual_policy(classId) >> 11) & 3;
-        if (kind == 1) kind = seenLeader == 1 ? 4 : 0;
+ s=queryDeclaration+range(s,'    } else if (primary_class_id == 0x87) {','\n    scene_word =',`    } else {
+        kind = (lc_visual_policy(primary_class_id) >> 11) & 3;
+        if (kind == 1) kind = seen_leader == 1 ? 4 : 0;
     }
 `);
  qualify('002AB810','policy',s);
 }
 {
  let {s}=original('002AAC60');
- s=queryDeclaration+range(s,'        } else if (unit->class48.word == 0x87) {','        func_002A9364(i, unit->class48.word',`        } else if (lc_visual_policy(unit->class48.word) & 0x1800) {
+ s=queryDeclaration+range(s,'        } else if (unit->primary_class_id.word == 0x87) {','        func_002A9364(i, unit->primary_class_id.word',`        } else if (lc_visual_policy(unit->primary_class_id.word) & 0x1800) {
             states[i] = 4;
             continue;
         }
 `);
- s=replace(s,'if (unit->class48.word == 0x87) seenLeader = 1;','if (lc_visual_policy(unit->class48.word) & 0x800) seenLeader = 1;');
+ s=replace(s,'if (unit->primary_class_id.word == 0x87) seenLeader = 1;','if (lc_visual_policy(unit->primary_class_id.word) & 0x800) seenLeader = 1;');
  qualify('002AAC60','policy',s);
 }
 {
  let {s}=original('002ABB3C');
- s=queryDeclaration+replace(s,'if (*(s32 *)(unit + 0x48) == 0x87) {\n            seenLeader = 1;\n        }',
-     'seenLeader |= (lc_visual_policy(*(s32 *)(unit + 0x48)) >> 11) & 1;');
+ s=queryDeclaration+replace(s,'if (actor->primary_class_id.word == 0x87) {\n            seen_leader = 1;\n        }',
+     'seen_leader |= (lc_visual_policy(actor->primary_class_id.word) >> 11) & 1;');
  // Retail's dead local-only loop is a matching/compiler-shape artifact. The
  // very next assignment replaces flip without reading it; no game state changes.
- s=range(s,'        /* Retail retains this 28-step loop.','        flip = *(s32 *)(unit + 0x58)', '');
+ s=range(s,'        /* Retail retains this 28-step loop.','        flip = actor->formation_row < 4;', '');
  qualify('002ABB3C','policy',s);
 }
 const querySource=prefix+`typedef unsigned char u8;

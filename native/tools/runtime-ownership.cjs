@@ -64,9 +64,10 @@ function claims(){
    add('capacity-references',row.start.toString(16),ref.high,4);
    for(const use of ref.uses)add('capacity-references',row.start.toString(16),use.low,4);
   }
- for(const file of ['scenarios/capacity-bounds.json','scenarios/capacity-save-owners.json'])
-  for(const row of read(file).owners)
-   for(const ref of row.patches)add(file,row.start.toString(16),ref.site,4);
+ for(const row of read('scenarios/capacity-bounds.json').owners)
+  for(const ref of row.patches)add('scenarios/capacity-bounds.json',row.start.toString(16),ref.site,4);
+ for(const row of read('scenarios/capacity-save-owners.json').owners)
+  add('scenarios/capacity-save-owners.json',row.symbol||row.start.toString(16),row.start,row.size);
  for(const row of read('scenarios/capacity-extra.json').patches)add('capacity-extra',row.name,row.site,row.end-row.site);
  for(const row of read('scenarios/capacity-predicates.json').patches)
   add('capacity-predicates',row.name,row.hook,row.expected.length*4);

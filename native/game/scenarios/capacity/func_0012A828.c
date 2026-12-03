@@ -22,22 +22,23 @@ extern u8 D_80195480[];
 extern RuntimeUnit *D_801F0CB0[];
 extern void func_80093380(void *destination, s32 bytes);
 
+/* Clear a source's 0x34-byte characters and reset its runtime unit. */
 void func_0012A828(s32 source_index)
 {
-    SourceRecord25 *record = &D_801971F0[source_index];
+    SourceRecord25 *source_record = &D_801971F0[source_index];
     RuntimeUnit *unit = D_801F0CB0[source_index];
     s32 slot;
 
-    if (record->bytes[1] & 1) {
+    if (source_record->bytes[1] & 1) {
         for (slot = 0; slot < 5; slot++) {
-            s32 member = record->bytes[slot + 2];
-            if (member != 0) {
-                lc_enemy_release(member);
+            s32 member_index = source_record->bytes[slot + 2];
+            if (member_index != 0) {
+                lc_enemy_release(member_index);
             }
         }
-        func_80093380(record, 25);
+        func_80093380(source_record, 25);
     }
-    record->bytes[1] = 0x80;
+    source_record->bytes[1] = 0x80;
     func_0010746C(unit);
     unit->flags &= ~1;
     unit->flags &= ~0x10;

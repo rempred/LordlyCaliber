@@ -148,6 +148,54 @@ bool SceneAudio::service(quint32 opcode, const QVector<quint32> &args) {
     std::array<uint32_t, 4> words{};
     std::copy(args.cbegin(), args.cend(), words.begin());
     auto next = *this;
+    if (opcode == 0x6e) {
+        const qint32 context = qint32(words[0]);
+        if (context < 0 || context > 7 ||
+            (context < 3 && words[1] == 0 && next.inputs_.voices[context] && !next.inputs_.scene_present))
+            throw Error("Scene audio command requires a valid context, gain bus and current scene state");
+        static const auto handler = acceptedRomBytes(0x28308c, 340);
+        EffectMachine m;
+        m.registers[29] = 0x807ff000;
+        m.registers[4] = words[0];
+        m.registers[5] = words[1];
+        m.registers[6] = words[2];
+        m.mount(0x802270bc, handler, true);
+        m.mount(0x80300000, QByteArray(0x1cc0, 0));
+        m.word(0x8022a974, 0x80300000);
+        for (int i = 0; i < 3; ++i)
+            m.byte(0x80301cb2u + quint32(i), next.state_.pending[i]);
+        m.half(0x8022a994, quint16(next.inputs_.route));
+        for (int i = 0; i < 7; ++i) {
+            const quint32 stub = 0x80310000u + 0x50u * quint32(i);
+            m.mount(stub, QByteArray(0x50, 0));
+            m.word(stub + 0x24, 100u + quint32(i));
+            m.word(0x8022a8a8u + 4u * quint32(i), stub);
+        }
+        std::optional<SceneAudioRequest> emitted;
+        const auto slot = [&] { return int((m.registers[4] - 0x80310000u) / 0x50u); };
+        m.service(0x80081b08, [&] {
+            const auto idx = m.registers[4] - 100u;
+            m.registers[2] = idx < 7 ? next.inputs_.voices[idx] : 0u;
+        });
+        m.service(0x800ea714, [&] { emitted = SceneAudioRequest{LORDLY_AUDIO_RESET, -1, 0, 0}; });
+        m.service(0x800ea6c8, [&] { emitted = SceneAudioRequest{LORDLY_AUDIO_RELEASE, slot(), 0, 0}; });
+        m.service(0x800ea6b0, [&] {
+            emitted = SceneAudioRequest{LORDLY_AUDIO_PENDING, slot(), m.registers[5], m.registers[6]};
+        });
+        m.service(0x801c5938, [&] {
+            emitted = SceneAudioRequest{LORDLY_AUDIO_REGISTER, slot(), m.registers[5], 0};
+        });
+        m.service(0x800ea604, [&] {
+            emitted = SceneAudioRequest{LORDLY_AUDIO_DIRECT, slot(), m.registers[5], 0};
+        });
+        m.call(0x802270bc, 128);
+        for (int i = 0; i < 3; ++i)
+            next.state_.pending[i] = m.byte(0x80301cb2u + quint32(i));
+        if (emitted)
+            emitRequest(&next, emitted->kind, emitted->context, emitted->value, emitted->extra);
+        *this = std::move(next);
+        return true;
+    }
     if (opcode == 0x6f) {
         if (words[0] > 7)
             throw Error("Invalid story audio gain context");

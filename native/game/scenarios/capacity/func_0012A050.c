@@ -25,8 +25,8 @@ extern void memset_00023780(void *destination, s32 bytes);
 void func_0012A050(void)
 {
     s32 index;
-    u8 *record;
-    u8 *flag;
+    u8 *character_bytes;
+    u8 *status_flags;
     s32 offset;
     u32 address;
     u8 *last_record;

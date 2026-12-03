@@ -1,15 +1,16 @@
 #include "game/actor_queries.h"
 
-s32 func_002ABF64(s32 slot)
+/* Read the battle-side code for the roster entry referenced by this scene body. */
+s32 func_002ABF64(s32 body_slot)
 {
-    QueryActor *actor = D_8022A974->actors[slot];
-    u8 inputIndex;
+    QueryActor *scene_body = D_8022A974->actors[body_slot];
+    u8 battle_roster_index;
 
-    if (actor == 0 || (inputIndex = actor->inputIndex) == 0xFF) {
+    if (scene_body == 0 || (battle_roster_index = scene_body->battle_roster_index) == 0xFF) {
         return 0;
     }
 
-    if (func_0020BFF8(&D_801CE8BC->inputs[inputIndex]) == 0) {
+    if (battle_actor_is_side_one(&D_801CE8BC->roster[battle_roster_index]) == 0) {
         return 1;
     }
     return 2;

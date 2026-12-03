@@ -1,3 +1,4 @@
+#include "common/bcopy.h"
 #include "common/os_message_queue.h"
 
 typedef struct {
@@ -15,7 +16,6 @@ extern int __osSiRawStartDma(int, void *);
 extern unsigned char __osContAddressCrc(unsigned short);
 extern unsigned char __osContDataCrc(unsigned char *);
 extern int __osPfsGetStatus(void *, int);
-extern void bcopy(void *, void *, int);
 
 int func_00027fd0(void *queue, int channel, unsigned short address,
                   unsigned char *data)

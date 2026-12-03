@@ -134,7 +134,7 @@ QVector<RuleBuild> buildStatusRules(const GameRules &rules, const QMap<QString,Q
         const bool data=name=="statusPoison";
         const bool recovery=!strength(name) && !attributes;
         result.append({name,site["offset"].toInt(),site["size"].toInt(),quint32(site["address"].toInteger()),
-                       data || recovery ? QByteArray() : words(bytes),bytes,{},data,recovery,rules.value(key)});
+                       data || recovery || attributes ? QByteArray() : words(bytes),bytes,{},data,recovery,rules.value(key),attributes});
     }
     return result;
 }
@@ -150,5 +150,8 @@ QByteArray withWeaponRecovery(const QByteArray &bytes, int chance) {
 QByteArray withStatusRecovery(const QByteArray &bytes, const QString &owner, int chance) {
     const auto decoded=decodeRecovery(bytes,sites()[owner].toObject());
     return recoveryBytes(bytes,decoded.layout,chance);
+}
+QByteArray withStatusAttributes(const QByteArray &bytes, bool fullWidth) {
+    return clamps(bytes,sites()["statusAttributes"].toObject(),fullWidth);
 }
 }

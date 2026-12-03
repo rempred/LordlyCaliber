@@ -33,10 +33,10 @@ s32 func_00041098(u8 apply, s32 value, u16 item, u8 target)
                 else limit = segment_size * (u8)count;
                 if (limit < D_80190EBC[target] + amount) D_80190EBC[target] = limit;
                 else D_80190EBC[target] += amount;
-            } else if (character->field18 != 0) {
-                if (character->field16 < character->field18 + value)
-                    character->field18 = character->field16;
-                else character->field18 += value;
+            } else if (character->hp != 0) {
+                if (character->max_hp < character->hp + value)
+                    character->hp = character->max_hp;
+                else character->hp += value;
             }
         }
         return amount;
@@ -44,24 +44,24 @@ s32 func_00041098(u8 apply, s32 value, u16 item, u8 target)
     if (item == 4 || item == 5) {
         amount = lc_effect_parameters[item - 1];
         if (apply && target < 100) {
-            if (character->field32 - value < 0) character->field32 = 0;
-            else character->field32 -= value;
+            if (character->fatigue - value < 0) character->fatigue = 0;
+            else character->fatigue -= value;
         }
         return amount;
     }
     if (item == 6) {
         if (apply) {
             if (target >= 100) D_80191010[target] &= 0xFB;
-            else character->field33 &= 0xFB;
+            else character->status_flags &= 0xFB;
         }
         return 0;
     }
     if (item == 7) {
-        maximum = character->field16;
+        maximum = character->max_hp;
         if (apply) {
-            if (maximum >= character->field18 + value) character->field18 += value;
-            else character->field18 = character->field16;
-            character->field33 &= 0xFB;
+            if (maximum >= character->hp + value) character->hp += value;
+            else character->hp = character->max_hp;
+            character->status_flags &= 0xFB;
         }
         return maximum;
     }
@@ -71,15 +71,15 @@ s32 func_00041098(u8 apply, s32 value, u16 item, u8 target)
         return 0;
     }
     if (item < 10 || item > 19) return 0;
-    if (item == 10) { parameter = 5; stat = &character->field16; }
-    else if (item <= 16) { parameter = 7; stat = &character->fields1C[item - 11]; }
+    if (item == 10) { parameter = 5; stat = &character->max_hp; }
+    else if (item <= 16) { parameter = 7; stat = &character->stats_1C[item - 11]; }
     else parameter = 9 + (item - 17) * 2;
     if (!apply)
         return rand() % (s32)lc_effect_parameters[parameter + 1]
             + (s16)lc_effect_parameters[parameter];
     if (item <= 16) { current = *stat; maximum = 999; }
     else {
-        byte_stat = item == 19 ? &character->field28 : &character->field1B;
+        byte_stat = item == 19 ? &character->luck : &character->alignment;
         current = *byte_stat; maximum = 100;
     }
     current += (s16)value;

@@ -1,3 +1,4 @@
+#include "common/bcopy.h"
 #include "game/boot_archive_record.h"
 
 extern u8 *D_800AF390;
@@ -5,7 +6,6 @@ extern const u8 D_800AE0E8[];
 extern const u8 D_800AE108[];
 extern const u8 g_boot_resource_lzss_error_anchor[];
 extern void func_80093380(void *, u32);
-extern void func_00023460(const void *, void *, u32);
 extern void func_0000BFC0(const u8 *);
 extern u8 *func_0000C938(u8 *, u8);
 extern u8 *strcat(u8 *, u8 *);

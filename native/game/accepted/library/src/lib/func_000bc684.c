@@ -1,7 +1,9 @@
 typedef unsigned char u8;
 typedef unsigned short u16;
+typedef signed int s32;
+typedef unsigned int u32;
 
-typedef int (*EquipmentFunction)(u8, u8);
+typedef u32 (*EquipmentFunction)(s32, s32);
 
 extern int func_0016B6FC(int);
 extern EquipmentFunction D_801EF288[];

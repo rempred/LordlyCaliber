@@ -1,9 +1,9 @@
+#include "common/bcopy.h"
 #include "game/resource_arena.h"
 
 static void func_00001D50_body(ArenaNode *node);
 
 extern void *resource_alloc(u32 requested);
-extern void func_00023460(const void *source, void *destination, u32 bytes);
 
 u8 *resource_realloc(u8 *pointer, u32 requested)
 {

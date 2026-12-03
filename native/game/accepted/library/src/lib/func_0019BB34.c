@@ -1,3 +1,4 @@
+#include "common/bcopy.h"
 #include "game/class_sprite.h"
 
 extern u32 D_8021A010[50];
@@ -11,7 +12,6 @@ extern u8 D_80193BD1[][56];
 extern void *resource_alloc(u32 size);
 extern void *resource_free(void *resource);
 extern void *func_0002E138(u32 key);
-extern void func_00023460(const void *source, void *destination, u32 size);
 
 void func_0019BB34(void)
 {

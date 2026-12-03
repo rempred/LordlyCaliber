@@ -116,16 +116,17 @@ QByteArray rebuildCustomCallers(const Rom &rom, const Compiler &compiler, const 
                     const auto site = s.toObject();
                     const int offset = site["offset"].toInt();
                     const auto original = site["original"].toArray();
+                    const bool keepDelay = site["keepDelay"].toBool();
                     if (offset < 0 || offset + 8 > code.size() || original.size() != 2 ||
                         u32(code, offset) != quint32(original[0].toInteger()) ||
-                        u32(code, offset + 4) != quint32(original[1].toInteger()) || site["keepDelay"].toBool())
+                        u32(code, offset + 4) != quint32(original[1].toInteger()))
                         throw Error("C custom encounter hook no longer matches its qualified site");
                     const auto patch = compiler.assembleOwner(
                         "jal " + site["entry"].toString().toLatin1() + "\nnop\n", directory,
                         "custom_hook_" + name + QString::number(offset),
                         quint32(owner["address"].toInteger()) + offset, symbols, true);
                     if (patch.size() != 8) throw Error("Custom encounter call exceeds its hook");
-                    code.replace(offset, 8, patch);
+                    code.replace(offset, keepDelay ? 4 : 8, keepDelay ? patch.first(4) : patch);
                 }
         } else {
             QFile file(":/game/encounters/custom-owners/" + name + ".s");

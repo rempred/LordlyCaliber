@@ -8,7 +8,7 @@
 
 namespace lordly {
 namespace {
-constexpr int head = 0x5c, tail = 0x204;
+constexpr int head = LeaderAffinity::head, tail = LeaderAffinity::tail;
 // Live overlay placement verified by original callsites, not the boot mapping.
 constexpr quint32 treeAddress = LeaderAffinity::address + head;
 struct Lookup {
@@ -298,10 +298,6 @@ QByteArray LeaderAffinity::image() const {
     QMap<int,Bonuses> legacy;for(auto it=rows_.cbegin();it!=rows_.cend();++it)legacy[it.key()]=bonuses(it.key());
     auto out=owner_;out.replace(head,tail-head,tree(legacy));return out;
 }
-QByteArray LeaderAffinity::assembly() const {
-    const auto bytes=image();QByteArray out(".set noreorder\n");
-    for(int at=0;at<bytes.size();at+=4)out+=".word 0x"+QByteArray::number(u32(bytes,at),16)+'\n';return out;
-}
 QByteArray LeaderAffinity::runtimeData() const {
     if(!unavailable_.isEmpty())throw Error(unavailable_);
     const auto metadata=QJsonDocument(json()).toJson(QJsonDocument::Compact);
@@ -314,13 +310,20 @@ QByteArray LeaderAffinity::runtimeData() const {
         put8(bytes,320+row.key()*groups_.size()+group,quint8(row.value()[group]));
     bytes+=metadata;while(bytes.size()%16)bytes.append(char(0));put32(bytes,24,quint32(bytes.size()));return bytes;
 }
-QByteArray LeaderAffinity::extendedOwner(quint32 romOffset,quint32 address,const QByteArray &data,quint32 entry) const {
-    if(!unavailable_.isEmpty() || owner_.size()!=size)throw Error("Unknown combat-affinity owner");
-    auto result=owner_;result.replace(head,tail-head,QByteArray(tail-head,0));
+QByteArray LeaderAffinity::extendedOwner(quint32 romOffset,quint32 address,const QByteArray &data,quint32 entry,
+                                         const QByteArray &compiledOwner,const QByteArray &compiledBridge) const {
+    auto result = compiledOwner.isEmpty() ? owner_ : compiledOwner;
+    if(!unavailable_.isEmpty() || result.size()!=size)throw Error("Unknown combat-affinity owner");
+    result.replace(head,tail-head,QByteArray(tail-head,0));
     // Native prologue owns saved registers and both eligibility checks.
-    const quint32 words[]={0x8e04004c,0x8e25004c,0x0c000000u|((entry>>2)&0x03ffffffu),0,
-        0x08000000u|(((LeaderAffinity::address+tail)>>2)&0x03ffffffu),0};
-    for(int i=0;i<6;++i)put32(result,head+i*4,words[i]);
+    if (!compiledBridge.isEmpty()) {
+        if (compiledBridge.size() != 24) throw Error("Unexpected combat-affinity bridge size");
+        result.replace(head, 24, compiledBridge);
+    } else {
+        const quint32 words[]={0x8e04004c,0x8e25004c,0x0c000000u|((entry>>2)&0x03ffffffu),0,
+            0x08000000u|(((LeaderAffinity::address+tail)>>2)&0x03ffffffu),0};
+        for(int i=0;i<6;++i)put32(result,head+i*4,words[i]);
+    }
     const int at=head+24;result.replace(at,8,"LCAF0002");put32(result,at+8,romOffset);put32(result,at+12,address);
     put32(result,at+16,quint32(data.size()));put32(result,at+20,entry);result.replace(at+24,32,QByteArray::fromHex(sha256(data)));
     return result;

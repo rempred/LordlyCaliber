@@ -18,7 +18,9 @@ struct RuleBuild {
     bool data = false;
     bool compiledRecovery = false;
     int recoveryChance = -1;
+    bool acceptedOwner = false;
 };
+void applyCompiledGameRule(const QString &name, int setting, QByteArray &bytes);
 class GameRules {
   public:
     static GameRules load(const Rom &);

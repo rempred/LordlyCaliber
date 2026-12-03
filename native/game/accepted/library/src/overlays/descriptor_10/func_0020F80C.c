@@ -20,7 +20,7 @@ typedef struct {
     s32 actsMax;
 } BattleUnit;
 extern u8 *D_801CE8BC;
-extern inline int func_0020C014(void *record) {
+extern inline int battle_actor_is_side_zero(void *record) {
     BattleUnit *u = record;
 
     if (u == ((void *)0)) {
@@ -28,32 +28,32 @@ extern inline int func_0020C014(void *record) {
     }
     return ((u->flags >> 8) ^ 1) & 1;
 }
-extern inline s32 func_0020C0CC(void *record) {
+extern inline s32 battle_actor_has_flag_12(void *record) {
     BattleRosterRecord *u = record;
     if (u == ((void *)0)) {
         return 0;
     }
-    return (u->flags40 >> 12) & 1;
+    return (u->battle_flags >> 12) & 1;
 }
-extern inline int func_0020C2C0(void *record) {
+extern inline int battle_actor_is_absent_or_has_flag_0(void *record) {
     if (record == 0) {
         return 1;
     }
-    return *(const unsigned int *)((const unsigned char *)record + 0x40) & 1;
+    return ((const BattleRosterRecord *)record)->battle_flags & 1;
 }
-extern inline int func_0020C32C(void *record) {
+extern inline int battle_actor_has_flag_1(void *record) {
     if (record == 0) {
         return 0;
     }
-    return (*(const unsigned int *)((const unsigned char *)record + 0x40) >> 1) & 1;
+    return (((const BattleRosterRecord *)record)->battle_flags >> 1) & 1;
 }
-extern inline BattleUnit *BattleGetUnit(u32 i) {
-    u8 *base = D_801CE8BC;
-    s32 off;
-    if (i < 20) {
-        off = i * 0xF8;
-        if (*(s32 *)(base + off + 0x20C) != 0) {
-            return (BattleUnit *)(base + (off + 0x1C4));
+extern inline BattleUnit *battle_roster_lookup_actor_inline(u32 actor_index) {
+    u8 *scene_bytes = D_801CE8BC;
+    s32 roster_byte_offset;
+    if (actor_index < 20) {
+        roster_byte_offset = actor_index * 0xF8;
+        if (((BattleRosterRecord *)(scene_bytes + roster_byte_offset + 0x1C4))->primary_class_id.word != 0) {
+            return (BattleUnit *)(scene_bytes + (roster_byte_offset + 0x1C4));
         }
     }
     return ((void *)0);
@@ -61,20 +61,20 @@ extern inline BattleUnit *BattleGetUnit(u32 i) {
 s32 func_0020F80C(void) {
     s32 enemy = 0;
     s32 player = 0;
-    s32 i;
+    s32 actor_index;
     BattleUnit *u;
-    for (i = 0; i < 20; i++) {
-        u = BattleGetUnit(i);
-        if (func_0020C2C0(u)) {
+    for (actor_index = 0; actor_index < 20; actor_index++) {
+        u = battle_roster_lookup_actor_inline(actor_index);
+        if (battle_actor_is_absent_or_has_flag_0(u)) {
             continue;
         }
-        if (func_0020C0CC(u)) {
+        if (battle_actor_has_flag_12(u)) {
             continue;
         }
-        if (func_0020C32C(u)) {
+        if (battle_actor_has_flag_1(u)) {
             continue;
         }
-        if (func_0020C014(u)) {
+        if (battle_actor_is_side_zero(u)) {
             player++;
         } else {
             enemy++;

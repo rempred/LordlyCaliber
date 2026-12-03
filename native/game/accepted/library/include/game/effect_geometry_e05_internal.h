@@ -1,5 +1,6 @@
 #ifndef GAME_EFFECT_GEOMETRY_E05_INTERNAL_H
 #define GAME_EFFECT_GEOMETRY_E05_INTERNAL_H
+#include "common/bcopy.h"
 
 #include "common/matrix_float.h"
 
@@ -213,7 +214,6 @@ extern float func_80092DB0(float);
 extern float func_800907F0(float);
 extern void func_800988A0(void *, void *);
 extern void func_80093380(void *, u32);
-extern void func_80093060(const void *, void *, u32);
 extern void func_80098B60(void *, float, float, float);
 extern void func_800989A0(void *, void *, void *);
 extern void func_80098C20(void *, float, float, float);

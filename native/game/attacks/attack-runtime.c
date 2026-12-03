@@ -438,9 +438,13 @@ int lc_attack_status(void *target,int effect,int time) {
     pose=0; duration=0;
     if(effect==3) { func_0021D230(0x23,time,target,255); pose=0x26; }
     if(effect==4) { func_0021D230(0x25,time,target,255); pose=0x22; }
-    if(effect==8) { func_0021D28C(0x1a,time,target,255,time+100,0); pose=0x20; }
+    if(effect==8) { func_0021D28C(0x1a,time,target,255,0,0); pose=0x20; }
     if(effect==10) func_0021D230(0x27,time,target,255);
     if(effect==5 || effect==6) func_0021D230(effect+0x24,time,target,255);
+    if((effect==10 || effect==5 || effect==6) && !(flags&2)) {
+        if(flags&8) { func_0021D25C(0x1d,time,target,255,0x20); pose=0x20; }
+        else if(flags&4) { func_0021D25C(0x1d,time,target,255,0x22); pose=0x22; }
+    }
     if(effect==11) {
         func_0021D230(0x2b,time,target,255);
         if(flags&2) { func_0021D230(0x24,time,target,255); pose=0x27; }
@@ -449,8 +453,8 @@ int lc_attack_status(void *target,int effect,int time) {
         else if(flags&16) func_0021D230(0x28,time,target,255);
     }
     if(pose) duration=func_0022257C((u8 *)*(void **)target+0x44,pose,0);
-    if(effect==3) duration+=22;
-    if(effect==3 || effect==4 || effect==8 || (effect==11 && pose))
+    if(effect==3 || (effect==11 && (flags&2))) duration+=22;
+    if(effect==3 || effect==4 || effect==8 || (effect==11 && (flags&2)))
         func_0021D200(0x2c,time+duration,target);
     if(W(target,0x94)<time+duration) W(target,0x94)=time+duration;
     return 1;

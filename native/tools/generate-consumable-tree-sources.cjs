@@ -12,23 +12,23 @@ for(const name of names){
  const input=fs.readFileSync(path.join(root,owner.source));if(digest(input)!==owner.sourceSha256.toLowerCase())throw Error('Changed accepted input '+name);
  let s=input.toString().replace(/\r\n/g,'\n');const replace=(a,b)=>{if(!s.includes(a)||s.indexOf(a)!==s.lastIndexOf(a))throw Error('Ambiguous adaptation '+name+' '+a);s=s.replace(a,b);};
  if(name==='func_000c4650'){
-  replace('    if (func_00045440(item) == 1) {',`    lc_tree_context(0);
-    if (lc_tree_has(item)) {
-        if (func_00045440(item)==1) {
+  replace('    if (func_00045440(item_id) == 1) {',`    lc_tree_context(0);
+    if (lc_tree_has(item_id)) {
+        if (func_00045440(item_id)==1) {
             for(index=0;index<220;index++) {
                 u8 *f=D_80196AF8+0x1872+index*2;
-                if(index && !(*f&0x10) && (index>=100||D_80193BC0[index].field12) && lc_tree_allowed(item,index,0)) {*f&=0x7f;available++;} else *f|=0x80;
+                if(index && !(*f&0x10) && (index>=100||D_80193BC0[index].secondary_class_id) && lc_tree_allowed(item_id,index,0)) {*f&=0x7f;available++;} else *f|=0x80;
             }
         } else {
             for(index=0;index<30;index++) { u8 *g=D_80196AF8+0x117c+index*0x36; int j,ok=0;
                 if(g[3]==255)continue;
-                for(j=0;j<9;j++)if(g[4+j]!=255&&lc_tree_allowed(item,g[4+j],0))ok=1;
+                for(j=0;j<9;j++)if(g[4+j]!=255&&lc_tree_allowed(item_id,g[4+j],0))ok=1;
                 if(ok&&!(g[1]&0x10)){g[1]&=0x7f;available++;}else g[1]|=0x80;
             }
         }
         return available;
     }
-    if (func_00045440(item) == 1) {`);
+    if (func_00045440(item_id) == 1) {`);
  }
  if(name==='func_000c9850'){
  replace('result=func_00041098(0,0,item,B(phase2,0x18B));',`resources=PTR(phase2,0x1E28);
@@ -94,11 +94,11 @@ for(const name of names){
                         } else if ((D_8021E364 = func_00041098(0,0,item_value,member)), item_value < 4)`);
   replace('if (func_00045440(*item) == 2) {',`if (lc_tree_has(*item)) {
                     u8 leader=D_801971F2[D_8021E3B4].members[0];
-                    u16 beforeHp=leader<100?D_80193BC0[leader].field18:D_80190EBC[leader];
-                    u8 beforeStone=(leader<100?D_80193BC0[leader].field33:POOL_FLAG(leader))&4;
+                    u16 beforeHp=leader<100?D_80193BC0[leader].hp:D_80190EBC[leader];
+                    u8 beforeStone=(leader<100?D_80193BC0[leader].status_flags:POOL_FLAG(leader))&4;
                     if(func_00045440(*item)==2){for(i=0;i<5;i++)func_00041098(1,0,*item,D_801971F2[D_8021E3B4].members[i]);}
                     else func_00041098(1,0,*item,*target);
-                    if((beforeHp==0)!=((leader<100?D_80193BC0[leader].field18:D_80190EBC[leader])==0) || beforeStone!=((leader<100?D_80193BC0[leader].field33:POOL_FLAG(leader))&4)) {
+                    if((beforeHp==0)!=((leader<100?D_80193BC0[leader].hp:D_80190EBC[leader])==0) || beforeStone!=((leader<100?D_80193BC0[leader].status_flags:POOL_FLAG(leader))&4)) {
                     unit=D_801F0CB0[D_801F3658];
                     func_801B2D2C(unit);
                     unit->field84=-1;unit->field80=-1;unit->field92=0;unit->field91=0;unit->fieldB8=0;

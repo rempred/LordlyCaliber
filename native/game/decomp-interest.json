@@ -232,7 +232,7 @@
     {
       "id": "briefing-actor-construction", "priority": 1,
       "behavior": "First eligible briefing row, anchor and subordinate actors",
-      "symbols": ["func_002B88C8", "func_002B867C", "func_0020D870"],
+      "symbols": ["func_002B88C8", "func_002B867C", "battle_roster_init_actor_from_army_member"],
       "editorFiles": ["game/accepted/rom-owners.json", "engine/scene_playback_inputs.cpp"],
       "editorUse": "imported",
       "benefit": "The ROM baseline executes retail construction. Native briefing preview can use the independent art/owner inputs and post-pose clone order once it can consume launch allocation and preparation outcomes.",
@@ -317,7 +317,7 @@
     {
       "id": "scene-scheduling", "priority": 2,
       "behavior": "Scene service updates and resource queue scheduling",
-      "symbols": ["func_002A0680", "func_0020DB10"],
+      "symbols": ["func_002A0680", "battle_roster_build_scene_actors"],
       "editorFiles": ["game/director/scene_schedule.c", "engine/scene_resource_dispatch.cpp"],
       "editorUse": "partial",
       "benefit": "Use matching control flow to clarify relevant scene service ordering without reconstructing the whole game scheduler.",

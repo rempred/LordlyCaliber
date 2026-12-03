@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "generator": "native/tools/generate-effect-owners.cjs",
-  "fingerprint": "261CEEE67BC2749E0E732BC05CD32C093B2E81736A1071208C8E51ED2885A18C",
-  "revision": "d59faaf24daae86d41a982c409893e90f3b7576c",
+  "fingerprint": "7C8EEA5D89844DF1C9DB2B40853182C6BA07E0ADE70A42E5403450088ABDCE12",
+  "revision": "735904094e79e36f376e8128ede7ffd27157dace",
   "scope": {
     "inventorySha256": "AFD1CE586CBEC30D1DA458E8B291F63912980AC7715833EDB839E435D38BC70B",
     "targets": 529,
@@ -16,7 +16,7 @@
     {
       "symbol": "func_00042dc4",
       "source": "game/accepted/library/src/lib/func_00042dc4.c",
-      "sourceSha256": "35CE5341128A169F07BFF13C1113ABBE06945DEB9940ACD6086626D88504C271",
+      "sourceSha256": "C908AE5A4B2ED5D72DC7FBFC8F947A752329EC0AECE008F8C49F0ED819C0677D",
       "address": 2148978372,
       "start": 273860,
       "size": 160,
@@ -42,6 +42,11 @@
       },
       "headers": [
         {
+          "name": "common/bcopy.h",
+          "file": "game/accepted/library/include/common/bcopy.h",
+          "sha256": "5F864CB010957C852B089D22F978F59808B77FD6CA9F80EAF3E0E2B4715DB159"
+        },
+        {
           "name": "common/types.h",
           "file": "game/accepted/library/include/common/types.h",
           "sha256": "943133AAE4A5A2DF5FC41F480D969DF1DAD701C2C238B70E2DB42E168C922AB7"
@@ -49,7 +54,7 @@
         {
           "name": "game/character_record.h",
           "file": "game/accepted/library/include/game/character_record.h",
-          "sha256": "511A23362DF67F121591038D583B4AFE66B91FE18407325AA29D89C287DB922E"
+          "sha256": "9A610D8DC6DCF34F9718D0EC806AEF3C257378339C67BB820AE6E91493AAFB37"
         }
       ],
       "tables": []
@@ -57,7 +62,7 @@
     {
       "symbol": "func_00042e64",
       "source": "game/accepted/library/src/lib/func_00042e64.c",
-      "sourceSha256": "2E448B45B0B12B7FB3FF8D447C80AEB536A57EB9ED4763821934731CA87F072F",
+      "sourceSha256": "1F61AAC068F05D6BC6DFECDDD20FA8FFA696B77F2B6B9D30AF26AEF7AB9EE8E8",
       "address": 2148978532,
       "start": 274020,
       "size": 260,
@@ -78,13 +83,19 @@
         "boot_bitstream_descriptor_encode": 2147959956,
         "func_000016C4": 2147947204
       },
-      "headers": [],
+      "headers": [
+        {
+          "name": "common/bcopy.h",
+          "file": "game/accepted/library/include/common/bcopy.h",
+          "sha256": "5F864CB010957C852B089D22F978F59808B77FD6CA9F80EAF3E0E2B4715DB159"
+        }
+      ],
       "tables": []
     },
     {
       "symbol": "func_00042f68",
       "source": "game/accepted/library/src/lib/func_00042f68.c",
-      "sourceSha256": "C58B24D76F923083A979D1342C835259C3D9CF863CDB95445FBE80A438FAED05",
+      "sourceSha256": "27F5A2AC8B4242DA67108E02916FD8A0C781ED73A3451235C8EE0B7937E9C145",
       "address": 2148978792,
       "start": 274280,
       "size": 152,
@@ -107,6 +118,11 @@
       },
       "headers": [
         {
+          "name": "common/bcopy.h",
+          "file": "game/accepted/library/include/common/bcopy.h",
+          "sha256": "5F864CB010957C852B089D22F978F59808B77FD6CA9F80EAF3E0E2B4715DB159"
+        },
+        {
           "name": "common/types.h",
           "file": "game/accepted/library/include/common/types.h",
           "sha256": "943133AAE4A5A2DF5FC41F480D969DF1DAD701C2C238B70E2DB42E168C922AB7"
@@ -114,7 +130,7 @@
         {
           "name": "game/character_record.h",
           "file": "game/accepted/library/include/game/character_record.h",
-          "sha256": "511A23362DF67F121591038D583B4AFE66B91FE18407325AA29D89C287DB922E"
+          "sha256": "9A610D8DC6DCF34F9718D0EC806AEF3C257378339C67BB820AE6E91493AAFB37"
         }
       ],
       "tables": []
@@ -122,7 +138,7 @@
     {
       "symbol": "func_00043000",
       "source": "game/accepted/library/src/lib/func_00043000.c",
-      "sourceSha256": "0076A662B520B128543386DB2890EFFFEB5BE360FD01AC251AEA37260B010913",
+      "sourceSha256": "47CA7A3051E5A81A82347B28EB74E80C3CB0C0B161CD4A12A01102163EA9176D",
       "address": 2148978944,
       "start": 274432,
       "size": 256,
@@ -142,7 +158,13 @@
         "boot_bitstream_descriptor_encode": 2147959956,
         "func_000016C4": 2147947204
       },
-      "headers": [],
+      "headers": [
+        {
+          "name": "common/bcopy.h",
+          "file": "game/accepted/library/include/common/bcopy.h",
+          "sha256": "5F864CB010957C852B089D22F978F59808B77FD6CA9F80EAF3E0E2B4715DB159"
+        }
+      ],
       "tables": []
     },
     {
@@ -357,7 +379,12 @@
         {
           "name": "game/battle_callbacks.h",
           "file": "game/accepted/library/include/game/battle_callbacks.h",
-          "sha256": "68341800C40832BC8F100398B5D9B9EB8A60C51B9B7EC6A9D98F92D0E07155F6"
+          "sha256": "6274DBA5738382EA79F319C498F8A701FB8F6F4876B3A248317DE26BA30F2020"
+        },
+        {
+          "name": "game/battle_roster_types.h",
+          "file": "game/accepted/library/include/game/battle_roster_types.h",
+          "sha256": "FB035E8F1DB37D824FD8CB45C4408A029A063CB20C91596E89D391B8D5B64660"
         }
       ],
       "tables": []
@@ -365,7 +392,7 @@
     {
       "symbol": "func_0021D7F0",
       "source": "game/accepted/library/src/battle/func_0021D7F0.c",
-      "sourceSha256": "E0F8E67FF67F057172A602EF0184E21212F1CE660474DDDA0D901AE94EFAD75E",
+      "sourceSha256": "F1CAC485358F1EF507BE533816BB5374A9144A0120A9404747DEC9E764C1CAC7",
       "address": 2149426464,
       "start": 2217968,
       "size": 1204,
@@ -400,6 +427,11 @@
       },
       "headers": [
         {
+          "name": "common/bcopy.h",
+          "file": "game/accepted/library/include/common/bcopy.h",
+          "sha256": "5F864CB010957C852B089D22F978F59808B77FD6CA9F80EAF3E0E2B4715DB159"
+        },
+        {
           "name": "common/types.h",
           "file": "game/accepted/library/include/common/types.h",
           "sha256": "943133AAE4A5A2DF5FC41F480D969DF1DAD701C2C238B70E2DB42E168C922AB7"
@@ -407,7 +439,12 @@
         {
           "name": "game/battle_roster_record.h",
           "file": "game/accepted/library/include/game/battle_roster_record.h",
-          "sha256": "5E67C8E3F99D2E619A65F3325E93766DD17C738862B2A97DE6C0F3604C7A79CB"
+          "sha256": "6FA4244F4FF4C59006E95A19ADD4C7E7342E298979B5854C5E6A5582C6252BA6"
+        },
+        {
+          "name": "game/battle_roster_types.h",
+          "file": "game/accepted/library/include/game/battle_roster_types.h",
+          "sha256": "FB035E8F1DB37D824FD8CB45C4408A029A063CB20C91596E89D391B8D5B64660"
         },
         {
           "name": "game/class_field_lookups.h",
@@ -417,7 +454,7 @@
         {
           "name": "game/effect_math_e04.h",
           "file": "game/accepted/library/include/game/effect_math_e04.h",
-          "sha256": "3ED8AB74F4DE59C371E1998512E89AA8E85748203AB7F517D7B33C32763677EB"
+          "sha256": "5FA1FC485AE971E3C2ECC28101516F2656B3A4392C2FA6EBD46D08E5EFF582B1"
         }
       ],
       "tables": []
@@ -425,7 +462,7 @@
     {
       "symbol": "func_0021DCA4",
       "source": "game/accepted/library/src/battle/func_0021DCA4.c",
-      "sourceSha256": "D03DB8452AEC17486755851BC278A323C8183B1EF83A0498701E6C454CC42A59",
+      "sourceSha256": "B0E6B0F352BA8ECCE0BF098D6C048ADBADB8EF67FCE66A4A97535D200796B737",
       "address": 2149427668,
       "start": 2219172,
       "size": 972,
@@ -453,14 +490,24 @@
       },
       "headers": [
         {
+          "name": "common/bcopy.h",
+          "file": "game/accepted/library/include/common/bcopy.h",
+          "sha256": "5F864CB010957C852B089D22F978F59808B77FD6CA9F80EAF3E0E2B4715DB159"
+        },
+        {
           "name": "game/battle_roster_record.h",
           "file": "game/accepted/library/include/game/battle_roster_record.h",
-          "sha256": "5E67C8E3F99D2E619A65F3325E93766DD17C738862B2A97DE6C0F3604C7A79CB"
+          "sha256": "6FA4244F4FF4C59006E95A19ADD4C7E7342E298979B5854C5E6A5582C6252BA6"
+        },
+        {
+          "name": "game/battle_roster_types.h",
+          "file": "game/accepted/library/include/game/battle_roster_types.h",
+          "sha256": "FB035E8F1DB37D824FD8CB45C4408A029A063CB20C91596E89D391B8D5B64660"
         },
         {
           "name": "game/effect_math_e04.h",
           "file": "game/accepted/library/include/game/effect_math_e04.h",
-          "sha256": "3ED8AB74F4DE59C371E1998512E89AA8E85748203AB7F517D7B33C32763677EB"
+          "sha256": "5FA1FC485AE971E3C2ECC28101516F2656B3A4392C2FA6EBD46D08E5EFF582B1"
         }
       ],
       "tables": []
@@ -468,7 +515,7 @@
     {
       "symbol": "func_0021E50C",
       "source": "game/accepted/library/src/battle/func_0021E50C.c",
-      "sourceSha256": "9D3DEEECB41BA6DAB2469E335310D77851CA6AC6B544AA2BB843D84B708178FA",
+      "sourceSha256": "904A583ECC84C78602974D3DA89530852B1D1CD45826695825DCCAAA458EB01C",
       "address": 2149429820,
       "start": 2221324,
       "size": 1168,
@@ -503,6 +550,11 @@
       },
       "headers": [
         {
+          "name": "common/bcopy.h",
+          "file": "game/accepted/library/include/common/bcopy.h",
+          "sha256": "5F864CB010957C852B089D22F978F59808B77FD6CA9F80EAF3E0E2B4715DB159"
+        },
+        {
           "name": "common/types.h",
           "file": "game/accepted/library/include/common/types.h",
           "sha256": "943133AAE4A5A2DF5FC41F480D969DF1DAD701C2C238B70E2DB42E168C922AB7"
@@ -510,7 +562,12 @@
         {
           "name": "game/battle_roster_record.h",
           "file": "game/accepted/library/include/game/battle_roster_record.h",
-          "sha256": "5E67C8E3F99D2E619A65F3325E93766DD17C738862B2A97DE6C0F3604C7A79CB"
+          "sha256": "6FA4244F4FF4C59006E95A19ADD4C7E7342E298979B5854C5E6A5582C6252BA6"
+        },
+        {
+          "name": "game/battle_roster_types.h",
+          "file": "game/accepted/library/include/game/battle_roster_types.h",
+          "sha256": "FB035E8F1DB37D824FD8CB45C4408A029A063CB20C91596E89D391B8D5B64660"
         },
         {
           "name": "game/class_field_lookups.h",
@@ -520,7 +577,7 @@
         {
           "name": "game/effect_math_e04.h",
           "file": "game/accepted/library/include/game/effect_math_e04.h",
-          "sha256": "3ED8AB74F4DE59C371E1998512E89AA8E85748203AB7F517D7B33C32763677EB"
+          "sha256": "5FA1FC485AE971E3C2ECC28101516F2656B3A4392C2FA6EBD46D08E5EFF582B1"
         }
       ],
       "tables": []
@@ -550,7 +607,7 @@
         {
           "name": "game/effect_math_e04.h",
           "file": "game/accepted/library/include/game/effect_math_e04.h",
-          "sha256": "3ED8AB74F4DE59C371E1998512E89AA8E85748203AB7F517D7B33C32763677EB"
+          "sha256": "5FA1FC485AE971E3C2ECC28101516F2656B3A4392C2FA6EBD46D08E5EFF582B1"
         }
       ],
       "tables": []
@@ -654,7 +711,7 @@
         {
           "name": "game/effect_math_e04.h",
           "file": "game/accepted/library/include/game/effect_math_e04.h",
-          "sha256": "3ED8AB74F4DE59C371E1998512E89AA8E85748203AB7F517D7B33C32763677EB"
+          "sha256": "5FA1FC485AE971E3C2ECC28101516F2656B3A4392C2FA6EBD46D08E5EFF582B1"
         }
       ],
       "tables": []
@@ -680,7 +737,7 @@
         {
           "name": "game/effect_math_e04.h",
           "file": "game/accepted/library/include/game/effect_math_e04.h",
-          "sha256": "3ED8AB74F4DE59C371E1998512E89AA8E85748203AB7F517D7B33C32763677EB"
+          "sha256": "5FA1FC485AE971E3C2ECC28101516F2656B3A4392C2FA6EBD46D08E5EFF582B1"
         }
       ],
       "tables": []
@@ -688,7 +745,7 @@
     {
       "symbol": "func_0024BEA0",
       "source": "game/accepted/library/src/lib/func_0024BEA0.c",
-      "sourceSha256": "775DF99EE22367DEA0D135F86A408D6660D61CABF8D5D374A2EB75A35E7C53BF",
+      "sourceSha256": "2A21AD634C727F00479DC136D1BEDDA08341719C678751D604476EA3F2EFC6DA",
       "address": 2149544672,
       "start": 2408096,
       "size": 44,
@@ -700,13 +757,19 @@
         }
       ],
       "bindings": {},
-      "headers": [],
+      "headers": [
+        {
+          "name": "common/types.h",
+          "file": "game/accepted/library/include/common/types.h",
+          "sha256": "943133AAE4A5A2DF5FC41F480D969DF1DAD701C2C238B70E2DB42E168C922AB7"
+        }
+      ],
       "tables": []
     },
     {
       "symbol": "func_0024BECC",
       "source": "game/accepted/library/src/lib/func_0024BECC.c",
-      "sourceSha256": "AA6A1B8BFEEF4C563D79C78516F8646D79BEF5E5DBEAE6FC73CF7190E63F70B0",
+      "sourceSha256": "0DD305D0462D9404201D0E27813D2401B0B0014787F1EC4E70AC6E79115613C1",
       "address": 2149544716,
       "start": 2408140,
       "size": 56,
@@ -718,13 +781,19 @@
         }
       ],
       "bindings": {},
-      "headers": [],
+      "headers": [
+        {
+          "name": "common/types.h",
+          "file": "game/accepted/library/include/common/types.h",
+          "sha256": "943133AAE4A5A2DF5FC41F480D969DF1DAD701C2C238B70E2DB42E168C922AB7"
+        }
+      ],
       "tables": []
     },
     {
       "symbol": "func_0024BF04",
       "source": "game/accepted/library/src/overlays/descriptor_11/func_0024BF04.c",
-      "sourceSha256": "5C4C1872D26E3A4E65F47F8D0D7D3CB1458896D95C21B56D9F44FD6AAE8C9650",
+      "sourceSha256": "98EF11A2ABC123565C4CD40208B24A99B5118C7B9A9697FFD292F87AEF9BB8C1",
       "address": 2149544772,
       "start": 2408196,
       "size": 472,
@@ -738,8 +807,8 @@
       "bindings": {
         "g_func_0024BCE8_callbacks": 2149619456,
         "g_func_0024BF04_callbacks_08": 2149619468,
-        "func_0025F7A0": 2149624816,
-        "func_0020C478": 2149355496,
+        "battle_roster_get_actor_world_y": 2149624816,
+        "battle_roster_lookup_actor": 2149355496,
         "func_0020D590": 2149359872,
         "func_001FF7EC": 2149303132
       },
@@ -757,7 +826,7 @@
         {
           "name": "game/effect_math_e04.h",
           "file": "game/accepted/library/include/game/effect_math_e04.h",
-          "sha256": "3ED8AB74F4DE59C371E1998512E89AA8E85748203AB7F517D7B33C32763677EB"
+          "sha256": "5FA1FC485AE971E3C2ECC28101516F2656B3A4392C2FA6EBD46D08E5EFF582B1"
         }
       ],
       "tables": []
@@ -830,7 +899,7 @@
     {
       "symbol": "func_0024C2F8",
       "source": "game/accepted/library/src/overlays/descriptor_11/func_0024C2F8.c",
-      "sourceSha256": "1A8D88875DB7178BE9E36A60CCEA9B204EAE4BD6CFF72B26E72C1B59C4A1072E",
+      "sourceSha256": "533876E367BE90C057654C681D6E64D07DEA4AA6B8FB35B9B89879E511DBEBB0",
       "address": 2149545784,
       "start": 2409208,
       "size": 168,
@@ -842,9 +911,9 @@
         }
       ],
       "bindings": {
-        "func_0020D654": 2149360068,
-        "func_0020C478": 2149355496,
-        "func_0020C2C0": 2149355056
+        "battle_roster_find_actor_index_at_position": 2149360068,
+        "battle_roster_lookup_actor": 2149355496,
+        "battle_actor_is_absent_or_has_flag_0": 2149355056
       },
       "headers": [
         {
@@ -855,7 +924,7 @@
         {
           "name": "game/battle_record_flag.h",
           "file": "game/accepted/library/include/game/battle_record_flag.h",
-          "sha256": "7193C1BFB114A9A9E7664607AF8F52585E70A0138BAAC7CF98337EE4607CCD07"
+          "sha256": "12E380FB4CE6616BBE4920155074F91AF029D5DF3415010389DF5634B950640F"
         },
         {
           "name": "game/effect_adapters_e08.h",
@@ -868,7 +937,7 @@
     {
       "symbol": "func_0024C3EC",
       "source": "game/accepted/library/src/overlays/descriptor_11/func_0024C3EC.c",
-      "sourceSha256": "D19CBA319436EA7784376F4B05443D10EBE8D4D18E54B27AD81C3046E9EF8C61",
+      "sourceSha256": "F83AB860E99EA27A71F6A4565DC9556D088EFEE06B6E75A6A1F0E8FEC42D708F",
       "address": 2149546028,
       "start": 2409452,
       "size": 60,
@@ -880,7 +949,7 @@
         }
       ],
       "bindings": {
-        "func_0020C478": 2149355496
+        "battle_roster_lookup_actor": 2149355496
       },
       "headers": [
         {
@@ -899,7 +968,7 @@
     {
       "symbol": "func_0024C428",
       "source": "game/accepted/library/src/lib/func_0024C428.c",
-      "sourceSha256": "DF5BBF647DA1E5F3699D3D58FD8C4923C4F7955181C57589C17E5BF5E51094F2",
+      "sourceSha256": "AD1864422709AD083D889D19EB380CC2B19FFBA7170D806A1699270BFC00ADCC",
       "address": 2149546088,
       "start": 2409512,
       "size": 340,
@@ -912,7 +981,7 @@
       ],
       "bindings": {
         "D_80209700": 2149619456,
-        "func_0020D654": 2149360068
+        "battle_roster_find_actor_index_at_position": 2149360068
       },
       "headers": [
         {
@@ -1023,7 +1092,7 @@
         {
           "name": "game/effect_math_e04.h",
           "file": "game/accepted/library/include/game/effect_math_e04.h",
-          "sha256": "3ED8AB74F4DE59C371E1998512E89AA8E85748203AB7F517D7B33C32763677EB"
+          "sha256": "5FA1FC485AE971E3C2ECC28101516F2656B3A4392C2FA6EBD46D08E5EFF582B1"
         }
       ],
       "tables": []
@@ -1127,7 +1196,7 @@
         {
           "name": "game/effect_math_e04.h",
           "file": "game/accepted/library/include/game/effect_math_e04.h",
-          "sha256": "3ED8AB74F4DE59C371E1998512E89AA8E85748203AB7F517D7B33C32763677EB"
+          "sha256": "5FA1FC485AE971E3C2ECC28101516F2656B3A4392C2FA6EBD46D08E5EFF582B1"
         }
       ],
       "tables": []
@@ -1207,12 +1276,12 @@
         {
           "name": "game/effect_math_e04.h",
           "file": "game/accepted/library/include/game/effect_math_e04.h",
-          "sha256": "3ED8AB74F4DE59C371E1998512E89AA8E85748203AB7F517D7B33C32763677EB"
+          "sha256": "5FA1FC485AE971E3C2ECC28101516F2656B3A4392C2FA6EBD46D08E5EFF582B1"
         },
         {
           "name": "game/effect_presentation_p06_internal.h",
           "file": "game/accepted/library/include/game/effect_presentation_p06_internal.h",
-          "sha256": "02C8761D5B44B1D04FED7EB034D6D1E406ECD3B55C648FD6724F53DF4EC35475"
+          "sha256": "3E54C612A05550464B646E27A5DC356D451B584A33FDBB4F78EA4C26BA206C79"
         },
         {
           "name": "game/effect_presentation_p06.h",
@@ -1304,12 +1373,12 @@
         {
           "name": "game/effect_math_e04.h",
           "file": "game/accepted/library/include/game/effect_math_e04.h",
-          "sha256": "3ED8AB74F4DE59C371E1998512E89AA8E85748203AB7F517D7B33C32763677EB"
+          "sha256": "5FA1FC485AE971E3C2ECC28101516F2656B3A4392C2FA6EBD46D08E5EFF582B1"
         },
         {
           "name": "game/effect_presentation_p06_internal.h",
           "file": "game/accepted/library/include/game/effect_presentation_p06_internal.h",
-          "sha256": "02C8761D5B44B1D04FED7EB034D6D1E406ECD3B55C648FD6724F53DF4EC35475"
+          "sha256": "3E54C612A05550464B646E27A5DC356D451B584A33FDBB4F78EA4C26BA206C79"
         },
         {
           "name": "game/effect_presentation_p06.h",
@@ -1438,7 +1507,7 @@
         {
           "name": "game/effect_math_e04.h",
           "file": "game/accepted/library/include/game/effect_math_e04.h",
-          "sha256": "3ED8AB74F4DE59C371E1998512E89AA8E85748203AB7F517D7B33C32763677EB"
+          "sha256": "5FA1FC485AE971E3C2ECC28101516F2656B3A4392C2FA6EBD46D08E5EFF582B1"
         }
       ],
       "tables": []
@@ -1479,7 +1548,7 @@
         {
           "name": "game/effect_math_e04.h",
           "file": "game/accepted/library/include/game/effect_math_e04.h",
-          "sha256": "3ED8AB74F4DE59C371E1998512E89AA8E85748203AB7F517D7B33C32763677EB"
+          "sha256": "5FA1FC485AE971E3C2ECC28101516F2656B3A4392C2FA6EBD46D08E5EFF582B1"
         }
       ],
       "tables": []
@@ -1521,7 +1590,7 @@
         {
           "name": "game/effect_math_e04.h",
           "file": "game/accepted/library/include/game/effect_math_e04.h",
-          "sha256": "3ED8AB74F4DE59C371E1998512E89AA8E85748203AB7F517D7B33C32763677EB"
+          "sha256": "5FA1FC485AE971E3C2ECC28101516F2656B3A4392C2FA6EBD46D08E5EFF582B1"
         },
         {
           "name": "game/effect_presentation_p04.h",
@@ -1689,7 +1758,7 @@
         {
           "name": "game/effect_math_e04.h",
           "file": "game/accepted/library/include/game/effect_math_e04.h",
-          "sha256": "3ED8AB74F4DE59C371E1998512E89AA8E85748203AB7F517D7B33C32763677EB"
+          "sha256": "5FA1FC485AE971E3C2ECC28101516F2656B3A4392C2FA6EBD46D08E5EFF582B1"
         },
         {
           "name": "game/effect_runtime_e03.h",
@@ -1742,7 +1811,7 @@
         {
           "name": "game/effect_math_e04.h",
           "file": "game/accepted/library/include/game/effect_math_e04.h",
-          "sha256": "3ED8AB74F4DE59C371E1998512E89AA8E85748203AB7F517D7B33C32763677EB"
+          "sha256": "5FA1FC485AE971E3C2ECC28101516F2656B3A4392C2FA6EBD46D08E5EFF582B1"
         },
         {
           "name": "game/effect_runtime_e03.h",
@@ -1783,7 +1852,7 @@
         {
           "name": "game/effect_math_e04.h",
           "file": "game/accepted/library/include/game/effect_math_e04.h",
-          "sha256": "3ED8AB74F4DE59C371E1998512E89AA8E85748203AB7F517D7B33C32763677EB"
+          "sha256": "5FA1FC485AE971E3C2ECC28101516F2656B3A4392C2FA6EBD46D08E5EFF582B1"
         },
         {
           "name": "game/effect_presentation_p04.h",
@@ -1866,7 +1935,7 @@
         {
           "name": "game/effect_math_e04.h",
           "file": "game/accepted/library/include/game/effect_math_e04.h",
-          "sha256": "3ED8AB74F4DE59C371E1998512E89AA8E85748203AB7F517D7B33C32763677EB"
+          "sha256": "5FA1FC485AE971E3C2ECC28101516F2656B3A4392C2FA6EBD46D08E5EFF582B1"
         }
       ],
       "tables": []
@@ -1944,7 +2013,7 @@
         {
           "name": "game/effect_math_e04.h",
           "file": "game/accepted/library/include/game/effect_math_e04.h",
-          "sha256": "3ED8AB74F4DE59C371E1998512E89AA8E85748203AB7F517D7B33C32763677EB"
+          "sha256": "5FA1FC485AE971E3C2ECC28101516F2656B3A4392C2FA6EBD46D08E5EFF582B1"
         },
         {
           "name": "game/effect_presentation_p04.h",
@@ -2032,7 +2101,7 @@
         {
           "name": "game/effect_math_e04.h",
           "file": "game/accepted/library/include/game/effect_math_e04.h",
-          "sha256": "3ED8AB74F4DE59C371E1998512E89AA8E85748203AB7F517D7B33C32763677EB"
+          "sha256": "5FA1FC485AE971E3C2ECC28101516F2656B3A4392C2FA6EBD46D08E5EFF582B1"
         }
       ],
       "tables": []
@@ -2101,7 +2170,7 @@
         {
           "name": "game/effect_math_e04.h",
           "file": "game/accepted/library/include/game/effect_math_e04.h",
-          "sha256": "3ED8AB74F4DE59C371E1998512E89AA8E85748203AB7F517D7B33C32763677EB"
+          "sha256": "5FA1FC485AE971E3C2ECC28101516F2656B3A4392C2FA6EBD46D08E5EFF582B1"
         }
       ],
       "tables": []
@@ -2109,7 +2178,7 @@
     {
       "symbol": "func_0024E8DC",
       "source": "game/accepted/library/src/lib/func_0024E8DC.c",
-      "sourceSha256": "9F7004B914E11E3DE7CF52E54D4A6766A5DF27A9D8C0D2EA32BCA04585E5218A",
+      "sourceSha256": "BF8C8FA1AB84E7111F102E0D64600497DD6BCEABB2D43C95F5CAB5482CA49E7D",
       "address": 2149555484,
       "start": 2418908,
       "size": 224,
@@ -2144,7 +2213,7 @@
     {
       "symbol": "func_0024E9BC",
       "source": "game/accepted/library/src/overlays/descriptor_11/func_0024E9BC.c",
-      "sourceSha256": "6057CB3D6E7D35BBCFEE3A102357D53D72325C2604315CEA0A475EBDB6A3AB39",
+      "sourceSha256": "6095756668801E3165587B77DCADC43B0AD05A46811F237FC68455677BC5FD30",
       "address": 2149555708,
       "start": 2419132,
       "size": 176,
@@ -2248,12 +2317,12 @@
         {
           "name": "game/effect_math_e04.h",
           "file": "game/accepted/library/include/game/effect_math_e04.h",
-          "sha256": "3ED8AB74F4DE59C371E1998512E89AA8E85748203AB7F517D7B33C32763677EB"
+          "sha256": "5FA1FC485AE971E3C2ECC28101516F2656B3A4392C2FA6EBD46D08E5EFF582B1"
         },
         {
           "name": "game/effect_presentation_p06_internal.h",
           "file": "game/accepted/library/include/game/effect_presentation_p06_internal.h",
-          "sha256": "02C8761D5B44B1D04FED7EB034D6D1E406ECD3B55C648FD6724F53DF4EC35475"
+          "sha256": "3E54C612A05550464B646E27A5DC356D451B584A33FDBB4F78EA4C26BA206C79"
         },
         {
           "name": "game/effect_presentation_p06.h",
@@ -2593,12 +2662,12 @@
         {
           "name": "game/effect_math_e04.h",
           "file": "game/accepted/library/include/game/effect_math_e04.h",
-          "sha256": "3ED8AB74F4DE59C371E1998512E89AA8E85748203AB7F517D7B33C32763677EB"
+          "sha256": "5FA1FC485AE971E3C2ECC28101516F2656B3A4392C2FA6EBD46D08E5EFF582B1"
         },
         {
           "name": "game/effect_presentation_p06_internal.h",
           "file": "game/accepted/library/include/game/effect_presentation_p06_internal.h",
-          "sha256": "02C8761D5B44B1D04FED7EB034D6D1E406ECD3B55C648FD6724F53DF4EC35475"
+          "sha256": "3E54C612A05550464B646E27A5DC356D451B584A33FDBB4F78EA4C26BA206C79"
         },
         {
           "name": "game/effect_presentation_p06.h",
@@ -3822,7 +3891,7 @@
         {
           "name": "game/effect_math_e04.h",
           "file": "game/accepted/library/include/game/effect_math_e04.h",
-          "sha256": "3ED8AB74F4DE59C371E1998512E89AA8E85748203AB7F517D7B33C32763677EB"
+          "sha256": "5FA1FC485AE971E3C2ECC28101516F2656B3A4392C2FA6EBD46D08E5EFF582B1"
         }
       ],
       "tables": []
@@ -4038,7 +4107,7 @@
         {
           "name": "game/effect_math_e04.h",
           "file": "game/accepted/library/include/game/effect_math_e04.h",
-          "sha256": "3ED8AB74F4DE59C371E1998512E89AA8E85748203AB7F517D7B33C32763677EB"
+          "sha256": "5FA1FC485AE971E3C2ECC28101516F2656B3A4392C2FA6EBD46D08E5EFF582B1"
         }
       ],
       "tables": []
@@ -4255,7 +4324,7 @@
         {
           "name": "game/effect_math_e04.h",
           "file": "game/accepted/library/include/game/effect_math_e04.h",
-          "sha256": "3ED8AB74F4DE59C371E1998512E89AA8E85748203AB7F517D7B33C32763677EB"
+          "sha256": "5FA1FC485AE971E3C2ECC28101516F2656B3A4392C2FA6EBD46D08E5EFF582B1"
         }
       ],
       "tables": []
@@ -4622,7 +4691,7 @@
         {
           "name": "game/effect_math_e04.h",
           "file": "game/accepted/library/include/game/effect_math_e04.h",
-          "sha256": "3ED8AB74F4DE59C371E1998512E89AA8E85748203AB7F517D7B33C32763677EB"
+          "sha256": "5FA1FC485AE971E3C2ECC28101516F2656B3A4392C2FA6EBD46D08E5EFF582B1"
         }
       ],
       "tables": []
@@ -5537,12 +5606,12 @@
         {
           "name": "game/effect_math_e04.h",
           "file": "game/accepted/library/include/game/effect_math_e04.h",
-          "sha256": "3ED8AB74F4DE59C371E1998512E89AA8E85748203AB7F517D7B33C32763677EB"
+          "sha256": "5FA1FC485AE971E3C2ECC28101516F2656B3A4392C2FA6EBD46D08E5EFF582B1"
         },
         {
           "name": "game/effect_presentation_p06_internal.h",
           "file": "game/accepted/library/include/game/effect_presentation_p06_internal.h",
-          "sha256": "02C8761D5B44B1D04FED7EB034D6D1E406ECD3B55C648FD6724F53DF4EC35475"
+          "sha256": "3E54C612A05550464B646E27A5DC356D451B584A33FDBB4F78EA4C26BA206C79"
         },
         {
           "name": "game/effect_presentation_p06.h",
@@ -5614,12 +5683,12 @@
         {
           "name": "game/effect_math_e04.h",
           "file": "game/accepted/library/include/game/effect_math_e04.h",
-          "sha256": "3ED8AB74F4DE59C371E1998512E89AA8E85748203AB7F517D7B33C32763677EB"
+          "sha256": "5FA1FC485AE971E3C2ECC28101516F2656B3A4392C2FA6EBD46D08E5EFF582B1"
         },
         {
           "name": "game/effect_presentation_p06_internal.h",
           "file": "game/accepted/library/include/game/effect_presentation_p06_internal.h",
-          "sha256": "02C8761D5B44B1D04FED7EB034D6D1E406ECD3B55C648FD6724F53DF4EC35475"
+          "sha256": "3E54C612A05550464B646E27A5DC356D451B584A33FDBB4F78EA4C26BA206C79"
         },
         {
           "name": "game/effect_presentation_p06.h",
@@ -5702,12 +5771,12 @@
         {
           "name": "game/effect_math_e04.h",
           "file": "game/accepted/library/include/game/effect_math_e04.h",
-          "sha256": "3ED8AB74F4DE59C371E1998512E89AA8E85748203AB7F517D7B33C32763677EB"
+          "sha256": "5FA1FC485AE971E3C2ECC28101516F2656B3A4392C2FA6EBD46D08E5EFF582B1"
         },
         {
           "name": "game/effect_presentation_p06_internal.h",
           "file": "game/accepted/library/include/game/effect_presentation_p06_internal.h",
-          "sha256": "02C8761D5B44B1D04FED7EB034D6D1E406ECD3B55C648FD6724F53DF4EC35475"
+          "sha256": "3E54C612A05550464B646E27A5DC356D451B584A33FDBB4F78EA4C26BA206C79"
         },
         {
           "name": "game/effect_presentation_p06.h",
@@ -5783,12 +5852,12 @@
         {
           "name": "game/effect_math_e04.h",
           "file": "game/accepted/library/include/game/effect_math_e04.h",
-          "sha256": "3ED8AB74F4DE59C371E1998512E89AA8E85748203AB7F517D7B33C32763677EB"
+          "sha256": "5FA1FC485AE971E3C2ECC28101516F2656B3A4392C2FA6EBD46D08E5EFF582B1"
         },
         {
           "name": "game/effect_presentation_p06_internal.h",
           "file": "game/accepted/library/include/game/effect_presentation_p06_internal.h",
-          "sha256": "02C8761D5B44B1D04FED7EB034D6D1E406ECD3B55C648FD6724F53DF4EC35475"
+          "sha256": "3E54C612A05550464B646E27A5DC356D451B584A33FDBB4F78EA4C26BA206C79"
         },
         {
           "name": "game/effect_presentation_p06.h",
@@ -5852,7 +5921,7 @@
         {
           "name": "game/effect_math_e04.h",
           "file": "game/accepted/library/include/game/effect_math_e04.h",
-          "sha256": "3ED8AB74F4DE59C371E1998512E89AA8E85748203AB7F517D7B33C32763677EB"
+          "sha256": "5FA1FC485AE971E3C2ECC28101516F2656B3A4392C2FA6EBD46D08E5EFF582B1"
         },
         {
           "name": "game/effect_presentation_p04.h",
@@ -5921,7 +5990,7 @@
         {
           "name": "game/effect_math_e04.h",
           "file": "game/accepted/library/include/game/effect_math_e04.h",
-          "sha256": "3ED8AB74F4DE59C371E1998512E89AA8E85748203AB7F517D7B33C32763677EB"
+          "sha256": "5FA1FC485AE971E3C2ECC28101516F2656B3A4392C2FA6EBD46D08E5EFF582B1"
         },
         {
           "name": "game/effect_presentation_p04.h",
@@ -6223,7 +6292,7 @@
         {
           "name": "game/effect_math_e04.h",
           "file": "game/accepted/library/include/game/effect_math_e04.h",
-          "sha256": "3ED8AB74F4DE59C371E1998512E89AA8E85748203AB7F517D7B33C32763677EB"
+          "sha256": "5FA1FC485AE971E3C2ECC28101516F2656B3A4392C2FA6EBD46D08E5EFF582B1"
         },
         {
           "name": "game/effect_presentation_p04.h",
@@ -6241,7 +6310,7 @@
     {
       "symbol": "func_002580DC",
       "source": "game/accepted/library/src/lib/func_002580DC.c",
-      "sourceSha256": "FA4C89EEA243AD1E65F1966C026273DA1EBAEAD1EEDE1370B103275FB148578B",
+      "sourceSha256": "442FB6CB84B21CADE54F9E75377FBEA59D957941B339D005C1F3532933485AEC",
       "address": 2149594396,
       "start": 2457820,
       "size": 156,
@@ -6253,7 +6322,7 @@
         }
       ],
       "bindings": {
-        "func_0020C478": 2149355496,
+        "battle_roster_lookup_actor": 2149355496,
         "func_0024BCE8": 2149544232
       },
       "headers": [
@@ -6358,7 +6427,7 @@
         {
           "name": "game/effect_math_e04.h",
           "file": "game/accepted/library/include/game/effect_math_e04.h",
-          "sha256": "3ED8AB74F4DE59C371E1998512E89AA8E85748203AB7F517D7B33C32763677EB"
+          "sha256": "5FA1FC485AE971E3C2ECC28101516F2656B3A4392C2FA6EBD46D08E5EFF582B1"
         },
         {
           "name": "game/effect_presentation_p04.h",
@@ -6424,7 +6493,7 @@
         {
           "name": "game/effect_math_e04.h",
           "file": "game/accepted/library/include/game/effect_math_e04.h",
-          "sha256": "3ED8AB74F4DE59C371E1998512E89AA8E85748203AB7F517D7B33C32763677EB"
+          "sha256": "5FA1FC485AE971E3C2ECC28101516F2656B3A4392C2FA6EBD46D08E5EFF582B1"
         },
         {
           "name": "game/effect_presentation_p04.h",
@@ -6493,7 +6562,7 @@
         {
           "name": "game/effect_math_e04.h",
           "file": "game/accepted/library/include/game/effect_math_e04.h",
-          "sha256": "3ED8AB74F4DE59C371E1998512E89AA8E85748203AB7F517D7B33C32763677EB"
+          "sha256": "5FA1FC485AE971E3C2ECC28101516F2656B3A4392C2FA6EBD46D08E5EFF582B1"
         },
         {
           "name": "game/effect_presentation_p04.h",
@@ -6569,7 +6638,7 @@
         {
           "name": "game/effect_math_e04.h",
           "file": "game/accepted/library/include/game/effect_math_e04.h",
-          "sha256": "3ED8AB74F4DE59C371E1998512E89AA8E85748203AB7F517D7B33C32763677EB"
+          "sha256": "5FA1FC485AE971E3C2ECC28101516F2656B3A4392C2FA6EBD46D08E5EFF582B1"
         },
         {
           "name": "game/effect_presentation_p04.h",
@@ -6691,7 +6760,7 @@
         {
           "name": "game/effect_math_e04.h",
           "file": "game/accepted/library/include/game/effect_math_e04.h",
-          "sha256": "3ED8AB74F4DE59C371E1998512E89AA8E85748203AB7F517D7B33C32763677EB"
+          "sha256": "5FA1FC485AE971E3C2ECC28101516F2656B3A4392C2FA6EBD46D08E5EFF582B1"
         },
         {
           "name": "game/effect_presentation_p04.h",
@@ -6780,12 +6849,12 @@
         {
           "name": "game/effect_math_e04.h",
           "file": "game/accepted/library/include/game/effect_math_e04.h",
-          "sha256": "3ED8AB74F4DE59C371E1998512E89AA8E85748203AB7F517D7B33C32763677EB"
+          "sha256": "5FA1FC485AE971E3C2ECC28101516F2656B3A4392C2FA6EBD46D08E5EFF582B1"
         },
         {
           "name": "game/effect_presentation_p06_internal.h",
           "file": "game/accepted/library/include/game/effect_presentation_p06_internal.h",
-          "sha256": "02C8761D5B44B1D04FED7EB034D6D1E406ECD3B55C648FD6724F53DF4EC35475"
+          "sha256": "3E54C612A05550464B646E27A5DC356D451B584A33FDBB4F78EA4C26BA206C79"
         },
         {
           "name": "game/effect_presentation_p06.h",
@@ -6857,12 +6926,12 @@
         {
           "name": "game/effect_math_e04.h",
           "file": "game/accepted/library/include/game/effect_math_e04.h",
-          "sha256": "3ED8AB74F4DE59C371E1998512E89AA8E85748203AB7F517D7B33C32763677EB"
+          "sha256": "5FA1FC485AE971E3C2ECC28101516F2656B3A4392C2FA6EBD46D08E5EFF582B1"
         },
         {
           "name": "game/effect_presentation_p06_internal.h",
           "file": "game/accepted/library/include/game/effect_presentation_p06_internal.h",
-          "sha256": "02C8761D5B44B1D04FED7EB034D6D1E406ECD3B55C648FD6724F53DF4EC35475"
+          "sha256": "3E54C612A05550464B646E27A5DC356D451B584A33FDBB4F78EA4C26BA206C79"
         },
         {
           "name": "game/effect_presentation_p06.h",
@@ -6972,7 +7041,7 @@
         {
           "name": "game/effect_math_e04.h",
           "file": "game/accepted/library/include/game/effect_math_e04.h",
-          "sha256": "3ED8AB74F4DE59C371E1998512E89AA8E85748203AB7F517D7B33C32763677EB"
+          "sha256": "5FA1FC485AE971E3C2ECC28101516F2656B3A4392C2FA6EBD46D08E5EFF582B1"
         },
         {
           "name": "game/effect_presentation_p04.h",
@@ -7597,7 +7666,7 @@
     {
       "symbol": "func_0025AE64",
       "source": "game/accepted/library/src/lib/func_0025AE64.c",
-      "sourceSha256": "D6354A64AFB828B3C7B97A2C97DD68190075736E61C0B299482E9754DB4A08DE",
+      "sourceSha256": "81FCFEFF2575C93C18992B1B938BADB40AF1259A3E4041B92AD992742167E64D",
       "address": 2149606052,
       "start": 2469476,
       "size": 576,
@@ -7622,7 +7691,7 @@
         "D_8020A15C": 2149622108,
         "func_0024DA50": 2149551760,
         "func_0024DC20": 2149552224,
-        "func_0020C478": 2149355496,
+        "battle_roster_lookup_actor": 2149355496,
         "func_0020C24C": 2149354940,
         "func_0025D394": 2149615572,
         "func_0020BDCC": 2149353788,
@@ -8439,7 +8508,7 @@
         {
           "name": "game/effect_math_e04.h",
           "file": "game/accepted/library/include/game/effect_math_e04.h",
-          "sha256": "3ED8AB74F4DE59C371E1998512E89AA8E85748203AB7F517D7B33C32763677EB"
+          "sha256": "5FA1FC485AE971E3C2ECC28101516F2656B3A4392C2FA6EBD46D08E5EFF582B1"
         },
         {
           "name": "game/effect_presentation_p04.h",
@@ -8490,7 +8559,7 @@
     {
       "symbol": "func_0025C8D0",
       "source": "game/accepted/library/src/overlays/descriptor_11/func_0025C8D0.c",
-      "sourceSha256": "2A74148A5A42B04B16C87342B169F68121C27FFD80CC9B83852E215856B5F701",
+      "sourceSha256": "19D841767B0A12880E71A0A29243BFF2DBA113E2D015D3D56BDBC1A371BCE2B6",
       "address": 2149612816,
       "start": 2476240,
       "size": 428,
@@ -8503,7 +8572,7 @@
       ],
       "bindings": {
         "func_00262B68": 2149638072,
-        "func_0020C478": 2149355496,
+        "battle_roster_lookup_actor": 2149355496,
         "e09_byte_80220F68": 2149715816,
         "e09_byte_80220F69": 2149715817,
         "e09_byte_80220F6A": 2149715818,
@@ -8665,7 +8734,7 @@
     {
       "symbol": "func_0025CBA8",
       "source": "game/accepted/library/src/lib/func_0025CBA8.c",
-      "sourceSha256": "B8842A12A6D2C8F9350E5C07B5AC86BE1180EDC14CB61A94F2AE692B90FA0152",
+      "sourceSha256": "D7BA939B22C22E0D0E90568239B9E2D53C6924D42384BFEC55E92A8352BF0888",
       "address": 2149613544,
       "start": 2476968,
       "size": 400,
@@ -8677,7 +8746,7 @@
         }
       ],
       "bindings": {
-        "func_0020C104": 2149354612,
+        "battle_actor_secondary_class_is_one": 2149354612,
         "p05_s32_801CEDFC": 2149379580,
         "func_0020C120": 2149354640
       },
@@ -8747,7 +8816,7 @@
     {
       "symbol": "func_0025CDB4",
       "source": "game/accepted/library/src/lib/func_0025CDB4.c",
-      "sourceSha256": "153AEB7539755921D0FCAC737740254B3C5B439B1A90B6F1F104CEFAB0FE9054",
+      "sourceSha256": "96CB23DE3720E66A43C273662D1D2A9DB3AF903B6DA4B8A8F9B2C8B63CD98903",
       "address": 2149614068,
       "start": 2477492,
       "size": 1504,
@@ -8764,7 +8833,7 @@
         "func_0024BCE8": 2149544232,
         "func_0024BF04": 2149544772,
         "D_8020A1C8": 2149622216,
-        "func_0020C478": 2149355496,
+        "battle_roster_lookup_actor": 2149355496,
         "func_0024C3EC": 2149546028,
         "sqrtf": 2148075488,
         "func_00262830": 2149637248,
@@ -8774,7 +8843,7 @@
         "p01_byte_80220F69": 2149715817,
         "func_00262AB0": 2149637888,
         "p05_byte_80220F6A": 2149715818,
-        "func_0020C32C": 2149355164,
+        "battle_actor_has_flag_1": 2149355164,
         "func_0026C8AC": 2149678332,
         "D_8020A2B0": 2149622448,
         "D_8020A2B8": 2149622456,
@@ -8794,7 +8863,7 @@
         {
           "name": "game/battle_record_flag.h",
           "file": "game/accepted/library/include/game/battle_record_flag.h",
-          "sha256": "7193C1BFB114A9A9E7664607AF8F52585E70A0138BAAC7CF98337EE4607CCD07"
+          "sha256": "12E380FB4CE6616BBE4920155074F91AF029D5DF3415010389DF5634B950640F"
         },
         {
           "name": "game/effect_adapters_e08.h",
@@ -8814,7 +8883,7 @@
         {
           "name": "game/effect_math_e04.h",
           "file": "game/accepted/library/include/game/effect_math_e04.h",
-          "sha256": "3ED8AB74F4DE59C371E1998512E89AA8E85748203AB7F517D7B33C32763677EB"
+          "sha256": "5FA1FC485AE971E3C2ECC28101516F2656B3A4392C2FA6EBD46D08E5EFF582B1"
         },
         {
           "name": "game/effect_presentation_p04.h",
@@ -9096,7 +9165,7 @@
         {
           "name": "game/effect_math_e04.h",
           "file": "game/accepted/library/include/game/effect_math_e04.h",
-          "sha256": "3ED8AB74F4DE59C371E1998512E89AA8E85748203AB7F517D7B33C32763677EB"
+          "sha256": "5FA1FC485AE971E3C2ECC28101516F2656B3A4392C2FA6EBD46D08E5EFF582B1"
         },
         {
           "name": "game/effect_presentation_p04.h",
@@ -9309,7 +9378,7 @@
         {
           "name": "game/effect_math_e04.h",
           "file": "game/accepted/library/include/game/effect_math_e04.h",
-          "sha256": "3ED8AB74F4DE59C371E1998512E89AA8E85748203AB7F517D7B33C32763677EB"
+          "sha256": "5FA1FC485AE971E3C2ECC28101516F2656B3A4392C2FA6EBD46D08E5EFF582B1"
         },
         {
           "name": "game/effect_presentation_p04.h",
@@ -9412,7 +9481,7 @@
         {
           "name": "game/effect_math_e04.h",
           "file": "game/accepted/library/include/game/effect_math_e04.h",
-          "sha256": "3ED8AB74F4DE59C371E1998512E89AA8E85748203AB7F517D7B33C32763677EB"
+          "sha256": "5FA1FC485AE971E3C2ECC28101516F2656B3A4392C2FA6EBD46D08E5EFF582B1"
         }
       ],
       "tables": []
@@ -9436,7 +9505,7 @@
         {
           "name": "game/effect_math_e04.h",
           "file": "game/accepted/library/include/game/effect_math_e04.h",
-          "sha256": "3ED8AB74F4DE59C371E1998512E89AA8E85748203AB7F517D7B33C32763677EB"
+          "sha256": "5FA1FC485AE971E3C2ECC28101516F2656B3A4392C2FA6EBD46D08E5EFF582B1"
         }
       ],
       "tables": []
@@ -9462,7 +9531,7 @@
         {
           "name": "game/effect_math_e04.h",
           "file": "game/accepted/library/include/game/effect_math_e04.h",
-          "sha256": "3ED8AB74F4DE59C371E1998512E89AA8E85748203AB7F517D7B33C32763677EB"
+          "sha256": "5FA1FC485AE971E3C2ECC28101516F2656B3A4392C2FA6EBD46D08E5EFF582B1"
         }
       ],
       "tables": []
@@ -9488,7 +9557,7 @@
         {
           "name": "game/effect_math_e04.h",
           "file": "game/accepted/library/include/game/effect_math_e04.h",
-          "sha256": "3ED8AB74F4DE59C371E1998512E89AA8E85748203AB7F517D7B33C32763677EB"
+          "sha256": "5FA1FC485AE971E3C2ECC28101516F2656B3A4392C2FA6EBD46D08E5EFF582B1"
         }
       ],
       "tables": []
@@ -9512,7 +9581,7 @@
         {
           "name": "game/effect_math_e04.h",
           "file": "game/accepted/library/include/game/effect_math_e04.h",
-          "sha256": "3ED8AB74F4DE59C371E1998512E89AA8E85748203AB7F517D7B33C32763677EB"
+          "sha256": "5FA1FC485AE971E3C2ECC28101516F2656B3A4392C2FA6EBD46D08E5EFF582B1"
         }
       ],
       "tables": []
@@ -9536,7 +9605,7 @@
         {
           "name": "game/effect_math_e04.h",
           "file": "game/accepted/library/include/game/effect_math_e04.h",
-          "sha256": "3ED8AB74F4DE59C371E1998512E89AA8E85748203AB7F517D7B33C32763677EB"
+          "sha256": "5FA1FC485AE971E3C2ECC28101516F2656B3A4392C2FA6EBD46D08E5EFF582B1"
         }
       ],
       "tables": []
@@ -9560,7 +9629,7 @@
         {
           "name": "game/effect_math_e04.h",
           "file": "game/accepted/library/include/game/effect_math_e04.h",
-          "sha256": "3ED8AB74F4DE59C371E1998512E89AA8E85748203AB7F517D7B33C32763677EB"
+          "sha256": "5FA1FC485AE971E3C2ECC28101516F2656B3A4392C2FA6EBD46D08E5EFF582B1"
         }
       ],
       "tables": []
@@ -9587,7 +9656,7 @@
         {
           "name": "game/effect_math_e04.h",
           "file": "game/accepted/library/include/game/effect_math_e04.h",
-          "sha256": "3ED8AB74F4DE59C371E1998512E89AA8E85748203AB7F517D7B33C32763677EB"
+          "sha256": "5FA1FC485AE971E3C2ECC28101516F2656B3A4392C2FA6EBD46D08E5EFF582B1"
         }
       ],
       "tables": []
@@ -9613,7 +9682,7 @@
         {
           "name": "game/effect_math_e04.h",
           "file": "game/accepted/library/include/game/effect_math_e04.h",
-          "sha256": "3ED8AB74F4DE59C371E1998512E89AA8E85748203AB7F517D7B33C32763677EB"
+          "sha256": "5FA1FC485AE971E3C2ECC28101516F2656B3A4392C2FA6EBD46D08E5EFF582B1"
         }
       ],
       "tables": []
@@ -9639,7 +9708,7 @@
         {
           "name": "game/effect_math_e04.h",
           "file": "game/accepted/library/include/game/effect_math_e04.h",
-          "sha256": "3ED8AB74F4DE59C371E1998512E89AA8E85748203AB7F517D7B33C32763677EB"
+          "sha256": "5FA1FC485AE971E3C2ECC28101516F2656B3A4392C2FA6EBD46D08E5EFF582B1"
         }
       ],
       "tables": []
@@ -9665,7 +9734,7 @@
         {
           "name": "game/effect_math_e04.h",
           "file": "game/accepted/library/include/game/effect_math_e04.h",
-          "sha256": "3ED8AB74F4DE59C371E1998512E89AA8E85748203AB7F517D7B33C32763677EB"
+          "sha256": "5FA1FC485AE971E3C2ECC28101516F2656B3A4392C2FA6EBD46D08E5EFF582B1"
         }
       ],
       "tables": []
@@ -9689,7 +9758,7 @@
         {
           "name": "game/effect_math_e04.h",
           "file": "game/accepted/library/include/game/effect_math_e04.h",
-          "sha256": "3ED8AB74F4DE59C371E1998512E89AA8E85748203AB7F517D7B33C32763677EB"
+          "sha256": "5FA1FC485AE971E3C2ECC28101516F2656B3A4392C2FA6EBD46D08E5EFF582B1"
         }
       ],
       "tables": []
@@ -9713,7 +9782,7 @@
         {
           "name": "game/effect_math_e04.h",
           "file": "game/accepted/library/include/game/effect_math_e04.h",
-          "sha256": "3ED8AB74F4DE59C371E1998512E89AA8E85748203AB7F517D7B33C32763677EB"
+          "sha256": "5FA1FC485AE971E3C2ECC28101516F2656B3A4392C2FA6EBD46D08E5EFF582B1"
         }
       ],
       "tables": []
@@ -9750,7 +9819,7 @@
     {
       "symbol": "func_0025F74C",
       "source": "game/accepted/library/src/lib/func_0025F74C.c",
-      "sourceSha256": "CC1D4810EFF430F4CA71E77B44F1B94A54500368A44A2C1ADC504441AB351843",
+      "sourceSha256": "60478A845BD7BC2A913FE582985121A4B63F680A1DA5F3F9A283FBAC5EB036C2",
       "address": 2149624732,
       "start": 2488140,
       "size": 36,
@@ -9762,14 +9831,19 @@
         }
       ],
       "bindings": {
-        "func_0020C478": 2149355496,
+        "battle_roster_lookup_actor": 2149355496,
         "func_0020BDFC": 2149353836
       },
       "headers": [
         {
+          "name": "game/battle_roster_types.h",
+          "file": "game/accepted/library/include/game/battle_roster_types.h",
+          "sha256": "FB035E8F1DB37D824FD8CB45C4408A029A063CB20C91596E89D391B8D5B64660"
+        },
+        {
           "name": "game/effect_math_e04.h",
           "file": "game/accepted/library/include/game/effect_math_e04.h",
-          "sha256": "3ED8AB74F4DE59C371E1998512E89AA8E85748203AB7F517D7B33C32763677EB"
+          "sha256": "5FA1FC485AE971E3C2ECC28101516F2656B3A4392C2FA6EBD46D08E5EFF582B1"
         }
       ],
       "tables": []
@@ -9793,9 +9867,9 @@
       "tables": []
     },
     {
-      "symbol": "func_0025F778",
-      "source": "game/accepted/library/src/lib/func_0025F778.c",
-      "sourceSha256": "135375B9F12199D4FF2556E1141F4A5D5FF6EEDADA301919DA3080A33A37A381",
+      "symbol": "battle_roster_get_actor_world_x",
+      "source": "game/accepted/library/src/lib/battle_roster_get_actor_world_x.c",
+      "sourceSha256": "A50D5168F0E09CC4EE142F3D38916053181AAEB069937AB1C4693BB2307F10BD",
       "address": 2149624776,
       "start": 2488184,
       "size": 32,
@@ -9807,13 +9881,13 @@
         }
       ],
       "bindings": {
-        "func_0020C478": 2149355496
+        "battle_roster_lookup_actor": 2149355496
       },
       "headers": [
         {
           "name": "game/effect_math_e04.h",
           "file": "game/accepted/library/include/game/effect_math_e04.h",
-          "sha256": "3ED8AB74F4DE59C371E1998512E89AA8E85748203AB7F517D7B33C32763677EB"
+          "sha256": "5FA1FC485AE971E3C2ECC28101516F2656B3A4392C2FA6EBD46D08E5EFF582B1"
         }
       ],
       "tables": []
@@ -9837,9 +9911,9 @@
       "tables": []
     },
     {
-      "symbol": "func_0025F7A0",
-      "source": "game/accepted/library/src/lib/func_0025F7A0.c",
-      "sourceSha256": "7072296327DB9E2D922AAE8478716001BDF2853479FE164284ED6F39E72FFFA7",
+      "symbol": "battle_roster_get_actor_world_y",
+      "source": "game/accepted/library/src/lib/battle_roster_get_actor_world_y.c",
+      "sourceSha256": "7975CB313C62F990D6A811BDE1E1A642690D85414A6496E442F98642AD333A49",
       "address": 2149624816,
       "start": 2488224,
       "size": 32,
@@ -9851,13 +9925,13 @@
         }
       ],
       "bindings": {
-        "func_0020C478": 2149355496
+        "battle_roster_lookup_actor": 2149355496
       },
       "headers": [
         {
           "name": "game/effect_math_e04.h",
           "file": "game/accepted/library/include/game/effect_math_e04.h",
-          "sha256": "3ED8AB74F4DE59C371E1998512E89AA8E85748203AB7F517D7B33C32763677EB"
+          "sha256": "5FA1FC485AE971E3C2ECC28101516F2656B3A4392C2FA6EBD46D08E5EFF582B1"
         }
       ],
       "tables": []
@@ -9881,9 +9955,9 @@
       "tables": []
     },
     {
-      "symbol": "func_0025F7C8",
-      "source": "game/accepted/library/src/lib/func_0025F7C8.c",
-      "sourceSha256": "E57F09279ACDD4FC9073A0D637B3025BA2AE9C241485E3E9F3DA8B7A0E8D8554",
+      "symbol": "battle_roster_get_actor_world_z",
+      "source": "game/accepted/library/src/lib/battle_roster_get_actor_world_z.c",
+      "sourceSha256": "9EA18CEF0F43A09D9C69C5E49ABC266A53B985A8E8E8FD0B41C54711686A1C1F",
       "address": 2149624856,
       "start": 2488264,
       "size": 32,
@@ -9895,13 +9969,13 @@
         }
       ],
       "bindings": {
-        "func_0020C478": 2149355496
+        "battle_roster_lookup_actor": 2149355496
       },
       "headers": [
         {
           "name": "game/effect_math_e04.h",
           "file": "game/accepted/library/include/game/effect_math_e04.h",
-          "sha256": "3ED8AB74F4DE59C371E1998512E89AA8E85748203AB7F517D7B33C32763677EB"
+          "sha256": "5FA1FC485AE971E3C2ECC28101516F2656B3A4392C2FA6EBD46D08E5EFF582B1"
         }
       ],
       "tables": []
@@ -9948,7 +10022,7 @@
         {
           "name": "game/effect_math_e04.h",
           "file": "game/accepted/library/include/game/effect_math_e04.h",
-          "sha256": "3ED8AB74F4DE59C371E1998512E89AA8E85748203AB7F517D7B33C32763677EB"
+          "sha256": "5FA1FC485AE971E3C2ECC28101516F2656B3A4392C2FA6EBD46D08E5EFF582B1"
         }
       ],
       "tables": []
@@ -10313,7 +10387,7 @@
     {
       "symbol": "func_002603EC",
       "source": "game/accepted/library/src/lib/func_002603EC.c",
-      "sourceSha256": "CE1CEE71E1D879EB1C79A126A30905D31E59BB822F0C8C48F476DBFCA20E053E",
+      "sourceSha256": "80FDD1316E1DDA8E963E55C6E199AA5B57661E43905A6E70563788A038AD0CCA",
       "address": 2149627964,
       "start": 2491372,
       "size": 48,
@@ -10329,6 +10403,11 @@
         "bcopy": 2148085856
       },
       "headers": [
+        {
+          "name": "common/bcopy.h",
+          "file": "game/accepted/library/include/common/bcopy.h",
+          "sha256": "5F864CB010957C852B089D22F978F59808B77FD6CA9F80EAF3E0E2B4715DB159"
+        },
         {
           "name": "common/types.h",
           "file": "game/accepted/library/include/common/types.h",
@@ -12911,6 +12990,11 @@
       },
       "headers": [
         {
+          "name": "common/bcopy.h",
+          "file": "game/accepted/library/include/common/bcopy.h",
+          "sha256": "5F864CB010957C852B089D22F978F59808B77FD6CA9F80EAF3E0E2B4715DB159"
+        },
+        {
           "name": "common/matrix_float.h",
           "file": "game/accepted/library/include/common/matrix_float.h",
           "sha256": "ECDBE6F39F54C5FA43AC142208A5FC13C9E8C18EE64DAEBF2E37C769801B9C16"
@@ -12933,7 +13017,7 @@
         {
           "name": "game/effect_geometry_e05_internal.h",
           "file": "game/accepted/library/include/game/effect_geometry_e05_internal.h",
-          "sha256": "3374BB84684991B9FAABB738FD394B13093A6BB594977236B31BE0DB9F89AF8C"
+          "sha256": "3ADB697E7481535F747968DA86EE9B47736BDF8689E3DC3E7DFCB2C61484A8AB"
         },
         {
           "name": "game/effect_geometry_e05.h",
@@ -12964,6 +13048,11 @@
       },
       "headers": [
         {
+          "name": "common/bcopy.h",
+          "file": "game/accepted/library/include/common/bcopy.h",
+          "sha256": "5F864CB010957C852B089D22F978F59808B77FD6CA9F80EAF3E0E2B4715DB159"
+        },
+        {
           "name": "common/matrix_float.h",
           "file": "game/accepted/library/include/common/matrix_float.h",
           "sha256": "ECDBE6F39F54C5FA43AC142208A5FC13C9E8C18EE64DAEBF2E37C769801B9C16"
@@ -12986,7 +13075,7 @@
         {
           "name": "game/effect_geometry_e05_internal.h",
           "file": "game/accepted/library/include/game/effect_geometry_e05_internal.h",
-          "sha256": "3374BB84684991B9FAABB738FD394B13093A6BB594977236B31BE0DB9F89AF8C"
+          "sha256": "3ADB697E7481535F747968DA86EE9B47736BDF8689E3DC3E7DFCB2C61484A8AB"
         },
         {
           "name": "game/effect_geometry_e05.h",
@@ -13017,6 +13106,11 @@
       },
       "headers": [
         {
+          "name": "common/bcopy.h",
+          "file": "game/accepted/library/include/common/bcopy.h",
+          "sha256": "5F864CB010957C852B089D22F978F59808B77FD6CA9F80EAF3E0E2B4715DB159"
+        },
+        {
           "name": "common/matrix_float.h",
           "file": "game/accepted/library/include/common/matrix_float.h",
           "sha256": "ECDBE6F39F54C5FA43AC142208A5FC13C9E8C18EE64DAEBF2E37C769801B9C16"
@@ -13039,7 +13133,7 @@
         {
           "name": "game/effect_geometry_e05_internal.h",
           "file": "game/accepted/library/include/game/effect_geometry_e05_internal.h",
-          "sha256": "3374BB84684991B9FAABB738FD394B13093A6BB594977236B31BE0DB9F89AF8C"
+          "sha256": "3ADB697E7481535F747968DA86EE9B47736BDF8689E3DC3E7DFCB2C61484A8AB"
         },
         {
           "name": "game/effect_geometry_e05.h",
@@ -13071,6 +13165,11 @@
       },
       "headers": [
         {
+          "name": "common/bcopy.h",
+          "file": "game/accepted/library/include/common/bcopy.h",
+          "sha256": "5F864CB010957C852B089D22F978F59808B77FD6CA9F80EAF3E0E2B4715DB159"
+        },
+        {
           "name": "common/matrix_float.h",
           "file": "game/accepted/library/include/common/matrix_float.h",
           "sha256": "ECDBE6F39F54C5FA43AC142208A5FC13C9E8C18EE64DAEBF2E37C769801B9C16"
@@ -13093,7 +13192,7 @@
         {
           "name": "game/effect_geometry_e05_internal.h",
           "file": "game/accepted/library/include/game/effect_geometry_e05_internal.h",
-          "sha256": "3374BB84684991B9FAABB738FD394B13093A6BB594977236B31BE0DB9F89AF8C"
+          "sha256": "3ADB697E7481535F747968DA86EE9B47736BDF8689E3DC3E7DFCB2C61484A8AB"
         },
         {
           "name": "game/effect_geometry_e05.h",
@@ -13125,6 +13224,11 @@
       },
       "headers": [
         {
+          "name": "common/bcopy.h",
+          "file": "game/accepted/library/include/common/bcopy.h",
+          "sha256": "5F864CB010957C852B089D22F978F59808B77FD6CA9F80EAF3E0E2B4715DB159"
+        },
+        {
           "name": "common/matrix_float.h",
           "file": "game/accepted/library/include/common/matrix_float.h",
           "sha256": "ECDBE6F39F54C5FA43AC142208A5FC13C9E8C18EE64DAEBF2E37C769801B9C16"
@@ -13147,7 +13251,7 @@
         {
           "name": "game/effect_geometry_e05_internal.h",
           "file": "game/accepted/library/include/game/effect_geometry_e05_internal.h",
-          "sha256": "3374BB84684991B9FAABB738FD394B13093A6BB594977236B31BE0DB9F89AF8C"
+          "sha256": "3ADB697E7481535F747968DA86EE9B47736BDF8689E3DC3E7DFCB2C61484A8AB"
         },
         {
           "name": "game/effect_geometry_e05.h",
@@ -13179,6 +13283,11 @@
       },
       "headers": [
         {
+          "name": "common/bcopy.h",
+          "file": "game/accepted/library/include/common/bcopy.h",
+          "sha256": "5F864CB010957C852B089D22F978F59808B77FD6CA9F80EAF3E0E2B4715DB159"
+        },
+        {
           "name": "common/matrix_float.h",
           "file": "game/accepted/library/include/common/matrix_float.h",
           "sha256": "ECDBE6F39F54C5FA43AC142208A5FC13C9E8C18EE64DAEBF2E37C769801B9C16"
@@ -13201,7 +13310,7 @@
         {
           "name": "game/effect_geometry_e05_internal.h",
           "file": "game/accepted/library/include/game/effect_geometry_e05_internal.h",
-          "sha256": "3374BB84684991B9FAABB738FD394B13093A6BB594977236B31BE0DB9F89AF8C"
+          "sha256": "3ADB697E7481535F747968DA86EE9B47736BDF8689E3DC3E7DFCB2C61484A8AB"
         },
         {
           "name": "game/effect_geometry_e05.h",
@@ -13233,6 +13342,11 @@
       },
       "headers": [
         {
+          "name": "common/bcopy.h",
+          "file": "game/accepted/library/include/common/bcopy.h",
+          "sha256": "5F864CB010957C852B089D22F978F59808B77FD6CA9F80EAF3E0E2B4715DB159"
+        },
+        {
           "name": "common/matrix_float.h",
           "file": "game/accepted/library/include/common/matrix_float.h",
           "sha256": "ECDBE6F39F54C5FA43AC142208A5FC13C9E8C18EE64DAEBF2E37C769801B9C16"
@@ -13255,7 +13369,7 @@
         {
           "name": "game/effect_geometry_e05_internal.h",
           "file": "game/accepted/library/include/game/effect_geometry_e05_internal.h",
-          "sha256": "3374BB84684991B9FAABB738FD394B13093A6BB594977236B31BE0DB9F89AF8C"
+          "sha256": "3ADB697E7481535F747968DA86EE9B47736BDF8689E3DC3E7DFCB2C61484A8AB"
         },
         {
           "name": "game/effect_geometry_e05.h",
@@ -13287,6 +13401,11 @@
       },
       "headers": [
         {
+          "name": "common/bcopy.h",
+          "file": "game/accepted/library/include/common/bcopy.h",
+          "sha256": "5F864CB010957C852B089D22F978F59808B77FD6CA9F80EAF3E0E2B4715DB159"
+        },
+        {
           "name": "common/matrix_float.h",
           "file": "game/accepted/library/include/common/matrix_float.h",
           "sha256": "ECDBE6F39F54C5FA43AC142208A5FC13C9E8C18EE64DAEBF2E37C769801B9C16"
@@ -13309,7 +13428,7 @@
         {
           "name": "game/effect_geometry_e05_internal.h",
           "file": "game/accepted/library/include/game/effect_geometry_e05_internal.h",
-          "sha256": "3374BB84684991B9FAABB738FD394B13093A6BB594977236B31BE0DB9F89AF8C"
+          "sha256": "3ADB697E7481535F747968DA86EE9B47736BDF8689E3DC3E7DFCB2C61484A8AB"
         },
         {
           "name": "game/effect_geometry_e05.h",
@@ -13340,6 +13459,11 @@
       },
       "headers": [
         {
+          "name": "common/bcopy.h",
+          "file": "game/accepted/library/include/common/bcopy.h",
+          "sha256": "5F864CB010957C852B089D22F978F59808B77FD6CA9F80EAF3E0E2B4715DB159"
+        },
+        {
           "name": "common/matrix_float.h",
           "file": "game/accepted/library/include/common/matrix_float.h",
           "sha256": "ECDBE6F39F54C5FA43AC142208A5FC13C9E8C18EE64DAEBF2E37C769801B9C16"
@@ -13362,7 +13486,7 @@
         {
           "name": "game/effect_geometry_e05_internal.h",
           "file": "game/accepted/library/include/game/effect_geometry_e05_internal.h",
-          "sha256": "3374BB84684991B9FAABB738FD394B13093A6BB594977236B31BE0DB9F89AF8C"
+          "sha256": "3ADB697E7481535F747968DA86EE9B47736BDF8689E3DC3E7DFCB2C61484A8AB"
         },
         {
           "name": "game/effect_geometry_e05.h",
@@ -13392,6 +13516,11 @@
       },
       "headers": [
         {
+          "name": "common/bcopy.h",
+          "file": "game/accepted/library/include/common/bcopy.h",
+          "sha256": "5F864CB010957C852B089D22F978F59808B77FD6CA9F80EAF3E0E2B4715DB159"
+        },
+        {
           "name": "common/matrix_float.h",
           "file": "game/accepted/library/include/common/matrix_float.h",
           "sha256": "ECDBE6F39F54C5FA43AC142208A5FC13C9E8C18EE64DAEBF2E37C769801B9C16"
@@ -13414,7 +13543,7 @@
         {
           "name": "game/effect_geometry_e05_internal.h",
           "file": "game/accepted/library/include/game/effect_geometry_e05_internal.h",
-          "sha256": "3374BB84684991B9FAABB738FD394B13093A6BB594977236B31BE0DB9F89AF8C"
+          "sha256": "3ADB697E7481535F747968DA86EE9B47736BDF8689E3DC3E7DFCB2C61484A8AB"
         },
         {
           "name": "game/effect_geometry_e05.h",
@@ -13445,6 +13574,11 @@
       },
       "headers": [
         {
+          "name": "common/bcopy.h",
+          "file": "game/accepted/library/include/common/bcopy.h",
+          "sha256": "5F864CB010957C852B089D22F978F59808B77FD6CA9F80EAF3E0E2B4715DB159"
+        },
+        {
           "name": "common/matrix_float.h",
           "file": "game/accepted/library/include/common/matrix_float.h",
           "sha256": "ECDBE6F39F54C5FA43AC142208A5FC13C9E8C18EE64DAEBF2E37C769801B9C16"
@@ -13467,7 +13601,7 @@
         {
           "name": "game/effect_geometry_e05_internal.h",
           "file": "game/accepted/library/include/game/effect_geometry_e05_internal.h",
-          "sha256": "3374BB84684991B9FAABB738FD394B13093A6BB594977236B31BE0DB9F89AF8C"
+          "sha256": "3ADB697E7481535F747968DA86EE9B47736BDF8689E3DC3E7DFCB2C61484A8AB"
         },
         {
           "name": "game/effect_geometry_e05.h",
@@ -13498,6 +13632,11 @@
       },
       "headers": [
         {
+          "name": "common/bcopy.h",
+          "file": "game/accepted/library/include/common/bcopy.h",
+          "sha256": "5F864CB010957C852B089D22F978F59808B77FD6CA9F80EAF3E0E2B4715DB159"
+        },
+        {
           "name": "common/matrix_float.h",
           "file": "game/accepted/library/include/common/matrix_float.h",
           "sha256": "ECDBE6F39F54C5FA43AC142208A5FC13C9E8C18EE64DAEBF2E37C769801B9C16"
@@ -13520,7 +13659,7 @@
         {
           "name": "game/effect_geometry_e05_internal.h",
           "file": "game/accepted/library/include/game/effect_geometry_e05_internal.h",
-          "sha256": "3374BB84684991B9FAABB738FD394B13093A6BB594977236B31BE0DB9F89AF8C"
+          "sha256": "3ADB697E7481535F747968DA86EE9B47736BDF8689E3DC3E7DFCB2C61484A8AB"
         },
         {
           "name": "game/effect_geometry_e05.h",
@@ -13550,6 +13689,11 @@
       },
       "headers": [
         {
+          "name": "common/bcopy.h",
+          "file": "game/accepted/library/include/common/bcopy.h",
+          "sha256": "5F864CB010957C852B089D22F978F59808B77FD6CA9F80EAF3E0E2B4715DB159"
+        },
+        {
           "name": "common/matrix_float.h",
           "file": "game/accepted/library/include/common/matrix_float.h",
           "sha256": "ECDBE6F39F54C5FA43AC142208A5FC13C9E8C18EE64DAEBF2E37C769801B9C16"
@@ -13572,7 +13716,7 @@
         {
           "name": "game/effect_geometry_e05_internal.h",
           "file": "game/accepted/library/include/game/effect_geometry_e05_internal.h",
-          "sha256": "3374BB84684991B9FAABB738FD394B13093A6BB594977236B31BE0DB9F89AF8C"
+          "sha256": "3ADB697E7481535F747968DA86EE9B47736BDF8689E3DC3E7DFCB2C61484A8AB"
         },
         {
           "name": "game/effect_geometry_e05.h",
@@ -13603,6 +13747,11 @@
       },
       "headers": [
         {
+          "name": "common/bcopy.h",
+          "file": "game/accepted/library/include/common/bcopy.h",
+          "sha256": "5F864CB010957C852B089D22F978F59808B77FD6CA9F80EAF3E0E2B4715DB159"
+        },
+        {
           "name": "common/matrix_float.h",
           "file": "game/accepted/library/include/common/matrix_float.h",
           "sha256": "ECDBE6F39F54C5FA43AC142208A5FC13C9E8C18EE64DAEBF2E37C769801B9C16"
@@ -13625,7 +13774,7 @@
         {
           "name": "game/effect_geometry_e05_internal.h",
           "file": "game/accepted/library/include/game/effect_geometry_e05_internal.h",
-          "sha256": "3374BB84684991B9FAABB738FD394B13093A6BB594977236B31BE0DB9F89AF8C"
+          "sha256": "3ADB697E7481535F747968DA86EE9B47736BDF8689E3DC3E7DFCB2C61484A8AB"
         },
         {
           "name": "game/effect_geometry_e05.h",
@@ -13652,6 +13801,11 @@
       "bindings": {},
       "headers": [
         {
+          "name": "common/bcopy.h",
+          "file": "game/accepted/library/include/common/bcopy.h",
+          "sha256": "5F864CB010957C852B089D22F978F59808B77FD6CA9F80EAF3E0E2B4715DB159"
+        },
+        {
           "name": "common/matrix_float.h",
           "file": "game/accepted/library/include/common/matrix_float.h",
           "sha256": "ECDBE6F39F54C5FA43AC142208A5FC13C9E8C18EE64DAEBF2E37C769801B9C16"
@@ -13674,7 +13828,7 @@
         {
           "name": "game/effect_geometry_e05_internal.h",
           "file": "game/accepted/library/include/game/effect_geometry_e05_internal.h",
-          "sha256": "3374BB84684991B9FAABB738FD394B13093A6BB594977236B31BE0DB9F89AF8C"
+          "sha256": "3ADB697E7481535F747968DA86EE9B47736BDF8689E3DC3E7DFCB2C61484A8AB"
         },
         {
           "name": "game/effect_geometry_e05.h",
@@ -13705,6 +13859,11 @@
       },
       "headers": [
         {
+          "name": "common/bcopy.h",
+          "file": "game/accepted/library/include/common/bcopy.h",
+          "sha256": "5F864CB010957C852B089D22F978F59808B77FD6CA9F80EAF3E0E2B4715DB159"
+        },
+        {
           "name": "common/matrix_float.h",
           "file": "game/accepted/library/include/common/matrix_float.h",
           "sha256": "ECDBE6F39F54C5FA43AC142208A5FC13C9E8C18EE64DAEBF2E37C769801B9C16"
@@ -13727,7 +13886,7 @@
         {
           "name": "game/effect_geometry_e05_internal.h",
           "file": "game/accepted/library/include/game/effect_geometry_e05_internal.h",
-          "sha256": "3374BB84684991B9FAABB738FD394B13093A6BB594977236B31BE0DB9F89AF8C"
+          "sha256": "3ADB697E7481535F747968DA86EE9B47736BDF8689E3DC3E7DFCB2C61484A8AB"
         },
         {
           "name": "game/effect_geometry_e05.h",
@@ -13758,6 +13917,11 @@
       },
       "headers": [
         {
+          "name": "common/bcopy.h",
+          "file": "game/accepted/library/include/common/bcopy.h",
+          "sha256": "5F864CB010957C852B089D22F978F59808B77FD6CA9F80EAF3E0E2B4715DB159"
+        },
+        {
           "name": "common/matrix_float.h",
           "file": "game/accepted/library/include/common/matrix_float.h",
           "sha256": "ECDBE6F39F54C5FA43AC142208A5FC13C9E8C18EE64DAEBF2E37C769801B9C16"
@@ -13780,7 +13944,7 @@
         {
           "name": "game/effect_geometry_e05_internal.h",
           "file": "game/accepted/library/include/game/effect_geometry_e05_internal.h",
-          "sha256": "3374BB84684991B9FAABB738FD394B13093A6BB594977236B31BE0DB9F89AF8C"
+          "sha256": "3ADB697E7481535F747968DA86EE9B47736BDF8689E3DC3E7DFCB2C61484A8AB"
         },
         {
           "name": "game/effect_geometry_e05.h",
@@ -13811,6 +13975,11 @@
       },
       "headers": [
         {
+          "name": "common/bcopy.h",
+          "file": "game/accepted/library/include/common/bcopy.h",
+          "sha256": "5F864CB010957C852B089D22F978F59808B77FD6CA9F80EAF3E0E2B4715DB159"
+        },
+        {
           "name": "common/matrix_float.h",
           "file": "game/accepted/library/include/common/matrix_float.h",
           "sha256": "ECDBE6F39F54C5FA43AC142208A5FC13C9E8C18EE64DAEBF2E37C769801B9C16"
@@ -13833,7 +14002,7 @@
         {
           "name": "game/effect_geometry_e05_internal.h",
           "file": "game/accepted/library/include/game/effect_geometry_e05_internal.h",
-          "sha256": "3374BB84684991B9FAABB738FD394B13093A6BB594977236B31BE0DB9F89AF8C"
+          "sha256": "3ADB697E7481535F747968DA86EE9B47736BDF8689E3DC3E7DFCB2C61484A8AB"
         },
         {
           "name": "game/effect_geometry_e05.h",
@@ -13865,6 +14034,11 @@
       },
       "headers": [
         {
+          "name": "common/bcopy.h",
+          "file": "game/accepted/library/include/common/bcopy.h",
+          "sha256": "5F864CB010957C852B089D22F978F59808B77FD6CA9F80EAF3E0E2B4715DB159"
+        },
+        {
           "name": "common/matrix_float.h",
           "file": "game/accepted/library/include/common/matrix_float.h",
           "sha256": "ECDBE6F39F54C5FA43AC142208A5FC13C9E8C18EE64DAEBF2E37C769801B9C16"
@@ -13887,7 +14061,7 @@
         {
           "name": "game/effect_geometry_e05_internal.h",
           "file": "game/accepted/library/include/game/effect_geometry_e05_internal.h",
-          "sha256": "3374BB84684991B9FAABB738FD394B13093A6BB594977236B31BE0DB9F89AF8C"
+          "sha256": "3ADB697E7481535F747968DA86EE9B47736BDF8689E3DC3E7DFCB2C61484A8AB"
         },
         {
           "name": "game/effect_geometry_e05.h",
@@ -13923,6 +14097,11 @@
       },
       "headers": [
         {
+          "name": "common/bcopy.h",
+          "file": "game/accepted/library/include/common/bcopy.h",
+          "sha256": "5F864CB010957C852B089D22F978F59808B77FD6CA9F80EAF3E0E2B4715DB159"
+        },
+        {
           "name": "common/matrix_float.h",
           "file": "game/accepted/library/include/common/matrix_float.h",
           "sha256": "ECDBE6F39F54C5FA43AC142208A5FC13C9E8C18EE64DAEBF2E37C769801B9C16"
@@ -13945,7 +14124,7 @@
         {
           "name": "game/effect_geometry_e05_internal.h",
           "file": "game/accepted/library/include/game/effect_geometry_e05_internal.h",
-          "sha256": "3374BB84684991B9FAABB738FD394B13093A6BB594977236B31BE0DB9F89AF8C"
+          "sha256": "3ADB697E7481535F747968DA86EE9B47736BDF8689E3DC3E7DFCB2C61484A8AB"
         },
         {
           "name": "game/effect_geometry_e05.h",
@@ -13974,6 +14153,11 @@
       },
       "headers": [
         {
+          "name": "common/bcopy.h",
+          "file": "game/accepted/library/include/common/bcopy.h",
+          "sha256": "5F864CB010957C852B089D22F978F59808B77FD6CA9F80EAF3E0E2B4715DB159"
+        },
+        {
           "name": "common/matrix_float.h",
           "file": "game/accepted/library/include/common/matrix_float.h",
           "sha256": "ECDBE6F39F54C5FA43AC142208A5FC13C9E8C18EE64DAEBF2E37C769801B9C16"
@@ -13996,7 +14180,7 @@
         {
           "name": "game/effect_geometry_e05_internal.h",
           "file": "game/accepted/library/include/game/effect_geometry_e05_internal.h",
-          "sha256": "3374BB84684991B9FAABB738FD394B13093A6BB594977236B31BE0DB9F89AF8C"
+          "sha256": "3ADB697E7481535F747968DA86EE9B47736BDF8689E3DC3E7DFCB2C61484A8AB"
         },
         {
           "name": "game/effect_geometry_e05.h",
@@ -14025,6 +14209,11 @@
       },
       "headers": [
         {
+          "name": "common/bcopy.h",
+          "file": "game/accepted/library/include/common/bcopy.h",
+          "sha256": "5F864CB010957C852B089D22F978F59808B77FD6CA9F80EAF3E0E2B4715DB159"
+        },
+        {
           "name": "common/matrix_float.h",
           "file": "game/accepted/library/include/common/matrix_float.h",
           "sha256": "ECDBE6F39F54C5FA43AC142208A5FC13C9E8C18EE64DAEBF2E37C769801B9C16"
@@ -14047,7 +14236,7 @@
         {
           "name": "game/effect_geometry_e05_internal.h",
           "file": "game/accepted/library/include/game/effect_geometry_e05_internal.h",
-          "sha256": "3374BB84684991B9FAABB738FD394B13093A6BB594977236B31BE0DB9F89AF8C"
+          "sha256": "3ADB697E7481535F747968DA86EE9B47736BDF8689E3DC3E7DFCB2C61484A8AB"
         },
         {
           "name": "game/effect_geometry_e05.h",
@@ -14085,6 +14274,11 @@
       },
       "headers": [
         {
+          "name": "common/bcopy.h",
+          "file": "game/accepted/library/include/common/bcopy.h",
+          "sha256": "5F864CB010957C852B089D22F978F59808B77FD6CA9F80EAF3E0E2B4715DB159"
+        },
+        {
           "name": "common/matrix_float.h",
           "file": "game/accepted/library/include/common/matrix_float.h",
           "sha256": "ECDBE6F39F54C5FA43AC142208A5FC13C9E8C18EE64DAEBF2E37C769801B9C16"
@@ -14107,7 +14301,7 @@
         {
           "name": "game/effect_geometry_e05_internal.h",
           "file": "game/accepted/library/include/game/effect_geometry_e05_internal.h",
-          "sha256": "3374BB84684991B9FAABB738FD394B13093A6BB594977236B31BE0DB9F89AF8C"
+          "sha256": "3ADB697E7481535F747968DA86EE9B47736BDF8689E3DC3E7DFCB2C61484A8AB"
         },
         {
           "name": "game/effect_geometry_e05.h",
@@ -14117,7 +14311,7 @@
         {
           "name": "game/effect_math_e04.h",
           "file": "game/accepted/library/include/game/effect_math_e04.h",
-          "sha256": "3ED8AB74F4DE59C371E1998512E89AA8E85748203AB7F517D7B33C32763677EB"
+          "sha256": "5FA1FC485AE971E3C2ECC28101516F2656B3A4392C2FA6EBD46D08E5EFF582B1"
         }
       ],
       "tables": []
@@ -14154,6 +14348,11 @@
       },
       "headers": [
         {
+          "name": "common/bcopy.h",
+          "file": "game/accepted/library/include/common/bcopy.h",
+          "sha256": "5F864CB010957C852B089D22F978F59808B77FD6CA9F80EAF3E0E2B4715DB159"
+        },
+        {
           "name": "common/matrix_float.h",
           "file": "game/accepted/library/include/common/matrix_float.h",
           "sha256": "ECDBE6F39F54C5FA43AC142208A5FC13C9E8C18EE64DAEBF2E37C769801B9C16"
@@ -14176,7 +14375,7 @@
         {
           "name": "game/effect_geometry_e05_internal.h",
           "file": "game/accepted/library/include/game/effect_geometry_e05_internal.h",
-          "sha256": "3374BB84684991B9FAABB738FD394B13093A6BB594977236B31BE0DB9F89AF8C"
+          "sha256": "3ADB697E7481535F747968DA86EE9B47736BDF8689E3DC3E7DFCB2C61484A8AB"
         },
         {
           "name": "game/effect_geometry_e05.h",
@@ -14205,6 +14404,11 @@
       },
       "headers": [
         {
+          "name": "common/bcopy.h",
+          "file": "game/accepted/library/include/common/bcopy.h",
+          "sha256": "5F864CB010957C852B089D22F978F59808B77FD6CA9F80EAF3E0E2B4715DB159"
+        },
+        {
           "name": "common/matrix_float.h",
           "file": "game/accepted/library/include/common/matrix_float.h",
           "sha256": "ECDBE6F39F54C5FA43AC142208A5FC13C9E8C18EE64DAEBF2E37C769801B9C16"
@@ -14227,7 +14431,7 @@
         {
           "name": "game/effect_geometry_e05_internal.h",
           "file": "game/accepted/library/include/game/effect_geometry_e05_internal.h",
-          "sha256": "3374BB84684991B9FAABB738FD394B13093A6BB594977236B31BE0DB9F89AF8C"
+          "sha256": "3ADB697E7481535F747968DA86EE9B47736BDF8689E3DC3E7DFCB2C61484A8AB"
         },
         {
           "name": "game/effect_geometry_e05.h",
@@ -14262,6 +14466,11 @@
       },
       "headers": [
         {
+          "name": "common/bcopy.h",
+          "file": "game/accepted/library/include/common/bcopy.h",
+          "sha256": "5F864CB010957C852B089D22F978F59808B77FD6CA9F80EAF3E0E2B4715DB159"
+        },
+        {
           "name": "common/matrix_float.h",
           "file": "game/accepted/library/include/common/matrix_float.h",
           "sha256": "ECDBE6F39F54C5FA43AC142208A5FC13C9E8C18EE64DAEBF2E37C769801B9C16"
@@ -14284,7 +14493,7 @@
         {
           "name": "game/effect_geometry_e05_internal.h",
           "file": "game/accepted/library/include/game/effect_geometry_e05_internal.h",
-          "sha256": "3374BB84684991B9FAABB738FD394B13093A6BB594977236B31BE0DB9F89AF8C"
+          "sha256": "3ADB697E7481535F747968DA86EE9B47736BDF8689E3DC3E7DFCB2C61484A8AB"
         },
         {
           "name": "game/effect_geometry_e05.h",
@@ -14320,6 +14529,11 @@
       },
       "headers": [
         {
+          "name": "common/bcopy.h",
+          "file": "game/accepted/library/include/common/bcopy.h",
+          "sha256": "5F864CB010957C852B089D22F978F59808B77FD6CA9F80EAF3E0E2B4715DB159"
+        },
+        {
           "name": "common/matrix_float.h",
           "file": "game/accepted/library/include/common/matrix_float.h",
           "sha256": "ECDBE6F39F54C5FA43AC142208A5FC13C9E8C18EE64DAEBF2E37C769801B9C16"
@@ -14342,7 +14556,7 @@
         {
           "name": "game/effect_geometry_e05_internal.h",
           "file": "game/accepted/library/include/game/effect_geometry_e05_internal.h",
-          "sha256": "3374BB84684991B9FAABB738FD394B13093A6BB594977236B31BE0DB9F89AF8C"
+          "sha256": "3ADB697E7481535F747968DA86EE9B47736BDF8689E3DC3E7DFCB2C61484A8AB"
         },
         {
           "name": "game/effect_geometry_e05.h",
@@ -14371,6 +14585,11 @@
       },
       "headers": [
         {
+          "name": "common/bcopy.h",
+          "file": "game/accepted/library/include/common/bcopy.h",
+          "sha256": "5F864CB010957C852B089D22F978F59808B77FD6CA9F80EAF3E0E2B4715DB159"
+        },
+        {
           "name": "common/matrix_float.h",
           "file": "game/accepted/library/include/common/matrix_float.h",
           "sha256": "ECDBE6F39F54C5FA43AC142208A5FC13C9E8C18EE64DAEBF2E37C769801B9C16"
@@ -14393,7 +14612,7 @@
         {
           "name": "game/effect_geometry_e05_internal.h",
           "file": "game/accepted/library/include/game/effect_geometry_e05_internal.h",
-          "sha256": "3374BB84684991B9FAABB738FD394B13093A6BB594977236B31BE0DB9F89AF8C"
+          "sha256": "3ADB697E7481535F747968DA86EE9B47736BDF8689E3DC3E7DFCB2C61484A8AB"
         },
         {
           "name": "game/effect_geometry_e05.h",
@@ -14422,6 +14641,11 @@
       },
       "headers": [
         {
+          "name": "common/bcopy.h",
+          "file": "game/accepted/library/include/common/bcopy.h",
+          "sha256": "5F864CB010957C852B089D22F978F59808B77FD6CA9F80EAF3E0E2B4715DB159"
+        },
+        {
           "name": "common/matrix_float.h",
           "file": "game/accepted/library/include/common/matrix_float.h",
           "sha256": "ECDBE6F39F54C5FA43AC142208A5FC13C9E8C18EE64DAEBF2E37C769801B9C16"
@@ -14444,7 +14668,7 @@
         {
           "name": "game/effect_geometry_e05_internal.h",
           "file": "game/accepted/library/include/game/effect_geometry_e05_internal.h",
-          "sha256": "3374BB84684991B9FAABB738FD394B13093A6BB594977236B31BE0DB9F89AF8C"
+          "sha256": "3ADB697E7481535F747968DA86EE9B47736BDF8689E3DC3E7DFCB2C61484A8AB"
         },
         {
           "name": "game/effect_geometry_e05.h",
@@ -14486,6 +14710,11 @@
       },
       "headers": [
         {
+          "name": "common/bcopy.h",
+          "file": "game/accepted/library/include/common/bcopy.h",
+          "sha256": "5F864CB010957C852B089D22F978F59808B77FD6CA9F80EAF3E0E2B4715DB159"
+        },
+        {
           "name": "common/matrix_float.h",
           "file": "game/accepted/library/include/common/matrix_float.h",
           "sha256": "ECDBE6F39F54C5FA43AC142208A5FC13C9E8C18EE64DAEBF2E37C769801B9C16"
@@ -14508,7 +14737,7 @@
         {
           "name": "game/effect_geometry_e05_internal.h",
           "file": "game/accepted/library/include/game/effect_geometry_e05_internal.h",
-          "sha256": "3374BB84684991B9FAABB738FD394B13093A6BB594977236B31BE0DB9F89AF8C"
+          "sha256": "3ADB697E7481535F747968DA86EE9B47736BDF8689E3DC3E7DFCB2C61484A8AB"
         },
         {
           "name": "game/effect_geometry_e05.h",
@@ -14537,6 +14766,11 @@
       },
       "headers": [
         {
+          "name": "common/bcopy.h",
+          "file": "game/accepted/library/include/common/bcopy.h",
+          "sha256": "5F864CB010957C852B089D22F978F59808B77FD6CA9F80EAF3E0E2B4715DB159"
+        },
+        {
           "name": "common/matrix_float.h",
           "file": "game/accepted/library/include/common/matrix_float.h",
           "sha256": "ECDBE6F39F54C5FA43AC142208A5FC13C9E8C18EE64DAEBF2E37C769801B9C16"
@@ -14559,7 +14793,7 @@
         {
           "name": "game/effect_geometry_e05_internal.h",
           "file": "game/accepted/library/include/game/effect_geometry_e05_internal.h",
-          "sha256": "3374BB84684991B9FAABB738FD394B13093A6BB594977236B31BE0DB9F89AF8C"
+          "sha256": "3ADB697E7481535F747968DA86EE9B47736BDF8689E3DC3E7DFCB2C61484A8AB"
         },
         {
           "name": "game/effect_geometry_e05.h",
@@ -14594,6 +14828,11 @@
       },
       "headers": [
         {
+          "name": "common/bcopy.h",
+          "file": "game/accepted/library/include/common/bcopy.h",
+          "sha256": "5F864CB010957C852B089D22F978F59808B77FD6CA9F80EAF3E0E2B4715DB159"
+        },
+        {
           "name": "common/matrix_float.h",
           "file": "game/accepted/library/include/common/matrix_float.h",
           "sha256": "ECDBE6F39F54C5FA43AC142208A5FC13C9E8C18EE64DAEBF2E37C769801B9C16"
@@ -14616,7 +14855,7 @@
         {
           "name": "game/effect_geometry_e05_internal.h",
           "file": "game/accepted/library/include/game/effect_geometry_e05_internal.h",
-          "sha256": "3374BB84684991B9FAABB738FD394B13093A6BB594977236B31BE0DB9F89AF8C"
+          "sha256": "3ADB697E7481535F747968DA86EE9B47736BDF8689E3DC3E7DFCB2C61484A8AB"
         },
         {
           "name": "game/effect_geometry_e05.h",
@@ -14645,6 +14884,11 @@
       },
       "headers": [
         {
+          "name": "common/bcopy.h",
+          "file": "game/accepted/library/include/common/bcopy.h",
+          "sha256": "5F864CB010957C852B089D22F978F59808B77FD6CA9F80EAF3E0E2B4715DB159"
+        },
+        {
           "name": "common/matrix_float.h",
           "file": "game/accepted/library/include/common/matrix_float.h",
           "sha256": "ECDBE6F39F54C5FA43AC142208A5FC13C9E8C18EE64DAEBF2E37C769801B9C16"
@@ -14667,7 +14911,7 @@
         {
           "name": "game/effect_geometry_e05_internal.h",
           "file": "game/accepted/library/include/game/effect_geometry_e05_internal.h",
-          "sha256": "3374BB84684991B9FAABB738FD394B13093A6BB594977236B31BE0DB9F89AF8C"
+          "sha256": "3ADB697E7481535F747968DA86EE9B47736BDF8689E3DC3E7DFCB2C61484A8AB"
         },
         {
           "name": "game/effect_geometry_e05.h",
@@ -14699,6 +14943,11 @@
       },
       "headers": [
         {
+          "name": "common/bcopy.h",
+          "file": "game/accepted/library/include/common/bcopy.h",
+          "sha256": "5F864CB010957C852B089D22F978F59808B77FD6CA9F80EAF3E0E2B4715DB159"
+        },
+        {
           "name": "common/matrix_float.h",
           "file": "game/accepted/library/include/common/matrix_float.h",
           "sha256": "ECDBE6F39F54C5FA43AC142208A5FC13C9E8C18EE64DAEBF2E37C769801B9C16"
@@ -14721,7 +14970,7 @@
         {
           "name": "game/effect_geometry_e05_internal.h",
           "file": "game/accepted/library/include/game/effect_geometry_e05_internal.h",
-          "sha256": "3374BB84684991B9FAABB738FD394B13093A6BB594977236B31BE0DB9F89AF8C"
+          "sha256": "3ADB697E7481535F747968DA86EE9B47736BDF8689E3DC3E7DFCB2C61484A8AB"
         },
         {
           "name": "game/effect_geometry_e05.h",
@@ -14755,6 +15004,11 @@
       },
       "headers": [
         {
+          "name": "common/bcopy.h",
+          "file": "game/accepted/library/include/common/bcopy.h",
+          "sha256": "5F864CB010957C852B089D22F978F59808B77FD6CA9F80EAF3E0E2B4715DB159"
+        },
+        {
           "name": "common/matrix_float.h",
           "file": "game/accepted/library/include/common/matrix_float.h",
           "sha256": "ECDBE6F39F54C5FA43AC142208A5FC13C9E8C18EE64DAEBF2E37C769801B9C16"
@@ -14777,7 +15031,7 @@
         {
           "name": "game/effect_geometry_e05_internal.h",
           "file": "game/accepted/library/include/game/effect_geometry_e05_internal.h",
-          "sha256": "3374BB84684991B9FAABB738FD394B13093A6BB594977236B31BE0DB9F89AF8C"
+          "sha256": "3ADB697E7481535F747968DA86EE9B47736BDF8689E3DC3E7DFCB2C61484A8AB"
         },
         {
           "name": "game/effect_geometry_e05.h",
@@ -14806,6 +15060,11 @@
       },
       "headers": [
         {
+          "name": "common/bcopy.h",
+          "file": "game/accepted/library/include/common/bcopy.h",
+          "sha256": "5F864CB010957C852B089D22F978F59808B77FD6CA9F80EAF3E0E2B4715DB159"
+        },
+        {
           "name": "common/matrix_float.h",
           "file": "game/accepted/library/include/common/matrix_float.h",
           "sha256": "ECDBE6F39F54C5FA43AC142208A5FC13C9E8C18EE64DAEBF2E37C769801B9C16"
@@ -14828,7 +15087,7 @@
         {
           "name": "game/effect_geometry_e05_internal.h",
           "file": "game/accepted/library/include/game/effect_geometry_e05_internal.h",
-          "sha256": "3374BB84684991B9FAABB738FD394B13093A6BB594977236B31BE0DB9F89AF8C"
+          "sha256": "3ADB697E7481535F747968DA86EE9B47736BDF8689E3DC3E7DFCB2C61484A8AB"
         },
         {
           "name": "game/effect_geometry_e05.h",
@@ -14859,6 +15118,11 @@
       },
       "headers": [
         {
+          "name": "common/bcopy.h",
+          "file": "game/accepted/library/include/common/bcopy.h",
+          "sha256": "5F864CB010957C852B089D22F978F59808B77FD6CA9F80EAF3E0E2B4715DB159"
+        },
+        {
           "name": "common/matrix_float.h",
           "file": "game/accepted/library/include/common/matrix_float.h",
           "sha256": "ECDBE6F39F54C5FA43AC142208A5FC13C9E8C18EE64DAEBF2E37C769801B9C16"
@@ -14881,7 +15145,7 @@
         {
           "name": "game/effect_geometry_e05_internal.h",
           "file": "game/accepted/library/include/game/effect_geometry_e05_internal.h",
-          "sha256": "3374BB84684991B9FAABB738FD394B13093A6BB594977236B31BE0DB9F89AF8C"
+          "sha256": "3ADB697E7481535F747968DA86EE9B47736BDF8689E3DC3E7DFCB2C61484A8AB"
         },
         {
           "name": "game/effect_geometry_e05.h",
@@ -14912,6 +15176,11 @@
       },
       "headers": [
         {
+          "name": "common/bcopy.h",
+          "file": "game/accepted/library/include/common/bcopy.h",
+          "sha256": "5F864CB010957C852B089D22F978F59808B77FD6CA9F80EAF3E0E2B4715DB159"
+        },
+        {
           "name": "common/matrix_float.h",
           "file": "game/accepted/library/include/common/matrix_float.h",
           "sha256": "ECDBE6F39F54C5FA43AC142208A5FC13C9E8C18EE64DAEBF2E37C769801B9C16"
@@ -14934,7 +15203,7 @@
         {
           "name": "game/effect_geometry_e05_internal.h",
           "file": "game/accepted/library/include/game/effect_geometry_e05_internal.h",
-          "sha256": "3374BB84684991B9FAABB738FD394B13093A6BB594977236B31BE0DB9F89AF8C"
+          "sha256": "3ADB697E7481535F747968DA86EE9B47736BDF8689E3DC3E7DFCB2C61484A8AB"
         },
         {
           "name": "game/effect_geometry_e05.h",
@@ -14965,6 +15234,11 @@
       },
       "headers": [
         {
+          "name": "common/bcopy.h",
+          "file": "game/accepted/library/include/common/bcopy.h",
+          "sha256": "5F864CB010957C852B089D22F978F59808B77FD6CA9F80EAF3E0E2B4715DB159"
+        },
+        {
           "name": "common/matrix_float.h",
           "file": "game/accepted/library/include/common/matrix_float.h",
           "sha256": "ECDBE6F39F54C5FA43AC142208A5FC13C9E8C18EE64DAEBF2E37C769801B9C16"
@@ -14987,7 +15261,7 @@
         {
           "name": "game/effect_geometry_e05_internal.h",
           "file": "game/accepted/library/include/game/effect_geometry_e05_internal.h",
-          "sha256": "3374BB84684991B9FAABB738FD394B13093A6BB594977236B31BE0DB9F89AF8C"
+          "sha256": "3ADB697E7481535F747968DA86EE9B47736BDF8689E3DC3E7DFCB2C61484A8AB"
         },
         {
           "name": "game/effect_geometry_e05.h",
@@ -15018,6 +15292,11 @@
       },
       "headers": [
         {
+          "name": "common/bcopy.h",
+          "file": "game/accepted/library/include/common/bcopy.h",
+          "sha256": "5F864CB010957C852B089D22F978F59808B77FD6CA9F80EAF3E0E2B4715DB159"
+        },
+        {
           "name": "common/matrix_float.h",
           "file": "game/accepted/library/include/common/matrix_float.h",
           "sha256": "ECDBE6F39F54C5FA43AC142208A5FC13C9E8C18EE64DAEBF2E37C769801B9C16"
@@ -15040,7 +15319,7 @@
         {
           "name": "game/effect_geometry_e05_internal.h",
           "file": "game/accepted/library/include/game/effect_geometry_e05_internal.h",
-          "sha256": "3374BB84684991B9FAABB738FD394B13093A6BB594977236B31BE0DB9F89AF8C"
+          "sha256": "3ADB697E7481535F747968DA86EE9B47736BDF8689E3DC3E7DFCB2C61484A8AB"
         },
         {
           "name": "game/effect_geometry_e05.h",
@@ -15067,6 +15346,11 @@
       "bindings": {},
       "headers": [
         {
+          "name": "common/bcopy.h",
+          "file": "game/accepted/library/include/common/bcopy.h",
+          "sha256": "5F864CB010957C852B089D22F978F59808B77FD6CA9F80EAF3E0E2B4715DB159"
+        },
+        {
           "name": "common/types.h",
           "file": "game/accepted/library/include/common/types.h",
           "sha256": "943133AAE4A5A2DF5FC41F480D969DF1DAD701C2C238B70E2DB42E168C922AB7"
@@ -15079,7 +15363,7 @@
         {
           "name": "game/effect_model_e06_internal.h",
           "file": "game/accepted/library/include/game/effect_model_e06_internal.h",
-          "sha256": "5569920E36C59D17B29EC04D920A6E0BBF2EEF9BF8ED501EC6FDE33A042944F7"
+          "sha256": "1E139324E1B9BEBE23A8A2AD3D8E1F6DFE4268A2E67194EDA26FA08C0FBED00C"
         },
         {
           "name": "game/effect_model_e06.h",
@@ -15111,6 +15395,11 @@
       "bindings": {},
       "headers": [
         {
+          "name": "common/bcopy.h",
+          "file": "game/accepted/library/include/common/bcopy.h",
+          "sha256": "5F864CB010957C852B089D22F978F59808B77FD6CA9F80EAF3E0E2B4715DB159"
+        },
+        {
           "name": "common/types.h",
           "file": "game/accepted/library/include/common/types.h",
           "sha256": "943133AAE4A5A2DF5FC41F480D969DF1DAD701C2C238B70E2DB42E168C922AB7"
@@ -15123,7 +15412,7 @@
         {
           "name": "game/effect_model_e06_internal.h",
           "file": "game/accepted/library/include/game/effect_model_e06_internal.h",
-          "sha256": "5569920E36C59D17B29EC04D920A6E0BBF2EEF9BF8ED501EC6FDE33A042944F7"
+          "sha256": "1E139324E1B9BEBE23A8A2AD3D8E1F6DFE4268A2E67194EDA26FA08C0FBED00C"
         },
         {
           "name": "game/effect_model_e06.h",
@@ -15155,6 +15444,11 @@
       "bindings": {},
       "headers": [
         {
+          "name": "common/bcopy.h",
+          "file": "game/accepted/library/include/common/bcopy.h",
+          "sha256": "5F864CB010957C852B089D22F978F59808B77FD6CA9F80EAF3E0E2B4715DB159"
+        },
+        {
           "name": "common/types.h",
           "file": "game/accepted/library/include/common/types.h",
           "sha256": "943133AAE4A5A2DF5FC41F480D969DF1DAD701C2C238B70E2DB42E168C922AB7"
@@ -15167,7 +15461,7 @@
         {
           "name": "game/effect_model_e06_internal.h",
           "file": "game/accepted/library/include/game/effect_model_e06_internal.h",
-          "sha256": "5569920E36C59D17B29EC04D920A6E0BBF2EEF9BF8ED501EC6FDE33A042944F7"
+          "sha256": "1E139324E1B9BEBE23A8A2AD3D8E1F6DFE4268A2E67194EDA26FA08C0FBED00C"
         },
         {
           "name": "game/effect_model_e06.h",
@@ -15201,6 +15495,11 @@
       },
       "headers": [
         {
+          "name": "common/bcopy.h",
+          "file": "game/accepted/library/include/common/bcopy.h",
+          "sha256": "5F864CB010957C852B089D22F978F59808B77FD6CA9F80EAF3E0E2B4715DB159"
+        },
+        {
           "name": "common/types.h",
           "file": "game/accepted/library/include/common/types.h",
           "sha256": "943133AAE4A5A2DF5FC41F480D969DF1DAD701C2C238B70E2DB42E168C922AB7"
@@ -15213,7 +15512,7 @@
         {
           "name": "game/effect_model_e06_internal.h",
           "file": "game/accepted/library/include/game/effect_model_e06_internal.h",
-          "sha256": "5569920E36C59D17B29EC04D920A6E0BBF2EEF9BF8ED501EC6FDE33A042944F7"
+          "sha256": "1E139324E1B9BEBE23A8A2AD3D8E1F6DFE4268A2E67194EDA26FA08C0FBED00C"
         },
         {
           "name": "game/effect_model_e06.h",
@@ -15247,6 +15546,11 @@
       },
       "headers": [
         {
+          "name": "common/bcopy.h",
+          "file": "game/accepted/library/include/common/bcopy.h",
+          "sha256": "5F864CB010957C852B089D22F978F59808B77FD6CA9F80EAF3E0E2B4715DB159"
+        },
+        {
           "name": "common/types.h",
           "file": "game/accepted/library/include/common/types.h",
           "sha256": "943133AAE4A5A2DF5FC41F480D969DF1DAD701C2C238B70E2DB42E168C922AB7"
@@ -15259,7 +15563,7 @@
         {
           "name": "game/effect_model_e06_internal.h",
           "file": "game/accepted/library/include/game/effect_model_e06_internal.h",
-          "sha256": "5569920E36C59D17B29EC04D920A6E0BBF2EEF9BF8ED501EC6FDE33A042944F7"
+          "sha256": "1E139324E1B9BEBE23A8A2AD3D8E1F6DFE4268A2E67194EDA26FA08C0FBED00C"
         },
         {
           "name": "game/effect_model_e06.h",
@@ -15317,6 +15621,11 @@
       },
       "headers": [
         {
+          "name": "common/bcopy.h",
+          "file": "game/accepted/library/include/common/bcopy.h",
+          "sha256": "5F864CB010957C852B089D22F978F59808B77FD6CA9F80EAF3E0E2B4715DB159"
+        },
+        {
           "name": "common/types.h",
           "file": "game/accepted/library/include/common/types.h",
           "sha256": "943133AAE4A5A2DF5FC41F480D969DF1DAD701C2C238B70E2DB42E168C922AB7"
@@ -15329,7 +15638,7 @@
         {
           "name": "game/effect_model_e06_internal.h",
           "file": "game/accepted/library/include/game/effect_model_e06_internal.h",
-          "sha256": "5569920E36C59D17B29EC04D920A6E0BBF2EEF9BF8ED501EC6FDE33A042944F7"
+          "sha256": "1E139324E1B9BEBE23A8A2AD3D8E1F6DFE4268A2E67194EDA26FA08C0FBED00C"
         },
         {
           "name": "game/effect_model_e06.h",
@@ -15363,6 +15672,11 @@
       },
       "headers": [
         {
+          "name": "common/bcopy.h",
+          "file": "game/accepted/library/include/common/bcopy.h",
+          "sha256": "5F864CB010957C852B089D22F978F59808B77FD6CA9F80EAF3E0E2B4715DB159"
+        },
+        {
           "name": "common/types.h",
           "file": "game/accepted/library/include/common/types.h",
           "sha256": "943133AAE4A5A2DF5FC41F480D969DF1DAD701C2C238B70E2DB42E168C922AB7"
@@ -15375,7 +15689,7 @@
         {
           "name": "game/effect_model_e06_internal.h",
           "file": "game/accepted/library/include/game/effect_model_e06_internal.h",
-          "sha256": "5569920E36C59D17B29EC04D920A6E0BBF2EEF9BF8ED501EC6FDE33A042944F7"
+          "sha256": "1E139324E1B9BEBE23A8A2AD3D8E1F6DFE4268A2E67194EDA26FA08C0FBED00C"
         },
         {
           "name": "game/effect_model_e06.h",
@@ -15410,6 +15724,11 @@
       },
       "headers": [
         {
+          "name": "common/bcopy.h",
+          "file": "game/accepted/library/include/common/bcopy.h",
+          "sha256": "5F864CB010957C852B089D22F978F59808B77FD6CA9F80EAF3E0E2B4715DB159"
+        },
+        {
           "name": "common/types.h",
           "file": "game/accepted/library/include/common/types.h",
           "sha256": "943133AAE4A5A2DF5FC41F480D969DF1DAD701C2C238B70E2DB42E168C922AB7"
@@ -15422,7 +15741,7 @@
         {
           "name": "game/effect_model_e06_internal.h",
           "file": "game/accepted/library/include/game/effect_model_e06_internal.h",
-          "sha256": "5569920E36C59D17B29EC04D920A6E0BBF2EEF9BF8ED501EC6FDE33A042944F7"
+          "sha256": "1E139324E1B9BEBE23A8A2AD3D8E1F6DFE4268A2E67194EDA26FA08C0FBED00C"
         },
         {
           "name": "game/effect_model_e06.h",
@@ -15457,6 +15776,11 @@
       },
       "headers": [
         {
+          "name": "common/bcopy.h",
+          "file": "game/accepted/library/include/common/bcopy.h",
+          "sha256": "5F864CB010957C852B089D22F978F59808B77FD6CA9F80EAF3E0E2B4715DB159"
+        },
+        {
           "name": "common/types.h",
           "file": "game/accepted/library/include/common/types.h",
           "sha256": "943133AAE4A5A2DF5FC41F480D969DF1DAD701C2C238B70E2DB42E168C922AB7"
@@ -15469,7 +15793,7 @@
         {
           "name": "game/effect_model_e06_internal.h",
           "file": "game/accepted/library/include/game/effect_model_e06_internal.h",
-          "sha256": "5569920E36C59D17B29EC04D920A6E0BBF2EEF9BF8ED501EC6FDE33A042944F7"
+          "sha256": "1E139324E1B9BEBE23A8A2AD3D8E1F6DFE4268A2E67194EDA26FA08C0FBED00C"
         },
         {
           "name": "game/effect_model_e06.h",
@@ -15503,6 +15827,11 @@
       },
       "headers": [
         {
+          "name": "common/bcopy.h",
+          "file": "game/accepted/library/include/common/bcopy.h",
+          "sha256": "5F864CB010957C852B089D22F978F59808B77FD6CA9F80EAF3E0E2B4715DB159"
+        },
+        {
           "name": "common/types.h",
           "file": "game/accepted/library/include/common/types.h",
           "sha256": "943133AAE4A5A2DF5FC41F480D969DF1DAD701C2C238B70E2DB42E168C922AB7"
@@ -15515,7 +15844,7 @@
         {
           "name": "game/effect_model_e06_internal.h",
           "file": "game/accepted/library/include/game/effect_model_e06_internal.h",
-          "sha256": "5569920E36C59D17B29EC04D920A6E0BBF2EEF9BF8ED501EC6FDE33A042944F7"
+          "sha256": "1E139324E1B9BEBE23A8A2AD3D8E1F6DFE4268A2E67194EDA26FA08C0FBED00C"
         },
         {
           "name": "game/effect_model_e06.h",
@@ -15549,6 +15878,11 @@
       },
       "headers": [
         {
+          "name": "common/bcopy.h",
+          "file": "game/accepted/library/include/common/bcopy.h",
+          "sha256": "5F864CB010957C852B089D22F978F59808B77FD6CA9F80EAF3E0E2B4715DB159"
+        },
+        {
           "name": "common/types.h",
           "file": "game/accepted/library/include/common/types.h",
           "sha256": "943133AAE4A5A2DF5FC41F480D969DF1DAD701C2C238B70E2DB42E168C922AB7"
@@ -15561,7 +15895,7 @@
         {
           "name": "game/effect_model_e06_internal.h",
           "file": "game/accepted/library/include/game/effect_model_e06_internal.h",
-          "sha256": "5569920E36C59D17B29EC04D920A6E0BBF2EEF9BF8ED501EC6FDE33A042944F7"
+          "sha256": "1E139324E1B9BEBE23A8A2AD3D8E1F6DFE4268A2E67194EDA26FA08C0FBED00C"
         },
         {
           "name": "game/effect_model_e06.h",
@@ -15593,6 +15927,11 @@
       "bindings": {},
       "headers": [
         {
+          "name": "common/bcopy.h",
+          "file": "game/accepted/library/include/common/bcopy.h",
+          "sha256": "5F864CB010957C852B089D22F978F59808B77FD6CA9F80EAF3E0E2B4715DB159"
+        },
+        {
           "name": "common/types.h",
           "file": "game/accepted/library/include/common/types.h",
           "sha256": "943133AAE4A5A2DF5FC41F480D969DF1DAD701C2C238B70E2DB42E168C922AB7"
@@ -15605,7 +15944,7 @@
         {
           "name": "game/effect_model_e06_internal.h",
           "file": "game/accepted/library/include/game/effect_model_e06_internal.h",
-          "sha256": "5569920E36C59D17B29EC04D920A6E0BBF2EEF9BF8ED501EC6FDE33A042944F7"
+          "sha256": "1E139324E1B9BEBE23A8A2AD3D8E1F6DFE4268A2E67194EDA26FA08C0FBED00C"
         },
         {
           "name": "game/effect_model_e06.h",
@@ -15637,6 +15976,11 @@
       "bindings": {},
       "headers": [
         {
+          "name": "common/bcopy.h",
+          "file": "game/accepted/library/include/common/bcopy.h",
+          "sha256": "5F864CB010957C852B089D22F978F59808B77FD6CA9F80EAF3E0E2B4715DB159"
+        },
+        {
           "name": "common/types.h",
           "file": "game/accepted/library/include/common/types.h",
           "sha256": "943133AAE4A5A2DF5FC41F480D969DF1DAD701C2C238B70E2DB42E168C922AB7"
@@ -15649,7 +15993,7 @@
         {
           "name": "game/effect_model_e06_internal.h",
           "file": "game/accepted/library/include/game/effect_model_e06_internal.h",
-          "sha256": "5569920E36C59D17B29EC04D920A6E0BBF2EEF9BF8ED501EC6FDE33A042944F7"
+          "sha256": "1E139324E1B9BEBE23A8A2AD3D8E1F6DFE4268A2E67194EDA26FA08C0FBED00C"
         },
         {
           "name": "game/effect_model_e06.h",
@@ -15681,6 +16025,11 @@
       "bindings": {},
       "headers": [
         {
+          "name": "common/bcopy.h",
+          "file": "game/accepted/library/include/common/bcopy.h",
+          "sha256": "5F864CB010957C852B089D22F978F59808B77FD6CA9F80EAF3E0E2B4715DB159"
+        },
+        {
           "name": "common/types.h",
           "file": "game/accepted/library/include/common/types.h",
           "sha256": "943133AAE4A5A2DF5FC41F480D969DF1DAD701C2C238B70E2DB42E168C922AB7"
@@ -15693,7 +16042,7 @@
         {
           "name": "game/effect_model_e06_internal.h",
           "file": "game/accepted/library/include/game/effect_model_e06_internal.h",
-          "sha256": "5569920E36C59D17B29EC04D920A6E0BBF2EEF9BF8ED501EC6FDE33A042944F7"
+          "sha256": "1E139324E1B9BEBE23A8A2AD3D8E1F6DFE4268A2E67194EDA26FA08C0FBED00C"
         },
         {
           "name": "game/effect_model_e06.h",
@@ -15727,6 +16076,11 @@
       },
       "headers": [
         {
+          "name": "common/bcopy.h",
+          "file": "game/accepted/library/include/common/bcopy.h",
+          "sha256": "5F864CB010957C852B089D22F978F59808B77FD6CA9F80EAF3E0E2B4715DB159"
+        },
+        {
           "name": "common/types.h",
           "file": "game/accepted/library/include/common/types.h",
           "sha256": "943133AAE4A5A2DF5FC41F480D969DF1DAD701C2C238B70E2DB42E168C922AB7"
@@ -15739,7 +16093,7 @@
         {
           "name": "game/effect_model_e06_internal.h",
           "file": "game/accepted/library/include/game/effect_model_e06_internal.h",
-          "sha256": "5569920E36C59D17B29EC04D920A6E0BBF2EEF9BF8ED501EC6FDE33A042944F7"
+          "sha256": "1E139324E1B9BEBE23A8A2AD3D8E1F6DFE4268A2E67194EDA26FA08C0FBED00C"
         },
         {
           "name": "game/effect_model_e06.h",
@@ -15775,6 +16129,11 @@
       },
       "headers": [
         {
+          "name": "common/bcopy.h",
+          "file": "game/accepted/library/include/common/bcopy.h",
+          "sha256": "5F864CB010957C852B089D22F978F59808B77FD6CA9F80EAF3E0E2B4715DB159"
+        },
+        {
           "name": "common/types.h",
           "file": "game/accepted/library/include/common/types.h",
           "sha256": "943133AAE4A5A2DF5FC41F480D969DF1DAD701C2C238B70E2DB42E168C922AB7"
@@ -15787,7 +16146,7 @@
         {
           "name": "game/effect_model_e06_internal.h",
           "file": "game/accepted/library/include/game/effect_model_e06_internal.h",
-          "sha256": "5569920E36C59D17B29EC04D920A6E0BBF2EEF9BF8ED501EC6FDE33A042944F7"
+          "sha256": "1E139324E1B9BEBE23A8A2AD3D8E1F6DFE4268A2E67194EDA26FA08C0FBED00C"
         },
         {
           "name": "game/effect_model_e06.h",
@@ -15826,6 +16185,11 @@
       },
       "headers": [
         {
+          "name": "common/bcopy.h",
+          "file": "game/accepted/library/include/common/bcopy.h",
+          "sha256": "5F864CB010957C852B089D22F978F59808B77FD6CA9F80EAF3E0E2B4715DB159"
+        },
+        {
           "name": "common/types.h",
           "file": "game/accepted/library/include/common/types.h",
           "sha256": "943133AAE4A5A2DF5FC41F480D969DF1DAD701C2C238B70E2DB42E168C922AB7"
@@ -15838,7 +16202,7 @@
         {
           "name": "game/effect_model_e06_internal.h",
           "file": "game/accepted/library/include/game/effect_model_e06_internal.h",
-          "sha256": "5569920E36C59D17B29EC04D920A6E0BBF2EEF9BF8ED501EC6FDE33A042944F7"
+          "sha256": "1E139324E1B9BEBE23A8A2AD3D8E1F6DFE4268A2E67194EDA26FA08C0FBED00C"
         },
         {
           "name": "game/effect_model_e06.h",
@@ -15872,6 +16236,11 @@
       },
       "headers": [
         {
+          "name": "common/bcopy.h",
+          "file": "game/accepted/library/include/common/bcopy.h",
+          "sha256": "5F864CB010957C852B089D22F978F59808B77FD6CA9F80EAF3E0E2B4715DB159"
+        },
+        {
           "name": "common/types.h",
           "file": "game/accepted/library/include/common/types.h",
           "sha256": "943133AAE4A5A2DF5FC41F480D969DF1DAD701C2C238B70E2DB42E168C922AB7"
@@ -15884,7 +16253,7 @@
         {
           "name": "game/effect_model_e06_internal.h",
           "file": "game/accepted/library/include/game/effect_model_e06_internal.h",
-          "sha256": "5569920E36C59D17B29EC04D920A6E0BBF2EEF9BF8ED501EC6FDE33A042944F7"
+          "sha256": "1E139324E1B9BEBE23A8A2AD3D8E1F6DFE4268A2E67194EDA26FA08C0FBED00C"
         },
         {
           "name": "game/effect_model_e06.h",
@@ -15921,6 +16290,11 @@
       },
       "headers": [
         {
+          "name": "common/bcopy.h",
+          "file": "game/accepted/library/include/common/bcopy.h",
+          "sha256": "5F864CB010957C852B089D22F978F59808B77FD6CA9F80EAF3E0E2B4715DB159"
+        },
+        {
           "name": "common/types.h",
           "file": "game/accepted/library/include/common/types.h",
           "sha256": "943133AAE4A5A2DF5FC41F480D969DF1DAD701C2C238B70E2DB42E168C922AB7"
@@ -15933,7 +16307,7 @@
         {
           "name": "game/effect_model_e06_internal.h",
           "file": "game/accepted/library/include/game/effect_model_e06_internal.h",
-          "sha256": "5569920E36C59D17B29EC04D920A6E0BBF2EEF9BF8ED501EC6FDE33A042944F7"
+          "sha256": "1E139324E1B9BEBE23A8A2AD3D8E1F6DFE4268A2E67194EDA26FA08C0FBED00C"
         },
         {
           "name": "game/effect_model_e06.h",
@@ -15973,6 +16347,11 @@
       },
       "headers": [
         {
+          "name": "common/bcopy.h",
+          "file": "game/accepted/library/include/common/bcopy.h",
+          "sha256": "5F864CB010957C852B089D22F978F59808B77FD6CA9F80EAF3E0E2B4715DB159"
+        },
+        {
           "name": "common/types.h",
           "file": "game/accepted/library/include/common/types.h",
           "sha256": "943133AAE4A5A2DF5FC41F480D969DF1DAD701C2C238B70E2DB42E168C922AB7"
@@ -15985,7 +16364,7 @@
         {
           "name": "game/effect_model_e06_internal.h",
           "file": "game/accepted/library/include/game/effect_model_e06_internal.h",
-          "sha256": "5569920E36C59D17B29EC04D920A6E0BBF2EEF9BF8ED501EC6FDE33A042944F7"
+          "sha256": "1E139324E1B9BEBE23A8A2AD3D8E1F6DFE4268A2E67194EDA26FA08C0FBED00C"
         },
         {
           "name": "game/effect_model_e06.h",
@@ -16022,6 +16401,11 @@
       },
       "headers": [
         {
+          "name": "common/bcopy.h",
+          "file": "game/accepted/library/include/common/bcopy.h",
+          "sha256": "5F864CB010957C852B089D22F978F59808B77FD6CA9F80EAF3E0E2B4715DB159"
+        },
+        {
           "name": "common/types.h",
           "file": "game/accepted/library/include/common/types.h",
           "sha256": "943133AAE4A5A2DF5FC41F480D969DF1DAD701C2C238B70E2DB42E168C922AB7"
@@ -16034,7 +16418,7 @@
         {
           "name": "game/effect_model_e06_internal.h",
           "file": "game/accepted/library/include/game/effect_model_e06_internal.h",
-          "sha256": "5569920E36C59D17B29EC04D920A6E0BBF2EEF9BF8ED501EC6FDE33A042944F7"
+          "sha256": "1E139324E1B9BEBE23A8A2AD3D8E1F6DFE4268A2E67194EDA26FA08C0FBED00C"
         },
         {
           "name": "game/effect_model_e06.h",
@@ -16068,6 +16452,11 @@
       },
       "headers": [
         {
+          "name": "common/bcopy.h",
+          "file": "game/accepted/library/include/common/bcopy.h",
+          "sha256": "5F864CB010957C852B089D22F978F59808B77FD6CA9F80EAF3E0E2B4715DB159"
+        },
+        {
           "name": "common/types.h",
           "file": "game/accepted/library/include/common/types.h",
           "sha256": "943133AAE4A5A2DF5FC41F480D969DF1DAD701C2C238B70E2DB42E168C922AB7"
@@ -16080,7 +16469,7 @@
         {
           "name": "game/effect_model_e06_internal.h",
           "file": "game/accepted/library/include/game/effect_model_e06_internal.h",
-          "sha256": "5569920E36C59D17B29EC04D920A6E0BBF2EEF9BF8ED501EC6FDE33A042944F7"
+          "sha256": "1E139324E1B9BEBE23A8A2AD3D8E1F6DFE4268A2E67194EDA26FA08C0FBED00C"
         },
         {
           "name": "game/effect_model_e06.h",
@@ -16116,6 +16505,11 @@
       },
       "headers": [
         {
+          "name": "common/bcopy.h",
+          "file": "game/accepted/library/include/common/bcopy.h",
+          "sha256": "5F864CB010957C852B089D22F978F59808B77FD6CA9F80EAF3E0E2B4715DB159"
+        },
+        {
           "name": "common/types.h",
           "file": "game/accepted/library/include/common/types.h",
           "sha256": "943133AAE4A5A2DF5FC41F480D969DF1DAD701C2C238B70E2DB42E168C922AB7"
@@ -16128,7 +16522,7 @@
         {
           "name": "game/effect_model_e06_internal.h",
           "file": "game/accepted/library/include/game/effect_model_e06_internal.h",
-          "sha256": "5569920E36C59D17B29EC04D920A6E0BBF2EEF9BF8ED501EC6FDE33A042944F7"
+          "sha256": "1E139324E1B9BEBE23A8A2AD3D8E1F6DFE4268A2E67194EDA26FA08C0FBED00C"
         },
         {
           "name": "game/effect_model_e06.h",
@@ -16167,6 +16561,11 @@
       },
       "headers": [
         {
+          "name": "common/bcopy.h",
+          "file": "game/accepted/library/include/common/bcopy.h",
+          "sha256": "5F864CB010957C852B089D22F978F59808B77FD6CA9F80EAF3E0E2B4715DB159"
+        },
+        {
           "name": "common/types.h",
           "file": "game/accepted/library/include/common/types.h",
           "sha256": "943133AAE4A5A2DF5FC41F480D969DF1DAD701C2C238B70E2DB42E168C922AB7"
@@ -16179,7 +16578,7 @@
         {
           "name": "game/effect_model_e06_internal.h",
           "file": "game/accepted/library/include/game/effect_model_e06_internal.h",
-          "sha256": "5569920E36C59D17B29EC04D920A6E0BBF2EEF9BF8ED501EC6FDE33A042944F7"
+          "sha256": "1E139324E1B9BEBE23A8A2AD3D8E1F6DFE4268A2E67194EDA26FA08C0FBED00C"
         },
         {
           "name": "game/effect_model_e06.h",
@@ -16213,6 +16612,11 @@
       },
       "headers": [
         {
+          "name": "common/bcopy.h",
+          "file": "game/accepted/library/include/common/bcopy.h",
+          "sha256": "5F864CB010957C852B089D22F978F59808B77FD6CA9F80EAF3E0E2B4715DB159"
+        },
+        {
           "name": "common/types.h",
           "file": "game/accepted/library/include/common/types.h",
           "sha256": "943133AAE4A5A2DF5FC41F480D969DF1DAD701C2C238B70E2DB42E168C922AB7"
@@ -16225,7 +16629,7 @@
         {
           "name": "game/effect_model_e06_internal.h",
           "file": "game/accepted/library/include/game/effect_model_e06_internal.h",
-          "sha256": "5569920E36C59D17B29EC04D920A6E0BBF2EEF9BF8ED501EC6FDE33A042944F7"
+          "sha256": "1E139324E1B9BEBE23A8A2AD3D8E1F6DFE4268A2E67194EDA26FA08C0FBED00C"
         },
         {
           "name": "game/effect_model_e06.h",
@@ -16262,6 +16666,11 @@
       },
       "headers": [
         {
+          "name": "common/bcopy.h",
+          "file": "game/accepted/library/include/common/bcopy.h",
+          "sha256": "5F864CB010957C852B089D22F978F59808B77FD6CA9F80EAF3E0E2B4715DB159"
+        },
+        {
           "name": "common/types.h",
           "file": "game/accepted/library/include/common/types.h",
           "sha256": "943133AAE4A5A2DF5FC41F480D969DF1DAD701C2C238B70E2DB42E168C922AB7"
@@ -16274,7 +16683,7 @@
         {
           "name": "game/effect_model_e06_internal.h",
           "file": "game/accepted/library/include/game/effect_model_e06_internal.h",
-          "sha256": "5569920E36C59D17B29EC04D920A6E0BBF2EEF9BF8ED501EC6FDE33A042944F7"
+          "sha256": "1E139324E1B9BEBE23A8A2AD3D8E1F6DFE4268A2E67194EDA26FA08C0FBED00C"
         },
         {
           "name": "game/effect_model_e06.h",
@@ -16308,6 +16717,11 @@
       },
       "headers": [
         {
+          "name": "common/bcopy.h",
+          "file": "game/accepted/library/include/common/bcopy.h",
+          "sha256": "5F864CB010957C852B089D22F978F59808B77FD6CA9F80EAF3E0E2B4715DB159"
+        },
+        {
           "name": "common/types.h",
           "file": "game/accepted/library/include/common/types.h",
           "sha256": "943133AAE4A5A2DF5FC41F480D969DF1DAD701C2C238B70E2DB42E168C922AB7"
@@ -16320,7 +16734,7 @@
         {
           "name": "game/effect_model_e06_internal.h",
           "file": "game/accepted/library/include/game/effect_model_e06_internal.h",
-          "sha256": "5569920E36C59D17B29EC04D920A6E0BBF2EEF9BF8ED501EC6FDE33A042944F7"
+          "sha256": "1E139324E1B9BEBE23A8A2AD3D8E1F6DFE4268A2E67194EDA26FA08C0FBED00C"
         },
         {
           "name": "game/effect_model_e06.h",
@@ -16354,6 +16768,11 @@
       },
       "headers": [
         {
+          "name": "common/bcopy.h",
+          "file": "game/accepted/library/include/common/bcopy.h",
+          "sha256": "5F864CB010957C852B089D22F978F59808B77FD6CA9F80EAF3E0E2B4715DB159"
+        },
+        {
           "name": "common/types.h",
           "file": "game/accepted/library/include/common/types.h",
           "sha256": "943133AAE4A5A2DF5FC41F480D969DF1DAD701C2C238B70E2DB42E168C922AB7"
@@ -16366,7 +16785,7 @@
         {
           "name": "game/effect_model_e06_internal.h",
           "file": "game/accepted/library/include/game/effect_model_e06_internal.h",
-          "sha256": "5569920E36C59D17B29EC04D920A6E0BBF2EEF9BF8ED501EC6FDE33A042944F7"
+          "sha256": "1E139324E1B9BEBE23A8A2AD3D8E1F6DFE4268A2E67194EDA26FA08C0FBED00C"
         },
         {
           "name": "game/effect_model_e06.h",
@@ -16400,6 +16819,11 @@
       },
       "headers": [
         {
+          "name": "common/bcopy.h",
+          "file": "game/accepted/library/include/common/bcopy.h",
+          "sha256": "5F864CB010957C852B089D22F978F59808B77FD6CA9F80EAF3E0E2B4715DB159"
+        },
+        {
           "name": "common/types.h",
           "file": "game/accepted/library/include/common/types.h",
           "sha256": "943133AAE4A5A2DF5FC41F480D969DF1DAD701C2C238B70E2DB42E168C922AB7"
@@ -16412,7 +16836,7 @@
         {
           "name": "game/effect_model_e06_internal.h",
           "file": "game/accepted/library/include/game/effect_model_e06_internal.h",
-          "sha256": "5569920E36C59D17B29EC04D920A6E0BBF2EEF9BF8ED501EC6FDE33A042944F7"
+          "sha256": "1E139324E1B9BEBE23A8A2AD3D8E1F6DFE4268A2E67194EDA26FA08C0FBED00C"
         },
         {
           "name": "game/effect_model_e06.h",
@@ -16447,6 +16871,11 @@
       },
       "headers": [
         {
+          "name": "common/bcopy.h",
+          "file": "game/accepted/library/include/common/bcopy.h",
+          "sha256": "5F864CB010957C852B089D22F978F59808B77FD6CA9F80EAF3E0E2B4715DB159"
+        },
+        {
           "name": "common/types.h",
           "file": "game/accepted/library/include/common/types.h",
           "sha256": "943133AAE4A5A2DF5FC41F480D969DF1DAD701C2C238B70E2DB42E168C922AB7"
@@ -16464,7 +16893,7 @@
         {
           "name": "game/effect_model_e06_internal.h",
           "file": "game/accepted/library/include/game/effect_model_e06_internal.h",
-          "sha256": "5569920E36C59D17B29EC04D920A6E0BBF2EEF9BF8ED501EC6FDE33A042944F7"
+          "sha256": "1E139324E1B9BEBE23A8A2AD3D8E1F6DFE4268A2E67194EDA26FA08C0FBED00C"
         },
         {
           "name": "game/effect_model_e06.h",
@@ -16499,6 +16928,11 @@
       },
       "headers": [
         {
+          "name": "common/bcopy.h",
+          "file": "game/accepted/library/include/common/bcopy.h",
+          "sha256": "5F864CB010957C852B089D22F978F59808B77FD6CA9F80EAF3E0E2B4715DB159"
+        },
+        {
           "name": "common/types.h",
           "file": "game/accepted/library/include/common/types.h",
           "sha256": "943133AAE4A5A2DF5FC41F480D969DF1DAD701C2C238B70E2DB42E168C922AB7"
@@ -16516,7 +16950,7 @@
         {
           "name": "game/effect_model_e06_internal.h",
           "file": "game/accepted/library/include/game/effect_model_e06_internal.h",
-          "sha256": "5569920E36C59D17B29EC04D920A6E0BBF2EEF9BF8ED501EC6FDE33A042944F7"
+          "sha256": "1E139324E1B9BEBE23A8A2AD3D8E1F6DFE4268A2E67194EDA26FA08C0FBED00C"
         },
         {
           "name": "game/effect_model_e06.h",
@@ -16570,6 +17004,11 @@
       },
       "headers": [
         {
+          "name": "common/bcopy.h",
+          "file": "game/accepted/library/include/common/bcopy.h",
+          "sha256": "5F864CB010957C852B089D22F978F59808B77FD6CA9F80EAF3E0E2B4715DB159"
+        },
+        {
           "name": "common/types.h",
           "file": "game/accepted/library/include/common/types.h",
           "sha256": "943133AAE4A5A2DF5FC41F480D969DF1DAD701C2C238B70E2DB42E168C922AB7"
@@ -16582,7 +17021,7 @@
         {
           "name": "game/effect_model_e06_internal.h",
           "file": "game/accepted/library/include/game/effect_model_e06_internal.h",
-          "sha256": "5569920E36C59D17B29EC04D920A6E0BBF2EEF9BF8ED501EC6FDE33A042944F7"
+          "sha256": "1E139324E1B9BEBE23A8A2AD3D8E1F6DFE4268A2E67194EDA26FA08C0FBED00C"
         },
         {
           "name": "game/effect_model_e06.h",
@@ -18637,7 +19076,7 @@
         {
           "name": "game/effect_math_e04.h",
           "file": "game/accepted/library/include/game/effect_math_e04.h",
-          "sha256": "3ED8AB74F4DE59C371E1998512E89AA8E85748203AB7F517D7B33C32763677EB"
+          "sha256": "5FA1FC485AE971E3C2ECC28101516F2656B3A4392C2FA6EBD46D08E5EFF582B1"
         }
       ],
       "tables": []
@@ -18665,7 +19104,7 @@
         {
           "name": "game/effect_math_e04.h",
           "file": "game/accepted/library/include/game/effect_math_e04.h",
-          "sha256": "3ED8AB74F4DE59C371E1998512E89AA8E85748203AB7F517D7B33C32763677EB"
+          "sha256": "5FA1FC485AE971E3C2ECC28101516F2656B3A4392C2FA6EBD46D08E5EFF582B1"
         }
       ],
       "tables": []
@@ -18693,7 +19132,7 @@
         {
           "name": "game/effect_math_e04.h",
           "file": "game/accepted/library/include/game/effect_math_e04.h",
-          "sha256": "3ED8AB74F4DE59C371E1998512E89AA8E85748203AB7F517D7B33C32763677EB"
+          "sha256": "5FA1FC485AE971E3C2ECC28101516F2656B3A4392C2FA6EBD46D08E5EFF582B1"
         }
       ],
       "tables": []
@@ -18724,7 +19163,7 @@
         {
           "name": "game/effect_math_e04.h",
           "file": "game/accepted/library/include/game/effect_math_e04.h",
-          "sha256": "3ED8AB74F4DE59C371E1998512E89AA8E85748203AB7F517D7B33C32763677EB"
+          "sha256": "5FA1FC485AE971E3C2ECC28101516F2656B3A4392C2FA6EBD46D08E5EFF582B1"
         }
       ],
       "tables": []
@@ -18732,7 +19171,7 @@
     {
       "symbol": "func_0026C4EC",
       "source": "game/accepted/library/src/lib/func_0026C4EC.c",
-      "sourceSha256": "3382F22CCE4DE0906DE278523D04031B760C8638DDEEFCB7E6F61362B9FA8C12",
+      "sourceSha256": "6C0FF81401700D9FB5D87BE8C5FAC84EDBC383D57C089A4C706CFAF3D937092B",
       "address": 2149677372,
       "start": 2540780,
       "size": 112,
@@ -18744,24 +19183,29 @@
         }
       ],
       "bindings": {
-        "func_0020BFF8": 2149354344,
-        "func_0020C2D8": 2149355080
+        "battle_actor_is_side_one": 2149354344,
+        "battle_actor_has_flag_5": 2149355080
       },
       "headers": [
         {
           "name": "game/battle_predicates.h",
           "file": "game/accepted/library/include/game/battle_predicates.h",
-          "sha256": "08F5B79BE1EBDB982087BBC638F510D673A940F1945DB12A88F25922F3002491"
+          "sha256": "8EF3994BC638824E64B67C3D8BDD51A13186459B5DEF985B50C3CC92E1AB2C53"
         },
         {
           "name": "game/battle_roster_record.h",
           "file": "game/accepted/library/include/game/battle_roster_record.h",
-          "sha256": "5E67C8E3F99D2E619A65F3325E93766DD17C738862B2A97DE6C0F3604C7A79CB"
+          "sha256": "6FA4244F4FF4C59006E95A19ADD4C7E7342E298979B5854C5E6A5582C6252BA6"
+        },
+        {
+          "name": "game/battle_roster_types.h",
+          "file": "game/accepted/library/include/game/battle_roster_types.h",
+          "sha256": "FB035E8F1DB37D824FD8CB45C4408A029A063CB20C91596E89D391B8D5B64660"
         },
         {
           "name": "game/effect_math_e04.h",
           "file": "game/accepted/library/include/game/effect_math_e04.h",
-          "sha256": "3ED8AB74F4DE59C371E1998512E89AA8E85748203AB7F517D7B33C32763677EB"
+          "sha256": "5FA1FC485AE971E3C2ECC28101516F2656B3A4392C2FA6EBD46D08E5EFF582B1"
         }
       ],
       "tables": []
@@ -18769,7 +19213,7 @@
     {
       "symbol": "func_0026C55C",
       "source": "game/accepted/library/src/lib/func_0026C55C.c",
-      "sourceSha256": "BCDB293D1582193EFECB27A084D6794755FBB5979C15355A1536D1447603046A",
+      "sourceSha256": "1EADFD978046E6CA7ECA5DB0B4FD8047124681D071B68FAFAB8B45368EA71E2D",
       "address": 2149677484,
       "start": 2540892,
       "size": 296,
@@ -18781,8 +19225,8 @@
         }
       ],
       "bindings": {
-        "func_0020BFF8": 2149354344,
-        "func_0020C2D8": 2149355080,
+        "battle_actor_is_side_one": 2149354344,
+        "battle_actor_has_flag_5": 2149355080,
         "func_0025EFC8": 2149622808,
         "func_0025EEF8": 2149622600,
         "func_00028C40": 2148108352
@@ -18791,17 +19235,22 @@
         {
           "name": "game/battle_predicates.h",
           "file": "game/accepted/library/include/game/battle_predicates.h",
-          "sha256": "08F5B79BE1EBDB982087BBC638F510D673A940F1945DB12A88F25922F3002491"
+          "sha256": "8EF3994BC638824E64B67C3D8BDD51A13186459B5DEF985B50C3CC92E1AB2C53"
         },
         {
           "name": "game/battle_roster_record.h",
           "file": "game/accepted/library/include/game/battle_roster_record.h",
-          "sha256": "5E67C8E3F99D2E619A65F3325E93766DD17C738862B2A97DE6C0F3604C7A79CB"
+          "sha256": "6FA4244F4FF4C59006E95A19ADD4C7E7342E298979B5854C5E6A5582C6252BA6"
+        },
+        {
+          "name": "game/battle_roster_types.h",
+          "file": "game/accepted/library/include/game/battle_roster_types.h",
+          "sha256": "FB035E8F1DB37D824FD8CB45C4408A029A063CB20C91596E89D391B8D5B64660"
         },
         {
           "name": "game/effect_math_e04.h",
           "file": "game/accepted/library/include/game/effect_math_e04.h",
-          "sha256": "3ED8AB74F4DE59C371E1998512E89AA8E85748203AB7F517D7B33C32763677EB"
+          "sha256": "5FA1FC485AE971E3C2ECC28101516F2656B3A4392C2FA6EBD46D08E5EFF582B1"
         }
       ],
       "tables": []
@@ -18809,7 +19258,7 @@
     {
       "symbol": "func_0026C684",
       "source": "game/accepted/library/src/lib/func_0026C684.c",
-      "sourceSha256": "E70FC4677052B4B4540F9981EA5CC3878F9295509A902E3D2431E5B9ABE2D716",
+      "sourceSha256": "988E9F130259080F721173A70A8FBD3514728B5748DBF9050A381459BA94A938",
       "address": 2149677780,
       "start": 2541188,
       "size": 320,
@@ -18821,8 +19270,8 @@
         }
       ],
       "bindings": {
-        "func_0020BFF8": 2149354344,
-        "func_0020C2D8": 2149355080,
+        "battle_actor_is_side_one": 2149354344,
+        "battle_actor_has_flag_5": 2149355080,
         "func_0025EFC8": 2149622808,
         "func_0025EEF8": 2149622600,
         "func_00028C40": 2148108352
@@ -18831,17 +19280,22 @@
         {
           "name": "game/battle_predicates.h",
           "file": "game/accepted/library/include/game/battle_predicates.h",
-          "sha256": "08F5B79BE1EBDB982087BBC638F510D673A940F1945DB12A88F25922F3002491"
+          "sha256": "8EF3994BC638824E64B67C3D8BDD51A13186459B5DEF985B50C3CC92E1AB2C53"
         },
         {
           "name": "game/battle_roster_record.h",
           "file": "game/accepted/library/include/game/battle_roster_record.h",
-          "sha256": "5E67C8E3F99D2E619A65F3325E93766DD17C738862B2A97DE6C0F3604C7A79CB"
+          "sha256": "6FA4244F4FF4C59006E95A19ADD4C7E7342E298979B5854C5E6A5582C6252BA6"
+        },
+        {
+          "name": "game/battle_roster_types.h",
+          "file": "game/accepted/library/include/game/battle_roster_types.h",
+          "sha256": "FB035E8F1DB37D824FD8CB45C4408A029A063CB20C91596E89D391B8D5B64660"
         },
         {
           "name": "game/effect_math_e04.h",
           "file": "game/accepted/library/include/game/effect_math_e04.h",
-          "sha256": "3ED8AB74F4DE59C371E1998512E89AA8E85748203AB7F517D7B33C32763677EB"
+          "sha256": "5FA1FC485AE971E3C2ECC28101516F2656B3A4392C2FA6EBD46D08E5EFF582B1"
         }
       ],
       "tables": []
@@ -18869,7 +19323,7 @@
         {
           "name": "game/effect_math_e04.h",
           "file": "game/accepted/library/include/game/effect_math_e04.h",
-          "sha256": "3ED8AB74F4DE59C371E1998512E89AA8E85748203AB7F517D7B33C32763677EB"
+          "sha256": "5FA1FC485AE971E3C2ECC28101516F2656B3A4392C2FA6EBD46D08E5EFF582B1"
         }
       ],
       "tables": []
@@ -18877,7 +19331,7 @@
     {
       "symbol": "func_0026C834",
       "source": "game/accepted/library/src/lib/func_0026C834.c",
-      "sourceSha256": "02DF3D0D965C0377FF315E6E61E0F0AF96BCAD7C4B2ADB4CB41F177F0C3F80DB",
+      "sourceSha256": "883B2092E277DBE09A4E50646FF9906C858AD3B197F44B6D7B4520D2797B0E42",
       "address": 2149678212,
       "start": 2541620,
       "size": 120,
@@ -18889,7 +19343,7 @@
         }
       ],
       "bindings": {
-        "func_0020C478": 2149355496,
+        "battle_roster_lookup_actor": 2149355496,
         "func_0025F770": 2149624768,
         "func_0025F7C0": 2149624848,
         "func_0025F798": 2149624808
@@ -18898,7 +19352,7 @@
         {
           "name": "game/effect_math_e04.h",
           "file": "game/accepted/library/include/game/effect_math_e04.h",
-          "sha256": "3ED8AB74F4DE59C371E1998512E89AA8E85748203AB7F517D7B33C32763677EB"
+          "sha256": "5FA1FC485AE971E3C2ECC28101516F2656B3A4392C2FA6EBD46D08E5EFF582B1"
         }
       ],
       "tables": []
@@ -18924,7 +19378,7 @@
         {
           "name": "game/effect_math_e04.h",
           "file": "game/accepted/library/include/game/effect_math_e04.h",
-          "sha256": "3ED8AB74F4DE59C371E1998512E89AA8E85748203AB7F517D7B33C32763677EB"
+          "sha256": "5FA1FC485AE971E3C2ECC28101516F2656B3A4392C2FA6EBD46D08E5EFF582B1"
         }
       ],
       "tables": []
@@ -18932,7 +19386,7 @@
     {
       "symbol": "func_0026C90C",
       "source": "game/accepted/library/src/lib/func_0026C90C.c",
-      "sourceSha256": "FCFAA4678F346C2CD65A0BD9F9F926483EC30870B8037BF7EC67EDC3640BA972",
+      "sourceSha256": "575310DB86351D34A7854F217404B2DA6189692F69257B12E41ED5EC6C4410BD",
       "address": 2149678428,
       "start": 2541836,
       "size": 100,
@@ -18944,14 +19398,14 @@
         }
       ],
       "bindings": {
-        "func_0020C478": 2149355496,
+        "battle_roster_lookup_actor": 2149355496,
         "func_001F0E64": 2149243348
       },
       "headers": [
         {
           "name": "game/effect_math_e04.h",
           "file": "game/accepted/library/include/game/effect_math_e04.h",
-          "sha256": "3ED8AB74F4DE59C371E1998512E89AA8E85748203AB7F517D7B33C32763677EB"
+          "sha256": "5FA1FC485AE971E3C2ECC28101516F2656B3A4392C2FA6EBD46D08E5EFF582B1"
         }
       ],
       "tables": []
@@ -18959,7 +19413,7 @@
     {
       "symbol": "func_0026C970",
       "source": "game/accepted/library/src/lib/func_0026C970.c",
-      "sourceSha256": "F2672912C879CD80FE5A6555A7573D449203C3EE8EE7869BC69DA5E0F4488884",
+      "sourceSha256": "A5DB9559BA269DDBB654C386BC4D5A0CE3343A397F11CE5D22B399226128CB02",
       "address": 2149678528,
       "start": 2541936,
       "size": 36,
@@ -18975,9 +19429,14 @@
       },
       "headers": [
         {
+          "name": "common/bcopy.h",
+          "file": "game/accepted/library/include/common/bcopy.h",
+          "sha256": "5F864CB010957C852B089D22F978F59808B77FD6CA9F80EAF3E0E2B4715DB159"
+        },
+        {
           "name": "game/effect_math_e04.h",
           "file": "game/accepted/library/include/game/effect_math_e04.h",
-          "sha256": "3ED8AB74F4DE59C371E1998512E89AA8E85748203AB7F517D7B33C32763677EB"
+          "sha256": "5FA1FC485AE971E3C2ECC28101516F2656B3A4392C2FA6EBD46D08E5EFF582B1"
         }
       ],
       "tables": []
@@ -18985,7 +19444,7 @@
     {
       "symbol": "func_0026C994",
       "source": "game/accepted/library/src/lib/func_0026C994.c",
-      "sourceSha256": "32065AB64FDDAB8499876DD40C222B7A58B95F8749507A39C888407B01703CA8",
+      "sourceSha256": "765F580E0AA4C873717137DE856083706368D02547F7C1FBEDB93308944519F9",
       "address": 2149678564,
       "start": 2541972,
       "size": 56,
@@ -18997,14 +19456,19 @@
         }
       ],
       "bindings": {
-        "func_0020C478": 2149355496,
+        "battle_roster_lookup_actor": 2149355496,
         "func_00023460": 2148085856
       },
       "headers": [
         {
+          "name": "common/bcopy.h",
+          "file": "game/accepted/library/include/common/bcopy.h",
+          "sha256": "5F864CB010957C852B089D22F978F59808B77FD6CA9F80EAF3E0E2B4715DB159"
+        },
+        {
           "name": "game/effect_math_e04.h",
           "file": "game/accepted/library/include/game/effect_math_e04.h",
-          "sha256": "3ED8AB74F4DE59C371E1998512E89AA8E85748203AB7F517D7B33C32763677EB"
+          "sha256": "5FA1FC485AE971E3C2ECC28101516F2656B3A4392C2FA6EBD46D08E5EFF582B1"
         }
       ],
       "tables": []
@@ -19031,7 +19495,7 @@
         {
           "name": "game/effect_math_e04.h",
           "file": "game/accepted/library/include/game/effect_math_e04.h",
-          "sha256": "3ED8AB74F4DE59C371E1998512E89AA8E85748203AB7F517D7B33C32763677EB"
+          "sha256": "5FA1FC485AE971E3C2ECC28101516F2656B3A4392C2FA6EBD46D08E5EFF582B1"
         }
       ],
       "tables": []
@@ -19055,7 +19519,7 @@
         {
           "name": "game/effect_math_e04.h",
           "file": "game/accepted/library/include/game/effect_math_e04.h",
-          "sha256": "3ED8AB74F4DE59C371E1998512E89AA8E85748203AB7F517D7B33C32763677EB"
+          "sha256": "5FA1FC485AE971E3C2ECC28101516F2656B3A4392C2FA6EBD46D08E5EFF582B1"
         }
       ],
       "tables": []
@@ -19085,7 +19549,7 @@
         {
           "name": "game/effect_math_e04.h",
           "file": "game/accepted/library/include/game/effect_math_e04.h",
-          "sha256": "3ED8AB74F4DE59C371E1998512E89AA8E85748203AB7F517D7B33C32763677EB"
+          "sha256": "5FA1FC485AE971E3C2ECC28101516F2656B3A4392C2FA6EBD46D08E5EFF582B1"
         }
       ],
       "tables": []
@@ -19124,7 +19588,7 @@
         {
           "name": "game/effect_math_e04.h",
           "file": "game/accepted/library/include/game/effect_math_e04.h",
-          "sha256": "3ED8AB74F4DE59C371E1998512E89AA8E85748203AB7F517D7B33C32763677EB"
+          "sha256": "5FA1FC485AE971E3C2ECC28101516F2656B3A4392C2FA6EBD46D08E5EFF582B1"
         }
       ],
       "tables": []
@@ -19132,7 +19596,7 @@
     {
       "symbol": "func_0026ce74",
       "source": "game/accepted/library/src/lib/func_0026ce74.c",
-      "sourceSha256": "FB95BF1A95BA70D8FFD3E6E96FA62B985D88DF6E13C0FD758229BA36C707B531",
+      "sourceSha256": "124988EFA57B71E874BE6BD9870039DDC422A6F5127AA445D6895DEC0271266F",
       "address": 2149679812,
       "start": 2543220,
       "size": 1248,
@@ -19165,7 +19629,7 @@
         "func_0025F058": 2149622952,
         "func_00262434": 2149636228,
         "func_002623C4": 2149636116,
-        "func_0020C478": 2149355496,
+        "battle_roster_lookup_actor": 2149355496,
         "func_0026C7C4": 2149678100,
         "func_00269798": 2149665768,
         "func_0026C684": 2149677780,
@@ -19208,12 +19672,12 @@
         {
           "name": "game/effect_math_e04.h",
           "file": "game/accepted/library/include/game/effect_math_e04.h",
-          "sha256": "3ED8AB74F4DE59C371E1998512E89AA8E85748203AB7F517D7B33C32763677EB"
+          "sha256": "5FA1FC485AE971E3C2ECC28101516F2656B3A4392C2FA6EBD46D08E5EFF582B1"
         },
         {
           "name": "game/effect_presentation_p06_internal.h",
           "file": "game/accepted/library/include/game/effect_presentation_p06_internal.h",
-          "sha256": "02C8761D5B44B1D04FED7EB034D6D1E406ECD3B55C648FD6724F53DF4EC35475"
+          "sha256": "3E54C612A05550464B646E27A5DC356D451B584A33FDBB4F78EA4C26BA206C79"
         },
         {
           "name": "game/effect_presentation_p06.h",
@@ -19231,7 +19695,7 @@
     {
       "symbol": "func_0026d354",
       "source": "game/accepted/library/src/lib/func_0026d354.c",
-      "sourceSha256": "230ACA26FD69C7907371523821C09A34D2A35EB77BDD091AA278CEB65E128D72",
+      "sourceSha256": "DC2B28995B767B5B0B40DBB64EF89402229781A62289DB7E7ECF055918BB5215",
       "address": 2149681060,
       "start": 2544468,
       "size": 796,
@@ -19253,8 +19717,8 @@
         "func_0026FBF0": 2149691456,
         "func_00262AB0": 2149637888,
         "func_0026285C": 2149637292,
-        "func_0020C478": 2149355496,
-        "func_0020C014": 2149354372,
+        "battle_roster_lookup_actor": 2149355496,
+        "battle_actor_is_side_zero": 2149354372,
         "func_0026F548": 2149689752,
         "func_0024E9BC": 2149555708,
         "D_800EB240": 2148446784,
@@ -19427,7 +19891,7 @@
         {
           "name": "game/effect_math_e04.h",
           "file": "game/accepted/library/include/game/effect_math_e04.h",
-          "sha256": "3ED8AB74F4DE59C371E1998512E89AA8E85748203AB7F517D7B33C32763677EB"
+          "sha256": "5FA1FC485AE971E3C2ECC28101516F2656B3A4392C2FA6EBD46D08E5EFF582B1"
         },
         {
           "name": "game/effect_runtime_e03.h",
@@ -19488,7 +19952,7 @@
         {
           "name": "game/effect_math_e04.h",
           "file": "game/accepted/library/include/game/effect_math_e04.h",
-          "sha256": "3ED8AB74F4DE59C371E1998512E89AA8E85748203AB7F517D7B33C32763677EB"
+          "sha256": "5FA1FC485AE971E3C2ECC28101516F2656B3A4392C2FA6EBD46D08E5EFF582B1"
         }
       ],
       "tables": []
@@ -19496,7 +19960,7 @@
     {
       "symbol": "func_0026dcf0",
       "source": "game/accepted/library/src/lib/func_0026dcf0.c",
-      "sourceSha256": "90E6F9075EABFADC646724A142DE3240AFFD0230F42869774431DB256E5286E9",
+      "sourceSha256": "5EA9BDC30230362227543F53FB548F7F16E89B79F02A62D21CD3CE9BF932437C",
       "address": 2149683520,
       "start": 2546928,
       "size": 1308,
@@ -19527,7 +19991,7 @@
         "p01_context_80220F68": 2149715816,
         "func_0025F058": 2149622952,
         "func_002623C4": 2149636116,
-        "func_0020C478": 2149355496,
+        "battle_roster_lookup_actor": 2149355496,
         "func_0026C7C4": 2149678100,
         "func_00269798": 2149665768,
         "func_0026C684": 2149677780,
@@ -19570,12 +20034,12 @@
         {
           "name": "game/effect_math_e04.h",
           "file": "game/accepted/library/include/game/effect_math_e04.h",
-          "sha256": "3ED8AB74F4DE59C371E1998512E89AA8E85748203AB7F517D7B33C32763677EB"
+          "sha256": "5FA1FC485AE971E3C2ECC28101516F2656B3A4392C2FA6EBD46D08E5EFF582B1"
         },
         {
           "name": "game/effect_presentation_p06_internal.h",
           "file": "game/accepted/library/include/game/effect_presentation_p06_internal.h",
-          "sha256": "02C8761D5B44B1D04FED7EB034D6D1E406ECD3B55C648FD6724F53DF4EC35475"
+          "sha256": "3E54C612A05550464B646E27A5DC356D451B584A33FDBB4F78EA4C26BA206C79"
         },
         {
           "name": "game/effect_presentation_p06.h",
@@ -19593,7 +20057,7 @@
     {
       "symbol": "func_0026e20c",
       "source": "game/accepted/library/src/lib/func_0026e20c.c",
-      "sourceSha256": "E29F6D4320AA96455E712F79619365BCAD0337815E112891EE9B08F9A1CF1FD6",
+      "sourceSha256": "1B8E62A97A99F5BADFD6464992C33B63834600AE57F4A6352A1B427861396CAA",
       "address": 2149684828,
       "start": 2548236,
       "size": 788,
@@ -19614,8 +20078,8 @@
         "func_0026d918": 2149682536,
         "func_00262AB0": 2149637888,
         "func_0026285C": 2149637292,
-        "func_0020C478": 2149355496,
-        "func_0020C014": 2149354372,
+        "battle_roster_lookup_actor": 2149355496,
+        "battle_actor_is_side_zero": 2149354372,
         "func_0026F548": 2149689752,
         "func_0024E9BC": 2149555708,
         "D_800EB240": 2148446784,
@@ -19737,7 +20201,7 @@
     {
       "symbol": "func_0026e64c",
       "source": "game/accepted/library/src/lib/func_0026e64c.c",
-      "sourceSha256": "5D55DDCFCBF21231B9D743DD169538164B1047604AE484EAEFBC31ED2C1F1D5A",
+      "sourceSha256": "B5319114D06433A91E5C49961EE37DE808C060CC62431BA7B4FFB62EBBB13BD5",
       "address": 2149685916,
       "start": 2549324,
       "size": 1908,
@@ -19762,7 +20226,7 @@
         "D_800EB290": 2148446864,
         "func_00262C94": 2149638372,
         "func_0026241C": 2149636204,
-        "func_0020C478": 2149355496,
+        "battle_roster_lookup_actor": 2149355496,
         "func_0026C7C4": 2149678100,
         "func_0020D590": 2149359872,
         "func_0025EF78": 2149622728,
@@ -19818,12 +20282,12 @@
         {
           "name": "game/effect_math_e04.h",
           "file": "game/accepted/library/include/game/effect_math_e04.h",
-          "sha256": "3ED8AB74F4DE59C371E1998512E89AA8E85748203AB7F517D7B33C32763677EB"
+          "sha256": "5FA1FC485AE971E3C2ECC28101516F2656B3A4392C2FA6EBD46D08E5EFF582B1"
         },
         {
           "name": "game/effect_presentation_p06_internal.h",
           "file": "game/accepted/library/include/game/effect_presentation_p06_internal.h",
-          "sha256": "02C8761D5B44B1D04FED7EB034D6D1E406ECD3B55C648FD6724F53DF4EC35475"
+          "sha256": "3E54C612A05550464B646E27A5DC356D451B584A33FDBB4F78EA4C26BA206C79"
         },
         {
           "name": "game/effect_presentation_p06.h",
@@ -19873,7 +20337,7 @@
     {
       "symbol": "func_0026ee18",
       "source": "game/accepted/library/src/lib/func_0026ee18.c",
-      "sourceSha256": "5D9A8AE7DE0659B96AA3E8466A4D7CF3E4B3A416FB2215775AB3F15A70823445",
+      "sourceSha256": "101391427C0BD66D99DE2E1F32947416B715FC92A2EBD44CD2FD08CC20E48234",
       "address": 2149687912,
       "start": 2551320,
       "size": 788,
@@ -19894,8 +20358,8 @@
         "func_0026d918": 2149682536,
         "func_00262AB0": 2149637888,
         "func_0026285C": 2149637292,
-        "func_0020C478": 2149355496,
-        "func_0020C014": 2149354372,
+        "battle_roster_lookup_actor": 2149355496,
+        "battle_actor_is_side_zero": 2149354372,
         "func_0026F548": 2149689752,
         "func_0024E9BC": 2149555708,
         "D_800EB240": 2148446784,
@@ -19985,7 +20449,7 @@
     {
       "symbol": "func_0026F1E0",
       "source": "game/accepted/library/src/lib/func_0026F1E0.c",
-      "sourceSha256": "26A3F737A942079EECEF48370012876C0AF0B1A5D936E7BD83AFF2D783A34570",
+      "sourceSha256": "A4830F0B7C07812420E21318CBC2A56B45FF72D4B1DB2E50402FE35BC1DD6B7A",
       "address": 2149688880,
       "start": 2552288,
       "size": 872,
@@ -20000,8 +20464,8 @@
         "func_00262B68": 2149638072,
         "p02_word_80220F68": 2149715816,
         "p02_word_80220F6C": 2149715820,
-        "func_0020C478": 2149355496,
-        "func_0020C014": 2149354372,
+        "battle_roster_lookup_actor": 2149355496,
+        "battle_actor_is_side_zero": 2149354372,
         "func_00262830": 2149637248
       },
       "headers": [
@@ -20185,7 +20649,7 @@
         {
           "name": "game/effect_math_e04.h",
           "file": "game/accepted/library/include/game/effect_math_e04.h",
-          "sha256": "3ED8AB74F4DE59C371E1998512E89AA8E85748203AB7F517D7B33C32763677EB"
+          "sha256": "5FA1FC485AE971E3C2ECC28101516F2656B3A4392C2FA6EBD46D08E5EFF582B1"
         },
         {
           "name": "game/effect_runtime_e03.h",
@@ -20243,7 +20707,7 @@
         {
           "name": "game/effect_math_e04.h",
           "file": "game/accepted/library/include/game/effect_math_e04.h",
-          "sha256": "3ED8AB74F4DE59C371E1998512E89AA8E85748203AB7F517D7B33C32763677EB"
+          "sha256": "5FA1FC485AE971E3C2ECC28101516F2656B3A4392C2FA6EBD46D08E5EFF582B1"
         }
       ],
       "tables": []
@@ -20290,7 +20754,7 @@
         {
           "name": "game/effect_math_e04.h",
           "file": "game/accepted/library/include/game/effect_math_e04.h",
-          "sha256": "3ED8AB74F4DE59C371E1998512E89AA8E85748203AB7F517D7B33C32763677EB"
+          "sha256": "5FA1FC485AE971E3C2ECC28101516F2656B3A4392C2FA6EBD46D08E5EFF582B1"
         },
         {
           "name": "game/effect_presentation_p04.h",
@@ -20394,7 +20858,7 @@
         {
           "name": "game/effect_math_e04.h",
           "file": "game/accepted/library/include/game/effect_math_e04.h",
-          "sha256": "3ED8AB74F4DE59C371E1998512E89AA8E85748203AB7F517D7B33C32763677EB"
+          "sha256": "5FA1FC485AE971E3C2ECC28101516F2656B3A4392C2FA6EBD46D08E5EFF582B1"
         }
       ],
       "tables": []
@@ -20402,7 +20866,7 @@
     {
       "symbol": "func_002705EC",
       "source": "game/accepted/library/src/lib/func_002705EC.c",
-      "sourceSha256": "35CF9B248EFC4AC6B98BCE971449B41FF4B4F72C3E3935779B8E536AB98EB286",
+      "sourceSha256": "3950CE89F4D07493FECBB5928208A302E9C2A63ABE67D3469EDF5B811941B880",
       "address": 2149694012,
       "start": 2557420,
       "size": 1544,
@@ -20431,7 +20895,7 @@
         "func_00262AB0": 2149637888,
         "func_0025F058": 2149622952,
         "func_002623C4": 2149636116,
-        "func_0020C478": 2149355496,
+        "battle_roster_lookup_actor": 2149355496,
         "func_0026C7C4": 2149678100,
         "func_00269798": 2149665768,
         "func_0026C684": 2149677780,
@@ -20474,12 +20938,12 @@
         {
           "name": "game/effect_math_e04.h",
           "file": "game/accepted/library/include/game/effect_math_e04.h",
-          "sha256": "3ED8AB74F4DE59C371E1998512E89AA8E85748203AB7F517D7B33C32763677EB"
+          "sha256": "5FA1FC485AE971E3C2ECC28101516F2656B3A4392C2FA6EBD46D08E5EFF582B1"
         },
         {
           "name": "game/effect_presentation_p06_internal.h",
           "file": "game/accepted/library/include/game/effect_presentation_p06_internal.h",
-          "sha256": "02C8761D5B44B1D04FED7EB034D6D1E406ECD3B55C648FD6724F53DF4EC35475"
+          "sha256": "3E54C612A05550464B646E27A5DC356D451B584A33FDBB4F78EA4C26BA206C79"
         },
         {
           "name": "game/effect_presentation_p06.h",
@@ -20497,7 +20961,7 @@
     {
       "symbol": "func_00270BF4",
       "source": "game/accepted/library/src/lib/func_00270BF4.c",
-      "sourceSha256": "A7853285852F37D98709E6CED70981CDF22FDCFC47D90561D9424C4F8C229E59",
+      "sourceSha256": "4F17242F07CBECFBDE26E2C96E3AC2B2EC52BDCE8082918CCF58307A4488325C",
       "address": 2149695556,
       "start": 2558964,
       "size": 796,
@@ -20518,8 +20982,8 @@
         "func_0026FBF0": 2149691456,
         "func_00262AB0": 2149637888,
         "func_0026285C": 2149637292,
-        "func_0020C478": 2149355496,
-        "func_0020C014": 2149354372,
+        "battle_roster_lookup_actor": 2149355496,
+        "battle_actor_is_side_zero": 2149354372,
         "func_0026F1E0": 2149688880,
         "func_0024E9BC": 2149555708,
         "D_800EB240": 2148446784,
@@ -20637,7 +21101,7 @@
     {
       "symbol": "func_0027109C",
       "source": "game/accepted/library/src/lib/func_0027109C.c",
-      "sourceSha256": "DF703D4D5D2B982F21E8741D99BD42C430A0F8261F67B93283DC465585BAB1C5",
+      "sourceSha256": "F2151F1F5EC5D232D5F9E8F95E77BE274B17BCC132898F8398475456E782CF98",
       "address": 2149696748,
       "start": 2560156,
       "size": 320,
@@ -20650,7 +21114,7 @@
       ],
       "bindings": {
         "func_0026C834": 2149678212,
-        "func_0020C478": 2149355496,
+        "battle_roster_lookup_actor": 2149355496,
         "D_80220EE0": 2149715680,
         "func_0025F058": 2149622952,
         "func_00269798": 2149665768,
@@ -20684,7 +21148,7 @@
         {
           "name": "game/effect_math_e04.h",
           "file": "game/accepted/library/include/game/effect_math_e04.h",
-          "sha256": "3ED8AB74F4DE59C371E1998512E89AA8E85748203AB7F517D7B33C32763677EB"
+          "sha256": "5FA1FC485AE971E3C2ECC28101516F2656B3A4392C2FA6EBD46D08E5EFF582B1"
         },
         {
           "name": "game/effect_runtime_e03.h",
@@ -20771,12 +21235,12 @@
         {
           "name": "game/effect_math_e04.h",
           "file": "game/accepted/library/include/game/effect_math_e04.h",
-          "sha256": "3ED8AB74F4DE59C371E1998512E89AA8E85748203AB7F517D7B33C32763677EB"
+          "sha256": "5FA1FC485AE971E3C2ECC28101516F2656B3A4392C2FA6EBD46D08E5EFF582B1"
         },
         {
           "name": "game/effect_presentation_p06_internal.h",
           "file": "game/accepted/library/include/game/effect_presentation_p06_internal.h",
-          "sha256": "02C8761D5B44B1D04FED7EB034D6D1E406ECD3B55C648FD6724F53DF4EC35475"
+          "sha256": "3E54C612A05550464B646E27A5DC356D451B584A33FDBB4F78EA4C26BA206C79"
         },
         {
           "name": "game/effect_presentation_p06.h",
@@ -20794,7 +21258,7 @@
     {
       "symbol": "func_00271A10",
       "source": "game/accepted/library/src/lib/func_00271A10.c",
-      "sourceSha256": "0A615F917D72D500B75CF3D5BAFDDA62F942BECAB0FC5B5F08121B26A661063E",
+      "sourceSha256": "670C358F11792A2AB9FE339EF621A6FBDBD4C1032EB769672AF8291F63CEEFF4",
       "address": 2149699168,
       "start": 2562576,
       "size": 776,
@@ -20815,8 +21279,8 @@
         "func_0026FBF0": 2149691456,
         "func_00262AB0": 2149637888,
         "func_0026285C": 2149637292,
-        "func_0020C478": 2149355496,
-        "func_0020C014": 2149354372,
+        "battle_roster_lookup_actor": 2149355496,
+        "battle_actor_is_side_zero": 2149354372,
         "func_0026F548": 2149689752,
         "func_0024E9BC": 2149555708,
         "D_800EB240": 2148446784,
@@ -21006,12 +21470,12 @@
         {
           "name": "game/effect_math_e04.h",
           "file": "game/accepted/library/include/game/effect_math_e04.h",
-          "sha256": "3ED8AB74F4DE59C371E1998512E89AA8E85748203AB7F517D7B33C32763677EB"
+          "sha256": "5FA1FC485AE971E3C2ECC28101516F2656B3A4392C2FA6EBD46D08E5EFF582B1"
         },
         {
           "name": "game/effect_presentation_p06_internal.h",
           "file": "game/accepted/library/include/game/effect_presentation_p06_internal.h",
-          "sha256": "02C8761D5B44B1D04FED7EB034D6D1E406ECD3B55C648FD6724F53DF4EC35475"
+          "sha256": "3E54C612A05550464B646E27A5DC356D451B584A33FDBB4F78EA4C26BA206C79"
         },
         {
           "name": "game/effect_presentation_p06.h",
@@ -21029,7 +21493,7 @@
     {
       "symbol": "func_00272374",
       "source": "game/accepted/library/src/lib/func_00272374.c",
-      "sourceSha256": "5125510A0AB8205238515DC6513C45FB820664AC0E1C1EF41A756E882F7F4425",
+      "sourceSha256": "B09DB6EDD4D74CB30BD0917D272803BB08B59E41B11FBAC45EA2461F0AAC2F33",
       "address": 2149701572,
       "start": 2564980,
       "size": 776,
@@ -21050,8 +21514,8 @@
         "func_0026d918": 2149682536,
         "func_00262AB0": 2149637888,
         "func_0026285C": 2149637292,
-        "func_0020C478": 2149355496,
-        "func_0020C014": 2149354372,
+        "battle_roster_lookup_actor": 2149355496,
+        "battle_actor_is_side_zero": 2149354372,
         "func_0026F548": 2149689752,
         "func_0024E9BC": 2149555708,
         "D_800EB240": 2148446784,
@@ -21217,7 +21681,7 @@
     {
       "symbol": "func_002728C0",
       "source": "game/accepted/library/src/overlays/descriptor_12/func_002728C0.c",
-      "sourceSha256": "6B9210EF0A7D3B38E4ECE61312B9C1212C0122CB3E60475DB146358A85C9772A",
+      "sourceSha256": "DCD97EFAC1BBA8B20D08605336836ABE15ADAD9E0CA97F2E5AAAE26B2EE5F713",
       "address": 2149702928,
       "start": 2566336,
       "size": 364,
@@ -21230,7 +21694,7 @@
       ],
       "bindings": {
         "p07_data_80220AA0": 2149714592,
-        "func_0020C478": 2149355496,
+        "battle_roster_lookup_actor": 2149355496,
         "func_0026C7C4": 2149678100,
         "func_0026abc8": 2149670936,
         "func_00269798": 2149665768,
@@ -21264,7 +21728,7 @@
         {
           "name": "game/effect_math_e04.h",
           "file": "game/accepted/library/include/game/effect_math_e04.h",
-          "sha256": "3ED8AB74F4DE59C371E1998512E89AA8E85748203AB7F517D7B33C32763677EB"
+          "sha256": "5FA1FC485AE971E3C2ECC28101516F2656B3A4392C2FA6EBD46D08E5EFF582B1"
         },
         {
           "name": "game/effect_presentation_p04.h",
@@ -21282,7 +21746,7 @@
     {
       "symbol": "func_00272A2C",
       "source": "game/accepted/library/src/overlays/descriptor_12/func_00272A2C.c",
-      "sourceSha256": "463B159017D987DC97A53AF2E00F2A333E7BAC76A7B5C49BEE63CA0A40FEB141",
+      "sourceSha256": "A50CE9BC5083A1421B83CA42D848B9CEA45DB207E999BF254FD7C972853C2CF6",
       "address": 2149703292,
       "start": 2566700,
       "size": 352,
@@ -21294,7 +21758,7 @@
         }
       ],
       "bindings": {
-        "func_0020C478": 2149355496,
+        "battle_roster_lookup_actor": 2149355496,
         "func_0026C7C4": 2149678100,
         "func_00269798": 2149665768,
         "func_0026C55C": 2149677484,
@@ -21329,7 +21793,7 @@
         {
           "name": "game/effect_math_e04.h",
           "file": "game/accepted/library/include/game/effect_math_e04.h",
-          "sha256": "3ED8AB74F4DE59C371E1998512E89AA8E85748203AB7F517D7B33C32763677EB"
+          "sha256": "5FA1FC485AE971E3C2ECC28101516F2656B3A4392C2FA6EBD46D08E5EFF582B1"
         },
         {
           "name": "game/effect_presentation_p04.h",
@@ -21384,7 +21848,7 @@
     {
       "symbol": "func_00272CB8",
       "source": "game/accepted/library/src/overlays/descriptor_12/func_00272CB8.c",
-      "sourceSha256": "3AB9626DC733AD4830AE3F15AC3B896C88853AEF9B3F56653F1CCF63B5AE81D9",
+      "sourceSha256": "97BBC42CC2F3D2A5C36EB49FAD77A171EA66B3D543F56F84FF86FECBCD5800B1",
       "address": 2149703944,
       "start": 2567352,
       "size": 324,
@@ -21396,7 +21860,7 @@
         }
       ],
       "bindings": {
-        "func_0020C478": 2149355496,
+        "battle_roster_lookup_actor": 2149355496,
         "func_0026C7C4": 2149678100,
         "func_00269798": 2149665768,
         "func_0026C55C": 2149677484,
@@ -21432,7 +21896,7 @@
         {
           "name": "game/effect_math_e04.h",
           "file": "game/accepted/library/include/game/effect_math_e04.h",
-          "sha256": "3ED8AB74F4DE59C371E1998512E89AA8E85748203AB7F517D7B33C32763677EB"
+          "sha256": "5FA1FC485AE971E3C2ECC28101516F2656B3A4392C2FA6EBD46D08E5EFF582B1"
         },
         {
           "name": "game/effect_presentation_p04.h",
@@ -21450,7 +21914,7 @@
     {
       "symbol": "func_00272DFC",
       "source": "game/accepted/library/src/overlays/descriptor_12/func_00272DFC.c",
-      "sourceSha256": "828DCF43157B3501D51A404ADAD634D9018B36612B01D13EB1B8005205159991",
+      "sourceSha256": "87932CD63DF3BE411875EE15F59E5B7961C3D6115A891FBCDDC0523D67690090",
       "address": 2149704268,
       "start": 2567676,
       "size": 340,
@@ -21463,7 +21927,7 @@
       ],
       "bindings": {
         "p07_data_80220AB4": 2149714612,
-        "func_0020C478": 2149355496,
+        "battle_roster_lookup_actor": 2149355496,
         "func_0026C7C4": 2149678100,
         "func_00269798": 2149665768,
         "func_0026C55C": 2149677484,
@@ -21497,7 +21961,7 @@
         {
           "name": "game/effect_math_e04.h",
           "file": "game/accepted/library/include/game/effect_math_e04.h",
-          "sha256": "3ED8AB74F4DE59C371E1998512E89AA8E85748203AB7F517D7B33C32763677EB"
+          "sha256": "5FA1FC485AE971E3C2ECC28101516F2656B3A4392C2FA6EBD46D08E5EFF582B1"
         },
         {
           "name": "game/effect_presentation_p04.h",
@@ -21515,7 +21979,7 @@
     {
       "symbol": "func_00272F50",
       "source": "game/accepted/library/src/overlays/descriptor_12/func_00272F50.c",
-      "sourceSha256": "ECC32C748799E988DD49FA670E81C96BE21ECFCA4EE696461E82419EFF3FE7AD",
+      "sourceSha256": "04BCABB1568D2D93678292CF488ED196FA50699F65ADAF6F7664AD80BECEE1B5",
       "address": 2149704608,
       "start": 2568016,
       "size": 560,
@@ -21527,7 +21991,7 @@
         }
       ],
       "bindings": {
-        "func_0020C478": 2149355496,
+        "battle_roster_lookup_actor": 2149355496,
         "func_0026C7C4": 2149678100,
         "func_00269798": 2149665768,
         "func_0026C55C": 2149677484,
@@ -21561,7 +22025,7 @@
         {
           "name": "game/effect_math_e04.h",
           "file": "game/accepted/library/include/game/effect_math_e04.h",
-          "sha256": "3ED8AB74F4DE59C371E1998512E89AA8E85748203AB7F517D7B33C32763677EB"
+          "sha256": "5FA1FC485AE971E3C2ECC28101516F2656B3A4392C2FA6EBD46D08E5EFF582B1"
         },
         {
           "name": "game/effect_presentation_p04.h",
@@ -21648,7 +22112,7 @@
         {
           "name": "game/effect_math_e04.h",
           "file": "game/accepted/library/include/game/effect_math_e04.h",
-          "sha256": "3ED8AB74F4DE59C371E1998512E89AA8E85748203AB7F517D7B33C32763677EB"
+          "sha256": "5FA1FC485AE971E3C2ECC28101516F2656B3A4392C2FA6EBD46D08E5EFF582B1"
         },
         {
           "name": "game/effect_presentation_p04.h",
@@ -22128,12 +22592,12 @@
         {
           "name": "game/effect_math_e04.h",
           "file": "game/accepted/library/include/game/effect_math_e04.h",
-          "sha256": "3ED8AB74F4DE59C371E1998512E89AA8E85748203AB7F517D7B33C32763677EB"
+          "sha256": "5FA1FC485AE971E3C2ECC28101516F2656B3A4392C2FA6EBD46D08E5EFF582B1"
         },
         {
           "name": "game/effect_presentation_p06_internal.h",
           "file": "game/accepted/library/include/game/effect_presentation_p06_internal.h",
-          "sha256": "02C8761D5B44B1D04FED7EB034D6D1E406ECD3B55C648FD6724F53DF4EC35475"
+          "sha256": "3E54C612A05550464B646E27A5DC356D451B584A33FDBB4F78EA4C26BA206C79"
         },
         {
           "name": "game/effect_presentation_p06.h",
@@ -22151,7 +22615,7 @@
     {
       "symbol": "func_00273EDC",
       "source": "game/accepted/library/src/overlays/descriptor_12/func_00273EDC.c",
-      "sourceSha256": "4D1058F84F4723E1E6C4F2CEB6F77625E6EE19F34FD0CBA3CDA900FAC37CAF56",
+      "sourceSha256": "A51CB69AAFED485AE11C2448BBC2FE512F82CC314B56A23778ED2B6274107547",
       "address": 2149708588,
       "start": 2571996,
       "size": 288,
@@ -22163,7 +22627,7 @@
         }
       ],
       "bindings": {
-        "func_0020C478": 2149355496,
+        "battle_roster_lookup_actor": 2149355496,
         "func_0026C7C4": 2149678100,
         "func_00269798": 2149665768,
         "func_0026C55C": 2149677484,
@@ -22197,7 +22661,7 @@
         {
           "name": "game/effect_math_e04.h",
           "file": "game/accepted/library/include/game/effect_math_e04.h",
-          "sha256": "3ED8AB74F4DE59C371E1998512E89AA8E85748203AB7F517D7B33C32763677EB"
+          "sha256": "5FA1FC485AE971E3C2ECC28101516F2656B3A4392C2FA6EBD46D08E5EFF582B1"
         },
         {
           "name": "game/effect_presentation_p04.h",
@@ -22258,12 +22722,12 @@
         {
           "name": "game/effect_math_e04.h",
           "file": "game/accepted/library/include/game/effect_math_e04.h",
-          "sha256": "3ED8AB74F4DE59C371E1998512E89AA8E85748203AB7F517D7B33C32763677EB"
+          "sha256": "5FA1FC485AE971E3C2ECC28101516F2656B3A4392C2FA6EBD46D08E5EFF582B1"
         },
         {
           "name": "game/effect_presentation_p06_internal.h",
           "file": "game/accepted/library/include/game/effect_presentation_p06_internal.h",
-          "sha256": "02C8761D5B44B1D04FED7EB034D6D1E406ECD3B55C648FD6724F53DF4EC35475"
+          "sha256": "3E54C612A05550464B646E27A5DC356D451B584A33FDBB4F78EA4C26BA206C79"
         },
         {
           "name": "game/effect_presentation_p06.h",
@@ -22329,12 +22793,12 @@
         {
           "name": "game/effect_math_e04.h",
           "file": "game/accepted/library/include/game/effect_math_e04.h",
-          "sha256": "3ED8AB74F4DE59C371E1998512E89AA8E85748203AB7F517D7B33C32763677EB"
+          "sha256": "5FA1FC485AE971E3C2ECC28101516F2656B3A4392C2FA6EBD46D08E5EFF582B1"
         },
         {
           "name": "game/effect_presentation_p06_internal.h",
           "file": "game/accepted/library/include/game/effect_presentation_p06_internal.h",
-          "sha256": "02C8761D5B44B1D04FED7EB034D6D1E406ECD3B55C648FD6724F53DF4EC35475"
+          "sha256": "3E54C612A05550464B646E27A5DC356D451B584A33FDBB4F78EA4C26BA206C79"
         },
         {
           "name": "game/effect_presentation_p06.h",
@@ -22447,12 +22911,12 @@
         {
           "name": "game/effect_math_e04.h",
           "file": "game/accepted/library/include/game/effect_math_e04.h",
-          "sha256": "3ED8AB74F4DE59C371E1998512E89AA8E85748203AB7F517D7B33C32763677EB"
+          "sha256": "5FA1FC485AE971E3C2ECC28101516F2656B3A4392C2FA6EBD46D08E5EFF582B1"
         },
         {
           "name": "game/effect_presentation_p06_internal.h",
           "file": "game/accepted/library/include/game/effect_presentation_p06_internal.h",
-          "sha256": "02C8761D5B44B1D04FED7EB034D6D1E406ECD3B55C648FD6724F53DF4EC35475"
+          "sha256": "3E54C612A05550464B646E27A5DC356D451B584A33FDBB4F78EA4C26BA206C79"
         },
         {
           "name": "game/effect_presentation_p06.h",
@@ -22549,12 +23013,12 @@
         {
           "name": "game/effect_math_e04.h",
           "file": "game/accepted/library/include/game/effect_math_e04.h",
-          "sha256": "3ED8AB74F4DE59C371E1998512E89AA8E85748203AB7F517D7B33C32763677EB"
+          "sha256": "5FA1FC485AE971E3C2ECC28101516F2656B3A4392C2FA6EBD46D08E5EFF582B1"
         },
         {
           "name": "game/effect_presentation_p06_internal.h",
           "file": "game/accepted/library/include/game/effect_presentation_p06_internal.h",
-          "sha256": "02C8761D5B44B1D04FED7EB034D6D1E406ECD3B55C648FD6724F53DF4EC35475"
+          "sha256": "3E54C612A05550464B646E27A5DC356D451B584A33FDBB4F78EA4C26BA206C79"
         },
         {
           "name": "game/effect_presentation_p06.h",
@@ -22615,12 +23079,12 @@
         {
           "name": "game/effect_math_e04.h",
           "file": "game/accepted/library/include/game/effect_math_e04.h",
-          "sha256": "3ED8AB74F4DE59C371E1998512E89AA8E85748203AB7F517D7B33C32763677EB"
+          "sha256": "5FA1FC485AE971E3C2ECC28101516F2656B3A4392C2FA6EBD46D08E5EFF582B1"
         },
         {
           "name": "game/effect_presentation_p06_internal.h",
           "file": "game/accepted/library/include/game/effect_presentation_p06_internal.h",
-          "sha256": "02C8761D5B44B1D04FED7EB034D6D1E406ECD3B55C648FD6724F53DF4EC35475"
+          "sha256": "3E54C612A05550464B646E27A5DC356D451B584A33FDBB4F78EA4C26BA206C79"
         },
         {
           "name": "game/effect_presentation_p06.h",
@@ -22692,12 +23156,12 @@
         {
           "name": "game/effect_math_e04.h",
           "file": "game/accepted/library/include/game/effect_math_e04.h",
-          "sha256": "3ED8AB74F4DE59C371E1998512E89AA8E85748203AB7F517D7B33C32763677EB"
+          "sha256": "5FA1FC485AE971E3C2ECC28101516F2656B3A4392C2FA6EBD46D08E5EFF582B1"
         },
         {
           "name": "game/effect_presentation_p06_internal.h",
           "file": "game/accepted/library/include/game/effect_presentation_p06_internal.h",
-          "sha256": "02C8761D5B44B1D04FED7EB034D6D1E406ECD3B55C648FD6724F53DF4EC35475"
+          "sha256": "3E54C612A05550464B646E27A5DC356D451B584A33FDBB4F78EA4C26BA206C79"
         },
         {
           "name": "game/effect_presentation_p06.h",
@@ -22715,7 +23179,7 @@
     {
       "symbol": "func_00275FF0",
       "source": "game/accepted/library/src/overlays/descriptor_13/func_00275FF0.c",
-      "sourceSha256": "802FDDDD3A7AE1C01E451D56C81A8F61521957F25061F4162E53CBC881868AB6",
+      "sourceSha256": "A4844A1F9C48097EC9DFA9F9C191B7D3C107830FFBACF607D0A67E06565EC1FB",
       "address": 2149718112,
       "start": 2580464,
       "size": 768,
@@ -22738,8 +23202,8 @@
         "func_00261DA8": 2149634552,
         "func_00275E68": 2149717720,
         "func_00262830": 2149637248,
-        "func_0020C478": 2149355496,
-        "func_0020C014": 2149354372,
+        "battle_roster_lookup_actor": 2149355496,
+        "battle_actor_is_side_zero": 2149354372,
         "func_0024C204": 2149545540,
         "func_0024BF04": 2149544772,
         "resource_alloc": 2147946288,
@@ -22781,12 +23245,12 @@
         {
           "name": "game/effect_math_e04.h",
           "file": "game/accepted/library/include/game/effect_math_e04.h",
-          "sha256": "3ED8AB74F4DE59C371E1998512E89AA8E85748203AB7F517D7B33C32763677EB"
+          "sha256": "5FA1FC485AE971E3C2ECC28101516F2656B3A4392C2FA6EBD46D08E5EFF582B1"
         },
         {
           "name": "game/effect_presentation_p06_internal.h",
           "file": "game/accepted/library/include/game/effect_presentation_p06_internal.h",
-          "sha256": "02C8761D5B44B1D04FED7EB034D6D1E406ECD3B55C648FD6724F53DF4EC35475"
+          "sha256": "3E54C612A05550464B646E27A5DC356D451B584A33FDBB4F78EA4C26BA206C79"
         },
         {
           "name": "game/effect_presentation_p06.h",
@@ -22864,12 +23328,12 @@
         {
           "name": "game/effect_math_e04.h",
           "file": "game/accepted/library/include/game/effect_math_e04.h",
-          "sha256": "3ED8AB74F4DE59C371E1998512E89AA8E85748203AB7F517D7B33C32763677EB"
+          "sha256": "5FA1FC485AE971E3C2ECC28101516F2656B3A4392C2FA6EBD46D08E5EFF582B1"
         },
         {
           "name": "game/effect_presentation_p06_internal.h",
           "file": "game/accepted/library/include/game/effect_presentation_p06_internal.h",
-          "sha256": "02C8761D5B44B1D04FED7EB034D6D1E406ECD3B55C648FD6724F53DF4EC35475"
+          "sha256": "3E54C612A05550464B646E27A5DC356D451B584A33FDBB4F78EA4C26BA206C79"
         },
         {
           "name": "game/effect_presentation_p06.h",
@@ -22949,12 +23413,12 @@
         {
           "name": "game/effect_math_e04.h",
           "file": "game/accepted/library/include/game/effect_math_e04.h",
-          "sha256": "3ED8AB74F4DE59C371E1998512E89AA8E85748203AB7F517D7B33C32763677EB"
+          "sha256": "5FA1FC485AE971E3C2ECC28101516F2656B3A4392C2FA6EBD46D08E5EFF582B1"
         },
         {
           "name": "game/effect_presentation_p06_internal.h",
           "file": "game/accepted/library/include/game/effect_presentation_p06_internal.h",
-          "sha256": "02C8761D5B44B1D04FED7EB034D6D1E406ECD3B55C648FD6724F53DF4EC35475"
+          "sha256": "3E54C612A05550464B646E27A5DC356D451B584A33FDBB4F78EA4C26BA206C79"
         },
         {
           "name": "game/effect_presentation_p06.h",
@@ -23027,12 +23491,12 @@
         {
           "name": "game/effect_math_e04.h",
           "file": "game/accepted/library/include/game/effect_math_e04.h",
-          "sha256": "3ED8AB74F4DE59C371E1998512E89AA8E85748203AB7F517D7B33C32763677EB"
+          "sha256": "5FA1FC485AE971E3C2ECC28101516F2656B3A4392C2FA6EBD46D08E5EFF582B1"
         },
         {
           "name": "game/effect_presentation_p06_internal.h",
           "file": "game/accepted/library/include/game/effect_presentation_p06_internal.h",
-          "sha256": "02C8761D5B44B1D04FED7EB034D6D1E406ECD3B55C648FD6724F53DF4EC35475"
+          "sha256": "3E54C612A05550464B646E27A5DC356D451B584A33FDBB4F78EA4C26BA206C79"
         },
         {
           "name": "game/effect_presentation_p06.h",
@@ -23103,12 +23567,12 @@
         {
           "name": "game/effect_math_e04.h",
           "file": "game/accepted/library/include/game/effect_math_e04.h",
-          "sha256": "3ED8AB74F4DE59C371E1998512E89AA8E85748203AB7F517D7B33C32763677EB"
+          "sha256": "5FA1FC485AE971E3C2ECC28101516F2656B3A4392C2FA6EBD46D08E5EFF582B1"
         },
         {
           "name": "game/effect_presentation_p06_internal.h",
           "file": "game/accepted/library/include/game/effect_presentation_p06_internal.h",
-          "sha256": "02C8761D5B44B1D04FED7EB034D6D1E406ECD3B55C648FD6724F53DF4EC35475"
+          "sha256": "3E54C612A05550464B646E27A5DC356D451B584A33FDBB4F78EA4C26BA206C79"
         },
         {
           "name": "game/effect_presentation_p06.h",
@@ -23181,12 +23645,12 @@
         {
           "name": "game/effect_math_e04.h",
           "file": "game/accepted/library/include/game/effect_math_e04.h",
-          "sha256": "3ED8AB74F4DE59C371E1998512E89AA8E85748203AB7F517D7B33C32763677EB"
+          "sha256": "5FA1FC485AE971E3C2ECC28101516F2656B3A4392C2FA6EBD46D08E5EFF582B1"
         },
         {
           "name": "game/effect_presentation_p06_internal.h",
           "file": "game/accepted/library/include/game/effect_presentation_p06_internal.h",
-          "sha256": "02C8761D5B44B1D04FED7EB034D6D1E406ECD3B55C648FD6724F53DF4EC35475"
+          "sha256": "3E54C612A05550464B646E27A5DC356D451B584A33FDBB4F78EA4C26BA206C79"
         },
         {
           "name": "game/effect_presentation_p06.h",
@@ -23257,12 +23721,12 @@
         {
           "name": "game/effect_math_e04.h",
           "file": "game/accepted/library/include/game/effect_math_e04.h",
-          "sha256": "3ED8AB74F4DE59C371E1998512E89AA8E85748203AB7F517D7B33C32763677EB"
+          "sha256": "5FA1FC485AE971E3C2ECC28101516F2656B3A4392C2FA6EBD46D08E5EFF582B1"
         },
         {
           "name": "game/effect_presentation_p06_internal.h",
           "file": "game/accepted/library/include/game/effect_presentation_p06_internal.h",
-          "sha256": "02C8761D5B44B1D04FED7EB034D6D1E406ECD3B55C648FD6724F53DF4EC35475"
+          "sha256": "3E54C612A05550464B646E27A5DC356D451B584A33FDBB4F78EA4C26BA206C79"
         },
         {
           "name": "game/effect_presentation_p06.h",
@@ -23393,12 +23857,12 @@
         {
           "name": "game/effect_math_e04.h",
           "file": "game/accepted/library/include/game/effect_math_e04.h",
-          "sha256": "3ED8AB74F4DE59C371E1998512E89AA8E85748203AB7F517D7B33C32763677EB"
+          "sha256": "5FA1FC485AE971E3C2ECC28101516F2656B3A4392C2FA6EBD46D08E5EFF582B1"
         },
         {
           "name": "game/effect_presentation_p06_internal.h",
           "file": "game/accepted/library/include/game/effect_presentation_p06_internal.h",
-          "sha256": "02C8761D5B44B1D04FED7EB034D6D1E406ECD3B55C648FD6724F53DF4EC35475"
+          "sha256": "3E54C612A05550464B646E27A5DC356D451B584A33FDBB4F78EA4C26BA206C79"
         },
         {
           "name": "game/effect_presentation_p06.h",
@@ -23471,12 +23935,12 @@
         {
           "name": "game/effect_math_e04.h",
           "file": "game/accepted/library/include/game/effect_math_e04.h",
-          "sha256": "3ED8AB74F4DE59C371E1998512E89AA8E85748203AB7F517D7B33C32763677EB"
+          "sha256": "5FA1FC485AE971E3C2ECC28101516F2656B3A4392C2FA6EBD46D08E5EFF582B1"
         },
         {
           "name": "game/effect_presentation_p06_internal.h",
           "file": "game/accepted/library/include/game/effect_presentation_p06_internal.h",
-          "sha256": "02C8761D5B44B1D04FED7EB034D6D1E406ECD3B55C648FD6724F53DF4EC35475"
+          "sha256": "3E54C612A05550464B646E27A5DC356D451B584A33FDBB4F78EA4C26BA206C79"
         },
         {
           "name": "game/effect_presentation_p06.h",
@@ -23550,12 +24014,12 @@
         {
           "name": "game/effect_math_e04.h",
           "file": "game/accepted/library/include/game/effect_math_e04.h",
-          "sha256": "3ED8AB74F4DE59C371E1998512E89AA8E85748203AB7F517D7B33C32763677EB"
+          "sha256": "5FA1FC485AE971E3C2ECC28101516F2656B3A4392C2FA6EBD46D08E5EFF582B1"
         },
         {
           "name": "game/effect_presentation_p06_internal.h",
           "file": "game/accepted/library/include/game/effect_presentation_p06_internal.h",
-          "sha256": "02C8761D5B44B1D04FED7EB034D6D1E406ECD3B55C648FD6724F53DF4EC35475"
+          "sha256": "3E54C612A05550464B646E27A5DC356D451B584A33FDBB4F78EA4C26BA206C79"
         },
         {
           "name": "game/effect_presentation_p06.h",
@@ -23628,12 +24092,12 @@
         {
           "name": "game/effect_math_e04.h",
           "file": "game/accepted/library/include/game/effect_math_e04.h",
-          "sha256": "3ED8AB74F4DE59C371E1998512E89AA8E85748203AB7F517D7B33C32763677EB"
+          "sha256": "5FA1FC485AE971E3C2ECC28101516F2656B3A4392C2FA6EBD46D08E5EFF582B1"
         },
         {
           "name": "game/effect_presentation_p06_internal.h",
           "file": "game/accepted/library/include/game/effect_presentation_p06_internal.h",
-          "sha256": "02C8761D5B44B1D04FED7EB034D6D1E406ECD3B55C648FD6724F53DF4EC35475"
+          "sha256": "3E54C612A05550464B646E27A5DC356D451B584A33FDBB4F78EA4C26BA206C79"
         },
         {
           "name": "game/effect_presentation_p06.h",
@@ -23706,12 +24170,12 @@
         {
           "name": "game/effect_math_e04.h",
           "file": "game/accepted/library/include/game/effect_math_e04.h",
-          "sha256": "3ED8AB74F4DE59C371E1998512E89AA8E85748203AB7F517D7B33C32763677EB"
+          "sha256": "5FA1FC485AE971E3C2ECC28101516F2656B3A4392C2FA6EBD46D08E5EFF582B1"
         },
         {
           "name": "game/effect_presentation_p06_internal.h",
           "file": "game/accepted/library/include/game/effect_presentation_p06_internal.h",
-          "sha256": "02C8761D5B44B1D04FED7EB034D6D1E406ECD3B55C648FD6724F53DF4EC35475"
+          "sha256": "3E54C612A05550464B646E27A5DC356D451B584A33FDBB4F78EA4C26BA206C79"
         },
         {
           "name": "game/effect_presentation_p06.h",
@@ -23822,12 +24286,12 @@
         {
           "name": "game/effect_math_e04.h",
           "file": "game/accepted/library/include/game/effect_math_e04.h",
-          "sha256": "3ED8AB74F4DE59C371E1998512E89AA8E85748203AB7F517D7B33C32763677EB"
+          "sha256": "5FA1FC485AE971E3C2ECC28101516F2656B3A4392C2FA6EBD46D08E5EFF582B1"
         },
         {
           "name": "game/effect_presentation_p06_internal.h",
           "file": "game/accepted/library/include/game/effect_presentation_p06_internal.h",
-          "sha256": "02C8761D5B44B1D04FED7EB034D6D1E406ECD3B55C648FD6724F53DF4EC35475"
+          "sha256": "3E54C612A05550464B646E27A5DC356D451B584A33FDBB4F78EA4C26BA206C79"
         },
         {
           "name": "game/effect_presentation_p06.h",
@@ -23894,12 +24358,12 @@
         {
           "name": "game/effect_math_e04.h",
           "file": "game/accepted/library/include/game/effect_math_e04.h",
-          "sha256": "3ED8AB74F4DE59C371E1998512E89AA8E85748203AB7F517D7B33C32763677EB"
+          "sha256": "5FA1FC485AE971E3C2ECC28101516F2656B3A4392C2FA6EBD46D08E5EFF582B1"
         },
         {
           "name": "game/effect_presentation_p06_internal.h",
           "file": "game/accepted/library/include/game/effect_presentation_p06_internal.h",
-          "sha256": "02C8761D5B44B1D04FED7EB034D6D1E406ECD3B55C648FD6724F53DF4EC35475"
+          "sha256": "3E54C612A05550464B646E27A5DC356D451B584A33FDBB4F78EA4C26BA206C79"
         },
         {
           "name": "game/effect_presentation_p06.h",
@@ -23964,12 +24428,12 @@
         {
           "name": "game/effect_math_e04.h",
           "file": "game/accepted/library/include/game/effect_math_e04.h",
-          "sha256": "3ED8AB74F4DE59C371E1998512E89AA8E85748203AB7F517D7B33C32763677EB"
+          "sha256": "5FA1FC485AE971E3C2ECC28101516F2656B3A4392C2FA6EBD46D08E5EFF582B1"
         },
         {
           "name": "game/effect_presentation_p06_internal.h",
           "file": "game/accepted/library/include/game/effect_presentation_p06_internal.h",
-          "sha256": "02C8761D5B44B1D04FED7EB034D6D1E406ECD3B55C648FD6724F53DF4EC35475"
+          "sha256": "3E54C612A05550464B646E27A5DC356D451B584A33FDBB4F78EA4C26BA206C79"
         },
         {
           "name": "game/effect_presentation_p06.h",
@@ -24036,12 +24500,12 @@
         {
           "name": "game/effect_math_e04.h",
           "file": "game/accepted/library/include/game/effect_math_e04.h",
-          "sha256": "3ED8AB74F4DE59C371E1998512E89AA8E85748203AB7F517D7B33C32763677EB"
+          "sha256": "5FA1FC485AE971E3C2ECC28101516F2656B3A4392C2FA6EBD46D08E5EFF582B1"
         },
         {
           "name": "game/effect_presentation_p06_internal.h",
           "file": "game/accepted/library/include/game/effect_presentation_p06_internal.h",
-          "sha256": "02C8761D5B44B1D04FED7EB034D6D1E406ECD3B55C648FD6724F53DF4EC35475"
+          "sha256": "3E54C612A05550464B646E27A5DC356D451B584A33FDBB4F78EA4C26BA206C79"
         },
         {
           "name": "game/effect_presentation_p06.h",
@@ -24109,7 +24573,7 @@
         {
           "name": "game/effect_math_e04.h",
           "file": "game/accepted/library/include/game/effect_math_e04.h",
-          "sha256": "3ED8AB74F4DE59C371E1998512E89AA8E85748203AB7F517D7B33C32763677EB"
+          "sha256": "5FA1FC485AE971E3C2ECC28101516F2656B3A4392C2FA6EBD46D08E5EFF582B1"
         },
         {
           "name": "game/effect_presentation_p04.h",
@@ -24177,7 +24641,7 @@
         {
           "name": "game/effect_math_e04.h",
           "file": "game/accepted/library/include/game/effect_math_e04.h",
-          "sha256": "3ED8AB74F4DE59C371E1998512E89AA8E85748203AB7F517D7B33C32763677EB"
+          "sha256": "5FA1FC485AE971E3C2ECC28101516F2656B3A4392C2FA6EBD46D08E5EFF582B1"
         },
         {
           "name": "game/effect_presentation_p04.h",
@@ -24195,7 +24659,7 @@
     {
       "symbol": "func_00278560",
       "source": "game/accepted/library/src/overlays/descriptor_13/func_00278560.c",
-      "sourceSha256": "067F6D5BD2705F1DA88D20DFDA72437D2FD38B27000EE3FF7F92DA594849AE91",
+      "sourceSha256": "222669BB43C219BEF0383E51EBEBEE96EEF57CB4978E205D9FF4B30C5F15D790",
       "address": 2149727696,
       "start": 2590048,
       "size": 1440,
@@ -24210,8 +24674,8 @@
         "func_00262B68": 2149638072,
         "p06_pointer_80220F68": 2149715816,
         "p06_byte_80220F6C": 2149715820,
-        "func_0020C478": 2149355496,
-        "func_0020C014": 2149354372,
+        "battle_roster_lookup_actor": 2149355496,
+        "battle_actor_is_side_zero": 2149354372,
         "func_0024C3EC": 2149546028,
         "func_0024C204": 2149545540,
         "func_0024BF04": 2149544772,
@@ -24261,12 +24725,12 @@
         {
           "name": "game/effect_math_e04.h",
           "file": "game/accepted/library/include/game/effect_math_e04.h",
-          "sha256": "3ED8AB74F4DE59C371E1998512E89AA8E85748203AB7F517D7B33C32763677EB"
+          "sha256": "5FA1FC485AE971E3C2ECC28101516F2656B3A4392C2FA6EBD46D08E5EFF582B1"
         },
         {
           "name": "game/effect_presentation_p06_internal.h",
           "file": "game/accepted/library/include/game/effect_presentation_p06_internal.h",
-          "sha256": "02C8761D5B44B1D04FED7EB034D6D1E406ECD3B55C648FD6724F53DF4EC35475"
+          "sha256": "3E54C612A05550464B646E27A5DC356D451B584A33FDBB4F78EA4C26BA206C79"
         },
         {
           "name": "game/effect_presentation_p06.h",
@@ -24346,7 +24810,7 @@
         {
           "name": "game/effect_math_e04.h",
           "file": "game/accepted/library/include/game/effect_math_e04.h",
-          "sha256": "3ED8AB74F4DE59C371E1998512E89AA8E85748203AB7F517D7B33C32763677EB"
+          "sha256": "5FA1FC485AE971E3C2ECC28101516F2656B3A4392C2FA6EBD46D08E5EFF582B1"
         },
         {
           "name": "game/effect_presentation_p04.h",
@@ -24356,7 +24820,7 @@
         {
           "name": "game/effect_presentation_p06_internal.h",
           "file": "game/accepted/library/include/game/effect_presentation_p06_internal.h",
-          "sha256": "02C8761D5B44B1D04FED7EB034D6D1E406ECD3B55C648FD6724F53DF4EC35475"
+          "sha256": "3E54C612A05550464B646E27A5DC356D451B584A33FDBB4F78EA4C26BA206C79"
         },
         {
           "name": "game/effect_presentation_p06.h",
@@ -24436,7 +24900,7 @@
         {
           "name": "game/effect_math_e04.h",
           "file": "game/accepted/library/include/game/effect_math_e04.h",
-          "sha256": "3ED8AB74F4DE59C371E1998512E89AA8E85748203AB7F517D7B33C32763677EB"
+          "sha256": "5FA1FC485AE971E3C2ECC28101516F2656B3A4392C2FA6EBD46D08E5EFF582B1"
         },
         {
           "name": "game/effect_presentation_p04.h",
@@ -24446,7 +24910,7 @@
         {
           "name": "game/effect_presentation_p06_internal.h",
           "file": "game/accepted/library/include/game/effect_presentation_p06_internal.h",
-          "sha256": "02C8761D5B44B1D04FED7EB034D6D1E406ECD3B55C648FD6724F53DF4EC35475"
+          "sha256": "3E54C612A05550464B646E27A5DC356D451B584A33FDBB4F78EA4C26BA206C79"
         },
         {
           "name": "game/effect_presentation_p06.h",
@@ -24514,7 +24978,7 @@
         {
           "name": "game/effect_math_e04.h",
           "file": "game/accepted/library/include/game/effect_math_e04.h",
-          "sha256": "3ED8AB74F4DE59C371E1998512E89AA8E85748203AB7F517D7B33C32763677EB"
+          "sha256": "5FA1FC485AE971E3C2ECC28101516F2656B3A4392C2FA6EBD46D08E5EFF582B1"
         },
         {
           "name": "game/effect_presentation_p04.h",
@@ -24524,7 +24988,7 @@
         {
           "name": "game/effect_presentation_p06_internal.h",
           "file": "game/accepted/library/include/game/effect_presentation_p06_internal.h",
-          "sha256": "02C8761D5B44B1D04FED7EB034D6D1E406ECD3B55C648FD6724F53DF4EC35475"
+          "sha256": "3E54C612A05550464B646E27A5DC356D451B584A33FDBB4F78EA4C26BA206C79"
         },
         {
           "name": "game/effect_presentation_p06.h",
@@ -24604,7 +25068,7 @@
         {
           "name": "game/effect_math_e04.h",
           "file": "game/accepted/library/include/game/effect_math_e04.h",
-          "sha256": "3ED8AB74F4DE59C371E1998512E89AA8E85748203AB7F517D7B33C32763677EB"
+          "sha256": "5FA1FC485AE971E3C2ECC28101516F2656B3A4392C2FA6EBD46D08E5EFF582B1"
         },
         {
           "name": "game/effect_presentation_p04.h",
@@ -24614,7 +25078,7 @@
         {
           "name": "game/effect_presentation_p06_internal.h",
           "file": "game/accepted/library/include/game/effect_presentation_p06_internal.h",
-          "sha256": "02C8761D5B44B1D04FED7EB034D6D1E406ECD3B55C648FD6724F53DF4EC35475"
+          "sha256": "3E54C612A05550464B646E27A5DC356D451B584A33FDBB4F78EA4C26BA206C79"
         },
         {
           "name": "game/effect_presentation_p06.h",
@@ -24684,7 +25148,7 @@
         {
           "name": "game/effect_math_e04.h",
           "file": "game/accepted/library/include/game/effect_math_e04.h",
-          "sha256": "3ED8AB74F4DE59C371E1998512E89AA8E85748203AB7F517D7B33C32763677EB"
+          "sha256": "5FA1FC485AE971E3C2ECC28101516F2656B3A4392C2FA6EBD46D08E5EFF582B1"
         },
         {
           "name": "game/effect_presentation_p04.h",
@@ -24694,7 +25158,7 @@
         {
           "name": "game/effect_presentation_p06_internal.h",
           "file": "game/accepted/library/include/game/effect_presentation_p06_internal.h",
-          "sha256": "02C8761D5B44B1D04FED7EB034D6D1E406ECD3B55C648FD6724F53DF4EC35475"
+          "sha256": "3E54C612A05550464B646E27A5DC356D451B584A33FDBB4F78EA4C26BA206C79"
         },
         {
           "name": "game/effect_presentation_p06.h",
@@ -24712,7 +25176,7 @@
     {
       "symbol": "func_00279920",
       "source": "game/accepted/library/src/overlays/descriptor_13/func_00279920.c",
-      "sourceSha256": "F995CD85B23AA2BBAC8A3D8D498DB828AD0B5A68DFD4BCD1EBD826085FCD3B13",
+      "sourceSha256": "D8B76C245D9A2807F608820A799DE1CD6870085095FA49F7B24140811D903812",
       "address": 2149732752,
       "start": 2595104,
       "size": 152,
@@ -24725,7 +25189,7 @@
       ],
       "bindings": {
         "func_0024BCA0": 2149544160,
-        "func_0020C478": 2149355496,
+        "battle_roster_lookup_actor": 2149355496,
         "func_00279A50": 2149733056,
         "func_0024BD60": 2149544352
       },
@@ -24758,12 +25222,12 @@
         {
           "name": "game/effect_math_e04.h",
           "file": "game/accepted/library/include/game/effect_math_e04.h",
-          "sha256": "3ED8AB74F4DE59C371E1998512E89AA8E85748203AB7F517D7B33C32763677EB"
+          "sha256": "5FA1FC485AE971E3C2ECC28101516F2656B3A4392C2FA6EBD46D08E5EFF582B1"
         },
         {
           "name": "game/effect_presentation_p06_internal.h",
           "file": "game/accepted/library/include/game/effect_presentation_p06_internal.h",
-          "sha256": "02C8761D5B44B1D04FED7EB034D6D1E406ECD3B55C648FD6724F53DF4EC35475"
+          "sha256": "3E54C612A05550464B646E27A5DC356D451B584A33FDBB4F78EA4C26BA206C79"
         },
         {
           "name": "game/effect_presentation_p06.h",
@@ -24845,12 +25309,12 @@
         {
           "name": "game/effect_math_e04.h",
           "file": "game/accepted/library/include/game/effect_math_e04.h",
-          "sha256": "3ED8AB74F4DE59C371E1998512E89AA8E85748203AB7F517D7B33C32763677EB"
+          "sha256": "5FA1FC485AE971E3C2ECC28101516F2656B3A4392C2FA6EBD46D08E5EFF582B1"
         },
         {
           "name": "game/effect_presentation_p06_internal.h",
           "file": "game/accepted/library/include/game/effect_presentation_p06_internal.h",
-          "sha256": "02C8761D5B44B1D04FED7EB034D6D1E406ECD3B55C648FD6724F53DF4EC35475"
+          "sha256": "3E54C612A05550464B646E27A5DC356D451B584A33FDBB4F78EA4C26BA206C79"
         },
         {
           "name": "game/effect_presentation_p06.h",
@@ -24911,12 +25375,12 @@
         {
           "name": "game/effect_math_e04.h",
           "file": "game/accepted/library/include/game/effect_math_e04.h",
-          "sha256": "3ED8AB74F4DE59C371E1998512E89AA8E85748203AB7F517D7B33C32763677EB"
+          "sha256": "5FA1FC485AE971E3C2ECC28101516F2656B3A4392C2FA6EBD46D08E5EFF582B1"
         },
         {
           "name": "game/effect_presentation_p06_internal.h",
           "file": "game/accepted/library/include/game/effect_presentation_p06_internal.h",
-          "sha256": "02C8761D5B44B1D04FED7EB034D6D1E406ECD3B55C648FD6724F53DF4EC35475"
+          "sha256": "3E54C612A05550464B646E27A5DC356D451B584A33FDBB4F78EA4C26BA206C79"
         },
         {
           "name": "game/effect_presentation_p06.h",

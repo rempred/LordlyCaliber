@@ -22,7 +22,14 @@ LeaderAffinityBuild buildLeaderAffinity(const LeaderAffinity &model, quint32 add
     put32(result.data,8,quint32(result.data.size()));
     put32(result.data,28,quint32(result.data.size())-codeOffset);
     put32(result.data,32,entry-address);
-    result.owner = model.extendedOwner(romOffset,address,result.data,entry);
+    const auto baseOwner = compiler.compileAcceptedOwner(LeaderAffinity::offset, directory, "leader_affinity_owner");
+    const auto bridge = compiler.assembleOwner(
+        ".set noreorder\nlw $a0, 0x4c($s0)\nlw $a1, 0x4c($s1)\njal lc_leader_affinity\nnop\nj lc_affinity_epilogue\nnop\n",
+        directory, "leader_affinity_bridge", LeaderAffinity::address + LeaderAffinity::head,
+        {{"lc_leader_affinity", entry}, {"lc_affinity_epilogue", LeaderAffinity::address + LeaderAffinity::tail}}, true);
+    result.owner = model.extendedOwner(romOffset, address, result.data, entry, baseOwner, bridge);
+    if (result.owner != model.extendedOwner(romOffset, address, result.data, entry))
+        throw Error("Compiled combat-affinity owner disagrees with its runtime descriptor");
     return result;
 }
 }

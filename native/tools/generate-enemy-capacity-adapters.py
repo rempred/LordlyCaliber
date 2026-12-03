@@ -11,8 +11,9 @@ import json
 import re
 
 NATIVE = Path(__file__).resolve().parents[1]
+ROOT = NATIVE.parent.parent
 parser = argparse.ArgumentParser()
-parser.add_argument('--bindings', type=Path, required=True)
+parser.add_argument('--bindings', type=Path, required=False)
 args = parser.parse_args()
 
 # Exact source edits. Shared routines retain the player's retail type test.
@@ -21,29 +22,30 @@ EDITS = {
                          ('member < 100', '!lc_enemy_is_soldier(member)', 1)],
     'func_00128E80': [
         ('func_80093380(D_801F0BD8, 200);', 'func_80093380(D_801F0BD8, 100 + LC_ENEMY_HANDLES);', 1),
-        ('for (i = 1; i < 100; i++) {\n        if (g_func_0019554C_records_52[i].field12 == 0)',
-         'for (i = 1; i < LC_ENEMY_HANDLES; i++) {\n        if (lc_enemy_types[i] != LC_MEMBER_ORDINARY)', 1),
-        ('k < 50', 'k < LC_TOTAL_SOURCES', 1),
-        ('if (value != 0 && (value = g_func_001957D0_source_records[k].members[j]) < 100)\n                        (*(u8 *)',
-         'if (value != 0 && !lc_enemy_is_soldier(value))\n                        (*(u8 *)', 1)],
-    'func_0012A828': [('''                if (member >= 100) {
-                    D_8019532C[member] = 0;
-                    D_80195480[member] = 0;
+        ('for (character_index = 1; character_index < 100; character_index++) {\n        if (g_func_0019554C_records_52[character_index].secondary_class_id == 0)',
+         'for (character_index = 1; character_index < LC_ENEMY_HANDLES; character_index++) {\n        if (lc_enemy_types[character_index] != LC_MEMBER_ORDINARY)', 1),
+        ('source_index < 50', 'source_index < LC_TOTAL_SOURCES', 1),
+        ('if (member_index != 0 && (member_index = g_func_001957D0_source_records[source_index].members[member_slot]) < 100)\n                        (*(u8 *)',
+         'if (member_index != 0 && !lc_enemy_is_soldier(member_index))\n                        (*(u8 *)', 1)],
+    'func_0012A828': [('''                if (member_index >= 100) {
+                    D_8019532C[member_index] = 0;
+                    D_80195480[member_index] = 0;
                 } else {
-                    func_80093380(&D_80195560[member], 52);
-                }''', '                lc_enemy_release(member);', 1)],
+                    func_80093380(&D_80195560[member_index], 52);
+                }''', '                lc_enemy_release(member_index);', 1)],
     'func_0012A050': [('''    index = 1;
     /* An integer base preserves the shared address before both byte offsets.
        Pointer CSE instead folds the base into a cursor and drops a retail instruction. */
+    /* The character cursor starts at slot 1 and the flag cursor at its +0x33 status byte. */
     address = (u32)D_80195560;
-    flag = (u8 *)(address + 0x67);
-    record = (u8 *)(address + 0x34);
+    status_flags = (u8 *)(address + 0x67);
+    character_bytes = (u8 *)(address + 0x34);
     for (; index < 99; index++) {
-        memset_00023780(record, 0x34);
-        record += 0x34;
+        memset_00023780(character_bytes, 0x34);
+        character_bytes += 0x34;
         /* Keep the flag publication after the clear call, as in the ROM. */
-        *flag &= 0x7F;
-        flag += 0x34;
+        *status_flags &= 0x7F;
+        status_flags += 0x34;
     }
 
     for (index = 119; index >= 0; index--) {
@@ -65,43 +67,45 @@ EDITS = {
         ('memset_00023780(((u32)D_801F0D28), 0x50);',
          'memset_00023780(((u32)D_801F0D28), LC_ENEMY_SAVE_SOURCES * 4);', 1),
         ('index < 0x32', 'index < LC_TOTAL_SOURCES', 1)],
-    'func_00129068': [('value >= 100', 'lc_member_is_soldier(record[0] - 1, value)', 1)],
-    'func_0012967C': [('value >= 100', 'lc_member_is_soldier(index, value)', 1)],
+    'func_00129068': [('member_or_class_id >= 100', 'lc_member_is_soldier(source_record[0] - 1, member_or_class_id)', 1)],
+    'func_0012967C': [('member_index >= 100', 'lc_member_is_soldier(squad_source_index, member_index)', 1)],
     'func_0012A958': [('value >= 100', 'lc_member_is_soldier(FIELD(unit, u8, 4), value)', 1)],
-    'func_0012E7E8': [('member >= 100', 'lc_member_is_soldier(unit->source_index, member)', 1)],
-    'func_0012DA10': [('member >= 100', 'lc_member_is_soldier(source_index, member)', 1)],
+    'func_0012E7E8': [('member_index >= 100', 'lc_member_is_soldier(unit->source_index, member_index)', 1)],
+    'func_0012DA10': [('member_index >= 100', 'lc_member_is_soldier(source_index, member_index)', 1)],
     'func_0012F530': [('member >= 100', 'lc_member_is_soldier(source_index, member)', 2)],
     'func_001305B4': [('value >= 100', 'lc_member_is_soldier(id, value)', 2)],
-    'func_0012ECDC': [('member >= 100', 'lc_member_is_soldier(source_index, member)', 3)],
-    'func_0012F010': [('member >= 100', 'lc_member_is_soldier(source_index, member)', 1)],
+    'func_0012ECDC': [('member_index >= 100', 'lc_member_is_soldier(squad_source_index, member_index)', 3)],
+    'func_0012F010': [('member_index >= 100', 'lc_member_is_soldier(squad_source_index, member_index)', 1)],
     'func_0012F8C0': [('member_id >= 100', 'lc_member_is_soldier(unit->source_index, member_id)', 1)],
-    'func_0014F300': [('member < 100', '!lc_member_is_soldier(source_index, member)', 1)],
+    'func_0014F300': [('member_index < 100', '!lc_member_is_soldier(squad_source_index, member_index)', 1)],
     'func_00123E38': [('member < 100', '!lc_enemy_is_soldier(member)', 2),
                      ('*(u16 *)(row + member * 2 + 0x532C)', 'lc_enemy_soldier_hp[member]', 1),
                      ('row[member + 0x5480]', 'lc_enemy_soldier_state[member]', 2)],
     'func_00124018': [('member < 100', '!lc_enemy_is_soldier(member)', 2),
                      ('D_8019532C[99]', 'lc_enemy_soldier_max_hp', 1)],
     'func_00124328': [('member < 100', '!lc_enemy_is_soldier(member)', 2)],
-    'func_00123458': [('id >= 100', 'lc_enemy_is_soldier(id)', 1)],
-    'func_0021B0A0': [('temp_a0_64 < 0x64U', '!lc_enemy_is_soldier(temp_a0_64)', 1),
-                     ('((temp_a0_64 * 0x34) + 0x80190000) + 0x5578',
-                      '(lc_enemy_characters[temp_a0_64] + 0x18)', 1)],
-    'func_0021C3B0': [('actor_id < 100', '!lc_member_is_soldier(side, actor_id)', 1),
-                     ('} else {\n                flag = table_base;',
-                      '''} else if (side >= 30) {
-                lc_enemy_soldier_hp[actor_id] = *(u16 *)(actor + 0x20);
-                if (func_0020C2C0(actor) == 0 && func_0020C32C(actor) != 0)
-                    lc_enemy_soldier_state[actor_id] |= 4;
+    'func_00123458': [('member_index >= 100', 'lc_enemy_is_soldier(member_index)', 1)],
+    'func_0021B0A0': [('scenario_member_index < 0x64U', '!lc_enemy_is_soldier(scenario_member_index)', 1),
+                     ('((scenario_member_index * 0x34) + 0x80190000) + 0x5578',
+                      '(lc_enemy_characters[scenario_member_index] + 0x18)', 1)],
+    'battle_roster_write_back_members': [
+        ('member_index < 100', '!lc_member_is_soldier(squad_source_index, member_index)', 1),
+        ('} else {\n                special_member_data = special_member_pool;',
+         '''} else if (squad_source_index >= 30) {
+                lc_enemy_soldier_hp[member_index] = actor->hp;
+                if (battle_actor_is_absent_or_has_flag_0(actor) == 0 &&
+                    battle_actor_has_flag_1(actor) != 0)
+                    lc_enemy_soldier_state[member_index] |= 4;
                 else
-                    lc_enemy_soldier_state[actor_id] &= 0xFB;
+                    lc_enemy_soldier_state[member_index] &= 0xFB;
             } else {
-                flag = table_base;''', 1)],
-    'func_002ACA3C': [('preset[member + 2] < 100U', '!lc_enemy_is_soldier(preset[member + 2])', 1)],
+                special_member_data = special_member_pool;''', 1)],
+    'func_002ACA3C': [('squad_source[member_slot + 2] < 100U', '!lc_enemy_is_soldier(squad_source[member_slot + 2])', 1)],
 }
 # These owners express enemy record pointers through a shared numeric high half.
 # Replace only their enemy row expression and its verified enemy field offsets;
 # player and other shared-global arithmetic stays intact.
-ROWS = {'func_0012A958': ('value', 1), 'func_0014F300': ('member', 1),
+ROWS = {'func_0012A958': ('value', 1), 'func_0014F300': ('member_index', 1),
         'func_00123E38': ('member', 2), 'func_00124018': ('member', 4),
         'func_00124328': ('member', 2), 'squad_supply_end': ('member', 4)}
 FIELD_COUNTS = {
@@ -120,13 +124,34 @@ def replace(text, old, new, count, name):
 output = NATIVE / 'game/scenarios/capacity'
 output.mkdir(exist_ok=True)
 catalog = []
-accepted = {row['source']: row for row in
-            json.loads((NATIVE / 'game/accepted/rom-owners.json').read_bytes())['sources']}
+rom_sources = json.loads((NATIVE / 'game/accepted/rom-owners.json').read_bytes())['sources']
+accepted = {row['source']: row for row in rom_sources}
+by_stem = {Path(row['source']).stem.lower(): row for row in rom_sources}
+rom = bytearray((ROOT / 'Ogre Battle 64 - Person of Lordly Caliber (U) [!].v64').read_bytes())
+if rom[:4] == bytes.fromhex('37804012'):
+    rom[::2], rom[1::2] = rom[1::2], rom[::2]
+assert hashlib.sha256(rom).hexdigest() == '571e83396bc81e70da4c0a20313d82dbd7dfe685f2c37418c8e27f927e2cc67a'
 for name, edits in EDITS.items():
-    metadata = json.loads((args.bindings / name / 'bindings.json').read_text())
-    metadata['source'] = metadata['source'].replace('\\', '/')
-    owner = accepted[metadata['source']]
-    assert metadata['sourceSha256'].upper() == owner['sourceSha256']
+    if args.bindings:
+        metadata = json.loads((args.bindings / name / 'bindings.json').read_text())
+        metadata['source'] = metadata['source'].replace('\\', '/')
+        owner = accepted[metadata['source']]
+        assert metadata['sourceSha256'].upper() == owner['sourceSha256']
+    else:
+        owner = by_stem[name.lower()]
+        code_parts = [p for p in owner['parts'] if p.get('code')]
+        start = min(p['start'] for p in code_parts)
+        end = max(p['start'] + p['size'] for p in code_parts)
+        metadata = dict(source=owner['source'], start=start, size=end - start, address=owner['address'],
+                        sourceSha256=owner['sourceSha256'].lower(),
+                        retailSha256=hashlib.sha256(rom[start:end]).hexdigest(),
+                        symbols=owner['bindings'])
+        if name == 'squad_supply_end':
+            metadata['entryPoints'] = [
+                dict(name='func_00124520', start=0x124520),
+                dict(name='func_0012469C', start=0x12469c),
+                dict(name='func_00124B98', start=0x124b98),
+            ]
     if owner['headers']:
         metadata['headers'] = owner['headers']
     source = NATIVE / metadata['source']

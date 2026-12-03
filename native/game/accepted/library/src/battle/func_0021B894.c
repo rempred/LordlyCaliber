@@ -1,5 +1,6 @@
 #include "game/battle_record_flag.h"
 #include "game/battle_roster_record.h"
+#include "game/battle_recruitment.h"
 
 typedef signed char s8;
 typedef unsigned char u8;
@@ -18,7 +19,7 @@ typedef s32 M2C_UNK32;
 typedef s64 M2C_UNK64;
 M2C_UNK func_00041674();
 M2C_UNK func_0005a0f4();
-M2C_UNK func_001F0B40();
+void func_001F0B40(void);
 M2C_UNK func_001F1E18();
 void func_001FFE80(void);
 void func_002071F4(void);
@@ -28,23 +29,22 @@ void func_00208EB0(void);
 void func_0020BD5C(s32 selector);
 s32 func_0020BF6C(void);
 s32 func_0020BF7C();
-s32 func_0020BFF8(void *);
-void *func_0020C478(unsigned int index);
+s32 battle_actor_is_side_one(void *);
+void *battle_roster_lookup_actor(unsigned int index);
 void func_00215CF0(void);
 void func_00217BA8(void);
 void func_0021840C(void);
 void func_00218B58(void);
 M2C_UNK func_00219470();
-M2C_UNK func_00219A14();
 M2C_UNK func_00219F0C();
-M2C_UNK func_0021A438();
+void func_0021A438(void);
 M2C_UNK func_0021A5C8();
 M2C_UNK func_0021A9B4();
 void func_0021B0A0(void);
-M2C_UNK func_0021B2E0();
+void func_0021B2E0(void);
 void func_0021B438(void);
-void func_0021B770(void);
-void func_0021C3B0(void);
+void battle_roster_reset_member_fatigue(void);
+void battle_roster_write_back_members(void);
 void func_002215D0(void);
 s32 func_002224F4(void);
 M2C_UNK func_00226AFC();
@@ -67,26 +67,26 @@ u16 func_0021B894(s32 arg0) {
     s32 temp_a0_535;
     s32 var_a0_0;
     s32 var_a1_294;
-    s32 var_s1_459;
+    s32 actor_index;
     s32 var_v1_295;
     u16 temp_v1_276;
     u16 var_s3_33;
     s32 temp_s0_30;
     u8 temp_v0_156;
-    u8 temp_v0_528;
-    u8 var_s2_513;
+    u8 member_index;
+    u8 last_secondary_class_id;
     u8 var_v0_378;
     u8 var_v0_417;
     void *temp_a0_234;
     void *temp_a0_80;
-    void *temp_s1_525;
-    void *temp_v0_341;
-    void *temp_v0_399;
-    void *temp_v0_461;
+    void *prior_squad_source;
+    BattleRosterRecord *temp_v0_341;
+    BattleRosterRecord *temp_v0_399;
+    void *actor;
     void *temp_v1_144;
     void *temp_v1_22;
     void *var_v0_150;
-    u8 *fill_base;
+    u8 *scenario_roster_bytes;
     volatile u8 *flag_ptr;
 
     temp_v1_22 = D_801CE8BC;
@@ -294,11 +294,11 @@ block_54:
 block_56:
     flag_ptr = &D_80193670;
     *flag_ptr = (u8) (*flag_ptr | 1);
-    temp_v0_341 = func_0020C810();
+    temp_v0_341 = battle_roster_find_first_side_zero_with_flag_9();
     if (temp_v0_341 == 0) {
         goto block_69;
     }
-    if ((*(u16 *)((s8 *)(temp_v0_341) + (0x20))) != 0) {
+    if ((temp_v0_341->hp) != 0) {
         goto block_60;
     }
     if ((*(u8 *)((s8 *)D_801CE8BC + (0x6089))) & 4) {
@@ -310,7 +310,7 @@ block_60:
     if (temp_v0_341 == 0) {
         goto block_69;
     }
-    if (func_0020C32C(temp_v0_341) == 0) {
+    if (battle_actor_has_flag_1(temp_v0_341) == 0) {
         goto block_64;
     }
     if ((*(u8 *)((s8 *)D_801CE8BC + (0x6089))) & 4) {
@@ -323,7 +323,7 @@ block_64:
     if (temp_v0_341 == 0) {
         goto block_69;
     }
-    if (func_0020C32C(temp_v0_341) != 0) {
+    if (battle_actor_has_flag_1(temp_v0_341) != 0) {
         goto block_69;
     }
     if (!((*(u8 *)((s8 *)D_801CE8BC + (0x6089))) & 4)) {
@@ -334,11 +334,11 @@ block_64:
 block_68:
     *flag_ptr = var_v0_378;
 block_69:
-    temp_v0_399 = func_0020C788();
+    temp_v0_399 = battle_roster_find_first_side_one_with_flag_9();
     if (temp_v0_399 == 0) {
         goto block_82;
     }
-    if ((*(u16 *)((s8 *)(temp_v0_399) + (0x20))) != 0) {
+    if ((temp_v0_399->hp) != 0) {
         goto block_73;
     }
     if ((*(u8 *)((s8 *)D_801CE8BC + (0x608A))) & 4) {
@@ -351,7 +351,7 @@ block_73:
     if (temp_v0_399 == 0) {
         goto block_82;
     }
-    if (func_0020C32C(temp_v0_399) == 0) {
+    if (battle_actor_has_flag_1(temp_v0_399) == 0) {
         goto block_77;
     }
     if ((*(u8 *)((s8 *)D_801CE8BC + (0x608A))) & 4) {
@@ -364,7 +364,7 @@ block_77:
     if (temp_v0_399 == 0) {
         goto block_82;
     }
-    if (func_0020C32C(temp_v0_399) != 0) {
+    if (battle_actor_has_flag_1(temp_v0_399) != 0) {
         goto block_82;
     }
     if (!((*(u8 *)((s8 *)D_801CE8BC + (0x608A))) & 4)) {
@@ -378,29 +378,29 @@ block_82:
     if (func_0020BF6C() == 0) {
         goto block_90;
     }
-    for (var_s1_459 = 0; var_s1_459 < 0x14; var_s1_459++) {
-        temp_v0_461 = func_0020C478(var_s1_459);
-        if (temp_v0_461 == 0) {
+    for (actor_index = 0; actor_index < 0x14; actor_index++) {
+        actor = battle_roster_lookup_actor(actor_index);
+        if (actor == 0) {
             continue;
         }
-        if (func_0020BFF8(temp_v0_461) == 0) {
+        if (battle_actor_is_side_one(actor) == 0) {
             continue;
         }
-        if (func_0020C2C0(temp_v0_461) != 0) {
+        if (battle_actor_is_absent_or_has_flag_0(actor) != 0) {
             continue;
         }
-        if (func_0020C32C(temp_v0_461) == 0) {
+        if (battle_actor_has_flag_1(actor) == 0) {
             break;
         }
     }
-    if (var_s1_459 < 0x14) {
+    if (actor_index < 0x14) {
         goto block_90;
     }
     flag_ptr = &D_80193670;
     *flag_ptr = (u8) (*flag_ptr | 0x10);
 block_90:
     func_00041674();
-    func_0021B770();
+    battle_roster_reset_member_fatigue();
     func_0020BD5C(0x64);
     goto block_92;
 block_91:
@@ -409,28 +409,29 @@ block_92:
     if (var_s3_33 == 0) {
         goto block_100;
     }
-    func_0021C3B0();
+    battle_roster_write_back_members();
     func_002224F4();
     if (func_0020BF6C() == 0) {
         goto block_99;
     }
-    var_s2_513 = 0;
+    last_secondary_class_id = 0;
     temp_s0_30 = 0;
-    fill_base = D_80195560;
-    temp_s1_525 = (D_801976E8 * 0x19) + g_func_001957D0_source_records;
+    /* The source index is still needed here, before the byte is reused for the class ID. */
+    scenario_roster_bytes = D_80195560;
+    prior_squad_source = (D_801976E8 * 0x19) + g_func_001957D0_source_records;
     for (; (u32) temp_s0_30 < 5U; temp_s0_30++) {
-        temp_v0_528 = (*(u8 *)((s8 *)(temp_s1_525 + temp_s0_30) + (2)));
-        if (temp_v0_528 == 0) {
+        member_index = (*(u8 *)((s8 *)(prior_squad_source + temp_s0_30) + (2)));
+        if (member_index == 0) {
             continue;
         }
-        temp_a0_535 = temp_v0_528 * 0x34;
-        var_s2_513 = D_80195560[temp_a0_535 + 0x12];
-        temp_a0_535 += (s32) fill_base;
+        temp_a0_535 = member_index * 0x34;
+        last_secondary_class_id = D_80195560[temp_a0_535 + 0x12];
+        temp_a0_535 += (s32) scenario_roster_bytes;
         memset_00023780((void *) temp_a0_535, 0x34);
     }
-    memset_00023780(temp_s1_525, 0x19);
+    memset_00023780(prior_squad_source, 0x19);
     D_80193671 = 0;
-    D_801976E8 = var_s2_513;
+    D_801976E8 = last_secondary_class_id;
 block_99:
     (*(u16 *)((s8 *)D_801CE8BC + (0x606C))) = var_s3_33;
 block_100:

@@ -1,10 +1,10 @@
 {
   "generator": "native/tools/generate-consumable-c.cjs",
   "source": "consumables/effects.c",
-  "sourceSha256": "07eda66e23a9e5e123796048ea6b62b5f9941c73b3e9ab1278a09dbee578b153",
+  "sourceSha256": "5884499572e349b3576f241b15d2e790f2336987283344cd3694371e76c52057",
   "original": {
     "source": "game/accepted/library/src/lib/func_00041098.c",
-    "sourceSha256": "E15B22F811CE686AF51AF694815A37F057E4161ADCB2C14258FF8334CEA7CBA1",
+    "sourceSha256": "1C53A1B598CC99DE7B61595BBB4FF19EBFAEF721B1EC7358DC1025006E2B62FB",
     "start": 266392,
     "size": 1380
   },
@@ -30,7 +30,7 @@
     {
       "name": "game/scenario_item_views.h",
       "source": "accepted/library/include/game/scenario_item_views.h",
-      "sha256": "1450076a16f8c2b6eec9689f0f4eea7ce748847c6a4effaf9f70278bc0192f27"
+      "sha256": "268679cd82c00ac96c4c9ffea0d96f49daaf7922914c27aecec30947ed685fcd"
     }
   ],
   "metadata": {

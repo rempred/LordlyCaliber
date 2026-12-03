@@ -1,0 +1,45 @@
+#include "game/battle_roster_types.h"
+
+extern signed char func_000456ec(unsigned short);
+extern signed char func_0004569c(unsigned short);
+extern int func_002347B8(BattleRosterRecord *);
+
+static inline signed char item_bonus(unsigned short item, signed char (*lookup)(unsigned short))
+{
+    return item ? lookup(item) : 0;
+}
+
+static inline short equipment_bonus(BattleRosterRecord *actor, signed char (*lookup)(unsigned short))
+{
+    short first_pair, sum;
+    if (!actor)
+        return 0;
+    first_pair = item_bonus(actor->equipment_slot_0, lookup);
+    if (actor->equipment_slot_1)
+        first_pair += lookup(actor->equipment_slot_1);
+    sum = first_pair;
+    if (actor->equipment_slot_2)
+        sum += lookup(actor->equipment_slot_2);
+    return actor->equipment_slot_3 ? sum + lookup(actor->equipment_slot_3) : sum;
+}
+
+int func_002361EC(BattleRosterRecord *actor)
+{
+    float power = actor->dexterity + equipment_bonus(actor, func_000456ec) + 50;
+    float adjustment;
+    int penalty;
+
+    power *= (float)(actor->agility + equipment_bonus(actor, func_0004569c) + 100) / 55.0f;
+    adjustment = func_002347B8(actor);
+    if (!actor || actor->fatigue < 70)
+        penalty = 0;
+    else if (actor->fatigue < 80)
+        penalty = 5;
+    else if (actor->fatigue < 90)
+        penalty = 18;
+    else
+        penalty = 40;
+    adjustment -= penalty;
+    power *= (adjustment + 100.0f) / 100.0f;
+    return power;
+}

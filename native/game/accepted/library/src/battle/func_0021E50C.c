@@ -1,3 +1,4 @@
+#include "common/bcopy.h"
 #include "game/effect_math_e04.h"
 #include "game/battle_roster_record.h"
 #include "game/class_field_lookups.h"
@@ -52,7 +53,6 @@ double sin(double angle);
 void *resource_free(void *resource);
 void *resource_alloc(unsigned int bytes);
 void memset_00023780(void *destination, int bytes);
-void memcpy(void *source, void *destination, unsigned int bytes);
 extern void *D_801CE8BC;
 /* Bounded views of retained float_00228f94 storage; these emit no data. */
 extern float D_801E5D70[5];
@@ -81,7 +81,7 @@ void func_0021E50C(TerminalMotionState *state)
 
     dx = (float)(state->coordinate28 - state->currentX);
     dz = (float)(state->coordinate2C - state->currentZ);
-    speed = func_002016F4(state->actor->class48.word, state->actor->variant4C.word);
+    speed = func_002016F4(state->actor->primary_class_id.word, state->actor->secondary_class_id.word);
     incrementX = dx;
     if (dx != 0.0f) {
         angle = func_0002d3e0(dz, dx);
@@ -108,8 +108,8 @@ void func_0021E50C(TerminalMotionState *state)
     state->startX = (float)state->currentX;
     state->startZ = (float)state->currentZ;
 
-    if (func_00043ad8(state->actor->class48.word & 0xFF,
-                     state->actor->variant4C.word & 0xFF) == 1) {
+    if (func_00043ad8(state->actor->primary_class_id.word & 0xFF,
+                     state->actor->secondary_class_id.word & 0xFF) == 1) {
         duration = func_00222344(state->actor,
             state->currentX, state->currentZ, state->coordinate28, state->coordinate2C);
         duration++;
@@ -124,7 +124,7 @@ void func_0021E50C(TerminalMotionState *state)
         ((TerminalProfileContext *)D_801CE8BC)->nextProfile++;
         state->profile = ((TerminalProfileContext *)D_801CE8BC)->profiles[slot];
 
-        selector = state->actor->variant4C.word;
+        selector = state->actor->secondary_class_id.word;
         /* Preserve the retail predicate groups with the pinned compiler. */
         if (selector == 0x4A) {
             count = 5;

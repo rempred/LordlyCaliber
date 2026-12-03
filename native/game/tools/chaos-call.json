@@ -5,9 +5,15 @@
     "size": 576,
     "address": 2148088320,
     "source": "accepted/library/src/lib/sptask.c",
-    "sourceSha256": "e5c8b54848a29ee3643280eee1d6c2657b3308ab398fc81f4c8787ec4200f038",
+    "sourceSha256": "13ca9b99fdff94992ae59050e6e30ee4bf2f78cd5a714413ac45e65c33bb2f8d",
     "sha256": "25ff8e09e74edf19ad5e5c01d4bf7509fcf10bb8e246ead454e3cd31867749e9",
-    "headers": [],
+    "headers": [
+      {
+        "name": "common/bcopy.h",
+        "source": "accepted/library/include/common/bcopy.h",
+        "sha256": "5f864cb010957c852b089d22f978f59808b77fd6ca9f80eaf3e0e2b4715db159"
+      }
+    ],
     "symbols": {
       "D_800C3560": 2148283744,
       "bcopy": 2148085856,
@@ -25,9 +31,15 @@
     "size": 576,
     "address": 2148088320,
     "source": "tools/chaos-task.c",
-    "sourceSha256": "a56164be4d6f4de3fc946357bb5eb63eff8568cf65a76074a502493caa4c0537",
+    "sourceSha256": "41a1a8c40a4f5b8610813e1c6059f398ddd4a7ef940a57a77f4c58aa4a54065c",
     "sha256": "a7197263a0de1d08f9252ad716286772b121a24c1d81107be26a1792acf7b386",
-    "headers": [],
+    "headers": [
+      {
+        "name": "common/bcopy.h",
+        "source": "accepted/library/include/common/bcopy.h",
+        "sha256": "5f864cb010957c852b089d22f978f59808b77fd6ca9f80eaf3e0e2b4715db159"
+      }
+    ],
     "symbols": {
       "D_800C3560": 2148283744,
       "bcopy": 2148085856,

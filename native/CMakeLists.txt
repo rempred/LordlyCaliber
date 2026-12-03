@@ -88,6 +88,7 @@ qt_add_resources(lordly_engine capacity_sources PREFIX "/" BASE . FILES
   game/scenarios/enemy-capacity.c game/scenarios/enemy-capacity.h
   game/scenarios/capacity-neutral.c game/scenarios/capacity-tags.c
   game/scenarios/capacity-quick-save.c game/scenarios/capacity-save.c game/scenarios/capacity-save.h
+  game/scenarios/capacity-suspend-load.c game/scenarios/capacity-suspend-save.c
   game/scenarios/capacity-references.json game/scenarios/capacity-save-owners.json
   game/scenarios/capacity-bounds.json game/scenarios/capacity-predicates.json game/scenarios/capacity-extra.json)
 target_include_directories(lordly_engine PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
@@ -276,8 +277,7 @@ qt_add_resources(lordly_engine custom_sources PREFIX "/" BASE . FILES game/encou
 qt_add_resources(lordly_engine custom_callers PREFIX "/" BASE . FILES
   game/encounters/custom-owners/catalog.json
   game/encounters/custom-owners/materializer.s
-  game/encounters/custom-owners/persuasion.s game/encounters/custom-owners/retreat.s
-  game/encounters/custom-owners/recruit.s game/encounters/custom-owners/talk_results.s)
+  game/encounters/custom-owners/persuasion.s game/encounters/custom-owners/retreat.s)
 qt_add_resources(lordly_engine encounter_sources PREFIX "/" BASE . FILES game/encounters/dispatcher-hook-0.s game/encounters/dispatcher-hook-1.s game/encounters/dispatcher-hook-2.s game/encounters/dispatcher.json)
 qt_add_resources(lordly_engine encounter_labels PREFIX "/" BASE . FILES game/encounters/labels.json)
 qt_add_resources(lordly_engine consumable_sources PREFIX "/" BASE . FILES game/consumables/effects.json game/consumables/effects.s game/consumables/effects.c game/consumables/effects-c.json)
@@ -683,8 +683,11 @@ qt_add_resources(lordly_engine accepted_owner_sources PREFIX "/" BASE . FILES
   game/accepted/hybrid/func_000c37ec.c
   game/accepted/library/src/lib/sptask.c
   game/tools/chaos-call.json game/tools/chaos-task.c
+  game/accepted/library/src/battle/func_002142C4.c
   game/accepted/library/src/battle/func_002159D0.c
   game/accepted/library/src/battle/func_00215CF0.c
+  game/accepted/library/src/battle/func_00219A14.c
+  game/accepted/library/src/battle/func_0021D450.c
   game/accepted/library/src/battle/func_0021EBBC.c
   game/accepted/library/src/battle/func_0022A964.c
   game/accepted/library/src/battle/func_0022EC08.c
@@ -693,6 +696,10 @@ qt_add_resources(lordly_engine accepted_owner_sources PREFIX "/" BASE . FILES
   game/accepted/library/src/lib/func_00101ddc.c
   game/accepted/library/src/lib/func_0010ddb4.c
   game/accepted/library/src/lib/func_0013c060.c
+  game/accepted/library/src/lib/func_00233210.c
+  game/accepted/library/src/lib/func_002347B8.c
+  game/accepted/library/src/overlays/descriptor_07/func_00133700.c
+  game/accepted/library/src/overlays/descriptor_07/func_00133BE0.c
   game/accepted/owners.json)
 
 target_sources(lordly_engine PRIVATE rebuild/encounter_owners.cpp)

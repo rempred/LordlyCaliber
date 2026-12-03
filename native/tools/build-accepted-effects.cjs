@@ -44,6 +44,11 @@ function build(native, tools, output) {
       run(dir,'mips-kmc-elf-as.exe',['-G','0','-mips3','-mabi=32','-force-n64align','-EB','-o','source.o','source.s']);
       const object=fs.readFileSync(path.join(dir,'source.o')), raw=sections(object);
       object.writeUInt32BE(4,raw['.text'].header+32); // placement alignment only; no instruction rewriting
+      if (o.tables.length && raw['.rodata']) {
+        assert.equal(object.readUInt32BE(raw['.rodata'].header+4), 1);
+        object.writeUInt32BE(2,raw['.rodata'].header+8);
+        object.writeUInt32BE(4,raw['.rodata'].header+32);
+      }
       fs.writeFileSync(path.join(dir,'source-link.o'),object);
       assert.ok(o.tables.length<=1);
       const table=o.tables[0];

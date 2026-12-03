@@ -1,3 +1,5 @@
+#include "game/battle_roster_types.h"
+
 #include "game/combat_draw.h"
 #include "game/combat_draw_commands.h"
 #include "game/combat_pose_record.h"
@@ -31,8 +33,8 @@ extern int func_00205484(int, int, int, int, int, u32, CombatPoseIndexedRecord *
 extern void func_00205760(int);
 extern void func_00205778(int);
 extern void *func_00206BE0(int, int, CombatPoseIndexedRecord *, int, int, int, u8 *);
-extern int func_0020BFF8(void *);
-extern int func_0020C034(void *);
+extern int battle_actor_is_side_one(void *);
+extern int battle_actor_has_flag_10(void *);
 extern u16 func_0020C448(void *);
 extern void guMtxF2L(float [4][4], DrawMatrix *);
 extern void guScale(DrawMatrix *, float, float, float);
@@ -53,7 +55,7 @@ int func_001F5654(void *object)
     CombatPoseIndexedRecord decoded;
     float matrix[4][4];
     int index;
-    void *actor;
+    BattleRosterRecord *actor;
     DrawPose *pose;
     int poseId, firstId, secondId, variant;
     u8 factor;
@@ -70,8 +72,8 @@ int func_001F5654(void *object)
 
     actor = *(void **)((u8 *)object + 0x40);
     poseId = HALF(object, 0x4E);
-    firstId = WORD(actor, 0x48);
-    secondId = WORD(actor, 0x4C);
+    firstId = actor->primary_class_id.word;
+    secondId = actor->secondary_class_id.word;
     variant = func_0020C448(actor);
     factor = BYTE(actor, 0xAB) * HALF(object, 0x34) / 255;
     drawObject = (u8 *)object;
@@ -104,16 +106,16 @@ int func_001F5654(void *object)
     PAIR(0xF2000000 | FIELD((0u - (D_801CE8BC->field6080 & 15)) << 2, 0, 12),
          0x01040000 | FIELD((0u - ((D_801CE8BC->field6080 & 15) + 16)) << 2, 0, 12));
     while (1) {
-        bit10 = func_0020C034(actor);
-        if (!func_00205484(firstId, secondId, bit10, func_0020BFF8(actor),
+        bit10 = battle_actor_has_flag_10(actor);
+        if (!func_00205484(firstId, secondId, bit10, battle_actor_is_side_one(actor),
                            poseId, index, &decoded)) {
             break;
         }
         if (pose->items[index] != 0) {
             func_00205778(2);
-            bit8 = func_0020BFF8(actor);
+            bit8 = battle_actor_is_side_one(actor);
             image = (u8 *)func_00206BE0(firstId, secondId, &decoded, bit8,
-                                  func_0020C034(actor), variant, 0);
+                                  battle_actor_has_flag_10(actor), variant, 0);
             func_00205760(2);
             header = (DrawImage *)image;
             capacity = 3840 / (int)func_00201E38(header->format, header->width);
@@ -134,7 +136,7 @@ int func_001F5654(void *object)
                 u0 = 0;
                 u1 = decoded.record.field_0C - 1;
             }
-            if (func_00043d1c(BYTE(actor, 0x4B), BYTE(actor, 0x4F)) == 2) {
+            if (func_00043d1c(actor->primary_class_id.bytes.low, actor->secondary_class_id.bytes.low) == 2) {
                 decoded.record.field_18 *= *(double *)0x801CFE08;
                 decoded.record.field_1C *= *(double *)0x801CFE08;
             }

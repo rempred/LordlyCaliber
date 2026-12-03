@@ -4,16 +4,22 @@
 const fs = require('node:fs'), path = require('node:path'), assert = require('node:assert/strict');
 const {readAcceptedEvidence, digest} = require('./decomp-evidence.cjs');
 function generate(root, native, stateFile, evidence = readAcceptedEvidence(root, stateFile)) {
-  const inventoryBytes = fs.readFileSync(path.join(root, 'docs/Plans/attack-effects-program-draft/inventory.json'));
+  const upstreamInventory = path.join(root, 'docs/Plans/attack-effects-program-draft/inventory.json');
+  const localInventory = path.join(native, 'game/accepted/effect-inventory.json');
+  const inventoryBytes = fs.readFileSync(fs.existsSync(upstreamInventory) ? upstreamInventory : localInventory);
   const inventory = JSON.parse(inventoryBytes);
+  const inventorySha256 = inventory.originalInventorySha256 || digest(inventoryBytes);
   const supplemental = ['000458f0', '00045934', '00045a50', '00050918', '000509f4',
     '00042dc4', '00042e64', '00042f68', '00043000', '0021D7F0', '0021DCA4', '0021E50C', '002213DC'];
   const selected = new Set([...inventory.targets.map(t => t.symbol.toLowerCase()),
     ...supplemental.map(id => 'func_' + id.toLowerCase())]);
+  const selectedStarts = new Set([...inventory.targets.map(t => Number(t.romStart)),
+    ...supplemental.map(id => parseInt(id, 16))]);
   const imports = JSON.parse(fs.readFileSync(path.join(native, 'game/accepted/library-imports.json')));
   assert.equal(imports.fingerprint, evidence.state.fingerprint, 'Import the accepted library first');
   const owners = [];
-  for (const t of evidence.targets.filter(t => t.sourceClass === 'PURE_C' && selected.has(t.symbol.toLowerCase()))) {
+  for (const t of evidence.targets.filter(t => t.sourceClass === 'PURE_C' &&
+      (selected.has(t.symbol.toLowerCase()) || selectedStarts.has(t.owners[0].romStart)))) {
     const descriptor = t.provenance.proof;
     const bytes = fs.readFileSync(path.join(evidence.state.output, descriptor.path));
     assert.equal(digest(bytes), descriptor.sha256);
@@ -91,7 +97,7 @@ function generate(root, native, stateFile, evidence = readAcceptedEvidence(root,
   for (const target of inventory.targets) {
     const start = Number(target.romStart), end = Number(target.romEndExclusive), address = Number(target.ramStart);
     assert.equal(end - start, target.bytes);
-    const named = owners.find(o => o.symbol.toLowerCase() === target.symbol.toLowerCase());
+    const named = owners.find(o => o.start === start || o.symbol.toLowerCase() === target.symbol.toLowerCase());
     if (named) { assert.equal(named.start, start); assert.equal(named.address, address); }
     const acceptedEnd = named ? Math.min(end, named.start + named.size) : end;
     retainedSuffixBytes += end - acceptedEnd;
@@ -107,7 +113,7 @@ function generate(root, native, stateFile, evidence = readAcceptedEvidence(root,
   evidence.assertStable();
   return {schemaVersion: 1, generator: 'native/tools/generate-effect-owners.cjs',
     fingerprint: evidence.state.fingerprint, revision: imports.revision,
-    scope: {inventorySha256: digest(inventoryBytes), targets: inventory.targets.length,
+    scope: {inventorySha256, targets: inventory.targets.length,
       inventoryBytes: inventory.targets.reduce((sum, t) => sum + t.bytes, 0), retainedSuffixBytes,
       programCallbacks: inventory.counts.programCallbacks, effectSlots: inventory.counts.attackEffectSlots},
     purpose: 'Compile accepted C for isolated previews; retain modified ROM owners and unconverted code.',

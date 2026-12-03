@@ -1,3 +1,4 @@
+#include "common/bcopy.h"
 typedef unsigned char u8;
 typedef signed short s16;
 typedef unsigned short u16;
@@ -42,7 +43,6 @@ extern u8 *D_801977CC;
 extern void *D_800C4BB8;
 extern u16 g_state_slot_status;
 void func_00019fc0(void);
-void bcopy(const void *src, void *dst, s32 n);
 static void func_000499C4(void);
 void func_00049918(void) {
     func_00019fc0();

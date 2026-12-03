@@ -498,6 +498,11 @@ QByteArray linkClassRuntime(const Rom &rom, const ClassRuntimeBuild &build,
     paddedCode.append(QByteArray(ClassPlacement::codeCapacity - paddedCode.size(), 0));
     writer.write("class-storage",ClassPlacement::codeRomOffset,paddedCode);
     auto placement = build.placement;
+    if (prior && prior->residentBytes && build.saves) {
+        const qsizetype priorStart = prior->residentAddress - ClassPlacement::residentDelta;
+        writer.allow("save-runtime", "class-storage",
+                     {{priorStart, priorStart + qsizetype(prior->residentBytes)}});
+    }
     if (build.saves) writer.edit("save-runtime",[&](QByteArray &candidate) {
         placement.saves=installSaveRuntime(candidate,*build.saves,prior ? prior->saves : SavePlacement{});
     }, exportOwners("save-runtime"));

@@ -1,0 +1,3714 @@
+{
+  "schemaVersion": 1,
+  "upstreamCommit": "38efb10aea15da05f144b474b334eaf3377e49ad",
+  "originalInventorySha256": "AFD1CE586CBEC30D1DA458E8B291F63912980AC7715833EDB839E435D38BC70B",
+  "counts": {
+    "programCallbacks": 107,
+    "attackEffectSlots": 133
+  },
+  "targets": [
+    {
+      "symbol": "func_0004ecfc",
+      "romStart": "0x0004ECFC",
+      "romEndExclusive": "0x0004ED30",
+      "ramStart": "0x80178DFC",
+      "bytes": 52
+    },
+    {
+      "symbol": "func_0004ed30",
+      "romStart": "0x0004ED30",
+      "romEndExclusive": "0x0004ED60",
+      "ramStart": "0x80178E30",
+      "bytes": 48
+    },
+    {
+      "symbol": "func_0020144C",
+      "romStart": "0x0020144C",
+      "romEndExclusive": "0x002014C4",
+      "ramStart": "0x801BDFBC",
+      "bytes": 120
+    },
+    {
+      "symbol": "func_0020BD8C",
+      "romStart": "0x0020BD8C",
+      "romEndExclusive": "0x0020BDCC",
+      "ramStart": "0x801C88FC",
+      "bytes": 64
+    },
+    {
+      "symbol": "func_0024BCA0",
+      "romStart": "0x0024BCA0",
+      "romEndExclusive": "0x0024BCE8",
+      "ramStart": "0x801F70E0",
+      "bytes": 72
+    },
+    {
+      "symbol": "func_0024BCE8",
+      "romStart": "0x0024BCE8",
+      "romEndExclusive": "0x0024BD60",
+      "ramStart": "0x801F7128",
+      "bytes": 120
+    },
+    {
+      "symbol": "func_0024BD60",
+      "romStart": "0x0024BD60",
+      "romEndExclusive": "0x0024BD8C",
+      "ramStart": "0x801F71A0",
+      "bytes": 44
+    },
+    {
+      "symbol": "func_0024BE1C",
+      "romStart": "0x0024BE1C",
+      "romEndExclusive": "0x0024BE5C",
+      "ramStart": "0x801F725C",
+      "bytes": 64
+    },
+    {
+      "symbol": "func_0024BE5C",
+      "romStart": "0x0024BE5C",
+      "romEndExclusive": "0x0024BEA0",
+      "ramStart": "0x801F729C",
+      "bytes": 68
+    },
+    {
+      "symbol": "func_0024BEA0",
+      "romStart": "0x0024BEA0",
+      "romEndExclusive": "0x0024BECC",
+      "ramStart": "0x801F72E0",
+      "bytes": 44
+    },
+    {
+      "symbol": "func_0024BECC",
+      "romStart": "0x0024BECC",
+      "romEndExclusive": "0x0024BF04",
+      "ramStart": "0x801F730C",
+      "bytes": 56
+    },
+    {
+      "symbol": "func_0024BF04",
+      "romStart": "0x0024BF04",
+      "romEndExclusive": "0x0024C0DC",
+      "ramStart": "0x801F7344",
+      "bytes": 472
+    },
+    {
+      "symbol": "func_0024C0DC",
+      "romStart": "0x0024C0DC",
+      "romEndExclusive": "0x0024C204",
+      "ramStart": "0x801F751C",
+      "bytes": 296
+    },
+    {
+      "symbol": "func_0024C204",
+      "romStart": "0x0024C204",
+      "romEndExclusive": "0x0024C2F8",
+      "ramStart": "0x801F7644",
+      "bytes": 244
+    },
+    {
+      "symbol": "func_0024C2F8",
+      "romStart": "0x0024C2F8",
+      "romEndExclusive": "0x0024C3A0",
+      "ramStart": "0x801F7738",
+      "bytes": 168
+    },
+    {
+      "symbol": "func_0024C3EC",
+      "romStart": "0x0024C3EC",
+      "romEndExclusive": "0x0024C428",
+      "ramStart": "0x801F782C",
+      "bytes": 60
+    },
+    {
+      "symbol": "func_0024C428",
+      "romStart": "0x0024C428",
+      "romEndExclusive": "0x0024C57C",
+      "ramStart": "0x801F7868",
+      "bytes": 340
+    },
+    {
+      "symbol": "func_0024C57C",
+      "romStart": "0x0024C57C",
+      "romEndExclusive": "0x0024C7A4",
+      "ramStart": "0x801F79BC",
+      "bytes": 552
+    },
+    {
+      "symbol": "func_0024C7A4",
+      "romStart": "0x0024C7A4",
+      "romEndExclusive": "0x0024C7D8",
+      "ramStart": "0x801F7BE4",
+      "bytes": 52
+    },
+    {
+      "symbol": "func_0024C7D8",
+      "romStart": "0x0024C7D8",
+      "romEndExclusive": "0x0024C8B4",
+      "ramStart": "0x801F7C18",
+      "bytes": 220
+    },
+    {
+      "symbol": "func_0024C8B4",
+      "romStart": "0x0024C8B4",
+      "romEndExclusive": "0x0024C964",
+      "ramStart": "0x801F7CF4",
+      "bytes": 176
+    },
+    {
+      "symbol": "func_0024C964",
+      "romStart": "0x0024C964",
+      "romEndExclusive": "0x0024CBC8",
+      "ramStart": "0x801F7DA4",
+      "bytes": 612
+    },
+    {
+      "symbol": "func_0024CBC8",
+      "romStart": "0x0024CBC8",
+      "romEndExclusive": "0x0024CD40",
+      "ramStart": "0x801F8008",
+      "bytes": 376
+    },
+    {
+      "symbol": "func_0024CD40",
+      "romStart": "0x0024CD40",
+      "romEndExclusive": "0x0024CD84",
+      "ramStart": "0x801F8180",
+      "bytes": 68
+    },
+    {
+      "symbol": "func_0024CD84",
+      "romStart": "0x0024CD84",
+      "romEndExclusive": "0x0024CDD8",
+      "ramStart": "0x801F81C4",
+      "bytes": 84
+    },
+    {
+      "symbol": "func_0024CDD8",
+      "romStart": "0x0024CDD8",
+      "romEndExclusive": "0x0024CE74",
+      "ramStart": "0x801F8218",
+      "bytes": 156
+    },
+    {
+      "symbol": "func_0024CE74",
+      "romStart": "0x0024CE74",
+      "romEndExclusive": "0x0024CF10",
+      "ramStart": "0x801F82B4",
+      "bytes": 156
+    },
+    {
+      "symbol": "func_0024CF10",
+      "romStart": "0x0024CF10",
+      "romEndExclusive": "0x0024CFAC",
+      "ramStart": "0x801F8350",
+      "bytes": 156
+    },
+    {
+      "symbol": "func_0024CFAC",
+      "romStart": "0x0024CFAC",
+      "romEndExclusive": "0x0024D03C",
+      "ramStart": "0x801F83EC",
+      "bytes": 144
+    },
+    {
+      "symbol": "func_0024D180",
+      "romStart": "0x0024D180",
+      "romEndExclusive": "0x0024D41C",
+      "ramStart": "0x801F85C0",
+      "bytes": 668
+    },
+    {
+      "symbol": "func_0024D41C",
+      "romStart": "0x0024D41C",
+      "romEndExclusive": "0x0024D6B8",
+      "ramStart": "0x801F885C",
+      "bytes": 668
+    },
+    {
+      "symbol": "func_0024D6B8",
+      "romStart": "0x0024D6B8",
+      "romEndExclusive": "0x0024DA10",
+      "ramStart": "0x801F8AF8",
+      "bytes": 856
+    },
+    {
+      "symbol": "func_0024DA10",
+      "romStart": "0x0024DA10",
+      "romEndExclusive": "0x0024DA50",
+      "ramStart": "0x801F8E50",
+      "bytes": 64
+    },
+    {
+      "symbol": "func_0024DA50",
+      "romStart": "0x0024DA50",
+      "romEndExclusive": "0x0024DA90",
+      "ramStart": "0x801F8E90",
+      "bytes": 64
+    },
+    {
+      "symbol": "func_0024DA90",
+      "romStart": "0x0024DA90",
+      "romEndExclusive": "0x0024DAE4",
+      "ramStart": "0x801F8ED0",
+      "bytes": 84
+    },
+    {
+      "symbol": "func_0024DAE4",
+      "romStart": "0x0024DAE4",
+      "romEndExclusive": "0x0024DC20",
+      "ramStart": "0x801F8F24",
+      "bytes": 316
+    },
+    {
+      "symbol": "func_0024DC20",
+      "romStart": "0x0024DC20",
+      "romEndExclusive": "0x0024DD7C",
+      "ramStart": "0x801F9060",
+      "bytes": 348
+    },
+    {
+      "symbol": "func_0024DD7C",
+      "romStart": "0x0024DD7C",
+      "romEndExclusive": "0x0024DF7C",
+      "ramStart": "0x801F91BC",
+      "bytes": 512
+    },
+    {
+      "symbol": "func_0024DF7C",
+      "romStart": "0x0024DF7C",
+      "romEndExclusive": "0x0024DFCC",
+      "ramStart": "0x801F93BC",
+      "bytes": 80
+    },
+    {
+      "symbol": "func_0024DFCC",
+      "romStart": "0x0024DFCC",
+      "romEndExclusive": "0x0024E408",
+      "ramStart": "0x801F940C",
+      "bytes": 1084
+    },
+    {
+      "symbol": "func_0024E408",
+      "romStart": "0x0024E408",
+      "romEndExclusive": "0x0024E430",
+      "ramStart": "0x801F9848",
+      "bytes": 40
+    },
+    {
+      "symbol": "func_0024E430",
+      "romStart": "0x0024E430",
+      "romEndExclusive": "0x0024E490",
+      "ramStart": "0x801F9870",
+      "bytes": 96
+    },
+    {
+      "symbol": "func_0024E490",
+      "romStart": "0x0024E490",
+      "romEndExclusive": "0x0024E510",
+      "ramStart": "0x801F98D0",
+      "bytes": 128
+    },
+    {
+      "symbol": "func_0024E510",
+      "romStart": "0x0024E510",
+      "romEndExclusive": "0x0024E7AC",
+      "ramStart": "0x801F9950",
+      "bytes": 668
+    },
+    {
+      "symbol": "func_0024E7AC",
+      "romStart": "0x0024E7AC",
+      "romEndExclusive": "0x0024E898",
+      "ramStart": "0x801F9BEC",
+      "bytes": 236
+    },
+    {
+      "symbol": "func_0024E898",
+      "romStart": "0x0024E898",
+      "romEndExclusive": "0x0024E8DC",
+      "ramStart": "0x801F9CD8",
+      "bytes": 68
+    },
+    {
+      "symbol": "func_0024E8DC",
+      "romStart": "0x0024E8DC",
+      "romEndExclusive": "0x0024E9BC",
+      "ramStart": "0x801F9D1C",
+      "bytes": 224
+    },
+    {
+      "symbol": "func_0024E9BC",
+      "romStart": "0x0024E9BC",
+      "romEndExclusive": "0x0024EA70",
+      "ramStart": "0x801F9DFC",
+      "bytes": 180
+    },
+    {
+      "symbol": "func_0024EA70",
+      "romStart": "0x0024EA70",
+      "romEndExclusive": "0x0024EE08",
+      "ramStart": "0x801F9EB0",
+      "bytes": 920
+    },
+    {
+      "symbol": "func_0024EE08",
+      "romStart": "0x0024EE08",
+      "romEndExclusive": "0x0024EF74",
+      "ramStart": "0x801FA248",
+      "bytes": 364
+    },
+    {
+      "symbol": "func_0024EF74",
+      "romStart": "0x0024EF74",
+      "romEndExclusive": "0x0024F174",
+      "ramStart": "0x801FA3B4",
+      "bytes": 512
+    },
+    {
+      "symbol": "func_0024F174",
+      "romStart": "0x0024F174",
+      "romEndExclusive": "0x0024F334",
+      "ramStart": "0x801FA5B4",
+      "bytes": 448
+    },
+    {
+      "symbol": "func_0024F334",
+      "romStart": "0x0024F334",
+      "romEndExclusive": "0x0024F4F4",
+      "ramStart": "0x801FA774",
+      "bytes": 448
+    },
+    {
+      "symbol": "func_0024F4F4",
+      "romStart": "0x0024F4F4",
+      "romEndExclusive": "0x0024F730",
+      "ramStart": "0x801FA934",
+      "bytes": 572
+    },
+    {
+      "symbol": "func_0024F730",
+      "romStart": "0x0024F730",
+      "romEndExclusive": "0x0024FA70",
+      "ramStart": "0x801FAB70",
+      "bytes": 832
+    },
+    {
+      "symbol": "func_0024FA70",
+      "romStart": "0x0024FA70",
+      "romEndExclusive": "0x0024FC0C",
+      "ramStart": "0x801FAEB0",
+      "bytes": 412
+    },
+    {
+      "symbol": "func_0024FC0C",
+      "romStart": "0x0024FC0C",
+      "romEndExclusive": "0x0024FE10",
+      "ramStart": "0x801FB04C",
+      "bytes": 516
+    },
+    {
+      "symbol": "func_0024FE10",
+      "romStart": "0x0024FE10",
+      "romEndExclusive": "0x0024FFD8",
+      "ramStart": "0x801FB250",
+      "bytes": 456
+    },
+    {
+      "symbol": "func_0024FFD8",
+      "romStart": "0x0024FFD8",
+      "romEndExclusive": "0x002501A0",
+      "ramStart": "0x801FB418",
+      "bytes": 456
+    },
+    {
+      "symbol": "func_002501A0",
+      "romStart": "0x002501A0",
+      "romEndExclusive": "0x002502DC",
+      "ramStart": "0x801FB5E0",
+      "bytes": 316
+    },
+    {
+      "symbol": "func_002502DC",
+      "romStart": "0x002502DC",
+      "romEndExclusive": "0x002504C4",
+      "ramStart": "0x801FB71C",
+      "bytes": 488
+    },
+    {
+      "symbol": "func_002504C4",
+      "romStart": "0x002504C4",
+      "romEndExclusive": "0x002506EC",
+      "ramStart": "0x801FB904",
+      "bytes": 552
+    },
+    {
+      "symbol": "func_002506EC",
+      "romStart": "0x002506EC",
+      "romEndExclusive": "0x00250898",
+      "ramStart": "0x801FBB2C",
+      "bytes": 428
+    },
+    {
+      "symbol": "func_00250898",
+      "romStart": "0x00250898",
+      "romEndExclusive": "0x00250A5C",
+      "ramStart": "0x801FBCD8",
+      "bytes": 452
+    },
+    {
+      "symbol": "func_00250A5C",
+      "romStart": "0x00250A5C",
+      "romEndExclusive": "0x00250C24",
+      "ramStart": "0x801FBE9C",
+      "bytes": 456
+    },
+    {
+      "symbol": "func_00250C24",
+      "romStart": "0x00250C24",
+      "romEndExclusive": "0x00250F9C",
+      "ramStart": "0x801FC064",
+      "bytes": 888
+    },
+    {
+      "symbol": "func_00250F9C",
+      "romStart": "0x00250F9C",
+      "romEndExclusive": "0x002510E0",
+      "ramStart": "0x801FC3DC",
+      "bytes": 324
+    },
+    {
+      "symbol": "func_002510E0",
+      "romStart": "0x002510E0",
+      "romEndExclusive": "0x0025145C",
+      "ramStart": "0x801FC520",
+      "bytes": 892
+    },
+    {
+      "symbol": "func_0025145C",
+      "romStart": "0x0025145C",
+      "romEndExclusive": "0x002515B4",
+      "ramStart": "0x801FC89C",
+      "bytes": 344
+    },
+    {
+      "symbol": "func_002515B4",
+      "romStart": "0x002515B4",
+      "romEndExclusive": "0x002518EC",
+      "ramStart": "0x801FC9F4",
+      "bytes": 824
+    },
+    {
+      "symbol": "func_002518EC",
+      "romStart": "0x002518EC",
+      "romEndExclusive": "0x00251A64",
+      "ramStart": "0x801FCD2C",
+      "bytes": 376
+    },
+    {
+      "symbol": "func_00251A64",
+      "romStart": "0x00251A64",
+      "romEndExclusive": "0x00251D5C",
+      "ramStart": "0x801FCEA4",
+      "bytes": 760
+    },
+    {
+      "symbol": "func_00251D5C",
+      "romStart": "0x00251D5C",
+      "romEndExclusive": "0x00251FF8",
+      "ramStart": "0x801FD19C",
+      "bytes": 668
+    },
+    {
+      "symbol": "func_00251FF8",
+      "romStart": "0x00251FF8",
+      "romEndExclusive": "0x002520C4",
+      "ramStart": "0x801FD438",
+      "bytes": 204
+    },
+    {
+      "symbol": "func_002520C4",
+      "romStart": "0x002520C4",
+      "romEndExclusive": "0x00252198",
+      "ramStart": "0x801FD504",
+      "bytes": 212
+    },
+    {
+      "symbol": "func_00252198",
+      "romStart": "0x00252198",
+      "romEndExclusive": "0x002522E0",
+      "ramStart": "0x801FD5D8",
+      "bytes": 328
+    },
+    {
+      "symbol": "func_002522E0",
+      "romStart": "0x002522E0",
+      "romEndExclusive": "0x00252548",
+      "ramStart": "0x801FD720",
+      "bytes": 616
+    },
+    {
+      "symbol": "func_00252548",
+      "romStart": "0x00252548",
+      "romEndExclusive": "0x002526CC",
+      "ramStart": "0x801FD988",
+      "bytes": 388
+    },
+    {
+      "symbol": "func_002526CC",
+      "romStart": "0x002526CC",
+      "romEndExclusive": "0x002528B8",
+      "ramStart": "0x801FDB0C",
+      "bytes": 492
+    },
+    {
+      "symbol": "func_002528B8",
+      "romStart": "0x002528B8",
+      "romEndExclusive": "0x00252A9C",
+      "ramStart": "0x801FDCF8",
+      "bytes": 484
+    },
+    {
+      "symbol": "func_00252A9C",
+      "romStart": "0x00252A9C",
+      "romEndExclusive": "0x00252D64",
+      "ramStart": "0x801FDEDC",
+      "bytes": 712
+    },
+    {
+      "symbol": "func_00252D64",
+      "romStart": "0x00252D64",
+      "romEndExclusive": "0x00252ED0",
+      "ramStart": "0x801FE1A4",
+      "bytes": 364
+    },
+    {
+      "symbol": "func_00252ED0",
+      "romStart": "0x00252ED0",
+      "romEndExclusive": "0x002530C4",
+      "ramStart": "0x801FE310",
+      "bytes": 500
+    },
+    {
+      "symbol": "func_002530C4",
+      "romStart": "0x002530C4",
+      "romEndExclusive": "0x002532A8",
+      "ramStart": "0x801FE504",
+      "bytes": 484
+    },
+    {
+      "symbol": "func_002532A8",
+      "romStart": "0x002532A8",
+      "romEndExclusive": "0x00253610",
+      "ramStart": "0x801FE6E8",
+      "bytes": 872
+    },
+    {
+      "symbol": "func_00253610",
+      "romStart": "0x00253610",
+      "romEndExclusive": "0x00253738",
+      "ramStart": "0x801FEA50",
+      "bytes": 296
+    },
+    {
+      "symbol": "func_00253738",
+      "romStart": "0x00253738",
+      "romEndExclusive": "0x00253928",
+      "ramStart": "0x801FEB78",
+      "bytes": 496
+    },
+    {
+      "symbol": "func_00253928",
+      "romStart": "0x00253928",
+      "romEndExclusive": "0x00253AB4",
+      "ramStart": "0x801FED68",
+      "bytes": 396
+    },
+    {
+      "symbol": "func_00253AB4",
+      "romStart": "0x00253AB4",
+      "romEndExclusive": "0x00253D18",
+      "ramStart": "0x801FEEF4",
+      "bytes": 612
+    },
+    {
+      "symbol": "func_00253D18",
+      "romStart": "0x00253D18",
+      "romEndExclusive": "0x0025402C",
+      "ramStart": "0x801FF158",
+      "bytes": 788
+    },
+    {
+      "symbol": "func_0025402C",
+      "romStart": "0x0025402C",
+      "romEndExclusive": "0x00254220",
+      "ramStart": "0x801FF46C",
+      "bytes": 500
+    },
+    {
+      "symbol": "func_00254220",
+      "romStart": "0x00254220",
+      "romEndExclusive": "0x00254718",
+      "ramStart": "0x801FF660",
+      "bytes": 1272
+    },
+    {
+      "symbol": "func_00254718",
+      "romStart": "0x00254718",
+      "romEndExclusive": "0x002548AC",
+      "ramStart": "0x801FFB58",
+      "bytes": 404
+    },
+    {
+      "symbol": "func_002548AC",
+      "romStart": "0x002548AC",
+      "romEndExclusive": "0x00254A58",
+      "ramStart": "0x801FFCEC",
+      "bytes": 428
+    },
+    {
+      "symbol": "func_00254A58",
+      "romStart": "0x00254A58",
+      "romEndExclusive": "0x00254BD4",
+      "ramStart": "0x801FFE98",
+      "bytes": 380
+    },
+    {
+      "symbol": "func_00254BD4",
+      "romStart": "0x00254BD4",
+      "romEndExclusive": "0x00254D50",
+      "ramStart": "0x80200014",
+      "bytes": 380
+    },
+    {
+      "symbol": "func_00254D50",
+      "romStart": "0x00254D50",
+      "romEndExclusive": "0x00254F34",
+      "ramStart": "0x80200190",
+      "bytes": 484
+    },
+    {
+      "symbol": "func_00254F34",
+      "romStart": "0x00254F34",
+      "romEndExclusive": "0x002550A4",
+      "ramStart": "0x80200374",
+      "bytes": 368
+    },
+    {
+      "symbol": "func_002550A4",
+      "romStart": "0x002550A4",
+      "romEndExclusive": "0x00255344",
+      "ramStart": "0x802004E4",
+      "bytes": 672
+    },
+    {
+      "symbol": "func_00255344",
+      "romStart": "0x00255344",
+      "romEndExclusive": "0x00255540",
+      "ramStart": "0x80200784",
+      "bytes": 508
+    },
+    {
+      "symbol": "func_00255540",
+      "romStart": "0x00255540",
+      "romEndExclusive": "0x002557C4",
+      "ramStart": "0x80200980",
+      "bytes": 644
+    },
+    {
+      "symbol": "func_002557C4",
+      "romStart": "0x002557C4",
+      "romEndExclusive": "0x002559E0",
+      "ramStart": "0x80200C04",
+      "bytes": 540
+    },
+    {
+      "symbol": "func_002559E0",
+      "romStart": "0x002559E0",
+      "romEndExclusive": "0x00255B20",
+      "ramStart": "0x80200E20",
+      "bytes": 320
+    },
+    {
+      "symbol": "func_00255B20",
+      "romStart": "0x00255B20",
+      "romEndExclusive": "0x00255C8C",
+      "ramStart": "0x80200F60",
+      "bytes": 364
+    },
+    {
+      "symbol": "func_00255C8C",
+      "romStart": "0x00255C8C",
+      "romEndExclusive": "0x00255F00",
+      "ramStart": "0x802010CC",
+      "bytes": 628
+    },
+    {
+      "symbol": "func_00255F00",
+      "romStart": "0x00255F00",
+      "romEndExclusive": "0x00256128",
+      "ramStart": "0x80201340",
+      "bytes": 552
+    },
+    {
+      "symbol": "func_00256128",
+      "romStart": "0x00256128",
+      "romEndExclusive": "0x0025630C",
+      "ramStart": "0x80201568",
+      "bytes": 484
+    },
+    {
+      "symbol": "func_0025630C",
+      "romStart": "0x0025630C",
+      "romEndExclusive": "0x00256410",
+      "ramStart": "0x8020174C",
+      "bytes": 260
+    },
+    {
+      "symbol": "func_00256410",
+      "romStart": "0x00256410",
+      "romEndExclusive": "0x00256940",
+      "ramStart": "0x80201850",
+      "bytes": 1328
+    },
+    {
+      "symbol": "func_00256940",
+      "romStart": "0x00256940",
+      "romEndExclusive": "0x00256AC8",
+      "ramStart": "0x80201D80",
+      "bytes": 392
+    },
+    {
+      "symbol": "func_00256AC8",
+      "romStart": "0x00256AC8",
+      "romEndExclusive": "0x00256F58",
+      "ramStart": "0x80201F08",
+      "bytes": 1168
+    },
+    {
+      "symbol": "func_00256F58",
+      "romStart": "0x00256F58",
+      "romEndExclusive": "0x00257124",
+      "ramStart": "0x80202398",
+      "bytes": 460
+    },
+    {
+      "symbol": "func_00257124",
+      "romStart": "0x00257124",
+      "romEndExclusive": "0x0025753C",
+      "ramStart": "0x80202564",
+      "bytes": 1048
+    },
+    {
+      "symbol": "func_0025753C",
+      "romStart": "0x0025753C",
+      "romEndExclusive": "0x00257718",
+      "ramStart": "0x8020297C",
+      "bytes": 476
+    },
+    {
+      "symbol": "func_00257718",
+      "romStart": "0x00257718",
+      "romEndExclusive": "0x0025786C",
+      "ramStart": "0x80202B58",
+      "bytes": 340
+    },
+    {
+      "symbol": "func_0025786C",
+      "romStart": "0x0025786C",
+      "romEndExclusive": "0x00257B44",
+      "ramStart": "0x80202CAC",
+      "bytes": 728
+    },
+    {
+      "symbol": "func_00257B44",
+      "romStart": "0x00257B44",
+      "romEndExclusive": "0x00257C6C",
+      "ramStart": "0x80202F84",
+      "bytes": 296
+    },
+    {
+      "symbol": "func_00257C6C",
+      "romStart": "0x00257C6C",
+      "romEndExclusive": "0x00257DEC",
+      "ramStart": "0x802030AC",
+      "bytes": 384
+    },
+    {
+      "symbol": "func_00257DEC",
+      "romStart": "0x00257DEC",
+      "romEndExclusive": "0x00257F54",
+      "ramStart": "0x8020322C",
+      "bytes": 360
+    },
+    {
+      "symbol": "func_00257F54",
+      "romStart": "0x00257F54",
+      "romEndExclusive": "0x002580DC",
+      "ramStart": "0x80203394",
+      "bytes": 392
+    },
+    {
+      "symbol": "func_002580DC",
+      "romStart": "0x002580DC",
+      "romEndExclusive": "0x00258178",
+      "ramStart": "0x8020351C",
+      "bytes": 156
+    },
+    {
+      "symbol": "func_00258178",
+      "romStart": "0x00258178",
+      "romEndExclusive": "0x002587EC",
+      "ramStart": "0x802035B8",
+      "bytes": 1652
+    },
+    {
+      "symbol": "func_002587EC",
+      "romStart": "0x002587EC",
+      "romEndExclusive": "0x00258A28",
+      "ramStart": "0x80203C2C",
+      "bytes": 572
+    },
+    {
+      "symbol": "func_00258A28",
+      "romStart": "0x00258A28",
+      "romEndExclusive": "0x00258E68",
+      "ramStart": "0x80203E68",
+      "bytes": 1088
+    },
+    {
+      "symbol": "func_00258E68",
+      "romStart": "0x00258E68",
+      "romEndExclusive": "0x002590C0",
+      "ramStart": "0x802042A8",
+      "bytes": 600
+    },
+    {
+      "symbol": "func_002590C0",
+      "romStart": "0x002590C0",
+      "romEndExclusive": "0x00259230",
+      "ramStart": "0x80204500",
+      "bytes": 368
+    },
+    {
+      "symbol": "func_00259230",
+      "romStart": "0x00259230",
+      "romEndExclusive": "0x00259480",
+      "ramStart": "0x80204670",
+      "bytes": 592
+    },
+    {
+      "symbol": "func_00259480",
+      "romStart": "0x00259480",
+      "romEndExclusive": "0x00259904",
+      "ramStart": "0x802048C0",
+      "bytes": 1156
+    },
+    {
+      "symbol": "func_00259904",
+      "romStart": "0x00259904",
+      "romEndExclusive": "0x00259A8C",
+      "ramStart": "0x80204D44",
+      "bytes": 392
+    },
+    {
+      "symbol": "func_00259A8C",
+      "romStart": "0x00259A8C",
+      "romEndExclusive": "0x00259C44",
+      "ramStart": "0x80204ECC",
+      "bytes": 440
+    },
+    {
+      "symbol": "func_00259C44",
+      "romStart": "0x00259C44",
+      "romEndExclusive": "0x00259EC8",
+      "ramStart": "0x80205084",
+      "bytes": 644
+    },
+    {
+      "symbol": "func_00259EC8",
+      "romStart": "0x00259EC8",
+      "romEndExclusive": "0x00259FD4",
+      "ramStart": "0x80205308",
+      "bytes": 268
+    },
+    {
+      "symbol": "func_00259FD4",
+      "romStart": "0x00259FD4",
+      "romEndExclusive": "0x0025A0B0",
+      "ramStart": "0x80205414",
+      "bytes": 220
+    },
+    {
+      "symbol": "func_0025A0B0",
+      "romStart": "0x0025A0B0",
+      "romEndExclusive": "0x0025A1BC",
+      "ramStart": "0x802054F0",
+      "bytes": 268
+    },
+    {
+      "symbol": "func_0025A1BC",
+      "romStart": "0x0025A1BC",
+      "romEndExclusive": "0x0025A2F0",
+      "ramStart": "0x802055FC",
+      "bytes": 308
+    },
+    {
+      "symbol": "func_0025A2F0",
+      "romStart": "0x0025A2F0",
+      "romEndExclusive": "0x0025A450",
+      "ramStart": "0x80205730",
+      "bytes": 352
+    },
+    {
+      "symbol": "func_0025A450",
+      "romStart": "0x0025A450",
+      "romEndExclusive": "0x0025A5A4",
+      "ramStart": "0x80205890",
+      "bytes": 340
+    },
+    {
+      "symbol": "func_0025A5A4",
+      "romStart": "0x0025A5A4",
+      "romEndExclusive": "0x0025A6B0",
+      "ramStart": "0x802059E4",
+      "bytes": 268
+    },
+    {
+      "symbol": "func_0025A6B0",
+      "romStart": "0x0025A6B0",
+      "romEndExclusive": "0x0025A804",
+      "ramStart": "0x80205AF0",
+      "bytes": 340
+    },
+    {
+      "symbol": "func_0025A804",
+      "romStart": "0x0025A804",
+      "romEndExclusive": "0x0025A9D0",
+      "ramStart": "0x80205C44",
+      "bytes": 460
+    },
+    {
+      "symbol": "func_0025A9D0",
+      "romStart": "0x0025A9D0",
+      "romEndExclusive": "0x0025AACC",
+      "ramStart": "0x80205E10",
+      "bytes": 252
+    },
+    {
+      "symbol": "func_0025AACC",
+      "romStart": "0x0025AACC",
+      "romEndExclusive": "0x0025AD30",
+      "ramStart": "0x80205F0C",
+      "bytes": 612
+    },
+    {
+      "symbol": "func_0025AD30",
+      "romStart": "0x0025AD30",
+      "romEndExclusive": "0x0025AE64",
+      "ramStart": "0x80206170",
+      "bytes": 308
+    },
+    {
+      "symbol": "func_0025AE64",
+      "romStart": "0x0025AE64",
+      "romEndExclusive": "0x0025B0A4",
+      "ramStart": "0x802062A4",
+      "bytes": 576
+    },
+    {
+      "symbol": "func_0025B0A4",
+      "romStart": "0x0025B0A4",
+      "romEndExclusive": "0x0025B264",
+      "ramStart": "0x802064E4",
+      "bytes": 448
+    },
+    {
+      "symbol": "func_0025B264",
+      "romStart": "0x0025B264",
+      "romEndExclusive": "0x0025B394",
+      "ramStart": "0x802066A4",
+      "bytes": 304
+    },
+    {
+      "symbol": "func_0025B394",
+      "romStart": "0x0025B394",
+      "romEndExclusive": "0x0025B4A0",
+      "ramStart": "0x802067D4",
+      "bytes": 268
+    },
+    {
+      "symbol": "func_0025B4A0",
+      "romStart": "0x0025B4A0",
+      "romEndExclusive": "0x0025B5F4",
+      "ramStart": "0x802068E0",
+      "bytes": 340
+    },
+    {
+      "symbol": "func_0025B5F4",
+      "romStart": "0x0025B5F4",
+      "romEndExclusive": "0x0025B714",
+      "ramStart": "0x80206A34",
+      "bytes": 288
+    },
+    {
+      "symbol": "func_0025B714",
+      "romStart": "0x0025B714",
+      "romEndExclusive": "0x0025B7B8",
+      "ramStart": "0x80206B54",
+      "bytes": 164
+    },
+    {
+      "symbol": "func_0025B7B8",
+      "romStart": "0x0025B7B8",
+      "romEndExclusive": "0x0025B85C",
+      "ramStart": "0x80206BF8",
+      "bytes": 164
+    },
+    {
+      "symbol": "func_0025B85C",
+      "romStart": "0x0025B85C",
+      "romEndExclusive": "0x0025B954",
+      "ramStart": "0x80206C9C",
+      "bytes": 248
+    },
+    {
+      "symbol": "func_0025B954",
+      "romStart": "0x0025B954",
+      "romEndExclusive": "0x0025BAD4",
+      "ramStart": "0x80206D94",
+      "bytes": 384
+    },
+    {
+      "symbol": "func_0025BAD4",
+      "romStart": "0x0025BAD4",
+      "romEndExclusive": "0x0025BBCC",
+      "ramStart": "0x80206F14",
+      "bytes": 248
+    },
+    {
+      "symbol": "func_0025BBCC",
+      "romStart": "0x0025BBCC",
+      "romEndExclusive": "0x0025BCDC",
+      "ramStart": "0x8020700C",
+      "bytes": 272
+    },
+    {
+      "symbol": "func_0025BCDC",
+      "romStart": "0x0025BCDC",
+      "romEndExclusive": "0x0025BE00",
+      "ramStart": "0x8020711C",
+      "bytes": 292
+    },
+    {
+      "symbol": "func_0025BE00",
+      "romStart": "0x0025BE00",
+      "romEndExclusive": "0x0025BEF8",
+      "ramStart": "0x80207240",
+      "bytes": 248
+    },
+    {
+      "symbol": "func_0025BEF8",
+      "romStart": "0x0025BEF8",
+      "romEndExclusive": "0x0025C0E4",
+      "ramStart": "0x80207338",
+      "bytes": 492
+    },
+    {
+      "symbol": "func_0025C0E4",
+      "romStart": "0x0025C0E4",
+      "romEndExclusive": "0x0025C1E8",
+      "ramStart": "0x80207524",
+      "bytes": 260
+    },
+    {
+      "symbol": "func_0025C1E8",
+      "romStart": "0x0025C1E8",
+      "romEndExclusive": "0x0025C2E8",
+      "ramStart": "0x80207628",
+      "bytes": 256
+    },
+    {
+      "symbol": "func_0025C2E8",
+      "romStart": "0x0025C2E8",
+      "romEndExclusive": "0x0025C3DC",
+      "ramStart": "0x80207728",
+      "bytes": 244
+    },
+    {
+      "symbol": "func_0025C3DC",
+      "romStart": "0x0025C3DC",
+      "romEndExclusive": "0x0025C590",
+      "ramStart": "0x8020781C",
+      "bytes": 436
+    },
+    {
+      "symbol": "func_0025C590",
+      "romStart": "0x0025C590",
+      "romEndExclusive": "0x0025C6A4",
+      "ramStart": "0x802079D0",
+      "bytes": 276
+    },
+    {
+      "symbol": "func_0025C6A4",
+      "romStart": "0x0025C6A4",
+      "romEndExclusive": "0x0025C8A4",
+      "ramStart": "0x80207AE4",
+      "bytes": 512
+    },
+    {
+      "symbol": "func_0025C8A4",
+      "romStart": "0x0025C8A4",
+      "romEndExclusive": "0x0025C8D0",
+      "ramStart": "0x80207CE4",
+      "bytes": 44
+    },
+    {
+      "symbol": "func_0025C8D0",
+      "romStart": "0x0025C8D0",
+      "romEndExclusive": "0x0025CA7C",
+      "ramStart": "0x80207D10",
+      "bytes": 428
+    },
+    {
+      "symbol": "func_0025CA7C",
+      "romStart": "0x0025CA7C",
+      "romEndExclusive": "0x0025CAF0",
+      "ramStart": "0x80207EBC",
+      "bytes": 116
+    },
+    {
+      "symbol": "func_0025CAF0",
+      "romStart": "0x0025CAF0",
+      "romEndExclusive": "0x0025CB60",
+      "ramStart": "0x80207F30",
+      "bytes": 112
+    },
+    {
+      "symbol": "func_0025CB60",
+      "romStart": "0x0025CB60",
+      "romEndExclusive": "0x0025CBA8",
+      "ramStart": "0x80207FA0",
+      "bytes": 72
+    },
+    {
+      "symbol": "func_0025CBA8",
+      "romStart": "0x0025CBA8",
+      "romEndExclusive": "0x0025CD38",
+      "ramStart": "0x80207FE8",
+      "bytes": 400
+    },
+    {
+      "symbol": "func_0025CD38",
+      "romStart": "0x0025CD38",
+      "romEndExclusive": "0x0025CDB4",
+      "ramStart": "0x80208178",
+      "bytes": 124
+    },
+    {
+      "symbol": "func_0025CDB4",
+      "romStart": "0x0025CDB4",
+      "romEndExclusive": "0x0025D394",
+      "ramStart": "0x802081F4",
+      "bytes": 1504
+    },
+    {
+      "symbol": "func_0025D394",
+      "romStart": "0x0025D394",
+      "romEndExclusive": "0x0025D3CC",
+      "ramStart": "0x802087D4",
+      "bytes": 56
+    },
+    {
+      "symbol": "func_0025D3CC",
+      "romStart": "0x0025D3CC",
+      "romEndExclusive": "0x0025D678",
+      "ramStart": "0x8020880C",
+      "bytes": 684
+    },
+    {
+      "symbol": "func_0025D678",
+      "romStart": "0x0025D678",
+      "romEndExclusive": "0x0025D6C8",
+      "ramStart": "0x80208AB8",
+      "bytes": 80
+    },
+    {
+      "symbol": "func_0025D6C8",
+      "romStart": "0x0025D6C8",
+      "romEndExclusive": "0x0025D8A4",
+      "ramStart": "0x80208B08",
+      "bytes": 476
+    },
+    {
+      "symbol": "func_0025D8A4",
+      "romStart": "0x0025D8A4",
+      "romEndExclusive": "0x0025D8D4",
+      "ramStart": "0x80208CE4",
+      "bytes": 48
+    },
+    {
+      "symbol": "func_0025D8D4",
+      "romStart": "0x0025D8D4",
+      "romEndExclusive": "0x0025DAB0",
+      "ramStart": "0x80208D14",
+      "bytes": 476
+    },
+    {
+      "symbol": "func_0025DAB0",
+      "romStart": "0x0025DAB0",
+      "romEndExclusive": "0x0025DB00",
+      "ramStart": "0x80208EF0",
+      "bytes": 80
+    },
+    {
+      "symbol": "func_0025DB00",
+      "romStart": "0x0025DB00",
+      "romEndExclusive": "0x0025DB50",
+      "ramStart": "0x80208F40",
+      "bytes": 80
+    },
+    {
+      "symbol": "func_0025DB50",
+      "romStart": "0x0025DB50",
+      "romEndExclusive": "0x0025DC4C",
+      "ramStart": "0x80208F90",
+      "bytes": 252
+    },
+    {
+      "symbol": "func_0025DC4C",
+      "romStart": "0x0025DC4C",
+      "romEndExclusive": "0x0025DD90",
+      "ramStart": "0x8020908C",
+      "bytes": 324
+    },
+    {
+      "symbol": "func_0025DD90",
+      "romStart": "0x0025DD90",
+      "romEndExclusive": "0x0025DE78",
+      "ramStart": "0x802091D0",
+      "bytes": 232
+    },
+    {
+      "symbol": "func_0025DE78",
+      "romStart": "0x0025DE78",
+      "romEndExclusive": "0x0025DF2C",
+      "ramStart": "0x802092B8",
+      "bytes": 180
+    },
+    {
+      "symbol": "func_0025DF2C",
+      "romStart": "0x0025DF2C",
+      "romEndExclusive": "0x0025DFE0",
+      "ramStart": "0x8020936C",
+      "bytes": 180
+    },
+    {
+      "symbol": "func_0025EE90",
+      "romStart": "0x0025EE90",
+      "romEndExclusive": "0x0025EEF8",
+      "ramStart": "0x8020A2E0",
+      "bytes": 104
+    },
+    {
+      "symbol": "func_0025EEF8",
+      "romStart": "0x0025EEF8",
+      "romEndExclusive": "0x0025EF78",
+      "ramStart": "0x8020A348",
+      "bytes": 128
+    },
+    {
+      "symbol": "func_0025EF78",
+      "romStart": "0x0025EF78",
+      "romEndExclusive": "0x0025EFC8",
+      "ramStart": "0x8020A3C8",
+      "bytes": 80
+    },
+    {
+      "symbol": "func_0025EFC8",
+      "romStart": "0x0025EFC8",
+      "romEndExclusive": "0x0025F058",
+      "ramStart": "0x8020A418",
+      "bytes": 144
+    },
+    {
+      "symbol": "func_0025F058",
+      "romStart": "0x0025F058",
+      "romEndExclusive": "0x0025F080",
+      "ramStart": "0x8020A4A8",
+      "bytes": 40
+    },
+    {
+      "symbol": "func_0025F080",
+      "romStart": "0x0025F080",
+      "romEndExclusive": "0x0025F150",
+      "ramStart": "0x8020A4D0",
+      "bytes": 208
+    },
+    {
+      "symbol": "func_0025F150",
+      "romStart": "0x0025F150",
+      "romEndExclusive": "0x0025F178",
+      "ramStart": "0x8020A5A0",
+      "bytes": 40
+    },
+    {
+      "symbol": "func_0025F178",
+      "romStart": "0x0025F178",
+      "romEndExclusive": "0x0025F350",
+      "ramStart": "0x8020A5C8",
+      "bytes": 472
+    },
+    {
+      "symbol": "func_0025F350",
+      "romStart": "0x0025F350",
+      "romEndExclusive": "0x0025F438",
+      "ramStart": "0x8020A7A0",
+      "bytes": 232
+    },
+    {
+      "symbol": "func_0025F438",
+      "romStart": "0x0025F438",
+      "romEndExclusive": "0x0025F530",
+      "ramStart": "0x8020A888",
+      "bytes": 248
+    },
+    {
+      "symbol": "func_0025F530",
+      "romStart": "0x0025F530",
+      "romEndExclusive": "0x0025F620",
+      "ramStart": "0x8020A980",
+      "bytes": 240
+    },
+    {
+      "symbol": "func_0025F620",
+      "romStart": "0x0025F620",
+      "romEndExclusive": "0x0025F6C0",
+      "ramStart": "0x8020AA70",
+      "bytes": 160
+    },
+    {
+      "symbol": "func_0025F6C0",
+      "romStart": "0x0025F6C0",
+      "romEndExclusive": "0x0025F73C",
+      "ramStart": "0x8020AB10",
+      "bytes": 124
+    },
+    {
+      "symbol": "func_0025F73C",
+      "romStart": "0x0025F73C",
+      "romEndExclusive": "0x0025F74C",
+      "ramStart": "0x8020AB8C",
+      "bytes": 16
+    },
+    {
+      "symbol": "func_0025F74C",
+      "romStart": "0x0025F74C",
+      "romEndExclusive": "0x0025F770",
+      "ramStart": "0x8020AB9C",
+      "bytes": 36
+    },
+    {
+      "symbol": "func_0025F770",
+      "romStart": "0x0025F770",
+      "romEndExclusive": "0x0025F778",
+      "ramStart": "0x8020ABC0",
+      "bytes": 8
+    },
+    {
+      "symbol": "func_0025F778",
+      "romStart": "0x0025F778",
+      "romEndExclusive": "0x0025F798",
+      "ramStart": "0x8020ABC8",
+      "bytes": 32
+    },
+    {
+      "symbol": "func_0025F798",
+      "romStart": "0x0025F798",
+      "romEndExclusive": "0x0025F7A0",
+      "ramStart": "0x8020ABE8",
+      "bytes": 8
+    },
+    {
+      "symbol": "func_0025F7A0",
+      "romStart": "0x0025F7A0",
+      "romEndExclusive": "0x0025F7C0",
+      "ramStart": "0x8020ABF0",
+      "bytes": 32
+    },
+    {
+      "symbol": "func_0025F7C0",
+      "romStart": "0x0025F7C0",
+      "romEndExclusive": "0x0025F7C8",
+      "ramStart": "0x8020AC10",
+      "bytes": 8
+    },
+    {
+      "symbol": "func_0025F7C8",
+      "romStart": "0x0025F7C8",
+      "romEndExclusive": "0x0025F7F0",
+      "ramStart": "0x8020AC18",
+      "bytes": 40
+    },
+    {
+      "symbol": "func_0025F800",
+      "romStart": "0x0025F800",
+      "romEndExclusive": "0x0025FBE0",
+      "ramStart": "0x8020AC50",
+      "bytes": 992
+    },
+    {
+      "symbol": "func_0025FBE0",
+      "romStart": "0x0025FBE0",
+      "romEndExclusive": "0x0025FC48",
+      "ramStart": "0x8020B030",
+      "bytes": 104
+    },
+    {
+      "symbol": "func_0025FC48",
+      "romStart": "0x0025FC48",
+      "romEndExclusive": "0x0025FC94",
+      "ramStart": "0x8020B098",
+      "bytes": 76
+    },
+    {
+      "symbol": "func_0025FC94",
+      "romStart": "0x0025FC94",
+      "romEndExclusive": "0x0025FCB4",
+      "ramStart": "0x8020B0E4",
+      "bytes": 32
+    },
+    {
+      "symbol": "func_0025FCB4",
+      "romStart": "0x0025FCB4",
+      "romEndExclusive": "0x0025FD00",
+      "ramStart": "0x8020B104",
+      "bytes": 76
+    },
+    {
+      "symbol": "func_0025FD00",
+      "romStart": "0x0025FD00",
+      "romEndExclusive": "0x0025FD90",
+      "ramStart": "0x8020B150",
+      "bytes": 144
+    },
+    {
+      "symbol": "func_0025FD90",
+      "romStart": "0x0025FD90",
+      "romEndExclusive": "0x0025FE4C",
+      "ramStart": "0x8020B1E0",
+      "bytes": 188
+    },
+    {
+      "symbol": "func_0025FE4C",
+      "romStart": "0x0025FE4C",
+      "romEndExclusive": "0x0025FEB4",
+      "ramStart": "0x8020B29C",
+      "bytes": 104
+    },
+    {
+      "symbol": "func_0025FEB4",
+      "romStart": "0x0025FEB4",
+      "romEndExclusive": "0x00260094",
+      "ramStart": "0x8020B304",
+      "bytes": 480
+    },
+    {
+      "symbol": "func_00260094",
+      "romStart": "0x00260094",
+      "romEndExclusive": "0x002600E8",
+      "ramStart": "0x8020B4E4",
+      "bytes": 84
+    },
+    {
+      "symbol": "func_002600E8",
+      "romStart": "0x002600E8",
+      "romEndExclusive": "0x00260210",
+      "ramStart": "0x8020B538",
+      "bytes": 296
+    },
+    {
+      "symbol": "func_00260210",
+      "romStart": "0x00260210",
+      "romEndExclusive": "0x00260264",
+      "ramStart": "0x8020B660",
+      "bytes": 84
+    },
+    {
+      "symbol": "func_00260264",
+      "romStart": "0x00260264",
+      "romEndExclusive": "0x00260270",
+      "ramStart": "0x8020B6B4",
+      "bytes": 12
+    },
+    {
+      "symbol": "func_00260270",
+      "romStart": "0x00260270",
+      "romEndExclusive": "0x002603EC",
+      "ramStart": "0x8020B6C0",
+      "bytes": 380
+    },
+    {
+      "symbol": "func_002603EC",
+      "romStart": "0x002603EC",
+      "romEndExclusive": "0x00260420",
+      "ramStart": "0x8020B83C",
+      "bytes": 52
+    },
+    {
+      "symbol": "func_00260420",
+      "romStart": "0x00260420",
+      "romEndExclusive": "0x002604F0",
+      "ramStart": "0x8020B870",
+      "bytes": 208
+    },
+    {
+      "symbol": "func_002604F0",
+      "romStart": "0x002604F0",
+      "romEndExclusive": "0x00260580",
+      "ramStart": "0x8020B940",
+      "bytes": 144
+    },
+    {
+      "symbol": "func_00260580",
+      "romStart": "0x00260580",
+      "romEndExclusive": "0x0026061C",
+      "ramStart": "0x8020B9D0",
+      "bytes": 156
+    },
+    {
+      "symbol": "func_0026061C",
+      "romStart": "0x0026061C",
+      "romEndExclusive": "0x00260828",
+      "ramStart": "0x8020BA6C",
+      "bytes": 524
+    },
+    {
+      "symbol": "func_00260828",
+      "romStart": "0x00260828",
+      "romEndExclusive": "0x00260B0C",
+      "ramStart": "0x8020BC78",
+      "bytes": 740
+    },
+    {
+      "symbol": "func_00260B0C",
+      "romStart": "0x00260B0C",
+      "romEndExclusive": "0x00260B44",
+      "ramStart": "0x8020BF5C",
+      "bytes": 56
+    },
+    {
+      "symbol": "func_00260B44",
+      "romStart": "0x00260B44",
+      "romEndExclusive": "0x00260B98",
+      "ramStart": "0x8020BF94",
+      "bytes": 84
+    },
+    {
+      "symbol": "func_00260B98",
+      "romStart": "0x00260B98",
+      "romEndExclusive": "0x00260C24",
+      "ramStart": "0x8020BFE8",
+      "bytes": 140
+    },
+    {
+      "symbol": "func_00260C24",
+      "romStart": "0x00260C24",
+      "romEndExclusive": "0x00260CE0",
+      "ramStart": "0x8020C074",
+      "bytes": 188
+    },
+    {
+      "symbol": "func_00260CE0",
+      "romStart": "0x00260CE0",
+      "romEndExclusive": "0x00260DA0",
+      "ramStart": "0x8020C130",
+      "bytes": 192
+    },
+    {
+      "symbol": "func_00260DA0",
+      "romStart": "0x00260DA0",
+      "romEndExclusive": "0x00260DDC",
+      "ramStart": "0x8020C1F0",
+      "bytes": 60
+    },
+    {
+      "symbol": "func_00260DDC",
+      "romStart": "0x00260DDC",
+      "romEndExclusive": "0x00260E00",
+      "ramStart": "0x8020C22C",
+      "bytes": 36
+    },
+    {
+      "symbol": "func_00260E00",
+      "romStart": "0x00260E00",
+      "romEndExclusive": "0x00260F30",
+      "ramStart": "0x8020C250",
+      "bytes": 304
+    },
+    {
+      "symbol": "func_00260F30",
+      "romStart": "0x00260F30",
+      "romEndExclusive": "0x0026109C",
+      "ramStart": "0x8020C380",
+      "bytes": 364
+    },
+    {
+      "symbol": "func_0026109C",
+      "romStart": "0x0026109C",
+      "romEndExclusive": "0x002611F4",
+      "ramStart": "0x8020C4EC",
+      "bytes": 344
+    },
+    {
+      "symbol": "func_002611F4",
+      "romStart": "0x002611F4",
+      "romEndExclusive": "0x002612B4",
+      "ramStart": "0x8020C644",
+      "bytes": 192
+    },
+    {
+      "symbol": "func_002612B4",
+      "romStart": "0x002612B4",
+      "romEndExclusive": "0x00261368",
+      "ramStart": "0x8020C704",
+      "bytes": 180
+    },
+    {
+      "symbol": "func_00261368",
+      "romStart": "0x00261368",
+      "romEndExclusive": "0x00261410",
+      "ramStart": "0x8020C7B8",
+      "bytes": 168
+    },
+    {
+      "symbol": "func_00261410",
+      "romStart": "0x00261410",
+      "romEndExclusive": "0x002614B8",
+      "ramStart": "0x8020C860",
+      "bytes": 168
+    },
+    {
+      "symbol": "func_002614B8",
+      "romStart": "0x002614B8",
+      "romEndExclusive": "0x00261560",
+      "ramStart": "0x8020C908",
+      "bytes": 168
+    },
+    {
+      "symbol": "func_00261560",
+      "romStart": "0x00261560",
+      "romEndExclusive": "0x00261608",
+      "ramStart": "0x8020C9B0",
+      "bytes": 168
+    },
+    {
+      "symbol": "func_00261608",
+      "romStart": "0x00261608",
+      "romEndExclusive": "0x002617B0",
+      "ramStart": "0x8020CA58",
+      "bytes": 424
+    },
+    {
+      "symbol": "func_002617B0",
+      "romStart": "0x002617B0",
+      "romEndExclusive": "0x002619A4",
+      "ramStart": "0x8020CC00",
+      "bytes": 500
+    },
+    {
+      "symbol": "func_002619A4",
+      "romStart": "0x002619A4",
+      "romEndExclusive": "0x00261A44",
+      "ramStart": "0x8020CDF4",
+      "bytes": 160
+    },
+    {
+      "symbol": "func_00261A44",
+      "romStart": "0x00261A44",
+      "romEndExclusive": "0x00261BD4",
+      "ramStart": "0x8020CE94",
+      "bytes": 400
+    },
+    {
+      "symbol": "func_00261BD4",
+      "romStart": "0x00261BD4",
+      "romEndExclusive": "0x00261C90",
+      "ramStart": "0x8020D024",
+      "bytes": 188
+    },
+    {
+      "symbol": "func_00261C90",
+      "romStart": "0x00261C90",
+      "romEndExclusive": "0x00261D00",
+      "ramStart": "0x8020D0E0",
+      "bytes": 112
+    },
+    {
+      "symbol": "func_00261D00",
+      "romStart": "0x00261D00",
+      "romEndExclusive": "0x00261D24",
+      "ramStart": "0x8020D150",
+      "bytes": 36
+    },
+    {
+      "symbol": "func_00261D24",
+      "romStart": "0x00261D24",
+      "romEndExclusive": "0x00261D7C",
+      "ramStart": "0x8020D174",
+      "bytes": 88
+    },
+    {
+      "symbol": "func_00261D7C",
+      "romStart": "0x00261D7C",
+      "romEndExclusive": "0x00261DA8",
+      "ramStart": "0x8020D1CC",
+      "bytes": 44
+    },
+    {
+      "symbol": "func_00261DA8",
+      "romStart": "0x00261DA8",
+      "romEndExclusive": "0x00261E30",
+      "ramStart": "0x8020D1F8",
+      "bytes": 136
+    },
+    {
+      "symbol": "func_00261E30",
+      "romStart": "0x00261E30",
+      "romEndExclusive": "0x00261E90",
+      "ramStart": "0x8020D280",
+      "bytes": 96
+    },
+    {
+      "symbol": "func_00261E90",
+      "romStart": "0x00261E90",
+      "romEndExclusive": "0x00261F60",
+      "ramStart": "0x8020D2E0",
+      "bytes": 208
+    },
+    {
+      "symbol": "func_00261F60",
+      "romStart": "0x00261F60",
+      "romEndExclusive": "0x00261F84",
+      "ramStart": "0x8020D3B0",
+      "bytes": 36
+    },
+    {
+      "symbol": "func_00261F84",
+      "romStart": "0x00261F84",
+      "romEndExclusive": "0x00262264",
+      "ramStart": "0x8020D3D4",
+      "bytes": 736
+    },
+    {
+      "symbol": "func_00262264",
+      "romStart": "0x00262264",
+      "romEndExclusive": "0x002622B4",
+      "ramStart": "0x8020D6B4",
+      "bytes": 80
+    },
+    {
+      "symbol": "func_002622B4",
+      "romStart": "0x002622B4",
+      "romEndExclusive": "0x00262308",
+      "ramStart": "0x8020D704",
+      "bytes": 84
+    },
+    {
+      "symbol": "func_00262308",
+      "romStart": "0x00262308",
+      "romEndExclusive": "0x00262328",
+      "ramStart": "0x8020D758",
+      "bytes": 32
+    },
+    {
+      "symbol": "func_00262328",
+      "romStart": "0x00262328",
+      "romEndExclusive": "0x002623C4",
+      "ramStart": "0x8020D778",
+      "bytes": 156
+    },
+    {
+      "symbol": "func_002623C4",
+      "romStart": "0x002623C4",
+      "romEndExclusive": "0x002623E0",
+      "ramStart": "0x8020D814",
+      "bytes": 28
+    },
+    {
+      "symbol": "func_002623E0",
+      "romStart": "0x002623E0",
+      "romEndExclusive": "0x0026241C",
+      "ramStart": "0x8020D830",
+      "bytes": 60
+    },
+    {
+      "symbol": "func_0026241C",
+      "romStart": "0x0026241C",
+      "romEndExclusive": "0x00262434",
+      "ramStart": "0x8020D86C",
+      "bytes": 24
+    },
+    {
+      "symbol": "func_00262434",
+      "romStart": "0x00262434",
+      "romEndExclusive": "0x00262450",
+      "ramStart": "0x8020D884",
+      "bytes": 28
+    },
+    {
+      "symbol": "func_00262450",
+      "romStart": "0x00262450",
+      "romEndExclusive": "0x00262588",
+      "ramStart": "0x8020D8A0",
+      "bytes": 312
+    },
+    {
+      "symbol": "func_00262588",
+      "romStart": "0x00262588",
+      "romEndExclusive": "0x002625AC",
+      "ramStart": "0x8020D9D8",
+      "bytes": 36
+    },
+    {
+      "symbol": "func_002625AC",
+      "romStart": "0x002625AC",
+      "romEndExclusive": "0x00262694",
+      "ramStart": "0x8020D9FC",
+      "bytes": 232
+    },
+    {
+      "symbol": "func_00262694",
+      "romStart": "0x00262694",
+      "romEndExclusive": "0x002626E4",
+      "ramStart": "0x8020DAE4",
+      "bytes": 80
+    },
+    {
+      "symbol": "func_002626E4",
+      "romStart": "0x002626E4",
+      "romEndExclusive": "0x00262730",
+      "ramStart": "0x8020DB34",
+      "bytes": 76
+    },
+    {
+      "symbol": "func_00262730",
+      "romStart": "0x00262730",
+      "romEndExclusive": "0x002627E0",
+      "ramStart": "0x8020DB80",
+      "bytes": 176
+    },
+    {
+      "symbol": "func_002627E0",
+      "romStart": "0x002627E0",
+      "romEndExclusive": "0x00262830",
+      "ramStart": "0x8020DC30",
+      "bytes": 80
+    },
+    {
+      "symbol": "func_00262830",
+      "romStart": "0x00262830",
+      "romEndExclusive": "0x00262840",
+      "ramStart": "0x8020DC80",
+      "bytes": 16
+    },
+    {
+      "symbol": "func_00262840",
+      "romStart": "0x00262840",
+      "romEndExclusive": "0x0026285C",
+      "ramStart": "0x8020DC90",
+      "bytes": 28
+    },
+    {
+      "symbol": "func_0026285C",
+      "romStart": "0x0026285C",
+      "romEndExclusive": "0x002628E4",
+      "ramStart": "0x8020DCAC",
+      "bytes": 136
+    },
+    {
+      "symbol": "func_002628E4",
+      "romStart": "0x002628E4",
+      "romEndExclusive": "0x00262910",
+      "ramStart": "0x8020DD34",
+      "bytes": 44
+    },
+    {
+      "symbol": "func_00262910",
+      "romStart": "0x00262910",
+      "romEndExclusive": "0x00262AB0",
+      "ramStart": "0x8020DD60",
+      "bytes": 416
+    },
+    {
+      "symbol": "func_00262AB0",
+      "romStart": "0x00262AB0",
+      "romEndExclusive": "0x00262AD4",
+      "ramStart": "0x8020DF00",
+      "bytes": 36
+    },
+    {
+      "symbol": "func_00262AD4",
+      "romStart": "0x00262AD4",
+      "romEndExclusive": "0x00262B68",
+      "ramStart": "0x8020DF24",
+      "bytes": 148
+    },
+    {
+      "symbol": "func_00262B68",
+      "romStart": "0x00262B68",
+      "romEndExclusive": "0x00262C04",
+      "ramStart": "0x8020DFB8",
+      "bytes": 156
+    },
+    {
+      "symbol": "func_00262C04",
+      "romStart": "0x00262C04",
+      "romEndExclusive": "0x00262C44",
+      "ramStart": "0x8020E054",
+      "bytes": 64
+    },
+    {
+      "symbol": "func_00262C44",
+      "romStart": "0x00262C44",
+      "romEndExclusive": "0x00262C54",
+      "ramStart": "0x8020E094",
+      "bytes": 16
+    },
+    {
+      "symbol": "func_00262C54",
+      "romStart": "0x00262C54",
+      "romEndExclusive": "0x00262C64",
+      "ramStart": "0x8020E0A4",
+      "bytes": 16
+    },
+    {
+      "symbol": "func_00262C64",
+      "romStart": "0x00262C64",
+      "romEndExclusive": "0x00262C80",
+      "ramStart": "0x8020E0B4",
+      "bytes": 28
+    },
+    {
+      "symbol": "func_00262C80",
+      "romStart": "0x00262C80",
+      "romEndExclusive": "0x00262C94",
+      "ramStart": "0x8020E0D0",
+      "bytes": 20
+    },
+    {
+      "symbol": "func_00262C94",
+      "romStart": "0x00262C94",
+      "romEndExclusive": "0x00262CC0",
+      "ramStart": "0x8020E0E4",
+      "bytes": 44
+    },
+    {
+      "symbol": "func_00262CC0",
+      "romStart": "0x00262CC0",
+      "romEndExclusive": "0x00262DA4",
+      "ramStart": "0x8020E110",
+      "bytes": 228
+    },
+    {
+      "symbol": "func_00262DA4",
+      "romStart": "0x00262DA4",
+      "romEndExclusive": "0x00262DD4",
+      "ramStart": "0x8020E1F4",
+      "bytes": 48
+    },
+    {
+      "symbol": "func_00262DD4",
+      "romStart": "0x00262DD4",
+      "romEndExclusive": "0x00262F50",
+      "ramStart": "0x8020E224",
+      "bytes": 380
+    },
+    {
+      "symbol": "func_00262F50",
+      "romStart": "0x00262F50",
+      "romEndExclusive": "0x00263050",
+      "ramStart": "0x8020E3A0",
+      "bytes": 256
+    },
+    {
+      "symbol": "func_00263050",
+      "romStart": "0x00263050",
+      "romEndExclusive": "0x00263074",
+      "ramStart": "0x8020E4A0",
+      "bytes": 36
+    },
+    {
+      "symbol": "func_00263074",
+      "romStart": "0x00263074",
+      "romEndExclusive": "0x002630CC",
+      "ramStart": "0x8020E4C4",
+      "bytes": 88
+    },
+    {
+      "symbol": "func_002630CC",
+      "romStart": "0x002630CC",
+      "romEndExclusive": "0x00263120",
+      "ramStart": "0x8020E51C",
+      "bytes": 84
+    },
+    {
+      "symbol": "func_00263120",
+      "romStart": "0x00263120",
+      "romEndExclusive": "0x00263190",
+      "ramStart": "0x8020E570",
+      "bytes": 112
+    },
+    {
+      "symbol": "func_00263190",
+      "romStart": "0x00263190",
+      "romEndExclusive": "0x002631CC",
+      "ramStart": "0x8020E5E0",
+      "bytes": 60
+    },
+    {
+      "symbol": "func_002631CC",
+      "romStart": "0x002631CC",
+      "romEndExclusive": "0x00263400",
+      "ramStart": "0x8020E61C",
+      "bytes": 564
+    },
+    {
+      "symbol": "func_00263400",
+      "romStart": "0x00263400",
+      "romEndExclusive": "0x00263690",
+      "ramStart": "0x8020E850",
+      "bytes": 656
+    },
+    {
+      "symbol": "func_00263690",
+      "romStart": "0x00263690",
+      "romEndExclusive": "0x00263708",
+      "ramStart": "0x8020EAE0",
+      "bytes": 120
+    },
+    {
+      "symbol": "func_00263708",
+      "romStart": "0x00263708",
+      "romEndExclusive": "0x0026372C",
+      "ramStart": "0x8020EB58",
+      "bytes": 36
+    },
+    {
+      "symbol": "func_0026372C",
+      "romStart": "0x0026372C",
+      "romEndExclusive": "0x002637DC",
+      "ramStart": "0x8020EB7C",
+      "bytes": 176
+    },
+    {
+      "symbol": "func_002637DC",
+      "romStart": "0x002637DC",
+      "romEndExclusive": "0x002638D0",
+      "ramStart": "0x8020EC2C",
+      "bytes": 244
+    },
+    {
+      "symbol": "func_002638D0",
+      "romStart": "0x002638D0",
+      "romEndExclusive": "0x002639E0",
+      "ramStart": "0x8020ED20",
+      "bytes": 272
+    },
+    {
+      "symbol": "func_002639E0",
+      "romStart": "0x002639E0",
+      "romEndExclusive": "0x00263AF0",
+      "ramStart": "0x8020EE30",
+      "bytes": 272
+    },
+    {
+      "symbol": "func_00263AF0",
+      "romStart": "0x00263AF0",
+      "romEndExclusive": "0x00263CE4",
+      "ramStart": "0x8020EF40",
+      "bytes": 500
+    },
+    {
+      "symbol": "func_00263CE4",
+      "romStart": "0x00263CE4",
+      "romEndExclusive": "0x00263E10",
+      "ramStart": "0x8020F134",
+      "bytes": 300
+    },
+    {
+      "symbol": "func_00263E10",
+      "romStart": "0x00263E10",
+      "romEndExclusive": "0x00263F40",
+      "ramStart": "0x8020F260",
+      "bytes": 304
+    },
+    {
+      "symbol": "func_00263F40",
+      "romStart": "0x00263F40",
+      "romEndExclusive": "0x002641B0",
+      "ramStart": "0x8020F390",
+      "bytes": 624
+    },
+    {
+      "symbol": "func_002641B0",
+      "romStart": "0x002641B0",
+      "romEndExclusive": "0x00264490",
+      "ramStart": "0x8020F600",
+      "bytes": 736
+    },
+    {
+      "symbol": "func_00264490",
+      "romStart": "0x00264490",
+      "romEndExclusive": "0x00264770",
+      "ramStart": "0x8020F8E0",
+      "bytes": 736
+    },
+    {
+      "symbol": "func_00264770",
+      "romStart": "0x00264770",
+      "romEndExclusive": "0x00264B1C",
+      "ramStart": "0x8020FBC0",
+      "bytes": 940
+    },
+    {
+      "symbol": "func_00264b1c",
+      "romStart": "0x00264B1C",
+      "romEndExclusive": "0x00264B50",
+      "ramStart": "0x8020FF6C",
+      "bytes": 52
+    },
+    {
+      "symbol": "func_00264b50",
+      "romStart": "0x00264B50",
+      "romEndExclusive": "0x00264BB0",
+      "ramStart": "0x8020FFA0",
+      "bytes": 96
+    },
+    {
+      "symbol": "func_00264bb0",
+      "romStart": "0x00264BB0",
+      "romEndExclusive": "0x00264F24",
+      "ramStart": "0x80210000",
+      "bytes": 884
+    },
+    {
+      "symbol": "func_00264f24",
+      "romStart": "0x00264F24",
+      "romEndExclusive": "0x00264F58",
+      "ramStart": "0x80210374",
+      "bytes": 52
+    },
+    {
+      "symbol": "func_00264f58",
+      "romStart": "0x00264F58",
+      "romEndExclusive": "0x00264FC0",
+      "ramStart": "0x802103A8",
+      "bytes": 104
+    },
+    {
+      "symbol": "func_00264fc0",
+      "romStart": "0x00264FC0",
+      "romEndExclusive": "0x00265014",
+      "ramStart": "0x80210410",
+      "bytes": 84
+    },
+    {
+      "symbol": "func_00265014",
+      "romStart": "0x00265014",
+      "romEndExclusive": "0x002653D8",
+      "ramStart": "0x80210464",
+      "bytes": 964
+    },
+    {
+      "symbol": "func_002653d8",
+      "romStart": "0x002653D8",
+      "romEndExclusive": "0x002655A0",
+      "ramStart": "0x80210828",
+      "bytes": 456
+    },
+    {
+      "symbol": "func_002655a0",
+      "romStart": "0x002655A0",
+      "romEndExclusive": "0x002657D0",
+      "ramStart": "0x802109F0",
+      "bytes": 560
+    },
+    {
+      "symbol": "func_002657d0",
+      "romStart": "0x002657D0",
+      "romEndExclusive": "0x00265A28",
+      "ramStart": "0x80210C20",
+      "bytes": 600
+    },
+    {
+      "symbol": "func_00265a28",
+      "romStart": "0x00265A28",
+      "romEndExclusive": "0x00265CD0",
+      "ramStart": "0x80210E78",
+      "bytes": 680
+    },
+    {
+      "symbol": "func_00265cd0",
+      "romStart": "0x00265CD0",
+      "romEndExclusive": "0x00265CF0",
+      "ramStart": "0x80211120",
+      "bytes": 32
+    },
+    {
+      "symbol": "func_00265cf0",
+      "romStart": "0x00265CF0",
+      "romEndExclusive": "0x00265D10",
+      "ramStart": "0x80211140",
+      "bytes": 32
+    },
+    {
+      "symbol": "func_00265d10",
+      "romStart": "0x00265D10",
+      "romEndExclusive": "0x002660D0",
+      "ramStart": "0x80211160",
+      "bytes": 960
+    },
+    {
+      "symbol": "func_002660d0",
+      "romStart": "0x002660D0",
+      "romEndExclusive": "0x00266484",
+      "ramStart": "0x80211520",
+      "bytes": 948
+    },
+    {
+      "symbol": "func_00266484",
+      "romStart": "0x00266484",
+      "romEndExclusive": "0x002664B0",
+      "ramStart": "0x802118D4",
+      "bytes": 44
+    },
+    {
+      "symbol": "func_002664b0",
+      "romStart": "0x002664B0",
+      "romEndExclusive": "0x002667C0",
+      "ramStart": "0x80211900",
+      "bytes": 784
+    },
+    {
+      "symbol": "func_002667c0",
+      "romStart": "0x002667C0",
+      "romEndExclusive": "0x002669F0",
+      "ramStart": "0x80211C10",
+      "bytes": 560
+    },
+    {
+      "symbol": "func_002669F0",
+      "romStart": "0x002669F0",
+      "romEndExclusive": "0x00266A10",
+      "ramStart": "0x80211E40",
+      "bytes": 32
+    },
+    {
+      "symbol": "func_00266A10",
+      "romStart": "0x00266A10",
+      "romEndExclusive": "0x00266A30",
+      "ramStart": "0x80211E60",
+      "bytes": 32
+    },
+    {
+      "symbol": "func_00266A30",
+      "romStart": "0x00266A30",
+      "romEndExclusive": "0x00266DB0",
+      "ramStart": "0x80211E80",
+      "bytes": 896
+    },
+    {
+      "symbol": "func_00266DB0",
+      "romStart": "0x00266DB0",
+      "romEndExclusive": "0x00266DD0",
+      "ramStart": "0x80212200",
+      "bytes": 32
+    },
+    {
+      "symbol": "func_00266DD0",
+      "romStart": "0x00266DD0",
+      "romEndExclusive": "0x00267018",
+      "ramStart": "0x80212220",
+      "bytes": 584
+    },
+    {
+      "symbol": "func_00267018",
+      "romStart": "0x00267018",
+      "romEndExclusive": "0x00267038",
+      "ramStart": "0x80212468",
+      "bytes": 32
+    },
+    {
+      "symbol": "func_00267038",
+      "romStart": "0x00267038",
+      "romEndExclusive": "0x00267108",
+      "ramStart": "0x80212488",
+      "bytes": 208
+    },
+    {
+      "symbol": "func_00267108",
+      "romStart": "0x00267108",
+      "romEndExclusive": "0x002673C4",
+      "ramStart": "0x80212558",
+      "bytes": 700
+    },
+    {
+      "symbol": "func_002673C4",
+      "romStart": "0x002673C4",
+      "romEndExclusive": "0x002673F0",
+      "ramStart": "0x80212814",
+      "bytes": 44
+    },
+    {
+      "symbol": "func_002673F0",
+      "romStart": "0x002673F0",
+      "romEndExclusive": "0x0026756C",
+      "ramStart": "0x80212840",
+      "bytes": 380
+    },
+    {
+      "symbol": "func_0026756C",
+      "romStart": "0x0026756C",
+      "romEndExclusive": "0x002675B4",
+      "ramStart": "0x802129BC",
+      "bytes": 72
+    },
+    {
+      "symbol": "func_002675B4",
+      "romStart": "0x002675B4",
+      "romEndExclusive": "0x00267668",
+      "ramStart": "0x80212A04",
+      "bytes": 180
+    },
+    {
+      "symbol": "func_00267668",
+      "romStart": "0x00267668",
+      "romEndExclusive": "0x00267750",
+      "ramStart": "0x80212AB8",
+      "bytes": 232
+    },
+    {
+      "symbol": "func_00267750",
+      "romStart": "0x00267750",
+      "romEndExclusive": "0x00267788",
+      "ramStart": "0x80212BA0",
+      "bytes": 56
+    },
+    {
+      "symbol": "func_00267788",
+      "romStart": "0x00267788",
+      "romEndExclusive": "0x002677D0",
+      "ramStart": "0x80212BD8",
+      "bytes": 72
+    },
+    {
+      "symbol": "func_002677D0",
+      "romStart": "0x002677D0",
+      "romEndExclusive": "0x00267828",
+      "ramStart": "0x80212C20",
+      "bytes": 88
+    },
+    {
+      "symbol": "func_00267828",
+      "romStart": "0x00267828",
+      "romEndExclusive": "0x002678A4",
+      "ramStart": "0x80212C78",
+      "bytes": 124
+    },
+    {
+      "symbol": "func_002678A4",
+      "romStart": "0x002678A4",
+      "romEndExclusive": "0x00267928",
+      "ramStart": "0x80212CF4",
+      "bytes": 132
+    },
+    {
+      "symbol": "func_00267928",
+      "romStart": "0x00267928",
+      "romEndExclusive": "0x00267990",
+      "ramStart": "0x80212D78",
+      "bytes": 104
+    },
+    {
+      "symbol": "func_00267994",
+      "romStart": "0x00267990",
+      "romEndExclusive": "0x00267D98",
+      "ramStart": "0x80212DE0",
+      "bytes": 1032
+    },
+    {
+      "symbol": "func_00267D98",
+      "romStart": "0x00267D98",
+      "romEndExclusive": "0x00267E80",
+      "ramStart": "0x802131E8",
+      "bytes": 232
+    },
+    {
+      "symbol": "func_00267E80",
+      "romStart": "0x00267E80",
+      "romEndExclusive": "0x00267FD0",
+      "ramStart": "0x802132D0",
+      "bytes": 336
+    },
+    {
+      "symbol": "func_00267FD0",
+      "romStart": "0x00267FD0",
+      "romEndExclusive": "0x002682A4",
+      "ramStart": "0x80213420",
+      "bytes": 724
+    },
+    {
+      "symbol": "func_002682A4",
+      "romStart": "0x002682A4",
+      "romEndExclusive": "0x00268358",
+      "ramStart": "0x802136F4",
+      "bytes": 180
+    },
+    {
+      "symbol": "func_00268358",
+      "romStart": "0x00268358",
+      "romEndExclusive": "0x002683B4",
+      "ramStart": "0x802137A8",
+      "bytes": 92
+    },
+    {
+      "symbol": "func_002683B4",
+      "romStart": "0x002683B4",
+      "romEndExclusive": "0x00268400",
+      "ramStart": "0x80213804",
+      "bytes": 76
+    },
+    {
+      "symbol": "func_00268400",
+      "romStart": "0x00268400",
+      "romEndExclusive": "0x00268478",
+      "ramStart": "0x80213850",
+      "bytes": 120
+    },
+    {
+      "symbol": "func_00268478",
+      "romStart": "0x00268478",
+      "romEndExclusive": "0x002684AC",
+      "ramStart": "0x802138C8",
+      "bytes": 52
+    },
+    {
+      "symbol": "func_002684AC",
+      "romStart": "0x002684AC",
+      "romEndExclusive": "0x00268530",
+      "ramStart": "0x802138FC",
+      "bytes": 132
+    },
+    {
+      "symbol": "func_00268530",
+      "romStart": "0x00268530",
+      "romEndExclusive": "0x00268678",
+      "ramStart": "0x80213980",
+      "bytes": 328
+    },
+    {
+      "symbol": "func_00268678",
+      "romStart": "0x00268678",
+      "romEndExclusive": "0x00268798",
+      "ramStart": "0x80213AC8",
+      "bytes": 288
+    },
+    {
+      "symbol": "func_00268798",
+      "romStart": "0x00268798",
+      "romEndExclusive": "0x00268800",
+      "ramStart": "0x80213BE8",
+      "bytes": 104
+    },
+    {
+      "symbol": "func_00268800",
+      "romStart": "0x00268800",
+      "romEndExclusive": "0x00268890",
+      "ramStart": "0x80213C50",
+      "bytes": 144
+    },
+    {
+      "symbol": "func_00268890",
+      "romStart": "0x00268890",
+      "romEndExclusive": "0x00268AD8",
+      "ramStart": "0x80213CE0",
+      "bytes": 584
+    },
+    {
+      "symbol": "func_00268AD8",
+      "romStart": "0x00268AD8",
+      "romEndExclusive": "0x00268B78",
+      "ramStart": "0x80213F28",
+      "bytes": 160
+    },
+    {
+      "symbol": "func_00268B78",
+      "romStart": "0x00268B78",
+      "romEndExclusive": "0x00268BFC",
+      "ramStart": "0x80213FC8",
+      "bytes": 132
+    },
+    {
+      "symbol": "func_00268BFC",
+      "romStart": "0x00268BFC",
+      "romEndExclusive": "0x00268D4C",
+      "ramStart": "0x8021404C",
+      "bytes": 336
+    },
+    {
+      "symbol": "func_00268D4C",
+      "romStart": "0x00268D4C",
+      "romEndExclusive": "0x00268E6C",
+      "ramStart": "0x8021419C",
+      "bytes": 288
+    },
+    {
+      "symbol": "func_00268E6C",
+      "romStart": "0x00268E6C",
+      "romEndExclusive": "0x00268ED4",
+      "ramStart": "0x802142BC",
+      "bytes": 104
+    },
+    {
+      "symbol": "func_00268ED4",
+      "romStart": "0x00268ED4",
+      "romEndExclusive": "0x00268F64",
+      "ramStart": "0x80214324",
+      "bytes": 144
+    },
+    {
+      "symbol": "func_00268F64",
+      "romStart": "0x00268F64",
+      "romEndExclusive": "0x0026909C",
+      "ramStart": "0x802143B4",
+      "bytes": 312
+    },
+    {
+      "symbol": "func_0026909C",
+      "romStart": "0x0026909C",
+      "romEndExclusive": "0x002691EC",
+      "ramStart": "0x802144EC",
+      "bytes": 336
+    },
+    {
+      "symbol": "func_002691EC",
+      "romStart": "0x002691EC",
+      "romEndExclusive": "0x00269324",
+      "ramStart": "0x8021463C",
+      "bytes": 312
+    },
+    {
+      "symbol": "func_00269324",
+      "romStart": "0x00269324",
+      "romEndExclusive": "0x002693C4",
+      "ramStart": "0x80214774",
+      "bytes": 160
+    },
+    {
+      "symbol": "func_002693C4",
+      "romStart": "0x002693C4",
+      "romEndExclusive": "0x00269470",
+      "ramStart": "0x80214814",
+      "bytes": 172
+    },
+    {
+      "symbol": "func_00269470",
+      "romStart": "0x00269470",
+      "romEndExclusive": "0x00269798",
+      "ramStart": "0x802148C0",
+      "bytes": 808
+    },
+    {
+      "symbol": "func_00269798",
+      "romStart": "0x00269798",
+      "romEndExclusive": "0x002697DC",
+      "ramStart": "0x80214BE8",
+      "bytes": 68
+    },
+    {
+      "symbol": "func_002697DC",
+      "romStart": "0x002697DC",
+      "romEndExclusive": "0x00269834",
+      "ramStart": "0x80214C2C",
+      "bytes": 88
+    },
+    {
+      "symbol": "func_00269834",
+      "romStart": "0x00269834",
+      "romEndExclusive": "0x002698A0",
+      "ramStart": "0x80214C84",
+      "bytes": 108
+    },
+    {
+      "symbol": "func_002698A0",
+      "romStart": "0x002698A0",
+      "romEndExclusive": "0x0026990C",
+      "ramStart": "0x80214CF0",
+      "bytes": 108
+    },
+    {
+      "symbol": "func_0026990C",
+      "romStart": "0x0026990C",
+      "romEndExclusive": "0x00269964",
+      "ramStart": "0x80214D5C",
+      "bytes": 88
+    },
+    {
+      "symbol": "func_00269964",
+      "romStart": "0x00269964",
+      "romEndExclusive": "0x002699BC",
+      "ramStart": "0x80214DB4",
+      "bytes": 88
+    },
+    {
+      "symbol": "func_002699BC",
+      "romStart": "0x002699BC",
+      "romEndExclusive": "0x00269A64",
+      "ramStart": "0x80214E0C",
+      "bytes": 168
+    },
+    {
+      "symbol": "func_00269A64",
+      "romStart": "0x00269A64",
+      "romEndExclusive": "0x00269B0C",
+      "ramStart": "0x80214EB4",
+      "bytes": 168
+    },
+    {
+      "symbol": "func_00269B0C",
+      "romStart": "0x00269B0C",
+      "romEndExclusive": "0x00269BC8",
+      "ramStart": "0x80214F5C",
+      "bytes": 188
+    },
+    {
+      "symbol": "func_00269BC8",
+      "romStart": "0x00269BC8",
+      "romEndExclusive": "0x00269C2C",
+      "ramStart": "0x80215018",
+      "bytes": 100
+    },
+    {
+      "symbol": "func_00269C2C",
+      "romStart": "0x00269C2C",
+      "romEndExclusive": "0x00269CD4",
+      "ramStart": "0x8021507C",
+      "bytes": 168
+    },
+    {
+      "symbol": "func_00269CD4",
+      "romStart": "0x00269CD4",
+      "romEndExclusive": "0x00269D7C",
+      "ramStart": "0x80215124",
+      "bytes": 168
+    },
+    {
+      "symbol": "func_00269D7C",
+      "romStart": "0x00269D7C",
+      "romEndExclusive": "0x00269E38",
+      "ramStart": "0x802151CC",
+      "bytes": 188
+    },
+    {
+      "symbol": "func_00269E38",
+      "romStart": "0x00269E38",
+      "romEndExclusive": "0x00269F00",
+      "ramStart": "0x80215288",
+      "bytes": 200
+    },
+    {
+      "symbol": "func_00269F00",
+      "romStart": "0x00269F00",
+      "romEndExclusive": "0x0026A078",
+      "ramStart": "0x80215350",
+      "bytes": 376
+    },
+    {
+      "symbol": "func_0026a078",
+      "romStart": "0x0026A078",
+      "romEndExclusive": "0x0026A204",
+      "ramStart": "0x802154C8",
+      "bytes": 396
+    },
+    {
+      "symbol": "func_0026a204",
+      "romStart": "0x0026A204",
+      "romEndExclusive": "0x0026A45C",
+      "ramStart": "0x80215654",
+      "bytes": 600
+    },
+    {
+      "symbol": "func_0026a45c",
+      "romStart": "0x0026A45C",
+      "romEndExclusive": "0x0026A494",
+      "ramStart": "0x802158AC",
+      "bytes": 56
+    },
+    {
+      "symbol": "func_0026a494",
+      "romStart": "0x0026A494",
+      "romEndExclusive": "0x0026A4D0",
+      "ramStart": "0x802158E4",
+      "bytes": 60
+    },
+    {
+      "symbol": "func_0026a4d0",
+      "romStart": "0x0026A4D0",
+      "romEndExclusive": "0x0026A510",
+      "ramStart": "0x80215920",
+      "bytes": 64
+    },
+    {
+      "symbol": "func_0026a510",
+      "romStart": "0x0026A510",
+      "romEndExclusive": "0x0026A630",
+      "ramStart": "0x80215960",
+      "bytes": 288
+    },
+    {
+      "symbol": "func_0026a630",
+      "romStart": "0x0026A630",
+      "romEndExclusive": "0x0026A6E4",
+      "ramStart": "0x80215A80",
+      "bytes": 180
+    },
+    {
+      "symbol": "func_0026a6e4",
+      "romStart": "0x0026A6E4",
+      "romEndExclusive": "0x0026ABC8",
+      "ramStart": "0x80215B34",
+      "bytes": 1252
+    },
+    {
+      "symbol": "func_0026abc8",
+      "romStart": "0x0026ABC8",
+      "romEndExclusive": "0x0026AC0C",
+      "ramStart": "0x80216018",
+      "bytes": 68
+    },
+    {
+      "symbol": "func_0026ac0c",
+      "romStart": "0x0026AC0C",
+      "romEndExclusive": "0x0026AC64",
+      "ramStart": "0x8021605C",
+      "bytes": 88
+    },
+    {
+      "symbol": "func_0026ac64",
+      "romStart": "0x0026AC64",
+      "romEndExclusive": "0x0026ACD0",
+      "ramStart": "0x802160B4",
+      "bytes": 108
+    },
+    {
+      "symbol": "func_0026acd0",
+      "romStart": "0x0026ACD0",
+      "romEndExclusive": "0x0026AD28",
+      "ramStart": "0x80216120",
+      "bytes": 88
+    },
+    {
+      "symbol": "func_0026ad28",
+      "romStart": "0x0026AD28",
+      "romEndExclusive": "0x0026ADD0",
+      "ramStart": "0x80216178",
+      "bytes": 168
+    },
+    {
+      "symbol": "func_0026add0",
+      "romStart": "0x0026ADD0",
+      "romEndExclusive": "0x0026B1FC",
+      "ramStart": "0x80216220",
+      "bytes": 1068
+    },
+    {
+      "symbol": "func_0026b1fc",
+      "romStart": "0x0026B1FC",
+      "romEndExclusive": "0x0026B270",
+      "ramStart": "0x8021664C",
+      "bytes": 116
+    },
+    {
+      "symbol": "func_0026B270",
+      "romStart": "0x0026B270",
+      "romEndExclusive": "0x0026B32C",
+      "ramStart": "0x802166C0",
+      "bytes": 188
+    },
+    {
+      "symbol": "func_0026B32C",
+      "romStart": "0x0026B32C",
+      "romEndExclusive": "0x0026B360",
+      "ramStart": "0x8021677C",
+      "bytes": 52
+    },
+    {
+      "symbol": "func_0026B360",
+      "romStart": "0x0026B360",
+      "romEndExclusive": "0x0026B7E4",
+      "ramStart": "0x802167B0",
+      "bytes": 1156
+    },
+    {
+      "symbol": "func_0026B7E4",
+      "romStart": "0x0026B7E4",
+      "romEndExclusive": "0x0026B820",
+      "ramStart": "0x80216C34",
+      "bytes": 60
+    },
+    {
+      "symbol": "func_0026B820",
+      "romStart": "0x0026B820",
+      "romEndExclusive": "0x0026BCCC",
+      "ramStart": "0x80216C70",
+      "bytes": 1196
+    },
+    {
+      "symbol": "func_0026BCCC",
+      "romStart": "0x0026BCCC",
+      "romEndExclusive": "0x0026BD40",
+      "ramStart": "0x8021711C",
+      "bytes": 116
+    },
+    {
+      "symbol": "func_0026BD40",
+      "romStart": "0x0026BD40",
+      "romEndExclusive": "0x0026BDFC",
+      "ramStart": "0x80217190",
+      "bytes": 188
+    },
+    {
+      "symbol": "func_0026BDFC",
+      "romStart": "0x0026BDFC",
+      "romEndExclusive": "0x0026BE30",
+      "ramStart": "0x8021724C",
+      "bytes": 52
+    },
+    {
+      "symbol": "func_0026BE30",
+      "romStart": "0x0026BE30",
+      "romEndExclusive": "0x0026BF74",
+      "ramStart": "0x80217280",
+      "bytes": 324
+    },
+    {
+      "symbol": "func_0026BF74",
+      "romStart": "0x0026BF74",
+      "romEndExclusive": "0x0026BFB8",
+      "ramStart": "0x802173C4",
+      "bytes": 68
+    },
+    {
+      "symbol": "func_0026BFB8",
+      "romStart": "0x0026BFB8",
+      "romEndExclusive": "0x0026C010",
+      "ramStart": "0x80217408",
+      "bytes": 88
+    },
+    {
+      "symbol": "func_0026C010",
+      "romStart": "0x0026C010",
+      "romEndExclusive": "0x0026C070",
+      "ramStart": "0x80217460",
+      "bytes": 96
+    },
+    {
+      "symbol": "func_0026C070",
+      "romStart": "0x0026C070",
+      "romEndExclusive": "0x0026C09C",
+      "ramStart": "0x802174C0",
+      "bytes": 44
+    },
+    {
+      "symbol": "func_0026C09C",
+      "romStart": "0x0026C09C",
+      "romEndExclusive": "0x0026C1F0",
+      "ramStart": "0x802174EC",
+      "bytes": 340
+    },
+    {
+      "symbol": "func_0026C1F0",
+      "romStart": "0x0026C1F0",
+      "romEndExclusive": "0x0026C230",
+      "ramStart": "0x80217640",
+      "bytes": 64
+    },
+    {
+      "symbol": "func_0026C230",
+      "romStart": "0x0026C230",
+      "romEndExclusive": "0x0026C310",
+      "ramStart": "0x80217680",
+      "bytes": 224
+    },
+    {
+      "symbol": "func_0026C310",
+      "romStart": "0x0026C310",
+      "romEndExclusive": "0x0026C3F8",
+      "ramStart": "0x80217760",
+      "bytes": 232
+    },
+    {
+      "symbol": "func_0026C3F8",
+      "romStart": "0x0026C3F8",
+      "romEndExclusive": "0x0026C4EC",
+      "ramStart": "0x80217848",
+      "bytes": 244
+    },
+    {
+      "symbol": "func_0026C4EC",
+      "romStart": "0x0026C4EC",
+      "romEndExclusive": "0x0026C55C",
+      "ramStart": "0x8021793C",
+      "bytes": 112
+    },
+    {
+      "symbol": "func_0026C55C",
+      "romStart": "0x0026C55C",
+      "romEndExclusive": "0x0026C684",
+      "ramStart": "0x802179AC",
+      "bytes": 296
+    },
+    {
+      "symbol": "func_0026C684",
+      "romStart": "0x0026C684",
+      "romEndExclusive": "0x0026C7C4",
+      "ramStart": "0x80217AD4",
+      "bytes": 320
+    },
+    {
+      "symbol": "func_0026C7C4",
+      "romStart": "0x0026C7C4",
+      "romEndExclusive": "0x0026C834",
+      "ramStart": "0x80217C14",
+      "bytes": 112
+    },
+    {
+      "symbol": "func_0026C834",
+      "romStart": "0x0026C834",
+      "romEndExclusive": "0x0026C8AC",
+      "ramStart": "0x80217C84",
+      "bytes": 120
+    },
+    {
+      "symbol": "func_0026C8AC",
+      "romStart": "0x0026C8AC",
+      "romEndExclusive": "0x0026C90C",
+      "ramStart": "0x80217CFC",
+      "bytes": 96
+    },
+    {
+      "symbol": "func_0026C90C",
+      "romStart": "0x0026C90C",
+      "romEndExclusive": "0x0026C970",
+      "ramStart": "0x80217D5C",
+      "bytes": 100
+    },
+    {
+      "symbol": "func_0026C970",
+      "romStart": "0x0026C970",
+      "romEndExclusive": "0x0026C994",
+      "ramStart": "0x80217DC0",
+      "bytes": 36
+    },
+    {
+      "symbol": "func_0026C994",
+      "romStart": "0x0026C994",
+      "romEndExclusive": "0x0026C9CC",
+      "ramStart": "0x80217DE4",
+      "bytes": 56
+    },
+    {
+      "symbol": "func_0026C9CC",
+      "romStart": "0x0026C9CC",
+      "romEndExclusive": "0x0026CBDC",
+      "ramStart": "0x80217E1C",
+      "bytes": 528
+    },
+    {
+      "symbol": "func_0026CBDC",
+      "romStart": "0x0026CBDC",
+      "romEndExclusive": "0x0026CCB4",
+      "ramStart": "0x8021802C",
+      "bytes": 216
+    },
+    {
+      "symbol": "func_0026CCB4",
+      "romStart": "0x0026CCB4",
+      "romEndExclusive": "0x0026CCF0",
+      "ramStart": "0x80218104",
+      "bytes": 60
+    },
+    {
+      "symbol": "func_0026cd1c",
+      "romStart": "0x0026CD1C",
+      "romEndExclusive": "0x0026CE74",
+      "ramStart": "0x8021816C",
+      "bytes": 344
+    },
+    {
+      "symbol": "func_0026ce74",
+      "romStart": "0x0026CE74",
+      "romEndExclusive": "0x0026D354",
+      "ramStart": "0x802182C4",
+      "bytes": 1248
+    },
+    {
+      "symbol": "func_0026d354",
+      "romStart": "0x0026D354",
+      "romEndExclusive": "0x0026D670",
+      "ramStart": "0x802187A4",
+      "bytes": 796
+    },
+    {
+      "symbol": "func_0026d670",
+      "romStart": "0x0026D670",
+      "romEndExclusive": "0x0026D714",
+      "ramStart": "0x80218AC0",
+      "bytes": 164
+    },
+    {
+      "symbol": "func_0026d714",
+      "romStart": "0x0026D714",
+      "romEndExclusive": "0x0026D770",
+      "ramStart": "0x80218B64",
+      "bytes": 92
+    },
+    {
+      "symbol": "func_0026d770",
+      "romStart": "0x0026D770",
+      "romEndExclusive": "0x0026D918",
+      "ramStart": "0x80218BC0",
+      "bytes": 424
+    },
+    {
+      "symbol": "func_0026d918",
+      "romStart": "0x0026D918",
+      "romEndExclusive": "0x0026DCF0",
+      "ramStart": "0x80218D68",
+      "bytes": 984
+    },
+    {
+      "symbol": "func_0026dcf0",
+      "romStart": "0x0026DCF0",
+      "romEndExclusive": "0x0026E20C",
+      "ramStart": "0x80219140",
+      "bytes": 1308
+    },
+    {
+      "symbol": "func_0026e20c",
+      "romStart": "0x0026E20C",
+      "romEndExclusive": "0x0026E520",
+      "ramStart": "0x8021965C",
+      "bytes": 788
+    },
+    {
+      "symbol": "func_0026e520",
+      "romStart": "0x0026E520",
+      "romEndExclusive": "0x0026E5C8",
+      "ramStart": "0x80219970",
+      "bytes": 168
+    },
+    {
+      "symbol": "func_0026e5c8",
+      "romStart": "0x0026E5C8",
+      "romEndExclusive": "0x0026E620",
+      "ramStart": "0x80219A18",
+      "bytes": 88
+    },
+    {
+      "symbol": "func_0026e64c",
+      "romStart": "0x0026E64C",
+      "romEndExclusive": "0x0026EDC0",
+      "ramStart": "0x80219A9C",
+      "bytes": 1908
+    },
+    {
+      "symbol": "func_0026edc0",
+      "romStart": "0x0026EDC0",
+      "romEndExclusive": "0x0026EE18",
+      "ramStart": "0x8021A210",
+      "bytes": 88
+    },
+    {
+      "symbol": "func_0026ee18",
+      "romStart": "0x0026EE18",
+      "romEndExclusive": "0x0026F12C",
+      "ramStart": "0x8021A268",
+      "bytes": 788
+    },
+    {
+      "symbol": "func_0026F12C",
+      "romStart": "0x0026F12C",
+      "romEndExclusive": "0x0026F1E0",
+      "ramStart": "0x8021A57C",
+      "bytes": 180
+    },
+    {
+      "symbol": "func_0026F1E0",
+      "romStart": "0x0026F1E0",
+      "romEndExclusive": "0x0026F548",
+      "ramStart": "0x8021A630",
+      "bytes": 872
+    },
+    {
+      "symbol": "func_0026F548",
+      "romStart": "0x0026F548",
+      "romEndExclusive": "0x0026F578",
+      "ramStart": "0x8021A998",
+      "bytes": 48
+    },
+    {
+      "symbol": "func_0026F578",
+      "romStart": "0x0026F578",
+      "romEndExclusive": "0x0026F7F0",
+      "ramStart": "0x8021A9C8",
+      "bytes": 632
+    },
+    {
+      "symbol": "func_0026F7F0",
+      "romStart": "0x0026F7F0",
+      "romEndExclusive": "0x0026F990",
+      "ramStart": "0x8021AC40",
+      "bytes": 416
+    },
+    {
+      "symbol": "func_0026F990",
+      "romStart": "0x0026F990",
+      "romEndExclusive": "0x0026FBF0",
+      "ramStart": "0x8021ADE0",
+      "bytes": 608
+    },
+    {
+      "symbol": "func_0026FBF0",
+      "romStart": "0x0026FBF0",
+      "romEndExclusive": "0x002700B0",
+      "ramStart": "0x8021B040",
+      "bytes": 1216
+    },
+    {
+      "symbol": "func_002700B0",
+      "romStart": "0x002700B0",
+      "romEndExclusive": "0x00270274",
+      "ramStart": "0x8021B500",
+      "bytes": 452
+    },
+    {
+      "symbol": "func_002702A0",
+      "romStart": "0x002702A0",
+      "romEndExclusive": "0x00270488",
+      "ramStart": "0x8021B6F0",
+      "bytes": 488
+    },
+    {
+      "symbol": "func_00270488",
+      "romStart": "0x00270488",
+      "romEndExclusive": "0x002705EC",
+      "ramStart": "0x8021B8D8",
+      "bytes": 356
+    },
+    {
+      "symbol": "func_002705EC",
+      "romStart": "0x002705EC",
+      "romEndExclusive": "0x00270BF4",
+      "ramStart": "0x8021BA3C",
+      "bytes": 1544
+    },
+    {
+      "symbol": "func_00270BF4",
+      "romStart": "0x00270BF4",
+      "romEndExclusive": "0x00270F10",
+      "ramStart": "0x8021C044",
+      "bytes": 796
+    },
+    {
+      "symbol": "func_00270F10",
+      "romStart": "0x00270F10",
+      "romEndExclusive": "0x00270FF0",
+      "ramStart": "0x8021C360",
+      "bytes": 224
+    },
+    {
+      "symbol": "func_00270FF0",
+      "romStart": "0x00270FF0",
+      "romEndExclusive": "0x00271070",
+      "ramStart": "0x8021C440",
+      "bytes": 128
+    },
+    {
+      "symbol": "func_0027109C",
+      "romStart": "0x0027109C",
+      "romEndExclusive": "0x002711DC",
+      "ramStart": "0x8021C4EC",
+      "bytes": 320
+    },
+    {
+      "symbol": "func_002711DC",
+      "romStart": "0x002711DC",
+      "romEndExclusive": "0x00271A10",
+      "ramStart": "0x8021C62C",
+      "bytes": 2100
+    },
+    {
+      "symbol": "func_00271A10",
+      "romStart": "0x00271A10",
+      "romEndExclusive": "0x00271D18",
+      "ramStart": "0x8021CE60",
+      "bytes": 776
+    },
+    {
+      "symbol": "func_00271D18",
+      "romStart": "0x00271D18",
+      "romEndExclusive": "0x00271DBC",
+      "ramStart": "0x8021D168",
+      "bytes": 164
+    },
+    {
+      "symbol": "func_00271DBC",
+      "romStart": "0x00271DBC",
+      "romEndExclusive": "0x00271E30",
+      "ramStart": "0x8021D20C",
+      "bytes": 116
+    },
+    {
+      "symbol": "func_00271E5C",
+      "romStart": "0x00271E5C",
+      "romEndExclusive": "0x00272374",
+      "ramStart": "0x8021D2AC",
+      "bytes": 1304
+    },
+    {
+      "symbol": "func_00272374",
+      "romStart": "0x00272374",
+      "romEndExclusive": "0x0027267C",
+      "ramStart": "0x8021D7C4",
+      "bytes": 776
+    },
+    {
+      "symbol": "func_0027267C",
+      "romStart": "0x0027267C",
+      "romEndExclusive": "0x0027271C",
+      "ramStart": "0x8021DACC",
+      "bytes": 160
+    },
+    {
+      "symbol": "func_0027271C",
+      "romStart": "0x0027271C",
+      "romEndExclusive": "0x00272790",
+      "ramStart": "0x8021DB6C",
+      "bytes": 116
+    },
+    {
+      "symbol": "func_00272790",
+      "romStart": "0x00272790",
+      "romEndExclusive": "0x002728C0",
+      "ramStart": "0x8021DBE0",
+      "bytes": 304
+    },
+    {
+      "symbol": "func_002728C0",
+      "romStart": "0x002728C0",
+      "romEndExclusive": "0x00272A2C",
+      "ramStart": "0x8021DD10",
+      "bytes": 364
+    },
+    {
+      "symbol": "func_00272A2C",
+      "romStart": "0x00272A2C",
+      "romEndExclusive": "0x00272B8C",
+      "ramStart": "0x8021DE7C",
+      "bytes": 352
+    },
+    {
+      "symbol": "func_00272B8C",
+      "romStart": "0x00272B8C",
+      "romEndExclusive": "0x00272CB8",
+      "ramStart": "0x8021DFDC",
+      "bytes": 300
+    },
+    {
+      "symbol": "func_00272CB8",
+      "romStart": "0x00272CB8",
+      "romEndExclusive": "0x00272DFC",
+      "ramStart": "0x8021E108",
+      "bytes": 324
+    },
+    {
+      "symbol": "func_00272DFC",
+      "romStart": "0x00272DFC",
+      "romEndExclusive": "0x00272F50",
+      "ramStart": "0x8021E24C",
+      "bytes": 340
+    },
+    {
+      "symbol": "func_00272F50",
+      "romStart": "0x00272F50",
+      "romEndExclusive": "0x00273180",
+      "ramStart": "0x8021E3A0",
+      "bytes": 560
+    },
+    {
+      "symbol": "func_00273180",
+      "romStart": "0x00273180",
+      "romEndExclusive": "0x0027351C",
+      "ramStart": "0x8021E5D0",
+      "bytes": 924
+    },
+    {
+      "symbol": "func_0027351C",
+      "romStart": "0x0027351C",
+      "romEndExclusive": "0x0027370C",
+      "ramStart": "0x8021E96C",
+      "bytes": 496
+    },
+    {
+      "symbol": "func_0027370C",
+      "romStart": "0x0027370C",
+      "romEndExclusive": "0x00273800",
+      "ramStart": "0x8021EB5C",
+      "bytes": 244
+    },
+    {
+      "symbol": "func_00273800",
+      "romStart": "0x00273800",
+      "romEndExclusive": "0x002738F0",
+      "ramStart": "0x8021EC50",
+      "bytes": 240
+    },
+    {
+      "symbol": "func_002738F0",
+      "romStart": "0x002738F0",
+      "romEndExclusive": "0x002739E0",
+      "ramStart": "0x8021ED40",
+      "bytes": 240
+    },
+    {
+      "symbol": "func_002739E0",
+      "romStart": "0x002739E0",
+      "romEndExclusive": "0x00273AD8",
+      "ramStart": "0x8021EE30",
+      "bytes": 248
+    },
+    {
+      "symbol": "func_00273AD8",
+      "romStart": "0x00273AD8",
+      "romEndExclusive": "0x00273BD0",
+      "ramStart": "0x8021EF28",
+      "bytes": 248
+    },
+    {
+      "symbol": "func_00273BD0",
+      "romStart": "0x00273BD0",
+      "romEndExclusive": "0x00273CC0",
+      "ramStart": "0x8021F020",
+      "bytes": 240
+    },
+    {
+      "symbol": "func_00273CC0",
+      "romStart": "0x00273CC0",
+      "romEndExclusive": "0x00273DB0",
+      "ramStart": "0x8021F110",
+      "bytes": 240
+    },
+    {
+      "symbol": "func_00273DB0",
+      "romStart": "0x00273DB0",
+      "romEndExclusive": "0x00273EDC",
+      "ramStart": "0x8021F200",
+      "bytes": 300
+    },
+    {
+      "symbol": "func_00273EDC",
+      "romStart": "0x00273EDC",
+      "romEndExclusive": "0x00273FFC",
+      "ramStart": "0x8021F32C",
+      "bytes": 288
+    },
+    {
+      "symbol": "func_00275850",
+      "romStart": "0x00275850",
+      "romEndExclusive": "0x00275AF8",
+      "ramStart": "0x802210C0",
+      "bytes": 680
+    },
+    {
+      "symbol": "func_00275AF8",
+      "romStart": "0x00275AF8",
+      "romEndExclusive": "0x00275C98",
+      "ramStart": "0x80221368",
+      "bytes": 416
+    },
+    {
+      "symbol": "func_00275D8C",
+      "romStart": "0x00275D8C",
+      "romEndExclusive": "0x00275DA0",
+      "ramStart": "0x802215FC",
+      "bytes": 20
+    },
+    {
+      "symbol": "func_00275DA0",
+      "romStart": "0x00275DA0",
+      "romEndExclusive": "0x00275DBC",
+      "ramStart": "0x80221610",
+      "bytes": 28
+    },
+    {
+      "symbol": "func_00275DBC",
+      "romStart": "0x00275DBC",
+      "romEndExclusive": "0x00275DC4",
+      "ramStart": "0x8022162C",
+      "bytes": 8
+    },
+    {
+      "symbol": "func_00275DC4",
+      "romStart": "0x00275DC4",
+      "romEndExclusive": "0x00275E3C",
+      "ramStart": "0x80221634",
+      "bytes": 120
+    },
+    {
+      "symbol": "func_00275E3C",
+      "romStart": "0x00275E3C",
+      "romEndExclusive": "0x00275E4C",
+      "ramStart": "0x802216AC",
+      "bytes": 16
+    },
+    {
+      "symbol": "func_00275E4C",
+      "romStart": "0x00275E4C",
+      "romEndExclusive": "0x00275E5C",
+      "ramStart": "0x802216BC",
+      "bytes": 16
+    },
+    {
+      "symbol": "func_00275E68",
+      "romStart": "0x00275E68",
+      "romEndExclusive": "0x00275EB0",
+      "ramStart": "0x802216D8",
+      "bytes": 72
+    },
+    {
+      "symbol": "func_00275EB0",
+      "romStart": "0x00275EB0",
+      "romEndExclusive": "0x00275ED8",
+      "ramStart": "0x80221720",
+      "bytes": 40
+    },
+    {
+      "symbol": "func_00275EE0",
+      "romStart": "0x00275EE0",
+      "romEndExclusive": "0x00275FF0",
+      "ramStart": "0x80221750",
+      "bytes": 272
+    },
+    {
+      "symbol": "func_00275FF0",
+      "romStart": "0x00275FF0",
+      "romEndExclusive": "0x002762F0",
+      "ramStart": "0x80221860",
+      "bytes": 768
+    },
+    {
+      "symbol": "func_002762F0",
+      "romStart": "0x002762F0",
+      "romEndExclusive": "0x0027651C",
+      "ramStart": "0x80221B60",
+      "bytes": 556
+    },
+    {
+      "symbol": "func_0027651C",
+      "romStart": "0x0027651C",
+      "romEndExclusive": "0x002767BC",
+      "ramStart": "0x80221D8C",
+      "bytes": 672
+    },
+    {
+      "symbol": "func_002767bc",
+      "romStart": "0x002767BC",
+      "romEndExclusive": "0x00276998",
+      "ramStart": "0x8022202C",
+      "bytes": 476
+    },
+    {
+      "symbol": "func_00276998",
+      "romStart": "0x00276998",
+      "romEndExclusive": "0x00276B0C",
+      "ramStart": "0x80222208",
+      "bytes": 372
+    },
+    {
+      "symbol": "func_00276b0c",
+      "romStart": "0x00276B0C",
+      "romEndExclusive": "0x00276CE8",
+      "ramStart": "0x8022237C",
+      "bytes": 476
+    },
+    {
+      "symbol": "func_00276ce8",
+      "romStart": "0x00276CE8",
+      "romEndExclusive": "0x00276E48",
+      "ramStart": "0x80222558",
+      "bytes": 352
+    },
+    {
+      "symbol": "func_00276e48",
+      "romStart": "0x00276E48",
+      "romEndExclusive": "0x00276FE0",
+      "ramStart": "0x802226B8",
+      "bytes": 408
+    },
+    {
+      "symbol": "func_00276fe0",
+      "romStart": "0x00276FE0",
+      "romEndExclusive": "0x00277568",
+      "ramStart": "0x80222850",
+      "bytes": 1416
+    },
+    {
+      "symbol": "func_00277568",
+      "romStart": "0x00277568",
+      "romEndExclusive": "0x00277714",
+      "ramStart": "0x80222DD8",
+      "bytes": 428
+    },
+    {
+      "symbol": "func_00277714",
+      "romStart": "0x00277714",
+      "romEndExclusive": "0x002778D4",
+      "ramStart": "0x80222F84",
+      "bytes": 448
+    },
+    {
+      "symbol": "func_002778D4",
+      "romStart": "0x002778D4",
+      "romEndExclusive": "0x00277A40",
+      "ramStart": "0x80223144",
+      "bytes": 364
+    },
+    {
+      "symbol": "func_00277A40",
+      "romStart": "0x00277A40",
+      "romEndExclusive": "0x00277BAC",
+      "ramStart": "0x802232B0",
+      "bytes": 364
+    },
+    {
+      "symbol": "func_00277BAC",
+      "romStart": "0x00277BAC",
+      "romEndExclusive": "0x00277CCC",
+      "ramStart": "0x8022341C",
+      "bytes": 288
+    },
+    {
+      "symbol": "func_00277CCC",
+      "romStart": "0x00277CCC",
+      "romEndExclusive": "0x00277D60",
+      "ramStart": "0x8022353C",
+      "bytes": 148
+    },
+    {
+      "symbol": "func_00277D60",
+      "romStart": "0x00277D60",
+      "romEndExclusive": "0x00277E28",
+      "ramStart": "0x802235D0",
+      "bytes": 200
+    },
+    {
+      "symbol": "func_00277E28",
+      "romStart": "0x00277E28",
+      "romEndExclusive": "0x00277EBC",
+      "ramStart": "0x80223698",
+      "bytes": 148
+    },
+    {
+      "symbol": "func_00277EBC",
+      "romStart": "0x00277EBC",
+      "romEndExclusive": "0x00277F90",
+      "ramStart": "0x8022372C",
+      "bytes": 212
+    },
+    {
+      "symbol": "func_00277F90",
+      "romStart": "0x00277F90",
+      "romEndExclusive": "0x00278278",
+      "ramStart": "0x80223800",
+      "bytes": 744
+    },
+    {
+      "symbol": "func_00278278",
+      "romStart": "0x00278278",
+      "romEndExclusive": "0x00278560",
+      "ramStart": "0x80223AE8",
+      "bytes": 744
+    },
+    {
+      "symbol": "func_00278560",
+      "romStart": "0x00278560",
+      "romEndExclusive": "0x00278B00",
+      "ramStart": "0x80223DD0",
+      "bytes": 1440
+    },
+    {
+      "symbol": "func_00278B00",
+      "romStart": "0x00278B00",
+      "romEndExclusive": "0x00278D5C",
+      "ramStart": "0x80224370",
+      "bytes": 604
+    },
+    {
+      "symbol": "func_00278D5C",
+      "romStart": "0x00278D5C",
+      "romEndExclusive": "0x00278FC0",
+      "ramStart": "0x802245CC",
+      "bytes": 612
+    },
+    {
+      "symbol": "func_00279290",
+      "romStart": "0x00279290",
+      "romEndExclusive": "0x00279460",
+      "ramStart": "0x80224B00",
+      "bytes": 464
+    },
+    {
+      "symbol": "func_00279460",
+      "romStart": "0x00279460",
+      "romEndExclusive": "0x00279810",
+      "ramStart": "0x80224CD0",
+      "bytes": 944
+    },
+    {
+      "symbol": "func_00279810",
+      "romStart": "0x00279810",
+      "romEndExclusive": "0x00279920",
+      "ramStart": "0x80225080",
+      "bytes": 272
+    },
+    {
+      "symbol": "func_00279920",
+      "romStart": "0x00279920",
+      "romEndExclusive": "0x002799B8",
+      "ramStart": "0x80225190",
+      "bytes": 152
+    },
+    {
+      "symbol": "func_00279A50",
+      "romStart": "0x00279A50",
+      "romEndExclusive": "0x00279A58",
+      "ramStart": "0x802252C0",
+      "bytes": 8
+    },
+    {
+      "symbol": "func_00279A90",
+      "romStart": "0x00279A90",
+      "romEndExclusive": "0x00279D58",
+      "ramStart": "0x80225300",
+      "bytes": 712
+    },
+    {
+      "symbol": "func_00279D58",
+      "romStart": "0x00279D58",
+      "romEndExclusive": "0x00279DA8",
+      "ramStart": "0x802255C8",
+      "bytes": 80
+    }
+  ]
+}

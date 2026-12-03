@@ -2,6 +2,7 @@
 #include "game/battle_record_flag.h"
 
 #include "game/battle_roster_record.h"
+#include "game/battle_dispatch_descriptor.h"
 
 #include "game/battle_position_lookup.h"
 typedef signed char s8;
@@ -28,10 +29,10 @@ int func_00201798(s32, s32, s32, M2C_UNK);
 s32 func_0020BF50(M2C_UNK);
 s32 func_0020BFE4();
 s32 func_0020C24C(void *);
-void *func_0020C478(unsigned int index);
+void *battle_roster_lookup_actor(unsigned int index);
 u8 func_0020D434(s32);
 s32 func_0020D4C8(void *, u32);
-s32 func_0020D72C(void *);
+s32 battle_roster_find_actor_index(void *);
 void func_0021D200(s32, s32, void *);
 void func_0021D230(s32, s32, void *, s32);
 void func_0021D25C(s32, s32, void *, s32, s32);
@@ -43,14 +44,12 @@ s32 func_002224F4(void);
 s32 func_0022257C(void *, s32, s32 *);
 void func_0022A7B8(void *, s32, s32, s32, s32, s32);
 void func_0022B06C(void *, u8 *);
-u32 func_00233210(void *, void *);
-u8 func_00233568(void *);
-s32 func_002363FC(void *);
-u32 func_002365BC(void *, void *, u16, s32);
-s32 func_00237AF8(void *, s32);
+int func_00233210(BattleRosterRecord *, BattleRosterRecord *);
+
+int func_002363FC(BattleRosterRecord *);
+int func_002365BC(BattleRosterRecord *, BattleRosterRecord *, int, int);
+int func_00237AF8(BattleRosterRecord *, int);
 void func_00237D5C(s32, s32 *, s32 *);
-M2C_UNK func_00238D94(void *, u8, void *);
-M2C_UNK func_00239338(void *, void *, M2C_UNK, M2C_UNK);
 M2C_UNK memset_00023780(s32 *, M2C_UNK);
 int rand(void);
 s32 func_0022D14C(void *arg0, s32 *arg1) {
@@ -184,13 +183,13 @@ s32 func_0022D14C(void *arg0, s32 *arg1) {
     void *temp_a2_668;
     void *temp_s0_635;
     void *temp_s2_769;
-    void *temp_v0_104;
+    BattleRosterRecord *temp_v0_104;
     void *temp_v0_1476;
     void *temp_v0_611;
     void *temp_v1_1782;
     void *var_a2_537;
-    void *var_s3_51;
-    void *var_v0_433;
+    BattleRosterRecord *var_s3_51;
+    BattleRosterRecord *var_v0_433;
     sp15C = arg1;
     sp17C = 0;
     sp19C = 0;
@@ -201,7 +200,7 @@ s32 func_0022D14C(void *arg0, s32 *arg1) {
     sp164 = func_0020144C((*(u8 *)((s8 *)(arg0) + (0x7F)))) & 0xFF;
     sp1CC = 0;
     sp1D7 = 0;
-    func_00238D94(&prefix.packet, (*(u8 *)((s8 *)(arg0) + (0x7F))), arg0);
+    func_00238D94((BattleDispatchDescriptor *)&prefix.packet, (*(u8 *)((s8 *)(arg0) + (0x7F))), (BattleRosterRecord *)arg0);
     temp_v0_44 = (*(u8 *)((s8 *)((((*(s32 *)((s8 *)(arg0) + (0x7C))) * 0x10) + 0x80190000)) + (-0x557F)));
     sp1C7 = temp_v0_44;
     var_s3_51 = 0;
@@ -227,7 +226,7 @@ s32 func_0022D14C(void *arg0, s32 *arg1) {
             break;
         }
     } else if (sp1C7 == 8) {
-        sp1C7 = func_00233568(arg0);
+        sp1C7 = (u8)func_00233568(arg0);
     }
     if ((*(s32 *)((s8 *)(arg0) + (0x7C))) == 0x29) {
         sp1DC = 0;
@@ -235,8 +234,8 @@ s32 func_0022D14C(void *arg0, s32 *arg1) {
         var_s5_693 = 0;
         while (var_s5_693 < prefix.packet.words[3]) {
                 s32 *filterWordSource = prefix.packet.words + var_s5_693;
-                temp_v0_104 = func_0020C478(*(s32 *)((u8 *)filterWordSource + 0x10));
-                if ((func_0020C32C(temp_v0_104) != 0) || (func_0020C2F4(temp_v0_104) != 0) || (func_0020C310(temp_v0_104) != 0) || ((func_00043ad8((*(u8 *)((s8 *)(temp_v0_104) + (0x4B))), (*(u8 *)((s8 *)(temp_v0_104) + (0x4F)))) & 0xFF) != 1)) {
+                temp_v0_104 = battle_roster_lookup_actor(*(s32 *)((u8 *)filterWordSource + 0x10));
+                if ((battle_actor_has_flag_1(temp_v0_104) != 0) || (battle_actor_has_flag_3(temp_v0_104) != 0) || (battle_actor_has_flag_2(temp_v0_104) != 0) || ((func_00043ad8((temp_v0_104->primary_class_id.bytes.low), (temp_v0_104->secondary_class_id.bytes.low)) & 0xFF) != 1)) {
                     u8 *retainedWord = (u8 *)prefix.packet.words + sp1DC * 4;
                     u8 *retainedHalf = (u8 *)prefix.packet.words + sp1DC * 2;
                     u8 *filterHalfSource = (u8 *)prefix.packet.words + var_s5_693 * 2;
@@ -257,7 +256,7 @@ s32 func_0022D14C(void *arg0, s32 *arg1) {
     }
     if (prefix.packet.words[3] == 0) {
         if ((*(s32 *)((s8 *)(arg0) + (0x7C))) != 0x29) {
-            var_v1_171 = (*(s32 *)((s8 *)(arg0) + (0x94)));
+            var_v1_171 = (((BattleRosterRecord *)arg0)->scheduled_time);
             temp_a0_172 = *sp15C;
             if (var_v1_171 < temp_a0_172) {
                 var_v1_171 = temp_a0_172;
@@ -265,23 +264,23 @@ s32 func_0022D14C(void *arg0, s32 *arg1) {
             {
                 void *emptyStateContext = *(void **)0x801CE8C0;
                 u32 emptyGlobalBound;
-                (*(s32 *)((s8 *)(arg0) + (0x94))) = var_v1_171;
+                (((BattleRosterRecord *)arg0)->scheduled_time) = var_v1_171;
                 emptyGlobalBound = *(u32 *)((s8 *)emptyStateContext + 0x828);
                 var_a1_182 = emptyGlobalBound < (u32)var_v1_171
                     ? (u32)var_v1_171 : emptyGlobalBound;
             }
-            (*(s32 *)((s8 *)(arg0) + (0x94))) = (s32) var_a1_182;
+            (((BattleRosterRecord *)arg0)->scheduled_time) = (s32) var_a1_182;
             func_0021D200(0x1C, (s32) var_a1_182, arg0);
-            (*(s32 *)((s8 *)(arg0) + (0x6C))) = (s32) ((*(s32 *)((s8 *)(arg0) + (0x6C))) + 1);
-            *sp15C = (*(s32 *)((s8 *)(arg0) + (0x94)));
+            (((BattleRosterRecord *)arg0)->actions_used) = (s32) ((((BattleRosterRecord *)arg0)->actions_used) + 1);
+            *sp15C = (((BattleRosterRecord *)arg0)->scheduled_time);
             return 0;
         }
         goto block_32;
     }
 block_32:
-    func_00239338(&prefix.packet, arg0, 0, 0);
+    func_00239338((BattleDispatchDescriptor *)&prefix.packet, (BattleRosterRecord *)arg0, (BattleRosterRecord *)0, (BattleRosterRecord *)0);
     if (func_0020BFE4() != 0) {
-        if ((u32) ((*(u8 *)((s8 *)(arg0) + (0x78))) - 4) < 2U) {
+        if ((u32) ((((BattleRosterRecord *)arg0)->action_kind) - 4) < 2U) {
             void *scanBase073C = *(void **)0x801D073C;
             prefix.buffer[0] = 0;
             sp1B7 = 0;
@@ -290,14 +289,14 @@ block_32:
                 var_s1_222 = 0;
                 do {
                     temp_a0_223 = (void *)((u32)var_s1_222 + (u32)scanBase073C);
-                    if (((*(u8 *)((s8 *)(temp_a0_223) + (0))) == (*(s32 *)((s8 *)(arg0) + (0x7C)))) && ((*(u8 *)((s8 *)(temp_a0_223) + (1))) == (*(s32 *)((s8 *)(arg0) + (0x4C))))) {
+                    if (((*(u8 *)((s8 *)(temp_a0_223) + (0))) == (*(s32 *)((s8 *)(arg0) + (0x7C)))) && ((*(u8 *)((s8 *)(temp_a0_223) + (1))) == (((BattleRosterRecord *)arg0)->secondary_class_id.word))) {
                         temp_v0_233 = (*(u8 *)((s8 *)(temp_a0_223) + (2)));
                         temp_s0_234 = temp_v0_233 & 0x3F;
                         sp1B7 = temp_s0_234;
-                        if ((temp_v0_233 & 0x80) && (func_0020D6F8(arg0, func_0020C478(prefix.packet.words[4])) == 0)) {
+                        if ((temp_v0_233 & 0x80) && (func_0020D6F8(arg0, battle_roster_lookup_actor(prefix.packet.words[4])) == 0)) {
                             sp1B7 = temp_s0_234 + 1;
                         }
-                        if (((*(u8 *)((s8 *)(((void *)((u32)var_s1_222 + (u32)*(void **)0x801D073C))) + (2))) & 0x40) && (func_0020D6F8(arg0, func_0020C478(prefix.packet.words[4])) != 0)) {
+                        if (((*(u8 *)((s8 *)(((void *)((u32)var_s1_222 + (u32)*(void **)0x801D073C))) + (2))) & 0x40) && (func_0020D6F8(arg0, battle_roster_lookup_actor(prefix.packet.words[4])) != 0)) {
                             sp1B7 += 1;
                         }
                         sp17C = func_0022257C( (void *)((*(s32 *)((s8 *)(arg0) + (0))) + 0x44), sp1B7, 0);
@@ -308,9 +307,9 @@ block_32:
                 } while (*((u8 *)((u32)var_s1_222 + (u32)scanBase073C)) != 0);
             }
         }
-        if ((*(u8 *)((s8 *)(arg0) + (0x78))) == 5) {
+        if ((((BattleRosterRecord *)arg0)->action_kind) == 5) {
             if (func_0020C24C(arg0) == 0) {
-                var_s3_51 = func_0020C478(prefix.packet.words[4]);
+                var_s3_51 = battle_roster_lookup_actor(prefix.packet.words[4]);
                 temp_v1_299 = (*(s32 *)((s8 *)(var_s3_51) + (0x5C)));
                 temp_v0_300 = (*(s32 *)((s8 *)(arg0) + (0x5C)));
                 var_s1_301 = temp_v1_299 - temp_v0_300;
@@ -324,7 +323,7 @@ block_32:
                     var_s0_308 = temp_v0_307 - temp_v1_306;
                 }
                 sp19C = func_0020BF50(
-                    func_0020C014(arg0) != 0 ? 5 : 3);
+                    battle_actor_is_side_zero(arg0) != 0 ? 5 : 3);
                 temp_v1_321 = (*(s32 *)((s8 *)(arg0) + (0x5C)));
                 var_v0_323 = sp19C - temp_v1_321;
                 /* The real divide/store tails merge after reload in GCC 2.7.2.
@@ -337,7 +336,7 @@ block_32:
                     sp1A4 = (s32)(var_s0_308 * var_v0_323) / var_s1_301;
                 }
                 temp_a0_350 = (*(s32 *)((s8 *)(arg0) + (0x64)));
-                if ((*(s32 *)((s8 *)(var_s3_51) + (0x54))) < (*(s32 *)((s8 *)(arg0) + (0x54)))) {
+                if ((var_s3_51->formation_column) < (((BattleRosterRecord *)arg0)->formation_column)) {
                     sp1A4 = temp_a0_350 - sp1A4;
                 } else {
                     sp1A4 += temp_a0_350;
@@ -351,8 +350,8 @@ block_32:
             }
         } else {
 block_65:
-            if ((*(u8 *)((s8 *)(arg0) + (0x78))) == 3) {
-                sp1B7 = func_00201798((*(s32 *)((s8 *)(arg0) + (0x48))), (*(s32 *)((s8 *)(arg0) + (0x4C))), func_00044130((*(u8 *)((s8 *)(arg0) + (0x4B))), (*(u8 *)((s8 *)(arg0) + (0x4F))), func_0020D434((*(s32 *)((s8 *)(arg0) + (0x58)))) & 0xFF) & 0xFF, 0);
+            if ((((BattleRosterRecord *)arg0)->action_kind) == 3) {
+                sp1B7 = func_00201798((((BattleRosterRecord *)arg0)->primary_class_id.word), (((BattleRosterRecord *)arg0)->secondary_class_id.word), func_00044130((((BattleRosterRecord *)arg0)->primary_class_id.bytes.low), (((BattleRosterRecord *)arg0)->secondary_class_id.bytes.low), func_0020D434((((BattleRosterRecord *)arg0)->formation_row)) & 0xFF) & 0xFF, 0);
                 sp17C = func_0022257C( (void *)((*(s32 *)((s8 *)(arg0) + (0))) + 0x44), sp1B7, &prefix.buffer[0]);
             }
         }
@@ -360,7 +359,7 @@ block_65:
         prefix.buffer[0] = 5;
         sp184 = 0;
     }
-    temp_a0_413 = (*(s32 *)((s8 *)(arg0) + (0x94)));
+    temp_a0_413 = (((BattleRosterRecord *)arg0)->scheduled_time);
     temp_v1_415 = *sp15C - (prefix.buffer[0] + sp184);
     temp_v1_418 = temp_v1_415 & ((s32) ~temp_v1_415 >> 0x1F);
     sp16C = temp_v1_418;
@@ -373,12 +372,12 @@ block_65:
         do {
             temp_a0_429 = (*(s32 *)((s8 *)(var_s0_427) + (0x10)));
             if (temp_a0_429 < 0x14) {
-                var_v0_433 = func_0020C478(temp_a0_429);
+                var_v0_433 = battle_roster_lookup_actor(temp_a0_429);
             } else {
                 func_00237D5C(temp_a0_429, &coords.x0, &coords.y0);
-                var_v0_433 = func_0020D770(coords.x0, coords.y0);
+                var_v0_433 = battle_roster_find_actor_at_position(coords.x0, coords.y0);
             }
-            temp_v1_444 = (*(s32 *)((s8 *)(var_v0_433) + (0x94)));
+            temp_v1_444 = (var_v0_433->scheduled_time);
             if (sp16C < temp_v1_444) {
                 sp16C = temp_v1_444;
             }
@@ -386,53 +385,53 @@ block_65:
             var_s0_427++;
         } while (var_s5_693 < prefix.packet.words[3]);
     }
-    var_v1_457 = (*(s32 *)((s8 *)(arg0) + (0x94)));
+    var_v1_457 = (((BattleRosterRecord *)arg0)->scheduled_time);
     if (var_v1_457 < sp16C) {
         var_v1_457 = sp16C;
     }
     {
         void *stateContext = *(void **)0x801CE8C0;
         u32 globalBound;
-        (*(s32 *)((s8 *)(arg0) + (0x94))) = var_v1_457;
+        (((BattleRosterRecord *)arg0)->scheduled_time) = var_v1_457;
         globalBound = *(u32 *)((s8 *)stateContext + 0x828);
         var_a1_468 = globalBound < (u32)var_v1_457
             ? (u32)var_v1_457 : globalBound;
     }
-    (*(s32 *)((s8 *)(arg0) + (0x94))) = (s32) var_a1_468;
+    (((BattleRosterRecord *)arg0)->scheduled_time) = (s32) var_a1_468;
     func_0021D200(0x1C, (s32) var_a1_468, arg0);
-    sp16C = (*(s32 *)((s8 *)(arg0) + (0x94)));
+    sp16C = (((BattleRosterRecord *)arg0)->scheduled_time);
     sp174 = sp16C;
-    (*(s32 *)((s8 *)(arg0) + (0x6C))) = (s32) ((*(s32 *)((s8 *)(arg0) + (0x6C))) + 1);
-    if ((*(s32 *)((s8 *)(arg0) + (0x4C))) == 0xA4) {
+    (((BattleRosterRecord *)arg0)->actions_used) = (s32) ((((BattleRosterRecord *)arg0)->actions_used) + 1);
+    if ((((BattleRosterRecord *)arg0)->secondary_class_id.word) == 0xA4) {
         func_0021D230(0x3E, sp16C, arg0, 8);
     } else {
         func_0021D230(0x3E, sp16C, arg0, sp1C7);
     }
     if (func_0020BFE4() != 0) {
         s32 normalEmitCode;
-        temp_s0_504 = (*(u8 *)((s8 *)(arg0) + (0x78)));
+        temp_s0_504 = (((BattleRosterRecord *)arg0)->action_kind);
         if (temp_s0_504 == 5) {
             /* Keep this local result separate across the real lookup call;
              * folding it into the persistent value changes retail registers. */
             s32 type5SumValue = sp16C + sp184;
-            temp_a2_513 = func_0020D434((*(s32 *)((s8 *)(arg0) + (0x58)))) & 0xFF;
+            temp_a2_513 = func_0020D434((((BattleRosterRecord *)arg0)->formation_row)) & 0xFF;
             sp174 = type5SumValue;
-            temp_s0_523 = func_00044130((*(u8 *)((s8 *)(arg0) + (0x4B))), (*(u8 *)((s8 *)(arg0) + (0x4F))), temp_a2_513);
+            temp_s0_523 = func_00044130((((BattleRosterRecord *)arg0)->primary_class_id.bytes.low), (((BattleRosterRecord *)arg0)->secondary_class_id.bytes.low), temp_a2_513);
             func_0021D28C(4, sp16C, arg0, 0xFF, prefix.packet.words[4], (s32) temp_s0_504);
             func_0021D25C(5, sp174 - sp18C, arg0, 0xFF, 6);
             func_0021D2C0(0xB, sp174, arg0, 0xFF, temp_s0_523 & 0xFF, sp164, sp1B7);
             goto event_b_done;
         }
-        normalEmitCode = func_00044130((*(u8 *)((s8 *)(arg0) + (0x4B))), (*(u8 *)((s8 *)(arg0) + (0x4F))), func_0020D434((*(s32 *)((s8 *)(arg0) + (0x58)))) & 0xFF) & 0xFF;
+        normalEmitCode = func_00044130((((BattleRosterRecord *)arg0)->primary_class_id.bytes.low), (((BattleRosterRecord *)arg0)->secondary_class_id.bytes.low), func_0020D434((((BattleRosterRecord *)arg0)->formation_row)) & 0xFF) & 0xFF;
         emitExtra = sp1B7;
         func_0021D2C0(0xB, sp16C, arg0, 0xFF, normalEmitCode, sp164, emitExtra);
-        if ((*(s32 *)((s8 *)(arg0) + (0x48))) == 0x87) {
+        if ((((BattleRosterRecord *)arg0)->primary_class_id.word) == 0x87) {
             func_0021D2C0(0xB, sp16C, (u8 *)arg0 + 0xF8, 0xFF, normalEmitCode, sp164, emitExtra);
         }
     } else {
-        emitCode = func_00044130((*(u8 *)((s8 *)(arg0) + (0x4B))), (*(u8 *)((s8 *)(arg0) + (0x4F))), func_0020D434((*(s32 *)((s8 *)(arg0) + (0x58)))) & 0xFF) & 0xFF;
+        emitCode = func_00044130((((BattleRosterRecord *)arg0)->primary_class_id.bytes.low), (((BattleRosterRecord *)arg0)->secondary_class_id.bytes.low), func_0020D434((((BattleRosterRecord *)arg0)->formation_row)) & 0xFF) & 0xFF;
         func_0021D2C0(0xB, sp16C, arg0, 0, emitCode, sp164, 0);
-        if ((*(s32 *)((s8 *)(arg0) + (0x48))) == 0x87) {
+        if ((((BattleRosterRecord *)arg0)->primary_class_id.word) == 0x87) {
             func_0021D2C0(0xB, sp16C, (u8 *)arg0 + 0xF8, 0, emitCode, sp164, 0);
         }
     }
@@ -445,8 +444,8 @@ event_b_done:
         sp1D7 = 1;
     } else if (temp_a0_616 >= 0x14) {
         func_00237D5C(temp_a0_616, &coords.x1, &coords.y1);
-        temp_s0_635 = func_0020D770(coords.x1, coords.y1);
-        if (func_0020C478(prefix.packet.words[4]) != temp_s0_635) {
+        temp_s0_635 = battle_roster_find_actor_at_position(coords.x1, coords.y1);
+        if (battle_roster_lookup_actor(prefix.packet.words[4]) != temp_s0_635) {
             sp1D7 = 1;
         }
     }
@@ -487,9 +486,9 @@ event_b_done:
             u32 mainWordOffset = (u32)(var_s5_693 * 4);
             s32 *temp_s1_706 = (s32 *)(mainWordOffset + (u32)sp1FC);
             sp1E4 = 0;
-            var_s3_51 = func_0020C478((*(s32 *)((s8 *)(temp_s1_706) + (0x10))));
+            var_s3_51 = battle_roster_lookup_actor((*(s32 *)((s8 *)(temp_s1_706) + (0x10))));
             if (var_s3_51 != 0) {
-                if (func_0020C2C0(var_s3_51) != 0) {
+                if (battle_actor_is_absent_or_has_flag_0(var_s3_51) != 0) {
                     var_t2_721 = var_s5_693;
                     if (var_s5_693 < (prefix.packet.words[3] - 1)) {
                         {
@@ -529,14 +528,14 @@ event_b_done:
                     u32 mixedRandomWord;
                     s32 helperResult363 = func_002363FC(var_s3_51);
                     temp_s2_769 = (void *)((u32)(var_s5_693 * 2) + (u32)sp1FC);
-                    temp_s8_775 = func_002365BC(arg0, var_s3_51, (*(u16 *)((s8 *)(temp_s2_769) + (0x38))), helperResult363);
+                    temp_s8_775 = func_002365BC(arg0, var_s3_51,  (*(u16 *)((s8 *)(temp_s2_769) + (0x38))),  helperResult363);
                     temp_s0_777 = rand();
                     temp_s1_779 = rand();
                     mixedRandomWord = ((temp_s0_777 << 0x12) & 0x0C000000) | (temp_s1_779 << 0xF) | rand();
                     sp1BC = (u32) (*(s16 *)((s8 *)(temp_s2_769) + (0x60)));
                     var_s2_802 = temp_s8_775 > (mixedRandomWord % 100U);
                     if (prefix.packet.bytes[2] == 4) {
-                        temp_v0_804 = (u16) (*(u16 *)((s8 *)(var_s3_51) + (0x20))) >> 1;
+                        temp_v0_804 = (u16) var_s3_51->hp >> 1;
                         sp1BC = temp_v0_804;
                         if (temp_v0_804 == 0) {
                             sp1BC = 1;
@@ -546,7 +545,7 @@ event_b_done:
                         }
                     }
                     if (prefix.packet.bytes[3] == 9) {
-                        sp1BC &= 0 - (func_0020C1B4(var_s3_51) == 0);
+                        sp1BC &= 0 - (battle_actor_secondary_class_is_45_to_48(var_s3_51) == 0);
                     } else if (prefix.packet.bytes[3] == 3) {
                         var_s2_802 = func_0020C3B4(var_s3_51) == 0;
                     }
@@ -576,7 +575,7 @@ event_b_done:
                             var_s1_844 = var_s2_802;
                             break;
                         case 6:
-                            if ((var_s2_802 != 0) && ((s32) sp1BC >= (s32) (*(u16 *)((s8 *)(var_s3_51) + (0x20))))) {
+                            if ((var_s2_802 != 0) && ((s32) sp1BC >= (s32) var_s3_51->hp)) {
                             case 2:
                                 var_s1_844 = 1;
                             }
@@ -639,19 +638,19 @@ event_b_done:
                                     } while (var_a0_990 < prefix.packet.words[3]);
                                 }
                                 if ((var_a1_992 ^ 1) == 0) {
-                                    sp1E4 = func_00237AF8(var_s3_51, var_s0_965);
+                                    sp1E4 = func_00237AF8(var_s3_51,  var_s0_965);
                                 }
                             }
-                            if ((sp1E4 != 0) && (func_0020C2C0(var_s3_51) == 0) && (func_0020C32C(var_s3_51) == 0)) {
+                            if ((sp1E4 != 0) && (battle_actor_is_absent_or_has_flag_0(var_s3_51) == 0) && (battle_actor_has_flag_1(var_s3_51) == 0)) {
                                 func_0021D334(0x1F, temp_s7_700 + prefix.buffer[0], var_s3_51, 0xD, (s32) sp1BC >> 8, (s32) ((u8)sp1BC), sp1F4, (s32) (*(u8 *)((s8 *)(*(void **)0x801CE8C0) + (0x823))), (s32) ((u8)sp1E4));
-                                func_0023422C(var_s3_51, sp1E4);
+                                battle_roster_change_actor_secondary_class(var_s3_51, sp1E4);
                             } else {
                                 if (var_s1_844 != 0) {
                                     func_0022B06C(var_s3_51, &coords.value);
                                 }
                                 func_0021D334(0x1F, temp_s7_700 + prefix.buffer[0], var_s3_51, 0, (s32)sp1BC >> 8, ((u8)sp1BC), sp1F4, (s32) (*(u8 *)((s8 *)(*(void **)0x801CE8C0) + (0x823))), var_s1_844 ? coords.value : 0);
                             }
-                            (*(s32 *)((s8 *)var_s3_51 + 0x94)) = temp_s7_700 + prefix.buffer[0];
+                            var_s3_51->scheduled_time = temp_s7_700 + prefix.buffer[0];
                         } else {
                             temp_v0_1085 = (s32) sp1BC / 2;
                             sp1BC = temp_v0_1085;
@@ -663,9 +662,9 @@ event_b_done:
                             }
                             func_0021D334(0x1F, temp_s7_700 + prefix.buffer[0], var_s3_51, 1, (s32) sp1BC >> 8, (s32) ((u8)sp1BC), sp1F4, (s32) (*(u8 *)((s8 *)(*(void **)0x801CE8C0) + (0x823))), 0);
                             func_0022A7B8(var_s3_51, 0, temp_s7_700 + prefix.buffer[0], sp1BC, sp1F4, 0);
-                            (*(s32 *)((s8 *)var_s3_51 + 0x94)) = temp_s7_700 + prefix.buffer[0];
+                            var_s3_51->scheduled_time = temp_s7_700 + prefix.buffer[0];
                         }
-                        if ((func_0020C2C0(var_s3_51) != 0) && (func_0020C014(arg0) != 0) && (func_0020C104(arg0) == 0)) {
+                        if ((battle_actor_is_absent_or_has_flag_0(var_s3_51) != 0) && (battle_actor_is_side_zero(arg0) != 0) && (battle_actor_secondary_class_is_one(arg0) == 0)) {
                             temp_v0_1142 = func_00233210(arg0, var_s3_51);
                             if (temp_v0_1142 != 0) {
                                 (*(u8 *)((s8 *)(arg0) + (0x34))) = (u8) ((*(u8 *)((s8 *)(arg0) + (0x34))) + temp_v0_1142);
@@ -674,10 +673,10 @@ event_b_done:
                         }
                         goto mode_done;
                     } else if (prefix.packet.bytes[1] == 2) {
-                        (*(u16 *)((s8 *)(var_s3_51) + (0x20))) = (u16) ((*(u16 *)((s8 *)(var_s3_51) + (0x20))) + func_0020D4C8(var_s3_51, sp1BC));
+                        var_s3_51->hp = (u16) (var_s3_51->hp + func_0020D4C8(var_s3_51, sp1BC));
                         func_0022B06C(var_s3_51, &coords.value);
                         func_0021D334(0x1F, temp_s7_700 + prefix.buffer[0], var_s3_51, 2, (s32)sp1BC >> 8, ((u8)sp1BC), sp1F4, (s32) (*(u8 *)((s8 *)(*(void **)0x801CE8C0) + (0x823))), coords.value);
-                        (*(s32 *)((s8 *)var_s3_51 + 0x94)) = temp_s7_700 + prefix.buffer[0];
+                        var_s3_51->scheduled_time = temp_s7_700 + prefix.buffer[0];
                         goto mode_done;
 
                     } else if (prefix.packet.bytes[1] == 8) {
@@ -687,7 +686,7 @@ event_b_done:
                                 func_0022B06C(var_s3_51, &coords.value);
                             }
                             func_0021D334(0x1F, temp_s7_700 + prefix.buffer[0], var_s3_51, 3, 0, 0, sp1F4, (s32) (*(u8 *)((s8 *)(*(void **)0x801CE8C0) + (0x823))), var_s1_844 ? coords.value : 0);
-                        } else if ((func_0020C32C(var_s3_51) != 0) || (func_0020C2F4(var_s3_51) != 0) || (func_0020C310(var_s3_51) != 0)) {
+                        } else if ((battle_actor_has_flag_1(var_s3_51) != 0) || (battle_actor_has_flag_3(var_s3_51) != 0) || (battle_actor_has_flag_2(var_s3_51) != 0)) {
                             /* Retain the real buffer copy before reusing the scalar
                              * for argument nine; this preserves local allocation. */
                             s32 mode8Extra = prefix.buffer[0];
@@ -697,7 +696,7 @@ event_b_done:
                         } else {
                             func_0021D334(0x1F, temp_s7_700 + prefix.buffer[0], var_s3_51, 6, 0, 0, sp1F4, (s32) (*(u8 *)((s8 *)(*(void **)0x801CE8C0) + (0x823))), 0);
                         }
-                        (*(s32 *)((s8 *)var_s3_51 + 0x94)) = temp_s7_700 + prefix.buffer[0];
+                        var_s3_51->scheduled_time = temp_s7_700 + prefix.buffer[0];
                         goto mode_done;
 
                     } else if (prefix.packet.bytes[1] == 10) {
@@ -708,7 +707,7 @@ event_b_done:
                                 func_0022B06C(var_s3_51, &coords.value);
                             }
                             func_0021D334(0x1F, temp_s7_700 + prefix.buffer[0], var_s3_51, 7, 0, 0, sp1F4, (s32) (*(u8 *)((s8 *)(*(void **)0x801CE8C0) + (0x823))), var_s1_844 ? coords.value : 0);
-                        } else if ((func_0020C32C(var_s3_51) != 0) || (func_0020C2F4(var_s3_51) != 0) || (func_0020C310(var_s3_51) != 0)) {
+                        } else if ((battle_actor_has_flag_1(var_s3_51) != 0) || (battle_actor_has_flag_3(var_s3_51) != 0) || (battle_actor_has_flag_2(var_s3_51) != 0)) {
                             /* Same real buffer/extra phases as the mode8 arm. */
                             s32 mode10Extra = prefix.buffer[0];
                             s32 mode10Buffer = mode10Extra;
@@ -717,7 +716,7 @@ event_b_done:
                         } else {
                             func_0021D334(0x1F, temp_s7_700 + prefix.buffer[0], var_s3_51, 6, 0, 0, sp1F4, (s32) (*(u8 *)((s8 *)(*(void **)0x801CE8C0) + (0x823))), 0);
                         }
-                        (*(s32 *)((s8 *)var_s3_51 + 0x94)) = temp_s7_700 + prefix.buffer[0];
+                        var_s3_51->scheduled_time = temp_s7_700 + prefix.buffer[0];
                         goto mode_done;
 
                     } else if (prefix.packet.bytes[1] == 4) {
@@ -727,7 +726,7 @@ event_b_done:
                                 func_0022B06C(var_s3_51, &coords.value);
                             }
                             func_0021D334(0x1F, temp_s7_700 + prefix.buffer[0], var_s3_51, 4, 0, 0, sp1F4, (s32) (*(u8 *)((s8 *)(*(void **)0x801CE8C0) + (0x823))), var_s1_844 ? coords.value : 0);
-                        } else if ((func_0020C32C(var_s3_51) != 0) || (func_0020C2F4(var_s3_51) != 0) || (func_0020C310(var_s3_51) != 0)) {
+                        } else if ((battle_actor_has_flag_1(var_s3_51) != 0) || (battle_actor_has_flag_3(var_s3_51) != 0) || (battle_actor_has_flag_2(var_s3_51) != 0)) {
                             func_0021D334(0x1F, temp_s7_700 + prefix.buffer[0], var_s3_51, 0xF, 0, 0, sp1F4, (s32) (*(u8 *)((s8 *)(*(void **)0x801CE8C0) + (0x823))), 0xD);
                         } else {
                             /* Keep each default call in its real mode arm. Sharing the call
@@ -735,16 +734,16 @@ event_b_done:
                             func_0021D334(0x1F, temp_s7_700 + prefix.buffer[0], var_s3_51, 6, 0, 0, sp1F4, (s32) (*(u8 *)((s8 *)(*(void **)0x801CE8C0) + (0x823))), coords.value);
 
                         }
-                        (*(s32 *)((s8 *)var_s3_51 + 0x94)) = temp_s7_700 + prefix.buffer[0];
+                        var_s3_51->scheduled_time = temp_s7_700 + prefix.buffer[0];
                         goto mode_done;
 
                     } else if (prefix.packet.bytes[1] == 3) {
                         if (var_s2_802 != 0) {
-                            temp_v0_1409 = func_00237AF8(var_s3_51, 0);
+                            temp_v0_1409 = func_00237AF8(var_s3_51,  0);
                             sp1E4 = temp_v0_1409;
                             if (temp_v0_1409 != 0) {
                                 func_0021D334(0x1F, temp_s7_700 + prefix.buffer[0], var_s3_51, 0xE, 0, 0, sp1F4, (s32) (*(u8 *)((s8 *)(*(void **)0x801CE8C0) + (0x823))), (s32) ((u8)sp1E4));
-                                func_0023422C(var_s3_51, sp1E4);
+                                battle_roster_change_actor_secondary_class(var_s3_51, sp1E4);
                             } else {
                                 (*(s32 *)((s8 *)(var_s3_51) + (0x40))) = (s32) ((*(s32 *)((s8 *)(var_s3_51) + (0x40))) | 2);
                                 if (var_s1_844 != 0) {
@@ -758,8 +757,8 @@ event_b_done:
                             var_s1_1474 = 0;
                             if (temp_v0_1467 & 0xFFFF) {
 loop_241:
-                                temp_v0_1476 = func_0020C478(var_s1_1474);
-                                if (func_0020C2C0(temp_v0_1476) == 0) {
+                                temp_v0_1476 = battle_roster_lookup_actor(var_s1_1474);
+                                if (battle_actor_is_absent_or_has_flag_0(temp_v0_1476) == 0) {
                                     (*(s32 *)((s8 *)(temp_v0_1476) + (0x6C))) = (s32) (*(s32 *)((s8 *)(temp_v0_1476) + (0x70)));
                                 }
                                 var_s1_1474 += 1;
@@ -768,13 +767,13 @@ loop_241:
                                 }
                             }
                         } else {
-                            if ((func_0020C32C(var_s3_51) != 0) || (func_0020C2F4(var_s3_51) != 0) || (func_0020C310(var_s3_51) != 0)) {
+                            if ((battle_actor_has_flag_1(var_s3_51) != 0) || (battle_actor_has_flag_3(var_s3_51) != 0) || (battle_actor_has_flag_2(var_s3_51) != 0)) {
                                 func_0021D334(0x1F, temp_s7_700 + prefix.buffer[0], var_s3_51, 0xF, 0, 0, sp1F4, (s32) (*(u8 *)((s8 *)(*(void **)0x801CE8C0) + (0x823))), 0xD);
                             } else {
                                 func_0021D334(0x1F, temp_s7_700 + prefix.buffer[0], var_s3_51, 6, 0, 0, sp1F4, (s32) (*(u8 *)((s8 *)(*(void **)0x801CE8C0) + (0x823))), coords.value);
 
                             }
-                        (*(s32 *)((s8 *)var_s3_51 + 0x94)) = temp_s7_700 + prefix.buffer[0];
+                        var_s3_51->scheduled_time = temp_s7_700 + prefix.buffer[0];
                         goto mode_done;
 
                         }
@@ -807,7 +806,7 @@ mode_done:;
             (*(u16 *)((s8 *)(arg0) + (0x20))) = (u16) ((*(u16 *)((s8 *)(arg0) + (0x20))) + func_0020D4C8(arg0, (u32) sp1BC));
         }
     }
-    pair[0] = func_0020D72C(arg0);
+    pair[0] = battle_roster_find_actor_index(arg0);
     var_a2_1641 = 0;
     sp16C -= 1;
     if ((prefix.packet.bytes[8] == 8) || (prefix.packet.bytes[8] == 9)) {
@@ -833,7 +832,7 @@ output_copy:
     pair[1] = -1;
     temp_s0_1700 = sp16C + sp184;
     func_0021D2C0(0x16, temp_s0_1700 + prefix.buffer[0], 0, sp164, (s32) &pair[0], (s32) &ids[0], (s32)&effects[0]);
-    if ((func_0020BFE4() != 0) && ((*(u8 *)((s8 *)(arg0) + (0x78))) == 5) && (func_0020C24C(arg0) == 0)) {
+    if ((func_0020BFE4() != 0) && ((((BattleRosterRecord *)arg0)->action_kind) == 5) && (func_0020C24C(arg0) == 0)) {
         sp194 = func_00222344(arg0, sp19C, sp1A4, (*(s32 *)((s8 *)(arg0) + (0x5C))), (*(s32 *)((s8 *)(arg0) + (0x64))));
         func_0021D28C(0xA, temp_s0_1700 + sp17C, arg0, 0xFF, 0xB, sp194);
         sp194 += func_0022257C( (void *)((*(s32 *)((s8 *)(arg0) + (0))) + 0x44), 0xCU, 0);
@@ -848,7 +847,7 @@ output_copy:
         sp17C < temp_v1_1762 ? temp_v1_1762 : sp17C;
     (*(s32 *)((s8 *)(arg0) + (0x8C))) = sp194;
     temp_v0_1776 = sp16C + sp184 + prefix.buffer[0] + (*(s32 *)((s8 *)(arg0) + (0x88)));
-    (*(s32 *)((s8 *)(arg0) + (0x94))) = temp_v0_1776;
+    (((BattleRosterRecord *)arg0)->scheduled_time) = temp_v0_1776;
     temp_v0_1779 = temp_v0_1776 + 0x200;
     *sp15C = temp_v0_1779;
     temp_v1_1782 = *(void **)0x801CE8C0;

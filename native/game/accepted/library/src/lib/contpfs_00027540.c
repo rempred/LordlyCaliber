@@ -1,3 +1,4 @@
+#include "common/bcopy.h"
 #include "common/os_pfs.h"
 
 typedef OSPfs PfsState;
@@ -9,7 +10,6 @@ extern int func_00027fd0(void *queue, int channel, unsigned short address,
                         unsigned char *data);
 extern int func_000281c0(void *queue, int channel, unsigned short address,
                         unsigned char *data, int mode);
-extern void func_80093060(const void *source, void *destination, unsigned int bytes);
 extern int func_00023350(const void *first, const void *second, unsigned int bytes);
 extern int D_800ABAA0;
 extern unsigned char D_800ABAA4;

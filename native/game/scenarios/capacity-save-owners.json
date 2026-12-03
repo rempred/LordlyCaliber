@@ -3,10 +3,33 @@
   "inputRomSha256": "571e83396bc81e70da4c0a20313d82dbd7dfe685f2c37418c8e27f927e2cc67a",
   "owners": [
     {
+      "symbol": "func_0005b008",
       "start": 372744,
       "size": 2140,
       "address": 2149077256,
       "retailSha256": "c368a1c61cfcd6302ede2fdf6614b222a608583dda769c2d09abf76ca03e295d",
+      "originalSource": "src/lib/func_0005b008.c",
+      "originalSha256": "857192145D49BB7ECD2C7289575EC42E20B305BED9A653852328E7BC45BA0F3F",
+      "adaptedSource": "game/scenarios/capacity-suspend-load.c",
+      "adaptedSha256": "5f5a2bb155c120c4ecbf66b72371396aeaaf0425f69be7f3465b51d38c557db6",
+      "symbols": {
+        "D_801936B8": 2149136056,
+        "D_80186FF0": 2149085168,
+        "D_801951A8": 2149142952,
+        "D_8019398C": 2149136780,
+        "suspend_records_801910F0": 2149126384,
+        "suspend_state_801936E8": 2149136104,
+        "D_80193812": 2149136402,
+        "D_80193936": 2149136694,
+        "D_801939B8": 2149136824
+      },
+      "headers": [
+        {
+          "path": "include/common/types.h",
+          "file": "game/accepted/library/include/common/types.h",
+          "sha256": "943133AAE4A5A2DF5FC41F480D969DF1DAD701C2C238B70E2DB42E168C922AB7"
+        }
+      ],
       "patches": [
         {
           "site": 372772,
@@ -1253,10 +1276,31 @@
       ]
     },
     {
+      "symbol": "func_0005b864",
       "start": 374884,
-      "size": 2044,
+      "size": 2040,
       "address": 2149079396,
-      "retailSha256": "776af852cdfee7d63ea51e0912c00ace93d2073bedb3fb93caf4222c172ccc71",
+      "retailSha256": "30947eb04966deb4ce7d287f1c0a160b3d8a5d8273b5de851078a608d5a678c4",
+      "originalSource": "src/lib/func_0005b864.c",
+      "originalSha256": "E388839EF55B18F2C7CD6BE7D6B96BAC90260954DA860452FC2E5ABA1F9F6D6A",
+      "adaptedSource": "game/scenarios/capacity-suspend-save.c",
+      "adaptedSha256": "d3cf8eac30fddcb512207068fd071302dbf7a14391caa0be15c17eb57dc9ce6d",
+      "symbols": {
+        "D_801936B8": 2149136056,
+        "suspend_records_801910F0": 2149126384,
+        "suspend_state_801936E8": 2149136104,
+        "D_80193812": 2149136402,
+        "D_80193936": 2149136694,
+        "D_8019398C": 2149136780,
+        "D_801939B8": 2149136824
+      },
+      "headers": [
+        {
+          "path": "include/common/types.h",
+          "file": "game/accepted/library/include/common/types.h",
+          "sha256": "943133AAE4A5A2DF5FC41F480D969DF1DAD701C2C238B70E2DB42E168C922AB7"
+        }
+      ],
       "patches": [
         {
           "site": 374916,

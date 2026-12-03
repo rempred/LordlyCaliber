@@ -1,3 +1,4 @@
+#include "common/bcopy.h"
 #include "common/syncprintf.h"
 #include "game/unit_record_lookup.h"
 
@@ -118,7 +119,6 @@ extern void func_00118644(u8, s32);
 extern s32 func_0004813c(s32);
 extern s32 func_801DD2B0(RuntimeUnit *);
 extern u8 *D_801F361C;
-extern void *memcpy(void *, void *, u32);
 extern void func_00109C3C(RuntimeUnit *);
 extern void func_0013A558(u8, u8, u8 *, u8 *);
 extern void func_0013AA40(u8, u8, u8 *, u8 *);

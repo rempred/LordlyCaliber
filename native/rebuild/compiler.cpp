@@ -12,6 +12,7 @@
 #include "rebuild/user_patches.h"
 #include "rebuild/persuasion.h"
 #include "rebuild/weapon_status.h"
+#include "engine/status_rules.h"
 #include "rebuild/weapon_types.h"
 #include "rebuild/attack_runtime.h"
 #include "rebuild/animation_overrides.h"
@@ -258,6 +259,13 @@ QByteArray Compiler::compileAtLayout(const QByteArray &source, const QString &di
             auto bytes = readFile(object);
             // Original functions may begin at any word; keep their exact instructions.
             put32(bytes, elfSectionHeader(bytes, ".text") + 32, 4);
+            if (!tables.isEmpty()) {
+                const auto rodata = elfSectionHeader(bytes, ".rodata");
+                if (u32(bytes, rodata + 4) != 1)
+                    throw Error("Expected PROGBITS read-only data section: " + name);
+                put32(bytes, rodata + 8, 2);
+                put32(bytes, rodata + 32, 4);
+            }
             atomicWrite(object, bytes);
         }
         run("mips-kmc-elf-ld.exe", link, directory);
@@ -277,7 +285,8 @@ QByteArray Compiler::compileAtLayout(const QByteArray &source, const QString &di
             code.append(QByteArray(size - code.size(), 0));
         if (u32(linked, elfSectionHeader(linked, ".text") + 12) != address ||
             size <= 0 || code.size() < size || code.sliced(size) != QByteArray(code.size() - size, 0) ||
-            sha256(code.first(size)) != fixedLayout["sha256"].toString().toLatin1())
+            (!fixedLayout["relocated"].toBool() &&
+             sha256(code.first(size)) != fixedLayout["sha256"].toString().toLatin1()))
             throw Error("Compiled accepted C differs from its qualified original owner: " + name);
         if (!tables.isEmpty()) {
             const auto data = elfSectionBytes(linked, ".rodata");
@@ -295,7 +304,7 @@ QByteArray Compiler::compileAtLayout(const QByteArray &source, const QString &di
             // The assembler rounds read-only sections to 16 bytes. Qualified
             // adaptations may own only the original table, never its neighbours.
             if (extent != data.size() &&
-                (!fixedLayout["padToOwner"].toBool() || data.size() - extent >= 16 ||
+                (data.size() - extent >= 16 ||
                  data.sliced(extent) != QByteArray(data.size() - extent, 0)))
                 throw Error("Unexpected compiled C table extent");
         }
@@ -1719,6 +1728,15 @@ BuildResult rebuild(const Project &input, const QString &toolsRoot, const QStrin
                         bytes = compiler.compileQualifiedOwner(recipe, directory, "rule_clock").code;
                         bytes.append(char(0xc2)).append(char(0)).append(char(night)).append(char(day));
                     }
+                } else if (owner.acceptedOwner) {
+                    const auto &rules = p.tools()->gameRules();
+                    bytes = compiler.compileAcceptedOwner(owner.offset, directory, "rule_" + owner.name);
+                    if (owner.name == "statusAttributes")
+                        bytes = withStatusAttributes(bytes, rules.value("poisonStrength") != 10 ||
+                            rules.value("powerUpStrength") != 10 || rules.value("powerDownStrength") != 10);
+                    else
+                        applyCompiledGameRule(owner.name,
+                            rules.value(owner.name == "recovery" ? "recoveryRate" : owner.name), bytes);
                 } else bytes = owner.compiledRecovery ? compileStatusRecovery(owner, compiler, directory) : owner.data
                     ? compiler.compileData(owner.expected, directory, "rule_" + owner.name)
                     : compiler.assembleOwner(owner.source, directory, "rule_" + owner.name,

@@ -2,18 +2,18 @@
 
 typedef struct Func001F0E64Record Func001F0E64Record;
 
-extern void *func_0020C478(unsigned int);
+extern void *battle_roster_lookup_actor(unsigned int);
 extern void func_001F0E64(Func001F0E64Record *, unsigned int);
 
-void func_0026C90C(unsigned int index, unsigned int value)
+void func_0026C90C(unsigned int actor_index, unsigned int value)
 {
-    void **objects = func_0020C478(index);
-    unsigned int i;
+    void **primary_children = battle_roster_lookup_actor(actor_index);
+    unsigned int child_index;
 
-    for (i = 0; i < 3; i++) {
-        if (objects[i] != 0) {
+    for (child_index = 0; child_index < 3; child_index++) {
+        if (primary_children[child_index] != 0) {
             func_001F0E64(
-                (Func001F0E64Record *)((unsigned char *)objects[i] + 0x44),
+                (Func001F0E64Record *)((unsigned char *)primary_children[child_index] + 0x44),
                 value);
         }
     }

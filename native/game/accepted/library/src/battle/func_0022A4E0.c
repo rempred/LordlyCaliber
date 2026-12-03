@@ -1,11 +1,13 @@
+#include "game/battle_roster_types.h"
+
 #include "game/battle_position_lookup.h"
 typedef unsigned char u8;
 typedef signed int s32;
 
-s32 func_0020C014(void *);
+s32 battle_actor_is_side_zero(void *);
 s32 func_0020C24C(void *);
 s32 func_0020C284(void *);
-s32 func_0020C2C0(void *);
+s32 battle_actor_is_absent_or_has_flag_0(void *);
 
 s32 func_0022A4E0(void *record)
 {
@@ -19,66 +21,66 @@ s32 func_0022A4E0(void *record)
     if (*(u8 *)0x801936E0 != 0) {
         return 0;
     }
-    if (func_0020C014(record) != 0) {
-        forward58 = *(s32 *)((u8 *)record + 0x58);
+    if (battle_actor_is_side_zero(record) != 0) {
+        forward58 = ((BattleRosterRecord *)record)->formation_row;
         if (forward58 == 8) {
             result = 0;
             goto done;
         }
-        if (func_0020C2C0(func_0020D770(*(s32 *)((u8 *)record + 0x54), forward58 + 1)) == 0) {
+        if (battle_actor_is_absent_or_has_flag_0(battle_roster_find_actor_at_position(((BattleRosterRecord *)record)->formation_column, forward58 + 1)) == 0) {
             result = 0;
             goto done;
         }
         if (func_0020C284(record) != 0) {
-            result = func_0020C2C0(func_0020D770(*(s32 *)((u8 *)record + 0x54), *(s32 *)((u8 *)record + 0x58) + 2)) != 0;
-            if (func_0020C2C0(func_0020D770(*(s32 *)((u8 *)record + 0x54) + 1, *(s32 *)((u8 *)record + 0x58) + 2)) == 0) result = 0;
-            if (func_0020C2C0(func_0020D770(*(s32 *)((u8 *)record + 0x54) - 1, *(s32 *)((u8 *)record + 0x58) + 2)) == 0) result = 0;
+            result = battle_actor_is_absent_or_has_flag_0(battle_roster_find_actor_at_position(((BattleRosterRecord *)record)->formation_column, ((BattleRosterRecord *)record)->formation_row + 2)) != 0;
+            if (battle_actor_is_absent_or_has_flag_0(battle_roster_find_actor_at_position(((BattleRosterRecord *)record)->formation_column + 1, ((BattleRosterRecord *)record)->formation_row + 2)) == 0) result = 0;
+            if (battle_actor_is_absent_or_has_flag_0(battle_roster_find_actor_at_position(((BattleRosterRecord *)record)->formation_column - 1, ((BattleRosterRecord *)record)->formation_row + 2)) == 0) result = 0;
             goto done;
         }
-        entry = func_0020D770(*(s32 *)((u8 *)record + 0x54), *(s32 *)((u8 *)record + 0x58) + 2);
-        if (func_0020C2C0(entry) == 0) {
+        entry = battle_roster_find_actor_at_position(((BattleRosterRecord *)record)->formation_column, ((BattleRosterRecord *)record)->formation_row + 2);
+        if (battle_actor_is_absent_or_has_flag_0(entry) == 0) {
             result = func_0020C284(entry) == 0;
         }
-        entry = func_0020D770(*(s32 *)((u8 *)record + 0x54) + 1, *(s32 *)((u8 *)record + 0x58) + 2);
-        if (func_0020C2C0(entry) == 0) {
+        entry = battle_roster_find_actor_at_position(((BattleRosterRecord *)record)->formation_column + 1, ((BattleRosterRecord *)record)->formation_row + 2);
+        if (battle_actor_is_absent_or_has_flag_0(entry) == 0) {
             result &= 0 - (func_0020C284(entry) == 0);
         }
-        field54 = *(s32 *)((u8 *)record + 0x54);
-        field58 = *(s32 *)((u8 *)record + 0x58);
+        field54 = ((BattleRosterRecord *)record)->formation_column;
+        field58 = ((BattleRosterRecord *)record)->formation_row;
         field54--;
         field58 += 2;
         goto final_neighbor;
     }
-    back58 = *(s32 *)((u8 *)record + 0x58);
+    back58 = ((BattleRosterRecord *)record)->formation_row;
     if (back58 == 0) {
         result = 0;
         goto done;
     }
-    if (func_0020C2C0(func_0020D770(*(s32 *)((u8 *)record + 0x54), back58 - 1)) == 0) {
+    if (battle_actor_is_absent_or_has_flag_0(battle_roster_find_actor_at_position(((BattleRosterRecord *)record)->formation_column, back58 - 1)) == 0) {
         result = 0;
         goto done;
     }
     if (func_0020C284(record) != 0) {
-        result = func_0020C2C0(func_0020D770(*(s32 *)((u8 *)record + 0x54), *(s32 *)((u8 *)record + 0x58) - 2)) != 0;
-        if (func_0020C2C0(func_0020D770(*(s32 *)((u8 *)record + 0x54) + 1, *(s32 *)((u8 *)record + 0x58) - 2)) == 0) result = 0;
-        if (func_0020C2C0(func_0020D770(*(s32 *)((u8 *)record + 0x54) - 1, *(s32 *)((u8 *)record + 0x58) - 2)) == 0) result = 0;
+        result = battle_actor_is_absent_or_has_flag_0(battle_roster_find_actor_at_position(((BattleRosterRecord *)record)->formation_column, ((BattleRosterRecord *)record)->formation_row - 2)) != 0;
+        if (battle_actor_is_absent_or_has_flag_0(battle_roster_find_actor_at_position(((BattleRosterRecord *)record)->formation_column + 1, ((BattleRosterRecord *)record)->formation_row - 2)) == 0) result = 0;
+        if (battle_actor_is_absent_or_has_flag_0(battle_roster_find_actor_at_position(((BattleRosterRecord *)record)->formation_column - 1, ((BattleRosterRecord *)record)->formation_row - 2)) == 0) result = 0;
         goto done;
     }
-    entry = func_0020D770(*(s32 *)((u8 *)record + 0x54), *(s32 *)((u8 *)record + 0x58) - 2);
-    if (func_0020C2C0(entry) == 0) {
+    entry = battle_roster_find_actor_at_position(((BattleRosterRecord *)record)->formation_column, ((BattleRosterRecord *)record)->formation_row - 2);
+    if (battle_actor_is_absent_or_has_flag_0(entry) == 0) {
         result = func_0020C284(entry) == 0;
     }
-    entry = func_0020D770(*(s32 *)((u8 *)record + 0x54) + 1, *(s32 *)((u8 *)record + 0x58) - 2);
-    if (func_0020C2C0(entry) == 0) {
+    entry = battle_roster_find_actor_at_position(((BattleRosterRecord *)record)->formation_column + 1, ((BattleRosterRecord *)record)->formation_row - 2);
+    if (battle_actor_is_absent_or_has_flag_0(entry) == 0) {
         result &= 0 - (func_0020C284(entry) == 0);
     }
-    field54 = *(s32 *)((u8 *)record + 0x54);
-    field58 = *(s32 *)((u8 *)record + 0x58);
+    field54 = ((BattleRosterRecord *)record)->formation_column;
+    field58 = ((BattleRosterRecord *)record)->formation_row;
     field54--;
     field58 -= 2;
 final_neighbor:
-    entry = func_0020D770(field54, field58);
-    if (func_0020C2C0(entry) == 0) {
+    entry = battle_roster_find_actor_at_position(field54, field58);
+    if (battle_actor_is_absent_or_has_flag_0(entry) == 0) {
         predicate = func_0020C284(entry) == 0;
         result = result & (0 - predicate);
     }

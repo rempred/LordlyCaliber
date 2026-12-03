@@ -1,3 +1,4 @@
+#include "common/bcopy.h"
 #include "common/types.h"
 
 typedef struct {
@@ -18,7 +19,6 @@ typedef struct ShopWindowBufferView {
 extern u8 D_80219C20[];
 extern void *func_80070F30(unsigned int size);
 extern void func_80093380(void *buffer, s32 size);
-extern void func_80093060(void *source, void *destination, s32 size);
 extern void func_801805B4(u8 *buffer, s32 mode, s32 item);
 
 void func_0019ADF0(ShopWindowBufferView *window, s32 item, u8 mode)

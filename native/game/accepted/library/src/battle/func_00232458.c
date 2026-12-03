@@ -1,6 +1,7 @@
 #include "game/battle_predicates.h"
 #include "game/battle_record_flag.h"
 #include "game/battle_roster_record.h"
+#include "game/battle_dispatch_descriptor.h"
 
 typedef unsigned char u8;
 typedef unsigned short u16;
@@ -9,19 +10,19 @@ typedef unsigned int u32;
 
 typedef struct DispatchObject {
     u8 unknown00[0x20];
-    u16 field20;
+    u16 hp;
     u8 unknown22[0x26];
-    int field48;
-    int field4C;
+    int primary_class_id;
+    int secondary_class_id;
     u8 unknown50[4];
-    int field54;
-    int field58;
+    int formation_column;
+    int formation_row;
     u8 unknown5C[0x1C];
-    u8 field78;
+    u8 action_kind;
     u8 unknown79[3];
-    u32 field7C;
+    u32 action_id;
     u8 unknown80[0x14];
-    int field94;
+    int scheduled_time;
     u8 unknown98[0x60];
 } DispatchObject;
 
@@ -33,19 +34,6 @@ typedef struct DispatchContext {
     u8 unknown824[4];
     int field828;
 } DispatchContext;
-
-typedef struct DispatchDescriptor {
-    u8 header[9];
-    u8 unknown09[3];
-    int count;
-    int ids[10];
-    u16 halfwords[10];
-    u8 primary[10];
-    u8 bytes[10];
-    s16 values[10];
-    u8 secondary[10];
-    u8 unknown7E[2];
-} DispatchDescriptor;
 
 /* Observed byte/list offsets: A8, B0, B8 and E8; gap bytes are unconsumed. */
 typedef struct DispatchLists {
@@ -63,18 +51,16 @@ extern const InputRecord D_8018AA80[];
 extern void func_00023780(void *, u32);
 extern int rand(void);
 extern int func_0023887C(int, int, int, int);
-extern void func_00237E2C(DispatchDescriptor *, int, int);
-extern void func_00239338(DispatchDescriptor *, BattleRosterRecord *, BattleRosterRecord *, BattleRosterRecord *);
 extern int func_0025FD00(u16);
 extern void func_0021D1CC(int, int);
-extern void *func_0020C478(unsigned int index);
-extern int func_002363FC(DispatchObject *);
-extern int func_002365BC(BattleRosterRecord *, DispatchObject *, int, int);
+extern void *battle_roster_lookup_actor(unsigned int index);
+int func_002363FC(BattleRosterRecord *);
+int func_002365BC(BattleRosterRecord *, BattleRosterRecord *, int, int);
 extern void func_0022A7B8(void *, int, int, int, int, int);
-extern int func_00237AF8(DispatchObject *, int);
+int func_00237AF8(BattleRosterRecord *, int);
 extern void func_0021D334(int, int, void *, int, int, int, int, int, int);
 extern void func_0022B06C(void *, u8 *);
-extern int func_0020D72C(void *);
+extern int battle_roster_find_actor_index(void *);
 extern void func_0021D2C0(int, int, void *, int, int, int, int);
 extern void func_0021D230(int, int, void *, int);
 
@@ -82,8 +68,8 @@ int func_00232458(u8 *input, int *outTime)
 {
     DispatchDescriptor descriptor;
     DispatchLists lists;
-    BattleRosterRecord *temporary;
-    DispatchObject *object;
+    BattleRosterRecord *temporary_actor;
+    DispatchObject *actor;
     DispatchObject *scanObject;
     u8 *global;
     int i;
@@ -129,28 +115,28 @@ int func_00232458(u8 *input, int *outTime)
     global = D_801CE8BC;
     offset = 0x1C4;
     for (; i < 20; ++i, offset += 0xF8) {
-        temporary = (BattleRosterRecord *)(global + offset);
-        if (temporary->class48.word == 0 && temporary->variant4C.word == 0)
+        temporary_actor = (BattleRosterRecord *)(global + offset);
+        if (temporary_actor->primary_class_id.word == 0 && temporary_actor->secondary_class_id.word == 0)
             break;
     }
-    func_0020D870(temporary, 1);
-    temporary->row58 = 7;
-    temporary->column54 = 1;
+    battle_roster_init_actor_from_army_member(temporary_actor, 1);
+    temporary_actor->formation_row = 7;
+    temporary_actor->formation_column = 1;
     initialInput2 = input[2];
-    temporary->field78 = 3;
-    temporary->field7C = initialInput2;
-    identifierOrNumerator = func_00233F94(temporary);
-    side = func_0020C014(temporary);
+    temporary_actor->action_kind = 3;
+    temporary_actor->action_id = initialInput2;
+    identifierOrNumerator = func_00233F94(temporary_actor);
+    side = battle_actor_is_side_zero(temporary_actor);
     /* The real fourth producer argument and later scan limit have disjoint uses. */
     producerInputOrRepeatLimit = input[1];
     producer = func_0023887C(identifierOrNumerator, descriptor.header[8], side, producerInputOrRepeatLimit);
     /* Hard mode10 selects six producer iterations; later deletion only shrinks it. */
     func_00237E2C(&descriptor, descriptor.header[8], producer);
     if (descriptor.count == 0) {
-        func_00023780(temporary, 0xF8);
+        func_00023780(temporary_actor, 0xF8);
         return 0;
     }
-    func_00239338(&descriptor, temporary, temporary, temporary);
+    func_00239338(&descriptor, temporary_actor, temporary_actor, temporary_actor);
     narrowed = (s16)func_0025FD00(input[1]);
     time = 1;
     D_801CE8C0->field818++;
@@ -162,10 +148,10 @@ int func_00232458(u8 *input, int *outTime)
         idOffset = i * 4;
         /* Actual ID address precedes the random/result phase of this MIPS word. */
         secondary = idOffset + (int)&descriptor;
-        object = func_0020C478(((int *)secondary)[4]);
-        if (object == 0)
+        actor = battle_roster_lookup_actor(((int *)secondary)[4]);
+        if (actor == 0)
             continue;
-        if (func_0020C2C0(object) != 0) {
+        if (battle_actor_is_absent_or_has_flag_0(actor) != 0) {
             j = i;
             if (j < descriptor.count - 1) {
                 do {
@@ -180,9 +166,9 @@ int func_00232458(u8 *input, int *outTime)
             --descriptor.count;
             continue;
         }
-        threshold = func_002363FC(object);
+        threshold = func_002363FC((BattleRosterRecord *)actor);
         valueAddress = (u8 *)(i * 2 + (int)&descriptor);
-        threshold = func_002365BC(temporary, object, ((u16 *)valueAddress)[28], threshold);
+        threshold = func_002365BC((BattleRosterRecord *)temporary_actor, (BattleRosterRecord *)actor,  ((u16 *)valueAddress)[28],  threshold);
         mainFirst = rand();
         mainSecond = rand();
         third = rand();
@@ -212,7 +198,7 @@ int func_00232458(u8 *input, int *outTime)
                 secondary = primary;
                 break;
             case 6:
-                if (primary != 0 && value >= object->field20)
+                if (primary != 0 && value >= actor->hp)
                     secondary = 1;
                 break;
             case 2:
@@ -238,11 +224,11 @@ int func_00232458(u8 *input, int *outTime)
                 break;
             }
             if (secondary != 0)
-                secondary = func_002379AC(lists.modifier, object);
+                secondary = func_002379AC(lists.modifier, actor);
         }
         descriptor.secondary[i] = secondary;
         if (primary != 0) {
-            func_0022A7B8(object, 0, time, value, narrowed, 0);
+            func_0022A7B8(actor, 0, time, value, narrowed, 0);
             mode = -1;
             if (D_8018AA80[input[2]].bytes[1] == 10)
                 mode = 1;
@@ -262,18 +248,18 @@ int func_00232458(u8 *input, int *outTime)
                 }
                 repeatPredicate = repeated ^ 1;
                 if (repeatPredicate == 0)
-                    special = func_00237AF8(object, mode);
+                    special = func_00237AF8((BattleRosterRecord *)actor,  mode);
             }
-            if (special != 0 && func_0020C2C0(object) == 0 && func_0020C32C(object) == 0) {
-                func_0021D334(0x1F, time, object, 13, value >> 8, value & 0xFF,
+            if (special != 0 && battle_actor_is_absent_or_has_flag_0(actor) == 0 && battle_actor_has_flag_1(actor) == 0) {
+                func_0021D334(0x1F, time, actor, 13, value >> 8, value & 0xFF,
                              narrowed, D_801CE8C0->field823, (u8)special);
-                func_0023422C(object, special);
+                battle_roster_change_actor_secondary_class(actor, special);
             } else {
                 if (secondary != 0)
-                    func_0022B06C(object, &lists.modifier);
-                func_0021D334(0x1F, time, object, 0, value >> 8, value & 0xFF,
+                    func_0022B06C(actor, &lists.modifier);
+                func_0021D334(0x1F, time, actor, 0, value >> 8, value & 0xFF,
                              narrowed, D_801CE8C0->field823, lists.modifier);
-                object->field94 = time;
+                actor->scheduled_time = time;
             }
         } else {
             value /= 2;
@@ -281,24 +267,24 @@ int func_00232458(u8 *input, int *outTime)
                 value = 1;
             if (value >= 10000)
                 value = 9999;
-            func_0021D334(0x1F, time, object, 1, value >> 8, value & 0xFF,
+            func_0021D334(0x1F, time, actor, 1, value >> 8, value & 0xFF,
                          narrowed, D_801CE8C0->field823, 0);
-            func_0022A7B8(object, 0, time, value, narrowed, 0);
-            object->field94 = time;
+            func_0022A7B8(actor, 0, time, value, narrowed, 0);
+            actor->scheduled_time = time;
         }
-        if (maximum < object->field94)
-            maximum = object->field94;
+        if (maximum < actor->scheduled_time)
+            maximum = actor->scheduled_time;
     }
     for (i = 0; i < 20; ++i) {
-        scanObject = func_0020C478(i);
-        if (func_0020C2C0(scanObject) != 0)
+        scanObject = battle_roster_lookup_actor(i);
+        if (battle_actor_is_absent_or_has_flag_0(scanObject) != 0)
             continue;
-        if (func_0020C0CC(scanObject) != 0)
+        if (battle_actor_has_flag_12(scanObject) != 0)
             continue;
-        if (func_0020BFF8(scanObject) == 0 && (void *)temporary != scanObject)
+        if (battle_actor_is_side_one(scanObject) == 0 && (void *)temporary_actor != scanObject)
             break;
     }
-    lists.single[0] = func_0020D72C(scanObject);
+    lists.single[0] = battle_roster_find_actor_index(scanObject);
     lists.single[1] = -1;
     --time;
     for (i = 0; i < descriptor.count; ++i) {
@@ -317,6 +303,6 @@ int func_00232458(u8 *input, int *outTime)
     *outTime += 0x200;
     D_801CE8C0->field828 = *outTime;
     func_0021D230(0x20, *outTime, 0, D_801CE8C0->field823);
-    func_00023780(temporary, 0xF8);
+    func_00023780(temporary_actor, 0xF8);
     return 1;
 }

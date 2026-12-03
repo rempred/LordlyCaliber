@@ -5,6 +5,7 @@ extern int lc_movement_rule(unsigned int, unsigned int);
 extern int lc_movement_profile_selector(unsigned int, int);
 extern unsigned char lc_movement_raw(int, int);
 extern float lc_movement_factor(unsigned int, float, int);
+#include "common/bcopy.h"
 #include "game/runtime_unit_source.h"
 #include "game/unit_record_lookup.h"
 
@@ -30,13 +31,12 @@ extern void func_00105498(s32);
 extern s32 func_00119454(void);
 extern s32 func_801DD2B0(Q7Unit *);
 extern u32 func_00022E60(void);
-extern void func_00132B80(s32);
+void func_00132B80(int);
 extern void func_00130E60(u16, u8);
 extern s32 func_00130794(void);
 extern void *func_0002e138(u32);
 extern void *boot_command_stream_dispatch(u32, ...);
 extern void func_8020E9A4(void);
-extern void *memcpy(void *, const void *, u32);
 extern void func_00101CE0(void);
 
 extern u8 D_8018F481, D_800E9C16, D_80193670;

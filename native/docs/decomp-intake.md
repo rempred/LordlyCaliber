@@ -1,5 +1,19 @@
 # Using newly accepted Decomp C
 
+## December 3 editor priority batch, battle renames and whole-owner C patches
+
+The editor and portable CLI use Decomp revision `73590409` (verified state `7C8EEA5D`). The library contains **3,510 accepted targets** (3,475 pure C and 35 hybrid, `+859` pure C since `d59faaf2`), represented by 3,379 producer C files (3,584 functions) and 142 headers (`3,521` source and header files). The compiled ROM baseline authenticates 3,528 code regions and 95 read-only data regions (`3,623` blocks), and the effect preview baseline compiles 541 accepted owners (`550` blocks).
+
+| Editor area | What the new code and tooling changed |
+| --- | --- |
+| Build and ELF read-only tables | `Compiler::compileAtLayout` and `build-accepted-effects.cjs` normalize `.rodata` section flags (`SHF_ALLOC`) and alignment (`4`) before linking, matching Decomp’s `switch-table-with-literals` layout (`fc2382e7`), and allow `< 16` zero-padding bytes at `.rodata` tails. `generate-effect-owners.cjs` reads the bundled `game/accepted/effect-inventory.json` and matches renamed symbols by normalized ROM start. |
+| Whole-owner C patches (`owners.json`: 11 -> 18) | Seven previously assembly-backed whole-function patches now compile from accepted C with bounded operand/hook updates: custom encounter recruitment (`func_002142C4`, retaining delay-slot instructions where flagged) and talk results (`func_00219A14`), movement/rest recovery (`func_00133700`), kill alignment cap (`func_00233210`), rest healing (`func_00133BE0`), status attribute scaling (`func_0021D450`), and combat leader affinity (`func_002347B8`). |
+| Expanded-army suspend/restore | Mission suspend load (`func_0005b008`) and save (`func_0005b864`) now compile in-place from maintained C adaptations (`game/scenarios/capacity-suspend-load.c` and `capacity-suspend-save.c`) at `0x80185108` and `0x80185964`, verifying that zero instructions change outside the 246 and 239 declared count, offset and pool-reference words. |
+| Cutscene sound requests | Director command `0x6E` (`func_0028308C`) executes its compiled accepted C in `EffectMachine` during `SceneAudio::service`, matching command `0x6F`. |
+| Battle status application and renamed interfaces | `lc_attack_status` in `game/attacks/attack-runtime.c` matches `func_00222E50.c` (`0, 0` trailing operands on `0x1A`, sleep/paralysis idle-pose resume when `!(flags & 2)`, `+ 22` ticks on petrification, and gated `0x2C` emission). Attack, capacity, movement, consumable, shop, Goth, Chaos Frame, campaign flag, body-policy and scene-logic generators were refreshed for the 33 renamed `battle_*` symbols, `BattleDispatchDescriptor`, `ScenarioCharacter` fields and shared headers. |
+
+The portable editor reproduced all 41,943,040 bytes of US Rev 0 and passed whole-owner source selection (`0` whole-owner assembly gaps, `63` assembly files, `0` unclassified), runtime ownership, custom encounter installation, leader affinity, status/alignment/rest/recovery execution, expanded-army public export and SRAM suspend/restore, consumable trees, body policies, movement types, battlefields, Director scenes, 133 retail effects and 282 + 34 battle playback cases.
+
 ## November 23 character growth and map-unit distance
 
 The editor and portable CLI use Decomp revision `d59faaf2` (verified state `261CEEE6`). The library contains **2,651 accepted targets** (2,616 pure C and 35 hybrid), represented by 2,520 C files and 114 headers.

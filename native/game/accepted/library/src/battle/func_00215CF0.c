@@ -1,3 +1,5 @@
+#include "common/bcopy.h"
+
 #include "game/cutscene_panels.h"
 #include "game/indexed_record_lookup.h"
 typedef signed long long s64;
@@ -10,8 +12,8 @@ typedef s16 M2C_UNK16;
 typedef s32 M2C_UNK32;
 typedef s64 M2C_UNK64;
 s32 func_00045df4(s16);
-M2C_UNK func_00054e24();
-M2C_UNK func_00055114(M2C_UNK, M2C_UNK, s8, M2C_UNK, s32, s32, s32, s32, s32, s32, s32, s32);
+void func_00054e24(int, int, int, int, int, int, int, int, int, int);
+extern Panel *func_00055114(s32, u16, s32, s32, s16, s16, s16, s16, s16, s16, s16, s16);
 struct Opt1F;
 struct Opt1F *func_001F21A4(s32 i);
 void func_00208DC8(void *channel, s32 request);
@@ -19,9 +21,8 @@ void func_0020BD5C(s32 selector);
 s32 func_0020BF6C(void);
 void func_002159D0(void);
 M2C_UNK func_0021AE6C(f32, M2C_UNK, void *);
-void func_0021C3B0(void);
+void battle_roster_write_back_members(void);
 M2C_UNK func_801EFAAC();
-M2C_UNK func_00023460(void *, void *, M2C_UNK);
 void *func_80070F30(u32);
 void *func_800712C4(void *);
 int func_000238B0(char *buffer, const char *format, ...);
@@ -257,7 +258,7 @@ block_25:
                         func_00023460(temp_s0_325 + 0x52C0, D_801CE8BC + 0x52C0, 0x400);
                         (*(s32 *)((s8 *)(D_801CE8BC) + (0x56C0))) = (s32) (*(s32 *)((s8 *)(temp_s0_325) + (0x56C0)));
                         func_800712C4(temp_s0_325);
-                        func_0021C3B0();
+                        battle_roster_write_back_members();
                         func_0020BD5C(1);
                         return;
                     }
@@ -565,7 +566,7 @@ block_122:
         (*(s32 *)((s8 *)(D_801CE8BC) + (0x56C0))) = (s32) (*(s32 *)((s8 *)(temp_s0_850) + (0x56C0)));
         func_800712C4(temp_s0_850);
 block_123:
-        func_0021C3B0();
+        battle_roster_write_back_members();
         return;
 state_11_tail:
         temp_v1_902 = D_8018FDC0->fieldD4;

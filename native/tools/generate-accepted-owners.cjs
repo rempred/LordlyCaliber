@@ -123,7 +123,8 @@ function generate(root, native, stateFile, evidence = readAcceptedEvidence(root,
 function exportOwners(native, evidence, baseline) {
   const names = ['func_0022EDD4','func_0022EC08','func_0022A964','func_000c37ec',
     'func_0013C060','func_00101DDC','func_000E5968','func_00215CF0','func_002159D0',
-    'func_0010DDB4','func_0021EBBC'];
+    'func_0010DDB4','func_0021EBBC','func_002142C4','func_00219A14','func_00133700',
+    'func_00233210','func_00133BE0','func_0021D450','func_002347B8'];
   const owners = names.map(symbol => {
     const target = evidence.targets.find(t => t.symbol === symbol);
     const group = baseline.sources.find(g => g.targets.includes(symbol));

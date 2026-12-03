@@ -27,8 +27,8 @@ s32 func_000454e0(s32);
 s32 func_00201798(s32, s32, s32, UnknownWord);
 s32 func_0020BFE4();
 u16 func_0020C448(void *);
-void *func_0020C478(unsigned int index);
-s32 func_0020D72C(void *);
+void *battle_roster_lookup_actor(unsigned int index);
+s32 battle_roster_find_actor_index(void *);
 void func_0021D200(s32, s32, void *);
 void func_0021D230(UnknownWord, s32, void *, s32);
 void func_0021D25C(s32, s32, void *, s32, s32);
@@ -37,14 +37,11 @@ void func_0021D2C0(s32, s32, void *, s32, s32, s32, s32);
 s32 func_0022257C(void *, s32, s32 *);
 s32 func_0022A4E0(void *);
 void func_0022ADFC(void *, s32, s32, s32, s32, u8, s32, s32);
-u32 func_00233210(s32 *, s32 *);
-UnknownWord func_0023431C(s32 *, s32, u8);
-s32 func_00235754(s32 *, s32 *);
-s32 func_002361EC(s32 *);
-s32 func_002363FC(s32 *);
-u32 func_002365BC(s32 *, s32 *, s32, s32);
-s32 func_0023697C(s32 *, s32 *, f32, UnknownWord, s32, s32);
-u8 func_00237AF8(s32 *, UnknownWord);
+int func_00233210(BattleRosterRecord *, BattleRosterRecord *);
+int func_00235754(BattleRosterRecord *, BattleRosterRecord *);
+int func_002363FC(BattleRosterRecord *);
+int func_002365BC(BattleRosterRecord *, BattleRosterRecord *, int, int);
+int func_00237AF8(BattleRosterRecord *, int);
 UnknownWord memset_00023780(s32 *, UnknownWord);
 int rand(void);
 s32 func_0022B1F4(BattleRosterRecord *sourceWords, s32 *outWord) {
@@ -131,30 +128,30 @@ s32 func_0022B1F4(BattleRosterRecord *sourceWords, s32 *outWord) {
     temp_v0_31 = func_00233ED4(sourceWords);
     (*(s32 *)((s8 *)(sourceWords) + (0x68))) = temp_v0_31;
     if (temp_v0_31 < 0) {
-        var_v1_36 = (*(s32 *)((s8 *)(sourceWords) + (0x94)));
+        var_v1_36 = (sourceWords->scheduled_time);
         temp_a0_37 = *outputWord;
         if (var_v1_36 < temp_a0_37) {
             var_v1_36 = temp_a0_37;
         }
         earlyLoaded = *(u32 *)0x801CE8C0;
-        (*(s32 *)((s8 *)(sourceWords) + (0x94))) = var_v1_36;
+        (sourceWords->scheduled_time) = var_v1_36;
         earlyLoaded = *(u32 *)(earlyLoaded + 0x828);
         if (earlyLoaded < (u32) var_v1_36) {
             var_a1_47 = (u32) var_v1_36;
         } else {
             var_a1_47 = earlyLoaded;
         }
-        (*(s32 *)((s8 *)(sourceWords) + (0x94))) = (s32) var_a1_47;
+        (sourceWords->scheduled_time) = (s32) var_a1_47;
         func_0021D200(0x1C, (s32) var_a1_47, sourceWords);
-        recordWord6C = (*(s32 *)((s8 *)(sourceWords) + (0x6C)));
-        var_a0_58 = (*(s32 *)((s8 *)(sourceWords) + (0x94)));
+        recordWord6C = (sourceWords->actions_used);
+        var_a0_58 = (sourceWords->scheduled_time);
         recordWord6C += 1;
-        (*(s32 *)((s8 *)(sourceWords) + (0x6C))) = recordWord6C;
+        (sourceWords->actions_used) = recordWord6C;
         *outputWord = var_a0_58;
         return 0;
     } else if (temp_s0_28 == 0) {
         temp_s6_230 = *outputWord;
-        var_v1_69 = (*(s32 *)((s8 *)(sourceWords) + (0x94)));
+        var_v1_69 = (sourceWords->scheduled_time);
         temp_s6_230 = temp_s6_230 & ((s32) ~temp_s6_230 >> 0x1F);
         if (temp_s6_230 < var_v1_69) {
             temp_s6_230 = var_v1_69;
@@ -163,21 +160,21 @@ s32 func_0022B1F4(BattleRosterRecord *sourceWords, s32 *outWord) {
             var_v1_69 = temp_s6_230;
         }
         defaultLoaded = *(u32 *)0x801CE8C0;
-        (*(s32 *)((s8 *)(sourceWords) + (0x94))) = var_v1_69;
+        (sourceWords->scheduled_time) = var_v1_69;
         defaultLoaded = *(u32 *)(defaultLoaded + 0x828);
         if (defaultLoaded < (u32) var_v1_69) {
             var_a1_87 = (u32) var_v1_69;
         } else {
             var_a1_87 = defaultLoaded;
         }
-        (*(s32 *)((s8 *)(sourceWords) + (0x94))) = (s32) var_a1_87;
+        (sourceWords->scheduled_time) = (s32) var_a1_87;
         func_0021D200(0x1C, (s32) var_a1_87, sourceWords);
-        temp_s6_230 = (*(s32 *)((s8 *)(sourceWords) + (0x94)));
-        (*(s32 *)((s8 *)(sourceWords) + (0x6C))) = (s32) ((*(s32 *)((s8 *)(sourceWords) + (0x6C))) + 1);
+        temp_s6_230 = (sourceWords->scheduled_time);
+        (sourceWords->actions_used) = (s32) ((sourceWords->actions_used) + 1);
         if (func_0020BFE4() != 0) {
             temp_v0_104 = (*(s32 *)((s8 *)(sourceWords) + (0)));
             data.state.copy = *(LocalCopy *)(temp_v0_104 + 0x44);
-            temp_s0_125 = func_00201798((*(s32 *)((s8 *)(sourceWords) + (0x48))), (*(s32 *)((s8 *)(sourceWords) + (0x4C))), (*(s32 *)((s8 *)(sourceWords) + (0x7C))), 0) & 0xFF;
+            temp_s0_125 = func_00201798((sourceWords->primary_class_id.word), (sourceWords->secondary_class_id.word), (*(s32 *)((s8 *)(sourceWords) + (0x7C))), 0) & 0xFF;
             func_001F0E64(&data.state.record, temp_s0_125);
             sp9C = func_001F197C(sourceWords, &data.state.evaluator, 0);
             func_0021D25C(0x1D, temp_s6_230, sourceWords, 0xFF, temp_s0_125);
@@ -190,21 +187,21 @@ s32 func_0022B1F4(BattleRosterRecord *sourceWords, s32 *outWord) {
         (*(s32 *)((s8 *)(sourceWords) + (0x88))) = sp9C;
         (*(s32 *)((s8 *)(sourceWords) + (0x84))) = 0;
         (*(s32 *)((s8 *)(sourceWords) + (0x8C))) = 0;
-        (*(s32 *)((s8 *)(sourceWords) + (0x94))) = (s32) (temp_s6_230 + sp9C);
+        (sourceWords->scheduled_time) = (s32) (temp_s6_230 + sp9C);
         var_a0_58 = temp_s6_230 + (*(s32 *)((s8 *)(sourceWords) + (0x88)));
         *outputWord = var_a0_58;
         return 1;
     } else {
-        temp_v0_169 = func_0020C478(temp_v0_31);
+        temp_v0_169 = battle_roster_lookup_actor(temp_v0_31);
         spC7 = (*(u8 *)((s8 *)(temp_v0_169) + (0x57)));
         spCF = (*(u8 *)((s8 *)(temp_v0_169) + (0x5B)));
         if (func_0020BFE4() != 0) {
             var_s8_30 = func_0022222C(sourceWords, temp_v0_169, (*(s32 *)((s8 *)(sourceWords) + (0x5C))), (*(s32 *)((s8 *)(sourceWords) + (0x64))));
-            if (func_0020C164(sourceWords) != 0) {
+            if (battle_actor_secondary_class_is_71_or_72(sourceWords) != 0) {
                 var_s8_30 -= 0xF;
             }
         }
-        var_v1_193 = (*(s32 *)((s8 *)(sourceWords) + (0x94)));
+        var_v1_193 = (sourceWords->scheduled_time);
         temp_s6_230 = *outputWord - var_s8_30;
         temp_s6_230 = temp_s6_230 & ((s32) ~temp_s6_230 >> 0x1F);
         if (temp_s6_230 < var_v1_193) {
@@ -218,25 +215,25 @@ s32 func_0022B1F4(BattleRosterRecord *sourceWords, s32 *outWord) {
             var_v1_193 = temp_s6_230;
         }
         loaded = *(u32 *)0x801CE8C0;
-        (*(s32 *)((s8 *)(sourceWords) + (0x94))) = var_v1_193;
+        (sourceWords->scheduled_time) = var_v1_193;
         loaded = *(u32 *)(loaded + 0x828);
         if (loaded < (u32) var_v1_193) {
             var_a1_219 = (u32) var_v1_193;
         } else {
             var_a1_219 = loaded;
         }
-        (*(s32 *)((s8 *)(sourceWords) + (0x94))) = (s32) var_a1_219;
+        (sourceWords->scheduled_time) = (s32) var_a1_219;
         func_0021D200(0x1C, (s32) var_a1_219, sourceWords);
-        temp_s6_230 = (*(s32 *)((s8 *)(sourceWords) + (0x94)));
-        (*(s32 *)((s8 *)(sourceWords) + (0x6C))) = (s32) ((*(s32 *)((s8 *)(sourceWords) + (0x6C))) + 1);
+        temp_s6_230 = (sourceWords->scheduled_time);
+        (sourceWords->actions_used) = (s32) ((sourceWords->actions_used) + 1);
         if (func_0020BFE4() != 0) {
-            if (func_0020C104(sourceWords) != 0) {
+            if (battle_actor_secondary_class_is_one(sourceWords) != 0) {
                 func_0021D28C(3, temp_s6_230, sourceWords, 0xFF, (*(s32 *)((s8 *)(sourceWords) + (0x68))), 5);
             } else {
                 func_0021D28C(2, temp_s6_230, sourceWords, 0xFF, (*(s32 *)((s8 *)(sourceWords) + (0x68))), 5);
             }
-            if (func_00043ad8(*(u8 *)((s8 *)sourceWords + 0x4B),
-                                *(u8 *)((s8 *)sourceWords + 0x4F)) != 1) {
+            if (func_00043ad8(sourceWords->primary_class_id.bytes.low,
+                                sourceWords->secondary_class_id.bytes.low) != 1) {
                 temp_v0_257 = (*(s32 *)((s8 *)(sourceWords) + (0)));
                 data.state.copy = *(LocalCopy *)(temp_v0_257 + 0x44);
                 func_001F0E64(&data.state.record, 6);
@@ -245,12 +242,12 @@ s32 func_0022B1F4(BattleRosterRecord *sourceWords, s32 *outWord) {
                 var_s8_30 += temp_s1_280;
             }
         }
-        temp_s0_294 = func_002361EC((s32 *)sourceWords);
-        temp_s3_301 = func_002365BC((s32 *)sourceWords, (s32 *)temp_v0_169, temp_s0_294, func_002363FC((s32 *)temp_v0_169));
+        temp_s0_294 = func_002361EC(sourceWords);
+        temp_s3_301 = func_002365BC(sourceWords, temp_v0_169,  temp_s0_294,  func_002363FC(temp_v0_169));
         temp_s0_303 = rand();
         temp_s1_305 = rand();
         temp_s3_301 = (u32) ((((temp_s0_303 << 0x12) & 0x0C000000) | (temp_s1_305 << 0xF) | rand()) % 100) < temp_s3_301;
-        data.state.copy = *(LocalCopy *)((u8 *)sourceWords->links[0] + 0x44);
+        data.state.copy = *(LocalCopy *)((u8 *)sourceWords->primary_children[0] + 0x44);
         var_a3_341 = 0;
         if (temp_s3_301 == 0) {
             if (func_00201584((*(s32 *)((s8 *)(temp_v0_169) + (0x48))), (*(s32 *)((s8 *)(temp_v0_169) + (0x4C)))) & 0xFF) {
@@ -259,7 +256,7 @@ s32 func_0022B1F4(BattleRosterRecord *sourceWords, s32 *outWord) {
                 var_a3_341 = 1;
             }
         }
-        temp_v0_352 = func_00201798((*(s32 *)((s8 *)(sourceWords) + (0x48))), (*(s32 *)((s8 *)(sourceWords) + (0x4C))), (*(s32 *)((s8 *)(sourceWords) + (0x7C))), var_a3_341);
+        temp_v0_352 = func_00201798((sourceWords->primary_class_id.word), (sourceWords->secondary_class_id.word), (*(s32 *)((s8 *)(sourceWords) + (0x7C))), var_a3_341);
         func_001F0E64(&data.state.record, temp_v0_352 & 0xFF);
         temp_v0_360 = func_001F197C(sourceWords, &data.state.evaluator, &data.buffer[0]);
         entryCount = 0;
@@ -272,7 +269,7 @@ s32 func_0022B1F4(BattleRosterRecord *sourceWords, s32 *outWord) {
             } while ((*(s32 *)((s8 *)(var_v1_366) + (0x50))) >= 0);
         }
         if (func_0020BFE4() != 0) {
-            if (func_0020C164(sourceWords) != 0) {
+            if (battle_actor_secondary_class_is_71_or_72(sourceWords) != 0) {
                 func_0021D200(0x22, temp_s6_230 + var_s8_30, sourceWords);
                 var_s8_30 += 5;
                 temp_s0_388 = temp_s6_230 + var_s8_30;
@@ -307,7 +304,7 @@ s32 func_0022B1F4(BattleRosterRecord *sourceWords, s32 *outWord) {
         if (temp_s3_301 != 0) {
             func_0021D230(0x3E, temp_s0_459, sourceWords, spBF);
             if (func_0020BFE4() != 0) {
-                func_0021D2C0(0x17, temp_s0_459, 0, 0x5D, (s32) spBF, func_0020D72C(sourceWords), (*(s32 *)((s8 *)(sourceWords) + (0x68))));
+                func_0021D2C0(0x17, temp_s0_459, 0, 0x5D, (s32) spBF, battle_roster_find_actor_index(sourceWords), (*(s32 *)((s8 *)(sourceWords) + (0x68))));
             }
             if (temp_s0_459 < spAC) {
                 spAC = temp_s0_459;
@@ -322,13 +319,13 @@ s32 func_0022B1F4(BattleRosterRecord *sourceWords, s32 *outWord) {
                 spB4 = var_a1_496;
             }
         } else if (func_00201584((*(s32 *)((s8 *)(temp_v0_169) + (0x48))), (*(s32 *)((s8 *)(temp_v0_169) + (0x4C)))) & 0xFF) {
-            if (func_0020BFF8(temp_v0_169) != 0) {
+            if (battle_actor_is_side_one(temp_v0_169) != 0) {
                 var_s1_507 = 0x60;
             } else {
                 var_s1_507 = 0x5F;
             }
             if (func_0020BFE4() != 0) {
-                func_0021D2C0(0x17, temp_s0_459, 0, var_s1_507, (s32) spBF, func_0020D72C(sourceWords), (*(s32 *)((s8 *)(sourceWords) + (0x68))));
+                func_0021D2C0(0x17, temp_s0_459, 0, var_s1_507, (s32) spBF, battle_roster_find_actor_index(sourceWords), (*(s32 *)((s8 *)(sourceWords) + (0x68))));
             }
             if (temp_s0_459 < spAC) {
                 spAC = temp_s0_459;
@@ -343,24 +340,24 @@ s32 func_0022B1F4(BattleRosterRecord *sourceWords, s32 *outWord) {
         }
         var_s5_548 = 0;
         if (temp_s3_301 != 0) {
-            spDC = func_00237810(sourceWords, temp_v0_169);
-            if (func_0020C104(sourceWords) != 0) {
+            spDC = battle_actor_roll_luck_advantage(sourceWords, temp_v0_169);
+            if (battle_actor_secondary_class_is_one(sourceWords) != 0) {
                 index = 0;
                 do {
-                    if (sourceWords->links[index] != 0) {
-                        temp_s0_568 = func_002361EC((s32 *)sourceWords);
-                        temp_s0_575 = func_002365BC((s32 *)sourceWords, (s32 *)temp_v0_169, temp_s0_568, func_002363FC((s32 *)temp_v0_169));
+                    if (sourceWords->primary_children[index] != 0) {
+                        temp_s0_568 = func_002361EC(sourceWords);
+                        temp_s0_575 = func_002365BC(sourceWords, temp_v0_169,  temp_s0_568,  func_002363FC(temp_v0_169));
                         var_s5_548 += ((s32)func_00022e60() % 100) < (s32) temp_s0_575;
                     }
                     index += 1;
                 } while ((u32)index < 3U);
-                spE4 = func_0023697C((s32 *)sourceWords, (s32 *)temp_v0_169, (f32) (s32) ((f32) func_00235754((s32 *)sourceWords, (s32 *)temp_v0_169) * (*(f32 *)((s8 *)(((var_s5_548 * 4) + 0x801F0000)) + (0x68D0)))), 0, 0, 0);
+                spE4 = func_0023697C(sourceWords, temp_v0_169, (f32) (s32) ((f32) func_00235754(sourceWords, temp_v0_169) * (*(f32 *)((s8 *)(((var_s5_548 * 4) + 0x801F0000)) + (0x68D0)))), 0, 0, 0);
             } else {
                 spE4 = func_00237750(sourceWords, temp_v0_169, 0, 0, 0);
             }
-            temp_s7_636 = func_0022257C((u8 *)temp_v0_169->links[0] + 0x44, 0x11, 0);
+            temp_s7_636 = func_0022257C((u8 *)temp_v0_169->primary_children[0] + 0x44, 0x11, 0);
             for (index = 0; index < entryCount - 1; index++) {
-                if (func_0020C32C(temp_v0_169) != 0) {
+                if (battle_actor_has_flag_1(temp_v0_169) != 0) {
                     func_0021D230(0x2D, temp_s6_230 + var_s8_30 + data.buffer[index], temp_v0_169, 0xFFU);
                 } else {
                     func_0021D25C(0x1D, temp_s6_230 + var_s8_30 + data.buffer[index], temp_v0_169, 0xFF, 0x11);
@@ -381,7 +378,7 @@ s32 func_0022B1F4(BattleRosterRecord *sourceWords, s32 *outWord) {
                 spE4 *= 2;
             }
             if (spBF == 2) {
-                spD7 = func_00237AF8((s32 *)temp_v0_169, 2);
+                spD7 = func_00237AF8(temp_v0_169,  2);
             }
             actionByte = spBF;
             {
@@ -398,15 +395,15 @@ s32 func_0022B1F4(BattleRosterRecord *sourceWords, s32 *outWord) {
             }
             temp_s0_754 = temp_s6_230 + var_s8_30;
             func_0022ADFC(temp_v0_169, 0, temp_s0_754 + *last, spE4, actionByte, temp_s3_301 & 0xFF, 1, var_v1_742);
-            if ((func_0020C2C0(temp_v0_169) != 0) && (func_0020C014(sourceWords) != 0) && (func_0020C104(sourceWords) == 0)) {
-                temp_v0_771 = func_00233210((s32 *)sourceWords, (s32 *)temp_v0_169);
+            if ((battle_actor_is_absent_or_has_flag_0(temp_v0_169) != 0) && (battle_actor_is_side_zero(sourceWords) != 0) && (battle_actor_secondary_class_is_one(sourceWords) == 0)) {
+                temp_v0_771 = func_00233210(sourceWords, temp_v0_169);
                 if (temp_v0_771 != 0) {
-                    (*(u8 *)((s8 *)(sourceWords) + (0x34))) = (u8) ((*(u8 *)((s8 *)(sourceWords) + (0x34))) + temp_v0_771);
+                    (sourceWords->alignment) = (u8) ((sourceWords->alignment) + temp_v0_771);
                     func_0021D230(0x3F, temp_s0_754 + sp9C, sourceWords, temp_v0_771);
                 }
             }
-            if ((spD7 != 0) && (func_0020C2C0(temp_v0_169) == 0) && (func_0020C32C(temp_v0_169) == 0)) {
-                func_0023431C((s32 *)temp_v0_169, temp_s6_230 + var_s8_30 + data.buffer[entryCount - 1], spD7);
+            if ((spD7 != 0) && (battle_actor_is_absent_or_has_flag_0(temp_v0_169) == 0) && (battle_actor_has_flag_1(temp_v0_169) == 0)) {
+                func_0023431C(temp_v0_169, temp_s6_230 + var_s8_30 + data.buffer[entryCount - 1], spD7);
                 temp_v1_803 = (*(s32 *)((s8 *)(temp_v0_169) + (0x94)));
                 if (spB4 < temp_v1_803) {
                     spB4 = temp_v1_803;
@@ -425,7 +422,7 @@ hit_bound_update:
             goto after_bound_update;
         } else {
             temp_s1_815 = func_00201584((*(s32 *)((s8 *)(temp_v0_169) + (0x48))), (*(s32 *)((s8 *)(temp_v0_169) + (0x4C)))) & 0xFF;
-            data.state.copy = *(LocalCopy *)((u8 *)temp_v0_169->links[0] + 0x44);
+            data.state.copy = *(LocalCopy *)((u8 *)temp_v0_169->primary_children[0] + 0x44);
             func_001F0E64(&data.state.record, ((0 - (temp_s1_815 == 0)) & 0x17) | 0x15);
             temp_s3_301 = func_001F197C(temp_v0_169, &data.state.evaluator, 0);
             temp_s0_846 = temp_s6_230 + var_s8_30;
@@ -455,7 +452,7 @@ after_bound_update:
         if (func_0020BFE4() != 0) {
             spA4 = func_002223E0(sourceWords, temp_v0_169, spC7, spCF, (*(s32 *)((s8 *)(sourceWords) + (0x5C))), (*(s32 *)((s8 *)(sourceWords) + (0x64))));
             func_0021D25C(8, temp_s6_230 + var_s8_30 + sp9C, sourceWords, 0xFF,
-                ((*(s32 *)((s8 *)(sourceWords) + (0x4C))) == 0x4A) ? 7 : 0xB);
+                ((sourceWords->secondary_class_id.word) == 0x4A) ? 7 : 0xB);
             func_0021D25C(9, temp_s6_230 + var_s8_30 + sp9C + spA4, sourceWords, 0xFF, 0xC);
         }
         (*(s32 *)((s8 *)(sourceWords) + (0x84))) = var_s8_30;
@@ -467,7 +464,7 @@ after_bound_update:
             (*(s32 *)((s8 *)(sourceWords) + (0x8C))) = 0;
         }
         var_v0_63 = 1;
-        (*(s32 *)((s8 *)(sourceWords) + (0x94))) = (s32) (temp_s6_230 + var_s8_30 + sp9C + spA4);
+        (sourceWords->scheduled_time) = (s32) (temp_s6_230 + var_s8_30 + sp9C + spA4);
         var_a0_58 = temp_s6_230 + (*(s32 *)((s8 *)(sourceWords) + (0x84))) + (*(s32 *)((s8 *)(sourceWords) + (0x88)));
     }
     *outputWord = var_a0_58;

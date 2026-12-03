@@ -1,7 +1,7 @@
+#include "common/bcopy.h"
 #include "game/boot_resource_dma.h"
 
 extern void *resource_alloc(u32 bytes);
-extern void func_00023460(const void *source, void *destination, u32 bytes);
 extern u8 *D_800A83B8;
 extern u8 D_800A83BC;
 

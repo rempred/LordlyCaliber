@@ -121,6 +121,13 @@ CapacityRuntimeBuild prepareCapacityRuntime(quint32 base, const Rom &rom) {
         b.ownerGuards[at]=bytes;guardEntry(at);
         for(const auto e:o["entryPoints"].toArray())guardEntry(number(e.toObject()["start"]));
     }
+    for(const auto v:catalog("capacity-save-owners")["owners"].toArray()) {
+        const auto o=v.toObject();const auto at=number(o["start"]);
+        const auto bytes=ownerBytes(at,number(o["size"]));
+        if(sha256(bytes)!=o["retailSha256"].toString().toLatin1())
+            throw Error("Expanded armies cannot replace unrecognized suspend code at z64 "+QString::number(at,16));
+        b.ownerGuards[at]=bytes;
+    }
     guardEntry(0x23a5ec);
     guardEntry(0x19554c);
     b.ownerGuards[0x23a5ec]=ownerBytes(0x23a5ec,0xa5c);
@@ -212,6 +219,10 @@ void compileCapacityRuntime(CapacityRuntimeBuild &b, quint32 codeAddress,
     b.rewrittenOwners[0x23a5ec]=0xa5c;
     // The class runtime compiles the complete naming owner with these pools and tags.
     b.rewrittenOwners[PersonalNames::ownerOffset]=PersonalNames::ownerSize;
+    for(const auto v:catalog("capacity-save-owners")["owners"].toArray()) {
+        const auto o=v.toObject();
+        b.rewrittenOwners[number(o["start"])]=number(o["size"]);
+    }
     // Relocate existing instructions before building thunks, so any displaced
     // load in a thunk retains its final class/item/capacity address operand.
     for(const auto v:catalog("capacity-references")["owners"].toArray()) {
@@ -232,16 +243,45 @@ void compileCapacityRuntime(CapacityRuntimeBuild &b, quint32 codeAddress,
         }
     for(const auto v:catalog("capacity-save-owners")["owners"].toArray()) {
         const auto o=v.toObject();
-        for(const auto p:o["patches"].toArray()) {
-            const auto patch=p.toObject();const auto kind=patch["kind"].toString();
-            const quint32 value=kind=="enemyCount"?31:kind=="mapCount"?61:
-                (kind=="snapshotOffset"?64:10312)+number(patch["addend"]);
-            word(b,number(patch["site"]),number(patch["expected"]),
-                (number(patch["expected"]) & 0xffff0000U)|value);
+        const auto start=number(o["start"]),size=number(o["size"]);
+        QJsonArray qualHeaders;
+        for(const auto &value:o["headers"].toArray()) {
+            const auto header=value.toObject();
+            qualHeaders.append(QJsonObject{
+                {"name", header["path"].toString().sliced(8)},
+                {"source", header["file"].toString().sliced(5)},
+                {"sha256", header["sha256"].toString().toLower()}
+            });
         }
+        QJsonObject qualSymbols;
+        const auto original=o["symbols"].toObject();
+        for(auto it=original.begin();it!=original.end();++it)
+            qualSymbols[it.key()]=qint64(b.relocated(number(it.value()),classes));
+        qualSymbols["D_801936B8"]=qint64(groupBase(b,"drops"));
+        qualSymbols["suspend_records_801910F0"]=qint64(groupBase(b,"backups"));
+        const QJsonObject qualOwner{
+            {"source", o["adaptedSource"].toString().sliced(5)},
+            {"sourceSha256", o["adaptedSha256"].toString().toLower()},
+            {"headers", qualHeaders},
+            {"symbols", qualSymbols},
+            {"address", o["address"]},
+            {"size", o["size"]},
+            {"relocated", true}
+        };
+        const auto compiled=compiler.compileQualifiedOwner(qualOwner,directory,
+            "capacity_"+o["symbol"].toString()).code;
+        const auto &retail=b.ownerGuards[start];
+        QSet<quint32> allowed;
+        for(const auto p:o["patches"].toArray())allowed.insert(number(p.toObject()["site"]));
         for(const auto p:o["references"].toArray()) {
-            const auto r=p.toObject();pair(b,number(r["high"]),number(r["low"]),number(r["highWord"]),
-                number(r["lowWord"]),groupBase(b,r["group"].toString())+number(r["addend"]));
+            const auto r=p.toObject();allowed.insert(number(r["high"]));allowed.insert(number(r["low"]));
+        }
+        for(quint32 off=0;off<size;off+=4) {
+            const auto before=u32(retail,off),after=u32(compiled,off);
+            if(before==after)continue;
+            if(!allowed.contains(start+off))
+                throw Error("Compiled capacity suspend C changed an undeclared instruction at z64 "+QString::number(start+off,16));
+            word(b,start+off,before,after);
         }
     }
     auto thunks=catalog("capacity-predicates")["patches"].toArray();
