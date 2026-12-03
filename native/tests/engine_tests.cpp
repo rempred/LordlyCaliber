@@ -389,6 +389,47 @@ class EngineTests : public QObject {
 
         }catch(const std::exception &e){QFAIL(e.what());}
     }
+    void deletedClassPurgesAnimationsAndArmyRoute() {
+        const auto path = qEnvironmentVariable("LORDLY_TEST_ROM");
+        if (path.isEmpty()) QSKIP("Private ROM required");
+        try {
+            auto p = Project::fromRom(Rom::open(path));
+            QCOMPARE(p.createClass("Discard class"), 165);
+            p.loadArmyArtwork();
+            auto discardArmy = *p.armyArtwork();
+            discardArmy.setRoute(p.classData(), 165, 0, 5);
+            p.setArmyArtwork(discardArmy.json());
+            p.loadAnimationRoutes();
+            p.loadAnimationSequences();
+            auto seqs = *p.animationSequences();
+            seqs.create(165, 0, *p.animationRoutes());
+            p.setAnimationSequences(seqs.json());
+            p.assignPrivateAttack(165, 0, 4, false, 40, true);
+            QVERIFY(p.armyArtwork()->routes().contains(165));
+            QVERIFY(p.animationSequences()->find(165, 0));
+            QVERIFY(!p.animationOverrides()->entries().isEmpty());
+
+            // Capture orphaned state before deletion to also verify applyManifest scrubbing on load.
+            auto orphanedManifest = p.manifest();
+            orphanedManifest["deletedContent"] = QJsonObject{{"classes", QJsonArray{165}}};
+
+            p.deleteCustomContent("classes", 165);
+            QVERIFY(!p.armyArtwork()->routes().contains(165));
+            QVERIFY(!p.animationSequences()->find(165, 0));
+            QVERIFY(p.animationOverrides()->entries().isEmpty());
+
+            auto scrubbed = Project::fromRom(Rom::open(path));
+            scrubbed.applyManifest(orphanedManifest);
+            scrubbed.loadArmyArtwork();
+            scrubbed.loadAnimationSequences();
+            scrubbed.loadAnimationOverrides();
+            QVERIFY(!scrubbed.armyArtwork()->routes().contains(165));
+            QVERIFY(!scrubbed.animationSequences()->find(165, 0));
+            QVERIFY(scrubbed.animationOverrides()->entries().isEmpty());
+        } catch (const std::exception &e) {
+            QFAIL(e.what());
+        }
+    }
     void personalNamesExport() {
         const auto path=qEnvironmentVariable("LORDLY_TEST_ROM"), tools=qEnvironmentVariable("LORDLY_N64_TOOLCHAIN");
         if (path.isEmpty() || tools.isEmpty()) QSKIP("Private ROM and compiler required");

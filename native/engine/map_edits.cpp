@@ -711,12 +711,18 @@ QByteArray MapEdits::rebuild(const Rom &rom) const {
 }
 QJsonObject MapEdits::json() const {
     QJsonObject maps;
+    const QByteArray unpainted(65536, char(-1));
     for (auto i = edits_.begin(); i != edits_.end(); ++i) {
+        if (!i->boundary && i->sites.isEmpty() && i->city.isEmpty() && i->peaks.isEmpty() &&
+            i->paint == unpainted)
+            continue;
         QJsonObject sites;
         for (auto p = i->sites.begin(); p != i->sites.end(); ++p)
             sites[QString::number(p.key())] = QJsonArray{p->x(), p->y()};
-        maps[QString::number(i.key())] =
-            QJsonObject{{"paint", QString::fromLatin1(i->paint.toBase64())}, {"sites", sites}};
+        QJsonObject row{{"sites", sites}};
+        if (i->paint != unpainted)
+            row["paint"] = QString::fromLatin1(i->paint.toBase64());
+        maps[QString::number(i.key())] = row;
         if (!i->city.isEmpty()) {
             auto row = maps[QString::number(i.key())].toObject();
             QJsonArray city;
@@ -775,15 +781,19 @@ void MapEdits::apply(const QJsonObject &o) {
             throw Error("Invalid saved map identity");
         const auto &s = next.source(key);
         const auto row = i->toObject();
-        const auto data = QByteArray::fromBase64(row["paint"].toString().toLatin1(),
-                                                 QByteArray::AbortOnBase64DecodingErrors);
-        if (data.size() != 65536)
-            throw Error("Saved terrain mask must contain 256 by 256 cells");
-        for (unsigned char t : data)
-            if (t != 255 && !cityPaint(t) && (t < 1 || t > 14))
-                throw Error("Invalid painted terrain code");
         FieldChanges change;
-        change.paint = data;
+        if (row.contains("paint")) {
+            if (!row["paint"].isString())
+                throw Error("Saved terrain mask must contain 256 by 256 cells");
+            const auto data = QByteArray::fromBase64(row["paint"].toString().toLatin1(),
+                                                     QByteArray::AbortOnBase64DecodingErrors);
+            if (data.size() != 65536)
+                throw Error("Saved terrain mask must contain 256 by 256 cells");
+            for (unsigned char t : data)
+                if (t != 255 && !cityPaint(t) && (t < 1 || t > 14))
+                    throw Error("Invalid painted terrain code");
+            change.paint = data;
+        }
         if (!row["sites"].isObject())
             throw Error("Invalid saved site positions");
         const auto sites = row["sites"].toObject();

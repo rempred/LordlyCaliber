@@ -13616,6 +13616,26 @@ QVERIFY(editor.grab().save("campaign-world-map.png"));
         QCOMPARE(project.manifest(), freshManifest);
         QCOMPARE(model.createClass(""), -1);
         QCOMPARE(project.manifest(), freshManifest);
+        // Non-promotable class copies keep Family = None (0) so unique bosses stay out of Class Change.
+        const int uniqueBoss = model.appendClass(5, "Unique boss", false);
+        QCOMPARE(uniqueBoss, 167);
+        QCOMPARE(project.promotion()->families["assignments"].toArray()[uniqueBoss].toInt(), 0);
+        undo.undo();
+        QCOMPARE(project.manifest(), freshManifest);
+
+        // Modified/exported ROMs display the non-blocking top source notice; clean retail ROMs hide it.
+        MainWindow win;
+        win.resize(1100, 760);
+        win.show();
+        win.installProject(Project::fromRom(Rom::open(path)));
+        auto banner = win.findChild<QWidget *>("modifiedRomBanner");
+        QVERIFY(banner && !banner->isVisible());
+        auto modBytes = Rom::open(path).bytes();
+        modBytes[0x275750] ^= 1;
+        win.installProject(Project::fromRom(Rom::fromBytes(modBytes)));
+        QVERIFY(banner->isVisible());
+        win.findChild<QPushButton *>("dismissModifiedRomBanner")->click();
+        QVERIFY(!banner->isVisible());
     }
     void itemNameFonts() {
         const auto path = qEnvironmentVariable("LORDLY_TEST_ROM");

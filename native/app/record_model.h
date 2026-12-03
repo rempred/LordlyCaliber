@@ -19,7 +19,7 @@ class RecordModel : public QAbstractTableModel {
     void apply(int row, int field, int value);
     void applyName(int row, const QByteArray &value);
     bool renameItem(int row, const QString &name, ItemNameFont font);
-    int appendClass(int templateId, const QString &name);
+    int appendClass(int templateId, const QString &name, bool promotable = true);
     int createClass(const QString &name);
     int appendItem(int source, const QString &name);
     int createWeaponType(const QString &name, int item = -1);

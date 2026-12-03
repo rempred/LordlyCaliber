@@ -777,7 +777,7 @@ int Project::appendClassAsset(const ClassAsset &asset, const QByteArray &descrip
     catalog_["CLASS_NAMES"] = names;
     return id;
 }
-int Project::appendClass(int templateId, const QString &name) {
+int Project::appendClass(int templateId, const QString &name, bool promotable) {
     if (templateId < 1 || templateId >= records(Table::Classes).size() || contentDeleted("classes", templateId))
         throw Error("Choose an existing nonempty class as the template");
     auto candidate = *this;
@@ -791,6 +791,8 @@ int Project::appendClass(int templateId, const QString &name) {
     if (sourceText >= bank.entries.size())
         throw Error("The template class description is missing");
     candidate.appendClassAsset(asset, bank.entries[sourceText].bytes, templateId);
+    if (!promotable)
+        candidate.promotion_->assign(id, 0);
     candidate.copyClassVisuals(templateId, id);
     auto names = candidate.personalNames();
     names.assign(id, names.assignment(templateId));
@@ -1961,6 +1963,31 @@ void Project::applyManifest(const QJsonObject &object, SourcePolicy sourcePolicy
     for (const auto &bank : candidate.texts_)
         bank.validateRuntimeSize();
     candidate.setDeletedContent(object.contains("deletedContent")?object["deletedContent"].toObject():inheritedDeleted);
+    if (candidate.rom().revision() == 0) {
+        for (const auto &v : candidate.deletedContent_.value("classes").toArray()) {
+            const int id = v.toInt();
+            if (candidate.army_ && candidate.army_->routes().contains(id))
+                candidate.army_->restoreRoute(id);
+            if (candidate.animationSequences_) {
+                for (int flags = 0; flags < 4; ++flags)
+                    if (candidate.animationSequences_->find(id, flags))
+                        candidate.removePrivateAnimation(id, flags);
+            }
+            if (candidate.animationOverrides_) {
+                QJsonArray kept;
+                for (const auto &entry : candidate.animationOverrides_->entries())
+                    if (entry.toObject()["classId"].toInt() != id)
+                        kept.append(entry);
+                if (kept.size() != candidate.animationOverrides_->entries().size()) {
+                    candidate.loadAnimationRoutes();
+                    auto overrides = *candidate.animationOverrides_;
+                    overrides.setEntries(kept, candidate.rom(), candidate.classData(),
+                                         *candidate.animationRoutes_);
+                    candidate.setAnimationOverrides(overrides.json());
+                }
+            }
+        }
+    }
     *this = std::move(candidate);
 }
 void Project::importLegacyGlobalRate(const QJsonObject &object) {

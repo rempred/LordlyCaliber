@@ -253,6 +253,28 @@ MainWindow::MainWindow(QWidget *parent, bool agentSession)
     });
     pending->setObjectName("pendingProjectChanges");
     menuBar()->setCornerWidget(toolbar, Qt::TopRightCorner);
+    modifiedRomBanner_ = new QToolBar("ROM Source Notice", this);
+    modifiedRomBanner_->setObjectName("modifiedRomBanner");
+    modifiedRomBanner_->setMovable(false);
+    modifiedRomBanner_->setFloatable(false);
+    modifiedRomBanner_->setContextMenuPolicy(Qt::PreventContextMenu);
+    auto bannerHost = new QWidget(modifiedRomBanner_);
+    bannerHost->setStyleSheet("background-color: #f5dfb0; border-bottom: 1px solid #b5883b;");
+    auto bannerLayout = new QHBoxLayout(bannerHost);
+    bannerLayout->setContentsMargins(10, 4, 10, 4);
+    bannerLayout->setSpacing(8);
+    modifiedRomLabel_ = new QLabel(bannerHost);
+    modifiedRomLabel_->setObjectName("modifiedRomBannerText");
+    modifiedRomLabel_->setWordWrap(true);
+    modifiedRomLabel_->setStyleSheet("color: #55391a; background: transparent; border: none;");
+    bannerLayout->addWidget(modifiedRomLabel_, 1);
+    auto dismissBanner = new QPushButton("Dismiss", bannerHost);
+    dismissBanner->setObjectName("dismissModifiedRomBanner");
+    connect(dismissBanner, &QPushButton::clicked, modifiedRomBanner_, &QWidget::hide);
+    bannerLayout->addWidget(dismissBanner);
+    modifiedRomBanner_->addWidget(bannerHost);
+    addToolBar(Qt::TopToolBarArea, modifiedRomBanner_);
+    modifiedRomBanner_->hide();
     statusBar()->addPermanentWidget(summary_);
     auto welcome =
         new QLabel("<h1>Lordly Caliber</h1><p>Open your Ogre Battle 64 ROM to begin.</p><p>Your "
@@ -354,6 +376,26 @@ void MainWindow::installProject(Project project) {
         delete old;
     }
     project_ = std::make_unique<Project>(std::move(project));
+    if (modifiedRomBanner_ && modifiedRomLabel_) {
+        const auto runtimeBytes = project_->runtimeRom().bytes();
+        const bool isExportedBuild = runtimeBytes != project_->rom().bytes();
+        const auto hash = sha256(runtimeBytes);
+        const bool isCleanRetail =
+            !isExportedBuild &&
+            (hash == "571e83396bc81e70da4c0a20313d82dbd7dfe685f2c37418c8e27f927e2cc67a" ||
+             hash == "3bfbaf0af968795102f6d136713665e347c22723b4ca75bd5494fdc97df5919e");
+        if (isCleanRetail) {
+            modifiedRomBanner_->hide();
+        } else {
+            modifiedRomLabel_->setText(
+                isExportedBuild
+                    ? "<b>Exported ROM opened as source:</b> Always edit from a clean retail ROM plus "
+                      "your saved project file — re-editing an exported build is outside the supported workflow."
+                    : "<b>Modified source ROM detected:</b> Project files only save your new edits; "
+                      "pre-existing changes in this ROM won't carry over when opened on a clean retail ROM.");
+            modifiedRomBanner_->show();
+        }
+    }
     if (agentSession_)
         agentBaseline_ = std::make_unique<Project>(*project_);
     const bool rev0 = project_->rom().revision() == 0;
@@ -815,15 +857,40 @@ QWidget *MainWindow::createRecordWorkspace(Table table) {
             addClass, &QPushButton::clicked, page, [this, selected, model, proxy, grid, search] {
                 if (*selected < 1)
                     return;
-                bool accepted = false;
-                const auto name = QInputDialog::getText(
-                    this, "Copy class", "New class name", QLineEdit::Normal,
-                    decodeText(project_->classNameBytes(*selected)).replace('\n', ' ') +
-                        " copy",
-                    &accepted);
-                if (!accepted)
+                QDialog dialog(this);
+                dialog.setObjectName("copyClassDialog");
+                dialog.setWindowTitle("Copy class");
+                dialog.resize(440, 210);
+                auto body = new QVBoxLayout(&dialog);
+                auto nameLabel = new QLabel("New class name");
+                auto nameEdit = new QLineEdit(
+                    decodeText(project_->classNameBytes(*selected)).replace('\n', ' ') + " copy");
+                nameEdit->setObjectName("copyClassName");
+                nameLabel->setBuddy(nameEdit);
+                body->addWidget(nameLabel);
+                body->addWidget(nameEdit);
+                auto promotable = new QCheckBox(
+                    "Allow generic units to promote into this class (Class Change)");
+                promotable->setObjectName("copyClassPromotable");
+                promotable->setChecked(false);
+                body->addWidget(promotable);
+                auto hint = new QLabel(
+                    "Leave unchecked for unique characters, bosses, or enemy-only variants so "
+                    "generic soldiers cannot promote into them.");
+                hint->setWordWrap(true);
+                hint->setStyleSheet("color: #6a5233;");
+                body->addWidget(hint);
+                auto buttons =
+                    new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
+                connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
+                connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+                body->addWidget(buttons);
+                nameEdit->selectAll();
+                nameEdit->setFocus();
+                if (dialog.exec() != QDialog::Accepted)
                     return;
-                const auto id = model->appendClass(*selected, name);
+                const auto id =
+                    model->appendClass(*selected, nameEdit->text(), promotable->isChecked());
                 if (id >= 0) {
                     search->clear();
                     grid->setCurrentIndex(proxy->mapFromSource(model->index(id, 1)));

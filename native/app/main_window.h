@@ -73,6 +73,8 @@ class MainWindow : public QMainWindow {
     bool recoveryAgain_ = false;
     QJsonArray recoveryDrafts_;
     QLabel *recoveryStatus_ = nullptr;
+    QToolBar *modifiedRomBanner_ = nullptr;
+    QLabel *modifiedRomLabel_ = nullptr;
     QToolBar *recoveryNotice_ = nullptr;
     std::unique_ptr<QLockFile> recoverySessionLock_;
     std::shared_ptr<std::atomic_bool> recoveryCancelled_ = std::make_shared<std::atomic_bool>(false);

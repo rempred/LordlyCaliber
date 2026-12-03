@@ -119,6 +119,27 @@ void Project::deleteCustomContent(const QString &kind,int id) {
         if(kind=="classes") {
             next.loadPromotion();next.promotion_->assign(id,0);
             auto names=next.personalNames();names.assign(id,-1);next.setPersonalNames(names.json());
+            if(next.rom().revision()==0) {
+                if(next.army_ && next.army_->routes().contains(id))next.army_->restoreRoute(id);
+                const auto checkSeqs=next.animationSequences_?*next.animationSequences_:AnimationSequences::load(next.rom());
+                for(int flags=0;flags<4;++flags)
+                    if(checkSeqs.find(id,flags))next.removePrivateAnimation(id,flags);
+                const auto checkRoutes=next.animationRoutes_?*next.animationRoutes_:checkSeqs.baseRoutes(AnimationRoutes::load(next.rom()));
+                if(!checkRoutes.pending().contains(id) && id<checkRoutes.rowCount()) {
+                    auto routeEntry=checkRoutes.entry(id);
+                    if(routeEntry.equipmentArt>=0){routeEntry.equipmentArt=-1;auto routes=checkRoutes;routes.setEntry(id,routeEntry);next.setAnimationRoutes(routes.json());}
+                }
+                const auto checkOverrides=next.animationOverrides_?*next.animationOverrides_:AnimationOverrides::load(next.rom(),next.originalClasses_.value_or(ClassData{}),AnimationRoutes::load(next.rom()));
+                QJsonArray kept;
+                for(const auto &entry:checkOverrides.entries())
+                    if(entry.toObject()["classId"].toInt()!=id)kept.append(entry);
+                if(kept.size()!=checkOverrides.entries().size()) {
+                    next.loadAnimationRoutes();
+                    auto overrides=checkOverrides;
+                    overrides.setEntries(kept,next.rom(),next.classData(),*next.animationRoutes_);
+                    next.setAnimationOverrides(overrides.json());
+                }
+            }
         } else if(kind=="items") {
             auto bytes=next.record(Table::Items,id).bytes;put8(bytes,6,0);next.replaceBytes(Table::Items,id,bytes);
         } else if(kind=="attacks") {

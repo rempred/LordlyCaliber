@@ -1370,6 +1370,16 @@ class MapTests : public QObject {
             edit.restore(1);
             QVERIFY(!edit.modified());
             QCOMPARE(edit.rebuild(rom), rom.bytes());
+            // Boundary-only map edits omit the 65536-byte unpainted mask on disk and round-trip cleanly.
+            const QRectF customBounds(QPointF(12, 14), QPointF(240, 236));
+            edit.setBoundary(1, customBounds);
+            const auto boundaryOnlyJson = edit.json();
+            QVERIFY(!boundaryOnlyJson["maps"].toObject()["9"].toObject().contains("paint"));
+            auto boundaryReloaded = MapEdits::load(rom);
+            boundaryReloaded.apply(boundaryOnlyJson);
+            QCOMPARE(boundaryReloaded.boundary(1), customBounds);
+            edit.restore(1);
+            QVERIFY(!edit.modified());
             auto invalid = project.mapEdits()->json();
             auto maps = invalid["maps"].toObject();
             auto row = maps["9"].toObject();

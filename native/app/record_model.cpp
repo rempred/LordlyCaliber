@@ -218,12 +218,12 @@ void RecordModel::applyName(int row, const QByteArray &value) {
     emit dataChanged(index(0, 0), index(rowCount() - 1, columnCount() - 1));
     emit edited();
 }
-int RecordModel::appendClass(int templateId, const QString &name) {
+int RecordModel::appendClass(int templateId, const QString &name, bool promotable) {
     try {
         if (table_ != Table::Classes)
             throw Error("New classes require the Classes workspace");
         auto after = *project_;
-        const auto id = after.appendClass(templateId, name);
+        const auto id = after.appendClass(templateId, name, promotable);
         undo_->push(new AddClass(this, *project_, std::move(after)));
         return id;
     } catch (const Error &error) {
