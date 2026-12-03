@@ -3,7 +3,8 @@ param(
     [ValidateSet('Release','Debug')][string]$Configuration = 'Release',
     [switch]$Test,
     [string]$RomPath = '',
-    [string]$CompilerLauncher = ''
+    [string]$CompilerLauncher = '',
+    [int]$Parallel = 0
 )
 $ErrorActionPreference = 'Stop'
 $sourceRoot = Split-Path -Parent $PSScriptRoot
@@ -30,7 +31,9 @@ $timer = [Diagnostics.Stopwatch]::StartNew()
 if ($LASTEXITCODE -ne 0) { throw 'CMake configure failed.' }
 $timings.configureSeconds = [Math]::Round($timer.Elapsed.TotalSeconds, 2)
 $timer.Restart()
-& $cmake --build $buildRoot --parallel 4
+$buildArgs = @('--build', $buildRoot)
+if ($Parallel -gt 0) { $buildArgs += @('--parallel', "$Parallel") }
+& $cmake @buildArgs
 if ($LASTEXITCODE -ne 0) { throw 'Native build failed.' }
 $timings.compileSeconds = [Math]::Round($timer.Elapsed.TotalSeconds, 2)
 if ($Test) {
@@ -39,7 +42,7 @@ if ($Test) {
     $env:LORDLY_N64_TOOLCHAIN = Join-Path $sourceRoot '.local\n64-toolchain'
     $env:LORDLY_TEST_SCREENSHOT = Join-Path $buildRoot 'workspace.png'
     $timer.Restart()
-    & (Join-Path (Split-Path $cmake) 'ctest.exe') --test-dir $buildRoot --output-on-failure
+    & (Join-Path (Split-Path $cmake) 'ctest.exe') --test-dir $buildRoot --output-on-failure --parallel 4
     $testExit = $LASTEXITCODE
     $timings.testSeconds = [Math]::Round($timer.Elapsed.TotalSeconds, 2)
     Get-Content -LiteralPath (Join-Path $buildRoot 'engine-test-report.txt')
