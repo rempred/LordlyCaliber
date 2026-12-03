@@ -2426,7 +2426,9 @@ void Project::saveJsonFile(const QString &path) const {
     const QFileInfo file(path);
     if (!rom_.sourcePath().isEmpty() && file.exists() && file == QFileInfo(rom_.sourcePath()))
         throw Error("A project file cannot overwrite the source ROM");
-    const auto bytes = QJsonDocument(manifest()).toJson();
+    auto object = manifest();
+    object.remove("sourcePath");
+    const auto bytes = QJsonDocument(object).toJson();
     if (bytes.size() > 512 * 1024 * 1024)
         throw Error("Project exceeds the 512 MiB document limit");
     atomicWrite(path, bytes);

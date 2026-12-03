@@ -488,13 +488,58 @@ void AnimationSequenceEditor::apply(AnimationSequences next, const QString &labe
 }
 void AnimationSequenceEditor::publish(const Project &candidate, const QString &label) {
     project_->loadAnimationOverrides();
-    if (candidate.animationSequences()->json() == project_->animationSequences()->json() &&
-        candidate.animationOverrides()->json() == project_->animationOverrides()->json() &&
-        candidate.animationRoutes()->json() == project_->animationRoutes()->json())
+    auto finalCandidate = candidate;
+    if (syncIdleVariations_ && classes_ && routes_ && poses_ && poses_->currentData().toInt() == 0) {
+        const int id = selectedClass(), flags = routes_->currentIndex();
+        if (const auto *afterDesc = finalCandidate.animationSequences()->find(id, flags)) {
+            QByteArray beforePose0, beforeComp50;
+            try {
+                const auto baseBank = descriptor().poses();
+                if (baseBank.programs().size() >= 1)
+                    beforePose0 = baseBank.effective(0).source;
+                if (baseBank.programs().size() >= 51)
+                    beforeComp50 = baseBank.effective(50).source;
+            } catch (const Error &) {
+            }
+            auto updatedDesc = *afterDesc;
+            auto bank = updatedDesc.poses();
+            bool synced = false;
+            if (bank.programs().size() >= 5 && !bank.effective(0).records.isEmpty() &&
+                bank.effective(0).source != beforePose0) {
+                const auto idleSrc = bank.effective(0).source;
+                for (int v = 1; v <= 4; ++v)
+                    bank.setProgram(v, idleSrc);
+                synced = true;
+            }
+            const int own = owner(id);
+            if ((own == 10 || own == 25 || own == 123) && bank.programs().size() >= 55 &&
+                !bank.effective(50).records.isEmpty() && bank.effective(50).source != beforeComp50) {
+                const auto compSrc = bank.effective(50).source;
+                for (int v = 51; v <= 54; ++v)
+                    bank.setProgram(v, compSrc);
+                synced = true;
+            }
+            if (synced) {
+                updatedDesc.setPoses(bank);
+                auto seqs = *finalCandidate.animationSequences();
+                seqs.setDescriptor(id, flags, updatedDesc);
+                const auto srcName = seqs.groups().value(id * 4 + flags).sourceNames.value(0);
+                if (!srcName.isEmpty()) {
+                    for (int v = 1; v <= 4; ++v)
+                        seqs.setSourceName(id, flags, v, srcName);
+                }
+                finalCandidate.setAnimationSequences(seqs.json());
+                finalCandidate.validateAnimationAssignments();
+            }
+        }
+    }
+    if (finalCandidate.animationSequences()->json() == project_->animationSequences()->json() &&
+        finalCandidate.animationOverrides()->json() == project_->animationOverrides()->json() &&
+        finalCandidate.animationRoutes()->json() == project_->animationRoutes()->json())
         return;
-    undo_->push(new SequenceCommand(project_, label, candidate.animationSequences()->json(),
-                                    candidate.animationOverrides()->json(),
-                                    candidate.animationRoutes()->json()));
+    undo_->push(new SequenceCommand(project_, label, finalCandidate.animationSequences()->json(),
+                                    finalCandidate.animationOverrides()->json(),
+                                    finalCandidate.animationRoutes()->json()));
     changed_();
 }
 void AnimationSequenceEditor::refreshAssignments() {

@@ -196,7 +196,7 @@ CombatAnimationEditor::CombatAnimationEditor(Project *project, QUndoStack *undo,
 
     showRawSlots_ = new QCheckBox("Show unused / raw slots");
     showRawSlots_->setObjectName("combatShowRawSlots");
-    showRawSlots_->setToolTip("Show empty reaction slots and unidentified N64 table indices.");
+    showRawSlots_->setToolTip("Show empty N64 table slots and separate Idle variations 1–4 (when unchecked, editing Idle updates all 5 random idle variations together).");
     rosterLayout->addWidget(showRawSlots_);
 
     auto overview = new QPushButton("All assignments…");
@@ -637,8 +637,19 @@ CombatAnimationEditor::CombatAnimationEditor(Project *project, QUndoStack *undo,
     connect(showAllActions_, &QCheckBox::toggled, this, [this] {
         if (!refreshing_) populateMoveList();
     });
-    connect(showRawSlots_, &QCheckBox::toggled, this, [this] {
-        if (!refreshing_) populateMoveList();
+    connect(showRawSlots_, &QCheckBox::toggled, this, [this](bool checked) {
+        if (refreshing_) return;
+        const int act = actions_->currentData().toInt();
+        if (!checked && act <= -101 && act >= -104) {
+            const int idleIdx = actions_->findData(-1);
+            if (idleIdx >= 0) {
+                actions_->setCurrentIndex(idleIdx);
+                return;
+            }
+        }
+        if (sequence_)
+            sequence_->setSyncIdleVariations(act == -1 && !checked);
+        populateMoveList();
     });
     connect(moveList_, &QListWidget::currentItemChanged, this, [this](QListWidgetItem *item) {
         if (refreshing_ || !item) return;
@@ -814,8 +825,9 @@ void CombatAnimationEditor::populateMoveList() {
         const QString label = actions_->itemText(i);
         const bool isEmptyMotion = section == 1 && emptyMotionActions_.contains(action);
         const bool isUnidentified = section == 1 && label.startsWith("Unidentified animation");
-        if ((isEmptyMotion || isUnidentified) && (!showRawSlots_ || !showRawSlots_->isChecked()) &&
-            action != currentAction)
+        const bool isIdleVariation = section == 1 && label.startsWith("Idle variation ");
+        if ((isEmptyMotion || isUnidentified || isIdleVariation) &&
+            (!showRawSlots_ || !showRawSlots_->isChecked()) && action != currentAction)
             continue;
         const QString displayLabel = isEmptyMotion ? label + " (empty)" : label;
         if (!query.isEmpty() && !displayLabel.contains(query, Qt::CaseInsensitive))
@@ -1158,6 +1170,8 @@ void CombatAnimationEditor::preview() {
         notice_->clear();
         notice_->hide();
         const int pose = animations_->currentData().toInt();
+        sequence_->setSyncIdleVariations(actions_->currentData().toInt() == -1 && pose == 0 &&
+                                         (!showRawSlots_ || !showRawSlots_->isChecked()));
         sequence_->setProperty("animationName", pose == assignedPose(mode_->currentData().toInt())
                                                     ? actions_->currentText()
                                                     : animations_->currentText());

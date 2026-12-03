@@ -5195,8 +5195,13 @@ unsigned char result[] = { LC_TWICE(21), sizeof(void *), sizeof(long), sizeof("/
             p.setValue(Table::Classes, 5, 0, 2);
             QTemporaryDir dir;
             QVERIFY(dir.isValid());
+            QVERIFY(!p.manifest()["sourcePath"].toString().isEmpty());
             p.saveFolder(dir.path());
+            const auto standaloneJson = dir.filePath("standalone.json");
+            p.saveJsonFile(standaloneJson);
+            QVERIFY(!Project::readProject(standaloneJson).contains("sourcePath"));
             auto saved = Project::readProject(dir.path());
+            QVERIFY(!saved.contains("sourcePath"));
             saved["extensionExample"] = QJsonObject{{"keep", 42}};
             auto restored = Project::fromRom(rom);
             restored.applyManifest(saved);

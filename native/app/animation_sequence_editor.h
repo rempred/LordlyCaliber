@@ -38,6 +38,7 @@ class AnimationSequenceEditor : public QWidget {
     bool exportAnimation(const QString &path, AnimationExport);
     bool exportWebm(const QString &path);
     void setSelectedFrameTicks(int ticks);
+    void setSyncIdleVariations(bool value) { syncIdleVariations_ = value; }
 
   signals:
     void frameStateChanged(int totalFrames, int selectedCount, int currentTicks);
@@ -89,7 +90,7 @@ class AnimationSequenceEditor : public QWidget {
     ActorPoseEditor *preview_ = nullptr;
     QVector<QWidget *> advanced_;
     QWidget *assignmentControls_ = nullptr;
-    bool guided_ = false, durationEdit_ = false;
+    bool guided_ = false, durationEdit_ = false, syncIdleVariations_ = false;
     QWidget *rawWorkspace_ = nullptr, *frameWorkspace_ = nullptr, *frameTools_ = nullptr;
     QWidget *framePreviewHost_ = nullptr, *stageHeaderHost_ = nullptr;
     QSplitter *rawSplit_ = nullptr, *stageSplit_ = nullptr;

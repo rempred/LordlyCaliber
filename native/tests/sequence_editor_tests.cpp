@@ -2783,14 +2783,20 @@ class SequenceEditorTests : public QObject {
             QVERIFY(!frames->isWrapping());
             QCOMPARE(frames->flow(), QListView::LeftToRight);
 
-            // Empty and "Unidentified animation" slots are hidden by default until raw toggle is checked.
+            // Empty, "Unidentified animation", and "Idle variation 1–4" slots are hidden by default until raw toggle is checked.
             auto showRaw = editor.findChild<QCheckBox *>("combatShowRawSlots");
             QVERIFY(showRaw && !showRaw->isChecked());
-            for (int i = 0; i < moveList->count(); ++i)
+            for (int i = 0; i < moveList->count(); ++i) {
                 QVERIFY(!moveList->item(i)->text().startsWith("Unidentified animation"));
+                QVERIFY(!moveList->item(i)->text().startsWith("Idle variation "));
+            }
             const int defaultMoveCount = moveList->count();
             showRaw->setChecked(true);
             QVERIFY(moveList->count() > defaultMoveCount);
+            bool sawIdleVar = false;
+            for (int i = 0; i < moveList->count(); ++i)
+                sawIdleVar |= moveList->item(i)->text() == "Idle variation 1";
+            QVERIFY(sawIdleVar);
             showRaw->setChecked(false);
             QCOMPARE(moveList->count(), defaultMoveCount);
 
@@ -2817,7 +2823,24 @@ class SequenceEditorTests : public QObject {
             QVERIFY(editor.findChild<QWidget *>("sequenceStageHeader")->height() >= 20);
             QVERIFY(!editor.findChild<QPushButton *>("combatPillBlocked")->isVisible());
             QCOMPARE(editor.findChild<QLabel *>("combatActiveMoveTitle")->text(), QString("Idle"));
-            QVERIFY(editor.grab().save("native/build/combat-studio-motion-v2.png"));
+
+            // Editing Idle while raw slots are hidden synchronizes Idle variations 1–4 (poses 1..4) in one Undo step.
+            const auto beforeIdleSeqs = project.animationSequences()->json();
+            auto sequence = editor.findChild<AnimationSequenceEditor *>();
+            QVERIFY(sequence);
+            auto idleAsset = SpriteAsset::blank("Unified idle", {8, 8});
+            idleAsset.frames[0].ticks = 3;
+            idleAsset.frames[0].layers[0].image.fill(Qt::cyan);
+            sequence->applyReplacement(replaceCombatAnimation(project, {2, 0, -1}, idleAsset, true));
+            QCOMPARE(undo.count(), 1);
+            const auto *syncedDesc = project.animationSequences()->find(2, 0);
+            QVERIFY(syncedDesc);
+            const auto syncedBank = syncedDesc->poses();
+            for (int v = 1; v <= 4; ++v)
+                QCOMPARE(syncedBank.effective(v).source, syncedBank.effective(0).source);
+            undo.undo();
+            QCOMPARE(project.animationSequences()->json(), beforeIdleSeqs);
+            undo.clear();
 
             // Stage pills synchronize bidirectionally with backing side/variant/mode state.
             editor.findChild<QPushButton *>("combatPillEnemy")->click();
@@ -2839,7 +2862,6 @@ class SequenceEditorTests : public QObject {
             QCOMPARE(mode->currentData().toInt(), 2);
             editor.findChild<QPushButton *>("combatPillNormal")->click();
             QCOMPARE(mode->currentData().toInt(), 0);
-            QVERIFY(editor.grab().save("native/build/combat-studio-attack-v2.png"));
 
             // Inspector frame duration spinbox stays synced with selected frame and edits ticks with Undo/Redo.
             frames->setCurrentRow(0, QItemSelectionModel::ClearAndSelect);
