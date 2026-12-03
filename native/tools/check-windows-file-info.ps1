@@ -4,6 +4,7 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 $expected = [version]$Version
+$expectedBuild = if ($expected.Build -ge 0) { $expected.Build } else { 0 }
 $descriptions = @{
     'LordlyCaliber' = 'Lordly Caliber ROM Editor'
     'LordlyCaliber-cli' = 'Lordly Caliber Command-line Tool'
@@ -22,7 +23,7 @@ foreach ($name in $descriptions.Keys) {
     foreach ($prefix in @('File', 'Product')) {
         if ($info."${prefix}MajorPart" -ne $expected.Major -or
             $info."${prefix}MinorPart" -ne $expected.Minor -or
-            $info."${prefix}BuildPart" -ne $expected.Build -or
+            $info."${prefix}BuildPart" -ne $expectedBuild -or
             $info."${prefix}PrivatePart" -ne 0) {
             throw "$name Windows numeric $prefix version differs from $Version.0"
         }

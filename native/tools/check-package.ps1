@@ -44,7 +44,7 @@ try {
     $messages = & (Join-Path $Package 'LordlyCaliber-cli.exe') --rom $RomPath --workspace $workspaceCommands
     if ($LASTEXITCODE -ne 0 -or $messages.Count -ne 2 -or
         !(($messages[0] | ConvertFrom-Json).ready) -or
-        !(($messages[1] | ConvertFrom-Json).result.items -contains 'Consumables')) {
+        !(($messages[1] | ConvertFrom-Json).result.items -contains 'Items and Shops')) {
         throw 'Packaged headless workspace could not open the editor.'
     }
     if ((Get-Content -LiteralPath (Join-Path $Package 'README.md') -TotalCount 1) -ne "# Lordly Caliber $packageVersion") {

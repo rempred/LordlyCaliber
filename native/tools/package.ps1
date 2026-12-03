@@ -16,7 +16,7 @@ if ($revisions.Count -ne $catalogs.Count -or !$revisions[0] -or @($revisions | S
 }
 $buildRoot = Join-Path $sourceRoot 'build\Release'
 $packageVersion = (Get-Item -LiteralPath (Join-Path $buildRoot 'LordlyCaliber.exe')).VersionInfo.ProductVersion
-if ($packageVersion -notmatch '^\d+\.\d+\.\d+$') { throw 'Build an editor with valid Windows version information first.' }
+if ($packageVersion -notmatch '^\d+\.\d+(\.\d+)?$') { throw 'Build an editor with valid Windows version information first.' }
 if (!$N64Tools) { $N64Tools = Join-Path $sourceRoot '.local\n64-toolchain' }
 if (!$Destination) {
     $Destination = if ($Live) { Join-Path $sourceRoot 'live' }
