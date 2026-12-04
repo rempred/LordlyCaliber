@@ -60,6 +60,7 @@ void tab(QTabWidget *tabs, const QString &name) {
     QFAIL(qPrintable("Missing workspace tab " + name));
 }
 void chooseFile(const QString &path) {
+    QTRY_VERIFY_WITH_TIMEOUT(qobject_cast<QFileDialog *>(QApplication::activeModalWidget()), 5000);
     auto d = qobject_cast<QFileDialog *>(QApplication::activeModalWidget());
     QVERIFY(d);
     // Use the same filename field and acceptance path as the desktop dialog.
@@ -279,8 +280,8 @@ class StoryAuthoringTests : public QObject {
             QVERIFY(d);
             auto confirm = button(d, "confirmRomExport");
             QTRY_VERIFY_WITH_TIMEOUT(confirm && confirm->isEnabled(), 60000);
+            confirm->click();
             QTimer::singleShot(0, [filename] { chooseFile(filename); });
-            click(confirm);
         });
         exportAction->trigger();
         auto done = button(&window, "romBuildClose");

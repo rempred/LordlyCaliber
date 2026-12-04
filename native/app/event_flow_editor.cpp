@@ -781,6 +781,9 @@ void EventFlowEditor::editTree(QString id,QVector<int> path,int offset,QJsonObje
 }
 void EventFlowEditor::addRetailRuleControls(QVBoxLayout *layout,const StoryEvent &event){
     if(!canChangeTrigger(row_,event))return;
+    if(!EventAuthoring::newMissionSlot(row_) && row_>=2 &&
+       event.entry>=SceneEvents::retailRow(project_->rom(),row_).size())
+        return;
     if(event.disabled)layout->addWidget(label("This game rule is disabled and will be skipped during gameplay."));
     auto controls=new QHBoxLayout;
     if(row_!=1){

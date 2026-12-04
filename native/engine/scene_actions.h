@@ -69,6 +69,7 @@ struct SceneCastMember {
     int defaultSide = 0;
     int defaultMirror = 0;
     int defaultPointerEdge = 0;
+    int defaultVariant = 0;
     bool hasWindowPreset = false;
     bool isProtagonist = false;
     QString speakerName;

@@ -192,18 +192,92 @@ QByteArray compileAll(const QByteArray &source,int row,const QJsonArray &trees,c
             (follows?last:first)[group]<<entry;
     }
     for(int group:changed){
-        const int at=c.bytes.size();
-        if(at>65534)throw Error("Event table exceeds its native pointer range");
-        int count=0,activeRetail=0;
+        int activeRetail=0;
         for(int entry:groups[group])if(!disabledEntries.contains(entry))++activeRetail;
+        QVector<int> order;
         auto writeRule=[&](auto &self,int entry)->void {
             for(int other:before[group].value(entry))self(self,other);
-            if(!disabledEntries.contains(entry)){word(c.bytes,entry>>8,entry);++count;}
+            if(!disabledEntries.contains(entry))order<<entry;
             for(int other:after[group].value(entry))self(self,other);
         };
         for(int entry:first[group]+groups[group]+last[group])writeRule(writeRule,entry);
-        if(count!=activeRetail+authoredGroups.values().count(group))
+        if(order.size()!=activeRetail+authoredGroups.values().count(group))
             throw Error("These rules refer to each other for their position. Choose a different rule.");
+
+        // Retail mission-completion handlers end with `68 token; 11 00` (an outer
+        // game-mode transition such as post-mission save menu 27 or return 0),
+        // which exits Group 5 dispatch immediately. When authored rules are placed
+        // AFTER a retail completion handler, defer that transition to a trailing
+        // Group 5 epilogue handler so the authored post-ending rules actually run.
+        if(group==5 && row>=2 && !EventAuthoring::newMissionSlot(row)){
+            QVector<int> retailNeedingDeferral;
+            for(int idx=0;idx<order.size();++idx){
+                if(order[idx]>=source.size())continue;
+                bool hasLaterAuthored=false;
+                for(int j=idx+1;j<order.size();++j)
+                    if(order[j]>=source.size()){hasLaterAuthored=true;break;}
+                if(hasLaterAuthored)retailNeedingDeferral<<order[idx];
+            }
+            if(!retailNeedingDeferral.isEmpty()){
+                auto isCmp=[](int op){
+                    return op>=0xa0 && op<=0xff &&
+                           QSet<int>{1,2,3,6,7,11,12,13,14,15}.contains(op&15);
+                };
+                QSet<int> exitOffsets;
+                int deferredToken=-1;
+                bool canDefer=true;
+                for(int startEntry:retailNeedingDeferral){
+                    QVector<int> pending{startEntry};
+                    QSet<int> seen;
+                    while(!pending.isEmpty()){
+                        const int p=pending.takeLast();
+                        if(seen.contains(p)||p<12||p+2>source.size())continue;
+                        seen.insert(p);
+                        const int op=u8(c.bytes,p),arg=u8(c.bytes,p+1),next=p+2;
+                        if(op==0x11){
+                            if(p>=2 && u8(c.bytes,p-2)==0x68 && u8(c.bytes,p-1)==1 && arg==0)
+                                continue;
+                            if(arg==0 && p>=2 && u8(c.bytes,p-2)==0x68){
+                                const int tok=u8(c.bytes,p-1);
+                                if(deferredToken<0)deferredToken=tok;
+                                else if(deferredToken!=tok)canDefer=false;
+                                exitOffsets.insert(p);
+                            }else{
+                                canDefer=false;
+                            }
+                            continue;
+                        }
+                        if(op==0x12||op==0x2f)continue;
+                        if((op==2||op==3) && p>=2 && u8(c.bytes,p-2)==0x68){
+                            const int target=quint16(next/2+(arg<<8)+u8(c.bytes,p-1))*2;
+                            pending<<target;
+                            if(op==3)pending<<next;
+                            continue;
+                        }
+                        if(op==2)continue;
+                        if(op==1){pending<<(next+qint8(arg)*2);continue;}
+                        if(isCmp(op)||op==0x2d){pending<<next<<(next+qint8(arg)*2);continue;}
+                        pending<<next;
+                    }
+                }
+                if(canDefer && deferredToken>=0 && !exitOffsets.isEmpty()){
+                    for(int p:exitOffsets){
+                        c.bytes[p-2]=static_cast<char>(quint8(0x90));
+                        c.bytes[p-1]=char(0);
+                        c.bytes[p]=char(0x2f);
+                        c.bytes[p+1]=char(0);
+                    }
+                    const int epilogue=c.bytes.size();
+                    word(c.bytes,0x68,deferredToken);
+                    word(c.bytes,0x11,0);
+                    order<<epilogue;
+                }
+            }
+        }
+
+        const int at=c.bytes.size();
+        if(at>65534)throw Error("Event table exceeds its native pointer range");
+        for(int entry:order)word(c.bytes,entry>>8,entry);
         word(c.bytes,255,255);put16(c.bytes,group*2,at);
     }
     if(c.bytes.size()>65534)throw Error("Event program exceeds its native pointer range");return c.bytes;

@@ -1072,6 +1072,39 @@ void SceneActionEditor::addAsset(bool sprite, int bank, int animation, int facin
         const bool sentinel = sprite && args[4] == quint32(-1) && args[5] == quint32(-1);
         if (sentinel)
             args[4] = args[5] = 0;
+        if (!sprite && edit.program.resourceClass() == 5) {
+            bool hasLaterChannel = false;
+            int priorChannel = -1, priorScale = -1, priorOpacity = -1;
+            for (int ci = 0; ci < edit.program.commands.size(); ++ci) {
+                const auto &cmd = edit.program.commands[ci];
+                if (cmd.operands.size() != 2)
+                    continue;
+                const bool matchesSlot =
+                    cmd.operands[0] == 0xffffffffU || qint32(cmd.operands[0]) == slot;
+                if (!matchesSlot)
+                    continue;
+                if (ci > edit.command && cmd.opcode == 0x1c)
+                    hasLaterChannel = true;
+                if (ci < edit.command) {
+                    if (cmd.opcode == 0x1c)
+                        priorChannel = int(cmd.operands[1]);
+                    else if (cmd.opcode == 0x1d)
+                        priorScale = int(cmd.operands[1]);
+                    else if (cmd.opcode == 0x48)
+                        priorOpacity = int(cmd.operands[1]);
+                }
+            }
+            int extraAt = edit.command + 1;
+            if (!hasLaterChannel && priorChannel >= 0)
+                edit.program.commands.insert(extraAt++,
+                                             {0, 0x1c, {quint32(slot), quint32(priorChannel)}});
+            if (!hasLaterChannel && priorScale > 0)
+                edit.program.commands.insert(extraAt++,
+                                             {0, 0x1d, {quint32(slot), quint32(priorScale)}});
+            if (!hasLaterChannel && priorOpacity > 0)
+                edit.program.commands.insert(extraAt++,
+                                             {0, 0x48, {quint32(slot), quint32(priorOpacity)}});
+        }
         edit.program = DirectorProgram::decode(edit.program.encode());
         if (sentinel) {
             edit.program =
@@ -1430,6 +1463,39 @@ void SceneActionEditor::composePoseStep(bool atPlayhead, int explicitInsertAt) {
             args[2] = quint32(chosenKeyOrPose);
             args[3] = quint32(chosenFacing);
             args[8] = quint32(chosenVariantOrFlags);
+            if (!t.isSprite && edited.resourceClass() == 5) {
+                bool hasLaterChannel = false;
+                int priorChannel = -1, priorScale = -1, priorOpacity = -1;
+                for (int ci = 0; ci < edited.commands.size(); ++ci) {
+                    const auto &cmd = edited.commands[ci];
+                    if (cmd.operands.size() != 2)
+                        continue;
+                    const bool matchesSlot =
+                        cmd.operands[0] == 0xffffffffU || qint32(cmd.operands[0]) == t.slot;
+                    if (!matchesSlot)
+                        continue;
+                    if (ci > insertedAt && cmd.opcode == 0x1c)
+                        hasLaterChannel = true;
+                    if (ci < insertedAt) {
+                        if (cmd.opcode == 0x1c)
+                            priorChannel = int(cmd.operands[1]);
+                        else if (cmd.opcode == 0x1d)
+                            priorScale = int(cmd.operands[1]);
+                        else if (cmd.opcode == 0x48)
+                            priorOpacity = int(cmd.operands[1]);
+                    }
+                }
+                int extraAt = insertedAt + 1;
+                if (!hasLaterChannel && priorChannel >= 0)
+                    edited.commands.insert(extraAt++,
+                                           {0, 0x1c, {quint32(t.slot), quint32(priorChannel)}});
+                if (!hasLaterChannel && priorScale > 0)
+                    edited.commands.insert(extraAt++,
+                                           {0, 0x1d, {quint32(t.slot), quint32(priorScale)}});
+                if (!hasLaterChannel && priorOpacity > 0)
+                    edited.commands.insert(extraAt++,
+                                           {0, 0x48, {quint32(t.slot), quint32(priorOpacity)}});
+            }
             edited = DirectorProgram::decode(edited.encode());
         } else if (t.isClassBody) {
             if (atPlayhead) {
@@ -2584,9 +2650,9 @@ void SceneActionEditor::changeDialogue(bool create, bool choice, bool atPlayhead
         castPreset->addItem("Custom / keep below", -1);
         for (int ci = 0; ci < castList.size(); ++ci) {
             const auto &m = castList[ci];
-            const auto slotText =
-                m.slot >= 0 ? QString("Actor %1").arg(m.slot) : QString("Portrait %1").arg(m.portraitId);
-            castPreset->addItem(QString("%1 (%2)").arg(m.displayName, slotText), ci);
+            const auto label = m.slot >= 0 ? m.displayName
+                                           : QString("%1 (Portrait %2)").arg(m.displayName).arg(m.portraitId);
+            castPreset->addItem(label, ci);
         }
         form->addRow("Cast preset", castPreset);
 
@@ -2631,7 +2697,7 @@ void SceneActionEditor::changeDialogue(bool create, bool choice, bool atPlayhead
                 QString who;
                 for (const auto &m : castList)
                     if (m.slot == slot) {
-                        who = m.displayName;
+                        who = m.speakerName.isEmpty() ? m.displayName : m.speakerName;
                         break;
                     }
                 speakerActor->addItem(
@@ -2836,6 +2902,11 @@ void SceneActionEditor::changeDialogue(bool create, bool choice, bool atPlayhead
                 const int pIdx = portrait->findData(m.portraitId);
                 if (pIdx >= 0)
                     portrait->setCurrentIndex(pIdx);
+            }
+            if (m.hasWindowPreset) {
+                const int vIdx = portraitVariant->findData(m.defaultVariant);
+                if (vIdx >= 0)
+                    portraitVariant->setCurrentIndex(vIdx);
             }
             mirrorPortrait->setChecked(m.defaultMirror != 0);
             presetWindowSide = m.defaultSide;

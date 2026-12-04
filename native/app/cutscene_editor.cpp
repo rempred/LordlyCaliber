@@ -816,8 +816,27 @@ void CutsceneEditor::createScene(bool blank) {
             source = uuid.isEmpty() ? SceneId(templates->currentData().toUInt())
                                     : SceneId::authored(uuid);
         }
+        const auto templateProg = programs().program(source);
         auto next = *project_->scenePrograms();
         const auto created = next.createScene(name->text(), source, blank);
+        if (blank && templateProg.resourceClass() == 5) {
+            auto prog = next.program(created);
+            auto exitIt = std::find_if(prog.commands.cbegin(), prog.commands.cend(),
+                                       [](const auto &command) { return command.opcode == 0x7d; });
+            if (exitIt != prog.commands.cend()) {
+                int insertPos = int(exitIt - prog.commands.cbegin());
+                for (const auto &tc : templateProg.commands) {
+                    if (tc.opcode == 0x80000000 || tc.opcode == 0x7d)
+                        break;
+                    if ((tc.opcode == 0x1c || tc.opcode == 0x1d || tc.opcode == 0x48) &&
+                        tc.operands.size() == 2 && tc.operands[0] == 0xffffffffU) {
+                        prog.commands.insert(insertPos++, {0, tc.opcode, tc.operands});
+                    }
+                }
+                prog = DirectorProgram::decode(prog.encode());
+                next.replace(created, prog.source);
+            }
+        }
         if (hold && hold->value()) {
             const auto program = next.program(created);
             const auto exit = std::find_if(program.commands.cbegin(), program.commands.cend(), [](const auto &command) { return command.opcode == 0x7d; });

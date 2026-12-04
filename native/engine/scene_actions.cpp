@@ -6,6 +6,8 @@
 #include <QFile>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QMutex>
+#include <QMutexLocker>
 #include <QRegularExpression>
 #include <algorithm>
 #include <limits>
@@ -574,6 +576,116 @@ QString extractCharacterName(const QString &catalogLabel, int portraitId) {
 bool notSymbolic(quint32 w) {
     return (w & 0xffffff00U) != 0x08880000U;
 }
+struct BankPortraitMap {
+    QMap<QPair<int, int>, int> byBankVariant;
+    QMap<int, QVector<int>> byBank;
+};
+BankPortraitMap loadBankPortraitMap(const Rom &rom) {
+    static QMutex mutex;
+    static QByteArray cachedKey;
+    static BankPortraitMap cachedMap;
+    const QByteArray key = rom.bytes().size() >= 64
+                               ? rom.bytes().first(64) + QByteArray::number(rom.bytes().size())
+                               : QByteArray{};
+    {
+        QMutexLocker lock(&mutex);
+        if (!key.isEmpty() && key == cachedKey)
+            return cachedMap;
+    }
+    BankPortraitMap built;
+    try {
+        rom.requireSupported();
+        const auto directors = Directors::load(rom);
+        QMap<QPair<int, int>, QMap<int, int>> counts;
+        auto scanProgram = [&](const DirectorProgram &prog) {
+            QMap<int, QPair<int, int>> slotsMap;
+            for (const auto &c : prog.commands) {
+                const auto &op = c.operands;
+                if (c.opcode == 0x14 && op.size() >= 9 && notSymbolic(op[0]) && op[0] < 28 &&
+                    notSymbolic(op[1]) && qint32(op[1]) > 0) {
+                    const int v = (notSymbolic(op[8]) && qint32(op[8]) >= 0) ? qint32(op[8]) : 0;
+                    slotsMap[int(op[0])] = {qint32(op[1]), v};
+                } else if (c.opcode == 3 && op.size() >= 8 && notSymbolic(op[0]) && op[0] < 28) {
+                    auto cur = slotsMap.value(int(op[0]), {-1, 0});
+                    if (notSymbolic(op[1]) && qint32(op[1]) > 0)
+                        cur.first = qint32(op[1]);
+                    if (notSymbolic(op[7]) && qint32(op[7]) >= 0)
+                        cur.second = qint32(op[7]);
+                    if (cur.first > 0)
+                        slotsMap[int(op[0])] = cur;
+                } else if (c.opcode == 0xbf && op.size() >= 13 && notSymbolic(op[3]) && op[3] < 28 &&
+                           notSymbolic(op[10]) && qint32(op[10]) > 0 && qint32(op[10]) <= 185) {
+                    const auto bv = slotsMap.value(int(op[3]), {-1, 0});
+                    if (bv.first > 0)
+                        ++counts[bv][qint32(op[10])];
+                }
+            }
+        };
+        for (const auto &entry : directors.entries())
+            scanProgram(entry.program);
+        for (const auto &entry : directors.continuations())
+            scanProgram(entry.program);
+        for (auto it = counts.cbegin(); it != counts.cend(); ++it) {
+            int bestPid = 0, bestCount = 0;
+            for (auto pit = it.value().cbegin(); pit != it.value().cend(); ++pit) {
+                if (pit.value() > bestCount || (pit.value() == bestCount && pit.key() < bestPid)) {
+                    bestPid = pit.key();
+                    bestCount = pit.value();
+                }
+            }
+            if (bestPid > 0) {
+                built.byBankVariant.insert(it.key(), bestPid);
+                auto &vec = built.byBank[it.key().first];
+                if (!vec.contains(bestPid))
+                    vec.append(bestPid);
+            }
+        }
+        // Pre-shift banks 1..13 that never speak in a retail 0xbf window (e.g. Bank 2 Amazon).
+        if (!rom.revision()) {
+            constexpr qsizetype at = 0x594280 + 0x1a8e7ae;
+            if (quint64(at) + 8 <= quint64(rom.bytes().size())) {
+                const quint32 payload = u32(rom.bytes(), at);
+                const quint32 decodedSize = u32(rom.bytes(), at + 4);
+                if (payload >= 4 && decodedSize > 0 && decodedSize <= 65536 &&
+                    quint64(at) + 4 + payload <= quint64(rom.bytes().size())) {
+                    const auto decoded =
+                        decodeLzss(rom.bytes().mid(at + 8, qsizetype(payload - 4)), decodedSize);
+                    QVector<quint16> offsets;
+                    for (qsizetype i = 0; i + 1 < decoded.size(); i += 2) {
+                        const quint16 off = u16(decoded, i);
+                        if (off == 0xffff)
+                            break;
+                        offsets << off;
+                    }
+                    for (int b = 1; b <= 13 && b < offsets.size(); ++b) {
+                        if (built.byBank.contains(b))
+                            continue;
+                        const qsizetype start = offsets[b];
+                        const qsizetype end =
+                            b + 1 < offsets.size() ? qsizetype(offsets[b + 1]) : decoded.size();
+                        int varIdx = 0;
+                        for (qsizetype v = start; v + 1 < end && v + 1 < decoded.size();
+                             v += 2, ++varIdx) {
+                            const int pid = int(u16(decoded, v) & 0x01ffU);
+                            if (pid > 0) {
+                                built.byBankVariant.insert({b, varIdx}, pid);
+                                if (!built.byBank[b].contains(pid))
+                                    built.byBank[b].append(pid);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    } catch (const std::exception &) {
+    }
+    if (!key.isEmpty()) {
+        QMutexLocker lock(&mutex);
+        cachedKey = key;
+        cachedMap = built;
+    }
+    return built;
+}
 } // namespace
 QVector<SceneObjectState> SceneActions::objectStatesBefore(const DirectorProgram &program,
                                                            int beforeCommand) {
@@ -731,6 +843,7 @@ QVector<SceneCastMember> SceneActions::discoverCast(const Rom &rom, const Direct
                 m.defaultSide = int(op[7]);
                 m.defaultMirror = int(op[8]);
                 m.defaultPointerEdge = int(op[9]);
+                m.defaultVariant = int(op[11]);
             }
             if (m.portraitId <= 0 && notSymbolic(op[10]) && qint32(op[10]) > 0)
                 m.portraitId = qint32(op[10]);
@@ -769,18 +882,18 @@ QVector<SceneCastMember> SceneActions::discoverCast(const Rom &rom, const Direct
         classes = ClassData::load(rom);
     } catch (const std::exception &) {
     }
+    const auto bankMap = loadBankPortraitMap(rom);
     QVector<SceneCastMember> out;
     for (auto &m : members) {
         if (m.portraitId <= 0) {
             if (m.classBody && m.classId > 0)
                 m.portraitId = m.classId;
-            else if (!m.classBody && m.bank > 0) {
-                try {
-                    const int autoP = SceneActors::automaticBankPortrait(rom, m.bank, m.variant);
-                    if (autoP > 0)
-                        m.portraitId = autoP;
-                } catch (const std::exception &) {
-                }
+            else if (!m.classBody && m.bank > 0 && m.variant >= 0) {
+                int pid = bankMap.byBankVariant.value({m.bank, m.variant}, 0);
+                if (pid <= 0)
+                    pid = bankMap.byBankVariant.value({m.bank, 0}, 0);
+                if (pid > 0)
+                    m.portraitId = pid;
             }
         }
         if (m.portraitId >= 81 && m.portraitId <= 83)
@@ -793,7 +906,8 @@ QVector<SceneCastMember> SceneActions::discoverCast(const Rom &rom, const Direct
             } catch (const std::exception &) {
             }
         }
-        const QString catLabel = classNames.value(QString::number(m.portraitId)).toString();
+        const QString catLabel =
+            m.portraitId > 0 ? classNames.value(QString::number(m.portraitId)).toString() : QString{};
         if (m.speakerName.isEmpty() && !catLabel.isEmpty())
             m.speakerName = extractCharacterName(catLabel, m.portraitId);
         if (!m.speakerName.isEmpty())
@@ -810,45 +924,13 @@ QString SceneActions::bankCharacterSummary(const Rom &rom, int bank) {
     if (bank < 1)
         return QString("Bank %1").arg(bank);
     const auto classNames = loadCatalogClassNames();
+    const auto bankMap = loadBankPortraitMap(rom);
     QStringList names;
-    try {
-        rom.requireSupported();
-        if (!rom.revision()) {
-            constexpr qsizetype at = 0x594280 + 0x1a8e7ae;
-            if (quint64(at) + 8 <= quint64(rom.bytes().size())) {
-                const quint32 payload = u32(rom.bytes(), at);
-                const quint32 decodedSize = u32(rom.bytes(), at + 4);
-                if (payload >= 4 && decodedSize > 0 && decodedSize <= 65536 &&
-                    quint64(at) + 4 + payload <= quint64(rom.bytes().size())) {
-                    const auto decoded =
-                        decodeLzss(rom.bytes().mid(at + 8, qsizetype(payload - 4)), decodedSize);
-                    QVector<quint16> offsets;
-                    for (qsizetype i = 0; i + 1 < decoded.size(); i += 2) {
-                        const quint16 off = u16(decoded, i);
-                        if (off == 0xffff)
-                            break;
-                        offsets << off;
-                    }
-                    if (bank < offsets.size()) {
-                        const qsizetype start = offsets[bank];
-                        const qsizetype end =
-                            bank + 1 < offsets.size() ? qsizetype(offsets[bank + 1]) : decoded.size();
-                        for (qsizetype v = start; v + 1 < end && v + 1 < decoded.size(); v += 2) {
-                            const int pid = int(u16(decoded, v) & 0x01ffU);
-                            if (pid <= 0)
-                                continue;
-                            const QString catLabel =
-                                classNames.value(QString::number(pid)).toString();
-                            const QString label =
-                                catLabel.isEmpty() ? QString() : extractCharacterName(catLabel, pid);
-                            if (!label.isEmpty() && !names.contains(label))
-                                names << label;
-                        }
-                    }
-                }
-            }
-        }
-    } catch (const std::exception &) {
+    for (int pid : bankMap.byBank.value(bank)) {
+        const QString catLabel = classNames.value(QString::number(pid)).toString();
+        const QString label = catLabel.isEmpty() ? QString() : extractCharacterName(catLabel, pid);
+        if (!label.isEmpty() && !names.contains(label))
+            names << label;
     }
     if (names.isEmpty())
         return QString("Bank %1").arg(bank);

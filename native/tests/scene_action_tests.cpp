@@ -2272,8 +2272,9 @@ class SceneActionTests : public QObject {
             const auto bank3Summary = SceneActions::bankCharacterSummary(project.rom(), 3);
             QVERIFY2(bank3Summary.contains("Rhade") && bank3Summary.contains("Dio"),
                      qPrintable(bank3Summary));
-            QVERIFY(SceneActions::bankCharacterSummary(project.rom(), 24).contains("Magnus"));
-            QVERIFY(SceneActions::bankCharacterSummary(project.rom(), 28).contains("Yumil"));
+            QVERIFY(SceneActions::bankCharacterSummary(project.rom(), 18).contains("Black Knight"));
+            QVERIFY(SceneActions::bankCharacterSummary(project.rom(), 30).contains("Magnus"));
+            QVERIFY(SceneActions::bankCharacterSummary(project.rom(), 34).contains("Yumil"));
 
             const auto states = SceneActions::objectStatesBefore(program, afterRebels);
             bool stateRhade = false;
