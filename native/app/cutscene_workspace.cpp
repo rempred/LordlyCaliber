@@ -306,6 +306,7 @@ void CutsceneEditor::createWorkspace(QTabWidget *pages){
     for (int i = 0; i < pages->count(); ++i)
         if (pages->tabText(i) == "Commands") pages->setTabText(i, "Raw commands");
     connect(scenePreview_,&ScenePreview::timelineChanged,timeline_,&SceneTimeline::updatePlayback);
+    connect(scenePreview_, &ScenePreview::promptWaitChanged, timeline_, &SceneTimeline::setWaitingForInput);
     connect(timeline_,&SceneTimeline::timeSelected,scenePreview_,&ScenePreview::seekToUpdate);
     connect(timeline_,&SceneTimeline::commandSelected,this,[this](int c){actionEditor_->selectCommand(c);timeline_->selectCommand(c);const auto &p=programs().program(selectedScene());if(c>=0&&c<p.commands.size())scenePreview_->seekToCommand(p.commands[c].word);});
     connect(timeline_,&SceneTimeline::commandActivated,this,[this](int c){actionEditor_->selectCommand(c);focusStepInspector();});

@@ -1084,6 +1084,110 @@ class StoryAuthoringTests : public QObject {
         }
         QVERIFY(sawMultiPageJeal);
     }
+
+    void timelinePlayheadHoldAndClipElisionOnPruflasVad() {
+        const auto input = qEnvironmentVariable("LORDLY_TEST_ROM");
+        if (input.isEmpty())
+            QSKIP("US Rev 0 ROM required");
+        const auto shotDir = qEnvironmentVariable("LORDLY_TIMELINE_SCREENSHOT_DIR");
+        applyEditorTheme(*qApp);
+
+        auto project = Project::fromRom(Rom::open(input));
+        project.loadScenePrograms();
+        project.loadDialogues();
+        project.loadSceneEvents();
+
+        // Locate the retail Pruflas & Vad cutscene ("A Bolmaukan, working with the...")
+        SceneId pruflasScene;
+        for (const auto &id : project.scenePrograms()->scenes()) {
+            const auto prog = project.scenePrograms()->program(id);
+            for (const auto &c : prog.commands) {
+                if (c.opcode == 0xbf && c.operands.size() == 13 &&
+                    (c.operands[1] & 0xffffff00U) != 0x08880000U &&
+                    (c.operands[2] & 0xffffff00U) != 0x08880000U) {
+                    const quint16 arc = quint16(c.operands[1]);
+                    const quint16 raw = quint16(c.operands[2]);
+                    const auto tbl = (raw & 0x8000) ? Dialogues::Table::Alternate : Dialogues::Table::Primary;
+                    if ((raw & 0x3fff) < project.dialogues()->entryCount(tbl, arc)) {
+                        if (project.dialogues()->entry(tbl, arc, raw & 0x3fff).contains("A Bolmaukan")) {
+                            pruflasScene = id;
+                            break;
+                        }
+                    }
+                }
+            }
+            if (pruflasScene)
+                break;
+        }
+        QVERIFY2(bool(pruflasScene), "Could not find retail Pruflas & Vad scene");
+
+        QUndoStack undo;
+        CutsceneEditor editor(project.rom(), nullptr, &project, &undo);
+        editor.resize(1500, 940);
+        editor.show();
+        auto *scenesList = editor.findChild<QListWidget *>("cutsceneScenes");
+        QTRY_VERIFY_WITH_TIMEOUT(scenesList && scenesList->count() > 1000, 15000);
+        editor.setCatalogVisible(false);
+        for (int i = 0; i < scenesList->count(); ++i) {
+            if (scenesList->item(i)->data(Qt::UserRole).toUInt() == pruflasScene.nativeKey) {
+                scenesList->setCurrentRow(i);
+                break;
+            }
+        }
+
+        auto *stage = editor.findChild<ScenePreview *>();
+        auto *timeline = editor.findChild<SceneTimeline *>();
+        auto *playBtn = stage->findChild<QPushButton *>("scenePlay");
+        auto *confirmBtn = stage->findChild<QPushButton *>("panelConfirm");
+        QVERIFY(stage && timeline && playBtn && confirmBtn);
+        QTRY_VERIFY_WITH_TIMEOUT(!stage->property("scenePreparing").toBool(), 15000);
+
+        // Speed up playback rate so reaching Pruflas's bubble (~105 updates) is fast
+        if (auto *rate = stage->findChild<QSpinBox *>("scenePlaybackRate"))
+            rate->setValue(120);
+
+        playBtn->click();
+        QVERIFY(playBtn->isChecked());
+        QTRY_VERIFY_WITH_TIMEOUT(stage->property("sceneWaitingForInput").toBool(), 10000);
+
+        const int heldTick = stage->property("sceneTick").toInt();
+        QVERIFY(heldTick > 30);
+        // Wait 200ms while Play remains checked: tick MUST stay stationary without Confirm (A)!
+        QTest::qWait(200);
+        QVERIFY(playBtn->isChecked());
+        QCOMPARE(stage->property("sceneTick").toInt(), heldTick);
+
+        // Verify playhead group is high-visibility (z >= 100, shows "Press A") and zero clips overflow with '\n'
+        bool sawPlayheadBadge = false;
+        int clipBoxesChecked = 0;
+        for (auto *item : timeline->scene()->items()) {
+            if (item->data(0).isValid()) {
+                if (auto *rect = qgraphicsitem_cast<QGraphicsRectItem *>(item)) {
+                    QVERIFY(rect->flags().testFlag(QGraphicsItem::ItemClipsChildrenToShape));
+                    ++clipBoxesChecked;
+                }
+                if (auto *txt = qgraphicsitem_cast<QGraphicsSimpleTextItem *>(item)) {
+                    QVERIFY2(!txt->text().contains('\n'),
+                             qPrintable("Clip text still contains newline: " + txt->text()));
+                }
+            } else if (auto *txt = qgraphicsitem_cast<QGraphicsSimpleTextItem *>(item)) {
+                if (txt->text().contains("Press A"))
+                    sawPlayheadBadge = true;
+            }
+        }
+        QVERIFY(clipBoxesChecked >= 3);
+        QVERIFY2(sawPlayheadBadge, "Expected playhead cap to display 'Press A' while waiting at prompt");
+
+        if (!shotDir.isEmpty()) {
+            QCoreApplication::processEvents();
+            editor.grab().save(QDir(shotDir).filePath("timeline_pruflas_vad_fixed.png"));
+        }
+
+        // Pressing Confirm (A) must immediately resume playback past heldTick!
+        confirmBtn->click();
+        QTRY_VERIFY_WITH_TIMEOUT(stage->property("sceneTick").toInt() > heldTick + 3, 5000);
+        playBtn->setChecked(false);
+    }
 };
 QTEST_MAIN(StoryAuthoringTests)
 #include "story_authoring_tests.moc"

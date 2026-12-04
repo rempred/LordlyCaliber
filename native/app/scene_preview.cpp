@@ -496,7 +496,14 @@ ScenePreview::ScenePreview(const Rom &rom, QWidget *parent)
     timer_ = new QTimer(this);
     timer_->setTimerType(Qt::PreciseTimer);
     connect(timer_, &QTimer::timeout, this, [this] {
+        if (waitingOnInteractivePrompt()) {
+            setWaitingForPrompt(true);
+            return;
+        }
+        setWaitingForPrompt(false);
         step();
+        if (timer_->isActive() && waitingOnInteractivePrompt())
+            setWaitingForPrompt(true);
         if (current_ && current_->finished && loop_->isChecked() && !preparing_) startPlayback();
     });
     connect(play_, &QPushButton::toggled, this, [this](bool checked) {
@@ -589,6 +596,7 @@ void ScenePreview::stop() {
     seekTarget_ = -1;
     commandSeekWord_ = -1;
     timer_->stop();
+    setWaitingForPrompt(false);
     const QSignalBlocker block(play_);
     play_->setChecked(false);
     play_->setText("Play");
@@ -635,8 +643,10 @@ void ScenePreview::panelButton(quint16 bit) {
         return;
     branchInput();
     pendingPressed_ |= bit;
-    if (!timer_->isActive())
-        step();
+    setWaitingForPrompt(false);
+    step();
+    if (timer_->isActive() && waitingOnInteractivePrompt())
+        setWaitingForPrompt(true);
 }
 ScenePreview::~ScenePreview() {
     stop();
@@ -734,6 +744,51 @@ bool ScenePreview::hasDialogue() const {
         if (current_->playback.dialogue()->resources.active(i))
             return true;
     return false;
+}
+bool ScenePreview::waitingOnInteractivePrompt() const {
+    if (!current_ || current_->stopped || preparing_ || pendingPressed_ != 0)
+        return false;
+    if (const auto *inputs = activeInputs(); inputs && inputs->automaticPages())
+        return false;
+    if (current_->playback.projection().remaining() > 0)
+        return false;
+    if (current_->playback.fade().slotActive() && current_->playback.fade().remaining() > 0)
+        return false;
+    for (int slot = 0; slot < 28; ++slot) {
+        const auto &motion = current_->playback.actors().motion(slot);
+        if (current_->playback.actors().actor(slot) && motion.present && motion.remaining > 0 &&
+            !motion.pause)
+            return false;
+    }
+    if (current_->dialogue && current_->playback.dialogue()) {
+        const int dState =
+            current_->dialogue->focusedState(current_->playback.dialogue()->resources);
+        if (dState == 3 || dState == 6 || dState == 7)
+            return true;
+    }
+    if (!current_->playback.panels().empty()) {
+        const auto &menu = current_->playback.panels().entities().last();
+        if (!menu.payload.isEmpty() && u32(menu.payload, 0x600) == 0x21003 &&
+            u8(menu.payload, 0x5f0) == 6 && u16(menu.record, 0x18) == 255 &&
+            !u16(menu.record, 0x28))
+            return true;
+    }
+    return false;
+}
+void ScenePreview::setWaitingForPrompt(bool waiting) {
+    if (waitingForPrompt_ == waiting)
+        return;
+    waitingForPrompt_ = waiting;
+    setProperty("sceneWaitingForInput", waitingForPrompt_);
+    if (panelControlsUi_) {
+        if (auto *confirmBtn = panelControlsUi_->findChild<QPushButton *>("panelConfirm")) {
+            confirmBtn->setStyleSheet(
+                waitingForPrompt_
+                    ? "QPushButton { border: 2px solid #b5541b; background: #f8e5be; color: #3a1f04; font-weight: bold; }"
+                    : QString{});
+        }
+    }
+    emit promptWaitChanged(sceneId_, waitingForPrompt_);
 }
 std::optional<QPointF> ScenePreview::dialoguePoint(const Snapshot &snapshot, int slot) const {
     const auto &playback = snapshot.playback;
@@ -2682,6 +2737,7 @@ void ScenePreview::present() {
     setProperty("sceneTick", tick_);
     setProperty("scenePreparing", preparing_);
     setProperty("sceneStopped", !current_ || current_->stopped);
+    setProperty("sceneWaitingForInput", waitingForPrompt_);
     int menuChoice = -1;
     if (current_ && !current_->playback.panels().empty()) {
         const auto &menu = current_->playback.panels().entities().last();

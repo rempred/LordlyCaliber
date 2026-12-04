@@ -76,6 +76,7 @@ class ScenePreview : public QWidget {
     void castDestination(bool sprite, int slot, SceneVector position, bool moving);
     void castEditable(bool editable);
     void timelineChanged(SceneId, const QMap<int, int> &commandTimes, int activeWord, int tick);
+    void promptWaitChanged(SceneId, bool waiting);
     void exitReached(SceneId, int word, const QSet<int> &actors, bool fade, int panUpdates, bool paused);
 
   public:
@@ -141,6 +142,9 @@ class ScenePreview : public QWidget {
     void skipScene();
     void panelButton(quint16);
     bool hasDialogue() const;
+    bool waitingOnInteractivePrompt() const;
+    void setWaitingForPrompt(bool waiting);
+    bool waitingForPrompt_ = false;
     bool scriptInputControls_ = false;
     std::optional<QPair<quint32,bool>> inputResource_;
     std::optional<QPointF> dialoguePoint(const Snapshot &, int slot) const;
