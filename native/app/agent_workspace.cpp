@@ -4,7 +4,9 @@
 #include "app/project_save_target.h"
 #include "app/theme.h"
 #include "app/view_drop.h"
+#include "rebuild/compiler.h"
 #include <QAbstractButton>
+#include <QTemporaryDir>
 #include <QAbstractItemView>
 #include <QAccessible>
 #include <QAction>
@@ -51,8 +53,8 @@ void send(const QJsonObject &o) {
 }
 class Workspace {
   public:
-    Workspace(MainWindow &window, const QString &commandFile)
-        : window_(window), commandFile_(commandFile) {}
+    Workspace(MainWindow &window, const QString &commandFile, const QString &tools)
+        : window_(window), commandFile_(commandFile), tools_(tools) {}
     QJsonValue handle(const QJsonObject &command) {
         const auto op = command["op"].toString();
         auto root = QApplication::activePopupWidget();
@@ -198,6 +200,37 @@ class Workspace {
             if (!window_.saveProjectTo(path, false))
                 throw Error("The editor did not save the project");
             return path;
+        }
+        if (op == "export") {
+            if (root != &window_)
+                throw Error("Finish the open dialog before exporting");
+            const auto path = command["path"].toString();
+            if (path.isEmpty())
+                throw Error("export needs a destination ROM path");
+            const auto snapshot = window_.activitySnapshot();
+            const QFileInfo outInfo(path), srcInfo(snapshot.rom().sourcePath());
+            if (outInfo.absoluteFilePath().compare(srcInfo.absoluteFilePath(),
+                                                   Qt::CaseInsensitive) == 0 ||
+                (!outInfo.canonicalFilePath().isEmpty() &&
+                 outInfo.canonicalFilePath() == srcInfo.canonicalFilePath()))
+                throw Error("Export destination must not overwrite the source ROM");
+            if (!commandFile_.isEmpty() && outInfo == QFileInfo(commandFile_))
+                throw Error("Export destination overlaps the workspace command file");
+            QTemporaryDir buildDir(QDir(QDir::tempPath()).filePath("lordly-ws-export-XXXXXX"));
+            if (!buildDir.isValid())
+                throw Error("Cannot create temporary workspace export directory");
+            const bool wantPlan = command["buildPlan"].toBool(false);
+            QJsonArray modules, steps;
+            const auto built = rebuild(snapshot, tools_, buildDir.path(), {},
+                                       wantPlan ? &modules : nullptr, wantPlan ? &steps : nullptr);
+            exportRom(snapshot, built, path);
+            QJsonObject out{{"output", path},
+                            {"build", QJsonArray::fromStringList(built.report)}};
+            if (wantPlan) {
+                out["modules"] = modules;
+                out["steps"] = steps;
+            }
+            return out;
         }
         QObject *obj = root;
         if (command.contains("id")) {
@@ -719,13 +752,15 @@ class Workspace {
     }
     MainWindow &window_;
     QString commandFile_;
+    QString tools_;
     QPointer<QWidget> preferred_;
     QVector<QPointer<QObject>> objects_;
     QHash<QObject *, int> ids_;
     Qt::MouseButtons held_;
 };
 } // namespace
-int runAgentWorkspace(QApplication &app, Project project, const QString &input) {
+int runAgentWorkspace(QApplication &app, Project project, const QString &input,
+                      const QString &tools) {
     applyEditorTheme(app);
     app.setQuitOnLastWindowClosed(false);
     QFile script;
@@ -734,10 +769,31 @@ int runAgentWorkspace(QApplication &app, Project project, const QString &input) 
         if (!script.open(QIODevice::ReadOnly))
             throw Error("Cannot open workspace command file");
     }
+    QString resolvedTools = tools;
+    if (resolvedTools.isEmpty()) {
+        const auto bundled =
+            QDir(QCoreApplication::applicationDirPath()).filePath("n64-toolchain");
+        if (QFileInfo::exists(bundled))
+            resolvedTools = bundled;
+        else if (!qEnvironmentVariableIsEmpty("LORDLY_N64_TOOLCHAIN"))
+            resolvedTools = qEnvironmentVariable("LORDLY_N64_TOOLCHAIN");
+        else {
+            const QDir appDir(QCoreApplication::applicationDirPath());
+            for (const char *rel : {"../.local/n64-toolchain", "../../.local/n64-toolchain"}) {
+                const auto candidate = appDir.filePath(rel);
+                if (QFileInfo::exists(candidate)) {
+                    resolvedTools = QFileInfo(candidate).absoluteFilePath();
+                    break;
+                }
+            }
+            if (resolvedTools.isEmpty())
+                resolvedTools = bundled;
+        }
+    }
     MainWindow window(nullptr, true);
     window.installProject(std::move(project));
     window.show();
-    Workspace workspace(window, script.fileName());
+    Workspace workspace(window, script.fileName(), resolvedTools);
     send({{"ready", true}, {"protocol", 1}, {"onboarding", agentOnboarding()}});
     QSemaphore replied;
     bool failed = false;
@@ -762,9 +818,14 @@ int runAgentWorkspace(QApplication &app, Project project, const QString &input) 
                 &window,
                 [&, line] {
                     auto reply = std::make_shared<QJsonObject>();
-                    QTimer::singleShot(0, &window, [&, reply] {
-                        if (reply->value("ok").toBool() && !reply->contains("result")) {
-                            (*reply)["state"] = "awaitingDesktopInteraction";
+                    auto completed = std::make_shared<bool>(false);
+                    auto sent = std::make_shared<bool>(false);
+                    QTimer::singleShot(0, &window, [&, reply, completed, sent] {
+                        if (*sent)
+                            return;
+                        *sent = true;
+                        if (!*completed) {
+                            (*reply) = {{"ok", true}, {"state", "awaitingDesktopInteraction"}};
                             if (auto modal = QApplication::activeModalWidget())
                                 (*reply)["window"] = modal->windowTitle();
                         }
@@ -776,10 +837,16 @@ int runAgentWorkspace(QApplication &app, Project project, const QString &input) 
                         auto doc = QJsonDocument::fromJson(line);
                         if (!doc.isObject())
                             throw Error("Expected one JSON command object per line");
-                        (*reply)["ok"] = true;
-                        (*reply)["result"] = workspace.handle(doc.object());
+                        const auto val = workspace.handle(doc.object());
+                        if (!*sent) {
+                            *completed = true;
+                            (*reply) = {{"ok", true}, {"result", val}};
+                        }
                     } catch (const std::exception &e) {
-                        (*reply) = {{"ok", false}, {"error", QString::fromUtf8(e.what())}};
+                        if (!*sent) {
+                            *completed = true;
+                            (*reply) = {{"ok", false}, {"error", QString::fromUtf8(e.what())}};
+                        }
                     }
                 },
                 Qt::QueuedConnection);

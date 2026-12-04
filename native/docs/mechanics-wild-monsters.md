@@ -501,7 +501,7 @@ A class without a row reads the `FF FF FF FF` terminator, so b1 = 255 and the sc
 
 **Talker**
 
-First actor with `0x100` clear and leader flag `0x200` set (`func_0020C810`). Affinity reads the talker’s and target’s word at `+0x4C` (the class byte at `+0x4F`); the temperament row uses `+0x4B`.
+First actor with `0x100` clear and leader flag `0x200` set (`battle_roster_find_first_side_zero_with_flag_9`). Affinity reads the talker’s and target’s word at `+0x4C` (the class byte at `+0x4F`); the temperament row uses `+0x4B`.
 
 #### How to change it
 

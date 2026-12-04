@@ -201,8 +201,8 @@ Every location and value on this tab was read from the US retail ROM, and offset
 
 | Data | Location (z64 ROM) | Format | In the Editor |
 | --- | --- | --- | --- |
-| Evolution rows | `0x00228E68 + 11 × row`, rows 0–15 | Source, target, Element, six minima, Alignment min, max | Not exposed |
-| Attack conversion rows | `0x00239D48 + 5 × row`, rows 0–4 | Source, target, min STR, min VIT, trigger | Not exposed |
+| Evolution rows | `0x00228E68 + 11 × row`, rows 0–15 | Source, target, Element, six minima, Alignment min, max | Classes → Promotion (`promotions` / `promotion.set`) |
+| Attack conversion rows | `0x00239D48 + 5 × row`, rows 0–4 | Source, target, min STR, min VIT, trigger | Classes → Promotion (`promotions` / `promotion.set`) |
 | Class flags | `0x008ACB32 + class ID − 1`, 164 bytes | Bitmask: `10` may transform at scenario end, `20` may replace identity; low bits are status immunities | Not exposed |
 | Class default equipment | Class record B34–B41, at `0x0005DAD8 + (class ID + 1) × 72` | Four u16 item IDs | Classes tab |
 | Menu class requirements | Stat-gate LZSS resource at `0x023CDECE` | Eight bytes per class | Classes tab, Promotion |
@@ -297,7 +297,7 @@ z64 `0x00228E68 + 11 × row` (RAM `0x801E5B98` while the combat overlay is loade
 
 **In the Editor**
 
-Not exposed.
+Check `rules`, `attacks`, `promotions`, and `domains` in the native editor or CLI first; for unexposed code constants, use `patch.check` and `patch.put` rather than raw hex edits.
 
 #### How to change it
 
@@ -520,7 +520,7 @@ z64 `0x00239D48 + 5 × row` (RAM `0x801F6A78` while loaded).
 
 **In the Editor**
 
-Not exposed.
+Check `rules`, `attacks`, `promotions`, and `domains` in the native editor or CLI first; for unexposed code constants, use `patch.check` and `patch.put` rather than raw hex edits.
 
 #### How to change it
 
@@ -865,7 +865,7 @@ Classes 1–8: `08 30 00 30 30 30 30 30`. Soldier (`08`) can’t transform, Figh
 
 **In the Editor**
 
-Not exposed.
+Check `rules`, `attacks`, `promotions`, and `domains` in the native editor or CLI first; for unexposed code constants, use `patch.check` and `patch.put` rather than raw hex edits.
 
 #### How to change it
 

@@ -1,28 +1,119 @@
 #include "app/agent_commands.h"
 #include "app/agent_disassembly.h"
-#include "app/agent_rom_sources.h"
-#include "app/agent_schema.h"
 #include "app/agent_knowledge.h"
 #include "app/agent_patch_inspect.h"
+#include "app/agent_rom_sources.h"
 #include "app/agent_routine_check.h"
+#include "app/agent_schema.h"
+#include "app/agent_structured.h"
+#include "app/agent_xrefs.h"
 #include "engine/agent_activity.h"
 #include "engine/animation_file_import.h"
-#include "engine/combat_weapon_layers.h"
 #include "engine/archive.h"
+#include "engine/combat_weapon_layers.h"
 #include "engine/consumable_visual.h"
 #include "engine/project_references.h"
 #include "engine/scenario_seeder.h"
-#include "rebuild/compiler.h"
+#include "engine/weapon_status.h"
 #include "rebuild/agent_extension.h"
+#include "rebuild/compiler.h"
 #include <QBuffer>
 #include <QDirIterator>
 #include <QFile>
+#include <QFileInfo>
 #include <QJsonDocument>
 #include <QJsonParseError>
 #include <QTemporaryDir>
+#include <cmath>
 #include <limits>
 
 namespace lordly {
+
+qint64 agentInt(const QJsonValue &v, const QString &key) {
+    if (v.isDouble()) {
+        const double d = v.toDouble();
+        if (std::isfinite(d) && std::floor(d) == d && d >= -2147483648.0 && d <= 4294967295.0)
+            return v.toInteger();
+    } else if (v.isString()) {
+        const QString s = v.toString().trimmed();
+        if (!s.isEmpty()) {
+            bool ok = false;
+            if (s.startsWith('-')) {
+                const qlonglong n = s.toLongLong(&ok, 10);
+                if (ok && n >= -2147483648LL && n <= 4294967295LL)
+                    return qint64(n);
+            } else {
+                const qulonglong n =
+                    s.toULongLong(&ok, s.startsWith("0x", Qt::CaseInsensitive) ? 16 : 10);
+                if (ok && n <= 4294967295ULL)
+                    return qint64(n);
+            }
+        }
+    }
+    throw Error("Invalid integer for " + key);
+}
+
+int agentBoundedInt(const QJsonValue &v, const QString &key, int low, int high) {
+    const qint64 n = agentInt(v, key);
+    if (n < qint64(low) || n > qint64(high))
+        throw Error(QString("%1 out of range (%2..%3): %4").arg(key).arg(low).arg(high).arg(n));
+    return int(n);
+}
+
+QString agentReqStr(const QJsonObject &o, const QString &key) {
+    if (!o[key].isString() || o[key].toString().isEmpty())
+        throw Error("Expected nonempty string for " + key);
+    return o[key].toString();
+}
+
+QJsonObject agentBinaryJson(const QByteArray &bytes) {
+    return {{"size", bytes.size()},
+            {"sha256", QString::fromLatin1(sha256(bytes))},
+            {"base64", QString::fromLatin1(bytes.toBase64())}};
+}
+
+QJsonObject agentPngJson(const QImage &image, const QString &savePath) {
+    QByteArray bytes;
+    QBuffer out(&bytes);
+    out.open(QIODevice::WriteOnly);
+    if (image.isNull() || !image.save(&out, "PNG"))
+        throw Error("Cannot encode PNG image");
+    if (!savePath.isEmpty()) {
+        QDir().mkpath(QFileInfo(savePath).absolutePath());
+        atomicWrite(savePath, bytes);
+    }
+    auto obj = agentBinaryJson(bytes);
+    obj["mime"] = "image/png";
+    obj["width"] = image.width();
+    obj["height"] = image.height();
+    if (!savePath.isEmpty())
+        obj["file"] = QFileInfo(savePath).absoluteFilePath();
+    return obj;
+}
+
+QImage agentLoadPng(const QJsonObject &o) {
+    QImage img;
+    if (o.contains("file") && !o["file"].toString().isEmpty()) {
+        const QString path = o["file"].toString();
+        if (!img.load(path))
+            throw Error("Cannot read image file: " + path);
+        return img;
+    }
+    if (o.contains("base64") && !o["base64"].toString().isEmpty()) {
+        const auto bytes = QByteArray::fromBase64(o["base64"].toString().toLatin1(),
+                                                  QByteArray::AbortOnBase64DecodingErrors);
+        if (bytes.isEmpty() || !img.loadFromData(bytes))
+            throw Error("Cannot decode base64 image");
+        return img;
+    }
+    throw Error("Supply file (PNG path) or base64 image data");
+}
+
+void agentRequireRev0(const Project &p, const QString &op) {
+    if (p.runtimeRom().revision() != 0)
+        throw Error(op + " requires a US Rev 0 ROM");
+}
+
 namespace {
 struct Domain {
     std::function<QJsonObject(Project &)> read;
@@ -81,148 +172,216 @@ const QMap<QString, Domain> domains = {
     {"weaponTypes", {[](Project &p) { return p.weaponTypes().names(); }, &Project::setWeaponTypes}},
     {"personalNames",
      {[](Project &p) { return p.personalNames().json(); }, &Project::setPersonalNames}}};
+
 const QMap<QString, QString> operations = {
     {"capabilities", "structured command and workspace discovery, identical to --capabilities"},
     {"schema", "optional name; JSON request/response schemas and examples, without a ROM"},
     {"search", "ranked cross-library discovery by query or address and explicit address space"},
     {"choices", "table and field; fetch only that field's choice catalog"},
-    {"patch.check", "patch object or existing id; compile and inspect candidate size, fit, bytes "
-                    "and disassembly without changing the project; optional outputDirectory retains artifacts"},
-    {"routine.check", "compare original and exported candidate ROM routines on bounded named input cases"},
-    {"extension.options", "inspect active managed modules, applicable replacements and residency proof; "
-                          "report unsupported generic storage/hook requests"},
+    {"patch.check",
+     "patch object or existing id; compile and inspect candidate size, fit, bytes and annotated "
+     "disassembly (including active build modules) without changing the project"},
+    {"routine.check",
+     "compare original and candidate ROM or in-project build routines on bounded named input cases"},
+    {"extension.options",
+     "inspect active managed modules, applicable replacements and residency proof; report "
+     "unsupported generic storage/hook requests"},
     {"agent.edits",
      "project CLI activity, newest first, with status against current project values"},
-    {"lookup", "query words; search shipped reference passages and the per-function intake table. "
-               "Returns the file, line and matching text."},
-    {"symbol", "name; exact matched function, its source, original owned ranges and symbol "
-               "bindings, and other accepted sources that reference it."},
+    {"lookup", "query words; search shipped reference passages and the per-function intake table"},
+    {"symbol",
+     "name (case-insensitive); matched C function, unmatched assembly region or alias, exact "
+     "ranges, linker bindings, direct callers and outgoing callees"},
+    {"xrefs",
+     "name or address+space; incoming JAL/J callers, paired %hi/%lo global RAM reads/writes, "
+     "data pointer words, outgoing callees/globals and overlay coexistence"},
     {"missions",
      "list testable mission choices in the input ROM. Export first to test project edits."},
-    {"mission.seed", "choice from missions, optional army (base64 battery save) and slot "
-                     "(zero-based). Returns a prepared battery save as binary."},
+    {"mission.seed",
+     "choice from missions, optional army (base64 battery save) and slot (zero-based). Returns a "
+     "prepared battery save as binary."},
     {"domains", "list editable project domains"},
-    {"uses", "kind, id and optional key; find references through the editor and return navigable "
-             "locations"},
+    {"uses",
+     "kind, id and optional key; find references through the editor and return navigable locations"},
     {"issues", "review current export issues and their editor locations"},
     {"domain", "name; read the desktop domain model"},
-    {"combat.assignments", "read formation attacks, motions, sequences and artwork sources for a class and side"},
+    {"domain.set", "name and value object; apply the desktop domain validator"},
+    {"combat.motions", "list universal combat motion selectors (0..39) and action IDs"},
+    {"combat.assignments",
+     "read formation attacks, motions, sequences and artwork sources for a class and side"},
     {"combat.loop", "inspect the playback ending of a private frame sequence"},
-    {"combat.loop.set", "change the playback ending of a private frame sequence without importing artwork"},
+    {"combat.loop.set",
+     "change the playback ending of a private frame sequence without importing artwork"},
+    {"combat.replace",
+     "import body-only PNG or timed ZIP animation frames for one class motion or attack"},
+    {"combat.copy", "copy a motion or attack animation from one class/side to another"},
     {"combat.weaponLayers",
      "import separate body and equipped-weapon tracks for one class animation"},
-    {"domain.set", "name and value object; apply the desktop domain validator"},
-    {"create", "table (classes or items), name, optional template ID"},
-    {"text", "bank and id; omit bank to list banks"},
-    {"text.set", "bank, id and text"},
-    {"catalog", "optional name of a record choice table"},
+    {"create",
+     "create custom classes, items, attacks, shops, encounterPools, movementTypes, weaponTypes, "
+     "personalNames, categoryIcons, campaignIcons, storyFlags, scenes or scenarios"},
+    {"rename",
+     "rename classes, items, consumables, attacks, movementTypes, weaponTypes, personalNames, "
+     "categoryIcons, campaignIcons, campaignNodes, towns, families, scenes, storyFlags or randomNames"},
+    {"delete", "delete or soft-delete unreferenced custom content"},
+    {"restore", "restore soft-deleted custom content or reset a record to its retail baseline"},
+    {"attacks", "read decoded 1-based attack records, elements, formulas, targeting and status"},
+    {"attack.set", "update decoded attack fields, targeting, status, strikes, spellLinks or caption"},
+    {"promotions", "read decoded per-class promotion families, stat/alignment gates and evolution"},
+    {"promotion.set",
+     "update class promotion family/gates/compatibility, create/link families or edit evolution"},
+    {"consumables.effects", "read consumable item effect models, trees, visuals and catalog"},
+    {"consumable.effect.set",
+     "update a consumable's effect model or tree (auto-upgrading schema and syncing descriptions)"},
+    {"rules", "read experience scale, optional display tools, gameRules definitions/values and affinity"},
+    {"rules.set", "update experience scale, optional display tools, gameRules or leaderAffinity"},
+    {"shops", "read decoded shop inventories and town locations"},
+    {"shop.set", "update shop equipment/consumable IDs and optionally assign a town"},
+    {"world.towns", "read decoded stronghold/town records (1..316): name, morale, type, shop, facilities"},
+    {"world.town.set", "update a stronghold/town's name, morale, population, type, shop or facilities"},
+    {"world.scenario", "read a scenario's active strongholds/allegiances and buried treasures"},
+    {"world.scenario.set", "update scenario site allegiance or add/edit/remove buried treasures"},
+    {"campaign.map", "read all 40 physical campaign map nodes, roads and location icons"},
+    {"campaign.map.set", "update campaign map nodes or add/edit/remove roads"},
+    {"scenarios", "list scenarios with start time, base level and squad/route counts"},
+    {"scenario", "read a scenario's full decoded squads, 3x3 formations, equipment, AI orders and routes"},
+    {"scenario.set", "update scenario time/baseLevel or add/edit/remove squads, members and AI commands"},
+    {"encounters", "read neutral encounter pools, terrain rates, global rate and custom squads"},
+    {"encounter.set", "update encounter pool pairs, terrain rates, global rate or custom squads"},
+    {"training", "read the 48 training opponents, price factors and 3x3 squad formations"},
+    {"training.set", "update a training opponent's price factor or 3x3 squad members"},
+    {"battlefield", "read scenario battlefield boundaries, site coordinates, peaks and city props"},
+    {"battlefield.set", "paint battlefield terrain, move sites/boundaries, or edit peaks and cities"},
+    {"dialogues", "list or search spoken dialogue archives across retail and edited messages"},
+    {"dialogue", "read decoded speaker and spoken text entries in a dialogue archive"},
+    {"dialogue.set", "edit, append or restore spoken dialogue messages in an archive"},
+    {"scenes", "list retail and authored cutscene scripts, selectors and optional Director grammar"},
     {"scene",
-     "selector; inspect the current project script, including edited and newly authored scenes"},
+     "selector or authoredId; inspect project cutscene commands with operand roles and descriptions"},
+    {"scene.set", "update cutscene command operands, insert/remove commands or restore a scene"},
+    {"events", "inspect story/scenario event sites, bindings, custom flags and authoring catalogs"},
+    {"event.set", "bind scenes, manage flags/missions/world rules or compile structured event trees"},
+    {"artwork.export",
+     "export PNG for portrait, icon, army, categoryIcon, campaignBackground or campaignIcon"},
+    {"artwork.import",
+     "import/quantize PNG (or restore) for portrait, icon, army, categoryIcon, campaignBackground "
+     "or campaignIcon"},
+    {"sprites", "list project SpriteLibrary assets"},
+    {"sprite.import", "import a PNG into the project SpriteLibrary"},
+    {"sprite.export", "export a SpriteLibrary asset frame as PNG"},
+    {"text",
+     "bank and id (or classDescriptions / classId); omit bank to list banks"},
+    {"text.set", "bank and id (or classDescriptions / classId) and text"},
+    {"catalog", "optional name of a record choice table"},
     {"icon", "table (items or consumables) and id; render current icon as PNG"},
     {"use.animation", "id; return all four current menu frames as PNG"},
-    {"records", "table (classes, items, consumables), optional ids array, query and fields array; "
-                "returns current values"},
-    {"fields", "table; compact field keys, labels, ranges and choiceCatalog references; optional "
-               "query/group filters and includeChoices:true for legacy full maps"},
+    {"records",
+     "table (classes, items, consumables), optional ids array, query, fields array and includeDeleted"},
+    {"fields",
+     "table; compact field keys, labels, ranges and choiceCatalog references"},
     {"set",
-     "table, ids array, values object keyed by field; change every selected record together"},
+     "table, ids array, values object keyed by field (including statusOnHit on items)"},
     {"manifest", "current native project document, including authored assets"},
     {"apply",
      "manifest object containing a complete native project; uses the desktop project loader"},
     {"changes", "human-readable project changes"},
-    {"files", "optional query substring in packaged game sources, metadata and reference docs; "
-              "optional content substring"},
-    {"read", "path from files or a region assembly path; optional one-based line and count for "
-             "text excerpts"},
-    {"find", "path and literal query; return matching line numbers and text from packaged source, "
-             "documents or reconstructed assembly"},
-    {"owners", "optional query for a function name, path or linked symbol; returns code and data "
-               "placements, headers and bindings"},
-    {"regions", "optional query, kind or containing offset. Lists physical US Rev 0 ranges across "
-                "the cartridge."},
-    {"region", "name or assembly path from regions. Returns placements and assembled words with "
-               "decoded instructions, or raw region bytes."},
-    {"assembly", "offset in normalized ROM, size in bytes, RAM address; returns instruction words "
-                 "and mnemonics"},
-    {"bytes",
-     "offset in normalized ROM, size in bytes; returns original input data as base64 and digest"},
+    {"files", "optional query substring in packaged game sources, metadata and reference docs"},
+    {"read", "path from files or a region assembly path; optional one-based line and count"},
+    {"find", "path and literal query; return matching line numbers and text"},
+    {"owners", "optional query for a function name, path or linked symbol"},
+    {"regions", "optional query, kind or containing offset across US Rev 0"},
+    {"region", "name or assembly path from regions; returns placements and annotated instructions"},
+    {"assembly", "offset in normalized ROM, size in bytes, RAM address; returns annotated instructions"},
+    {"bytes", "offset in normalized ROM, size in bytes; returns original input data as base64"},
     {"assets", "optional query; lists named game archives from the input ROM"},
     {"asset", "offset of an archive header from assets; returns its decoded contents"},
     {"toolchain", "authenticated tools directory, executables and build manifest"},
     {"patches", "list project-owned C and assembly patches"},
-    {"patch.put", "patch object with id, language and source. Use owner for a matched single-entry "
-                  "function, offset/address/size/expectedSha256 for an explicit range, or "
-                  "module/expectedSourceSha256 from --build-plan for a relocated C module."},
+    {"patch.put", "install or update a project C or assembly patch (owner, range or module)"},
     {"patch.enable", "id and enabled boolean"},
     {"patch.remove", "id"}};
+
 QString required(const QJsonObject &o, const QString &key) {
-    if (!o[key].isString() || o[key].toString().isEmpty())
-        throw Error("Expected text for " + key);
-    return o[key].toString();
+    return agentReqStr(o, key);
 }
+
 qint64 integer(const QJsonValue &v, const QString &key) {
-    if (!v.isDouble() || v.toDouble() != double(v.toInteger(-1)) || v.toDouble() < -2147483648. ||
-        v.toDouble() > 4294967295.)
-        throw Error("Invalid integer for " + key);
-    return v.toInteger();
+    return agentInt(v, key);
 }
+
 QByteArray fileBytes(const QString &path) {
     QFile f(path);
     if (!f.open(QIODevice::ReadOnly))
         throw Error("Cannot read " + path);
     return f.readAll();
 }
+
 QJsonObject binary(const QByteArray &bytes) {
-    return {{"size", bytes.size()},
-            {"sha256", QString::fromLatin1(sha256(bytes))},
-            {"base64", QString::fromLatin1(bytes.toBase64())}};
+    return agentBinaryJson(bytes);
 }
+
 Table tableOf(const QJsonObject &o) {
     for (auto table : {Table::Classes, Table::Items, Table::Consumables})
         if (o["table"] == tableKey(table))
             return table;
     throw Error("Expected table classes, items or consumables");
 }
+
 int column(Table table, const QString &key) {
+    if (table == Table::Items && key == "statusOnHit")
+        return -2; // Virtual computed/writable weapon status field.
     const auto &fs = fields(table);
     for (int i = 0; i < fs.size(); ++i)
         if (fs[i].key == key)
             return i;
-    if (key == "name" || key == "id")
+    if (key == "name" || key == "id" || key == "deleted")
         throw Error(key + " is top-level record metadata, returned automatically by records; "
-                    "it is not a selectable values field. Use query to filter names.");
+                          "it is not a selectable values field. Use query to filter names.");
     QStringList keys;
     for (const auto &f : fs)
         keys.append(f.key);
+    if (table == Table::Items)
+        keys.append("statusOnHit");
     throw Error("Unknown " + tableKey(table) + " field: " + key + ". Use fields with table=" +
                 tableKey(table) + ". Valid keys: " + keys.join(", "));
 }
+
 QVector<int> rows(const Project &p, Table t, const QJsonObject &o, bool explicitIds) {
     QVector<int> result;
+    const bool includeDeleted = o["includeDeleted"].toBool(false);
+    const QString delKind = tableKey(t);
     if (!o.contains("ids") && !explicitIds) {
-        for (int i = 0; i < p.records(t).size(); ++i)
+        for (int i = 0; i < p.records(t).size(); ++i) {
+            if (!includeDeleted && (t == Table::Classes || t == Table::Items) &&
+                p.contentDeleted(delKind, i))
+                continue;
             result.append(i);
+        }
     } else {
         if (!o["ids"].isArray() || o["ids"].toArray().isEmpty())
             throw Error("Expected nonempty ids array");
         for (const auto &v : o["ids"].toArray()) {
-            auto id = integer(v, "record ID");
-            if (id < 0 || id >= p.records(t).size())
-                throw Error("Unknown record ID");
-            if (!result.contains(int(id)))
-                result.append(int(id));
+            const auto id = agentBoundedInt(v, "record ID", 0, int(p.records(t).size()) - 1);
+            if (!result.contains(id))
+                result.append(id);
         }
     }
     return result;
 }
+
 QString packageFile(const QDir &root, const QString &name) {
     if (!name.startsWith("game/") && !name.startsWith("reference/"))
         throw Error("Select a path returned by files");
-    auto absolute = QFileInfo(root.filePath(name)).canonicalFilePath();
+    QString mapped = name;
+    if (name.startsWith("reference/") && !QFileInfo::exists(root.filePath("reference")) &&
+        QFileInfo::exists(root.filePath("docs")))
+        mapped = "docs/" + name.mid(10);
+    auto absolute = QFileInfo(root.filePath(mapped)).canonicalFilePath();
     if (absolute.isEmpty() || !absolute.startsWith(root.canonicalPath() + '/', Qt::CaseInsensitive))
         throw Error("Missing package file: " + name);
     return absolute;
 }
+
 QJsonArray catalog(const QDir &root) {
     auto doc =
         QJsonDocument::fromJson(fileBytes(packageFile(root, "game/accepted/rom-owners.json")));
@@ -230,12 +389,12 @@ QJsonArray catalog(const QDir &root) {
         throw Error("Invalid matching C catalog");
     return doc["sources"].toArray();
 }
+
 QJsonValue regionQuery(const Project &p, const QDir &root, const QJsonObject &o) {
     if (p.runtimeRom().revision() != 0)
         throw Error("The physical source map covers US Rev 0");
-    const auto index =
-        QJsonDocument::fromJson(fileBytes(packageFile(root, "game/accepted/rom-index.json")))
-            .object();
+    const auto symbols = AgentSymbolIndex::load(root);
+    const auto &index = symbols->romIndexDoc();
     QJsonArray result;
     const auto query = o["query"].toString(), kind = o["kind"].toString();
     const auto addressFilter = o.contains("offset") ? integer(o["offset"], "offset") : -1;
@@ -244,7 +403,8 @@ QJsonValue regionQuery(const Project &p, const QDir &root, const QJsonObject &o)
     for (const auto &v : index["regions"].toArray()) {
         auto r = v.toObject();
         const auto start = r["offset"].toInteger(), size = r["size"].toInteger();
-        if (single && name != r["name"] && name != r["assembly"])
+        if (single && r["name"].toString().compare(name, Qt::CaseInsensitive) != 0 &&
+            r["assembly"].toString() != name)
             continue;
         if (!kind.isEmpty() && kind != r["kind"])
             continue;
@@ -265,7 +425,7 @@ QJsonValue regionQuery(const Project &p, const QDir &root, const QJsonObject &o)
             throw Error("Source region outside this ROM");
         r["sha256"] = QString::fromLatin1(sha256(bytes.mid(start, size)));
         if (r.contains("assembly"))
-            r["source"] = regionAssembly(p.runtimeRom(), r, mappings, false);
+            r["source"] = regionAssembly(p.runtimeRom(), r, mappings, false, symbols.get());
         else
             r["bytes"] = binary(bytes.mid(start, size));
         return r;
@@ -274,6 +434,7 @@ QJsonValue regionQuery(const Project &p, const QDir &root, const QJsonObject &o)
         throw Error("Unknown physical ROM region: " + name);
     return result;
 }
+
 QJsonObject preparePatch(const QDir &root, QJsonObject patch) {
     if (patch.contains("sourceFile")) {
         if (patch.contains("source"))
@@ -281,7 +442,7 @@ QJsonObject preparePatch(const QDir &root, QJsonObject patch) {
         const auto path = QFileInfo(required(patch, "sourceFile")).absoluteFilePath();
         auto bytes = fileBytes(path);
         if (bytes.startsWith(QByteArray::fromHex("efbbbf")))
-            bytes.remove(0, 3); // Windows PowerShell commonly writes a UTF-8 BOM.
+            bytes.remove(0, 3);
         const auto source = QString::fromUtf8(bytes);
         if (source.toUtf8() != bytes || bytes.contains('\0'))
             throw Error("patch.sourceFile must be UTF-8 text: " + path);
@@ -290,11 +451,18 @@ QJsonObject preparePatch(const QDir &root, QJsonObject patch) {
     }
     if (!patch.contains("owner"))
         return patch;
-    const auto name = required(patch, "owner");
+    const auto requestedName = required(patch, "owner");
     for (const auto &v : catalog(root)) {
         auto owner = v.toObject();
         const auto targets = owner["targets"].toArray();
-        if (!targets.contains(name))
+        QString canonicalTarget;
+        for (const auto &tv : targets) {
+            if (tv.toString().compare(requestedName, Qt::CaseInsensitive) == 0) {
+                canonicalTarget = tv.toString();
+                break;
+            }
+        }
+        if (canonicalTarget.isEmpty())
             continue;
         const auto parts = owner["parts"].toArray();
         if (targets.size() != 1 || parts.size() != 1 || !parts[0].toObject()["code"].toInt())
@@ -312,35 +480,80 @@ QJsonObject preparePatch(const QDir &root, QJsonObject patch) {
         patch["bindings"] = bindings;
         if (patch["language"] == "c") {
             if (!patch.contains("entry"))
-                patch["entry"] = name;
+                patch["entry"] = canonicalTarget;
             auto headers = patch["headers"].toObject();
+            const QString ownerSourceDir = QFileInfo(owner["sourcePath"].toString()).path();
             for (const auto &header : owner["headers"].toArray()) {
                 const auto h = header.toObject();
                 const auto data = fileBytes(packageFile(root, h["file"].toString()));
                 if (sha256(data) != h["sha256"].toString().toLower().toLatin1())
                     throw Error("Package header digest mismatch");
                 const auto path = h["path"].toString();
+                const QString text = QString::fromUtf8(data);
                 const auto key = path.startsWith("include/") ? path.mid(8) : path;
                 if (!headers.contains(key))
-                    headers[key] = QString::fromUtf8(data);
+                    headers[key] = text;
+                // Also expose source-directory-relative includes (e.g. src/boot/bitstream.h -> bitstream.h).
+                if (!ownerSourceDir.isEmpty() && ownerSourceDir != "." &&
+                    path.startsWith(ownerSourceDir + "/")) {
+                    const QString rel = path.mid(ownerSourceDir.size() + 1);
+                    if (!rel.isEmpty() && !headers.contains(rel))
+                        headers[rel] = text;
+                }
             }
             patch["headers"] = headers;
         }
+        patch.remove("owner");
         return patch;
     }
-    throw Error("No matched function named " + name);
+    throw Error("No matched function named " + requestedName);
 }
+
+void validateCommandKeys(const QString &op, const QJsonObject &command) {
+    static const QJsonObject allOps = agentSchema()["operations"].toObject();
+    if (!allOps.contains(op))
+        return;
+    const auto req = allOps[op].toObject()["request"].toObject();
+    if (req["additionalProperties"].toBool(true))
+        return;
+    const auto props = req["properties"].toObject();
+    for (const auto &k : command.keys()) {
+        if (!props.contains(k)) {
+            QStringList allowed = props.keys();
+            allowed.removeAll("op");
+            throw Error(QString("Unknown parameter \"%1\" for operation \"%2\". Valid parameters: %3")
+                            .arg(k, op, allowed.isEmpty() ? QString("(none)") : allowed.join(", ")));
+        }
+    }
+}
+
 QJsonValue execute(Project &p, const QJsonObject &o, const QDir &root, const QString &tools,
                    bool &edited) {
     const auto op = required(o, "op"), query = o["query"].toString();
+    validateCommandKeys(op, o);
+
     if (op == "capabilities")
         return agentCapabilityReport();
     if (op == "schema")
         return agentSchema(o["name"].toString());
     if (op == "search")
         return searchAgentKnowledge(root, o);
-    if (op == "routine.check")
+    if (op == "xrefs") {
+        if (p.runtimeRom().revision() != 0)
+            throw Error("xrefs requires a US Rev 0 input ROM");
+        return queryAgentXrefs(root, p.runtimeRom().bytes(), o);
+    }
+    if (op == "routine.check") {
+        if (o["useProjectBuild"].toBool(false)) {
+            QTemporaryDir buildDir(QDir(QDir::tempPath()).filePath("lordly-routine-XXXXXX"));
+            if (!buildDir.isValid())
+                throw Error("Cannot create temporary routine.check build directory");
+            const auto built = rebuild(p, tools, buildDir.path());
+            const auto candidateRom = Rom::fromBytes(built.image, "in-memory project build");
+            return agentRoutineCheck(p.rom(), root.absolutePath(), o, &candidateRom);
+        }
         return agentRoutineCheck(p.rom(), root.absolutePath(), o);
+    }
     if (op == "extension.options")
         return agentExtensionOptions(p, tools, o);
     if (op == "patch.check") {
@@ -370,7 +583,10 @@ QJsonValue execute(Project &p, const QJsonObject &o, const QDir &root, const QSt
         QTemporaryDir directory(QDir(parent).filePath("lordly-patch-check-XXXXXX"));
         if (!directory.isValid())
             throw Error("Cannot create patch.check work directory");
-        auto result = inspectAgentPatch(patch, compiler, directory.path(), p.rom());
+        const auto symbols =
+            p.runtimeRom().revision() == 0 ? AgentSymbolIndex::load(root) : nullptr;
+        auto result = inspectAgentPatch(patch, compiler, directory.path(), p.rom(), &p, tools,
+                                        symbols.get());
         result["artifactsRetained"] = retain;
         if (retain) {
             directory.setAutoRemove(false);
@@ -382,15 +598,30 @@ QJsonValue execute(Project &p, const QJsonObject &o, const QDir &root, const QSt
     }
     if (op == "agent.edits")
         return agentEditRows(p);
+
+    // Structured high-level domain operations.
+    {
+        QJsonValue structuredOut;
+        if (tryStructuredCombatOp(p, o, structuredOut, edited) ||
+            tryStructuredWorldOp(p, o, structuredOut, edited) ||
+            tryStructuredStoryOp(p, o, structuredOut, edited) ||
+            tryStructuredArtworkOp(p, o, structuredOut, edited))
+            return structuredOut;
+    }
+
     QJsonArray result;
     if (op == "lookup") {
         const auto terms = required(o, "query").simplified().split(' ', Qt::SkipEmptyParts);
         if (terms.isEmpty())
             throw Error("Supply a search term");
-        const QDir references(root.filePath("reference"));
+        const QString refFolder =
+            QFileInfo::exists(root.filePath("reference")) ? "reference" : "docs";
+        const QDir references(root.filePath(refFolder));
         if (!references.exists())
             throw Error("Missing portable reference library");
         for (const auto &file : references.entryList({"*.md", "*.tsv"}, QDir::Files, QDir::Name)) {
+            if (refFolder == "docs" && file == "releases.md")
+                continue;
             const auto path = "reference/" + file;
             auto lines = QString::fromUtf8(fileBytes(packageFile(root, path))).split('\n');
             for (int i = 0; i < lines.size(); ++i) {
@@ -416,25 +647,8 @@ QJsonValue execute(Project &p, const QJsonObject &o, const QDir &root, const QSt
     }
     if (op == "symbol") {
         const auto name = required(o, "name");
-        QJsonObject owner;
-        QJsonArray references;
-        for (const auto &v : catalog(root)) {
-            const auto row = v.toObject();
-            if (row["targets"].toArray().contains(name))
-                owner = row;
-            const auto bindings = row["bindings"].toObject();
-            if (bindings.contains(name))
-                references.append(QJsonObject{{"source", row["source"]},
-                                              {"targets", row["targets"]},
-                                              {"linkedAddress", bindings[name]}});
-        }
-        const auto resolved = resolveAgentKnowledge(
-            root, name, p.runtimeRom().revision() == 0 ? p.runtimeRom().bytes() : QByteArray());
-        if (owner.isEmpty() && references.isEmpty() && resolved["matches"].toArray().isEmpty() &&
-            resolved["references"].toArray().isEmpty())
-            throw Error("Unknown game symbol: " + name);
-        return QJsonObject{{"name", name}, {"owner", owner}, {"referencedBy", references},
-                           {"resolved", resolved}};
+        return lookupAgentSymbol(
+            root, p.runtimeRom().revision() == 0 ? p.runtimeRom().bytes() : QByteArray(), name);
     }
     if (op == "missions" || op == "mission.seed") {
         if (p.runtimeRom().revision())
@@ -449,9 +663,8 @@ QJsonValue execute(Project &p, const QJsonObject &o, const QDir &root, const QSt
                                           {"node", choice.route.node}});
             return result;
         }
-        const auto choice = integer(o["choice"], "choice");
-        if (choice < 0 || choice >= seeder.choices().size())
-            throw Error("Unknown mission choice");
+        const auto choice = agentBoundedInt(o["choice"], "choice", 0,
+                                            int(seeder.choices().size()) - 1);
         std::optional<SaveDocument> donor;
         if (o.contains("army")) {
             const auto bytes = QByteArray::fromBase64(required(o, "army").toLatin1(),
@@ -460,10 +673,10 @@ QJsonValue execute(Project &p, const QJsonObject &o, const QDir &root, const QSt
             if (!donor->battery())
                 throw Error("Supply a battery save for a donor army");
             if (o.contains("slot"))
-                donor->selectSlot(int(integer(o["slot"], "slot")));
+                donor->selectSlot(agentBoundedInt(o["slot"], "slot", 0, 15));
         } else if (o.contains("slot"))
             throw Error("slot requires a donor army");
-        return binary(seeder.seed(int(choice), donor ? &*donor : nullptr));
+        return binary(seeder.seed(choice, donor ? &*donor : nullptr));
     }
     if (op == "region" || op == "regions")
         return regionQuery(p, root, o);
@@ -482,11 +695,21 @@ QJsonValue execute(Project &p, const QJsonObject &o, const QDir &root, const QSt
                                           {"blocking", issue.blocking},
                                           {"location", location(issue.location)}});
         } else {
-            const auto id = integer(o["id"], "id");
-            if (id < 0 || id > std::numeric_limits<int>::max())
-                throw Error("Invalid reference ID");
-            for (const auto &ref :
-                 findProjectUses(p, required(o, "kind"), int(id), o["key"].toString()))
+            static const QMap<QString, QString> kindAliases{
+                {"class", "classes"},           {"classes", "classes"},
+                {"item", "items"},             {"items", "items"},
+                {"consumable", "consumables"}, {"consumables", "consumables"},
+                {"shop", "shops"},             {"shops", "shops"},
+                {"sprite", "sprites"},         {"sprites", "sprites"},
+                {"combatSprite", "combatSprite"}, {"town", "town"}};
+            const QString rawKind = required(o, "kind");
+            if (!kindAliases.contains(rawKind))
+                throw Error("Unknown uses kind: " + rawKind +
+                            ". Valid kinds: classes, items, consumables, shops, sprites, "
+                            "combatSprite, town.");
+            const QString normalizedKind = kindAliases.value(rawKind);
+            const int id = agentBoundedInt(o["id"], "id", 0, std::numeric_limits<int>::max());
+            for (const auto &ref : findProjectUses(p, normalizedKind, id, o["key"].toString()))
                 result.append(QJsonObject{{"area", ref.area},
                                           {"subject", ref.subject},
                                           {"details", QJsonArray::fromStringList(ref.details)},
@@ -496,45 +719,52 @@ QJsonValue execute(Project &p, const QJsonObject &o, const QDir &root, const QSt
     }
     if (op == "combat.assignments") {
         const auto side = required(o, "side");
-        if (side != "player" && side != "enemy") throw Error("Side must be player or enemy");
+        if (side != "player" && side != "enemy")
+            throw Error("Side must be player or enemy");
         const int flags = (side == "enemy" ? 3 : 0) ^ (o["alternate"].toBool() ? 2 : 0);
-        return combatAssignments(p, integer(o["classId"], "classId"), flags);
+        return combatAssignments(
+            p, agentBoundedInt(o["classId"], "classId", 1, int(p.records(Table::Classes).size()) - 1),
+            flags);
     }
     if (op == "combat.loop" || op == "combat.loop.set") {
         const auto side = required(o, "side");
-        if (side != "player" && side != "enemy") throw Error("Side must be player or enemy");
+        if (side != "player" && side != "enemy")
+            throw Error("Side must be player or enemy");
         const int flags = (side == "enemy" ? 3 : 0) ^ (o["alternate"].toBool() ? 2 : 0);
-        const int id = integer(o["classId"], "classId"), pose = integer(o["sequence"], "sequence");
+        const int id =
+            agentBoundedInt(o["classId"], "classId", 1, int(p.records(Table::Classes).size()) - 1);
+        const int pose = agentBoundedInt(o["sequence"], "sequence", 0, 65535);
         auto current = combatFrameLoop(p, id, flags, pose);
         if (op == "combat.loop" && o.contains("loop"))
             throw Error("Use combat.loop.set to change playback");
         if (op == "combat.loop.set") {
-            if (!o["loop"].isBool()) throw Error("loop must be true or false");
+            if (!o["loop"].isBool())
+                throw Error("loop must be true or false");
             const bool next = o["loop"].toBool();
             p = setCombatFrameLoop(p, id, flags, pose, next);
             edited |= current != next;
             current = next;
         }
         QJsonObject ending{{"editable", current.has_value()}};
-        if (current) ending["loop"] = *current;
+        if (current)
+            ending["loop"] = *current;
         return ending;
     }
     if (op == "combat.weaponLayers") {
         if (o.contains("motion") == o.contains("attack"))
             throw Error("Choose one motion or attack ID");
-        const int id = integer(o["classId"], "classId");
-        if (id < 1 || id >= p.records(Table::Classes).size())
-            throw Error("Unknown class ID");
+        if (!o.contains("body") && (!o.contains("weapons") || o["weapons"].toArray().isEmpty()))
+            throw Error("combat.weaponLayers requires body and/or nonempty weapons tracks");
+        const int id =
+            agentBoundedInt(o["classId"], "classId", 1, int(p.records(Table::Classes).size()) - 1);
         int action = -1;
         if (o.contains("motion")) {
-            const int pose = integer(o["motion"], "motion");
+            const int pose = agentBoundedInt(o["motion"], "motion", 0, 255);
             if (!combatMotions().values().contains(pose))
                 throw Error("Unknown combat motion selector");
             action = combatMotions().key(pose);
         } else {
-            action = integer(o["attack"], "attack");
-            if (action < 0 || action > 254)
-                throw Error("Invalid attack ID");
+            action = agentBoundedInt(o["attack"], "attack", 0, 254);
         }
         const auto side = required(o, "side");
         if (side != "player" && side != "enemy")
@@ -554,7 +784,8 @@ QJsonValue execute(Project &p, const QJsonObject &o, const QDir &root, const QSt
                 const auto xy = track["anchor"].toArray();
                 if (xy.size() != 2)
                     throw Error("Expected a two-coordinate anchor");
-                art.anchor = {int(integer(xy[0], "anchor X")), int(integer(xy[1], "anchor Y"))};
+                art.anchor = {agentBoundedInt(xy[0], "anchor X", -2048, 2048),
+                              agentBoundedInt(xy[1], "anchor Y", -2048, 2048)};
             }
             return art;
         };
@@ -567,7 +798,7 @@ QJsonValue execute(Project &p, const QJsonObject &o, const QDir &root, const QSt
             const auto w = v.toObject();
             QVector<int> items;
             for (const auto &item : w["items"].toArray())
-                items << integer(item, "item");
+                items << agentBoundedInt(item, "item", 1, int(p.records(Table::Items).size()) - 1);
             layers.weapons << CombatWeaponTrack{items, loadTrack(w)};
         }
         p = importCombatWeaponLayers(p, {id, flags, action, o["blocked"].toBool()}, layers);
@@ -578,7 +809,8 @@ QJsonValue execute(Project &p, const QJsonObject &o, const QDir &root, const QSt
         const auto name = required(o, "name");
         const auto it = domains.constFind(name);
         if (it == domains.cend())
-            throw Error("Unknown domain: " + name + ". Use domains. Valid names: " + domains.keys().join(", "));
+            throw Error("Unknown domain: " + name + ". Use domains. Valid names: " +
+                        domains.keys().join(", "));
         if (op == "domain")
             return it->read(p);
         if (!o["value"].isObject())
@@ -595,101 +827,274 @@ QJsonValue execute(Project &p, const QJsonObject &o, const QDir &root, const QSt
             return catalogs;
         const auto name = required(o, "name");
         if (!catalogs.contains(name))
-            throw Error("Unknown choice catalog: " + name + ". Use catalog namesOnly:true. "
-                        "For records use records table=classes/items/consumables. Valid catalogs: " +
+            throw Error("Unknown choice catalog: " + name +
+                        ". Use catalog namesOnly:true. For records use records "
+                        "table=classes/items/consumables. Valid catalogs: " +
                         catalogs.keys().join(", "));
         return catalogs[name];
     }
     if (op == "scene") {
         p.loadScenePrograms();
         const auto directors = p.scenePrograms()->runtimeDirectors();
-        const auto selector = integer(o["selector"], "selector");
-        if (selector < 0 || selector >= directors.selectors().size())
-            throw Error("Unknown scene selector");
-        const auto entry = directors.entries().constFind(directors.selectors().at(selector));
+        quint32 resourceKey = 0;
+        int selector = -1;
+        if (o.contains("authoredId") && !o["authoredId"].toString().isEmpty()) {
+            const QString aid = o["authoredId"].toString();
+            if (!p.scenePrograms()->authoredScenes().contains(aid))
+                throw Error("Unknown authored scene ID: " + aid);
+            selector = p.scenePrograms()->authoredScenes().value(aid).selector;
+            if (selector < 0 || selector >= directors.selectors().size())
+                throw Error("Authored scene has no assigned selector");
+            resourceKey = directors.selectors().at(selector);
+        } else {
+            selector = agentBoundedInt(o["selector"], "selector", 0,
+                                       int(directors.selectors().size()) - 1);
+            resourceKey = directors.selectors().at(selector);
+        }
+        const auto entry = directors.entries().constFind(resourceKey);
         if (entry == directors.entries().cend())
             throw Error("No scene for selector");
         for (const auto &command : entry->program.commands) {
-            QJsonArray operands;
-            for (auto value : command.operands)
-                operands.append(qint64(value));
+            const auto def = Directors::grammar().value(command.opcode);
+            QJsonArray operands, roles;
+            for (int i = 0; i < command.operands.size(); ++i) {
+                operands.append(qint64(command.operands[i]));
+                roles.append(def.operands.value(i));
+            }
             result.append(QJsonObject{{"word", command.word},
                                       {"opcode", qint64(command.opcode)},
-                                      {"name", Directors::grammar().value(command.opcode).name},
-                                      {"operands", operands}});
+                                      {"name", def.name},
+                                      {"description", def.description},
+                                      {"operands", operands},
+                                      {"operandRoles", roles}});
         }
         return QJsonObject{{"name", entry->name}, {"selector", selector}, {"commands", result}};
     }
     if (op == "text" || op == "text.set") {
         p.loadTexts();
-        if (op == "text" && !o.contains("bank"))
-            return QJsonArray::fromStringList(p.textBanks().keys());
-        const auto bank = required(o, "bank");
-        const auto id = integer(o["id"], "id");
+        if (op == "text" && !o.contains("bank") && !o.contains("id") && !o.contains("classId")) {
+            QStringList banks = p.textBanks().keys();
+            banks.append("classDescriptions");
+            banks.sort();
+            return QJsonArray::fromStringList(banks);
+        }
+        QString bank;
+        int id = -1;
+        if (o.contains("classId")) {
+            if (o.contains("bank") || o.contains("id"))
+                throw Error("Pass either classId OR bank and id, not both");
+            const int clsId = agentBoundedInt(o["classId"], "classId", 0,
+                                              int(p.records(Table::Classes).size()) - 1);
+            bank = "classes";
+            id = Project::classDescriptionIndex(clsId);
+        } else {
+            if (!o.contains("bank") || !o.contains("id"))
+                throw Error("text requires both bank and id (or classId)");
+            bank = required(o, "bank");
+            const int rawId = agentBoundedInt(o["id"], "id", 0, 65535);
+            if (bank == "classDescriptions") {
+                if (rawId >= p.records(Table::Classes).size())
+                    throw Error("Unknown class ID for classDescriptions");
+                bank = "classes";
+                id = Project::classDescriptionIndex(rawId);
+            } else {
+                if (op == "text.set" && bank == "classes" && rawId >= 165 && rawId < 225 &&
+                    !o["rawBankIndex"].toBool(false)) {
+                    throw Error(
+                        "Bank \"classes\" indices 165..224 are retail system UI labels, not custom "
+                        "class descriptions! Use \"bank\": \"classDescriptions\" with \"id\": "
+                        "<classId> (or pass \"classId\": <classId>), or set \"rawBankIndex\": true "
+                        "if you intentionally want to edit a system label.");
+                }
+                id = rawId;
+            }
+        }
         if (!p.textBanks().contains(bank) || id < 0 || id >= p.textBanks()[bank].entries.size())
             throw Error("Unknown text entry");
         if (op == "text.set") {
             if (!o["text"].isString())
                 throw Error("Expected text");
-            p.setText(bank, int(id), o["text"].toString());
+            p.setText(bank, id, o["text"].toString());
             edited = true;
         }
-        return p.textBanks()[bank].text(int(id));
+        return p.textBanks()[bank].text(id);
     }
     if (op == "create") {
-        const auto t = tableOf(o);
-        const auto name = required(o, "name");
-        if (t == Table::Consumables)
-            throw Error("Choose classes or items");
-        int id;
-        if (o.contains("template")) {
-            const auto from = integer(o["template"], "template");
-            if (from < 0 || from >= p.records(t).size())
-                throw Error("Unknown template");
-            id = t == Table::Classes ? p.appendClass(int(from), name)
-                                     : p.appendItem(int(from), name);
-        } else
-            id = t == Table::Classes ? p.createClass(name) : p.createItem(name);
-        edited = true;
-        return id;
+        const QString kind = o.contains("kind") ? required(o, "kind") : required(o, "table");
+        if (kind == "classes" || kind == "items") {
+            const Table t = kind == "classes" ? Table::Classes : Table::Items;
+            const auto name = required(o, "name");
+            int id;
+            if (o.contains("template")) {
+                const int from =
+                    agentBoundedInt(o["template"], "template", 0, int(p.records(t).size()) - 1);
+                // Default promotable=false when copying a class to match v0.6 GUI copyClass.
+                const bool promotable = o["promotable"].toBool(false);
+                id = t == Table::Classes ? p.appendClass(from, name, promotable)
+                                         : p.appendItem(from, name);
+            } else {
+                id = t == Table::Classes ? p.createClass(name) : p.createItem(name);
+                if (t == Table::Classes && o["promotable"].toBool(false) &&
+                    p.runtimeRom().revision() == 0) {
+                    p.loadPromotion();
+                    auto promo = *p.promotion();
+                    promo.assign(id, 1);
+                    p.setPromotion(promo.json());
+                }
+            }
+            edited = true;
+            return id;
+        }
+        if (kind == "attacks") {
+            agentRequireRev0(p, op);
+            const int tpl = o.contains("template")
+                                ? agentBoundedInt(o["template"], "template", 1, 254)
+                                : 5;
+            const int id = p.createAttack(required(o, "name"), tpl);
+            edited = true;
+            return id;
+        }
+        if (kind == "shops") {
+            agentRequireRev0(p, op);
+            const int id = p.createShop();
+            edited = true;
+            return id;
+        }
+        if (kind == "encounterPools") {
+            agentRequireRev0(p, op);
+            const int id = p.createEncounterPool();
+            edited = true;
+            return id;
+        }
+        if (kind == "movementTypes") {
+            agentRequireRev0(p, op);
+            const int tpl = o.contains("template")
+                                ? agentBoundedInt(o["template"], "template", 0, 254)
+                                : 2;
+            const int id = p.createMovementType(required(o, "name"), tpl);
+            edited = true;
+            return id;
+        }
+        if (kind == "weaponTypes") {
+            const int id = p.createWeaponType(required(o, "name"));
+            edited = true;
+            return id;
+        }
+        if (kind == "personalNames") {
+            auto pn = p.personalNames();
+            const int id = pn.create(required(o, "name"));
+            p.setPersonalNames(pn.json());
+            edited = true;
+            return id;
+        }
+        if (kind == "categoryIcons") {
+            agentRequireRev0(p, op);
+            p.loadCategoryIcons();
+            auto cats = *p.categoryIcons();
+            const int tpl = o.contains("template")
+                                ? agentBoundedInt(o["template"], "template", 0, 255)
+                                : 0;
+            const int id = cats.create(required(o, "name"), tpl);
+            p.setCategoryIcons(cats.json());
+            edited = true;
+            return id;
+        }
+        if (kind == "campaignIcons") {
+            agentRequireRev0(p, op);
+            p.loadCampaignMap();
+            auto cm = *p.campaignMap();
+            const int tpl = o.contains("template")
+                                ? agentBoundedInt(o["template"], "template", 0, 63)
+                                : 0;
+            const int id = cm.createIcon(required(o, "name"), tpl);
+            p.setCampaignMap(cm.json());
+            edited = true;
+            return id;
+        }
+        if (kind == "storyFlags") {
+            agentRequireRev0(p, op);
+            p.loadSceneEvents();
+            auto ev = *p.sceneEvents();
+            const int id = ev.createFlag(required(o, "name"));
+            p.setSceneEvents(ev.json());
+            edited = true;
+            return id;
+        }
+        if (kind == "scenes") {
+            agentRequireRev0(p, op);
+            p.loadScenePrograms();
+            auto sp = *p.scenePrograms();
+            const int srcSel = o.contains("template")
+                                   ? agentBoundedInt(o["template"], "template", 0,
+                                                     int(sp.original().selectors().size()) - 1)
+                                   : 0;
+            const SceneId created = sp.createScene(
+                required(o, "name"), SceneId(sp.original().selectors()[srcSel]),
+                o["blank"].toBool(false));
+            p.setScenePrograms(sp.json());
+            edited = true;
+            return created.authoredId;
+        }
+        if (kind == "scenarios") {
+            agentRequireRev0(p, op);
+            const auto avail = p.availableScenarioBattlefields();
+            const int targetKey = o.contains("targetKey")
+                                      ? agentBoundedInt(o["targetKey"], "targetKey", 1, 255)
+                                      : (avail.isEmpty() ? -1 : avail.first());
+            if (targetKey < 0)
+                throw Error("No free scenario battlefield slots remain");
+            const int sourceKey = o.contains("template")
+                                      ? agentBoundedInt(o["template"], "template", 1, 255)
+                                      : 1;
+            const QString mode = o.contains("mode") ? o["mode"].toString() : "clone";
+            p.createScenarioBattlefield(targetKey, sourceKey, mode, required(o, "name"));
+            edited = true;
+            return targetKey;
+        }
+        throw Error("Unsupported create kind/table: " + kind);
     }
     if (op == "icon" || op == "use.animation") {
-        const auto id = integer(o["id"], "id");
         const auto t = op == "icon" ? tableOf(o) : Table::Consumables;
-        if (t == Table::Classes || id <= 0 || id >= p.records(t).size())
-            throw Error("Unknown item");
-        auto png = [](const QImage &image) {
-            QByteArray bytes;
-            QBuffer out(&bytes);
-            out.open(QIODevice::WriteOnly);
-            if (!image.save(&out, "PNG"))
-                throw Error("Cannot encode image");
-            auto obj = binary(bytes);
-            obj["mime"] = "image/png";
-            return obj;
-        };
+        if (t == Table::Classes)
+            throw Error("Choose items or consumables");
+        const int id = agentBoundedInt(o["id"], "id", 1, int(p.records(t).size()) - 1);
         if (op == "icon") {
             p.loadIconArtwork();
-            return png(p.iconArtwork()->image(quint16(id) | (t == Table::Consumables ? 0x200 : 0)));
+            return agentPngJson(
+                p.iconArtwork()->image(quint16(id) | (t == Table::Consumables ? 0x200 : 0)));
         }
         p.loadConsumableEffects();
         auto visuals = p.consumableEffects()->visuals();
         auto key = QString::number(id);
         const auto visual = visuals.contains(key)
                                 ? ConsumableVisual::fromJson(visuals[key].toObject())
-                                : ConsumableVisual::retail(p.runtimeRom(), int(id));
+                                : ConsumableVisual::retail(p.runtimeRom(), id);
         for (int i = 0; i < 4; ++i)
-            result.append(png(visual.frame(i)));
+            result.append(agentPngJson(visual.frame(i)));
         return result;
     }
     if (op == "fields" || op == "choices" || op == "records" || op == "set") {
         const auto t = tableOf(o);
+        auto weaponStatusChoices = [] {
+            return QJsonObject{{"0", "None"},        {"2", "Sleep"},
+                               {"4", "Paralysis"},   {"8", "Petrification"},
+                               {"32", "Poison"},     {"64", "Power Up"},
+                               {"128", "Power Down"}};
+        };
         if (op == "choices") {
-            const auto &f = fields(t).at(column(t, required(o, "field")));
+            const QString fldKey = required(o, "field");
+            if (t == Table::Items && fldKey == "statusOnHit")
+                return QJsonObject{{"table", tableKey(t)},
+                                   {"field", fldKey},
+                                   {"choiceCatalog", "WEAPON_STATUS_EFFECTS"},
+                                   {"choices", weaponStatusChoices()}};
+            const auto &f = fields(t).at(column(t, fldKey));
             const auto choices = p.catalog()[f.choices];
-            return QJsonObject{{"table", tableKey(t)}, {"field", f.key},
+            return QJsonObject{{"table", tableKey(t)},
+                               {"field", f.key},
                                {"choiceCatalog", f.choices},
-                               {"choices", choices.isUndefined() ? QJsonValue(QJsonValue::Null) : choices}};
+                               {"choices", choices.isUndefined() ? QJsonValue(QJsonValue::Null)
+                                                                 : choices}};
         }
         if (op == "fields") {
             for (const auto &f : fields(t)) {
@@ -700,15 +1105,33 @@ QJsonValue execute(Project &p, const QJsonObject &o, const QDir &root, const QSt
                     continue;
                 const auto choices = p.catalog()[f.choices];
                 QJsonObject field{{"key", f.key},
-                                          {"label", f.label},
-                                          {"group", f.group},
-                                          {"minimum", f.minimum()},
-                                          {"maximum", f.maximum()},
-                                          {"choiceCatalog", f.choices},
-                                          {"choiceCount", choices.isArray() ? choices.toArray().size() : choices.toObject().size()}};
+                                  {"label", f.label},
+                                  {"group", f.group},
+                                  {"minimum", f.minimum()},
+                                  {"maximum", f.maximum()},
+                                  {"choiceCatalog", f.choices},
+                                  {"choiceCount", choices.isArray()
+                                                      ? choices.toArray().size()
+                                                      : choices.toObject().size()}};
                 if (o["includeChoices"].toBool())
-                    field["choices"] = choices.isUndefined() ? QJsonValue(QJsonValue::Null) : choices;
+                    field["choices"] =
+                        choices.isUndefined() ? QJsonValue(QJsonValue::Null) : choices;
                 result.append(field);
+            }
+            if (t == Table::Items &&
+                (o["group"].toString().isEmpty() || o["group"].toString() == "Effects") &&
+                (query.isEmpty() || QString("statusOnHit Weapon status on hit")
+                                        .contains(query, Qt::CaseInsensitive))) {
+                QJsonObject sf{{"key", "statusOnHit"},
+                               {"label", "Weapon status on hit"},
+                               {"group", "Effects"},
+                               {"minimum", 0},
+                               {"maximum", 128},
+                               {"choiceCatalog", "WEAPON_STATUS_EFFECTS"},
+                               {"choiceCount", 7}};
+                if (o["includeChoices"].toBool())
+                    sf["choices"] = weaponStatusChoices();
+                result.append(sf);
             }
             return result;
         }
@@ -723,28 +1146,56 @@ QJsonValue execute(Project &p, const QJsonObject &o, const QDir &root, const QSt
                 throw Error("fields must be an array");
             for (const auto &k : o["fields"].toArray())
                 keys << k.toString();
-        } else
+        } else {
             for (const auto &f : fields(t))
                 keys << f.key;
+            if (t == Table::Items)
+                keys << "statusOnHit";
+        }
         for (const auto &key : keys)
-            column(t, key); // Invalid fields are errors even when the name filter matches no rows.
+            column(t, key);
+        const QString delKind = tableKey(t);
         for (const auto id : rows(p, t, o, op == "set")) {
             const auto &r = p.record(t, id);
             if (!r.name.contains(query, Qt::CaseInsensitive))
                 continue;
             QJsonObject values;
             for (const auto &key : keys) {
-                int col = column(t, key);
+                const int col = column(t, key);
+                if (col == -2) {
+                    if (op == "set") {
+                        const int eff = agentBoundedInt(changes[key], key, 0, 255);
+                        auto bytes = p.record(t, id).bytes;
+                        if (!WeaponStatus::isWeapon(bytes) && eff != 0)
+                            throw Error("Only weapons can apply an on-hit status effect");
+                        put8(bytes, WeaponStatus::offset,
+                             quint8(WeaponStatus::replace(u8(bytes, WeaponStatus::offset), eff)));
+                        p.replaceBytes(t, id, bytes);
+                        edited = true;
+                    }
+                    const auto &curBytes = p.record(t, id).bytes;
+                    const int flags = curBytes.size() > WeaponStatus::offset
+                                          ? (u8(curBytes, WeaponStatus::offset) & WeaponStatus::mask)
+                                          : 0;
+                    values[key] = flags;
+                    values["statusOnHitName"] = WeaponStatus::name(flags);
+                    continue;
+                }
                 if (op == "set") {
-                    const auto n = integer(changes[key], key);
-                    if (n > std::numeric_limits<int>::max())
-                        throw Error("Out of range: " + key);
-                    p.setValue(t, id, col, int(n));
+                    const int n = agentBoundedInt(changes[key], key,
+                                                  std::numeric_limits<int>::min(),
+                                                  std::numeric_limits<int>::max());
+                    p.setValue(t, id, col, n);
                     edited = true;
                 }
                 values[key] = p.value(t, id, col);
             }
-            result.append(QJsonObject{{"id", id}, {"name", r.name}, {"values", values}});
+            QJsonObject rowObj{{"id", id},
+                               {"name", p.record(t, id).name},
+                               {"values", values}};
+            if ((t == Table::Classes || t == Table::Items) && p.contentDeleted(delKind, id))
+                rowObj["deleted"] = true;
+            result.append(rowObj);
         }
         return result;
     }
@@ -784,17 +1235,35 @@ QJsonValue execute(Project &p, const QJsonObject &o, const QDir &root, const QSt
             }
             if (!o.contains("line") && !o.contains("count"))
                 return content;
-            const auto line = o.contains("line") ? integer(o["line"], "line") : 1;
-            const auto count = o.contains("count") ? integer(o["count"], "count") : 40;
             const auto lines = content.split('\n');
-            if (line < 1 || line > lines.size() || count < 1 || count > 4096)
-                throw Error("Invalid text line range");
+            const int line = o.contains("line")
+                                 ? agentBoundedInt(o["line"], "line", 1, int(lines.size()))
+                                 : 1;
+            const int count =
+                o.contains("count") ? agentBoundedInt(o["count"], "count", 1, 4096) : 40;
             return QJsonObject{{"path", path},
                                {"line", line},
                                {"totalLines", lines.size()},
                                {"text", lines.mid(line - 1, count).join('\n')}};
         }
         for (const auto folder : {QString("game"), QString("reference")}) {
+            if (folder == "reference" && !QFileInfo::exists(root.filePath("reference")) &&
+                QFileInfo::exists(root.filePath("docs"))) {
+                for (const auto &file :
+                     QDir(root.filePath("docs")).entryList(QDir::Files, QDir::Name)) {
+                    if (file == "releases.md")
+                        continue;
+                    const QString name = "reference/" + file;
+                    if (!name.contains(query, Qt::CaseInsensitive))
+                        continue;
+                    if (o.contains("content") &&
+                        !QString::fromUtf8(fileBytes(packageFile(root, name)))
+                             .contains(required(o, "content"), Qt::CaseInsensitive))
+                        continue;
+                    result.append(name);
+                }
+                continue;
+            }
             QDirIterator it(root.filePath(folder), QDir::Files, QDirIterator::Subdirectories);
             while (it.hasNext()) {
                 const auto name = root.relativeFilePath(it.next());
@@ -831,14 +1300,15 @@ QJsonValue execute(Project &p, const QJsonObject &o, const QDir &root, const QSt
         const auto address = integer(o["address"], "RAM address");
         if (address < 0 || address + size > 0x100000000LL || (start | size | address) % 4)
             throw Error("Invalid instruction range");
-        for (qint64 i = 0; i < size; i += 4) {
-            auto word = u32(data, start + i);
-            result.append(
-                QJsonObject{{"offset", start + i},
-                            {"address", address + i},
-                            {"word", qint64(word)},
-                            {"instruction", disassembleGameWord(quint32(address + i), word)}});
-        }
+        const auto symbols =
+            p.runtimeRom().revision() == 0 ? AgentSymbolIndex::load(root) : nullptr;
+        const QString placement =
+            symbols ? symbols->placementForRange(start, size, quint32(address)) : QString{};
+        const auto decoded = disassembleGameBlock(
+            data, qsizetype(start), qsizetype(size), quint32(address), true, symbols.get(),
+            placement);
+        for (const auto &ins : decoded)
+            result.append(ins.json(false));
         return result;
     }
     if (op == "asset") {
@@ -856,8 +1326,7 @@ QJsonValue execute(Project &p, const QJsonObject &o, const QDir &root, const QSt
         out["directory"] = QDir(tools).absolutePath();
         return out;
     }
-    if (op == "patches")
-    {
+    if (op == "patches") {
         auto patches = p.codePatches();
         for (int i = 0; i < patches.size(); ++i) {
             auto patch = patches[i].toObject();
@@ -899,47 +1368,69 @@ QJsonValue execute(Project &p, const QJsonObject &o, const QDir &root, const QSt
         edited = true;
         return id;
     }
-    throw Error("Unknown editor operation: " + op + ". Use --capabilities or --schema for available operations.");
+    throw Error("Unknown editor operation: " + op +
+                ". Use --capabilities or --schema for available operations.");
 }
 } // namespace
+
 QJsonObject agentCapabilities() {
     QJsonObject result;
     for (auto it = operations.begin(); it != operations.end(); ++it)
         result[it.key()] = it.value();
     return result;
 }
+
 QString agentOnboarding() {
     return QStringLiteral(
-        "Read --guide for CLI commands and examples.\n"
+        "Read --guide for CLI commands, structured domain operations, and combat motion IDs.\n"
         "Find game rules with --systems, then read a chapter with --system TOPIC.\n"
-        "To search the assembly and matching C files, run --rom ROM --extract-sources NEW_FOLDER "
-        "with a US Rev 0 ROM.\n"
+        "Trace functions and globals with search, symbol, and xrefs, or extract an annotated "
+        "workspace with --rom ROM --extract-sources NEW_FOLDER (US Rev 0).\n"
+        "Mutations require --save-project, --output, or --build-plan.\n"
         "Tell the user about any CLI or editor issue, even if you find a workaround. "
         "Draft a report with steps and expected and actual results. The user can post it in Discord. "
         "Get their explicit approval before filing it on GitHub.");
 }
+
 QJsonObject agentCapabilityReport() {
-    return {{"protocol", 1}, {"onboarding", agentOnboarding()}, {"operations", agentCapabilities()},
+    return {{"protocol", 1},
+            {"onboarding", agentOnboarding()},
+            {"operations", agentCapabilities()},
             {"page", "Pass page with start and limit to page an array result"},
-            {"guide", "--guide"}, {"gameSystems", "--systems or --system TOPIC (no ROM needed)"},
-            {"sourceWorkspace", "--rom ROM --extract-sources NEW_FOLDER (assembly, matching C, ROM and asset indexes)"},
+            {"guide", "--guide"},
+            {"gameSystems", "--systems or --system TOPIC (no ROM needed)"},
+            {"sourceWorkspace",
+             "--rom ROM --extract-sources NEW_FOLDER (annotated assembly, callees.tsv, matching C, "
+             "ROM and asset indexes)"},
             {"schema", "--schema or --schema-op OPERATION"},
             {"independentReads", "--read-batch --commands FILE"},
-            {"workspace", "windows, useWindow, pages, openPage, controls, inspect, items, "
-                          "menuItems, cell, select, edit, activate, set, expand, focus, key, "
-                          "pointer, wheel, drop, transfer, clipboard, file, reject, image, navigate, save"}};
+            {"workspace",
+             "windows, useWindow, pages, openPage, controls, inspect, items, menuItems, cell, "
+             "select, edit, activate, set, expand, focus, key, pointer, wheel, drop, transfer, "
+             "clipboard, file, reject, image, navigate, save, export"}};
 }
+
 bool agentOperationIsReadOnly(const QString &operation) {
-    // Explicit allowlist: adding a registered operation does not silently permit
-    // it in a batch that promises to leave the project unchanged.
     static const QSet<QString> reads{
-        "capabilities", "schema", "search", "choices", "patch.check", "routine.check", "extension.options",
-        "agent.edits", "lookup", "symbol", "missions", "mission.seed", "domains", "uses",
-        "issues", "domain", "text", "catalog", "scene", "icon", "use.animation", "records", "combat.assignments", "combat.loop",
-        "fields", "manifest", "changes", "files", "read", "find", "owners", "regions",
-        "region", "assembly", "bytes", "assets", "asset", "toolchain", "patches"};
+        "capabilities",      "schema",           "search",         "choices",
+        "patch.check",       "routine.check",    "extension.options", "agent.edits",
+        "lookup",            "symbol",           "xrefs",          "missions",
+        "mission.seed",      "domains",          "uses",           "issues",
+        "domain",            "text",             "catalog",        "scenes",
+        "scene",             "icon",             "use.animation",  "records",
+        "combat.motions",    "combat.assignments", "combat.loop",  "fields",
+        "manifest",          "changes",          "files",          "read",
+        "find",              "owners",           "regions",        "region",
+        "assembly",          "bytes",            "assets",         "asset",
+        "toolchain",         "patches",          "attacks",        "promotions",
+        "consumables.effects", "rules",          "shops",          "world.towns",
+        "world.scenario",    "campaign.map",     "scenarios",      "scenario",
+        "encounters",        "training",         "battlefield",    "dialogues",
+        "dialogue",          "events",           "artwork.export", "sprites",
+        "sprite.export"};
     return reads.contains(operation);
 }
+
 QJsonArray runAgentCommands(Project &project, const QJsonArray &commands, const QString &library,
                             const QString &tools, bool &edited, bool independentReads) {
     if (independentReads)
@@ -948,11 +1439,10 @@ QJsonArray runAgentCommands(Project &project, const QJsonArray &commands, const 
             if (operations.contains(op) && !agentOperationIsReadOnly(op))
                 throw Error(QString("Independent read batch rejected command %1 (%2): only known "
                                     "read operations are allowed; no commands were executed")
-                                .arg(i + 1).arg(op));
+                                .arg(i + 1)
+                                .arg(op));
         }
     QJsonArray result;
-    // Mutation batches are transactional even for in-process callers. No partially
-    // changed project or activity survives a failed later command.
     std::optional<Project> original;
     const bool previouslyEdited = edited;
     for (const auto &v : commands)
@@ -976,10 +1466,14 @@ QJsonArray runAgentCommands(Project &project, const QJsonArray &commands, const 
             const auto command = v.toObject();
             const auto op = command["op"].toString();
             if (independentReads && !operations.contains(op)) {
-                result.append(QJsonObject{{"index", result.size() + 1}, {"op", op}, {"ok", false},
-                    {"error", QJsonObject{{"code", "unknown_operation"},
-                        {"message", "Unknown editor operation: " + op}, {"schema", op},
-                        {"hint", "Use --capabilities or --schema to discover supported operations."}}}});
+                QJsonObject errObj{
+                    {"code", "unknown_operation"},
+                    {"message", "Unknown editor operation: " + op},
+                    {"hint", "Use --capabilities or --schema to discover supported operations."}};
+                if (!op.isEmpty())
+                    errObj["schema"] = op;
+                result.append(
+                    QJsonObject{{"index", result.size() + 1}, {"op", op}, {"ok", false}, {"error", errObj}});
                 continue;
             }
             if (op == "agent.edits" || op == "changes" || op == "manifest")
@@ -987,10 +1481,16 @@ QJsonArray runAgentCommands(Project &project, const QJsonArray &commands, const 
             if (!agentOperationIsReadOnly(op)) {
                 if (!before)
                     before.emplace(project);
-                const auto label =
-                    op + " " + command["table"].toString() + command["name"].toString();
-                if (!actions.contains(label.trimmed()))
-                    actions.append(label.trimmed());
+                QStringList parts{op};
+                const QString subject = command.contains("table") ? command["table"].toString()
+                                                                  : command["kind"].toString();
+                if (!subject.isEmpty())
+                    parts << subject;
+                if (!command["name"].toString().isEmpty())
+                    parts << command["name"].toString();
+                const QString label = parts.join(' ').trimmed();
+                if (!actions.contains(label))
+                    actions.append(label);
             }
             auto value = execute(project, command, QDir(library), tools, edited);
             if (command.contains("page")) {
@@ -1008,17 +1508,19 @@ QJsonArray runAgentCommands(Project &project, const QJsonArray &commands, const 
                 value = QJsonObject{{"start", start}, {"total", all.size()}, {"items", items}};
             }
             if (independentReads)
-                result.append(QJsonObject{{"index", result.size() + 1}, {"op", op},
-                                          {"ok", true}, {"result", value}});
+                result.append(QJsonObject{
+                    {"index", result.size() + 1}, {"op", op}, {"ok", true}, {"result", value}});
             else
                 result.append(value);
         } catch (const std::exception &e) {
             if (independentReads) {
-                result.append(QJsonObject{{"index", result.size() + 1},
-                                          {"op", v.toObject()["op"]}, {"ok", false},
-                                          {"error", QJsonObject{{"code", "command_error"},
-                                            {"message", QString::fromUtf8(e.what())},
-                                            {"schema", v.toObject()["op"]}}}});
+                const QString opStr = v.isObject() ? v.toObject()["op"].toString() : QString();
+                QJsonObject errObj{{"code", "command_error"},
+                                   {"message", QString::fromUtf8(e.what())}};
+                if (operations.contains(opStr))
+                    errObj["schema"] = opStr;
+                result.append(QJsonObject{
+                    {"index", result.size() + 1}, {"op", opStr}, {"ok", false}, {"error", errObj}});
                 continue;
             }
             if (original)

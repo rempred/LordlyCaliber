@@ -208,7 +208,7 @@ RAM `0x8018F481` (u8).
 
 **In the Editor**
 
-Not exposed.
+Check `rules`, `attacks`, `promotions`, and `domains` in the native editor or CLI first; for unexposed code constants, use `patch.check` and `patch.put` rather than raw hex edits.
 
 #### How to change it
 

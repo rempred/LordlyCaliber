@@ -1,8 +1,8 @@
-**Tools → Agents** shows the local CLI path and the edits recorded in the open project. Project folders and sharing archives retain CLI activity and editable patch source. Open the [CLI guide](agent-cli.md) for example prompts and scripts.
+**File → CLI & agent activity…** shows the local CLI path and the edits recorded in the open project. Project folders and sharing archives retain CLI activity and editable patch source. Open the [CLI guide](agent-cli.md) for example prompts and scripts.
 
 **Classes → Movement type → New movement type…** creates and assigns a type with
 neutral settings; copying an existing type is an explicit option.
-**Tools → Movement Types** edits names, base speeds, independent movement rules,
+**Classes → Movement Types** edits names, base speeds, independent movement rules,
 fatigue/recovery rates, passability, terrain costs and mixed-squad priority.
 Rules include movement permission, map flight height, supply-search region
 crossing, airborne battle behavior, battle flight path and forced-retreat costs.
@@ -112,10 +112,10 @@ New recruits receive a random game-list name, with Reroll and manual editing.
 The card uses ROM portraits/icons/menu artwork with native editable controls,
 not the game's complete card renderer.
 
-**Tools → Names and Text** edits class, equipment, consumable/treasure, attack,
+**Story and Cutscenes → Names and Descriptions** edits class, equipment, consumable/treasure, attack,
 personal, random, map-location, town, family and custom weapon-type names through
 their existing shared models. Descriptions and help text reuse the shared text
-editor. Names and Text is the last Tools tab. Add name / Remove name controls
+editor. Add name / Remove name controls
 extend the three random-name lists beyond their original256 entries (up to1024
 per list); original entries remain renameable. The runtime reads the exported
 count, and the Save Editor and personal-name picker share the same lists.
@@ -470,7 +470,7 @@ Removed retail connections no longer prevent the Testing tab from loading. If th
 story journey leaves no usable path, the test save opens a path through the current
 connections; it does not change the project's roads or story rules.
 
-Tools → Status effects provides global Poison, Power Up and Power Down strength
+Rules and Balance → Status effects provides global Poison, Power Up and Power Down strength
 (0–100%) plus Sleep and Paralysis recovery (Luck-based retail or fixed 0–100%).
 Live examples, Retail reset and Undo are available. Sleep's physical-hit waking
 uses the same setting. Petrification has an explanatory card; no new timers are
@@ -1655,10 +1655,10 @@ WAV, 32 kHz mono signed16, up to two seconds each and256 KB per attack; these
 requirements appear beside Import WAV. Projects embed the clips. Exported ROMs
 use private libmus/raw16 banks without replacing shared retail sounds. Copied
 native parts retain their original samples, pitch and envelope sequencing.
-Original class-motion cues remain separate. Tools → Movement types shows base
+Original class-motion cues remain separate. Classes → Movement Types shows base
 speeds in the overview and permits editing base speed and terrain costs.
 
-**Art and Animation → Attack names** edits the 90×15 battle-name artwork.
+**Sprites and Portraits → UI and Icons → Attack names** edits the 90×15 battle-name artwork.
 Attacks → Edit battle name artwork opens the selected attack; Open attack returns.
 Pencil, eraser, fill, eyedropper, PNG import/export, Generate from attack name and
 Restore loaded artwork use project undo/redo. Imports require exactly90×15 pixels

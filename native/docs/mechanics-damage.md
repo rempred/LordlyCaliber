@@ -660,9 +660,9 @@ Every location and value on this tab was read from the US retail ROM, and offset
 | --- | --- | --- | --- |
 | Class coefficients | B49–B52 of the class record, at `0x0005DB20 + 72 × class ID + 49` | Four u8: physical attack, magic attack, physical defense, magic defense | Classes tab |
 | Class resistances and Element | Class record | u8 each | Classes tab |
-| Action records | `0x00060980 + 16 × action ID` (12 data bytes) | D0 formula mode, D1 element, D3 effect, D4 amount selector | Not exposed |
-| Element matchup | `0x00239CE4`, 5 × 5 | s8: action element (rows) vs the character’s Element (columns) | Not exposed |
-| Weapon/spell matchup | `0x00239D14`, 7 × 7 | s8: weapon element vs spell element, magic only | Not exposed |
+| Action records | `0x00060980 + 16 × action ID` (12 data bytes) | D0 formula mode, D1 element, D3 effect, D4 amount selector | Attacks and Effects (`attacks` / `attack.set`) |
+| Element matchup | `0x00239CE4`, 5 × 5 | s8: action element (rows) vs the character’s Element (columns) | Rules and Balance (`rules.set` `elementAffinity` scale; full matrix via `patch.put`) |
+| Weapon/spell matchup | `0x00239D14`, 7 × 7 | s8: weapon element vs spell element, magic only | Rules and Balance (`rules.set` `weaponAffinity` scale; full matrix via `patch.put`) |
 | Item bonuses and resistances | Item records at `0x00062310 + 32 × item ID` | Stats, element, resistances | Items tab |
 
 The class and item tables are inside the CRC-checked region (z64 `0x1000`–`0x100FFF`), and the Editor fixes the checksum on export. The element tables are outside it.
@@ -830,7 +830,7 @@ Life Drain (22) at `0x00060AE0`: `04 06 01 01 01 01 0B 02 06 05 00 00`. It is mo
 
 **In the Editor**
 
-Not exposed.
+Check `rules`, `attacks`, `promotions`, and `domains` in the native editor or CLI first; for unexposed code constants, use `patch.check` and `patch.put` rather than raw hex edits.
 
 #### How to change it
 

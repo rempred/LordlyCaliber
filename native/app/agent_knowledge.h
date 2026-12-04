@@ -21,7 +21,11 @@ inline QString hex(qint64 value) {
     return QString("0x%1").arg(value, 8, 16, QChar('0'));
 }
 inline QByteArray read(const QDir &root, const QString &path) {
-    const auto canonical = QFileInfo(root.filePath(path)).canonicalFilePath();
+    QString mapped = path;
+    if (path.startsWith("reference/") && !QFileInfo::exists(root.filePath("reference")) &&
+        QFileInfo::exists(root.filePath("docs")))
+        mapped = "docs/" + path.mid(10);
+    const auto canonical = QFileInfo(root.filePath(mapped)).canonicalFilePath();
     if (canonical.isEmpty() ||
         !canonical.startsWith(root.canonicalPath() + '/', Qt::CaseInsensitive))
         throw Error("Missing or out-of-package knowledge file: " + path);
@@ -144,9 +148,19 @@ inline void aliases(const QJsonValue &value, const QString &path, const QString 
         if ((it.key() == "symbols" || it.key() == "bindings") && it.value().isObject()) {
             const auto bindings = it.value().toObject();
             for (auto binding = bindings.begin(); binding != bindings.end(); ++binding) {
-                if (!binding.value().isDouble())
-                    continue;
-                const auto address = binding.value().toInteger();
+                qint64 address = -1;
+                if (binding.value().isDouble()) {
+                    const double d = binding.value().toDouble(-1);
+                    if (std::isfinite(d) && std::floor(d) == d)
+                        address = binding.value().toInteger(-1);
+                } else if (binding.value().isString()) {
+                    bool ok = false;
+                    const auto text = binding.value().toString().trimmed();
+                    const qulonglong parsed = text.toULongLong(
+                        &ok, text.startsWith("0x", Qt::CaseInsensitive) ? 16 : 10);
+                    if (ok && parsed <= 0xffffffffULL)
+                        address = qint64(parsed);
+                }
                 if (address < 0x80000000LL || address >= 0x80800000LL)
                     continue;
                 auto key = binding.key();
@@ -165,6 +179,18 @@ inline void aliases(const QJsonValue &value, const QString &path, const QString 
 }
 inline QStringList packageFiles(const QDir &root, const QString &folder) {
     QStringList result;
+    if (folder == "reference" && !QFileInfo::exists(root.filePath("reference")) &&
+        QFileInfo::exists(root.filePath("docs"))) {
+        const QDir docs(root.filePath("docs"));
+        for (const auto &file : docs.entryList(QDir::Files, QDir::Name)) {
+            if (file == "releases.md")
+                continue;
+            const auto suffix = QFileInfo(file).suffix().toLower();
+            if (QStringList{"md", "tsv", "json", "py"}.contains(suffix))
+                result.append("reference/" + file);
+        }
+        return result;
+    }
     QDirIterator it(root.filePath(folder), QDir::Files, QDirIterator::Subdirectories);
     while (it.hasNext()) {
         const auto path = root.relativeFilePath(it.next());
@@ -207,7 +233,11 @@ inline QStringList expand(const QStringList &terms) {
         {"shop", "shopping", "purchase", "price", "cost"},
         {"spell", "magic"}, {"consumable", "item", "effect"},
         {"story", "event", "cutscene", "scene", "dialogue"},
-        {"promotion", "requirements", "class"}};
+        {"promotion", "requirements", "class", "change", "evolution"},
+        {"struck", "hit", "hurt", "recoil", "flinch", "damaged", "motion", "pose", "animation"},
+        {"accuracy", "evasion", "dodge", "sidestep", "parry", "block", "guard"},
+        {"stronghold", "town", "morale", "liberate", "capture"},
+        {"alignment", "lawful", "chaotic", "ali", "chaos"}};
     QStringList result;
     for (const auto &group : groups)
         if (std::any_of(terms.begin(), terms.end(), [&](const auto &t) { return group.contains(t); }))
@@ -359,9 +389,15 @@ inline QJsonObject searchAgentKnowledge(const QDir &root, const QJsonObject &req
                 else
                     hit.score += row["sourceRole"] == "game metadata" ? 15 : 45;
             }
-            else if (layerFilter == "reference" && layer == "reference") {
-                if (row["sourceRole"] == "Player's Companion game mechanics")
+            else if (layer == "reference") {
+                const bool mechanics = row["sourceRole"] == "Player's Companion game mechanics";
+                if (mechanics) {
                     hit.score += 25;
+                    const auto slug =
+                        QFileInfo(row["path"].toString()).completeBaseName().mid(10);
+                    if (!slug.isEmpty() && tokens(slug) == terms && originalText.startsWith("# "))
+                        hit.score += 120;
+                }
                 // A section devoted to a term is a better reading entry point
                 // than an incidental use of that term in an equipment table.
                 if (originalText.startsWith('#') && !direct.isEmpty()) {

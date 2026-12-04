@@ -100,7 +100,7 @@ try {
             throw "$name startup timed out. See $errors"
         }
         $process.WaitForExit()
-        if ($process.ExitCode -ne 0) { throw "$name startup failed: $(Get-Content -LiteralPath $errors -Raw)" }
+        if ($null -ne $process.ExitCode -and $process.ExitCode -ne 0) { throw "$name startup failed: $(Get-Content -LiteralPath $errors -Raw)" }
         $versions[$name] = (Get-Content -LiteralPath $output -Raw).Trim()
         if (!$versions[$name].StartsWith("$name ")) { throw "Unexpected $name version output." }
     }

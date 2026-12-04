@@ -1,5 +1,7 @@
 #include "app/main_window.h"
 #include "app/campaign_editor.h"
+#include "app/movement_types_editor.h"
+#include "app/names_text_editor.h"
 #include "app/scenario_editor.h"
 #include "app/scenario_map_editor.h"
 #include "app/scenario_route_editor.h"
@@ -224,8 +226,8 @@ void MainWindow::navigateTo(const EditLocation &location) {
             }
         } else if (kind == "animation") {
             destination = combo("combatAnimationClass", id);
-            if (auto adv = findChild<QCheckBox *>("combatAnimationAdvanced"); adv && !adv->isChecked())
-                adv->setChecked(true);
+            if (!destination)
+                destination = findChild<QWidget *>("combatAnimationEditor");
         }
         else if (kind == "portrait") {
             clear("portraitSearch"); destination = list("portraitClasses", id);
@@ -253,14 +255,55 @@ void MainWindow::navigateTo(const EditLocation &location) {
                 editor->selectIcon(quint16(id));
                 destination = editor;
             }
+        } else if (kind == "Dialogue") {
+            if (auto inspector = findChild<DialogueInspector *>())
+                destination = inspector;
+            else
+                destination = findChild<QWidget *>("dialogueEntries");
+        } else if (kind == "Scenario events") {
+            destination = findChild<QWidget *>("scenarioEvents");
+            if (!destination)
+                destination = findChild<QWidget *>("storylineEvents");
+        } else if (kind == "Movement types" || kind == "movementTypes") {
+            for (auto widget : findChildren<QWidget *>())
+                if (auto mv = dynamic_cast<MovementTypesEditor *>(widget)) {
+                    destination = mv;
+                    break;
+                }
+        } else if (kind == "Weapon types" || kind == "weaponTypes") {
+            destination = findChild<QWidget *>("itemsTable");
+        } else if (kind == "Names and Descriptions" || kind == "Personal names" ||
+                   kind == "personalNames" || kind == "Name tables" || kind == "nameTables") {
+            for (auto widget : findChildren<QWidget *>())
+                if (auto names = dynamic_cast<NamesTextEditor *>(widget)) {
+                    destination = names;
+                    break;
+                }
         } else {
-            const QMap<QString, QString> panels{{"Optional tools", "toolsEditor"},
-                {"UI and Icons", "categoryIconEditor"}, {"Class families", "promotionEditor"},
-                {"Neutral encounters", "encounterEditor"}, {"Consumable effects", "consumableEditor"},
-                {"Animation assignments", "combatAnimationEditor"}, {"Cutscenes", "cutsceneScenes"},
-                {"Cutscene events", "cutsceneScenes"}, {"Dialogue", "cutsceneScenes"}};
+            const QMap<QString, QString> panels{
+                {"Optional tools", "toolsEditor"},
+                {"tools", "toolsEditor"},
+                {"Game rules", "toolsEditor"},
+                {"Rules and Balance", "toolsEditor"},
+                {"Leader affinity", "toolsEditor"},
+                {"UI and Icons", "categoryIconEditor"},
+                {"Class category icons", "categoryIconEditor"},
+                {"Class families", "promotionEditor"},
+                {"Promotions", "promotionEditor"},
+                {"Neutral encounters", "encounterEditor"},
+                {"Consumable effects", "consumableEffectEditor"},
+                {"Animation assignments", "combatAnimationEditor"},
+                {"Cutscenes", "cutsceneScenes"},
+                {"Cutscene events", "cutsceneScenes"}};
             if (panels.contains(kind)) destination = findChild<QWidget *>(panels.value(kind));
             else if (location.key == "description") {
+                if (agentSession_) {
+                    for (auto widget : findChildren<QWidget *>())
+                        if (auto names = dynamic_cast<NamesTextEditor *>(widget)) {
+                            reveal(names);
+                            return;
+                        }
+                }
                 editDescription(this, project_.get(), undo_, kind, id, [this] { updateStatus(); });
                 return;
             }
@@ -284,11 +327,15 @@ void MainWindow::navigateTo(const EditLocation &location) {
                 if (auto panel = dynamic_cast<ScenarioSquadPanel *>(button->parentWidget()))
                     panel->editMembers(equipment[1].toInt(), equipment[2].toInt());
         }
-        if (location.key == "description")
+        if (location.key == "description" && !agentSession_)
             editDescription(this, project_.get(), undo_, kind,
                             kind == "classes" ? project_->classDescriptionIndex(id) : id,
                             [this] { updateStatus(); });
-    } catch (const std::exception &e) { report(QString::fromUtf8(e.what())); }
+    } catch (const std::exception &e) {
+        if (agentSession_)
+            throw;
+        report(QString::fromUtf8(e.what()));
+    }
 }
 void MainWindow::showUses() {
     if (!project_ || loading_) return;

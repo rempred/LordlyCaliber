@@ -102,7 +102,7 @@ original 40 MiB input in its native byte order.
 | Day and night duration | At retail settings export uses the exact accepted clock. Custom durations pace the native second and date helpers while keeping the saved seconds in 0–59. Previously a long day could exceed the six-bit save field. The earlier custom-clock format still reopens. |
 | Mission rewards and expanded armies | The export ownership check follows the complete compiled settlement function, its switch tables, and the actual operand locations per build variant. This covers authored missions combined with custom Goth and expanded armies. |
 
-The [per-function inventory](accepted-c-20261120.tsv) gives each new owner’s
+The [initial per-function inventory](accepted-c-20261120.tsv) (updated with renamed `battle_*` symbols in [accepted-c-20261121.tsv](accepted-c-20261121.tsv)) gives each new owner’s
 physical ROM location, export role, editor consumers and references. It
 identifies 170 owners with a separate editor consumer and 756 used in the
 exact game baseline with no separate consumer identified. Of the 926, 515
@@ -344,9 +344,9 @@ current executing consumer. It remains visible in `--ready` for later adaptation
 From the editor repository root, use the read-only report command:
 
 ```powershell
-node native/tools/decomp-interest.cjs --decomp 'C:/Users/Joe/Projects/OgreBattlel64/OB64 Decomp' --match combat_pose_metadata.c
-node native/tools/decomp-interest.cjs --decomp 'C:/Users/Joe/Projects/OgreBattlel64/OB64 Decomp' --match func_00201798
-node native/tools/decomp-interest.cjs --decomp 'C:/Users/Joe/Projects/OgreBattlel64/OB64 Decomp' --ready
+node native/tools/decomp-interest.cjs --decomp '<path-to-OB64-Decomp>' --match combat_pose_metadata.c
+node native/tools/decomp-interest.cjs --decomp '<path-to-OB64-Decomp>' --match func_00201798
+node native/tools/decomp-interest.cjs --decomp '<path-to-OB64-Decomp>' --ready
 node native/tools/decomp-interest.cjs --all --match func_00040f88
 ```
 

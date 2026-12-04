@@ -23,11 +23,12 @@ function generate(root, native, stateFile, evidence = readAcceptedEvidence(root,
         return {path: d.path, file, sha256: d.sha256};
       });
       group = {name: t.symbol, source, sourcePath: t.source, sourceSha256: t.sourceSha256, headers,
-        address: base, bindings: {}, sections: {'.text': base}, projections: [], parts: [], targets: []};
+        address: base, bindings: {}, sections: {'.text': base}, projections: [], parts: [], targets: [], targetRanges: {}};
       groups.set(t.source, group);
     }
     assert.equal(group.address, base, 'Non-affine producer text: ' + t.source);
     group.targets.push(t.symbol);
+    group.targetRanges[t.symbol] = t.owners.map(o => ({start: o.romStart, address: o.vramStart, size: o.bytes}));
     const bind = (name, value) => {
       value >>>= 0;
       if (!name) {

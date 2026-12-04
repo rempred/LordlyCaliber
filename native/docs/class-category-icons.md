@@ -2,7 +2,7 @@
 
 ## Editing
 
-Open **Art and Animation → UI and Icons → Class category icons**. The eight
+Open **Sprites and Portraits → UI and Icons → Class category icons**. The eight
 original symbols are available immediately. **New icon** starts a blank image;
 **Copy icon** makes an independent copy. Paint, fill, pick a color, move pixels,
 replace from PNG/JPEG with a fitting preview, or export PNG. The images are 14×14

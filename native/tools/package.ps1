@@ -89,7 +89,7 @@ if ($Live) {
     }
 }
 $reference = New-Item -ItemType Directory -Path (Join-Path $Destination 'reference') -Force
-foreach ($name in @('agent-cli.md','agent-game-code.md','agent-patch-example.py','agent-research-workbook.md','agent-routine-check.md','agent-extension-selection.md','lordly_client.py','features.md','architecture.md','export-contracts.md','decomp-intake.md','accepted-c-20261120.tsv','accepted-c-20261121.tsv')) {
+foreach ($name in @('agent-cli.md','agent-game-code.md','agent-patch-example.py','agent-research-workbook.md','agent-routine-check.md','agent-extension-selection.md','lordly_client.py','features.md','architecture.md','export-contracts.md','decomp-intake.md','source-selection-audit.md','source-selection-migration.md','accepted-c-20261120.tsv','accepted-c-20261121.tsv')) {
     Copy-Item -LiteralPath (Join-Path $sourceRoot "docs/$name") -Destination $reference
 }
 foreach ($name in @('battlefield-maps','class-category-icons','dialogue-runtime','scenario-events','scenario-resources','scene-authoring','terrain-route-preview','world-resources')) {

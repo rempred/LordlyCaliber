@@ -204,12 +204,12 @@ Every location and value on this tab was read from the US retail ROM, and offset
 
 | Data | Location (z64 ROM) | Format | In the Editor |
 | --- | --- | --- | --- |
-| Attack status bytes | `0x00060980 + 16 × action ID` | 12 data bytes per action; status uses D3, D5, D6, D7, D9 | Not exposed |
-| Weapon on-hit ailment | `0x00062310 + 32 × item ID + 23` (B23) | Bitmask: `02` Sleep, `04` Paralysis, `08` Petrification (no Poison bit). Also `01` anti-dragon bonus and `10` undead removal; `20`–`80` unused | Items tab, raw B23 |
+| Attack status bytes | `0x00060980 + 16 × action ID` | 12 data bytes per action; status uses D3, D5, D6, D7, D9 | Attacks and Effects (`attacks` / `attack.set`) |
+| Weapon on-hit ailment | `0x00062310 + 32 × item ID + 23` (B23) | Bitmask: `02` Sleep, `04` Paralysis, `08` Petrification (no Poison bit). Also `01` anti-dragon bonus and `10` undead removal; `20`–`80` unused | Items and Shops → Equipment (`set` `statusOnHit`, including Poison / Power Up / Power Down) |
 | Equipment immunity | `0x00062310 + 32 × item ID + 24` (B24) | Bitmask | Items tab, raw B24 |
 | Class immunity | `0x008ACB32 + class ID − 1` | 164 bytes, one bitmask per class | Not exposed |
-| Poison strength | `0x00229EF8` | IEEE double, 0.1 | Not exposed |
-| Power Up / Power Down step | `0x0021D784` / `0x0021D7A8` | Float built by `lui`/`ori`: `0x3DCCCCCD` (+0.1) / `0xBDCCCCCD` (−0.1) | Not exposed |
+| Poison strength | `0x00229EF8` | IEEE double, 0.1 | Rules and Balance → Status effects (`rules.set` `poisonStrength`) |
+| Power Up / Power Down step | `0x0021D784` / `0x0021D7A8` | Float built by `lui`/`ori`: `0x3DCCCCCD` (+0.1) / `0xBDCCCCCD` (−0.1) | Rules and Balance → Status effects (`rules.set` `powerUpStrength` / `powerDownStrength`) |
 
 The attack and item tables sit inside the CRC-checked region (z64 `0x1000`–`0x100FFF`), so recalculate the CIC-6102 checksum after a hex edit. The Editor does this on export. The class table and the code constants are outside that region.
 
@@ -346,7 +346,7 @@ Poison Cloud (75) at `0x00060E30`: `03 03 01 0A 00 08 FF FF FF FF 00 00`. It poi
 
 **In the Editor**
 
-Not exposed. Edit the ROM directly and fix the checksum.
+Exposed in Attacks and Effects (`attacks` / `attack.set`), Items and Shops (`set` `statusOnHit`), and Rules and Balance (`rules` / `rules.set`). For custom code/data changes, use CLI `patch.check` and `patch.put` so export preserves descriptors and updates the CIC-6102 checksum automatically.
 
 #### How to change it
 
@@ -419,7 +419,7 @@ None yet. `func_0022D14C`, `func_0022B06C`, and `func_0021D7A8` are still origin
 
 **In the Editor**
 
-Not exposed.
+Check `rules`, `attacks`, `promotions`, and `domains` in the native editor or CLI first; for unexposed code constants, use `patch.check` and `patch.put` rather than raw hex edits.
 
 #### How to change it
 
@@ -784,7 +784,7 @@ Gaze of Terror (25): `04 00 04 03 00 03 FF FF FF FF 00 00`. D3 = `3` (Petrificat
 
 **In the Editor**
 
-Not exposed.
+Check `rules`, `attacks`, `promotions`, and `domains` in the native editor or CLI first; for unexposed code constants, use `patch.check` and `patch.put` rather than raw hex edits.
 
 #### How to change it
 

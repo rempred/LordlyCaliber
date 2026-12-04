@@ -145,19 +145,23 @@ int main(int argc, char **argv) {
             return 0;
         }
         if (parser.isSet("guide") || parser.isSet("systems") || parser.isSet("system")) {
+            const QString refDir =
+                QFileInfo::exists(root.filePath("reference")) ? "reference" : "docs";
             QString filename = parser.isSet("systems") ? "game-systems.md" : "agent-cli.md";
             if (parser.isSet("system")) {
                 const auto topic = parser.value("system");
                 static const QRegularExpression topicId("\\A[a-z0-9]+(?:-[a-z0-9]+)*\\z");
                 if (!topicId.match(topic).hasMatch())
                     throw lordly::Error("Use a topic ID from --systems, for example status-effects.");
-                const QStringList nativeGuides{"scenario-events", "scene-authoring", "terrain-route-preview",
-                                               "world-resources", "battlefield-maps"};
+                const QStringList nativeGuides{
+                    "scenario-events", "scene-authoring", "terrain-route-preview",
+                    "world-resources", "battlefield-maps", "dialogue-runtime",
+                    "class-category-icons", "scenario-resources"};
                 filename = (nativeGuides.contains(topic) ? topic : "mechanics-" + topic) + ".md";
-                if (!QFileInfo::exists(root.filePath("reference/" + filename)))
+                if (!QFileInfo::exists(root.filePath(refDir + "/" + filename)))
                     throw lordly::Error("No packaged guide for " + topic + ". See --systems for topic IDs.");
             }
-            QFile guide(root.filePath("reference/" + filename));
+            QFile guide(root.filePath(refDir + "/" + filename));
             if (!guide.open(QIODevice::ReadOnly))
                 throw lordly::Error("Cannot read packaged reference/" + filename);
             QTextStream(stdout) << QString::fromUtf8(guide.readAll());
@@ -227,11 +231,30 @@ int main(int argc, char **argv) {
                 project.loadWorld();
             }
             return lordly::runAgentWorkspace(*static_cast<QApplication *>(app.get()),
-                                             std::move(project), parser.value("workspace"));
+                                             std::move(project), parser.value("workspace"),
+                                             parser.value("tools"));
         }
         auto toolRoot = parser.value("tools");
-        if (toolRoot.isEmpty())
-            toolRoot = QDir(QCoreApplication::applicationDirPath()).filePath("n64-toolchain");
+        if (toolRoot.isEmpty()) {
+            const auto bundled =
+                QDir(QCoreApplication::applicationDirPath()).filePath("n64-toolchain");
+            if (QFileInfo::exists(bundled))
+                toolRoot = bundled;
+            else if (!qEnvironmentVariableIsEmpty("LORDLY_N64_TOOLCHAIN"))
+                toolRoot = qEnvironmentVariable("LORDLY_N64_TOOLCHAIN");
+            else {
+                const QDir appDir(QCoreApplication::applicationDirPath());
+                for (const char *rel : {"../.local/n64-toolchain", "../../.local/n64-toolchain"}) {
+                    const auto candidate = appDir.filePath(rel);
+                    if (QFileInfo::exists(candidate)) {
+                        toolRoot = QFileInfo(candidate).absoluteFilePath();
+                        break;
+                    }
+                }
+                if (toolRoot.isEmpty())
+                    toolRoot = bundled;
+            }
+        }
         QJsonArray commandResults;
         if (parser.isSet("commands")) {
             const auto path = parser.value("commands");
@@ -241,7 +264,10 @@ int main(int argc, char **argv) {
             if (!opened)
                 throw lordly::Error("Cannot read commands: " + input.errorString());
             QJsonParseError error;
-            const auto request = QJsonValue::fromJson(input.readAll(), &error);
+            auto rawCommands = input.readAll();
+            if (rawCommands.startsWith(QByteArray::fromHex("efbbbf")))
+                rawCommands.remove(0, 3);
+            const auto request = QJsonValue::fromJson(rawCommands, &error);
             if (error.error != QJsonParseError::NoError)
                 throw lordly::Error(QString("Invalid command JSON at byte %1: %2. Expected an array such as [{\"op\":\"domains\"}].")
                                         .arg(error.offset).arg(error.errorString()));
@@ -254,7 +280,10 @@ int main(int argc, char **argv) {
                 const auto operation = value.toObject();
                 const auto sourceFile = operation["patch"].toObject()["sourceFile"].toString();
                 const auto candidateRom = operation["candidateRom"].toString();
-                QStringList commandInputs{sourceFile, candidateRom};
+                QStringList commandInputs{sourceFile, candidateRom, operation["file"].toString()};
+                for (const auto &f : operation["files"].toArray())
+                    if (f.isString())
+                        commandInputs << f.toString();
                 if (operation["op"] == "combat.weaponLayers") {
                     auto tracks = operation["weapons"].toArray();
                     tracks.append(operation["body"]);

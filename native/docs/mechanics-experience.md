@@ -214,7 +214,7 @@ Where this page’s rules live. Function addresses are the z64 ROM start of the 
 | Size weight constants | Table / data | z64 `0x002299A0`: `3FE999999999999A` (0.8) then `3FF8000000000000` (1.5). Loaded from RAM `0x801E66D0` and `0x801E66D8`. | The two non-default weights are IEEE doubles in the combat overlay’s data. |
 | `func_0020F9AC` | Function | z64 `0x0020F9AC` | Manual of Warfare |
 | `func_0021EBBC` | Function | z64 `0x0021EBBC` | Holy-removed enemies |
-| `func_0021C3B0` | Function | z64 `0x0021C3B0` | Saved experience |
+| `battle_roster_write_back_members` | Function | z64 `0x0021C3B0` | Saved experience |
 
 ### XP calculator
 
@@ -238,7 +238,7 @@ HP `+0x20` · level `+0x31` · experience `+0x32` · flags `+0x40` · class pair
 
 **Helpers**
 
-Dead `func_0020C2C0` · petrified `func_0020C32C` · player side `func_0020C014` · enemy side `func_0020BFF8` · Soldier `func_0020C104` · flag `0x1000` `func_0020C0CC`
+Dead `battle_actor_is_absent_or_has_flag_0` · petrified `battle_actor_has_flag_1` · player side `battle_actor_is_side_zero` · enemy side `battle_actor_is_side_one` · Soldier `battle_actor_secondary_class_is_one` · flag `0x1000` `battle_actor_has_flag_12`
 
 #### How to change it
 
@@ -748,7 +748,7 @@ Function: `func_0021EBBC`
 
 ### Saved experience
 
-Experience lives in character record byte `+0x35`. At battle start, `func_0021C074` copies it into actor `+0x32`. Afterwards, the batch writeback (`func_0021C3B0`) and the level path (`func_0021C140`) copy `+0x32` back.
+Experience lives in character record byte `+0x35`. At battle start, `func_0021C074` copies it into actor `+0x32`. Afterwards, the batch writeback (`battle_roster_write_back_members`) and the level path (`func_0021C140`) copy `+0x32` back.
 
 **Import**
 
@@ -756,7 +756,7 @@ Experience lives in character record byte `+0x35`. At battle start, `func_0021C0
 
 **Writeback**
 
-`func_0021C3B0`, z64 `0x0021C520`–`0x0021C528`; level path `func_0021C140`, `0x0021C2BC`–`0x0021C2C0`.
+`battle_roster_write_back_members`, z64 `0x0021C520`–`0x0021C528`; level path `func_0021C140`, `0x0021C2BC`–`0x0021C2C0`.
 
 **In the Editor**
 
@@ -768,7 +768,7 @@ Save Game Editor.
 
 **Show original code, bytes, and field layout**
 
-Function: `func_0021C3B0`
+Function: `battle_roster_write_back_members`
 
 | Address space | Value | Use |
 | --- | --- | --- |

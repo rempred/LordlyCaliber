@@ -3,14 +3,29 @@
 #include <QJsonArray>
 #include <QRegularExpression>
 #include <QSet>
+#include <cmath>
 #include <limits>
 
 namespace lordly {
 namespace {
 qint64 number(const QJsonObject &o, const QString &key, qint64 high) {
     const auto v = o.value(key);
-    const auto n = v.toInteger(-1);
-    if (!v.isDouble() || n < 0 || n > high || v.toDouble() != double(n))
+    qint64 n = -1;
+    bool ok = false;
+    if (v.isDouble()) {
+        const double d = v.toDouble(-1);
+        ok = std::isfinite(d) && d >= 0 && d <= double(high) && std::floor(d) == d;
+        if (ok)
+            n = qint64(d);
+    } else if (v.isString()) {
+        const auto s = v.toString().trimmed();
+        const qulonglong parsed =
+            s.toULongLong(&ok, s.startsWith("0x", Qt::CaseInsensitive) ? 16 : 10);
+        ok = ok && parsed <= qulonglong(high);
+        if (ok)
+            n = qint64(parsed);
+    }
+    if (!ok || n < 0 || n > high)
         throw Error("Invalid code patch " + key);
     return n;
 }
@@ -156,9 +171,19 @@ void validateModuleSource(const QString &source, const QMap<QString, QByteArray>
 void validateUserPatches(const QJsonValue &value) {
     if (!value.isArray())
         throw Error("codePatches must be an array");
+    static const QSet<QString> allowedPatchKeys{
+        "id", "language", "source", "sourceFile", "owner", "module", "entry", "offset",
+        "address", "size", "expectedSha256", "expectedSourceSha256", "bindings", "headers",
+        "after", "inlineConstants", "enabled"};
     QSet<QString> ids;
     for (const auto &v : value.toArray()) {
+        if (!v.isObject())
+            throw Error("Each code patch must be a JSON object");
         const auto p = v.toObject();
+        for (const auto &k : p.keys()) {
+            if (!allowedPatchKeys.contains(k))
+                throw Error("Unknown code patch field: " + k);
+        }
         const auto id = p["id"].toString();
         const auto lang = p["language"].toString();
         if (!symbol.match(id).hasMatch() || id.size() > 96)
@@ -222,11 +247,11 @@ CompiledModule compileUserPatch(const QJsonObject &p, const Compiler &compiler,
     if (p.contains("module"))
         throw Error("Build-module patches need the active export build context; use build-plan");
     const auto id = p["id"].toString();
-    const auto address = quint32(p["address"].toInteger());
+    const auto address = quint32(number(p, "address", 0xffffffff));
     QMap<QString, quint32> symbols;
     const auto bindings = p["bindings"].toObject();
     for (const auto &key : bindings.keys())
-        symbols[key] = quint32(bindings[key].toInteger());
+        symbols[key] = quint32(number(bindings, key, 0xffffffff));
     const auto dir = QDir(directory).filePath("user-patches/" + id);
     if (p["language"] == "c") {
         QMap<QString, QByteArray> includes;
@@ -248,11 +273,11 @@ CompiledModule compileUserPatch(const QJsonObject &p, const Compiler &compiler,
     return module;
 }
 QByteArray fitUserPatch(const QJsonObject &p, const CompiledModule &module) {
-    const auto size = p["size"].toInteger();
+    const auto size = number(p, "size", 0x800000);
     const auto id = p["id"].toString();
     if (p["language"] == "c" &&
         (!module.entries.contains(p["entry"].toString()) ||
-         module.entries.value(p["entry"].toString()) != quint32(p["address"].toInteger())))
+         module.entries.value(p["entry"].toString()) != quint32(number(p, "address", 0xffffffff))))
         throw Error("Code patch entry must start at the declared RAM address: " + id);
     const auto bytes = p["language"] == "c" && module.bytes.size() > size
                            ? module.fitOwner(size) : module.bytes;
@@ -270,8 +295,8 @@ void addUserPatches(ExportPlan &plan, const QJsonArray &patches, const Compiler 
         const auto p = value.toObject();
         if (!p["enabled"].toBool(true) || p.contains("module"))
             continue;
-        const auto start = p["offset"].toInteger(), size = p["size"].toInteger();
-        const auto address = quint32(p["address"].toInteger());
+        const auto start = number(p, "offset", 0x7fffffff), size = number(p, "size", 0x800000);
+        const auto address = quint32(number(p, "address", 0xffffffff));
         const ExportRange range{start, start + size};
         const auto id = p["id"].toString();
         for (const auto &other : used)

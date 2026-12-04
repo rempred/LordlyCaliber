@@ -1307,7 +1307,7 @@ QWidget *MainWindow::createRecordWorkspace(Table table) {
                 weaponStatusHelp->setText(weaponStatusHelp->text() +
                     "\n\nPower Up strengthens the target you hit; Power Down weakens that target. "
                     "Repeated hits stack changes to their baseline STR, VIT, INT, MEN, AGI, DEX and Luck. "
-                    "Set the strength and see examples in Tools → Status effects. "
+                    "Set the strength and see examples in Rules and Balance → Status effects. "
                     "HP is unchanged; the effect lasts for this battle.");
         }
         for (int n = 0; n < editors->size(); ++n) {

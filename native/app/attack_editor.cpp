@@ -998,7 +998,7 @@ void AttackEditor::showAttack() {
             ? originalStatus.second
             : "Weapon on-hit effects remain separate. Chance is rolled separately for each "
               "eligible target. Immunity and existing ailment "
-              "restrictions still apply. Status strength and natural recovery use Tools → Status "
+              "restrictions still apply. Status strength and natural recovery use Rules and Balance → Status "
               "effects; effects without a recovery timer keep that behavior.");
     const auto originalAfter = nativeAfterRule(a);
     after_->setItemText(after_->findData(-1), templ ? "From resolved spell"

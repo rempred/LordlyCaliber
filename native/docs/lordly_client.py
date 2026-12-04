@@ -19,35 +19,150 @@ class CliError(RuntimeError):
         self.returncode = returncode
 
 
+class WorkspaceSession:
+    """Interactive JSON-Lines session for `LordlyCaliber-cli --workspace -`."""
+
+    def __init__(self, cli, rom, project=None, settings_dir=None, tools=None, library=None):
+        args = [str(cli), "--rom", str(rom), "--workspace", "-"]
+        if project is not None:
+            args.extend(["--project", str(project)])
+        if settings_dir is not None:
+            args.extend(["--settings-dir", str(settings_dir)])
+        if tools is not None:
+            args.extend(["--tools", str(tools)])
+        if library is not None:
+            args.extend(["--library", str(library)])
+        self._proc = subprocess.Popen(
+            args,
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+            encoding="utf-8",
+            bufsize=1,
+        )
+        line = self._proc.stdout.readline()
+        if not line:
+            err = self._proc.stderr.read().strip()
+            rc = self._proc.wait()
+            raise CliError(err or f"Workspace exited immediately (code {rc})", returncode=rc)
+        self.ready = json.loads(line.lstrip("\ufeff"))
+
+    def send(self, command, *, check=True):
+        if not isinstance(command, dict):
+            raise TypeError("workspace command must be a dict")
+        self._proc.stdin.write(json.dumps(command, ensure_ascii=False) + "\n")
+        self._proc.stdin.flush()
+        line = self._proc.stdout.readline()
+        if not line:
+            err = self._proc.stderr.read().strip()
+            rc = self._proc.wait()
+            raise CliError(err or f"Workspace closed unexpectedly (code {rc})", returncode=rc)
+        reply = json.loads(line)
+        if check and not reply.get("ok", False):
+            raise CliError(reply.get("error", "Workspace command failed"), report=reply)
+        return reply
+
+    def close(self):
+        if self._proc.poll() is None:
+            try:
+                self._proc.stdin.close()
+            except OSError:
+                pass
+            self._proc.wait(timeout=30)
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, exc_type, exc, tb):
+        self.close()
+
+
 class Client:
-    def __init__(self, cli, rom=None, project=None, timeout=300):
+    def __init__(self, cli, rom=None, project=None, timeout=300, library=None, tools=None):
         self.cli = Path(cli).resolve(strict=True)
         self.rom = Path(rom).resolve(strict=True) if rom else None
-        self.project = Path(project).resolve(strict=True) if project else None
+        self.project = Path(project).resolve() if project else None
+        self.library = Path(library).resolve(strict=True) if library else None
+        self.tools = Path(tools).resolve(strict=True) if tools else None
         self.timeout = timeout
 
+    def _run_flag(self, *flags, parse_json=False):
+        args = [str(self.cli)]
+        if self.library is not None and flags and flags[0] in ("--guide", "--systems", "--system", "--extract-sources"):
+            args.extend(["--library", str(self.library)])
+        args.extend(map(str, flags))
+        proc = subprocess.run(
+            args, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=self.timeout, check=False
+        )
+        stdout = proc.stdout.decode("utf-8-sig", errors="replace")
+        stderr = proc.stderr.decode("utf-8-sig", errors="replace").strip()
+        if proc.returncode:
+            raise CliError(stderr or stdout.strip() or f"CLI exited with code {proc.returncode}",
+                           returncode=proc.returncode)
+        return json.loads(stdout) if parse_json else stdout
+
+    def capabilities(self):
+        return self._run_flag("--capabilities", parse_json=True)
+
+    def schema(self, operation=None):
+        if operation:
+            return self._run_flag("--schema-op", operation, parse_json=True)
+        return self._run_flag("--schema", parse_json=True)
+
+    def guide(self):
+        return self._run_flag("--guide", parse_json=False)
+
+    def systems(self):
+        return self._run_flag("--systems", parse_json=False)
+
+    def system(self, topic):
+        return self._run_flag("--system", topic, parse_json=False)
+
+    def extract_sources(self, destination):
+        if self.rom is None:
+            raise ValueError("Client.rom is required for extract_sources()")
+        args = ["--rom", self.rom, "--extract-sources", Path(destination)]
+        return self._run_flag(*args, parse_json=True)
+
+    def workspace(self, *, settings_dir=None):
+        if self.rom is None:
+            raise ValueError("Client.rom is required for workspace()")
+        return WorkspaceSession(
+            self.cli, self.rom, project=self.project, settings_dir=settings_dir,
+            tools=self.tools, library=self.library
+        )
+
+    def read_batch(self, commands, *, report=None, extra_args=()):
+        """Run independent read operations (`--read-batch`) and return `report['results']`."""
+        extra = ["--read-batch", *map(str, extra_args)]
+        return self.request(commands, report=report, extra_args=extra)["results"]
+
     def request(self, commands, *, save_project=None, output=None, report=None,
-                build_dir=None, build_plan=False, extra_args=()):
+                build_dir=None, build_plan=False, remember_saved_project=False, extra_args=()):
         """Return the complete report. Command values live under ['results'].
 
         A single operation is still a list: request([{'op': 'domains'}]).
         CLI errors raise CliError, retaining a structured error report if present.
-        Additional native CLI flags may be passed as separate extra_args strings.
         """
         if not isinstance(commands, list) or any(not isinstance(op, dict) for op in commands):
             raise TypeError("commands must be a list of operation dictionaries")
         if isinstance(extra_args, str):
             raise TypeError("extra_args must be separate argument strings, not shell text")
+        if self.rom is None:
+            raise ValueError(
+                "Client.rom is required for request(). Pass a clean ROM path to Client(cli, rom), "
+                "or use capabilities(), schema(), guide(), systems(), or system(topic) without a ROM."
+            )
         with tempfile.TemporaryDirectory(prefix="lordly-client-") as temporary:
             folder = Path(temporary)
             command_path = folder / "commands.json"
             report_path = Path(report).resolve() if report else folder / "report.json"
             command_path.write_text(json.dumps(commands, ensure_ascii=False), encoding="utf-8")
-            # Remove ambiguity about whether an old report belongs to this run.
-            # Existing user reports are kept until the CLI replaces them.
             old_report = report_path.read_bytes() if report_path.exists() else None
             args = [str(self.cli)]
             for flag, value in (("--rom", self.rom), ("--project", self.project),
+                                ("--library", self.library), ("--tools", self.tools),
                                 ("--commands", command_path), ("--report", report_path),
                                 ("--save-project", save_project), ("--output", output),
                                 ("--build-dir", build_dir)):
@@ -75,6 +190,9 @@ class Client:
                 try:
                     result = json.loads(payload.decode("utf-8-sig"))
                 except (ValueError, UnicodeError) as error:
+                    if proc.returncode:
+                        raise CliError(stderr or f"CLI exited with code {proc.returncode}",
+                                       returncode=proc.returncode) from error
                     raise CliError(f"CLI did not return JSON (exit {proc.returncode}): {stderr}",
                                    returncode=proc.returncode) from error
             if proc.returncode:
@@ -82,13 +200,15 @@ class Client:
                                result, proc.returncode)
             if not isinstance(result, dict):
                 raise CliError("CLI returned no report object", result, proc.returncode)
+            if save_project is not None and remember_saved_project:
+                self.project = Path(save_project).resolve()
             return result
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--cli", required=True, type=Path)
-    parser.add_argument("--rom", type=Path)
+    parser.add_argument("--rom", required=True, type=Path)
     parser.add_argument("--project", type=Path)
     parser.add_argument("--commands", required=True, type=Path)
     parser.add_argument("--report", required=True, type=Path)
@@ -96,14 +216,21 @@ def main():
     parser.add_argument("--output", type=Path)
     parser.add_argument("--build-dir", type=Path)
     parser.add_argument("--build-plan", action="store_true")
+    parser.add_argument("--read-batch", action="store_true")
     options = parser.parse_args()
     commands = json.loads(options.commands.read_text(encoding="utf-8-sig"))
+    extra = ("--read-batch",) if options.read_batch else ()
+    had_old = options.report.exists()
+    old_bytes = options.report.read_bytes() if had_old else None
     try:
         result = Client(options.cli, options.rom, options.project).request(
             commands, report=options.report, save_project=options.save_project,
-            output=options.output, build_dir=options.build_dir, build_plan=options.build_plan)
+            output=options.output, build_dir=options.build_dir, build_plan=options.build_plan,
+            extra_args=extra)
     except CliError as error:
-        parser.exit(1, f"{error}\nReport: {options.report.resolve()}\n")
+        wrote_new = options.report.exists() and (not had_old or options.report.read_bytes() != old_bytes)
+        suffix = f"\nReport: {options.report.resolve()}\n" if wrote_new else "\n"
+        parser.exit(1, f"{error}{suffix}")
     print(json.dumps({"report": str(options.report.resolve()),
                       "resultCount": len(result.get("results", []))}))
 

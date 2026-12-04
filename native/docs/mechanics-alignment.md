@@ -230,7 +230,7 @@ Every location and value on this tab was read from the US retail ROM, and offset
 | Class Alignment ranges | Stat-gate LZSS resource at z64 `0x023CDECE`; row at decoded `8 × class ID`, bytes 6 and 7 | Minimum, maximum | Classes tab, Promotion |
 | Kill table: Alignment | z64 `0x00239CA0` | 11 signed (threshold, step) pairs | Not exposed |
 | Kill table: level | z64 `0x00239CB8` | 11 signed (threshold, step) pairs | Not exposed |
-| Kill table: tactic | z64 `0x00239CD0` | 4 signed steps | Not exposed |
+| Kill table: tactic | z64 `0x00239CD0` | 4 signed steps | Rules and Balance (`rules.set` `tacticAuto`..`tacticWeak`) |
 | Settling table | z64 `0x00239CD4` | 7 signed (threshold, step) pairs | Not exposed |
 | Virtue/Bane factor | z64 `0x0023A0F0` | IEEE double 0.1 | Not exposed |
 | Chaos Frame | RAM `0x801936A9` | u8, 0–100 | Save Game Editor |
@@ -303,7 +303,7 @@ Where this page’s rules live. Function addresses are the z64 ROM start of the 
 | --- | --- | --- | --- |
 | `func_00046358` | Function | z64 `0x00046358` | The character’s Alignment byte |
 | How the save stores Alignment | Table / data | z64 `0x0005CF70` | The save packs roster fields bit by bit, using a descriptor table. |
-| `func_0020D870` | Function | z64 `0x0020D870` | Alignment during battle |
+| `battle_roster_init_actor_from_army_member` | Function | z64 `0x0020D870` | Alignment during battle |
 | `func_00233210` | Function | z64 `0x00233210` | Kill change tables |
 | `func_002333B4` | Function | z64 `0x002333B4` | After-battle settling table |
 | `func_0021C140` | Function | z64 `0x0021C140` | Writing battle Alignment back |
@@ -431,7 +431,7 @@ z64 ROM 0x0005D344
 
 ### Alignment during battle
 
-At battle start, `func_0020D870` copies the character’s Alignment into two battle actor bytes. `+0x34` is the live value that kills and settling change. `+0x3F` is a snapshot of the starting value, used to restore petrified survivors.
+At battle start, `battle_roster_init_actor_from_army_member` copies the character’s Alignment into two battle actor bytes. `+0x34` is the live value that kills and settling change. `+0x3F` is a snapshot of the starting value, used to restore petrified survivors.
 
 **Fields**
 
@@ -439,7 +439,7 @@ Battle actor `+0x34` current (u8) · `+0x3F` start of battle (u8)
 
 **Code**
 
-`func_0020D870`, copy at z64 `0x0020D908`–`0x0020D92C`.
+`battle_roster_init_actor_from_army_member`, copy at z64 `0x0020D908`–`0x0020D92C`.
 
 #### How to change it
 
@@ -451,7 +451,7 @@ To test Virtue/Bane or kill effects mid-battle, change `+0x34`. Changing only `+
 
 **Show original code, bytes, and field layout**
 
-Function: `func_0020D870`
+Function: `battle_roster_init_actor_from_army_member`
 
 | Address space | Value | Use |
 | --- | --- | --- |

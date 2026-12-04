@@ -279,7 +279,7 @@ Fighter `04 02 04 01 04 01`; Amazon `0E 01 0E 01 0E 02`; Wizard `2D 01 2D 01 2D 
 
 **Princess bonus**
 
-Actor setup `func_0020DB10` (0x0020DFA8–0x0020E000, and 0x0020E8B8–0x0020E910 for the other side) and `func_0020CB64` find the same-side leader (flag 0x200). If it is class 0x21, not dead or petrified, every other actor’s owed count `+0x70` = row count + 1.
+Actor setup `battle_roster_build_scene_actors` (0x0020DFA8–0x0020E000, and 0x0020E8B8–0x0020E910 for the other side) and `func_0020CB64` find the same-side leader (flag 0x200). If it is class 0x21, not dead or petrified, every other actor’s owed count `+0x70` = row count + 1.
 
 **Giant**
 
@@ -524,7 +524,7 @@ Menu slot 0 in a random-neutral battle (`func_0020BF6C` at 0x00215F60) is Talk: 
 
 **Gauge update**
 
-`func_0021AE74(t, a1)`: gauge `+0x1AC` += t × 260/30, 260/600, or 260/1200 (0, 1, or 2 points held; nothing at 3), then += a1 × 260/150; at ≥ 260 it subtracts 260 and adds a point. Time callers: `func_0021B0A0` (0x0021B290–0x0021B2BC) passes t = 1.0 when byte `0x800E9C12` = 1 (combat body animation enabled), 1.6 otherwise, 0 when global `0x801CE8C4` is clear; `func_00215CF0` passes 1.0 from the menu state, only while `0x801CE8C4` is clear, so the two time callers never add in the same frame. Byte `0x800E9C12` is written from options record 9, “Battle animation”. Damage callers: `func_0021EBBC` (0x0021FA48, 0x0021FC40, 0x0021FF54) pass a1 = HP lost, capped at remaining HP, with t = 0, only for player-side actors (`func_0020C014`, flag 0x100 clear).
+`func_0021AE74(t, a1)`: gauge `+0x1AC` += t × 260/30, 260/600, or 260/1200 (0, 1, or 2 points held; nothing at 3), then += a1 × 260/150; at ≥ 260 it subtracts 260 and adds a point. Time callers: `func_0021B0A0` (0x0021B290–0x0021B2BC) passes t = 1.0 when byte `0x800E9C12` = 1 (combat body animation enabled), 1.6 otherwise, 0 when global `0x801CE8C4` is clear; `func_00215CF0` passes 1.0 from the menu state, only while `0x801CE8C4` is clear, so the two time callers never add in the same frame. Byte `0x800E9C12` is written from options record 9, “Battle animation”. Damage callers: `func_0021EBBC` (0x0021FA48, 0x0021FC40, 0x0021FF54) pass a1 = HP lost, capped at remaining HP, with t = 0, only for player-side actors (`battle_actor_is_side_zero`, flag 0x100 clear).
 
 **Show original code, bytes, and field layout**
 
@@ -573,7 +573,7 @@ Training and preservation battles skip the special checks. Then the special-oppo
 
 **Boss rule**
 
-`func_00213B50` (live 0x801D0880) is true when the opponent squad’s leader class (char `+0x11`) is 0x87, when opponent source `0x801976E8` = 0x1E (the mission boss), when key `0x801936A7` = 0x3B and source 0x1E–0x22, or when source = 0x1F and key is 0x27, 0x2D–0x2F, 0x34, or 0x3C (table z64 `0x002298D0`). Then the opponent leader from `func_0020C788` decides: alive and not petrified → result 1, otherwise 0 (0x00215528–0x00215568). Key 0x2D’s source 0x1F is Ruolanair (class 0xA2); key 0x2E’s is the first Knight of Danika; key 0x3B’s sources 0x1E–0x22 are Destin, Debonair, Gilbert, Aisha, and Saradin. Keys 0x35 and 0x36 load the same Baldwin row as 0x34 but aren’t in the table.
+`func_00213B50` (live 0x801D0880) is true when the opponent squad’s leader class (char `+0x11`) is 0x87, when opponent source `0x801976E8` = 0x1E (the mission boss), when key `0x801936A7` = 0x3B and source 0x1E–0x22, or when source = 0x1F and key is 0x27, 0x2D–0x2F, 0x34, or 0x3C (table z64 `0x002298D0`). Then the opponent leader from `battle_roster_find_first_side_one_with_flag_9` decides: alive and not petrified → result 1, otherwise 0 (0x00215528–0x00215568). Key 0x2D’s source 0x1F is Ruolanair (class 0xA2); key 0x2E’s is the first Knight of Danika; key 0x3B’s sources 0x1E–0x22 are Destin, Debonair, Gilbert, Aisha, and Saradin. Keys 0x35 and 0x36 load the same Baldwin row as 0x34 but aren’t in the table.
 
 **Immobile rule**
 
@@ -581,7 +581,7 @@ The value-7 test reads squad-record byte `+0x18` at `0x80197208 + 25 × id` for 
 
 **Magnus check**
 
-At 0x002153E8–0x00215470 the callback requests combat phase 3 for training and preservation battles, and otherwise when the player leader (`func_0020C810`), with both class fields in 0x51–0x53 (Magnus), is dead or petrified. What phase 3 then does for Magnus hasn’t been followed.
+At 0x002153E8–0x00215470 the callback requests combat phase 3 for training and preservation battles, and otherwise when the player leader (`battle_roster_find_first_side_zero_with_flag_9`), with both class fields in 0x51–0x53 (Magnus), is dead or petrified. What phase 3 then does for Magnus hasn’t been followed.
 
 **Overrides**
 

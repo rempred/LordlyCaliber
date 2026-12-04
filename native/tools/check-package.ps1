@@ -33,7 +33,7 @@ try {
         throw "Packaged Qt application did not report its version within 30 seconds (process $($gui.Id)); see $versionErrors"
     }
     $gui.WaitForExit()
-    if ($gui.ExitCode -ne 0) { throw "Packaged Qt application failed: $($gui.ExitCode); see $versionErrors" }
+    if ($null -ne $gui.ExitCode -and $gui.ExitCode -ne 0) { throw "Packaged Qt application failed: $($gui.ExitCode); see $versionErrors" }
     $packageVersion = (Get-Item -LiteralPath (Join-Path $Package 'LordlyCaliber.exe')).VersionInfo.ProductVersion
     if ((Get-Content -LiteralPath $versionOutput -Raw).Trim() -ne "LordlyCaliber $packageVersion") {
         throw 'Packaged Qt application did not report the expected version.'

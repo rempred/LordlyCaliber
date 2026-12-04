@@ -1,5 +1,6 @@
 #include "app/agent_rom_sources.h"
 #include "app/agent_disassembly.h"
+#include "app/agent_xrefs.h"
 #include "engine/archive.h"
 #include <QDirIterator>
 #include <QFile>
@@ -78,26 +79,45 @@ QJsonArray regionPlacements(const QJsonObject &region, const QJsonArray &placeme
 }
 
 QString regionAssembly(const Rom &rom, const QJsonObject &region, const QJsonArray &placements,
-                       bool showOffsets) {
+                       bool showOffsets, const AgentSymbolIndex *symbols) {
     const auto start = region["offset"].toInteger(-1), size = region["size"].toInteger(-1);
     if (start < 0 || size <= 0 || (size | start) % 4 || size > rom.bytes().size() ||
         start > rom.bytes().size() - size)
         throw Error("Invalid assembly range: " + region["name"].toString());
     QSet<quint32> addresses;
-    for (const auto &placement : placements)
-        addresses.insert(quint32(placement.toObject()["address"].toInteger()));
+    QString contextPlacement;
+    for (const auto &placement : placements) {
+        const auto obj = placement.toObject();
+        addresses.insert(quint32(obj["address"].toInteger()));
+        if (placements.size() == 1)
+            contextPlacement = obj["name"].toString();
+    }
     const bool known = addresses.size() == 1;
     const quint32 base = known ? *addresses.cbegin() : 0;
     const bool cpu = region["kind"] == "code" && !region.contains("processor");
     QString source;
+    if (cpu) {
+        const auto decoded = disassembleGameBlock(rom.bytes(), qsizetype(start), qsizetype(size),
+                                                  base, known, symbols, contextPlacement);
+        for (qsizetype idx = 0; idx < decoded.size(); ++idx) {
+            const auto &ins = decoded[idx];
+            source += ".word " + hexOffset(ins.word) + " # " + ins.instruction;
+            if (!ins.comment.isEmpty())
+                source += " [" + ins.comment + "]";
+            if (showOffsets) {
+                source += "  | ROM " + hexOffset(ins.offset);
+                if (known)
+                    source += "  RAM " + hexOffset(ins.address);
+            }
+            source += '\n';
+        }
+        return source;
+    }
     for (qint64 i = 0; i < size; i += 4) {
         const auto word = u32(rom.bytes(), start + i);
         source += ".word " + hexOffset(word);
-        if (cpu)
-            source += " # " + disassembleGameWord(base + quint32(i), word, known);
         if (showOffsets) {
-            source += cpu ? "  | ROM " : " # ROM ";
-            source += hexOffset(start + i);
+            source += " # ROM " + hexOffset(start + i);
             if (known)
                 source += "  RAM " + hexOffset(base + i);
         }
@@ -191,10 +211,12 @@ MatchingSources writeMatchingIndex(const QDir &out, const Rom &rom, const QJsonO
 
 int writeAssemblyTree(const QDir &out, const Rom &rom, const QJsonArray &rows,
                       const QJsonArray &placements, const QList<QStringList> &producers,
-                      qint64 indexedBytes) {
+                      qint64 indexedBytes, const AgentSymbolIndex *symbols) {
     QByteArray regionTable =
         "rom_start\trom_end_exclusive\tsize_bytes\tkind\tname\tprocessor\tambiguous\tassembly_"
         "file\tram_placements\tmatching_c_sources\n";
+    QByteArray calleesTable =
+        "caller_region\tcaller_placement\trom_offset\tram_address\taccess\ttarget_ram\ttarget_symbol\n";
     int listings = 0;
     static const QRegularExpression assemblyPath(
         R"(\Aasm/original/rev0/(?:[A-Za-z0-9_-]+/)*[A-Za-z0-9_-]+\.s\z)");
@@ -215,6 +237,25 @@ int writeAssemblyTree(const QDir &out, const Rom &rom, const QJsonArray &rows,
         regionTable += tsvRow({hexOffset(start), hexOffset(start + size), QString::number(size),
                                row["kind"].toString(), name, row["processor"].toString(),
                                row["ambiguous"].toBool() ? "yes" : "no", path, ram, sources});
+        if (row["kind"] == "code" && !row.contains("processor") && mappings.size() == 1 &&
+            (start | size) % 4 == 0 && start >= 0 && start + size <= rom.bytes().size()) {
+            const auto plObj = mappings[0].toObject();
+            const QString plName = plObj["name"].toString();
+            const quint32 base = quint32(plObj["address"].toInteger());
+            const auto decoded = disassembleGameBlock(rom.bytes(), qsizetype(start),
+                                                      qsizetype(size), base, true, symbols, plName);
+            for (const auto &ins : decoded) {
+                if (ins.hasTargetAddress && (ins.access == "call" || ins.access == "jump")) {
+                    calleesTable += tsvRow({name, plName, hexOffset(ins.offset),
+                                            hexOffset(ins.address), ins.access,
+                                            hexOffset(ins.targetAddress), ins.comment});
+                } else if (ins.hasEffectiveAddress) {
+                    calleesTable += tsvRow({name, plName, hexOffset(ins.offset),
+                                            hexOffset(ins.address), ins.access,
+                                            hexOffset(ins.effectiveAddress), ins.effectiveSymbol});
+                }
+            }
+        }
         if (path.isEmpty())
             continue;
         if (!assemblyPath.match(path).hasMatch() || deviceName.match(path).hasMatch())
@@ -224,7 +265,7 @@ int writeAssemblyTree(const QDir &out, const Rom &rom, const QJsonArray &rows,
         listing += "# RAM placements: " + (ram.isEmpty() ? QString("unknown") : ram) + "\n";
         if (!sources.isEmpty())
             listing += "# Matching C: " + sources + "\n";
-        listing += regionAssembly(rom, row, mappings, true);
+        listing += regionAssembly(rom, row, mappings, true, symbols);
         writeFile(out.filePath(path), listing.toUtf8());
         ++listings;
     }
@@ -240,6 +281,7 @@ int writeAssemblyTree(const QDir &out, const Rom &rom, const QJsonArray &rows,
                                {},
                                {}});
     writeFile(out.filePath("regions.tsv"), regionTable);
+    writeFile(out.filePath("callees.tsv"), calleesTable);
     return listings;
 }
 } // namespace
@@ -296,10 +338,12 @@ QJsonObject extractRomSources(const Rom &rom, const QDir &library, const QString
     if (indexedBytes != 0x2800000)
         throw Error("US Rev 0 physical map does not cover the retail cartridge");
 
+    const auto symbols = AgentSymbolIndex::load(library);
     const auto matching =
         writeMatchingIndex(out, rom, owners, hashes, rows, regionStarts, indexedBytes);
     const int listings =
-        writeAssemblyTree(out, rom, rows, placements, matching.producers, indexedBytes);
+        writeAssemblyTree(out, rom, rows, placements, matching.producers, indexedBytes,
+                          symbols.get());
     const auto assets = namedRomAssets(rom);
     QByteArray assetTable = "name\trom_header_offset\tstored_bytes\tdecoded_bytes\n";
     for (const auto &v : assets) {
@@ -349,6 +393,9 @@ QJsonObject extractRomSources(const Rom &rom, const QDir &library, const QString
         "- `regions.tsv` covers the cartridge in offset order, including data, archives and "
         "padding. "
         "Any appended bytes beyond the retail map are marked unmapped. "
+        "`callees.tsv` indexes every placed direct call/jump and paired `%hi/%lo` global RAM access "
+        "across CPU code regions, and `.s` instruction comments include resolved symbol names and "
+        "`[0x80xxxxxx]` effective addresses. "
         "`assets.tsv` gives the header locations of recognized LHA members and their sizes. "
         "TSV text fields escape tabs, newlines, carriage returns and backslashes.\n"
         "- `source-workspace.json` identifies the input, normalized digest, catalog revision and "

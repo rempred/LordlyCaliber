@@ -368,11 +368,17 @@ target_link_libraries(LordlyCaliber PRIVATE lordly_ui)
 target_link_libraries(LordlyCaliber PRIVATE lordly_catalog_resource)
 set_target_properties(LordlyCaliber PROPERTIES WIN32_EXECUTABLE TRUE)
 install(TARGETS LordlyCaliber RUNTIME DESTINATION .)
-qt_add_executable(LordlyCaliber-cli
-  app/cli.cpp app/agent_commands.cpp app/agent_schema.cpp app/agent_disassembly.cpp app/agent_rom_sources.cpp
-  app/agent_patch_inspect.cpp app/agent_routine_check.cpp app/agent_workspace.cpp
-  rebuild/agent_extension.cpp)
-target_link_libraries(LordlyCaliber-cli PRIVATE lordly_ui)
+add_library(lordly_cli_core STATIC
+  app/agent_commands.cpp app/agent_schema.cpp app/agent_disassembly.cpp app/agent_rom_sources.cpp
+  app/agent_xrefs.cpp app/agent_patch_inspect.cpp app/agent_routine_check.cpp app/agent_workspace.cpp
+  app/agent_structured_combat.cpp app/agent_structured_world.cpp app/agent_structured_story.cpp
+  app/agent_structured_artwork.cpp rebuild/agent_extension.cpp)
+target_link_libraries(lordly_cli_core PUBLIC lordly_ui)
+if(MSVC AND NOT CMAKE_C_COMPILER_LAUNCHER MATCHES "sccache" AND NOT CMAKE_CXX_COMPILER_LAUNCHER MATCHES "sccache")
+  target_precompile_headers(lordly_cli_core PRIVATE app/pch.h)
+endif()
+qt_add_executable(LordlyCaliber-cli app/cli.cpp)
+target_link_libraries(LordlyCaliber-cli PRIVATE lordly_cli_core)
 target_link_libraries(LordlyCaliber-cli PRIVATE lordly_catalog_resource)
 set_target_properties(LordlyCaliber-cli PROPERTIES WIN32_EXECUTABLE FALSE)
 install(TARGETS LordlyCaliber-cli RUNTIME DESTINATION .)
@@ -463,6 +469,7 @@ if(BUILD_TESTING)
 
   qt_add_executable(ui_suite_tests
     tests/suite_main.cpp
+    tests/agent_cli_tests.cpp
     tests/audio_cues_tests.cpp
     tests/automatic_promotion_tests.cpp
     tests/battlefield_clone_tests.cpp
@@ -484,7 +491,7 @@ if(BUILD_TESTING)
     tests/ui_tests.cpp
     tests/weapon_types_tests.cpp)
   set_target_properties(ui_suite_tests PROPERTIES WIN32_EXECUTABLE FALSE)
-  target_link_libraries(ui_suite_tests PRIVATE lordly_ui lordly_catalog_resource Qt6::Test)
+  target_link_libraries(ui_suite_tests PRIVATE lordly_cli_core lordly_catalog_resource Qt6::Test)
   target_compile_definitions(ui_suite_tests PRIVATE LORDLY_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
   if(WIN32)
     add_dependencies(ui_suite_tests project64_fixture)
@@ -569,6 +576,7 @@ if(BUILD_TESTING)
   add_test(NAME automatic_class_requirements COMMAND ui_suite_tests automatic_promotion_tests -platform offscreen)
   add_test(NAME native_audio_cues COMMAND ui_suite_tests audio_cues_tests -platform offscreen)
   add_test(NAME native_movement_types COMMAND ui_suite_tests movement_types_tests -platform offscreen)
+  add_test(NAME native_agent_cli COMMAND ui_suite_tests agent_cli_tests -platform offscreen)
   find_program(NODE_EXECUTABLE node)
   if(NODE_EXECUTABLE)
     add_test(NAME event_register_labels COMMAND "${NODE_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/event-register-labels.cjs")

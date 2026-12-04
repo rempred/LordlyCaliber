@@ -235,7 +235,7 @@ Every location and value on this tab was read from the US retail ROM, and offset
 | GUARD!/MISS! per class | z64 `0x008AA1AE + class ID` | u8: `01` GUARD!, `00` MISS! | Not exposed |
 | Terrain matrix | z64 `0x00239BE0`, 7 rows × 27 columns | s8, −5 to +3 | Not exposed |
 | Fatigue penalties | Code in the score functions | 0 / 5 / 18 / 40 at fatigue 0 / 70 / 80 / 90 | Not exposed |
-| Leader affinity | Code, `func_002347B8` | Class tree returning +10 or +15 | Not exposed |
+| Leader affinity | Code, `func_002347B8` | Class tree returning +10 or +15 | Rules and Balance → Leader Affinity (`rules` / `rules.set`) |
 
 Neither the label table nor the terrain matrix is inside the CRC-checked region (z64 `0x1000`–`0x100FFF`).
 
@@ -571,7 +571,7 @@ z64 ROM 0x00239BE0
 
 ### Leader affinity
 
-`func_002347B8` walks a hard-coded tree of class checks. For a leader and member on the same side, it returns +10, +15, or 0. It tests each actor's **secondary** class, which the battle roster builder `func_0020DB10` copies from character `+0x12` into actor `+0x4C`.
+`func_002347B8` walks a hard-coded tree of class checks. For a leader and member on the same side, it returns +10, +15, or 0. It tests each actor's **secondary** class, which the battle roster builder `battle_roster_build_scene_actors` copies from character `+0x12` into actor `+0x4C`.
 
 Named characters' secondary class is their ordinary class, following each version's class-copy byte (B57): Qad `0x8B` → `0x09`, Tuzt `0x92` → `0x0A`, Fourierre `0x97` → `0x1D`, Dekarabia `0x99` → `0x36`, Mylmume `0x9D` → `0x31`, Frohm `0x9F` → `0x74`. They therefore give or receive the ordinary class's bonus. Gilbert `0x5A` and Paul `0x7B` copy themselves, which is why the tree names them. A Vampire's secondary class is `0x2C` (coffin) by day, so it gives no bonus until night.
 
@@ -581,7 +581,7 @@ Named characters' secondary class is their ordinary class, following each versio
 
 **Input**
 
-Actor `+0x4C`, the secondary class ID (u32), copied from character byte `+0x12` by `func_0020DB10`.
+Actor `+0x4C`, the secondary class ID (u32), copied from character byte `+0x12` by `battle_roster_build_scene_actors`.
 
 **Gates**
 

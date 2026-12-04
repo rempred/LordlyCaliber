@@ -384,14 +384,14 @@ The edits below follow the code, but none has been tried in a running game. The 
 
 | Data | Location (z64 ROM) | Format | In the Editor |
 | --- | --- | --- | --- |
-| Attack element | `0x00060980 + 16 × action ID + 1` (D1) | Element value; `0F` = use the first weapon | Not exposed |
+| Attack element | `0x00060980 + 16 × action ID + 1` (D1) | Element value; `0F` = use the first weapon | Attacks and Effects (`attacks` / `attack.set`) |
 | Item element | `0x00062310 + 32 × item ID + 1` (B1) | Element value; `10` = Magnus's Element | Items tab, raw |
 | Item resistances | `0x00062310 + 32 × item ID + 13..19` (B13–B19) | 7 signed bytes, Physical..Bane | Items tab |
 | Class resistances | `0x0005DAD8 + 72 × (class ID + 1) + 25..31` (B25–B31) | 7 unsigned bytes, Physical..Bane | Classes tab |
 | Starting Element | `0x0005DAD8 + 72 × (class ID + 1) + 58` (B58) | 0 none, 1–4, `FF` random | Classes tab (labelled as a damage element) |
 | Character Element | Character record `+0x1A` (save data) | 0 none, 1–4 | Save tab: not shown; see pending tasks |
-| Element matchup | `0x00239CE4` | 5 × 5 signed | Not exposed |
-| Weapon × spell element | `0x00239D14` | 7 × 7 signed | Not exposed |
+| Element matchup | `0x00239CE4` | 5 × 5 signed | Rules and Balance (`rules.set` `elementAffinity` scale; full matrix via `patch.put`) |
+| Weapon × spell element | `0x00239D14` | 7 × 7 signed | Rules and Balance (`rules.set` `weaponAffinity` scale; full matrix via `patch.put`) |
 
 ### Element values
 
@@ -447,7 +447,7 @@ Where this page’s rules live. Function addresses are the z64 ROM start of the 
 | Name | Type | Address | What it does |
 | --- | --- | --- | --- |
 | `func_0004501C` | Function | z64 `0x0004501C` | Character Element at creation |
-| `func_0020DB10` | Function | z64 `0x0020DB10` | Element copied into the battle actor |
+| `battle_roster_build_scene_actors` | Function | z64 `0x0020DB10` | Element copied into the battle actor |
 | `func_00044370` | Function | z64 `0x00044370` | Attack element resolver |
 | `func_00045934` | Function | z64 `0x00045934` | Weapon picker |
 | Element matchup table | Table / data | z64 `0x00239CE4` (live `0x801F6A14`). | One 5 × 5 table supplies the ±4 used three times: in the attacker's power context, the target's defense context, and the target's resistance. |
@@ -540,15 +540,15 @@ FF
 
 ### Element copied into the battle actor
 
-At battle start, `func_0020DB10` copies character `+0x1A` into actor `+0x33`, next to the class copies. Every element check reads `+0x33`.
+At battle start, `battle_roster_build_scene_actors` copies character `+0x1A` into actor `+0x33`, next to the class copies. Every element check reads `+0x33`.
 
 **Code**
 
-`func_0020DB10`, z64 `0x0020DD94`–`0x0020DD98`.
+`battle_roster_build_scene_actors`, z64 `0x0020DD94`–`0x0020DD98`.
 
 **Other builders**
 
-`func_0020C908` (non-player records), `func_0020D870`, and `func_00224930` (actor clone) copy the same byte.
+`battle_roster_init_actor_from_scenario_member` (non-player records), `battle_roster_init_actor_from_army_member`, and `func_00224930` (actor clone) copy the same byte.
 
 #### How to change it
 
@@ -556,7 +556,7 @@ To test an Element in one battle, write actor `+0x33` live; the saved character 
 
 **Show original code, bytes, and field layout**
 
-Function: `func_0020DB10`
+Function: `battle_roster_build_scene_actors`
 
 | Address space | Value | Use |
 | --- | --- | --- |

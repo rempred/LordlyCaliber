@@ -2,7 +2,7 @@
 
 ## Play a story decision from its event
 
-In Logic, open **Player decisions**, select the cast or question you want, and
+In **Story and Cutscenes**, open **Player decisions**, select the cast or question you want, and
 choose **Preview decision…**. If you change the outcomes, save the decision
 before opening its preview. Cutscenes opens the question at the chosen event
 request. Use **Play** or **Step**, then **Up**, **Down** and **Confirm** to answer.

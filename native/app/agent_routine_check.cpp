@@ -109,8 +109,12 @@ QVector<Region> mapping(const QJsonObject &o, const QString &library, bool entry
         QJsonObject found;
         for (const auto &v : doc.object().value("sources").toArray()) {
             const auto s = v.toObject();
-            if (s.value("name").toString() == owner ||
-                s.value("targets").toArray().contains(owner)) {
+            bool targetMatch = s.value("name").toString().compare(owner, Qt::CaseInsensitive) == 0;
+            if (!targetMatch) {
+                for (const auto &tv : s.value("targets").toArray())
+                    targetMatch |= tv.toString().compare(owner, Qt::CaseInsensitive) == 0;
+            }
+            if (targetMatch) {
                 if (!found.isEmpty())
                     throw Error("Owner lookup is ambiguous: " + owner);
                 found = s;
@@ -119,7 +123,8 @@ QVector<Region> mapping(const QJsonObject &o, const QString &library, bool entry
         if (found.isEmpty())
             throw Error("Unknown accepted owner: " + owner);
         if (entry && (found.value("targets").toArray().size() != 1 ||
-                      found.value("targets").toArray().first().toString() != owner))
+                      found.value("targets").toArray().first().toString().compare(
+                          owner, Qt::CaseInsensitive) != 0))
             throw Error("Entry owner has multiple targets; specify explicit entry mapping");
         QVector<Region> result;
         for (const auto &v : found.value("parts").toArray()) {
@@ -390,11 +395,14 @@ Run run(const Rom &rom, const QVector<Region> &romRegions, const QJsonObject &c,
 } // namespace
 
 QJsonObject agentRoutineCheck(const Rom &original, const QString &library,
-                              const QJsonObject &request) {
+                              const QJsonObject &request, const Rom *builtCandidate) {
     const auto path = request.value("candidateRom").toString();
-    if (path.isEmpty())
-        throw Error("routine.check requires candidateRom: the final exported ROM file");
-    const auto candidate = Rom::open(path);
+    const bool useBuild = request.value("useProjectBuild").toBool(false);
+    if (path.isEmpty() && !builtCandidate)
+        throw Error("routine.check requires candidateRom (exported ROM path) or useProjectBuild:true");
+    if (!path.isEmpty() && useBuild)
+        throw Error("routine.check accepts candidateRom or useProjectBuild:true, not both");
+    const Rom candidate = builtCandidate ? *builtCandidate : Rom::open(path);
     const auto entryObject = object(request.value("entry"), "entry");
     requireOwnerLayout(entryObject, original, "original");
     requireOwnerLayout(entryObject, candidate, "candidate");
@@ -565,7 +573,8 @@ QJsonObject agentRoutineCheck(const Rom &original, const QString &library,
 QJsonObject agentRoutineCheckSchema() {
     const auto request = QJsonDocument::fromJson(R"json({
       "$schema":"https://json-schema.org/draft/2020-12/schema", "type":"object",
-      "required":["op","candidateRom","entry","cases"],
+      "required":["op","entry","cases"],
+      "oneOf":[{"required":["candidateRom"]},{"required":["useProjectBuild"]}],
       "$defs":{
         "uint32":{"oneOf":[{"type":"integer","minimum":0,"maximum":4294967295},
           {"type":"string","pattern":"^(0[xX][0-9a-fA-F]+|[0-9]+)$"}]},
@@ -599,6 +608,7 @@ QJsonObject agentRoutineCheckSchema() {
             "items":{"$ref":"#/$defs/memory"}}}}
       },
       "properties":{"op":{"const":"routine.check"},"candidateRom":{"type":"string","minLength":1},
+        "useProjectBuild":{"type":"boolean"},
         "entry":{"$ref":"#/$defs/mapping"},"mappings":{"type":"array","maxItems":128,
           "items":{"$ref":"#/$defs/mapping"}},"budget":{"type":"integer","minimum":1,"maximum":1000000},
         "cases":{"type":"array","minItems":1,"maxItems":64,"items":{"$ref":"#/$defs/case"}},

@@ -3,13 +3,89 @@
 import argparse
 from dataclasses import dataclass, field
 from html.parser import HTMLParser
+import json
 from pathlib import Path
 import re
 
 
 NATIVE = Path(__file__).resolve().parents[1]
 SOURCE = NATIVE.parent / "Editor-Old/docs/player-wiki.html"
+IMPORTS = NATIVE / "game/accepted/library-imports.json"
 OUT = NATIVE / "docs"
+
+
+def load_symbol_renames():
+    renames = {"func_00044aa4": "character_apply_level_up"}
+    if not IMPORTS.exists():
+        return renames
+    doc = json.loads(IMPORTS.read_text(encoding="utf-8"))
+    for imp in doc.get("imports", []):
+        for owner in imp.get("owners", []):
+            sym = owner.get("symbol", "")
+            phys = owner.get("physicalOwners", [])
+            if sym and not sym.lower().startswith("func_") and phys:
+                rom_start = phys[0].get("romStart")
+                if isinstance(rom_start, int):
+                    renames[f"func_{rom_start:08x}"] = sym
+    return renames
+
+
+SYMBOL_RENAMES = load_symbol_renames()
+SYMBOL_PATTERN = re.compile(
+    r"\b(" + "|".join(re.escape(k) for k in sorted(SYMBOL_RENAMES, key=len, reverse=True)) + r")\b",
+    flags=re.IGNORECASE,
+)
+
+TABLE_REPLACEMENTS = [
+    (
+        r"(\|\s*Leader affinity\s*\|[^|]+\|[^|]+\|\s*)Not exposed(\s*\|)",
+        r"\1Rules and Balance → Leader Affinity (`rules` / `rules.set`)\2",
+    ),
+    (
+        r"(\|\s*Evolution rows\s*\|[^|]+\|[^|]+\|\s*)Not exposed(\s*\|)",
+        r"\1Classes → Promotion (`promotions` / `promotion.set`)\2",
+    ),
+    (
+        r"(\|\s*Attack conversion rows\s*\|[^|]+\|[^|]+\|\s*)Not exposed(\s*\|)",
+        r"\1Classes → Promotion (`promotions` / `promotion.set`)\2",
+    ),
+    (
+        r"(\|\s*Action records\s*\|[^|]+\|[^|]+\|\s*)Not exposed(\s*\|)",
+        r"\1Attacks and Effects (`attacks` / `attack.set`)\2",
+    ),
+    (
+        r"(\|\s*Attack element\s*\|[^|]+\|[^|]+\|\s*)Not exposed(\s*\|)",
+        r"\1Attacks and Effects (`attacks` / `attack.set`)\2",
+    ),
+    (
+        r"(\|\s*Attack status bytes\s*\|[^|]+\|[^|]+\|\s*)Not exposed(\s*\|)",
+        r"\1Attacks and Effects (`attacks` / `attack.set`)\2",
+    ),
+    (
+        r"(\|\s*Weapon on-hit ailment\s*\|[^|]+\|[^|]+\|\s*)Items tab, raw B23(\s*\|)",
+        r"\1Items and Shops → Equipment (`set` `statusOnHit`, including Poison / Power Up / Power Down)\2",
+    ),
+    (
+        r"(\|\s*Element matchup\s*\|[^|]+\|[^|]+\|\s*)Not exposed(\s*\|)",
+        r"\1Rules and Balance (`rules.set` `elementAffinity` scale; full matrix via `patch.put`)\2",
+    ),
+    (
+        r"(\|\s*(?:Weapon/spell matchup|Weapon × spell element)\s*\|[^|]+\|[^|]+\|\s*)Not exposed(\s*\|)",
+        r"\1Rules and Balance (`rules.set` `weaponAffinity` scale; full matrix via `patch.put`)\2",
+    ),
+    (
+        r"(\|\s*Kill table: tactic\s*\|[^|]+\|[^|]+\|\s*)Not exposed(\s*\|)",
+        r"\1Rules and Balance (`rules.set` `tacticAuto`..`tacticWeak`)\2",
+    ),
+    (
+        r"(\|\s*Poison strength\s*\|[^|]+\|[^|]+\|\s*)Not exposed(\s*\|)",
+        r"\1Rules and Balance → Status effects (`rules.set` `poisonStrength`)\2",
+    ),
+    (
+        r"(\|\s*Power Up / Power Down step\s*\|[^|]+\|[^|]+\|\s*)Not exposed(\s*\|)",
+        r"\1Rules and Balance → Status effects (`rules.set` `powerUpStrength` / `powerDownStrength`)\2",
+    ),
+]
 
 
 @dataclass
@@ -98,16 +174,34 @@ def render(node):
     return content
 
 
+def rewrite_prose(text):
+    text = SYMBOL_PATTERN.sub(lambda m: SYMBOL_RENAMES[m.group(1).lower()], text)
+    for pattern, repl in TABLE_REPLACEMENTS:
+        text = re.sub(pattern, repl, text)
+    text = text.replace(
+        "Not exposed. Edit the ROM directly and fix the checksum.",
+        "Exposed in Attacks and Effects (`attacks` / `attack.set`), Items and Shops (`set` `statusOnHit`), "
+        "and Rules and Balance (`rules` / `rules.set`). For custom code/data changes, use CLI `patch.check` "
+        "and `patch.put` so export preserves descriptors and updates the CIC-6102 checksum automatically.",
+    )
+    text = re.sub(
+        r"(\*\*In the Editor\*\*\n\n)Not exposed\.",
+        r"\1Check `rules`, `attacks`, `promotions`, and `domains` in the native editor or CLI first; "
+        r"for unexposed code constants, use `patch.check` and `patch.put` rather than raw hex edits.",
+        text,
+    )
+    return text
+
+
 def chapter(node):
     blocks = render(node).strip()
-    # The archived Companion uses the retail ROM-offset name. The portable
-    # source workspace indexes this same routine under its accepted C name.
-    # Normalize HTML layout whitespace outside listings. Preserve MIPS and data
-    # listings literally, including blank lines and indentation inside a fence.
     chunks = blocks.split("```")
     for i in range(0, len(chunks), 2):
-        chunks[i] = re.sub(r"\bfunc_00044aa4\b", "character_apply_level_up", chunks[i], flags=re.IGNORECASE)
-        chunks[i] = re.sub(r"\n{3,}", "\n\n", "\n".join(s.strip() for s in chunks[i].split("\n")))
+        chunks[i] = "\n".join(s.strip() for s in chunks[i].split("\n"))
+        chunks[i] = re.sub(r"\n{3,}", "\n\n", chunks[i])
+        chunks[i] = rewrite_prose(chunks[i])
+    for i in range(1, len(chunks), 2):
+        chunks[i] = SYMBOL_PATTERN.sub(lambda m: SYMBOL_RENAMES[m.group(1).lower()], chunks[i])
     return ("<!-- Generated by native/tools/companion-chapters.py from "
             "Editor-Old/docs/player-wiki.html. -->\n\n[Game systems index](game-systems.md)\n\n"
             + "```".join(chunks).strip() + "\n")
@@ -142,7 +236,8 @@ def main():
     actual = {p.stem.removeprefix("mechanics-") for p in OUT.glob("mechanics-*.md")}
     if unexpected := actual - expected:
         raise SystemExit(f"Obsolete generated chapters: {sorted(unexpected)}")
-    print(f"{len(expected)} Companion chapters {'verified' if options.check else 'generated'}.")
+    print(f"{len(expected)} Companion chapters {'verified' if options.check else 'generated'} "
+          f"({len(SYMBOL_RENAMES)} canonical C symbol mappings).")
 
 
 if __name__ == "__main__":

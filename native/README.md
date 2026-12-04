@@ -35,7 +35,7 @@ must be applied or saved separately. **Help → Open crash logs** opens the loca
 folder. Share the matching `.crash.txt` and `.session.log` when reporting a crash.
 These files rotate; nothing is uploaded automatically.
 
-**Tools → Status effects** controls Poison's attribute penalty, Power Up/Down's
+**Rules and Balance → Status effects** controls Poison's attribute penalty, Power Up/Down's
 per-application strength, and Sleep/Paralysis recovery. Recovery can use retail
 Luck-based checks or a fixed 0–100% chance. Sleep also uses that setting for
 eligible physical-hit waking. Petrification is explained without inventing a
@@ -53,7 +53,7 @@ names and all filtered rows, using the visible columns and current display order
 Choose Stats, Growth or another column view before exporting. Files use UTF-8
 with a byte-order mark for spreadsheet compatibility.
 
-Art / Combat animations: choose a class, named animation, Player/Enemy side,
+**Combat Animations**: choose a class, named animation, Player/Enemy side,
 mode and artwork variant using the selectors at the top. The preview sits
 beside its frames. Select a frame and choose **Edit sprite…** to paint, or
 **Replace frame…** to change its artwork while keeping its duration. **Add frames…**
