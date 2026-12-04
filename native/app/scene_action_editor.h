@@ -39,9 +39,12 @@ class SceneActionEditor : public QWidget {
     void placeSpriteAtPlayhead(int slot, SceneVector position);
     void reportExit(SceneId, int word, const QSet<int> &movingActors, bool fade, int panUpdates,
                     bool paused);
+    void setStoryMode(bool storyMode, bool showTechnicalControls = false);
+    QMap<int, QString> currentCastNames() const { return lastCastNames_; }
   signals:
     void dialogueLabelsChanged(SceneId id, const QMap<int, QString> &labels,
                                const QMap<int, QString> &branchAnswers);
+    void castNamesChanged(SceneId id, const QMap<int, QString> &castNames);
     void stageFeedback(const QString &message);
     void assetAdded(bool sprite, int slot);
     void commandSelected(int command);
@@ -52,12 +55,15 @@ class SceneActionEditor : public QWidget {
     void choosePosition(int command, int slot);
 
   private:
+    QVector<SceneCastMember> effectiveCast(const DirectorProgram &program) const;
     int selectedActionIndex() const;
     int rowForActionIndex(int actionIndex) const;
-    int quickInsertTarget() const;
+    int quickInsertTarget(bool requireWaitBoundary = false) const;
     void quickAdd(quint32 kind);
-    void composePoseStep(bool atPlayhead = false, int explicitInsertAt = -1);
+    void composePoseStep(bool atPlayhead = false, int explicitInsertAt = -1,
+                         bool startAsNewActor = false);
     void changeStepPose(int actionIndex);
+    void toggleSetupCollapsed();
     void refresh(int command);
     void showAction();
     void publishFields();
@@ -72,8 +78,11 @@ class SceneActionEditor : public QWidget {
                         int explicitInsertAt = -1);
     QComboBox *kind_, *position_;
     QPushButton *insert_, *remove_, *move_, *text_, *positionPick_;
-    QPushButton *quickDialogue_ = nullptr, *quickChoice_ = nullptr, *quickPose_ = nullptr,
-                *quickMove_ = nullptr, *quickFlag_ = nullptr, *quickWait_ = nullptr;
+    QPushButton *quickActor_ = nullptr, *quickDialogue_ = nullptr, *quickChoice_ = nullptr,
+                *quickPose_ = nullptr, *quickMove_ = nullptr, *quickFlag_ = nullptr,
+                *quickWait_ = nullptr;
+    QWidget *advancedInsertBox_ = nullptr;
+    QPushButton *advancedInsertToggle_ = nullptr;
     QLabel *placementReason_ = nullptr;
     Project *project_;
     QUndoStack *undo_;
@@ -85,6 +94,12 @@ class SceneActionEditor : public QWidget {
     QLabel *notice_;
     QPushButton *discard_;
     bool editing_ = false;
+    bool storyMode_ = false;
+    bool technicalControlsVisible_ = true;
+    bool setupCollapsed_ = true;
+    bool dialogueAdvancedExpanded_ = false;
+    QMap<QPair<QString, int>, SceneCharacterPreset> slotCharacterPresets_;
+    QMap<int, QString> lastCastNames_;
     QMap<int, int> commandTimes_;
     int activeWord_ = -1, previewTick_ = 0;
     QLabel *exitWarning_ = nullptr;

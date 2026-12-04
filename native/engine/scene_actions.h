@@ -75,6 +75,20 @@ struct SceneCastMember {
     QString speakerName;
     QString displayName;
 };
+struct SceneCharacterPreset {
+    QString id;
+    QString displayName;
+    QString speakerName;
+    int bank = 0;
+    int appearance = 0;
+    int portraitId = 0;
+    int portraitVariant = 0;
+    bool playerSpeaker = false;
+};
+struct StaggeredActorMark {
+    double x = 0.0, y = 0.0, z = 0.0;
+    int facing = 0;
+};
 class SceneActions {
   public:
     // Authoring choice; encodes the reuse form of Director 0x63.
@@ -92,6 +106,11 @@ class SceneActions {
     static QVector<SceneCastMember> discoverCast(const Rom &, const DirectorProgram &,
                                                  const Dialogues *dialogues = nullptr);
     static QString bankCharacterSummary(const Rom &, int bank);
+    static QVector<SceneCharacterPreset> characterPresets(const Rom &);
+    static std::optional<SceneCharacterPreset> characterPresetForActor(const Rom &, int bank,
+                                                                       int appearance);
+    static StaggeredActorMark suggestedActorPlacement(const DirectorProgram &, int beforeCommand);
+    static int leadingSetupEndCommand(const DirectorProgram &);
     static quint32 actorSlotWord(const DirectorCommand &, int operand);
     static int unusedObjectSlot(const DirectorProgram &, bool sprite, QSet<quint32> occupied = {});
     static QVector<SceneActionPosition> positions(const DirectorProgram &);

@@ -21,6 +21,21 @@ struct RichDialogueFields {
     bool centered = false;
     bool pauseBeforeClose = true;
 };
+struct SpokenLineMetric {
+    QString text;
+    int pageIndex = 0;
+    int rowInPage = 0;
+    int pixelWidth = 0;
+    int maxPixelWidth = 196;
+    bool overflowsWidth = false;
+};
+struct SpokenBubbleReport {
+    QVector<SpokenLineMetric> lines;
+    QStringList encodedPages;
+    int pageCount = 1;
+    bool hasWidthOverflow = false;
+    bool exceedsMaxPages = false;
+};
 class Dialogues {
   public:
     using Table = DialogueArchive::Table;
@@ -30,6 +45,8 @@ class Dialogues {
     static DialogueSummary summarize(const QByteArray &, const QStringList &contextNames = {});
     static QByteArray encodeRichSpoken(const RichDialogueFields &);
     static std::optional<RichDialogueFields> parseRichSpoken(const QByteArray &);
+    static SpokenBubbleReport measureRichSpoken(const Rom &, const RichDialogueFields &);
+    static QString autoWrapRichSpoken(const Rom &, const RichDialogueFields &);
     const DialogueArchive &original(Table, int archive) const;
     int entryCount(Table, int archive) const;
     QByteArray entry(Table, int archive, int index) const;

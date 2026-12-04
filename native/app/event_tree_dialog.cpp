@@ -1,4 +1,5 @@
 #include "app/event_tree_dialog.h"
+#include "app/cutscene_editor.h"
 #include "engine/event_authoring.h"
 #include "engine/event_flow.h"
 #include "engine/new_campaign.h"
@@ -37,6 +38,91 @@ QMap<int,QString> named(const QString &kind,int row){
     QMap<int,QString> out;for(const auto &v:catalog()["names"].toArray()){const auto a=v.toArray();if(a[0]==kind&&a[1]==scope)out[a[2].toInt()]=a[3].toString();}return out;
 }
 QMap<int,QString> scenes(Project *p){QMap<int,QString> out;for(const auto &id:p->scenePrograms()->scenes())for(int n:p->scenePrograms()->resource(id).selectors)out[n]=p->scenePrograms()->displayName(id);return out;}
+SceneId inferTemplateSceneForEvent(Project *p, int row, int group) {
+    if (!p)
+        return {};
+    p->loadScenePrograms();
+    const auto &progs = *p->scenePrograms();
+    if (row >= 0) {
+        try {
+            p->loadSceneEvents();
+            p->loadCampaignMap();
+            p->loadDialogues();
+            const auto evs = EventFlow::read(p->rom(), *p->sceneEvents(), progs, row, false, false,
+                                             &*p->campaignMap(), &*p->dialogues());
+            SceneId groupMatch, rowMatch;
+            for (const auto &e : evs) {
+                for (const auto &a : e.actions) {
+                    if (a.scene < 0 || a.scene >= progs.original().selectors().size())
+                        continue;
+                    const quint32 key = progs.original().selectors()[a.scene];
+                    if (!key)
+                        continue;
+                    const SceneId cand = progs.canonical(SceneId(key));
+                    if (!progs.canCreateBlank(cand))
+                        continue;
+                    if (e.group == group)
+                        groupMatch = cand;
+                    if (!rowMatch)
+                        rowMatch = cand;
+                }
+            }
+            if (groupMatch)
+                return groupMatch;
+            if (rowMatch)
+                return rowMatch;
+        } catch (const std::exception &) {
+        }
+    }
+    return {};
+}
+}
+int preferredEventSceneSelector(Project *p, int row, int group) {
+    if (!p)
+        return 0;
+    p->loadScenePrograms();
+    const auto &progs = *p->scenePrograms();
+    if (!progs.authoredScenes().isEmpty()) {
+        int bestSelector = -1;
+        for (const auto &scene : progs.authoredScenes())
+            if (scene.selector > bestSelector)
+                bestSelector = scene.selector;
+        if (bestSelector >= 0)
+            return bestSelector;
+    }
+    if (row >= 0) {
+        try {
+            p->loadSceneEvents();
+            const auto evs = EventFlow::read(p->rom(), *p->sceneEvents(), progs, row);
+            int modifiedMatch = -1, groupMatch = -1, rowMatch = -1;
+            for (const auto &e : evs) {
+                for (const auto &a : e.actions) {
+                    if (a.scene < 0)
+                        continue;
+                    const quint32 key = a.scene < progs.original().selectors().size()
+                                            ? progs.original().selectors()[a.scene]
+                                            : 0U;
+                    if (key && progs.plan().contains(key) && modifiedMatch < 0)
+                        modifiedMatch = a.scene;
+                    if (e.group == group && groupMatch < 0)
+                        groupMatch = a.scene;
+                    if (rowMatch < 0)
+                        rowMatch = a.scene;
+                }
+            }
+            if (modifiedMatch >= 0)
+                return modifiedMatch;
+            if (groupMatch >= 0)
+                return groupMatch;
+            if (rowMatch >= 0)
+                return rowMatch;
+        } catch (const std::exception &) {
+        }
+    }
+    const auto all = scenes(p);
+    return all.isEmpty() ? 0 : all.firstKey();
+}
+namespace {
 QMap<int,QString> targets(int row,int group){auto out=named(group<=2?"scenario-site":"scenario-squad",row);out[-1]="Any";return out;}
 QString chooseAction(QWidget *parent, int eventRow, int triggerGroup) {
     QDialog dialog(parent);
@@ -139,8 +225,9 @@ QString conditionText(const QJsonObject &n,int row,const SceneEvents *flags=null
 }
 class TreeDialog:public QDialog {
   public:
-    Project *project;int row;QJsonObject original;SceneEvents flagState;QByteArray recruitmentTemplates;QLineEdit *name;QComboBox *trigger,*target,*position,*relative;QTreeWidget *tree;QScrollArea *details;QLabel *error;
-    TreeDialog(Project *p,int r,QJsonObject value,QWidget *parent):QDialog(parent),project(p),row(r),original(value),flagState(*p->sceneEvents()){
+    Project *project;int row;QJsonObject original;SceneEvents flagState;QJsonObject initialScenePrograms;QByteArray recruitmentTemplates;QLineEdit *name;QComboBox *trigger,*target,*position,*relative;QLabel *placementHint=nullptr;QTreeWidget *tree;QScrollArea *details;QLabel *error;int requestedOpenScene=-1;bool allowOpenInStage=false;
+    TreeDialog(Project *p,int r,QJsonObject value,QWidget *parent,bool canOpenStage=false):QDialog(parent),project(p),row(r),original(value),flagState(*p->sceneEvents()),allowOpenInStage(canOpenStage){
+        p->loadScenePrograms();initialScenePrograms=p->scenePrograms()->json();
         setWindowTitle("Edit event logic");resize(1050,740);auto outer=new QVBoxLayout(this);auto when=new QFormLayout;outer->addLayout(when);
         name=new QLineEdit(value["name"].toString("New event"));name->setMaxLength(120);name->setObjectName("eventTreeName");when->addRow("Name",name);
         trigger=new QComboBox;trigger->setObjectName("eventTreeWhen");for(auto [id,label]:EventAuthoring::triggers().asKeyValueRange())if(row!=1||id==0)trigger->addItem(row==1?QString("New Game"):label,id);
@@ -153,26 +240,47 @@ class TreeDialog:public QDialog {
         relative=new QComboBox;relative->setObjectName("ruleRelativeTo");
         auto placement=new QWidget;auto choices=new QHBoxLayout(placement);choices->setContentsMargins(0,0,0,0);
         choices->addWidget(position);choices->addWidget(relative,1);when->addRow("Run",placement);
+        placementHint=new QLabel;placementHint->setObjectName("eventTreePlacementHint");placementHint->setWordWrap(true);
+        placementHint->setStyleSheet("color: #5c4326; font-size: 11px;");
+        when->addRow(QString(),placementHint);
         QMap<int,QVector<QPair<QString,QVariant>>> anchors;
         if(value["id"]!="condition-editor-draft") {
             project->loadCampaignMap();
-            for(const auto &e:EventFlow::read(project->rom(),flagState,*project->scenePrograms(),row,false,false,&*project->campaignMap())) {
+            project->loadDialogues();
+            const bool origText=sha256(project->runtimeRom().bytes())=="571e83396bc81e70da4c0a20313d82dbd7dfe685f2c37418c8e27f927e2cc67a";
+            for(const auto &e:EventFlow::read(project->rom(),flagState,*project->scenePrograms(),row,origText,false,&*project->campaignMap(),&*project->dialogues())) {
                 if((e.ruleIndex<0 && !e.disabled) || (!e.authoredId.isEmpty() && e.authoredId==value["id"].toString()))continue;
                 QVariant key=e.authoredId.isEmpty()?QVariant(e.entry):QVariant(e.authoredId);
                 const QString prefix=e.disabled?QString("[Disabled] "):QString("%1. ").arg(e.ruleIndex+1);
                 anchors[e.group].append({prefix+e.title,key});
             }
         }
-        auto refreshPlacement=[this,anchors](QVariant selected){
+        auto updatePlacementHint=[this]{
+            const int grp=trigger->currentData().toInt();
+            if(grp==5){
+                placementHint->setText(position->currentIndex()==1
+                    ? "Runs at the end of the scenario after the selected ending rule (before the post-mission save screen)."
+                    : "Runs when scenario completion triggers, before the selected ending rule.");
+                placementHint->show();
+            }else{
+                placementHint->clear();
+                placementHint->hide();
+            }
+        };
+        auto refreshPlacement=[this,anchors,updatePlacementHint](QVariant selected){
             relative->clear();relative->addItem("the original rules");
             for(const auto &choice:anchors.value(trigger->currentData().toInt()))relative->addItem(choice.first,choice.second);
             const int index=relative->findData(selected);
             relative->setCurrentIndex(qMax(0,index));
+            updatePlacementHint();
         };
         refreshPlacement(value.value("relativeTo").toVariant());
         connect(trigger,&QComboBox::currentIndexChanged,this,[refreshPlacement]{refreshPlacement({});});
+        connect(position,&QComboBox::currentIndexChanged,this,[updatePlacementHint]{updatePlacementHint();});
         auto bar=new QHBoxLayout;outer->addLayout(bar);
         auto addIf=new QPushButton("Add IF / ELSE");addIf->setObjectName("eventTreeAddIf");bar->addWidget(addIf);
+        auto quickScene=new QPushButton("+ Play Cutscene");quickScene->setObjectName("eventTreeQuickScene");bar->addWidget(quickScene);
+        auto quickFlag=new QPushButton("+ Set Flag");quickFlag->setObjectName("eventTreeQuickFlag");bar->addWidget(quickFlag);
         auto ask=new QPushButton("Ask a question…");ask->setObjectName("eventTreeAsk");bar->addWidget(ask);
         connect(ask,&QPushButton::clicked,this,[this]{addQuestion();});
         auto addAction=new QPushButton("Add action…");addAction->setObjectName("eventTreeAddAction");bar->addWidget(addAction);
@@ -183,7 +291,9 @@ class TreeDialog:public QDialog {
         for(const auto &v:value["nodes"].toArray())append(tree->invisibleRootItem(),v.toObject(),"node");tree->expandAll();
         connect(tree,&QTreeWidget::currentItemChanged,this,[this]{showFields();});
         connect(addIf,&QPushButton::clicked,this,[this]{addNode(actionDefault("if"));});
-        connect(addAction,&QPushButton::clicked,this,[this]{const auto type=chooseAction(this,row,trigger->currentData().toInt());if(!type.isEmpty()){auto v=actionDefault(type);if(type=="scene"&&!scenes(project).isEmpty())v["scene"]=scenes(project).firstKey();addNode(v);}});
+        connect(quickScene,&QPushButton::clicked,this,[this]{auto v=actionDefault("scene");v["scene"]=preferredEventSceneSelector(project,row,trigger->currentData().toInt());addNode(v);});
+        connect(quickFlag,&QPushButton::clicked,this,[this]{addNode(actionDefault("flag"));});
+        connect(addAction,&QPushButton::clicked,this,[this]{const auto type=chooseAction(this,row,trigger->currentData().toInt());if(!type.isEmpty()){auto v=actionDefault(type);if(type=="scene")v["scene"]=preferredEventSceneSelector(project,row,trigger->currentData().toInt());addNode(v);}});
         connect(addCondition,&QPushButton::clicked,this,[this]{auto item=tree->currentItem();if(!item)return;
             if(item->data(0,Qt::UserRole).toJsonObject()["type"]=="if")item=item->child(0);
             if(item->data(0,Qt::UserRole+1)!="condition"){error->setText("Select the IF condition to add another test.");return;}
@@ -284,6 +394,51 @@ class TreeDialog:public QDialog {
                         combo->setCurrentIndex(combo->findData(id));set(key,id);error->clear();
                     }catch(const std::exception &e){error->setText(QString::fromUtf8(e.what()));}
                 });
+            }else if(key=="scene"){
+                combo->setObjectName("eventTreeSceneCombo");
+                combo->setMinimumContentsLength(18);
+                auto field=new QHBoxLayout;field->addWidget(combo,1);
+                auto createSceneBtn=new QPushButton("New cutscene…");
+                createSceneBtn->setObjectName("eventTreeCreateScene");
+                createSceneBtn->setToolTip("Create a blank cutscene using this scenario's stage setup and bind it here.");
+                field->addWidget(createSceneBtn);
+                QPushButton *openStageBtn=nullptr;
+                if(allowOpenInStage){
+                    openStageBtn=new QPushButton("Save && Open Stage");
+                    openStageBtn->setObjectName("eventTreeOpenScene");
+                    openStageBtn->setToolTip("Save this event rule and jump straight into editing the selected cutscene on Stage.");
+                    field->addWidget(openStageBtn);
+                }
+                form->addRow(label,field);
+                connect(createSceneBtn,&QPushButton::clicked,this,[this,set,key,combo]{
+                    try{
+                        const SceneId tmpl=inferTemplateSceneForEvent(project,row,trigger->currentData().toInt());
+                        const QString curName=name->text().trimmed();
+                        const bool isPlaceholderName=curName.isEmpty()||curName=="New event"||curName=="New cutscene rule";
+                        const QString suggested=isPlaceholderName?QString{}:curName;
+                        const auto created=CutsceneEditor::promptCreateScene(project,nullptr,this,tmpl,suggested);
+                        if(!created)return;
+                        const auto sels=project->scenePrograms()->resource(*created).selectors;
+                        if(sels.isEmpty())return;
+                        const int newSel=sels.first();
+                        combo->clear();
+                        for(auto [id,text]:scenes(project).asKeyValueRange())
+                            combo->addItem(text+QString(" [%1]").arg(id),id);
+                        combo->setCurrentIndex(combo->findData(newSel));
+                        set(key,newSel);
+                        const QString createdTitle=project->scenePrograms()->displayName(*created);
+                        if(isPlaceholderName)
+                            name->setText(createdTitle);
+                        error->clear();
+                    }catch(const std::exception &e){error->setText(QString::fromUtf8(e.what()));}
+                });
+                if(openStageBtn){
+                    connect(openStageBtn,&QPushButton::clicked,this,[this,combo]{
+                        requestedOpenScene=combo->currentData().toInt();
+                        if(auto box=findChild<QDialogButtonBox *>())
+                            if(auto okBtn=box->button(QDialogButtonBox::Ok))okBtn->click();
+                    });
+                }
             }else form->addRow(label,combo);
             connect(combo,&QComboBox::activated,this,[set,key,combo](int at){set(key,combo->itemData(at).toInt());});return combo;};
         if(condition){auto kinds=new QComboBox;auto kindsAvailable=EventAuthoring::conditions();const int group=trigger->currentData().toInt();
@@ -441,9 +596,9 @@ QMap<int,QString> eventTargets(Project *p,int row,int group){
     }else {p->loadWorld();const auto &sites=p->world()->scenario(key).sites;out={{-1,"Any"}};for(int i=0;i<p->world()->siteCount(key);++i)out[i+1]=p->world()->townName(u16(sites,1+i*4));}
     return out;
 }
-std::optional<QJsonObject> editEventTree(Project *p,int row,QJsonObject tree,QWidget *parent,QJsonObject *flagState,const QVector<int> &path,ChartTreeEdit edit,bool fromChart){
+std::optional<QJsonObject> editEventTree(Project *p,int row,QJsonObject tree,QWidget *parent,QJsonObject *flagState,const QVector<int> &path,ChartTreeEdit edit,bool fromChart,int *openSceneSelector){
     if(tree["id"].toString().isEmpty())tree["id"]=QUuid::createUuid().toString(QUuid::WithoutBraces);
-    TreeDialog dialog(p,row,tree,parent);
+    TreeDialog dialog(p,row,tree,parent,openSceneSelector!=nullptr);
     auto item=dialog.tree->invisibleRootItem();
     for(int child:path){item=item->child(child);if(!item)throw Error("The selected step has changed");}
     if(item&&!path.isEmpty()){dialog.tree->setCurrentItem(item);dialog.tree->scrollToItem(item);}
@@ -451,7 +606,7 @@ std::optional<QJsonObject> editEventTree(Project *p,int row,QJsonObject tree,QWi
         if(path.isEmpty())dialog.tree->setCurrentItem(nullptr);
         if(edit==ChartTreeEdit::AddDecision)dialog.addNode(actionDefault("if"));
         if(edit==ChartTreeEdit::AddAction){const auto type=chooseAction(parent,row,dialog.trigger->currentData().toInt());if(type.isEmpty())return {};
-            auto node=actionDefault(type);if(type=="scene"){auto options=scenes(p);if(!options.isEmpty())node["scene"]=options.firstKey();}
+            auto node=actionDefault(type);if(type=="scene")node["scene"]=preferredEventSceneSelector(p,row,dialog.trigger->currentData().toInt());
             dialog.addNode(node);}
         if(edit==ChartTreeEdit::Remove){
             if(item==dialog.tree->invisibleRootItem())throw Error("Select a step to delete");
@@ -498,7 +653,14 @@ std::optional<QJsonObject> editEventTree(Project *p,int row,QJsonObject tree,QWi
         QObject::connect(dialog.tree,&QTreeWidget::currentItemChanged,&dialog,showCompound);showCompound();
         dialog.setWindowTitle(dialog.tree->currentItem()->text(0));dialog.resize(610,340);
     }
-    if(dialog.exec()!=QDialog::Accepted)return {};if(flagState)*flagState=dialog.flagState.json();return dialog.result();
+    if(dialog.exec()!=QDialog::Accepted){
+        if(p->scenePrograms()&&p->scenePrograms()->json()!=dialog.initialScenePrograms)
+            p->setScenePrograms(dialog.initialScenePrograms);
+        return {};
+    }
+    if(flagState)*flagState=dialog.flagState.json();
+    if(openSceneSelector)*openSceneSelector=dialog.requestedOpenScene;
+    return dialog.result();
 }
 std::optional<QJsonObject> editEventTrigger(Project *project,int row,QJsonObject value,QWidget *parent){
     QDialog dialog(parent);dialog.setWindowTitle("Change WHEN");auto form=new QFormLayout(&dialog);auto group=new QComboBox;for(auto [id,label]:EventAuthoring::triggers().asKeyValueRange())group->addItem(label,id);group->setCurrentIndex(group->findData(value["group"].toInt()));form->addRow("Event",group);auto target=new QComboBox;form->addRow("Target",target);

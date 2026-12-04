@@ -2332,6 +2332,109 @@ class SceneActionTests : public QObject {
             QFAIL(e.what());
         }
     }
+    void characterPresetsPaginationAndStaggeredMarks() {
+        const auto path = qEnvironmentVariable("LORDLY_TEST_ROM");
+        if (path.isEmpty())
+            QSKIP("Private ROM required");
+        try {
+            const auto rom = Rom::open(path);
+            const auto presets = SceneActions::characterPresets(rom);
+            QVERIFY(presets.size() >= 25);
+
+            bool foundMagnus = false, foundRhade = false, foundJeal = false;
+            for (const auto &p : presets) {
+                if (p.speakerName == "Magnus" && p.playerSpeaker) {
+                    foundMagnus = true;
+                    QCOMPARE(p.bank, 30);
+                    QCOMPARE(p.portraitId, 81);
+                } else if (p.speakerName == "Rhade") {
+                    foundRhade = true;
+                    QCOMPARE(p.bank, 3);
+                    QCOMPARE(p.appearance, 2);
+                    QCOMPARE(p.portraitId, 112);
+                } else if (p.speakerName == "Jeal") {
+                    foundJeal = true;
+                    QCOMPARE(p.bank, 18);
+                    QCOMPARE(p.appearance, 0);
+                    QCOMPARE(p.portraitId, 150);
+                    QCOMPARE(p.portraitVariant, 1);
+                }
+            }
+            QVERIFY2(foundMagnus && foundRhade && foundJeal, "Core character presets must resolve");
+
+            auto scenes = ScenePrograms::load(rom);
+            SceneId roomSource;
+            for (const auto &id : scenes.scenes())
+                if (scenes.program(id).resourceClass() == 5 && scenes.canCreateBlank(id)) {
+                    roomSource = id;
+                    break;
+                }
+            QVERIFY(roomSource);
+            const auto blankId = scenes.createScene("Stagger Check", roomSource, true);
+            auto prog = scenes.program(blankId);
+            auto exitIt = std::find_if(prog.commands.cbegin(), prog.commands.cend(),
+                                       [](const auto &c) { return c.opcode == 0x7d; });
+            QVERIFY(exitIt != prog.commands.cend());
+            const int exitPos = int(exitIt - prog.commands.cbegin());
+            prog = SceneActions::insert(prog, exitPos, 0xe, 60);
+            const int setupEnd0 = SceneActions::leadingSetupEndCommand(prog);
+            QCOMPARE(prog.commands[setupEnd0].opcode, quint32(1));
+            QCOMPARE(prog.commands[setupEnd0 + 4].opcode, quint32(0xe));
+
+            const auto mark0 = SceneActions::suggestedActorPlacement(prog, setupEnd0);
+            QCOMPARE(mark0.facing, 0);
+            QCOMPARE(mark0.x, -24.0);
+            QCOMPARE(mark0.z, 12.0);
+            prog = SceneActions::insert(prog, setupEnd0, 0x14);
+            prog.commands[setupEnd0].operands[0] = 0;
+            prog.commands[setupEnd0].operands[1] = 3;
+            prog = DirectorProgram::decode(prog.encode());
+
+            const int setupEnd1 = SceneActions::leadingSetupEndCommand(prog);
+            QCOMPARE(prog.commands[setupEnd1].opcode, quint32(1));
+            QCOMPARE(prog.commands[setupEnd1 + 4].opcode, quint32(0xe));
+            const auto mark1 = SceneActions::suggestedActorPlacement(prog, setupEnd1);
+            QCOMPARE(mark1.facing, 3);
+            QCOMPARE(mark1.x, 18.0);
+            QCOMPARE(mark1.z, -10.0);
+
+            // Retail style == 0 pagination: max 2 body lines on Page 1, up to 3 lines on Page 2+
+            RichDialogueFields fiveLines;
+            fiveLines.speaker = "Jeal";
+            fiveLines.text = "Line one.\nLine two.\nLine three.\nLine four.\nLine five.";
+            const auto encoded5 = Dialogues::encodeRichSpoken(fiveLines);
+            QCOMPARE(encoded5,
+                     QByteArray("Jeal@n\"Line one.@nLine two.@p@cLine three.@nLine four.@nLine "
+                                "five.\"@a@s@c"));
+            const auto parsed5 = Dialogues::parseRichSpoken(encoded5);
+            QVERIFY(parsed5.has_value());
+            QCOMPARE(Dialogues::encodeRichSpoken(*parsed5), encoded5);
+
+            // Explicit blank-line manual page break after 1 line on Page 1
+            RichDialogueFields manualBreak;
+            manualBreak.speaker = "Rhade";
+            manualBreak.text = "Watch him closely.\n\nReport every move to me.";
+            const auto encodedManual = Dialogues::encodeRichSpoken(manualBreak);
+            QCOMPARE(encodedManual,
+                     QByteArray("Rhade@n\"Watch him closely.@p@cReport every move to me.\"@a@s@c"));
+            const auto parsedManual = Dialogues::parseRichSpoken(encodedManual);
+            QVERIFY(parsedManual.has_value());
+            QCOMPARE(Dialogues::encodeRichSpoken(*parsedManual), encodedManual);
+
+            // Pixel-width overflow with worst-case @%0 expansion + autoWrapRichSpoken fix
+            RichDialogueFields wideMacro;
+            wideMacro.speaker = "Jeal";
+            wideMacro.text = "@%0 defied Southern Cross orders in front of every soldier.";
+            const auto beforeMeasure = Dialogues::measureRichSpoken(rom, wideMacro);
+            QVERIFY(beforeMeasure.hasWidthOverflow);
+            wideMacro.text = Dialogues::autoWrapRichSpoken(rom, wideMacro);
+            const auto afterMeasure = Dialogues::measureRichSpoken(rom, wideMacro);
+            QVERIFY2(!afterMeasure.hasWidthOverflow, qPrintable(wideMacro.text));
+            QVERIFY(afterMeasure.pageCount >= 1);
+        } catch (const std::exception &e) {
+            QFAIL(e.what());
+        }
+    }
 };
 QTEST_GUILESS_MAIN(SceneActionTests)
 #include "scene_action_tests.moc"

@@ -15,6 +15,7 @@
 #include "app/scene_preview.h"
 #include "app/transform_preview.h"
 #include "engine/scene_import.h"
+#include <QCheckBox>
 #include <QComboBox>
 #include <QDialog>
 #include <QDialogButtonBox>
@@ -75,15 +76,31 @@ CutsceneEditor::CutsceneEditor(const Rom &rom, QWidget *parent, Project *project
     auto addList = [&](const QString &title, const QString &name) {
         auto panel = new QWidget;
         auto column = new QVBoxLayout(panel);
+        auto searchRow = new QHBoxLayout;
+        searchRow->setContentsMargins(0, 0, 0, 0);
+        searchRow->setSpacing(4);
         auto search = new QLineEdit;
         search->setPlaceholderText("Search names, IDs and addresses…");
         search->setClearButtonEnabled(true);
         search->setObjectName(name + "Search");
+        searchRow->addWidget(search, 1);
         auto list = new QListWidget;
         list->setObjectName(name);
-        column->addWidget(search);
+        if (name == "cutsceneScenes" && project_) {
+            modifiedOnly_ = new QPushButton("Modified / New");
+            modifiedOnly_->setObjectName("cutsceneModifiedOnly");
+            modifiedOnly_->setCheckable(true);
+            modifiedOnly_->setToolTip("Show only project-authored and modified scenes.");
+            searchRow->addWidget(modifiedOnly_);
+            connect(modifiedOnly_, &QPushButton::toggled, this, &CutsceneEditor::filterScenes);
+        }
+        column->addLayout(searchRow);
         column->addWidget(list, 1);
-        connect(search, &QLineEdit::textChanged, list, [list](const QString &text) {
+        connect(search, &QLineEdit::textChanged, list, [this, list, name](const QString &text) {
+            if (name == "cutsceneScenes" && project_) {
+                filterScenes();
+                return;
+            }
             for (int i = 0; i < list->count(); ++i)
                 list->item(i)->setHidden(
                     !list->item(i)->text().contains(text, Qt::CaseInsensitive));
@@ -727,23 +744,58 @@ void CutsceneEditor::reloadScenes(SceneId preferred) {
             {"id", scene.id}, {"name", scene.name}, {"selector", scene.selector}};
     for (auto it = programs().replacementNames().cbegin(); it != programs().replacementNames().cend(); ++it)
         identities << QJsonObject{{"nativeKey", double(it.key())}, {"name", it.value()}};
+    for (auto it = programs().plan().cbegin(); it != programs().plan().cend(); ++it)
+        identities << QJsonObject{{"modifiedKey", double(it.key())}};
     const auto signature =
         QString::fromUtf8(QJsonDocument(identities).toJson(QJsonDocument::Compact));
     const QSignalBlocker block(scenes_);
     if (!scenes_->count() || sceneCatalogSignature_ != signature) {
         scenes_->clear();
         const auto search = findChild<QLineEdit *>("cutsceneScenesSearch");
+        QVector<SceneId> authoredList, modifiedRetail, untouchedRetail;
         for (const auto &id : programs().scenes()) {
+            if (!id.authoredId.isEmpty()) {
+                authoredList.prepend(id);
+            } else if (programs().plan().contains(id.nativeKey) ||
+                       programs().replacementNames().contains(id.nativeKey)) {
+                modifiedRetail.append(id);
+            } else {
+                untouchedRetail.append(id);
+            }
+        }
+        const int pinnedCount = int(authoredList.size() + modifiedRetail.size());
+        if (modifiedOnly_) {
+            modifiedOnly_->setText(pinnedCount > 0
+                                       ? QString("Modified / New (%1)").arg(pinnedCount)
+                                       : QStringLiteral("Modified / New"));
+        }
+        QVector<SceneId> ordered = authoredList;
+        ordered += modifiedRetail;
+        ordered += untouchedRetail;
+        for (const auto &id : ordered) {
             const auto &resource = programs().resource(id);
             QStringList selectors;
             for (const auto row : resource.selectors)
                 selectors << QString::number(row);
             const auto name = programs().displayName(id);
+            const bool isAuthored = !id.authoredId.isEmpty();
+            const bool isModified =
+                isAuthored || programs().plan().contains(id.nativeKey) ||
+                programs().replacementNames().contains(id.nativeKey);
             auto item = new QListWidgetItem(name, scenes_);
-            item->setToolTip((id.authoredId.isEmpty() ? hex(resource.envelope+4) : QString("Authored scene")) +
-                             " · selectors " + selectors.join(", "));
+            const QString prefix = isAuthored   ? QStringLiteral("Project-authored scene")
+                                   : isModified ? QStringLiteral("Modified scene · ") + hex(resource.envelope + 4)
+                                                : hex(resource.envelope + 4);
+            item->setToolTip(prefix + " · selectors " + selectors.join(", "));
             item->setData(Qt::UserRole, id.nativeKey);
             item->setData(Qt::UserRole + 1, id.authoredId);
+            item->setData(Qt::UserRole + 3, isModified);
+            if (isModified) {
+                auto f = item->font();
+                f.setBold(true);
+                item->setFont(f);
+                item->setForeground(QColor(isAuthored ? "#f4a261" : "#e9c46a"));
+            }
             item->setHidden(search && !item->text().contains(search->text(), Qt::CaseInsensitive));
         }
         sceneCatalogSignature_ = signature;
@@ -761,94 +813,242 @@ void CutsceneEditor::reloadScenes(SceneId preferred) {
     filterScenes();
     selectScene();
 }
+std::optional<SceneId> CutsceneEditor::promptCreateScene(Project *project, QUndoStack *undo,
+                                                         QWidget *parent,
+                                                         SceneId preferredTemplate,
+                                                         const QString &suggestedName,
+                                                         bool *usedHold) {
+    if (!project)
+        return {};
+    project->loadScenePrograms();
+    const auto &progs = *project->scenePrograms();
+    QDialog dialog(parent);
+    dialog.setObjectName("sceneCreateDialog");
+    dialog.setWindowTitle("New scene");
+    dialog.resize(560, 340);
+    auto outer = new QVBoxLayout(&dialog);
+    auto topSplit = new QHBoxLayout;
+    auto layout = new QFormLayout;
+    auto name = new QLineEdit(suggestedName.trimmed().isEmpty() ? QStringLiteral("New scene")
+                                                                : suggestedName.trimmed().left(120));
+    name->setObjectName("newSceneName");
+    name->setMaxLength(120);
+    layout->addRow("Name", name);
+
+    auto templates = new QComboBox;
+    templates->setObjectName("newSceneTemplate");
+    templates->setMinimumContentsLength(26);
+    templates->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
+    auto showAll = new QCheckBox("Show all individual scene variants");
+    showAll->setObjectName("newSceneShowAllTemplates");
+
+    int totalBlankable = 0;
+    for (const auto &id : progs.scenes())
+        if (progs.canCreateBlank(id))
+            ++totalBlankable;
+    if (!totalBlankable)
+        throw Error("This ROM has no supported room or environment setup for a blank scene");
+
+    auto stageSignature = [&](SceneId id) -> QByteArray {
+        const auto p = progs.program(id);
+        if (p.resourceClass() == 5)
+            return QByteArray("R:") + p.source.first(qMin<qsizetype>(72, p.source.size()));
+        const quint32 env = (!p.commands.isEmpty() && !p.commands.first().operands.isEmpty())
+                                ? p.commands.first().operands.first()
+                                : 0U;
+        return QByteArray("E:") + QByteArray::number(p.resourceClass()) + ":" +
+               QByteArray::number(env);
+    };
+
+    auto populateTemplates = [&](bool allVariants, SceneId keepSelection) {
+        const QSignalBlocker block(templates);
+        templates->clear();
+        QSet<QByteArray> seenStages;
+        int selectedIdx = 0;
+        for (const auto &id : progs.scenes()) {
+            if (!progs.canCreateBlank(id))
+                continue;
+            const QByteArray sig = stageSignature(id);
+            const bool isPreferred = (id == preferredTemplate) || (id == keepSelection);
+            if (!allVariants && seenStages.contains(sig) && !isPreferred)
+                continue;
+            seenStages.insert(sig);
+            const auto label = progs.displayName(id);
+            const auto route = progs.program(id).resourceClass() == 5 ? "Room" : "Environment";
+            templates->addItem(QString("%1 · %2").arg(route, label), id.nativeKey);
+            templates->setItemData(templates->count() - 1, id.authoredId, Qt::UserRole + 1);
+            if (id == keepSelection || (!keepSelection && id == preferredTemplate))
+                selectedIdx = templates->count() - 1;
+        }
+        templates->setCurrentIndex(selectedIdx);
+        showAll->setText(
+            QString("Show all %1 individual scenes (instead of %2 unique stages)")
+                .arg(totalBlankable)
+                .arg(seenStages.size()));
+    };
+    populateTemplates(false, preferredTemplate);
+    layout->addRow("Setup template", templates);
+    layout->addRow(QString(), showAll);
+
+    auto hold = new QSpinBox;
+    hold->setObjectName("newSceneHold");
+    hold->setRange(0, 1800);
+    hold->setValue(90);
+    hold->setSuffix(" updates");
+    hold->setSpecialValueText("Exit immediately");
+    layout->addRow("Hold before exit", hold);
+    topSplit->addLayout(layout, 1);
+
+    auto previewBox = new QVBoxLayout;
+    auto stageThumb = new QLabel;
+    stageThumb->setObjectName("newSceneStagePreview");
+    stageThumb->setFixedSize(192, 144);
+    stageThumb->setAlignment(Qt::AlignCenter);
+    stageThumb->setStyleSheet(
+        "QLabel { background: #181a20; border: 1px solid #3c4252; border-radius: 4px; color: #9aa5b1; }");
+    auto stageCaption = new QLabel;
+    stageCaption->setWordWrap(true);
+    stageCaption->setFixedWidth(192);
+    stageCaption->setAlignment(Qt::AlignCenter);
+    previewBox->addWidget(stageThumb);
+    previewBox->addWidget(stageCaption);
+    previewBox->addStretch();
+    topSplit->addLayout(previewBox);
+    outer->addLayout(topSplit);
+
+    auto updateStagePreview = [&] {
+        if (templates->currentIndex() < 0)
+            return;
+        const auto uuid = templates->currentData(Qt::UserRole + 1).toString();
+        const SceneId chosen =
+            uuid.isEmpty() ? SceneId(templates->currentData().toUInt()) : SceneId::authored(uuid);
+        try {
+            const auto bg = SceneImages::backgrounds(project->rom(), progs.resource(chosen), -1);
+            for (const auto &req : bg.requests) {
+                if (req.images.isEmpty())
+                    continue;
+                const QString imgId = req.images.first();
+                const auto decoded = SceneImages::decode(project->rom(), imgId);
+                const RasterImage &ras =
+                    decoded.composite.width > 0
+                        ? decoded.composite
+                        : (decoded.frames.isEmpty() ? RasterImage{} : decoded.frames.first());
+                if (ras.width > 0 && ras.height > 0) {
+                    const auto pm = pixmap(ras);
+                    stageThumb->setPixmap(
+                        pm.scaled(190, 142, Qt::KeepAspectRatio, Qt::SmoothTransformation));
+                    stageCaption->setText(SceneImages::catalog().value(imgId).name);
+                    return;
+                }
+            }
+        } catch (const std::exception &) {
+        }
+        stageThumb->setPixmap({});
+        stageThumb->setText("Stage preview");
+        stageCaption->clear();
+    };
+    QObject::connect(templates, &QComboBox::currentIndexChanged, &dialog, updateStagePreview);
+    QObject::connect(showAll, &QCheckBox::toggled, &dialog, [&](bool all) {
+        const auto uuid = templates->currentData(Qt::UserRole + 1).toString();
+        const SceneId cur =
+            uuid.isEmpty() ? SceneId(templates->currentData().toUInt()) : SceneId::authored(uuid);
+        populateTemplates(all, cur);
+        updateStagePreview();
+    });
+    updateStagePreview();
+
+    auto buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
+    outer->addWidget(buttons);
+    QObject::connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
+    QObject::connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+    if (dialog.exec() != QDialog::Accepted)
+        return {};
+
+    const auto uuid = templates->currentData(Qt::UserRole + 1).toString();
+    const SceneId source =
+        uuid.isEmpty() ? SceneId(templates->currentData().toUInt()) : SceneId::authored(uuid);
+    const auto templateProg = progs.program(source);
+    auto next = *project->scenePrograms();
+    const auto created = next.createScene(name->text(), source, true);
+    if (templateProg.resourceClass() == 5) {
+        auto prog = next.program(created);
+        auto exitIt = std::find_if(prog.commands.cbegin(), prog.commands.cend(),
+                                   [](const auto &command) { return command.opcode == 0x7d; });
+        if (exitIt != prog.commands.cend()) {
+            int insertPos = int(exitIt - prog.commands.cbegin());
+            for (const auto &tc : templateProg.commands) {
+                if (tc.opcode == 0x80000000 || tc.opcode == 0x7d)
+                    break;
+                if ((tc.opcode == 0x1c || tc.opcode == 0x1d || tc.opcode == 0x48) &&
+                    tc.operands.size() == 2 && tc.operands[0] == 0xffffffffU) {
+                    prog.commands.insert(insertPos++, {0, tc.opcode, tc.operands});
+                }
+            }
+            prog = DirectorProgram::decode(prog.encode());
+            next.replace(created, prog.source);
+        }
+    }
+    if (hold->value()) {
+        const auto program = next.program(created);
+        const auto exit = std::find_if(program.commands.cbegin(), program.commands.cend(),
+                                       [](const auto &command) { return command.opcode == 0x7d; });
+        if (exit == program.commands.cend())
+            throw Error("The selected setup has no scene exit.");
+        next.replace(created,
+                     SceneActions::insert(program, int(exit - program.commands.cbegin()), 0xe,
+                                          hold->value())
+                         .source);
+    }
+    if (usedHold)
+        *usedHold = hold->value() > 0;
+    if (undo)
+        pushSceneProgramChange(project, undo, "Create scene", next);
+    else
+        project->setScenePrograms(next.json());
+    return created;
+}
 void CutsceneEditor::createScene(bool blank) {
     if (!project_)
         return;
     try {
+        if (blank) {
+            bool usedHold = false;
+            const auto created = promptCreateScene(project_, undo_, this, selectedScene(), {}, &usedHold);
+            if (!created)
+                return;
+            findChild<QLineEdit *>("cutsceneScenesSearch")->clear();
+            if (eventRows_)
+                eventRows_->setCurrentIndex(0);
+            reloadScenes(*created);
+            if (usedHold)
+                scenePreview_->seekToUpdate(1);
+            scenes_->scrollToItem(scenes_->currentItem());
+            return;
+        }
+        auto source = selectedScene();
+        if (!source)
+            return;
         QDialog dialog(this);
         dialog.setObjectName("sceneCreateDialog");
-        dialog.setWindowTitle(blank ? "New scene" : "Duplicate scene");
+        dialog.setWindowTitle("Duplicate scene");
         auto layout = new QFormLayout(&dialog);
-        auto name = new QLineEdit(blank ? "New scene" : "Copy of scene");
+        auto name = new QLineEdit(("Copy of " + programs().displayName(source)).left(120));
         name->setObjectName("newSceneName");
         name->setMaxLength(120);
         layout->addRow("Name", name);
-        auto source = selectedScene();
-        QComboBox *templates = nullptr;
-        QSpinBox *hold = nullptr;
-        if (blank) {
-            templates = new QComboBox;
-            templates->setObjectName("newSceneTemplate");
-            for (const auto &id : programs().scenes()) {
-                if (!programs().canCreateBlank(id))
-                    continue;
-                const auto label = programs().displayName(id);
-                const auto route =
-                    programs().program(id).resourceClass() == 5 ? "Room" : "Environment";
-                templates->addItem(QString("%1 · %2").arg(route, label), id.nativeKey);
-                templates->setItemData(templates->count() - 1, id.authoredId, Qt::UserRole + 1);
-                if (id == source)
-                    templates->setCurrentIndex(templates->count() - 1);
-            }
-            if (!templates->count())
-                throw Error(
-                    "This ROM has no supported room or environment setup for a blank scene");
-            layout->addRow("Setup template", templates);
-            hold = new QSpinBox;
-            hold->setObjectName("newSceneHold");
-            hold->setRange(0, 1800);
-            hold->setValue(90);
-            hold->setSuffix(" updates");
-            hold->setSpecialValueText("Exit immediately");
-            layout->addRow("Hold before exit", hold);
-        } else if (source) {
-            name->setText(("Copy of " + programs().displayName(source)).left(120));
-        } else
-            return;
         auto buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
         layout->addRow(buttons);
         connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
         connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
         if (dialog.exec() != QDialog::Accepted)
             return;
-        if (templates) {
-            const auto uuid = templates->currentData(Qt::UserRole + 1).toString();
-            source = uuid.isEmpty() ? SceneId(templates->currentData().toUInt())
-                                    : SceneId::authored(uuid);
-        }
-        const auto templateProg = programs().program(source);
         auto next = *project_->scenePrograms();
-        const auto created = next.createScene(name->text(), source, blank);
-        if (blank && templateProg.resourceClass() == 5) {
-            auto prog = next.program(created);
-            auto exitIt = std::find_if(prog.commands.cbegin(), prog.commands.cend(),
-                                       [](const auto &command) { return command.opcode == 0x7d; });
-            if (exitIt != prog.commands.cend()) {
-                int insertPos = int(exitIt - prog.commands.cbegin());
-                for (const auto &tc : templateProg.commands) {
-                    if (tc.opcode == 0x80000000 || tc.opcode == 0x7d)
-                        break;
-                    if ((tc.opcode == 0x1c || tc.opcode == 0x1d || tc.opcode == 0x48) &&
-                        tc.operands.size() == 2 && tc.operands[0] == 0xffffffffU) {
-                        prog.commands.insert(insertPos++, {0, tc.opcode, tc.operands});
-                    }
-                }
-                prog = DirectorProgram::decode(prog.encode());
-                next.replace(created, prog.source);
-            }
-        }
-        if (hold && hold->value()) {
-            const auto program = next.program(created);
-            const auto exit = std::find_if(program.commands.cbegin(), program.commands.cend(), [](const auto &command) { return command.opcode == 0x7d; });
-            if (exit == program.commands.cend()) throw Error("The selected setup has no scene exit.");
-            next.replace(created, SceneActions::insert(program, int(exit - program.commands.cbegin()), 0xe, hold->value()).source);
-        }
-        pushSceneProgramChange(project_, undo_, blank ? "Create scene" : "Duplicate scene", next);
+        const auto created = next.createScene(name->text(), source, false);
+        pushSceneProgramChange(project_, undo_, "Duplicate scene", next);
         findChild<QLineEdit *>("cutsceneScenesSearch")->clear();
-        // A new scene has no event-row reference until it is assigned to a launch.
-        if(eventRows_)eventRows_->setCurrentIndex(0);
+        if (eventRows_)
+            eventRows_->setCurrentIndex(0);
         reloadScenes(created);
-        if (hold && hold->value()) scenePreview_->seekToUpdate(1);
         scenes_->scrollToItem(scenes_->currentItem());
     } catch (const std::exception &e) {
         QMessageBox::warning(this, "Scene creation", QString::fromUtf8(e.what()));

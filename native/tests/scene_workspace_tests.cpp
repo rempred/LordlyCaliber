@@ -823,7 +823,7 @@ class SceneWorkspaceTests : public QObject {
             QGraphicsItem *clip = nullptr;
             bool actorLane = false;
             for (auto item : timeline->scene()->items()) {
-                if (item->toolTip() == "Actor 5") actorLane = true;
+                if (item->toolTip() == "Actor 5" || item->toolTip().endsWith(" (Actor 5)")) actorLane = true;
                 if (item->data(0).toInt() == command && item->toolTip().startsWith("Start briefing actors"))
                     clip = item;
             }

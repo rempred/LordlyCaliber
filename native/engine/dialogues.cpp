@@ -1,4 +1,5 @@
 #include "engine/dialogues.h"
+#include "engine/dialogue_text.h"
 #include "engine/scene_actions.h"
 #include <QJsonArray>
 #include <QRegularExpression>
@@ -247,6 +248,93 @@ DialogueSummary Dialogues::summarize(const QByteArray &bytes, const QStringList 
     out.text = cleanLines.join('\n');
     return out;
 }
+namespace {
+constexpr int kMaxRichBubblePages = 8;
+constexpr int kMaxBubbleLinePixels = 196;
+
+QVector<QStringList> paginateRichParagraphs(const QString &rawText, int maxMacroCols = 30) {
+    auto normalized = rawText;
+    normalized.replace("\r\n", "\n").replace('\r', '\n');
+    while (normalized.startsWith('\n'))
+        normalized.remove(0, 1);
+    while (normalized.endsWith('\n'))
+        normalized.chop(1);
+
+    const auto rawBlocks = normalized.split(QRegularExpression("\\n[ \\t]*\\n"), Qt::SkipEmptyParts);
+    QVector<QStringList> pages;
+    for (const auto &block : rawBlocks) {
+        QStringList blockLines;
+        for (auto rest : block.split('\n')) {
+            rest = rest.trimmed();
+            if (rest.isEmpty())
+                continue;
+            while (maxMacroCols > 0 && displayLengthWithMacros(rest) > maxMacroCols) {
+                const int cut = wrapCutWithMacros(rest, maxMacroCols);
+                blockLines << rest.left(cut).trimmed();
+                rest = rest.mid(cut).trimmed();
+            }
+            if (!rest.isEmpty())
+                blockLines << rest;
+        }
+        int cursor = 0;
+        while (cursor < blockLines.size()) {
+            // Retail style == 0 speech bubbles have 3 total rows (61px):
+            // Page 0 Row 0 is Speaker@n, leaving at most 2 body lines on Page 0;
+            // @p@c clears the full 3-row interior so Pages 1+ hold up to 3 body lines.
+            const int capacity = pages.isEmpty() ? 2 : 3;
+            pages.append(blockLines.mid(cursor, capacity));
+            cursor += capacity;
+        }
+    }
+    if (pages.isEmpty())
+        pages.append({QString()});
+    return pages;
+}
+
+DialogueFontMetrics loadBubbleMetrics(const Rom &rom) {
+    DialogueFontMetrics m;
+    constexpr quint32 at = 0x218c450 + 0x594280;
+    if (quint64(at) + 4 <= quint64(rom.bytes().size())) {
+        const auto size = u32(rom.bytes(), at);
+        if (size > 0 && size <= 65536 && quint64(at) + 4 + size <= quint64(rom.bytes().size()))
+            m.normal = rom.bytes().mid(at + 4, size);
+    }
+    return m;
+}
+
+int measureSpokenLinePixels(const QString &line, const DialogueFontMetrics &metrics,
+                            bool hasLeadingQuote, bool hasTrailingQuote, bool hasPagePrompt) {
+    auto charPx = [&](char ch) -> int {
+        if (!metrics.normal.isEmpty()) {
+            try {
+                return int(metrics.glyphWidth(quint8(ch)));
+            } catch (const std::exception &) {
+            }
+        }
+        return ch == ' ' ? 4 : 7;
+    };
+    const int worstMacroPx = charPx('W') * 8;
+    int px = 0;
+    if (hasLeadingQuote)
+        px += charPx('"');
+    for (int i = 0; i < line.size(); ++i) {
+        if (i + 2 < line.size() && line[i] == '@' && line[i + 1] == '%' && line[i + 2] >= '0' &&
+            line[i + 2] <= '3') {
+            px += worstMacroPx;
+            i += 2;
+        } else {
+            const ushort u = line[i].unicode();
+            px += (u >= 32 && u <= 126) ? charPx(char(u)) : 7;
+        }
+    }
+    if (hasTrailingQuote)
+        px += charPx('"');
+    if (hasPagePrompt)
+        px += 15;
+    return px;
+}
+} // namespace
+
 QByteArray Dialogues::encodeRichSpoken(const RichDialogueFields &fields) {
     const QString speakerToken = fields.playerSpeaker ? QStringLiteral("@%0") : fields.speaker.trimmed();
     if ((!fields.playerSpeaker && (speakerToken.isEmpty() || speakerToken.size() > 28)) ||
@@ -269,23 +357,12 @@ QByteArray Dialogues::encodeRichSpoken(const RichDialogueFields &fields) {
         if (ch.unicode() < 32 || ch.unicode() > 126 || QString("@{}").contains(ch))
             throw Error("Use printable ASCII (and optional @%0..@%3 name tokens) without braces.");
     }
-    auto normalized = fields.text;
-    normalized.replace("\r\n", "\n").replace('\r', '\n');
-    QStringList lines;
-    for (auto rest : normalized.split('\n')) {
-        rest = rest.trimmed();
-        while (displayLengthWithMacros(rest) > 30) {
-            const int cut = wrapCutWithMacros(rest, 30);
-            lines << rest.left(cut).trimmed();
-            rest = rest.mid(cut).trimmed();
-        }
-        lines << rest;
-    }
-    if (lines.size() > 24)
+    const auto pageGroups = paginateRichParagraphs(fields.text, 30);
+    if (pageGroups.size() > kMaxRichBubblePages)
         throw Error("This dialogue exceeds eight pages. Split it into another dialogue action.");
     QStringList pages;
-    for (int i = 0; i < lines.size(); i += 3)
-        pages << lines.mid(i, 3).join("@n");
+    for (const auto &group : pageGroups)
+        pages << group.join("@n");
     QString prefix;
     if (fields.centered)
         prefix += "@x";
@@ -330,7 +407,7 @@ std::optional<RichDialogueFields> Dialogues::parseRichSpoken(const QByteArray &b
         out.speaker = speaker;
     }
     out.text = source.mid(split + 3, source.size() - split - 3 - suffix.size());
-    out.text.replace("@p@c", "\n").replace("@n", "\n");
+    out.text.replace("@p@c", "\n\n").replace("@n", "\n");
     try {
         auto canonical = encodeRichSpoken(out);
         if (canonical == bytes)
@@ -342,6 +419,82 @@ std::optional<RichDialogueFields> Dialogues::parseRichSpoken(const QByteArray &b
     } catch (const Error &) {
     }
     return {};
+}
+SpokenBubbleReport Dialogues::measureRichSpoken(const Rom &rom, const RichDialogueFields &fields) {
+    SpokenBubbleReport report;
+    const auto metrics = loadBubbleMetrics(rom);
+    // Measure exact user-authored lines first (without silent 30-col re-splitting) so we can warn
+    // when any typed line exceeds pixel or macro-column bounds before or after wrapping.
+    const auto pageGroups = paginateRichParagraphs(fields.text, 0);
+    report.pageCount = int(pageGroups.size());
+    report.exceedsMaxPages = report.pageCount > kMaxRichBubblePages;
+    for (int p = 0; p < pageGroups.size(); ++p) {
+        const auto &group = pageGroups[p];
+        report.encodedPages.append(group.join("@n"));
+        const int cap = (p == 0) ? 2 : 3;
+        for (int r = 0; r < group.size(); ++r) {
+            const bool firstOverall = (p == 0 && r == 0);
+            const bool lastOverall = (p == pageGroups.size() - 1 && r == group.size() - 1);
+            const bool pagePrompt = (p < pageGroups.size() - 1 && r == cap - 1);
+            const int px =
+                measureSpokenLinePixels(group[r], metrics, firstOverall, lastOverall, pagePrompt);
+            const bool over =
+                px > kMaxBubbleLinePixels || displayLengthWithMacros(group[r]) > 30;
+            report.hasWidthOverflow |= over;
+            report.lines.append({group[r], p, r, px, kMaxBubbleLinePixels, over});
+        }
+    }
+    return report;
+}
+QString Dialogues::autoWrapRichSpoken(const Rom &rom, const RichDialogueFields &fields) {
+    const auto metrics = loadBubbleMetrics(rom);
+    auto normalized = fields.text;
+    normalized.replace("\r\n", "\n").replace('\r', '\n');
+    const auto paragraphs =
+        normalized.split(QRegularExpression("\\n[ \\t]*\\n"), Qt::SkipEmptyParts);
+    QVector<QStringList> pages;
+    for (const auto &para : paragraphs) {
+        const QString flat = para.simplified();
+        if (flat.isEmpty())
+            continue;
+        QStringList words = flat.split(' ', Qt::SkipEmptyParts);
+        QStringList paraLines;
+        QString current;
+        auto fitsLine = [&](const QString &candidate, bool isVeryFirst) {
+            if (displayLengthWithMacros(candidate) > 29)
+                return false;
+            const int px =
+                measureSpokenLinePixels(candidate, metrics, isVeryFirst, true, false);
+            return px <= kMaxBubbleLinePixels - 8;
+        };
+        for (const auto &word : words) {
+            const bool veryFirst = pages.isEmpty() && paraLines.isEmpty();
+            const QString next = current.isEmpty() ? word : (current + " " + word);
+            if (!current.isEmpty() && !fitsLine(next, veryFirst)) {
+                paraLines << current;
+                current = word;
+            } else {
+                current = next;
+            }
+            while (displayLengthWithMacros(current) > 30) {
+                const int cut = wrapCutWithMacros(current, 28);
+                paraLines << current.left(cut).trimmed();
+                current = current.mid(cut).trimmed();
+            }
+        }
+        if (!current.isEmpty())
+            paraLines << current;
+        int cursor = 0;
+        while (cursor < paraLines.size()) {
+            const int cap = pages.isEmpty() ? 2 : 3;
+            pages.append(paraLines.mid(cursor, cap));
+            cursor += cap;
+        }
+    }
+    QStringList formattedPages;
+    for (const auto &p : pages)
+        formattedPages << p.join("\n");
+    return formattedPages.join("\n\n");
 }
 Dialogues Dialogues::load(Rom rom) {
     DialogueArchive::directory(rom);

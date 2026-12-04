@@ -35,9 +35,13 @@ namespace lordly {
 namespace {
 class EventEdit final:public QUndoCommand {
     Project *project_;QJsonObject before_,after_;
+    std::optional<QJsonObject> beforeScenes_,afterScenes_;
   public:
-    EventEdit(Project *p,QJsonObject after):QUndoCommand("Edit story event"),project_(p),before_(p->sceneEvents()->json()),after_(after){}
-    void undo()override{project_->setSceneEvents(before_);}void redo()override{project_->setSceneEvents(after_);}
+    EventEdit(Project *p,QJsonObject after,std::optional<QJsonObject> beforeScenes={},std::optional<QJsonObject> afterScenes={})
+        :QUndoCommand("Edit story event"),project_(p),before_(p->sceneEvents()->json()),after_(std::move(after)),
+         beforeScenes_(std::move(beforeScenes)),afterScenes_(std::move(afterScenes)){}
+    void undo()override{if(beforeScenes_)project_->setScenePrograms(*beforeScenes_);project_->setSceneEvents(before_);}
+    void redo()override{if(afterScenes_)project_->setScenePrograms(*afterScenes_);project_->setSceneEvents(after_);}
 };
 QLabel *label(const QString &text,QWidget *parent=nullptr){auto result=new QLabel(text,parent);result->setWordWrap(true);return result;}
 bool canChangeTrigger(int row,const StoryEvent &event){
@@ -68,7 +72,30 @@ EventFlowEditor::EventFlowEditor(Project *p,QUndoStack *undo,std::function<void(
     choices->hide();connect(choices,&QPushButton::clicked,this,&EventFlowEditor::showDecisions);
     search_=new QLineEdit;search_->setObjectName("storyEventSearch");search_->setPlaceholderText("Find a rule, place or character…");leftLayout->addWidget(search_);
     list_=new QListWidget;list_->setObjectName("storyEventList");list_->setWordWrap(true);list_->setTextElideMode(Qt::ElideNone);leftLayout->addWidget(list_,1);split->addWidget(left);
-    auto add=new QPushButton("Add rule…");add->setObjectName("storyCreateEvent");add->setEnabled(false);leftLayout->addWidget(add);connect(add,&QPushButton::clicked,this,[this]{editTree();});
+    auto addRow=new QHBoxLayout;addRow->setContentsMargins(0,0,0,0);addRow->setSpacing(4);
+    auto add=new QPushButton("Add rule…");add->setObjectName("storyCreateEvent");add->setEnabled(false);addRow->addWidget(add);connect(add,&QPushButton::clicked,this,[this]{editTree();});
+    auto addCutscene=new QPushButton("+ Cutscene rule…");addCutscene->setObjectName("storyQuickCutsceneRule");addCutscene->setEnabled(false);
+    addCutscene->setToolTip("Add a rule that plays an existing or newly created cutscene at this trigger.");
+    addRow->addWidget(addCutscene);
+    connect(addCutscene,&QPushButton::clicked,this,[this]{
+        QJsonObject draft;
+        int grp=row_==1?0:5;
+        if(list_->currentRow()>=0&&list_->currentRow()<events_.size()){
+            const auto &sel=events_[list_->currentRow()];
+            grp=sel.group;
+            if(sel.ruleIndex>=0){
+                draft["relativeTo"]=sel.authoredId.isEmpty()?QJsonValue(sel.entry):QJsonValue(sel.authoredId);
+                draft["after"]=true;
+            }
+            draft["target"]=sel.triggerFields.isEmpty()?-1:sel.triggerFields.first().value;
+        }
+        draft["name"]="New cutscene rule";
+        draft["group"]=grp;
+        const int selScene=preferredEventSceneSelector(project_,row_,grp);
+        draft["nodes"]=QJsonArray{QJsonObject{{"type","scene"},{"scene",selScene}}};
+        editTree({},{0},-1,draft);
+    });
+    leftLayout->addLayout(addRow);
     auto flags=new QPushButton("Flags…");flags->setObjectName("storyFlags");leftLayout->addWidget(flags);connect(flags,&QPushButton::clicked,this,[this]{editFlags();});
     scroll_=new QScrollArea;scroll_->setObjectName("storyEventDetails");scroll_->setWidgetResizable(true);split->addWidget(scroll_);split->setStretchFactor(0,0);split->setStretchFactor(1,1);split->setSizes({310,900});
     notice_=label({});notice_->setObjectName("storyEventNotice");layout->addWidget(notice_);
@@ -87,6 +114,7 @@ void EventFlowEditor::setRow(int row,int entryFilter) {
     entryFilter_=entryFilter;
     if(row_!=row)page_=0;row_=row;events_.clear();program_.clear();notice_->clear();const QSignalBlocker block(list_);list_->clear();
     findChild<QPushButton *>("storyCreateEvent")->setEnabled(EventAuthoring::supported(row));
+    if(auto quickCut=findChild<QPushButton *>("storyQuickCutsceneRule"))quickCut->setEnabled(EventAuthoring::supported(row));
     decisions_.clear();findChild<QPushButton *>("storyPlayerDecisions")->hide();
     try {
         if(row>=0) {
@@ -773,10 +801,21 @@ void EventFlowEditor::editTree(QString id,QVector<int> path,int offset,QJsonObje
             }
         }
         QJsonObject flags;
+        project_->loadScenePrograms();
+        const QJsonObject beforeScenes=project_->scenePrograms()->json();
+        int openScene=-1;
         if(path.isEmpty()&&offset>=0&&!id.isEmpty())for(const auto &event:events_)if(event.authoredId==id&&offset>event.entry)
             path=EventAuthoring::stepPath(draft,offset-event.entry);
-        if(auto result=editEventTree(project_,row_,draft,this,&flags,path)){auto next=*project_->sceneEvents();next.apply(flags,*project_->scenePrograms());auto edited=trees;bool replaced=false;for(int n=0;n<edited.size();++n)if(edited[n].toObject()["id"]==id&&!id.isEmpty()){edited[n]=*result;replaced=true;}if(!replaced)edited<<*result;next.setTrees(row_,edited,*project_->scenePrograms());selectedAuthoredId_=(*result)["id"].toString();search_->clear();undo_->push(new EventEdit(project_,next.json()));changed_();
-            for(const auto &event:events_)if(event.authoredId==(*result)["id"].toString()){selectOffset(event.entry);break;}}
+        if(auto result=editEventTree(project_,row_,draft,this,&flags,path,ChartTreeEdit::Edit,false,editCutscene?&openScene:nullptr)){
+            const QJsonObject afterScenes=project_->scenePrograms()->json();
+            const bool scenesChanged=(beforeScenes!=afterScenes);
+            auto next=*project_->sceneEvents();next.apply(flags,*project_->scenePrograms());auto edited=trees;bool replaced=false;for(int n=0;n<edited.size();++n)if(edited[n].toObject()["id"]==id&&!id.isEmpty()){edited[n]=*result;replaced=true;}if(!replaced)edited<<*result;next.setTrees(row_,edited,*project_->scenePrograms());selectedAuthoredId_=(*result)["id"].toString();search_->clear();
+            if(scenesChanged)undo_->push(new EventEdit(project_,next.json(),beforeScenes,afterScenes));
+            else undo_->push(new EventEdit(project_,next.json()));
+            changed_();
+            for(const auto &event:events_)if(event.authoredId==(*result)["id"].toString()){selectOffset(event.entry);break;}
+            if(openScene>=0&&editCutscene)editCutscene(openScene,row_,-1);
+        }
     }catch(const std::exception &e){notice_->setText(QString::fromUtf8(e.what()));}
 }
 void EventFlowEditor::addRetailRuleControls(QVBoxLayout *layout,const StoryEvent &event){

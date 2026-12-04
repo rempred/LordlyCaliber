@@ -300,6 +300,8 @@ void CutsceneEditor::createWorkspace(QTabWidget *pages){
     connect(timeline_,&SceneTimeline::commandActivated,this,[this](int c){actionEditor_->selectCommand(c);focusStepInspector();});
     connect(actionEditor_,&SceneActionEditor::commandSelected,timeline_,&SceneTimeline::selectCommand);
     connect(actionEditor_, &SceneActionEditor::dialogueLabelsChanged, timeline_, &SceneTimeline::setDialogueLabels);
+    connect(actionEditor_, &SceneActionEditor::castNamesChanged, timeline_, &SceneTimeline::setCastNames);
+    connect(actionEditor_, &SceneActionEditor::castNamesChanged, scenePreview_, &ScenePreview::setCastNames);
     auto advanced = new QCheckBox("Show technical tabs");
     advanced->setObjectName("cutsceneRawToggle");
     detailLayout->insertWidget(1, advanced);
@@ -310,6 +312,7 @@ void CutsceneEditor::createWorkspace(QTabWidget *pages){
             advanced->setChecked(show);
             techToggle->setChecked(show);
         }
+        actionEditor_->setStoryMode(true, show);
         for (auto widget : {mode_, requests_, images_}) widget->setVisible(show);
         sceneStatus_->setVisible(show);
         for (int i = 0; i < pages->count(); ++i)
@@ -333,8 +336,10 @@ void CutsceneEditor::createCastTools(QVBoxLayout *previewLayout) {
     tools->addWidget(castWho);
     connect(cast, &QComboBox::currentIndexChanged, this, [cast, castWho] {
         const auto who = cast->currentData(Qt::UserRole + 2).toString();
-        castWho->setText(who.isEmpty() ? QString{} : QString("(%1)").arg(who));
-        castWho->setVisible(!who.isEmpty());
+        const auto shown = cast->currentText();
+        const bool redundant = who.isEmpty() || shown == who || shown.contains(who);
+        castWho->setText(redundant ? QString{} : QString("(%1)").arg(who));
+        castWho->setVisible(!redundant);
     });
     castWho->hide();
     auto reposition = new QPushButton("Reposition");
@@ -349,7 +354,7 @@ void CutsceneEditor::createCastTools(QVBoxLayout *previewLayout) {
         connect(scenePreview_, &ScenePreview::castEditable, button, &QPushButton::setEnabled);
     }
     tools->addStretch();
-    reposition->setToolTip("Click a point on stage to place the selected cast member there immediately.");
+    reposition->setToolTip("Click a point on stage to place the selected cast member immediately (or drag actors directly on Stage at any time).");
     move->setToolTip("Choose a duration, then click a destination on stage.");
     previewLayout->insertLayout(0, tools);
 
@@ -520,12 +525,14 @@ void CutsceneEditor::filterScenes(){
         collect(project_->sceneEvents()->flagEdits()[QString::number(row)].toObject()["trees"]);
     }catch(const std::exception &e){sceneStatus_->setText(QString::fromUtf8(e.what()));return;}
     const auto search=findChild<QLineEdit *>("cutsceneScenesSearch");
+    const bool modOnly = modifiedOnly_ && modifiedOnly_->isChecked();
     int first=-1;
     for(int i=0;i<scenes_->count();++i){
         auto item=scenes_->item(i);const auto uuid=item->data(Qt::UserRole+1).toString();
         const SceneId id=uuid.isEmpty()?SceneId(item->data(Qt::UserRole).toUInt()):SceneId::authored(uuid);
         bool matches=row<0;for(int s:programs().resource(id).selectors)matches|=selectors.contains(s);
-        item->setHidden(!matches||(search&&!(item->text()+" "+item->toolTip()).contains(search->text(),Qt::CaseInsensitive)));
+        const bool passesMod = !modOnly || item->data(Qt::UserRole + 3).toBool();
+        item->setHidden(!matches||!passesMod||(search&&!(item->text()+" "+item->toolTip()).contains(search->text(),Qt::CaseInsensitive)));
         if(!item->isHidden()&&first<0)first=i;
     }
     if(auto pages=findChild<QTabWidget *>("cutsceneDetailPages"))pages->setVisible(first>=0);

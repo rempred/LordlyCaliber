@@ -1138,10 +1138,14 @@ void ScenePreview::selectScene(const ScenePrograms &programs, SceneId id, int mo
         const auto program = programs.program(id);
         currentProgram_ = program;
         castNames_.clear();
+        confirmedNamedSlots_.clear();
         try {
             const auto cast = SceneActions::discoverCast(rom_, program, dialogues ? &*dialogues : nullptr);
-            for (const auto &m : cast)
+            for (const auto &m : cast) {
                 castNames_.insert(m.slot, m.displayName);
+                if (m.hasWindowPreset && objectNavigationEnabled_)
+                    confirmedNamedSlots_.insert(m.slot);
+            }
         } catch (const std::exception &) {
         }
         if (daytimeUi_) {
@@ -2237,9 +2241,35 @@ void ScenePreview::setPreferredChoiceOption(int option) {
     if (targetCmd >= 0 && targetCmd < currentProgram_.commands.size())
         seekToCommand(currentProgram_.commands[targetCmd].word);
 }
+void ScenePreview::setCastNames(SceneId id, const QMap<int, QString> &shortNames) {
+    if (sceneId_ != id)
+        return;
+    QMap<int, QString> next = castNames_;
+    QSet<int> nextConfirmed = confirmedNamedSlots_;
+    for (auto it = shortNames.cbegin(); it != shortNames.cend(); ++it) {
+        if (it.value().isEmpty())
+            continue;
+        next.insert(it.key(), QString("%1 (Actor %2)").arg(it.value()).arg(it.key()));
+        if (objectNavigationEnabled_)
+            nextConfirmed.insert(it.key());
+    }
+    if (next != castNames_ || nextConfirmed != confirmedNamedSlots_) {
+        castNames_ = std::move(next);
+        confirmedNamedSlots_ = std::move(nextConfirmed);
+        presentObjects();
+    }
+}
 void ScenePreview::seekToCommand(int word) {
     commandSeekNotice_.clear();
     deferredSeekTick_ = -1;
+    settlingDialogueUntilTick_ = -1;
+    bool isDialogueWord = false;
+    for (const auto &cmd : currentProgram_.commands) {
+        if (int(cmd.word) == word) {
+            isDialogueWord = (cmd.opcode == 0xbf);
+            break;
+        }
+    }
     seekChoiceAnswers_.clear();
     const auto choices = SceneActions::choices(currentProgram_);
     for (int i = 0; i < choices.size(); ++i) {
@@ -2272,7 +2302,19 @@ void ScenePreview::seekToCommand(int word) {
         return;
     }
     if (commandTimes_.contains(word)) {
-        beginSeek(commandTimes_[word], -1);
+        const int startTick = commandTimes_[word];
+        beginSeek(startTick, -1);
+        if (isDialogueWord && current_ && !current_->stopped) {
+            settlingDialogueUntilTick_ = startTick + 240;
+            seekTarget_ = settlingDialogueUntilTick_;
+            {
+                const QSignalBlocker block(play_);
+                play_->setChecked(true);
+                play_->setText("Pause");
+            }
+            seekTimer_->start();
+            continueSeek();
+        }
         return;
     }
     if (tick_ > 0 && checkpoints_.contains(0)) {
@@ -2292,6 +2334,7 @@ void ScenePreview::beginSeek(int tick, int commandWord) {
         return;
     cancelPositionPick();
     stop();
+    settlingDialogueUntilTick_ = -1;
     if (!current_ || tick < 0 || tick > 30000)
         return;
     if (tick < tick_) {
@@ -2358,19 +2401,53 @@ void ScenePreview::continueSeek() {
     const int sought = commandSeekWord_;
     QElapsedTimer budget;
     budget.start();
-    const int stepLimit = sought >= 0 ? 32 : 4;
-    const int msBudget = sought >= 0 ? 12 : 8;
+    const int stepLimit = (sought >= 0 || settlingDialogueUntilTick_ > 0) ? 32 : 4;
+    const int msBudget = (sought >= 0 || settlingDialogueUntilTick_ > 0) ? 12 : 8;
     for (int i = 0; i < stepLimit && tick_ < target && !current_->stopped; ++i) {
+        if (settlingDialogueUntilTick_ > 0 && current_->dialogue &&
+            current_->playback.dialogue()) {
+            const int dState =
+                current_->dialogue->focusedState(current_->playback.dialogue()->resources);
+            if (dState == 3 || dState == 6 || dState == 7) {
+                settlingDialogueUntilTick_ = -1;
+                target = seekTarget_ = tick_;
+                break;
+            }
+        }
         step();
-        if (sought >= 0 && commandTimes_.contains(sought)) {
-            target = seekTarget_ = commandTimes_[sought];
+        if (commandSeekWord_ >= 0 && commandTimes_.contains(commandSeekWord_)) {
+            const int foundWord = commandSeekWord_;
+            bool soughtIsDialogue = false;
+            for (const auto &cmd : currentProgram_.commands) {
+                if (int(cmd.word) == foundWord) {
+                    soughtIsDialogue = (cmd.opcode == 0xbf);
+                    break;
+                }
+            }
             commandSeekWord_ = -1;
-            break;
+            if (soughtIsDialogue) {
+                settlingDialogueUntilTick_ = commandTimes_[foundWord] + 240;
+                target = seekTarget_ = settlingDialogueUntilTick_;
+            } else {
+                target = seekTarget_ = commandTimes_[foundWord];
+                break;
+            }
+        }
+        if (settlingDialogueUntilTick_ > 0 && current_->dialogue &&
+            current_->playback.dialogue()) {
+            const int dState =
+                current_->dialogue->focusedState(current_->playback.dialogue()->resources);
+            if (dState == 3 || dState == 6 || dState == 7) {
+                settlingDialogueUntilTick_ = -1;
+                target = seekTarget_ = tick_;
+                break;
+            }
         }
         if (budget.elapsed() >= msBudget)
             break;
     }
     if (tick_ >= target || current_->stopped) {
+        settlingDialogueUntilTick_ = -1;
         if (sought >= 0 && !commandTimes_.contains(sought))
             commandSeekNotice_ = "That action was not reached on this playback branch.";
         stop();
@@ -2467,17 +2544,29 @@ void ScenePreview::presentObjects() {
             if (current_->playback.sprites().sprite(slot))
                 objects << SceneSelectionTarget{SceneObjectKind::Sprite, slot};
     }
+    auto formatObjectLabel = [&](const SceneSelectionTarget &object) {
+        if (object.kind == SceneObjectKind::Actor && confirmedNamedSlots_.contains(object.slot) &&
+            castNames_.contains(object.slot)) {
+            return castNames_.value(object.slot);
+        }
+        return QString("%1 %2")
+            .arg(object.kind == SceneObjectKind::Actor ? "Actor" : "Sprite")
+            .arg(object.slot);
+    };
     bool changed = liveObjects_->count() != objects.size();
     for (int row = 0; !changed && row < objects.size(); ++row)
         changed = liveObjects_->itemData(row).toInt() != objects[row].slot ||
-                  liveObjects_->itemData(row, Qt::UserRole + 1).toInt() != int(objects[row].kind);
+                  liveObjects_->itemData(row, Qt::UserRole + 1).toInt() != int(objects[row].kind) ||
+                  liveObjects_->itemText(row) != formatObjectLabel(objects[row]) ||
+                  liveObjects_->itemData(row, Qt::UserRole + 2).toString() !=
+                      (objects[row].kind == SceneObjectKind::Actor
+                           ? castNames_.value(objects[row].slot)
+                           : QString{});
     const QSignalBlocker guard(liveObjects_);
     if (changed) {
         liveObjects_->clear();
         for (const auto &object : objects) {
-            const QString label = QString("%1 %2")
-                                      .arg(object.kind == SceneObjectKind::Actor ? "Actor" : "Sprite")
-                                      .arg(object.slot);
+            const QString label = formatObjectLabel(object);
             liveObjects_->addItem(label, object.slot);
             const int idx = liveObjects_->count() - 1;
             liveObjects_->setItemData(idx, int(object.kind), Qt::UserRole + 1);
@@ -2494,6 +2583,9 @@ void ScenePreview::presentObjects() {
         liveObjects_->setCurrentIndex(selected);
     liveObjects_->setEnabled(!objects.isEmpty());
     presentSelectedObject();
+    if (changed)
+        QMetaObject::invokeMethod(liveObjects_, "currentIndexChanged",
+                                  Q_ARG(int, liveObjects_->currentIndex()));
 }
 void ScenePreview::presentSelectedObject() {
     const int slot = liveObjects_->currentIndex() < 0 ? -1 : selectedObject_.slot;

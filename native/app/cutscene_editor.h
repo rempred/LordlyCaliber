@@ -36,6 +36,11 @@ class CutsceneEditor : public QWidget {
     DialogueInspector *takeDialogueTab();
     void setReturnLocation(const EditLocation &loc, const QString &label = {});
     void selectCommandWord(int word);
+    static std::optional<SceneId> promptCreateScene(Project *project, QUndoStack *undo,
+                                                    QWidget *parent,
+                                                    SceneId preferredTemplate = {},
+                                                    const QString &suggestedName = {},
+                                                    bool *usedHold = nullptr);
 
   private:
     void refreshProvenance();
@@ -71,7 +76,8 @@ class CutsceneEditor : public QWidget {
     std::optional<ScenePrograms> readOnlyPrograms_;
     QString sceneCatalogSignature_;
     QPushButton *newScene_ = nullptr, *duplicateScene_ = nullptr, *renameScene_ = nullptr,
-                *removeScene_ = nullptr, *wipeScene_ = nullptr, *templateScene_ = nullptr;
+                *removeScene_ = nullptr, *wipeScene_ = nullptr, *templateScene_ = nullptr,
+                *modifiedOnly_ = nullptr;
     SceneCommandEditor *commandEditor_ = nullptr;
     SceneActionEditor *actionEditor_ = nullptr;
     TransformPreview *transformPreview_ = nullptr;

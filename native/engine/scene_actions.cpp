@@ -1,4 +1,5 @@
 #include "engine/scene_actions.h"
+#include "engine/actor_art.h"
 #include "engine/scene_action_control.h"
 #include "engine/class_data.h"
 #include "engine/dialogues.h"
@@ -576,8 +577,15 @@ QString extractCharacterName(const QString &catalogLabel, int portraitId) {
 bool notSymbolic(quint32 w) {
     return (w & 0xffffff00U) != 0x08880000U;
 }
+struct BankPortraitUsage {
+    int portraitId = 0;
+    int portraitVariant = 0;
+    int count = 0;
+};
 struct BankPortraitMap {
     QMap<QPair<int, int>, int> byBankVariant;
+    QMap<QPair<int, int>, int> variantByBankVariant;
+    QMap<QPair<int, int>, QVector<BankPortraitUsage>> usagesByBankVariant;
     QMap<int, QVector<int>> byBank;
 };
 BankPortraitMap loadBankPortraitMap(const Rom &rom) {
@@ -597,6 +605,7 @@ BankPortraitMap loadBankPortraitMap(const Rom &rom) {
         rom.requireSupported();
         const auto directors = Directors::load(rom);
         QMap<QPair<int, int>, QMap<int, int>> counts;
+        QMap<QPair<int, int>, QMap<QPair<int, int>, int>> pairCounts;
         auto scanProgram = [&](const DirectorProgram &prog) {
             QMap<int, QPair<int, int>> slotsMap;
             for (const auto &c : prog.commands) {
@@ -616,8 +625,15 @@ BankPortraitMap loadBankPortraitMap(const Rom &rom) {
                 } else if (c.opcode == 0xbf && op.size() >= 13 && notSymbolic(op[3]) && op[3] < 28 &&
                            notSymbolic(op[10]) && qint32(op[10]) > 0 && qint32(op[10]) <= 185) {
                     const auto bv = slotsMap.value(int(op[3]), {-1, 0});
-                    if (bv.first > 0)
-                        ++counts[bv][qint32(op[10])];
+                    if (bv.first > 0) {
+                        const int pid = qint32(op[10]);
+                        const int pvar =
+                            (notSymbolic(op[11]) && qint32(op[11]) >= 0 && qint32(op[11]) <= 1)
+                                ? qint32(op[11])
+                                : 0;
+                        ++counts[bv][pid];
+                        ++pairCounts[bv][{pid, pvar}];
+                    }
                 }
             }
         };
@@ -635,10 +651,26 @@ BankPortraitMap loadBankPortraitMap(const Rom &rom) {
             }
             if (bestPid > 0) {
                 built.byBankVariant.insert(it.key(), bestPid);
+                const int c0 = pairCounts[it.key()].value({bestPid, 0}, 0);
+                const int c1 = pairCounts[it.key()].value({bestPid, 1}, 0);
+                built.variantByBankVariant.insert(it.key(), c1 > c0 ? 1 : 0);
                 auto &vec = built.byBank[it.key().first];
                 if (!vec.contains(bestPid))
                     vec.append(bestPid);
             }
+        }
+        for (auto it = pairCounts.cbegin(); it != pairCounts.cend(); ++it) {
+            QVector<BankPortraitUsage> usages;
+            for (auto pit = it.value().cbegin(); pit != it.value().cend(); ++pit)
+                usages.append({pit.key().first, pit.key().second, pit.value()});
+            std::sort(usages.begin(), usages.end(), [](const auto &a, const auto &b) {
+                if (a.count != b.count)
+                    return a.count > b.count;
+                if (a.portraitId != b.portraitId)
+                    return a.portraitId < b.portraitId;
+                return a.portraitVariant < b.portraitVariant;
+            });
+            built.usagesByBankVariant.insert(it.key(), std::move(usages));
         }
         // Pre-shift banks 1..13 that never speak in a retail 0xbf window (e.g. Bank 2 Amazon).
         if (!rom.revision()) {
@@ -890,10 +922,16 @@ QVector<SceneCastMember> SceneActions::discoverCast(const Rom &rom, const Direct
                 m.portraitId = m.classId;
             else if (!m.classBody && m.bank > 0 && m.variant >= 0) {
                 int pid = bankMap.byBankVariant.value({m.bank, m.variant}, 0);
-                if (pid <= 0)
+                int pvar = bankMap.variantByBankVariant.value({m.bank, m.variant}, 0);
+                if (pid <= 0) {
                     pid = bankMap.byBankVariant.value({m.bank, 0}, 0);
-                if (pid > 0)
+                    pvar = bankMap.variantByBankVariant.value({m.bank, 0}, 0);
+                }
+                if (pid > 0) {
                     m.portraitId = pid;
+                    if (!m.hasWindowPreset)
+                        m.defaultVariant = pvar;
+                }
             }
         }
         if (m.portraitId >= 81 && m.portraitId <= 83)
@@ -936,5 +974,263 @@ QString SceneActions::bankCharacterSummary(const Rom &rom, int bank) {
         return QString("Bank %1").arg(bank);
     const QString joined = names.mid(0, 8).join(", ") + (names.size() > 8 ? "…" : "");
     return QString("Bank %1 · %2").arg(bank).arg(joined);
+}
+QVector<SceneCharacterPreset> SceneActions::characterPresets(const Rom &rom) {
+    const auto classNames = loadCatalogClassNames();
+    const auto bankMap = loadBankPortraitMap(rom);
+    std::optional<ClassData> classes;
+    try {
+        classes = ClassData::load(rom);
+    } catch (const std::exception &) {
+    }
+    int maxBankCount = 0;
+    try {
+        maxBankCount = ActorArt::bankCount(rom);
+    } catch (const std::exception &) {
+    }
+    struct BestCandidate {
+        SceneCharacterPreset preset;
+        int score = -1;
+    };
+    QMap<int, BestCandidate> byPortrait;
+    for (auto it = bankMap.usagesByBankVariant.cbegin(); it != bankMap.usagesByBankVariant.cend();
+         ++it) {
+        const int bank = it.key().first;
+        const int appearance = it.key().second;
+        if (bank <= 0 || appearance < 0)
+            continue;
+        if (maxBankCount > 0 && bank >= maxBankCount)
+            continue;
+        for (const auto &u : it.value()) {
+            const int pid = u.portraitId;
+            if (pid <= 0 || pid > 185)
+                continue;
+            const QString catLabel = classNames.value(QString::number(pid)).toString();
+            if (catLabel.isEmpty())
+                continue;
+            const QString speaker = extractCharacterName(catLabel, pid);
+            if (speaker.isEmpty())
+                continue;
+            int pvar = u.portraitVariant;
+            if (pid == 150 && classes) {
+                try {
+                    if (classes->dialoguePortraitToken(150, 1) != 0 &&
+                        classes->dialoguePortraitToken(150, 1) !=
+                            classes->dialoguePortraitToken(150, 0))
+                        pvar = 1;
+                } catch (const std::exception &) {
+                }
+            }
+            const int canonicalKey = (pid >= 81 && pid <= 83) ? 81 : pid;
+            int score = u.count * 10;
+            if (pid == 81 && bank == 30 && appearance == 0)
+                score += 10000;
+            if (pid == 112 && bank == 3 && appearance == 2)
+                score += 10000;
+            if (pid == 150 && bank == 18 && appearance == 0)
+                score += 10000;
+            auto existing = byPortrait.find(canonicalKey);
+            if (existing == byPortrait.end() || score > existing->score) {
+                SceneCharacterPreset p;
+                p.id = QString("%1_%2_%3").arg(canonicalKey).arg(bank).arg(appearance);
+                p.speakerName = speaker;
+                p.bank = bank;
+                p.appearance = appearance;
+                p.portraitId = pid;
+                p.portraitVariant = pvar;
+                p.playerSpeaker = (pid >= 81 && pid <= 83);
+                if (catLabel != speaker && !p.playerSpeaker)
+                    p.displayName = QString("%1 — %2").arg(speaker, catLabel);
+                else if (p.playerSpeaker)
+                    p.displayName = QStringLiteral("Magnus (Player Protagonist)");
+                else
+                    p.displayName = speaker;
+                byPortrait[canonicalKey] = {std::move(p), score};
+            }
+        }
+    }
+    for (auto it = bankMap.byBankVariant.cbegin(); it != bankMap.byBankVariant.cend(); ++it) {
+        const int bank = it.key().first, appearance = it.key().second, pid = it.value();
+        if (bank <= 0 || appearance < 0 || pid <= 0)
+            continue;
+        if (maxBankCount > 0 && bank >= maxBankCount)
+            continue;
+        const int canonicalKey = (pid >= 81 && pid <= 83) ? 81 : pid;
+        if (byPortrait.contains(canonicalKey))
+            continue;
+        const QString catLabel = classNames.value(QString::number(pid)).toString();
+        if (catLabel.isEmpty())
+            continue;
+        const QString speaker = extractCharacterName(catLabel, pid);
+        SceneCharacterPreset p;
+        p.id = QString("%1_%2_%3").arg(canonicalKey).arg(bank).arg(appearance);
+        p.speakerName = speaker.isEmpty() ? catLabel : speaker;
+        p.displayName = (catLabel != p.speakerName) ? QString("%1 — %2").arg(p.speakerName, catLabel)
+                                                    : p.speakerName;
+        p.bank = bank;
+        p.appearance = appearance;
+        p.portraitId = pid;
+        p.portraitVariant = bankMap.variantByBankVariant.value(it.key(), 0);
+        p.playerSpeaker = (pid >= 81 && pid <= 83);
+        byPortrait.insert(canonicalKey, {std::move(p), 1});
+    }
+    // Seed canonical pairings for split-asset / multi-chapter leads (e.g. Jeal uses Bank 18 Black
+    // Knight body on stage + Portrait 150 Variant 1 masked portrait in dialogue).
+    auto seedCanonical = [&](int key, const QString &speaker, const QString &display, int bank,
+                             int appearance, int portraitId, int portraitVariant,
+                             bool playerSpeaker) {
+        if (maxBankCount > 0 && bank >= maxBankCount)
+            return;
+        int pvar = portraitVariant;
+        if (pvar == 1 && classes) {
+            try {
+                if (classes->dialoguePortraitToken(portraitId, 1) == 0)
+                    pvar = 0;
+            } catch (const std::exception &) {
+                pvar = 0;
+            }
+        }
+        SceneCharacterPreset p;
+        p.id = QString("%1_%2_%3").arg(key).arg(bank).arg(appearance);
+        p.speakerName = speaker;
+        p.displayName = display;
+        p.bank = bank;
+        p.appearance = appearance;
+        p.portraitId = portraitId;
+        p.portraitVariant = pvar;
+        p.playerSpeaker = playerSpeaker;
+        byPortrait[key] = {std::move(p), 100000};
+    };
+    seedCanonical(81, QStringLiteral("Magnus"), QStringLiteral("Magnus (Player Protagonist)"), 30,
+                  0, 81, 0, true);
+    seedCanonical(112, QStringLiteral("Rhade"),
+                  QStringLiteral("Rhade — Superior Knight (Rhade)"), 3, 2, 112, 0, false);
+    seedCanonical(150, QStringLiteral("Jeal"), QStringLiteral("Jeal — Black Knight (Jeal)"), 18, 0,
+                  150, 1, false);
+    static const QVector<int> priorityPortraits = {
+        81,  // Magnus
+        84,  // Dio
+        120, // Liedel
+        112, // Rhade
+        150, // Jeal
+        98,  // Yumil
+        125, // Hugo
+        126, // Frederick
+        97,  // Ankiseth
+        88,  // Destin
+        89,  // Debonair
+        91,  // Aisha
+        92,  // Saradin
+        90,  // Gilbert
+        118, // Asnabel
+        117, // Troi
+        119, // Katreda
+        121, // Sheen
+        122, // Meredia
+        123, // Paul
+        94,  // Europea
+        95,  // Biske
+        93,  // Vad
+        124, // Carth
+        103, // Baldwin
+        102, // Richard
+        101, // Procus
+        108, // Godeslas
+        109, // Kerikov
+        99,  // Amrius
+        128, // Mari
+        163  // Deneb
+    };
+    QVector<SceneCharacterPreset> result;
+    QSet<int> emitted;
+    for (int pid : priorityPortraits) {
+        if (byPortrait.contains(pid)) {
+            result.append(byPortrait[pid].preset);
+            emitted.insert(pid);
+        }
+    }
+    QVector<SceneCharacterPreset> namedRest, genericRest;
+    for (auto it = byPortrait.cbegin(); it != byPortrait.cend(); ++it) {
+        if (emitted.contains(it.key()))
+            continue;
+        if (it.key() >= 81)
+            namedRest.append(it->preset);
+        else
+            genericRest.append(it->preset);
+    }
+    auto byName = [](const SceneCharacterPreset &a, const SceneCharacterPreset &b) {
+        return QString::compare(a.displayName, b.displayName, Qt::CaseInsensitive) < 0;
+    };
+    std::sort(namedRest.begin(), namedRest.end(), byName);
+    std::sort(genericRest.begin(), genericRest.end(), byName);
+    result += namedRest;
+    result += genericRest;
+    return result;
+}
+std::optional<SceneCharacterPreset> SceneActions::characterPresetForActor(const Rom &rom, int bank,
+                                                                          int appearance) {
+    if (bank <= 0 || appearance < 0)
+        return {};
+    const auto presets = characterPresets(rom);
+    for (const auto &p : presets)
+        if (p.bank == bank && p.appearance == appearance)
+            return p;
+    const auto bankMap = loadBankPortraitMap(rom);
+    const int pid = bankMap.byBankVariant.value({bank, appearance}, 0);
+    if (pid <= 0)
+        return {};
+    const auto classNames = loadCatalogClassNames();
+    const QString catLabel = classNames.value(QString::number(pid)).toString();
+    if (catLabel.isEmpty())
+        return {};
+    SceneCharacterPreset fallback;
+    fallback.id = QString("%1_%2_%3").arg(pid).arg(bank).arg(appearance);
+    fallback.speakerName = extractCharacterName(catLabel, pid);
+    fallback.displayName = fallback.speakerName;
+    fallback.bank = bank;
+    fallback.appearance = appearance;
+    fallback.portraitId = pid;
+    fallback.portraitVariant = bankMap.variantByBankVariant.value({bank, appearance}, 0);
+    fallback.playerSpeaker = (pid >= 81 && pid <= 83);
+    return fallback;
+}
+StaggeredActorMark SceneActions::suggestedActorPlacement(const DirectorProgram &program,
+                                                         int beforeCommand) {
+    int actorCount = 0;
+    for (const auto &st : objectStatesBefore(program, beforeCommand))
+        if (st.present && !st.sprite)
+            ++actorCount;
+    switch (actorCount) {
+    case 0:
+        return {-24.0, 0.0, 12.0, 0};
+    case 1:
+        return {18.0, 0.0, -10.0, 3};
+    case 2:
+        return {-6.0, 0.0, 26.0, 0};
+    case 3:
+        return {26.0, 0.0, 14.0, 3};
+    default: {
+        const double x = -28.0 + ((actorCount % 3) * 22.0);
+        const double z = -18.0 + ((actorCount / 3) * 16.0);
+        return {x, 0.0, z, (actorCount % 2 == 0) ? 0 : 3};
+    }
+    }
+}
+int SceneActions::leadingSetupEndCommand(const DirectorProgram &program) {
+    const auto actions = inspect(program);
+    const auto choiceList = choices(program);
+    for (const auto &action : actions) {
+        if (action.command < 0 || action.command >= program.commands.size())
+            break;
+        for (const auto &ch : choiceList)
+            if (ch.control(action.command) || ch.option(action.command) != 0)
+                return action.command;
+        const auto &c = program.commands[action.command];
+        if (c.opcode == 0xbf || c.opcode == 0x8e || c.opcode == 0x8f || c.opcode == 0x7d ||
+            c.opcode == 0x0e || c.opcode == 0x0f || action.timing != SceneActionTiming::None ||
+            action.waitsForCompletion)
+            return action.command;
+    }
+    return program.commands.isEmpty() ? 0 : int(program.commands.size() - 1);
 }
 } // namespace lordly

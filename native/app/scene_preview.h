@@ -56,6 +56,7 @@ class ScenePreview : public QWidget {
     void seekToCommand(int word);
     void seekToUpdate(int tick);
     void setPreferredChoiceOption(int option);
+    void setCastNames(SceneId id, const QMap<int, QString> &shortNames);
     void reportExit();
     void importPlaybackInputs(const QByteArray &);
     void clearPlaybackInputs();
@@ -164,6 +165,7 @@ class ScenePreview : public QWidget {
     SceneId sceneId_;
     DirectorProgram currentProgram_;
     QMap<int, QString> castNames_;
+    QSet<int> confirmedNamedSlots_;
     QMap<int, int> seekChoiceAnswers_;
     int preferredChoiceOption_ = 1;
     bool previewDaytime_ = true;
@@ -172,6 +174,7 @@ class ScenePreview : public QWidget {
     QWidget *daytimeUi_ = nullptr;
     int commandSeekWord_ = -1;
     int deferredSeekTick_ = -1;
+    int settlingDialogueUntilTick_ = -1;
     QString commandSeekNotice_;
     QString playbackAssetId_;
     QMap<QString, ScenePlaybackInputs> playbackInputs_;

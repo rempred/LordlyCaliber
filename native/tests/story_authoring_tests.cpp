@@ -1,8 +1,10 @@
 #include "app/cutscene_editor.h"
+#include "app/event_flow_editor.h"
 #include "app/main_window.h"
 #include "app/scene_action_editor.h"
 #include "app/scene_key_picker.h"
 #include "app/scene_preview.h"
+#include "app/scene_timeline.h"
 #include "app/story_flags_editor.h"
 #include "app/theme.h"
 #include "engine/event_flag_links.h"
@@ -14,6 +16,7 @@
 #include <QCheckBox>
 #include <QComboBox>
 #include <QDialogButtonBox>
+#include <QDoubleSpinBox>
 #include <QFileDialog>
 #include <QGraphicsItem>
 #include <QGraphicsView>
@@ -797,6 +800,289 @@ class StoryAuthoringTests : public QObject {
         QVERIFY(sawShake);
         QVERIFY(sawPlayerMacro);
         QVERIFY(exported.sceneEvents()->program(6).contains(QByteArray::fromHex("7168")));
+    }
+
+    void streamlinedEpilogueFromEventRowWorkflow() {
+        const auto input = qEnvironmentVariable("LORDLY_TEST_ROM");
+        const auto tools = qEnvironmentVariable("LORDLY_N64_TOOLCHAIN");
+        if (input.isEmpty() || tools.isEmpty())
+            QSKIP("US Rev 0 ROM and N64 toolchain required");
+
+        QTemporaryDir temporary;
+        QDir out(qEnvironmentVariable("LORDLY_PHASE2_UX_OUTPUT", temporary.path()));
+        QVERIFY(QDir().mkpath(out.absolutePath()));
+        const auto shotDir = qEnvironmentVariable("LORDLY_PHASE2_SCREENSHOT_DIR");
+        if (!shotDir.isEmpty())
+            QVERIFY(QDir().mkpath(shotDir));
+        const auto filename = out.filePath(QFileInfo(input).fileName());
+        if (QFileInfo::exists(filename))
+            QFile::remove(filename);
+
+        QApplication::setAttribute(Qt::AA_DontUseNativeDialogs);
+        QStandardPaths::setTestModeEnabled(true);
+        applyEditorTheme(*qApp);
+
+        QTimer dismissFailedDialog;
+        connect(&dismissFailedDialog, &QTimer::timeout, [] {
+            if (QTest::currentTestFailed())
+                if (auto dialog = qobject_cast<QDialog *>(QApplication::activeModalWidget()))
+                    dialog->reject();
+        });
+        dismissFailedDialog.start(200);
+
+        MainWindow window;
+        window.resize(1540, 1000);
+        window.show();
+        window.loadRom(input);
+        QTRY_VERIFY_WITH_TIMEOUT(window.findChild<QTabWidget *>("storylineTabs"), 30000);
+
+        auto *storyline = window.findChild<QTabWidget *>("storylineTabs");
+        tab(qobject_cast<QTabWidget *>(window.centralWidget()), "Story and Cutscenes");
+
+        // 1. Start directly in Event rows -> jump to Row 5 (Sparks / Volmus Mine I) -> Mission completion
+        tab(storyline, "Event rows");
+        auto *programSearch = storyline->findChild<QLineEdit *>("storylineEventProgramSearch");
+        QVERIFY(programSearch);
+        programSearch->setText("5");
+        QMetaObject::invokeMethod(programSearch, "returnPressed");
+        QCoreApplication::processEvents();
+        auto *rowCombo = storyline->findChild<QComboBox *>("storylineEventRow");
+        QVERIFY(rowCombo);
+        QCOMPARE(rowCombo->currentData().toInt(), 5);
+
+        auto *eventsView = storyline->findChild<QWidget *>("storyEventsView");
+        QVERIFY(eventsView);
+        auto *triggerFilter = eventsView->findChild<QComboBox *>("storyTriggerFilter");
+        QVERIFY(triggerFilter);
+        const int compIdx = triggerFilter->findText("Mission completion", Qt::MatchContains);
+        QVERIFY(compIdx >= 0);
+        triggerFilter->setCurrentIndex(compIdx);
+        QCoreApplication::processEvents();
+
+        // 2. Click + Cutscene rule… -> verify friendly ruleRelativeTo, create Flag 256 & New cutscene… inline, then Save & Open Stage!
+        int deduplicatedStageCount = 0;
+        bool templatePreselectedRoom = false;
+        bool friendlyRuleTitleSeen = false;
+        QTimer::singleShot(0, [&] {
+            auto *treeDlg = qobject_cast<QDialog *>(QApplication::activeModalWidget());
+            QVERIFY(treeDlg);
+            auto *relCombo = treeDlg->findChild<QComboBox *>("ruleRelativeTo");
+            QVERIFY(relCombo && relCombo->count() >= 2);
+            friendlyRuleTitleSeen =
+                relCombo->currentText().contains("victory", Qt::CaseInsensitive) &&
+                !relCombo->currentText().contains("event 17", Qt::CaseInsensitive);
+            auto *hint = treeDlg->findChild<QLabel *>("eventTreePlacementHint");
+            QVERIFY(hint && hint->isVisible() &&
+                    hint->text().contains("save screen", Qt::CaseInsensitive));
+
+            // Create new cutscene directly inside EventTreeDialog!
+            QTimer::singleShot(0, [&] {
+                auto *createDlg = qobject_cast<QDialog *>(QApplication::activeModalWidget());
+                QVERIFY(createDlg && createDlg->objectName() == "sceneCreateDialog");
+                auto *tmpl = createDlg->findChild<QComboBox *>("newSceneTemplate");
+                QVERIFY(tmpl);
+                deduplicatedStageCount = tmpl->count();
+                templatePreselectedRoom = tmpl->currentText().startsWith("Room ·");
+                createDlg->findChild<QLineEdit *>("newSceneName")
+                    ->setText("Rhade Warns Jeal About Magnus");
+                if (!shotDir.isEmpty()) {
+                    QCoreApplication::processEvents();
+                    createDlg->grab().save(QDir(shotDir).filePath("phase2_1_stage_presets_dialog.png"));
+                }
+                ok(createDlg);
+            });
+            click(button(treeDlg, "eventTreeCreateScene"));
+            QCOMPARE(treeDlg->findChild<QLineEdit *>("eventTreeName")->text(),
+                     QString("Rhade Warns Jeal About Magnus"));
+            if (!shotDir.isEmpty()) {
+                QCoreApplication::processEvents();
+                treeDlg->grab().save(QDir(shotDir).filePath("phase2_2_event_tree_inline_scene.png"));
+            }
+            click(button(treeDlg, "eventTreeOpenScene"));
+        });
+        click(button(eventsView, "storyQuickCutsceneRule"));
+
+        QVERIFY2(friendlyRuleTitleSeen, "ruleRelativeTo must show EventFlowEditor's friendly rule title");
+        QVERIFY2(deduplicatedStageCount > 10 && deduplicatedStageCount < 150,
+                 qPrintable(QString("Expected deduplicated stage presets, got %1")
+                                .arg(deduplicatedStageCount)));
+        QVERIFY2(templatePreselectedRoom, "Mission 2 completion must pre-select Scene 28's Room stage");
+
+        // 3. Verify Save & Open Stage jumped straight to Cutscenes with our new scene pinned at Row 0!
+        auto *cutscenes = storyline->findChild<CutsceneEditor *>();
+        QVERIFY(cutscenes && storyline->currentWidget() == cutscenes);
+        auto *scenesList = cutscenes->findChild<QListWidget *>("cutsceneScenes");
+        QVERIFY(scenesList);
+        QCOMPARE(scenesList->currentRow(), 0);
+        QCOMPARE(scenesList->item(0)->text(), QString("Rhade Warns Jeal About Magnus"));
+        auto *modOnlyBtn = cutscenes->findChild<QPushButton *>("cutsceneModifiedOnly");
+        QVERIFY(modOnlyBtn && modOnlyBtn->text().contains("(1)"));
+
+        auto *actionEditor = cutscenes->findChild<SceneActionEditor *>();
+        auto *actionList = actionEditor->findChild<QListWidget *>("sceneActionList");
+        auto *stage = cutscenes->findChild<ScenePreview *>();
+        auto *timeline = cutscenes->findChild<SceneTimeline *>();
+        QVERIFY(actionEditor && actionList && stage && timeline);
+
+        // 4. Add Rhade & Jeal via + Actor Character Presets -> verify auto-staggered marks & compass facings!
+        auto addCharacterActor = [&](const QString &charQuery, int expectedFacing, double expectedX,
+                                     const QString &shotName) {
+            QTimer::singleShot(0, [&, charQuery, expectedFacing, expectedX, shotName] {
+                auto *d = qobject_cast<QDialog *>(QApplication::activeModalWidget());
+                QVERIFY(d && d->objectName() == "scenePoseComposerDialog");
+                auto *preset = d->findChild<QComboBox *>("scenePoseCharacterPreset");
+                QVERIFY(preset);
+                const int pIdx = preset->findText(charQuery, Qt::MatchContains);
+                QVERIFY2(pIdx >= 0, qPrintable("Missing character preset " + charQuery));
+                preset->setCurrentIndex(pIdx);
+                QMetaObject::invokeMethod(preset, "activated", Q_ARG(int, pIdx));
+                auto *facingBtn = d->findChild<QPushButton *>(
+                    QString("sceneComposerFacing%1").arg(expectedFacing));
+                QVERIFY(facingBtn && facingBtn->isChecked());
+                auto *xSpin = d->findChild<QDoubleSpinBox *>("scenePoseStartX");
+                QVERIFY(xSpin);
+                QCOMPARE(xSpin->value(), expectedX);
+                if (!shotDir.isEmpty() && !shotName.isEmpty()) {
+                    QCoreApplication::processEvents();
+                    d->grab().save(QDir(shotDir).filePath(shotName));
+                }
+                ok(d);
+            });
+            click(button(actionEditor, "sceneQuickAddActor"));
+        };
+        addCharacterActor("Rhade", 0, -24.0, "phase2_3_actor_preset_compass.png");
+        addCharacterActor("Jeal", 3, 18.0, {});
+
+        // 5. Verify Stage & Cast Setup header is at Row 0, collapse it, and click + Dialogue directly!
+        QVERIFY(actionList->item(0)->text().contains("Stage & Cast Setup"));
+        if (!actionList->item(1)->isHidden()) {
+            actionList->setCurrentRow(0);
+            QTest::mouseClick(actionList->viewport(), Qt::LeftButton, Qt::NoModifier,
+                              actionList->visualItemRect(actionList->item(0)).center());
+            QCoreApplication::processEvents();
+        }
+        QVERIFY(actionList->item(1)->isHidden());
+        actionList->setCurrentRow(0);
+
+        // 5a. Add Rhade's line using 1-click speaker chip
+        QTimer::singleShot(0, [&] {
+            auto *d = qobject_cast<QDialog *>(QApplication::activeModalWidget());
+            QVERIFY(d && d->objectName() == "sceneDialogueDialog");
+            click(button(d, "sceneDialogueCastChip0"));
+            QCOMPARE(d->findChild<QLineEdit *>("sceneDialogueSpeaker")->text(), QString("Rhade"));
+            d->findChild<QPlainTextEdit *>("sceneDialogueText")
+                ->setPlainText("Jeal. Keep your eyes on @%0 from this day forward.");
+            click(button(d, "sceneDialogueAutoWrap"));
+            ok(d);
+        });
+        click(button(actionEditor, "sceneQuickAddDialogue"));
+
+        // 5b. Add Jeal's multi-page reply using 1-click speaker chip (verifying Portrait 150 Variant 1!), Auto-wrap, and Page 2 preview!
+        QTimer::singleShot(0, [&] {
+            auto *d = qobject_cast<QDialog *>(QApplication::activeModalWidget());
+            QVERIFY(d && d->objectName() == "sceneDialogueDialog");
+            click(button(d, "sceneDialogueCastChip1"));
+            QCOMPARE(d->findChild<QLineEdit *>("sceneDialogueSpeaker")->text(), QString("Jeal"));
+            QCOMPARE(d->findChild<QComboBox *>("sceneDialoguePortrait")->currentData().toInt(), 150);
+            QCOMPARE(
+                d->findChild<QComboBox *>("sceneDialoguePortraitVariant")->currentData().toInt(),
+                1);
+            d->findChild<QPlainTextEdit *>("sceneDialogueText")
+                ->setPlainText("Understood, Commander Rhade. @%0 showed dangerous sympathy for the "
+                               "rebels at Volmus Mine, and I will report his every move.");
+            click(button(d, "sceneDialogueAutoWrap"));
+            auto *nextPg = button(d, "sceneDialogueNextPage");
+            QVERIFY(nextPg && nextPg->isEnabled());
+            click(nextPg);
+            QVERIFY(d->findChild<QLabel *>("sceneDialoguePageLabel")->text().startsWith("Page 2 /"));
+            if (!shotDir.isEmpty()) {
+                QTest::qWait(120);
+                QCoreApplication::processEvents();
+                d->grab().save(QDir(shotDir).filePath("phase2_4_dialogue_width_and_pages.png"));
+            }
+            ok(d);
+        });
+        click(button(actionEditor, "sceneQuickAddDialogue"));
+
+        // 6. Verify Inline Dialogue Card hides raw 0xbf fields, settled speech-bubble seek works, and Cast/Timeline show Rhade & Jeal!
+        auto *inlineCard = actionEditor->findChild<QWidget *>("sceneInlineDialogueCard");
+        auto *advFields = actionEditor->findChild<QWidget *>("sceneAdvancedDialogueFields");
+        QVERIFY(inlineCard && inlineCard->isVisible());
+        QVERIFY(advFields && !advFields->isVisible());
+
+        // Select Rhade's Dialogue step in Step List -> Stage must settle to focusedDialogueState 3 or 6!
+        int rhadeLineRow = -1;
+        for (int r = 0; r < actionList->count(); ++r)
+            if (!actionList->item(r)->isHidden() &&
+                actionList->item(r)->text().contains("Rhade:")) {
+                rhadeLineRow = r;
+                break;
+            }
+        QVERIFY(rhadeLineRow >= 0);
+        actionList->setCurrentRow(rhadeLineRow);
+        QTRY_VERIFY_WITH_TIMEOUT(
+            stage->property("sceneFocusedDialogueState").toInt() == 3 ||
+                stage->property("sceneFocusedDialogueState").toInt() == 6,
+            15000);
+
+        auto *castCombo = stage->findChild<QComboBox *>("sceneLiveActors");
+        QVERIFY(castCombo && castCombo->count() == 2);
+        QCOMPARE(castCombo->itemText(0), QString("Rhade (Actor 0)"));
+        QCOMPARE(castCombo->itemText(1), QString("Jeal (Actor 1)"));
+
+        bool sawRhadeTrack = false, sawJealTrack = false;
+        for (auto *gi : timeline->scene()->items())
+            if (auto *txt = qgraphicsitem_cast<QGraphicsSimpleTextItem *>(gi)) {
+                sawRhadeTrack |= txt->text().contains("Rhade (Actor 0)") ||
+                                 txt->toolTip() == "Rhade (Actor 0)";
+                sawJealTrack |= txt->text().contains("Jeal (Actor 1)") ||
+                                txt->toolTip() == "Jeal (Actor 1)";
+            }
+        QVERIFY2(sawRhadeTrack && sawJealTrack, "SceneTimeline must label Actor lanes with cast names");
+
+        if (!shotDir.isEmpty()) {
+            QCoreApplication::processEvents();
+            window.grab().save(QDir(shotDir).filePath("phase2_5_workspace_overview.png"));
+        }
+
+        // 7. Export ROM & verify binary readback
+        auto exportAction = fileAction(window, "Build and export ROM");
+        QVERIFY(exportAction);
+        QTimer::singleShot(0, [&] {
+            auto *d = qobject_cast<QDialog *>(QApplication::activeModalWidget());
+            QVERIFY(d);
+            auto *confirm = button(d, "confirmRomExport");
+            QTRY_VERIFY_WITH_TIMEOUT(confirm && confirm->isEnabled(), 60000);
+            confirm->click();
+            QTimer::singleShot(0, [filename] { chooseFile(filename); });
+        });
+        exportAction->trigger();
+        auto *done = button(&window, "romBuildClose");
+        QTRY_VERIFY_WITH_TIMEOUT(done && done->isEnabled(), 120000);
+        QVERIFY2(QFileInfo::exists(filename),
+                 qPrintable(window.findChild<QPlainTextEdit *>("romBuildLog")->toPlainText()));
+        click(done);
+
+        const auto exportedRom = Rom::open(filename);
+        auto crcCheck = exportedRom.bytes();
+        Rom::updateChecksum(crcCheck);
+        QCOMPARE(crcCheck, exportedRom.bytes());
+        auto reopened = Project::fromRom(exportedRom);
+        reopened.loadScenePrograms();
+        reopened.loadDialogues();
+        QCOMPARE(reopened.scenePrograms()->authoredScenes().size(), 1);
+        const auto authored = reopened.scenePrograms()->authoredScenes().first();
+        bool sawMultiPageJeal = false;
+        for (const auto &c : authored.current.commands) {
+            if (c.opcode == 0xbf && c.operands.size() == 13 && c.operands[10] == 150U) {
+                QCOMPARE(c.operands[11], 1U);
+                const auto raw = reopened.dialogues()->entry(Dialogues::Table::Primary,
+                                                             c.operands[1], c.operands[2] & 0x3fff);
+                if (raw.contains("@p@c"))
+                    sawMultiPageJeal = true;
+            }
+        }
+        QVERIFY(sawMultiPageJeal);
     }
 };
 QTEST_MAIN(StoryAuthoringTests)

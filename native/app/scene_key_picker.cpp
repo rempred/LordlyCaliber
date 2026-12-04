@@ -138,8 +138,10 @@ SceneKeyPicker::SceneKeyPicker(const Rom &rom,QWidget *parent):QWidget(parent),r
     facingFilter_ = new QComboBox;
     facingFilter_->setObjectName("sceneKeyFacingFilter");
     facingFilter_->addItem("All facings", -1);
+    static const char *const kCompassLabels[4] = {
+        "↘ Front-Right (0)", "↗ Back-Right (1)", "↖ Back-Left (2)", "↙ Front-Left (3)"};
     for (int f = 0; f <= 3; ++f)
-        facingFilter_->addItem(QString("Facing %1").arg(f), f);
+        facingFilter_->addItem(QString::fromUtf8(kCompassLabels[f]), f);
     motionFilter_ = new QComboBox;
     motionFilter_->setObjectName("sceneKeyMotionFilter");
     motionFilter_->addItem("All motions", -1);
