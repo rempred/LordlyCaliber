@@ -1188,6 +1188,193 @@ class StoryAuthoringTests : public QObject {
         QTRY_VERIFY_WITH_TIMEOUT(stage->property("sceneTick").toInt() > heldTick + 3, 5000);
         playBtn->setChecked(false);
     }
+
+    void timelineSeekStabilityRoomPanAndVisitingCast() {
+        const auto input = qEnvironmentVariable("LORDLY_TEST_ROM");
+        if (input.isEmpty())
+            QSKIP("US Rev 0 ROM required");
+        const auto shotDir = qEnvironmentVariable("LORDLY_TIMELINE_SCREENSHOT_DIR");
+        applyEditorTheme(*qApp);
+
+        auto project = Project::fromRom(Rom::open(input));
+        project.loadScenePrograms();
+        project.loadDialogues();
+        project.loadSceneEvents();
+
+        // 1. Locate Pruflas & Vad scene to verify timeline layout stability and click-to-seek
+        SceneId pruflasScene;
+        for (const auto &id : project.scenePrograms()->scenes()) {
+            const auto prog = project.scenePrograms()->program(id);
+            for (const auto &c : prog.commands) {
+                if (c.opcode == 0xbf && c.operands.size() == 13 &&
+                    (c.operands[1] & 0xffffff00U) != 0x08880000U &&
+                    (c.operands[2] & 0xffffff00U) != 0x08880000U) {
+                    const quint16 arc = quint16(c.operands[1]);
+                    const quint16 raw = quint16(c.operands[2]);
+                    const auto tbl =
+                        (raw & 0x8000) ? Dialogues::Table::Alternate : Dialogues::Table::Primary;
+                    if ((raw & 0x3fff) < project.dialogues()->entryCount(tbl, arc) &&
+                        project.dialogues()->entry(tbl, arc, raw & 0x3fff).contains("A Bolmaukan")) {
+                        pruflasScene = id;
+                        break;
+                    }
+                }
+            }
+            if (pruflasScene)
+                break;
+        }
+        QVERIFY(bool(pruflasScene));
+
+        QUndoStack undo;
+        CutsceneEditor editor(project.rom(), nullptr, &project, &undo);
+        editor.resize(1500, 940);
+        editor.show();
+        auto *scenesList = editor.findChild<QListWidget *>("cutsceneScenes");
+        QTRY_VERIFY_WITH_TIMEOUT(scenesList && scenesList->count() > 1000, 15000);
+        editor.setCatalogVisible(false);
+
+        auto selectNativeScene = [&](quint32 nativeKey) {
+            for (int i = 0; i < scenesList->count(); ++i) {
+                if (scenesList->item(i)->data(Qt::UserRole).toUInt() == nativeKey &&
+                    scenesList->item(i)->data(Qt::UserRole + 1).toString().isEmpty()) {
+                    scenesList->setCurrentRow(i);
+                    return true;
+                }
+            }
+            return false;
+        };
+
+        QVERIFY(selectNativeScene(pruflasScene.nativeKey));
+        auto *stage = editor.findChild<ScenePreview *>();
+        auto *timeline = editor.findChild<SceneTimeline *>();
+        auto *playBtn = stage->findChild<QPushButton *>("scenePlay");
+        QVERIFY(stage && timeline && playBtn);
+        QTRY_VERIFY_WITH_TIMEOUT(!stage->property("scenePreparing").toBool(), 15000);
+
+        auto clipRects = [&]() {
+            QMap<int, QRectF> out;
+            for (auto *item : timeline->scene()->items()) {
+                if (item->data(0).isValid()) {
+                    if (auto *r = qgraphicsitem_cast<QGraphicsRectItem *>(item))
+                        out.insert(item->data(0).toInt(), r->rect());
+                }
+            }
+            return out;
+        };
+
+        const auto initialRects = clipRects();
+        const auto &pruflasProg = project.scenePrograms()->program(pruflasScene);
+        QVector<int> dialogueCmds;
+        for (int i = 0; i < pruflasProg.commands.size(); ++i)
+            if (pruflasProg.commands[i].opcode == 0xbf && initialRects.contains(i))
+                dialogueCmds << i;
+        QVERIFY(dialogueCmds.size() >= 2);
+        const int firstDlgCmd = dialogueCmds[0];
+        const int secondDlgCmd = dialogueCmds[1];
+        // Unreached sequential dialogue clips must already be ordered in time at tick 0
+        QVERIFY2(initialRects[secondDlgCmd].x() > initialRects[firstDlgCmd].x() + 80.0,
+                 "Sequential unreached dialogue clips should not pile up at the same start X");
+
+        if (auto *rate = stage->findChild<QSpinBox *>("scenePlaybackRate"))
+            rate->setValue(120);
+        playBtn->click();
+        QTRY_VERIFY_WITH_TIMEOUT(stage->property("sceneWaitingForInput").toBool(), 10000);
+        const int heldTick = stage->property("sceneTick").toInt();
+        const auto heldRects = clipRects();
+        // Clip widths must remain completely deterministic when observed
+        QCOMPARE(heldRects[firstDlgCmd].width(), initialRects[firstDlgCmd].width());
+        QCOMPARE(heldRects[secondDlgCmd].width(), initialRects[secondDlgCmd].width());
+
+        // Clicking the next unreached dialogue clip on the timeline must advance forward
+        // from heldTick without rewinding to 0 or wiping observed commandTimes!
+        const int firstDlgWord = pruflasProg.commands[firstDlgCmd].word;
+        QVERIFY(stage->commandTimes().contains(firstDlgWord));
+        timeline->centerOn(heldRects[secondDlgCmd].center());
+        QCoreApplication::processEvents();
+        QTest::mouseClick(timeline->viewport(), Qt::LeftButton, Qt::NoModifier,
+                          timeline->mapFromScene(heldRects[secondDlgCmd].center()));
+        QVERIFY2(stage->property("sceneTick").toInt() >= heldTick,
+                 "Clicking a forward unreached clip must never rewind below current tick");
+        QVERIFY(stage->commandTimes().contains(firstDlgWord));
+        QTRY_VERIFY_WITH_TIMEOUT(!playBtn->isChecked(), 10000);
+        QVERIFY2(stage->property("sceneTick").toInt() > heldTick,
+                 "Clicking a forward unreached clip should advance from current tick, not rewind to 0");
+        QVERIFY(stage->commandTimes().contains(firstDlgWord));
+        // Observed first dialogue clip width must NOT shrink when the second clip executes!
+        const auto afterSecondRects = clipRects();
+        QCOMPARE(afterSecondRects[firstDlgCmd].width(), heldRects[firstDlgCmd].width());
+
+        // Clicking empty space at update 60 on the timeline ruler must snap straight to 60 paused
+        const QPointF sceneAt60(168.0 + 60.0 * 4.0, 12.0);
+        timeline->centerOn(sceneAt60);
+        QCoreApplication::processEvents();
+        QTest::mouseClick(timeline->viewport(), Qt::LeftButton, Qt::NoModifier,
+                          timeline->mapFromScene(sceneAt60));
+        QTRY_COMPARE_WITH_TIMEOUT(stage->property("sceneTick").toInt(), 60, 10000);
+        QVERIFY(!playBtn->isChecked());
+
+        // 2. Mode 2 room pan: 01F6AC08 (Row 25 — Kerikov / Odiron)
+        const quint32 kerikovKey = 0x01F6AC08U - 0x594284U;
+        QVERIFY(selectNativeScene(kerikovKey));
+        stage->selectEventLaunch(25, 646);
+        QTRY_VERIFY_WITH_TIMEOUT(!stage->property("scenePreparing").toBool(), 20000);
+
+        stage->scrubToUpdate(59);
+        QTRY_COMPARE_WITH_TIMEOUT(stage->property("sceneTick").toInt(), 59, 15000);
+        stage->selectCastMember(false, 0);
+        const QPointF odiron59 = stage->selectedOrigin();
+        if (!shotDir.isEmpty()) {
+            QCoreApplication::processEvents();
+            editor.grab().save(QDir(shotDir).filePath("kerikov_odiron_update_59.png"));
+        }
+
+        stage->scrubToUpdate(96);
+        QTRY_COMPARE_WITH_TIMEOUT(stage->property("sceneTick").toInt(), 96, 15000);
+        stage->selectCastMember(false, 0);
+        const QPointF odiron96 = stage->selectedOrigin();
+        if (!shotDir.isEmpty()) {
+            QCoreApplication::processEvents();
+            editor.grab().save(QDir(shotDir).filePath("kerikov_odiron_update_96.png"));
+        }
+
+        stage->scrubToUpdate(356);
+        QTRY_COMPARE_WITH_TIMEOUT(stage->property("sceneTick").toInt(), 356, 20000);
+        stage->selectCastMember(false, 0);
+        const QPointF odiron356 = stage->selectedOrigin();
+        if (!shotDir.isEmpty()) {
+            QCoreApplication::processEvents();
+            editor.grab().save(QDir(shotDir).filePath("kerikov_odiron_update_356.png"));
+        }
+
+        // Between updates 59, 96, and 356, projection translateY pans from -140 to -25,
+        // so Odiron's screen Y must shift upward by ~35px (59->96) and ~50px (96->356)!
+        QVERIFY2(odiron96.y() < odiron59.y() - 25.0,
+                 qPrintable(QString("Expected Odiron Y at 96 (%1) < Y at 59 (%2) - 25")
+                                .arg(odiron96.y())
+                                .arg(odiron59.y())));
+        QVERIFY2(odiron356.y() < odiron96.y() - 35.0,
+                 qPrintable(QString("Expected Odiron Y at 356 (%1) < Y at 96 (%2) - 35")
+                                .arg(odiron356.y())
+                                .arg(odiron96.y())));
+
+        // 3. Visiting soldier cast: 01F6F00C (Row 37 — Destin asks a visiting soldier to fetch Magnus)
+        const quint32 destinSoldierKey = 0x01F6F00CU - 0x594284U;
+        QVERIFY(selectNativeScene(destinSoldierKey));
+        stage->selectEventLaunch(37, 918);
+        QTRY_VERIFY_WITH_TIMEOUT(!stage->property("scenePreparing").toBool(), 15000);
+        stage->scrubToUpdate(195);
+        QTRY_COMPARE_WITH_TIMEOUT(stage->property("sceneTick").toInt(), 195, 15000);
+        stage->selectCastMember(false, 0);
+        const QByteArray visitorRecord = stage->selectedObjectRecord();
+        QCOMPARE(visitorRecord.size(), 336);
+        const quint32 visitorClass = u32(visitorRecord, 0xe8);
+        QVERIFY2(visitorClass != 81U, "Visiting soldier in Row 37 (01F6F00C) must not be Magnus (81)");
+        QCOMPARE(visitorClass, 2U); // Generic Fighter leader
+        if (!shotDir.isEmpty()) {
+            QCoreApplication::processEvents();
+            editor.grab().save(QDir(shotDir).filePath("destin_soldier_row37_update_195.png"));
+        }
+    }
 };
 QTEST_MAIN(StoryAuthoringTests)
 #include "story_authoring_tests.moc"

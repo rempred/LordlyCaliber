@@ -595,6 +595,8 @@ void ScenePreview::stop() {
     seekTimer_->stop();
     seekTarget_ = -1;
     commandSeekWord_ = -1;
+    scrubAutoAdvance_ = false;
+    canRewindCommandSeek_ = false;
     timer_->stop();
     setWaitingForPrompt(false);
     const QSignalBlocker block(play_);
@@ -804,8 +806,7 @@ std::optional<QPointF> ScenePreview::dialoguePoint(const Snapshot &snapshot, int
             throw Error("Dialogue world projection requires current lighting inputs");
         actors.prepareModeTwoMatrices(playback.cameras().actor(), *playback.lighting());
     }
-    return playback.cameras()
-        .actor()
+    return playback.worldActorCamera()
         .projectPackedOrigin(actors.actor(slot)->record().mid(0xa0, 64))
         .screen;
 }
@@ -855,7 +856,8 @@ QPointF ScenePreview::selectedOrigin() const {
     }
     const auto &actor = playback.actors().actor(slot)->pose().actor().position;
     return playback.actors().projectPosition(slot, {actor.x, actor.y, actor.z}, playback.cameras(),
-                                            playback.transforms(), playback.lighting());
+                                            playback.transforms(), playback.lighting(),
+                                            &playback.projection());
 }
 void ScenePreview::beginCastPlacement(bool move) {
     pauseForEditing();
@@ -934,7 +936,7 @@ bool ScenePreview::eventFilter(QObject *object, QEvent *event) {
                     position=spritePositionAt(draft,slot,point);
                 }else{
                     draft.playback.actors().service(0x14,{quint32(slot),quint32(assetBank_),quint32(assetAnimation_),quint32(assetFacing_),0,0,0,0,quint32(assetVariant_)},value);
-                    position=draft.playback.actors().positionAt(slot,point,draft.playback.cameras(),draft.playback.transforms(),draft.playback.lighting());
+                    position=draft.playback.actors().positionAt(slot,point,draft.playback.cameras(),draft.playback.transforms(),draft.playback.lighting(),&draft.playback.projection());
                 }
                 const int bank=assetBank_;clearAssetPlacement();
                 emit assetPlaced(assetSprite_,bank,assetAnimation_,assetFacing_,position,assetVariant_,slot);
@@ -957,7 +959,7 @@ bool ScenePreview::eventFilter(QObject *object, QEvent *event) {
             try {
                 const auto &playback = current_->playback;
                 const auto position = draggingSprite_?spritePositionAt(*current_,draggingActor_,dragOrigin_+point-dragPress_):
-                    playback.actors().positionAt(draggingActor_, dragOrigin_ + point - dragPress_,playback.cameras(), playback.transforms(), playback.lighting());
+                    playback.actors().positionAt(draggingActor_, dragOrigin_ + point - dragPress_,playback.cameras(), playback.transforms(), playback.lighting(), &playback.projection());
                 if (!std::isfinite(position.x) || !std::isfinite(position.z) ||
                     std::abs(position.x) > 2147483. || std::abs(position.z) > 2147483.)
                     throw Error("Actor position exceeds game coordinates");
@@ -1013,7 +1015,7 @@ bool ScenePreview::eventFilter(QObject *object, QEvent *event) {
                 const bool sprite = cast && castTarget_.kind == SceneObjectKind::Sprite;
                 const int slot = cast ? castTarget_.slot : placementSlot_;
                 const auto position = sprite ? spritePositionAt(*current_, slot, point) :
-                    playback.actors().positionAt(slot, point, playback.cameras(), playback.transforms(), playback.lighting());
+                    playback.actors().positionAt(slot, point, playback.cameras(), playback.transforms(), playback.lighting(), &playback.projection());
                 const int command = placementCommand_;
                 cancelPositionPick();
                 if (!cast) emit positionPicked(command, position);
@@ -1041,7 +1043,7 @@ bool ScenePreview::eventFilter(QObject *object, QEvent *event) {
                         draggingSprite_=target.kind==SceneObjectKind::Sprite;
                         if(draggingSprite_){const auto r=playback.sprites().sprite(target.slot)->record();dragOrigin_=spriteScreenPosition(*current_,target.slot,{double(qint32(u32(r,0x24))),double(-qint32(u32(r,0x28))),0});}
                         else {const auto &origin = playback.actors().actor(target.slot)->pose().actor().position;
-                            dragOrigin_ = playback.actors().projectPosition(target.slot, {origin.x, origin.y, origin.z},playback.cameras(), playback.transforms(), playback.lighting());}
+                            dragOrigin_ = playback.actors().projectPosition(target.slot, {origin.x, origin.y, origin.z},playback.cameras(), playback.transforms(), playback.lighting(), &playback.projection());}
                         stop();
                         selectedObject_ = target;
                         presentObjects();
@@ -1245,6 +1247,7 @@ void ScenePreview::selectScene(const ScenePrograms &programs, SceneId id, int mo
         const auto previousContext = launchContext_->currentData().toString();
         if (!events)
             events.emplace(SceneEvents::load(rom_));
+        events_ = events;
         flagNames_.clear();
         for (const auto &entry : events->customFlags()) {
             const auto flag = entry.toObject();
@@ -1272,7 +1275,15 @@ void ScenePreview::selectScene(const ScenePrograms &programs, SceneId id, int mo
                  (launchPlans_.first().steps.size() > 1 || launchPlans_.first().tailCall >= 0)));
         }
         storyCastEnabled_ = SceneStoryCast::supports(program);
-        if (mode == 2) party_ = SceneParty::infer(program, classCount_);
+        if (mode == 2) {
+            const auto initialPlan =
+                launchPlans_.value(launchContext_->currentIndex(),
+                                   SceneLaunchPlan{"direct", "Direct scene launch", {{selector_}}});
+            const auto hint = (events_ && resources_)
+                                  ? SceneParty::eventHint(*events_, *resources_, initialPlan)
+                                  : SceneParty::EventHint{};
+            party_ = SceneParty::infer(program, classCount_, hint);
+        }
         classDefaultsEnabled_ = std::any_of(program.commands.cbegin(), program.commands.cend(),
             [](const auto &command) { return command.opcode == 0x2a; });
         storyCastUi_->setVisible(storyCastEnabled_);
@@ -1428,8 +1439,12 @@ void ScenePreview::restart() {
         const int startupSelector = plan.steps.first().selector;
         const auto &startupProgram =
             resources_->entries()[resources_->selectors()[startupSelector]].program;
-        if (mode_ == 2)
-            party_ = SceneParty::infer(startupProgram, classCount_);
+        if (mode_ == 2) {
+            const auto hint = (!inputs && events_ && resources_)
+                                  ? SceneParty::eventHint(*events_, *resources_, plan)
+                                  : SceneParty::EventHint{};
+            party_ = SceneParty::infer(startupProgram, classCount_, hint);
+        }
         {
             const QSignalBlocker block(visitingUnit_);
             const int selected =
@@ -2019,9 +2034,10 @@ void ScenePreview::render(Snapshot &next, bool commitDraw) {
                     environment = {0, 0, 0, 1};
             };
             drawFlat(0);
+            const auto worldActorCam = drawing.worldActorCamera();
             const auto rendered = renderer_.world(
                 drawing.actors(), queue, objects, {96, 96}, {0, 0, 0, 0, 0, 0},
-                {drawing.cameras().actor(),
+                {worldActorCam,
                  globalColor,
                  environment,
                  sepia,
@@ -2033,7 +2049,7 @@ void ScenePreview::render(Snapshot &next, bool commitDraw) {
                         throw Error("Stage drawing refers to an unavailable object");
                     const auto layers = objectRenderer_.project(
                                    next.worldProps->props()[index], index,
-                                   drawing.cameras().actor(), camera, parent, globalColor,
+                                   worldActorCam, camera, parent, globalColor,
                                    state, tint(WorldColorPass::Objects), next.texturePhase, sepia);
                     ActorRenderer::paint(image, layers);
                     selection.cover(layers);
@@ -2058,7 +2074,7 @@ void ScenePreview::render(Snapshot &next, bool commitDraw) {
         if (mode_ == 2 && !drawing.effects().specialBlackRecord().isEmpty()) {
             const auto special =
                 renderer_.special(drawing.actors(), drawing.effects(), {0, 0, 0, 0, 0, 0},
-                                  {drawing.cameras().actor(), globalColor, environment, sepia,
+                                  {drawing.worldActorCamera(), globalColor, environment, sepia,
                                    nullptr, {}, &selection});
             painter.drawImage(0, 0, special.image);
             environment = special.environment;
@@ -2116,6 +2132,10 @@ void ScenePreview::render(Snapshot &next, bool commitDraw) {
     }
 }
 void ScenePreview::step() {
+    stepInternal();
+    present();
+}
+void ScenePreview::stepInternal() {
     if (placementCommand_ >= 0 || placingCast_ || assetBank_ >= 0) cancelPositionPick();
     if (!current_ || current_->stopped || tick_ >= 30000) {
         stop();
@@ -2128,6 +2148,10 @@ void ScenePreview::step() {
             pendingPressed_ |= 0x8000;
         quint16 pageAdvance = 0, choiceDirection = 0;
         const auto inputs = activeInputs();
+        const bool autoAdvanceSeek =
+            !inputs && next.dialogue &&
+            ((commandSeekWord_ >= 0 && !observedTimes.contains(commandSeekWord_)) ||
+             (scrubAutoAdvance_ && seekTarget_ >= 0 && tick_ < seekTarget_));
         if (inputs && inputs->automaticPages() && next.dialogue) {
             const int state = next.dialogue->focusedState(next.playback.dialogue()->resources);
             if (!next.automaticInputLastUpdate) {
@@ -2145,8 +2169,7 @@ void ScenePreview::step() {
                     }
                 }
             }
-        } else if (commandSeekWord_ >= 0 && !inputs && next.dialogue &&
-                   !observedTimes.contains(commandSeekWord_)) {
+        } else if (autoAdvanceSeek && !pressedHistory_.contains(tick_)) {
             const int state = next.dialogue->focusedState(next.playback.dialogue()->resources);
             if (!next.automaticInputLastUpdate) {
                 if (state == 3 || state == 6) {
@@ -2167,8 +2190,12 @@ void ScenePreview::step() {
         next.automaticInputLastUpdate = pageAdvance || choiceDirection;
         if (!inputHistory_.contains(tick_))
             inputHistory_.insert(tick_, liveInput_);
-        if (!pressedHistory_.contains(tick_))
-            pressedHistory_.insert(tick_, pendingPressed_ | (activeInputs() ? activeInputs()->controller(tick_).value_or(0) : 0));
+        if (!pressedHistory_.contains(tick_)) {
+            const quint16 synth = !inputs ? quint16(pageAdvance | choiceDirection) : quint16(0);
+            pressedHistory_.insert(
+                tick_, pendingPressed_ | synth |
+                           (inputs ? inputs->controller(tick_).value_or(0) : 0));
+        }
         auto imageInput = inputHistory_.value(tick_);
         if (inputs) imageInput.digital |= inputs->direction(tick_);
         next.playback.setImageInput(imageInput, pressedHistory_.value(tick_),
@@ -2253,11 +2280,14 @@ void ScenePreview::step() {
             current_->finished = true;
             current_->reason = QString("Playback input completed its declared %1 updates.").arg(inputs->updateLimit());
         }
-        if (tick_ % 120 == 0) {
+        const bool reportRuntime = current_->playback.panels().usesReportRuntime();
+        const int checkpointStride = reportRuntime ? 120 : 20;
+        if (tick_ % checkpointStride == 0) {
             checkpoints_.insert(tick_, *current_);
             // A report checkpoint retains 8 or 12 MiB. Keep launch and the
-            // most recent eight. Earlier positions can replay from launch.
-            if (current_->playback.panels().usesReportRuntime() && checkpoints_.size() > 9)
+            // most recent eight. Ordinary scenes retain denser 20-tick snapshots.
+            const int maxCheckpoints = reportRuntime ? 9 : 256;
+            if (checkpoints_.size() > maxCheckpoints)
                 checkpoints_.erase(std::next(checkpoints_.begin()));
         }
     } catch (const std::exception &e) {
@@ -2266,14 +2296,31 @@ void ScenePreview::step() {
     }
     if (current_->stopped || tick_ == 30000)
         stop();
-    present();
 }
 void ScenePreview::seek(int tick) {
     beginSeek(tick, -1);
 }
 void ScenePreview::seekToUpdate(int tick) {
     commandSeekNotice_.clear();
-    if (preparing_) { commandSeekWord_ = -1; deferredSeekTick_ = tick; return; }
+    if (preparing_) {
+        commandSeekWord_ = -1;
+        deferredSeekTick_ = tick;
+        deferredScrubAutoAdvance_ = false;
+        return;
+    }
+    scrubAutoAdvance_ = false;
+    beginSeek(tick, -1);
+}
+void ScenePreview::scrubToUpdate(int tick) {
+    commandSeekNotice_.clear();
+    if (preparing_) {
+        commandSeekWord_ = -1;
+        deferredSeekTick_ = tick;
+        deferredScrubAutoAdvance_ = true;
+        return;
+    }
+    stop();
+    scrubAutoAdvance_ = true;
     beginSeek(tick, -1);
 }
 void ScenePreview::setPreferredChoiceOption(int option) {
@@ -2358,6 +2405,7 @@ void ScenePreview::seekToCommand(int word) {
     }
     if (commandTimes_.contains(word)) {
         const int startTick = commandTimes_[word];
+        scrubAutoAdvance_ = false;
         beginSeek(startTick, -1);
         if (isDialogueWord && current_ && !current_->stopped) {
             settlingDialogueUntilTick_ = startTick + 240;
@@ -2372,30 +2420,62 @@ void ScenePreview::seekToCommand(int word) {
         }
         return;
     }
-    if (tick_ > 0 && checkpoints_.contains(0)) {
-        stop();
-        current_ = checkpoints_.find(0).value();
-        tick_ = 0;
-        inputHistory_.clear();
-        pressedHistory_.clear();
-        commandTimes_.clear();
-        while (checkpoints_.size() > 1)
-            checkpoints_.erase(std::prev(checkpoints_.end()));
+    bool needBranchRewind = !current_ || current_->stopped;
+    for (int i = 0; i < choices.size() && !needBranchRewind; ++i) {
+        const auto &ch = choices[i];
+        const int wanted = seekChoiceAnswers_.value(i, preferredChoiceOption_);
+        const int oppBegin = (wanted == 2) ? ch.firstBegin : ch.secondBegin;
+        const int oppEnd = (wanted == 2) ? ch.firstEnd : ch.secondEnd;
+        for (int ci = oppBegin; ci < oppEnd && ci < currentProgram_.commands.size(); ++ci) {
+            if (commandTimes_.contains(currentProgram_.commands[ci].word)) {
+                needBranchRewind = true;
+                break;
+            }
+        }
     }
+    auto rewindToZero = [&] {
+        if (tick_ > 0 && checkpoints_.contains(0)) {
+            stop();
+            current_ = checkpoints_.find(0).value();
+            tick_ = 0;
+            inputHistory_.clear();
+            pressedHistory_.clear();
+            commandTimes_.clear();
+            while (checkpoints_.size() > 1)
+                checkpoints_.erase(std::prev(checkpoints_.end()));
+        }
+    };
+    if (needBranchRewind) {
+        rewindToZero();
+        canRewindCommandSeek_ = false;
+    } else {
+        canRewindCommandSeek_ = (tick_ > 0 && checkpoints_.contains(0));
+    }
+    scrubAutoAdvance_ = false;
     beginSeek(30000, word);
 }
 void ScenePreview::beginSeek(int tick, int commandWord) {
     if (preparing_)
         return;
+    const bool keepScrubAuto = scrubAutoAdvance_;
+    const bool keepCanRewind = canRewindCommandSeek_;
     cancelPositionPick();
     stop();
+    scrubAutoAdvance_ = keepScrubAuto;
+    canRewindCommandSeek_ = keepCanRewind;
     settlingDialogueUntilTick_ = -1;
-    if (!current_ || tick < 0 || tick > 30000)
+    if (!current_ || tick < 0 || tick > 30000) {
+        scrubAutoAdvance_ = false;
+        canRewindCommandSeek_ = false;
         return;
+    }
     if (tick < tick_) {
         auto found = checkpoints_.upperBound(tick);
-        if (found == checkpoints_.begin())
+        if (found == checkpoints_.begin()) {
+            scrubAutoAdvance_ = false;
+            canRewindCommandSeek_ = false;
             return;
+        }
         --found;
         current_ = found.value();
         tick_ = found.key();
@@ -2419,16 +2499,18 @@ void ScenePreview::continueSeek() {
         }
         QElapsedTimer budget;
         budget.start();
-        for (int i = 0; i < 4 && !current_->stopped && !current_->playback.selectedSceneEntered();
+        for (int i = 0; i < 64 && !current_->stopped && !current_->playback.selectedSceneEntered();
              ++i) {
-            step();
-            if (budget.elapsed() >= 8)
+            stepInternal();
+            if (budget.elapsed() >= 25)
                 break;
         }
         if (current_->playback.selectedSceneEntered()) {
             const int pendingCommand = commandSeekWord_;
             const int pendingTick = deferredSeekTick_;
+            const bool pendingScrub = deferredScrubAutoAdvance_;
             deferredSeekTick_ = -1;
+            deferredScrubAutoAdvance_ = false;
             preparing_ = false;
             const bool resume=resumeAfterPrepare_;
             stop();
@@ -2438,7 +2520,11 @@ void ScenePreview::continueSeek() {
             checkpoints_.clear();
             checkpoints_.insert(0, *current_);
             if (pendingCommand >= 0) { seekToCommand(pendingCommand); return; }
-            if (pendingTick >= 0) { seekToUpdate(pendingTick); return; }
+            if (pendingTick >= 0) {
+                if (pendingScrub) scrubToUpdate(pendingTick);
+                else seekToUpdate(pendingTick);
+                return;
+            }
             if (resume) startPlayback();
         } else if (current_->stopped || tick_ >= 30000) {
             preparing_ = false;
@@ -2456,8 +2542,8 @@ void ScenePreview::continueSeek() {
     const int sought = commandSeekWord_;
     QElapsedTimer budget;
     budget.start();
-    const int stepLimit = (sought >= 0 || settlingDialogueUntilTick_ > 0) ? 32 : 4;
-    const int msBudget = (sought >= 0 || settlingDialogueUntilTick_ > 0) ? 12 : 8;
+    constexpr int stepLimit = 256;
+    constexpr int msBudget = 45;
     for (int i = 0; i < stepLimit && tick_ < target && !current_->stopped; ++i) {
         if (settlingDialogueUntilTick_ > 0 && current_->dialogue &&
             current_->playback.dialogue()) {
@@ -2469,7 +2555,7 @@ void ScenePreview::continueSeek() {
                 break;
             }
         }
-        step();
+        stepInternal();
         if (commandSeekWord_ >= 0 && commandTimes_.contains(commandSeekWord_)) {
             const int foundWord = commandSeekWord_;
             bool soughtIsDialogue = false;
@@ -2480,6 +2566,7 @@ void ScenePreview::continueSeek() {
                 }
             }
             commandSeekWord_ = -1;
+            canRewindCommandSeek_ = false;
             if (soughtIsDialogue) {
                 settlingDialogueUntilTick_ = commandTimes_[foundWord] + 240;
                 target = seekTarget_ = settlingDialogueUntilTick_;
@@ -2501,7 +2588,28 @@ void ScenePreview::continueSeek() {
         if (budget.elapsed() >= msBudget)
             break;
     }
-    if (tick_ >= target || current_->stopped) {
+    if (tick_ >= target || !current_ || current_->stopped) {
+        if (sought >= 0 && !commandTimes_.contains(sought) && canRewindCommandSeek_ &&
+            checkpoints_.contains(0)) {
+            canRewindCommandSeek_ = false;
+            current_ = checkpoints_.find(0).value();
+            tick_ = 0;
+            inputHistory_.clear();
+            pressedHistory_.clear();
+            commandTimes_.clear();
+            while (checkpoints_.size() > 1)
+                checkpoints_.erase(std::prev(checkpoints_.end()));
+            seekTarget_ = 30000;
+            commandSeekWord_ = sought;
+            {
+                const QSignalBlocker block(play_);
+                play_->setChecked(true);
+                play_->setText("Pause");
+            }
+            seekTimer_->start();
+            continueSeek();
+            return;
+        }
         settlingDialogueUntilTick_ = -1;
         if (sought >= 0 && !commandTimes_.contains(sought))
             commandSeekNotice_ = "That action was not reached on this playback branch.";
@@ -2553,7 +2661,8 @@ void ScenePreview::beginPositionPick(int command, int slot) {
             throw Error("Play the scene until this Actor is present, then choose its position.");
         const auto origin = playback.actors().actor(slot)->pose().actor().position;
         playback.actors().projectPosition(slot, {origin.x, origin.y, origin.z}, playback.cameras(),
-                                          playback.transforms(), playback.lighting());
+                                          playback.transforms(), playback.lighting(),
+                                          &playback.projection());
         placementCommand_ = command;
         placementSlot_ = slot;
         selectedObject_ = {SceneObjectKind::Actor, slot};

@@ -44,8 +44,6 @@ class SceneTimeline : public QGraphicsView {
     QGraphicsSimpleTextItem *playheadText_ = nullptr;
     int command_ = -1, tick_ = 0;
     int sceneHeight_ = 160;
-    int pendingStartTick_ = 30;
-    bool hasPendingClips_ = false;
     bool waitingForInput_ = false;
 };
 }

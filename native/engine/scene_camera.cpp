@@ -58,6 +58,49 @@ SceneCamera SceneCamera::orthographic(const QByteArray &packed) {
     result.far_ = 1;
     return result;
 }
+SceneCamera SceneCamera::withWorldProjection(const Rom &rom,
+                                             const SceneProjection &projection) const {
+    if (orthographic_)
+        throw Error("Orthographic camera does not accept world perspective projection");
+    const float sx = projection.scaleX(), sy = projection.scaleY();
+    const float tx = projection.translateX(), ty = projection.translateY();
+    if (sx == 1.f && sy == 1.f && tx == 0.f && ty == 0.f)
+        return *this;
+    rom.requireSupported();
+    if (rom.revision())
+        throw Error("World projection constants require US revision zero");
+    // Mode-two display-list builder ROM 2A8F24 divides translation X/Y by the
+    // overlay double constants at ROM 2AE340..2AE34F (160.0, 120.0), builds
+    // packed guScale and guTranslate matrices, and post-multiplies M_persp.
+    const double divX = std::bit_cast<double>(quint64(u32(rom.bytes(), 0x2ae340)) << 32 |
+                                              u32(rom.bytes(), 0x2ae344));
+    const double divY = std::bit_cast<double>(quint64(u32(rom.bytes(), 0x2ae348)) << 32 |
+                                              u32(rom.bytes(), 0x2ae34c));
+    if (!std::isfinite(divX) || !std::isfinite(divY) || divX == 0.0 || divY == 0.0)
+        throw Error("World projection divisor constants are invalid");
+    float scale[16], trans[16], combined[16];
+    uint8_t packedS[64], packedT[64], packedST[64];
+    lordly_matrix_scale(scale, sx, sy, 1.f);
+    lordly_matrix_translate(trans, float(double(tx) / divX), float(double(ty) / divY), 0.f);
+    if (!lordly_matrix_pack(packedS, scale) || !lordly_matrix_pack(packedT, trans))
+        throw Error("World projection transform exceeds fixed-point bounds");
+    lordly_matrix_unpack(scale, packedS);
+    lordly_matrix_unpack(trans, packedT);
+    lordly_matrix_multiply(combined, scale, trans);
+    if (!lordly_matrix_pack(packedST, combined))
+        throw Error("World projection transform exceeds fixed-point bounds");
+    lordly_matrix_unpack(combined, packedST);
+    SceneCamera result = *this;
+    result.screenScaleX_ = combined[0];
+    result.screenScaleY_ = combined[5];
+    result.screenOffsetX_ = 160.0 * double(combined[12]);
+    result.screenOffsetY_ = -120.0 * double(combined[13]);
+    if (!std::isfinite(result.screenScaleX_) || !std::isfinite(result.screenScaleY_) ||
+        std::abs(result.screenScaleX_) < 1e-8 || std::abs(result.screenScaleY_) < 1e-8 ||
+        !std::isfinite(result.screenOffsetX_) || !std::isfinite(result.screenOffsetY_))
+        throw Error("World projection produced a degenerate camera");
+    return result;
+}
 void SceneCamera::prepare() {
     if (bank_.size() != 56 || !std::isfinite(modelScale_) || modelScale_ <= 0)
         throw Error("Camera requires its fourteen native floats and positive model scale");
@@ -131,13 +174,15 @@ CameraPoint SceneCamera::projectWorld(SceneVector world) const {
     result.depth = float(depth);
     if (std::abs(depth) < 1e-8)
         return result;
-    result.screen = {160.0 + viewed.x * projectionX_ / depth,
-                     120.0 - viewed.y * projectionY_ / depth};
+    result.screen = {
+        160.0 + screenOffsetX_ + viewed.x * (projectionX_ * screenScaleX_) / depth,
+        120.0 + screenOffsetY_ - viewed.y * (projectionY_ * screenScaleY_) / depth};
     if (!std::isfinite(result.screen.x()) || !std::isfinite(result.screen.y()))
         throw Error("Camera projection overflow");
     result.visible = result.depth >= near_ && result.depth <= far_;
     if (result.depth > 0)
-        result.pixelsPerUnit = float(modelScale_ * projectionY_ / result.depth);
+        result.pixelsPerUnit =
+            float(modelScale_ * projectionY_ * std::abs(screenScaleY_) / result.depth);
     return result;
 }
 CameraPoint SceneCamera::project(SceneVector point) const {
@@ -184,8 +229,9 @@ CameraPlane SceneCamera::projectPackedPlane(const QByteArray &matrix, SceneVecto
         }
         const auto viewed = viewPoint(world);
         const auto depth = -viewed.z;
-        const SceneVector result{160 * depth + viewed.x * projectionX_,
-                                 120 * depth - viewed.y * projectionY_, depth};
+        const SceneVector result{
+            (160.0 + screenOffsetX_) * depth + viewed.x * (projectionX_ * screenScaleX_),
+            (120.0 + screenOffsetY_) * depth - viewed.y * (projectionY_ * screenScaleY_), depth};
         if (!finite(result))
             throw Error("Camera plane projection overflow");
         return PlaneVertex{result, depth};
@@ -243,8 +289,9 @@ SceneVector SceneCamera::unprojectAtHeight(QPointF screen, double height) const 
         throw Error("Screen-space projection has no ray through a world-height plane");
     if (!std::isfinite(screen.x()) || !std::isfinite(screen.y()) || !std::isfinite(height))
         throw Error("Invalid screen coordinate");
-    const auto direction = inverseViewVector({(screen.x() - 160.0) / projectionX_,
-                                              (120.0 - screen.y()) / projectionY_, -1});
+    const auto direction = inverseViewVector({
+        (screen.x() - 160.0 - screenOffsetX_) / (projectionX_ * screenScaleX_),
+        (120.0 + screenOffsetY_ - screen.y()) / (projectionY_ * screenScaleY_), -1});
     if (std::abs(direction.y) < 1e-8)
         throw Error("View ray is parallel to the selected height plane");
     const auto result =

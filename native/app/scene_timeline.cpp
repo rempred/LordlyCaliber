@@ -61,8 +61,7 @@ void SceneTimeline::updatePlayback(SceneId id, const QMap<int, int> &times, int 
     const bool moved = tick_ != tick;
     times_ = times;
     tick_ = tick;
-    const bool pendingOverrun = hasPendingClips_ && (tick_ + 10 > pendingStartTick_);
-    if (changed || !playhead_ || pendingOverrun)
+    if (changed || !playhead_)
         rebuild();
     else
         syncPlayheadVisuals();
@@ -133,7 +132,6 @@ void SceneTimeline::rebuild() {
     playheadCap_ = nullptr;
     playheadText_ = nullptr;
     trackLabels_.clear();
-    hasPendingClips_ = false;
 
     struct Clip {
         int command, track, lane;
@@ -153,21 +151,82 @@ void SceneTimeline::rebuild() {
     };
 
     int reached = tick_;
-    QVector<int> sortedObserved;
-    sortedObserved.reserve(times_.size());
-    for (int t : times_) {
+    for (int t : times_)
         reached = qMax(reached, t);
-        if (t >= 0)
-            sortedObserved << t;
-    }
-    std::sort(sortedObserved.begin(), sortedObserved.end());
-    sortedObserved.erase(std::unique(sortedObserved.begin(), sortedObserved.end()),
-                         sortedObserved.end());
 
-    pendingStartTick_ = reached + 30;
-    const double pendingStart = gutter + pendingStartTick_ * pixelsPerTick;
+    // Precompute a deterministic sequential start tick for every command from the
+    // script's waits, fades, pans, moves, and dialogue windows, anchored to any
+    // observed execution ticks so unreached clips sit in stable chronological order
+    // instead of shifting right on every playback update.
+    QVector<int> estimatedStart(program_.commands.size(), 1);
+    {
+        int cursor = 1;
+        int counterBase = 1;
+        int activeFadeEnd = 1;
+        int activePanEnd = 1;
+        QMap<int, int> actorMoveEnd;
+        QMap<int, int> actorTurnEnd;
+        QSet<int> openWindows;
+        QMap<int, int> choiceSplitTick, choiceFirstEndTick;
+        for (int i = 0; i < program_.commands.size(); ++i) {
+            for (int ci = 0; ci < choices.size(); ++ci) {
+                const auto &ch = choices[ci];
+                if (i == ch.firstBegin)
+                    choiceSplitTick[ci] = cursor;
+                if (i == ch.secondBegin) {
+                    choiceFirstEndTick[ci] = cursor;
+                    cursor = choiceSplitTick.value(ci, cursor);
+                    counterBase = cursor;
+                }
+                if (i == ch.end) {
+                    cursor = qMax(cursor, choiceFirstEndTick.value(ci, cursor));
+                    counterBase = cursor;
+                }
+            }
+            const auto &cmd = program_.commands[i];
+            const int obs = times_.value(cmd.word, -1);
+            if (obs >= 0) {
+                estimatedStart[i] = obs;
+                if (obs > cursor)
+                    cursor = obs;
+            } else {
+                estimatedStart[i] = cursor;
+            }
+            if (cmd.opcode == 0x01 || cmd.opcode == 0x02) {
+                counterBase = cursor;
+            } else if ((cmd.opcode == 0x0e || cmd.opcode == 0xb5) && cmd.operands.size() >= 2) {
+                cursor = qMax(cursor, counterBase + qMax(0, qint32(cmd.operands[1])));
+            } else if (cmd.opcode == 0x1b && !cmd.operands.isEmpty()) {
+                activeFadeEnd = cursor + qMax(0, qint32(cmd.operands[0]));
+            } else if (cmd.opcode == 0x7f) {
+                cursor = qMax(cursor, activeFadeEnd);
+            } else if (cmd.opcode == 0x2c && cmd.operands.size() >= 5) {
+                activePanEnd = cursor + qMax(0, int(qint16(cmd.operands[4])));
+            } else if (cmd.opcode == 0x2d || cmd.opcode == 0x3e) {
+                cursor = qMax(cursor, activePanEnd);
+            } else if (cmd.opcode == 0x07 && cmd.operands.size() >= 6) {
+                const int dur = qint32(cmd.operands[5]) > 0 ? qint32(cmd.operands[5]) : 36;
+                actorMoveEnd[qint32(cmd.operands[0])] = cursor + dur;
+            } else if (cmd.opcode == 0x11 && cmd.operands.size() >= 3) {
+                cursor = qMax(cursor, actorMoveEnd.value(qint32(cmd.operands[2]), cursor));
+            } else if (cmd.opcode == 0x15 && cmd.operands.size() >= 5) {
+                actorTurnEnd[qint32(cmd.operands[0])] = cursor + qMax(1, qint32(cmd.operands[4]));
+            } else if (cmd.opcode == 0x16 && cmd.operands.size() >= 3) {
+                cursor = qMax(cursor, actorTurnEnd.value(qint32(cmd.operands[2]), cursor));
+            } else if (cmd.opcode == 0x0f) {
+                cursor += 20;
+            } else if (cmd.opcode == 0xbf && !cmd.operands.isEmpty()) {
+                openWindows.insert(quint8(cmd.operands[0]));
+            } else if (cmd.opcode == 0x06 && !cmd.operands.isEmpty()) {
+                openWindows.insert(quint8(cmd.operands[0]));
+            } else if (cmd.opcode == 0x10 && cmd.operands.size() >= 3) {
+                const int win = quint8(cmd.operands[2]);
+                cursor += openWindows.remove(win) ? 45 : 20;
+            }
+        }
+    }
+
     QMap<int, QVector<double>> laneEnds;
-    QMap<int, double> pendingEnds;
     double width = 1000;
 
     for (const auto &a : actions) {
@@ -210,12 +269,10 @@ void SceneTimeline::rebuild() {
             tracks << track;
         const int r = tracks.indexOf(track);
         const int observed = times_.value(c.word, -1);
-        if (observed < 0)
-            hasPendingClips_ = true;
 
-        int duration = 0;
+        int duration = 30;
         if (c.opcode == 7)
-            duration = int(c.operands[5]);
+            duration = qint32(c.operands[5]) > 0 ? int(c.operands[5]) : 30;
         else if (a.name == "Move sprite")
             duration = int(program_.commands[a.command + 2].operands[1]);
         else if (a.timing == SceneActionTiming::Counter ||
@@ -224,34 +281,25 @@ void SceneTimeline::rebuild() {
             duration = int(
                 f.text(program_.commands[a.command + f.commandOffset].operands[f.operand]).toLongLong());
         } else if (c.opcode == 0xbf) {
-            int desired = qBound(38, int(singleLine.size()) / 2 + 24, 65);
-            if (observed >= 0) {
-                auto nextIt = std::upper_bound(sortedObserved.cbegin(), sortedObserved.cend(), observed + 4);
-                if (nextIt != sortedObserved.cend())
-                    desired = qBound(32, *nextIt - observed - 2, desired);
-            }
-            duration = desired;
+            duration = qBound(36, int(singleLine.size()) / 2 + 20, 56);
         }
 
-        const double x = observed < 0 ? qMax(pendingStart, pendingEnds.value(r))
-                                      : gutter + observed * pixelsPerTick;
+        const int startTick = observed >= 0 ? observed : estimatedStart.value(a.command, 1);
+        const double x = gutter + startTick * pixelsPerTick;
         const double w = qBound(120., duration * pixelsPerTick, 1200.);
         auto &ends = laneEnds[r];
         int lane = 0;
-        while (lane < ends.size() && ends[lane] > x)
+        while (lane < ends.size() && ends[lane] > x + 0.5)
             ++lane;
         if (lane == ends.size())
             ends << 0.;
         ends[lane] = x + w + 5;
-        if (observed < 0)
-            pendingEnds[r] = x + w + 5;
 
         const QString tip = (condition.isEmpty() ? QString{} : condition + "\n") + rawLabel +
                             (observed < 0
-                                 ? "\nNot reached yet. Press Play or Confirm (A) to advance to this step."
+                                 ? QString("\nEstimated around update %1 · Click to jump to this step.")
+                                       .arg(startTick)
                                  : QString("\nStart: update %1").arg(observed));
-        if (observed < 0)
-            singleLine += " · pending";
         clips << Clip{a.command, r, lane, x, w, singleLine, tip, observed < 0, isSpeech};
         width = qMax(width, x + w + 24);
     }

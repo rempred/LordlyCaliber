@@ -1,5 +1,6 @@
 #pragma once
 #include "engine/rom.h"
+#include "engine/scene_projection.h"
 #include <QPointF>
 #include <QSizeF>
 #include <QVector>
@@ -40,6 +41,7 @@ class SceneCamera {
     // Affine native clip matrix for the separate screen-space drawing pass.
     // This camera has no fourteen-float perspective bank and cannot accept 35/36.
     static SceneCamera orthographic(const QByteArray &packedProjection);
+    SceneCamera withWorldProjection(const Rom &rom, const SceneProjection &projection) const;
     const QByteArray &bank() const {
         return bank_;
     }
@@ -66,6 +68,8 @@ class SceneCamera {
     std::array<float, 16> clipMatrix_{}, viewMatrix_{};
     SceneVector eye_, back_, right_, up_;
     double projectionX_ = 0, projectionY_ = 0;
+    double screenScaleX_ = 1, screenScaleY_ = 1;
+    double screenOffsetX_ = 0, screenOffsetY_ = 0;
     float near_ = 0, far_ = 0;
 };
 class SceneCameras {

@@ -11,6 +11,7 @@
 #include <optional>
 namespace lordly {
 class SceneTransforms;
+class SceneProjection;
 struct ActorBindingInputs {
     std::array<QByteArray, 20> rows;
     std::array<quint8, 5> unitMembers{};
@@ -114,9 +115,11 @@ class SceneActors {
     void prepareModeTwoMatrices(const SceneCamera &, const LordlyActorLighting &);
     QPointF projectPosition(int slot, SceneVector position, const SceneCameras &,
                             const SceneTransforms &,
-                            const std::optional<LordlyActorLighting> &) const;
+                            const std::optional<LordlyActorLighting> &,
+                            const SceneProjection *worldProjection = nullptr) const;
     SceneVector positionAt(int slot, QPointF screen, const SceneCameras &, const SceneTransforms &,
-                           const std::optional<LordlyActorLighting> &) const;
+                           const std::optional<LordlyActorLighting> &,
+                           const SceneProjection *worldProjection = nullptr) const;
     std::array<QByteArray, 28> actorRecords() const;
     quint8 defaultChannel() const {
         return defaultChannel_;

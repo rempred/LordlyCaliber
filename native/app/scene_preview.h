@@ -55,6 +55,7 @@ class ScenePreview : public QWidget {
     QPointF selectedOrigin() const;
     void seekToCommand(int word);
     void seekToUpdate(int tick);
+    void scrubToUpdate(int tick);
     void setPreferredChoiceOption(int option);
     void setCastNames(SceneId id, const QMap<int, QString> &shortNames);
     void reportExit();
@@ -124,6 +125,7 @@ class ScenePreview : public QWidget {
     void beginSeek(int tick, int commandWord);
     void continueSeek();
     void step();
+    void stepInternal();
     void present();
     void presentObjects();
     void presentSelectedObject();
@@ -161,6 +163,7 @@ class ScenePreview : public QWidget {
     QByteArray originalReportScript_;
     QByteArray sceneRam_;
     std::optional<Dialogues> dialogues_;
+    std::optional<SceneEvents> events_;
     std::optional<DialogueDrawing> dialogueDrawing_;
     DialogueTextEnvironment dialogueEnvironment_;
     std::optional<Snapshot> current_;
@@ -178,6 +181,9 @@ class ScenePreview : public QWidget {
     QWidget *daytimeUi_ = nullptr;
     int commandSeekWord_ = -1;
     int deferredSeekTick_ = -1;
+    bool deferredScrubAutoAdvance_ = false;
+    bool scrubAutoAdvance_ = false;
+    bool canRewindCommandSeek_ = false;
     int settlingDialogueUntilTick_ = -1;
     QString commandSeekNotice_;
     QString playbackAssetId_;

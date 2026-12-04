@@ -135,6 +135,10 @@ class ScenePlayback {
     const SceneCameras &cameras() const {
         return cameras_;
     }
+    SceneCamera worldActorCamera() const {
+        return schedule_.mode == 2 ? cameras_.actor().withWorldProjection(rom_, projection_)
+                                   : cameras_.actor();
+    }
     SceneFade &fade() {
         return fade_;
     }

@@ -1,11 +1,13 @@
 #include "engine/scene_actors.h"
+#include "engine/scene_projection.h"
 #include "engine/scene_transforms.h"
 #include <bit>
 #include <cmath>
 namespace lordly {
 QPointF SceneActors::projectPosition(int slot, SceneVector position, const SceneCameras &cameras,
                                      const SceneTransforms &transforms,
-                                     const std::optional<LordlyActorLighting> &lighting) const {
+                                     const std::optional<LordlyActorLighting> &lighting,
+                                     const SceneProjection *worldProjection) const {
     if (!actor(slot))
         throw Error("Play the scene until this Actor is present before positioning it.");
     auto selected = *actor(slot);
@@ -32,14 +34,18 @@ QPointF SceneActors::projectPosition(int slot, SceneVector position, const Scene
         matrix =
             ActorWorldMatrices::prepare(rom_, record, cameras.actor(), depth, 0, *lighting).matrix;
     }
-    const auto point = cameras.actor().projectPackedOrigin(matrix);
+    const auto actorCam = (mode_ == 2 && worldProjection)
+                              ? cameras.actor().withWorldProjection(rom_, *worldProjection)
+                              : cameras.actor();
+    const auto point = actorCam.projectPackedOrigin(matrix);
     if (!point.visible)
         throw Error("The Actor position is outside the camera's visible depth.");
     return point.screen;
 }
 SceneVector SceneActors::positionAt(int slot, QPointF screen, const SceneCameras &cameras,
                                     const SceneTransforms &transforms,
-                                    const std::optional<LordlyActorLighting> &lighting) const {
+                                    const std::optional<LordlyActorLighting> &lighting,
+                                    const SceneProjection *worldProjection) const {
     if (!actor(slot))
         throw Error("Play the scene until this Actor is present before positioning it.");
     const auto current = actor(slot)->pose().actor().position;
@@ -47,16 +53,17 @@ SceneVector SceneActors::positionAt(int slot, QPointF screen, const SceneCameras
     // Invert the existing native forward path on the Actor's height plane.
     // This includes mode-zero channel transforms and native matrix quantization.
     for (int iteration = 0; iteration < 12; ++iteration) {
-        const auto point = projectPosition(slot, position, cameras, transforms, lighting);
+        const auto point =
+            projectPosition(slot, position, cameras, transforms, lighting, worldProjection);
         const auto error = screen - point;
         if (std::hypot(error.x(), error.y()) <= .1)
             return position;
-        const auto x =
-            projectPosition(slot, position + SceneVector{1, 0, 0}, cameras, transforms, lighting) -
-            point;
-        const auto z =
-            projectPosition(slot, position + SceneVector{0, 0, 1}, cameras, transforms, lighting) -
-            point;
+        const auto x = projectPosition(slot, position + SceneVector{1, 0, 0}, cameras, transforms,
+                                       lighting, worldProjection) -
+                       point;
+        const auto z = projectPosition(slot, position + SceneVector{0, 0, 1}, cameras, transforms,
+                                       lighting, worldProjection) -
+                       point;
         const double determinant = x.x() * z.y() - x.y() * z.x();
         if (!std::isfinite(determinant) || std::abs(determinant) < 1e-8)
             throw Error("This camera cannot resolve the Actor's X/Z plane. Use the numeric "
