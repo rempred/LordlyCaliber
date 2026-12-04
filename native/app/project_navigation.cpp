@@ -1,8 +1,11 @@
 #include "app/main_window.h"
 #include "app/campaign_editor.h"
+#include "app/cutscene_editor.h"
 #include "app/movement_types_editor.h"
 #include "app/names_text_editor.h"
+#include "app/story_flags_editor.h"
 #include "app/scenario_editor.h"
+#include "app/scenario_event_editor.h"
 #include "app/scenario_map_editor.h"
 #include "app/scenario_route_editor.h"
 #include "app/scenario_squad_panel.h"
@@ -194,18 +197,40 @@ void MainWindow::navigateTo(const EditLocation &location) {
             if (scenario >= 0) {
                 clear("scenarioSearch"); reveal(list("scenarioList", scenario));
                 destination = findChild<QWidget *>("scenarioEvents"); reveal(destination);
-                combo("scenarioEventRow", id);
-                auto steps = findChild<QTreeWidget *>("scenarioEventSteps");
-                if (steps) for (int h = 0; h < steps->topLevelItemCount(); ++h)
-                    for (int n = 0; n < steps->topLevelItem(h)->childCount(); ++n) {
-                        auto step = steps->topLevelItem(h)->child(n);
-                        if (step->data(0, Qt::UserRole).toInt() == location.child) {
-                            steps->setCurrentItem(step); steps->scrollToItem(step);
+                if (auto *se = dynamic_cast<ScenarioEventEditor *>(destination)) {
+                    if (location.child >= 0)
+                        se->setRawInstructions(true);
+                    se->selectEventRow(id, location.child);
+                } else {
+                    combo("scenarioEventRow", id);
+                }
+                auto steps = destination ? destination->findChild<QTreeWidget *>("scenarioEventSteps")
+                                         : findChild<QTreeWidget *>("scenarioEventSteps");
+                auto selectStepAt = [&](QTreeWidget *tree) {
+                    if (!tree || location.child < 0)
+                        return false;
+                    for (int h = 0; h < tree->topLevelItemCount(); ++h)
+                        for (int n = 0; n < tree->topLevelItem(h)->childCount(); ++n) {
+                            auto step = tree->topLevelItem(h)->child(n);
+                            if (step->data(0, Qt::UserRole).toInt() == location.child) {
+                                tree->topLevelItem(h)->setExpanded(true);
+                                tree->setCurrentItem(step);
+                                tree->scrollToItem(step);
+                                return true;
+                            }
                         }
+                    return false;
+                };
+                if (steps && location.child >= 0 && !selectStepAt(steps)) {
+                    if (auto *all = destination ? destination->findChild<QCheckBox *>("scenarioEventAll")
+                                                : findChild<QCheckBox *>("scenarioEventAll")) {
+                        all->setChecked(true);
+                        selectStepAt(steps);
                     }
+                }
             } else {
                 for(auto widget:findChildren<QWidget *>())if(auto campaign=dynamic_cast<CampaignEditor *>(widget)) {
-                    campaign->selectEvent(id);destination=findChild<QWidget *>("storylineEvents");break;
+                    campaign->selectEvent(id, location.child);destination=findChild<QWidget *>("storylineEvents");break;
                 }
             }
         } else if (kind == "scenarios" || kind == "scenarioSettings" || kind == "map" || kind == "town" || kind == "battlefield") {
@@ -236,6 +261,15 @@ void MainWindow::navigateTo(const EditLocation &location) {
                     const bool treasure = location.key == "treasure" && item->data(Qt::UserRole).toInt() == int(MapObject::Treasure) && item->data(Qt::UserRole + 1).toInt() == location.child;
                     if (site || treasure) { objects->setCurrentRow(row); destination = objects; break; }
                 }
+        } else if (kind == "story-flag" || kind == "Story flags" || kind == "Story Flags") {
+            if (auto *flagsEditor = findChild<StoryFlagsEditor *>()) {
+                if (id >= 0)
+                    flagsEditor->selectFlag(id);
+                destination = flagsEditor;
+            }
+        } else if (kind == "story-branch") {
+            combo("storylineNode", id);
+            destination = findChild<QWidget *>("storylineRules");
         } else if (kind == "story-event") {
             for(auto widget:findChildren<QWidget *>())if(auto campaign=dynamic_cast<CampaignEditor *>(widget)) {
                 campaign->selectEvent(id,location.child);destination=findChild<QWidget *>("storylineEvents");break;
@@ -277,31 +311,47 @@ void MainWindow::navigateTo(const EditLocation &location) {
             }
         } else if (kind == "scene") {
             clear("cutsceneScenesSearch");
-            bool matched = false;
-            if (!location.key.isEmpty()) {
-                destination = tryList("cutsceneScenes", location.key, Qt::UserRole + 1, &matched);
-            } else if (id >= 0) {
-                destination = tryList("cutsceneScenes", uint(id), Qt::UserRole, &matched);
-                if (!matched && project_->scenePrograms()) {
-                    for (auto it = project_->scenePrograms()->authoredScenes().cbegin();
-                         it != project_->scenePrograms()->authoredScenes().cend(); ++it) {
-                        if (it.value().selector == id) {
-                            destination =
-                                tryList("cutsceneScenes", it.key(), Qt::UserRole + 1, &matched);
-                            break;
+            auto matchScene = [&](bool *outMatched) -> QWidget * {
+                if (!location.key.isEmpty())
+                    return tryList("cutsceneScenes", location.key, Qt::UserRole + 1, outMatched);
+                if (id >= 0) {
+                    auto w = tryList("cutsceneScenes", uint(id), Qt::UserRole, outMatched);
+                    if (!*outMatched && project_->scenePrograms()) {
+                        for (auto it = project_->scenePrograms()->authoredScenes().cbegin();
+                             it != project_->scenePrograms()->authoredScenes().cend(); ++it) {
+                            if (it.value().selector == id) {
+                                w = tryList("cutsceneScenes", it.key(), Qt::UserRole + 1,
+                                            outMatched);
+                                break;
+                            }
+                        }
+                        if (!*outMatched) {
+                            const auto &sels =
+                                project_->scenePrograms()->runtimeDirectors().selectors();
+                            if (id < sels.size() && sels[id])
+                                w = tryList("cutsceneScenes", uint(sels[id]), Qt::UserRole,
+                                            outMatched);
                         }
                     }
-                    if (!matched) {
-                        const auto &sels =
-                            project_->scenePrograms()->runtimeDirectors().selectors();
-                        if (id < sels.size() && sels[id])
-                            destination =
-                                tryList("cutsceneScenes", uint(sels[id]), Qt::UserRole, &matched);
-                    }
+                    return w;
                 }
-            } else {
-                destination = findChild<QWidget *>("cutsceneScenes");
-                matched = destination != nullptr;
+                auto w = findChild<QWidget *>("cutsceneScenes");
+                *outMatched = w != nullptr;
+                return w;
+            };
+            bool matched = false;
+            destination = matchScene(&matched);
+            auto sceneRows = findChild<QListWidget *>("cutsceneScenes");
+            if (auto *rowFilter = findChild<QComboBox *>("cutsceneEventRow");
+                rowFilter && rowFilter->currentIndex() != 0 &&
+                (!matched || (sceneRows && sceneRows->currentItem() &&
+                              sceneRows->currentItem()->isHidden()))) {
+                rowFilter->setCurrentIndex(0);
+                destination = matchScene(&matched);
+            }
+            if (matched && location.child >= 0) {
+                if (auto *ce = findChild<CutsceneEditor *>())
+                    ce->selectCommandWord(location.child);
             }
             if (agentSession_ && !matched)
                 throw Error("Unknown scene selector, resourceKey, or authoredId for navigate");

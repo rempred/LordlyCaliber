@@ -54,6 +54,7 @@ class SceneActors {
     void setMode(int mode);
     const std::optional<ActorInstance> &actor(int slot) const;
     qint32 dialoguePortrait(int slot) const;
+    static qint32 automaticBankPortrait(const Rom &rom, int bank, int variant);
     const LordlyActorMotion &motion(int slot) const;
     void supplyActor(int slot, const QByteArray &record);
     void supplyMotion(int slot, const LordlyActorMotion &motion);

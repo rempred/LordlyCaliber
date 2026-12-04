@@ -2,6 +2,7 @@
 #include "app/main_window.h"
 #include "app/movement_types_editor.h"
 #include "app/names_text_editor.h"
+#include "app/story_flags_editor.h"
 #include "app/rom_build_dialog.h"
 #include "app/table_transfer.h"
 #include "engine/weapon_status.h"
@@ -509,11 +510,16 @@ void MainWindow::installProject(Project project) {
         workspaces_->addTab(campaign, "World and Scenarios");
     }
 
-    // 7. Story and Cutscenes (Flow, Branches, Event rows, Cutscenes, Dialogue, Names and Descriptions)
+    // 7. Story and Cutscenes (Flow, Branches, Event rows, Cutscenes, Dialogue, Story Flags, Names and Descriptions)
     if (storylineTabs) {
         if (auto cutscenes = storylineTabs->findChild<CutsceneEditor *>())
             if (auto dialogue = cutscenes->takeDialogueTab())
                 storylineTabs->addTab(dialogue, "Dialogue");
+        storylineTabs->addTab(
+            new StoryFlagsEditor(
+                project_.get(), undo_, [this] { updateStatus(); },
+                [this](const EditLocation &loc) { navigateTo(loc); }),
+            "Story Flags");
         storylineTabs->addTab(
             new NamesTextEditor(project_.get(), undo_, [this] { updateStatus(); }),
             "Names and Descriptions");

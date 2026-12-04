@@ -55,7 +55,10 @@ class SceneEvents {
     bool hasMissionCompletion() const;
     int createFlag(const QString &name);
     void renameFlag(int id, const QString &name);
-    void removeFlag(int id);
+    void removeFlag(int id, const ScenePrograms *scenes = nullptr);
+    QString flagNote(int id) const;
+    void setFlagNote(int id, const QString &note);
+    bool hasFlagNotes() const;
     QString flagName(int id, int row = -1, int offset = -1) const;
     QMap<int,QString> flagChoices(int row = -1) const;
     void unlockNodeAfter(int row, int node, bool enabled);

@@ -125,6 +125,7 @@ QJsonObject conditionDefault(QString type="flag"){
 }
 QJsonObject actionDefault(QString type){
     if(type=="if")return {{"type",type},{"condition",conditionDefault()},{"then",QJsonArray{}},{"else",QJsonArray{}}};
+    if(type=="squadState")return {{"type",type},{"squad",1},{"present",true},{"hostile",true}};
     if(type=="startingArmy")return {{"type",type},{"army",0}};
     if(type=="prepareBattlefield")return {{"type",type},{"battlefield",1}};
     if(type=="completeMission"||type=="battleResults"||type=="returnToMap")return {{"type",type},{"location",6}};
@@ -295,7 +296,24 @@ class TreeDialog:public QDialog {
         else if(type=="chaos")number("value","Chaos Frame",0,100,50);
         else if(type=="answer"){number("value","Answer ID",0,255,255);form->addRow(new QLabel("Uses the answer from the preceding cutscene. Answer IDs depend on the question."));}
         else if(type=="squad"||type=="town"){auto options=eventTargets(project,row,type=="town"?2:3);options.remove(-1);choice("value",type=="town"?"Town":"Squad",options,1);}
-        else if(type=="squadState")choice("value","Squad state",{{0,"Absent · friendly"},{1,"Present · friendly"},{128,"Absent · hostile"},{129,"Present · hostile"}},1,false);
+        else if(type=="squadState"&&condition)choice("value","Squad state",{{0,"Absent · friendly"},{1,"Present · friendly"},{128,"Absent · hostile"},{129,"Present · hostile"}},1,false);
+        else if(type=="squadState"){
+            auto options=eventTargets(project,row,3);options.remove(-1);
+            if(options.isEmpty())number("squad","Squad ID",0,255,1);
+            else choice("squad","Squad",options,options.firstKey());
+            const bool initPresent=n["present"].isBool()?n["present"].toBool():n["present"].toInt(1)!=0;
+            const bool initHostile=n["hostile"].isBool()?n["hostile"].toBool():n["hostile"].toInt(1)!=0;
+            auto present=new QCheckBox("Present on battlefield");
+            present->setObjectName("eventSquadPresent");
+            present->setChecked(initPresent);
+            form->addRow(present);
+            auto hostile=new QCheckBox("Hostile to player");
+            hostile->setObjectName("eventSquadHostile");
+            hostile->setChecked(initHostile);
+            form->addRow(hostile);
+            connect(present,&QCheckBox::toggled,this,[this,item](bool v){auto a=item->data(0,Qt::UserRole).toJsonObject();a["present"]=v;item->setData(0,Qt::UserRole,a);title(item);});
+            connect(hostile,&QCheckBox::toggled,this,[this,item](bool v){auto a=item->data(0,Qt::UserRole).toJsonObject();a["hostile"]=v;item->setData(0,Qt::UserRole,a);title(item);});
+        }
         else if(type=="scene")choice("scene","Cutscene",scenes(project));
         else if(type=="startingArmy") {
             QMap<int,QString> options;
@@ -369,6 +387,13 @@ QString eventTreeSummary(const QJsonObject &n,int row,const SceneEvents *flags,c
             for(const auto &scene:programs.authoredScenes())if(scene.selector==selector){title=scene.name;break;}
         }
         return "Play cutscene · "+title;
+    }
+    if(type=="squadState"){
+        const int sq=n["squad"].toInt(0);
+        const auto sqName=project?eventTargets(const_cast<Project *>(project),row,3).value(sq,QString("Squad %1").arg(sq)):named("scenario-squad",row).value(sq,QString("Squad %1").arg(sq));
+        const bool p=n["present"].isBool()?n["present"].toBool():n["present"].toInt(1)!=0;
+        const bool h=n["hostile"].isBool()?n["hostile"].toBool():n["hostile"].toInt(1)!=0;
+        return QString("Set %1: %2, %3").arg(sqName,p?"present":"absent",h?"hostile":"friendly");
     }
     if(type=="recruit")return "Add characters · "+named("recruitment-template",row).value(n["template"].toInt(),QString("Template ID %1").arg(n["template"].toInt()));
     if(type=="initializeCampaign")return "Initialize campaign settings";

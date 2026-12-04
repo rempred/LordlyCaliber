@@ -18,6 +18,7 @@ class SceneActionEditor : public QWidget {
                       QWidget *parent = nullptr);
     void selectScene(SceneId, int command);
     void selectCommand(int command);
+    void selectWord(int word);
     bool selectActor(int slot);
     bool selectSprite(int slot);
     void applyPosition(int command, SceneVector);
@@ -25,12 +26,19 @@ class SceneActionEditor : public QWidget {
     void placeActorAtPlayhead(int slot, SceneVector);
     void setPlacementMode(bool move, int duration, bool wait);
     void addAtPlayhead(quint32 kind);
-    QVector<QPair<QString,int>> storyDestinations() const;
+    QVector<QPair<QString, int>> storyDestinations() const;
+    bool canInsertActionAt(quint32 kind, int command, QString *reason = nullptr) const;
+    int resolveWorkspaceDestination(int where, int explicitCommand = -1) const;
     void addFromWorkspace(quint32 kind, int where, int before = -1);
-    void playObjectKey(bool sprite,int slot,int bank,int animation,int facing,const QByteArray &record,int variant=-1);
-    void addAsset(bool sprite, int bank, int animation, int facing, SceneVector position,int variant=0,int slot=-1);
+    void playObjectKey(bool sprite, int slot, int bank, int animation, int facing,
+                       const QByteArray &record, int variant = -1);
+    void playBodyPose(int slot, int primaryClass, int bodyFlags, int pose,
+                      const QByteArray &record);
+    void addAsset(bool sprite, int bank, int animation, int facing, SceneVector position,
+                  int variant = 0, int slot = -1);
     void placeSpriteAtPlayhead(int slot, SceneVector position);
-    void reportExit(SceneId, int word, const QSet<int> &movingActors, bool fade, int panUpdates, bool paused);
+    void reportExit(SceneId, int word, const QSet<int> &movingActors, bool fade, int panUpdates,
+                    bool paused);
   signals:
     void dialogueLabelsChanged(SceneId id, const QMap<int, QString> &labels,
                                const QMap<int, QString> &branchAnswers);
@@ -44,6 +52,12 @@ class SceneActionEditor : public QWidget {
     void choosePosition(int command, int slot);
 
   private:
+    int selectedActionIndex() const;
+    int rowForActionIndex(int actionIndex) const;
+    int quickInsertTarget() const;
+    void quickAdd(quint32 kind);
+    void composePoseStep(bool atPlayhead = false, int explicitInsertAt = -1);
+    void changeStepPose(int actionIndex);
     void refresh(int command);
     void showAction();
     void publishFields();
@@ -54,9 +68,13 @@ class SceneActionEditor : public QWidget {
     void changeStructure(Change);
     void insertAtPlayhead();
     void holdBeforeExit();
-    void changeDialogue(bool create, bool choice, bool atPlayhead = false);
+    void changeDialogue(bool create, bool choice, bool atPlayhead = false,
+                        int explicitInsertAt = -1);
     QComboBox *kind_, *position_;
     QPushButton *insert_, *remove_, *move_, *text_, *positionPick_;
+    QPushButton *quickDialogue_ = nullptr, *quickChoice_ = nullptr, *quickPose_ = nullptr,
+                *quickMove_ = nullptr, *quickFlag_ = nullptr, *quickWait_ = nullptr;
+    QLabel *placementReason_ = nullptr;
     Project *project_;
     QUndoStack *undo_;
     std::function<void()> changed_;

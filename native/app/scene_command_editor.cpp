@@ -1,5 +1,6 @@
 #include "app/content_refresh.h"
 #include "app/scene_command_editor.h"
+#include "engine/scene_actions.h"
 #include <QComboBox>
 #include <QCompleter>
 #include <QDateTime>
@@ -13,6 +14,41 @@
 #include <QVBoxLayout>
 namespace lordly {
 namespace {
+QString commandReferenceWarning(Project *project, const DirectorProgram &program, int index) {
+    if (!project || index < 0 || index >= program.commands.size())
+        return {};
+    const auto &c = program.commands[index];
+    if (c.opcode == 0x59 && !c.operands.isEmpty()) {
+        const quint32 target = c.operands[0];
+        bool found = false;
+        for (const auto &other : program.commands)
+            if (other.opcode == 0x80000005 && !other.operands.isEmpty() &&
+                other.operands[0] == target) {
+                found = true;
+                break;
+            }
+        if (!found)
+            return QString(" Warning: label %1 has no matching control_label (0x80000005) in this scene yet.")
+                .arg(qint32(target));
+    } else if (c.opcode == 0xbf && c.operands.size() >= 3 && (c.operands[2] & 0x4000) == 0) {
+        try {
+            project->loadDialogues();
+            const auto table = (c.operands[2] & 0x8000) ? Dialogues::Table::Alternate
+                                                        : Dialogues::Table::Primary;
+            const int archive = int(quint16(c.operands[1]));
+            const int entry = int(quint16(c.operands[2]) & 0x3fff);
+            if (entry >= project->dialogues()->entryCount(table, archive))
+                return QString(" Warning: archive %1 has only %2 entries (entry %3 is missing).")
+                    .arg(archive)
+                    .arg(project->dialogues()->entryCount(table, archive))
+                    .arg(entry);
+        } catch (const std::exception &e) {
+            return QString(" Warning: %1").arg(QString::fromUtf8(e.what()));
+        }
+    }
+    return {};
+}
+
 class SceneCommand final : public QUndoCommand {
   public:
     SceneCommand(Project *project, QString label, QJsonObject before, QJsonObject after,
@@ -48,10 +84,18 @@ class SceneCommand final : public QUndoCommand {
 } // namespace
 void pushSceneProgramChange(Project *project, QUndoStack *undo, const QString &label,
                             const ScenePrograms &next, const QString &merge) {
+    project->loadScenePrograms();
     if (next.json() == project->scenePrograms()->json())
         return;
-    auto validation = *project;
-    validation.setScenePrograms(next.json());
+    auto check = *project->scenePrograms();
+    check.apply(next.json());
+    bool removed = false;
+    for (const auto &scene : project->scenePrograms()->authoredScenes())
+        removed |= !check.authoredScenes().contains(scene.id);
+    if (removed && !project->sceneEvents())
+        project->loadSceneEvents();
+    if (project->sceneEvents())
+        project->sceneEvents()->validate(check);
     undo->push(
         new SceneCommand(project, label, project->scenePrograms()->json(), next.json(), merge));
 }
@@ -221,7 +265,8 @@ void SceneCommandEditor::refresh() {
                 publish("Edit scene command", next, true);
                 field->setToolTip(
                     QString("Native word: 0x%1").arg(quint32(value), 8, 16, QChar('0')));
-                notice_->setText("Command updated in the project.");
+                const auto warn = commandReferenceWarning(project_, next.program(key_), command_);
+                notice_->setText(QString("Command updated in the project.") + warn);
                 emit programChanged();
                 editing_ = false;
             } catch (const std::exception &e) {
@@ -237,7 +282,8 @@ void SceneCommandEditor::refresh() {
     }
     validity(true);
     notice_->setText("Values accept signed decimal or 0x-prefixed hexadecimal. Valid edits enter "
-                     "the project immediately.");
+                     "the project immediately." +
+                     commandReferenceWarning(project_, program, command_));
 }
 void SceneCommandEditor::publish(const QString &label, const ScenePrograms &next, bool merge) {
     pushSceneProgramChange(project_, undo_, label, next,

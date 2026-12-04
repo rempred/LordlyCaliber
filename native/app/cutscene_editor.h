@@ -1,4 +1,5 @@
 #pragma once
+#include "engine/project_references.h"
 #include "engine/scene_images.h"
 #include "engine/scene_background_edit.h"
 #include "engine/scene_programs.h"
@@ -33,8 +34,11 @@ class CutsceneEditor : public QWidget {
                             QUndoStack *undo = nullptr, std::function<void()> changed = {});
     void setSaveProvider(std::function<const SaveDocument *()>);
     DialogueInspector *takeDialogueTab();
+    void setReturnLocation(const EditLocation &loc, const QString &label = {});
+    void selectCommandWord(int word);
 
   private:
+    void refreshProvenance();
     void focusStepInspector();
     void revealDialogue();
     void selectScene();
@@ -78,6 +82,11 @@ class CutsceneEditor : public QWidget {
     QTabWidget *detailPages_ = nullptr;
     QPushButton *stepInspectorToggle_ = nullptr;
     QWidget *workspace_ = nullptr;
+    QWidget *provenanceBar_ = nullptr;
+    QLabel *provenanceLabel_ = nullptr;
+    QPushButton *openLaunchButton_ = nullptr, *backToEventButton_ = nullptr;
+    EditLocation primaryLaunchLocation_;
+    EditLocation returnLocation_;
     QComboBox *eventRows_ = nullptr;
     std::optional<Directors> directors_;
     std::optional<DecodedImage> image_;

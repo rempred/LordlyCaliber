@@ -2172,6 +2172,165 @@ class SceneActionTests : public QObject {
             QFAIL(e.what());
         }
     }
+    void richDialogueScene22AndActorPoseWait() {
+        const auto path = qEnvironmentVariable("LORDLY_TEST_ROM");
+        if (path.isEmpty())
+            QSKIP("Private ROM required");
+        try {
+            auto project = Project::fromRom(Rom::open(path));
+            project.loadScenePrograms();
+            project.loadDialogues();
+            const auto &scenes = *project.scenePrograms();
+            const auto &dialogues = *project.dialogues();
+
+            // 1. Rich Serifu summarize & round-trip encoding (@%0, @k, @a@c)
+            RichDialogueFields rich;
+            rich.playerSpeaker = true;
+            rich.speaker = "Magnus";
+            rich.shake = true;
+            rich.centered = true;
+            rich.pauseBeforeClose = true;
+            rich.text = "Stand back, @%0 won't obey this order!";
+            const auto encoded = Dialogues::encodeRichSpoken(rich);
+            QVERIFY(encoded.contains("@%0"));
+            QVERIFY(encoded.contains("@k"));
+            const auto parsed = Dialogues::parseRichSpoken(encoded);
+            QVERIFY(parsed.has_value());
+            QVERIFY(parsed->playerSpeaker);
+            QVERIFY(parsed->shake);
+            QVERIFY(parsed->centered);
+            QVERIFY(parsed->text.contains("@%0"));
+            const auto sum = Dialogues::summarize(encoded);
+            QCOMPARE(sum.speaker, QString("Magnus"));
+            QVERIFY(sum.playerSpeaker);
+            QVERIFY(sum.hasShake);
+            QVERIFY(sum.usesPlayerName);
+
+            // 2. Retail Scene 22: 6-command @a@c dialogues, Choice boundaries, Cast & Object State
+            const SceneId key(scenes.original().selectors().at(22));
+            const auto program = scenes.program(key);
+            const auto actions = SceneActions::inspect(program);
+            int dialogueCount = 0, rebelsCmd = -1, rebelsCount = 0;
+            for (const auto &a : actions) {
+                if (a.name == "Dialogue") {
+                    ++dialogueCount;
+                    const auto &c = program.commands[a.command];
+                    const auto entryBytes =
+                        dialogues.entry(Dialogues::Table::Primary, c.operands[1], c.operands[2] & 0x3fff);
+                    const auto dSum = Dialogues::summarize(entryBytes);
+                    QVERIFY2(!dSum.speaker.isEmpty() && !dSum.text.isEmpty(),
+                             qPrintable(QString("Dialogue at %1 lacked summary").arg(a.command)));
+                    if (dSum.text.contains("All rebels deserve to die")) {
+                        rebelsCmd = a.command;
+                        rebelsCount = a.commandCount;
+                        QCOMPARE(dSum.speaker, QString("Rhade"));
+                    }
+                }
+            }
+            QCOMPARE(dialogueCount, 10);
+            QCOMPARE(rebelsCmd, 737);
+            QCOMPARE(rebelsCount, 6);
+
+            const auto positions = SceneActions::positions(program);
+            auto canWaitAt = [&](int cmd) {
+                for (const auto &p : positions)
+                    if (p.command == cmd)
+                        return p.canWait;
+                return false;
+            };
+            const int afterRebels = rebelsCmd + rebelsCount;
+            QVERIFY(canWaitAt(afterRebels));
+            const int exitCmd = positions.last().command;
+            QCOMPARE(program.commands[exitCmd].opcode, quint32(0x7d));
+            QVERIFY(canWaitAt(exitCmd));
+
+            const auto withMidChoice =
+                SceneActions::insert(program, afterRebels, SceneActions::Choice);
+            QCOMPARE(SceneActions::choices(withMidChoice).size(), 1);
+            QCOMPARE(SceneActions::remove(withMidChoice, afterRebels).source, program.source);
+
+            const auto withEndChoice =
+                SceneActions::insert(program, exitCmd, SceneActions::Choice);
+            QCOMPARE(SceneActions::choices(withEndChoice).size(), 1);
+            QCOMPARE(SceneActions::remove(withEndChoice, exitCmd).source, program.source);
+
+            const auto cast = SceneActions::discoverCast(project.rom(), program, &dialogues);
+            bool sawMagnus = false, sawRhade = false;
+            for (const auto &m : cast) {
+                if (m.slot == 0) {
+                    sawMagnus = true;
+                    QCOMPARE(m.portraitId, 81);
+                    QVERIFY(m.isProtagonist);
+                } else if (m.slot == 2) {
+                    sawRhade = true;
+                    QCOMPARE(m.bank, 3);
+                    QCOMPARE(m.portraitId, 112);
+                    QCOMPARE(m.speakerName, QString("Rhade"));
+                }
+            }
+            QVERIFY(sawMagnus && sawRhade);
+            const auto bank3Summary = SceneActions::bankCharacterSummary(project.rom(), 3);
+            QVERIFY2(bank3Summary.contains("Rhade") && bank3Summary.contains("Dio"),
+                     qPrintable(bank3Summary));
+            QVERIFY(SceneActions::bankCharacterSummary(project.rom(), 24).contains("Magnus"));
+            QVERIFY(SceneActions::bankCharacterSummary(project.rom(), 28).contains("Yumil"));
+
+            const auto states = SceneActions::objectStatesBefore(program, afterRebels);
+            bool stateRhade = false;
+            for (const auto &st : states)
+                if (!st.sprite && st.slot == 2) {
+                    stateRhade = true;
+                    QCOMPARE(st.bank, 3);
+                    QVERIFY(!st.classBody);
+                }
+            QVERIFY(stateRhade);
+
+            // 3. Actor Pose (0x03) + 0x0f 5-command completion wait & runtime dispatch
+            auto poseProg = SceneActions::insert(program, afterRebels, 3);
+            poseProg = SceneActions::edit(poseProg, afterRebels, 0, "2");
+            poseProg = SceneActions::edit(poseProg, afterRebels, 2, "221");
+            const auto oneCmdSource = poseProg.source;
+            auto waitedPose = SceneActions::setCompletion(poseProg, afterRebels, true);
+            const auto waitedActions = SceneActions::inspect(waitedPose);
+            bool foundWaited = false;
+            for (const auto &a : waitedActions)
+                if (a.command == afterRebels) {
+                    foundWaited = true;
+                    QVERIFY(a.waitsForCompletion);
+                    QCOMPARE(a.commandCount, 5);
+                }
+            QVERIFY(foundWaited);
+            QCOMPARE(waitedPose.commands[afterRebels + 4].opcode, quint32(0x0f));
+            QCOMPARE(waitedPose.commands[afterRebels + 4].operands[2], quint32(2));
+            const auto retargeted = SceneActions::edit(waitedPose, afterRebels, 0, "0");
+            QCOMPARE(retargeted.commands[afterRebels].operands[0], quint32(0));
+            QCOMPARE(retargeted.commands[afterRebels + 4].operands[2], quint32(0));
+            QCOMPARE(SceneActions::setCompletion(waitedPose, afterRebels, false).source,
+                     oneCmdSource);
+
+            // Verify live DirectorSession holds on 0x0f != 0 and releases on 0x0f == 0
+            const auto tiny = SceneActions::setCompletion(
+                SceneActionTests::program(
+                    {3, 2, quint32(-1), 221, 0, quint32(-1000), quint32(-1000), 0, quint32(-1),
+                     0x7d, 0x80000002U, 0x80000000U, 0x80000001U, 0xff000005U}),
+                0, true);
+            auto copyScenes = scenes;
+            copyScenes.replace(key, tiny.source);
+            DirectorSession session(copyScenes.runtimeDirectors(), 22, 2);
+            bool poseBusy = true;
+            auto service = [&](quint32 opcode, const QVector<quint32> &, int &val) {
+                if (opcode == 0x0f)
+                    val = poseBusy ? 1 : 0;
+                return true;
+            };
+            QCOMPARE(session.dispatch(service), LORDLY_DIRECTOR_YIELD);
+            QCOMPARE(session.dispatch(service), LORDLY_DIRECTOR_YIELD);
+            poseBusy = false;
+            QCOMPARE(session.dispatch(service), LORDLY_DIRECTOR_RELEASE);
+        } catch (const std::exception &e) {
+            QFAIL(e.what());
+        }
+    }
 };
 QTEST_GUILESS_MAIN(SceneActionTests)
 #include "scene_action_tests.moc"

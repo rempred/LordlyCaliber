@@ -336,6 +336,8 @@ QByteArray SceneEvents::flagRow(const QByteArray &retail, int row, const QJsonOb
     if(row>=firstCustomRow&&mission.isUndefined())throw Error("An expanded event row needs a custom mission name");
     const auto customFlags=edits.take("customFlags");
     if(!customFlags.isUndefined()&&(row!=0||!customFlags.isArray()))throw Error("Invalid custom story flag definitions");
+    const auto flagNotes=edits.take("flagNotes");
+    if(!flagNotes.isUndefined()&&(row!=0||!flagNotes.isObject()))throw Error("Invalid story flag notes");
     const auto trees=edits.take("trees"),triggers=edits.take("triggers");
     const auto gates=edits.take("gates");
     if(!gates.isUndefined()&&(!gates.isObject()||(!gates.toObject().isEmpty()&&!EventAuthoring::supported(row))))throw Error("Invalid event condition edits");
@@ -534,9 +536,31 @@ void SceneEvents::setTrigger(int row,int entry,const QJsonObject &trigger,const 
     next.validate(scenes);*this=std::move(next);
 }
 QJsonArray SceneEvents::customFlags()const{return flags_["0"].toObject()["customFlags"].toArray();}
-bool SceneEvents::hasCustomFlags()const{return !customFlags().isEmpty();}
+bool SceneEvents::hasCustomFlags()const{
+    for(const auto &v:customFlags())
+        if(!v.toObject()["deleted"].toBool())return true;
+    return false;
+}
+bool SceneEvents::hasFlagNotes()const{return !flags_["0"].toObject()["flagNotes"].toObject().isEmpty();}
+QString SceneEvents::flagNote(int id)const{
+    if(id<0||id>=firstCustomFlag)return {};
+    return flags_["0"].toObject()["flagNotes"].toObject().value(QString::number(id)).toString();
+}
+void SceneEvents::setFlagNote(int id,const QString &note){
+    if(id<0||id>=firstCustomFlag)throw Error("Project notes apply to retail flags 0–255; rename custom flags directly");
+    const auto trimmed=note.trimmed();
+    if(trimmed.size()>120||trimmed.contains('\n')||trimmed.contains('\r'))throw Error("Enter a flag note of up to 120 characters");
+    auto row=flags_["0"].toObject();auto notes=row["flagNotes"].toObject();
+    if(trimmed.isEmpty())notes.remove(QString::number(id));else notes[QString::number(id)]=trimmed;
+    if(notes.isEmpty())row.remove("flagNotes");else row["flagNotes"]=notes;
+    if(row.isEmpty())flags_.remove("0");else flags_["0"]=row;
+}
 QString SceneEvents::flagName(int id,int row,int offset)const{
-    if(id<firstCustomFlag)return EventScript::flagName(id,row,offset);
+    if(id<firstCustomFlag){
+        const auto base=EventScript::flagName(id,row,offset);
+        const auto note=flagNote(id);
+        return note.isEmpty()?base:QString("%1 · %2").arg(base,note);
+    }
     for(const auto &v:customFlags()){const auto flag=v.toObject();if(flag["id"].toInt()==id&&!flag["deleted"].toBool())return QString("Flag %1 (%2)").arg(id).arg(flag["name"].toString());}
     return QString("Unknown custom flag ID %1").arg(id);
 }
@@ -559,13 +583,30 @@ void SceneEvents::renameFlag(int id,const QString &value){
     for(int i=0;i<flags.size();++i){auto f=flags[i].toObject();if(f["id"].toInt()==id&&!f.value("deleted").toBool()){f["name"]=name;flags[i]=f;found=true;break;}}
     if(!found)throw Error("Select a custom flag");auto row=flags_["0"].toObject();row["customFlags"]=flags;flags_["0"]=row;
 }
-void SceneEvents::removeFlag(int id){
+void SceneEvents::removeFlag(int id,const ScenePrograms *scenes){
     const auto arrivals=flags_["0"].toObject();
-    for(auto rules:arrivals)for(auto rule:rules.toArray())for(auto condition:rule.toObject()["conditions"].toArray())
-        if(condition.toObject()["flag"].toInt(-1)==id)throw Error("This flag is used by a map location entry rule");
+    for(auto it=arrivals.begin();it!=arrivals.end();++it){
+        if(it.key()=="customFlags"||it.key()=="flagNotes"||it.key()=="operands"||it.key()=="replace")continue;
+        for(auto rule:it.value().toArray())for(auto condition:rule.toObject()["conditions"].toArray())
+            if(condition.toObject()["flag"].toInt(-1)==id)throw Error("This flag is used by a map location entry rule");
+    }
     std::function<bool(const QJsonValue &)> used=[&](const QJsonValue &v){if(v.isArray()){for(const auto &x:v.toArray())if(used(x))return true;}else if(v.isObject()){const auto o=v.toObject();if(o["type"]=="flag"&&o["flag"].toInt(-1)==id)return true;for(auto i=o.begin();i!=o.end();++i)if(used(i.value()))return true;}return false;};
     for(auto row=flags_.begin();row!=flags_.end();++row)if(used(row.value().toObject()["trees"]))throw Error("This flag is used by an event tree");
     for(auto row:flags_)if(used(row.toObject()["gates"]))throw Error("This flag is used by a scenario condition");
+    if(scenes){
+        auto checkScene=[&](const SceneId &sid,const DirectorProgram &prog){
+            for(const auto &c:prog.commands){
+                if(c.opcode==0x8e&&c.operands.size()==2&&(c.operands[0]&0xffff0000U)==0x4c430000U&&int(c.operands[0]&0xffffU)==id)
+                    throw Error(QString("This flag is set by cutscene “%1”").arg(scenes->displayName(sid)));
+                if(c.opcode==0x8f&&c.operands.size()==3&&(c.operands[2]&0xffff0000U)==0x4c430000U&&int(c.operands[2]&0xffffU)==id)
+                    throw Error(QString("This flag is checked by cutscene “%1”").arg(scenes->displayName(sid)));
+            }
+        };
+        for(auto it=scenes->plan().cbegin();it!=scenes->plan().cend();++it)
+            checkScene(SceneId(it.key()),scenes->program(SceneId(it.key())));
+        for(auto it=scenes->authoredScenes().cbegin();it!=scenes->authoredScenes().cend();++it)
+            checkScene(SceneId::authored(it.key()),it->current);
+    }
     auto definitions=customFlags();bool found=false;for(int i=0;i<definitions.size();++i){auto flag=definitions[i].toObject();if(flag["id"].toInt()==id&&!flag["deleted"].toBool()){flag["deleted"]=true;definitions[i]=flag;found=true;break;}}
     if(!found)throw Error("Select a custom flag");auto row=flags_["0"].toObject();row["customFlags"]=definitions;flags_["0"]=row;
 }
@@ -648,6 +689,22 @@ void SceneEvents::validate(const ScenePrograms &scenes) const {
     for(auto row=flags_.begin();row!=flags_.end();++row)EventAuthoring::validateReferences(row.value().toObject()["trees"].toArray(),selectors,availableFlags);
     for(auto row:flags_)for(auto gate:row.toObject()["gates"].toObject())
         if(gate.toObject()["mode"]=="if")EventAuthoring::validateReferences({gate.toObject()["condition"]},selectors,availableFlags);
+    QSet<int> deletedFlagIds;
+    for(const auto &v:customFlags()){const auto f=v.toObject();if(f["deleted"].toBool())deletedFlagIds.insert(f["id"].toInt(-1));}
+    if(!deletedFlagIds.isEmpty()){
+        auto checkSceneDeleted=[&](const SceneId &sid,const DirectorProgram &prog){
+            for(const auto &c:prog.commands){
+                if(c.opcode==0x8e&&c.operands.size()==2&&(c.operands[0]&0xffff0000U)==0x4c430000U&&deletedFlagIds.contains(int(c.operands[0]&0xffffU)))
+                    throw Error(QString("Cutscene “%1” refers to deleted custom flag %2").arg(scenes.displayName(sid)).arg(c.operands[0]&0xffffU));
+                if(c.opcode==0x8f&&c.operands.size()==3&&(c.operands[2]&0xffff0000U)==0x4c430000U&&deletedFlagIds.contains(int(c.operands[2]&0xffffU)))
+                    throw Error(QString("Cutscene “%1” refers to deleted custom flag %2").arg(scenes.displayName(sid)).arg(c.operands[2]&0xffffU));
+            }
+        };
+        for(auto it=scenes.plan().cbegin();it!=scenes.plan().cend();++it)
+            checkSceneDeleted(SceneId(it.key()),scenes.program(SceneId(it.key())));
+        for(auto it=scenes.authoredScenes().cbegin();it!=scenes.authoredScenes().cend();++it)
+            checkSceneDeleted(SceneId::authored(it.key()),it->current);
+    }
     for (auto it = bindings_.cbegin(); it != bindings_.cend(); ++it) {
         site(it.key());
         if (!selectors.contains(it.value()))
@@ -657,7 +714,7 @@ void SceneEvents::validate(const ScenePrograms &scenes) const {
     }
 }
 bool SceneEvents::hasCampaignEdits(const QJsonObject &flags) {
-    if(flags.contains("0")){auto arrival=flags["0"].toObject();arrival.remove("customFlags");if(!arrival.isEmpty())return true;}
+    if(flags.contains("0")){auto arrival=flags["0"].toObject();arrival.remove("customFlags");arrival.remove("flagNotes");if(!arrival.isEmpty())return true;}
     for(auto row=flags.begin();row!=flags.end();++row) {
         const auto edits=row.value().toObject();
         if(edits.contains("unlockNodes"))return true;
@@ -673,7 +730,7 @@ QJsonObject SceneEvents::json() const {
     bool parameters=false;for(auto r=flags_.begin();r!=flags_.end();++r)parameters|=r.value().toObject().contains("operands");
     bool authored=false;for(auto r=flags_.begin();r!=flags_.end();++r)authored|=r.value().toObject().contains("trees")||r.value().toObject().contains("triggers");
     bool structural=false;for(auto row:flags_)structural|=row.toObject().contains("gates")||row.toObject().contains("missionName");
-    return {{"version", !NewCampaign::settings(*this).isEmpty() ? 9 : hasExpandedMissionRows(flags_) ? 8 : structural ? 7 : hasCustomFlags() ? 6 : authored ? 5 : parameters ? 4 : hasCampaignEdits(flags_) ? 3 : 2}, {"bindings", bindings}, {"flags", flags_}};
+    return {{"version", !NewCampaign::settings(*this).isEmpty() ? 9 : hasExpandedMissionRows(flags_) ? 8 : structural ? 7 : (hasCustomFlags() || hasFlagNotes()) ? 6 : authored ? 5 : parameters ? 4 : hasCampaignEdits(flags_) ? 3 : 2}, {"bindings", bindings}, {"flags", flags_}};
 }
 void SceneEvents::apply(const QJsonObject &value, const ScenePrograms &scenes) {
     const int version = value["version"].toInt();

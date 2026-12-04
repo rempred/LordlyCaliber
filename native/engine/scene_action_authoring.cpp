@@ -23,24 +23,30 @@ bool uncertainControl(const DirectorCommand &c) {
 } // namespace
 int dialogueLength(const DirectorProgram &p, int index) {
     const auto &c = p.commands;
-    if (index < 0 || index + 6 >= c.size() || c[index].opcode != 0xbf)
+    if (index < 0 || index + 5 >= c.size() || c[index].opcode != 0xbf)
         return 0;
     const auto id = c[index].operands[0];
-    const bool spoken = id <= 255 && c[index + 1].opcode == 0 && c[index + 2].opcode == 0x80000002 &&
-           c[index + 3].opcode == 0x80000000 && c[index + 4].opcode == 0x10 &&
-           c[index + 4].operands == QVector<quint32>{0, 2, id} && c[index + 5].opcode == 6 &&
-           c[index + 5].operands == QVector<quint32>{id} && c[index + 6].opcode == 5 &&
-           c[index + 6].operands == QVector<quint32>{id};
-    if (!spoken)
+    if (id > 255 || c[index + 1].opcode != 0 || c[index + 2].opcode != 0x80000002 ||
+        c[index + 3].opcode != 0x80000000 || c[index + 4].opcode != 0x10)
+        return 0;
+    int base = 0;
+    if (index + 6 < c.size() && c[index + 4].operands == QVector<quint32>{0, 2, id} &&
+        c[index + 5].opcode == 6 && c[index + 5].operands == QVector<quint32>{id} &&
+        c[index + 6].opcode == 5 && c[index + 6].operands == QVector<quint32>{id})
+        base = 7;
+    else if (c[index + 4].operands == QVector<quint32>{0, 1, id} &&
+             c[index + 5].opcode == 5 && c[index + 5].operands == QVector<quint32>{id})
+        base = 6;
+    if (!base)
         return 0;
     const auto wait = waitForClosedWindow(id);
-    const int after = index + 7;
+    const int after = index + base;
     if (after + wait.size() <= c.size() &&
         std::equal(wait.begin(), wait.end(), c.begin() + after, [](const auto &a, const auto &b) {
             return a.opcode == b.opcode && a.operands == b.operands;
         }))
-        return 7 + int(wait.size());
-    return 7;
+        return base + int(wait.size());
+    return base;
 }
 } // namespace action_detail
 DirectorProgram SceneActions::upgradeDialogueExit(const DirectorProgram &p, int command) {
@@ -78,10 +84,14 @@ int actionCompletion(const DirectorProgram &p, int index) {
        c[index+3].opcode==0x8f&&((c[index+3].operands[2]&0xffff0000U)==SceneActions::storyFlagTag || (c[index+3].operands[2]&0xffff0000U)==0x4c4d0000U))return 4;
     if (index < 0 || index + 4 >= c.size())
         return 0;
-    if ((c[index].opcode == 7 || c[index].opcode == 0x1b) && c[index + 1].opcode == 0 &&
-        c[index + 2].opcode == 0x80000002 && c[index + 3].opcode == 0x80000000) {
+    if ((c[index].opcode == 7 || c[index].opcode == 0x1b || c[index].opcode == 3) &&
+        c[index + 1].opcode == 0 && c[index + 2].opcode == 0x80000002 &&
+        c[index + 3].opcode == 0x80000000) {
         const auto &query = c[index + 4];
         if (c[index].opcode == 7 && query.opcode == 0x11 &&
+            query.operands == QVector<quint32>{0, 0, c[index].operands[0]})
+            return 5;
+        if (c[index].opcode == 3 && c[index].operands[0] < 28 && query.opcode == 0x0f &&
             query.operands == QVector<quint32>{0, 0, c[index].operands[0]})
             return 5;
         if (c[index].opcode == 0x1b && query.opcode == 0x7f &&
@@ -103,6 +113,7 @@ QVector<CounterState> counterStates(const DirectorProgram &program) {
     std::function<CounterState(int, int, CounterState)> walk;
     walk = [&](int begin, int end, CounterState state) {
         int queriesSinceYield = 0;
+        bool externalControl = !state.known;
         for (int i = begin; i < end; ++i) {
             result[i] = state;
             const auto choice = std::find_if(choices.begin(), choices.end(),
@@ -139,17 +150,75 @@ QVector<CounterState> counterStates(const DirectorProgram &program) {
             if (c.opcode == 0x80000000)
                 queriesSinceYield = 0;
             if (c.opcode == 1)
-                state = {state.known, i, 0};
+                state = {!externalControl, i, 0};
             else if (c.opcode == 2)
-                state = {state.known, -1, 0};
+                state = {!externalControl, -1, 0};
             else if (c.opcode == 0xe || c.opcode == 0xb5) {
                 if (++queriesSinceYield > 1 || state.arm < 0 ||
                     (c.operands[0] != 0 && c.operands[0] != 2) ||
                     qint32(c.operands[1]) < state.target)
                     state.known = false;
                 state.target = qint32(c.operands[1]);
-            } else if (uncertainControl(c))
+            } else if (c.opcode == 0x56) {
+                // Resynchronization scan mode only changes failure-scan target selection;
+                // it does not touch the registered counter.
+            } else if (Directors::grammar()[c.opcode].queryWords) {
+                // Non-counter queries never modify s->counter. When disarmed (arm < 0),
+                // check whether a failed condition could skip over a counter arm/reset.
+                if (state.arm >= 0) {
+                    state.known = false;
+                } else if (state.known) {
+                    bool touchesCounter = false;
+                    for (int k = i + 1; k < end; ++k) {
+                        const auto opk = program.commands[k].opcode;
+                        if (opk == 0x80000002)
+                            break;
+                        if (opk == 1 || opk == 2 || opk == 0xe || opk == 0xb5 || opk == 0x99 ||
+                            opk == 0x9a || opk == 0xbb || opk == 0x39 || opk == 0x80000003) {
+                            touchesCounter = true;
+                            break;
+                        }
+                    }
+                    if (touchesCounter)
+                        state.known = false;
+                }
+            } else if (c.opcode == 0x59) {
                 state.known = false;
+            } else if (c.opcode == 0x80000005 && !c.operands.isEmpty()) {
+                // At a retail label, preserve disarmed state if at least one local 0x59 targets it,
+                // all incoming jumps precede this label and were known-disarmed, and fallthrough is
+                // known-disarmed (or preceded immediately by an unconditional 0x59 jump).
+                const qint32 targetLabel = qint32(c.operands[0]);
+                bool allSourcesDisarmed = (i > begin && program.commands[i - 1].opcode == 0x59)
+                                              ? true
+                                              : (state.known && state.arm < 0);
+                bool anyJump = false;
+                for (int k = begin; k < end; ++k) {
+                    const auto &jk = program.commands[k];
+                    if (jk.opcode == 0x59 && !jk.operands.isEmpty() &&
+                        qint32(jk.operands[0]) == targetLabel) {
+                        anyJump = true;
+                        if (k >= i || !result[k].known || result[k].arm >= 0) {
+                            allSourcesDisarmed = false;
+                            break;
+                        }
+                    }
+                }
+                if (!anyJump) {
+                    externalControl = true;
+                    state = {false, -1, 0};
+                    result[i] = state;
+                } else if (!externalControl && allSourcesDisarmed) {
+                    state = {true, -1, 0};
+                    result[i] = state;
+                } else {
+                    state = {false, -1, 0};
+                    result[i] = state;
+                }
+            } else if (uncertainControl(c)) {
+                externalControl = true;
+                state.known = false;
+            }
             else if (state.arm >= 0 && c.opcode == 0x80000000 &&
                      (i + 1 == program.commands.size() || (program.commands[i + 1].opcode != 0xe &&
                                                            program.commands[i + 1].opcode != 0xb5)))
@@ -200,28 +269,38 @@ int setupEnd(const DirectorProgram &program) {
 }
 } // namespace action_detail
 namespace {
+bool hasFollowingYieldBarrier(const DirectorProgram &p, int before) {
+    // The recovered failure scanner visits raw operand words too. Require its
+    // first yield and immediately preceding barrier to be actual commands.
+    const int first = p.commands[before].word;
+    for (int word = first; word < p.source.size() / 4; ++word) {
+        if (u32(p.source, word * 4) != 0x80000000)
+            continue;
+        for (int i = before + 1; i < p.commands.size(); ++i)
+            if (p.commands[i].word == word && p.commands[i - 1].opcode == 0x80000002)
+                return true;
+        return false;
+    }
+    return false;
+}
 QString waitReason(const DirectorProgram &p, int before, const action_detail::CounterState &state) {
     if (!state.known)
-        return "This position has branch-dependent counter state.";
+        return "Inside a retail branch with uncertain timer state; place this step after the next "
+               "Wait or timer reset.";
     try {
         if (state.arm >= 0)
             action_detail::remainingGates(p, before, state.target);
-        // The recovered failure scanner visits raw operand words too. Require its
-        // first yield and immediately preceding barrier to be actual commands.
+        if (hasFollowingYieldBarrier(p, before))
+            return {};
         const int first = p.commands[before].word;
-        for (int word = first; word < p.source.size() / 4; ++word) {
-            if (u32(p.source, word * 4) != 0x80000000)
-                continue;
-            for (int i = before + 1; i < p.commands.size(); ++i)
-                if (p.commands[i].word == word && p.commands[i - 1].opcode == 0x80000002)
-                    return {};
-            return "The next yield has no adjacent condition barrier; adding a wait could restart "
-                   "the scene.";
-        }
+        for (int word = first; word < p.source.size() / 4; ++word)
+            if (u32(p.source, word * 4) == 0x80000000)
+                return "The next frame yield has no adjacent condition barrier; adding a bare Wait "
+                       "here could restart the scene.";
     } catch (const std::exception &e) {
         return QString::fromUtf8(e.what());
     }
-    return "There is no later yield to retain a pending wait.";
+    return "There is no later frame yield to hold a bare Wait at this boundary.";
 }
 std::optional<quint32> spriteReference(const DirectorCommand &c) {
     if (c.opcode == 0x8e || c.opcode == 0x8f) {
@@ -322,9 +401,10 @@ QVector<SceneActionPosition> SceneActions::positions(const DirectorProgram &p) {
         if (name.isEmpty())
             continue;
         const auto reason = waitReason(p, i, states[i]);
+        const bool canDialogue = states[i].known && states[i].arm < 0;
         result << SceneActionPosition{i,
                                       branch + QString("Before %1 · word %2").arg(name).arg(c.word),
-                                      reason.isEmpty(), reason};
+                                      reason.isEmpty(), reason, canDialogue};
     }
     return result;
 }
@@ -405,12 +485,12 @@ DirectorProgram SceneActions::insert(const DirectorProgram &p, int before, quint
             throw Error("Insert a completion wait outside the active counter span.");
         added << command(0) << command(0x80000002) << command(0x80000000) << command(0x54, {0, 0});
     } else if (kind == 0xbf || kind == Choice) {
-        if (!point->canWait)
-            throw Error(point->waitReason);
         const auto state = action_detail::counterStates(p)[before];
+        if (!state.known)
+            throw Error(point->waitReason);
         if (state.arm >= 0)
             throw Error(
-                "Insert dialogue outside the active counter span; input has no fixed duration.");
+                "Insert dialogue outside an active shared timer; player input has no fixed duration.");
         QSet<quint32> used;
         for (const auto &c : p.commands) {
             if (c.opcode == 0xbf || c.opcode == 5 || c.opcode == 6)
@@ -444,7 +524,10 @@ DirectorProgram SceneActions::insert(const DirectorProgram &p, int before, quint
                   << command(5, {id}) << command(0x59, {b}) << command(0x80000002)
                   << command(0x80000000) << command(0x80000005, {a}) << command(0x10, {0, 1, id})
                   << command(0x59, {join}) << command(0x80000005, {b}) << command(0x10, {0, 1, id})
-                  << command(0x59, {join}) << command(0x80000005, {join});
+                  << command(0x59, {join});
+            if (!hasFollowingYieldBarrier(p, before))
+                added << command(0x80000002) << command(0x80000000);
+            added << command(0x80000005, {join});
         } else {
             added << command(0x10, {0, 2, id}) << command(6, {id}) << command(5, {id});
             added += waitForClosedWindow(id);
@@ -629,8 +712,9 @@ DirectorProgram SceneActions::setCompletion(const DirectorProgram &p, int index,
                                      [index](const auto &v) { return v.command == index; });
     if (action == actions.end() ||
         (p.commands[index].opcode != 7 && p.commands[index].opcode != 0x1b &&
-         p.commands[index].opcode != 0x2c))
-        throw Error("Select a movement, fade or camera pan action.");
+         p.commands[index].opcode != 0x2c &&
+         !(p.commands[index].opcode == 3 && p.commands[index].operands[0] < 28)))
+        throw Error("Select an animation, movement, fade or camera pan action.");
     if (action->waitsForCompletion == wait)
         return p;
     const auto state = action_detail::counterStates(p)[index];
@@ -655,7 +739,9 @@ DirectorProgram SceneActions::setCompletion(const DirectorProgram &p, int index,
                   << command(0xe, {2, duration}) << command(2);
         } else {
             added << command(0) << command(0x80000002) << command(0x80000000);
-            added << (c.opcode == 7 ? command(0x11, {0, 0, c.operands[0]}) : command(0x7f, {0, 0}));
+            added << (c.opcode == 7   ? command(0x11, {0, 0, c.operands[0]})
+                      : c.opcode == 3 ? command(0x0f, {0, 0, c.operands[0]})
+                                      : command(0x7f, {0, 0}));
         }
         for (int i = 0; i < added.size(); ++i)
             result.commands.insert(index + 1 + i, added[i]);

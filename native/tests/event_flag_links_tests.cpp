@@ -1,6 +1,7 @@
 #include "engine/event_flag_links.h"
 #include "engine/event_flow.h"
 #include "engine/project.h"
+#include "engine/scene_actions.h"
 #include <QElapsedTimer>
 #include <QFile>
 #include <QJsonArray>
@@ -125,6 +126,100 @@ class EventFlagLinksTests:public QObject {
             if(!wrong.isEmpty())qWarning()<<"Wrong state row:PC:flag"<<wrong;
             QVERIFY2(missing.isEmpty(),"Some authenticated original flag writers are absent from current-code links");
             QVERIFY2(wrong.isEmpty(),"Some authenticated original flag writer values differ from current-code links");
+        }catch(const std::exception &error){QFAIL(error.what());}
+    }
+    void cutsceneFlagsDeletionGuardChangeReportAndSquadState() {
+        const auto path=qEnvironmentVariable("LORDLY_TEST_ROM");if(path.isEmpty())QSKIP("Private ROM required");
+        try {
+            auto project=Project::fromRom(Rom::open(path));
+            project.loadSceneEvents();
+            project.loadScenePrograms();
+            auto events=*project.sceneEvents();
+            auto scenes=*project.scenePrograms();
+            const int flag=events.createFlag("Refused Rhade Orders");
+            QCOMPARE(flag,256);
+            events.setFlagNote(42,"Yumil mission note");
+            QCOMPARE(events.flagNote(42),QString("Yumil mission note"));
+
+            // Cutscene 22 sets flag 256 ON (0x8e); Cutscene 23 waits on flag 256 (0x8f)
+            const SceneId s22(scenes.original().selectors().at(22));
+            auto p22=scenes.program(s22);
+            const int exit22=SceneActions::positions(p22).last().command;
+            p22=SceneActions::insert(p22,exit22,SceneActions::SetStoryFlag);
+            p22=SceneActions::edit(p22,exit22,0,QString::number(flag));
+            p22=SceneActions::edit(p22,exit22,1,"1");
+            scenes.replace(s22,p22.source);
+
+            const SceneId s23(scenes.original().selectors().at(23));
+            auto p23=scenes.program(s23);
+            const int exit23=SceneActions::positions(p23).last().command;
+            p23=SceneActions::insert(p23,exit23,SceneActions::WaitStoryFlag);
+            p23=SceneActions::edit(p23,exit23,0,QString::number(flag));
+            p23=SceneActions::edit(p23,exit23,1,"1");
+            scenes.replace(s23,p23.source);
+
+            // Event Row 6 checks flag 256 and runs squadState (0x71 0x68); World Node 5 checks flag 256
+            const QJsonObject sqAction{{"type","squadState"},{"squad",2},{"present",false},{"hostile",false}};
+            const QJsonObject ifNode{{"type","if"},
+                                     {"condition",QJsonObject{{"type","flag"},{"flag",flag},{"value",1},{"comparison",10}}},
+                                     {"then",QJsonArray{sqAction}},
+                                     {"else",QJsonArray{}}};
+            const QJsonObject tree{{"id","yumil-refusal-rule"},{"name","When Refused Rhade Orders"},{"group",0},{"nodes",QJsonArray{ifNode}}};
+            events.setTrees(6,{tree},scenes);
+            events.setWorldRules(5,QJsonArray{QJsonObject{{"event",6},{"clearFrom",200},{"clearTo",255},
+                                 {"conditions",QJsonArray{QJsonObject{{"flag",flag},{"value",true}}}}}});
+
+            project.setScenePrograms(scenes.json());
+            project.setSceneEvents(events.json());
+
+            // 1. Bidirectional writers & references across Cutscenes, Event Rows, and World Branches
+            const auto writers=EventFlagLinks::writers(project.rom(),*project.sceneEvents(),*project.scenePrograms(),-1,flag,false);
+            QCOMPARE(writers.size(),1);
+            QVERIFY(writers.first().isCutscene);
+            QCOMPARE(writers.first().state,1);
+            QCOMPARE(writers.first().location.editor,QString("scene"));
+
+            const auto refs=EventFlagLinks::references(project.rom(),*project.sceneEvents(),*project.scenePrograms(),-1,flag);
+            bool sawSceneRef=false,sawEventRef=false,sawBranchRef=false;
+            for(const auto &r:refs) {
+                if(r.isCutscene&&r.location.editor=="scene")sawSceneRef=true;
+                if(!r.isCutscene&&r.location.editor=="story-event"&&r.row==6)sawEventRef=true;
+                if(r.location.editor=="story-branch"&&r.location.id==5)sawBranchRef=true;
+            }
+            QVERIFY(sawSceneRef&&sawEventRef&&sawBranchRef);
+
+            // 2. ChangeReport emits Story flags entries instead of Map location customFlags
+            const auto report=project.changeReport();
+            bool sawCustomFlagChange=false,sawFlagNoteChange=false,sawBogusMapNode=false;
+            for(const auto &entry:report.entries) {
+                if(entry.location.editor=="story-flag"&&entry.location.id==flag)sawCustomFlagChange=true;
+                if(entry.location.editor=="story-flag"&&entry.location.id==42)sawFlagNoteChange=true;
+                if(entry.subject.contains("customFlags")||entry.subject.contains("flagNotes"))sawBogusMapNode=true;
+            }
+            QVERIFY(sawCustomFlagChange&&sawFlagNoteChange&&!sawBogusMapNode);
+
+            // 3. SquadState (0x71 0x68) bytecode & EventFlow readback
+            const auto row6Bytes=project.sceneEvents()->program(6);
+            QVERIFY(row6Bytes.contains(QByteArray::fromHex("7168")));
+            const auto flow6=EventFlow::read(project.rom(),*project.sceneEvents(),*project.scenePrograms(),6);
+            bool sawSquadFlow=false;
+            for(const auto &ev:flow6)
+                if(ev.authoredId=="yumil-refusal-rule")
+                    sawSquadFlow=true;
+            QVERIFY(sawSquadFlow);
+
+            // 4. Cutscene-aware deletion guard & custom content deletion once unreferenced
+            auto guarded=*project.sceneEvents();
+            guarded.setTrees(6,{},scenes);
+            guarded.setWorldRules(5,{});
+            QVERIFY_THROWS_EXCEPTION(Error,guarded.removeFlag(flag,&scenes));
+            scenes.restore(s22);
+            QVERIFY_THROWS_EXCEPTION(Error,guarded.removeFlag(flag,&scenes));
+            scenes.restore(s23);
+            project.setScenePrograms(scenes.json());
+            project.setSceneEvents(guarded.json());
+            project.deleteCustomContent("storyFlags",flag);
+            QVERIFY(!project.sceneEvents()->hasCustomFlags());
         }catch(const std::exception &error){QFAIL(error.what());}
     }
 };

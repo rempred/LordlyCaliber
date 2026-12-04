@@ -1,5 +1,6 @@
 #include "engine/project.h"
 #include "engine/deleted_content.h"
+#include "engine/event_flag_links.h"
 #include "engine/project_references.h"
 #include "engine/scene_actions.h"
 #include <QJsonArray>
@@ -60,6 +61,12 @@ QMap<int,QString> Project::customContent(const QString &kind) {
         loadPromotion();for(const auto &v:promotion_->families["families"].toArray()) {
             const auto f=v.toObject();if(f["id"].toInt()>=16)add(f["id"].toInt(),Promotion::familyName(f));
         }
+    } else if(kind=="storyFlags") {
+        loadSceneEvents();
+        for(const auto &v:sceneEvents_->customFlags()) {
+            const auto f=v.toObject();
+            if(!f["deleted"].toBool())result[f["id"].toInt()]=f["name"].toString();
+        }
     }
     return result;
 }
@@ -103,6 +110,12 @@ QStringList Project::deletionUses(const QString &kind,int id) {
     } else if(kind=="pools") {
         loadEncounters();for(int terrain=0;terrain<32;++terrain)if(encounters_->lookup(terrain)==id+1)
             uses<<Encounters::mapTerrainName(terrain);
+    } else if(kind=="storyFlags") {
+        loadSceneEvents();loadScenePrograms();
+        for(const auto &w:EventFlagLinks::writers(rom_,*sceneEvents_,*scenePrograms_,-1,id,false))
+            uses<<w.title;
+        for(const auto &r:EventFlagLinks::references(rom_,*sceneEvents_,*scenePrograms_,-1,id))
+            if(r.read)uses<<r.title;
     }
     uses.removeDuplicates();return uses;
 }
@@ -114,7 +127,13 @@ void Project::deleteCustomContent(const QString &kind,int id) {
     } else if(kind=="families") {
         auto families=next.promotion_->families;auto list=families["families"].toArray();
         for(int i=list.size()-1;i>=0;--i)if(list[i].toObject()["id"].toInt()==id)list.removeAt(i);
-        families["families"]=list;next.promotion_->families=Promotion::validateFamilies(families);
+        families["families"]=Promotion::validateFamilies(families)["families"];
+        next.promotion_->families=Promotion::validateFamilies(families);
+    } else if(kind=="storyFlags") {
+        next.loadSceneEvents();next.loadScenePrograms();
+        auto events=*next.sceneEvents();
+        events.removeFlag(id,&*next.scenePrograms());
+        next.setSceneEvents(events.json());
     } else {
         if(kind=="classes") {
             next.loadPromotion();next.promotion_->assign(id,0);

@@ -280,6 +280,7 @@ class SceneWorkspaceTests : public QObject {
             if (word >= 1100 && word <= 1755 && menus == 1) replayed = true;
             if (word >= 2392) closing = true;
             // The scheduler waits after the menu input query at word 1948.
+            // Map pan/zoom waits at word 1949 until A/B opens the briefing menu (796e557 retail 0x57).
             if (menuStart < 0 && menus < 2 && (menus == 0 || replayed) &&
                 status->text().section('\n', 0, 0).endsWith("word 1949")) {
                 menuStart = n;
@@ -287,10 +288,14 @@ class SceneWorkspaceTests : public QObject {
             }
             if (menuStart >= 0) {
                 const int age = n - menuStart;
-                if (menus == 2 && age == 40) down->click();
-                else if (age == 42) confirm->click();
+                if (age == 0) confirm->click();
+                else if (menus == 2 && age == 42) {
+                    QCOMPARE(preview.property("sceneBriefingMenuChoice").toInt(), 0);
+                    down->click();
+                    QCOMPARE(preview.property("sceneBriefingMenuChoice").toInt(), 1);
+                } else if (age == 44) confirm->click();
                 else step->click();
-                if (age == 43) menuStart = -1;
+                if (age == 45) menuStart = -1;
             } else if (n % 20 == 0 && confirm->isVisible()) {
                 confirm->click();
             } else {

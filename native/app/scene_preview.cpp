@@ -319,6 +319,25 @@ ScenePreview::ScenePreview(const Rom &rom, QWidget *parent)
     }
     dialogueNamesUi_->hide();
     layout->addWidget(dialogueNamesUi_);
+    daytimeUi_ = new QWidget;
+    daytimeUi_->setObjectName("sceneDaytimeSetup");
+    auto daytimeRow = new QHBoxLayout(daytimeUi_);
+    daytimeRow->setContentsMargins(0, 0, 0, 0);
+    daytimeRow->addWidget(new QLabel("Preview time of day"));
+    daytime_ = new QComboBox;
+    daytime_->setObjectName("scenePreviewDaytime");
+    daytime_->addItem("Daytime (06:00–17:59)", 1);
+    daytime_->addItem("Night (18:00–05:59)", 0);
+    daytimeRow->addWidget(daytime_);
+    daytimeRow->addStretch();
+    daytimeUi_->hide();
+    layout->addWidget(daytimeUi_);
+    connect(daytime_, &QComboBox::currentIndexChanged, this, [this] {
+        previewDaytime_ = daytime_->currentData().toInt() != 0;
+        inputHistory_.clear();
+        pressedHistory_.clear();
+        restart();
+    });
     rewardUi_ = new QWidget;
     rewardUi_->setObjectName("sceneRewardSetup");
     auto rewardDetails = new QVBoxLayout(rewardUi_);
@@ -381,6 +400,16 @@ ScenePreview::ScenePreview(const Rom &rom, QWidget *parent)
     controls->addWidget(position_);
     rate_->setObjectName("scenePlaybackRate");
     controls->addWidget(rate_);
+    choicePath_ = new QComboBox;
+    choicePath_->setObjectName("sceneChoicePath");
+    choicePath_->setToolTip("Select which player choice branch to follow during preview and scrubbing.");
+    choicePath_->hide();
+    controls->addWidget(choicePath_);
+    connect(choicePath_, &QComboBox::currentIndexChanged, this, [this] {
+        if (choicePath_->currentIndex() < 0)
+            return;
+        setPreferredChoiceOption(choicePath_->currentData().toInt());
+    });
     transportState_ = new QLabel;
     transportState_->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
     controls->addWidget(transportState_, 1);
@@ -1107,6 +1136,52 @@ void ScenePreview::selectScene(const ScenePrograms &programs, SceneId id, int mo
         missionTitleUi_->setVisible(selector_ == 1078);
         mode_ = defaultMode_ = mode;
         const auto program = programs.program(id);
+        currentProgram_ = program;
+        castNames_.clear();
+        try {
+            const auto cast = SceneActions::discoverCast(rom_, program, dialogues ? &*dialogues : nullptr);
+            for (const auto &m : cast)
+                castNames_.insert(m.slot, m.displayName);
+        } catch (const std::exception &) {
+        }
+        if (daytimeUi_) {
+            daytimeUi_->setVisible(std::any_of(program.commands.cbegin(), program.commands.cend(),
+                                               [](const auto &c) { return c.opcode == 0xbc; }));
+        }
+        if (choicePath_) {
+            const QSignalBlocker block(choicePath_);
+            const int prevOption = preferredChoiceOption_;
+            choicePath_->clear();
+            const auto choices = SceneActions::choices(program);
+            if (!choices.isEmpty()) {
+                QString opt1 = tr("Option 1"), opt2 = tr("Option 2");
+                const auto &cc = program.commands[choices.first().command];
+                if (dialogues && cc.operands.size() >= 3 &&
+                    (cc.operands[1] & 0xffffff00U) != 0x08880000U &&
+                    (cc.operands[2] & 0xffffff00U) != 0x08880000U) {
+                    const quint16 arc = quint16(cc.operands[1]), raw = quint16(cc.operands[2]);
+                    const int group = raw & 0xc000;
+                    if (group == 0 || group == 0x8000) {
+                        const auto tbl = group ? Dialogues::Table::Alternate : Dialogues::Table::Primary;
+                        try {
+                            if ((raw & 0x3fff) < dialogues->entryCount(tbl, arc)) {
+                                const auto sum = Dialogues::summarize(dialogues->entry(tbl, arc, raw & 0x3fff));
+                                if (sum.isChoice && !sum.option1.isEmpty() && !sum.option2.isEmpty()) {
+                                    opt1 = sum.option1;
+                                    opt2 = sum.option2;
+                                }
+                            }
+                        } catch (const std::exception &) {
+                        }
+                    }
+                }
+                choicePath_->addItem(tr("Choice: 1. %1").arg(opt1), 1);
+                choicePath_->addItem(tr("Choice: 2. %1").arg(opt2), 2);
+                const int found = choicePath_->findData(prevOption);
+                choicePath_->setCurrentIndex(qMax(0, found));
+            }
+            choicePath_->setVisible(!choices.isEmpty());
+        }
         const auto launch = SceneImages::launch(program);
         const auto previousContext = launchContext_->currentData().toString();
         if (!events)
@@ -1579,15 +1654,66 @@ bool ScenePreview::referenceCommand(Snapshot &next, quint32 opcode, const QVecto
         return true;
     }
     // Declared isolated preview inputs. The gameplay owner is absent here.
-    if (value && args.size() == 2 && (opcode == 0xbd || opcode == 0xbe)) {
-        *value = opcode == 0xbe ? 1 : 0;
-        if (opcode == 0xbd && activeInputs())
-            *value = activeInputs()->services()["directorLaunch"].toObject()["world"].toObject()["alternateContextPointer"].toInteger() != 0;
+    if (value && args.size() == 2 && (opcode == 0xbc || opcode == 0xbd || opcode == 0xbe)) {
+        if (opcode == 0xbc) {
+            *value = previewDaytime_ ? 1 : 0;
+            if (activeInputs() &&
+                activeInputs()->services()["directorLaunch"].toObject()["world"].toObject().contains("hour")) {
+                const int hour = activeInputs()->services()["directorLaunch"].toObject()["world"].toObject()["hour"].toInt(12);
+                *value = (hour >= 6 && hour <= 17) ? 1 : 0;
+            }
+        } else if (opcode == 0xbe) {
+            *value = std::clamp(next.previewChaos / 34, 0, 2);
+        } else {
+            *value = 0;
+            if (activeInputs())
+                *value = activeInputs()->services()["directorLaunch"].toObject()["world"].toObject()["alternateContextPointer"].toInteger() != 0;
+        }
         return true;
     }
-    if (opcode == 0x96 && args.size() == 1 && mode_ == 2 && party_ && !activeInputs()) {
-        party_->supply(next.playback.actors(),
-                       *(bodyAnimations_ ? bodyAnimations_ : BodyAnimationData::load(rom_)), true);
+    if (opcode == 0xb6 && args.size() == 1) {
+        next.previewChaos = std::clamp(next.previewChaos + int(qint8(args[0] & 0xff)), 0, 100);
+        return true;
+    }
+    if (opcode == 0x5d && args.size() == 3)
+        return referenceCommand(next, 0x80000006U, {args[2]});
+    if (opcode == 0x26 && args.size() == 4) {
+        next.sampledPathSlots.insert(int(args[0] & 0xff));
+        ++next.approximatedServiceCount;
+        next.lastApproximatedService = QStringLiteral("actor_sampled_catalog_path");
+        return true;
+    }
+    if (value && opcode == 0x27 && args.size() == 3) {
+        *value = next.sampledPathSlots.contains(int(args[2] & 0xff)) ? 1 : 0;
+        return true;
+    }
+    if (value && opcode == 0x30 && args.size() == 2) {
+        *value = 1;
+        return true;
+    }
+    if (opcode == 0x8c && args.size() == 1) {
+        next.armyCursorLatch = int(args[0] & 0xff);
+        return true;
+    }
+    if (value && opcode == 0x87 && args.size() == 2) {
+        *value = next.armyCursorLatch == 1 ? 0 : 1;
+        return true;
+    }
+    if (value && opcode == 0xb1 && args.size() == 2) {
+        *value = 0;
+        return true;
+    }
+    if (opcode == 0xb7 || opcode == 0xb8 || opcode == 0xc3 || opcode == 0x9b || opcode == 0x9c ||
+        opcode == 0xaf || opcode == 0xb0 || opcode == 0x83 || opcode == 0x8b || opcode == 0xae ||
+        opcode == 0x80000005U || opcode == 0x5f || opcode == 0x75 || opcode == 0x80000009U ||
+        opcode == 0xaa || opcode == 0x8000000aU) {
+        return true;
+    }
+    if (opcode == 0x96 && args.size() == 1) {
+        if (mode_ == 2 && party_ && !activeInputs()) {
+            party_->supply(next.playback.actors(),
+                           *(bodyAnimations_ ? bodyAnimations_ : BodyAnimationData::load(rom_)), true);
+        }
         return true;
     }
     if (opcode == 0x4d) {
@@ -1619,8 +1745,15 @@ bool ScenePreview::referenceCommand(Snapshot &next, quint32 opcode, const QVecto
         next.playback.effects().capture() = std::move(capture);
         return true;
     }
-    if (opcode != 0x80000006 || args.size() != 1)
+    if (opcode != 0x80000006 || args.size() != 1) {
+        const auto def = Directors::grammar().constFind(opcode);
+        if (def != Directors::grammar().cend() && def->queryWords == 0) {
+            ++next.approximatedServiceCount;
+            next.lastApproximatedService = def->name;
+            return true;
+        }
         return false;
+    }
     const int selector = args[0] == 0xffffffffU && mode_ == 2 ? 0 : qint32(args[0]);
     if (selector < 0)
         throw Error("This environment selector requires gameplay launch context");
@@ -1953,6 +2086,24 @@ void ScenePreview::step() {
                     }
                 }
             }
+        } else if (commandSeekWord_ >= 0 && !inputs && next.dialogue &&
+                   !observedTimes.contains(commandSeekWord_)) {
+            const int state = next.dialogue->focusedState(next.playback.dialogue()->resources);
+            if (!next.automaticInputLastUpdate) {
+                if (state == 3 || state == 6) {
+                    pageAdvance = 0x8000;
+                } else if (state == 7) {
+                    const int wanted = seekChoiceAnswers_.value(next.automaticChoices, preferredChoiceOption_);
+                    if (wanted == 2 && !next.automaticChoiceMoved) {
+                        choiceDirection = 0x400;
+                        next.automaticChoiceMoved = true;
+                    } else {
+                        pageAdvance = 0x8000;
+                        next.automaticChoiceMoved = false;
+                        ++next.automaticChoices;
+                    }
+                }
+            }
         }
         next.automaticInputLastUpdate = pageAdvance || choiceDirection;
         if (!inputHistory_.contains(tick_))
@@ -2066,15 +2217,75 @@ void ScenePreview::seekToUpdate(int tick) {
     if (preparing_) { commandSeekWord_ = -1; deferredSeekTick_ = tick; return; }
     beginSeek(tick, -1);
 }
+void ScenePreview::setPreferredChoiceOption(int option) {
+    preferredChoiceOption_ = option == 2 ? 2 : 1;
+    if (choicePath_) {
+        const QSignalBlocker block(choicePath_);
+        const int idx = choicePath_->findData(preferredChoiceOption_);
+        if (idx >= 0)
+            choicePath_->setCurrentIndex(idx);
+    }
+    if (!current_ || currentProgram_.commands.isEmpty())
+        return;
+    const auto choices = SceneActions::choices(currentProgram_);
+    if (choices.isEmpty())
+        return;
+    const auto &ch = choices.first();
+    const int targetCmd = preferredChoiceOption_ == 2
+                              ? (ch.secondBegin < ch.secondEnd ? ch.secondBegin : ch.end)
+                              : (ch.firstBegin < ch.firstEnd ? ch.firstBegin : ch.end);
+    if (targetCmd >= 0 && targetCmd < currentProgram_.commands.size())
+        seekToCommand(currentProgram_.commands[targetCmd].word);
+}
 void ScenePreview::seekToCommand(int word) {
     commandSeekNotice_.clear();
     deferredSeekTick_ = -1;
+    seekChoiceAnswers_.clear();
+    const auto choices = SceneActions::choices(currentProgram_);
+    for (int i = 0; i < choices.size(); ++i) {
+        const auto &ch = choices[i];
+        int wanted = preferredChoiceOption_;
+        if (ch.secondBegin < currentProgram_.commands.size() &&
+            ch.secondEnd < currentProgram_.commands.size() &&
+            word >= currentProgram_.commands[ch.secondBegin].word &&
+            word <= currentProgram_.commands[ch.secondEnd].word) {
+            wanted = 2;
+        } else if (ch.firstBegin < currentProgram_.commands.size() &&
+                   ch.firstEnd < currentProgram_.commands.size() &&
+                   word >= currentProgram_.commands[ch.firstBegin].word &&
+                   word <= currentProgram_.commands[ch.firstEnd].word) {
+            wanted = 1;
+        }
+        seekChoiceAnswers_.insert(i, wanted);
+    }
+    if (!choices.isEmpty() && choicePath_) {
+        const QSignalBlocker block(choicePath_);
+        const int firstAns = seekChoiceAnswers_.value(0, preferredChoiceOption_);
+        const int idx = choicePath_->findData(firstAns);
+        if (idx >= 0) {
+            preferredChoiceOption_ = firstAns;
+            choicePath_->setCurrentIndex(idx);
+        }
+    }
     if (preparing_) {
         commandSeekWord_ = word;
         return;
     }
-    if (commandTimes_.contains(word)) beginSeek(commandTimes_[word], -1);
-    else beginSeek(30000, word);
+    if (commandTimes_.contains(word)) {
+        beginSeek(commandTimes_[word], -1);
+        return;
+    }
+    if (tick_ > 0 && checkpoints_.contains(0)) {
+        stop();
+        current_ = checkpoints_.find(0).value();
+        tick_ = 0;
+        inputHistory_.clear();
+        pressedHistory_.clear();
+        commandTimes_.clear();
+        while (checkpoints_.size() > 1)
+            checkpoints_.erase(std::prev(checkpoints_.end()));
+    }
+    beginSeek(30000, word);
 }
 void ScenePreview::beginSeek(int tick, int commandWord) {
     if (preparing_)
@@ -2147,14 +2358,16 @@ void ScenePreview::continueSeek() {
     const int sought = commandSeekWord_;
     QElapsedTimer budget;
     budget.start();
-    for (int i = 0; i < 4 && tick_ < target && !current_->stopped; ++i) {
+    const int stepLimit = sought >= 0 ? 32 : 4;
+    const int msBudget = sought >= 0 ? 12 : 8;
+    for (int i = 0; i < stepLimit && tick_ < target && !current_->stopped; ++i) {
         step();
         if (sought >= 0 && commandTimes_.contains(sought)) {
             target = seekTarget_ = commandTimes_[sought];
             commandSeekWord_ = -1;
             break;
         }
-        if (budget.elapsed() >= 8)
+        if (budget.elapsed() >= msBudget)
             break;
     }
     if (tick_ >= target || current_->stopped) {
@@ -2262,13 +2475,16 @@ void ScenePreview::presentObjects() {
     if (changed) {
         liveObjects_->clear();
         for (const auto &object : objects) {
-            liveObjects_->addItem(
-                QString("%1 %2")
-                    .arg(object.kind == SceneObjectKind::Actor ? "Actor" : "Sprite")
-                    .arg(object.slot),
-                object.slot);
-            liveObjects_->setItemData(liveObjects_->count() - 1, int(object.kind),
-                                      Qt::UserRole + 1);
+            const QString label = QString("%1 %2")
+                                      .arg(object.kind == SceneObjectKind::Actor ? "Actor" : "Sprite")
+                                      .arg(object.slot);
+            liveObjects_->addItem(label, object.slot);
+            const int idx = liveObjects_->count() - 1;
+            liveObjects_->setItemData(idx, int(object.kind), Qt::UserRole + 1);
+            if (object.kind == SceneObjectKind::Actor && castNames_.contains(object.slot)) {
+                liveObjects_->setItemData(idx, castNames_.value(object.slot), Qt::UserRole + 2);
+                liveObjects_->setItemData(idx, castNames_.value(object.slot), Qt::ToolTipRole);
+            }
         }
     }
     if (!selectedObject_ && !objects.isEmpty())
@@ -2404,14 +2620,21 @@ void ScenePreview::present() {
     presentObjects();
 
     const auto &director = current_->playback.director();
-    status_->setText(QString("Step %1 · selector %2 · word %3%4%5")
+    const QString approxNote =
+        current_->approximatedServiceCount > 0
+            ? QString("\nPreview approximated %1 non-stage service step(s) (last: %2).")
+                  .arg(current_->approximatedServiceCount)
+                  .arg(current_->lastApproximatedService)
+            : QString{};
+    status_->setText(QString("Step %1 · selector %2 · word %3%4%5%6")
                          .arg(tick_)
                          .arg(director.selector())
                          .arg(director.state().cursor)
                          .arg(current_->reason.isEmpty() ? QString{} : " · " + current_->reason)
                          .arg(current_->backgroundName.isEmpty()
                                   ? QString{}
-                                  : "\nBackground channels: " + current_->backgroundName));
+                                  : "\nBackground channels: " + current_->backgroundName)
+                         .arg(approxNote));
     if (current_->dialogue && current_->playback.dialogue()) {
         const auto sources = current_->dialogue->sourceLabels(current_->playback.dialogue()->resources);
         if (!sources.isEmpty())

@@ -2,6 +2,7 @@
 #include "engine/event_authoring.h"
 #include "engine/event_script.h"
 #include "engine/retail_event_gate.h"
+#include "engine/scene_actions.h"
 #include <QFile>
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -237,6 +238,7 @@ static QVector<EventFlagWriter> scan(const Rom &rom,const SceneEvents &events,
                     }
                     EventFlagWriter writer;writer.row=row;writer.offset=shown;writer.entry=root.entry;writer.flag=writtenFlag;writer.state=state;
                     writer.title=root.title;writer.authoredId=root.id;writer.programReset=reset;writer.read=read;
+                    writer.location=EditLocation{"story-event",row,shown};
                     writer.detail=reset?QString("Loading event program %1 clears flags %2 through %3 (upper bound excluded). This is program-reset behavior.").arg(arg).arg(*before[0]&255).arg(*before[0]>>8)
                         :QString("%1 %2 at %3").arg(read?"Read":state==1?"Set":state==0?"Clear":"Conditionally set or clear",events.flagName(writtenFlag,row,qualified?at:-1),address(at));
                     result<<writer;
@@ -252,7 +254,110 @@ static QVector<EventFlagWriter> scan(const Rom &rom,const SceneEvents &events,
             }
         }
     }
+    if (includeReads && (!local || contextRow == 0) && (!all || onlyRow == 0)) {
+        const auto row0 = events.flagEdits()["0"].toObject();
+        for (auto it = row0.cbegin(); it != row0.cend(); ++it) {
+            bool okNode = false;
+            const int node = it.key().toInt(&okNode);
+            if (!okNode || node < 1 || node > 40)
+                continue;
+            const auto rules = it->toArray();
+            for (int r = 0; r < rules.size(); ++r) {
+                const auto rule = rules[r].toObject();
+                for (const auto &cv : rule["conditions"].toArray()) {
+                    const auto cond = cv.toObject();
+                    const int condFlag = cond["flag"].toInt(-1);
+                    if (condFlag < 0 || (!all && condFlag != flag))
+                        continue;
+                    EventFlagWriter w;
+                    w.row = 0;
+                    w.offset = r;
+                    w.entry = node;
+                    w.flag = condFlag;
+                    w.state = cond["value"].toBool() ? 1 : 0;
+                    w.read = true;
+                    w.title = QString("World Map location %1 · story branch %2").arg(node).arg(r + 1);
+                    w.detail = QString("Checks %1 = %2 → Event row %3")
+                                   .arg(events.flagName(condFlag, 0),
+                                        w.state ? "ON" : "OFF")
+                                   .arg(rule["event"].toInt());
+                    w.location = EditLocation{"story-branch", node};
+                    result << w;
+                }
+            }
+        }
+    }
+    if (!all && !local) {
+        auto inspectScene = [&](const SceneId &sceneId, const DirectorProgram &program) {
+            const auto choices = SceneActions::choices(program);
+            const auto &res = scenes.resource(sceneId);
+            const int sel = res.selectors.value(0, -1);
+            for (int i = 0; i < program.commands.size(); ++i) {
+                const auto &c = program.commands[i];
+                if (c.opcode == 0x8e && c.operands.size() == 2 &&
+                    (c.operands[0] & 0xffff0000U) == SceneActions::storyFlagTag) {
+                    const int hitFlag = int(c.operands[0] & 0xffffU);
+                    if (hitFlag != flag)
+                        continue;
+                    const int st = c.operands[1] == 1 ? 1 : c.operands[1] == 0 ? 0 : -1;
+                    QString branchCtx;
+                    for (const auto &ch : choices)
+                        if (const int opt = ch.option(i))
+                            branchCtx = QString(" · Option %1").arg(opt);
+                    EventFlagWriter w;
+                    w.flag = hitFlag;
+                    w.state = st;
+                    w.read = false;
+                    w.isCutscene = true;
+                    w.offset = int(c.word);
+                    w.title = QString("Cutscene %1 · %2").arg(sel).arg(scenes.displayName(sceneId));
+                    w.detail = QString("%1 %2%3 at word %4")
+                                   .arg(st == 1 ? "Set" : st == 0 ? "Clear" : "Toggle",
+                                        events.flagName(hitFlag), branchCtx)
+                                   .arg(c.word);
+                    w.location = !sceneId.authoredId.isEmpty()
+                                     ? EditLocation{"scene", sel, int(c.word), sceneId.authoredId}
+                                     : EditLocation{"scene", int(sceneId.nativeKey), int(c.word), {}};
+                    result << w;
+                } else if (includeReads && c.opcode == 0x8f && c.operands.size() == 3) {
+                    const bool tagged = (c.operands[2] & 0xffff0000U) == SceneActions::storyFlagTag;
+                    const int hitFlag = tagged ? int(c.operands[2] & 0xffffU)
+                                               : int(qint16(c.operands[2] + 0xaa));
+                    if (hitFlag != flag || hitFlag < 0 || hitFlag >= 768)
+                        continue;
+                    EventFlagWriter w;
+                    w.flag = hitFlag;
+                    w.state = int(c.operands[1]);
+                    w.read = true;
+                    w.isCutscene = true;
+                    w.offset = int(c.word);
+                    w.title = QString("Cutscene %1 · %2").arg(sel).arg(scenes.displayName(sceneId));
+                    w.detail = QString("Wait for %1 = %2 at word %3")
+                                   .arg(events.flagName(hitFlag),
+                                        c.operands[1] == 1 ? "ON" : "OFF")
+                                   .arg(c.word);
+                    w.location = !sceneId.authoredId.isEmpty()
+                                     ? EditLocation{"scene", sel, int(c.word), sceneId.authoredId}
+                                     : EditLocation{"scene", int(sceneId.nativeKey), int(c.word), {}};
+                    result << w;
+                }
+            }
+        };
+        for (auto it = scenes.plan().cbegin(); it != scenes.plan().cend(); ++it)
+            inspectScene(SceneId(it.key()), scenes.program(SceneId(it.key())));
+        for (auto it = scenes.authoredScenes().cbegin(); it != scenes.authoredScenes().cend(); ++it)
+            inspectScene(SceneId::authored(it.key()), it->current);
+        if (includeReads && flag < 256) {
+            for (const auto &entry : scenes.original().entries()) {
+                if (scenes.plan().contains(entry.key) ||
+                    !scenes.canonical(SceneId(entry.key)).authoredId.isEmpty())
+                    continue;
+                inspectScene(SceneId(entry.key), entry.program);
+            }
+        }
+    }
     std::sort(result.begin(),result.end(),[](const auto &a,const auto &b){if(a.programReset!=b.programReset)return !a.programReset;
+        if(a.isCutscene!=b.isCutscene)return !a.isCutscene;
         if(a.row!=b.row)return a.row<b.row;if(a.entry!=b.entry)return a.entry<b.entry;return a.offset<b.offset;});
     return result;
 }

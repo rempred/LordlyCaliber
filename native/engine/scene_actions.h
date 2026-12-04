@@ -1,8 +1,10 @@
 #pragma once
 #include "engine/director.h"
 #include <optional>
+#include <QMap>
 #include <QSet>
 namespace lordly {
+class Dialogues;
 struct SceneActionField {
     QString name;
     int commandOffset = 0, operand = 0, scale = 1;
@@ -29,6 +31,7 @@ struct SceneActionPosition {
     QString label;
     bool canWait = false;
     QString waitReason;
+    bool canDialogue = false;
 };
 struct SceneChoice {
     int command = 0;
@@ -43,6 +46,34 @@ struct SceneChoice {
                (index >= firstEnd && index < secondBegin) || (index >= secondEnd && index < end);
     }
 };
+struct SceneObjectState {
+    bool present = false;
+    bool sprite = false;
+    bool classBody = false;
+    int slot = -1;
+    int bank = -1;
+    int secondaryClass = -1;
+    int variant = 0;
+    int animation = 0;
+    int facing = 0;
+    quint32 x = 0, y = 0, z = 0;
+};
+struct SceneCastMember {
+    int slot = -1;
+    bool classBody = false;
+    int bank = -1;
+    int variant = 0;
+    int classId = -1;
+    int portraitId = 0;
+    bool hasAltPortrait = false;
+    int defaultSide = 0;
+    int defaultMirror = 0;
+    int defaultPointerEdge = 0;
+    bool hasWindowPreset = false;
+    bool isProtagonist = false;
+    QString speakerName;
+    QString displayName;
+};
 class SceneActions {
   public:
     // Authoring choice; encodes the reuse form of Director 0x63.
@@ -56,6 +87,10 @@ class SceneActions {
     static QByteArray choiceText(const QString &first, const QString &second);
     static std::optional<QPair<QString, QString>> choiceOptions(const QByteArray &);
     static QVector<SceneAction> inspect(const DirectorProgram &);
+    static QVector<SceneObjectState> objectStatesBefore(const DirectorProgram &, int beforeCommand);
+    static QVector<SceneCastMember> discoverCast(const Rom &, const DirectorProgram &,
+                                                 const Dialogues *dialogues = nullptr);
+    static QString bankCharacterSummary(const Rom &, int bank);
     static quint32 actorSlotWord(const DirectorCommand &, int operand);
     static int unusedObjectSlot(const DirectorProgram &, bool sprite, QSet<quint32> occupied = {});
     static QVector<SceneActionPosition> positions(const DirectorProgram &);

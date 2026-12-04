@@ -150,6 +150,20 @@ DialogueInspector::DialogueInspector(Project *project, QUndoStack *undo,
 
 DialogueInspector::DialogueInspector(const Rom &rom, QWidget *parent) : QWidget(parent), rom_(rom) {
     auto layout = new QVBoxLayout(this);
+    returnBar_ = new QWidget;
+    returnBar_->setObjectName("dialogueReturnBar");
+    auto returnLayout = new QHBoxLayout(returnBar_);
+    returnLayout->setContentsMargins(0, 0, 0, 0);
+    returnButton_ = new QPushButton("← Back to Cutscene");
+    returnButton_->setObjectName("dialogueBackToScene");
+    returnLayout->addWidget(returnButton_);
+    returnLayout->addStretch();
+    returnBar_->hide();
+    layout->addWidget(returnBar_);
+    connect(returnButton_, &QPushButton::clicked, this, [this] {
+        if (returnCallback_)
+            returnCallback_();
+    });
     auto note = new QLabel("Dialogue source from the current ROM. Controls such as @n, @p and "
                            "{T05} are shown exactly. Use Playback to preview the selected entry.");
     note->setObjectName("dialogueNote");
@@ -214,6 +228,9 @@ DialogueInspector::DialogueInspector(const Rom &rom, QWidget *parent) : QWidget(
         {"Pause (@p)", "dialogueInsertPause", "@p", "Wait for player input before continuing."},
         {"End page (@s@c)", "dialogueInsertEnd", "@s@c", "End and close the current dialogue page."},
         {"Speaker (@=)", "dialogueInsertSpeaker", "@-@x@l3@r@S0@A@n@n@=", "Insert standard speaker box header."},
+        {"Player name (@%0)", "dialogueInsertPlayerName", "@%0", "Insert dynamic player name macro."},
+        {"Shake (@k)", "dialogueInsertShake", "@k", "Shake dialogue window for emphasis."},
+        {"Choice (@1/@2)", "dialogueInsertChoice", "@S0@1@w3001Option 1@n@2@w3255Option 2@#", "Insert two-option choice template."},
         {"Indent ({T05})", "dialogueInsertTab", "{T05}", "Insert horizontal tab stop."},
     };
     for (const auto &chip : chips) {
@@ -348,6 +365,17 @@ void DialogueInspector::showEntry() {
                          .arg(entry)
                          .arg(count())
                          .arg(text.size()));
+}
+void DialogueInspector::setReturnCallback(const QString &label, std::function<void()> callback) {
+    returnCallback_ = std::move(callback);
+    if (!returnBar_ || !returnButton_)
+        return;
+    if (!returnCallback_) {
+        returnBar_->hide();
+        return;
+    }
+    returnButton_->setText(label.isEmpty() ? QString("← Back to Cutscene") : label);
+    returnBar_->show();
 }
 void DialogueInspector::selectEntry(int selector, int entry) {
     if (property("invalidEdits").toBool())

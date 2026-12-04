@@ -78,7 +78,41 @@ ScenarioEventEditor::ScenarioEventEditor(Project *p, QUndoStack *undo, std::func
     phases_->addTab("Arrival");phases_->addTab("Mission");phases_->addTab("Area Investigation");contextBar->addWidget(phases_);
     rows_ = new QComboBox; rows_->setObjectName("scenarioEventRow");
     rows_->setMinimumContentsLength(22);rows_->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
-    contextBar->addWidget(rows_,1);contextBar->addStretch();outer->addLayout(contextBar);
+    contextBar->addWidget(rows_,1);
+    auto *programSearch = new QLineEdit;
+    programSearch->setObjectName("scenarioEventProgramSearch");
+    programSearch->setPlaceholderText("Jump to mission, location, or row #…");
+    programSearch->setClearButtonEnabled(true);
+    programSearch->setMaximumWidth(250);
+    contextBar->addWidget(programSearch);
+    connect(programSearch, &QLineEdit::returnPressed, this, [this, programSearch] {
+        const auto q = programSearch->text().trimmed();
+        if (q.isEmpty() || !project_->sceneEvents())
+            return;
+        bool isNum = false;
+        const int exactRow = q.toInt(&isNum);
+        if (isNum && exactRow >= 0 && exactRow < SceneEvents::rowCapacity) {
+            selectEventRow(exactRow);
+            return;
+        }
+        if (project_->campaignMap()) {
+            for (int loc = 1; loc <= 40; ++loc)
+                if (project_->campaignMap()->position(loc).x() &&
+                    project_->campaignMap()->name(loc).contains(q, Qt::CaseInsensitive)) {
+                    selectLocation(loc);
+                    return;
+                }
+        }
+        for (int r = 0; r < SceneEvents::rowCapacity; ++r) {
+            const auto m = project_->sceneEvents()->missionName(r);
+            const auto label = m.isEmpty() ? EventScript::rowName(r) : m;
+            if (label.contains(q, Qt::CaseInsensitive)) {
+                selectEventRow(r);
+                return;
+            }
+        }
+    });
+    contextBar->addStretch();outer->addLayout(contextBar);
     views_=new QStackedWidget;outer->addWidget(views_,1);
     eventsView_=new EventFlowEditor(project_,undo_,[this]{refresh();changed_();},this);views_->addWidget(eventsView_);
     eventsView_->rawInstructions=[this](int at){setRawInstructions(true);selectEventRow(rows_->currentData().toInt(),at);};

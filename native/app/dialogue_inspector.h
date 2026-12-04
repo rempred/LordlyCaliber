@@ -20,6 +20,7 @@ class DialogueInspector : public QWidget {
                       QWidget *parent = nullptr);
     // entry includes the native archive-table bits in its upper two bits.
     void selectEntry(int selector, int entry);
+    void setReturnCallback(const QString &label, std::function<void()> callback);
 
   private:
     void loadArchive(int row = 0);
@@ -35,7 +36,10 @@ class DialogueInspector : public QWidget {
     Project *project_ = nullptr;
     QUndoStack *undo_ = nullptr;
     std::function<void()> changed_;
+    std::function<void()> returnCallback_;
     bool editing_ = false;
+    QWidget *returnBar_ = nullptr;
+    QPushButton *returnButton_ = nullptr;
     QWidget *tagBar_ = nullptr;
     QPushButton *add_, *restore_, *discard_;
     QTimer *previewTimer_;

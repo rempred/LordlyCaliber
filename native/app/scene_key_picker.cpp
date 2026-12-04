@@ -1,7 +1,11 @@
 #include "app/scene_key_picker.h"
+#include "engine/class_data.h"
 #include "engine/pose_preview.h"
+#include "engine/scene_actions.h"
+#include "engine/text.h"
 #include <QComboBox>
 #include <QGridLayout>
+#include <QLineEdit>
 #include <QTabWidget>
 #include <QtConcurrent>
 #include <QCheckBox>
@@ -16,7 +20,12 @@ namespace lordly {
 namespace {
 QImage frameImage(const Rom &rom,const ActorArt &art,int frame,int variant,const QByteArray &material,const ActorArtworkEdits &edits) {
     if(frame<0)return {};
-    const auto layers=posePreviewLayers(art.frame(rom,frame,variant,0,{},edits.value(art.descriptorKey())),0,0,material);
+    const auto frameLayers = art.isBody()
+                                 ? art.bodyFrame(rom, frame, art.defaultAppearance(rom), 0,
+                                                 edits.value(art.descriptorKey()))
+                                 : art.frame(rom, frame, variant, 0, {},
+                                             edits.value(art.descriptorKey()));
+    const auto layers=posePreviewLayers(frameLayers,0,0,material);
     QRectF bounds;for(const auto &layer:layers)bounds|=layer.bounds();
     if(bounds.isEmpty())return {};
     auto image=paintPosePreview(layers,bounds.toAlignedRect());
@@ -44,6 +53,18 @@ QImage keyImage(const Rom &rom, const ActorArt &art, bool sprite, int state, int
     return visibleFrame(rom,art,actor,variant,edits);
 }
 QImage appearanceImage(const Rom &rom, const ActorArt &art, bool sprite, int variant, const ActorArtworkEdits &edits) {
+    if (art.isBody()) {
+        for (int state = 0; state < art.poses().size(); ++state) {
+            try {
+                auto image = keyImage(rom, art, false, state, variant, edits);
+                if (!image.isNull())
+                    return image.scaled(64, 64, Qt::KeepAspectRatio, Qt::FastTransformation);
+            } catch (const std::exception &) {
+                continue;
+            }
+        }
+        return {};
+    }
     for (const auto &key : art.selections()) {
         try {
             auto image = keyImage(rom,art,sprite,key.state,variant,edits);
@@ -65,12 +86,23 @@ template<class Player> KeyFrames countFrames(Player player) {
     }
     throw Error("Frame count requires more than 16384 animation updates");
 }
+QString bodyPoseLabel(int state) {
+    switch (state) {
+    case 0:
+        return "Pose 0 · Idle";
+    case 5:
+        return "Pose 5 · Advance";
+    case 17:
+        return "Pose 17 · Hit";
+    default:
+        return QString("Pose %1").arg(state);
+    }
+}
 }
 SceneKeyPicker::SceneKeyPicker(const Rom &rom,QWidget *parent):QWidget(parent),rom_(rom) {
     setObjectName("sceneKeyPicker");auto layout=new QVBoxLayout(this);
-    kind_=new QComboBox;kind_->setObjectName("sceneKeyKind");kind_->addItems({"Actor","Sprite"});
+    kind_=new QComboBox;kind_->setObjectName("sceneKeyKind");kind_->addItems({"Actor","Sprite","Class body"});
     banks_=new QComboBox;banks_->setObjectName("sceneKeyBank");
-    for(int bank=1;bank<=ActorArt::bankCount(rom_);++bank)banks_->addItem(QString("Bank %1").arg(bank),bank);
     variants_=new QComboBox;variants_->setObjectName("sceneKeyAppearance");variants_->setIconSize({40,40});
     variants_->setToolTip("Artwork appearance used by the game within this bank. Applies to previews and placement.");
     auto typeRow = new QHBoxLayout;
@@ -87,7 +119,7 @@ SceneKeyPicker::SceneKeyPicker(const Rom &rom,QWidget *parent):QWidget(parent),r
     gallery_->setResizeMode(QListView::Adjust);
     gallery_->setMovement(QListView::Static);
     gallery_->setIconSize({64,64});
-    gallery_->setGridSize({112,104});
+    gallery_->setGridSize({118,108});
     gallery_->setUniformItemSizes(true);
     pages_->addTab(gallery_,"Artwork");
     auto animations = new QWidget;
@@ -95,11 +127,32 @@ SceneKeyPicker::SceneKeyPicker(const Rom &rom,QWidget *parent):QWidget(parent),r
     pages_->addTab(animations,"Animation");
     pages_->setCurrentWidget(animations);
     auto filters = new QHBoxLayout;
-    filters->addWidget(new QLabel("Bank"));
-    filters->addWidget(banks_);
-    filters->addWidget(new QLabel("Appearance"));
+    bankLabel_ = new QLabel("Bank");
+    filters->addWidget(bankLabel_);
+    filters->addWidget(banks_, 1);
+    variantLabel_ = new QLabel("Appearance");
+    filters->addWidget(variantLabel_);
     filters->addWidget(variants_,1);
     animationLayout->addLayout(filters);
+    auto keyFilters = new QHBoxLayout;
+    facingFilter_ = new QComboBox;
+    facingFilter_->setObjectName("sceneKeyFacingFilter");
+    facingFilter_->addItem("All facings", -1);
+    for (int f = 0; f <= 3; ++f)
+        facingFilter_->addItem(QString("Facing %1").arg(f), f);
+    motionFilter_ = new QComboBox;
+    motionFilter_->setObjectName("sceneKeyMotionFilter");
+    motionFilter_->addItem("All motions", -1);
+    motionFilter_->addItem("One-shot", 0);
+    motionFilter_->addItem("Looping", 1);
+    keySearch_ = new QLineEdit;
+    keySearch_->setObjectName("sceneKeySearch");
+    keySearch_->setPlaceholderText("Filter key #…");
+    keySearch_->setClearButtonEnabled(true);
+    keyFilters->addWidget(facingFilter_);
+    keyFilters->addWidget(motionFilter_);
+    keyFilters->addWidget(keySearch_, 1);
+    animationLayout->addLayout(keyFilters);
     keys_=new QListWidget;keys_->setObjectName("sceneKeyGrid");keys_->setViewMode(QListView::IconMode);
     keys_->setResizeMode(QListView::Adjust);keys_->setMovement(QListView::Static);
     keys_->setIconSize({64,64});keys_->setGridSize({126,140});keys_->setWordWrap(true);keys_->setSpacing(3);keys_->setTextElideMode(Qt::ElideNone);
@@ -115,8 +168,16 @@ SceneKeyPicker::SceneKeyPicker(const Rom &rom,QWidget *parent):QWidget(parent),r
     timer_=new QTimer(this);timer_->setInterval(33);timer_->setTimerType(Qt::PreciseTimer);
     connect(timer_,&QTimer::timeout,this,&SceneKeyPicker::step);
     connect(play_,&QPushButton::toggled,this,[this](bool play){play_->setText(play?"Pause preview":"Play preview");if(play){if(finished_)restart();timer_->start();}else timer_->stop();});
+    populateSourceChoices();
     connect(banks_,&QComboBox::currentIndexChanged,this,&SceneKeyPicker::loadBank);
-    connect(kind_, &QComboBox::currentIndexChanged, this, [this] { resetGallery(); loadBank(); });
+    connect(kind_, &QComboBox::currentIndexChanged, this, [this] {
+        populateSourceChoices();
+        resetGallery();
+        loadBank();
+    });
+    connect(facingFilter_, &QComboBox::currentIndexChanged, this, &SceneKeyPicker::applyKeyFilters);
+    connect(motionFilter_, &QComboBox::currentIndexChanged, this, &SceneKeyPicker::applyKeyFilters);
+    connect(keySearch_, &QLineEdit::textChanged, this, &SceneKeyPicker::applyKeyFilters);
     galleryLoader_ = new QFutureWatcher<GalleryBank>(this);
     connect(pages_, &QTabWidget::currentChanged, this, &SceneKeyPicker::loadNextGalleryBank);
     connect(galleryLoader_, &QFutureWatcher<GalleryBank>::finished, this, [this] {
@@ -124,12 +185,20 @@ SceneKeyPicker::SceneKeyPicker(const Rom &rom,QWidget *parent):QWidget(parent),r
         loadingBank_ = false;
         if (result.generation == galleryGeneration_) {
             const QSignalBlocker block(gallery_);
+            const auto fullSummary =
+                kind_->currentIndex() == 0 ? SceneActions::bankCharacterSummary(rom_, result.bank) : QString{};
+            const int sep = fullSummary.indexOf(" · ");
+            const auto castSummary = sep >= 0 ? fullSummary.mid(sep + 3) : QString{};
             for (int child = 0; child < result.thumbnails.size(); ++child) {
                 const auto &image = result.thumbnails[child];
                 if (image.isNull()) continue;
-                auto tile = new QListWidgetItem(QIcon(QPixmap::fromImage(image)),
-                    tr("Bank %1 · %2").arg(result.bank).arg(child), gallery_);
-                tile->setToolTip(tr("Bank %1, appearance %2").arg(result.bank).arg(child));
+                const auto caption = castSummary.isEmpty()
+                                         ? tr("Bank %1 · %2").arg(result.bank).arg(child)
+                                         : tr("Bank %1 · %2\n%3").arg(result.bank).arg(child).arg(castSummary);
+                auto tile = new QListWidgetItem(QIcon(QPixmap::fromImage(image)), caption, gallery_);
+                tile->setToolTip(castSummary.isEmpty()
+                                     ? tr("Bank %1, appearance %2").arg(result.bank).arg(child)
+                                     : tr("Bank %1 (%2), appearance %3").arg(result.bank).arg(castSummary).arg(child));
                 tile->setData(Qt::UserRole,result.bank);
                 tile->setData(Qt::UserRole+1,child);
                 if (result.bank == banks_->currentData().toInt() && child == variants_->currentData().toInt())
@@ -144,15 +213,93 @@ SceneKeyPicker::SceneKeyPicker(const Rom &rom,QWidget *parent):QWidget(parent),r
         variants_->setCurrentIndex(variants_->findData(item->data(Qt::UserRole+1)));
         selectFirstVisibleKey();
     });
-    connect(variants_,&QComboBox::currentIndexChanged,this,&SceneKeyPicker::loadKeys);
+    connect(variants_,&QComboBox::currentIndexChanged,this,[this]{
+        if (kind_->currentIndex() == 2) {
+            const int cls = banks_->currentData().toInt();
+            const int flags = variants_->currentData().toInt();
+            try {
+                art_ = ActorArt::loadBody(rom_, cls, cls, flags & 1, (flags >> 1) & 1, bodyAnimations_);
+            } catch (const std::exception &e) {
+                art_.reset();
+                keys_->clear();
+                status_->setText(QString::fromUtf8(e.what()));
+                return;
+            }
+        }
+        loadKeys();
+    });
     connect(keys_,&QListWidget::currentRowChanged,this,&SceneKeyPicker::selectKey);
     loadBank();
 }
+void SceneKeyPicker::populateSourceChoices() {
+    const QSignalBlocker block(banks_);
+    const int previous = banks_->currentData().toInt();
+    banks_->clear();
+    const bool body = kind_->currentIndex() == 2;
+    if (bankLabel_)
+        bankLabel_->setText(body ? "Class" : "Bank");
+    if (variantLabel_)
+        variantLabel_->setText(body ? "Body flags" : "Appearance");
+    if (facingFilter_)
+        facingFilter_->setEnabled(!body);
+    if (pages_)
+        pages_->setTabEnabled(0, !body);
+    if (body) {
+        if (pages_ && pages_->currentIndex() == 0)
+            pages_->setCurrentIndex(1);
+        const auto classes = bodyAnimations_ ? bodyAnimations_->classes() : ClassData::load(rom_);
+        for (int id = 1; id < classes.entries().size(); ++id) {
+            const auto name = decodeText(classes.entries()[id].name).simplified();
+            banks_->addItem(name.isEmpty() ? QString("Class %1").arg(id)
+                                           : QString("%1 · %2").arg(id).arg(name),
+                            id);
+        }
+        const int idx = banks_->findData(previous > 0 ? previous : 1);
+        banks_->setCurrentIndex(qMax(0, idx));
+        return;
+    }
+    const bool actor = kind_->currentIndex() == 0;
+    const int count = ActorArt::bankCount(rom_);
+    for (int bank = 1; bank <= count; ++bank) {
+        const auto summary = actor ? SceneActions::bankCharacterSummary(rom_, bank) : QString{};
+        banks_->addItem(summary.isEmpty() ? QString("Bank %1").arg(bank) : summary, bank);
+    }
+    const int idx = banks_->findData(previous > 0 ? previous : 1);
+    banks_->setCurrentIndex(qMax(0, idx));
+}
+void SceneKeyPicker::applyKeyFilters() {
+    if (!keys_)
+        return;
+    const bool body = kind_->currentIndex() == 2;
+    const int wantedFacing = (!body && facingFilter_) ? facingFilter_->currentData().toInt() : -1;
+    const int wantedMotion = motionFilter_ ? motionFilter_->currentData().toInt() : -1;
+    const auto query = keySearch_ ? keySearch_->text().trimmed() : QString{};
+    for (int i = 0; i < keys_->count(); ++i) {
+        auto *item = keys_->item(i);
+        bool match = true;
+        if (wantedFacing >= 0 && item->data(Qt::UserRole + 2).toInt() != wantedFacing)
+            match = false;
+        if (wantedMotion >= 0) {
+            const bool loops = item->data(Qt::UserRole + 4).toBool();
+            if ((wantedMotion == 1) != loops)
+                match = false;
+        }
+        if (!query.isEmpty() && !item->text().contains(query, Qt::CaseInsensitive) &&
+            QString::number(item->data(Qt::UserRole + 1).toInt()) != query)
+            match = false;
+        item->setHidden(!match);
+    }
+}
 void SceneKeyPicker::selectFirstVisibleKey() {
     for (int i = 0; i < keys_->count(); ++i)
-        if (keys_->item(i)->data(Qt::UserRole + 5).toBool()) { keys_->setCurrentRow(i); return; }
+        if (!keys_->item(i)->isHidden() && keys_->item(i)->data(Qt::UserRole + 5).toBool()) {
+            keys_->setCurrentRow(i);
+            return;
+        }
 }
 void SceneKeyPicker::openLibrary(bool browseArtwork) {
+    if (kind_->currentIndex() == 2)
+        browseArtwork = false;
     if (!keys_->currentItem()) selectFirstVisibleKey();
     pages_->setCurrentIndex(browseArtwork ? 0 : 1);
     if (browseArtwork) {
@@ -179,6 +326,8 @@ void SceneKeyPicker::showEvent(QShowEvent *event) {
     loadNextGalleryBank();
 }
 void SceneKeyPicker::loadNextGalleryBank() {
+    if (kind_->currentIndex() == 2)
+        return;
     if (loadingBank_ || !isVisible() || pages_->currentWidget() != gallery_ || nextBank_ > banks_->count()) return;
     loadingBank_ = true;
     galleryLoader_->setFuture(QtConcurrent::run([bank=nextBank_++, generation=galleryGeneration_,
@@ -194,21 +343,63 @@ void SceneKeyPicker::loadNextGalleryBank() {
     }));
 }
 void SceneKeyPicker::setArtwork(const ActorArtworkEdits &a){if(artwork_==a)return;artwork_=a;resetGallery();loadBank();}
+void SceneKeyPicker::setBodyAnimations(BodyAnimationData::Pointer b) {
+    bodyAnimations_ = std::move(b);
+    if (kind_->currentIndex() == 2) {
+        populateSourceChoices();
+        loadBank();
+    }
+}
 void SceneKeyPicker::hideEvent(QHideEvent *event){timer_->stop();play_->setChecked(false);QWidget::hideEvent(event);}
 QVector<int> SceneKeyPicker::selectedKey()const{
     const auto item=keys_->currentItem();if(!item)return {};
     return {kind_->currentIndex(),banks_->currentData().toInt(),item->data(Qt::UserRole+1).toInt(),item->data(Qt::UserRole+2).toInt(),variants_->currentData().toInt()};
 }
+bool SceneKeyPicker::selectedKeyLoops() const {
+    const auto item = keys_->currentItem();
+    return item ? item->data(Qt::UserRole + 4).toBool() : false;
+}
 void SceneKeyPicker::selectArtwork(int bank,int appearance,int animation,int facing) {
+    if (kind_->currentIndex() == 2)
+        kind_->setCurrentIndex(0);
     const int index = banks_->findData(bank);
     if (index < 0) return;
     banks_->setCurrentIndex(index);
     const int child = variants_->findData(appearance);
-    if (child < 0) return;
-    variants_->setCurrentIndex(child);
+    if (child >= 0)
+        variants_->setCurrentIndex(child);
     for (int i = 0; i < keys_->count(); ++i) {
         const auto item = keys_->item(i);
         if (item->data(Qt::UserRole+1).toInt() == animation && item->data(Qt::UserRole+2).toInt() == facing) {
+            if (item->isHidden()) {
+                if (facingFilter_) facingFilter_->setCurrentIndex(0);
+                if (motionFilter_) motionFilter_->setCurrentIndex(0);
+                if (keySearch_) keySearch_->clear();
+                applyKeyFilters();
+            }
+            keys_->setCurrentItem(item);
+            keys_->scrollToItem(item);
+            return;
+        }
+    }
+}
+void SceneKeyPicker::selectBodyPose(int primaryClass, int bodyFlags, int pose) {
+    if (kind_->currentIndex() != 2)
+        kind_->setCurrentIndex(2);
+    const int index = banks_->findData(primaryClass);
+    if (index >= 0)
+        banks_->setCurrentIndex(index);
+    const int child = variants_->findData(bodyFlags & 3);
+    if (child >= 0)
+        variants_->setCurrentIndex(child);
+    for (int i = 0; i < keys_->count(); ++i) {
+        const auto item = keys_->item(i);
+        if (item->data(Qt::UserRole + 1).toInt() == pose) {
+            if (item->isHidden()) {
+                if (motionFilter_) motionFilter_->setCurrentIndex(0);
+                if (keySearch_) keySearch_->clear();
+                applyKeyFilters();
+            }
             keys_->setCurrentItem(item);
             keys_->scrollToItem(item);
             return;
@@ -221,8 +412,19 @@ QImage SceneKeyPicker::firstFrame(int state,int variant)const{
 void SceneKeyPicker::loadBank(){
     emit placementCancelled();
     timer_->stop();player_=std::monostate{};state_=-1;
+    const int previousVariant = variants_->currentData().toInt();
     const QSignalBlocker guard(variants_);variants_->clear();
     try{
+        if (kind_->currentIndex() == 2) {
+            const int cls = banks_->currentData().toInt();
+            const int initialFlags = (previousVariant >= 0 && previousVariant <= 3) ? previousVariant : 0;
+            for (int flags = 0; flags < 4; ++flags)
+                variants_->addItem(QString("Flags %1 / %2").arg(flags & 1).arg((flags >> 1) & 1), flags);
+            variants_->setCurrentIndex(initialFlags);
+            art_ = ActorArt::loadBody(rom_, cls, cls, initialFlags & 1, (initialFlags >> 1) & 1, bodyAnimations_);
+            loadKeys();
+            return;
+        }
         art_=ActorArt::load(rom_,banks_->currentData().toInt());
         const auto count=art_->variantCount(rom_,artwork_.value(art_->descriptorKey()));int firstVisible=-1;
         for(int variant=0;variant<count;++variant){
@@ -238,23 +440,55 @@ void SceneKeyPicker::loadKeys(){
     QSignalBlocker guard(keys_);keys_->clear();
     try{
         if(!art_)return;QMap<int,KeyFrames> counts;const int variant=variants_->currentData().toInt();
-        for(const auto &key:art_->selections()){
-            auto item=new QListWidgetItem(QString("Key %1\nFacing %2").arg(key.animation).arg(key.facing),keys_);
-            item->setData(Qt::UserRole,key.state);item->setData(Qt::UserRole+1,key.animation);item->setData(Qt::UserRole+2,key.facing);
-            try{const auto image=firstFrame(key.state,variant);if(!image.isNull())item->setIcon(QPixmap::fromImage(image.scaled(64,64,Qt::KeepAspectRatio,Qt::FastTransformation)));
-                item->setData(Qt::UserRole+5,!image.isNull());
-                if(!counts.contains(key.state)){
-                    if(kind_->currentIndex()==1)counts[key.state]=countFrames(SpritePosePlayer(rom_,*art_,key.state));
-                    else {ActorPosePlayer player(rom_,*art_,key.state);player.setLinkedObjectKnownAbsent(true);counts[key.state]=countFrames(player);}
+        if (art_->isBody()) {
+            for (int state = 0; state < art_->poses().size(); ++state) {
+                auto item = new QListWidgetItem(bodyPoseLabel(state), keys_);
+                item->setData(Qt::UserRole, state);
+                item->setData(Qt::UserRole + 1, state);
+                item->setData(Qt::UserRole + 2, 0);
+                try {
+                    const auto image = firstFrame(state, 0);
+                    if (!image.isNull())
+                        item->setIcon(QPixmap::fromImage(image.scaled(64, 64, Qt::KeepAspectRatio, Qt::FastTransformation)));
+                    item->setData(Qt::UserRole + 5, !image.isNull());
+                    ActorPosePlayer player(rom_, *art_, state);
+                    player.setLinkedObjectKnownAbsent(true);
+                    const auto count = countFrames(player);
+                    item->setData(Qt::UserRole + 3, count.count);
+                    item->setData(Qt::UserRole + 4, count.loops);
+                    item->setText(item->text() + QString("\n%1 frame%2%3")
+                                                     .arg(count.count)
+                                                     .arg(count.count == 1 ? "" : "s")
+                                                     .arg(count.loops ? " · loop" : ""));
+                } catch (const std::exception &e) {
+                    item->setText(item->text() + "\nCount unavailable");
+                    item->setToolTip(QString::fromUtf8(e.what()));
                 }
-                const auto count=counts[key.state];item->setData(Qt::UserRole+3,count.count);item->setData(Qt::UserRole+4,count.loops);
-                item->setText(item->text()+QString("\n%1 frame%2%3").arg(count.count).arg(count.count==1?"":"s").arg(count.loops?" · loop":""));
-                item->setToolTip(QString("%1 distinct artwork frames reached by this animation, including linked states. %2").arg(count.count).arg(count.loops?"The animation loops.":"The animation finishes."));
-                if(image.isNull()){item->setText(item->text()+"\nEmpty appearance");item->setToolTip(item->toolTip()+" No visible artwork in this appearance; select another appearance above.");}
             }
-            catch(const std::exception &e){item->setText(item->text()+"\nCount unavailable");item->setToolTip(QString::fromUtf8(e.what()));}
+            applyKeyFilters();
+            status_->setText(QString("Class %1 · %2 body poses. Choose a pose to preview it.")
+                                 .arg(art_->sourceClass())
+                                 .arg(keys_->count()));
+        } else {
+            for(const auto &key:art_->selections()){
+                auto item=new QListWidgetItem(QString("Key %1\nFacing %2").arg(key.animation).arg(key.facing),keys_);
+                item->setData(Qt::UserRole,key.state);item->setData(Qt::UserRole+1,key.animation);item->setData(Qt::UserRole+2,key.facing);
+                try{const auto image=firstFrame(key.state,variant);if(!image.isNull())item->setIcon(QPixmap::fromImage(image.scaled(64,64,Qt::KeepAspectRatio,Qt::FastTransformation)));
+                    item->setData(Qt::UserRole+5,!image.isNull());
+                    if(!counts.contains(key.state)){
+                        if(kind_->currentIndex()==1)counts[key.state]=countFrames(SpritePosePlayer(rom_,*art_,key.state));
+                        else {ActorPosePlayer player(rom_,*art_,key.state);player.setLinkedObjectKnownAbsent(true);counts[key.state]=countFrames(player);}
+                    }
+                    const auto count=counts[key.state];item->setData(Qt::UserRole+3,count.count);item->setData(Qt::UserRole+4,count.loops);
+                    item->setText(item->text()+QString("\n%1 frame%2%3").arg(count.count).arg(count.count==1?"":"s").arg(count.loops?" · loop":""));
+                    item->setToolTip(QString("%1 distinct artwork frames reached by this animation, including linked states. %2").arg(count.count).arg(count.loops?"The animation loops.":"The animation finishes."));
+                    if(image.isNull()){item->setText(item->text()+"\nEmpty appearance");item->setToolTip(item->toolTip()+" No visible artwork in this appearance; select another appearance above.");}
+                }
+                catch(const std::exception &e){item->setText(item->text()+"\nCount unavailable");item->setToolTip(QString::fromUtf8(e.what()));}
+            }
+            applyKeyFilters();
+            status_->setText(QString("Bank %1 · %2 keys. Choose an animation to preview it.").arg(art_->bank()).arg(keys_->count()));
         }
-        status_->setText(QString("Bank %1 · %2 keys. Choose an animation to preview it.").arg(art_->bank()).arg(keys_->count()));
     }catch(const std::exception &e){art_.reset();status_->setText(QString::fromUtf8(e.what()));}
     image_->clear();
     guard.unblock();
@@ -271,7 +505,7 @@ void SceneKeyPicker::restart(){
     timer_->stop();ticks_=0;finished_=false;visited_.clear();try{
         const int variant=variants_->currentData().toInt();
         if(kind_->currentIndex()==1)player_.emplace<SpritePosePlayer>(rom_,*art_,state_,variant);
-        else {player_.emplace<ActorPosePlayer>(rom_,*art_,state_,variant);std::get<ActorPosePlayer>(player_).setLinkedObjectKnownAbsent(true);}
+        else {player_.emplace<ActorPosePlayer>(rom_,*art_,state_,art_->isBody()?art_->bodyVariant():variant);std::get<ActorPosePlayer>(player_).setLinkedObjectKnownAbsent(true);}
         step();if(play_->isChecked())timer_->start();
     }catch(const std::exception &e){player_=std::monostate{};status_->setText(QString::fromUtf8(e.what()));}
 }
@@ -294,6 +528,26 @@ void SceneKeyPicker::draw(){
     if(auto p=std::get_if<ActorPosePlayer>(&player_))image=frameImage(rom_,*art_,p->actor().frame,variant,QByteArray(reinterpret_cast<const char *>(p->actor().material),16),artwork_);
     if(auto p=std::get_if<SpritePosePlayer>(&player_))image=frameImage(rom_,*art_,p->sprite().frame,variant,QByteArray(reinterpret_cast<const char *>(p->sprite().color),16),artwork_);
     image_->setPixmap(image.isNull()?QPixmap{}:QPixmap::fromImage(image.scaled(image_->size(),Qt::KeepAspectRatio,Qt::FastTransformation)));
-    const auto item=keys_->currentItem();if(item)status_->setText(QString("%1 · Bank %2 · key %3 · facing %4\nAppearance %5 · %6 s%7").arg(kind_->currentText()).arg(art_->bank()).arg(item->data(Qt::UserRole+1).toInt()).arg(item->data(Qt::UserRole+2).toInt()).arg(variant).arg(ticks_/30.,0,'f',2).arg(item->data(Qt::UserRole+5).toBool()?"":" · no visible artwork"));
+    const auto item=keys_->currentItem();
+    if (item && art_) {
+        if (art_->isBody()) {
+            status_->setText(QString("Class body · Class %1 · pose %2\nFlags %3/%4 · %5 s%6")
+                                 .arg(art_->sourceClass())
+                                 .arg(item->data(Qt::UserRole + 1).toInt())
+                                 .arg(variant & 1)
+                                 .arg((variant >> 1) & 1)
+                                 .arg(ticks_ / 30., 0, 'f', 2)
+                                 .arg(item->data(Qt::UserRole + 5).toBool() ? "" : " · no visible artwork"));
+        } else {
+            status_->setText(QString("%1 · Bank %2 · key %3 · facing %4\nAppearance %5 · %6 s%7")
+                                 .arg(kind_->currentText())
+                                 .arg(art_->bank())
+                                 .arg(item->data(Qt::UserRole + 1).toInt())
+                                 .arg(item->data(Qt::UserRole + 2).toInt())
+                                 .arg(variant)
+                                 .arg(ticks_ / 30., 0, 'f', 2)
+                                 .arg(item->data(Qt::UserRole + 5).toBool() ? "" : " · no visible artwork"));
+        }
+    }
 }
 }

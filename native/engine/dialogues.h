@@ -1,14 +1,35 @@
 #pragma once
 #include "engine/dialogue_archive.h"
 #include <QJsonObject>
+#include <QStringList>
 #include <optional>
 namespace lordly {
+struct DialogueSummary {
+    QString speaker;
+    QString text;
+    bool isChoice = false;
+    QString option1, option2;
+    bool hasShake = false;
+    bool usesPlayerName = false;
+    bool playerSpeaker = false;
+};
+struct RichDialogueFields {
+    QString speaker;
+    QString text;
+    bool playerSpeaker = false;
+    bool shake = false;
+    bool centered = false;
+    bool pauseBeforeClose = true;
+};
 class Dialogues {
   public:
     using Table = DialogueArchive::Table;
     static Dialogues load(Rom);
     static QByteArray spokenText(const QString &speaker, const QString &text);
     static std::optional<QPair<QString, QString>> spokenFields(const QByteArray &);
+    static DialogueSummary summarize(const QByteArray &, const QStringList &contextNames = {});
+    static QByteArray encodeRichSpoken(const RichDialogueFields &);
+    static std::optional<RichDialogueFields> parseRichSpoken(const QByteArray &);
     const DialogueArchive &original(Table, int archive) const;
     int entryCount(Table, int archive) const;
     QByteArray entry(Table, int archive, int index) const;

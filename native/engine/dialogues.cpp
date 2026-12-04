@@ -1,6 +1,66 @@
 #include "engine/dialogues.h"
+#include "engine/scene_actions.h"
 #include <QJsonArray>
+#include <QRegularExpression>
 namespace lordly {
+namespace {
+int serifuTokenWidth(char cmd) {
+    switch (cmd) {
+    case '<':
+    case 'F':
+    case 'T':
+    case 'e':
+    case 'f':
+    case 't':
+    case 'v':
+    case 'y':
+        return 5;
+    case 'w':
+        return 6;
+    case '&':
+        return 4;
+    case '!':
+    case '%':
+    case ':':
+    case 'S':
+    case 'l':
+    case 'z':
+        return 3;
+    default:
+        return 2;
+    }
+}
+int displayLengthWithMacros(const QString &s) {
+    int cols = 0;
+    for (int i = 0; i < s.size(); ++i) {
+        if (i + 2 < s.size() && s[i] == '@' && s[i + 1] == '%' && s[i + 2] >= '0' && s[i + 2] <= '3') {
+            cols += 8;
+            i += 2;
+        } else {
+            ++cols;
+        }
+    }
+    return cols;
+}
+int wrapCutWithMacros(const QString &s, int maxCols) {
+    int cols = 0, lastSpace = -1, fallbackCut = 0;
+    for (int i = 0; i < s.size(); ++i) {
+        int stepCols = 1, stepChars = 1;
+        if (i + 2 < s.size() && s[i] == '@' && s[i + 1] == '%' && s[i + 2] >= '0' && s[i + 2] <= '3') {
+            stepCols = 8;
+            stepChars = 3;
+        }
+        if (cols + stepCols > maxCols)
+            break;
+        if (s[i] == ' ')
+            lastSpace = i;
+        cols += stepCols;
+        fallbackCut = i + stepChars;
+        i += stepChars - 1;
+    }
+    return lastSpace >= 1 ? lastSpace : qMax(1, fallbackCut);
+}
+} // namespace
 QByteArray Dialogues::spokenText(const QString &speaker, const QString &text) {
     if (speaker.trimmed().isEmpty() || speaker.size() > 28 || text.trimmed().isEmpty() ||
         text.size() > 4096)
@@ -48,6 +108,237 @@ std::optional<QPair<QString, QString>> Dialogues::spokenFields(const QByteArray 
     try {
         if (spokenText(speaker, body) == words)
             return QPair{speaker, body};
+    } catch (const Error &) {
+    }
+    return {};
+}
+DialogueSummary Dialogues::summarize(const QByteArray &bytes, const QStringList &contextNames) {
+    DialogueSummary out;
+    const auto macroName = [&](int d) {
+        if (d >= 0 && d < contextNames.size() && !contextNames[d].trimmed().isEmpty())
+            return contextNames[d].trimmed();
+        switch (d) {
+        case 0: return QStringLiteral("Magnus");
+        case 1: return QStringLiteral("Speaker");
+        case 2: return QStringLiteral("Order");
+        default: return QStringLiteral("Leader");
+        }
+    };
+    if (const auto opts = SceneActions::choiceOptions(bytes)) {
+        out.isChoice = true;
+        out.usesPlayerName = true;
+        out.playerSpeaker = true;
+        out.speaker = macroName(0);
+        out.option1 = opts->first;
+        out.option2 = opts->second;
+        out.text = QString("%1 / %2").arg(out.option1, out.option2);
+        return out;
+    }
+    QString rawText;
+    bool sawFirstPrintable = false;
+    bool leadingPlayerMacro = false;
+    bool hasChoice1 = false, hasChoice2 = false;
+    for (int i = 0; i < bytes.size();) {
+        const unsigned char ch = static_cast<unsigned char>(bytes[i]);
+        if (ch == 0)
+            break;
+        if (ch == '{') {
+            const int close = int(bytes.indexOf('}', i + 1));
+            if (close > i) {
+                const auto tag = bytes.mid(i + 1, close - i - 1);
+                if (tag == "T05") {
+                    rawText += "...";
+                    sawFirstPrintable = true;
+                } else if (sawFirstPrintable && !rawText.endsWith('\n') && !rawText.endsWith(' ')) {
+                    rawText += ' ';
+                }
+                i = close + 1;
+                continue;
+            }
+        }
+        if (ch == '@' && i + 1 < bytes.size()) {
+            const char cmd = bytes[i + 1];
+            if (cmd >= '1' && cmd <= '9') {
+                if (cmd == '1') {
+                    hasChoice1 = true;
+                    hasChoice2 = bytes.indexOf("@2", i + 2) >= 0;
+                }
+                break;
+            }
+            if (cmd == 'k') {
+                out.hasShake = true;
+                i += 2;
+                continue;
+            }
+            if (cmd == 'n' || cmd == 'p') {
+                if (sawFirstPrintable && !rawText.endsWith('\n'))
+                    rawText += '\n';
+                i += 2;
+                continue;
+            }
+            if (cmd == '%' && i + 2 < bytes.size() && bytes[i + 2] >= '0' && bytes[i + 2] <= '9') {
+                const int d = bytes[i + 2] - '0';
+                if (d == 0) {
+                    out.usesPlayerName = true;
+                    if (!sawFirstPrintable)
+                        leadingPlayerMacro = true;
+                }
+                rawText += macroName(d);
+                sawFirstPrintable = true;
+                i += 3;
+                continue;
+            }
+            i += qMin(serifuTokenWidth(cmd), int(bytes.size()) - i);
+            continue;
+        }
+        if (ch >= 32 && ch <= 126) {
+            rawText += QChar(ch);
+            if (ch != ' ')
+                sawFirstPrintable = true;
+        }
+        ++i;
+    }
+    while (rawText.startsWith('\n'))
+        rawText.remove(0, 1);
+    while (rawText.endsWith('\n') || rawText.endsWith(' '))
+        rawText.chop(1);
+
+    if (hasChoice1 && hasChoice2) {
+        out.isChoice = true;
+        const auto lines = rawText.split('\n', Qt::SkipEmptyParts);
+        QStringList numbered;
+        for (int idx = 0; idx < lines.size(); ++idx) {
+            const auto trimmed = lines[idx].trimmed();
+            const auto m = QRegularExpression("^[12]\\.\\s*(.+)$").match(trimmed);
+            if (m.hasMatch())
+                numbered << m.captured(1).trimmed();
+            else if (idx == 0 && trimmed.size() <= 28 && out.speaker.isEmpty()) {
+                out.speaker = trimmed;
+                out.playerSpeaker = leadingPlayerMacro;
+            }
+        }
+        if (numbered.size() >= 2) {
+            out.option1 = numbered[0];
+            out.option2 = numbered[1];
+            out.text = QString("%1 / %2").arg(out.option1, out.option2);
+        } else {
+            out.text = rawText.simplified();
+        }
+        return out;
+    }
+
+    const int quoteSplit = rawText.indexOf("\n\"");
+    QString body = rawText;
+    if (quoteSplit > 0 && quoteSplit <= 32 && !rawText.left(quoteSplit).contains('\n')) {
+        out.speaker = rawText.left(quoteSplit).trimmed();
+        out.playerSpeaker = leadingPlayerMacro && out.speaker == macroName(0);
+        body = rawText.mid(quoteSplit + 2);
+        if (body.endsWith('"'))
+            body.chop(1);
+    } else if (body.startsWith('"') && body.endsWith('"') && body.size() >= 2) {
+        body = body.mid(1, body.size() - 2);
+    }
+    QStringList cleanLines;
+    for (const auto &line : body.split('\n')) {
+        const auto s = line.simplified();
+        if (!s.isEmpty())
+            cleanLines << s;
+    }
+    out.text = cleanLines.join('\n');
+    return out;
+}
+QByteArray Dialogues::encodeRichSpoken(const RichDialogueFields &fields) {
+    const QString speakerToken = fields.playerSpeaker ? QStringLiteral("@%0") : fields.speaker.trimmed();
+    if ((!fields.playerSpeaker && (speakerToken.isEmpty() || speakerToken.size() > 28)) ||
+        fields.text.trimmed().isEmpty() || fields.text.size() > 4096)
+        throw Error("Enter a speaker of 1 to 28 characters and dialogue of 1 to 4096 characters.");
+    if (!fields.playerSpeaker) {
+        for (const auto ch : speakerToken)
+            if (ch.unicode() < 32 || ch.unicode() > 126 || QString("@{}").contains(ch))
+                throw Error("Speaker name must use printable ASCII without @ or braces (or enable Player Name).");
+    }
+    for (int i = 0; i < fields.text.size(); ++i) {
+        const auto ch = fields.text[i];
+        if (ch == '\n' || ch == '\r')
+            continue;
+        if (ch == '@' && i + 2 < fields.text.size() && fields.text[i + 1] == '%' &&
+            fields.text[i + 2] >= '0' && fields.text[i + 2] <= '3') {
+            i += 2;
+            continue;
+        }
+        if (ch.unicode() < 32 || ch.unicode() > 126 || QString("@{}").contains(ch))
+            throw Error("Use printable ASCII (and optional @%0..@%3 name tokens) without braces.");
+    }
+    auto normalized = fields.text;
+    normalized.replace("\r\n", "\n").replace('\r', '\n');
+    QStringList lines;
+    for (auto rest : normalized.split('\n')) {
+        rest = rest.trimmed();
+        while (displayLengthWithMacros(rest) > 30) {
+            const int cut = wrapCutWithMacros(rest, 30);
+            lines << rest.left(cut).trimmed();
+            rest = rest.mid(cut).trimmed();
+        }
+        lines << rest;
+    }
+    if (lines.size() > 24)
+        throw Error("This dialogue exceeds eight pages. Split it into another dialogue action.");
+    QStringList pages;
+    for (int i = 0; i < lines.size(); i += 3)
+        pages << lines.mid(i, 3).join("@n");
+    QString prefix;
+    if (fields.centered)
+        prefix += "@x";
+    if (fields.shake)
+        prefix += "@k";
+    const QString suffix = fields.pauseBeforeClose ? QStringLiteral("\"@a@s@c") : QStringLiteral("\"@a@c");
+    return (prefix + speakerToken + "@n\"" + pages.join("@p@c") + suffix).toLatin1();
+}
+std::optional<RichDialogueFields> Dialogues::parseRichSpoken(const QByteArray &bytes) {
+    RichDialogueFields out;
+    QByteArray rest = bytes;
+    for (;;) {
+        if (rest.startsWith("@x") && !out.centered) {
+            out.centered = true;
+            rest = rest.sliced(2);
+        } else if (rest.startsWith("@k") && !out.shake) {
+            out.shake = true;
+            rest = rest.sliced(2);
+        } else {
+            break;
+        }
+    }
+    QString source = QString::fromLatin1(rest);
+    QString suffix;
+    if (source.endsWith("\"@a@s@c")) {
+        out.pauseBeforeClose = true;
+        suffix = "\"@a@s@c";
+    } else if (source.endsWith("\"@a@c")) {
+        out.pauseBeforeClose = false;
+        suffix = "\"@a@c";
+    } else {
+        return {};
+    }
+    const int split = source.indexOf("@n\"");
+    if (split < 1)
+        return {};
+    const auto speaker = source.left(split);
+    if (speaker == "@%0") {
+        out.playerSpeaker = true;
+        out.speaker = "Magnus";
+    } else {
+        out.speaker = speaker;
+    }
+    out.text = source.mid(split + 3, source.size() - split - 3 - suffix.size());
+    out.text.replace("@p@c", "\n").replace("@n", "\n");
+    try {
+        auto canonical = encodeRichSpoken(out);
+        if (canonical == bytes)
+            return out;
+        // Accept @k@x ordering as equivalent to @x@k.
+        if (out.centered && out.shake && bytes.startsWith("@k@x") &&
+            canonical.sliced(4) == bytes.sliced(4))
+            return out;
     } catch (const Error &) {
     }
     return {};

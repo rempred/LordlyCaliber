@@ -263,7 +263,8 @@ class UiTests : public QObject {
         auto rows=editor.findChild<QTableWidget *>("storylineRules");QVERIFY(rows);QVERIFY(rows->rowCount()>=5);
         QSet<int> events;for(int row=0;row<rows->rowCount();++row){QCOMPARE(rows->item(row,2)->text(),QString("Game"));events.insert(rows->item(row,1)->data(Qt::UserRole).toInt());}
         for(int event:{22,23,24,53,54})QVERIFY(events.contains(event));
-        QVERIFY(!editor.findChild<QPushButton *>("storylineEditBranch")->isEnabled());
+        QVERIFY(editor.findChild<QPushButton *>("storylineEditBranch")->isEnabled());
+        QCOMPARE(editor.findChild<QPushButton *>("storylineEditBranch")->text(), QString("Edit entry conditions…"));
         QVERIFY(!editor.findChild<QPushButton *>("storylineRemoveBranch")->isEnabled());
         QVERIFY(editor.findChild<QPushButton *>("storylineOpenEvent")->isEnabled());
         auto badge=editor.findChild<QLabel *>("storylineWipBadge");QVERIFY(badge);QVERIFY(!editor.findChild<QLabel *>("cutsceneWipBadge"));
@@ -3841,7 +3842,8 @@ QVERIFY(editor.grab().save("campaign-world-map.png"));
             add->click();
             auto preview = editor.findChild<ScenePreview *>();
             auto pages = editor.findChild<QTabWidget *>("cutsceneDetailPages");
-            pages->setCurrentWidget(preview);
+            auto workspace = editor.findChild<QWidget *>("cutsceneWorkspace");
+            pages->setCurrentWidget(workspace ? workspace : preview);
             QVERIFY(preview->findChild<QLabel *>("scenePreviewContext")
                         ->text()
                         .contains("class-default equipment"));
@@ -3853,7 +3855,7 @@ QVERIFY(editor.grab().save("campaign-world-map.png"));
             QCOMPARE(actors->count(), 1);
             QCOMPARE(actors->currentData().toInt(), 5);
             const auto expectedState =
-                QString("Class pair 84 / 85 Â· X 40.000 Â· Y 0.000 Â· Z 10.000");
+                QString("Class pair 84 / 85 · X 40.000 · Y 0.000 · Z 10.000");
             auto actorState = preview->findChild<QLabel *>("sceneActorState");
             QCOMPARE(actorState->text(), expectedState);
             step->click();
@@ -3899,7 +3901,7 @@ QVERIFY(editor.grab().save("campaign-world-map.png"));
             QTRY_COMPARE(preview->property("sceneTick").toInt(), 2);
             QCOMPARE(preview->actorAt(actorPixel), 5);
             QTest::mouseDClick(view->viewport(), Qt::LeftButton, Qt::NoModifier, viewportPoint);
-            QCOMPARE(pages->currentWidget(), actions);
+            QVERIFY(pages->currentWidget()->isAncestorOf(actions) && actions->isVisible());
             QCOMPARE(field(0)->text(), QString("5"));
             QCOMPARE(field(1)->text(), QString("84"));
             const auto beforePosition = project.scenePrograms()->program(id).source;
@@ -3907,17 +3909,17 @@ QVERIFY(editor.grab().save("campaign-world-map.png"));
             auto choose = actions->findChild<QPushButton *>("sceneActionChoosePosition");
             QVERIFY(choose->isVisible() && choose->isEnabled());
             choose->click();
-            QCOMPARE(pages->currentWidget(), preview);
+            QVERIFY(pages->currentWidget()->isAncestorOf(preview) && preview->isVisible());
             QVERIFY(preview->findChild<QPushButton *>("sceneCancelPosition")->isVisible());
             preview->findChild<QPushButton *>("sceneCancelPosition")->click();
             QCOMPARE(undo.index(), beforeUndo);
             QCOMPARE(project.scenePrograms()->program(id).source, beforePosition);
-            pages->setCurrentWidget(actions);
+            pages->setCurrentWidget(workspace ? workspace : actions);
             choose->click();
             QCoreApplication::processEvents();
             QTest::mouseClick(view->viewport(), Qt::LeftButton, Qt::NoModifier,
                               view->mapFromScene(QPointF(170, 150)));
-            QCOMPARE(pages->currentWidget(), actions);
+            QVERIFY(pages->currentWidget()->isAncestorOf(actions) && actions->isVisible());
             QCOMPARE(undo.index(), beforeUndo + 1);
             const auto placed = project.scenePrograms()->program(id);
             QVERIFY(placed.source != beforePosition);
@@ -3926,11 +3928,11 @@ QVERIFY(editor.grab().save("campaign-world-map.png"));
             QCOMPARE(project.scenePrograms()->program(id).source, beforePosition);
             undo.redo();
             QCOMPARE(project.scenePrograms()->program(id).source, placed.source);
-            pages->setCurrentWidget(preview);
+            pages->setCurrentWidget(workspace ? workspace : preview);
             seek->setValue(2);
             QTRY_COMPARE(preview->property("sceneTick").toInt(), 2);
             QVERIFY(preview->renderedFrame() != frame);
-            pages->setCurrentWidget(actions);
+            pages->setCurrentWidget(workspace ? workspace : actions);
             position->setCurrentIndex(position->count() - 1);
             kind->setCurrentIndex(kind->findData(7));
             add->click();
@@ -3942,7 +3944,7 @@ QVERIFY(editor.grab().save("campaign-world-map.png"));
             QCoreApplication::processEvents();
             QTest::mouseClick(view->viewport(), Qt::LeftButton, Qt::NoModifier,
                               view->mapFromScene(QPointF(150, 140)));
-            QCOMPARE(pages->currentWidget(), actions);
+            QVERIFY(pages->currentWidget()->isAncestorOf(actions) && actions->isVisible());
             const auto destination = project.scenePrograms()->program(id);
             QCOMPARE(destination.commands[1].operands, placed.commands[1].operands);
             QCOMPARE(destination.commands[moveCommand].opcode, quint32(7));
@@ -7822,7 +7824,8 @@ QVERIFY(editor.grab().save("campaign-world-map.png"));
                     scenes->setCurrentRow(i);
             auto preview = editor.findChild<ScenePreview *>();
             auto pages = editor.findChild<QTabWidget *>("cutsceneDetailPages");
-            pages->setCurrentWidget(preview);
+            auto workspace = editor.findChild<QWidget *>("cutsceneWorkspace");
+            pages->setCurrentWidget(workspace ? workspace : preview);
             auto seek = preview->findChild<QSpinBox *>("scenePosition");
             seek->setValue(2);
             QTRY_COMPARE(preview->property("sceneTick").toInt(), 2);
@@ -7864,7 +7867,7 @@ QVERIFY(editor.grab().save("campaign-world-map.png"));
             QTest::mouseDClick(view->viewport(), Qt::LeftButton, Qt::NoModifier, viewportPoint);
             QCOMPARE(selected.count(), 1);
             auto actions = editor.findChild<SceneActionEditor *>();
-            QCOMPARE(pages->currentWidget(), actions);
+            QVERIFY(pages->currentWidget()->isAncestorOf(actions) && actions->isVisible());
             QVERIFY(actions->findChild<QListWidget *>("sceneActionList")
                         ->currentItem()
                         ->text()
@@ -7872,7 +7875,7 @@ QVERIFY(editor.grab().save("campaign-world-map.png"));
             QCOMPARE(actions->findChild<QLineEdit *>("sceneActionField0")->text(), QString("0"));
             QCOMPARE(actions->findChild<QLineEdit *>("sceneActionField4")->text(), QString("48"));
             QCOMPARE(project.scenePrograms()->json(), before);
-            pages->setCurrentWidget(preview);
+            pages->setCurrentWidget(workspace ? workspace : preview);
             QCoreApplication::processEvents();
             QVERIFY(editor.grab().save("scene-sprite-selection.png"));
             // Direct extended placement now navigates to its rotation Actions fields.
@@ -7883,7 +7886,7 @@ QVERIFY(editor.grab().save("campaign-world-map.png"));
                                                 0, 180, quint32(-1), quint32(-1), quint32(-1)};
             extended.replace(id, raw.encode());
             pushSceneProgramChange(&project, &undo, "Use extended sprite placement", extended);
-            pages->setCurrentWidget(preview);
+            pages->setCurrentWidget(workspace ? workspace : preview);
             seek->setValue(2);
             QTRY_COMPARE(preview->property("sceneTick").toInt(), 2);
             QVERIFY(!preview->property("sceneStopped").toBool());
@@ -7892,7 +7895,7 @@ QVERIFY(editor.grab().save("campaign-world-map.png"));
             QCoreApplication::processEvents();
             QTest::mouseDClick(view->viewport(), Qt::LeftButton, Qt::NoModifier,
                                view->mapFromScene(QPointF(rawPixel) + QPointF(.5, .5)));
-            QCOMPARE(pages->currentWidget(), actions);
+            QVERIFY(pages->currentWidget()->isAncestorOf(actions) && actions->isVisible());
             QVERIFY(actions->findChild<QListWidget *>("sceneActionList")
                         ->currentItem()
                         ->text()
@@ -7905,7 +7908,7 @@ QVERIFY(editor.grab().save("campaign-world-map.png"));
             extended.replace(id, raw.encode());
             pushSceneProgramChange(&project, &undo, "Use path orientation", extended);
             preview->findSpriteAction(extended.resource(id).selectors.first(), 0);
-            QCOMPARE(pages->currentWidget(), actions);
+            QVERIFY(pages->currentWidget()->isAncestorOf(actions) && actions->isVisible());
             QVERIFY(actions->findChild<QListWidget *>("sceneActionList")->currentItem()->text()
                         .contains("Create sprite with path heading"));
             raw.commands[point + 1].operands[9] = 0x08880003;

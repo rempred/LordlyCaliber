@@ -29,10 +29,21 @@ QVector<SceneChoice> SceneActions::choices(const DirectorProgram &p) {
         if (join == a || join == b)
             continue;
         int endB = endA + 3;
-        while (endB + 1 < c.size() &&
-               !(matches(endB, 0x59, {join}) && matches(endB + 1, 0x80000005, {join})))
+        int endAfterJoin = -1;
+        while (endB + 1 < c.size()) {
+            if (matches(endB, 0x59, {join}) && matches(endB + 1, 0x80000005, {join})) {
+                endAfterJoin = endB + 2;
+                break;
+            }
+            if (endB + 3 < c.size() && matches(endB, 0x59, {join}) &&
+                matches(endB + 1, 0x80000002) && matches(endB + 2, 0x80000000) &&
+                matches(endB + 3, 0x80000005, {join})) {
+                endAfterJoin = endB + 4;
+                break;
+            }
             ++endB;
-        if (endB + 1 >= c.size())
+        }
+        if (endAfterJoin < 0)
             continue;
         // Do not absorb a label that unrelated native code enters or defines.
         bool privateLabels = true;
@@ -45,7 +56,7 @@ QVector<SceneChoice> SceneActions::choices(const DirectorProgram &p) {
             privateLabels &= definitions == 1 && references == (label == join ? 2 : 1);
         }
         if (privateLabels)
-            result << SceneChoice{i, i + 16, endA, endA + 3, endB, endB + 2};
+            result << SceneChoice{i, i + 16, endA, endA + 3, endB, endAfterJoin};
     }
     return result;
 }

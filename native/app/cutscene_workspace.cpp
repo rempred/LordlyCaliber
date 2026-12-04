@@ -1,8 +1,11 @@
 #include "app/cutscene_editor.h"
+#include "app/main_window.h"
 #include "app/scene_preview.h"
 #include "app/scene_action_editor.h"
 #include "app/scene_timeline.h"
 #include "app/scene_key_picker.h"
+#include "engine/event_authoring.h"
+#include "engine/event_script.h"
 #include "engine/project.h"
 #include "engine/event_flow.h"
 #include "app/event_tree_dialog.h"
@@ -68,6 +71,11 @@ void CutsceneEditor::createWorkspace(QTabWidget *pages){
     stepInspectorToggle_->setChecked(true);
     stepInspectorToggle_->setToolTip("Show or hide the inline step inspector beside the stage.");
     heading->addWidget(stepInspectorToggle_);
+    auto techToggle = new QPushButton("Technical tabs");
+    techToggle->setObjectName("sceneToggleTechnicalTabs");
+    techToggle->setCheckable(true);
+    techToggle->setToolTip("Show or hide Raw commands, Pose inspector, and Background preview tabs.");
+    heading->addWidget(techToggle);
     auto trigger = new QPushButton("Event trigger…");
     trigger->setObjectName("sceneCreateTrigger");
     heading->addWidget(trigger);
@@ -76,6 +84,41 @@ void CutsceneEditor::createWorkspace(QTabWidget *pages){
     settings->setObjectName("sceneOpenSetup");
     heading->addWidget(settings);
     layout->addLayout(heading);
+
+    provenanceBar_ = new QWidget;
+    provenanceBar_->setObjectName("sceneProvenanceBar");
+    auto provLayout = new QHBoxLayout(provenanceBar_);
+    provLayout->setContentsMargins(0, 0, 0, 2);
+    provLayout->setSpacing(6);
+    backToEventButton_ = new QPushButton("← Back to Event Row");
+    backToEventButton_->setObjectName("sceneBackToEvent");
+    backToEventButton_->hide();
+    provLayout->addWidget(backToEventButton_);
+    provenanceLabel_ = new QLabel;
+    provenanceLabel_->setObjectName("sceneProvenanceLabel");
+    provenanceLabel_->setWordWrap(true);
+    provLayout->addWidget(provenanceLabel_, 1);
+    openLaunchButton_ = new QPushButton("Open Event Row →");
+    openLaunchButton_->setObjectName("sceneOpenLaunchEvent");
+    openLaunchButton_->hide();
+    provLayout->addWidget(openLaunchButton_);
+    provenanceBar_->hide();
+    layout->addWidget(provenanceBar_);
+    connect(backToEventButton_, &QPushButton::clicked, this, [this] {
+        if (!returnLocation_.editor.isEmpty()) {
+            const auto dest = returnLocation_;
+            returnLocation_ = {};
+            backToEventButton_->hide();
+            if (auto *mw = dynamic_cast<MainWindow *>(window()))
+                mw->navigateTo(dest);
+        }
+    });
+    connect(openLaunchButton_, &QPushButton::clicked, this, [this] {
+        if (!primaryLaunchLocation_.editor.isEmpty()) {
+            if (auto *mw = dynamic_cast<MainWindow *>(window()))
+                mw->navigateTo(primaryLaunchLocation_);
+        }
+    });
 
     auto stageSplit = new QSplitter(Qt::Horizontal);
     stageSplit->setObjectName("cutsceneStageSplit");
@@ -161,16 +204,52 @@ void CutsceneEditor::createWorkspace(QTabWidget *pages){
     action->setCurrentIndex(action->findData(0xbf));
     fields->addRow("Action", action);
     fields->addRow("Insert", where);
+    auto composerStatus = new QLabel;
+    composerStatus->setObjectName("sceneWorkspaceStatus");
+    composerStatus->setWordWrap(true);
+    composerStatus->hide();
+    fields->addRow(composerStatus);
     auto buttons = new QDialogButtonBox(QDialogButtonBox::Cancel);
-    buttons->addButton("Add step", QDialogButtonBox::AcceptRole)->setObjectName("sceneWorkspaceAdd");
+    auto addStepBtn = buttons->addButton("Add step", QDialogButtonBox::AcceptRole);
+    addStepBtn->setObjectName("sceneWorkspaceAdd");
     fields->addRow(buttons);
+    auto validateComposer = [=, this] {
+        if (where->count() == 0) {
+            addStepBtn->setEnabled(false);
+            return;
+        }
+        const int explicitCmd =
+            where->currentData().isValid() ? where->currentData().toInt() : -1;
+        const int dest =
+            actionEditor_->resolveWorkspaceDestination(where->currentIndex(), explicitCmd);
+        QString reason;
+        bool ok = true;
+        if (dest == -2) {
+            // At playhead
+            if (scenePreview_->property("sceneStopped").toBool() &&
+                scenePreview_->commandTimes().isEmpty()) {
+                ok = false;
+                reason = "Advance or scrub playback first, or choose a step/branch destination.";
+            }
+        } else {
+            ok = actionEditor_->canInsertActionAt(action->currentData().toUInt(), dest, &reason);
+        }
+        addStepBtn->setEnabled(ok);
+        composerStatus->setText(reason);
+        composerStatus->setVisible(!ok && !reason.isEmpty());
+    };
+    connect(action, &QComboBox::currentIndexChanged, composer, validateComposer);
+    connect(where, &QComboBox::currentIndexChanged, composer, validateComposer);
     connect(compose, &QPushButton::clicked, this, [=, this] {
         scenePreview_->pauseForEditing();
         where->clear();
         where->addItems({"At playhead", "Before selected step", "After selected step"});
-        for (const auto &[label, command] : actionEditor_->storyDestinations()) where->addItem(label, command);
+        for (const auto &[label, command] : actionEditor_->storyDestinations())
+            where->addItem(label, command);
         const int ending = where->findText("End of scene");
-        if (ending >= 0) where->setCurrentIndex(ending);
+        if (ending >= 0)
+            where->setCurrentIndex(ending);
+        validateComposer();
         composer->open();
     });
     connect(buttons, &QDialogButtonBox::rejected, composer, &QDialog::reject);
@@ -217,7 +296,7 @@ void CutsceneEditor::createWorkspace(QTabWidget *pages){
         if (pages->tabText(i) == "Commands") pages->setTabText(i, "Raw commands");
     connect(scenePreview_,&ScenePreview::timelineChanged,timeline_,&SceneTimeline::updatePlayback);
     connect(timeline_,&SceneTimeline::timeSelected,scenePreview_,&ScenePreview::seekToUpdate);
-    connect(timeline_,&SceneTimeline::commandSelected,this,[this](int c){actionEditor_->selectCommand(c);timeline_->selectCommand(c);const auto &p=programs().program(selectedScene());if(c>=0&&c<p.commands.size()&&scenePreview_->commandTimes().contains(p.commands[c].word))scenePreview_->seekToCommand(p.commands[c].word);});
+    connect(timeline_,&SceneTimeline::commandSelected,this,[this](int c){actionEditor_->selectCommand(c);timeline_->selectCommand(c);const auto &p=programs().program(selectedScene());if(c>=0&&c<p.commands.size())scenePreview_->seekToCommand(p.commands[c].word);});
     connect(timeline_,&SceneTimeline::commandActivated,this,[this](int c){actionEditor_->selectCommand(c);focusStepInspector();});
     connect(actionEditor_,&SceneActionEditor::commandSelected,timeline_,&SceneTimeline::selectCommand);
     connect(actionEditor_, &SceneActionEditor::dialogueLabelsChanged, timeline_, &SceneTimeline::setDialogueLabels);
@@ -225,12 +304,19 @@ void CutsceneEditor::createWorkspace(QTabWidget *pages){
     advanced->setObjectName("cutsceneRawToggle");
     detailLayout->insertWidget(1, advanced);
     auto showPages = [=, this](bool show) {
+        {
+            const QSignalBlocker b1(advanced);
+            const QSignalBlocker b2(techToggle);
+            advanced->setChecked(show);
+            techToggle->setChecked(show);
+        }
         for (auto widget : {mode_, requests_, images_}) widget->setVisible(show);
         sceneStatus_->setVisible(show);
         for (int i = 0; i < pages->count(); ++i)
             pages->setTabVisible(i, show || pages->widget(i) == workspace_ || pages->widget(i) == actionEditor_ || pages->tabText(i) == "Dialogue" || pages->tabText(i) == "Background preview");
     };
     connect(advanced, &QCheckBox::toggled, pages, showPages);
+    connect(techToggle, &QPushButton::toggled, pages, showPages);
     showPages(false);
 }
 void CutsceneEditor::createCastTools(QVBoxLayout *previewLayout) {
@@ -242,6 +328,15 @@ void CutsceneEditor::createCastTools(QVBoxLayout *previewLayout) {
     tools->addWidget(new QLabel("Cast"));
     cast->setMaximumWidth(210);
     tools->addWidget(cast);
+    auto castWho = new QLabel;
+    castWho->setObjectName("sceneSelectedCastName");
+    tools->addWidget(castWho);
+    connect(cast, &QComboBox::currentIndexChanged, this, [cast, castWho] {
+        const auto who = cast->currentData(Qt::UserRole + 2).toString();
+        castWho->setText(who.isEmpty() ? QString{} : QString("(%1)").arg(who));
+        castWho->setVisible(!who.isEmpty());
+    });
+    castWho->hide();
     auto reposition = new QPushButton("Reposition");
     reposition->setObjectName("sceneReposition");
     auto move = new QPushButton("Move…");
@@ -305,6 +400,7 @@ void CutsceneEditor::createArtworkDialog(QPushButton *addCast, QPushButton *anim
     keyPicker_ = new SceneKeyPicker(rom_);
     keyPicker_->setObjectName("cutscenePlacementLibrary");
     if (project_->combatArtwork()) keyPicker_->setArtwork(project_->combatArtwork()->previewEdits());
+    keyPicker_->setBodyAnimations(project_->bodyAnimationData());
     libraryLayout->addWidget(keyPicker_, 1);
     libraryLayout->addWidget(keyPicker_->auditionWidget());
     auto libraryButtons = new QDialogButtonBox(QDialogButtonBox::Cancel);
@@ -328,14 +424,25 @@ void CutsceneEditor::createArtworkDialog(QPushButton *addCast, QPushButton *anim
         library->setProperty("changingAnimation", changingAnimation);
         library->setWindowTitle(changingAnimation ? tr("Animation for %1").arg(cast->currentText()) : tr("Add an actor or sprite"));
         useKey->setText(changingAnimation ? "Apply animation" : "Place on stage");
-        if (changingAnimation) kind->setCurrentIndex(scenePreview_->selectedObject().kind == SceneObjectKind::Sprite ? 1 : 0);
-        kind->setEnabled(!changingAnimation);
+        const auto record = changingAnimation ? scenePreview_->selectedObjectRecord() : QByteArray{};
+        const bool isSprite = changingAnimation && scenePreview_->selectedObject().kind == SceneObjectKind::Sprite;
+        const bool isClassBody = changingAnimation && !isSprite && record.size() >= 0x150 && u8(record, 0x13d) == 1;
         if (changingAnimation) {
-            const auto record = scenePreview_->selectedObjectRecord();
-            const bool sprite = kind->currentIndex() == 1;
-            if (!record.isEmpty()) keyPicker_->selectArtwork(
-                int(u32(record,sprite ? 0x30 : 0xe8)), u8(record,sprite ? 0x4c : 0x146),
-                qint16(u16(record,sprite ? 0x44 : 0x138)), u8(record,sprite ? 0x4b : 0x13f));
+            kind->setCurrentIndex(isClassBody ? 2 : isSprite ? 1 : 0);
+        } else if (kind->currentIndex() == 2) {
+            kind->setCurrentIndex(0);
+        }
+        kind->setEnabled(!changingAnimation);
+        if (changingAnimation && !record.isEmpty()) {
+            if (isClassBody) {
+                const int bodyFlags = (u8(record, 0x143) ? 1 : 0) | (u8(record, 0x144) ? 2 : 0);
+                keyPicker_->selectBodyPose(qint32(u32(record, 0xe8)), bodyFlags,
+                                           qint16(u16(record, 0x138)));
+            } else {
+                keyPicker_->selectArtwork(
+                    int(u32(record, isSprite ? 0x30 : 0xe8)), u8(record, isSprite ? 0x4c : 0x146),
+                    qint16(u16(record, isSprite ? 0x44 : 0x138)), u8(record, isSprite ? 0x4b : 0x13f));
+            }
         }
         keyPicker_->openLibrary(!changingAnimation);
         allowKey();
@@ -349,10 +456,16 @@ void CutsceneEditor::createArtworkDialog(QPushButton *addCast, QPushButton *anim
         const auto key = keyPicker_->selectedKey();
         if (key.isEmpty()) return;
         if (!library->property("changingAnimation").toBool()) {
+            if (key[0] == 2) return;
             scenePreview_->armAssetPlacement(key[0] == 1, key[1], key[2], key[3], key[4]);
             return;
         }
         const auto object = scenePreview_->selectedObject();
+        if (key[0] == 2) {
+            actionEditor_->playBodyPose(object.slot, key[1], key[4], key[2],
+                                        scenePreview_->selectedObjectRecord());
+            return;
+        }
         actionEditor_->playObjectKey(key[0] == 1, object.slot, key[1], key[2], key[3],
                                      scenePreview_->selectedObjectRecord(), key[4]);
     });

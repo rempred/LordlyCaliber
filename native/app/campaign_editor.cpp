@@ -81,11 +81,12 @@ QPushButton *button(QBoxLayout *layout, const QString &text, const QString &name
     layout->addWidget(b);
     return b;
 }
-QString conditions(const QJsonArray &a) {
+QString conditions(const QJsonArray &a, const SceneEvents *events = nullptr) {
     QStringList text;
     for (const auto &v : a) {
         const auto c = v.toObject();
-        text << EventScript::flagName(c["flag"].toInt()) +
+        const int fid = c["flag"].toInt();
+        text << (events ? events->flagName(fid, 0) : EventScript::flagName(fid)) +
                     (c["value"].toBool() ? " = ON" : " = OFF");
     }
     return text.isEmpty() ? QString("Always") : text.join("; ");
@@ -932,6 +933,10 @@ void CampaignEditor::openCutscene(int selector,int eventRow,int requestOffset) {
                     scenes->item(row)->data(Qt::UserRole + 1).toString() == id.authoredId) {
                     scenes->setCurrentRow(row);
                     scenes->scrollToItem(scenes->item(row));
+                    if (auto *ce = story_->findChild<CutsceneEditor *>())
+                        ce->setReturnLocation(eventRow >= 0
+                                                  ? EditLocation{"story-event", eventRow, requestOffset}
+                                                  : EditLocation{});
                     if(eventRow>=0 && requestOffset>=0)
                         if(auto preview=story_->currentWidget()->findChild<ScenePreview *>())
                             preview->selectEventLaunch(eventRow,requestOffset);
@@ -956,7 +961,7 @@ void CampaignEditor::refreshFlow() {
             for (const auto &route : routes.routes(node, flowChaos_->value())) {
                 QStringList checks;
                 for (auto it = route.requirements.cbegin(); it != route.requirements.cend(); ++it)
-                    checks << EventScript::flagName(it.key()) + (it.value() ? " ON" : " OFF");
+                    checks << project_->sceneEvents()->flagName(it.key(), 0) + (it.value() ? " ON" : " OFF");
                 auto event = new QTreeWidgetItem(
                     parent,
                     {eventName(route.event),
@@ -995,7 +1000,7 @@ void CampaignEditor::showBranches() {
     rules_->setRowCount(rules.size());
     for (int i = 0; i < rules.size(); ++i) {
         const auto rule = rules[i].toObject();
-        auto condition=new QTableWidgetItem(conditions(rule["conditions"].toArray()));condition->setData(Qt::UserRole,i);
+        auto condition=new QTableWidgetItem(conditions(rule["conditions"].toArray(), project_->sceneEvents() ? &*project_->sceneEvents() : nullptr));condition->setData(Qt::UserRole,i);
         rules_->setItem(i, 0, condition);
         auto item = new QTableWidgetItem(eventName(rule["event"].toInt()));
         item->setData(Qt::UserRole, rule["event"]);
@@ -1017,7 +1022,7 @@ void CampaignEditor::showBranches() {
             const auto &route=original[index];
             QStringList checks;
             for (auto it = route.requirements.cbegin(); it != route.requirements.cend(); ++it)
-                checks << EventScript::flagName(it.key()) + (it.value() ? " = ON" : " = OFF");
+                checks << project_->sceneEvents()->flagName(it.key(), 0) + (it.value() ? " = ON" : " = OFF");
             if(chaosValues[index].size()!=101) {
                 QStringList ranges;const auto &values=chaosValues[index];
                 for(int i=0;i<values.size();) {
@@ -1070,7 +1075,12 @@ void CampaignEditor::showBranchConditions() {
     if(custom>=0) {
         const auto all=project_->sceneEvents()->flagEdits()["0"].toObject()[QString::number(node)].toArray();
         if(custom>=all.size())return;const auto rule=all[custom].toObject();const auto conditions=rule["conditions"].toArray();
-        for(int i=0;i<conditions.size();++i){const auto c=conditions[i].toObject();const int flag=c["flag"].toInt();auto form=makeCheck(i+1);auto flagBox=makeFlag(flag,0,255);auto state=makeState(flag,c["value"].toBool());form->addRow("Flag",flagBox);form->addRow("State",state);links(form,flag);
+        for(int i=0;i<conditions.size();++i){const auto c=conditions[i].toObject();const int flag=c["flag"].toInt();auto form=makeCheck(i+1);
+            auto flagBox=new QComboBox;flagBox->setObjectName(QString("branchFlag_%1").arg(flag));flagBox->setEditable(true);flagBox->setInsertPolicy(QComboBox::NoInsert);flagBox->setMinimumContentsLength(20);flagBox->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
+            for(auto [fid,label]:project_->sceneEvents()->flagChoices(0).asKeyValueRange())flagBox->addItem(label,fid);
+            if(flagBox->findData(flag)<0)flagBox->addItem(project_->sceneEvents()->flagName(flag,0),flag);
+            flagBox->setCurrentIndex(flagBox->findData(flag));flagBox->completer()->setFilterMode(Qt::MatchContains);flagBox->completer()->setCaseSensitivity(Qt::CaseInsensitive);flagBox->lineEdit()->setCursorPosition(0);
+            auto state=makeState(flag,c["value"].toBool());form->addRow("Flag",flagBox);form->addRow("State",state);links(form,flag);
             auto update=[=,this](const QString &key,QJsonValue value){changeBranch([=](SceneEvents &events){auto rules=events.flagEdits()["0"].toObject()[QString::number(node)].toArray();auto r=rules[custom].toObject();auto tests=r["conditions"].toArray();auto test=tests[i].toObject();test[key]=value;tests[i]=test;r["conditions"]=tests;rules[custom]=r;events.setWorldRules(node,rules);},"Edit entry condition");};
             connect(flagBox,&QComboBox::activated,this,[=](int at){update("flag",flagBox->itemData(at).toInt());});connect(state,&QComboBox::activated,this,[=](int at){update("value",state->itemData(at).toInt()!=0);});
         }

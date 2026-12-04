@@ -46,23 +46,28 @@ qint32 SceneActors::dialoguePortrait(int slot) const {
                                         : placement && placement->layout.hasClassDialoguePortraits();
         return expanded ? portrait | 256 : portrait;
     }
-    rom_.requireSupported();
-    if (rom_.revision())
+    return automaticBankPortrait(rom_, int(u32(record, 0xe8)), int(u8(record, 0x146)));
+}
+qint32 SceneActors::automaticBankPortrait(const Rom &rom, int bank, int variant) {
+    if (bank < 1 || variant < 0)
+        return 0;
+    rom.requireSupported();
+    if (rom.revision())
         throw Error("Automatic Actor portraits currently require US revision zero");
     // ROM29FF74 uses raw loader8009DBB8, not the decompression loader. Preserve
     // that distinction even where stored bytes resemble a compressed resource.
     constexpr qsizetype at = 0x594280 + 0x1a8e7ae;
-    const quint32 size = u32(rom_.bytes(), at);
-    if (!size || size > 65536 || quint64(at) + 4 + size > quint64(rom_.bytes().size()))
+    const quint32 size = u32(rom.bytes(), at);
+    if (!size || size > 65536 || quint64(at) + 4 + size > quint64(rom.bytes().size()))
         throw Error("Actor portrait resource exceeds its envelope");
-    const auto table = rom_.bytes().mid(at + 4, size);
-    const quint32 bank = u32(record, 0xe8) - 1U;
+    const auto table = rom.bytes().mid(at + 4, size);
+    const quint32 zeroBased = quint32(bank - 1);
     for (qsizetype i = 0; i + 1 < table.size(); i += 2) {
         const auto offset = u16(table, i);
         if (offset == 0xffff)
             return 0;
-        if (quint32(i / 2) == bank) {
-            const qsizetype entry = (quint32(offset) + u8(record, 0x146)) * 2;
+        if (quint32(i / 2) == zeroBased) {
+            const qsizetype entry = (quint32(offset) + quint32(variant)) * 2;
             if (entry + 2 > table.size())
                 throw Error("Native automatic portrait lookup exceeds its resource; choose an "
                             "explicit dialogue portrait");

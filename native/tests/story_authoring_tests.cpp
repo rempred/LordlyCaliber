@@ -1,8 +1,15 @@
+#include "app/cutscene_editor.h"
 #include "app/main_window.h"
+#include "app/scene_action_editor.h"
+#include "app/scene_key_picker.h"
 #include "app/scene_preview.h"
+#include "app/story_flags_editor.h"
 #include "app/theme.h"
+#include "engine/event_flag_links.h"
+#include "engine/event_flow.h"
 #include "engine/project.h"
 #include "engine/scene_actions.h"
+#include "rebuild/scene_logic.h"
 #include <QAction>
 #include <QCheckBox>
 #include <QComboBox>
@@ -10,6 +17,7 @@
 #include <QFileDialog>
 #include <QGraphicsItem>
 #include <QGraphicsView>
+#include <QGroupBox>
 #include <QInputDialog>
 #include <QLabel>
 #include <QLineEdit>
@@ -19,8 +27,10 @@
 #include <QSpinBox>
 #include <QStandardPaths>
 #include <QTabWidget>
+#include <QTableWidget>
 #include <QTemporaryDir>
 #include <QTimer>
+#include <QTreeWidget>
 #include <QtTest>
 
 using namespace lordly;
@@ -31,7 +41,11 @@ QPushButton *button(QWidget *root, const char *name) {
 }
 void click(QWidget *w) {
     QVERIFY(w && w->isVisible() && w->isEnabled());
-    QTest::mouseClick(w, Qt::LeftButton);
+    if (auto *ab = qobject_cast<QAbstractButton *>(w))
+        ab->click();
+    else
+        QTest::mouseClick(w, Qt::LeftButton);
+    QCoreApplication::processEvents();
 }
 void ok(QDialog *d) {
     click(d->findChild<QDialogButtonBox *>()->button(QDialogButtonBox::Ok));
@@ -324,6 +338,464 @@ class StoryAuthoringTests : public QObject {
         auto bytes = exported.rom().bytes();
         Rom::updateChecksum(bytes);
         QCOMPARE(bytes, exported.rom().bytes());
+    }
+
+    void yumilRefusalAndPoseWorkflow() {
+        const auto input = qEnvironmentVariable("LORDLY_TEST_ROM");
+        if (input.isEmpty())
+            QSKIP("US Rev 0 ROM required");
+        QTemporaryDir temporary;
+        QDir out(qEnvironmentVariable("LORDLY_CUTSCENE_UX_OUTPUT", temporary.path()));
+        QVERIFY(QDir().mkpath(out.absolutePath()));
+        const auto projectPath = out.filePath("Yumil Rescue Refusal.json");
+        const auto filename = out.filePath(QFileInfo(input).fileName());
+        if (QFileInfo::exists(filename))
+            QVERIFY(QFile::remove(filename));
+
+        QApplication::setAttribute(Qt::AA_DontUseNativeDialogs);
+        QStandardPaths::setTestModeEnabled(true);
+        applyEditorTheme(*qApp);
+        QTimer dismissFailedDialog;
+        connect(&dismissFailedDialog, &QTimer::timeout, [] {
+            if (QTest::currentTestFailed())
+                if (auto dialog = qobject_cast<QDialog *>(QApplication::activeModalWidget()))
+                    dialog->reject();
+        });
+        dismissFailedDialog.start(200);
+
+        auto reference = Project::fromRom(Rom::open(input));
+        reference.loadScenePrograms();
+        const quint32 s22Key = reference.scenePrograms()->original().selectors().at(22);
+        const quint32 worldBlankKey = 0x1fa8bf4U - 0x594284U;
+
+        MainWindow window;
+        window.resize(1540, 1000);
+        window.show();
+        window.loadRom(input);
+        QTRY_VERIFY_WITH_TIMEOUT(window.findChild<QTabWidget *>("storylineTabs"), 30000);
+        auto *storyline = window.findChild<QTabWidget *>("storylineTabs");
+        tab(qobject_cast<QTabWidget *>(window.centralWidget()), "Story and Cutscenes");
+        tab(storyline, "Cutscenes");
+        auto *cutscenes = storyline->findChild<CutsceneEditor *>();
+        auto *scenes = cutscenes->findChild<QListWidget *>("cutsceneScenes");
+        QTRY_VERIFY_WITH_TIMEOUT(scenes && scenes->count() > 1000, 30000);
+
+        // 1. Technical tabs hidden by default; select Scene 22 (Yumil Rescue)
+        auto *techToggle = cutscenes->findChild<QPushButton *>("sceneToggleTechnicalTabs");
+        QVERIFY(techToggle && !techToggle->isChecked());
+        for (int i = 0; i < scenes->count(); ++i) {
+            if (scenes->item(i)->data(Qt::UserRole).toUInt() == s22Key &&
+                scenes->item(i)->data(Qt::UserRole + 1).toString().isEmpty()) {
+                scenes->setCurrentRow(i);
+                break;
+            }
+        }
+        QCOMPARE(scenes->currentItem()->data(Qt::UserRole).toUInt(), s22Key);
+        auto *provLabel = cutscenes->findChild<QLabel *>("sceneProvenanceLabel");
+        QVERIFY(provLabel && provLabel->isVisible() && provLabel->text().contains("Row 5"));
+
+        // 2. Preview advances cleanly past 0xbc (word 107) without halting
+        auto *stage = cutscenes->findChild<ScenePreview *>();
+        auto *stepBtn = stage->findChild<QPushButton *>("sceneStep");
+        auto *confirmBtn = stage->findChild<QPushButton *>("panelConfirm");
+        auto *daytimeBox = stage->findChild<QComboBox *>("scenePreviewDaytime");
+        QVERIFY(stage && stepBtn && confirmBtn && daytimeBox);
+        for (int i = 0; i < 240 && !stage->property("sceneStopped").toBool(); ++i) {
+            if (i % 20 == 0 && confirmBtn->isVisible())
+                confirmBtn->click();
+            else
+                stepBtn->click();
+        }
+        QVERIFY2(!stage->property("sceneStopped").toBool(),
+                 qPrintable(stage->findChild<QLabel *>("scenePlaybackStatus")->text()));
+        QVERIFY(stage->commandTimes().contains(107));
+
+        // 3. All 21 retail dialogue windows display speaker + text; select [184] ("All rebels deserve to die")
+        auto *actionEditor = cutscenes->findChild<SceneActionEditor *>();
+        auto *actionList = actionEditor->findChild<QListWidget *>("sceneActionList");
+        QVERIFY(actionEditor && actionList);
+        int dialogueRows = 0, rebelsRow = -1;
+        for (int r = 0; r < actionList->count(); ++r) {
+            const auto txt = actionList->item(r)->text();
+            if (txt.contains("Dialogue · ") || txt.contains("Dialogue window · ")) {
+                ++dialogueRows;
+                if (txt.contains("All rebels deserve to die"))
+                    rebelsRow = r;
+            }
+        }
+        QCOMPARE(dialogueRows, 21);
+        QVERIFY2(rebelsRow >= 0, "Retail @a@c line [105] must appear with speaker & summary");
+        actionList->setCurrentRow(rebelsRow);
+
+        // 4. + Choice with Magnus cast preset
+        QTimer::singleShot(0, [&] {
+            auto *d = qobject_cast<QDialog *>(QApplication::activeModalWidget());
+            QVERIFY(d);
+            auto *preset = d->findChild<QComboBox *>("sceneDialogueCastPreset");
+            QVERIFY(preset);
+            const int magIdx = preset->findText("Magnus", Qt::MatchContains);
+            QVERIFY(magIdx >= 0);
+            preset->setCurrentIndex(magIdx);
+            QMetaObject::invokeMethod(preset, "activated", Q_ARG(int, magIdx));
+            d->findChild<QLineEdit *>("sceneChoiceOption1")->setText("Follow orders");
+            d->findChild<QLineEdit *>("sceneChoiceOption2")->setText("Refuse to kill them");
+            ok(d);
+        });
+        click(button(actionEditor, "sceneQuickAddChoice"));
+
+        // 5. Select "↳ Option 2" branch header & build refusal branch sequentially via Quick-Add
+        int opt2Header = -1;
+        for (int r = 0; r < actionList->count(); ++r)
+            if (actionList->item(r)->text().startsWith("↳ Option 2"))
+                opt2Header = r;
+        QVERIFY2(opt2Header >= 0, "Choice must render selectable Option 2 branch header");
+        actionList->setCurrentRow(opt2Header);
+
+        // 5a. + Flag -> Create Flag 256 "Refused Rhade Orders" = ON
+        click(button(actionEditor, "sceneQuickAddFlag"));
+        QTimer::singleShot(0, [&] {
+            auto *in = qobject_cast<QInputDialog *>(QApplication::activeModalWidget());
+            QVERIFY(in);
+            in->setTextValue("Refused Rhade Orders");
+            in->accept();
+        });
+        click(button(actionEditor, "sceneCreateFlag"));
+        auto *flagCombo = actionEditor->findChild<QComboBox *>("sceneStoryFlag");
+        QVERIFY(flagCombo);
+        QCOMPARE(flagCombo->currentData().toInt(), 256);
+        auto *flagStateCombo = actionEditor->findChild<QComboBox *>("sceneStoryFlagState");
+        QVERIFY(flagStateCombo);
+        flagStateCombo->setCurrentIndex(flagStateCombo->findData(1));
+
+        // 5b. + Dialogue -> Magnus (@%0 player speaker) refusal line
+        QTimer::singleShot(0, [&] {
+            auto *d = qobject_cast<QDialog *>(QApplication::activeModalWidget());
+            QVERIFY(d);
+            auto *preset = d->findChild<QComboBox *>("sceneDialogueCastPreset");
+            const int magIdx = preset->findText("Magnus", Qt::MatchContains);
+            QVERIFY(magIdx >= 0);
+            preset->setCurrentIndex(magIdx);
+            QMetaObject::invokeMethod(preset, "activated", Q_ARG(int, magIdx));
+            QVERIFY(d->findChild<QCheckBox *>("sceneDialoguePlayerSpeaker")->isChecked());
+            d->findChild<QPlainTextEdit *>("sceneDialogueText")
+                ->setPlainText("I won't slaughter unarmed prisoners, Rhade!");
+            ok(d);
+        });
+        click(button(actionEditor, "sceneQuickAddDialogue"));
+
+        // 5c. + Animation -> Rhade (Actor 2, Bank 3) Key 201
+        auto addRhadeKey = [&](int wantedKey, bool waitFinish) {
+            QTimer::singleShot(0, [&, wantedKey, waitFinish] {
+                auto *d = qobject_cast<QDialog *>(QApplication::activeModalWidget());
+                QVERIFY(d);
+                auto *target = d->findChild<QComboBox *>("scenePoseTarget");
+                QVERIFY(target);
+                const int rhadeIdx = target->findText("Rhade", Qt::MatchContains);
+                QVERIFY2(rhadeIdx >= 0, qPrintable(target->currentText()));
+                target->setCurrentIndex(rhadeIdx);
+                auto *grid = d->findChild<QListWidget *>("sceneKeyGrid");
+                QVERIFY(grid && grid->count() > 0);
+                bool foundKey = false;
+                for (int i = 0; i < grid->count(); ++i) {
+                    if (grid->item(i)->data(Qt::UserRole + 1).toInt() == wantedKey) {
+                        grid->setCurrentItem(grid->item(i));
+                        foundKey = true;
+                        break;
+                    }
+                }
+                QVERIFY2(foundKey, qPrintable(QString("Missing Rhade key %1").arg(wantedKey)));
+                auto *waitBox = d->findChild<QCheckBox *>("scenePoseWaitFinish");
+                QVERIFY(waitBox && waitBox->isEnabled());
+                waitBox->setChecked(waitFinish);
+                ok(d);
+            });
+            click(button(actionEditor, "sceneQuickAddPose"));
+        };
+        addRhadeKey(201, false);
+
+        // 5d. + Dialogue -> Rhade Variant 1 + @k shake + @%0 dynamic player name
+        QTimer::singleShot(0, [&] {
+            auto *d = qobject_cast<QDialog *>(QApplication::activeModalWidget());
+            QVERIFY(d);
+            auto *preset = d->findChild<QComboBox *>("sceneDialogueCastPreset");
+            const int rhIdx = preset->findText("Rhade", Qt::MatchContains);
+            QVERIFY(rhIdx >= 0);
+            preset->setCurrentIndex(rhIdx);
+            QMetaObject::invokeMethod(preset, "activated", Q_ARG(int, rhIdx));
+            auto *variant = d->findChild<QComboBox *>("sceneDialoguePortraitVariant");
+            QVERIFY(variant);
+            variant->setCurrentIndex(variant->findData(1));
+            auto *shake = d->findChild<QCheckBox *>("sceneDialogueShake");
+            QVERIFY(shake);
+            shake->setChecked(true);
+            auto *textEdit = d->findChild<QPlainTextEdit *>("sceneDialogueText");
+            textEdit->clear();
+            click(button(d, "sceneDialogueInsertPlayerName"));
+            textEdit->insertPlainText(", defy me again and you hang with them!");
+            ok(d);
+        });
+        click(button(actionEditor, "sceneQuickAddDialogue"));
+
+        // 5e. + Animation -> Rhade Key 221 (with 0x0f completion wait!) & Key 0 (idle)
+        addRhadeKey(221, true);
+        addRhadeKey(0, false);
+
+        // 6. Change existing animation key & facing via inline Pose Card + sceneChangePoseDialog
+        QVERIFY(actionEditor->findChild<QWidget *>("sceneInlinePoseCard") &&
+                actionEditor->findChild<QWidget *>("sceneInlinePoseCard")->isVisible());
+        click(button(actionEditor, "scenePoseFacing2"));
+        QCOMPARE(actionEditor->findChild<QLineEdit *>("sceneActionField3")->text(), QString("2"));
+        auto changeKeyTo = [&](int wantedKey) {
+            QTimer::singleShot(0, [&, wantedKey] {
+                auto *d = qobject_cast<QDialog *>(QApplication::activeModalWidget());
+                QVERIFY(d);
+                auto *grid = d->findChild<QListWidget *>("sceneKeyGrid");
+                QVERIFY(grid);
+                for (int i = 0; i < grid->count(); ++i)
+                    if (grid->item(i)->data(Qt::UserRole + 1).toInt() == wantedKey) {
+                        grid->setCurrentItem(grid->item(i));
+                        break;
+                    }
+                ok(d);
+            });
+            click(button(actionEditor, "sceneActionChoosePose"));
+        };
+        changeKeyTo(201);
+        QCOMPARE(actionEditor->findChild<QLineEdit *>("sceneActionField2")->text(), QString("201"));
+        changeKeyTo(0);
+        QCOMPARE(actionEditor->findChild<QLineEdit *>("sceneActionField2")->text(), QString("0"));
+
+        // 7. Scrub Option 2 in ScenePreview & verify Flag 256 is set during preview playback
+        auto *choicePath = stage->findChild<QComboBox *>("sceneChoicePath");
+        QVERIFY(choicePath && choicePath->isVisible() && choicePath->count() == 2);
+        int flagActionRow = -1;
+        for (int r = 0; r < actionList->count(); ++r)
+            if (actionList->item(r)->text().contains("Option 2") &&
+                actionList->item(r)->text().contains("Set story flag"))
+                flagActionRow = r;
+        QVERIFY(flagActionRow >= 0);
+        actionList->setCurrentRow(flagActionRow);
+        const int afterFlagRow = flagActionRow + 1;
+        const int afterFlagCmd = actionList->item(afterFlagRow)->data(Qt::UserRole).toInt();
+        // Activate the step after Set story flag so seekToCommand executes 0x8e in Option 2
+        QMetaObject::invokeMethod(actionEditor, "actionActivated", Q_ARG(int, afterFlagCmd));
+        QTRY_VERIFY_WITH_TIMEOUT(
+            stage->findChild<QLabel *>("scenePlaybackStatus")
+                ->text()
+                .contains("Refused Rhade Orders set"),
+            20000);
+        QCOMPARE(choicePath->currentData().toInt(), 2);
+
+        // 8. Link Flag 256 into Event Row 6 with squadState (0x71 0x68) & verify Story Flags Hub
+        actionList->setCurrentRow(flagActionRow);
+        QTimer::singleShot(0, [&] {
+            auto *useDlg = qobject_cast<QDialog *>(QApplication::activeModalWidget());
+            QVERIFY(useDlg);
+            auto *evList = useDlg->findChild<QListWidget *>("useFlagEventList");
+            QVERIFY(evList);
+            for (int i = 0; i < evList->count(); ++i)
+                if (evList->item(i)->data(Qt::UserRole).toInt() == 6) {
+                    evList->setCurrentRow(i);
+                    break;
+                }
+            useDlg->accept();
+            QTimer::singleShot(0, [&] {
+                auto *treeDlg = qobject_cast<QDialog *>(QApplication::activeModalWidget());
+                QVERIFY(treeDlg);
+                auto *tree = treeDlg->findChild<QTreeWidget *>("eventTreeSteps");
+                QVERIFY(tree && tree->topLevelItemCount() == 1);
+                auto *thenBranch = tree->topLevelItem(0)->child(1);
+                QVERIFY(thenBranch);
+                tree->setCurrentItem(thenBranch);
+                QTimer::singleShot(0, [&] {
+                    auto *picker = qobject_cast<QDialog *>(QApplication::activeModalWidget());
+                    QVERIFY(picker);
+                    auto *tbl = picker->findChild<QTableWidget *>();
+                    QVERIFY(tbl);
+                    for (int r = 0; r < tbl->rowCount(); ++r)
+                        if (tbl->item(r, 0)->data(Qt::UserRole).toString() == "squadState") {
+                            tbl->setCurrentCell(r, 0);
+                            break;
+                        }
+                    picker->accept();
+                });
+                click(button(treeDlg, "eventTreeAddAction"));
+                auto *presentBox = treeDlg->findChild<QCheckBox *>("eventSquadPresent");
+                auto *hostileBox = treeDlg->findChild<QCheckBox *>("eventSquadHostile");
+                QVERIFY(presentBox && hostileBox);
+                presentBox->setChecked(false);
+                hostileBox->setChecked(false);
+                ok(treeDlg);
+            });
+        });
+        click(button(actionEditor, "sceneUseFlagInEvent"));
+
+        tab(storyline, "Story Flags");
+        auto *flagsHub = storyline->findChild<StoryFlagsEditor *>();
+        QVERIFY(flagsHub);
+        flagsHub->selectFlag(256);
+        auto *producers = flagsHub->findChild<QListWidget *>("storyFlagsProducers");
+        auto *consumers = flagsHub->findChild<QListWidget *>("storyFlagsConsumers");
+        QVERIFY(producers && consumers);
+        QCOMPARE(producers->count(), 1);
+        QCOMPARE(consumers->count(), 1);
+        producers->setCurrentRow(0);
+        click(button(flagsHub, "storyFlagsOpenProducer"));
+        QCOMPARE(storyline->tabText(storyline->currentIndex()), QString("Cutscenes"));
+
+        // 9. Class-body (0x2a, decoder_mode == 1) animation key add & change without corruption
+        auto *rowFilter = cutscenes->findChild<QComboBox *>("cutsceneEventRow");
+        if (rowFilter && rowFilter->currentIndex() != 0)
+            rowFilter->setCurrentIndex(0);
+        for (int i = 0; i < scenes->count(); ++i) {
+            if (scenes->item(i)->data(Qt::UserRole).toUInt() == worldBlankKey &&
+                scenes->item(i)->data(Qt::UserRole + 1).toString().isEmpty()) {
+                scenes->setCurrentRow(i);
+                break;
+            }
+        }
+        QTimer::singleShot(0, [&] {
+            auto *d = qobject_cast<QDialog *>(QApplication::activeModalWidget());
+            QVERIFY(d);
+            d->findChild<QLineEdit *>("newSceneName")->setText("Class Body Pose Test");
+            ok(d);
+        });
+        click(button(cutscenes, "sceneCreate"));
+        const auto authoredUuid = scenes->currentItem()->data(Qt::UserRole + 1).toString();
+        QVERIFY(!authoredUuid.isEmpty());
+        auto *kindCombo = actionEditor->findChild<QComboBox *>("sceneActionKind");
+        kindCombo->setCurrentIndex(kindCombo->findData(0x2a));
+        click(button(actionEditor, "sceneActionInsert"));
+        actionEditor->findChild<QLineEdit *>("sceneActionField1")->setText("84");
+        actionEditor->findChild<QLineEdit *>("sceneActionField2")->setText("84");
+
+        // Add a new class-body pose step via + Animation -> must emit opcode 0x2a, never 0x03!
+        QTimer::singleShot(0, [&] {
+            auto *d = qobject_cast<QDialog *>(QApplication::activeModalWidget());
+            QVERIFY(d);
+            auto *kindBox = d->findChild<QComboBox *>("sceneKeyKind");
+            QVERIFY(kindBox && kindBox->currentIndex() == 2);
+            auto *grid = d->findChild<QListWidget *>("sceneKeyGrid");
+            QVERIFY(grid && grid->count() > 1);
+            for (int i = 0; i < grid->count(); ++i)
+                if (grid->item(i)->data(Qt::UserRole + 1).toInt() == 5) {
+                    grid->setCurrentItem(grid->item(i));
+                    break;
+                }
+            ok(d);
+        });
+        click(button(actionEditor, "sceneQuickAddPose"));
+        QCOMPARE(actionEditor->findChild<QLineEdit *>("sceneActionField1")->text(), QString("-1"));
+        QCOMPARE(actionEditor->findChild<QLineEdit *>("sceneActionField2")->text(), QString("-1"));
+        QCOMPARE(actionEditor->findChild<QLineEdit *>("sceneActionField3")->text(), QString("5"));
+        {
+            QVERIFY(actionList->currentItem()->text().contains("Set Actor class and pose"));
+            const int selCmd = actionList->currentItem()->data(Qt::UserRole).toInt();
+            auto *cmdTable = cutscenes->findChild<QTableWidget *>("cutsceneCommands");
+            QVERIFY(cmdTable && selCmd >= 0 && selCmd < cmdTable->rowCount());
+            QCOMPARE(cmdTable->item(selCmd, 1)->text(), QString("actor_body_pose_program_start"));
+        }
+
+        // Change that class-body pose via Change animation key… -> must remain 0x2a!
+        QTimer::singleShot(0, [&] {
+            auto *d = qobject_cast<QDialog *>(QApplication::activeModalWidget());
+            QVERIFY(d);
+            auto *kindBox = d->findChild<QComboBox *>("sceneKeyKind");
+            QVERIFY(kindBox && kindBox->currentIndex() == 2);
+            auto *grid = d->findChild<QListWidget *>("sceneKeyGrid");
+            QVERIFY(grid);
+            for (int i = 0; i < grid->count(); ++i)
+                if (grid->item(i)->data(Qt::UserRole + 1).toInt() == 0) {
+                    grid->setCurrentItem(grid->item(i));
+                    break;
+                }
+            ok(d);
+        });
+        click(button(actionEditor, "sceneActionChoosePose"));
+        QCOMPARE(actionEditor->findChild<QLineEdit *>("sceneActionField3")->text(), QString("0"));
+        {
+            const int selCmd = actionList->currentItem()->data(Qt::UserRole).toInt();
+            auto *cmdTable = cutscenes->findChild<QTableWidget *>("cutsceneCommands");
+            QVERIFY(cmdTable && selCmd >= 0 && selCmd < cmdTable->rowCount());
+            QCOMPARE(cmdTable->item(selCmd, 1)->text(), QString("actor_body_pose_program_start"));
+        }
+
+        // Remove temporary authored world scene so exported ROM is a pure Yumil Rescue Refusal patch
+        auto *sceneOpts = cutscenes->findChild<QPushButton *>("sceneOptions");
+        if (sceneOpts && !sceneOpts->isChecked())
+            sceneOpts->setChecked(true);
+        click(button(cutscenes, "sceneRemove"));
+
+        // 10. Save project & export candidate ROM through the full N64 compiler pipeline
+        auto saveAction = fileAction(window, "Save project file");
+        QVERIFY(saveAction);
+        QTimer::singleShot(0, [projectPath] { chooseFile(projectPath); });
+        saveAction->trigger();
+        QVERIFY(QFileInfo::exists(projectPath));
+
+        auto exportAction = fileAction(window, "Build and export ROM");
+        QVERIFY(exportAction);
+        QTimer::singleShot(0, [&] {
+            auto *d = qobject_cast<QDialog *>(QApplication::activeModalWidget());
+            QVERIFY(d);
+            auto *confirm = button(d, "confirmRomExport");
+            QTRY_VERIFY_WITH_TIMEOUT(confirm && confirm->isEnabled(), 60000);
+            confirm->click();
+            QTimer::singleShot(0, [filename] { chooseFile(filename); });
+        });
+        exportAction->trigger();
+        auto *done = button(&window, "romBuildClose");
+        QTRY_VERIFY_WITH_TIMEOUT(done && done->isEnabled(), 120000);
+        QVERIFY2(QFileInfo::exists(filename),
+                 qPrintable(window.findChild<QPlainTextEdit *>("romBuildLog")->toPlainText()));
+        click(done);
+
+        // 11. Independently reopen exported ROM and verify CRC, SceneLogic runtime, Scene 22 & Row 6
+        const auto exportedRom = Rom::open(filename);
+        auto crcCheck = exportedRom.bytes();
+        Rom::updateChecksum(crcCheck);
+        QCOMPARE(crcCheck, exportedRom.bytes());
+        QVERIFY(hasSceneLogicRuntime(exportedRom));
+
+        auto exported = Project::fromRom(exportedRom);
+        exported.loadScenePrograms();
+        exported.loadDialogues();
+        exported.loadSceneEvents();
+        const SceneId exp22(exported.scenePrograms()->original().selectors().at(22));
+        const auto prog22 = exported.scenePrograms()->program(exp22);
+        const auto choices22 = SceneActions::choices(prog22);
+        QCOMPARE(choices22.size(), 1);
+        QCOMPARE(prog22.commands[737].operands[6], 192U);
+        QCOMPARE(prog22.commands[choices22.first().command].operands[6], 0U);
+
+        bool sawFlag256 = false, sawPoseWait = false, sawShake = false, sawPlayerMacro = false;
+        for (int i = choices22.first().secondBegin; i < choices22.first().secondEnd; ++i) {
+            const auto &c = prog22.commands[i];
+            if (c.opcode == 0x8e && c.operands == QVector<quint32>{0x4c430100U, 1U})
+                sawFlag256 = true;
+            if (c.opcode == 0x0f && c.operands.size() == 3 && c.operands[2] == 2U)
+                sawPoseWait = true;
+            if (c.opcode == 0xbf && c.operands.size() == 13) {
+                QCOMPARE(c.operands[6], 0U);
+                const auto lineBytes = exported.dialogues()->entry(
+                    Dialogues::Table::Primary, c.operands[1], c.operands[2] & 0x3fff);
+                if (lineBytes.contains("@k")) {
+                    sawShake = true;
+                    QVERIFY(lineBytes.contains("@%0"));
+                    QCOMPARE(c.operands[10], 112U);
+                    QCOMPARE(c.operands[11], 1U);
+                }
+                if (Dialogues::summarize(lineBytes).playerSpeaker) {
+                    sawPlayerMacro = true;
+                    QCOMPARE(c.operands[10], 81U);
+                }
+            }
+        }
+        QVERIFY(sawFlag256);
+        QVERIFY(sawPoseWait);
+        QVERIFY(sawShake);
+        QVERIFY(sawPlayerMacro);
+        QVERIFY(exported.sceneEvents()->program(6).contains(QByteArray::fromHex("7168")));
     }
 };
 QTEST_MAIN(StoryAuthoringTests)

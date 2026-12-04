@@ -29,7 +29,7 @@ void showCustomContent(QWidget *parent,Project *p,QUndoStack *undo,const QString
     QDialog dialog(parent);dialog.setWindowTitle("Delete custom content");dialog.resize(560,520);
     auto layout=new QVBoxLayout(&dialog);auto types=new QComboBox;types->setObjectName("customContentType");
     for(const auto &pair:QVector<QPair<QString,QString>>{{"Classes","classes"},{"Items","items"},{"Attacks","attacks"},
-        {"Weapon types","weaponTypes"},{"Class families","families"},{"Shops","shops"},{"Encounter pools","pools"}})
+        {"Weapon types","weaponTypes"},{"Class families","families"},{"Shops","shops"},{"Encounter pools","pools"},{"Story flags","storyFlags"}})
         types->addItem(pair.first,pair.second);
     if(!kind.isEmpty())types->setCurrentIndex(types->findData(kind));layout->addWidget(types);
     auto list=new QListWidget;list->setObjectName("customContentList");layout->addWidget(list,1);

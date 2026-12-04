@@ -672,7 +672,36 @@ ChangeReport Project::changeReport(const Project *reference) const {
             }
             if(row==0) {
                 auto nodes=before.keys();for(const auto &id:after.keys())if(!nodes.contains(id))nodes<<id;
-                for(const auto &id:nodes)if(id!="operands"&&before[id]!=after[id])add("Storyline",QString("Map location %1 entry rules").arg(id),{"Updated custom branches; unmatched conditions retain the original rules."},{"campaignNode",id.toInt()});
+                for(const auto &id:nodes) {
+                    if(id=="operands"||id=="replace"||before[id]==after[id])continue;
+                    if(id=="customFlags") {
+                        QMap<int,QJsonObject> oldMap,newMap;
+                        for(const auto &v:before[id].toArray()){const auto o=v.toObject();oldMap[o["id"].toInt()]=o;}
+                        for(const auto &v:after[id].toArray()){const auto o=v.toObject();newMap[o["id"].toInt()]=o;}
+                        auto fids=oldMap.keys();for(int fid:newMap.keys())if(!fids.contains(fid))fids<<fid;
+                        std::sort(fids.begin(),fids.end());
+                        for(int fid:fids){
+                            const auto o=oldMap.value(fid),n=newMap.value(fid);
+                            if(o==n)continue;
+                            const bool wasActive=!o.isEmpty()&&!o["deleted"].toBool();
+                            const bool isActive=!n.isEmpty()&&!n["deleted"].toBool();
+                            const QString label=isActive?n["name"].toString():o["name"].toString();
+                            const QString detail=!wasActive&&isActive?QString("Created custom story flag %1 (%2).").arg(fid).arg(label)
+                                :wasActive&&!isActive?QString("Deleted custom story flag %1 (%2).").arg(fid).arg(label)
+                                :QString("Renamed custom story flag %1: %2 → %3.").arg(fid).arg(o["name"].toString(),n["name"].toString());
+                            add("Story flags",QString("Flag %1 (%2)").arg(fid).arg(label),{detail},{"story-flag",fid});
+                        }
+                        continue;
+                    }
+                    if(id=="flagNotes") {
+                        const auto oNotes=before[id].toObject(),nNotes=after[id].toObject();
+                        auto fids=oNotes.keys();for(const auto &k:nNotes.keys())if(!fids.contains(k))fids<<k;
+                        for(const auto &k:fids)if(oNotes[k]!=nNotes[k])
+                            add("Story flags",QString("Flag %1 note").arg(k),{QString("Note: %1 → %2").arg(oNotes[k].toString("(none)"),nNotes[k].toString("(none)"))},{"story-flag",k.toInt()});
+                        continue;
+                    }
+                    add("Storyline",QString("Map location %1 entry rules").arg(id),{"Updated custom branches; unmatched conditions retain the original rules."},{"campaignNode",id.toInt()});
+                }
                 continue;
             }
             const auto retail=SceneEvents::retailRow(baseRom,row);

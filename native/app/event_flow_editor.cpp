@@ -791,6 +791,35 @@ void EventFlowEditor::addRetailRuleControls(QVBoxLayout *layout,const StoryEvent
     connect(toggle,&QPushButton::clicked,this,[this,event]{toggleRetailRule(event);});
     if(row_!=1){
         const int target=event.triggerFields.isEmpty()?-1:event.triggerFields.first().value;
+        auto gateBtn=new QPushButton("Gate rule with condition…");gateBtn->setObjectName("storyGateRetailRule");controls->addWidget(gateBtn);
+        connect(gateBtn,&QPushButton::clicked,this,[this,event,target]{
+            try{
+                const auto retailBytes=row_>=4 && !EventAuthoring::newMissionSlot(row_)?SceneEvents::retailRow(project_->rom(),row_):QByteArray{};
+                int gatePc=-1;
+                for(const auto &req:event.requirements)
+                    for(int pc:req.instructions)
+                        if(!retailBytes.isEmpty()&&RetailEventGate::supports(retailBytes,row_,pc)){gatePc=pc;break;}
+                if(gatePc<0){
+                    for(const auto &act:event.actions)
+                        for(int pc:act.instructions)
+                            if(!retailBytes.isEmpty()&&RetailEventGate::supports(retailBytes,row_,pc)){gatePc=pc;break;}
+                }
+                if(gatePc>=0){
+                    auto next=*project_->sceneEvents();QJsonObject flags;
+                    const auto old=next.flagEdits()[QString::number(row_)].toObject()["gates"].toObject()[QString::number(gatePc)].toObject();
+                    auto result=editRetailCondition(project_,row_,event.group,old,this,&flags);if(!result)return;
+                    next.apply(flags,*project_->scenePrograms());
+                    next.setRetailGate(row_,gatePc,*result,*project_->scenePrograms());
+                    undo_->push(new EventEdit(project_,next.json()));changed_();
+                    return;
+                }
+                QJsonObject guardNode{{"type","if"},
+                    {"condition",QJsonObject{{"type","not"},{"condition",QJsonObject{{"type","flag"},{"flag",200},{"value",1},{"comparison",10}}}}},
+                    {"then",QJsonArray{QJsonObject{{"type","return"}}}},
+                    {"else",QJsonArray{}}};
+                editTree({},{},-1,{{"name","Guard: "+event.title.left(90)},{"group",event.group},{"relativeTo",event.entry},{"after",false},{"target",target},{"nodes",QJsonArray{guardNode}}});
+            }catch(const std::exception &e){notice_->setText(QString::fromUtf8(e.what()));}
+        });
         auto before=new QPushButton("Add rule before…");before->setObjectName("storyAddBeforeRule");controls->addWidget(before);
         connect(before,&QPushButton::clicked,this,[this,event,target]{
             editTree({},{},-1,{{"group",event.group},{"relativeTo",event.entry},{"after",false},{"target",target}});
@@ -878,7 +907,7 @@ void EventFlowEditor::editFlags(){
         int selected=id;if(existing)state.renameFlag(id,name);else selected=state.createFlag(name);error->clear();refresh(selected);
     }catch(const std::exception &e){error->setText(QString::fromUtf8(e.what()));}};
     connect(create,&QPushButton::clicked,&dialog,[&]{editName(false);});connect(rename,&QPushButton::clicked,&dialog,[&]{if(list->currentItem())editName(true);});
-    connect(remove,&QPushButton::clicked,&dialog,[&]{if(!list->currentItem())return;try{state.removeFlag(list->currentItem()->data(Qt::UserRole).toInt());error->clear();refresh();}catch(const std::exception &e){error->setText(QString::fromUtf8(e.what()));}});
+    connect(remove,&QPushButton::clicked,&dialog,[&]{if(!list->currentItem())return;try{state.removeFlag(list->currentItem()->data(Qt::UserRole).toInt(), project_->scenePrograms() ? &*project_->scenePrograms() : nullptr);error->clear();refresh();}catch(const std::exception &e){error->setText(QString::fromUtf8(e.what()));}});
     auto done=new QDialogButtonBox(QDialogButtonBox::Ok|QDialogButtonBox::Cancel);layout->addWidget(done);connect(done,&QDialogButtonBox::accepted,&dialog,&QDialog::accept);connect(done,&QDialogButtonBox::rejected,&dialog,&QDialog::reject);
     if(dialog.exec()==QDialog::Accepted&&state.json()!=project_->sceneEvents()->json()){undo_->push(new EventEdit(project_,state.json()));changed_();}
 }

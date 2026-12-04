@@ -1,7 +1,9 @@
 #include "app/content_refresh.h"
+#include "app/main_window.h"
 #include "app/view_position.h"
 #include "app/cutscene_editor.h"
 #include "app/scene_action_editor.h"
+#include "engine/event_script.h"
 #include <QUndoStack>
 #include "app/actor_pose_editor.h"
 #include "app/sprite_library_command.h"
@@ -294,6 +296,8 @@ CutsceneEditor::CutsceneEditor(const Rom &rom, QWidget *parent, Project *project
                             const auto animations = project_->bodyAnimationData();
                             scenePreview_->setBodyAnimations(animations);
                             actorInspector->setBodyAnimations(animations);
+                            if (keyPicker_)
+                                keyPicker_->setBodyAnimations(animations);
                         }
                         previous = next;
                         const auto edits = artwork();
@@ -563,6 +567,18 @@ void CutsceneEditor::focusStepInspector() {
 void CutsceneEditor::revealDialogue() {
     if (!dialogue_)
         return;
+    const auto returnScene = selectedScene();
+    dialogue_->setReturnCallback("← Back to Cutscene", [this, returnScene] {
+        dialogue_->setReturnCallback({}, {});
+        if (auto *mw = dynamic_cast<MainWindow *>(window())) {
+            mw->navigateTo(!returnScene.authoredId.isEmpty()
+                               ? EditLocation{"scene", -1, -1, returnScene.authoredId}
+                               : EditLocation{"scene", int(returnScene.nativeKey)});
+            return;
+        }
+        if (detailPages_ && workspace_)
+            detailPages_->setCurrentWidget(workspace_);
+    });
     for (auto parent = dialogue_->parentWidget(); parent; parent = parent->parentWidget()) {
         if (auto tabs = qobject_cast<QTabWidget *>(parent)) {
             for (int i = 0; i < tabs->count(); ++i)
@@ -571,6 +587,100 @@ void CutsceneEditor::revealDialogue() {
         }
     }
     dialogue_->setFocus(Qt::OtherFocusReason);
+}
+
+void CutsceneEditor::setReturnLocation(const EditLocation &loc, const QString &label) {
+    returnLocation_ = loc;
+    if (backToEventButton_) {
+        backToEventButton_->setText(label.isEmpty() ? QString("← Back to Event Row") : label);
+        backToEventButton_->setVisible(!loc.editor.isEmpty());
+    }
+    refreshProvenance();
+}
+
+void CutsceneEditor::selectCommandWord(int word) {
+    if (word < 0 || invalidSceneInput())
+        return;
+    if (actionEditor_)
+        actionEditor_->selectWord(word);
+    else if (scenePreview_)
+        scenePreview_->seekToCommand(word);
+}
+
+void CutsceneEditor::refreshProvenance() {
+    if (!provenanceBar_ || !provenanceLabel_ || !openLaunchButton_)
+        return;
+    primaryLaunchLocation_ = {};
+    QStringList launches;
+    const auto key = selectedScene();
+    if (project_ && key && (readOnlyPrograms_ || project_->scenePrograms())) {
+        try {
+            project_->loadSceneEvents();
+            const auto &res = programs().resource(key);
+            QSet<int> selectors(res.selectors.cbegin(), res.selectors.cend());
+            for (const auto &site : SceneEvents::sites()) {
+                const int targetSel = project_->sceneEvents()->target(site.id);
+                if (!selectors.contains(targetSel))
+                    continue;
+                auto rowLabel = project_->sceneEvents()->missionName(site.row);
+                if (rowLabel.isEmpty())
+                    rowLabel = EventScript::rowName(site.row);
+                launches << QString("Row %1 (%2) · %3").arg(site.row).arg(rowLabel, site.name);
+                if (primaryLaunchLocation_.editor.isEmpty())
+                    primaryLaunchLocation_ = {"story-event", site.row, site.offset};
+            }
+            const auto edits = project_->sceneEvents()->flagEdits();
+            for (auto it = edits.cbegin(); it != edits.cend(); ++it) {
+                bool okRow = false;
+                const int row = it.key().toInt(&okRow);
+                if (!okRow || row < 0)
+                    continue;
+                const auto trees = it->toObject()["trees"].toArray();
+                for (const auto &tv : trees) {
+                    const auto tree = tv.toObject();
+                    bool hits = false;
+                    std::function<void(const QJsonValue &)> scan = [&](const QJsonValue &v) {
+                        if (v.isArray()) {
+                            for (const auto &c : v.toArray())
+                                scan(c);
+                        } else if (v.isObject()) {
+                            const auto o = v.toObject();
+                            if (o["type"] == "scene" && selectors.contains(o["scene"].toInt(-1)))
+                                hits = true;
+                            for (auto oi = o.cbegin(); oi != o.cend(); ++oi)
+                                if (oi->isArray() || oi->isObject())
+                                    scan(*oi);
+                        }
+                    };
+                    scan(tree["nodes"]);
+                    if (hits) {
+                        auto rowLabel = project_->sceneEvents()->missionName(row);
+                        if (rowLabel.isEmpty())
+                            rowLabel = EventScript::rowName(row);
+                        launches << QString("Row %1 (%2) · %3")
+                                        .arg(row)
+                                        .arg(rowLabel, tree["name"].toString("Authored rule"));
+                        if (primaryLaunchLocation_.editor.isEmpty())
+                            primaryLaunchLocation_ = {"story-event", row, -1};
+                    }
+                }
+            }
+        } catch (const std::exception &) {
+        }
+    }
+    const bool hasLaunches = !launches.isEmpty();
+    const bool hasReturn = !returnLocation_.editor.isEmpty();
+    provenanceLabel_->setText(
+        hasLaunches ? QString("Launched by: %1").arg(launches.mid(0, 2).join("  |  ")) +
+                          (launches.size() > 2
+                               ? QString("  (+%1 more)").arg(launches.size() - 2)
+                               : QString{})
+                    : QString{});
+    provenanceLabel_->setVisible(hasLaunches);
+    openLaunchButton_->setVisible(!primaryLaunchLocation_.editor.isEmpty());
+    if (backToEventButton_)
+        backToEventButton_->setVisible(hasReturn);
+    provenanceBar_->setVisible(hasLaunches || hasReturn);
 }
 SceneId CutsceneEditor::selectedScene() const {
     const auto item = scenes_->currentItem();
@@ -776,6 +886,7 @@ void CutsceneEditor::selectScene() {
         title->setText(programs().displayName(key));
         title->setToolTip(title->text());
     }
+    refreshProvenance();
     auto scene = programs().resource(key);
     scene.program = programs().program(key);
     if (project_) {

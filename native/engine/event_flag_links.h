@@ -1,4 +1,5 @@
 #pragma once
+#include "engine/change_report.h"
 #include "engine/scene_events.h"
 namespace lordly {
 struct EventFlagWriter {
@@ -8,6 +9,8 @@ struct EventFlagWriter {
     // separate from an explicit Set/Clear action in an event tree.
     bool programReset = false;
     bool read = false;
+    bool isCutscene = false;
+    EditLocation location;
 };
 class EventFlagLinks {
   public:

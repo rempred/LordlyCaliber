@@ -55,6 +55,7 @@ class ScenePreview : public QWidget {
     QPointF selectedOrigin() const;
     void seekToCommand(int word);
     void seekToUpdate(int tick);
+    void setPreferredChoiceOption(int option);
     void reportExit();
     void importPlaybackInputs(const QByteArray &);
     void clearPlaybackInputs();
@@ -110,6 +111,11 @@ class ScenePreview : public QWidget {
         bool unfinishedFade = false, pausedMovement = false;
         bool automaticInputLastUpdate = false, automaticChoiceMoved = false;
         int automaticChoices = 0;
+        int previewChaos = 50;
+        int armyCursorLatch = 0;
+        QSet<int> sampledPathSlots;
+        int approximatedServiceCount = 0;
+        QString lastApproximatedService;
     };
     void restart();
     void seek(int tick);
@@ -156,6 +162,14 @@ class ScenePreview : public QWidget {
     QMap<int, Snapshot> checkpoints_;
     QMap<int, int> commandTimes_;
     SceneId sceneId_;
+    DirectorProgram currentProgram_;
+    QMap<int, QString> castNames_;
+    QMap<int, int> seekChoiceAnswers_;
+    int preferredChoiceOption_ = 1;
+    bool previewDaytime_ = true;
+    QComboBox *choicePath_ = nullptr;
+    QComboBox *daytime_ = nullptr;
+    QWidget *daytimeUi_ = nullptr;
     int commandSeekWord_ = -1;
     int deferredSeekTick_ = -1;
     QString commandSeekNotice_;

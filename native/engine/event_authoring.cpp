@@ -62,6 +62,18 @@ struct Compiler {
                 body(n["then"].toArray(),depth+1,trackPath?path+QVector<int>{1}:path);const int end=jump(bytes);for(int at:branches.second)link(bytes,at,bytes.size());
                 body(n["else"].toArray(),depth+1,trackPath?path+QVector<int>{2}:path);link(bytes,end,bytes.size());
             }else if(type=="flag") {load(bytes,0,number(n,"flag",0,767));load(bytes,1,number(n,"value",0,1,1));word(bytes,0x71,0x60);}
+            else if(type=="squadState") {
+                const int squad=number(n,"squad",0,255);
+                auto boolOrBit=[&](const QString &key,int def)->bool{
+                    const auto v=n.value(key);
+                    if(v.isUndefined())return def!=0;
+                    if(v.isBool())return v.toBool();
+                    return number(n,key,0,1,def)!=0;
+                };
+                const bool present=boolOrBit("present",1);
+                const bool hostile=boolOrBit("hostile",1);
+                load(bytes,0,squad);load(bytes,1,(present?1:0)|(hostile?128:0));word(bytes,0x71,0x68);
+            }
             else if(type=="startingArmy") {load(bytes,0,number(n,"army",0,15));word(bytes,9,0);}
             else if(type=="initializeCampaign") {word(bytes,9,1);}
             else if(type=="beginCampaign") {
@@ -240,6 +252,7 @@ QMap<int,QString> EventAuthoring::triggers(){return {{0,"Mission entry"},{1,"Arr
 QMap<QString,QString> EventAuthoring::conditions(){return {{"flag","Story flag"},{"chaos","Chaos Frame"},{"answer","Last dialogue answer"},{"squad","Encountered / defeated squad"},{"town","Visited town"},{"squadState","Contacting squad state"},{"all","All conditions (AND)"},{"any","Any condition (OR)"},{"not","Not (invert condition)"}};}
 QVector<EventActionType> EventAuthoring::actionTypes() {
     return {{"recruit", "Add characters", "Characters and squads"},
+            {"squadState", "Set squad presence / allegiance", "Characters and squads"},
             {"startingArmy","Use starting army","New campaign"},
             {"beginCampaign","Begin campaign on world map","New campaign"},
             {"prepareBattlefield","Select battlefield","Mission opening and victory"},

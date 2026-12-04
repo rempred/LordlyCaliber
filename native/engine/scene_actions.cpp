@@ -1,8 +1,17 @@
 #include "engine/scene_actions.h"
 #include "engine/scene_action_control.h"
+#include "engine/class_data.h"
+#include "engine/dialogues.h"
+#include "engine/scene_actors.h"
+#include <QFile>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QRegularExpression>
 #include <algorithm>
 #include <limits>
+static void initCatalogResource() {
+    Q_INIT_RESOURCE(catalog);
+}
 namespace lordly {
 quint32 SceneActions::actorSlotWord(const DirectorCommand &command, int operand) {
     const auto raw = command.operands[operand];
@@ -353,9 +362,15 @@ QVector<SceneAction> SceneActions::inspect(const DirectorProgram &program) {
                 action.commandCount = count;
                 action.timing = SceneActionTiming::Completion;
                 field("Window ID", 0, 1, 0, 255);
-                action.fields.last().mirrors = {{4, 2}, {5, 0}, {6, 0}};
-                if (count > 7)
-                    action.fields.last().mirrors += {{10, 2}, {11, 2}};
+                if (commands[i + 5].opcode == 5) {
+                    action.fields.last().mirrors = {{4, 2}, {5, 0}};
+                    if (count > 6)
+                        action.fields.last().mirrors += {{9, 2}, {10, 2}};
+                } else {
+                    action.fields.last().mirrors = {{4, 2}, {5, 0}, {6, 0}};
+                    if (count > 7)
+                        action.fields.last().mirrors += {{10, 2}, {11, 2}};
+                }
             }
             field("Text archive", 1, 1, 0, 502);
             field("Text entry (0x8000 selects alternate table)", 2, 1, 0, 65535);
@@ -444,7 +459,7 @@ QVector<SceneAction> SceneActions::inspect(const DirectorProgram &program) {
             action.commandCount = completion;
             action.timing = SceneActionTiming::Completion;
             action.waitsForCompletion = true;
-            if (c.opcode == 7)
+            if (c.opcode == 7 || c.opcode == 3)
                 action.fields[0].mirrors = {{4, 2}};
             if (c.opcode == 0x2c)
                 action.fields[4].mirrors = {{5, 1}};
@@ -529,5 +544,315 @@ DirectorProgram SceneActions::edit(const DirectorProgram &program, int actionCom
             return result;
         }
     throw Error("Select a supported scene action");
+}
+namespace {
+QJsonObject loadCatalogClassNames() {
+    static const QJsonObject cached = [] {
+        initCatalogResource();
+        QFile file(":/catalog.json");
+        if (!file.open(QIODevice::ReadOnly))
+            return QJsonObject{};
+        return QJsonDocument::fromJson(file.readAll()).object().value("CLASS_NAMES").toObject();
+    }();
+    return cached;
+}
+QString extractCharacterName(const QString &catalogLabel, int portraitId) {
+    if (portraitId >= 81 && portraitId <= 83)
+        return QStringLiteral("Magnus");
+    const auto m = QRegularExpression("\\(([^)]+)\\)").match(catalogLabel);
+    if (m.hasMatch()) {
+        auto inner = m.captured(1).trimmed();
+        if (inner != "Male" && inner != "Female" && inner != "Normal" && inner != "Boss" &&
+            !inner.startsWith("in ")) {
+            if (inner.endsWith(" day") || inner.endsWith(" night"))
+                inner = inner.section(' ', 0, 0);
+            return inner;
+        }
+    }
+    return catalogLabel.trimmed();
+}
+bool notSymbolic(quint32 w) {
+    return (w & 0xffffff00U) != 0x08880000U;
+}
+} // namespace
+QVector<SceneObjectState> SceneActions::objectStatesBefore(const DirectorProgram &program,
+                                                           int beforeCommand) {
+    QMap<int, SceneObjectState> actors, sprites;
+    const auto choices = SceneActions::choices(program);
+    const int limit = qBound(0, beforeCommand, int(program.commands.size()));
+    for (int i = 0; i < limit; ++i) {
+        bool skipOtherBranch = false;
+        for (const auto &ch : choices) {
+            if (beforeCommand >= ch.secondBegin && beforeCommand <= ch.secondEnd &&
+                i >= ch.firstBegin && i < ch.secondBegin) {
+                skipOtherBranch = true;
+                break;
+            }
+            if (beforeCommand >= ch.firstBegin && beforeCommand <= ch.firstEnd &&
+                i >= ch.secondBegin && i < ch.end) {
+                skipOtherBranch = true;
+                break;
+            }
+        }
+        if (skipOtherBranch)
+            continue;
+        const auto &c = program.commands[i];
+        const auto &op = c.operands;
+        if (c.opcode == 0x14 && op.size() >= 9 && notSymbolic(op[0]) && op[0] < 28) {
+            const int slot = int(op[0]);
+            auto &st = actors[slot];
+            st.present = true;
+            st.sprite = false;
+            st.classBody = false;
+            st.slot = slot;
+            if (notSymbolic(op[1])) st.bank = qint32(op[1]);
+            if (notSymbolic(op[2])) st.animation = qint32(op[2]);
+            if (notSymbolic(op[3])) st.facing = qint32(op[3]);
+            st.x = op[4]; st.y = op[5]; st.z = op[6];
+            if (notSymbolic(op[8])) st.variant = qint32(op[8]);
+        } else if (c.opcode == 0x2a && op.size() >= 6 && notSymbolic(op[0])) {
+            const int slot = qint32(op[0]);
+            if (slot >= 0 && slot < 28) {
+                auto &st = actors[slot];
+                st.present = true;
+                st.sprite = false;
+                st.classBody = true;
+                st.slot = slot;
+                if (notSymbolic(op[1]) && qint32(op[1]) >= 0) st.bank = qint32(op[1]);
+                if (notSymbolic(op[5]) && qint32(op[5]) >= 0) st.secondaryClass = qint32(op[5]);
+                if (notSymbolic(op[2]) && qint32(op[2]) >= 0) st.animation = qint32(op[2]);
+                st.variant = ((op[3] & 1) << 1) | (op[4] & 1);
+            }
+        } else if (c.opcode == 3 && op.size() >= 8 && notSymbolic(op[0])) {
+            const int slot = qint32(op[0]);
+            if (slot >= 0 && slot < 28) {
+                auto &st = actors[slot];
+                st.present = true;
+                st.sprite = false;
+                st.classBody = false;
+                st.slot = slot;
+                if (notSymbolic(op[1]) && qint32(op[1]) >= 0) st.bank = qint32(op[1]);
+                if (notSymbolic(op[2]) && qint32(op[2]) >= 0) st.animation = qint32(op[2]);
+                if (notSymbolic(op[3]) && qint32(op[3]) >= 0) st.facing = qint32(op[3]);
+                if (qint32(op[4]) != -1000 || qint32(op[5]) != -1000) {
+                    st.x = op[4]; st.y = op[5]; st.z = op[6];
+                }
+                if (notSymbolic(op[7]) && qint32(op[7]) >= 0) st.variant = qint32(op[7]);
+            }
+        } else if (c.opcode == 7 && op.size() >= 7 && notSymbolic(op[0]) && op[0] < 28) {
+            auto &st = actors[int(op[0])];
+            st.slot = int(op[0]);
+            st.present = true;
+            st.x = op[3];
+            st.z = op[4];
+        } else if (c.opcode == 0x15 && op.size() >= 5 && notSymbolic(op[0]) && op[0] < 28) {
+            auto &st = actors[int(op[0])];
+            st.slot = int(op[0]);
+            if (notSymbolic(op[2])) st.facing = qint32(op[2]);
+        } else if (c.opcode == 0x13 && !op.isEmpty() && notSymbolic(op[0])) {
+            const int slot = qint32(op[0]);
+            if (slot < 0) actors.clear();
+            else actors.remove(slot);
+        } else if (c.opcode == 0x46 && op.size() >= 9 && notSymbolic(op[0]) && op[0] < 30) {
+            const int slot = int(op[0]);
+            auto &st = sprites[slot];
+            st.present = true;
+            st.sprite = true;
+            st.slot = slot;
+            if (notSymbolic(op[1])) st.bank = qint32(op[1]);
+            if (notSymbolic(op[2])) st.animation = qint32(op[2]);
+            if (notSymbolic(op[3])) st.facing = qint32(op[3]);
+            st.x = op[4]; st.y = op[5];
+            if (notSymbolic(op[8])) st.variant = qint32(op[8]);
+        } else if (c.opcode == 0x63 && op.size() >= 10 && notSymbolic(op[0]) && op[0] < 30 &&
+                   op[9] == quint32(-1)) {
+            const int slot = int(op[0]);
+            auto &st = sprites[slot];
+            st.present = true;
+            st.sprite = true;
+            st.slot = slot;
+            if (notSymbolic(op[1])) st.bank = qint32(op[1]);
+            if (notSymbolic(op[2])) st.animation = qint32(op[2]);
+            if (notSymbolic(op[3])) st.variant = qint32(op[3]);
+            st.x = op[4]; st.y = op[5];
+        } else if (c.opcode == 0x64 && op.size() >= 4 && notSymbolic(op[0]) && op[0] < 30) {
+            const int slot = int(op[0]);
+            auto &st = sprites[slot];
+            st.present = true;
+            st.sprite = true;
+            st.slot = slot;
+            if (notSymbolic(op[1]) && qint32(op[1]) >= 0) st.bank = qint32(op[1]);
+            if (notSymbolic(op[2]) && qint32(op[2]) >= 0) st.animation = qint32(op[2]);
+            if (notSymbolic(op[3])) st.variant = qint32(op[3]);
+        } else if (c.opcode == 0x66 && !op.isEmpty() && notSymbolic(op[0])) {
+            const int slot = qint32(op[0]);
+            if (slot < 0) sprites.clear();
+            else sprites.remove(slot);
+        }
+    }
+    QVector<SceneObjectState> out;
+    for (const auto &st : actors)
+        if (st.present) out << st;
+    for (const auto &st : sprites)
+        if (st.present) out << st;
+    return out;
+}
+QVector<SceneCastMember> SceneActions::discoverCast(const Rom &rom, const DirectorProgram &program,
+                                                    const Dialogues *dialogues) {
+    QMap<int, SceneCastMember> members;
+    QMap<int, QMap<QString, int>> speakerCounts;
+    for (const auto &c : program.commands) {
+        const auto &op = c.operands;
+        if ((c.opcode == 0x14 || c.opcode == 3 || c.opcode == 0x2a || c.opcode == 7 ||
+             c.opcode == 0x15) && !op.isEmpty() && notSymbolic(op[0])) {
+            const int slot = qint32(op[0]);
+            if (slot < 0 || slot >= 28)
+                continue;
+            auto &m = members[slot];
+            m.slot = slot;
+            if (c.opcode == 0x14 && op.size() >= 9) {
+                m.classBody = false;
+                if (notSymbolic(op[1]) && qint32(op[1]) > 0) m.bank = qint32(op[1]);
+                if (notSymbolic(op[8]) && qint32(op[8]) >= 0) m.variant = qint32(op[8]);
+            } else if (c.opcode == 3 && op.size() >= 8) {
+                if (m.bank < 0 && notSymbolic(op[1]) && qint32(op[1]) > 0) m.bank = qint32(op[1]);
+                if (notSymbolic(op[7]) && qint32(op[7]) >= 0) m.variant = qint32(op[7]);
+            } else if (c.opcode == 0x2a && op.size() >= 6) {
+                m.classBody = true;
+                if (notSymbolic(op[1]) && qint32(op[1]) > 0) m.classId = qint32(op[1]);
+            }
+        } else if (c.opcode == 0xbf && op.size() >= 13 && notSymbolic(op[3]) && op[3] < 28 &&
+                   op[12] == 0) {
+            const int slot = int(op[3]);
+            auto &m = members[slot];
+            m.slot = slot;
+            if (!m.hasWindowPreset) {
+                m.hasWindowPreset = true;
+                m.defaultSide = int(op[7]);
+                m.defaultMirror = int(op[8]);
+                m.defaultPointerEdge = int(op[9]);
+            }
+            if (m.portraitId <= 0 && notSymbolic(op[10]) && qint32(op[10]) > 0)
+                m.portraitId = qint32(op[10]);
+            if (dialogues && notSymbolic(op[1]) && notSymbolic(op[2])) {
+                const quint16 arc = quint16(op[1]), rawEntry = quint16(op[2]);
+                const int group = rawEntry & 0xc000;
+                if (group == 0 || group == 0x8000) {
+                    const auto tbl = group ? Dialogues::Table::Alternate : Dialogues::Table::Primary;
+                    const int idx = rawEntry & 0x3fff;
+                    try {
+                        if (idx < dialogues->entryCount(tbl, arc)) {
+                            const auto sum = Dialogues::summarize(dialogues->entry(tbl, arc, idx));
+                            if (!sum.isChoice && !sum.speaker.isEmpty()) {
+                                ++speakerCounts[slot][sum.speaker];
+                                if (m.speakerName.isEmpty() ||
+                                    speakerCounts[slot][sum.speaker] >
+                                        speakerCounts[slot][m.speakerName]) {
+                                    m.speakerName = sum.speaker;
+                                }
+                                m.isProtagonist |= sum.playerSpeaker;
+                            } else if (sum.isChoice && sum.playerSpeaker) {
+                                m.isProtagonist = true;
+                                if (m.speakerName.isEmpty())
+                                    m.speakerName = QStringLiteral("Magnus");
+                            }
+                        }
+                    } catch (const std::exception &) {
+                    }
+                }
+            }
+        }
+    }
+    const auto classNames = loadCatalogClassNames();
+    std::optional<ClassData> classes;
+    try {
+        classes = ClassData::load(rom);
+    } catch (const std::exception &) {
+    }
+    QVector<SceneCastMember> out;
+    for (auto &m : members) {
+        if (m.portraitId <= 0) {
+            if (m.classBody && m.classId > 0)
+                m.portraitId = m.classId;
+            else if (!m.classBody && m.bank > 0) {
+                try {
+                    const int autoP = SceneActors::automaticBankPortrait(rom, m.bank, m.variant);
+                    if (autoP > 0)
+                        m.portraitId = autoP;
+                } catch (const std::exception &) {
+                }
+            }
+        }
+        if (m.portraitId >= 81 && m.portraitId <= 83)
+            m.isProtagonist = true;
+        if (classes && m.portraitId > 0 && m.portraitId <= 185) {
+            try {
+                m.hasAltPortrait = classes->dialoguePortraitToken(m.portraitId, 1) != 0 &&
+                                   classes->dialoguePortraitToken(m.portraitId, 1) !=
+                                       classes->dialoguePortraitToken(m.portraitId, 0);
+            } catch (const std::exception &) {
+            }
+        }
+        const QString catLabel = classNames.value(QString::number(m.portraitId)).toString();
+        if (m.speakerName.isEmpty() && !catLabel.isEmpty())
+            m.speakerName = extractCharacterName(catLabel, m.portraitId);
+        if (!m.speakerName.isEmpty())
+            m.displayName = QString("%1 (Actor %2)").arg(m.speakerName).arg(m.slot);
+        else if (!catLabel.isEmpty())
+            m.displayName = QString("%1 (Actor %2)").arg(catLabel).arg(m.slot);
+        else
+            m.displayName = QString("Actor %1").arg(m.slot);
+        out << m;
+    }
+    return out;
+}
+QString SceneActions::bankCharacterSummary(const Rom &rom, int bank) {
+    if (bank < 1)
+        return QString("Bank %1").arg(bank);
+    const auto classNames = loadCatalogClassNames();
+    QStringList names;
+    try {
+        rom.requireSupported();
+        if (!rom.revision()) {
+            constexpr qsizetype at = 0x594280 + 0x1a8e7ae;
+            if (quint64(at) + 8 <= quint64(rom.bytes().size())) {
+                const quint32 payload = u32(rom.bytes(), at);
+                const quint32 decodedSize = u32(rom.bytes(), at + 4);
+                if (payload >= 4 && decodedSize > 0 && decodedSize <= 65536 &&
+                    quint64(at) + 4 + payload <= quint64(rom.bytes().size())) {
+                    const auto decoded =
+                        decodeLzss(rom.bytes().mid(at + 8, qsizetype(payload - 4)), decodedSize);
+                    QVector<quint16> offsets;
+                    for (qsizetype i = 0; i + 1 < decoded.size(); i += 2) {
+                        const quint16 off = u16(decoded, i);
+                        if (off == 0xffff)
+                            break;
+                        offsets << off;
+                    }
+                    if (bank < offsets.size()) {
+                        const qsizetype start = offsets[bank];
+                        const qsizetype end =
+                            bank + 1 < offsets.size() ? qsizetype(offsets[bank + 1]) : decoded.size();
+                        for (qsizetype v = start; v + 1 < end && v + 1 < decoded.size(); v += 2) {
+                            const int pid = int(u16(decoded, v) & 0x01ffU);
+                            if (pid <= 0)
+                                continue;
+                            const QString catLabel =
+                                classNames.value(QString::number(pid)).toString();
+                            const QString label =
+                                catLabel.isEmpty() ? QString() : extractCharacterName(catLabel, pid);
+                            if (!label.isEmpty() && !names.contains(label))
+                                names << label;
+                        }
+                    }
+                }
+            }
+        }
+    } catch (const std::exception &) {
+    }
+    if (names.isEmpty())
+        return QString("Bank %1").arg(bank);
+    const QString joined = names.mid(0, 8).join(", ") + (names.size() > 8 ? "…" : "");
+    return QString("Bank %1 · %2").arg(bank).arg(joined);
 }
 } // namespace lordly
