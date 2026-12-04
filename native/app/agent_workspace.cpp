@@ -290,9 +290,9 @@ class Workspace {
         if (op == "inspect")
             return describe(obj);
         if (op == "cell" && view) {
-            const auto at = modelIndex(view, command["index"].toArray(), command["column"].toInt());
+            const auto at = modelIndex(view, rowPathFromCommand(command), command["column"].toInt());
             if (!at.isValid())
-                throw Error("Choose a cell using a row path and column");
+                throw Error(invalidRowPathMessage(view));
             view->scrollTo(at);
             const auto rect = view->visualRect(at);
             QJsonObject result{
@@ -406,10 +406,21 @@ class Workspace {
             } else
                 tabs->setCurrentIndex(n);
         } else if ((op == "select" || op == "expand" || op == "edit") && view) {
-            const auto index =
-                modelIndex(view, command["index"].toArray(), command["column"].toInt());
+            auto path = rowPathFromCommand(command);
+            if (op == "select" && path.isEmpty() && command["text"].isString() && view->model()) {
+                const int col = command["column"].toInt(0);
+                const QString want = command["text"].toString();
+                const QModelIndex rootIdx = view->rootIndex();
+                for (int r = 0; r < view->model()->rowCount(rootIdx); ++r) {
+                    if (view->model()->index(r, col, rootIdx).data().toString() == want) {
+                        path = QJsonArray{r};
+                        break;
+                    }
+                }
+            }
+            const auto index = modelIndex(view, path, command["column"].toInt());
             if (!index.isValid())
-                throw Error("Select a valid row path");
+                throw Error(invalidRowPathMessage(view));
             if (op == "expand") {
                 auto tree = qobject_cast<QTreeView *>(view);
                 if (!tree)
@@ -684,8 +695,13 @@ class Workspace {
                 d["decimals"] = decimal->decimals();
                 d["value"] = decimal->value();
             }
-            if (auto view = qobject_cast<QAbstractItemView *>(w))
+            if (auto view = qobject_cast<QAbstractItemView *>(w)) {
                 d["viewport"] = id(view->viewport());
+                if (view->currentIndex().isValid()) {
+                    d["currentIndex"] = view->currentIndex().row();
+                    d["text"] = view->currentIndex().data().toString();
+                }
+            }
             if (auto combo = qobject_cast<QComboBox *>(w))
                 d["index"] = combo->currentIndex();
             if (!w->toolTip().isEmpty())
@@ -738,15 +754,37 @@ class Workspace {
         d["operations"] = QJsonArray::fromStringList(verbs);
         return d;
     }
+    static QJsonArray rowPathFromCommand(const QJsonObject &command) {
+        if (command.contains("index")) {
+            if (command["index"].isArray())
+                return command["index"].toArray();
+            if (command["index"].isDouble())
+                return QJsonArray{command["index"].toInt(-1)};
+        }
+        if (command.contains("path") && command["path"].isArray())
+            return command["path"].toArray();
+        if (command.contains("row") && command["row"].isDouble())
+            return QJsonArray{command["row"].toInt(-1)};
+        return {};
+    }
+    static QString invalidRowPathMessage(QAbstractItemView *view) {
+        const int rows = view && view->model() ? view->model()->rowCount(view->rootIndex()) : 0;
+        if (rows <= 0)
+            return QStringLiteral("This view currently has 0 rows (expected index: [row] or index: row)");
+        return QString("Select a valid row path using index: [row] or index: row (valid rows: 0..%1)")
+            .arg(rows - 1);
+    }
     static QModelIndex modelIndex(QAbstractItemView *view, const QJsonArray &path, int column = 0) {
         if (!view->model())
             throw Error("Control has no model");
+        if (path.isEmpty())
+            return QModelIndex{};
         QModelIndex index = view->rootIndex();
         for (int i = 0; i < path.size(); ++i) {
             index =
                 view->model()->index(path[i].toInt(-1), i + 1 == path.size() ? column : 0, index);
             if (!index.isValid())
-                throw Error("Model index outside this view");
+                throw Error(invalidRowPathMessage(view));
         }
         return index;
     }

@@ -24,7 +24,7 @@ Run `LordlyCaliber-cli` with no arguments for a short introduction, `--guide` to
 | **Scenarios, enemy squads, 3×3 formations & AI orders** | `scenarios`, `scenario` | `scenario.set`, `create` (`kind: "scenarios"`) |
 | **Neutral encounters & training opponents** | `encounters`, `training` | `encounter.set`, `training.set` |
 | **Battlefield terrain painting, boundaries, peaks & city props** | `battlefield` (`includeCityAssets: true`) | `battlefield.set` (`paint`, `moveSite`, `boundary`, `addPeak`, `placeCity`) |
-| **Spoken dialogue, cutscenes & story/mission events** | `dialogues` → `dialogue`, `scenes` → `scene`, `events` | `dialogue.set`, `scene.set`, `event.set` |
+| **Spoken dialogue, cutscenes & story/mission events** | `dialogues` → `dialogue`, `scenes` → `scene` (`includeActions: true`), `events` | `dialogue.set` (`speaker`+`text`, `option1`+`option2`, `source` Serifu tags, `rawHex`), `scene.set` (`insertAction` / `editAction` or raw opcodes), `event.set` |
 | **Combat animations** (idle, advance, hit/recoil, guard, dodge, death, weapon layers) | `combat.motions`, `combat.assignments`, `combat.loop` | `combat.replace` (body PNG/ZIP), `combat.weaponLayers`, `combat.copy`, `combat.loop.set` |
 | **Portraits, item icons, army sprites, category icons & Sprite Library** | `artwork.export`, `icon`, `sprites`, `sprite.export` | `artwork.import` (quantizes PNGs; auto-isolates shared army classes), `sprite.import` |
 | **Reference checks, export issues & desktop UI automation** | `uses`, `issues`, `changes`, `agent.edits` | `--workspace` (`pages`, `openPage`, `navigate`, `controls`, `save`, `export`) |
@@ -196,7 +196,7 @@ Run `LordlyCaliber-cli --rom <rom> [--project <project>] --workspace -` (or a `.
 ### Key workspace commands
 
 - `pages` / `{"op": "openPage", "path": ["Items and Shops", "Consumables"]}`: discover and switch tabs.
-- `{"op": "navigate", "location": {"editor": "...", "id": 1, "child": -1, "key": ""}}`: jump directly to any location returned by `uses` or `issues` (`classes`, `items`, `consumables`, `attacks`, `shops`, `scenarios`, `town`, `battlefield`, `dialogue`, `scene`, `Consumable effects`, `Dialogue`, `Scenario events`, `Movement types`, `Names and Descriptions`, `Rules and Balance`, etc.). Invalid locations return `{"ok": false, "error": "..."}` cleanly without modal hangs.
-- `controls`, `inspect`, `items`, `menuItems`, `cell`, `select`, `edit`, `activate`, `set`, `image`, `pointer`, `key`, `drop`, `transfer`, `file`, `reject`: inspect and drive any Qt control or canvas.
+- `{"op": "navigate", "location": {"editor": "...", "id": 1, "child": -1, "key": ""}}`: jump directly to any location returned by `uses` or `issues` (`classes`, `items`, `consumables`, `attacks`, `shops`, `scenarios`, `town`, `battlefield`, `dialogue`, `scene`—accepts either `selector` or `resourceKey`—`Consumable effects`, `Dialogue`, `Scenario events`, `Movement types`, `Names and Descriptions`, `Rules and Balance`, etc.). Invalid locations or unmatched IDs return `{"ok": false, "error": "..."}` cleanly without modal hangs.
+- `controls`, `inspect`, `items`, `menuItems`, `cell`, `select`, `expand`, `edit`, `activate`, `setValue`, `image`, `click`, `key`, `drag`: inspect and drive any Qt control or canvas (`--schema-op workspace` lists exact request fields; `select` / `cell` / `edit` accept `"index": [row]`, `"index": row`, `"row": row`, or `"path": [row]`).
 - `{"op": "save", "path": "MyMod.lcproject"}`: save the open workspace project.
 - `{"op": "export", "path": "C:/ROMs/Test/edited.v64", "buildPlan": false}`: build and export the current workspace snapshot synchronously without opening a file dialog.

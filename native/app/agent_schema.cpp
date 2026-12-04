@@ -31,6 +31,11 @@ QJsonObject shape(const QJsonObject &properties, const QStringList &required = {
             {"properties", properties},
             {"required", QJsonArray::fromStringList(required)}};
 }
+QJsonObject strictShape(const QJsonObject &properties, const QStringList &required = {}) {
+    auto s = shape(properties, required);
+    s["additionalProperties"] = false;
+    return s;
+}
 QJsonObject binary() {
     return shape({{"size", number()}, {"sha256", text()}, {"base64", text()}},
                  {"size", "sha256", "base64"});
@@ -72,9 +77,9 @@ QJsonObject patchSchema() {
 QJsonObject agentSchema(const QString &operation) {
     QJsonObject all;
     const auto table = options({"classes", "items", "consumables"});
-    const auto page = shape({{"start", QJsonObject{{"type", "integer"}, {"minimum", 0}}},
-                             {"limit", QJsonObject{{"type", "integer"}, {"minimum", 1}}}},
-                            {"start", "limit"});
+    const auto page = strictShape({{"start", QJsonObject{{"type", "integer"}, {"minimum", 0}}},
+                                   {"limit", QJsonObject{{"type", "integer"}, {"minimum", 1}}}},
+                                  {"start", "limit"});
     auto add = [&](const QString &op, QJsonObject properties, const QStringList &required,
                    const QJsonObject &response, QJsonObject example, const QString &notes = {}) {
         properties["op"] = QJsonObject{{"const", op}};
@@ -362,15 +367,36 @@ QJsonObject agentSchema(const QString &operation) {
          {"includeFamilies", type("boolean")},
          {"includeAutomatic", type("boolean")}},
         {}, object(), {{"ids", QJsonArray{6}}});
+    const auto gatesSchema = strictShape({{"str", intOrHex()},
+                                          {"vit", intOrHex()},
+                                          {"int", intOrHex()},
+                                          {"men", intOrHex()},
+                                          {"agi", intOrHex()},
+                                          {"dex", intOrHex()},
+                                          {"alignmentMin", intOrHex()},
+                                          {"alignmentMax", intOrHex()}});
+    const auto createFamilySchema = strictShape(
+        {{"name", text()},
+         {"rules",
+          options({"withinFamily", "withLich", "withLichAndVampire", "noManualChanges"})}},
+        {"name"});
+    const auto familyLinksSchema =
+        strictShape({{"familyId", intOrHex()}, {"links", list(intOrHex())}}, {"familyId", "links"});
+    const auto memberSchema = strictShape({{"classId", intOrHex()},
+                                           {"cell", intOrHex()},
+                                           {"levelOffset", intOrHex()},
+                                           {"equipment", list(intOrHex())}},
+                                          {"classId", "cell"});
+
     add("promotion.set",
         {{"classId", intOrHex()},
          {"familyId", intOrHex()},
          {"promotable", type("boolean")},
-         {"gates", object()},
+         {"gates", gatesSchema},
          {"compatibilityMask", intOrHex()},
          {"equipmentSetListed", type("boolean")},
-         {"createFamily", object()},
-         {"familyLinks", object()},
+         {"createFamily", createFamilySchema},
+         {"familyLinks", familyLinksSchema},
          {"automatic", object()}},
         {}, object(), {{"classId", 6}, {"gates", QJsonObject{{"str", 45}}}});
     add("consumables.effects",
@@ -378,7 +404,8 @@ QJsonObject agentSchema(const QString &operation) {
         either({list(object()), object()}), {{"ids", QJsonArray{1}}});
     add("consumable.effect.set",
         {{"id", intOrHex()},
-         {"model", object()},
+         {"model", shape({{"kind", text()}, {"amount", intOrHex()}, {"status", intOrHex()}},
+                         {"kind"})},
          {"updateHealingDescription", type("boolean")},
          {"tree", list(object())},
          {"restoreTree", type("boolean")},
@@ -396,7 +423,7 @@ QJsonObject agentSchema(const QString &operation) {
          {"squadMenuAlignment", type("boolean")},
          {"highAttackStreamSplit", type("boolean")},
          {"gameRules", object()},
-         {"leaderAffinity", object()}},
+         {"leaderAffinity", shape({{"enabled", type("boolean")}, {"values", object()}})}},
         {}, object(), {{"experienceScalePercent", 150}});
 
     // Structured world, campaign, scenarios, encounters, training & battlefield operations
@@ -424,18 +451,42 @@ QJsonObject agentSchema(const QString &operation) {
          {"restore", type("boolean")}},
         {"id"}, object(), {{"id", 1}, {"morale", 60}});
     add("world.scenario", {{"key", intOrHex()}}, {"key"}, object(), {{"key", 1}});
+    const auto treasureProps = QJsonObject{{"x", intOrHex()},
+                                           {"z", intOrHex()},
+                                           {"table", options({"items", "consumables"})},
+                                           {"itemId", intOrHex()}};
+    auto setTreasureProps = treasureProps;
+    setTreasureProps["row"] = intOrHex();
     add("world.scenario.set",
         {{"key", intOrHex()},
-         {"siteAllegiance", object()},
-         {"addTreasure", either({type("boolean"), object()})},
-         {"setTreasure", object()},
+         {"siteAllegiance",
+          strictShape({{"row", intOrHex()},
+                       {"allegiance", options({"neutral", "allied", "enemy"})}},
+                      {"row", "allegiance"})},
+         {"addTreasure", either({type("boolean"), strictShape(treasureProps)})},
+         {"setTreasure", strictShape(setTreasureProps, {"row"})},
          {"removeTreasureRow", intOrHex()},
          {"restore", type("boolean")}},
         {"key"}, object(),
         {{"key", 1}, {"siteAllegiance", QJsonObject{{"row", 0}, {"allegiance", "allied"}}}});
     add("campaign.map", {}, {}, object(), {});
     add("campaign.map.set",
-        {{"node", object()}, {"addRoad", object()}, {"setRoad", object()}, {"removeRoad", intOrHex()}},
+        {{"node",
+          strictShape({{"id", intOrHex()},
+                       {"name", text()},
+                       {"x", intOrHex()},
+                       {"y", intOrHex()},
+                       {"label", intOrHex()},
+                       {"icon", intOrHex()}},
+                      {"id"})},
+         {"addRoad", strictShape({{"from", intOrHex()}, {"to", intOrHex()}}, {"from", "to"})},
+         {"setRoad",
+          strictShape({{"id", intOrHex()},
+                       {"from", intOrHex()},
+                       {"to", intOrHex()},
+                       {"dots", list(list(intOrHex()))}},
+                      {"id"})},
+         {"removeRoad", intOrHex()}},
         {}, object(), {{"node", QJsonObject{{"id", 1}, {"name", "Winnea"}}}});
     add("scenarios", {{"query", text()}}, {}, list(object()), {});
     add("scenario", {{"key", intOrHex()}}, {"key"}, object(), {{"key", 1}});
@@ -445,7 +496,19 @@ QJsonObject agentSchema(const QString &operation) {
          {"startMinute", intOrHex()},
          {"baseLevel", intOrHex()},
          {"addSquadTemplateRow", intOrHex()},
-         {"squad", object()},
+         {"squad",
+          strictShape(
+              {{"row", intOrHex()},
+               {"members", list(memberSchema)},
+               {"command",
+                strictShape(
+                    {{"behavior",
+                      options({"Guard", "Intercept", "Move", "MoveAndAttack", "HitAndRun", "Evade",
+                               "Retreat"})},
+                     {"x", intOrHex()},
+                     {"z", intOrHex()}},
+                    {"behavior"})}},
+              {"row"})},
          {"removeSquadRow", intOrHex()},
          {"restore", type("boolean")}},
         {"key"}, object(), {{"key", 1}, {"baseLevel", 5}});
@@ -456,11 +519,20 @@ QJsonObject agentSchema(const QString &operation) {
          {"includePersuasion", type("boolean")}},
         {}, object(), {{"pool", 0}});
     add("encounter.set",
-        {{"poolSlot", object()},
-         {"terrain", object()},
+        {{"poolSlot",
+          strictShape({{"pool", intOrHex()},
+                       {"slot", intOrHex()},
+                       {"firstClassId", intOrHex()},
+                       {"secondClassId", intOrHex()}},
+                      {"pool", "slot", "firstClassId", "secondClassId"})},
+         {"terrain",
+          strictShape({{"terrain", intOrHex()}, {"rate", intOrHex()}, {"lookup", intOrHex()}},
+                      {"terrain"})},
          {"globalRate", object()},
          {"customSquad", object()},
-         {"removeCustomSquad", object()}},
+         {"removeCustomSquad",
+          strictShape({{"scenarioKey", intOrHex()}, {"terrainSlot", intOrHex()}},
+                      {"scenarioKey", "terrainSlot"})}},
         {}, type("boolean"),
         {{"poolSlot", QJsonObject{{"pool", 0}, {"slot", 0}, {"firstClassId", 5}, {"secondClassId", 5}}}});
     add("training", {{"node", intOrHex()}, {"query", text()}}, {}, list(object()), {});
@@ -469,18 +541,27 @@ QJsonObject agentSchema(const QString &operation) {
          {"node", intOrHex()},
          {"slot", intOrHex()},
          {"price", intOrHex()},
-         {"members", list(object())}},
+         {"members", list(memberSchema)}},
         {}, object(), {{"row", 0}, {"price", 15}});
     add("battlefield", {{"key", intOrHex()}, {"includeCityAssets", type("boolean")}}, {"key"},
         object(), {{"key", 1}});
+    const auto numVal = type("number");
     add("battlefield.set",
         {{"key", intOrHex()},
-         {"paint", object()},
-         {"moveSite", object()},
-         {"boundary", object()},
-         {"addPeak", object()},
+         {"paint",
+          strictShape(
+              {{"terrain", intOrHex()}, {"radius", numVal}, {"stroke", list(list(numVal))}},
+              {"terrain", "stroke"})},
+         {"moveSite",
+          strictShape({{"row", intOrHex()}, {"x", numVal}, {"y", numVal}}, {"row", "x", "y"})},
+         {"boundary",
+          strictShape({{"x", numVal}, {"y", numVal}, {"width", numVal}, {"height", numVal}},
+                      {"x", "y", "width", "height"})},
+         {"addPeak", strictShape({{"x", numVal}, {"y", numVal}, {"height", numVal}}, {"x", "y"})},
          {"restorePeaks", type("boolean")},
-         {"placeCity", object()},
+         {"placeCity",
+          strictShape({{"asset", text()}, {"x", numVal}, {"y", numVal}, {"rotation", intOrHex()}},
+                      {"asset", "x", "y"})},
          {"removeCityRow", intOrHex()},
          {"restore", type("boolean")}},
         {"key"}, object(),
@@ -493,48 +574,129 @@ QJsonObject agentSchema(const QString &operation) {
          {"query", text()},
          {"modifiedOnly", type("boolean")}},
         {}, list(object()), {{"query", "Magnus"}},
-        "Searches or lists spoken dialogue archives across both retail ROM and edited entries.");
+        "Searches or lists active dialogue archives across retail ROM and edited entries (matches "
+        "spoken text, 2-option choices, and raw Serifu control tags).");
     add("dialogue",
         {{"archive", intOrHex()},
          {"table", options({"primary", "alternate"})},
          {"entry", intOrHex()}},
-        {"archive"}, object(), {{"archive", 0}, {"entry", 0}});
+        {"archive"}, object(), {{"archive", 5}, {"entry", 0}},
+        "Returns spoken speaker/text, choice option1/option2, exact Serifu source (with @%0, @k, "
+        "{T05}, \\xNN escapes), and rawHex.");
+    const auto dialoguePayloadProps = QJsonObject{{"speaker", text()},
+                                                  {"text", text()},
+                                                  {"option1", text()},
+                                                  {"option2", text()},
+                                                  {"source", text()},
+                                                  {"rawHex", text()}};
     add("dialogue.set",
         {{"archive", intOrHex()},
          {"table", options({"primary", "alternate"})},
          {"entry", intOrHex()},
          {"speaker", text()},
          {"text", text()},
-         {"append", object()},
+         {"option1", text()},
+         {"option2", text()},
+         {"source", text()},
+         {"rawHex", text()},
+         {"append", strictShape(dialoguePayloadProps)},
          {"restoreEntry", intOrHex()}},
-        {"archive"}, object(), {{"archive", 0}, {"entry", 0}, {"text", "Forward, Southern Cross!"}});
+        {"archive"}, object(),
+        {{"archive", 5}, {"entry", 0}, {"speaker", "Magnus"}, {"text", "Forward, Southern Cross!"}},
+        "Edit, append, or restore dialogue entries using plain speaker+text, 2-way choice "
+        "option1+option2, exact Serifu source (@%0, @k, @1@w3001..., {T05}, \\xNN), or rawHex.");
     add("scenes",
         {{"query", text()}, {"modifiedOnly", type("boolean")}, {"includeGrammar", type("boolean")}},
-        {}, either({list(object()), object()}), {});
-    add("scene", {{"selector", intOrHex()}, {"authoredId", text()}}, {},
-        shape({{"name", text()}, {"selector", number()}, {"commands", list(object())}},
-              {"name", "selector", "commands"}),
-        {{"selector", 0}}, "Pass selector (integer) or authoredId (string).");
+        {}, either({list(object()), object()}), {},
+        "Lists retail and authored scenes. Supports page even when includeGrammar:true.");
+    add("scene",
+        {{"selector", intOrHex()}, {"authoredId", text()}, {"includeActions", type("boolean")}}, {},
+        shape({{"name", text()},
+               {"selector", number()},
+               {"resourceKey", number()},
+               {"commands", list(object())},
+               {"actions", list(object())},
+               {"choices", list(object())},
+               {"positions", list(object())},
+               {"actionKinds", list(object())}},
+              {"name", "selector", "resourceKey", "commands"}),
+        {{"selector", 0}, {"includeActions", true}},
+        "Pass selector (integer) or authoredId (string). Set includeActions:true to inspect "
+        "high-level Cutscene Editor steps, choice branch ranges, and valid insertion positions.");
+    const auto rawCmdItem =
+        strictShape({{"opcode", intOrHex()}, {"operands", list(intOrHex())}}, {"opcode"});
+    const auto insertActionSchema = strictShape(
+        {{"before", intOrHex()},
+         {"kind", either({intOrHex(), text()})},
+         {"ticks", intOrHex()},
+         {"archive", intOrHex()},
+         {"table", options({"primary", "alternate"})},
+         {"entry", intOrHex()},
+         {"speaker", text()},
+         {"text", text()},
+         {"option1", text()},
+         {"option2", text()},
+         {"source", text()},
+         {"rawHex", text()},
+         {"actorSlot", intOrHex()},
+         {"portrait", intOrHex()},
+         {"portraitVariant", intOrHex()},
+         {"fields", object()},
+         {"waitsForCompletion", type("boolean")}},
+        {"before", "kind"});
+    const auto editActionSchema =
+        strictShape({{"command", intOrHex()},
+                     {"fields", object()},
+                     {"waitsForCompletion", type("boolean")}},
+                    {"command"});
     add("scene.set",
         {{"selector", intOrHex()},
          {"authoredId", text()},
-         {"setOperand", object()},
-         {"insertCommand", object()},
+         {"setOperand",
+          strictShape({{"command", intOrHex()}, {"operand", intOrHex()}, {"value", intOrHex()}},
+                      {"command", "operand", "value"})},
+         {"insertCommand",
+          strictShape({{"before", intOrHex()}, {"opcode", intOrHex()}}, {"before", "opcode"})},
+         {"insertCommands",
+          strictShape({{"before", intOrHex()}, {"commands", list(rawCmdItem)}},
+                      {"before", "commands"})},
          {"removeCommand", intOrHex()},
+         {"insertAction", insertActionSchema},
+         {"editAction", editActionSchema},
+         {"moveAction",
+          strictShape({{"command", intOrHex()}, {"before", intOrHex()}}, {"command", "before"})},
+         {"removeAction", intOrHex()},
          {"restore", type("boolean")}},
         {}, object(),
-        {{"selector", 0}, {"setOperand", QJsonObject{{"command", 0}, {"operand", 0}, {"value", 1}}}});
+        {{"selector", 0}, {"setOperand", QJsonObject{{"command", 0}, {"operand", 0}, {"value", 1}}}},
+        "Supports both low-level Director command edits (setOperand, insertCommand, insertCommands, "
+        "removeCommand) and high-level Cutscene Editor step authoring (insertAction, editAction, "
+        "moveAction, removeAction).");
     add("events",
         {{"row", intOrHex()}, {"query", text()}, {"includeCatalog", type("boolean")}}, {}, object(),
         {{"row", 1}});
     add("event.set",
-        {{"bind", object()},
+        {{"bind",
+          strictShape({{"site", text()}, {"selector", intOrHex()}}, {"site", "selector"})},
          {"restoreSite", text()},
-         {"unlockNodeAfter", object()},
-         {"worldRules", object()},
-         {"createMission", object()},
-         {"trees", object()},
-         {"trigger", object()},
+         {"unlockNodeAfter",
+          strictShape({{"row", intOrHex()}, {"node", intOrHex()}, {"enabled", type("boolean")}},
+                      {"row", "node"})},
+         {"worldRules",
+          strictShape({{"node", intOrHex()}, {"rules", list(object())}}, {"node", "rules"})},
+         {"createMission",
+          strictShape({{"location", intOrHex()},
+                       {"scenarioKey", intOrHex()},
+                       {"name", text()},
+                       {"openingScene", intOrHex()},
+                       {"victoryScene", intOrHex()},
+                       {"prerequisiteFlag", intOrHex()}},
+                      {"location", "scenarioKey", "name", "openingScene", "victoryScene"})},
+         {"trees",
+          strictShape({{"row", intOrHex()}, {"trees", list(object())}}, {"row", "trees"})},
+         {"trigger",
+          strictShape({{"row", intOrHex()}, {"entry", intOrHex()}, {"trigger", object()}},
+                      {"row", "entry", "trigger"})},
          {"restoreFlags", intOrHex()}},
         {}, object(), {{"unlockNodeAfter", QJsonObject{{"row", 1}, {"node", 2}, {"enabled", true}}}});
 
@@ -835,10 +997,114 @@ QJsonObject agentSchema(const QString &operation) {
     search["request"] = searchRequest;
     all["search"] = search;
 
+    const auto rowPathSchema = either({number(), list(number())});
+    const QJsonObject workspaceOps{
+        {"windows", strictShape({{"op", QJsonObject{{"const", "windows"}}}}, {"op"})},
+        {"useWindow",
+         strictShape({{"op", QJsonObject{{"const", "useWindow"}}}, {"id", number()}}, {"op", "id"})},
+        {"pages", strictShape({{"op", QJsonObject{{"const", "pages"}}}}, {"op"})},
+        {"openPage",
+         strictShape({{"op", QJsonObject{{"const", "openPage"}}}, {"path", list(text())}},
+                     {"op", "path"})},
+        {"controls",
+         strictShape({{"op", QJsonObject{{"const", "controls"}}}, {"query", text()}}, {"op"})},
+        {"inspect",
+         strictShape(
+             {{"op", QJsonObject{{"const", "inspect"}}}, {"id", number()}, {"name", text()}},
+             {"op"})},
+        {"items",
+         strictShape({{"op", QJsonObject{{"const", "items"}}},
+                      {"id", number()},
+                      {"name", text()},
+                      {"parent", list(number())},
+                      {"start", number()},
+                      {"limit", number()}},
+                     {"op"})},
+        {"cell",
+         strictShape({{"op", QJsonObject{{"const", "cell"}}},
+                      {"id", number()},
+                      {"name", text()},
+                      {"index", rowPathSchema},
+                      {"row", number()},
+                      {"path", list(number())},
+                      {"column", number()},
+                      {"decoration", type("boolean")}},
+                     {"op"})},
+        {"select",
+         strictShape({{"op", QJsonObject{{"const", "select"}}},
+                      {"id", number()},
+                      {"name", text()},
+                      {"index", rowPathSchema},
+                      {"row", number()},
+                      {"path", list(number())},
+                      {"text", text()},
+                      {"column", number()},
+                      {"extend", type("boolean")}},
+                     {"op"})},
+        {"expand",
+         strictShape({{"op", QJsonObject{{"const", "expand"}}},
+                      {"id", number()},
+                      {"name", text()},
+                      {"index", rowPathSchema},
+                      {"row", number()},
+                      {"path", list(number())},
+                      {"expanded", type("boolean")}},
+                     {"op"})},
+        {"edit",
+         strictShape({{"op", QJsonObject{{"const", "edit"}}},
+                      {"id", number()},
+                      {"name", text()},
+                      {"index", rowPathSchema},
+                      {"row", number()},
+                      {"path", list(number())},
+                      {"column", number()},
+                      {"value", QJsonObject{}}},
+                     {"op", "value"})},
+        {"activate",
+         strictShape(
+             {{"op", QJsonObject{{"const", "activate"}}}, {"id", number()}, {"name", text()}},
+             {"op"})},
+        {"setValue",
+         strictShape({{"op", QJsonObject{{"const", "setValue"}}},
+                      {"id", number()},
+                      {"name", text()},
+                      {"value", QJsonObject{}}},
+                     {"op", "value"})},
+        {"navigate",
+         strictShape(
+             {{"op", QJsonObject{{"const", "navigate"}}},
+              {"location",
+               strictShape({{"editor", text()},
+                            {"id", number()},
+                            {"child", number()},
+                            {"key", text()}},
+                           {"editor"})}},
+             {"op", "location"})},
+        {"save",
+         strictShape({{"op", QJsonObject{{"const", "save"}}}, {"path", text()}}, {"op", "path"})},
+        {"export",
+         strictShape({{"op", QJsonObject{{"const", "export"}}},
+                      {"path", text()},
+                      {"buildPlan", type("boolean")}},
+                     {"op", "path"})},
+        {"image",
+         strictShape({{"op", QJsonObject{{"const", "image"}}}, {"id", number()}, {"name", text()}},
+                     {"op"})}};
+
     if (!operation.isEmpty()) {
+        if (operation == "workspace")
+            return QJsonObject{{"schemaVersion", 1},
+                               {"operation", "workspace"},
+                               {"workspaceOperations", workspaceOps}};
+        if (operation.startsWith("workspace.") &&
+            workspaceOps.contains(operation.mid(10))) {
+            return QJsonObject{{"schemaVersion", 1},
+                               {"operation", operation},
+                               {"definition", workspaceOps[operation.mid(10)]}};
+        }
         if (!all.contains(operation))
             throw Error("No operation schema named " + operation +
-                        ". Use --schema for available names.");
+                        ". Use --schema for available names (or --schema-op workspace).");
         return QJsonObject{
             {"schemaVersion", 1}, {"operation", operation}, {"definition", all[operation]}};
     }
@@ -852,6 +1118,7 @@ QJsonObject agentSchema(const QString &operation) {
         {"index", "op", "ok"});
     return {{"schemaVersion", 1},
             {"operations", all},
+            {"workspaceOperations", workspaceOps},
             {"batchRequest", QJsonObject{{"type", "array"}, {"items", object()}}},
             {"batchResult", list()},
             {"independentReadResult", list(independentRow)},

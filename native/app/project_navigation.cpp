@@ -50,19 +50,40 @@ void MainWindow::navigateTo(const EditLocation &location) {
         auto clear = [this](const QString &name) {
             if (auto search = findChild<QLineEdit *>(name)) search->clear();
         };
-        auto list = [this](const QString &name, const QVariant &value, int role = Qt::UserRole) -> QWidget * {
+        auto tryList = [this](const QString &name, const QVariant &value, int role,
+                              bool *matchedOut) -> QWidget * {
             auto rows = findChild<QListWidget *>(name);
-            if (!rows) return nullptr;
+            if (matchedOut)
+                *matchedOut = false;
+            if (!rows)
+                return nullptr;
             for (int i = 0; i < rows->count(); ++i)
                 if (rows->item(i)->data(role) == value) {
                     rows->item(i)->setHidden(false);
-                    rows->setCurrentRow(i); rows->scrollToItem(rows->item(i)); break;
+                    rows->setCurrentRow(i);
+                    rows->scrollToItem(rows->item(i));
+                    if (matchedOut)
+                        *matchedOut = true;
+                    break;
                 }
+            return rows;
+        };
+        auto list = [&](const QString &name, const QVariant &value, int role = Qt::UserRole) -> QWidget * {
+            bool matched = false;
+            auto rows = tryList(name, value, role, &matched);
+            if (agentSession_ && rows && !matched)
+                throw Error("No matching entry in " + name);
             return rows;
         };
         auto combo = [this](const QString &name, const QVariant &value) -> QWidget * {
             auto box = findChild<QComboBox *>(name);
-            if (box && box->findData(value) >= 0) box->setCurrentIndex(box->findData(value));
+            if (box) {
+                const int idx = box->findData(value);
+                if (idx >= 0)
+                    box->setCurrentIndex(idx);
+                else if (agentSession_)
+                    throw Error("No matching option in " + name);
+            }
             return box;
         };
         QWidget *destination = nullptr;
@@ -83,11 +104,16 @@ void MainWindow::navigateTo(const EditLocation &location) {
             clear(kind + "Search");
             auto table = findChild<QTableView *>(kind + "Table");
             if (table) {
+                bool matchedRow = false;
                 for (int row = 0; row < table->model()->rowCount(); ++row)
                     if (table->model()->index(row, 0).data(Qt::EditRole).toInt() == id) {
                         table->setCurrentIndex(table->model()->index(row, 1));
-                        table->scrollTo(table->currentIndex()); break;
+                        table->scrollTo(table->currentIndex());
+                        matchedRow = true;
+                        break;
                     }
+                if (agentSession_ && id >= 0 && !matchedRow)
+                    throw Error(QString("Unknown %1 ID: %2").arg(kind).arg(id));
                 destination = location.key == "promotionEditor" ? findChild<QWidget *>(location.key) : table;
                 if (location.key.startsWith("section:")) {
                     auto section = findChild<QComboBox *>(kind + "InspectorSection");
@@ -249,7 +275,37 @@ void MainWindow::navigateTo(const EditLocation &location) {
                 destination = list("combatMembers", location.key);
                 combo("combatChild", location.child);
             }
-        } else if (kind == "scene") { clear("cutsceneScenesSearch"); destination = location.key.isEmpty() ? list("cutsceneScenes", uint(id)) : list("cutsceneScenes", location.key, Qt::UserRole + 1); }
+        } else if (kind == "scene") {
+            clear("cutsceneScenesSearch");
+            bool matched = false;
+            if (!location.key.isEmpty()) {
+                destination = tryList("cutsceneScenes", location.key, Qt::UserRole + 1, &matched);
+            } else if (id >= 0) {
+                destination = tryList("cutsceneScenes", uint(id), Qt::UserRole, &matched);
+                if (!matched && project_->scenePrograms()) {
+                    for (auto it = project_->scenePrograms()->authoredScenes().cbegin();
+                         it != project_->scenePrograms()->authoredScenes().cend(); ++it) {
+                        if (it.value().selector == id) {
+                            destination =
+                                tryList("cutsceneScenes", it.key(), Qt::UserRole + 1, &matched);
+                            break;
+                        }
+                    }
+                    if (!matched) {
+                        const auto &sels =
+                            project_->scenePrograms()->runtimeDirectors().selectors();
+                        if (id < sels.size() && sels[id])
+                            destination =
+                                tryList("cutsceneScenes", uint(sels[id]), Qt::UserRole, &matched);
+                    }
+                }
+            } else {
+                destination = findChild<QWidget *>("cutsceneScenes");
+                matched = destination != nullptr;
+            }
+            if (agentSession_ && !matched)
+                throw Error("Unknown scene selector, resourceKey, or authoredId for navigate");
+        }
         else if (kind == "icon") {
             if (auto editor = findChild<ArtEditor *>()) {
                 editor->selectIcon(quint16(id));

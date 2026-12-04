@@ -1,5 +1,6 @@
 #include "app/agent_structured.h"
 #include "engine/event_authoring.h"
+#include "engine/scene_actions.h"
 
 namespace lordly {
 namespace {
@@ -13,18 +14,98 @@ Dialogues::Table parseDialogueTable(const QJsonObject &o) {
     throw Error("dialogue table must be primary or alternate");
 }
 
+QString formatDialogueSource(const QByteArray &bytes) {
+    QString result;
+    result.reserve(bytes.size());
+    for (const auto byte : bytes) {
+        const auto value = quint8(byte);
+        if (value == 92)
+            result += QStringLiteral("\\\\");
+        else if (value >= 32 && value <= 126)
+            result += QChar(value);
+        else
+            result += QStringLiteral("\\x") + QString("%1").arg(value, 2, 16, QChar('0'));
+    }
+    return result;
+}
+
+QByteArray parseDialogueSource(const QString &text) {
+    QByteArray result;
+    result.reserve(text.size());
+    for (qsizetype i = 0; i < text.size(); ++i) {
+        const auto value = text[i].unicode();
+        if (value < 32 || value > 126)
+            throw Error("Use @n for a game line break, or \\xNN for non-ASCII dialogue bytes.");
+        if (value != 92) {
+            result += char(value);
+            continue;
+        }
+        if (++i < text.size() && text[i] == QChar(92)) {
+            result += char(92);
+            continue;
+        }
+        bool valid = false;
+        const auto hex = text.mid(i + 1, 2);
+        const auto byte = hex.toUInt(&valid, 16);
+        if (i >= text.size() || text[i] != 'x' || hex.size() != 2 || !valid ||
+            QString("%1").arg(byte, 2, 16, QChar('0')) != hex.toLower())
+            throw Error("Complete the byte escape as \\x followed by two hexadecimal digits.");
+        result += char(byte);
+        i += 2;
+    }
+    return result;
+}
+
+QByteArray encodeDialoguePayload(const QJsonObject &obj, const Dialogues &dlg, Dialogues::Table tbl,
+                                 int arc, int existingEntry) {
+    if (obj.contains("source"))
+        return parseDialogueSource(agentReqStr(obj, "source"));
+    if (obj.contains("rawHex")) {
+        const QString hexStr = agentReqStr(obj, "rawHex").trimmed();
+        if ((hexStr.size() % 2) != 0)
+            throw Error("rawHex must have an even number of hexadecimal digits");
+        const QByteArray raw = QByteArray::fromHex(hexStr.toLatin1());
+        if (raw.size() != hexStr.size() / 2)
+            throw Error("rawHex contains non-hexadecimal characters");
+        return raw;
+    }
+    if (obj.contains("option1") || obj.contains("option2"))
+        return SceneActions::choiceText(agentReqStr(obj, "option1"), agentReqStr(obj, "option2"));
+
+    QString speaker = obj["speaker"].toString();
+    if (!obj.contains("speaker") && existingEntry >= 0) {
+        if (const auto cur = Dialogues::spokenFields(dlg.entry(tbl, arc, existingEntry)))
+            speaker = cur->first;
+    }
+    if (speaker.trimmed().isEmpty()) {
+        throw Error(existingEntry >= 0
+                        ? "dialogue.set requires a speaker (1 to 28 characters) when editing plain "
+                          "text on an entry without an existing speaker header (or pass source for "
+                          "Serifu control tags / option1+option2 for a 2-way choice)"
+                        : "dialogue.set append requires speaker + text, option1 + option2, source, "
+                          "or rawHex");
+    }
+    return Dialogues::spokenText(speaker, agentReqStr(obj, "text"));
+}
+
 QJsonObject serializeDialogueEntry(const Dialogues &dlg, Dialogues::Table tbl, int archive,
                                    int index) {
     const auto raw = dlg.entry(tbl, archive, index);
     const auto spoken = Dialogues::spokenFields(raw);
+    const auto choice = SceneActions::choiceOptions(raw);
     QJsonObject row{{"index", index},
                     {"edited", dlg.entryEdited(tbl, archive, index)},
-                    {"structured", spoken.has_value()}};
+                    {"structured", spoken.has_value()},
+                    {"isChoice", choice.has_value()},
+                    {"source", formatDialogueSource(raw)},
+                    {"rawHex", QString::fromLatin1(raw.toHex())}};
     if (spoken) {
         row["speaker"] = spoken->first;
         row["text"] = spoken->second;
-    } else {
-        row["rawHex"] = QString::fromLatin1(raw.toHex());
+    }
+    if (choice) {
+        row["option1"] = choice->first;
+        row["option2"] = choice->second;
     }
     return row;
 }
@@ -47,6 +128,143 @@ SceneId parseSceneTarget(const Project &p, const QJsonObject &o) {
     return SceneId(directors.selectors()[sel]);
 }
 
+quint32 parseSceneActionKind(const QJsonValue &val) {
+    if (val.isString()) {
+        const QString s = val.toString().trimmed();
+        const auto kinds = SceneActions::kinds();
+        for (auto it = kinds.cbegin(); it != kinds.cend(); ++it)
+            if (it.value().compare(s, Qt::CaseInsensitive) == 0)
+                return it.key();
+        static const QMap<QString, quint32> aliases{
+            {"choice", SceneActions::Choice},
+            {"dialogue", 0xbfU},
+            {"dialoguewindow", 0xbfU},
+            {"setflag", SceneActions::SetStoryFlag},
+            {"setstoryflag", SceneActions::SetStoryFlag},
+            {"waitflag", SceneActions::WaitStoryFlag},
+            {"waitstoryflag", SceneActions::WaitStoryFlag},
+            {"wait", 0xeU},
+            {"pose", 3U},
+            {"actorpose", 3U},
+            {"createactor", 0x14U},
+            {"move", 7U},
+            {"moveactor", 7U},
+            {"placesprite", SceneActions::PlaceSprite},
+            {"movesprite", SceneActions::MoveSprite},
+            {"waitsprite", SceneActions::WaitSprite}};
+        QString norm = s.toLower();
+        norm.remove(' ').remove('_').remove('-');
+        if (aliases.contains(norm))
+            return aliases.value(norm);
+        QStringList valid = kinds.values();
+        throw Error("Unknown scene action kind '" + s + "'. Valid kinds: " + valid.join(", "));
+    }
+    return quint32(agentInt(val, "kind"));
+}
+
+DirectorProgram applyActionFieldEdits(DirectorProgram prog, int actionCommand,
+                                      const QJsonObject &fieldsObj) {
+    for (auto it = fieldsObj.begin(); it != fieldsObj.end(); ++it) {
+        const auto actions = SceneActions::inspect(prog);
+        const auto found = std::find_if(actions.cbegin(), actions.cend(),
+                                        [actionCommand](const SceneAction &a) {
+                                            return a.command == actionCommand;
+                                        });
+        if (found == actions.cend())
+            throw Error("No recognized scene action starts at command " +
+                        QString::number(actionCommand));
+        int fieldIdx = -1;
+        bool numericIdx = false;
+        const int maybeIdx = it.key().toInt(&numericIdx);
+        if (numericIdx && maybeIdx >= 0 && maybeIdx < found->fields.size()) {
+            fieldIdx = maybeIdx;
+        } else {
+            for (int f = 0; f < found->fields.size(); ++f)
+                if (found->fields[f].name.compare(it.key(), Qt::CaseInsensitive) == 0) {
+                    fieldIdx = f;
+                    break;
+                }
+        }
+        if (fieldIdx < 0) {
+            QStringList names;
+            for (const auto &f : found->fields)
+                names << f.name;
+            throw Error("Unknown field '" + it.key() + "' on action '" + found->name +
+                        "'. Valid fields: " + names.join(", "));
+        }
+        const QString valStr = it.value().isString()
+                                   ? it.value().toString()
+                                   : it.value().isBool()
+                                         ? (it.value().toBool() ? QStringLiteral("1")
+                                                                : QStringLiteral("0"))
+                                         : QString::number(it.value().toDouble(), 'g', 12);
+        prog = SceneActions::edit(prog, actionCommand, fieldIdx, valStr);
+    }
+    return prog;
+}
+
+QJsonObject serializeSceneActionsInfo(const DirectorProgram &prog) {
+    const auto choices = SceneActions::choices(prog);
+    const auto actions = SceneActions::inspect(prog);
+    QJsonArray actionsArr;
+    for (int idx = 0; idx < actions.size(); ++idx) {
+        const auto &a = actions[idx];
+        int branchOpt = 0;
+        for (const auto &ch : choices) {
+            const int opt = ch.option(a.command);
+            if (opt > 0) {
+                branchOpt = opt;
+                break;
+            }
+        }
+        QJsonArray fieldsArr;
+        for (int f = 0; f < a.fields.size(); ++f) {
+            const auto &fd = a.fields[f];
+            const quint32 word = prog.commands[a.command + fd.commandOffset].operands[fd.operand];
+            fieldsArr.append(QJsonObject{{"index", f},
+                                         {"name", fd.name},
+                                         {"value", fd.text(word)},
+                                         {"rawWord", qint64(word)},
+                                         {"canonical", fd.canonical(word)},
+                                         {"scale", fd.scale},
+                                         {"minimum", fd.minimum},
+                                         {"maximum", fd.maximum}});
+        }
+        actionsArr.append(QJsonObject{{"index", idx},
+                                      {"command", a.command},
+                                      {"commandCount", a.commandCount},
+                                      {"word", prog.commands[a.command].word},
+                                      {"name", a.name},
+                                      {"waitsForCompletion", a.waitsForCompletion},
+                                      {"choiceBranch", branchOpt},
+                                      {"fields", fieldsArr}});
+    }
+    QJsonArray choicesArr;
+    for (const auto &ch : choices) {
+        choicesArr.append(QJsonObject{{"command", ch.command},
+                                      {"firstBegin", ch.firstBegin},
+                                      {"firstEnd", ch.firstEnd},
+                                      {"secondBegin", ch.secondBegin},
+                                      {"secondEnd", ch.secondEnd},
+                                      {"end", ch.end}});
+    }
+    QJsonArray posArr;
+    for (const auto &pos : SceneActions::positions(prog)) {
+        posArr.append(QJsonObject{{"command", pos.command},
+                                  {"label", pos.label},
+                                  {"canWait", pos.canWait},
+                                  {"waitReason", pos.waitReason}});
+    }
+    QJsonArray kindsArr;
+    const auto kinds = SceneActions::kinds();
+    for (auto it = kinds.cbegin(); it != kinds.cend(); ++it)
+        kindsArr.append(QJsonObject{{"kind", qint64(it.key())}, {"name", it.value()}});
+    return QJsonObject{{"actions", actionsArr},
+                       {"choices", choicesArr},
+                       {"positions", posArr},
+                       {"actionKinds", kindsArr}};
+}
+
 } // namespace
 
 bool tryStructuredStoryOp(Project &p, const QJsonObject &o, QJsonValue &out, bool &edited) {
@@ -59,9 +277,11 @@ bool tryStructuredStoryOp(Project &p, const QJsonObject &o, QJsonValue &out, boo
         const auto tbl = parseDialogueTable(o);
         const QString query = o["query"].toString().trimmed();
         const bool modifiedOnly = o["modifiedOnly"].toBool(false);
-        const int archiveCount = DialogueArchive::directory(p.runtimeRom(), tbl).size();
+        const auto keys = DialogueArchive::directory(p.runtimeRom(), tbl);
         QJsonArray rows;
-        for (int arc = 0; arc < archiveCount; ++arc) {
+        for (int arc = 0; arc < keys.size(); ++arc) {
+            if (!keys[arc])
+                continue;
             const int count = dlg.entryCount(tbl, arc);
             int editedCount = 0;
             QJsonArray matches;
@@ -70,13 +290,27 @@ bool tryStructuredStoryOp(Project &p, const QJsonObject &o, QJsonValue &out, boo
                 if (isEd)
                     ++editedCount;
                 if (!query.isEmpty()) {
-                    const auto spoken = Dialogues::spokenFields(dlg.entry(tbl, arc, i));
-                    if (spoken && (spoken->first.contains(query, Qt::CaseInsensitive) ||
-                                   spoken->second.contains(query, Qt::CaseInsensitive))) {
-                        if (matches.size() < 25)
-                            matches.append(QJsonObject{{"entry", i},
-                                                       {"speaker", spoken->first},
-                                                       {"text", spoken->second}});
+                    const auto raw = dlg.entry(tbl, arc, i);
+                    const auto spoken = Dialogues::spokenFields(raw);
+                    const auto choice = SceneActions::choiceOptions(raw);
+                    const QString src = formatDialogueSource(raw);
+                    const bool hit =
+                        (spoken && (spoken->first.contains(query, Qt::CaseInsensitive) ||
+                                    spoken->second.contains(query, Qt::CaseInsensitive))) ||
+                        (choice && (choice->first.contains(query, Qt::CaseInsensitive) ||
+                                    choice->second.contains(query, Qt::CaseInsensitive))) ||
+                        src.contains(query, Qt::CaseInsensitive);
+                    if (hit && matches.size() < 25) {
+                        QJsonObject m{{"entry", i}, {"source", src}};
+                        if (spoken) {
+                            m["speaker"] = spoken->first;
+                            m["text"] = spoken->second;
+                        }
+                        if (choice) {
+                            m["option1"] = choice->first;
+                            m["option2"] = choice->second;
+                        }
+                        matches.append(m);
                     }
                 }
             }
@@ -101,8 +335,10 @@ bool tryStructuredStoryOp(Project &p, const QJsonObject &o, QJsonValue &out, boo
         p.loadDialogues();
         const auto &dlg = *p.dialogues();
         const auto tbl = parseDialogueTable(o);
-        const int archiveCount = DialogueArchive::directory(p.runtimeRom(), tbl).size();
-        const int arc = agentBoundedInt(o["archive"], "archive", 0, archiveCount - 1);
+        const auto keys = DialogueArchive::directory(p.runtimeRom(), tbl);
+        const int arc = agentBoundedInt(o["archive"], "archive", 0, int(keys.size()) - 1);
+        if (!keys[arc])
+            throw Error(QString("Dialogue archive %1 has no resource in this table").arg(arc));
         const int count = dlg.entryCount(tbl, arc);
         if (o.contains("entry")) {
             const int idx = agentBoundedInt(o["entry"], "entry", 0, count - 1);
@@ -125,32 +361,24 @@ bool tryStructuredStoryOp(Project &p, const QJsonObject &o, QJsonValue &out, boo
         p.loadDialogues();
         auto dlg = *p.dialogues();
         const auto tbl = parseDialogueTable(o);
-        const int archiveCount = DialogueArchive::directory(p.runtimeRom(), tbl).size();
-        const int arc = agentBoundedInt(o["archive"], "archive", 0, archiveCount - 1);
+        const auto keys = DialogueArchive::directory(p.runtimeRom(), tbl);
+        const int arc = agentBoundedInt(o["archive"], "archive", 0, int(keys.size()) - 1);
+        if (!keys[arc])
+            throw Error(QString("Dialogue archive %1 has no resource in this table").arg(arc));
         int resultEntry = -1;
         if (o.contains("restoreEntry")) {
             resultEntry =
                 agentBoundedInt(o["restoreEntry"], "restoreEntry", 0, dlg.entryCount(tbl, arc) - 1);
             dlg.restoreEntry(tbl, arc, resultEntry);
         } else if (o.contains("append")) {
-            const auto ap = o["append"].toObject();
-            const QString speaker = ap["speaker"].toString().trimmed();
-            if (speaker.isEmpty())
-                throw Error("dialogue.set append requires a speaker of 1 to 28 characters");
+            if (!o["append"].isObject())
+                throw Error("dialogue.set append must be an object");
             const QByteArray encoded =
-                Dialogues::spokenText(speaker, agentReqStr(ap, "text"));
+                encodeDialoguePayload(o["append"].toObject(), dlg, tbl, arc, -1);
             resultEntry = dlg.appendEntry(tbl, arc, encoded);
         } else {
             resultEntry = agentBoundedInt(o["entry"], "entry", 0, dlg.entryCount(tbl, arc) - 1);
-            QString speaker = o["speaker"].toString();
-            if (!o.contains("speaker")) {
-                if (const auto cur = Dialogues::spokenFields(dlg.entry(tbl, arc, resultEntry)))
-                    speaker = cur->first;
-            }
-            if (speaker.trimmed().isEmpty())
-                throw Error("dialogue.set requires a speaker (1 to 28 characters) when the target "
-                            "entry has no existing speaker header");
-            const QByteArray encoded = Dialogues::spokenText(speaker, agentReqStr(o, "text"));
+            const QByteArray encoded = encodeDialoguePayload(o, dlg, tbl, arc, resultEntry);
             dlg.setEntry(tbl, arc, resultEntry, encoded);
         }
         p.setDialogues(dlg.json());
@@ -217,11 +445,63 @@ bool tryStructuredStoryOp(Project &p, const QJsonObject &o, QJsonValue &out, boo
         return true;
     }
 
+    if (op == "scene") {
+        p.loadScenePrograms();
+        const auto &sp = *p.scenePrograms();
+        const SceneId sid = parseSceneTarget(p, o);
+        const auto prog = sp.program(sid);
+        int selector = -1;
+        qint64 resourceKey = qint64(sid.nativeKey);
+        if (!sid.authoredId.isEmpty()) {
+            if (!sp.authoredScenes().contains(sid.authoredId))
+                throw Error("Unknown authored scene ID: " + sid.authoredId);
+            selector = sp.authoredScenes().value(sid.authoredId).selector;
+            if (selector >= 0 && selector < sp.runtimeDirectors().selectors().size())
+                resourceKey = qint64(sp.runtimeDirectors().selectors().at(selector));
+        } else {
+            selector = o.contains("selector")
+                           ? agentBoundedInt(o["selector"], "selector", 0,
+                                             int(sp.runtimeDirectors().selectors().size()) - 1)
+                           : sp.resource(sid).selectors.value(0, -1);
+        }
+        QJsonArray cmds;
+        for (const auto &command : prog.commands) {
+            const auto def = Directors::grammar().value(command.opcode);
+            QJsonArray operands, roles;
+            for (int i = 0; i < command.operands.size(); ++i) {
+                operands.append(qint64(command.operands[i]));
+                roles.append(def.operands.value(i));
+            }
+            cmds.append(QJsonObject{{"word", command.word},
+                                    {"opcode", qint64(command.opcode)},
+                                    {"name", def.name},
+                                    {"description", def.description},
+                                    {"operands", operands},
+                                    {"operandRoles", roles}});
+        }
+        QJsonObject res{{"name", sp.displayName(sid)},
+                        {"selector", selector},
+                        {"resourceKey", resourceKey},
+                        {"commands", cmds}};
+        if (!sid.authoredId.isEmpty())
+            res["authoredId"] = sid.authoredId;
+        if (o["includeActions"].toBool(false)) {
+            const auto actInfo = serializeSceneActionsInfo(prog);
+            for (auto it = actInfo.begin(); it != actInfo.end(); ++it)
+                res[it.key()] = it.value();
+        }
+        out = res;
+        return true;
+    }
+
     if (op == "scene.set") {
         agentRequireRev0(p, op);
         p.loadScenePrograms();
         auto sp = *p.scenePrograms();
         const SceneId sid = parseSceneTarget(p, o);
+        bool dialoguesChanged = false;
+        std::optional<Dialogues> updatedDialogues;
+        int appendedDialogueEntry = -1;
         if (o["restore"].toBool(false)) {
             sp.restore(sid);
         } else {
@@ -238,15 +518,143 @@ bool tryStructuredStoryOp(Project &p, const QJsonObject &o, QJsonValue &out, boo
                 const quint32 opcode = quint32(agentInt(ic["opcode"], "opcode"));
                 sp.insertCommand(sid, before, opcode);
             }
+            if (o.contains("insertCommands")) {
+                const auto ic = o["insertCommands"].toObject();
+                auto prog = sp.program(sid);
+                const int before =
+                    agentBoundedInt(ic["before"], "before", 0, int(prog.commands.size()));
+                if (!ic["commands"].isArray() || ic["commands"].toArray().isEmpty())
+                    throw Error("insertCommands.commands must be a non-empty array");
+                const auto arr = ic["commands"].toArray();
+                for (int i = 0; i < arr.size(); ++i) {
+                    const auto cmdObj = arr[i].toObject();
+                    const quint32 opcode = quint32(agentInt(cmdObj["opcode"], "opcode"));
+                    if (!Directors::grammar().contains(opcode))
+                        throw Error("Unknown Director opcode: " + QString::number(opcode));
+                    const auto &def = Directors::grammar()[opcode];
+                    QVector<quint32> ops(def.operands.size(), 0);
+                    const auto opArr = cmdObj["operands"].toArray();
+                    if (!cmdObj["operands"].isUndefined() && opArr.size() != ops.size())
+                        throw Error(QString("Opcode 0x%1 expects %2 operands, got %3")
+                                        .arg(opcode, 0, 16)
+                                        .arg(ops.size())
+                                        .arg(opArr.size()));
+                    for (int k = 0; k < opArr.size(); ++k)
+                        ops[k] = quint32(agentInt(opArr[k], "operand"));
+                    prog.commands.insert(before + i, DirectorCommand{0, opcode, ops});
+                }
+                prog = DirectorProgram::decode(DirectorProgram{prog.commands, {}}.encode());
+                sp.replace(sid, prog.source);
+            }
             if (o.contains("removeCommand")) {
                 sp.removeCommand(sid, agentBoundedInt(o["removeCommand"], "removeCommand", 0, 100000));
             }
+            if (o.contains("insertAction")) {
+                const auto ia = o["insertAction"].toObject();
+                auto prog = sp.program(sid);
+                const int before =
+                    agentBoundedInt(ia["before"], "before", 0, int(prog.commands.size()));
+                const quint32 kindId = parseSceneActionKind(ia["kind"]);
+                const int ticks =
+                    ia.contains("ticks") ? agentBoundedInt(ia["ticks"], "ticks", 1, 65535) : 30;
+                prog = SceneActions::insert(prog, before, kindId, ticks);
+                if (kindId == SceneActions::Choice || kindId == 0xbfU) {
+                    const auto tbl = parseDialogueTable(ia);
+                    const auto keys = DialogueArchive::directory(p.runtimeRom(), tbl);
+                    const int arc =
+                        ia.contains("archive")
+                            ? agentBoundedInt(ia["archive"], "archive", 0, int(keys.size()) - 1)
+                            : int(prog.commands[before].operands.value(1, 5));
+                    if (!keys.value(arc))
+                        throw Error(QString("Dialogue archive %1 has no resource in this table")
+                                        .arg(arc));
+                    int entryIdx = ia.contains("entry")
+                                       ? agentBoundedInt(ia["entry"], "entry", 0, 16383)
+                                       : -1;
+                    if (entryIdx < 0 && (ia.contains("source") || ia.contains("rawHex") ||
+                                         ia.contains("option1") || ia.contains("text"))) {
+                        if (!updatedDialogues) {
+                            p.loadDialogues();
+                            updatedDialogues = *p.dialogues();
+                        }
+                        const QByteArray encoded =
+                            encodeDialoguePayload(ia, *updatedDialogues, tbl, arc, -1);
+                        entryIdx = updatedDialogues->appendEntry(tbl, arc, encoded);
+                        appendedDialogueEntry = entryIdx;
+                        dialoguesChanged = true;
+                    }
+                    prog.commands[before].operands[1] = quint32(arc);
+                    if (entryIdx >= 0)
+                        prog.commands[before].operands[2] = quint32(
+                            entryIdx | (tbl == Dialogues::Table::Alternate ? 0x8000 : 0));
+                    if (kindId == 0xbfU) {
+                        auto &args = prog.commands[before].operands;
+                        if (ia.contains("actorSlot")) {
+                            const int slot = agentBoundedInt(ia["actorSlot"], "actorSlot", -1, 27);
+                            if (slot >= 0) {
+                                args[3] = quint32(slot);
+                                args[4] = 0;
+                                args[5] = 1;
+                                args[9] = 0;
+                                args[12] = 0;
+                            }
+                        }
+                        if (ia.contains("portrait")) {
+                            args[10] = quint32(agentBoundedInt(ia["portrait"], "portrait", 0, 65535));
+                            args[11] = quint32(
+                                ia.contains("portraitVariant")
+                                    ? agentBoundedInt(ia["portraitVariant"], "portraitVariant", 0, 15)
+                                    : 0);
+                        }
+                    }
+                    prog = DirectorProgram::decode(prog.encode());
+                }
+                if (ia.contains("fields"))
+                    prog = applyActionFieldEdits(prog, before, ia["fields"].toObject());
+                if (ia.contains("waitsForCompletion"))
+                    prog = SceneActions::setCompletion(prog, before,
+                                                       ia["waitsForCompletion"].toBool());
+                sp.replace(sid, prog.source);
+            }
+            if (o.contains("editAction")) {
+                const auto ea = o["editAction"].toObject();
+                auto prog = sp.program(sid);
+                const int cmd =
+                    agentBoundedInt(ea["command"], "command", 0, int(prog.commands.size()) - 1);
+                if (ea.contains("fields"))
+                    prog = applyActionFieldEdits(prog, cmd, ea["fields"].toObject());
+                if (ea.contains("waitsForCompletion"))
+                    prog = SceneActions::setCompletion(prog, cmd, ea["waitsForCompletion"].toBool());
+                sp.replace(sid, prog.source);
+            }
+            if (o.contains("moveAction")) {
+                const auto ma = o["moveAction"].toObject();
+                auto prog = sp.program(sid);
+                const int cmd =
+                    agentBoundedInt(ma["command"], "command", 0, int(prog.commands.size()) - 1);
+                const int before =
+                    agentBoundedInt(ma["before"], "before", 0, int(prog.commands.size()));
+                prog = SceneActions::move(prog, cmd, before);
+                sp.replace(sid, prog.source);
+            }
+            if (o.contains("removeAction")) {
+                auto prog = sp.program(sid);
+                const int cmd = agentBoundedInt(o["removeAction"], "removeAction", 0,
+                                                int(prog.commands.size()) - 1);
+                prog = SceneActions::remove(prog, cmd);
+                sp.replace(sid, prog.source);
+            }
         }
+        if (dialoguesChanged && updatedDialogues)
+            p.setDialogues(updatedDialogues->json());
         p.setScenePrograms(sp.json());
         edited = true;
-        out = QJsonObject{{"updated", true},
-                          {"scene", p.scenePrograms()->displayName(sid)},
-                          {"commandCount", p.scenePrograms()->program(sid).commands.size()}};
+        QJsonObject res{{"updated", true},
+                        {"scene", p.scenePrograms()->displayName(sid)},
+                        {"commandCount", p.scenePrograms()->program(sid).commands.size()}};
+        if (appendedDialogueEntry >= 0)
+            res["appendedDialogueEntry"] = appendedDialogueEntry;
+        out = res;
         return true;
     }
 

@@ -7,6 +7,7 @@
 #include "rebuild/compiler.h"
 #include <QBuffer>
 #include <QDir>
+#include <QElapsedTimer>
 #include <QFile>
 #include <QImage>
 #include <QJsonArray>
@@ -463,7 +464,12 @@ class AgentCliTests : public QObject {
             "{\"op\":\"navigate\",\"location\":{\"editor\":\"Movement types\",\"id\":2}}\n"
             "{\"op\":\"navigate\",\"location\":{\"editor\":\"Names and Descriptions\",\"id\":1}}\n"
             "{\"op\":\"navigate\",\"location\":{\"editor\":\"animation\",\"id\":8}}\n"
-            "{\"op\":\"navigate\",\"location\":{\"editor\":\"nonexistent_target\",\"id\":99}}\n";
+            "{\"op\":\"navigate\",\"location\":{\"editor\":\"scene\",\"id\":22}}\n"
+            "{\"op\":\"inspect\",\"name\":\"cutsceneScenes\"}\n"
+            "{\"op\":\"select\",\"name\":\"sceneActionList\",\"index\":0}\n"
+            "{\"op\":\"select\",\"name\":\"sceneActionList\",\"row\":1}\n"
+            "{\"op\":\"select\",\"name\":\"sceneActionList\",\"path\":[2]}\n"
+            "{\"op\":\"navigate\",\"location\":{\"editor\":\"scene\",\"id\":999999}}\n";
         QFile f(scriptPath);
         QVERIFY(f.open(QIODevice::WriteOnly));
         f.write(script);
@@ -475,16 +481,215 @@ class AgentCliTests : public QObject {
                             scriptPath});
         // Previously this hung forever on a modal QMessageBox!
         QVERIFY2(proc.waitForFinished(30000), "Headless workspace hung on navigation");
-        QCOMPARE(proc.exitCode(), 1); // Exits 1 on the intentional nonexistent_target error.
+        QCOMPARE(proc.exitCode(), 1); // Exits 1 on the intentional invalid scene id 999999.
 
         const auto lines = proc.readAllStandardOutput().trimmed().split('\n');
-        QCOMPARE(lines.size(), 8); // 1 ready + 6 ok:true + 1 ok:false
+        QCOMPARE(lines.size(), 13); // 1 ready + 11 ok:true + 1 ok:false
         QVERIFY(QJsonDocument::fromJson(lines[0]).object()["ready"].toBool());
-        for (int i = 1; i <= 6; ++i)
+        for (int i = 1; i <= 11; ++i)
             QVERIFY2(QJsonDocument::fromJson(lines[i]).object()["ok"].toBool(), lines[i].constData());
-        const auto errReply = QJsonDocument::fromJson(lines[7]).object();
+        // Verify scene id:22 actually switched away from selector 0 (Hugo's Report) to Scene 22!
+        const auto sceneListInspect =
+            QJsonDocument::fromJson(lines[8]).object()["result"].toObject();
+        QVERIFY2(sceneListInspect["currentIndex"].toInt() > 0 ||
+                     sceneListInspect["value"].toString().contains("Yumil", Qt::CaseInsensitive) ||
+                     sceneListInspect["text"].toString().contains("Yumil", Qt::CaseInsensitive),
+                 lines[8].constData());
+        const auto errReply = QJsonDocument::fromJson(lines[12]).object();
         QCOMPARE(errReply["ok"].toBool(), false);
         QVERIFY(!errReply["error"].toString().isEmpty());
+    }
+
+    void blindTestRegressions() {
+        try {
+            // 1. Nested sub-object schemas & workspaceOperations are documented, not bare {"type":"object"}.
+            for (const auto &check : QList<QPair<QString, QString>>{
+                     {"dialogue.set", "append"},
+                     {"scene.set", "setOperand"},
+                     {"scene.set", "insertCommand"},
+                     {"scene.set", "insertAction"},
+                     {"event.set", "bind"},
+                     {"event.set", "trees"},
+                     {"event.set", "trigger"}}) {
+                const auto opSchema = agentSchema(check.first)["definition"]
+                                          .toObject()["request"]
+                                          .toObject()["properties"]
+                                          .toObject();
+                const auto subProps = opSchema[check.second].toObject()["properties"].toObject();
+                QVERIFY2(!subProps.isEmpty(),
+                         qPrintable(check.first + "." + check.second));
+            }
+            const auto wsSchema = agentSchema("workspace")["workspaceOperations"].toObject();
+            QVERIFY(wsSchema.contains("select"));
+            QVERIFY(wsSchema.contains("navigate"));
+
+            // 2. Multi-search --read-batch runs in well under 5s with KnowledgeCorpus caching.
+            const QDir root(QStringLiteral(LORDLY_SOURCE_DIR));
+            QElapsedTimer timer;
+            timer.start();
+            for (const char *q : {"story flag", "LCSCLOG1", "dialogue choice"}) {
+                const auto res =
+                    searchAgentKnowledge(root, QJsonObject{{"query", QString::fromUtf8(q)}, {"limit", 5}});
+                QCOMPARE(res["schemaVersion"].toInt(), 1);
+            }
+            QVERIFY2(timer.elapsed() < 5000,
+                     qPrintable(QString("3 cached searches took %1 ms").arg(timer.elapsed())));
+
+            const QString romFile = testRomPath();
+            const QString tools = testToolsPath();
+            if (romFile.isEmpty() || !QFileInfo::exists(romFile) || tools.isEmpty())
+                QSKIP("LORDLY_TEST_ROM and N64 toolchain required for dialogue/scene blind-test regressions");
+
+            const QString libRoot = QStringLiteral(LORDLY_SOURCE_DIR);
+            Project p = Project::fromRom(Rom::open(romFile), loadCatalog());
+            bool edited = false;
+
+            // 3. Recursive unknown-key rejection inside nested strictShape sub-objects.
+            QVERIFY_THROWS_EXCEPTION(
+                Error,
+                runAgentCommands(
+                    p,
+                    QJsonArray{QJsonObject{
+                        {"op", "scene.set"},
+                        {"selector", 22},
+                        {"setOperand",
+                         QJsonObject{{"command", 0}, {"operand", 0}, {"value", 1}, {"bogusKey", 2}}}}},
+                    libRoot, tools, edited));
+            QVERIFY(!edited);
+
+            // 4. dialogues skips empty archive slots cleanly; scenes + includeGrammar + page works!
+            const auto readChecks = runAgentCommands(
+                p,
+                QJsonArray{
+                    QJsonObject{{"op", "dialogues"}},
+                    QJsonObject{{"op", "dialogues"}, {"query", "Rhade"}},
+                    QJsonObject{{"op", "scenes"},
+                                {"includeGrammar", true},
+                                {"page", QJsonObject{{"start", 0}, {"limit", 5}}}}},
+                libRoot, tools, edited);
+            QVERIFY(!readChecks[0].toArray().isEmpty());
+            QVERIFY(!readChecks[1].toArray().isEmpty());
+            const auto pagedScenes = readChecks[2].toObject();
+            QCOMPARE(pagedScenes["scenes"].toArray().size(), 5);
+            QCOMPARE(pagedScenes["items"].toArray().size(), 5);
+            QVERIFY(pagedScenes["total"].toInt() > 50);
+            QVERIFY(!pagedScenes["grammar"].toArray().isEmpty());
+
+            // 5. dialogue.set Serifu control tags (@k, @%0) + scene.set insertAction (Choice + Set story flag) + insertCommands + LCSCLOG1 build!
+            const auto createdScene = runAgentCommands(
+                p,
+                QJsonArray{
+                    QJsonObject{{"op", "create"},
+                                {"kind", "storyFlags"},
+                                {"name", "Refused Rhade Orders"}},
+                    QJsonObject{{"op", "create"},
+                                {"kind", "scenes"},
+                                {"name", "RefuseRhadeBranch"}}},
+                libRoot, tools, edited);
+            QVERIFY(edited);
+            const int flagId = createdScene[0].toInt();
+            QCOMPARE(flagId, 256);
+            const QString authoredSceneId = createdScene[1].toString();
+            QVERIFY(!authoredSceneId.isEmpty());
+
+            bool readEdited = false;
+            const auto sceneBefore = runAgentCommands(
+                p,
+                QJsonArray{QJsonObject{
+                    {"op", "scene"}, {"authoredId", authoredSceneId}, {"includeActions", true}}},
+                libRoot, tools, readEdited)[0]
+                                         .toObject();
+            const auto positions = sceneBefore["positions"].toArray();
+            int insertCmd = -1;
+            for (const auto &pv : positions) {
+                if (pv.toObject()["canWait"].toBool()) {
+                    insertCmd = pv.toObject()["command"].toInt();
+                    break;
+                }
+            }
+            QVERIFY(insertCmd >= 0);
+
+            const auto branchEdits = runAgentCommands(
+                p,
+                QJsonArray{
+                    QJsonObject{
+                        {"op", "dialogue.set"},
+                        {"archive", 12},
+                        {"append",
+                         QJsonObject{{"source",
+                                      "@kRhade@n\"How dare you defy me, @%0!!\"@a@c"}}}},
+                    QJsonObject{
+                        {"op", "scene.set"},
+                        {"authoredId", authoredSceneId},
+                        {"insertAction",
+                         QJsonObject{{"before", insertCmd},
+                                     {"kind", "Choice"},
+                                     {"archive", 12},
+                                     {"option1", "Obey Rhade's orders."},
+                                     {"option2", "Refuse to kill them."}}}},
+                    QJsonObject{
+                        {"op", "scene.set"},
+                        {"selector", 22},
+                        {"insertCommands",
+                         QJsonObject{
+                             {"before", 530},
+                             {"commands",
+                              QJsonArray{QJsonObject{
+                                  {"opcode", 0x8e},
+                                  {"operands", QJsonArray{0x4C430100, 1}}}}}}}}},
+                libRoot, tools, edited);
+            QVERIFY(branchEdits[0].toObject()["source"].toString().contains("@kRhade"));
+            QVERIFY(branchEdits[1].toObject()["appendedDialogueEntry"].toInt() >= 69);
+
+            // Inspect the newly inserted Choice branch range and insert a Set story flag step inside Option 2!
+            const auto afterChoice = runAgentCommands(
+                p,
+                QJsonArray{QJsonObject{
+                    {"op", "scene"}, {"authoredId", authoredSceneId}, {"includeActions", true}}},
+                libRoot, tools, readEdited)[0]
+                                         .toObject();
+            const auto choices = afterChoice["choices"].toArray();
+            QVERIFY(!choices.isEmpty());
+            const int opt2Start = choices.first().toObject()["secondBegin"].toInt();
+
+            runAgentCommands(
+                p,
+                QJsonArray{QJsonObject{
+                    {"op", "scene.set"},
+                    {"authoredId", authoredSceneId},
+                    {"insertAction",
+                     QJsonObject{{"before", opt2Start},
+                                 {"kind", "Set story flag"},
+                                 {"fields", QJsonObject{{"Flag", flagId}, {"State", 1}}}}}}},
+                libRoot, tools, edited);
+
+            const auto finalScene = runAgentCommands(
+                p,
+                QJsonArray{QJsonObject{
+                    {"op", "scene"}, {"authoredId", authoredSceneId}, {"includeActions", true}}},
+                libRoot, tools, readEdited)[0]
+                                        .toObject();
+            bool sawChoice = false, sawFlagInOpt2 = false;
+            for (const auto &av : finalScene["actions"].toArray()) {
+                const auto a = av.toObject();
+                if (a["name"].toString().startsWith("Choice"))
+                    sawChoice = true;
+                if (a["name"] == "Set story flag" && a["choiceBranch"].toInt() == 2)
+                    sawFlagInOpt2 = true;
+            }
+            QVERIFY(sawChoice);
+            QVERIFY(sawFlagInOpt2);
+
+            QTemporaryDir buildDir;
+            QVERIFY(buildDir.isValid());
+            const auto built = rebuild(p, tools, buildDir.path());
+            bool linkedStoryLogic = false;
+            for (const auto &line : built.report)
+                linkedStoryLogic |= line.contains("Linked cutscene choices to saved story flags");
+            QVERIFY2(linkedStoryLogic, qPrintable(built.report.join('\n')));
+        } catch (const std::exception &e) {
+            QFAIL(e.what());
+        }
     }
 };
 

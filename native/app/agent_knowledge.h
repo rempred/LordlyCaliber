@@ -4,13 +4,17 @@
 #include <QDirIterator>
 #include <QFile>
 #include <QFileInfo>
+#include <QHash>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QMutex>
+#include <QMutexLocker>
 #include <QRegularExpression>
 #include <QSet>
 #include <algorithm>
 #include <cmath>
+#include <memory>
 
 // Package-only discovery. No ROM bytes or private research are consulted.
 // {"op":"search","query":"midnight","limit":5}
@@ -21,15 +25,23 @@ inline QString hex(qint64 value) {
     return QString("0x%1").arg(value, 8, 16, QChar('0'));
 }
 inline QByteArray read(const QDir &root, const QString &path) {
+    if (path.isEmpty() || path.contains("..") || QDir::isAbsolutePath(path))
+        throw Error("Missing or out-of-package knowledge file: " + path);
     QString mapped = path;
     if (path.startsWith("reference/") && !QFileInfo::exists(root.filePath("reference")) &&
         QFileInfo::exists(root.filePath("docs")))
         mapped = "docs/" + path.mid(10);
-    const auto canonical = QFileInfo(root.filePath(mapped)).canonicalFilePath();
-    if (canonical.isEmpty() ||
-        !canonical.startsWith(root.canonicalPath() + '/', Qt::CaseInsensitive))
+    const QString fullPath = root.filePath(mapped);
+    const QFileInfo info(fullPath);
+    if (!info.exists() || !info.isFile())
         throw Error("Missing or out-of-package knowledge file: " + path);
-    QFile file(canonical);
+    if (info.isSymLink()) {
+        const auto canonical = info.canonicalFilePath();
+        if (canonical.isEmpty() ||
+            !canonical.startsWith(root.canonicalPath() + '/', Qt::CaseInsensitive))
+            throw Error("Missing or out-of-package knowledge file: " + path);
+    }
+    QFile file(fullPath);
     if (!file.open(QIODevice::ReadOnly))
         throw Error("Cannot read knowledge file: " + path);
     return file.readAll();
@@ -218,11 +230,33 @@ inline QJsonArray moduleAliases(const QDir &root, const QStringList &files) {
     }
     return result;
 }
-inline QStringList tokens(QString text) {
-    static const QRegularExpression camel("([a-z])([A-Z])");
-    static const QRegularExpression separators("[^a-z0-9]+");
-    text.replace(camel, "\\1 \\2");
-    return text.toLower().split(separators, Qt::SkipEmptyParts);
+inline QStringList tokens(const QString &text) {
+    QStringList out;
+    QString cur;
+    bool prevLower = false;
+    for (const QChar ch : text) {
+        const ushort u = ch.unicode();
+        const bool isLower = (u >= 'a' && u <= 'z');
+        const bool isUpper = (u >= 'A' && u <= 'Z');
+        const bool isDigit = (u >= '0' && u <= '9');
+        if (isLower || isUpper || isDigit) {
+            if (isUpper && prevLower && !cur.isEmpty()) {
+                out.append(cur);
+                cur.clear();
+            }
+            cur.append(isUpper ? QChar(u + 32) : ch);
+            prevLower = isLower;
+        } else {
+            if (!cur.isEmpty()) {
+                out.append(cur);
+                cur.clear();
+            }
+            prevLower = false;
+        }
+    }
+    if (!cur.isEmpty())
+        out.append(cur);
+    return out;
 }
 // Vocabulary expansions are navigation aids, never asserted aliases or native facts.
 inline QStringList expand(const QStringList &terms) {
@@ -289,6 +323,100 @@ inline QJsonArray notes() {
             "Documentation and descriptive names are leads. Matching source proves bytes, not every "
             "semantic name or runtime predicate. Test relevant exported game paths."};
 }
+struct IndexedDocFile {
+    QString path;
+    QString rowKind;
+    QString layer;
+    bool reference = false;
+    bool isJson = false;
+    QString lowerText;
+    QStringList lines;
+};
+struct KnowledgeCorpus {
+    QJsonObject catalog;
+    QJsonObject index;
+    QJsonArray owners;
+    QStringList ownerSearchTexts;
+    QJsonArray regions;
+    QStringList regionSearchTexts;
+    QJsonArray aliasRows;
+    QStringList aliasSearchTexts;
+    QJsonArray decompGroups;
+    bool hasDecompInterest = false;
+    QVector<IndexedDocFile> textFiles;
+
+    static std::shared_ptr<const KnowledgeCorpus> load(const QDir &root) {
+        const QString ownersPath = root.filePath("game/accepted/rom-owners.json");
+        const QFileInfo ownersInfo(ownersPath);
+        const QString cacheKey = root.canonicalPath() + '|' +
+                                 QString::number(ownersInfo.size()) + '|' +
+                                 QString::number(ownersInfo.lastModified().toMSecsSinceEpoch());
+        static QMutex mutex;
+        static QHash<QString, std::shared_ptr<const KnowledgeCorpus>> cache;
+        {
+            QMutexLocker lock(&mutex);
+            if (auto found = cache.value(cacheKey))
+                return found;
+        }
+        auto corpus = std::make_shared<KnowledgeCorpus>();
+        corpus->catalog = json(root, "game/accepted/rom-owners.json");
+        corpus->index = json(root, "game/accepted/rom-index.json");
+        if (!corpus->catalog["sources"].isArray() || !corpus->index["regions"].isArray())
+            throw Error("Invalid packaged ownership or ROM index");
+        corpus->owners = corpus->catalog["sources"].toArray();
+        corpus->ownerSearchTexts.reserve(corpus->owners.size());
+        for (const auto &v : corpus->owners) {
+            const auto owner = v.toObject();
+            corpus->ownerSearchTexts.append(
+                (owner["name"].toString() + ' ' + owner["source"].toString() + ' ' +
+                 owner["bindings"].toObject().keys().join(' '))
+                    .toLower());
+        }
+        corpus->regions = corpus->index["regions"].toArray();
+        corpus->regionSearchTexts.reserve(corpus->regions.size());
+        for (const auto &v : corpus->regions) {
+            const auto reg = v.toObject();
+            corpus->regionSearchTexts.append(
+                (reg["name"].toString() + ' ' + reg["assembly"].toString()).toLower());
+        }
+        const auto gameFiles = packageFiles(root, "game");
+        corpus->aliasRows = moduleAliases(root, gameFiles);
+        corpus->aliasSearchTexts.reserve(corpus->aliasRows.size());
+        for (const auto &v : corpus->aliasRows) {
+            const auto row = v.toObject();
+            corpus->aliasSearchTexts.append(
+                (row["name"].toString() + ' ' + row["path"].toString()).toLower());
+        }
+        if (QFileInfo::exists(root.filePath("game/decomp-interest.json"))) {
+            corpus->hasDecompInterest = true;
+            corpus->decompGroups = json(root, "game/decomp-interest.json")["groups"].toArray();
+        }
+        const auto allFiles = gameFiles + packageFiles(root, "reference");
+        corpus->textFiles.reserve(allFiles.size());
+        for (const auto &path : allFiles) {
+            if (path.startsWith("game/accepted/") && path.endsWith(".json"))
+                continue;
+            IndexedDocFile doc;
+            doc.path = path;
+            doc.reference =
+                path.startsWith("reference/") && (path.endsWith(".md") || path.endsWith(".tsv"));
+            doc.rowKind = doc.reference ? QStringLiteral("reference") : QStringLiteral("source");
+            doc.layer = sourceLayer(QJsonObject{{"kind", doc.rowKind}, {"path", path}});
+            doc.isJson = path.endsWith(".json");
+            const QString content = QString::fromUtf8(read(root, path));
+            doc.lowerText = content.toLower();
+            doc.lines = content.split('\n');
+            corpus->textFiles.append(std::move(doc));
+        }
+        {
+            QMutexLocker lock(&mutex);
+            if (cache.size() >= 4)
+                cache.clear();
+            cache.insert(cacheKey, corpus);
+        }
+        return corpus;
+    }
+};
 } // namespace agent_knowledge
 
 inline QJsonObject searchAgentKnowledge(const QDir &root, const QJsonObject &request) {
@@ -315,13 +443,11 @@ inline QJsonObject searchAgentKnowledge(const QDir &root, const QJsonObject &req
     const auto layerFilter = request["layer"].toString();
     if (!layerFilter.isEmpty() && !QStringList{"game", "editor", "reference", "agent"}.contains(layerFilter))
         throw Error("search layer must be game, editor, reference or agent");
-    const auto catalog = json(root, "game/accepted/rom-owners.json");
-    const auto index = json(root, "game/accepted/rom-index.json");
-    if (!catalog["sources"].isArray() || !index["regions"].isArray())
-        throw Error("Invalid packaged ownership or ROM index");
-    const auto owners = catalog["sources"].toArray();
-    const auto gameFiles = packageFiles(root, "game");
-    const auto aliasRows = moduleAliases(root, gameFiles);
+    const auto corpus = KnowledgeCorpus::load(root);
+    const auto &catalog = corpus->catalog;
+    const auto &index = corpus->index;
+    const auto &owners = corpus->owners;
+    const auto &aliasRows = corpus->aliasRows;
     auto terms = tokens(query);
     static const QSet<QString> stop{"the", "a", "an", "and", "or", "to", "of", "for", "in", "on", "with"};
     terms.removeIf([&](const auto &t) { return stop.contains(t); });
@@ -329,6 +455,20 @@ inline QJsonObject searchAgentKnowledge(const QDir &root, const QJsonObject &req
     if (!byAddress && terms.isEmpty())
         throw Error("search query requires a word, symbol or identifier");
     const auto expansions = expand(terms);
+    const QString queryLower = query.toLower();
+    QStringList allNeedles{queryLower};
+    for (const auto &t : terms)
+        if (!allNeedles.contains(t))
+            allNeedles.append(t);
+    for (const auto &t : expansions)
+        if (!allNeedles.contains(t))
+            allNeedles.append(t);
+    auto hasAnyNeedle = [&](const QString &lowerHaystack) {
+        for (const auto &n : allNeedles)
+            if (!n.isEmpty() && lowerHaystack.contains(n))
+                return true;
+        return false;
+    };
     QList<Hit> hits;
     const auto add = [&](QJsonObject row, QString text, bool addressMatch = false) {
         if (!kind.isEmpty() && row["kind"] != kind)
@@ -427,12 +567,16 @@ inline QJsonObject searchAgentKnowledge(const QDir &root, const QJsonObject &req
         hits.append(hit);
     };
     for (int i = 0; i < owners.size(); ++i) {
+        if (!byAddress && !hasAnyNeedle(corpus->ownerSearchTexts[i]))
+            continue;
         const auto owner = owners[i].toObject();
         bool contains = false;
-        for (const auto &v : owner["parts"].toArray()) {
-            const auto part = v.toObject();
-            const auto at = part[space == "ram" ? "address" : "start"].toInteger();
-            contains |= address >= at && address < at + part["size"].toInteger();
+        if (byAddress) {
+            for (const auto &v : owner["parts"].toArray()) {
+                const auto part = v.toObject();
+                const auto at = part[space == "ram" ? "address" : "start"].toInteger();
+                contains |= address >= at && address < at + part["size"].toInteger();
+            }
         }
         const auto before = hits.size();
         add(ownerRow(owner, i), owner["name"].toString() + ' ' + owner["source"].toString() + ' ' +
@@ -448,13 +592,17 @@ inline QJsonObject searchAgentKnowledge(const QDir &root, const QJsonObject &req
                 hits.last().value["matchedBindings"] = linked;
         }
     }
-    for (const auto &v : aliasRows) {
-        const auto row = v.toObject();
+    for (int i = 0; i < aliasRows.size(); ++i) {
+        if (!byAddress && !hasAnyNeedle(corpus->aliasSearchTexts[i]))
+            continue;
+        const auto row = aliasRows[i].toObject();
         add(row, row["name"].toString() + ' ' + row["path"].toString(),
             space == "ram" && row["ramAddress"].toInteger() == address);
     }
-    for (const auto &v : index["regions"].toArray()) {
-        const auto region = v.toObject();
+    for (int i = 0; i < corpus->regions.size(); ++i) {
+        if (!byAddress && !hasAnyNeedle(corpus->regionSearchTexts[i]))
+            continue;
+        const auto region = corpus->regions[i].toObject();
         const auto offset = region["offset"].toInteger(), size = region["size"].toInteger();
         bool contains = space == "rom" && address >= offset && address < offset + size;
         if (space == "ram")
@@ -475,9 +623,8 @@ inline QJsonObject searchAgentKnowledge(const QDir &root, const QJsonObject &req
         }
     }
     if (!byAddress && (kind.isEmpty() || kind == "reference") &&
-        (layerFilter.isEmpty() || layerFilter == "game") &&
-        QFileInfo::exists(root.filePath("game/decomp-interest.json"))) {
-        const auto groups = json(root, "game/decomp-interest.json")["groups"].toArray();
+        (layerFilter.isEmpty() || layerFilter == "game") && corpus->hasDecompInterest) {
+        const auto &groups = corpus->decompGroups;
         for (int i = 0; i < groups.size(); ++i) {
             const auto group = groups[i].toObject();
             QJsonArray next{QJsonObject{{"op", "read"}, {"path", "game/decomp-interest.json"},
@@ -500,26 +647,26 @@ inline QJsonObject searchAgentKnowledge(const QDir &root, const QJsonObject &req
     }
     int scannedFiles = 0;
     if (!byAddress && (kind.isEmpty() || kind == "reference" || kind == "source")) {
-        auto files = gameFiles + packageFiles(root, "reference");
-        for (const auto &path : files) {
-            // Catalogs are joined above. Dumping their long JSON lines adds no evidence.
-            if (path.startsWith("game/accepted/") && path.endsWith(".json"))
+        for (const auto &doc : corpus->textFiles) {
+            if (!kind.isEmpty() && kind != doc.rowKind)
                 continue;
-            const bool reference = path.startsWith("reference/") &&
-                                   (path.endsWith(".md") || path.endsWith(".tsv"));
-            const auto rowKind = reference ? QString("reference") : QString("source");
-            if (!kind.isEmpty() && kind != rowKind)
+            if (!layerFilter.isEmpty() && layerFilter != doc.layer)
                 continue;
-            const auto lines = QString::fromUtf8(read(root, path)).split('\n');
             ++scannedFiles;
+            if (!hasAnyNeedle(doc.lowerText))
+                continue;
+            const auto &path = doc.path;
+            const auto &rowKind = doc.rowKind;
+            const bool reference = doc.reference;
+            const auto &lines = doc.lines;
             for (int i = 0; i < lines.size(); ++i) {
                 const auto line = lines[i].trimmed();
-                if (line.isEmpty())
+                if (line.isEmpty() || !hasAnyNeedle(line.toLower()))
                     continue;
                 // Score before constructing evidence and navigation for every source line.
                 const auto before = hits.size();
                 QJsonObject candidate{{"kind", rowKind}, {"path", path}};
-                if (path.endsWith(".json") && line.size() > 2000)
+                if (doc.isJson && line.size() > 2000)
                     candidate["textScope"] = "long data line";
                 add(candidate, line);
                 if (hits.size() == before)

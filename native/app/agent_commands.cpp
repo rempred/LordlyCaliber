@@ -509,22 +509,46 @@ QJsonObject preparePatch(const QDir &root, QJsonObject patch) {
     throw Error("No matched function named " + requestedName);
 }
 
+void validateObjectSchema(const QJsonObject &schema, const QJsonObject &obj,
+                          const QString &contextLabel) {
+    if (schema["type"].toString() != "object")
+        return;
+    const auto props = schema["properties"].toObject();
+    if (schema.contains("additionalProperties") && schema["additionalProperties"].isBool() &&
+        !schema["additionalProperties"].toBool()) {
+        for (const auto &k : obj.keys()) {
+            if (!props.contains(k)) {
+                QStringList allowed = props.keys();
+                allowed.removeAll("op");
+                throw Error(QString("Unknown parameter \"%1\" for \"%2\". Valid parameters: %3")
+                                .arg(k, contextLabel,
+                                     allowed.isEmpty() ? QString("(none)") : allowed.join(", ")));
+            }
+        }
+    }
+    for (auto it = obj.begin(); it != obj.end(); ++it) {
+        if (!props.contains(it.key()))
+            continue;
+        const auto propSchema = props[it.key()].toObject();
+        const QString childLabel = contextLabel + "." + it.key();
+        if (it.value().isObject()) {
+            validateObjectSchema(propSchema, it.value().toObject(), childLabel);
+        } else if (it.value().isArray() && propSchema["items"].isObject()) {
+            const auto itemSchema = propSchema["items"].toObject();
+            const auto arr = it.value().toArray();
+            for (int i = 0; i < arr.size(); ++i)
+                if (arr[i].isObject())
+                    validateObjectSchema(itemSchema, arr[i].toObject(),
+                                         QString("%1[%2]").arg(childLabel).arg(i));
+        }
+    }
+}
+
 void validateCommandKeys(const QString &op, const QJsonObject &command) {
     static const QJsonObject allOps = agentSchema()["operations"].toObject();
     if (!allOps.contains(op))
         return;
-    const auto req = allOps[op].toObject()["request"].toObject();
-    if (req["additionalProperties"].toBool(true))
-        return;
-    const auto props = req["properties"].toObject();
-    for (const auto &k : command.keys()) {
-        if (!props.contains(k)) {
-            QStringList allowed = props.keys();
-            allowed.removeAll("op");
-            throw Error(QString("Unknown parameter \"%1\" for operation \"%2\". Valid parameters: %3")
-                            .arg(k, op, allowed.isEmpty() ? QString("(none)") : allowed.join(", ")));
-        }
-    }
+    validateObjectSchema(allOps[op].toObject()["request"].toObject(), command, op);
 }
 
 QJsonValue execute(Project &p, const QJsonObject &o, const QDir &root, const QString &tools,
@@ -833,43 +857,6 @@ QJsonValue execute(Project &p, const QJsonObject &o, const QDir &root, const QSt
                         catalogs.keys().join(", "));
         return catalogs[name];
     }
-    if (op == "scene") {
-        p.loadScenePrograms();
-        const auto directors = p.scenePrograms()->runtimeDirectors();
-        quint32 resourceKey = 0;
-        int selector = -1;
-        if (o.contains("authoredId") && !o["authoredId"].toString().isEmpty()) {
-            const QString aid = o["authoredId"].toString();
-            if (!p.scenePrograms()->authoredScenes().contains(aid))
-                throw Error("Unknown authored scene ID: " + aid);
-            selector = p.scenePrograms()->authoredScenes().value(aid).selector;
-            if (selector < 0 || selector >= directors.selectors().size())
-                throw Error("Authored scene has no assigned selector");
-            resourceKey = directors.selectors().at(selector);
-        } else {
-            selector = agentBoundedInt(o["selector"], "selector", 0,
-                                       int(directors.selectors().size()) - 1);
-            resourceKey = directors.selectors().at(selector);
-        }
-        const auto entry = directors.entries().constFind(resourceKey);
-        if (entry == directors.entries().cend())
-            throw Error("No scene for selector");
-        for (const auto &command : entry->program.commands) {
-            const auto def = Directors::grammar().value(command.opcode);
-            QJsonArray operands, roles;
-            for (int i = 0; i < command.operands.size(); ++i) {
-                operands.append(qint64(command.operands[i]));
-                roles.append(def.operands.value(i));
-            }
-            result.append(QJsonObject{{"word", command.word},
-                                      {"opcode", qint64(command.opcode)},
-                                      {"name", def.name},
-                                      {"description", def.description},
-                                      {"operands", operands},
-                                      {"operandRoles", roles}});
-        }
-        return QJsonObject{{"name", entry->name}, {"selector", selector}, {"commands", result}};
-    }
     if (op == "text" || op == "text.set") {
         p.loadTexts();
         if (op == "text" && !o.contains("bank") && !o.contains("id") && !o.contains("classId")) {
@@ -1027,10 +1014,10 @@ QJsonValue execute(Project &p, const QJsonObject &o, const QDir &root, const QSt
             const int srcSel = o.contains("template")
                                    ? agentBoundedInt(o["template"], "template", 0,
                                                      int(sp.original().selectors().size()) - 1)
-                                   : 0;
+                                   : 22;
+            const bool blank = o.contains("blank") ? o["blank"].toBool() : !o.contains("template");
             const SceneId created = sp.createScene(
-                required(o, "name"), SceneId(sp.original().selectors()[srcSel]),
-                o["blank"].toBool(false));
+                required(o, "name"), SceneId(sp.original().selectors()[srcSel]), blank);
             p.setScenePrograms(sp.json());
             edited = true;
             return created.authoredId;
@@ -1494,18 +1481,47 @@ QJsonArray runAgentCommands(Project &project, const QJsonArray &commands, const 
             }
             auto value = execute(project, command, QDir(library), tools, edited);
             if (command.contains("page")) {
-                if (!value.isArray() || !command["page"].isObject())
+                if (!command["page"].isObject())
                     throw Error("Pagination needs a list result and page object");
                 const auto page = command["page"].toObject();
                 const auto start = integer(page["start"], "page.start"),
                            limit = integer(page["limit"], "page.limit");
                 if (start < 0 || limit <= 0)
                     throw Error("Invalid page bounds");
-                const auto all = value.toArray();
-                QJsonArray items;
-                for (auto i = start; i < all.size() && i - start < limit; ++i)
-                    items.append(all.at(i));
-                value = QJsonObject{{"start", start}, {"total", all.size()}, {"items", items}};
+                if (value.isArray()) {
+                    const auto all = value.toArray();
+                    QJsonArray items;
+                    for (auto i = start; i < all.size() && i - start < limit; ++i)
+                        items.append(all.at(i));
+                    value = QJsonObject{{"start", start}, {"total", all.size()}, {"items", items}};
+                } else if (value.isObject()) {
+                    auto obj = value.toObject();
+                    QString listKey;
+                    for (const auto &candidate :
+                         {QStringLiteral("items"), QStringLiteral("scenes"),
+                          QStringLiteral("classes"), QStringLiteral("entries"),
+                          QStringLiteral("commands"), QStringLiteral("sites"),
+                          QStringLiteral("pools")}) {
+                        if (obj.value(candidate).isArray()) {
+                            listKey = candidate;
+                            break;
+                        }
+                    }
+                    if (listKey.isEmpty())
+                        throw Error("Pagination needs a list result and page object");
+                    const auto all = obj.value(listKey).toArray();
+                    QJsonArray items;
+                    for (auto i = start; i < all.size() && i - start < limit; ++i)
+                        items.append(all.at(i));
+                    obj[listKey] = items;
+                    if (listKey != "items" && !obj.contains("items"))
+                        obj["items"] = items;
+                    obj["start"] = start;
+                    obj["total"] = all.size();
+                    value = obj;
+                } else {
+                    throw Error("Pagination needs a list result and page object");
+                }
             }
             if (independentReads)
                 result.append(QJsonObject{
