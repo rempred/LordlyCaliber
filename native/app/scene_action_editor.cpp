@@ -17,6 +17,7 @@
 #include <QDialogButtonBox>
 #include <QFontDatabase>
 #include <QFormLayout>
+#include <QGridLayout>
 #include <QGroupBox>
 #include <QHBoxLayout>
 #include <QInputDialog>
@@ -264,38 +265,40 @@ SceneActionEditor::SceneActionEditor(Project *project, QUndoStack *undo,
     help->setWordWrap(true);
     layout->addWidget(help);
 
-    auto quickRow = new QHBoxLayout;
-    quickRow->setContentsMargins(0, 0, 0, 0);
-    quickRow->setSpacing(3);
+    auto quickGrid = new QGridLayout;
+    quickGrid->setContentsMargins(0, 0, 0, 0);
+    quickGrid->setHorizontalSpacing(4);
+    quickGrid->setVerticalSpacing(3);
     auto makeQuick = [&](const QString &label, const QString &objName, const QString &tip,
-                         quint32 kind) {
+                         quint32 kind, int r, int c) {
         auto *btn = new QPushButton(label);
         btn->setObjectName(objName);
         btn->setToolTip(tip);
-        quickRow->addWidget(btn);
+        quickGrid->addWidget(btn, r, c);
         connect(btn, &QPushButton::clicked, this, [this, kind] { quickAdd(kind); });
         return btn;
     };
     quickDialogue_ = makeQuick("+ Dialogue", "sceneQuickAddDialogue",
-                               "Add a spoken line right after the selected step or branch.", 0xbf);
+                               "Add a spoken line right after the selected step or branch.", 0xbf,
+                               0, 0);
     quickChoice_ = makeQuick("+ Choice", "sceneQuickAddChoice",
                              "Add a two-option player choice right after the selected step.",
-                             SceneActions::Choice);
+                             SceneActions::Choice, 0, 1);
     quickPose_ = new QPushButton("+ Animation");
     quickPose_->setObjectName("sceneQuickAddPose");
     quickPose_->setToolTip(
         "Pick an animation key or class pose visually and insert it after the selected step.");
-    quickRow->addWidget(quickPose_);
+    quickGrid->addWidget(quickPose_, 0, 2);
     connect(quickPose_, &QPushButton::clicked, this,
             [this] { composePoseStep(false, quickInsertTarget()); });
     quickMove_ = makeQuick("+ Move", "sceneQuickAddMove",
-                           "Add an Actor movement step after the selected step.", 7);
+                           "Add an Actor movement step after the selected step.", 7, 1, 0);
     quickFlag_ = makeQuick("+ Flag", "sceneQuickAddFlag",
                            "Set, clear, or toggle a persistent story flag after the selected step.",
-                           SceneActions::SetStoryFlag);
+                           SceneActions::SetStoryFlag, 1, 1);
     quickWait_ = makeQuick("+ Wait", "sceneQuickAddWait",
-                           "Add a timed pause after the selected step.", 0xe);
-    layout->addLayout(quickRow);
+                           "Add a timed pause after the selected step.", 0xe, 1, 2);
+    layout->addLayout(quickGrid);
 
     auto split = new QSplitter(Qt::Vertical);
     split->setChildrenCollapsible(false);
@@ -309,6 +312,7 @@ SceneActionEditor::SceneActionEditor(Project *project, QUndoStack *undo,
     area->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     area->setMinimumHeight(90);
     auto form = new QWidget;
+    form->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
     fields_ = new QFormLayout(form);
     fields_->setContentsMargins(6, 6, 6, 6);
     area->setWidget(form);
@@ -779,8 +783,7 @@ void SceneActionEditor::refresh(int command) {
                 const int slot = qint32(SceneActions::actorSlotWord(step, action.actorOperand));
                 if (slot >= 0 && slot < 28) {
                     const auto who = castNames.value(slot);
-                    title += who.isEmpty() ? tr(" · Actor %1").arg(slot)
-                                           : tr(" · %1 (Actor %2)").arg(who).arg(slot);
+                    title += who.isEmpty() ? tr(" · Actor %1").arg(slot) : tr(" · %1").arg(who);
                 }
                 if ((step.opcode == 3 || step.opcode == 0x14) && step.operands.size() >= 3 &&
                     qint32(step.operands[2]) >= 0)
@@ -1284,8 +1287,7 @@ void SceneActionEditor::composePoseStep(bool atPlayhead, int explicitInsertAt) {
                 usedActors.insert(st.slot);
                 targets << TargetEntry{false, false, st.classBody, st.slot, st};
                 const auto who = castNames.value(st.slot);
-                const auto prefix = who.isEmpty() ? QString("Actor %1").arg(st.slot)
-                                                  : QString("%1 (Actor %2)").arg(who).arg(st.slot);
+                const auto prefix = who.isEmpty() ? QString("Actor %1").arg(st.slot) : who;
                 targetCombo->addItem(
                     st.classBody
                         ? QString("%1 · Class %2 (Pose %3)")
@@ -1323,7 +1325,7 @@ void SceneActionEditor::composePoseStep(bool atPlayhead, int explicitInsertAt) {
                              targets.size() - 1);
         topForm->addRow("Target on stage", targetCombo);
 
-        auto keepBank = new QCheckBox("Keep current bank & appearance (-1) when unchanged");
+        auto keepBank = new QCheckBox("Keep current bank and appearance (-1) when unchanged");
         keepBank->setObjectName("scenePoseKeepBank");
         keepBank->setChecked(true);
         topForm->addRow(keepBank);
@@ -1837,17 +1839,19 @@ void SceneActionEditor::showAction() {
         sumLabel->setWordWrap(true);
         rightCol->addWidget(sumLabel);
 
-        auto *btnRow = new QHBoxLayout;
         auto *chooseBtn = new QPushButton("Change animation key…");
         chooseBtn->setObjectName("sceneActionChoosePose");
         connect(chooseBtn, &QPushButton::clicked, this, [this, idx] { changeStepPose(idx); });
-        btnRow->addWidget(chooseBtn);
+        rightCol->addWidget(chooseBtn);
         if (opcode == 3 || opcode == 0x14 || opcode == 0x46) {
+            auto *btnRow = new QHBoxLayout;
+            btnRow->setSpacing(4);
+            btnRow->addWidget(new QLabel("Facing:"));
             for (int f = 0; f <= 3; ++f) {
                 auto *fBtn = new QPushButton(QString("F%1").arg(f));
                 fBtn->setObjectName(QString("scenePoseFacing%1").arg(f));
                 fBtn->setToolTip(QString("Set facing to %1").arg(f));
-                fBtn->setMaximumWidth(32);
+                fBtn->setMaximumWidth(34);
                 fBtn->setCheckable(true);
                 fBtn->setChecked(effFacing == f);
                 connect(fBtn, &QPushButton::clicked, this, [this, f] {
@@ -1858,9 +1862,9 @@ void SceneActionEditor::showAction() {
                 });
                 btnRow->addWidget(fBtn);
             }
+            btnRow->addStretch();
+            rightCol->addLayout(btnRow);
         }
-        btnRow->addStretch();
-        rightCol->addLayout(btnRow);
         cardLayout->addLayout(rightCol, 1);
         fields_->addRow(card);
     }
@@ -2093,8 +2097,9 @@ void SceneActionEditor::showAction() {
             },
             this));
         auto *handoffRow = new QWidget;
-        auto *handoffLayout = new QHBoxLayout(handoffRow);
-        handoffLayout->setContentsMargins(0, 0, 0, 0);
+        auto *handoffLayout = new QVBoxLayout(handoffRow);
+        handoffLayout->setContentsMargins(0, 2, 0, 2);
+        handoffLayout->setSpacing(4);
         auto *useInEvent = new QPushButton("Use flag in Event Row / Branch…");
         useInEvent->setObjectName("sceneUseFlagInEvent");
         connect(useInEvent, &QPushButton::clicked, this, [this, storyFlagValue] {
@@ -2107,14 +2112,13 @@ void SceneActionEditor::showAction() {
                 changed_);
         });
         handoffLayout->addWidget(useInEvent);
-        auto *openHub = new QPushButton("Open in Story Flags…");
+        auto *openHub = new QPushButton("Open in Story Flags Hub…");
         openHub->setObjectName("sceneOpenFlagHub");
         connect(openHub, &QPushButton::clicked, this, [this, storyFlagValue] {
             if (auto *mw = dynamic_cast<MainWindow *>(window()))
                 mw->navigateTo({"story-flag", storyFlagValue});
         });
         handoffLayout->addWidget(openHub);
-        handoffLayout->addStretch();
         fields_->addRow(handoffRow);
     }
 
@@ -2841,14 +2845,11 @@ void SceneActionEditor::changeDialogue(bool create, bool choice, bool atPlayhead
 
         layout->addLayout(form);
 
-        auto *livePreview = new DialoguePreview(project_->rom(), &dialog);
+        auto *livePreview = new QLabel(&dialog);
         livePreview->setObjectName("sceneDialogueLivePreview");
-        livePreview->setMaximumHeight(185);
-        livePreview->setPortraitProvider([project = project_](int id, bool variant) {
-            project->loadAvatarArtwork();
-            return project->avatarArtwork()->dialogueWords(project->classData(), id,
-                                                           variant ? 1 : 0);
-        });
+        livePreview->setAlignment(Qt::AlignCenter);
+        livePreview->setMinimumSize(480, 175);
+        livePreview->setStyleSheet("background: #182027; border: 1px solid #44505a;");
         layout->addWidget(livePreview);
 
         auto encoded = [&]() -> QByteArray {
@@ -2872,7 +2873,7 @@ void SceneActionEditor::changeDialogue(bool create, bool choice, bool atPlayhead
 
         auto *previewTimer = new QTimer(&dialog);
         previewTimer->setSingleShot(true);
-        previewTimer->setInterval(120);
+        previewTimer->setInterval(80);
         connect(previewTimer, &QTimer::timeout, &dialog, [&] {
             try {
                 const auto bytes = encoded();
@@ -2882,11 +2883,77 @@ void SceneActionEditor::changeDialogue(bool create, bool choice, bool atPlayhead
                     pEntry = temp.appendEntry(table, archive, bytes);
                 else
                     temp.setEntry(table, archive, pEntry, bytes);
-                if (pEntry >= 0 && pEntry <= 0x3fff)
-                    livePreview->selectEntry(
-                        archive,
-                        quint16(pEntry | (table == Dialogues::Table::Alternate ? 0x8000 : 0)),
-                        temp);
+                if (pEntry < 0 || pEntry > 0x3fff) {
+                    livePreview->clear();
+                    return;
+                }
+                const quint16 rawEntry =
+                    quint16(pEntry | (table == Dialogues::Table::Alternate ? 0x8000 : 0));
+                int effPortrait = portrait && portrait->currentData().toInt() != -2
+                                      ? portrait->currentData().toInt()
+                                      : (!create ? qint32(program.commands[at].operands[10]) : 0);
+                if (effPortrait <= 0) {
+                    const int slot = speakerActor && speakerActor->currentData().toInt() >= 0
+                                         ? speakerActor->currentData().toInt()
+                                         : (!create ? qint32(program.commands[at].operands[3]) : -1);
+                    for (const auto &m : castList)
+                        if (m.slot == slot && m.portraitId > 0) {
+                            effPortrait = m.portraitId;
+                            break;
+                        }
+                }
+                const int effVar =
+                    portraitVariant ? portraitVariant->currentData().toInt() : 0;
+                const bool effMirror = mirrorPortrait && mirrorPortrait->isChecked();
+                quint32 face = effPortrait > 0 ? quint32(effPortrait) : 0U;
+                if (effVar == 1 && face > 0)
+                    face = 0U - face;
+                auto env = DialoguePlayback::environment(project_->rom());
+                env.substitutions[48] = QByteArrayLiteral("Magnus") + char(0);
+                env.substitutions[49] = QByteArrayLiteral("Speaker") + char(0);
+                env.substitutions[50] = QByteArrayLiteral("Blue") + char(0);
+                env.substitutions[51] = QByteArrayLiteral("Xenobia") + char(0);
+                SceneResources resources{{1, -1, 0xffff}};
+                SceneDialogue windows{0};
+                DialoguePlayback playback(project_->rom(), temp);
+                const int slot = resources.registerWindow(0x80198be8, 0, 0, 0, 0);
+                auto record = resources.record(slot);
+                put16(record, 0x88, rawEntry);
+                put16(record, 0x96, quint16(archive));
+                quint8 wflags = 0x40;
+                if (presetWindowSide == 1 ||
+                    (presetWindowSide < 0 && !create && program.commands[at].operands[7] != 0))
+                    wflags |= 4;
+                if (effMirror)
+                    wflags |= 0x20;
+                if (presetPointerEdge == 1 ||
+                    (presetPointerEdge < 0 && !create && program.commands[at].operands[9] != 0))
+                    wflags |= 8;
+                put8(record, 0x8a, wflags);
+                put16(record, 0x8c, 160);
+                put16(record, 0x94, 148);
+                put16(record, 0x92, quint16(face));
+                resources.supplyRecord(slot, record);
+                for (int step = 0; step < 300; ++step) {
+                    playback.advance(resources, windows, env, {512, 0, 0, 0});
+                    const int st = playback.focusedState(resources);
+                    if (st == 3 || st == 6 || st == 7 || st < 0)
+                        break;
+                }
+                DialogueDrawing drawing(project_->rom());
+                drawing.setPortraitProvider([project = project_](int id, bool variant) {
+                    project->loadAvatarArtwork();
+                    return project->avatarArtwork()->dialogueWords(project->classData(), id,
+                                                                   variant ? 1 : 0);
+                });
+                const auto img = playback.image(resources, drawing);
+                const QImage pixels(reinterpret_cast<const uchar *>(img.rgba.constData()), 320, 240,
+                                    QImage::Format_RGBA8888);
+                const QImage cropped = pixels.copy(0, 72, 320, 156);
+                const QSize targetSize =
+                    cropped.size().scaled(livePreview->size() - QSize(8, 8), Qt::KeepAspectRatio);
+                livePreview->setPixmap(QPixmap::fromImage(cropped).scaled(
+                    targetSize, Qt::KeepAspectRatio, Qt::FastTransformation));
             } catch (const std::exception &) {
                 livePreview->clear();
             }
@@ -2922,6 +2989,14 @@ void SceneActionEditor::changeDialogue(bool create, bool choice, bool atPlayhead
             connect(inlineRawToggle, &QCheckBox::toggled, &dialog, validate);
         if (inlineRawEdit)
             connect(inlineRawEdit, &QPlainTextEdit::textChanged, &dialog, validate);
+        if (portrait)
+            connect(portrait, &QComboBox::currentIndexChanged, &dialog, validate);
+        if (portraitVariant)
+            connect(portraitVariant, &QComboBox::currentIndexChanged, &dialog, validate);
+        if (mirrorPortrait)
+            connect(mirrorPortrait, &QCheckBox::toggled, &dialog, validate);
+        if (speakerActor)
+            connect(speakerActor, &QComboBox::currentIndexChanged, &dialog, validate);
         validate();
 
         bool openDialogueTab = false;

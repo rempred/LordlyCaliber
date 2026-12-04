@@ -155,7 +155,7 @@ SceneKeyPicker::SceneKeyPicker(const Rom &rom,QWidget *parent):QWidget(parent),r
     animationLayout->addLayout(keyFilters);
     keys_=new QListWidget;keys_->setObjectName("sceneKeyGrid");keys_->setViewMode(QListView::IconMode);
     keys_->setResizeMode(QListView::Adjust);keys_->setMovement(QListView::Static);
-    keys_->setIconSize({64,64});keys_->setGridSize({126,140});keys_->setWordWrap(true);keys_->setSpacing(3);keys_->setTextElideMode(Qt::ElideNone);
+    keys_->setIconSize({64,64});keys_->setGridSize({126,154});keys_->setUniformItemSizes(true);keys_->setWordWrap(true);keys_->setSpacing(4);keys_->setTextElideMode(Qt::ElideNone);
     animationLayout->addWidget(keys_,1);setMinimumWidth(240);
     audition_=new QWidget(this);audition_->setObjectName("sceneKeyAudition");
     auto auditionLayout=new QHBoxLayout(audition_);image_=new QLabel;image_->setObjectName("sceneKeyPreviewImage");image_->setAlignment(Qt::AlignCenter);

@@ -73,7 +73,7 @@ StoryFlagsEditor::StoryFlagsEditor(Project *project, QUndoStack *undo,
     filter_->setObjectName("storyFlagsFilter");
     filter_->addItem("All flags", 0);
     filter_->addItem("Custom flags (256+)", 1);
-    filter_->addItem("Custom & annotated flags", 2);
+    filter_->addItem("Custom and annotated flags", 2);
     filter_->addItem("Persistent retail (0–255)", 3);
     filter_->addItem("Event-local retail (170–173, 200–254)", 4);
     filterRow->addWidget(filter_);
@@ -140,7 +140,7 @@ StoryFlagsEditor::StoryFlagsEditor(Project *project, QUndoStack *undo,
     nameLayout->addWidget(applyNameBtn_);
     rightLayout->addWidget(nameBox);
 
-    auto *prodGroup = new QGroupBox("Where set ON / cleared / toggled (Cutscenes & Event Rows)");
+    auto *prodGroup = new QGroupBox("Where set ON / cleared / toggled (Cutscenes and Event Rows)");
     auto *prodLayout = new QVBoxLayout(prodGroup);
     producers_ = new QListWidget;
     producers_->setObjectName("storyFlagsProducers");
@@ -156,7 +156,7 @@ StoryFlagsEditor::StoryFlagsEditor(Project *project, QUndoStack *undo,
     rightLayout->addWidget(prodGroup, 1);
 
     auto *consGroup =
-        new QGroupBox("Where checked (Cutscenes, Event Rows & World Map Story Branches)");
+        new QGroupBox("Where checked (Cutscenes, Event Rows and World Map Story Branches)");
     auto *consLayout = new QVBoxLayout(consGroup);
     consumers_ = new QListWidget;
     consumers_->setObjectName("storyFlagsConsumers");
