@@ -22,6 +22,8 @@
 #include "app/formation_board.h"
 #include "app/leader_affinity_editor.h"
 #include "app/main_window.h"
+#include "app/movement_types_editor.h"
+#include "app/story_flags_editor.h"
 #include "app/rom_build_dialog.h"
 #include "app/custom_content.h"
 #include "app/personal_name_picker.h"
@@ -13813,10 +13815,10 @@ QVERIFY(editor.grab().save("campaign-world-map.png"));
         window.show();
         window.loadRom(path);
         QTRY_VERIFY_WITH_TIMEOUT(window.findChild<QListWidget *>("encounterPools"), 10000);
-        auto libraryTabs = window.findChild<QTabWidget *>("artLibraryTabs");
-        QVERIFY(libraryTabs);
-        QCOMPARE(libraryTabs->tabText(0), "Artwork");
-        QCOMPARE(libraryTabs->tabText(1), "Effects");
+        auto artTabs = window.findChild<QTabWidget *>("artWorkspace");
+        QVERIFY(artTabs);
+        QCOMPARE(artTabs->tabText(artTabs->count() - 2), "Sprite library");
+        QCOMPARE(artTabs->tabText(artTabs->count() - 1), "Effect library");
         auto classes = window.findChild<QTableView *>("classesTable");
         auto items = window.findChild<QTableView *>("itemsTable");
         auto consumables = window.findChild<QTableView *>("consumablesTable");
@@ -14127,10 +14129,8 @@ QVERIFY(editor.grab().save("campaign-world-map.png"));
             familyEditor->findChild<QPushButton *>("editFamilyIcon")->click();
             auto workspaces = qobject_cast<QTabWidget *>(window.centralWidget());
             auto art = window.findChild<QTabWidget *>("artWorkspace");
-            auto icons = window.findChild<QTabWidget *>("uiAndIcons");
             QCOMPARE(workspaces->currentWidget(), art);
-            QCOMPARE(art->currentWidget(), icons);
-            QCOMPARE(icons->currentWidget(), window.findChild<CategoryIconEditor *>());
+            QCOMPARE(art->currentWidget(), window.findChild<CategoryIconEditor *>());
             if (!capture.isEmpty())
                 QVERIFY(window.grab().save(capture + "-category-workspace.png"));
         } catch (const std::exception &e) {
@@ -14727,6 +14727,120 @@ QVERIFY(editor.grab().save("campaign-world-map.png"));
         QVERIFY(window.grab().save("native/build/tester-army-banner.png"));
         backBtn->click();
         QCOMPARE(playtestTabs->currentWidget(), testing);
+    }
+    void navigateMenuQuickSwitcherAndCollapsibleCatalog() {
+        const auto path = qEnvironmentVariable("LORDLY_TEST_ROM");
+        if (path.isEmpty())
+            QSKIP("Private ROM required");
+        const auto shotDir = qEnvironmentVariable("LORDLY_NAV_SCREENSHOT_DIR");
+        applyEditorTheme(*qApp);
+        QTimer dismissFailedDialog;
+        connect(&dismissFailedDialog, &QTimer::timeout, [] {
+            if (QTest::currentTestFailed())
+                if (auto *dialog = qobject_cast<QDialog *>(QApplication::activeModalWidget()))
+                    dialog->reject();
+        });
+        dismissFailedDialog.start(200);
+        MainWindow window;
+        window.resize(1520, 960);
+        window.show();
+        window.loadRom(path);
+        QTRY_VERIFY_WITH_TIMEOUT(window.findChild<CutsceneEditor *>() != nullptr, 30000);
+        auto *cutscenes = window.findChild<CutsceneEditor *>();
+        QTRY_VERIFY_WITH_TIMEOUT(
+            cutscenes->findChild<QListWidget *>("cutsceneScenes")->count() > 1000, 15000);
+
+        // 1. Verify Sprites and Portraits is flattened to 8 direct 2nd-level tabs with zero nested QTabWidgets
+        auto *artTabs = window.findChild<QTabWidget *>("artWorkspace");
+        QVERIFY(artTabs);
+        QStringList artTitles;
+        for (int i = 0; i < artTabs->count(); ++i)
+            artTitles << artTabs->tabText(i);
+        const QStringList expectedArt{
+            "Portraits", "Army sprites", "Item icons", "Class category icons",
+            "Attack names", "Shared actor sprites", "Sprite library", "Effect library"};
+        QCOMPARE(artTitles, expectedArt);
+        QVERIFY(artTabs->findChildren<QTabWidget *>().isEmpty());
+
+        // 2. Verify &Navigate categorized sub-menus reveal exact sub-tabs
+        auto *navMenu = window.findChild<QMenu *>("navigateMenu");
+        QVERIFY(navMenu);
+        QVERIFY(window.findChild<QMenu *>("navUnitsMenu") != nullptr);
+        QVERIFY(window.findChild<QMenu *>("navCampaignMenu") != nullptr);
+        QVERIFY(window.findChild<QMenu *>("navArtMenu") != nullptr);
+        QVERIFY(window.findChild<QMenu *>("navRulesMenu") != nullptr);
+
+        auto *navMov = window.findChild<QAction *>("navMovementTypes");
+        auto *navBanners = window.findChild<QAction *>("navAttackNames");
+        auto *navFlags = window.findChild<QAction *>("navStoryFlags");
+        QVERIFY(navMov && navBanners && navFlags);
+        navMov->trigger();
+        auto *classesTabs = window.findChild<QTabWidget *>("classesWorkspace");
+        QVERIFY(classesTabs && classesTabs->isVisible() &&
+                dynamic_cast<MovementTypesEditor *>(classesTabs->currentWidget()) != nullptr);
+        navBanners->trigger();
+        QVERIFY(window.findChild<AttackCaptionEditor *>()->isVisible());
+        navFlags->trigger();
+        QVERIFY(window.findChild<StoryFlagsEditor *>()->isVisible());
+
+        // 3. Verify Ctrl+K / Go to… Quick Switcher filters editors & records and jumps on accept
+        auto *quickAct = window.findChild<QAction *>("quickNavigateAction");
+        QVERIFY(quickAct && quickAct->isEnabled());
+        int emptyEditorCount = 0;
+        QTimer::singleShot(0, [&] {
+            auto *dlg = qobject_cast<QDialog *>(QApplication::activeModalWidget());
+            QVERIFY(dlg && dlg->objectName() == "quickSwitcherDialog");
+            auto *search = dlg->findChild<QLineEdit *>("quickSwitcherSearch");
+            auto *results = dlg->findChild<QListWidget *>("quickSwitcherResults");
+            QVERIFY(search && results);
+            emptyEditorCount = results->count();
+            if (!shotDir.isEmpty()) {
+                search->setText("Volmus");
+                QCoreApplication::processEvents();
+                dlg->grab().save(QDir(shotDir).filePath("nav_1_quick_switcher.png"));
+            }
+            search->setText("class [81]");
+            QCoreApplication::processEvents();
+            QVERIFY(results->count() >= 1);
+            dlg->accept();
+        });
+        quickAct->trigger();
+        QVERIFY(emptyEditorCount >= 20);
+        auto *classesTable = window.findChild<QTableView *>("classesTable");
+        QVERIFY(classesTable && classesTable->isVisible());
+        QCOMPARE(classesTable->currentIndex().siblingAtColumn(0).data(Qt::EditRole).toInt(), 81);
+
+        // 4. Verify CutsceneEditor collapsible Scenes catalog toggle widens workstation & auto-restores on tab switch
+        window.findChild<QAction *>("navCutscenes")->trigger();
+        QCoreApplication::processEvents();
+        auto *catalogTabs = cutscenes->findChild<QTabWidget *>("cutsceneCatalogTabs");
+        auto *catalogToggle = cutscenes->findChild<QPushButton *>("sceneToggleCatalog");
+        auto *workspace = cutscenes->findChild<QWidget *>("cutsceneWorkspace");
+        auto *detailPages = cutscenes->findChild<QTabWidget *>("cutsceneDetailPages");
+        QVERIFY(catalogTabs && catalogToggle && workspace && detailPages);
+        QVERIFY(catalogToggle->isChecked() && catalogTabs->isVisible());
+        const int widthBefore = workspace->width();
+
+        catalogToggle->click();
+        QCoreApplication::processEvents();
+        QVERIFY(!catalogToggle->isChecked() && !catalogTabs->isVisible());
+        QCOMPARE(catalogToggle->text(), QString("▸ Scenes"));
+        QVERIFY2(workspace->width() > widthBefore + 180,
+                 qPrintable(QString("Expected Stage workspace to widen (%1 -> %2)")
+                                .arg(widthBefore)
+                                .arg(workspace->width())));
+        if (!shotDir.isEmpty()) {
+            QTest::qWait(40);
+            window.grab().save(QDir(shotDir).filePath("nav_2_cutscene_wide_workstation.png"));
+        }
+
+        // Switching to Background preview must auto-restore catalogTabs so Scenes | Images aren't stranded
+        for (int i = 0; i < detailPages->count(); ++i)
+            if (detailPages->tabText(i) == "Background preview")
+                detailPages->setCurrentIndex(i);
+        QCoreApplication::processEvents();
+        QVERIFY(catalogToggle->isChecked() && catalogTabs->isVisible());
+        QCOMPARE(catalogToggle->text(), QString("◂ Scenes"));
     }
 };
 QTEST_MAIN(UiTests)

@@ -55,6 +55,15 @@ void CutsceneEditor::createWorkspace(QTabWidget *pages){
     auto layout = new QVBoxLayout(workspace_);
     layout->setContentsMargins(8, 6, 8, 6);
     auto heading = new QHBoxLayout;
+    catalogToggle_ = new QPushButton("◂ Scenes");
+    catalogToggle_->setObjectName("sceneToggleCatalog");
+    catalogToggle_->setCheckable(true);
+    catalogToggle_->setChecked(true);
+    catalogToggle_->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_B));
+    catalogToggle_->setToolTip(
+        "Show or hide the left Scenes / Images browser to widen the Stage and Step Inspector (Ctrl+B).");
+    heading->addWidget(catalogToggle_);
+    connect(catalogToggle_, &QPushButton::toggled, this, &CutsceneEditor::setCatalogVisible);
     auto title = new QLabel;
     title->setObjectName("sceneStageTitle");
     title->setTextFormat(Qt::PlainText);
@@ -289,6 +298,8 @@ void CutsceneEditor::createWorkspace(QTabWidget *pages){
     auto fitPage = [this, pages] {
         const auto policy = pages->currentWidget() == workspace_ ? QSizePolicy::Ignored : QSizePolicy::Expanding;
         pages->setSizePolicy(policy, policy);
+        if (pages->currentWidget() != workspace_ && catalogTabs_ && !catalogTabs_->isVisible())
+            setCatalogVisible(true);
     };
     connect(pages, &QTabWidget::currentChanged, pages, fitPage);
     fitPage();

@@ -13,6 +13,8 @@ class QLockFile;
 class QTimer;
 class QToolBar;
 class QComboBox;
+class QMenu;
+class QAction;
 namespace lordly {
 class MainWindow : public QMainWindow {
     Q_OBJECT
@@ -46,6 +48,8 @@ class MainWindow : public QMainWindow {
     void buildForTesting(int choice);
     void compileRom(const QString &path, int testChoice = -2);
     void showUses();
+    void buildNavigateMenu();
+    void openQuickSwitcher();
     void updateStatus();
     bool invalidEdits() const;
     void report(const QString &text);
@@ -76,6 +80,8 @@ class MainWindow : public QMainWindow {
     QToolBar *modifiedRomBanner_ = nullptr;
     QLabel *modifiedRomLabel_ = nullptr;
     QToolBar *recoveryNotice_ = nullptr;
+    QMenu *navigateMenu_ = nullptr;
+    QAction *quickNavigateAction_ = nullptr;
     std::unique_ptr<QLockFile> recoverySessionLock_;
     std::shared_ptr<std::atomic_bool> recoveryCancelled_ = std::make_shared<std::atomic_bool>(false);
 };

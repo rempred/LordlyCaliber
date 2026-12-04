@@ -187,9 +187,9 @@ Run `LordlyCaliber-cli --rom <rom> [--project <project>] --workspace -` (or a `.
 2. `Attacks and Effects`
 3. `Items and Shops` (`Equipment`, `Consumables`, `Shops`)
 4. `Combat Animations`
-5. `Sprites and Portraits` (`Portraits`, `Army sprites`, `UI and Icons` → `Item icons` / `Class category icons` / `Attack names`, `Shared actor sprites`, `Sprite and Effect Library` → `Artwork` / `Effects`)
+5. `Sprites and Portraits` (`Portraits`, `Army sprites`, `Item icons`, `Class category icons`, `Attack names`, `Shared actor sprites`, `Sprite library`, `Effect library`)
 6. `World and Scenarios` (`World Map`, `Scenarios`, `Neutral encounters`)
-7. `Story and Cutscenes` (`Flow`, `Branches`, `Event rows`, `Cutscenes`, `Dialogue`, `Names and Descriptions`)
+7. `Story and Cutscenes` (`Flow`, `Branches`, `Event rows`, `Cutscenes`, `Dialogue`, `Story Flags`, `Names and Descriptions`)
 8. `Rules and Balance`
 9. `Playtest and Saves` (`Quick Playtest`, `Save and Army Editor`)
 

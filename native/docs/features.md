@@ -1658,7 +1658,7 @@ native parts retain their original samples, pitch and envelope sequencing.
 Original class-motion cues remain separate. Classes → Movement Types shows base
 speeds in the overview and permits editing base speed and terrain costs.
 
-**Sprites and Portraits → UI and Icons → Attack names** edits the 90×15 battle-name artwork.
+**Sprites and Portraits → Attack names** edits the 90×15 battle-name artwork.
 Attacks → Edit battle name artwork opens the selected attack; Open attack returns.
 Pencil, eraser, fill, eyedropper, PNG import/export, Generate from attack name and
 Restore loaded artwork use project undo/redo. Imports require exactly90×15 pixels

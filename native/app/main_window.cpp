@@ -236,6 +236,16 @@ MainWindow::MainWindow(QWidget *parent, bool agentSession)
     redoAction->setShortcut(QKeySequence::Redo);
     edit->addAction(redoAction);
     edit->addAction("Delete custom content…",this,[this]{if(project_)showCustomContent(this,project_.get(),undo_);});
+    navigateMenu_ = menuBar()->addMenu("&Navigate");
+    navigateMenu_->setObjectName("navigateMenu");
+    quickNavigateAction_ =
+        navigateMenu_->addAction("Go to editor or asset…", this, &MainWindow::openQuickSwitcher);
+    quickNavigateAction_->setObjectName("quickNavigateAction");
+    quickNavigateAction_->setIconText("Go to…");
+    quickNavigateAction_->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_K));
+    quickNavigateAction_->setToolTip(
+        "Jump to any editor tab, class, item, attack, scenario, cutscene, or story flag (Ctrl+K).");
+    quickNavigateAction_->setEnabled(false);
     auto toolbar = new QToolBar("Project", menuBar());
     toolbar->setObjectName("projectActions");
     toolbar->setMovable(false);
@@ -249,6 +259,7 @@ MainWindow::MainWindow(QWidget *parent, bool agentSession)
     auto uses = toolbar->addAction("Find uses", this, &MainWindow::showUses);
     uses->setObjectName("whereUsed");
     uses->setToolTip("Where is this used? Select a class, item, shop or sprite first.");
+    toolbar->addAction(quickNavigateAction_);
     auto pending = toolbar->addAction("Pending changes", this, [this] {
         resolvePendingEdits(workspaces_, "continuing", [this](const EditLocation &where) { navigateTo(where); });
     });
@@ -453,40 +464,27 @@ void MainWindow::installProject(Project project) {
     if (combatAnimations)
         workspaces_->addTab(combatAnimations, "Combat Animations");
 
-    // 5. Sprites & Portraits (pixel editors + Sprite & Effect Library)
-    auto library = new QTabWidget;
-    library->setObjectName("artLibraryTabs");
+    // 5. Sprites & Portraits (flattened 2-level tabs: pixel editors + Sprite & Effect Libraries)
     auto libraryArtwork = new SpriteEditor(project_.get(), undo_, [this] { updateStatus(); });
-    library->addTab(libraryArtwork, "Artwork");
     if (rev0) {
         auto effects = new EffectLibraryEditor(project_.get(), undo_, [this] { updateStatus(); });
-        library->addTab(effects, "Effects");
-        connect(effects, &EffectLibraryEditor::editArtwork, this,
-                [library, libraryArtwork](const QString &id) {
-                    libraryArtwork->selectAsset(id);
-                    library->setCurrentWidget(libraryArtwork);
-                });
         auto artwork = new QTabWidget;
         artwork->setObjectName("artWorkspace");
         artwork->addTab(new PortraitEditor(project_.get(), undo_, [this] { updateStatus(); }),
                         "Portraits");
         artwork->addTab(new ArmyEditor(project_.get(), undo_, [this] { updateStatus(); }),
                         "Army sprites");
-        auto icons = new QTabWidget;
-        icons->setObjectName("uiAndIcons");
-        icons->addTab(new ArtEditor(project_.get(), undo_, [this] { updateStatus(); }),
-                      "Item icons");
-        icons->addTab(new CategoryIconEditor(project_.get(), undo_, [this] { updateStatus(); }),
-                      "Class category icons");
+        artwork->addTab(new ArtEditor(project_.get(), undo_, [this] { updateStatus(); }),
+                        "Item icons");
+        artwork->addTab(new CategoryIconEditor(project_.get(), undo_, [this] { updateStatus(); }),
+                        "Class category icons");
         auto captions = new AttackCaptionEditor(project_.get(), undo_, [this] { updateStatus(); });
-        icons->addTab(captions, "Attack names");
-        artwork->addTab(icons, "UI and Icons");
+        artwork->addTab(captions, "Attack names");
         if (attacks) {
             connect(attacks, &AttackEditor::editCaption, this,
-                    [this, artwork, icons, captions](int id) {
+                    [this, artwork, captions](int id) {
                         workspaces_->setCurrentWidget(artwork);
-                        artwork->setCurrentWidget(icons);
-                        icons->setCurrentWidget(captions);
+                        artwork->setCurrentWidget(captions);
                         captions->selectAttack(id);
                     });
             connect(captions, &AttackCaptionEditor::openAttack, this,
@@ -497,10 +495,16 @@ void MainWindow::installProject(Project project) {
         }
         artwork->addTab(new CombatEditor(project_.get(), undo_, [this] { updateStatus(); }),
                         "Shared actor sprites");
-        artwork->addTab(library, "Sprite and Effect Library");
+        artwork->addTab(libraryArtwork, "Sprite library");
+        artwork->addTab(effects, "Effect library");
+        connect(effects, &EffectLibraryEditor::editArtwork, this,
+                [artwork, libraryArtwork](const QString &id) {
+                    libraryArtwork->selectAsset(id);
+                    artwork->setCurrentWidget(libraryArtwork);
+                });
         workspaces_->addTab(artwork, "Sprites and Portraits");
     } else {
-        workspaces_->addTab(library, "Sprites and Portraits");
+        workspaces_->addTab(libraryArtwork, "Sprites and Portraits");
     }
 
     // 6. World and Scenarios (World Map, Scenarios, Neutral Encounters)
@@ -601,6 +605,7 @@ void MainWindow::installProject(Project project) {
     }
     for (auto drafts : workspaces_->findChildren<PendingEdits *>())
         connect(drafts, &PendingEdits::changed, this, &MainWindow::updateStatus);
+    buildNavigateMenu();
     updateStatus();
 }
 void MainWindow::updateActiveUndoStack() {
@@ -1231,13 +1236,11 @@ QWidget *MainWindow::createRecordWorkspace(Table table) {
         connect(promotion, &PromotionEditor::editFamilyIconRequested, this,
                 [this](int family, int icon, bool create) {
                     auto artwork = workspaces_->findChild<QTabWidget *>("artWorkspace");
-                    auto icons = workspaces_->findChild<QTabWidget *>("uiAndIcons");
                     auto editor = workspaces_->findChild<CategoryIconEditor *>();
-                    if (!artwork || !icons || !editor)
+                    if (!artwork || !editor)
                         return;
                     workspaces_->setCurrentWidget(artwork);
-                    artwork->setCurrentWidget(icons);
-                    icons->setCurrentWidget(editor);
+                    artwork->setCurrentWidget(editor);
                     editor->selectFamily(family);
                     if (icon)
                         editor->selectCategory(icon);
@@ -1680,6 +1683,8 @@ void MainWindow::updateStatus() {
     pending->setText(QString("Pending changes (%1)").arg(draftCount));
     findChild<QAction *>("reviewProjectChanges")->setEnabled(bool(project_));
     findChild<QAction *>("whereUsed")->setEnabled(bool(project_));
+    if (quickNavigateAction_)
+        quickNavigateAction_->setEnabled(bool(project_) && !loading_);
     summary_->setText(project_ ? QString("  US Rev %1  ·  %2 changed records")
                                      .arg(project_->rom().revision())
                                      .arg(project_->changedRecords())

@@ -69,8 +69,10 @@ CutsceneEditor::CutsceneEditor(const Rom &rom, QWidget *parent, Project *project
                                std::function<void()> changed)
     : QWidget(parent), rom_(rom), project_(project), undo_(undo), changed_(changed) {
     auto layout = new QVBoxLayout(this);
-    auto split = new QSplitter;
-    layout->addWidget(split, 1);
+    mainSplit_ = new QSplitter;
+    mainSplit_->setObjectName("cutsceneMainSplit");
+    mainSplit_->setChildrenCollapsible(false);
+    layout->addWidget(mainSplit_, 1);
     catalogTabs_ = new QTabWidget;
     catalogTabs_->setObjectName("cutsceneCatalogTabs");
     auto addList = [&](const QString &title, const QString &name) {
@@ -157,7 +159,7 @@ CutsceneEditor::CutsceneEditor(const Rom &rom, QWidget *parent, Project *project
         connect(wipeScene_, &QPushButton::clicked, this, &CutsceneEditor::wipeScene);
     }
     assets_ = addList("Images", "cutsceneAssets");
-    split->addWidget(catalogTabs_);
+    mainSplit_->addWidget(catalogTabs_);
     auto details = new QWidget;
     auto detailLayout = new QVBoxLayout(details);
     auto controls = new QHBoxLayout;
@@ -470,8 +472,8 @@ CutsceneEditor::CutsceneEditor(const Rom &rom, QWidget *parent, Project *project
                 [this](int command, int, int, int) { actionEditor_->selectCommand(command); });
     }
     detailLayout->addWidget(pages, 1);
-    split->addWidget(details);
-    split->setSizes({310, 1000});
+    mainSplit_->addWidget(details);
+    mainSplit_->setSizes({310, 1000});
     connect(fit, &QPushButton::clicked, this, [this] {
         if (image_)
             view_->fitInView(canvas_->sceneRect(), Qt::KeepAspectRatio);
@@ -580,6 +582,25 @@ void CutsceneEditor::focusStepInspector() {
     if (detailPages_ && workspace_)
         detailPages_->setCurrentWidget(workspace_);
     actionEditor_->setFocus(Qt::OtherFocusReason);
+}
+void CutsceneEditor::setCatalogVisible(bool visible) {
+    if (!catalogTabs_)
+        return;
+    if (!visible && catalogTabs_->isVisible() && catalogTabs_->width() > 80)
+        savedCatalogWidth_ = catalogTabs_->width();
+    catalogTabs_->setVisible(visible);
+    if (visible && mainSplit_ && mainSplit_->count() >= 2) {
+        const int total = qMax(800, width());
+        const int restoreW = qBound(220, savedCatalogWidth_, total / 2);
+        mainSplit_->setSizes({restoreW, qMax(400, total - restoreW)});
+        if (scenes_ && scenes_->currentItem())
+            scenes_->scrollToItem(scenes_->currentItem());
+    }
+    if (catalogToggle_) {
+        const QSignalBlocker block(catalogToggle_);
+        catalogToggle_->setChecked(visible);
+        catalogToggle_->setText(visible ? "◂ Scenes" : "▸ Scenes");
+    }
 }
 void CutsceneEditor::revealDialogue() {
     if (!dialogue_)

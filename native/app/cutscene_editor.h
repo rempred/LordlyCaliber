@@ -17,6 +17,7 @@ class QGraphicsScene;
 class QGraphicsPixmapItem;
 class QTabWidget;
 class QVBoxLayout;
+class QSplitter;
 namespace lordly {
 class Project;
 class SaveDocument;
@@ -36,6 +37,7 @@ class CutsceneEditor : public QWidget {
     DialogueInspector *takeDialogueTab();
     void setReturnLocation(const EditLocation &loc, const QString &label = {});
     void selectCommandWord(int word);
+    void setCatalogVisible(bool visible);
     static std::optional<SceneId> promptCreateScene(Project *project, QUndoStack *undo,
                                                     QWidget *parent,
                                                     SceneId preferredTemplate = {},
@@ -86,6 +88,9 @@ class CutsceneEditor : public QWidget {
     SceneKeyPicker *keyPicker_ = nullptr;
     DialogueInspector *dialogue_ = nullptr;
     QTabWidget *detailPages_ = nullptr;
+    QSplitter *mainSplit_ = nullptr;
+    QPushButton *catalogToggle_ = nullptr;
+    int savedCatalogWidth_ = 310;
     QPushButton *stepInspectorToggle_ = nullptr;
     QWidget *workspace_ = nullptr;
     QWidget *provenanceBar_ = nullptr;
