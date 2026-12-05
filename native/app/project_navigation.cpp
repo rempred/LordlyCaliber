@@ -199,22 +199,22 @@ void MainWindow::navigateTo(const EditLocation &location) {
             const auto &rows = project_->scenarios()->scenario(id).layout.deployments;
             int squad = -1;
             for (int i = 0; i < rows.size(); ++i) if ((u8(rows[i], 0) & 127) == location.child) squad = i;
-            if (location.key == "mapSimpleOrders") {
-                if (auto tabs = findChild<QTabBar *>("scenarioNavigation")) tabs->setCurrentIndex(0);
-                if (auto objects = findChild<QListWidget *>("mapObjects"))
-                    for (int row = 0; row < objects->count(); ++row) {
-                        auto item = objects->item(row);
-                        if (item->data(Qt::UserRole).toInt() == int(MapObject::Squad) && item->data(Qt::UserRole + 1).toInt() == squad)
-                            objects->setCurrentRow(row);
-                    }
-            } else {
-                if (auto tabs = findChild<QTabBar *>("scenarioNavigation")) tabs->setCurrentIndex(2);
-                for (auto widget : findChildren<QWidget *>()) if (auto routes = dynamic_cast<ScenarioRouteEditor *>(widget)) routes->selectSquad(squad);
-            }
+            if (auto tabs = findChild<QTabBar *>("scenarioNavigation")) tabs->setCurrentIndex(0);
+            for (auto widget : findChildren<QWidget *>())
+                if (auto map = dynamic_cast<ScenarioMapEditor *>(widget)) {
+                    map->openSquadOrders(squad);
+                    break;
+                }
             destination = findChild<QWidget *>(location.key);
+            if (!destination)
+                destination = findChild<QWidget *>("mapSimpleOrders");
         } else if (kind == "route-draft") {
             clear("scenarioSearch"); reveal(list("scenarioList", id));
-            if (auto tabs = findChild<QTabBar *>("scenarioNavigation")) tabs->setCurrentIndex(2);
+            if (auto tabs = findChild<QTabBar *>("scenarioNavigation")) tabs->setCurrentIndex(0);
+            if (auto squadTabs = findChild<QTabWidget *>("mapSquadTabs")) {
+                squadTabs->setCurrentIndex(0);
+                squadTabs->setVisible(true);
+            }
             for (auto widget : findChildren<QWidget *>()) if (auto routes = dynamic_cast<ScenarioRouteEditor *>(widget)) {
                 routes->selectDraft(location.key, location.child); destination = routes; break;
             }
@@ -310,7 +310,7 @@ void MainWindow::navigateTo(const EditLocation &location) {
                         }
             }
             clear("scenarioSearch"); destination = list("scenarioList", id);
-            if (auto tabs = findChild<QTabBar *>("scenarioNavigation")) tabs->setCurrentIndex(kind == "scenarioSettings" ? 3 : kind == "scenarios" ? 1 : 0);
+            if (auto tabs = findChild<QTabBar *>("scenarioNavigation")) tabs->setCurrentIndex(kind == "scenarioSettings" ? 2 : kind == "scenarios" ? 1 : 0);
             if (kind == "scenarioSettings") destination=findChild<QWidget *>("scenarioStartingTime");
             if (kind == "scenarios" && location.child >= 0) {
                 if (auto squads = findChild<QListWidget *>("scenarioSquads")) {

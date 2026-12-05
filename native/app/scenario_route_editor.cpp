@@ -4,6 +4,7 @@
 #include "app/squad_order_editor.h"
 #include "app/squad_route_steps.h"
 #include "app/view_position.h"
+#include "engine/avatar_artwork.h"
 #include "engine/battlefield.h"
 #include "engine/name_tables.h"
 #include "engine/route_preview.h"
@@ -268,6 +269,8 @@ namespace {
 QComboBox *box(const char *name, const QStringList &labels = {}) {
     auto result = new QComboBox;
     result->setObjectName(name);
+    result->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
+    result->setMinimumContentsLength(6);
     for (int i = 0; i < labels.size(); ++i)
         result->addItem(labels[i], i);
     return result;
@@ -325,88 +328,162 @@ QString compassFacingLabel(int phase) {
         "8 · South-West"};
     return (phase >= 1 && phase <= 8) ? compass[phase] : QString("Direction %1").arg(phase);
 }
+QIcon squadLeaderBadge(Project *project, const ClassData &classes, int classId, bool allied) {
+    QImage portrait;
+    try {
+        project->loadAvatarArtwork();
+        if (project->avatarArtwork()) {
+            const int sel = allied ? 0 : 1;
+            auto words = project->avatarArtwork()->words(classes, classId, sel);
+            if (words.isEmpty())
+                words = project->avatarArtwork()->words(classes, classId, 1 - sel);
+            if (!words.isEmpty())
+                portrait = AvatarArtwork::render(words);
+        }
+    } catch (const Error &) {
+    }
+    if (portrait.isNull())
+        return {};
+    QImage badge(28, 28, QImage::Format_ARGB32_Premultiplied);
+    badge.fill(Qt::transparent);
+    QPainter p(&badge);
+    p.setRenderHint(QPainter::Antialiasing, true);
+    QPainterPath clip;
+    clip.addEllipse(QRectF(1.5, 1.5, 25.0, 25.0));
+    p.save();
+    p.setClipPath(clip);
+    p.fillRect(badge.rect(), QColor("#1d1a16"));
+    const int side = std::min(portrait.width(), portrait.height());
+    p.drawImage(QRectF(1.5, 1.5, 25.0, 25.0), portrait,
+                QRectF((portrait.width() - side) / 2.0, (portrait.height() - side) / 2.0, side, side));
+    p.restore();
+    p.setPen(QPen(allied ? QColor("#69c9f0") : QColor("#f08780"), 1.6));
+    p.setBrush(Qt::NoBrush);
+    p.drawEllipse(QRectF(1.5, 1.5, 25.0, 25.0));
+    return QIcon(QPixmap::fromImage(badge));
+}
 } // namespace
 
 ScenarioRouteEditor::ScenarioRouteEditor(
     Project *project, std::function<void(const Scenarios &, const QString &)> commit,
-    QWidget *parent)
-    : QWidget(parent), project_(project), commit_(std::move(commit)) {
+    QWidget *parent, bool embeddedOnMap)
+    : QWidget(parent), project_(project), commit_(std::move(commit)),
+      embeddedOnMap_(embeddedOnMap) {
     setObjectName("scenarioRoutesEditor");
     auto outer = new QVBoxLayout(this);
     outer->setContentsMargins(0, 0, 0, 0);
     outer->setSpacing(6);
 
-    auto topBar = new QHBoxLayout;
-    topBar->setContentsMargins(6, 4, 6, 0);
-    topBar->setSpacing(6);
     routeSquad_ = box("behaviorSquad");
-    routeSquad_->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
+    routeSquad_->setIconSize(QSize(24, 24));
     routeSquad_->setMinimumContentsLength(8);
-    topBar->addWidget(new QLabel("Squad"));
-    topBar->addWidget(routeSquad_, 2);
-    topBar->addWidget(new QLabel("Battle strategy"));
     strategy_ = box("routeSquadStrategy");
-    strategy_->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
     strategy_->setMinimumContentsLength(6);
-    topBar->addWidget(strategy_, 1);
-    topBar->addWidget(new QLabel("Facing"));
     facing_ = box("routeSquadFacing");
-    facing_->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
     facing_->setMinimumContentsLength(6);
     for (int i = 1; i <= 8; ++i)
         facing_->addItem(compassFacingLabel(i), i);
-    topBar->addWidget(facing_, 1);
-    auto openMapBtn = new QPushButton("Show on Map");
-    openMapBtn->setObjectName("routeOpenOnMap");
-    auto fitMiniBtn = new QPushButton("Fit route map");
-    fitMiniBtn->setObjectName("ordersRouteMapFit");
-    topBar->addWidget(fitMiniBtn);
-    topBar->addWidget(openMapBtn);
-    outer->addLayout(topBar);
 
-    auto mainSplit = new QSplitter(Qt::Horizontal);
-    mainSplit->setChildrenCollapsible(false);
-    outer->addWidget(mainSplit, 1);
+    QVBoxLayout *layout = nullptr;
+    if (embeddedOnMap_) {
+        setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Minimum);
+        auto headerForm = new QFormLayout;
+        headerForm->setContentsMargins(0, 2, 0, 0);
+        headerForm->setRowWrapPolicy(QFormLayout::WrapLongRows);
+        headerForm->setVerticalSpacing(5);
+        headerForm->addRow("Squad", routeSquad_);
+        auto tacticsRow = new QHBoxLayout;
+        tacticsRow->setContentsMargins(0, 0, 0, 0);
+        tacticsRow->setSpacing(6);
+        tacticsRow->addWidget(strategy_, 1);
+        tacticsRow->addWidget(new QLabel("Facing"));
+        tacticsRow->addWidget(facing_, 1);
+        headerForm->addRow("Strategy", tacticsRow);
+        outer->addLayout(headerForm);
+        layout = outer;
+    } else {
+        auto topBar = new QHBoxLayout;
+        topBar->setContentsMargins(6, 4, 6, 0);
+        topBar->setSpacing(6);
+        topBar->addWidget(new QLabel("Squad"));
+        topBar->addWidget(routeSquad_, 2);
+        topBar->addWidget(new QLabel("Battle strategy"));
+        topBar->addWidget(strategy_, 1);
+        topBar->addWidget(new QLabel("Facing"));
+        topBar->addWidget(facing_, 1);
+        auto openMapBtn = new QPushButton("Show on Map");
+        openMapBtn->setObjectName("routeOpenOnMap");
+        auto fitMiniBtn = new QPushButton("Fit route map");
+        fitMiniBtn->setObjectName("ordersRouteMapFit");
+        topBar->addWidget(fitMiniBtn);
+        topBar->addWidget(openMapBtn);
+        outer->addLayout(topBar);
 
-    auto mapPane = new QWidget;
-    auto mapPaneLayout = new QVBoxLayout(mapPane);
-    mapPaneLayout->setContentsMargins(6, 0, 4, 6);
-    mapPaneLayout->setSpacing(4);
-    miniMap_ = new OrdersRouteMapCanvas;
-    mapPaneLayout->addWidget(miniMap_, 1);
-    miniMapStatus_ = new QLabel;
-    miniMapStatus_->setObjectName("ordersRouteMapStatus");
-    miniMapStatus_->setWordWrap(true);
-    mapPaneLayout->addWidget(miniMapStatus_);
-    mainSplit->addWidget(mapPane);
-    connect(fitMiniBtn, &QPushButton::clicked, miniMap_, &OrdersRouteMapCanvas::resetView);
-    connect(openMapBtn, &QPushButton::clicked, this, [this] {
-        if (openSquadOnMap && routeSquad_->currentIndex() >= 0)
-            openSquadOnMap(routeSquad_->currentData().toInt());
-    });
+        auto mainSplit = new QSplitter(Qt::Horizontal);
+        mainSplit->setChildrenCollapsible(false);
+        outer->addWidget(mainSplit, 1);
 
-    auto scroll = new QScrollArea;
-    scroll->setObjectName("scenarioOrdersScroll");
-    scroll->setWidgetResizable(true);
-    scroll->setFrameShape(QFrame::NoFrame);
-    auto content = new QWidget;
-    auto layout = new QVBoxLayout(content);
-    layout->setSpacing(8);
-    scroll->setWidget(content);
-    mainSplit->addWidget(scroll);
-    mainSplit->setSizes({460, 720});
+        auto mapPane = new QWidget;
+        auto mapPaneLayout = new QVBoxLayout(mapPane);
+        mapPaneLayout->setContentsMargins(6, 0, 4, 6);
+        mapPaneLayout->setSpacing(4);
+        miniMap_ = new OrdersRouteMapCanvas;
+        mapPaneLayout->addWidget(miniMap_, 1);
+        miniMapStatus_ = new QLabel;
+        miniMapStatus_->setObjectName("ordersRouteMapStatus");
+        miniMapStatus_->setWordWrap(true);
+        mapPaneLayout->addWidget(miniMapStatus_);
+        mainSplit->addWidget(mapPane);
+        connect(fitMiniBtn, &QPushButton::clicked, miniMap_, &OrdersRouteMapCanvas::resetView);
+        connect(openMapBtn, &QPushButton::clicked, this, [this] {
+            if (openSquadOnMap && routeSquad_->currentIndex() >= 0)
+                openSquadOnMap(routeSquad_->currentData().toInt());
+        });
+
+        auto scroll = new QScrollArea;
+        scroll->setObjectName("scenarioOrdersScroll");
+        scroll->setWidgetResizable(true);
+        scroll->setFrameShape(QFrame::NoFrame);
+        auto content = new QWidget;
+        layout = new QVBoxLayout(content);
+        layout->setSpacing(8);
+        scroll->setWidget(content);
+        mainSplit->addWidget(scroll);
+        mainSplit->setSizes({460, 720});
+    }
 
     auto route = new QGroupBox("Orders && patrol route");
+    route->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Minimum);
     auto routeLayout = new QVBoxLayout(route);
-    routeLayout->setSpacing(8);
+    routeLayout->setSpacing(6);
+
+    routeSteps_ = new SquadRouteSteps(project_, commit_);
+    if (!embeddedOnMap_)
+        routeSteps_->setObjectName("ordersRouteSteps");
+    routeSteps_->advanced = [this](int row) { selectNode(row); };
+    routeSteps_->selectLeader = [this](int row) { selectSquad(row); };
+    routeLayout->addWidget(routeSteps_);
+
+    if (embeddedOnMap_) {
+        replaceOrders_ = new QCheckBox("Replace entire route with one command…");
+        replaceOrders_->setObjectName("mapReplaceRoute");
+        routeLayout->addWidget(replaceOrders_);
+    }
 
     orders_ = new SquadOrderEditor(project_, commit_);
-    orders_->setObjectName("routeSquadOrders");
+    orders_->setObjectName(embeddedOnMap_ ? "mapSimpleOrders" : "routeSquadOrders");
     orders_->selectLeader = [this](int row) { selectSquad(row); };
     routeLayout->addWidget(orders_);
 
-    createRoute_ = new QPushButton("Create step-by-step patrol from current order");
-    createRoute_->setObjectName("ordersCreateRoute");
+    if (replaceOrders_) {
+        connect(replaceOrders_, &QCheckBox::toggled, this, [this](bool on) {
+            orders_->setVisible(on || routeSteps_->route().rows.isEmpty());
+        });
+    }
+
+    createRoute_ = new QPushButton(embeddedOnMap_ ? "Create step list from current order"
+                                                  : "Create step-by-step patrol from current order");
+    createRoute_->setObjectName(embeddedOnMap_ ? "mapCreateRoute" : "ordersCreateRoute");
     routeLayout->addWidget(createRoute_);
     connect(createRoute_, &QPushButton::clicked, this, [this] {
         const int sq = routeSquad_->currentIndex() >= 0 ? routeSquad_->currentData().toInt() : -1;
@@ -417,61 +494,66 @@ ScenarioRouteEditor::ScenarioRouteEditor(
         });
     });
 
-    routeSteps_ = new SquadRouteSteps(project_, commit_);
-    routeSteps_->setObjectName("ordersRouteSteps");
-    routeSteps_->advanced = [this](int row) { selectNode(row); };
-    routeSteps_->selectLeader = [this](int row) { selectSquad(row); };
-    routeLayout->addWidget(routeSteps_);
-
     routeSummary_ = new QTextBrowser;
     routeSummary_->setObjectName("behaviorSummary");
     routeSummary_->setOpenLinks(false);
-    routeSummary_->setMaximumHeight(110);
+    routeSummary_->setMaximumHeight(96);
     routeLayout->addWidget(routeSummary_);
     layout->addWidget(route);
 
-    auto beginMiniPick = [this](bool on) {
-        miniMap_->picking = on;
-        miniMap_->pickBanner =
-            on ? (routeSteps_->isPicking() ? routeSteps_->pickPrompt()
-                                           : QStringLiteral("Click a destination on the route map. Escape cancels."))
-               : QString();
-        miniMap_->setCursor(on ? Qt::CrossCursor : Qt::ArrowCursor);
-        if (on)
-            miniMap_->setFocus();
-        miniMap_->update();
-    };
-    orders_->enableMapPicking([this, beginMiniPick](bool on) {
-        if (on)
-            routeSteps_->cancelPick();
-        beginMiniPick(on);
-    });
-    routeSteps_->picking = [this, beginMiniPick](bool on) {
-        if (on)
+    if (miniMap_) {
+        auto beginMiniPick = [this](bool on) {
+            miniMap_->picking = on;
+            miniMap_->pickBanner =
+                on ? (routeSteps_->isPicking()
+                          ? routeSteps_->pickPrompt()
+                          : QStringLiteral("Click a destination on the route map. Escape cancels."))
+                   : QString();
+            miniMap_->setCursor(on ? Qt::CrossCursor : Qt::ArrowCursor);
+            if (on)
+                miniMap_->setFocus();
+            miniMap_->update();
+        };
+        orders_->enableMapPicking([this, beginMiniPick](bool on) {
+            if (on)
+                routeSteps_->cancelPick();
+            beginMiniPick(on);
+        });
+        routeSteps_->picking = [this, beginMiniPick](bool on) {
+            if (on)
+                orders_->cancelPick();
+            beginMiniPick(on);
+        };
+        miniMap_->cancelPick = [this] {
             orders_->cancelPick();
-        beginMiniPick(on);
-    };
-    miniMap_->cancelPick = [this] {
-        orders_->cancelPick();
-        routeSteps_->cancelPick();
-    };
-    miniMap_->pointPicked = [this](QPointF pt) {
-        const int minimum = routeSteps_->isPickingArea() ? 0 : 1;
-        if (pt.x() < minimum || pt.x() > 255 || pt.y() < minimum || pt.y() > 255) {
-            notice_->setText("Choose a point inside the mission map (0–255).");
-            return;
-        }
-        const QPoint pos(qRound(pt.x()), qRound(pt.y()));
-        if (routeSteps_->isPicking())
-            routeSteps_->setDestination(pos);
-        else
-            orders_->setDestination(pos);
-    };
-    miniMap_->stepClicked = [this](int row) { routeSteps_->selectNode(row); };
-    miniMap_->squadClicked = [this](int sqRow) { selectSquad(sqRow); };
+            routeSteps_->cancelPick();
+        };
+        miniMap_->pointPicked = [this](QPointF pt) {
+            const int minimum = routeSteps_->isPickingArea() ? 0 : 1;
+            if (pt.x() < minimum || pt.x() > 255 || pt.y() < minimum || pt.y() > 255) {
+                notice_->setText("Choose a point inside the mission map (0–255).");
+                return;
+            }
+            const QPoint pos(qRound(pt.x()), qRound(pt.y()));
+            if (routeSteps_->isPicking())
+                routeSteps_->setDestination(pos);
+            else
+                orders_->setDestination(pos);
+        };
+        miniMap_->stepClicked = [this](int row) { routeSteps_->selectNode(row); };
+        miniMap_->squadClicked = [this](int sqRow) { selectSquad(sqRow); };
+    }
     orders_->stateChanged = [this] {
-        if (!loading_)
+        if (replaceOrders_ && orders_->hasDraft() && !replaceOrders_->isChecked()) {
+            const QSignalBlocker b(replaceOrders_);
+            replaceOrders_->setChecked(true);
+            orders_->setVisible(true);
+        }
+        if (!loading_) {
             updateMiniMap();
+            if (routePreviewChanged)
+                routePreviewChanged();
+        }
     };
     routeSteps_->stateChanged = orders_->stateChanged;
 
@@ -483,16 +565,26 @@ ScenarioRouteEditor::ScenarioRouteEditor(
     assign->setObjectName("behaviorAssign");
     startChoices->addWidget(assign);
 
-    advancedToggle_ = new QCheckBox("Advanced routes and conditions (raw nodes, predicates, and squad groups — use Apply buttons below)");
+    advancedToggle_ = new QCheckBox("Advanced routes && conditions");
     advancedToggle_->setObjectName("scenarioRouteAdvanced");
+    advancedToggle_->setToolTip("Inspect and edit raw movement nodes, condition predicates, and squad groups.");
     layout->addWidget(advancedToggle_);
     advanced_ = new QWidget;
+    advanced_->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Minimum);
     auto advancedLayout = new QVBoxLayout(advanced_);
     advancedLayout->setContentsMargins(0, 0, 0, 0);
+    auto advHint = new QLabel("Raw nodes, predicates, and squad groups — click Apply below to commit.");
+    advHint->setWordWrap(true);
+    advancedLayout->addWidget(advHint);
     advancedLayout->addLayout(startChoices);
-    layout->addWidget(advanced_, 1);
+    layout->addWidget(advanced_, embeddedOnMap_ ? 0 : 1);
     advanced_->hide();
-    connect(advancedToggle_, &QCheckBox::toggled, advanced_, &QWidget::setVisible);
+    connect(advancedToggle_, &QCheckBox::toggled, this, [this](bool on) {
+        advanced_->setVisible(on);
+        updateGeometry();
+        if (auto *p = parentWidget())
+            p->updateGeometry();
+    });
 
     connect(strategy_, &QComboBox::activated, this, [this] { changeBehaviorFields(); });
     connect(facing_, &QComboBox::activated, this, [this] { changeBehaviorFields(); });
@@ -561,14 +653,25 @@ ScenarioRouteEditor::ScenarioRouteEditor(
 
     auto tabs = new QTabWidget;
     tabs->setObjectName("scenarioRouteTabs");
-    advancedLayout->addWidget(tabs, 1);
+    tabs->tabBar()->setUsesScrollButtons(true);
+    tabs->tabBar()->setExpanding(false);
+    advancedLayout->addWidget(tabs, embeddedOnMap_ ? 0 : 1);
     auto nodePage = new QWidget;
     auto nodeLayout = new QVBoxLayout(nodePage);
-    auto split = new QSplitter;
-    nodeLayout->addWidget(split, 1);
+    QSplitter *split = nullptr;
+    if (!embeddedOnMap_) {
+        split = new QSplitter(Qt::Horizontal);
+        nodeLayout->addWidget(split, 1);
+    }
     nodes_ = new QListWidget;
     nodes_->setObjectName("scenarioNodes");
-    split->addWidget(nodes_);
+    if (embeddedOnMap_) {
+        nodes_->setMinimumHeight(100);
+        nodes_->setMaximumHeight(145);
+        nodeLayout->addWidget(nodes_);
+    } else {
+        split->addWidget(nodes_);
+    }
     nodeDetails_ = new QWidget;
     auto nodeForm = new QFormLayout(nodeDetails_);
     nodeForm->setRowWrapPolicy(QFormLayout::WrapLongRows);
@@ -581,8 +684,7 @@ ScenarioRouteEditor::ScenarioRouteEditor(
     placement_ = box("routePlacement", {"Scenario point", "Map coordinates"});
     nodeForm->addRow("Waypoint destination", placement_);
     nodePointSiteLabel_ = new QLabel("Scenario town");
-    nodePointSite_ = new QComboBox;
-    nodePointSite_->setObjectName("routePointTown");
+    nodePointSite_ = box("routePointTown");
     nodeForm->addRow(nodePointSiteLabel_, nodePointSite_);
     x_ = byte("routeX");
     z_ = byte("routeZ");
@@ -601,15 +703,15 @@ ScenarioRouteEditor::ScenarioRouteEditor(
     nodeForm->addRow("Condition B", conditionB_);
     next_ = box("routeNext");
     fork_ = box("routeFork");
-    nodeForm->addRow("Then go to / branch B destination", next_);
-    nodeForm->addRow("Branch A destination", fork_);
+    nodeForm->addRow("Then / Branch B", next_);
+    nodeForm->addRow("Branch A", fork_);
     extension_ = new QLabel;
     extension_->setWordWrap(true);
     nodeForm->addRow(extension_);
     auto nodeApply = new QPushButton("Apply node");
     nodeApply->setObjectName("routeNodeApply");
     nodeForm->addRow(nodeApply);
-    discardNode_ = new QPushButton("Discard pending step changes");
+    discardNode_ = new QPushButton("Discard pending step");
     discardNode_->setObjectName("routeDiscardNode");
     nodeForm->addRow(discardNode_);
     connect(discardNode_, &QPushButton::clicked, this, [this] {
@@ -618,9 +720,14 @@ ScenarioRouteEditor::ScenarioRouteEditor(
     });
     nodeImpact_ = new QLabel;
     nodeImpact_->setObjectName("routeStepImpact");
+    nodeImpact_->setWordWrap(true);
     nodeDetails_->layout()->addWidget(nodeImpact_);
-    split->addWidget(nodeDetails_);
-    split->setSizes({300, 620});
+    if (embeddedOnMap_) {
+        nodeLayout->addWidget(nodeDetails_);
+    } else {
+        split->addWidget(nodeDetails_);
+        split->setSizes({300, 620});
+    }
     auto actions = new QHBoxLayout;
     auto addNode = new QPushButton("Add node");
     addNode->setObjectName("routeNodeAdd");
@@ -634,11 +741,20 @@ ScenarioRouteEditor::ScenarioRouteEditor(
 
     auto conditionPage = new QWidget;
     auto conditionLayout = new QVBoxLayout(conditionPage);
-    auto conditionSplit = new QSplitter;
-    conditionLayout->addWidget(conditionSplit, 1);
+    QSplitter *conditionSplit = nullptr;
+    if (!embeddedOnMap_) {
+        conditionSplit = new QSplitter(Qt::Horizontal);
+        conditionLayout->addWidget(conditionSplit, 1);
+    }
     conditions_ = new QListWidget;
     conditions_->setObjectName("scenarioConditions");
-    conditionSplit->addWidget(conditions_);
+    if (embeddedOnMap_) {
+        conditions_->setMinimumHeight(92);
+        conditions_->setMaximumHeight(135);
+        conditionLayout->addWidget(conditions_);
+    } else {
+        conditionSplit->addWidget(conditions_);
+    }
     conditionDetails_ = new QWidget;
     auto conditionForm = new QFormLayout(conditionDetails_);
     conditionForm->setRowWrapPolicy(QFormLayout::WrapLongRows);
@@ -647,8 +763,7 @@ ScenarioRouteEditor::ScenarioRouteEditor(
         conditionKind_->addItem(kindName(kind), kind);
     conditionForm->addRow("Predicate", conditionKind_);
     conditionTargetLabel_ = new QLabel("Named target");
-    conditionTargetCombo_ = new QComboBox;
-    conditionTargetCombo_->setObjectName("routeConditionTargetPicker");
+    conditionTargetCombo_ = box("routeConditionTargetPicker");
     conditionForm->addRow(conditionTargetLabel_, conditionTargetCombo_);
     for (int at = 2; at < 10; ++at) {
         auto input = byte(QString("routePayload_%1").arg(at));
@@ -661,7 +776,7 @@ ScenarioRouteEditor::ScenarioRouteEditor(
         if (!loading_ && conditionTargetCombo_->currentIndex() >= 0)
             payload_[4]->setValue(conditionTargetCombo_->currentData().toInt());
     });
-    rawPayloadToggle_ = new QCheckBox("Show preserved raw payload bytes");
+    rawPayloadToggle_ = new QCheckBox("Show preserved raw bytes");
     rawPayloadToggle_->setObjectName("routeConditionRawBytes");
     conditionForm->addRow(rawPayloadToggle_);
     connect(rawPayloadToggle_, &QCheckBox::toggled, this, [this] { conditionLabels(); });
@@ -672,15 +787,19 @@ ScenarioRouteEditor::ScenarioRouteEditor(
     auto conditionApply = new QPushButton("Apply condition");
     conditionApply->setObjectName("routeConditionApply");
     conditionForm->addRow(conditionApply);
-    discardCondition_ = new QPushButton("Discard pending condition changes");
+    discardCondition_ = new QPushButton("Discard pending condition");
     discardCondition_->setObjectName("routeDiscardCondition");
     conditionForm->addRow(discardCondition_);
     connect(discardCondition_, &QPushButton::clicked, this, [this] {
         drafts_.remove(draftKey("condition", conditionRow_));
         showCondition();
     });
-    conditionSplit->addWidget(conditionDetails_);
-    conditionSplit->setSizes({300, 620});
+    if (embeddedOnMap_) {
+        conditionLayout->addWidget(conditionDetails_);
+    } else {
+        conditionSplit->addWidget(conditionDetails_);
+        conditionSplit->setSizes({300, 620});
+    }
     auto conditionActions = new QHBoxLayout;
     auto addCondition = new QPushButton("Add count condition");
     addCondition->setObjectName("routeConditionAdd");
@@ -697,6 +816,7 @@ ScenarioRouteEditor::ScenarioRouteEditor(
     auto groupForm = new QFormLayout(groupPage);
     groupForm->setRowWrapPolicy(QFormLayout::WrapLongRows);
     groupSquad_ = box("routeGroupSquad");
+    groupSquad_->setIconSize(QSize(24, 24));
     group_ = byte("routeGroup");
     group_->setSpecialValueText("Independent");
     pattern_ = box("routePattern");
@@ -714,7 +834,7 @@ ScenarioRouteEditor::ScenarioRouteEditor(
     auto groupApply = new QPushButton("Apply movement group");
     groupApply->setObjectName("routeGroupApply");
     groupForm->addRow(groupApply);
-    discardGroup_ = new QPushButton("Discard pending group changes");
+    discardGroup_ = new QPushButton("Discard pending group");
     discardGroup_->setObjectName("routeDiscardGroup");
     groupForm->addRow(discardGroup_);
     connect(discardGroup_, &QPushButton::clicked, this, [this] {
@@ -722,6 +842,26 @@ ScenarioRouteEditor::ScenarioRouteEditor(
         showGroup();
     });
     tabs->addTab(groupPage, "Squad groups");
+    if (embeddedOnMap_) {
+        auto syncRouteTabs = [this, tabs] {
+            for (int i = 0; i < tabs->count(); ++i) {
+                if (auto *p = tabs->widget(i)) {
+                    p->setSizePolicy(QSizePolicy::Preferred,
+                                     i == tabs->currentIndex() ? QSizePolicy::Minimum
+                                                               : QSizePolicy::Ignored);
+                    p->updateGeometry();
+                }
+            }
+            tabs->updateGeometry();
+            advanced_->updateGeometry();
+            updateGeometry();
+            for (QWidget *w = parentWidget(); w; w = w->parentWidget())
+                if (w->layout())
+                    w->layout()->activate();
+        };
+        connect(tabs, &QTabWidget::currentChanged, this, [syncRouteTabs](int) { syncRouteTabs(); });
+        syncRouteTabs();
+    }
 
     notice_ = new QLabel;
     notice_->setObjectName("routeNotice");
@@ -1078,11 +1218,15 @@ void ScenarioRouteEditor::refresh(int key) {
     key_ = key;
     loading_ = true;
     const auto &s = project_->scenarios()->scenario(key_);
+    const auto classes = project_->classData();
     const int squadRow = routeSquad_->currentData().toInt();
     routeSquad_->clear();
     routeStart_->clear();
-    for (int row = 0; row < s.squads.size(); ++row)
-        routeSquad_->addItem(squadDisplayName(project_, s, row), row);
+    for (int row = 0; row < s.squads.size(); ++row) {
+        const bool allied = row < s.layout.deployments.size() && (u8(s.layout.deployments[row], 0) & 128);
+        routeSquad_->addItem(squadLeaderBadge(project_, classes, u8(s.squads[row], 0), allied),
+                             squadDisplayName(project_, s, row), row);
+    }
     routeSquad_->setCurrentIndex(std::max(0, routeSquad_->findData(squadRow)));
     routeStart_->addItem("Hold position", 1);
     for (const auto &node : s.layout.nodes)
@@ -1128,8 +1272,11 @@ void ScenarioRouteEditor::refresh(int key) {
     const int groupRow = groupSquad_->currentData().toInt() > 0 ? groupSquad_->currentData().toInt()
                                                                 : std::max(1, routeSquad_->currentData().toInt());
     groupSquad_->clear();
-    for (int i = 1; i < s.squads.size(); ++i)
-        groupSquad_->addItem(squadDisplayName(project_, s, i), i);
+    for (int i = 1; i < s.squads.size(); ++i) {
+        const bool allied = i < s.layout.deployments.size() && (u8(s.layout.deployments[i], 0) & 128);
+        groupSquad_->addItem(squadLeaderBadge(project_, classes, u8(s.squads[i], 0), allied),
+                             squadDisplayName(project_, s, i), i);
+    }
     groupSquad_->setCurrentIndex(std::max(0, groupSquad_->findData(groupRow)));
     nodes_->setCurrentRow(
         s.layout.nodes.isEmpty() ? -1 : std::clamp(nodeRow_, 0, int(s.layout.nodes.size()) - 1));
@@ -1260,11 +1407,22 @@ void ScenarioRouteEditor::showCommand() {
             : -1;
     orders_->refresh(key_, validSq);
     routeSteps_->refresh(key_, validSq);
+    if (replaceOrders_) {
+        const bool hasSteps = !routeSteps_->route().rows.isEmpty();
+        replaceOrders_->setVisible(hasSteps);
+        if (orders_->hasDraft() && hasSteps && !replaceOrders_->isChecked()) {
+            const QSignalBlocker b(replaceOrders_);
+            replaceOrders_->setChecked(true);
+        }
+        orders_->setVisible(!hasSteps || replaceOrders_->isChecked());
+    }
     const bool canSeedSteps =
         validSq >= 0 && routeSteps_->route().rows.isEmpty() &&
         u8(project_->scenarios()->scenario(key_).layout.deployments[validSq], 6) == 1 &&
         routeSteps_->route().leader == validSq;
     createRoute_->setVisible(canSeedSteps);
+    if (routePreviewChanged)
+        routePreviewChanged();
 }
 
 void ScenarioRouteEditor::showSquadRoute() {
@@ -1342,6 +1500,9 @@ void ScenarioRouteEditor::showSquadRoute() {
     routeSummary_->setHtml(html);
 }
 
+int ScenarioRouteEditor::selectedSquadRow() const {
+    return routeSquad_->currentIndex() < 0 ? -1 : routeSquad_->currentData().toInt();
+}
 void ScenarioRouteEditor::selectSquad(int row) {
     const int index = routeSquad_->findData(row);
     if (index >= 0)

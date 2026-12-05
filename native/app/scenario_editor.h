@@ -16,7 +16,6 @@ class QStackedWidget;
 class QTabBar;
 namespace lordly {
 class ScenarioSquadPanel;
-class ScenarioRouteEditor;
 class ScenarioMapEditor;
 class ScenarioEventEditor;
 class ScenarioWorldEditor;
@@ -66,7 +65,6 @@ class ScenarioEditor : public QWidget {
     QSpinBox *base_, *settingsBase_ = nullptr;
     QLabel *notice_;
     QPushButton *remove_;
-    ScenarioRouteEditor *routes_ = nullptr;
     ScenarioMapEditor *map_ = nullptr;
     ScenarioEventEditor *events_ = nullptr;
     ShopEditor *shops_ = nullptr;

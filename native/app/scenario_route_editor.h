@@ -20,14 +20,18 @@ class ScenarioRouteEditor : public QWidget {
   public:
     ScenarioRouteEditor(Project *project,
                         std::function<void(const Scenarios &, const QString &)> commit,
-                        QWidget *parent = nullptr);
+                        QWidget *parent = nullptr, bool embeddedOnMap = false);
     void refresh(int key);
     void selectNode(int row);
     void selectSquad(int row);
     void selectDraft(const QString &kind, int row);
+    int selectedSquadRow() const;
     SquadOrderEditor *orderEditor() const { return orders_; }
+    SquadRouteSteps *stepsEditor() const { return routeSteps_; }
+    QCheckBox *advancedToggle() const { return advancedToggle_; }
     std::function<void(int)> squadSelected;
     std::function<void(int)> openSquadOnMap;
+    std::function<void()> routePreviewChanged;
 
   protected:
     void showEvent(QShowEvent *event) override;
@@ -76,6 +80,7 @@ class ScenarioRouteEditor : public QWidget {
     SquadOrderEditor *orders_;
     QWidget *advanced_;
     QCheckBox *advancedToggle_;
+    QCheckBox *replaceOrders_ = nullptr;
     QCheckBox *rawPayloadToggle_ = nullptr;
     QComboBox *nodePointSite_ = nullptr;
     QLabel *nodePointSiteLabel_ = nullptr;
@@ -90,6 +95,7 @@ class ScenarioRouteEditor : public QWidget {
     QPushButton *deleteCondition_;
     QWidget *nodeDetails_, *conditionDetails_;
     int key_ = -1, nodeRow_ = 0, conditionRow_ = 0;
+    bool embeddedOnMap_ = false;
     bool loading_ = true;
     bool miniMapDirty_ = false;
 };

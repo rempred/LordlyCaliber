@@ -1,4 +1,5 @@
 #include "app/scenario_map_editor.h"
+#include "app/scenario_route_editor.h"
 #include "app/squad_order_editor.h"
 #include "app/squad_route_steps.h"
 #include "app/scenario_squad_panel.h"
@@ -825,8 +826,8 @@ ScenarioMapEditor::ScenarioMapEditor(Project *project, QUndoStack *undo,
     objects_ = new QListWidget;
     objects_->setObjectName("mapObjects");
     objects_->setIconSize(QSize(32, 32));
-    objects_->setMinimumHeight(130);
-    objects_->setMaximumHeight(195);
+    objects_->setMinimumHeight(110);
+    objects_->setMaximumHeight(165);
     objectSearch_=new QLineEdit;objectSearch_->setObjectName("mapObjectSearch");objectSearch_->setPlaceholderText("Find object…");objectSearch_->setClearButtonEnabled(true);
     objectType_=new QComboBox;objectType_->setObjectName("mapObjectType");objectType_->addItem("All objects",-1);
     const QStringList types{"Squads","Waypoints","Towns and strongholds","Treasures","City scenery","Mountain peaks"};
@@ -842,6 +843,7 @@ ScenarioMapEditor::ScenarioMapEditor(Project *project, QUndoStack *undo,
     auto scroll = new QScrollArea;
     scroll->setObjectName("mapInspectorScroll");
     scroll->setWidgetResizable(true);
+    scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     scroll->setFrameShape(QFrame::NoFrame);
     scroll->setWidget(inspector);
     side->addWidget(scroll, 1);
@@ -882,34 +884,37 @@ ScenarioMapEditor::ScenarioMapEditor(Project *project, QUndoStack *undo,
     fields->addWidget(coordinates_);
     x_->setKeyboardTracking(false);
     z_->setKeyboardTracking(false);
-    auto ordersPage = new QWidget; ordersPage->setObjectName("mapSquadOrders");
-    auto ordersLayout = new QVBoxLayout(ordersPage); ordersLayout->setContentsMargins(0,0,0,0);
+    auto ordersPage = new QWidget;
+    ordersPage->setObjectName("mapSquadOrders");
+    auto ordersLayout = new QVBoxLayout(ordersPage);
+    ordersLayout->setContentsMargins(0, 0, 0, 0);
     ordersLayout->setSpacing(6);
     ordersPage->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Minimum);
     ordersLayout->setAlignment(Qt::AlignTop);
-    steps_=new SquadRouteSteps(project_,commit_);ordersLayout->addWidget(steps_);
-    steps_->advanced=[this](int row){editFields_(MapObject::Waypoint,row);};
-    steps_->selectLeader=[this](int row){selectSquad(row);};
-    replaceOrders_=new QCheckBox("Replace entire route with one command…");
-    replaceOrders_->setObjectName("mapReplaceRoute");ordersLayout->addWidget(replaceOrders_);
-    orders_ = new SquadOrderEditor(project_, commit_);
-    orders_->setObjectName("mapSimpleOrders");ordersLayout->addWidget(orders_);
-    createRoute_=new QPushButton("Create step list from current order");createRoute_->setObjectName("mapCreateRoute");ordersLayout->addWidget(createRoute_);
-    connect(createRoute_,&QPushButton::clicked,this,[this]{
-        const int selected=objects_->currentRow();
-        if(selected<0 || canvas_->markers[selected].kind!=MapObject::Squad)return;
-        const int squad=canvas_->markers[selected].row;
-        try {
-            auto next=*project_->scenarios();
-            next.setSquadCommand(key_,squad,{SquadBehavior::Guard},project_->classData());
-            commit_(next,"Create squad route steps");
-        } catch(const Error &e){notice_->setText(QString::fromUtf8(e.what()));}
+    routes_ = new ScenarioRouteEditor(project_, commit_, nullptr, true);
+    ordersLayout->addWidget(routes_);
+    routes_->squadSelected = [this](int sqRow) {
+        if (loading_ || syncingSquad_)
+            return;
+        const QScopedValueRollback<bool> syncGuard(syncingSquad_, true);
+        selectSquad(sqRow);
+        if (squadSelected)
+            squadSelected(sqRow);
+    };
+    squadTabs_ = new QTabWidget;
+    squadTabs_->setObjectName("mapSquadTabs");
+    squadTabs_->addTab(ordersPage, "Orders");
+    squadPanel_ = new ScenarioSquadPanel(project_, commit_, "mapSquad");
+    squadTabs_->addTab(squadPanel_, "Members and supplies");
+    fields->addWidget(squadTabs_);
+    squadTabs_->hide();
+    connect(routes_->advancedToggle(), &QCheckBox::toggled, this, [this](bool on) {
+        if (on && key_ >= 1 && !squadTabs_->isVisible()) {
+            squadTabs_->setCurrentIndex(0);
+            squadTabs_->setTabEnabled(1, false);
+            squadTabs_->setVisible(true);
+        }
     });
-    connect(replaceOrders_,&QCheckBox::toggled,this,[this](bool on){orders_->setVisible(on || steps_->route().rows.isEmpty());});
-    squadTabs_=new QTabWidget;squadTabs_->setObjectName("mapSquadTabs");
-    squadTabs_->addTab(ordersPage,"Orders");
-    squadPanel_=new ScenarioSquadPanel(project_,commit_,"mapSquad");
-    squadTabs_->addTab(squadPanel_,"Members and supplies");fields->addWidget(squadTabs_);squadTabs_->hide();
     auto syncSquadTabHeights = [this] {
         for (int i = 0; i < squadTabs_->count(); ++i) {
             if (auto *page = squadTabs_->widget(i)) {
@@ -925,16 +930,20 @@ ScenarioMapEditor::ScenarioMapEditor(Project *project, QUndoStack *undo,
         syncSquadTabHeights();
     });
     syncSquadTabHeights();
-    orders_->selectLeader=[this](int row){selectSquad(row);};
     routePreview_ = new QLabel;
     routePreview_->setObjectName("mapTerrainRoute");
     routePreview_->setWordWrap(true);
     routePreview_->setTextFormat(Qt::PlainText);
     ordersLayout->addWidget(routePreview_);
-    auto legend=new QLabel("Numbers: route steps · Gold: planned route · Orange: partial route · Dashed: scripted links. Repeated numbers show possible positions after different branches.");
-    legend->setWordWrap(true);legend->setObjectName("mapRouteLegend");ordersLayout->addWidget(legend);
+    auto legend = new QLabel(
+        "Numbers: route steps · Gold: planned route · Orange: partial route · Dashed: scripted links. Repeated numbers show possible positions after different branches.");
+    legend->setWordWrap(true);
+    legend->setObjectName("mapRouteLegend");
+    ordersLayout->addWidget(legend);
     routePreview_->hide();
-    auto beginPicking=[this, addTreasure](bool on) {
+    auto *orders = routes_->orderEditor();
+    auto *steps = routes_->stepsEditor();
+    auto beginPicking = [this, addTreasure, steps](bool on) {
         if (on) {
             addSquad_->setChecked(false);
             addTreasure->setChecked(false);
@@ -944,23 +953,36 @@ ScenarioMapEditor::ScenarioMapEditor(Project *project, QUndoStack *undo,
         }
         canvas_->pickingDestination = on;
         canvas_->setCursor(on ? Qt::CrossCursor : Qt::ArrowCursor);
-        notice_->setText(on ? steps_->pickPrompt() : "");
+        notice_->setText(on ? steps->pickPrompt() : "");
         canvas_->update();
     };
-    orders_->enableMapPicking([this,beginPicking](bool on){if(on)steps_->cancelPick();beginPicking(on);});
-    steps_->picking=[this,beginPicking](bool on){if(on)orders_->cancelPick();beginPicking(on);};
-    canvas_->cancelDestination = [this] { orders_->cancelPick();steps_->cancelPick(); };
-    canvas_->destinationPicked = [this](QPointF point) {
-        const int minimum=steps_->isPickingArea()?0:1;
+    orders->enableMapPicking([beginPicking, steps](bool on) {
+        if (on)
+            steps->cancelPick();
+        beginPicking(on);
+    });
+    steps->picking = [beginPicking, orders](bool on) {
+        if (on)
+            orders->cancelPick();
+        beginPicking(on);
+    };
+    canvas_->cancelDestination = [orders, steps] {
+        orders->cancelPick();
+        steps->cancelPick();
+    };
+    canvas_->destinationPicked = [this, orders, steps](QPointF point) {
+        const int minimum = steps->isPickingArea() ? 0 : 1;
         if (point.x() < minimum || point.x() > 255 || point.y() < minimum || point.y() > 255) {
             notice_->setText("Choose a point inside the mission map.");
             return;
         }
-        const QPoint position(qRound(point.x()),qRound(point.y()));
-        if(steps_->isPicking())steps_->setDestination(position);
-        else orders_->setDestination(position);
+        const QPoint position(qRound(point.x()), qRound(point.y()));
+        if (steps->isPicking())
+            steps->setDestination(position);
+        else
+            orders->setDestination(position);
     };
-    canvas_->stepSelected=[this](int row){steps_->selectNode(row);};
+    canvas_->stepSelected = [steps](int row) { steps->selectNode(row); };
     cityInspector_ = new QWidget;
     auto cityFields = new QHBoxLayout(cityInspector_);
     cityFields->setContentsMargins(0, 0, 0, 0);
@@ -1150,7 +1172,13 @@ ScenarioMapEditor::ScenarioMapEditor(Project *project, QUndoStack *undo,
         }
     });
     canvas_->selected = [this](int row) {
-        if(row>=0 && row<objects_->count() && objects_->item(row)->isHidden()){objectSearch_->clear();objectType_->setCurrentIndex(0);}
+        if (row >= 0 && row < objects_->count() && objects_->item(row)->isHidden()) {
+            objectSearch_->clear();
+            objectType_->setCurrentIndex(0);
+        }
+        if (row >= 0 && row < canvas_->markers.size() &&
+            canvas_->markers[row].kind == MapObject::Squad)
+            squadTabs_->setCurrentIndex(0);
         objects_->setCurrentRow(row);
     };
     canvas_->moved = [this](int row, QPointF position) {
@@ -1174,7 +1202,8 @@ ScenarioMapEditor::ScenarioMapEditor(Project *project, QUndoStack *undo,
     connect(addTreasure, &QPushButton::toggled, this, [this](bool on) {
         if (on) {
             addSquad_->setChecked(false);
-            orders_->cancelPick();steps_->cancelPick();
+            routes_->orderEditor()->cancelPick();
+            routes_->stepsEditor()->cancelPick();
             tool_->setCurrentIndex(0);
             canvas_->cancelDrag();
             canvas_->setFocus();
@@ -1188,8 +1217,8 @@ ScenarioMapEditor::ScenarioMapEditor(Project *project, QUndoStack *undo,
     connect(addSquad_, &QPushButton::toggled, this, [this, addTreasure](bool on) {
         if (on) {
             addTreasure->setChecked(false);
-            orders_->cancelPick();
-            steps_->cancelPick();
+            routes_->orderEditor()->cancelPick();
+            routes_->stepsEditor()->cancelPick();
             tool_->setCurrentIndex(0);
             canvas_->cancelDrag();
             canvas_->setFocus();
@@ -1282,11 +1311,14 @@ ScenarioMapEditor::ScenarioMapEditor(Project *project, QUndoStack *undo,
         }
     });
     for(auto box:{x_,z_})connect(box,&QSpinBox::valueChanged,this,[this]{if(!loading_)move(objects_->currentRow(),{x_->value(),z_->value()});});
-    orders_->stateChanged=[this]{
-        if(loading_)return;const int row=objects_->currentRow();
-        if(row>=0 && row<canvas_->markers.size() && canvas_->markers[row].kind==MapObject::Squad)updateRoutePreview(canvas_->markers[row].row);
+    routes_->routePreviewChanged = [this] {
+        if (loading_)
+            return;
+        const int row = objects_->currentRow();
+        if (row >= 0 && row < canvas_->markers.size() &&
+            canvas_->markers[row].kind == MapObject::Squad)
+            updateRoutePreview(canvas_->markers[row].row);
     };
-    steps_->stateChanged=orders_->stateChanged;
     connect(fields_, &QPushButton::clicked, this, [this] {
         const int row = objects_->currentRow();
         if (row >= 0) {
@@ -1309,8 +1341,8 @@ void ScenarioMapEditor::updateTool() {
     const int mode = activeTool();
     if (mode) {
         canvas_->cancelPlacement();
-        orders_->cancelPick();
-        steps_->cancelPick();
+        routes_->orderEditor()->cancelPick();
+        routes_->stepsEditor()->cancelPick();
     }
     canvas_->cancelDrag();
     canvas_->brushMode = mode < 4 ? mode : 0;
@@ -1337,8 +1369,8 @@ void ScenarioMapEditor::refresh(int key) {
         canvas_->cancelPlacement();
     }
     addSquad_->setEnabled(false);
-    orders_->cancelPick();
-    steps_->cancelPick();
+    routes_->orderEditor()->cancelPick();
+    routes_->stepsEditor()->cancelPick();
     const ViewPosition keepView(this, key_ == key);
     world_->refresh(key);
     if (key < 1) {
@@ -1347,6 +1379,10 @@ void ScenarioMapEditor::refresh(int key) {
         canvas_->cancelDrag();
         mapScope_->setText("Choose a scenario to edit its map.");
         key_ = key;
+        {
+            const QScopedValueRollback<bool> syncGuard(syncingSquad_, true);
+            routes_->refresh(-1);
+        }
         objects_->clear();
         canvas_->markers.clear();
         canvas_->labelHits.clear();
@@ -1636,9 +1672,17 @@ void ScenarioMapEditor::refresh(int key) {
         notice_->setText(QString::fromUtf8(e.what()));
     }
     loading_ = false;
-    filterObjects();select(objects_->currentRow());
+    {
+        const QScopedValueRollback<bool> syncGuard(syncingSquad_, true);
+        routes_->refresh(key);
+    }
+    filterObjects();
+    select(objects_->currentRow());
     updateCityTool();
     canvas_->update();
+}
+SquadOrderEditor *ScenarioMapEditor::orderEditor() const {
+    return routes_->orderEditor();
 }
 void ScenarioMapEditor::filterObjects() {
     for(int row=0;row<objects_->count();++row) {
@@ -1659,6 +1703,21 @@ void ScenarioMapEditor::selectObject(MapObject kind, int row) {
 void ScenarioMapEditor::selectSquad(int row) {
     selectObject(MapObject::Squad, row);
 }
+void ScenarioMapEditor::openSquadOrders(int row) {
+    squadTabs_->setCurrentIndex(0);
+    selectSquad(row);
+    squadTabs_->setCurrentIndex(0);
+}
+void ScenarioMapEditor::openWaypoint(int row) {
+    selectObject(MapObject::Waypoint, row);
+    squadTabs_->setCurrentIndex(0);
+    squadTabs_->setTabEnabled(1, false);
+    squadTabs_->setVisible(true);
+    routes_->selectNode(row);
+    if (auto *scroll = findChild<QScrollArea *>("mapInspectorScroll"))
+        if (auto *nodes = routes_->findChild<QWidget *>("scenarioNodes"))
+            scroll->ensureWidgetVisible(nodes);
+}
 void ScenarioMapEditor::select(int row) {
     if (loading_)
         return;
@@ -1674,16 +1733,37 @@ void ScenarioMapEditor::select(int row) {
                        canvas_->markers[row].row >= 0 &&
                        canvas_->markers[row].row <
                            project_->scenarios()->scenario(key_).layout.deployments.size();
-    squadTabs_->setVisible(squad);
-    squadPanel_->refresh(squad?key_:-1,squad?canvas_->markers[row].row:-1);
-    orders_->refresh(squad ? key_ : -1, squad ? canvas_->markers[row].row : -1);
-    steps_->refresh(squad ? key_ : -1, squad ? canvas_->markers[row].row : -1);
-    replaceOrders_->setVisible(!steps_->route().rows.isEmpty());
-    orders_->setVisible(steps_->route().rows.isEmpty() || replaceOrders_->isChecked());
-    createRoute_->setVisible(squad && steps_->route().rows.isEmpty() &&
-        u8(project_->scenarios()->scenario(key_).layout.deployments[canvas_->markers[row].row],6)==1 &&
-        steps_->route().leader==canvas_->markers[row].row);
-    updateRoutePreview(squad ? canvas_->markers[row].row : -1);
+    const bool waypoint = valid && canvas_->markers[row].kind == MapObject::Waypoint && key_ >= 0 &&
+                          canvas_->markers[row].row >= 0 &&
+                          canvas_->markers[row].row <
+                              project_->scenarios()->scenario(key_).layout.nodes.size();
+    if (squad) {
+        const int sqRow = canvas_->markers[row].row;
+        squadTabs_->setTabEnabled(1, true);
+        squadTabs_->setVisible(true);
+        squadPanel_->refresh(key_, sqRow);
+        {
+            const QScopedValueRollback<bool> syncGuard(syncingSquad_, true);
+            routes_->selectSquad(sqRow);
+        }
+        updateRoutePreview(sqRow);
+    } else if (waypoint) {
+        squadTabs_->setCurrentIndex(0);
+        squadTabs_->setTabEnabled(1, false);
+        squadTabs_->setVisible(true);
+        squadPanel_->refresh(-1, -1);
+        routes_->selectNode(canvas_->markers[row].row);
+        updateRoutePreview(-1);
+    } else {
+        const bool keepAdvanced = key_ >= 1 && routes_->advancedToggle()->isChecked();
+        if (keepAdvanced) {
+            squadTabs_->setCurrentIndex(0);
+            squadTabs_->setTabEnabled(1, false);
+        }
+        squadTabs_->setVisible(keepAdvanced);
+        squadPanel_->refresh(-1, -1);
+        updateRoutePreview(-1);
+    }
     cityInspector_->setVisible(city);
     const bool worldObject = valid && (canvas_->markers[row].kind == MapObject::Site ||
                                        canvas_->markers[row].kind == MapObject::Treasure);
@@ -1772,27 +1852,48 @@ void ScenarioMapEditor::select(int row) {
     }
 }
 void ScenarioMapEditor::updateRoutePreview(int squad) {
+    auto *orders = routes_->orderEditor();
+    auto *steps = routes_->stepsEditor();
     canvas_->route.clear();
-    canvas_->triggerAreas=squad>=0?steps_->triggerAreas():QVector<QPair<QString,QRectF>>();
-    canvas_->stepMarkers.clear();canvas_->stepHits.clear();canvas_->routeRows.clear();canvas_->selectedStep=steps_->selectedNode();
-    canvas_->routeReached = false;canvas_->destination.reset();canvas_->draftRoute=false;
+    canvas_->triggerAreas = squad >= 0 ? steps->triggerAreas() : QVector<QPair<QString, QRectF>>();
+    canvas_->stepMarkers.clear();
+    canvas_->stepHits.clear();
+    canvas_->routeRows.clear();
+    canvas_->selectedStep = steps->selectedNode();
+    canvas_->routeReached = false;
+    canvas_->destination.reset();
+    canvas_->draftRoute = false;
     routePreview_->setVisible(squad >= 0);
     routePreview_->clear();
     if (squad >= 0 && key_ >= 0 && project_->mapEdits() &&
         squad < project_->scenarios()->scenario(key_).layout.deployments.size()) {
-        auto scenarios=*project_->scenarios();const auto draft=orders_->previewCommand();
+        auto scenarios = *project_->scenarios();
+        const auto draft = orders->previewCommand();
         try {
-            if(draft){scenarios.setSquadCommand(key_,squad,*draft,project_->classData());canvas_->draftRoute=true;}
-            const auto command=draft?draft:scenarios.squadCommand(key_,squad);
-            if(command && int(command->behavior)>=int(SquadBehavior::Move) && (draft || steps_->route().rows.isEmpty())) {
-                const auto &map=maps_[key_];const auto world=map.placement(command->x,command->z);
-                if(world)canvas_->destination=QPointF((world->x()-map.bounds.left())*256/map.bounds.width(),(world->y()-map.bounds.top())*256/map.bounds.height());
+            if (draft) {
+                scenarios.setSquadCommand(key_, squad, *draft, project_->classData());
+                canvas_->draftRoute = true;
             }
-            const auto preview=RoutePreview::squad(project_->rom(),scenarios,project_->classData(),*project_->mapEdits(),key_,squad,&project_->movementTypes());
-            canvas_->route=preview.points;canvas_->routeReached=preview.reachable;
-            routePreview_->setText((draft?"Pending order preview — not applied\n":"")+preview.message+"\n"+preview.detail);
+            const auto command = draft ? draft : scenarios.squadCommand(key_, squad);
+            if (command && int(command->behavior) >= int(SquadBehavior::Move) &&
+                (draft || steps->route().rows.isEmpty())) {
+                const auto &map = maps_[key_];
+                const auto world = map.placement(command->x, command->z);
+                if (world)
+                    canvas_->destination = QPointF((world->x() - map.bounds.left()) * 256 / map.bounds.width(),
+                                                   (world->y() - map.bounds.top()) * 256 / map.bounds.height());
+            }
+            const auto preview = RoutePreview::squad(
+                project_->rom(), scenarios, project_->classData(), *project_->mapEdits(), key_,
+                squad, &project_->movementTypes());
+            canvas_->route = preview.points;
+            canvas_->routeReached = preview.reachable;
+            routePreview_->setText((draft ? "Pending order preview — not applied\n" : "") +
+                                   preview.message + "\n" + preview.detail);
             routePreview_->setToolTip("Gold line: planned terrain route. Dashed lines: order connections.");
-            const auto &s=project_->scenarios()->scenario(key_);const auto &route=steps_->route();const auto &map=maps_[key_];
+            const auto &s = project_->scenarios()->scenario(key_);
+            const auto &route = steps->route();
+            const auto &map = maps_[key_];
             if(route.leader>=0 && route.leader<s.layout.deployments.size() && !route.rows.isEmpty()) {
                 canvas_->routeRows=route.rows;
                 auto position=[&](int x,int z)->std::optional<QPointF>{

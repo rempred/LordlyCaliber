@@ -19,8 +19,8 @@ namespace lordly {
 enum class MapObject { Squad, Waypoint, Site, Treasure, City, Peak };
 class MapCanvas;
 class ScenarioWorldEditor;
+class ScenarioRouteEditor;
 class SquadOrderEditor;
-class SquadRouteSteps;
 class ScenarioSquadPanel;
 class ScenarioMapEditor : public QWidget {
   public:
@@ -29,8 +29,11 @@ class ScenarioMapEditor : public QWidget {
                       std::function<void(MapObject, int)> editFields, QWidget *parent = nullptr);
     void refresh(int key);
     void selectSquad(int row);
+    void openSquadOrders(int row);
+    void openWaypoint(int row);
     void selectObject(MapObject kind, int row);
-    SquadOrderEditor *orderEditor() const { return orders_; }
+    ScenarioRouteEditor *routeEditor() const { return routes_; }
+    SquadOrderEditor *orderEditor() const;
     ScenarioWorldEditor *worldEditor() const { return world_; }
     std::function<void(int)> squadSelected;
     std::function<void(MapObject, int)> worldObjectSelected;
@@ -55,10 +58,8 @@ class ScenarioMapEditor : public QWidget {
     void updateRoutePreview(int squad);
     QWidget *coordinates_;
     ScenarioWorldEditor *world_;
-    SquadOrderEditor *orders_;
-    SquadRouteSteps *steps_;
-    QCheckBox *replaceOrders_;
-    QPushButton *createRoute_, *addSquad_;
+    ScenarioRouteEditor *routes_ = nullptr;
+    QPushButton *addSquad_ = nullptr;
     ScenarioSquadPanel *squadPanel_;
     QTabWidget *squadTabs_;
     QLineEdit *objectSearch_;
@@ -92,5 +93,6 @@ class ScenarioMapEditor : public QWidget {
     void paint(const QVector<QPointF> &stroke);
     int key_ = -1;
     bool loading_ = false;
+    bool syncingSquad_ = false;
 };
 } // namespace lordly

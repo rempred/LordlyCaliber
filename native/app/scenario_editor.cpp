@@ -5,8 +5,6 @@
 #include "app/game_rules_editor.h"
 #include "app/scenario_squad_panel.h"
 #include "app/scenario_map_editor.h"
-#include "app/scenario_route_editor.h"
-#include "app/squad_order_editor.h"
 #include "app/scenario_event_editor.h"
 #include "app/scenario_world_editor.h"
 #include "app/shop_editor.h"
@@ -25,6 +23,8 @@
 #include <QLabel>
 #include <QLineEdit>
 #include <QListWidget>
+#include <QPainter>
+#include <QPainterPath>
 #include <QPushButton>
 #include <QScrollArea>
 #include <QScopedValueRollback>
@@ -92,6 +92,42 @@ static void revealAncestors(QWidget *widget) {
                 if (stack->widget(i) == widget || stack->widget(i)->isAncestorOf(widget))
                     stack->setCurrentIndex(i);
     }
+}
+static QIcon squadLeaderPortraitIcon(Project *project, const ClassData &classes, int classId,
+                                     bool allied) {
+    QImage portrait;
+    try {
+        project->loadAvatarArtwork();
+        if (project->avatarArtwork()) {
+            const int sel = allied ? 0 : 1;
+            auto words = project->avatarArtwork()->words(classes, classId, sel);
+            if (words.isEmpty())
+                words = project->avatarArtwork()->words(classes, classId, 1 - sel);
+            if (!words.isEmpty())
+                portrait = AvatarArtwork::render(words);
+        }
+    } catch (const Error &) {
+    }
+    if (portrait.isNull())
+        return {};
+    QImage badge(32, 32, QImage::Format_ARGB32_Premultiplied);
+    badge.fill(Qt::transparent);
+    QPainter p(&badge);
+    p.setRenderHint(QPainter::Antialiasing, true);
+    QPainterPath clip;
+    clip.addEllipse(QRectF(1.5, 1.5, 29.0, 29.0));
+    p.save();
+    p.setClipPath(clip);
+    p.fillRect(badge.rect(), QColor("#1d1a16"));
+    const int side = std::min(portrait.width(), portrait.height());
+    p.drawImage(QRectF(1.5, 1.5, 29.0, 29.0), portrait,
+                QRectF((portrait.width() - side) / 2.0, (portrait.height() - side) / 2.0, side,
+                       side));
+    p.restore();
+    p.setPen(QPen(allied ? QColor("#69c9f0") : QColor("#f08780"), 1.8));
+    p.setBrush(Qt::NoBrush);
+    p.drawEllipse(QRectF(1.5, 1.5, 29.0, 29.0));
+    return QIcon(QPixmap::fromImage(badge));
 }
 ScenarioEditor::ScenarioEditor(Project *project, QUndoStack *undo, std::function<void()> changed,
                                QWidget *parent)
@@ -186,8 +222,6 @@ ScenarioEditor::ScenarioEditor(Project *project, QUndoStack *undo, std::function
     squadLayout->addLayout(top);
     auto body = new QSplitter;
     squadLayout->addWidget(body, 1);
-    routes_ = new ScenarioRouteEditor(
-        project_, [this](const Scenarios &next, const QString &label) { commit(next, label); });
     map_ = new ScenarioMapEditor(
         project_, undo_,
         [this](const Scenarios &next, const QString &label) { commit(next, label); },
@@ -196,18 +230,12 @@ ScenarioEditor::ScenarioEditor(Project *project, QUndoStack *undo, std::function
                 squads_->setCurrentRow(row);
                 pages->setCurrentWidget(squadPage);
             } else if (kind == MapObject::Waypoint) {
-                routes_->selectNode(row);
-                pages->setCurrentWidget(routes_);
+                map_->openWaypoint(row);
+                pages->setCurrentWidget(map_);
             }
         });
-    routes_->orderEditor()->shareDraftsWith(map_->orderEditor());
-    routes_->openSquadOnMap = [this, pages](int sqRow) {
-        map_->selectSquad(sqRow);
-        pages->setCurrentWidget(map_);
-    };
     addPage(map_, "Map");
     addPage(squadPage, "Squads");
-    addPage(routes_, "Orders");
     auto settingsPage = new QWidget;
     settingsPage->setObjectName("scenarioSettings");
     auto settingsLayout = new QVBoxLayout(settingsPage);
@@ -439,6 +467,7 @@ ScenarioEditor::ScenarioEditor(Project *project, QUndoStack *undo, std::function
     rosterLayout->setContentsMargins(0, 0, 0, 0);
     squads_ = new QListWidget;
     squads_->setObjectName("scenarioSquads");
+    squads_->setIconSize(QSize(32, 32));
     rosterLayout->addWidget(squads_);
     auto create = new QPushButton("New squad");
     create->setObjectName("scenarioNewSquad");
@@ -462,11 +491,11 @@ ScenarioEditor::ScenarioEditor(Project *project, QUndoStack *undo, std::function
     });
     auto openOrders = new QPushButton("Edit AI orders && patrol…");
     openOrders->setObjectName("scenarioOpenSquadOrders");
-    openOrders->setToolTip("Open this squad's AI orders and patrol waypoints.");
+    openOrders->setToolTip("Open this squad's AI orders and patrol waypoints on the Map tab.");
     squadHeader->addWidget(openOrders);
     connect(openOrders, &QPushButton::clicked, this, [this, pages] {
-        routes_->selectSquad(editingRow_);
-        pages->setCurrentWidget(routes_);
+        map_->openSquadOrders(editingRow_);
+        pages->setCurrentWidget(map_);
     });
     squadHeader->addStretch();
     squad->addLayout(squadHeader);
@@ -483,19 +512,19 @@ ScenarioEditor::ScenarioEditor(Project *project, QUndoStack *undo, std::function
     connect(search_, &QLineEdit::textChanged, this, [this] { filter(); });
     connect(scenarios_, &QListWidget::currentRowChanged, this, [this] { showScenario(); });
     connect(squads_, &QListWidget::currentRowChanged, this, [this] {
-        if(loading_ || syncingSelection_)return;
+        if (loading_ || syncingSelection_)
+            return;
         const QScopedValueRollback<bool> guard(syncingSelection_, true);
-        showSquad();map_->selectSquad(editingRow_);routes_->selectSquad(editingRow_);
+        showSquad();
+        map_->selectSquad(editingRow_);
     });
-    map_->squadSelected=[this](int row){
-        if(loading_ || syncingSelection_)return;
+    map_->squadSelected = [this](int row) {
+        if (loading_ || syncingSelection_)
+            return;
         const QScopedValueRollback<bool> guard(syncingSelection_, true);
-        const QSignalBlocker block(squads_);squads_->setCurrentRow(row);showSquad();routes_->selectSquad(row);
-    };
-    routes_->squadSelected=[this](int row){
-        if(loading_ || syncingSelection_)return;
-        const QScopedValueRollback<bool> guard(syncingSelection_, true);
-        const QSignalBlocker block(squads_);squads_->setCurrentRow(row);showSquad();map_->selectSquad(row);
+        const QSignalBlocker block(squads_);
+        squads_->setCurrentRow(row);
+        showSquad();
     };
     connect(base_, &QSpinBox::valueChanged, this, [this] {
         if(loading_ || key()<0) return;
@@ -653,7 +682,6 @@ void ScenarioEditor::showScenario() {
     if (!valid) {
         editingKey_ = -1;
         editingRow_ = -1;
-        routes_->refresh(-1);
         map_->refresh(-1);
         events_->selectScenario(-1);
         if (worldBrowser_) worldBrowser_->refresh(-1);
@@ -693,12 +721,15 @@ void ScenarioEditor::showScenario() {
         box->setToolTip(found ? "Shared with this boss squad's drop" : "This scenario has no corresponding boss squad");
     }
     squads_->clear();
+    const auto classes = project_->classData();
+    QMap<int, QIcon> squadIcons;
     for (int i = 0; i < s.squads.size(); ++i) {
         const int id = u8(s.squads[i], 0);
         const auto name = id < project_->records(Table::Classes).size()
                               ? project_->record(Table::Classes, id).name
                               : "Unknown class";
         const auto &dep = s.layout.deployments[i];
+        const bool allied = bool(u8(dep, 0) & 128);
         const int srcId = u8(dep, 0) & 127;
         QString where;
         if (u8(dep, 4) == 0 && u8(dep, 3) > 0 && project_->world() &&
@@ -718,10 +749,15 @@ void ScenarioEditor::showScenario() {
         const QString sub = (where.isEmpty() ? QString() : (where + " · ")) + orderTag + " · " +
                             QString("%1 members%2")
                                 .arg(Scenarios::memberCount(s.squads[i]))
-                                .arg(u8(dep, 0) & 128 ? " · Allied" : "");
-        squads_->addItem(QString("Squad %1 · %2\n%3")
-                             .arg(srcId)
-                             .arg(QString(name).replace('\n', ' '), sub));
+                                .arg(allied ? " · Allied" : "");
+        const int iconKey = id * 2 + (allied ? 1 : 0);
+        if (!squadIcons.contains(iconKey))
+            squadIcons[iconKey] = squadLeaderPortraitIcon(project_, classes, id, allied);
+        auto *item = new QListWidgetItem(
+            squadIcons[iconKey],
+            QString("Squad %1 · %2\n%3").arg(srcId).arg(QString(name).replace('\n', ' '), sub),
+            squads_);
+        item->setToolTip(item->text());
     }
     squads_->setCurrentRow(
         s.squads.isEmpty() ? -1 : std::clamp(editingRow_, 0, int(s.squads.size()) - 1));
@@ -729,8 +765,6 @@ void ScenarioEditor::showScenario() {
         const QScopedValueRollback<bool> syncGuard(syncingSelection_, true);
         showSquad();
         map_->refresh(key());
-        routes_->refresh(key());
-        routes_->selectSquad(squads_->currentRow());
     }
     events_->selectScenario(key());
     refreshWorldBrowser();

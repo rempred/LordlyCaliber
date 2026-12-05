@@ -446,18 +446,18 @@ class UiTests : public QObject {
             for(int row=0;row<project.world()->siteCount(s.key);++row){const auto town=project.world()->town(u16(project.world()->scenario(s.key).sites,1+row*4));if((u8(town,25)&1)&&u8(town,27)>0&&u8(town,24)!=255){shopKey=s.key;shopId=u8(town,27);siteRow=row;break;}}
             if(shopKey>=0)break;
         }
-        QVERIFY(shopKey>=0);selectScenario(shopKey);navigation->setCurrentIndex(5);
+        QVERIFY(shopKey>=0);selectScenario(shopKey);navigation->setCurrentIndex(4);
         auto scope=editor.findChild<QComboBox *>("shopScope");auto shops=editor.findChild<QListWidget *>("shopList");
         QCOMPARE(scope->currentIndex(),0);QVERIFY(shops->isVisible());
         bool found=false;for(int i=0;i<shops->count();++i)if(shops->item(i)->data(Qt::UserRole).toInt()==shopId){QVERIFY(!shops->item(i)->isHidden());shops->setCurrentRow(i);found=true;}
         QVERIFY(found);scope->setCurrentIndex(1);for(int i=0;i<shops->count();++i)QVERIFY(!shops->item(i)->isHidden());
         scope->setCurrentIndex(0);navigation->setCurrentIndex(0);
         auto objects=editor.findChild<QListWidget *>("mapObjects");for(int i=0;i<objects->count();++i)if(objects->item(i)->data(Qt::UserRole).toInt()==int(MapObject::Site)&&objects->item(i)->data(Qt::UserRole+1).toInt()==siteRow)objects->setCurrentRow(i);
-        auto openShop=editor.findChild<QPushButton *>("worldEditShop");QVERIFY(openShop&&openShop->isEnabled());openShop->click();QCOMPARE(navigation->currentIndex(),5);QCOMPARE(shops->currentItem()->data(Qt::UserRole).toInt(),shopId);
+        auto openShop=editor.findChild<QPushButton *>("worldEditShop");QVERIFY(openShop&&openShop->isEnabled());openShop->click();QCOMPARE(navigation->currentIndex(),4);QCOMPARE(shops->currentItem()->data(Qt::UserRole).toInt(),shopId);
         auto stock=project.shops()->stock(shopId);auto inventory=editor.findChild<QListWidget *>("shopConsumablesList");
         if(inventory->count()){inventory->setCurrentRow(0);editor.findChild<QPushButton *>("shopConsumablesRemove")->click();QCOMPARE(project.shops()->stock(shopId).consumables.size(),stock.consumables.size()-1);undo.undo();QCOMPARE(project.shops()->stock(shopId),stock);}
         QCoreApplication::processEvents();QVERIFY(editor.grab().save("campaign-shops.png"));
-        navigation->setCurrentIndex(6);selectScenario(1);QCoreApplication::processEvents();
+        navigation->setCurrentIndex(5);selectScenario(1);QCoreApplication::processEvents();
         QVERIFY(!editor.findChild<QComboBox *>("encounterScope"));auto map=editor.findChild<QComboBox *>("encounterMapKey");
         QCOMPARE(map->currentData().toInt(),1);QVERIFY(!editor.findChild<QListWidget *>("encounterPools")->isVisible());
         QVERIFY(!editor.findChild<QLineEdit *>("encounterSearch")->isVisible());
@@ -10874,7 +10874,9 @@ QVERIFY(editor.grab().save("campaign-world-map.png"));
         const int node=fixture.addNode(1,1,project.classData());fixture.addNode(1,1,project.classData());
         const int condition=fixture.addCondition(1,9,project.classData());fixture.addCondition(1,9,project.classData());project.setScenarios(fixture.json());
         QUndoStack undo;ScenarioEditor editor(&project,&undo,[]{});editor.resize(1100,800);editor.show();
-        editor.findChild<QStackedWidget *>("scenarioPages")->setCurrentIndex(2);editor.findChild<QCheckBox *>("scenarioRouteAdvanced")->setChecked(true);
+        editor.findChild<QStackedWidget *>("scenarioPages")->setCurrentIndex(0);
+        QVERIFY(selectMapObject(editor, MapObject::Squad, 0));
+        editor.findChild<QCheckBox *>("scenarioRouteAdvanced")->setChecked(true);
         auto nodes=editor.findChild<QListWidget *>("scenarioNodes");nodes->setCurrentRow(node);
         editor.findChild<QComboBox *>("routePlacement")->setCurrentIndex(1);editor.findChild<QSpinBox *>("routeX")->setValue(73);editor.findChild<QSpinBox *>("routeZ")->setValue(94);
         nodes->setCurrentRow(node+1);nodes->setCurrentRow(node);QCOMPARE(editor.findChild<QSpinBox *>("routeX")->value(),73);QCOMPARE(project.scenarios()->json(),fixture.json());
@@ -10901,9 +10903,10 @@ QVERIFY(editor.grab().save("campaign-world-map.png"));
         QUndoStack undo;
         ScenarioEditor editor(&project, &undo, [] {});
         editor.resize(1080, 720); editor.show();
-        editor.findChild<QStackedWidget *>("scenarioPages")->setCurrentIndex(2);
+        editor.findChild<QStackedWidget *>("scenarioPages")->setCurrentIndex(0);
+        QVERIFY(selectMapObject(editor, MapObject::Squad, 0));
         editor.findChild<QCheckBox *>("scenarioRouteAdvanced")->setChecked(true);
-        auto scroll = editor.findChild<QScrollArea *>("scenarioOrdersScroll");
+        auto scroll = editor.findChild<QScrollArea *>("mapInspectorScroll");
         auto tabs = editor.findChild<QTabWidget *>("scenarioRouteTabs");
         QTRY_VERIFY(scroll->verticalScrollBar()->maximum() > 0);
         QCOMPARE(editor.size(), QSize(1080, 720));
@@ -11298,7 +11301,7 @@ QVERIFY(editor.grab().save("campaign-world-map.png"));
             x->setValue(55);
             z->setValue(66);
             fields->click();
-            QCOMPARE(pages->currentIndex(), 2);
+            QCOMPARE(pages->currentIndex(), 0);
             QCOMPARE(editor.findChild<QListWidget *>("scenarioNodes")->currentRow(), waypoint);
             pages->setCurrentIndex(0);
             objects->setCurrentRow(treasureItem);
@@ -11790,7 +11793,8 @@ QVERIFY(editor.grab().save("campaign-world-map.png"));
         ScenarioEditor editor(&project, &undo, [] {});
         editor.resize(1500, 950);
         editor.show();
-        editor.findChild<QStackedWidget *>("scenarioPages")->setCurrentIndex(2);
+        editor.findChild<QStackedWidget *>("scenarioPages")->setCurrentIndex(0);
+        QVERIFY(selectMapObject(editor, MapObject::Squad, 0));
         auto routes = editor.findChild<QWidget *>("scenarioRoutesEditor");
         QVERIFY(routes);
         auto button = [&](const char *name) { return routes->findChild<QPushButton *>(name); };
@@ -12082,7 +12086,7 @@ QVERIFY(editor.grab().save("campaign-world-map.png"));
         QCOMPARE(project.tools()->gameRules().value("fatigueRate"),200);
         undo.undo();undo.undo();QCOMPARE(project.tools()->json(),before);undo.redo();undo.redo();
         ScenarioEditor scenario(&project,&undo,[]{});scenario.resize(1100,780);scenario.show();
-        scenario.findChild<QTabBar *>("scenarioNavigation")->setCurrentIndex(3);
+        scenario.findChild<QTabBar *>("scenarioNavigation")->setCurrentIndex(2);
         auto day=scenario.findChild<QSpinBox *>("rule_dayLength");QVERIFY(day);day->setValue(150);
         QCOMPARE(project.tools()->gameRules().value("dayLength"),150);
         undo.undo();QCOMPARE(day->value(),100);undo.redo();QCOMPARE(day->value(),150);
@@ -12234,7 +12238,7 @@ QVERIFY(editor.grab().save("campaign-world-map.png"));
         ScenarioEditor editor(&project, &undo, [] {}); editor.resize(1300, 800); editor.show();
         auto list = editor.findChild<QListWidget *>("scenarioList");
         for (int i = 0; i < list->count(); ++i) if (list->item(i)->data(Qt::UserRole).toInt() == 1) list->setCurrentRow(i);
-        editor.findChild<QTabBar *>("scenarioNavigation")->setCurrentIndex(4);
+        editor.findChild<QTabBar *>("scenarioNavigation")->setCurrentIndex(3);
         QApplication::processEvents();
         auto rows = editor.findChild<QComboBox *>("scenarioEventRow");
         QVERIFY(rows); QCOMPARE(rows->currentData().toInt(), 4); QCOMPARE(rows->count(), 1);
@@ -12296,7 +12300,7 @@ QVERIFY(editor.grab().save("campaign-world-map.png"));
         auto list = editor.findChild<QListWidget *>("scenarioList");
         for (int i=0;i<list->count();++i) if(list->item(i)->data(Qt::UserRole).toInt()==1) list->setCurrentRow(i);
         auto tabs = editor.findChild<QTabBar *>("scenarioNavigation");
-        QTest::mouseClick(tabs, Qt::LeftButton, Qt::NoModifier, tabs->tabRect(3).center());
+        QTest::mouseClick(tabs, Qt::LeftButton, Qt::NoModifier, tabs->tabRect(2).center());
         auto clock = editor.findChild<QTimeEdit *>("scenarioStartingTime");
         auto reward = editor.findChild<QComboBox *>("scenarioMissionReward0");
         QVERIFY(clock && clock->isVisible() && reward && reward->isEnabled());
@@ -14645,12 +14649,13 @@ QVERIFY(editor.grab().save("campaign-world-map.png"));
         int townsIdx = -1;
         for (int i = 0; i < nav->count(); ++i)
             if (nav->tabText(i) == "Towns and Treasures") townsIdx = i;
-        QVERIFY(townsIdx >= 5); // Keeps indices 0..4 (Map, Squads, Orders, Settings, Events) intact!
+        QVERIFY(townsIdx >= 4); // Keeps Map, Squads, Settings, Events intact!
         nav->setCurrentIndex(1); // Squads
         auto openOrders = scenarios->findChild<QPushButton *>("scenarioOpenSquadOrders");
         QVERIFY(openOrders && openOrders->isVisible());
         openOrders->click();
-        QCOMPARE(nav->currentIndex(), 2); // Orders
+        QCOMPARE(nav->currentIndex(), 0); // Opens Map with Orders inspector active
+        QCOMPARE(scenarios->findChild<QTabWidget *>("mapSquadTabs")->currentIndex(), 0);
 
         nav->setCurrentIndex(townsIdx);
         auto townTable = scenarios->findChild<QTableWidget *>("townBrowserTable");
@@ -15049,7 +15054,11 @@ QVERIFY(editor.grab().save("campaign-world-map.png"));
         QVERIFY2(startGlobal.y() < tabsGlobal.y(),
                  "Starting position must appear above mapSquadTabs");
 
-        // Switch to Squads -> selection must sync to Squad 32 & inline side-by-side roster works
+        // Verify no standalone Orders sub-tab remains, and Squads list displays leader portrait icons
+        for (int t = 0; t < nav->count(); ++t)
+            QVERIFY2(nav->tabText(t) != "Orders", "Orders must be merged into Map, not a separate sub-tab");
+
+        // Switch to Squads -> selection must sync to Squad 32, portrait icons shown, & inline roster works
         nav->setCurrentIndex(1);
         QCoreApplication::processEvents();
         auto *squadList = editor.findChild<QListWidget *>("scenarioSquads");
@@ -15057,6 +15066,7 @@ QVERIFY(editor.grab().save("campaign-world-map.png"));
         auto *inlineMembers = editor.findChild<QTableWidget *>("scenarioInlineMembers");
         QVERIFY(squadList && inlineAdd && inlineMembers);
         QCOMPARE(squadList->currentRow(), sq32Row);
+        QVERIFY(!squadList->item(sq32Row)->icon().isNull());
         QVERIFY(inlineMembers->isVisible());
         const int beforeMembers = inlineMembers->rowCount();
         if (beforeMembers < 5 && inlineAdd->isEnabled()) {
@@ -15065,32 +15075,38 @@ QVERIFY(editor.grab().save("campaign-world-map.png"));
             QCOMPARE(inlineMembers->rowCount(), beforeMembers + 1);
         }
 
-        // Switch to Orders -> selection must sync to Squad 32, split mini-map visible, Insert step before works
-        nav->setCurrentIndex(2);
+        // Click "Edit AI orders & patrol…" from Squads -> opens Map with full Orders inspector on the right
+        squadTabs->setCurrentIndex(1);
+        auto *openOrdersBtn = editor.findChild<QPushButton *>("scenarioOpenSquadOrders");
+        QVERIFY(openOrdersBtn);
+        openOrdersBtn->click();
         QCoreApplication::processEvents();
-        auto *ordersMap = editor.findChild<QWidget *>("ordersRouteMap");
-        auto *ordersSteps = editor.findChild<QWidget *>("ordersRouteSteps");
+        QCOMPARE(nav->currentIndex(), 0);
+        QCOMPARE(squadTabs->currentIndex(), 0);
+        auto *ordersSteps = editor.findChild<QWidget *>("squadRouteSteps");
         auto *ordersSquad = editor.findChild<QComboBox *>("behaviorSquad");
         auto *ordersStrategy = editor.findChild<QComboBox *>("routeSquadStrategy");
         auto *ordersFacing = editor.findChild<QComboBox *>("routeSquadFacing");
-        QVERIFY(ordersMap && ordersSteps && ordersSquad && ordersStrategy && ordersFacing);
+        QVERIFY(ordersSteps && ordersSquad && ordersStrategy && ordersFacing);
+        QVERIFY(ordersSquad->isVisible() && ordersStrategy->isVisible() && ordersFacing->isVisible());
         QCOMPARE(ordersSquad->currentData().toInt(), sq32Row);
-        QVERIFY(ordersMap->isVisible() && ordersMap->width() >= 200);
+        QVERIFY(!ordersSquad->itemIcon(ordersSquad->currentIndex()).isNull());
         auto *stepList = ordersSteps->findChild<QListWidget *>("squadSteps");
         auto *insertBefore = ordersSteps->findChild<QPushButton *>("squadStepInsertBefore");
         if (stepList && stepList->count() == 0) {
-            if (auto *createRoute = editor.findChild<QPushButton *>("ordersCreateRoute");
+            if (auto *createRoute = editor.findChild<QPushButton *>("mapCreateRoute");
                 createRoute && createRoute->isVisible())
                 createRoute->click();
             QCoreApplication::processEvents();
         }
+        QVERIFY(ordersSteps->isVisible());
         if (stepList && stepList->count() >= 1 && insertBefore && insertBefore->isEnabled()) {
             const int prevSteps = stepList->count();
             insertBefore->click();
             QCoreApplication::processEvents();
             QCOMPARE(stepList->count(), prevSteps + 1);
             // Verify non-overlapping geometry between Choose destination on map and Continue when
-            auto *pickDest = ordersSteps->findChild<QPushButton *>("squadStepPickDestination");
+            auto *pickDest = ordersSteps->findChild<QPushButton *>("squadStepPick");
             auto *nextCombo = ordersSteps->findChild<QComboBox *>("squadStepNext");
             if (pickDest && nextCombo && pickDest->isVisible() && nextCombo->isVisible()) {
                 const QRect r1(pickDest->mapToGlobal(QPoint(0, 0)), pickDest->size());
