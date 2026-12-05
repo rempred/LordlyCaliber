@@ -288,9 +288,14 @@ MainWindow::MainWindow(QWidget *parent, bool agentSession)
     addToolBar(Qt::TopToolBarArea, modifiedRomBanner_);
     modifiedRomBanner_->hide();
     statusBar()->addPermanentWidget(summary_);
-    auto welcome =
-        new QLabel("<h1>Lordly Caliber</h1><p>Open your Ogre Battle 64 ROM to begin.</p><p>Your "
-                   "source ROM stays unchanged. Save your work as a project.</p>");
+    const QString appVersion = QCoreApplication::applicationVersion().isEmpty()
+                                   ? QStringLiteral(LORDLY_VERSION)
+                                   : QCoreApplication::applicationVersion();
+    auto welcome = new QLabel(
+        QString("<h1>Lordly Caliber</h1><p>Version %1</p><p>Open your Ogre Battle 64 ROM to begin.</p>"
+                "<p>Your source ROM stays unchanged. Save your work as a project.</p>")
+            .arg(appVersion.toHtmlEscaped()));
+    welcome->setObjectName("welcomeVersionBanner");
     welcome->setAlignment(Qt::AlignCenter);
     workspaces_->addTab(welcome, "Workspace");
     connect(undo_, &QUndoStack::cleanChanged, this, [this] { updateStatus(); });

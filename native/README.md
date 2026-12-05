@@ -31,7 +31,8 @@ Painting, frame layers, animation copy/translation/import, sprite creation/resiz
 and image-placement previews are included before Apply is clicked. Recovered
 unfinished edits are named in Undo history; Cancel removes them from the next
 snapshot. Other unapplied forms, invalid text and Save Editor game-save changes
-must be applied or saved separately. **Help → Open crash logs** opens the local reports
+must be applied or saved separately. **Help → About Lordly Caliber** shows the editor
+version and copies version details. **Help → Open crash logs** opens the local reports
 folder. Share the matching `.crash.txt` and `.session.log` when reporting a crash.
 These files rotate; nothing is uploaded automatically.
 

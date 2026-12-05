@@ -14858,6 +14858,38 @@ QVERIFY(editor.grab().save("campaign-world-map.png"));
         QVERIFY(catalogToggle->isChecked() && catalogTabs->isVisible());
         QCOMPARE(catalogToggle->text(), QString("◂ Scenes"));
     }
+    void helpAboutDialogShowsAndCopiesVersion() {
+        applyEditorTheme(*qApp);
+        QApplication::clipboard()->clear();
+        MainWindow window;
+        window.resize(1100, 720);
+        window.show();
+        const QString expectedVer = QStringLiteral(LORDLY_VERSION);
+        auto *welcome = window.findChild<QLabel *>("welcomeVersionBanner");
+        QVERIFY(welcome);
+        QVERIFY(welcome->text().contains("Version " + expectedVer));
+
+        auto *aboutAct = window.findChild<QAction *>("aboutLordlyCaliber");
+        QVERIFY(aboutAct);
+        bool sawDialog = false;
+        QTimer::singleShot(0, [&] {
+            auto *dlg = qobject_cast<QDialog *>(QApplication::activeModalWidget());
+            QVERIFY(dlg);
+            QCOMPARE(dlg->objectName(), QString("aboutLordlyCaliberDialog"));
+            auto *verLabel = dlg->findChild<QLabel *>("aboutVersionLabel");
+            auto *detailsLabel = dlg->findChild<QLabel *>("aboutDetailsLabel");
+            auto *copyBtn = dlg->findChild<QPushButton *>("copyVersionInfo");
+            QVERIFY(verLabel && detailsLabel && copyBtn);
+            QVERIFY(verLabel->text().contains("Version " + expectedVer));
+            QVERIFY(detailsLabel->text().contains("No ROM loaded"));
+            copyBtn->click();
+            sawDialog = true;
+            dlg->reject();
+        });
+        aboutAct->trigger();
+        QVERIFY(sawDialog);
+        QVERIFY(QApplication::clipboard()->text().contains("Lordly Caliber v" + expectedVer));
+    }
 };
 QTEST_MAIN(UiTests)
 #include "ui_tests.moc"

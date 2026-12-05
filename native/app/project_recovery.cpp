@@ -4,6 +4,7 @@
 #include "app/recovery_draft.h"
 #include "engine/recovery_store.h"
 #include <QApplication>
+#include <QClipboard>
 #include <QDateTime>
 #include <QDesktopServices>
 #include <QDialog>
@@ -61,6 +62,49 @@ void MainWindow::initializeRecovery() {
             "Logs may include local file paths. Nothing is uploaded automatically. Logs rotate and are limited to about 16 MB. "
             "Power loss or forcibly ending the process may leave recovery snapshots without a crash report.");
     });
+    help->addSeparator();
+    auto about = help->addAction("&About Lordly Caliber…", this, [this] {
+        const QString ver = QCoreApplication::applicationVersion().isEmpty()
+                                ? QStringLiteral(LORDLY_VERSION)
+                                : QCoreApplication::applicationVersion();
+        const QString romInfo =
+            project_ ? QString("Loaded ROM: US Rev %1").arg(project_->rom().revision())
+                     : QString("No ROM loaded");
+        QDialog dialog(this);
+        dialog.setObjectName("aboutLordlyCaliberDialog");
+        dialog.setWindowTitle("About Lordly Caliber");
+        dialog.setMinimumWidth(440);
+        auto layout = new QVBoxLayout(&dialog);
+        auto header = new QLabel(
+            QString("<h2>Lordly Caliber</h2><p><b>Version %1</b></p>").arg(ver.toHtmlEscaped()));
+        header->setObjectName("aboutVersionLabel");
+        header->setTextInteractionFlags(Qt::TextSelectableByMouse);
+        layout->addWidget(header);
+        auto details = new QLabel(
+            QString("<p>Native ROM and project editor for <i>Ogre Battle 64: Person of Lordly Caliber</i>.</p>"
+                    "<p>Qt %1 · %2</p>"
+                    "<p><a href=\"https://github.com/rempred/LordlyCaliber/releases\">GitHub Releases</a></p>")
+                .arg(QString::fromLatin1(qVersion()).toHtmlEscaped(), romInfo.toHtmlEscaped()));
+        details->setObjectName("aboutDetailsLabel");
+        details->setWordWrap(true);
+        details->setOpenExternalLinks(true);
+        details->setTextInteractionFlags(Qt::TextBrowserInteraction);
+        layout->addWidget(details);
+        auto buttons = new QDialogButtonBox(QDialogButtonBox::Close);
+        auto copyBtn = buttons->addButton("Copy version info", QDialogButtonBox::ActionRole);
+        copyBtn->setObjectName("copyVersionInfo");
+        connect(copyBtn, &QPushButton::clicked, &dialog, [copyBtn, ver, romInfo] {
+            QApplication::clipboard()->setText(
+                QString("Lordly Caliber v%1 (Qt %2, %3)")
+                    .arg(ver, QString::fromLatin1(qVersion()), romInfo));
+            copyBtn->setText("Copied!");
+        });
+        connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+        layout->addWidget(buttons);
+        dialog.exec();
+    });
+    about->setObjectName("aboutLordlyCaliber");
+    about->setMenuRole(QAction::AboutRole);
     recoveryStatus_=new QLabel("Recovery ready");recoveryStatus_->setObjectName("recoveryStatus");
     recoveryStatus_->setToolTip("Automatic recovery includes unfinished animation and sprite dialogs. File → Recover unsaved work.");
     statusBar()->addPermanentWidget(recoveryStatus_);
