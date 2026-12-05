@@ -97,7 +97,11 @@ foreach ($name in @('battlefield-maps','class-category-icons','dialogue-runtime'
 }
 Copy-Item -LiteralPath (Join-Path $sourceRoot 'docs/game-systems.md') -Destination $reference
 Get-ChildItem -LiteralPath (Join-Path $sourceRoot 'docs') -Filter 'mechanics-*.md' -File | Copy-Item -Destination $reference
-Copy-Item -LiteralPath (Join-Path (Split-Path $sourceRoot) 'Editor-Old/docs/player-wiki.html') -Destination (Join-Path $reference 'players-companion.html')
+$companionSource = Join-Path (Split-Path (Split-Path $sourceRoot)) 'docs/player-wiki.html'
+if (!(Test-Path -LiteralPath $companionSource)) {
+    $companionSource = Join-Path (Split-Path $sourceRoot) 'Editor-Old/docs/player-wiki.html'
+}
+Copy-Item -LiteralPath $companionSource -Destination (Join-Path $reference 'players-companion.html')
 $gameReadme = Join-Path $Destination 'game/README.md'
 $gameReadmeText = [IO.File]::ReadAllText($gameReadme).Replace('(../docs/', '(../reference/')
 [IO.File]::WriteAllText($gameReadme, $gameReadmeText, [Text.UTF8Encoding]::new($false))

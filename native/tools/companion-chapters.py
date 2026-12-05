@@ -1,243 +1,174 @@
-"""Generate the portable, searchable chapters from the editor's offline Player's Companion."""
+"""Validate the agent-focused CLI game-systems index and mechanics-* reference chapters."""
 
 import argparse
-from dataclasses import dataclass, field
-from html.parser import HTMLParser
 import json
 from pathlib import Path
 import re
 
 
 NATIVE = Path(__file__).resolve().parents[1]
-SOURCE = NATIVE.parent / "Editor-Old/docs/player-wiki.html"
-IMPORTS = NATIVE / "game/accepted/library-imports.json"
-OUT = NATIVE / "docs"
+DOCS = NATIVE / "docs"
+INDEX = DOCS / "game-systems.md"
+ROM_OWNERS = NATIVE / "game/accepted/rom-owners.json"
+LIBRARY_IMPORTS = NATIVE / "game/accepted/library-imports.json"
 
+REQUIRED_SLUGS = {
+    "accuracy",
+    "alignment",
+    "automatic-classes",
+    "battle",
+    "chaos-frame",
+    "class-change",
+    "damage",
+    "elements",
+    "equipment",
+    "experience",
+    "growth",
+    "item-drops",
+    "items",
+    "scenario-rewards",
+    "shops",
+    "squads",
+    "status-effects",
+    "unity",
+    "wild-monsters",
+}
 
-def load_symbol_renames():
-    renames = {"func_00044aa4": "character_apply_level_up"}
-    if not IMPORTS.exists():
-        return renames
-    doc = json.loads(IMPORTS.read_text(encoding="utf-8"))
-    for imp in doc.get("imports", []):
-        for owner in imp.get("owners", []):
-            sym = owner.get("symbol", "")
-            phys = owner.get("physicalOwners", [])
-            if sym and not sym.lower().startswith("func_") and phys:
-                rom_start = phys[0].get("romStart")
-                if isinstance(rom_start, int):
-                    renames[f"func_{rom_start:08x}"] = sym
-    return renames
-
-
-SYMBOL_RENAMES = load_symbol_renames()
-SYMBOL_PATTERN = re.compile(
-    r"\b(" + "|".join(re.escape(k) for k in sorted(SYMBOL_RENAMES, key=len, reverse=True)) + r")\b",
-    flags=re.IGNORECASE,
-)
-
-TABLE_REPLACEMENTS = [
-    (
-        r"(\|\s*Leader affinity\s*\|[^|]+\|[^|]+\|\s*)Not exposed(\s*\|)",
-        r"\1Rules and Balance → Leader Affinity (`rules` / `rules.set`)\2",
-    ),
-    (
-        r"(\|\s*Evolution rows\s*\|[^|]+\|[^|]+\|\s*)Not exposed(\s*\|)",
-        r"\1Classes → Promotion (`promotions` / `promotion.set`)\2",
-    ),
-    (
-        r"(\|\s*Attack conversion rows\s*\|[^|]+\|[^|]+\|\s*)Not exposed(\s*\|)",
-        r"\1Classes → Promotion (`promotions` / `promotion.set`)\2",
-    ),
-    (
-        r"(\|\s*Action records\s*\|[^|]+\|[^|]+\|\s*)Not exposed(\s*\|)",
-        r"\1Attacks and Effects (`attacks` / `attack.set`)\2",
-    ),
-    (
-        r"(\|\s*Attack element\s*\|[^|]+\|[^|]+\|\s*)Not exposed(\s*\|)",
-        r"\1Attacks and Effects (`attacks` / `attack.set`)\2",
-    ),
-    (
-        r"(\|\s*Attack status bytes\s*\|[^|]+\|[^|]+\|\s*)Not exposed(\s*\|)",
-        r"\1Attacks and Effects (`attacks` / `attack.set`)\2",
-    ),
-    (
-        r"(\|\s*Weapon on-hit ailment\s*\|[^|]+\|[^|]+\|\s*)Items tab, raw B23(\s*\|)",
-        r"\1Items and Shops → Equipment (`set` `statusOnHit`, including Poison / Power Up / Power Down)\2",
-    ),
-    (
-        r"(\|\s*Element matchup\s*\|[^|]+\|[^|]+\|\s*)Not exposed(\s*\|)",
-        r"\1Rules and Balance (`rules.set` `elementAffinity` scale; full matrix via `patch.put`)\2",
-    ),
-    (
-        r"(\|\s*(?:Weapon/spell matchup|Weapon × spell element)\s*\|[^|]+\|[^|]+\|\s*)Not exposed(\s*\|)",
-        r"\1Rules and Balance (`rules.set` `weaponAffinity` scale; full matrix via `patch.put`)\2",
-    ),
-    (
-        r"(\|\s*Kill table: tactic\s*\|[^|]+\|[^|]+\|\s*)Not exposed(\s*\|)",
-        r"\1Rules and Balance (`rules.set` `tacticAuto`..`tacticWeak`)\2",
-    ),
-    (
-        r"(\|\s*Poison strength\s*\|[^|]+\|[^|]+\|\s*)Not exposed(\s*\|)",
-        r"\1Rules and Balance → Status effects (`rules.set` `poisonStrength`)\2",
-    ),
-    (
-        r"(\|\s*Power Up / Power Down step\s*\|[^|]+\|[^|]+\|\s*)Not exposed(\s*\|)",
-        r"\1Rules and Balance → Status effects (`rules.set` `powerUpStrength` / `powerDownStrength`)\2",
-    ),
+FORBIDDEN_SCRAPER_PATTERNS = [
+    "Show original code, bytes, and field layout",
+    "Editor-Old/docs/player-wiki.html",
+    "Not exposed.",
 ]
 
-
-@dataclass
-class Element:
-    tag: str
-    attrs: dict
-    children: list = field(default_factory=list)
+MD_LINK_RE = re.compile(r"\]\(([A-Za-z0-9_-]+\.md)(?:#[A-Za-z0-9_-]+)?\)")
+GAME_PATH_RE = re.compile(r"`(game/[A-Za-z0-9_./-]+\.(?:c|h|s|json))`")
 
 
-class Articles(HTMLParser):
-    def __init__(self):
-        super().__init__()
-        self.roots = []
-        self.stack = []
-
-    def handle_starttag(self, tag, attrs):
-        if tag != "article" and not self.stack:
-            return
-        node = Element(tag, dict(attrs))
-        if self.stack:
-            self.stack[-1].children.append(node)
-        else:
-            self.roots.append(node)
-        if tag not in {"area", "base", "br", "col", "embed", "hr", "img", "input", "link",
-                       "meta", "param", "source", "track", "wbr"}:
-            self.stack.append(node)
-
-    def handle_endtag(self, tag):
-        if self.stack and self.stack[-1].tag == tag:
-            self.stack.pop()
-
-    def handle_data(self, text):
-        if self.stack:
-            self.stack[-1].children.append(text)
+def strip_fenced_code(markdown: str) -> str:
+    out = []
+    in_fence = False
+    for line in markdown.splitlines():
+        if line.strip().startswith("```"):
+            in_fence = not in_fence
+            continue
+        if not in_fence:
+            out.append(line)
+    return "\n".join(out)
 
 
-def compact(s):
-    return " ".join(s.split())
+def load_known_owners() -> set[str]:
+    known = set()
+    if ROM_OWNERS.exists():
+        doc = json.loads(ROM_OWNERS.read_text(encoding="utf-8"))
+        for src in doc.get("sources", []):
+            if name := src.get("name"):
+                known.add(name)
+            for tgt in src.get("targets", []):
+                known.add(tgt)
+    if LIBRARY_IMPORTS.exists():
+        doc = json.loads(LIBRARY_IMPORTS.read_text(encoding="utf-8"))
+        for imp in doc.get("imports", []):
+            for owner in imp.get("owners", []):
+                if sym := owner.get("symbol"):
+                    known.add(sym)
+    return known
 
 
-def plain(node):
-    if isinstance(node, str):
-        return node
-    return "".join(plain(child) for child in node.children)
+def validate_links_and_paths(path: Path, text: str, errors: list[str]) -> None:
+    prose = strip_fenced_code(text)
+    for match in MD_LINK_RE.finditer(prose):
+        target = match.group(1)
+        if not (DOCS / target).exists():
+            errors.append(f"{path.name}: broken markdown link to {target!r}")
+    for match in GAME_PATH_RE.finditer(prose):
+        rel = match.group(1)
+        if "*" in rel or ".." in rel:
+            continue
+        if not (NATIVE / rel).exists():
+            errors.append(f"{path.name}: missing referenced game file {rel!r}")
 
 
-def render(node):
-    if isinstance(node, str):
-        return re.sub(r"\s+", " ", node)
-    tag, attrs = node.tag, node.attrs
-    classes = attrs.get("class", "").split()
-    if tag in {"nav", "button", "script", "style", "select", "label", "img"} or (
-        "article-kicker" in classes or "recipe-tool" in classes):
-        return ""
-    if tag == "pre":
-        return "\n\n```\n" + plain(node).strip("\n") + "\n```\n\n"
-    if "fraction" in classes:
-        parts = [compact(render(x)) for x in node.children if isinstance(x, Element)]
-        if len(parts) != 2:
-            raise ValueError(f"Unrecognized fraction: {parts}")
-        return "(" + parts[0] + " / " + parts[1] + ")"
-    if tag == "tr":
-        cells = [x for x in node.children if isinstance(x, Element) and x.tag in {"th", "td"}]
-        values = [compact(render(c)).replace("|", r"\|") for c in cells]
-        line = "| " + " | ".join(values) + " |\n"
-        if cells and all(c.tag == "th" for c in cells):
-            line += "| " + " | ".join("---" for _ in cells) + " |\n"
-        return line
-    if tag == "ol":
-        items = [c for c in node.children if isinstance(c, Element) and c.tag == "li"]
-        return "\n\n" + "\n".join(f"{i}. {render(c).removeprefix('- ').strip()}"
-                                  for i, c in enumerate(items, 1)) + "\n\n"
-    content = "".join(render(x) for x in node.children)
-    if tag in {"h1", "h2", "h3", "h4", "h5", "h6"}:
-        return "\n\n" + "#" * int(tag[1]) + " " + compact(content) + "\n\n"
-    if tag in {"p", "section", "table", "ul", "dl", "figure", "details"}:
-        return "\n\n" + content.strip() + "\n\n"
-    if tag in {"div", "dd", "figcaption", "br"}:
-        return "\n" + content.strip() + "\n"
-    if tag in {"summary", "dt"}:
-        return "\n\n**" + compact(content) + "**\n\n"
-    if tag == "li":
-        return "- " + content.strip() + "\n"
-    if tag == "code":
-        return "`" + content.strip() + "`"
-    return content
-
-
-def rewrite_prose(text):
-    text = SYMBOL_PATTERN.sub(lambda m: SYMBOL_RENAMES[m.group(1).lower()], text)
-    for pattern, repl in TABLE_REPLACEMENTS:
-        text = re.sub(pattern, repl, text)
-    text = text.replace(
-        "Not exposed. Edit the ROM directly and fix the checksum.",
-        "Exposed in Attacks and Effects (`attacks` / `attack.set`), Items and Shops (`set` `statusOnHit`), "
-        "and Rules and Balance (`rules` / `rules.set`). For custom code/data changes, use CLI `patch.check` "
-        "and `patch.put` so export preserves descriptors and updates the CIC-6102 checksum automatically.",
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--check",
+        action="store_true",
+        help="validate game-systems.md and mechanics-*.md chapters (read-only)",
     )
-    text = re.sub(
-        r"(\*\*In the Editor\*\*\n\n)Not exposed\.",
-        r"\1Check `rules`, `attacks`, `promotions`, and `domains` in the native editor or CLI first; "
-        r"for unexposed code constants, use `patch.check` and `patch.put` rather than raw hex edits.",
-        text,
+    parser.parse_args()
+
+    errors: list[str] = []
+
+    if not INDEX.exists():
+        raise SystemExit(f"Missing {INDEX}")
+    index_text = INDEX.read_text(encoding="utf-8")
+    validate_links_and_paths(INDEX, index_text, errors)
+
+    if "mechanics-status-effects.md" not in index_text:
+        errors.append("game-systems.md must reference mechanics-status-effects.md explicitly")
+
+    chapter_paths = sorted(DOCS.glob("mechanics-*.md"))
+    found_slugs: set[str] = set()
+    index_links = set(MD_LINK_RE.findall(strip_fenced_code(index_text)))
+    known_owners = load_known_owners()
+
+    for path in chapter_paths:
+        slug = path.stem.removeprefix("mechanics-")
+        if not re.fullmatch(r"[a-z0-9-]+", slug):
+            errors.append(f"{path.name}: invalid mechanics slug {slug!r}")
+        found_slugs.add(slug)
+
+        if path.name not in index_links:
+            errors.append(f"{path.name}: not linked in game-systems.md")
+
+        text = path.read_text(encoding="utf-8")
+        prose = strip_fenced_code(text)
+        lines = prose.splitlines()
+
+        if "[Game systems index](game-systems.md)" not in prose:
+            errors.append(f"{path.name}: missing '[Game systems index](game-systems.md)' backlink")
+
+        h1s = [ln for ln in lines if ln.startswith("# ")]
+        if len(h1s) != 1:
+            errors.append(f"{path.name}: expected exactly 1 H1 heading, found {len(h1s)}")
+
+        if not any(re.match(r"^## Modder reference\b", ln) for ln in lines):
+            errors.append(f"{path.name}: missing '## Modder reference' section")
+
+        for forbidden in FORBIDDEN_SCRAPER_PATTERNS:
+            if forbidden in text:
+                errors.append(f"{path.name}: contains legacy scraper string {forbidden!r}")
+
+        validate_links_and_paths(path, text, errors)
+
+        if known_owners:
+            for sym in re.findall(r"`((?:battle|character)_[a-z0-9_]+)`", prose):
+                if sym not in known_owners:
+                    errors.append(f"{path.name}: unknown canonical C symbol {sym!r}")
+
+    missing = sorted(REQUIRED_SLUGS - found_slugs)
+    if missing:
+        errors.append(f"Missing required mechanics chapters: {missing}")
+
+    status_doc = DOCS / "mechanics-status-effects.md"
+    if status_doc.exists():
+        status_lines = strip_fenced_code(status_doc.read_text(encoding="utf-8")).splitlines()
+        if "## Petrification" not in status_lines:
+            errors.append("mechanics-status-effects.md: missing exact '## Petrification' heading")
+
+    damage_doc = DOCS / "mechanics-damage.md"
+    if damage_doc.exists():
+        damage_lines = strip_fenced_code(damage_doc.read_text(encoding="utf-8")).splitlines()
+        if "# Damage" not in damage_lines:
+            errors.append("mechanics-damage.md: missing exact '# Damage' heading")
+
+    if errors:
+        raise SystemExit("CLI mechanics reference check failed:\n- " + "\n- ".join(errors))
+
+    print(
+        f"{len(found_slugs)} CLI mechanics chapters and game-systems.md verified "
+        f"({len(known_owners)} indexed ROM/C owner symbols)."
     )
-    return text
-
-
-def chapter(node):
-    blocks = render(node).strip()
-    chunks = blocks.split("```")
-    for i in range(0, len(chunks), 2):
-        chunks[i] = "\n".join(s.strip() for s in chunks[i].split("\n"))
-        chunks[i] = re.sub(r"\n{3,}", "\n\n", chunks[i])
-        chunks[i] = rewrite_prose(chunks[i])
-    for i in range(1, len(chunks), 2):
-        chunks[i] = SYMBOL_PATTERN.sub(lambda m: SYMBOL_RENAMES[m.group(1).lower()], chunks[i])
-    return ("<!-- Generated by native/tools/companion-chapters.py from "
-            "Editor-Old/docs/player-wiki.html. -->\n\n[Game systems index](game-systems.md)\n\n"
-            + "```".join(chunks).strip() + "\n")
-
-
-def main():
-    args = argparse.ArgumentParser(description=__doc__)
-    args.add_argument("--check", action="store_true", help="check the committed chapters without writing")
-    options = args.parse_args()
-    parser = Articles()
-    parser.feed(SOURCE.read_text(encoding="utf-8"))
-    parser.close()
-    if parser.stack or not parser.roots:
-        raise ValueError("Incomplete Companion article markup")
-    expected = set()
-    for article in parser.roots:
-        slug = article.attrs["data-wiki-page"]
-        if not re.fullmatch(r"[a-z0-9-]+", slug) or slug in expected:
-            raise ValueError(f"Invalid or duplicate article ID {slug!r}")
-        expected.add(slug)
-        output = OUT / f"mechanics-{slug}.md"
-        body = chapter(article)
-        if "\n# " + article.attrs["data-title"] + "\n" not in body:
-            raise ValueError(f"Missing player heading in {slug}")
-        if "## Modder reference" not in body:
-            raise ValueError(f"Missing modder reference in {slug}")
-        if options.check:
-            if not output.exists() or output.read_text(encoding="utf-8") != body:
-                raise SystemExit(f"Regenerate {output.name}")
-        else:
-            output.write_bytes(body.encode("utf-8"))
-    actual = {p.stem.removeprefix("mechanics-") for p in OUT.glob("mechanics-*.md")}
-    if unexpected := actual - expected:
-        raise SystemExit(f"Obsolete generated chapters: {sorted(unexpected)}")
-    print(f"{len(expected)} Companion chapters {'verified' if options.check else 'generated'} "
-          f"({len(SYMBOL_RENAMES)} canonical C symbol mappings).")
 
 
 if __name__ == "__main__":
