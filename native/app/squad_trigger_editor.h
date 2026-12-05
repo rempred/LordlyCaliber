@@ -1,5 +1,6 @@
 #pragma once
 #include "engine/eset.h"
+#include <QMap>
 #include <QWidget>
 #include <functional>
 class QComboBox;
@@ -10,6 +11,7 @@ namespace lordly {
 class SquadTriggerEditor : public QWidget {
   public:
     explicit SquadTriggerEditor(const QString &suffix, QWidget *parent = nullptr);
+    void setLookupNames(QMap<int, QString> sites, QMap<int, QString> squads);
     void refresh(const Eset &, int id, bool privateTrigger);
     void setPicking(bool on, bool second = false);
     std::function<void(int)> selected;
@@ -17,12 +19,15 @@ class SquadTriggerEditor : public QWidget {
     std::function<void(const QByteArray &)> changed;
     std::function<void(bool)> picking;
   private:
+    QString formatConditionLabel(const Eset &e, int id) const;
     void editArea(int index);
-    QComboBox *existing_, *type_;
+    QComboBox *existing_, *type_, *targetCombo_;
     QSpinBox *bounds_[4], *count_;
-    QWidget *area_, *threshold_;
+    QWidget *area_, *threshold_, *targetRow_;
+    QLabel *targetLabel_;
     QPushButton *pick_;
     QLabel *help_, *scope_;
+    QMap<int, QString> sites_, squads_;
     QByteArray record_;
     bool loading_ = false;
 };

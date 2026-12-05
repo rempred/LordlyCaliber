@@ -44,7 +44,7 @@ class SceneKeyPicker : public QWidget {
     std::variant<std::monostate,ActorPosePlayer,SpritePosePlayer> player_;
     QComboBox *kind_, *banks_, *variants_;
     QComboBox *facingFilter_ = nullptr, *motionFilter_ = nullptr;
-    QLineEdit *keySearch_ = nullptr;
+    QLineEdit *keySearch_ = nullptr, *actorSearch_ = nullptr;
     QLabel *bankLabel_ = nullptr, *variantLabel_ = nullptr;
     QListWidget *keys_, *gallery_;
     QTabWidget *pages_;

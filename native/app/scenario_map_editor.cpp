@@ -343,17 +343,44 @@ class MapCanvas : public QWidget {
                                                     : m.peak.height,
                                                 0, 'f', 2)
                          : QString());
-                QRectF label(center + QPointF(m.radius() + 6, -10),
-                             QSizeF(p.fontMetrics().horizontalAdvance(text) + 8, 20));
-                for (int attempt = 0; attempt < 12; ++attempt) {
+                const qreal labelW = p.fontMetrics().horizontalAdvance(text) + 8;
+                const qreal labelH = 20;
+                auto clampToArea = [&](QRectF r) {
+                    if (area.width() > labelW + 8 && area.height() > labelH + 8) {
+                        r.moveLeft(std::clamp(r.left(), area.left() + 4.0,
+                                              area.right() - labelW - 4.0));
+                        r.moveTop(std::clamp(r.top(), area.top() + 4.0,
+                                             area.bottom() - labelH - 4.0));
+                    }
+                    return r;
+                };
+                QVector<QPointF> candidates{
+                    center + QPointF(m.radius() + 6, -10),
+                    center + QPointF(-m.radius() - labelW - 6, -10),
+                    center + QPointF(-labelW / 2.0, -m.radius() - labelH - 5),
+                    center + QPointF(-labelW / 2.0, m.radius() + 5)};
+                for (int step = 1; step <= 6; ++step) {
+                    candidates << center + QPointF(m.radius() + 6, -10 + step * 21)
+                               << center + QPointF(m.radius() + 6, -10 - step * 21)
+                               << center + QPointF(-m.radius() - labelW - 6, -10 - step * 21)
+                               << center + QPointF(-m.radius() - labelW - 6, -10 + step * 21);
+                }
+                QRectF label = clampToArea(QRectF(candidates.front(), QSizeF(labelW, labelH)));
+                for (const auto &cand : candidates) {
+                    const QRectF trial = clampToArea(QRectF(cand, QSizeF(labelW, labelH)));
                     if (std::none_of(labelAreas.begin(), labelAreas.end(),
-                                     [&](const QRectF &other) { return other.intersects(label); }))
+                                     [&](const QRectF &other) { return other.intersects(trial); })) {
+                        label = trial;
                         break;
-                    label.translate(0, 21);
+                    }
                 }
                 labelAreas << label;
                 labelHits << qMakePair(i, label);
-                p.fillRect(label, QColor(12, 20, 28, 210));
+                if (QLineF(center, label.center()).length() > m.radius() + 26) {
+                    p.setPen(QPen(QColor(215, 232, 244, 175), 1.1, Qt::DashLine));
+                    p.drawLine(center, label.center());
+                }
+                p.fillRect(label, QColor(12, 20, 28, 215));
                 p.setPen(Qt::white);
                 p.drawText(label.adjusted(4, 0, 0, 0), Qt::AlignVCenter, text);
             }
@@ -798,8 +825,8 @@ ScenarioMapEditor::ScenarioMapEditor(Project *project, QUndoStack *undo,
     objects_ = new QListWidget;
     objects_->setObjectName("mapObjects");
     objects_->setIconSize(QSize(32, 32));
-    objects_->setMinimumHeight(90);
-    objects_->setMaximumHeight(150);
+    objects_->setMinimumHeight(130);
+    objects_->setMaximumHeight(195);
     objectSearch_=new QLineEdit;objectSearch_->setObjectName("mapObjectSearch");objectSearch_->setPlaceholderText("Find object…");objectSearch_->setClearButtonEnabled(true);
     objectType_=new QComboBox;objectType_->setObjectName("mapObjectType");objectType_->addItem("All objects",-1);
     const QStringList types{"Squads","Waypoints","Towns and strongholds","Treasures","City scenery","Mountain peaks"};
@@ -810,8 +837,8 @@ ScenarioMapEditor::ScenarioMapEditor(Project *project, QUndoStack *undo,
     connect(objectType_,&QComboBox::currentIndexChanged,this,[this]{filterObjects();});
     auto inspector = new QWidget;
     auto fields = new QVBoxLayout(inspector);
-    fields->setContentsMargins(0, 0, 0, 0);
-    fields->setSizeConstraint(QLayout::SetMinAndMaxSize);
+    fields->setContentsMargins(0, 2, 4, 4);
+    fields->setSpacing(6);
     auto scroll = new QScrollArea;
     scroll->setObjectName("mapInspectorScroll");
     scroll->setWidgetResizable(true);
@@ -832,9 +859,32 @@ ScenarioMapEditor::ScenarioMapEditor(Project *project, QUndoStack *undo,
     summary_->setTextFormat(Qt::PlainText);
     summary_->setWordWrap(true);
     fields->addWidget(summary_);
+    coordinates_ = new QWidget;
+    auto coords = new QHBoxLayout(coordinates_);
+    coords->setContentsMargins(0, 0, 0, 0);
+    x_ = new QSpinBox;
+    z_ = new QSpinBox;
+    x_->setRange(0, 255);
+    z_->setRange(0, 255);
+    x_->setObjectName("mapX");
+    z_->setObjectName("mapZ");
+    coords->addWidget(new QLabel("X"));
+    coords->addWidget(x_);
+    coords->addWidget(new QLabel("Z"));
+    coords->addWidget(z_);
+    coords->addStretch();
+    positionLabel_ = new QLabel;
+    positionLabel_->setWordWrap(true);
+    fields->addWidget(positionLabel_);
+    startPoint_ = new QComboBox;
+    startPoint_->setObjectName("mapPlacementPoint");
+    fields->addWidget(startPoint_);
+    fields->addWidget(coordinates_);
+    x_->setKeyboardTracking(false);
+    z_->setKeyboardTracking(false);
     auto ordersPage = new QWidget; ordersPage->setObjectName("mapSquadOrders");
     auto ordersLayout = new QVBoxLayout(ordersPage); ordersLayout->setContentsMargins(0,0,0,0);
-    ordersLayout->setSizeConstraint(QLayout::SetMinimumSize);
+    ordersLayout->setSpacing(6);
     ordersPage->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Minimum);
     ordersLayout->setAlignment(Qt::AlignTop);
     steps_=new SquadRouteSteps(project_,commit_);ordersLayout->addWidget(steps_);
@@ -860,6 +910,21 @@ ScenarioMapEditor::ScenarioMapEditor(Project *project, QUndoStack *undo,
     squadTabs_->addTab(ordersPage,"Orders");
     squadPanel_=new ScenarioSquadPanel(project_,commit_,"mapSquad");
     squadTabs_->addTab(squadPanel_,"Members and supplies");fields->addWidget(squadTabs_);squadTabs_->hide();
+    auto syncSquadTabHeights = [this] {
+        for (int i = 0; i < squadTabs_->count(); ++i) {
+            if (auto *page = squadTabs_->widget(i)) {
+                page->setSizePolicy(QSizePolicy::Preferred,
+                                    i == squadTabs_->currentIndex() ? QSizePolicy::Minimum
+                                                                    : QSizePolicy::Ignored);
+                page->updateGeometry();
+            }
+        }
+        squadTabs_->updateGeometry();
+    };
+    connect(squadTabs_, &QTabWidget::currentChanged, this, [syncSquadTabHeights](int) {
+        syncSquadTabHeights();
+    });
+    syncSquadTabHeights();
     orders_->selectLeader=[this](int row){selectSquad(row);};
     routePreview_ = new QLabel;
     routePreview_->setObjectName("mapTerrainRoute");
@@ -1007,21 +1072,6 @@ ScenarioMapEditor::ScenarioMapEditor(Project *project, QUndoStack *undo,
         next.restorePeaks(key_);
         commitPeakEdit(next, "Restore mountain peaks");
     });
-    coordinates_ = new QWidget;
-    auto coords = new QHBoxLayout(coordinates_);
-    coords->setContentsMargins(0, 0, 0, 0);
-    x_ = new QSpinBox;
-    z_ = new QSpinBox;
-    x_->setRange(0, 255);
-    z_->setRange(0, 255);
-    x_->setObjectName("mapX");
-    z_->setObjectName("mapZ");
-    coords->addWidget(new QLabel("X"));
-    coords->addWidget(x_);
-    coords->addWidget(new QLabel("Z"));
-    coords->addWidget(z_);
-    positionLabel_=new QLabel;positionLabel_->setWordWrap(true);fields->addWidget(positionLabel_);
-    startPoint_=new QComboBox;startPoint_->setObjectName("mapPlacementPoint");fields->addWidget(startPoint_);
     connect(startPoint_,&QComboBox::activated,this,[this]{
         if(loading_ || key_<0)return;
         const int row=objects_->currentRow();if(row<0 || row>=canvas_->markers.size())return;
@@ -1035,7 +1085,6 @@ ScenarioMapEditor::ScenarioMapEditor(Project *project, QUndoStack *undo,
             commit_(next,"Change scenario placement point");
         } catch(const Error &e){const auto message=QString::fromUtf8(e.what());select(row);notice_->setText(message);}
     });
-    fields->addWidget(coordinates_);x_->setKeyboardTracking(false);z_->setKeyboardTracking(false);
 
     fields_ = new QPushButton("Edit selected fields");
     fields_->setObjectName("mapEditFields");
@@ -1225,7 +1274,12 @@ ScenarioMapEditor::ScenarioMapEditor(Project *project, QUndoStack *undo,
     });
     connect(objects_, &QListWidget::currentRowChanged, this, [this](int row) {
         if(loading_)return;select(row);
-        if(row>=0 && row<canvas_->markers.size() && canvas_->markers[row].kind==MapObject::Squad && squadSelected)squadSelected(canvas_->markers[row].row);
+        if(row>=0 && row<canvas_->markers.size()) {
+            const auto &mk = canvas_->markers[row];
+            if(mk.kind==MapObject::Squad && squadSelected)squadSelected(mk.row);
+            else if((mk.kind==MapObject::Site || mk.kind==MapObject::Treasure) && worldObjectSelected)
+                worldObjectSelected(mk.kind, mk.row);
+        }
     });
     for(auto box:{x_,z_})connect(box,&QSpinBox::valueChanged,this,[this]{if(!loading_)move(objects_->currentRow(),{x_->value(),z_->value()});});
     orders_->stateChanged=[this]{
@@ -1493,7 +1547,8 @@ void ScenarioMapEditor::refresh(int key) {
                 const auto &records =
                     project_->records(equipment ? Table::Items : Table::Consumables);
                 const QString name =
-                    itemId < records.size() ? records[itemId].name : QString("Item %1").arg(itemId);
+                    itemId < records.size() ? records[itemId].name.simplified()
+                                            : QString("Item %1").arg(itemId);
                 add(MapObject::Treasure, i,
                     QString("Treasure %1 · %2 · flag %3").arg(i + 1).arg(name).arg(u8(r, 0)),
                     map.world(u8(r, 1), u8(r, 2)), QColor("#f4cc6c"),
@@ -1615,7 +1670,10 @@ void ScenarioMapEditor::select(int row) {
     const bool city = valid && canvas_->markers[row].kind == MapObject::City;
     const bool peak = valid && canvas_->markers[row].kind == MapObject::Peak;
     peakInspector_->setVisible(peak);
-    const bool squad = valid && canvas_->markers[row].kind == MapObject::Squad;
+    const bool squad = valid && canvas_->markers[row].kind == MapObject::Squad && key_ >= 0 &&
+                       canvas_->markers[row].row >= 0 &&
+                       canvas_->markers[row].row <
+                           project_->scenarios()->scenario(key_).layout.deployments.size();
     squadTabs_->setVisible(squad);
     squadPanel_->refresh(squad?key_:-1,squad?canvas_->markers[row].row:-1);
     orders_->refresh(squad ? key_ : -1, squad ? canvas_->markers[row].row : -1);
@@ -1720,7 +1778,8 @@ void ScenarioMapEditor::updateRoutePreview(int squad) {
     canvas_->routeReached = false;canvas_->destination.reset();canvas_->draftRoute=false;
     routePreview_->setVisible(squad >= 0);
     routePreview_->clear();
-    if (squad >= 0 && project_->mapEdits()) {
+    if (squad >= 0 && key_ >= 0 && project_->mapEdits() &&
+        squad < project_->scenarios()->scenario(key_).layout.deployments.size()) {
         auto scenarios=*project_->scenarios();const auto draft=orders_->previewCommand();
         try {
             if(draft){scenarios.setSquadCommand(key_,squad,*draft,project_->classData());canvas_->draftRoute=true;}
@@ -1734,7 +1793,7 @@ void ScenarioMapEditor::updateRoutePreview(int squad) {
             routePreview_->setText((draft?"Pending order preview — not applied\n":"")+preview.message+"\n"+preview.detail);
             routePreview_->setToolTip("Gold line: planned terrain route. Dashed lines: order connections.");
             const auto &s=project_->scenarios()->scenario(key_);const auto &route=steps_->route();const auto &map=maps_[key_];
-            if(route.leader>=0 && !route.rows.isEmpty()) {
+            if(route.leader>=0 && route.leader<s.layout.deployments.size() && !route.rows.isEmpty()) {
                 canvas_->routeRows=route.rows;
                 auto position=[&](int x,int z)->std::optional<QPointF>{
                     const auto p=map.placement(x,z);if(!p)return {};
@@ -1746,7 +1805,7 @@ void ScenarioMapEditor::updateRoutePreview(int squad) {
                 QSet<QString> seen,badges;
                 while(!pending.isEmpty()) {
                     const auto visit=pending.takeFirst();const int row=visit.id-4;
-                    if(!route.rows.contains(row))continue;
+                    if(!route.rows.contains(row) || row<0 || row>=s.layout.nodes.size())continue;
                     const QString identity=QString("%1:%2:%3").arg(row).arg(visit.at?visit.at->x():-1).arg(visit.at?visit.at->y():-1);
                     if(seen.contains(identity))continue;seen.insert(identity);
                     const auto &n=s.layout.nodes[row];auto at=visit.at;

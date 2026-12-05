@@ -17,6 +17,7 @@
 #include "engine/scene_import.h"
 #include <QCheckBox>
 #include <QComboBox>
+#include <QCompleter>
 #include <QDialog>
 #include <QDialogButtonBox>
 #include <QFormLayout>
@@ -699,7 +700,7 @@ void CutsceneEditor::refreshProvenance() {
                                         .arg(row)
                                         .arg(rowLabel, tree["name"].toString("Authored rule"));
                         if (primaryLaunchLocation_.editor.isEmpty())
-                            primaryLaunchLocation_ = {"story-event", row, -1};
+                            primaryLaunchLocation_ = {"story-event", row, -1, tree["id"].toString()};
                     }
                 }
             }
@@ -715,7 +716,9 @@ void CutsceneEditor::refreshProvenance() {
                                : QString{})
                     : QString{});
     provenanceLabel_->setVisible(hasLaunches);
-    openLaunchButton_->setVisible(!primaryLaunchLocation_.editor.isEmpty());
+    const bool redundantLaunchBtn =
+        hasReturn && returnLocation_.id == primaryLaunchLocation_.id;
+    openLaunchButton_->setVisible(!primaryLaunchLocation_.editor.isEmpty() && !redundantLaunchBtn);
     if (backToEventButton_)
         backToEventButton_->setVisible(hasReturn);
     provenanceBar_->setVisible(hasLaunches || hasReturn);
@@ -958,7 +961,10 @@ std::optional<SceneId> CutsceneEditor::promptCreateScene(Project *project, QUndo
                     const auto pm = pixmap(ras);
                     stageThumb->setPixmap(
                         pm.scaled(190, 142, Qt::KeepAspectRatio, Qt::SmoothTransformation));
-                    stageCaption->setText(SceneImages::catalog().value(imgId).name);
+                    QString cap = SceneImages::catalog().value(imgId).name;
+                    if (cap.startsWith("Mode-", Qt::CaseInsensitive))
+                        cap = QString("Stage · %1").arg(progs.displayName(chosen));
+                    stageCaption->setText(cap);
                     return;
                 }
             }
@@ -966,7 +972,10 @@ std::optional<SceneId> CutsceneEditor::promptCreateScene(Project *project, QUndo
         }
         stageThumb->setPixmap({});
         stageThumb->setText("Stage preview");
-        stageCaption->clear();
+        const auto prog = progs.program(chosen);
+        stageCaption->setText(prog.resourceClass() == 5
+                                  ? QString("3D Room · %1").arg(progs.displayName(chosen))
+                                  : QString("Backdrop · %1").arg(progs.displayName(chosen)));
     };
     QObject::connect(templates, &QComboBox::currentIndexChanged, &dialog, updateStagePreview);
     QObject::connect(showAll, &QCheckBox::toggled, &dialog, [&](bool all) {
@@ -977,6 +986,67 @@ std::optional<SceneId> CutsceneEditor::promptCreateScene(Project *project, QUndo
         updateStagePreview();
     });
     updateStagePreview();
+
+    auto *starterToggle = new QCheckBox("Start with a speaking actor && opening dialogue line");
+    starterToggle->setObjectName("newSceneStarterToggle");
+    outer->addWidget(starterToggle);
+    auto *starterBox = new QWidget;
+    starterBox->setObjectName("newSceneStarterBox");
+    auto *starterForm = new QFormLayout(starterBox);
+    starterForm->setContentsMargins(16, 4, 0, 4);
+    auto *starterActor = new QComboBox;
+    starterActor->setObjectName("newSceneStarterActor");
+    starterActor->setEditable(true);
+    starterActor->setInsertPolicy(QComboBox::NoInsert);
+    if (starterActor->completer()) {
+        starterActor->completer()->setFilterMode(Qt::MatchContains);
+        starterActor->completer()->setCaseSensitivity(Qt::CaseInsensitive);
+    }
+    const auto presets = SceneActions::characterPresets(project->rom());
+    int defaultPresetIdx = 0;
+    for (int i = 0; i < presets.size(); ++i) {
+        const auto &pr = presets[i];
+        QString label = pr.displayName;
+        if (label.contains("Commoner", Qt::CaseInsensitive)) {
+            label += " (Townsperson / Villager)";
+            if (defaultPresetIdx == 0)
+                defaultPresetIdx = i;
+        }
+        starterActor->addItem(label, i);
+    }
+    if (starterActor->count() > 0)
+        starterActor->setCurrentIndex(defaultPresetIdx);
+    auto *starterSpeaker = new QLineEdit("Townsperson");
+    starterSpeaker->setObjectName("newSceneStarterSpeaker");
+    starterSpeaker->setMaxLength(28);
+    if (defaultPresetIdx >= 0 && defaultPresetIdx < presets.size() &&
+        !presets[defaultPresetIdx].speakerName.isEmpty()) {
+        starterSpeaker->setText(
+            presets[defaultPresetIdx].displayName.contains("Commoner", Qt::CaseInsensitive)
+                ? QStringLiteral("Townsperson")
+                : presets[defaultPresetIdx].speakerName);
+    }
+    auto *starterText = new QLineEdit("Thank you for liberating our town!");
+    starterText->setObjectName("newSceneStarterText");
+    starterText->setMaxLength(240);
+    starterForm->addRow("Actor", starterActor);
+    starterForm->addRow("Speaker", starterSpeaker);
+    starterForm->addRow("Opening line", starterText);
+    starterBox->hide();
+    outer->addWidget(starterBox);
+    QObject::connect(starterToggle, &QCheckBox::toggled, &dialog, [starterBox, &dialog](bool on) {
+        starterBox->setVisible(on);
+        dialog.adjustSize();
+    });
+    QObject::connect(starterActor, &QComboBox::activated, &dialog, [&](int idx) {
+        const int pi = starterActor->itemData(idx).toInt();
+        if (pi >= 0 && pi < presets.size()) {
+            starterSpeaker->setText(
+                presets[pi].displayName.contains("Commoner", Qt::CaseInsensitive)
+                    ? QStringLiteral("Townsperson")
+                    : presets[pi].speakerName);
+        }
+    });
 
     auto buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
     outer->addWidget(buttons);
@@ -1009,6 +1079,76 @@ std::optional<SceneId> CutsceneEditor::promptCreateScene(Project *project, QUndo
             next.replace(created, prog.source);
         }
     }
+    std::optional<Dialogues> nextDialogues;
+    if (starterToggle->isChecked() && starterActor->count() > 0 &&
+        !starterText->text().trimmed().isEmpty()) {
+        project->loadDialogues();
+        auto dialogues = *project->dialogues();
+        auto normAscii = [](QString s) {
+            s.replace(QChar(0x2014), '-').replace(QChar(0x2013), '-').replace(QChar(0x2015), '-');
+            s.replace(QChar(0x2018), '\'').replace(QChar(0x2019), '\'');
+            s.replace(QChar(0x201C), '"').replace(QChar(0x201D), '"');
+            s.replace(QChar(0x2026), QStringLiteral("...")).replace(QChar(0x00A0), ' ');
+            QString out;
+            for (const QChar ch : s)
+                if (ch == '\n' || ch == '\r' || (ch.unicode() >= 32 && ch.unicode() <= 126 && ch != '{' && ch != '}'))
+                    out += ch;
+            return out;
+        };
+        const int pi = qBound(0, starterActor->currentData().toInt(), int(presets.size()) - 1);
+        const auto &pr = presets[pi];
+        RichDialogueFields rich;
+        rich.speaker = normAscii(starterSpeaker->text().trimmed());
+        if (rich.speaker.isEmpty())
+            rich.speaker = QStringLiteral("Townsperson");
+        rich.text = normAscii(starterText->text().trimmed());
+        rich.playerSpeaker = pr.playerSpeaker;
+        rich.centered = true;
+        rich.pauseBeforeClose = true;
+        const QString wrapped = Dialogues::autoWrapRichSpoken(project->rom(), rich);
+        if (!wrapped.isEmpty())
+            rich.text = wrapped;
+        const int entry = dialogues.appendEntry(Dialogues::Table::Primary, 5,
+                                                Dialogues::encodeRichSpoken(rich));
+        auto prog = next.program(created);
+        auto exitIt = std::find_if(prog.commands.cbegin(), prog.commands.cend(),
+                                   [](const auto &c) { return c.opcode == 0x7d; });
+        if (exitIt != prog.commands.cend() && entry >= 0 && entry <= 0x3fff) {
+            int atExit = int(exitIt - prog.commands.cbegin());
+            const auto mark = SceneActions::suggestedActorPlacement(prog, atExit);
+            const int slot = qMax(0, SceneActions::unusedObjectSlot(prog, false));
+            prog = SceneActions::insert(prog, atExit, 0x14);
+            auto &aArgs = prog.commands[atExit].operands;
+            aArgs[0] = quint32(slot);
+            aArgs[1] = quint32(qMax(1, pr.bank));
+            aArgs[2] = 0;
+            aArgs[3] = quint32(qBound(0, mark.facing, 3));
+            aArgs[4] = quint32(qint32(std::round(mark.x * 1000)));
+            aArgs[5] = quint32(qint32(std::round(mark.y * 1000)));
+            aArgs[6] = quint32(qint32(std::round(mark.z * 1000)));
+            aArgs[8] = quint32(qMax(0, pr.appearance));
+            prog = DirectorProgram::decode(prog.encode());
+            exitIt = std::find_if(prog.commands.cbegin(), prog.commands.cend(),
+                                  [](const auto &c) { return c.opcode == 0x7d; });
+            if (exitIt != prog.commands.cend()) {
+                const int dAt = int(exitIt - prog.commands.cbegin());
+                prog = SceneActions::insert(prog, dAt, 0xbf);
+                auto &dArgs = prog.commands[dAt].operands;
+                dArgs[1] = 5;
+                dArgs[2] = quint32(entry);
+                dArgs[3] = quint32(slot);
+                dArgs[4] = 0;
+                dArgs[5] = 1;
+                dArgs[9] = 0;
+                dArgs[10] = quint32(qMax(0, pr.portraitId));
+                dArgs[11] = quint32(qMax(0, pr.portraitVariant));
+                dArgs[12] = 0;
+                prog = DirectorProgram::decode(prog.encode());
+            }
+            next.replace(created, prog.source);
+            nextDialogues = std::move(dialogues);
+        }
+    }
     if (hold->value()) {
         const auto program = next.program(created);
         const auto exit = std::find_if(program.commands.cbegin(), program.commands.cend(),
@@ -1022,10 +1162,34 @@ std::optional<SceneId> CutsceneEditor::promptCreateScene(Project *project, QUndo
     }
     if (usedHold)
         *usedHold = hold->value() > 0;
-    if (undo)
-        pushSceneProgramChange(project, undo, "Create scene", next);
-    else
+    if (undo) {
+        if (nextDialogues) {
+            class CreateStarterSceneCommand final : public QUndoCommand {
+                Project *p_;
+                QJsonObject beforeScenes_, afterScenes_, beforeDlg_, afterDlg_;
+              public:
+                CreateStarterSceneCommand(Project *p, const ScenePrograms &sp, const Dialogues &dlg)
+                    : QUndoCommand("Create scene"), p_(p),
+                      beforeScenes_(p->scenePrograms()->json()), afterScenes_(sp.json()),
+                      beforeDlg_(p->dialogues()->json()), afterDlg_(dlg.json()) {}
+                void undo() override {
+                    p_->setDialogues(beforeDlg_);
+                    p_->setScenePrograms(beforeScenes_);
+                }
+                void redo() override {
+                    p_->setDialogues(afterDlg_);
+                    p_->setScenePrograms(afterScenes_);
+                }
+            };
+            undo->push(new CreateStarterSceneCommand(project, next, *nextDialogues));
+        } else {
+            pushSceneProgramChange(project, undo, "Create scene", next);
+        }
+    } else {
+        if (nextDialogues)
+            project->setDialogues(nextDialogues->json());
         project->setScenePrograms(next.json());
+    }
     return created;
 }
 void CutsceneEditor::createScene(bool blank) {
@@ -1184,6 +1348,19 @@ void CutsceneEditor::selectScene() {
         actionEditor_->selectScene(key, commands_->currentRow());
         actionEditor_->updateTimeline(key, scenePreview_->commandTimes(), scenePreview_->activeWord(), scenePreview_->property("sceneTick").toInt());
         scenePreview_->reportExit();
+    }
+    if (!key.authoredId.isEmpty() && scenePreview_->property("sceneTick").toInt() == 0) {
+        int firstDialogueWord = -1;
+        for (const auto &cmd : scene.program.commands) {
+            if (cmd.opcode == 0xbf) {
+                firstDialogueWord = int(cmd.word);
+                break;
+            }
+        }
+        if (firstDialogueWord >= 0)
+            scenePreview_->seekToCommand(firstDialogueWord);
+        else if (scene.program.commands.size() > 1)
+            scenePreview_->seekToUpdate(1);
     }
     const QSignalBlocker block(requests_);
     requests_->clear();

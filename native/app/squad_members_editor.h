@@ -6,6 +6,7 @@ class QComboBox;
 class QSpinBox;
 class QTableWidget;
 class QLabel;
+class QPushButton;
 namespace lordly {
 class FormationBoard;
 class SquadMembersEditor : public QWidget {
@@ -16,19 +17,31 @@ class SquadMembersEditor : public QWidget {
     QVector<CustomMember> members() const;
     void setMembers(const QVector<CustomMember> &members);
     void setLevelEditable(int member, bool enabled);
+    void setBaseLevel(int baseLevel);
+    void setExternalBoard(FormationBoard *board);
+    void selectMemberRow(int member);
+    int selectedMemberRow() const;
+    int memberCount() const;
+    int cellForMember(int member) const;
+    void moveSelectedMemberToCell(int cell);
   signals:
     void edited();
+    void validationError(const QString &message);
   private:
     void preview();
+    void updateLevelAffixes();
     void equipmentChoices(int member, const std::array<int, 2> &values);
     void moveMember(int member, int cell);
     void changeCount();
     Project *project_;
-    int minimumClass_, shownCount_ = 0;
+    int minimumMembers_ = 1;
+    int minimumClass_, shownCount_ = 0, baseLevel_ = 0;
     bool loading_ = true;
     QSpinBox *count_;
+    QPushButton *addBtn_ = nullptr, *removeBtn_ = nullptr;
     QTableWidget *table_;
     FormationBoard *board_;
+    FormationBoard *externalBoard_ = nullptr;
     QLabel *notice_;
     QVector<QComboBox *> classes_, equipment_;
     QVector<QSpinBox *> levels_;

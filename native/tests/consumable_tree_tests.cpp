@@ -287,6 +287,9 @@ class ConsumableTreeTests : public QObject {
         auto hint = editor.findChild<QLabel *>("consumableInsertionHint");
         const auto displayed = tree->topLevelItem(0)->child(0)->child(0)->child(0)->text(0);
         QVERIFY(displayed.startsWith("Change luck by "));
+        QCOMPARE(tree->itemWidget(tree->topLevelItem(0), 1), nullptr);
+        QVERIFY(tree->itemWidget(tree->topLevelItem(0)->child(0)->child(0), 1) != nullptr);
+        QVERIFY(tree->itemWidget(tree->topLevelItem(0)->child(0)->child(1), 1) != nullptr);
         tree->setCurrentItem(tree->topLevelItem(0)->child(0));
         QCOMPARE(add->text(), QString("+ Add Effect"));
         QCOMPARE(addIf->text(), QString("+ Add IF / ELSE"));
@@ -309,22 +312,23 @@ class ConsumableTreeTests : public QObject {
         amount->setValue(60);
         tree->setCurrentItem(tree->topLevelItem(0));
         QCOMPARE(add->text(), QString("+ Add Effect"));
+        QVERIFY(hint->text().contains("THEN"));
         add->click();
         amount->setValue(8);
         const auto result = project.consumableEffects()->tree(19);
-        QCOMPARE(result.size(), 2);
+        QCOMPARE(result.size(), 1);
         const auto condition = result[0].toObject();
         QCOMPARE(condition["condition"], original["condition"]);
         QCOMPARE(condition["else"], original["else"]);
         const auto then = condition["then"].toArray();
-        QCOMPARE(then.size(), 4);
+        QCOMPARE(then.size(), 5);
         QCOMPARE(then[0].toObject(), luck);
         QCOMPARE(then[1].toObject()["minimum"].toInt(), 17);
         QCOMPARE(then[2].toObject()["minimum"].toInt(), 33);
         const auto nested = then[3].toObject();
         QCOMPARE(nested["then"].toArray().at(0).toObject()["minimum"].toInt(), 45);
         QCOMPARE(nested["else"].toArray().at(0).toObject()["minimum"].toInt(), 60);
-        QCOMPARE(result[1].toObject()["minimum"].toInt(), 8);
+        QCOMPARE(then[4].toObject()["minimum"].toInt(), 8);
         while (undo.canUndo())
             undo.undo();
         QCOMPARE(project.consumableEffects()->tree(19), QJsonArray{original});
@@ -428,8 +432,8 @@ class ConsumableTreeTests : public QObject {
         QCOMPARE(reopened.consumableEffects()->tree(19), withEffect(false));
         when = tree->topLevelItem(0);
         nestedRow = when->child(0)->child(0)->child(0);
-        QVERIFY(dropEffect(tree, nestedRow->child(0)->child(1), when));
-        QCOMPARE(project.consumableEffects()->tree(19), (QJsonArray{outer, heal}));
+        QVERIFY(!dropEffect(tree, nestedRow->child(0)->child(1), when));
+        QCOMPARE(project.consumableEffects()->tree(19), withEffect(false));
         // Applying a pending native amount rebuilds the overview during the drop.
         editor.selectConsumable(1);
         editor.setAdvancedVisible(true);

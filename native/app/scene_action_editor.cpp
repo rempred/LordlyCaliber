@@ -44,14 +44,37 @@ constexpr int kSetupHeaderRole = Qt::UserRole + 5;
 constexpr int kIsSetupItemRole = Qt::UserRole + 6;
 
 QString compassFacingShort(int f) {
-    static const char *const kShort[4] = {"↘ F0", "↗ F1", "↖ F2", "↙ F3"};
+    static const char *const kShort[4] = {"SE · F0", "NE · F1", "NW · F2", "SW · F3"};
     return (f >= 0 && f < 4) ? QString::fromUtf8(kShort[f]) : QString("F%1").arg(f);
 }
 
 QString compassFacingLong(int f) {
     static const char *const kLong[4] = {
-        "↘ Front-Right (0)", "↗ Back-Right (1)", "↖ Back-Left (2)", "↙ Front-Left (3)"};
+        "SE · Front-Right (0)", "NE · Back-Right (1)", "NW · Back-Left (2)", "SW · Front-Left (3)"};
     return (f >= 0 && f < 4) ? QString::fromUtf8(kLong[f]) : QString("Facing %1").arg(f);
+}
+
+QString normalizeSmartPunctuation(QString text) {
+    text.replace(QChar(0x2014), '-');
+    text.replace(QChar(0x2013), '-');
+    text.replace(QChar(0x2015), '-');
+    text.replace(QChar(0x2018), '\'');
+    text.replace(QChar(0x2019), '\'');
+    text.replace(QChar(0x201C), '"');
+    text.replace(QChar(0x201D), '"');
+    text.replace(QChar(0x2026), QStringLiteral("..."));
+    text.replace(QChar(0x00A0), ' ');
+    return text;
+}
+
+bool hasNonAsciiOrSmartPunctuation(const QString &text) {
+    for (const QChar ch : text) {
+        if (ch == '\n' || ch == '\r')
+            continue;
+        if (ch.unicode() < 32 || ch.unicode() > 126)
+            return true;
+    }
+    return false;
 }
 
 QString rawSerifuDisplay(const QByteArray &bytes) {
@@ -1057,11 +1080,26 @@ void SceneActionEditor::refresh(int command) {
                 title += tr(" · %1 = %2")
                              .arg(project_->sceneEvents()->flagName(fid),
                                   step.operands[1] == 1 ? "ON" : "OFF");
+            } else if (action.name == "Wait" && !action.fields.isEmpty()) {
+                const auto &wf = action.fields.first();
+                const int cmdIdx = action.command + wf.commandOffset;
+                if (cmdIdx >= 0 && cmdIdx < program.commands.size() &&
+                    wf.operand >= 0 && wf.operand < program.commands[cmdIdx].operands.size()) {
+                    const quint32 raw = program.commands[cmdIdx].operands[wf.operand];
+                    const qint64 upd = qint64(wf.lowHalf ? quint16(raw) : qint32(raw)) - wf.bias;
+                    if (upd > 0)
+                        title += tr(" · %1 updates (%2 s)")
+                                     .arg(upd)
+                                     .arg(double(upd) / 60.0, 0, 'f', 2);
+                }
             }
             const bool isFoldedSetup = foldSetup && action.command < setupEnd;
             const QString indent = isFoldedSetup ? QStringLiteral("   ") : QString();
-            auto item = new QListWidgetItem(
-                indent + branch + title + tr(" · word %1").arg(step.word), list_);
+            const QString wordSuffix =
+                (!storyMode_ || technicalControlsVisible_) ? tr(" · word %1").arg(step.word)
+                                                           : QString();
+            auto item = new QListWidgetItem(indent + branch + title + wordSuffix, list_);
+            item->setToolTip(tr("%1 (word %2)").arg(title).arg(step.word));
             item->setData(Qt::UserRole, action.command);
             item->setData(Qt::UserRole + 2, item->text());
             item->setData(kActionIndexRole, idx);
@@ -2373,15 +2411,27 @@ void SceneActionEditor::showAction() {
         chooseBtn->setObjectName("sceneActionChoosePose");
         connect(chooseBtn, &QPushButton::clicked, this, [this, idx] { changeStepPose(idx); });
         rightCol->addWidget(chooseBtn);
+        cardLayout->addLayout(rightCol, 1);
         if (opcode == 3 || opcode == 0x14 || opcode == 0x46) {
+            auto *outerCard = new QGroupBox(card->title());
+            outerCard->setObjectName("sceneInlinePoseCard");
+            card->setObjectName(QString{});
+            card->setFlat(true);
+            card->setTitle(QString{});
+            card->layout()->setContentsMargins(0, 0, 0, 0);
+            auto *outerBox = new QVBoxLayout(outerCard);
+            outerBox->setContentsMargins(8, 8, 8, 8);
+            outerBox->setSpacing(6);
+            outerBox->addWidget(card);
             auto *btnRow = new QHBoxLayout;
             btnRow->setSpacing(4);
-            btnRow->addWidget(new QLabel("Direction:"));
+            auto *dirLbl = new QLabel("Direction:");
+            btnRow->addWidget(dirLbl);
             for (int f = 0; f <= 3; ++f) {
                 auto *fBtn = new QPushButton(compassFacingShort(f));
                 fBtn->setObjectName(QString("scenePoseFacing%1").arg(f));
                 fBtn->setToolTip(QString("Set facing to %1").arg(compassFacingLong(f)));
-                fBtn->setMaximumWidth(52);
+                fBtn->setMinimumWidth(56);
                 fBtn->setCheckable(true);
                 fBtn->setChecked(effFacing == f);
                 connect(fBtn, &QPushButton::clicked, this, [this, f] {
@@ -2393,10 +2443,11 @@ void SceneActionEditor::showAction() {
                 btnRow->addWidget(fBtn);
             }
             btnRow->addStretch();
-            rightCol->addLayout(btnRow);
+            outerBox->addLayout(btnRow);
+            fields_->addRow(outerCard);
+        } else {
+            fields_->addRow(card);
         }
-        cardLayout->addLayout(rightCol, 1);
-        fields_->addRow(card);
     }
 
     QFormLayout *targetForm = fields_;
@@ -3473,9 +3524,15 @@ void SceneActionEditor::changeDialogue(bool create, bool choice, bool atPlayhead
             autoWrapBtn = new QPushButton("Auto-wrap && Paginate");
             autoWrapBtn->setObjectName("sceneDialogueAutoWrap");
             autoWrapBtn->setToolTip(
-                "Wrap lines to N64 speech-bubble pixel width (including 8-char @%0 player name) "
-                "and split pages cleanly (2 lines on Page 1, 3 lines on Pages 2+).");
+                "Normalize smart quotes/dashes to ASCII, wrap lines to N64 speech-bubble pixel width "
+                "(including 8-char @%0 player name), and split pages cleanly.");
             toolsLayout->addWidget(autoWrapBtn);
+            auto *sanitizeAsciiBtn = new QPushButton("Convert punctuation to ASCII");
+            sanitizeAsciiBtn->setObjectName("sceneDialogueSanitizeAscii");
+            sanitizeAsciiBtn->setToolTip(
+                "Convert curly quotes, em/en dashes, and ellipses into N64-compatible ASCII characters.");
+            sanitizeAsciiBtn->hide();
+            toolsLayout->addWidget(sanitizeAsciiBtn);
             inlineRawToggle = new QCheckBox("Raw Serifu source");
             inlineRawToggle->setObjectName("sceneDialogueInlineRaw");
             inlineRawToggle->setChecked(startInInlineRaw);
@@ -3483,15 +3540,22 @@ void SceneActionEditor::changeDialogue(bool create, bool choice, bool atPlayhead
             toolsLayout->addStretch();
             form->addRow("Effects", toolsBar);
 
+            auto *textContainer = new QWidget;
+            auto *textBox = new QVBoxLayout(textContainer);
+            textBox->setContentsMargins(0, 0, 0, 0);
+            textBox->setSpacing(6);
             body = new QPlainTextEdit(rich.text);
             body->setObjectName("sceneDialogueText");
-            body->setMinimumSize(420, 115);
-            form->addRow("Text", body);
+            body->setMinimumSize(420, 106);
+            textBox->addWidget(body);
 
             widthMeterLabel = new QLabel;
             widthMeterLabel->setObjectName("sceneDialogueWidthStatus");
             widthMeterLabel->setWordWrap(true);
-            form->addRow(QString(), widthMeterLabel);
+            widthMeterLabel->setMinimumHeight(34);
+            widthMeterLabel->setAlignment(Qt::AlignTop | Qt::AlignLeft);
+            textBox->addWidget(widthMeterLabel);
+            form->addRow("Text", textContainer);
 
             inlineRawEdit = new QPlainTextEdit(rawSerifuDisplay(originalText));
             inlineRawEdit->setObjectName("sceneDialogueInlineRawEdit");
@@ -3500,10 +3564,13 @@ void SceneActionEditor::changeDialogue(bool create, bool choice, bool atPlayhead
             inlineRawEdit->setVisible(startInInlineRaw);
             form->addRow("Raw source", inlineRawEdit);
 
-            auto syncRawMode = [&](bool rawMode) {
+            auto syncRawMode = [&, textContainer, sanitizeAsciiBtn](bool rawMode) {
+                textContainer->setVisible(!rawMode);
                 body->setVisible(!rawMode);
                 if (widthMeterLabel)
                     widthMeterLabel->setVisible(!rawMode);
+                if (rawMode && sanitizeAsciiBtn)
+                    sanitizeAsciiBtn->hide();
                 shakeBox->setEnabled(!rawMode);
                 insertPlayer->setEnabled(!rawMode);
                 if (autoWrapBtn)
@@ -3514,7 +3581,7 @@ void SceneActionEditor::changeDialogue(bool create, bool choice, bool atPlayhead
                 inlineRawEdit->setVisible(rawMode);
                 if (auto *lbl = form->labelForField(inlineRawEdit))
                     lbl->setVisible(rawMode);
-                if (auto *lbl = form->labelForField(body))
+                if (auto *lbl = form->labelForField(textContainer))
                     lbl->setVisible(!rawMode);
             };
             syncRawMode(startInInlineRaw);
@@ -3523,7 +3590,32 @@ void SceneActionEditor::changeDialogue(bool create, bool choice, bool atPlayhead
                 body->insertPlainText("@%0");
                 body->setFocus();
             });
+            connect(sanitizeAsciiBtn, &QPushButton::clicked, &dialog, [first, body] {
+                auto stripRemainingNonAscii = [](QString s) {
+                    s = normalizeSmartPunctuation(std::move(s));
+                    QString out;
+                    out.reserve(s.size());
+                    for (const QChar ch : s) {
+                        if (ch == '\n' || ch == '\r' || (ch.unicode() >= 32 && ch.unicode() <= 126))
+                            out += ch;
+                    }
+                    return out;
+                };
+                const QString normSpeaker = stripRemainingNonAscii(first->text());
+                if (normSpeaker != first->text())
+                    first->setText(normSpeaker);
+                const QString normBody = stripRemainingNonAscii(body->toPlainText());
+                if (normBody != body->toPlainText())
+                    body->setPlainText(normBody);
+                body->setFocus();
+            });
             connect(autoWrapBtn, &QPushButton::clicked, &dialog, [&] {
+                const QString normSpeaker = normalizeSmartPunctuation(first->text());
+                if (normSpeaker != first->text())
+                    first->setText(normSpeaker);
+                const QString normBody = normalizeSmartPunctuation(body->toPlainText());
+                if (normBody != body->toPlainText())
+                    body->setPlainText(normBody);
                 RichDialogueFields cur;
                 cur.speaker = first->text();
                 cur.text = body->toPlainText();
@@ -3590,12 +3682,12 @@ void SceneActionEditor::changeDialogue(bool create, bool choice, bool atPlayhead
         previewNavBar->setContentsMargins(0, 0, 0, 0);
         previewNavBar->addWidget(new QLabel("Live N64 Speech-Bubble Preview:"));
         previewNavBar->addStretch();
-        auto *prevPageBtn = new QPushButton("◀ Prev page");
+        auto *prevPageBtn = new QPushButton("< Prev page");
         prevPageBtn->setObjectName("sceneDialoguePrevPage");
         prevPageBtn->setEnabled(false);
         auto *pageStepLbl = new QLabel("Page 1 / 1");
         pageStepLbl->setObjectName("sceneDialoguePageLabel");
-        auto *nextPageBtn = new QPushButton("Next page ▶");
+        auto *nextPageBtn = new QPushButton("Next page >");
         nextPageBtn->setObjectName("sceneDialogueNextPage");
         nextPageBtn->setEnabled(false);
         previewNavBar->addWidget(prevPageBtn);
@@ -3659,15 +3751,47 @@ void SceneActionEditor::changeDialogue(bool create, bool choice, bool atPlayhead
         });
         connect(previewTimer, &QTimer::timeout, &dialog, [&] {
             try {
-                const auto bytes = encoded();
+                QByteArray bytes;
+                try {
+                    bytes = encoded();
+                } catch (const std::exception &) {
+                    if (choice || (inlineRawToggle && inlineRawToggle->isChecked()))
+                        throw;
+                    auto cleanAscii = [](QString s) {
+                        s = normalizeSmartPunctuation(std::move(s));
+                        QString out;
+                        for (const QChar ch : s) {
+                            if ((ch == '\n' || ch == '\r') ||
+                                (ch.unicode() >= 32 && ch.unicode() <= 126 &&
+                                 ch != '{' && ch != '}'))
+                                out += ch;
+                        }
+                        return out;
+                    };
+                    RichDialogueFields fallback;
+                    fallback.speaker = cleanAscii(first->text());
+                    if (fallback.speaker.trimmed().isEmpty())
+                        fallback.speaker = QStringLiteral("Speaker");
+                    fallback.text = cleanAscii(body->toPlainText());
+                    if (fallback.text.trimmed().isEmpty())
+                        throw;
+                    fallback.playerSpeaker = playerSpeaker && playerSpeaker->isChecked();
+                    fallback.shake = shakeBox && shakeBox->isChecked();
+                    fallback.centered =
+                        create ? speakerActor->currentData().toInt() >= 0 : rich.centered;
+                    fallback.pauseBeforeClose = create ? true : rich.pauseBeforeClose;
+                    bytes = Dialogues::encodeRichSpoken(fallback);
+                }
+                const int previewArchive = archive >= 0 ? archive : 5;
                 auto temp = *project_->dialogues();
                 int pEntry = entry;
-                if (create)
-                    pEntry = temp.appendEntry(table, archive, bytes);
+                if (create || archive < 0 || pEntry < 0)
+                    pEntry = temp.appendEntry(table, previewArchive, bytes);
                 else
-                    temp.setEntry(table, archive, pEntry, bytes);
+                    temp.setEntry(table, previewArchive, pEntry, bytes);
                 if (pEntry < 0 || pEntry > 0x3fff) {
-                    livePreview->clear();
+                    livePreview->setPixmap({});
+                    livePreview->setText("Speech-bubble preview unavailable for this entry.");
                     return;
                 }
                 const quint16 rawEntry =
@@ -3702,7 +3826,7 @@ void SceneActionEditor::changeDialogue(bool create, bool choice, bool atPlayhead
                 const int slot = resources.registerWindow(0x80198be8, 0, 0, 0, 0);
                 auto record = resources.record(slot);
                 put16(record, 0x88, rawEntry);
-                put16(record, 0x96, quint16(archive));
+                put16(record, 0x96, quint16(previewArchive));
                 quint8 wflags = 0x40;
                 if (presetWindowSide == 1 ||
                     (presetWindowSide < 0 && !create && program.commands[at].operands[7] != 0))
@@ -3742,12 +3866,17 @@ void SceneActionEditor::changeDialogue(bool create, bool choice, bool atPlayhead
                 const QImage pixels(reinterpret_cast<const uchar *>(img.rgba.constData()), 320, 240,
                                     QImage::Format_RGBA8888);
                 const QImage cropped = pixels.copy(0, 72, 320, 156);
-                const QSize targetSize =
-                    cropped.size().scaled(livePreview->size() - QSize(8, 8), Qt::KeepAspectRatio);
+                const QSize avail =
+                    livePreview->width() > 64 && livePreview->height() > 64
+                        ? livePreview->size() - QSize(8, 8)
+                        : QSize(472, 167);
+                const QSize targetSize = cropped.size().scaled(avail, Qt::KeepAspectRatio);
+                livePreview->setText({});
                 livePreview->setPixmap(QPixmap::fromImage(cropped).scaled(
                     targetSize, Qt::KeepAspectRatio, Qt::FastTransformation));
             } catch (const std::exception &) {
-                livePreview->clear();
+                livePreview->setPixmap({});
+                livePreview->setText("Enter dialogue text above to preview the N64 speech bubble.");
             }
         });
 
@@ -3805,16 +3934,22 @@ void SceneActionEditor::changeDialogue(bool create, bool choice, bool atPlayhead
                 previewPageCount = rawCount + 1;
                 syncPageNavButtons();
             }
+            if (auto *sanBtn = dialog.findChild<QPushButton *>("sceneDialogueSanitizeAscii")) {
+                const bool showSanitize =
+                    !choice && !(inlineRawToggle && inlineRawToggle->isChecked()) &&
+                    (hasNonAsciiOrSmartPunctuation(first->text()) ||
+                     (body && hasNonAsciiOrSmartPunctuation(body->toPlainText())));
+                sanBtn->setVisible(showSanitize);
+            }
             try {
                 encoded();
                 status->clear();
                 buttons->button(QDialogButtonBox::Ok)->setEnabled(true);
-                previewTimer->start();
             } catch (const std::exception &e) {
                 status->setText(QString::fromUtf8(e.what()));
                 buttons->button(QDialogButtonBox::Ok)->setEnabled(false);
-                livePreview->clear();
             }
+            previewTimer->start();
         };
         connect(first, &QLineEdit::textChanged, &dialog, validate);
         if (playerSpeaker)
@@ -3926,6 +4061,7 @@ void SceneActionEditor::changeDialogue(bool create, bool choice, bool atPlayhead
         editing_ = false;
         refresh(at);
         emit commandSelected(at);
+        emit actionActivated(at);
         if (changed_)
             changed_();
     } catch (const std::exception &e) {

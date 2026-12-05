@@ -105,6 +105,23 @@ ShopEditor::ShopEditor(Project *project, QUndoStack *undo, std::function<void()>
     project_->loadScenarios();
     project_->loadIconArtwork();
     auto layout = new QVBoxLayout(this);
+    returnBar_ = new QWidget;
+    returnBar_->setObjectName("shopReturnBar");
+    auto returnLayout = new QHBoxLayout(returnBar_);
+    returnLayout->setContentsMargins(0, 0, 0, 4);
+    returnButton_ = new QPushButton("← Back to Scenario");
+    returnButton_->setObjectName("shopBackToScenario");
+    returnLayout->addWidget(returnButton_);
+    returnLayout->addStretch();
+    returnBar_->hide();
+    layout->addWidget(returnBar_);
+    connect(returnButton_, &QPushButton::clicked, this, [this] {
+        const auto cb = std::move(returnCallback_);
+        returnCallback_ = {};
+        returnBar_->hide();
+        if (cb)
+            cb();
+    });
     scope_ = new QComboBox;
     scope_->setObjectName("shopScope");
     scope_->addItems({"This scenario", "All shops"});
@@ -524,5 +541,12 @@ void ShopEditor::change(bool equipment, int operation) {
          stock);
     if (operation == 0)
         i.list->setCurrentRow(i.list->count() - 1);
+}
+void ShopEditor::setReturnCallback(const QString &label, std::function<void()> callback) {
+    returnCallback_ = std::move(callback);
+    if (returnButton_)
+        returnButton_->setText(label.isEmpty() ? QStringLiteral("← Back to Scenario") : label);
+    if (returnBar_)
+        returnBar_->setVisible(bool(returnCallback_));
 }
 } // namespace lordly

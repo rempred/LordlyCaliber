@@ -21,6 +21,7 @@ class ShopEditor : public QWidget {
     void selectShop(int id, int town = -1);
     void showAllShops();
     void setPriceCalculatorExpanded(bool expanded);
+    void setReturnCallback(const QString &label, std::function<void()> callback);
 
   private:
     struct Inventory {
@@ -54,5 +55,8 @@ class ShopEditor : public QWidget {
     QSpinBox *year_, *month_, *day_, *goth_, *owned_;
     QLabel *purchase_ = nullptr;
     QPushButton *priceCalcToggle_ = nullptr;
+    QWidget *returnBar_ = nullptr;
+    QPushButton *returnButton_ = nullptr;
+    std::function<void()> returnCallback_;
 };
 } // namespace lordly

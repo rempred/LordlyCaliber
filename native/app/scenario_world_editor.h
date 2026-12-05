@@ -1,5 +1,7 @@
 #pragma once
 #include "engine/project.h"
+#include <QJsonObject>
+#include <QMultiMap>
 #include <QWidget>
 #include <functional>
 class QUndoStack;
@@ -8,6 +10,7 @@ class QSpinBox;
 class QComboBox;
 class QCheckBox;
 class QLabel;
+class QListWidget;
 class QPushButton;
 namespace lordly {
 class ScenarioWorldEditor : public QWidget {
@@ -17,9 +20,21 @@ class ScenarioWorldEditor : public QWidget {
     void refresh(int key);
     void selectObject(bool treasure, int row);
     std::function<void(int, int)> editShop;
+    std::function<void(int, const QString &)> addTownEvent;
+    std::function<void(int, const QString &, int)> openTownEvent;
+
+  protected:
+    void showEvent(QShowEvent *event) override;
 
   private:
+    struct TownEventEntry {
+        int evRow = -1;
+        QString authoredId;
+        int entryOffset = -1;
+        QString label;
+    };
     void showSite();
+    void refreshTownEvents();
     void showTreasure();
     void fillItems();
     int siteId() const;
@@ -44,6 +59,12 @@ class ScenarioWorldEditor : public QWidget {
     QVector<QCheckBox *> facilities_;
     QMap<int, int> rememberedShops_;
     QMap<int, int> rememberedMorale_;
-    QLabel *notice_, *siteHelp_, *flag_;
+    QLabel *notice_, *siteHelp_, *flag_, *townEventsEmpty_ = nullptr;
+    QListWidget *townEventsList_ = nullptr;
+    QPushButton *addTownEventButton_ = nullptr;
+    int cachedEventsKey_ = -1;
+    QJsonObject cachedEventsEdits_;
+    QMultiMap<int, TownEventEntry> cachedTownEvents_;
+    bool townEventsDirty_ = false;
 };
 } // namespace lordly

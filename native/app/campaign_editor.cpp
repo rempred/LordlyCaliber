@@ -581,7 +581,10 @@ CampaignEditor::CampaignEditor(Project *p, QUndoStack *undo, std::function<void(
     badgeArea->adjustSize();
     tabs_->tabBar()->setTabButton(storylineTab,QTabBar::RightSide,badgeArea);
     tabs_->setCurrentWidget(scenarios_);
-    events_->editCutscene = [this](int selector,int row,int at) { openCutscene(selector,row,at); };
+    events_->editCutscene = [this](int selector,int row,int at) { openCutscene(selector,row,at,false,{}); };
+    events_->editCutsceneWithRule = [this](int selector,int row,int at,const QString &authoredId) {
+        openCutscene(selector,row,at,false,authoredId);
+    };
     scenarios_->openStoryline = [this](int key) {
         const auto rows = project_->sceneEvents()->scenarioRows(key);
         revealAncestors(story_);
@@ -600,8 +603,12 @@ CampaignEditor::CampaignEditor(Project *p, QUndoStack *undo, std::function<void(
         }
     };
     for (auto child : scenarios_->findChildren<QWidget *>())
-        if (auto events = dynamic_cast<ScenarioEventEditor *>(child))
-            events->editCutscene = [this](int selector,int row,int at) { openCutscene(selector,row,at); };
+        if (auto events = dynamic_cast<ScenarioEventEditor *>(child)) {
+            events->editCutscene = [this](int selector,int row,int at) { openCutscene(selector,row,at,true,{}); };
+            events->editCutsceneWithRule = [this](int selector,int row,int at,const QString &authoredId) {
+                openCutscene(selector,row,at,true,authoredId);
+            };
+        }
     connect(flowChaos_, &QSpinBox::valueChanged, this, [this] {
         if (!loading_)
             refreshFlow();
@@ -898,10 +905,13 @@ void CampaignEditor::selectNode(int node) {
             return;
         }
 }
-void CampaignEditor::selectEvent(int row, int offset) {
+void CampaignEditor::selectEvent(int row, int offset, const QString &authoredId) {
     revealAncestors(story_);
     story_->setCurrentWidget(events_);
-    events_->selectEventRow(row, offset);
+    if (!authoredId.isEmpty())
+        events_->selectEventRule(row, offset, authoredId);
+    else
+        events_->selectEventRow(row, offset);
 }
 QTabWidget *CampaignEditor::takeStorylineTabs() {
     if (!story_ || !tabs_) return story_;
@@ -916,7 +926,8 @@ QTabWidget *CampaignEditor::takeStorylineTabs() {
 void CampaignEditor::addWorkspaceTab(QWidget *page, const QString &title) {
     if (page && tabs_) tabs_->addTab(page, title);
 }
-void CampaignEditor::openCutscene(int selector,int eventRow,int requestOffset) {
+void CampaignEditor::openCutscene(int selector, int eventRow, int requestOffset,
+                                  bool fromScenarioTab, const QString &authoredId) {
     for (const auto &id : project_->scenePrograms()->scenes())
         if (project_->scenePrograms()->resource(id).selectors.contains(selector)) {
             revealAncestors(story_);
@@ -933,10 +944,17 @@ void CampaignEditor::openCutscene(int selector,int eventRow,int requestOffset) {
                     scenes->item(row)->data(Qt::UserRole + 1).toString() == id.authoredId) {
                     scenes->setCurrentRow(row);
                     scenes->scrollToItem(scenes->item(row));
-                    if (auto *ce = story_->findChild<CutsceneEditor *>())
-                        ce->setReturnLocation(eventRow >= 0
-                                                  ? EditLocation{"story-event", eventRow, requestOffset}
-                                                  : EditLocation{});
+                    if (auto *ce = story_->findChild<CutsceneEditor *>()) {
+                        const EditLocation ret =
+                            eventRow >= 0
+                                ? EditLocation{fromScenarioTab ? QStringLiteral("scenario-event-rule")
+                                                               : QStringLiteral("story-event"),
+                                               eventRow, requestOffset, authoredId}
+                                : EditLocation{};
+                        ce->setReturnLocation(ret, fromScenarioTab
+                                                       ? QStringLiteral("← Back to Scenario Events")
+                                                       : QStringLiteral("← Back to Event Row"));
+                    }
                     if(eventRow>=0 && requestOffset>=0)
                         if(auto preview=story_->currentWidget()->findChild<ScenePreview *>())
                             preview->selectEventLaunch(eventRow,requestOffset);

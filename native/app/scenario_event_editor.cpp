@@ -1,5 +1,6 @@
 #include "app/scenario_event_editor.h"
 #include "app/event_flow_editor.h"
+#include "app/event_tree_dialog.h"
 #include "app/scenario_flowchart.h"
 #include "app/pending_edits.h"
 #include <QScopedValueRollback>
@@ -14,6 +15,7 @@
 #include <QJsonDocument>
 #include <QInputDialog>
 #include <QLabel>
+#include <QLineEdit>
 #include <QMessageBox>
 #include <QPushButton>
 #include <QShowEvent>
@@ -79,7 +81,7 @@ ScenarioEventEditor::ScenarioEventEditor(Project *p, QUndoStack *undo, std::func
     rows_ = new QComboBox; rows_->setObjectName("scenarioEventRow");
     rows_->setMinimumContentsLength(22);rows_->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
     contextBar->addWidget(rows_,1);
-    auto *programSearch = new QLineEdit;
+    auto *programSearch = programSearch_ = new QLineEdit;
     programSearch->setObjectName("scenarioEventProgramSearch");
     programSearch->setPlaceholderText("Jump to mission, location, or row #…");
     programSearch->setClearButtonEnabled(true);
@@ -116,7 +118,8 @@ ScenarioEventEditor::ScenarioEventEditor(Project *p, QUndoStack *undo, std::func
     views_=new QStackedWidget;outer->addWidget(views_,1);
     eventsView_=new EventFlowEditor(project_,undo_,[this]{refresh();changed_();},this);views_->addWidget(eventsView_);
     eventsView_->rawInstructions=[this](int at){setRawInstructions(true);selectEventRow(rows_->currentData().toInt(),at);};
-    eventsView_->editCutscene=[this](int selector,int row,int at){if(editCutscene)editCutscene(selector,row,at);};
+    eventsView_->editCutscene=[this](int selector,int row,int at){if(editCutsceneWithRule)editCutsceneWithRule(selector,row,at,{});else if(editCutscene)editCutscene(selector,row,at);};
+    eventsView_->editCutsceneWithRule=[this](int selector,int row,int at,const QString &authoredId){if(editCutsceneWithRule)editCutsceneWithRule(selector,row,at,authoredId);else if(editCutscene)editCutscene(selector,row,at);};
     eventsView_->openEventProgram=[this](int row){selectEventRow(row);};
     eventsView_->openEventInstruction=[this](int row,int at){setRawInstructions(false);selectEventRow(row,at);};
     auto rawPage=new QWidget;views_->addWidget(rawPage);auto layout = new QVBoxLayout(rawPage);layout->setContentsMargins(0,0,0,0);
@@ -324,12 +327,64 @@ void ScenarioEventEditor::selectScenario(int key) {
 }
 void ScenarioEventEditor::selectLocation(int location) {
     if(location<1||location>40)return;
+    singleScenarioMode_=false;
+    if(otherPrograms_)otherPrograms_->show();
+    if(programSearch_)programSearch_->show();
     const bool changed=location_!=location||!allRows_;location_=location;allRows_=true;
     if(changed){const QSignalBlocker block(otherPrograms_);otherPrograms_->setChecked(false);}
     if(changed||!contexts_)refresh();
 }
-void ScenarioEventEditor::showAllRows() { allRows_=true;all_->setChecked(true);refresh(); }
+void ScenarioEventEditor::showAllRows() { singleScenarioMode_=false;allRows_=true;all_->setChecked(true);if(otherPrograms_)otherPrograms_->show();if(programSearch_)programSearch_->show();refresh(); }
+void ScenarioEventEditor::setSingleScenarioMode(bool single) {
+    singleScenarioMode_ = single;
+    if (single) {
+        const QSignalBlocker block(otherPrograms_);
+        otherPrograms_->setChecked(false);
+        otherPrograms_->hide();
+        if (programSearch_)
+            programSearch_->hide();
+    } else {
+        otherPrograms_->show();
+        if (programSearch_)
+            programSearch_->show();
+    }
+    if (isVisible())
+        refresh();
+}
 void ScenarioEventEditor::setRawInstructions(bool enabled){if(enabled)viewChoice_->setCurrentIndex(0);raw_->setChecked(enabled);}
+void ScenarioEventEditor::selectEventRule(int row, int offset, const QString &authoredId) {
+    setRawInstructions(false);
+    viewChoice_->setCurrentIndex(0);
+    selectEventRow(row, offset);
+    if (!authoredId.isEmpty() && eventsView_)
+        eventsView_->selectAuthoredRule(authoredId);
+}
+void ScenarioEventEditor::openTownCutsceneDraft(int siteTarget, const QString &siteName) {
+    setRawInstructions(false);
+    viewChoice_->setCurrentIndex(0);
+    {
+        const QSignalBlocker b1(otherPrograms_);
+        otherPrograms_->setChecked(false);
+    }
+    {
+        const QSignalBlocker b2(phases_);
+        phases_->setCurrentIndex(1);
+    }
+    refresh();
+    const int evRow = rows_->currentIndex() >= 0 ? rows_->currentData().toInt() : -1;
+    if (evRow < 0 || !EventAuthoring::supported(evRow) || !eventsView_)
+        return;
+    const QString cleanTown = siteName.trimmed().isEmpty()
+                                  ? QString("Town %1").arg(siteTarget)
+                                  : siteName.trimmed();
+    QJsonObject draft;
+    draft["name"] = QString("%1 liberation").arg(cleanTown);
+    draft["group"] = 1;
+    draft["target"] = siteTarget;
+    const int selScene = preferredEventSceneSelector(project_, evRow, 1);
+    draft["nodes"] = QJsonArray{QJsonObject{{"type", "scene"}, {"scene", selScene}}};
+    eventsView_->editTree({}, {0}, -1, draft);
+}
 void ScenarioEventEditor::selectEventRow(int row, int offset) {
     if(offset>=0)viewChoice_->setCurrentIndex(0);
     if(!contexts_)refresh();
@@ -387,9 +442,14 @@ void ScenarioEventEditor::refreshContext(){
     locations_->setCurrentIndex(locations_->findData(location_));
     const bool showPicker=!otherPrograms_->isChecked()&&(allRows_||locations_->count()>1);
     locations_->setVisible(showPicker);
-    locationLabel_->setVisible(!otherPrograms_->isChecked());
+    locationLabel_->setVisible(!otherPrograms_->isChecked() && (!singleScenarioMode_ || showPicker));
     locationLabel_->setText(showPicker?"Map location":location_>0?project_->campaignMap()->name(location_):"Selected scenario");
     phases_->setVisible(!otherPrograms_->isChecked());
+    if (singleScenarioMode_) {
+        otherPrograms_->hide();
+        if (programSearch_)
+            programSearch_->hide();
+    }
     // Keep empty phases selectable so the reason is clear instead of silently
     // switching the user's activity when a location has no corresponding event.
 }

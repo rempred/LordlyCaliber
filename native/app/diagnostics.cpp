@@ -68,7 +68,9 @@ void message(QtMsgType type,const QMessageLogContext &context,const QString &tex
 }
 }
 QString Diagnostics::folder() {
-    return directory.isEmpty()?QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation)+"/Crash logs":directory;
+    if(!directory.isEmpty())return directory;
+    const auto custom=qEnvironmentVariable("LORDLY_SETTINGS_DIR");
+    return (!custom.isEmpty()?custom:QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation))+"/Crash logs";
 }
 QStringList Diagnostics::crashReports() {
     QStringList result;

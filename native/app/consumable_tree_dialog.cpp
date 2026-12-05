@@ -53,7 +53,7 @@ class EffectTreeView final : public DroppableView<QTreeWidget> {
         setDefaultDropAction(Qt::MoveAction);
         setDropIndicatorShown(false);
         setAutoExpandDelay(500);
-        setToolTip("Click any step to edit it below, or drag an effect onto WHEN, THEN or ELSE to move it.");
+        setToolTip("Click any step to edit it below, or drag an effect onto THEN or ELSE to move it.");
     }
 
   protected:
@@ -139,6 +139,12 @@ class EffectTreeView final : public DroppableView<QTreeWidget> {
         if (!sourceItem(event) || !(event->possibleActions() & Qt::MoveAction) || !target ||
             !target->data(0, ConsumableBranchRole).isValid())
             return nullptr;
+        if (target == topLevelItem(0)) {
+            for (int i = 0; i < target->childCount(); ++i) {
+                if (target->child(i)->data(0, ConsumableNodeRole).toJsonObject()["type"] == "if")
+                    return nullptr;
+            }
+        }
         return target;
     }
     MoveConsumableEffect move_;

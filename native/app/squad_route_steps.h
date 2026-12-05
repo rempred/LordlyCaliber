@@ -37,6 +37,10 @@ class SquadRouteSteps : public QWidget {
     void change(const QString &, const std::function<void(Scenarios &)> &);
     void transition();
     void addStep();
+    void insertStepBefore();
+    void moveStep(int delta);
+    void removeStep();
+    bool canSwapLinear(int firstRow, int secondRow) const;
     QByteArray defaultTrigger(int kind) const;
     void writeTrigger(int slot, const QByteArray &, bool create = false);
     QString destination(int x, int z) const;
@@ -57,7 +61,7 @@ class SquadRouteSteps : public QWidget {
     std::optional<QPoint> areaCorner_;
     QSpinBox *x_, *z_;
     QLabel *notice_, *scope_, *heading_;
-    QPushButton *pick_, *add_, *advanced_, *leader_;
+    QPushButton *pick_, *add_, *insertBefore_, *moveUp_, *moveDown_, *remove_, *advanced_, *leader_;
     QCheckBox *shared_;
 };
 }

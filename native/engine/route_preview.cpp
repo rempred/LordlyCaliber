@@ -68,7 +68,21 @@ RoutePreview RoutePreview::squad(const Rom &rom, const Scenarios &scenarios,
             out.detail.prepend(QString("Movement group: showing Squad %1's route; follower formation offsets vary. ")
                               .arg(u8(deployments[leader], 0) & 127));
         if (!movementData.entries().contains(out.movementType)) throw Error("Unknown squad movement type");
-        if (movementData.behavior(out.movementType) == 7) { out.message = "This squad cannot move with its current setup."; return out; }
+        if (movementData.behavior(out.movementType) == 7) {
+            const int leaderSource = (u8(deployments[leader], 0) & 127) + 1;
+            const bool bossLocked =
+                (leaderSource == 31 && key != 8) ||
+                (leaderSource == 32 && QSet<int>{39, 45, 46, 47, 60}.contains(key));
+            out.message = bossLocked
+                              ? QString("This squad cannot move with its current setup (Squad %1 "
+                                        "is a stationary boss slot in the game engine; use Squad %2+ "
+                                        "for mobile patrols).")
+                                    .arg(leaderSource - 1)
+                                    .arg(leaderSource)
+                              : QStringLiteral("This squad cannot move with its current setup "
+                                               "(its classes use Immobile movement).");
+            return out;
+        }
         auto map = maps.source(key).map;
         map.points = maps.points(key);
         const auto start = map.placement(u8(deployments[leader], 3), u8(deployments[leader], 4));

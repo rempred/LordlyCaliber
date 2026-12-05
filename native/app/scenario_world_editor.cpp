@@ -2,11 +2,15 @@
 #include "app/shared_impact.h"
 #include "app/scenario_world_editor.h"
 #include "app/shop_editor.h"
+#include "engine/event_flow.h"
 #include <QCheckBox>
 #include <QComboBox>
 #include <QFormLayout>
+#include <QGroupBox>
+#include <QJsonArray>
 #include <QLabel>
 #include <QLineEdit>
+#include <QListWidget>
 #include <QGridLayout>
 #include <QPushButton>
 #include <QSignalBlocker>
@@ -142,8 +146,43 @@ ScenarioWorldEditor::ScenarioWorldEditor(Project *project, QUndoStack *undo,
     allegiance_->addItem("Allied", 1);
     allegiance_->addItem("Enemy", 2);
     form->addRow("Initial allegiance", allegiance_);
+    auto eventsBox = new QGroupBox("Town events");
+    eventsBox->setObjectName(prefix_ + "TownEventsGroup");
+    auto eventsLayout = new QVBoxLayout(eventsBox);
+    eventsLayout->setContentsMargins(6, 6, 6, 6);
+    eventsLayout->setSpacing(4);
+    townEventsEmpty_ = new QLabel("No arrival or stronghold events target this town yet.");
+    townEventsEmpty_->setObjectName(prefix_ + "TownEventsEmpty");
+    townEventsEmpty_->setWordWrap(true);
+    townEventsEmpty_->setStyleSheet("color: #6a5233;");
+    eventsLayout->addWidget(townEventsEmpty_);
+    townEventsList_ = new QListWidget;
+    townEventsList_->setObjectName(prefix_ + "TownEventsList");
+    townEventsList_->setWordWrap(true);
+    townEventsList_->setMaximumHeight(88);
+    townEventsList_->setToolTip("Double-click a rule to open it in Scenarios → Events.");
+    townEventsList_->hide();
+    eventsLayout->addWidget(townEventsList_);
+    connect(townEventsList_, &QListWidget::itemActivated, this, [this](QListWidgetItem *item) {
+        if (!item || !openTownEvent)
+            return;
+        openTownEvent(item->data(Qt::UserRole).toInt(),
+                      item->data(Qt::UserRole + 1).toString(),
+                      item->data(Qt::UserRole + 2).toInt());
+    });
+    addTownEventButton_ = new QPushButton("+ Add liberation / visit cutscene…");
+    addTownEventButton_->setObjectName(prefix_ + "AddTownEvent");
+    addTownEventButton_->setToolTip(
+        "Create an Arrive at town rule for this stronghold (with optional once-only friendly liberation preset and cutscene).");
+    eventsLayout->addWidget(addTownEventButton_);
+    connect(addTownEventButton_, &QPushButton::clicked, this, [this] {
+        if (siteRow_ >= 0 && addTownEvent)
+            addTownEvent(siteRow_, name_->text().trimmed());
+    });
+    siteLayout->addWidget(eventsBox);
     auto restoreSite = new QPushButton("Restore loaded site metadata");
     restoreSite->setObjectName(prefix_ + "SiteRestore");
+    restoreSite->setToolTip("Restore this site's name, morale, type, and facilities from the loaded ROM (Ctrl+Z undoes).");
     siteLayout->addWidget(restoreSite);
     siteLayout->addStretch();
     treasureFields_ = new QWidget;
@@ -269,9 +308,15 @@ ScenarioWorldEditor::ScenarioWorldEditor(Project *project, QUndoStack *undo,
                [this](ScenarioWorld &next) { next.restoreScenario(key_); });
     });
     watchContentChanges(undo_, this, [this] {
+        cachedEventsKey_ = -1;
         refresh(key_);
         changed_();
     });
+}
+void ScenarioWorldEditor::showEvent(QShowEvent *event) {
+    QWidget::showEvent(event);
+    if (townEventsDirty_)
+        refreshTownEvents();
 }
 void ScenarioWorldEditor::refresh(int key) {
     // Undo can remove a newly created shop. Its ID may then be reused by a
@@ -337,7 +382,66 @@ void ScenarioWorldEditor::showSite() {
     siteHelp_->setObjectName(prefix_ == "world" ? QString("townEditImpact") : prefix_ + "Impact");
     showEditImpact(siteHelp_, "Town details and shop are shared by these missions",
                    findProjectUses(*project_, "town", id), "Allegiance changes only the selected mission. Changes apply automatically and can be undone.");
+    if (townEventsList_ && townEventsEmpty_) {
+        if (isVisible())
+            refreshTownEvents();
+        else
+            townEventsDirty_ = true;
+    }
     loading_ = false;
+}
+void ScenarioWorldEditor::refreshTownEvents() {
+    if (!townEventsList_ || !townEventsEmpty_)
+        return;
+    townEventsDirty_ = false;
+    const QSignalBlocker blockEvents(townEventsList_);
+    townEventsList_->clear();
+    if (siteId() < 0)
+        return;
+    try {
+        project_->loadSceneEvents();
+        project_->loadScenePrograms();
+        const QJsonObject curEdits = project_->sceneEvents()->flagEdits();
+        if (cachedEventsKey_ != key_ || cachedEventsEdits_ != curEdits) {
+            cachedTownEvents_.clear();
+            cachedEventsKey_ = key_;
+            cachedEventsEdits_ = curEdits;
+            for (int evRow : project_->sceneEvents()->scenarioRows(key_)) {
+                QMap<QString, int> authoredTargets;
+                for (const auto &v :
+                     curEdits[QString::number(evRow)].toObject()["trees"].toArray()) {
+                    const auto t = v.toObject();
+                    authoredTargets[t["id"].toString()] = t["target"].toInt(-1);
+                }
+                const auto events = EventFlow::read(project_->rom(), *project_->sceneEvents(),
+                                                    *project_->scenePrograms(), evRow);
+                for (const auto &ev : events) {
+                    if (ev.group != 1 && ev.group != 2)
+                        continue;
+                    const int tgt =
+                        !ev.authoredId.isEmpty()
+                            ? authoredTargets.value(ev.authoredId, -1)
+                            : (ev.triggerFields.isEmpty() ? -1 : ev.triggerFields.first().value);
+                    if (tgt <= 0)
+                        continue;
+                    cachedTownEvents_.insert(
+                        tgt, {evRow, ev.authoredId, ev.entry,
+                              QString("%1 · %2").arg(ev.trigger, ev.title)});
+                }
+            }
+        }
+        const auto matches = cachedTownEvents_.values(siteRow_ + 1);
+        for (auto it = matches.crbegin(); it != matches.crend(); ++it) {
+            auto *item = new QListWidgetItem(it->label, townEventsList_);
+            item->setData(Qt::UserRole, it->evRow);
+            item->setData(Qt::UserRole + 1, it->authoredId);
+            item->setData(Qt::UserRole + 2, it->entryOffset);
+        }
+    } catch (const std::exception &) {
+    }
+    const bool hasRules = townEventsList_->count() > 0;
+    townEventsList_->setVisible(hasRules);
+    townEventsEmpty_->setVisible(!hasRules);
 }
 void ScenarioWorldEditor::editSite(const QString &label,
                                   const std::function<void(QByteArray &)> &edit) {

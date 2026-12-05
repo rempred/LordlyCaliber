@@ -14890,6 +14890,410 @@ QVERIFY(editor.grab().save("campaign-world-map.png"));
         QVERIFY(sawDialog);
         QVERIFY(QApplication::clipboard()->text().contains("Lordly Caliber v" + expectedVer));
     }
+    void effectComposerMultiPieceGuidesAndAlign() {
+        const auto path = qEnvironmentVariable("LORDLY_TEST_ROM");
+        if (path.isEmpty())
+            QSKIP("Private ROM required");
+        auto project = Project::fromRom(Rom::open(path));
+
+        SpriteAsset cyanSprite;
+        cyanSprite.id = SpriteLibrary::newId();
+        cyanSprite.name = "Thunderbird";
+        cyanSprite.size = QSize(24, 24);
+        QImage cyanImg(24, 24, QImage::Format_RGBA8888);
+        cyanImg.fill(QColor(0, 220, 255, 255));
+        SpriteAssetFrame cyanFrame;
+        cyanFrame.id = SpriteLibrary::newId();
+        cyanFrame.name = "Frame 1";
+        cyanFrame.ticks = 1;
+        cyanFrame.layers.append(SpriteLayer{SpriteLibrary::newId(), "Base", true, {0, 0}, cyanImg});
+        cyanSprite.frames.append(cyanFrame);
+
+        SpriteAsset goldSprite;
+        goldSprite.id = SpriteLibrary::newId();
+        goldSprite.name = "Fireball";
+        goldSprite.size = QSize(24, 24);
+        QImage goldImg(24, 24, QImage::Format_RGBA8888);
+        goldImg.fill(QColor(255, 160, 20, 255));
+        SpriteAssetFrame goldFrame;
+        goldFrame.id = SpriteLibrary::newId();
+        goldFrame.name = "Frame 1";
+        goldFrame.ticks = 1;
+        goldFrame.layers.append(SpriteLayer{SpriteLibrary::newId(), "Base", true, {0, 0}, goldImg});
+        goldSprite.frames.append(goldFrame);
+
+        EffectComposition comp;
+        comp.name = "Dual Impact";
+        comp.size = QSize(128, 128);
+        comp.duration = 90;
+        EffectPiece p0;
+        p0.id = SpriteLibrary::newId();
+        p0.name = "Thunderbird · Effect 6";
+        p0.artwork = cyanSprite;
+        p0.start = 0;
+        p0.duration = 30;
+        p0.from = QPoint(-24, 18);
+        p0.to = QPoint(-24, 18);
+        EffectPiece p1;
+        p1.id = SpriteLibrary::newId();
+        p1.name = "Fireball · Effect 8";
+        p1.artwork = goldSprite;
+        p1.start = 35;
+        p1.duration = 30;
+        p1.from = QPoint(40, -12);
+        p1.to = QPoint(50, -8);
+        comp.pieces = {p0, p1};
+
+        EffectComposer dlg(&project, comp, nullptr, false);
+        dlg.resize(1100, 740);
+        dlg.show();
+        QCoreApplication::processEvents();
+
+        auto *pieces = dlg.findChild<QListWidget *>("compositionPieces");
+        auto *time = dlg.findChild<QSlider *>("compositionTime");
+        auto *placeStart = dlg.findChild<QPushButton *>("compositionPlaceStart");
+        auto *placeEnd = dlg.findChild<QPushButton *>("compositionPlaceEnd");
+        auto *showOthers = dlg.findChild<QCheckBox *>("compositionShowOtherPieces");
+        auto *alignBtn = dlg.findChild<QPushButton *>("compositionAlignPiece");
+        auto *canvas = dlg.findChild<QWidget *>("compositionCanvas");
+        QVERIFY(pieces && time && placeStart && placeEnd && showOthers && alignBtn && canvas);
+        QCOMPARE(pieces->count(), 2);
+        QVERIFY(showOthers->isChecked());
+
+        // Pause scrubber at tick 89 (outside both pieces), then select Fireball (row 0 = top piece p1)
+        time->setValue(89);
+        pieces->setCurrentRow(1);
+        QCoreApplication::processEvents();
+        QCOMPARE(time->value(), 0); // Thunderbird active start
+        pieces->setCurrentRow(0);
+        QCoreApplication::processEvents();
+        QCOMPARE(time->value(), 35); // Fireball active start!
+        QVERIFY(placeStart->text().contains("(40, -12)"));
+        QVERIFY(placeEnd->text().contains("(50, -8)"));
+
+        // Ghost guide rendering difference when Show other pieces is checked vs unchecked
+        const QImage withGhosts = canvas->grab().toImage();
+        showOthers->setChecked(false);
+        QCoreApplication::processEvents();
+        const QImage withoutGhosts = canvas->grab().toImage();
+        QVERIFY(withGhosts != withoutGhosts);
+        showOthers->setChecked(true);
+        QCoreApplication::processEvents();
+
+        // Use 1-click Align to… menu to match Thunderbird's Start & End (-24, 18)
+        QMenu *menu = alignBtn->menu();
+        QVERIFY(menu);
+        QMetaObject::invokeMethod(menu, "aboutToShow");
+        bool triggeredMatch = false;
+        for (QAction *act : menu->actions()) {
+            if (act->text().contains("Match Thunderbird") && act->text().contains("Start")) {
+                act->trigger();
+                triggeredMatch = true;
+                break;
+            }
+        }
+        QVERIFY(triggeredMatch);
+        QCoreApplication::processEvents();
+        QCOMPARE(dlg.composition().pieces[1].from, QPoint(-24, 18));
+        QCOMPARE(dlg.composition().pieces[1].to, QPoint(-24, 18));
+        QVERIFY(placeStart->text().contains("(-24, 18)"));
+        QVERIFY(placeEnd->text().contains("(-24, 18)"));
+    }
+    void scenariosWorkstationsSyncAndNonOverlappingLayout() {
+        const auto path = qEnvironmentVariable("LORDLY_TEST_ROM");
+        if (path.isEmpty())
+            QSKIP("Private ROM required");
+        auto project = Project::fromRom(Rom::open(path));
+        project.loadScenarios();
+        project.loadWorld();
+        project.loadShops();
+        project.loadEncounters();
+        project.loadSceneEvents();
+        project.loadScenePrograms();
+        QUndoStack undo;
+        ScenarioEditor editor(&project, &undo, [] {});
+        editor.resize(1440, 900);
+        editor.show();
+        editor.selectScenario(1);
+        QCoreApplication::processEvents();
+
+        auto *browse = editor.findChild<QPushButton *>("scenarioBrowse");
+        auto *nav = editor.findChild<QTabBar *>("scenarioNavigation");
+        QVERIFY(browse && nav);
+        QCOMPARE(browse->text(), QString("◂ Scenarios"));
+
+        // Select Squad 32 on Map and verify Starting position is at top + zero step/trigger overlap
+        auto *mapObjects = editor.findChild<QListWidget *>("mapObjects");
+        QVERIFY(mapObjects);
+        int sq32Row = -1, buchananSiteRow = -1;
+        const auto &deps = project.scenarios()->scenario(1).layout.deployments;
+        for (int i = 0; i < deps.size(); ++i)
+            if ((u8(deps[i], 0) & 127) == 32)
+                sq32Row = i;
+        QVERIFY(sq32Row >= 0);
+        for (int i = 0; i < mapObjects->count(); ++i) {
+            auto *it = mapObjects->item(i);
+            if (it->data(Qt::UserRole).toInt() == int(MapObject::Squad) &&
+                it->data(Qt::UserRole + 1).toInt() == sq32Row) {
+                mapObjects->setCurrentRow(i);
+                break;
+            }
+        }
+        QCoreApplication::processEvents();
+
+        auto *startPoint = editor.findChild<QComboBox *>("mapPlacementPoint");
+        auto *squadTabs = editor.findChild<QTabWidget *>("mapSquadTabs");
+        QVERIFY(startPoint && squadTabs && startPoint->isVisible() && squadTabs->isVisible());
+        const QPoint startGlobal = startPoint->mapToGlobal(QPoint(0, 0));
+        const QPoint tabsGlobal = squadTabs->mapToGlobal(QPoint(0, 0));
+        QVERIFY2(startGlobal.y() < tabsGlobal.y(),
+                 "Starting position must appear above mapSquadTabs");
+
+        // Switch to Squads -> selection must sync to Squad 32 & inline side-by-side roster works
+        nav->setCurrentIndex(1);
+        QCoreApplication::processEvents();
+        auto *squadList = editor.findChild<QListWidget *>("scenarioSquads");
+        auto *inlineAdd = editor.findChild<QPushButton *>("scenarioInlineAddMember");
+        auto *inlineMembers = editor.findChild<QTableWidget *>("scenarioInlineMembers");
+        QVERIFY(squadList && inlineAdd && inlineMembers);
+        QCOMPARE(squadList->currentRow(), sq32Row);
+        QVERIFY(inlineMembers->isVisible());
+        const int beforeMembers = inlineMembers->rowCount();
+        if (beforeMembers < 5 && inlineAdd->isEnabled()) {
+            inlineAdd->click();
+            QCoreApplication::processEvents();
+            QCOMPARE(inlineMembers->rowCount(), beforeMembers + 1);
+        }
+
+        // Switch to Orders -> selection must sync to Squad 32, split mini-map visible, Insert step before works
+        nav->setCurrentIndex(2);
+        QCoreApplication::processEvents();
+        auto *ordersMap = editor.findChild<QWidget *>("ordersRouteMap");
+        auto *ordersSteps = editor.findChild<QWidget *>("ordersRouteSteps");
+        auto *ordersSquad = editor.findChild<QComboBox *>("behaviorSquad");
+        auto *ordersStrategy = editor.findChild<QComboBox *>("routeSquadStrategy");
+        auto *ordersFacing = editor.findChild<QComboBox *>("routeSquadFacing");
+        QVERIFY(ordersMap && ordersSteps && ordersSquad && ordersStrategy && ordersFacing);
+        QCOMPARE(ordersSquad->currentData().toInt(), sq32Row);
+        QVERIFY(ordersMap->isVisible() && ordersMap->width() >= 200);
+        auto *stepList = ordersSteps->findChild<QListWidget *>("squadSteps");
+        auto *insertBefore = ordersSteps->findChild<QPushButton *>("squadStepInsertBefore");
+        if (stepList && stepList->count() == 0) {
+            if (auto *createRoute = editor.findChild<QPushButton *>("ordersCreateRoute");
+                createRoute && createRoute->isVisible())
+                createRoute->click();
+            QCoreApplication::processEvents();
+        }
+        if (stepList && stepList->count() >= 1 && insertBefore && insertBefore->isEnabled()) {
+            const int prevSteps = stepList->count();
+            insertBefore->click();
+            QCoreApplication::processEvents();
+            QCOMPARE(stepList->count(), prevSteps + 1);
+            // Verify non-overlapping geometry between Choose destination on map and Continue when
+            auto *pickDest = ordersSteps->findChild<QPushButton *>("squadStepPickDestination");
+            auto *nextCombo = ordersSteps->findChild<QComboBox *>("squadStepNext");
+            if (pickDest && nextCombo && pickDest->isVisible() && nextCombo->isVisible()) {
+                const QRect r1(pickDest->mapToGlobal(QPoint(0, 0)), pickDest->size());
+                const QRect r2(nextCombo->mapToGlobal(QPoint(0, 0)), nextCombo->size());
+                QVERIFY2(!r1.intersects(r2), "Step controls must not overlap");
+            }
+        }
+
+        // Select Buchanan on Map and switch to Towns and Treasures -> selection syncs & Treasures numbered
+        nav->setCurrentIndex(0);
+        QCoreApplication::processEvents();
+        for (int i = 0; i < mapObjects->count(); ++i) {
+            auto *it = mapObjects->item(i);
+            if (it->data(Qt::UserRole).toInt() == int(MapObject::Site) &&
+                it->text().contains("Buchanan", Qt::CaseInsensitive)) {
+                buchananSiteRow = it->data(Qt::UserRole + 1).toInt();
+                mapObjects->setCurrentRow(i);
+                break;
+            }
+        }
+        QVERIFY(buchananSiteRow >= 0);
+        for (int t = 0; t < nav->count(); ++t)
+            if (nav->tabText(t) == "Towns and Treasures")
+                nav->setCurrentIndex(t);
+        QCoreApplication::processEvents();
+        auto *townTable = editor.findChild<QTableWidget *>("townBrowserTable");
+        QVERIFY(townTable && townTable->currentRow() >= 0);
+        QVERIFY(townTable->item(townTable->currentRow(), 1)->text().contains("Buchanan"));
+        bool sawNumberedTreasure = false;
+        for (int r = 0; r < townTable->rowCount(); ++r)
+            if (townTable->item(r, 1)->text().startsWith("Treasure "))
+                sawNumberedTreasure = true;
+        QVERIFY(sawNumberedTreasure);
+
+        // Verify clean ChangeReport: names Squad 32, zero spurious "Updated deployment 1"
+        const auto report = project.changeReport();
+        bool sawSq32 = false, sawSpuriousDep = false;
+        for (const auto &entry : report.entries) {
+            if (entry.area == "Scenarios") {
+                if (entry.subject.contains("Squad 32") || entry.details.join('\n').contains("Squad 32"))
+                    sawSq32 = true;
+                for (const auto &d : entry.details)
+                    if (d.contains("Updated deployment 1"))
+                        sawSpuriousDep = true;
+            }
+        }
+        QVERIFY(sawSq32);
+        QVERIFY(!sawSpuriousDep);
+    }
+    void townLiberationPresetDialoguePreviewAndCutsceneReturn() {
+        const auto path = qEnvironmentVariable("LORDLY_TEST_ROM");
+        if (path.isEmpty())
+            QSKIP("Private ROM required");
+        QTemporaryDir isolatedSettings;
+        QVERIFY(isolatedSettings.isValid());
+        const QByteArray prevEnv = qgetenv("LORDLY_SETTINGS_DIR");
+        qputenv("LORDLY_SETTINGS_DIR", isolatedSettings.path().toUtf8());
+        const auto restoreEnv = qScopeGuard([&] {
+            if (prevEnv.isEmpty())
+                qunsetenv("LORDLY_SETTINGS_DIR");
+            else
+                qputenv("LORDLY_SETTINGS_DIR", prevEnv);
+        });
+
+        MainWindow window;
+        window.resize(1440, 900);
+        window.show();
+        window.loadRom(path);
+        QTRY_VERIFY_WITH_TIMEOUT(window.findChild<QWidget *>("scenarioEditor") != nullptr, 15000);
+
+        // Isolated settings dir must have no global recoveryNotice banner
+        if (auto *recNotice = window.findChild<QWidget *>("recoveryNotice"))
+            QVERIFY(!recNotice->isVisible());
+
+        // Navigate to Scenarios -> Tenne Plains -> Towns and Treasures -> Buchanan
+        window.navigateTo({"scenarios", 1});
+        QCoreApplication::processEvents();
+        auto *scenEditor = dynamic_cast<ScenarioEditor *>(window.findChild<QWidget *>("scenarioEditor"));
+        QVERIFY(scenEditor);
+        scenEditor->selectScenario(1);
+        auto *nav = scenEditor->findChild<QTabBar *>("scenarioNavigation");
+        QVERIFY(nav);
+        for (int t = 0; t < nav->count(); ++t)
+            if (nav->tabText(t) == "Towns and Treasures")
+                nav->setCurrentIndex(t);
+        QCoreApplication::processEvents();
+
+        // Single-mission Events header must hide global Event rows search/checkbox
+        auto *scenEvents = scenEditor->findChild<QWidget *>("scenarioEvents");
+        QVERIFY(scenEvents);
+        if (auto *progSearch = scenEvents->findChild<QWidget *>("scenarioEventProgramSearch"))
+            QVERIFY(!progSearch->isVisible());
+
+        auto *townTable = scenEditor->findChild<QTableWidget *>("townBrowserTable");
+        QVERIFY(townTable);
+        for (int r = 0; r < townTable->rowCount(); ++r)
+            if (townTable->item(r, 1)->text().contains("Buchanan")) {
+                townTable->setCurrentCell(r, 0);
+                break;
+            }
+        QCoreApplication::processEvents();
+
+        auto *addTownEventBtn = scenEditor->findChild<QPushButton *>("townBrowserAddTownEvent");
+        QVERIFY(addTownEventBtn && addTownEventBtn->isEnabled());
+
+        // Click + Add liberation / visit cutscene… -> click Preset: First friendly liberation (once)
+        // -> click New cutscene… -> Save & Open Stage!
+        bool presetBuilt = false;
+        QTimer::singleShot(0, [&] {
+            auto *treeDlg = qobject_cast<QDialog *>(QApplication::activeModalWidget());
+            QVERIFY(treeDlg);
+            auto *presetBtn = treeDlg->findChild<QPushButton *>("eventTreeLiberationPreset");
+            QVERIFY(presetBtn && presetBtn->isVisible());
+            presetBtn->click();
+            QCoreApplication::processEvents();
+
+            auto *steps = treeDlg->findChild<QTreeWidget *>("eventTreeSteps");
+            QVERIFY(steps && steps->topLevelItemCount() == 1);
+            auto *ifItem = steps->topLevelItem(0);
+            QCOMPARE(ifItem->childCount(), 3); // Condition, THEN, ELSE
+            QCOMPARE(ifItem->child(1)->childCount(), 2); // Set Flag + Play cutscene
+            presetBuilt = true;
+
+            QTimer::singleShot(0, [&] {
+                auto *createDlg = qobject_cast<QDialog *>(QApplication::activeModalWidget());
+                QVERIFY(createDlg && createDlg->objectName() == "sceneCreateDialog");
+                createDlg->findChild<QLineEdit *>("newSceneName")->setText("Buchanan Townsperson Thanks");
+                createDlg->findChild<QDialogButtonBox *>()->button(QDialogButtonBox::Ok)->click();
+            });
+            treeDlg->findChild<QPushButton *>("eventTreeCreateScene")->click();
+            QCoreApplication::processEvents();
+
+            auto *openStage = treeDlg->findChild<QPushButton *>("eventTreeOpenScene");
+            QVERIFY(openStage && openStage->isVisible());
+            openStage->click();
+        });
+        addTownEventBtn->click();
+        QCoreApplication::processEvents();
+        QVERIFY(presetBuilt);
+
+        // Now on Cutscene Stage: verify <- Back to Scenario Events is visible and Open Event Row -> is hidden
+        auto *backBtn = window.findChild<QPushButton *>("sceneBackToEvent");
+        auto *openLaunchBtn = window.findChild<QPushButton *>("sceneOpenLaunchEvent");
+        QVERIFY(backBtn && backBtn->isVisible());
+        QCOMPARE(backBtn->text(), QString("← Back to Scenario Events"));
+        if (openLaunchBtn)
+            QVERIFY(!openLaunchBtn->isVisible());
+
+        // Open Add dialogue on the brand-new scene: verify zero overlap, smart punctuation handling, and non-black live preview
+        auto *actionEditor = window.findChild<SceneActionEditor *>();
+        QVERIFY(actionEditor);
+        bool verifiedDialogueDialog = false;
+        QTimer::singleShot(0, [&] {
+            auto *dlg = qobject_cast<QDialog *>(QApplication::activeModalWidget());
+            QVERIFY(dlg && dlg->objectName() == "sceneDialogueDialog");
+            auto *speaker = dlg->findChild<QLineEdit *>("sceneDialogueSpeaker");
+            auto *body = dlg->findChild<QPlainTextEdit *>("sceneDialogueText");
+            auto *meter = dlg->findChild<QLabel *>("sceneDialogueWidthStatus");
+            auto *autoWrap = dlg->findChild<QPushButton *>("sceneDialogueAutoWrap");
+            auto *sanitizeBtn = dlg->findChild<QPushButton *>("sceneDialogueSanitizeAscii");
+            auto *livePreview = dlg->findChild<QLabel *>("sceneDialogueLivePreview");
+            QVERIFY(speaker && body && meter && autoWrap && sanitizeBtn && livePreview);
+
+            const QRect bodyRect(body->mapToGlobal(QPoint(0, 0)), body->size());
+            const QRect meterRect(meter->mapToGlobal(QPoint(0, 0)), meter->size());
+            QVERIFY2(!bodyRect.intersects(meterRect),
+                     "sceneDialogueText and sceneDialogueWidthStatus must not overlap");
+
+            speaker->setText("Townsperson");
+            body->setPlainText(QString::fromUtf8("Thank the gods—Buchanan is free at last!"));
+            QCoreApplication::processEvents();
+            QVERIFY(sanitizeBtn->isVisible());
+            autoWrap->click();
+            QTest::qWait(120);
+            QCoreApplication::processEvents();
+            QVERIFY(!body->toPlainText().contains(QChar(0x2014)));
+            QVERIFY(!sanitizeBtn->isVisible());
+            const QPixmap pm = livePreview->pixmap();
+            QVERIFY(!pm.isNull() && pm.width() > 100 && pm.height() > 50);
+
+            verifiedDialogueDialog = true;
+            dlg->findChild<QDialogButtonBox *>()->button(QDialogButtonBox::Ok)->click();
+        });
+        actionEditor->addFromWorkspace(0xbf, 0, -1);
+        QCoreApplication::processEvents();
+        QVERIFY(verifiedDialogueDialog);
+
+        // Stage preview must have auto-sought past Update 0 so the speech bubble is open
+        auto *preview = window.findChild<ScenePreview *>();
+        QVERIFY(preview && preview->property("sceneTick").toInt() > 1);
+
+        // Click <- Back to Scenario Events -> must land in Scenarios -> Events on the Buchanan rule!
+        backBtn->click();
+        QCoreApplication::processEvents();
+        QVERIFY(scenEvents->isVisible());
+        auto *eventList = scenEvents->findChild<QListWidget *>("storyEventList");
+        QVERIFY(eventList && eventList->currentItem());
+        QVERIFY(eventList->currentItem()->text().contains("Buchanan"));
+
+        const QString exportProjPath = qEnvironmentVariable("LORDLY_SAVE_TEST_PROJECT");
+        if (!exportProjPath.isEmpty())
+            QVERIFY(window.saveProjectTo(exportProjPath, false));
+    }
 };
 QTEST_MAIN(UiTests)
 #include "ui_tests.moc"

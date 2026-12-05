@@ -22,7 +22,7 @@ class CampaignEditor : public QWidget {
   public:
     CampaignEditor(Project *, QUndoStack *, std::function<void()>, QWidget *parent = nullptr);
     void selectNode(int node);
-    void selectEvent(int row, int offset = -1);
+    void selectEvent(int row, int offset = -1, const QString &authoredId = {});
     ScenarioEditor *scenarioEditor() const { return scenarios_; }
     QTabWidget *storylineTabs() const { return story_; }
     QTabWidget *takeStorylineTabs();
@@ -35,7 +35,8 @@ class CampaignEditor : public QWidget {
     void showBranchConditions();
     void changeBranch(std::function<void(SceneEvents &)>, const QString &);
     void refreshFlow();
-    void openCutscene(int selector, int eventRow = -1, int requestOffset = -1);
+    void openCutscene(int selector, int eventRow = -1, int requestOffset = -1,
+                      bool fromScenarioTab = false, const QString &authoredId = {});
     void editRule(int row);
     void createNode();
     void createMission(int location = -1);

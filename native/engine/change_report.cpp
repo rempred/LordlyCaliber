@@ -504,10 +504,53 @@ ChangeReport Project::changeReport(const Project *reference) const {
                 if(reward(a)!=reward(s)) add("Scenarios",s.name+(boss==30 ? " · primary completion item" : " · fallback completion item"),
                     {transition("Reward",reward(a),reward(s))},{"scenarioSettings",s.key});
             }
-            lines << rowChanges(a.squads, s.squads, "squad")
-                  << rowChanges(a.layout.deployments, s.layout.deployments, "deployment")
-                  << rowChanges(a.layout.nodes, s.layout.nodes, "movement node")
-                  << rowChanges(a.layout.conditions, s.layout.conditions, "condition");
+            auto squadLabel = [&](const Scenario &sc, int sqIdx) -> QString {
+                const int sqId = sqIdx >= 0 && sqIdx < sc.layout.deployments.size()
+                                     ? (u8(sc.layout.deployments[sqIdx], 0) & 127)
+                                     : (sqIdx + 1);
+                if (sqIdx >= 0 && sqIdx < sc.squads.size()) {
+                    const auto mems = squadMembers(sc.squads[sqIdx]);
+                    if (!mems.isEmpty())
+                        return QString("Squad %1 · %2").arg(sqId).arg(className(mems.first().classId));
+                }
+                return QString("Squad %1").arg(sqId);
+            };
+            auto stripExportTemplateId = [](QVector<QByteArray> rows) {
+                for (auto &r : rows)
+                    if (r.size() >= 3)
+                        put16(r, 1, 0);
+                return rows;
+            };
+            const auto aDeps = stripExportTemplateId(a.layout.deployments);
+            const auto sDeps = stripExportTemplateId(s.layout.deployments);
+            for (int i = 0; i < std::max(s.squads.size(), a.squads.size()); ++i) {
+                const QString lbl = squadLabel(i < s.squads.size() ? s : a, i);
+                if (i >= a.squads.size())
+                    lines << QString("Added %1.").arg(lbl);
+                else if (i >= s.squads.size())
+                    lines << QString("Removed %1.").arg(lbl);
+                else if (a.squads[i] != s.squads[i])
+                    lines << QString("Updated %1 roster.").arg(lbl);
+            }
+            for (int i = 0; i < std::max(sDeps.size(), aDeps.size()); ++i) {
+                const QString lbl = squadLabel(i < sDeps.size() ? s : a, i);
+                if (i >= aDeps.size())
+                    lines << QString("Added %1 deployment.").arg(lbl);
+                else if (i >= sDeps.size())
+                    lines << QString("Removed %1 deployment.").arg(lbl);
+                else if (aDeps[i] != sDeps[i])
+                    lines << QString("Updated %1 orders / placement.").arg(lbl);
+            }
+            for (int i = 0; i < std::max(s.layout.nodes.size(), a.layout.nodes.size()); ++i) {
+                const int nodeId = 4 + i;
+                if (i >= a.layout.nodes.size())
+                    lines << QString("Added Node %1.").arg(nodeId);
+                else if (i >= s.layout.nodes.size())
+                    lines << QString("Removed Node %1.").arg(nodeId);
+                else if (a.layout.nodes[i] != s.layout.nodes[i])
+                    lines << QString("Updated Node %1.").arg(nodeId);
+            }
+            lines << rowChanges(a.layout.conditions, s.layout.conditions, "condition");
             if (lines.isEmpty() && a.layout.header.mid(11,2) == s.layout.header.mid(11,2))
                 lines << "Updated scenario layout.";
             for(int squad=0;squad<s.squads.size();++squad) {
@@ -524,7 +567,7 @@ ChangeReport Project::changeReport(const Project *reference) const {
                     };
                     if(describe(before)!=describe(after)) members<<transition(QString("Member %1").arg(m+1),describe(before),describe(after));
                 }
-                add("Scenarios",QString("%1 · squad %2").arg(s.name).arg(squad+1),members,{"scenarios",s.key,squad});
+                add("Scenarios",QString("%1 · %2").arg(s.name, squadLabel(s, squad)),members,{"scenarios",s.key,squad});
             }
             add("Scenarios", QString("%1 (key %2)").arg(s.name).arg(s.key), lines, {"scenarios", s.key});
         }

@@ -78,6 +78,8 @@ QStringList Project::deletionUses(const QString &kind,int id) {
             if(ref.kind!=kind || ref.id!=id || contentDeleted(ref.location.editor,ref.location.id))continue;
             if(kind=="classes" && ref.location.editor=="classes" && ref.location.id==id &&
                ref.location.key!="section:Combat")continue;
+            if(kind=="classes" && ref.location.editor=="encounters" &&
+               ref.description.startsWith("Persuasion / "))continue;
             uses<<ref.description;
         }
         // Authored cutscene actors can refer to custom identities directly.
@@ -139,6 +141,8 @@ void Project::deleteCustomContent(const QString &kind,int id) {
             next.loadPromotion();next.promotion_->assign(id,0);
             auto names=next.personalNames();names.assign(id,-1);next.setPersonalNames(names.json());
             if(next.rom().revision()==0) {
+                next.loadEncounters();
+                if(next.encounters_)next.encounters_->copyClassPersuasion(0,id);
                 if(next.army_ && next.army_->routes().contains(id))next.army_->restoreRoute(id);
                 const auto checkSeqs=next.animationSequences_?*next.animationSequences_:AnimationSequences::load(next.rom());
                 for(int flags=0;flags<4;++flags)

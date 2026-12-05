@@ -259,8 +259,9 @@ void Scenarios::setStepTrigger(int key, int node, int slot, const QByteArray &re
     index(node, e.nodes.size(), "route step");
     if ((slot != 0 && slot != 1) || SquadRoute::extended(e.nodes[node], &e))
         throw Error("This mission script needs its original trigger rules.");
-    if (record.size() != 10 || (u8(record, 1) != 9 && u8(record, 1) != 16))
-        throw Error("Choose an area or squad-count trigger.");
+    if (record.size() != 10 ||
+        (u8(record, 1) != 4 && u8(record, 1) != 9 && u8(record, 1) != 12 && u8(record, 1) != 16))
+        throw Error("Choose a supported step trigger.");
     const int offset = slot ? 12 : 10, id = u8(e.nodes[node], offset);
     int uses = 0;
     // Count even inactive slots: switching a gate back on must not change its predicate.

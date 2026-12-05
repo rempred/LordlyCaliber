@@ -39,8 +39,9 @@ class EffectCanvas : public QWidget {
     }
     EffectComposition model;
     int selected = -1, tick = 0;
-    bool end = false;
+    bool end = false, playing = false, showOtherPieces = true;
     std::function<void()> startDrag;
+    std::function<void(QPoint, QPoint)> draggingEndpoints;
     std::function<void(QPoint)> moved;
 
   protected:
@@ -49,6 +50,32 @@ class EffectCanvas : public QWidget {
             std::max(.1, std::min((width() - 24) / 320.0, (height() - 24) / 240.0));
         return {(width() - 320 * scale) / 2, (height() - 240 * scale) / 2, 320 * scale,
                 240 * scale};
+    }
+    static QString shortPieceLabel(const QString &name, int index) {
+        const auto trimmed = name.section("·", 0, 0).trimmed();
+        return trimmed.isEmpty() ? QString("Piece %1").arg(index + 1) : trimmed;
+    }
+    void drawGhostPiece(QPainter &p, const EffectPiece &piece, bool atEnd) const {
+        if (piece.artwork.frames.isEmpty())
+            return;
+        const int frame = atEnd ? int(piece.artwork.frames.size()) - 1 : 0;
+        const auto pixels = piece.artwork.composite(frame);
+        if (pixels.isNull())
+            return;
+        const QPoint pt = atEnd ? piece.to : piece.from;
+        const double sc = (atEnd ? piece.toScale : piece.fromScale) / 100.0;
+        const double ang = atEnd ? piece.toAngle : piece.fromAngle;
+        p.save();
+        p.setClipRect(QRectF(160 - model.size.width() / 2.0, 120 - model.size.height() / 2.0,
+                             model.size.width(), model.size.height()),
+                      Qt::IntersectClip);
+        p.setRenderHint(QPainter::SmoothPixmapTransform, false);
+        p.translate(160.0 + pt.x(), 120.0 + pt.y());
+        p.rotate(ang);
+        p.scale(sc, sc);
+        p.setOpacity(0.32);
+        p.drawImage(QPointF(-pixels.width() / 2.0, -pixels.height() / 2.0), pixels);
+        p.restore();
     }
     void paintEvent(QPaintEvent *) override {
         QPainter p(this);
@@ -67,19 +94,86 @@ class EffectCanvas : public QWidget {
                                   : model.placement == 2 ? "Origin: caster"
                                   : model.placement == 3 ? "Origin: target squad centre"
                                                          : "Origin: screen centre");
+        if (!playing && showOtherPieces) {
+            for (int i = 0; i < model.pieces.size(); ++i) {
+                if (i == selected)
+                    continue;
+                const auto &other = model.pieces[i];
+                if (tick < other.start || tick >= other.start + other.duration)
+                    drawGhostPiece(p, other, end && other.duration > 1);
+            }
+        }
         p.drawImage(QPointF(160 - model.size.width() / 2.0, 120 - model.size.height() / 2.0),
                     model.render(tick));
         p.setPen(QPen(QColor("#a5a5aa"), .8, Qt::DashLine));
         p.drawRect(QRectF(160 - model.size.width() / 2.0, 120 - model.size.height() / 2.0,
                           model.size.width(), model.size.height()));
-        if (selected >= 0 && selected < model.pieces.size()) {
+        p.setFont(QFont("Segoe UI", 8));
+        if (!playing && showOtherPieces) {
+            for (int i = 0; i < model.pieces.size(); ++i) {
+                if (i == selected)
+                    continue;
+                const auto &other = model.pieces[i];
+                const auto oa = QPoint(160, 120) + other.from;
+                const auto ob = QPoint(160, 120) + other.to;
+                p.setPen(QPen(QColor("#7cc4ff"), 1, Qt::DashLine));
+                p.drawLine(oa, ob);
+                p.setPen(QPen(QColor("#7cc4ff"), 1));
+                p.setBrush(QColor("#7cc4ff"));
+                p.drawEllipse(oa, 2, 2);
+                if (other.from != other.to)
+                    p.drawEllipse(ob, 2, 2);
+                const QString tag = shortPieceLabel(other.name, i);
+                if (other.from == other.to) {
+                    p.drawText(oa + QPoint(5, -14), tag);
+                } else {
+                    p.drawText(oa + QPoint(5, -14), tag + " Start");
+                    p.drawText(ob + QPoint(5, 22), tag + " End");
+                }
+            }
+        }
+        if (!playing && selected >= 0 && selected < model.pieces.size()) {
             const auto &piece = model.pieces[selected];
             const auto a = QPoint(160, 120) + piece.from, b = QPoint(160, 120) + piece.to;
-            p.setPen(QPen(QColor("#ffca68"), 1));
+            const QPoint activeCoord = end ? piece.to : piece.from;
+            const QPoint activeScreen = end ? b : a;
+            QString alignedWith;
+            for (int i = 0; i < model.pieces.size(); ++i) {
+                if (i == selected)
+                    continue;
+                const auto &other = model.pieces[i];
+                const QString tag = shortPieceLabel(other.name, i);
+                if (activeCoord == other.from && activeCoord == other.to) {
+                    alignedWith = tag + " Start/End";
+                    break;
+                }
+                if (activeCoord == other.from) {
+                    alignedWith = tag + " Start";
+                    break;
+                }
+                if (activeCoord == other.to) {
+                    alignedWith = tag + " End";
+                    break;
+                }
+            }
+            if (alignedWith.isEmpty() && activeCoord == QPoint(0, 0) && dragging_)
+                alignedWith = "Centre (0, 0)";
+            p.setPen(QPen(QColor("#ffca68"), 1.2));
             p.drawLine(a, b);
+            if (!alignedWith.isEmpty()) {
+                p.setPen(QPen(QColor("#6be6ff"), 1.5));
+                p.setBrush(Qt::NoBrush);
+                p.drawEllipse(activeScreen, 6, 6);
+                p.setPen(QColor("#9beeff"));
+                p.drawText(QRectF(8, 4, 304, 16), Qt::AlignRight | Qt::AlignVCenter,
+                           QString("Aligned: %1 (%2, %3)")
+                               .arg(alignedWith)
+                               .arg(activeCoord.x())
+                               .arg(activeCoord.y()));
+            }
+            p.setPen(QPen(QColor("#ffca68"), 1));
             p.setBrush(QColor("#ffca68"));
-            p.drawEllipse(end ? b : a, 3, 3);
-            p.setFont(QFont("Segoe UI", 8));
+            p.drawEllipse(activeScreen, 3, 3);
             p.drawText(a + QPoint(5, -5), "Start");
             p.drawText(b + QPoint(5, 12), "End");
         }
@@ -92,16 +186,16 @@ class EffectCanvas : public QWidget {
             startDrag();
         moveBoth_ = !end && model.pieces[selected].from == model.pieces[selected].to;
         dragging_ = true;
-        drag(e->position());
+        drag(e->position(), e->modifiers());
     }
     void mouseMoveEvent(QMouseEvent *e) override {
         if (dragging_)
-            drag(e->position());
+            drag(e->position(), e->modifiers());
     }
     void mouseReleaseEvent(QMouseEvent *e) override {
         if (!dragging_ || e->button() != Qt::LeftButton)
             return;
-        drag(e->position());
+        drag(e->position(), e->modifiers());
         dragging_ = false;
         if (moved)
             moved(end ? model.pieces[selected].to : model.pieces[selected].from);
@@ -110,17 +204,42 @@ class EffectCanvas : public QWidget {
   private:
     bool dragging_ = false;
     bool moveBoth_ = false;
-    void drag(QPointF at) {
+    void drag(QPointF at, Qt::KeyboardModifiers mods) {
         const auto r = scene();
         const auto point = (at - r.topLeft()) / (r.width() / 320);
-        const QPoint value(std::clamp(qRound(point.x()) - 160, -512, 512),
-                           std::clamp(qRound(point.y()) - 120, -512, 512));
+        QPoint value(std::clamp(qRound(point.x()) - 160, -512, 512),
+                     std::clamp(qRound(point.y()) - 120, -512, 512));
+        if (!(mods & Qt::ShiftModifier) && selected >= 0 && selected < model.pieces.size()) {
+            int bestDist2 = 37; // Snap within 6 canvas pixels (6^2 = 36).
+            QPoint best = value;
+            auto consider = [&](QPoint candidate) {
+                const int dx = value.x() - candidate.x();
+                const int dy = value.y() - candidate.y();
+                const int d2 = dx * dx + dy * dy;
+                if (d2 < bestDist2) {
+                    bestDist2 = d2;
+                    best = candidate;
+                }
+            };
+            consider(QPoint(0, 0));
+            if (!moveBoth_)
+                consider(end ? model.pieces[selected].from : model.pieces[selected].to);
+            for (int i = 0; i < model.pieces.size(); ++i) {
+                if (i == selected)
+                    continue;
+                consider(model.pieces[i].from);
+                consider(model.pieces[i].to);
+            }
+            value = best;
+        }
         if (end)
             model.pieces[selected].to = value;
         else {
             if (moveBoth_) model.pieces[selected].to = value;
             model.pieces[selected].from = value;
         }
+        if (draggingEndpoints)
+            draggingEndpoints(model.pieces[selected].from, model.pieces[selected].to);
         update();
     }
 };
@@ -289,8 +408,115 @@ EffectComposer::EffectComposer(Project *project, EffectComposition model, QWidge
         b->setCheckable(true);
         b->setChecked(!end);
         endpoints->addButton(b, end);
-        positions->addWidget(b);
+        positions->addWidget(b, 1);
+        if (end)
+            placeEndBtn_ = b;
+        else
+            placeStartBtn_ = b;
     }
+    alignBtn_ = new QPushButton("Align to…");
+    alignBtn_->setObjectName("compositionAlignPiece");
+    alignBtn_->setToolTip("Snap or copy Start / End coordinates from another piece or the centre.");
+    auto alignMenu = new QMenu(alignBtn_);
+    alignBtn_->setMenu(alignMenu);
+    connect(alignMenu, &QMenu::aboutToShow, this, [this, alignMenu] {
+        alignMenu->clear();
+        const int cur =
+            pieces_->currentItem() ? pieces_->currentItem()->data(Qt::UserRole).toInt() : -1;
+        if (cur < 0 || cur >= model_.pieces.size())
+            return;
+        alignMenu->addAction("Reset Start && End to centre (0, 0)", this, [this] {
+            editPiece([](EffectPiece &p) { p.from = p.to = QPoint(0, 0); });
+        });
+        if (model_.pieces[cur].duration > 1) {
+            alignMenu->addAction("Match End to Start", this, [this] {
+                editPiece([](EffectPiece &p) { p.to = p.from; });
+            });
+            alignMenu->addAction("Match Start to End", this, [this] {
+                editPiece([](EffectPiece &p) { p.from = p.to; });
+            });
+        }
+        bool addedSep = false;
+        for (int i = int(model_.pieces.size()) - 1; i >= 0; --i) {
+            if (i == cur)
+                continue;
+            if (!addedSep) {
+                alignMenu->addSeparator();
+                addedSep = true;
+            }
+            const auto other = model_.pieces[i];
+            const QString label = other.name.section("·", 0, 0).trimmed().isEmpty()
+                                      ? QString("Piece %1").arg(i + 1)
+                                      : other.name.section("·", 0, 0).trimmed();
+            alignMenu->addAction(
+                QString("Match %1's Start && End (%2, %3) → (%4, %5)")
+                    .arg(label)
+                    .arg(other.from.x())
+                    .arg(other.from.y())
+                    .arg(other.to.x())
+                    .arg(other.to.y()),
+                this, [this, other] {
+                    editPiece([other](EffectPiece &p) {
+                        p.from = other.from;
+                        p.to = p.duration > 1 ? other.to : other.from;
+                    });
+                });
+            alignMenu->addAction(
+                QString("Place Start at %1's Start (%2, %3)")
+                    .arg(label)
+                    .arg(other.from.x())
+                    .arg(other.from.y()),
+                this, [this, other] {
+                    editPiece([other](EffectPiece &p) {
+                        if (p.from == p.to)
+                            p.to = other.from;
+                        p.from = other.from;
+                    });
+                });
+            if (other.from != other.to) {
+                alignMenu->addAction(
+                    QString("Place Start at %1's End (%2, %3)")
+                        .arg(label)
+                        .arg(other.to.x())
+                        .arg(other.to.y()),
+                    this, [this, other] {
+                        editPiece([other](EffectPiece &p) {
+                            if (p.from == p.to)
+                                p.to = other.to;
+                            p.from = other.to;
+                        });
+                    });
+            }
+            if (model_.pieces[cur].duration > 1) {
+                alignMenu->addAction(
+                    QString("Place End at %1's End (%2, %3)")
+                        .arg(label)
+                        .arg(other.to.x())
+                        .arg(other.to.y()),
+                    this, [this, other] {
+                        editPiece([other](EffectPiece &p) { p.to = other.to; });
+                    });
+                if (other.from != other.to) {
+                    alignMenu->addAction(
+                        QString("Place End at %1's Start (%2, %3)")
+                            .arg(label)
+                            .arg(other.from.x())
+                            .arg(other.from.y()),
+                        this, [this, other] {
+                            editPiece([other](EffectPiece &p) { p.to = other.from; });
+                        });
+                }
+            }
+        }
+    });
+    positions->addWidget(alignBtn_);
+    showOtherPieces_ = new QCheckBox("Show other pieces");
+    showOtherPieces_->setObjectName("compositionShowOtherPieces");
+    showOtherPieces_->setChecked(true);
+    showOtherPieces_->setToolTip(
+        "Show translucent reference ghosts and Start / End pins for other pieces while paused (hold Shift while dragging to bypass magnetic snap).");
+    positions->addWidget(showOtherPieces_);
+    connect(showOtherPieces_, &QCheckBox::toggled, this, [this] { updatePreview(); });
     connect(endpoints, &QButtonGroup::idClicked, this, [this](int end) {
         editEnd_ = end;
         playing_ = false;
@@ -304,6 +530,23 @@ EffectComposer::EffectComposer(Project *project, EffectComposition model, QWidge
     canvas_->startDrag = [this] {
         playing_ = false;
         play_->setText("Play");
+        if (pieces_->currentItem()) {
+            const auto &p = model_.pieces[pieces_->currentItem()->data(Qt::UserRole).toInt()];
+            const int targetTick = editEnd_ ? p.start + p.duration - 1 : p.start;
+            if (time_->value() != targetTick) {
+                const QSignalBlocker block(time_);
+                time_->setValue(targetTick);
+                canvas_->tick = targetTick;
+                pieces_->setProperty("tick", targetTick);
+                pieces_->viewport()->update();
+            }
+        }
+    };
+    canvas_->draggingEndpoints = [this](QPoint from, QPoint to) {
+        if (placeStartBtn_)
+            placeStartBtn_->setText(QString("Place start (%1, %2)").arg(from.x()).arg(from.y()));
+        if (placeEndBtn_)
+            placeEndBtn_->setText(QString("Place end (%1, %2)").arg(to.x()).arg(to.y()));
     };
     canvas_->moved = [this](QPoint p) {
         editPiece([this, p](EffectPiece &piece) {
@@ -347,6 +590,7 @@ EffectComposer::EffectComposer(Project *project, EffectComposition model, QWidge
         play_->setText(playing_ ? "Pause" : "Play");
         playFrom_ = time_->value();
         clock_.restart();
+        updatePreview();
     });
     connect(step, &QPushButton::clicked, this, [this] {
         playing_ = false;
@@ -512,8 +756,18 @@ EffectComposer::EffectComposer(Project *project, EffectComposition model, QWidge
     coordinates->setWordWrap(true);
     movementForm->addRow(coordinates);
     connect(pieces_, &QListWidget::currentRowChanged, this, [this] {
-        if (!refreshing_)
-            refresh();
+        if (refreshing_)
+            return;
+        if (!playing_ && pieces_->currentItem()) {
+            const int idx = pieces_->currentItem()->data(Qt::UserRole).toInt();
+            if (idx >= 0 && idx < model_.pieces.size()) {
+                const auto &p = model_.pieces[idx];
+                const QSignalBlocker block(time_);
+                time_->setMaximum(std::max(0, model_.duration - 1));
+                time_->setValue(editEnd_ && p.duration > 1 ? p.start + p.duration - 1 : p.start);
+            }
+        }
+        refresh();
     });
     notice_ = note({}, root);
     notice_->setObjectName("compositionNotice");
@@ -540,7 +794,16 @@ EffectComposer::EffectComposer(Project *project, EffectComposition model, QWidge
     }
     undo_->setShortcut(QKeySequence::Undo);
     redo_->setShortcut(QKeySequence::Redo);
+    if (!model_.pieces.isEmpty()) {
+        const auto &top = model_.pieces.back();
+        const QSignalBlocker block(time_);
+        time_->setMaximum(std::max(0, model_.duration - 1));
+        time_->setValue(top.start);
+    }
     refresh();
+}
+EffectComposer::~EffectComposer() {
+    hide();
 }
 void EffectComposer::keyPressEvent(QKeyEvent *event) {
     if ((event->key() == Qt::Key_Return || event->key() == Qt::Key_Enter) &&
@@ -621,8 +884,15 @@ void EffectComposer::refresh() {
         pieces_->setCurrentRow(std::clamp(row, 0, int(model_.pieces.size()) - 1));
     pieceControls_->setEnabled(!model_.pieces.isEmpty());
     findChild<QPushButton *>("compositionReplacePiece")->setEnabled(!model_.pieces.isEmpty());
+    if (alignBtn_)
+        alignBtn_->setEnabled(!model_.pieces.isEmpty());
     if (pieces_->currentItem()) {
         const auto &p = model_.pieces[pieces_->currentItem()->data(Qt::UserRole).toInt()];
+        if (placeStartBtn_)
+            placeStartBtn_->setText(
+                QString("Place start (%1, %2)").arg(p.from.x()).arg(p.from.y()));
+        if (placeEndBtn_)
+            placeEndBtn_->setText(QString("Place end (%1, %2)").arg(p.to.x()).arg(p.to.y()));
         pieceName_->setText(p.name);
         start_->setValue(p.start);
         duration_->setValue(p.duration);
@@ -649,6 +919,11 @@ void EffectComposer::refresh() {
             editEnd_ = false;
             findChild<QPushButton *>("compositionPlaceStart")->setChecked(true);
         }
+    } else {
+        if (placeStartBtn_)
+            placeStartBtn_->setText("Place start");
+        if (placeEndBtn_)
+            placeEndBtn_->setText("Place end");
     }
     undo_->setEnabled(historyAt_ > 0);
     redo_->setEnabled(historyAt_ + 1 < history_.size());
@@ -660,6 +935,8 @@ void EffectComposer::updatePreview() {
     canvas_->model = model_;
     canvas_->tick = time_->value();
     canvas_->end = editEnd_;
+    canvas_->playing = playing_;
+    canvas_->showOtherPieces = !showOtherPieces_ || showOtherPieces_->isChecked();
     canvas_->selected =
         pieces_->currentItem() ? pieces_->currentItem()->data(Qt::UserRole).toInt() : -1;
     canvas_->update();

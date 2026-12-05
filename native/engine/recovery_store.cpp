@@ -27,7 +27,10 @@ void lockStore(QLockFile &lock) {
 }
 RecoveryStore::RecoveryStore(QString root):RecoveryStore(std::move(root),Limits{}){}
 RecoveryStore::RecoveryStore(QString root,Limits limits):root_(std::move(root)),limits_(limits) {
-    if(root_.isEmpty())root_=QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation)+"/Recovery";
+    if(root_.isEmpty()){
+        const auto custom=qEnvironmentVariable("LORDLY_SETTINGS_DIR");
+        root_=(!custom.isEmpty()?custom:QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation))+"/Recovery";
+    }
     if(!QDir().mkpath(root_))throw Error("Cannot create recovery folder: "+root_);
 }
 QVector<RecoveryEntry> RecoveryStore::entries() const {

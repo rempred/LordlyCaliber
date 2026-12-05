@@ -49,6 +49,7 @@
 #include <QTableWidget>
 #include <QTreeWidget>
 #include <QPushButton>
+#include <QTimer>
 #include <QVBoxLayout>
 #include <algorithm>
 
@@ -126,7 +127,7 @@ void MainWindow::navigateTo(const EditLocation &location) {
             if (auto page = findChild<QWidget *>("agentsPage"))
                 reveal(page);
             else if (auto action = findChild<QAction *>("showAgentsDialog"))
-                action->trigger();
+                QTimer::singleShot(0, action, &QAction::trigger);
             return;
         }
         if (kind == "Code patches") {
@@ -217,6 +218,38 @@ void MainWindow::navigateTo(const EditLocation &location) {
             for (auto widget : findChildren<QWidget *>()) if (auto routes = dynamic_cast<ScenarioRouteEditor *>(widget)) {
                 routes->selectDraft(location.key, location.child); destination = routes; break;
             }
+        } else if (kind == "scenario-event-rule") {
+            project_->loadSceneEvents();
+            project_->loadScenarios();
+            int scenario = -1;
+            const auto bytes = SceneEvents::retailRow(project_->rom(), id);
+            for (int at = 0; at + 5 < bytes.size(); at += 2)
+                if (u8(bytes, at) == 0x68 && bytes.mid(at + 2, 4) == QByteArray::fromHex("70e970e7")) {
+                    scenario = u8(bytes, at + 1);
+                    break;
+                }
+            if (scenario < 0 && project_->scenarios()) {
+                for (const auto &s : project_->scenarios()->entries())
+                    if (project_->sceneEvents()->scenarioRows(s.key).contains(id)) {
+                        scenario = s.key;
+                        break;
+                    }
+            }
+            if (scenario >= 0) {
+                clear("scenarioSearch");
+                reveal(list("scenarioList", scenario));
+                destination = findChild<QWidget *>("scenarioEvents");
+                reveal(destination);
+                if (auto *se = dynamic_cast<ScenarioEventEditor *>(destination))
+                    se->selectEventRule(id, location.child, location.key);
+            } else {
+                for (auto widget : findChildren<QWidget *>())
+                    if (auto campaign = dynamic_cast<CampaignEditor *>(widget)) {
+                        campaign->selectEvent(id, location.child, location.key);
+                        destination = findChild<QWidget *>("storylineEvents");
+                        break;
+                    }
+            }
         } else if (kind == "scenario-event") {
             project_->loadSceneEvents();
             const auto bytes = SceneEvents::retailRow(project_->rom(), id);
@@ -303,7 +336,7 @@ void MainWindow::navigateTo(const EditLocation &location) {
             destination = findChild<QWidget *>("storylineRules");
         } else if (kind == "story-event") {
             for(auto widget:findChildren<QWidget *>())if(auto campaign=dynamic_cast<CampaignEditor *>(widget)) {
-                campaign->selectEvent(id,location.child);destination=findChild<QWidget *>("storylineEvents");break;
+                campaign->selectEvent(id,location.child,location.key);destination=findChild<QWidget *>("storylineEvents");break;
             }
         } else if (kind == "campaignNode") {
             for(auto widget:findChildren<QWidget *>())if(auto campaign=dynamic_cast<CampaignEditor *>(widget)) {

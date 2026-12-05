@@ -13,6 +13,7 @@
 #include <QInputDialog>
 #include <QCompleter>
 #include <QFormLayout>
+#include <QGridLayout>
 #include <QGroupBox>
 #include <QHeaderView>
 #include <QLabel>
@@ -36,12 +37,14 @@ namespace {
 class EventEdit final:public QUndoCommand {
     Project *project_;QJsonObject before_,after_;
     std::optional<QJsonObject> beforeScenes_,afterScenes_;
+    std::optional<QJsonObject> beforeDialogues_,afterDialogues_;
   public:
-    EventEdit(Project *p,QJsonObject after,std::optional<QJsonObject> beforeScenes={},std::optional<QJsonObject> afterScenes={})
+    EventEdit(Project *p,QJsonObject after,std::optional<QJsonObject> beforeScenes={},std::optional<QJsonObject> afterScenes={},std::optional<QJsonObject> beforeDialogues={},std::optional<QJsonObject> afterDialogues={})
         :QUndoCommand("Edit story event"),project_(p),before_(p->sceneEvents()->json()),after_(std::move(after)),
-         beforeScenes_(std::move(beforeScenes)),afterScenes_(std::move(afterScenes)){}
-    void undo()override{if(beforeScenes_)project_->setScenePrograms(*beforeScenes_);project_->setSceneEvents(before_);}
-    void redo()override{if(afterScenes_)project_->setScenePrograms(*afterScenes_);project_->setSceneEvents(after_);}
+         beforeScenes_(std::move(beforeScenes)),afterScenes_(std::move(afterScenes)),
+         beforeDialogues_(std::move(beforeDialogues)),afterDialogues_(std::move(afterDialogues)){}
+    void undo()override{if(beforeDialogues_)project_->setDialogues(*beforeDialogues_);if(beforeScenes_)project_->setScenePrograms(*beforeScenes_);project_->setSceneEvents(before_);}
+    void redo()override{if(afterDialogues_)project_->setDialogues(*afterDialogues_);if(afterScenes_)project_->setScenePrograms(*afterScenes_);project_->setSceneEvents(after_);}
 };
 QLabel *label(const QString &text,QWidget *parent=nullptr){auto result=new QLabel(text,parent);result->setWordWrap(true);return result;}
 bool canChangeTrigger(int row,const StoryEvent &event){
@@ -231,6 +234,25 @@ void EventFlowEditor::selectOffset(int offset){
         if(!found)continue;const QSignalBlocker block(list_);revealedEntry_=event.entry;selectedAuthoredId_=event.authoredId;focusOffset_=offset;if(triggerFilter_->currentIndex()>0)triggerFilter_->setCurrentIndex(triggerFilter_->findData(event.trigger));search_->clear();filter();list_->setCurrentRow(n);page_=selectedPage;showEvent();
         if(auto widget=scroll_->widget()->findChild<QWidget *>(QString("storyAction_%1").arg(anchor)))scroll_->ensureWidgetVisible(widget);
         return;}
+}
+void EventFlowEditor::selectAuthoredRule(const QString &id){
+    if(id.isEmpty())return;
+    for(int n=0;n<events_.size();++n){
+        const auto &event=events_[n];
+        if(event.authoredId!=id)continue;
+        const QSignalBlocker block(list_);
+        revealedEntry_=event.entry;
+        selectedAuthoredId_=id;
+        focusOffset_=event.entry;
+        if(triggerFilter_->currentIndex()>0 && triggerFilter_->currentData().toString()!=event.trigger)
+            triggerFilter_->setCurrentIndex(0);
+        search_->clear();
+        filter();
+        list_->setCurrentRow(n);
+        page_=0;
+        showEvent();
+        return;
+    }
 }
 void EventFlowEditor::addField(QFormLayout *form,StoryField field){
     if(field.kind=="scenario-site"||field.kind=="scenario-squad"){field.choices=eventTargets(project_,row_,field.kind=="scenario-site"?2:3);field.choices.remove(-1);}
@@ -527,7 +549,7 @@ void EventFlowEditor::showEvent(){
         }
     };
     render(bodyRoot,tree.nodes);outline->expandAll();outline->setVisible(!steps.isEmpty());outline->setFixedHeight(qBound(65,static_cast<int>(steps.size()+2*event.requirements.size())*27+12,300));
-    auto inspect=[this,steps,detailLayout,details,group=event.group](QTreeWidgetItem *item){
+    auto inspect=[this,steps,detailLayout,details,group=event.group,authoredId=event.authoredId](QTreeWidgetItem *item){
         while(auto cell=detailLayout->takeAt(0)){if(auto w=cell->widget()){w->hide();w->deleteLater();}delete cell;}
         if(!item||!item->data(0,Qt::UserRole).isValid())return;
         const auto &step=steps[item->data(0,Qt::UserRole).toInt()];const auto &a=step.action;
@@ -540,13 +562,13 @@ void EventFlowEditor::showEvent(){
             if(f.kind=="flag"||f.label=="Flag")form->addRow(eventFlagLinks(project_,row_,f.value,[this](int row,int at){if(openEventInstruction)openEventInstruction(row,at);else if(row==row_)selectOffset(at);}));
         }
         if(!a.detail.isEmpty())form->addRow(label(a.detail));
-        auto controls=new QHBoxLayout;
+        QVector<QPushButton *> controlButtons;
         const auto retailBytes=row_>=4 && !EventAuthoring::newMissionSlot(row_)?SceneEvents::retailRow(project_->rom(),row_):QByteArray{};
         for(int pc:a.instructions){
             const auto gate=project_->sceneEvents()->flagEdits()[QString::number(row_)].toObject()["gates"].toObject()[QString::number(pc)].toObject();
             if(!gate.isEmpty()){
                 if(gate["mode"]=="if"){
-                    auto edit=new QPushButton("Edit condition…");edit->setObjectName("storyEditRetailCondition");controls->addWidget(edit);
+                    auto edit=new QPushButton("Edit condition…");edit->setObjectName("storyEditRetailCondition");controlButtons<<edit;
                     connect(edit,&QPushButton::clicked,this,[this,pc,gate,group]{
                         try{
                             auto next=*project_->sceneEvents();QJsonObject flags;
@@ -556,7 +578,7 @@ void EventFlowEditor::showEvent(){
                         }catch(const std::exception &e){notice_->setText(QString::fromUtf8(e.what()));}
                     });
                 }
-                auto restore=new QPushButton("Restore original condition");restore->setObjectName("storyRestoreRetailCondition");controls->addWidget(restore);
+                auto restore=new QPushButton("Restore original condition");restore->setObjectName("storyRestoreRetailCondition");controlButtons<<restore;
                 connect(restore,&QPushButton::clicked,this,[this,pc]{
                     try{
                         auto next=*project_->sceneEvents();
@@ -564,7 +586,7 @@ void EventFlowEditor::showEvent(){
                     }catch(const std::exception &e){notice_->setText(QString::fromUtf8(e.what()));}
                 });
             }else if(!retailBytes.isEmpty() && RetailEventGate::supports(retailBytes,row_,pc)){
-                auto addCond=new QPushButton("Add / override condition…");addCond->setObjectName("storyAddRetailCondition");controls->addWidget(addCond);
+                auto addCond=new QPushButton("Add / override condition…");addCond->setObjectName("storyAddRetailCondition");controlButtons<<addCond;
                 connect(addCond,&QPushButton::clicked,this,[this,pc,group]{
                     try{
                         auto next=*project_->sceneEvents();QJsonObject flags;
@@ -573,7 +595,7 @@ void EventFlowEditor::showEvent(){
                         next.setRetailGate(row_,pc,*result,*project_->scenePrograms());undo_->push(new EventEdit(project_,next.json()));changed_();
                     }catch(const std::exception &e){notice_->setText(QString::fromUtf8(e.what()));}
                 });
-                auto bypass=new QPushButton("Keep one branch…");bypass->setObjectName("storyBypassRetailCondition");controls->addWidget(bypass);
+                auto bypass=new QPushButton("Keep one branch…");bypass->setObjectName("storyBypassRetailCondition");controlButtons<<bypass;
                 connect(bypass,&QPushButton::clicked,this,[this,pc]{
                     QMessageBox dialog(QMessageBox::Question,"Bypass condition","Which branch should always run?",QMessageBox::Cancel,this);
                     auto yes=dialog.addButton("Keep Yes",QMessageBox::ActionRole),no=dialog.addButton("Keep No",QMessageBox::ActionRole);
@@ -587,19 +609,27 @@ void EventFlowEditor::showEvent(){
             }
         }
         if(a.answerScene>=0 && !decisions_.isEmpty()){
-            auto decide=new QPushButton("Swap / inspect answers…");decide->setObjectName("storyInspectDecision");controls->addWidget(decide);
+            auto decide=new QPushButton("Swap / inspect answers…");decide->setObjectName("storyInspectDecision");controlButtons<<decide;
             connect(decide,&QPushButton::clicked,this,&EventFlowEditor::showDecisions);
         }
-        if(a.kind=="program"&&!a.fields.isEmpty()&&openEventProgram){auto open=new QPushButton("Open related events");open->setObjectName(QString("storyOpenProgram_%1").arg(a.fields.first().offset));controls->addWidget(open);
+        if(a.kind=="program"&&!a.fields.isEmpty()&&openEventProgram){auto open=new QPushButton("Open related events");open->setObjectName(QString("storyOpenProgram_%1").arg(a.fields.first().offset));controlButtons<<open;
             connect(open,&QPushButton::clicked,this,[this,row=a.fields.first().value]{openEventProgram(row);});}
-        if(a.scene>=0&&editCutscene){auto open=new QPushButton("Edit cutscene…");controls->addWidget(open);connect(open,&QPushButton::clicked,this,[this,id=a.scene,at=a.requestOffset]{editCutscene(id,row_,at);});}
+        if(a.scene>=0&&(editCutscene||editCutsceneWithRule)){auto open=new QPushButton("Edit cutscene…");open->setObjectName("storyEditCutscene");controlButtons<<open;connect(open,&QPushButton::clicked,this,[this,id=a.scene,at=a.requestOffset,authoredId]{if(editCutsceneWithRule)editCutsceneWithRule(id,row_,at,authoredId);else if(editCutscene)editCutscene(id,row_,at);});}
         if(a.target>=0&&step.predicate.operation.isEmpty()){
-            auto link=[&](QString prefix,int at){auto open=new QPushButton(prefix+destination(at));controls->addWidget(open);connect(open,&QPushButton::clicked,this,[this,at]{selectOffset(at);});};
+            auto link=[&](QString prefix,int at){auto open=new QPushButton(prefix+destination(at));controlButtons<<open;connect(open,&QPushButton::clicked,this,[this,at]{selectOffset(at);});};
             link(a.otherwise>=0?"Yes → ":"Go to → ",a.target);if(a.otherwise>=0)link("No → ",a.otherwise);
         }
-        if(a.advanced||!a.detail.isEmpty()){auto raw=new QPushButton("Raw instructions…");controls->addWidget(raw);
+        if(a.advanced||!a.detail.isEmpty()){auto raw=new QPushButton("Raw instructions…");controlButtons<<raw;
             connect(raw,&QPushButton::clicked,this,[this,at=step.offset]{if(rawInstructions)rawInstructions(at);});}
-        if(controls->count())form->addRow(controls);else delete controls;
+        if(!controlButtons.isEmpty()){
+            auto controlsGrid=new QGridLayout;
+            controlsGrid->setContentsMargins(0,0,0,0);
+            controlsGrid->setHorizontalSpacing(6);
+            controlsGrid->setVerticalSpacing(4);
+            for(int bi=0;bi<controlButtons.size();++bi)
+                controlsGrid->addWidget(controlButtons[bi],bi/3,bi%3);
+            form->addRow(controlsGrid);
+        }
     };
     outline->setCurrentItem(selected);if(selected)outline->scrollToItem(selected);inspect(selected);
     connect(outline,&QTreeWidget::currentItemChanged,details,[this,inspect,steps](QTreeWidgetItem *item){
@@ -802,19 +832,29 @@ void EventFlowEditor::editTree(QString id,QVector<int> path,int offset,QJsonObje
         }
         QJsonObject flags;
         project_->loadScenePrograms();
+        project_->loadDialogues();
         const QJsonObject beforeScenes=project_->scenePrograms()->json();
+        const QJsonObject beforeDialogues=project_->dialogues()->json();
         int openScene=-1;
         if(path.isEmpty()&&offset>=0&&!id.isEmpty())for(const auto &event:events_)if(event.authoredId==id&&offset>event.entry)
             path=EventAuthoring::stepPath(draft,offset-event.entry);
-        if(auto result=editEventTree(project_,row_,draft,this,&flags,path,ChartTreeEdit::Edit,false,editCutscene?&openScene:nullptr)){
+        if(auto result=editEventTree(project_,row_,draft,this,&flags,path,ChartTreeEdit::Edit,false,(editCutscene||editCutsceneWithRule)?&openScene:nullptr)){
             const QJsonObject afterScenes=project_->scenePrograms()->json();
+            const QJsonObject afterDialogues=project_->dialogues()->json();
             const bool scenesChanged=(beforeScenes!=afterScenes);
+            const bool dialoguesChanged=(beforeDialogues!=afterDialogues);
             auto next=*project_->sceneEvents();next.apply(flags,*project_->scenePrograms());auto edited=trees;bool replaced=false;for(int n=0;n<edited.size();++n)if(edited[n].toObject()["id"]==id&&!id.isEmpty()){edited[n]=*result;replaced=true;}if(!replaced)edited<<*result;next.setTrees(row_,edited,*project_->scenePrograms());selectedAuthoredId_=(*result)["id"].toString();search_->clear();
-            if(scenesChanged)undo_->push(new EventEdit(project_,next.json(),beforeScenes,afterScenes));
-            else undo_->push(new EventEdit(project_,next.json()));
+            undo_->push(new EventEdit(project_,next.json(),
+                                      scenesChanged?std::optional<QJsonObject>(beforeScenes):std::nullopt,
+                                      scenesChanged?std::optional<QJsonObject>(afterScenes):std::nullopt,
+                                      dialoguesChanged?std::optional<QJsonObject>(beforeDialogues):std::nullopt,
+                                      dialoguesChanged?std::optional<QJsonObject>(afterDialogues):std::nullopt));
             changed_();
-            for(const auto &event:events_)if(event.authoredId==(*result)["id"].toString()){selectOffset(event.entry);break;}
-            if(openScene>=0&&editCutscene)editCutscene(openScene,row_,-1);
+            selectAuthoredRule((*result)["id"].toString());
+            if(openScene>=0){
+                if(editCutsceneWithRule)editCutsceneWithRule(openScene,row_,-1,(*result)["id"].toString());
+                else if(editCutscene)editCutscene(openScene,row_,-1);
+            }
         }
     }catch(const std::exception &e){notice_->setText(QString::fromUtf8(e.what()));}
 }
@@ -824,16 +864,21 @@ void EventFlowEditor::addRetailRuleControls(QVBoxLayout *layout,const StoryEvent
        event.entry>=SceneEvents::retailRow(project_->rom(),row_).size())
         return;
     if(event.disabled)layout->addWidget(label("This game rule is disabled and will be skipped during gameplay."));
-    auto controls=new QHBoxLayout;
+    auto controlsGrid=new QGridLayout;
+    controlsGrid->setContentsMargins(0,0,0,0);
+    controlsGrid->setHorizontalSpacing(6);
+    controlsGrid->setVerticalSpacing(4);
+    int colIdx=0;
+    auto addRuleBtn=[&](QPushButton *btn){controlsGrid->addWidget(btn,colIdx/3,colIdx%3);++colIdx;};
     if(row_!=1){
-        auto replace=new QPushButton("Replace with custom rule…");replace->setObjectName("storyReplaceRetailRule");controls->addWidget(replace);
+        auto replace=new QPushButton("Replace with custom rule…");replace->setObjectName("storyReplaceRetailRule");addRuleBtn(replace);
         connect(replace,&QPushButton::clicked,this,[this,event]{replaceRetailRule(event);});
     }
-    auto toggle=new QPushButton(event.disabled?"Enable rule":"Disable rule");toggle->setObjectName("storyToggleRetailRule");controls->addWidget(toggle);
+    auto toggle=new QPushButton(event.disabled?"Enable rule":"Disable rule");toggle->setObjectName("storyToggleRetailRule");addRuleBtn(toggle);
     connect(toggle,&QPushButton::clicked,this,[this,event]{toggleRetailRule(event);});
     if(row_!=1){
         const int target=event.triggerFields.isEmpty()?-1:event.triggerFields.first().value;
-        auto gateBtn=new QPushButton("Gate rule with condition…");gateBtn->setObjectName("storyGateRetailRule");controls->addWidget(gateBtn);
+        auto gateBtn=new QPushButton("Gate rule with condition…");gateBtn->setObjectName("storyGateRetailRule");addRuleBtn(gateBtn);
         connect(gateBtn,&QPushButton::clicked,this,[this,event,target]{
             try{
                 const auto retailBytes=row_>=4 && !EventAuthoring::newMissionSlot(row_)?SceneEvents::retailRow(project_->rom(),row_):QByteArray{};
@@ -862,17 +907,17 @@ void EventFlowEditor::addRetailRuleControls(QVBoxLayout *layout,const StoryEvent
                 editTree({},{},-1,{{"name","Guard: "+event.title.left(90)},{"group",event.group},{"relativeTo",event.entry},{"after",false},{"target",target},{"nodes",QJsonArray{guardNode}}});
             }catch(const std::exception &e){notice_->setText(QString::fromUtf8(e.what()));}
         });
-        auto before=new QPushButton("Add rule before…");before->setObjectName("storyAddBeforeRule");controls->addWidget(before);
+        auto before=new QPushButton("Add rule before…");before->setObjectName("storyAddBeforeRule");addRuleBtn(before);
         connect(before,&QPushButton::clicked,this,[this,event,target]{
             editTree({},{},-1,{{"group",event.group},{"relativeTo",event.entry},{"after",false},{"target",target}});
         });
-        auto after=new QPushButton("Add rule after…");after->setObjectName("storyAddAfterRule");controls->addWidget(after);
+        auto after=new QPushButton("Add rule after…");after->setObjectName("storyAddAfterRule");addRuleBtn(after);
         connect(after,&QPushButton::clicked,this,[this,event,target]{
             editTree({},{},-1,{{"group",event.group},{"relativeTo",event.entry},{"after",true},{"target",target}});
         });
     }
-    controls->addStretch();
-    layout->addLayout(controls);
+    controlsGrid->setColumnStretch(3,1);
+    layout->addLayout(controlsGrid);
 }
 void EventFlowEditor::toggleRetailRule(const StoryEvent &event){
     if(!canChangeTrigger(row_,event))return;

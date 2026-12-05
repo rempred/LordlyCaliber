@@ -30,7 +30,10 @@ class ScenarioMapEditor : public QWidget {
     void refresh(int key);
     void selectSquad(int row);
     void selectObject(MapObject kind, int row);
+    SquadOrderEditor *orderEditor() const { return orders_; }
+    ScenarioWorldEditor *worldEditor() const { return world_; }
     std::function<void(int)> squadSelected;
+    std::function<void(MapObject, int)> worldObjectSelected;
     std::function<void(int, int)> editShop;
 
   private:

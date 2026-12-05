@@ -7,6 +7,7 @@ class QComboBox;
 class QPushButton;
 namespace lordly {
 class FormationBoard;
+class SquadMembersEditor;
 class ScenarioSquadPanel : public QWidget {
   public:
     ScenarioSquadPanel(Project *, std::function<void(const Scenarios &, const QString &)>,
@@ -16,10 +17,12 @@ class ScenarioSquadPanel : public QWidget {
   private:
     void changeDeployment();
     void moveMember(int from, int to);
+    void applyInlineMembers();
     Project *project_;
     std::function<void(const Scenarios &, const QString &)> commit_;
     QString prefix_;
     FormationBoard *board_;
+    SquadMembersEditor *inlineMembers_ = nullptr;
     QLabel *summary_, *notice_, *strategyHelp_;
     QComboBox *side_, *strategy_, *facing_, *healing_, *fruit_, *revival_, *drop_;
     QPushButton *edit_, *restore_;

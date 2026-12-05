@@ -29,7 +29,9 @@ class ScenarioEditor : public QWidget {
     std::function<void(int)> testScenario;
     std::function<void(int)> scenarioChanged;
     std::function<void(int)> openStoryline;
+    std::function<void(int, int)> openTownEventAuthoring;
     void selectScenario(int key);
+    void selectTownEvent(int key, int localSiteRow);
     int selectedScenario() const { return key(); }
     ShopEditor *takeShops();
     EncounterEditor *takeEncounters();
@@ -61,7 +63,7 @@ class ScenarioEditor : public QWidget {
     QWidget *clockRule_ = nullptr;
     QTimeEdit *missionTime_;
     QComboBox *missionRewards_[2]{};
-    QSpinBox *base_;
+    QSpinBox *base_, *settingsBase_ = nullptr;
     QLabel *notice_;
     QPushButton *remove_;
     ScenarioRouteEditor *routes_ = nullptr;
@@ -70,6 +72,6 @@ class ScenarioEditor : public QWidget {
     ShopEditor *shops_ = nullptr;
     EncounterEditor *encounters_ = nullptr;
     int editingKey_ = -1, editingRow_ = -1;
-    bool loading_ = true;
+    bool loading_ = true, syncingSelection_ = false;
 };
 } // namespace lordly

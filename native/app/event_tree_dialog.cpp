@@ -225,12 +225,18 @@ QString conditionText(const QJsonObject &n,int row,const SceneEvents *flags=null
 }
 class TreeDialog:public QDialog {
   public:
-    Project *project;int row;QJsonObject original;SceneEvents flagState;QJsonObject initialScenePrograms;QByteArray recruitmentTemplates;QLineEdit *name;QComboBox *trigger,*target,*position,*relative;QLabel *placementHint=nullptr;QTreeWidget *tree;QScrollArea *details;QLabel *error;int requestedOpenScene=-1;bool allowOpenInStage=false;
+    Project *project;int row;QJsonObject original;SceneEvents flagState;QJsonObject initialScenePrograms,initialDialogues;QByteArray recruitmentTemplates;QLineEdit *name;QComboBox *trigger,*target,*position,*relative;QWidget *placementWidget=nullptr;QLabel *placementLabel=nullptr;QLabel *placementHint=nullptr;QPushButton *liberationPresetBtn=nullptr;QTreeWidget *tree;QScrollArea *details;QLabel *error;int requestedOpenScene=-1;bool allowOpenInStage=false;int lastCreatedFlag_=-1;
     TreeDialog(Project *p,int r,QJsonObject value,QWidget *parent,bool canOpenStage=false):QDialog(parent),project(p),row(r),original(value),flagState(*p->sceneEvents()),allowOpenInStage(canOpenStage){
         p->loadScenePrograms();initialScenePrograms=p->scenePrograms()->json();
+        p->loadDialogues();initialDialogues=p->dialogues()->json();
         setWindowTitle("Edit event logic");resize(1050,740);auto outer=new QVBoxLayout(this);auto when=new QFormLayout;outer->addLayout(when);
         name=new QLineEdit(value["name"].toString("New event"));name->setMaxLength(120);name->setObjectName("eventTreeName");when->addRow("Name",name);
-        trigger=new QComboBox;trigger->setObjectName("eventTreeWhen");for(auto [id,label]:EventAuthoring::triggers().asKeyValueRange())if(row!=1||id==0)trigger->addItem(row==1?QString("New Game"):label,id);
+        trigger=new QComboBox;trigger->setObjectName("eventTreeWhen");for(auto [id,label]:EventAuthoring::triggers().asKeyValueRange())if(row!=1||id==0){
+            QString friendly=label;
+            if(id==1)friendly+=" (automatic on capture / arrival)";
+            else if(id==2)friendly+=" (manual 'Enter' menu command)";
+            trigger->addItem(row==1?QString("New Game"):friendly,id);
+        }
         trigger->setCurrentIndex(trigger->findData(row==1?0:value["group"].toInt(3)));when->addRow("Trigger",trigger);target=new QComboBox;target->setObjectName("eventTreeTarget");when->addRow("Target",target);
         auto refreshTarget=[this](int wanted){target->clear();const int group=trigger->currentData().toInt();for(auto [id,label]:eventTargets(project,row,group).asKeyValueRange())target->addItem(label+(id<0?QString{}:QString(" [%1]").arg(id)),id);
             if(target->findData(wanted)<0)target->addItem(QString("Target ID %1").arg(wanted),wanted);target->setCurrentIndex(target->findData(wanted));target->setEnabled(group>=1&&group<=4);};
@@ -238,11 +244,18 @@ class TreeDialog:public QDialog {
         position=new QComboBox;position->setObjectName("rulePosition");position->addItems({"Before","After"});
         position->setCurrentIndex(value["after"].toBool()?1:0);
         relative=new QComboBox;relative->setObjectName("ruleRelativeTo");
-        auto placement=new QWidget;auto choices=new QHBoxLayout(placement);choices->setContentsMargins(0,0,0,0);
-        choices->addWidget(position);choices->addWidget(relative,1);when->addRow("Run",placement);
+        placementWidget=new QWidget;auto choices=new QHBoxLayout(placementWidget);choices->setContentsMargins(0,0,0,0);
+        choices->addWidget(position);choices->addWidget(relative,1);
+        placementLabel=new QLabel("Run");
+        when->addRow(placementLabel,placementWidget);
         placementHint=new QLabel;placementHint->setObjectName("eventTreePlacementHint");placementHint->setWordWrap(true);
         placementHint->setStyleSheet("color: #5c4326; font-size: 11px;");
         when->addRow(QString(),placementHint);
+        liberationPresetBtn=new QPushButton("Preset: First friendly liberation (once)");
+        liberationPresetBtn->setObjectName("eventTreeLiberationPreset");
+        liberationPresetBtn->setToolTip(
+            "Automatically creates a custom story flag and wraps the cutscene in IF (Flag == OFF AND Contacting squad == Present · friendly) → Set Flag = ON → Play cutscene.");
+        when->addRow(QString(),liberationPresetBtn);
         QMap<int,QVector<QPair<QString,QVariant>>> anchors;
         if(value["id"]!="condition-editor-draft") {
             project->loadCampaignMap();
@@ -257,10 +270,20 @@ class TreeDialog:public QDialog {
         }
         auto updatePlacementHint=[this]{
             const int grp=trigger->currentData().toInt();
+            const bool hasOtherRules=relative && relative->count()>1;
+            if(placementWidget)placementWidget->setVisible(hasOtherRules);
+            if(placementLabel)placementLabel->setVisible(hasOtherRules);
+            if(liberationPresetBtn)liberationPresetBtn->setVisible(grp==1 && original["id"]!="condition-editor-draft");
             if(grp==5){
                 placementHint->setText(position->currentIndex()==1
                     ? "Runs at the end of the scenario after the selected ending rule (before the post-mission save screen)."
                     : "Runs when scenario completion triggers, before the selected ending rule.");
+                placementHint->show();
+            }else if(grp==1){
+                placementHint->setText("Runs automatically when any squad arrives at or liberates the target stronghold. Click 'Preset: First friendly liberation (once)' below to gate it to a player squad once per campaign.");
+                placementHint->show();
+            }else if(grp==2){
+                placementHint->setText("Runs only when the player manually selects the 'Enter' command on an occupied stronghold.");
                 placementHint->show();
             }else{
                 placementHint->clear();
@@ -277,8 +300,12 @@ class TreeDialog:public QDialog {
         refreshPlacement(value.value("relativeTo").toVariant());
         connect(trigger,&QComboBox::currentIndexChanged,this,[refreshPlacement]{refreshPlacement({});});
         connect(position,&QComboBox::currentIndexChanged,this,[updatePlacementHint]{updatePlacementHint();});
+        connect(liberationPresetBtn,&QPushButton::clicked,this,[this]{applyLiberationPreset();});
         auto bar=new QHBoxLayout;outer->addLayout(bar);
         auto addIf=new QPushButton("Add IF / ELSE");addIf->setObjectName("eventTreeAddIf");bar->addWidget(addIf);
+        auto wrapIf=new QPushButton("Wrap in IF");wrapIf->setObjectName("eventTreeWrapIf");
+        wrapIf->setToolTip("Wrap the selected step (or all top-level steps) inside a new IF / THEN block without deleting them.");
+        bar->addWidget(wrapIf);
         auto quickScene=new QPushButton("+ Play Cutscene");quickScene->setObjectName("eventTreeQuickScene");bar->addWidget(quickScene);
         auto quickFlag=new QPushButton("+ Set Flag");quickFlag->setObjectName("eventTreeQuickFlag");bar->addWidget(quickFlag);
         auto ask=new QPushButton("Ask a question…");ask->setObjectName("eventTreeAsk");bar->addWidget(ask);
@@ -286,14 +313,18 @@ class TreeDialog:public QDialog {
         auto addAction=new QPushButton("Add action…");addAction->setObjectName("eventTreeAddAction");bar->addWidget(addAction);
         auto addCondition=new QPushButton("Add condition");bar->addWidget(addCondition);
         auto remove=new QPushButton("Remove");remove->setObjectName("eventTreeRemove");bar->addWidget(remove);auto up=new QPushButton("Move up"),down=new QPushButton("Move down");bar->addWidget(up);bar->addWidget(down);
-        auto split=new QSplitter;outer->addWidget(split,1);tree=new QTreeWidget;tree->setObjectName("eventTreeSteps");tree->setHeaderHidden(true);tree->setWordWrap(true);tree->setMinimumWidth(300);split->addWidget(tree);
+        auto split=new QSplitter;outer->addWidget(split,1);tree=new QTreeWidget;tree->setObjectName("eventTreeSteps");tree->setHeaderHidden(true);tree->setWordWrap(true);tree->setMinimumWidth(300);
+        tree->setDragEnabled(true);tree->setAcceptDrops(true);tree->setDropIndicatorShown(true);tree->setDragDropMode(QAbstractItemView::InternalMove);
+        tree->invisibleRootItem()->setFlags(tree->invisibleRootItem()->flags()|Qt::ItemIsDropEnabled);
+        split->addWidget(tree);
         details=new QScrollArea;details->setWidgetResizable(true);split->addWidget(details);split->setSizes({480,500});
         for(const auto &v:value["nodes"].toArray())append(tree->invisibleRootItem(),v.toObject(),"node");tree->expandAll();
         connect(tree,&QTreeWidget::currentItemChanged,this,[this]{showFields();});
         connect(addIf,&QPushButton::clicked,this,[this]{addNode(actionDefault("if"));});
+        connect(wrapIf,&QPushButton::clicked,this,[this]{wrapSelectedInIf();});
         connect(quickScene,&QPushButton::clicked,this,[this]{auto v=actionDefault("scene");v["scene"]=preferredEventSceneSelector(project,row,trigger->currentData().toInt());addNode(v);});
-        connect(quickFlag,&QPushButton::clicked,this,[this]{addNode(actionDefault("flag"));});
-        connect(addAction,&QPushButton::clicked,this,[this]{const auto type=chooseAction(this,row,trigger->currentData().toInt());if(!type.isEmpty()){auto v=actionDefault(type);if(type=="scene")v["scene"]=preferredEventSceneSelector(project,row,trigger->currentData().toInt());addNode(v);}});
+        connect(quickFlag,&QPushButton::clicked,this,[this]{auto v=actionDefault("flag");if(lastCreatedFlag_>=0)v["flag"]=lastCreatedFlag_;addNode(v);});
+        connect(addAction,&QPushButton::clicked,this,[this]{const auto type=chooseAction(this,row,trigger->currentData().toInt());if(!type.isEmpty()){auto v=actionDefault(type);if(type=="scene")v["scene"]=preferredEventSceneSelector(project,row,trigger->currentData().toInt());if(type=="flag"&&lastCreatedFlag_>=0)v["flag"]=lastCreatedFlag_;addNode(v);}});
         connect(addCondition,&QPushButton::clicked,this,[this]{auto item=tree->currentItem();if(!item)return;
             if(item->data(0,Qt::UserRole).toJsonObject()["type"]=="if")item=item->child(0);
             if(item->data(0,Qt::UserRole+1)!="condition"){error->setText("Select the IF condition to add another test.");return;}
@@ -312,7 +343,7 @@ class TreeDialog:public QDialog {
         connect(tree->model(),&QAbstractItemModel::rowsInserted,this,schedule);
         connect(tree->model(),&QAbstractItemModel::rowsRemoved,this,schedule);
         connect(tree->model(),&QAbstractItemModel::dataChanged,this,schedule);
-        connect(refresh,&QTimer::timeout,this,[this]{refreshAnswerLabels(tree->invisibleRootItem());});
+        connect(refresh,&QTimer::timeout,this,[this]{rebindBranchWidgets(tree->invisibleRootItem());refreshAnswerLabels(tree->invisibleRootItem());});
         refreshAnswerLabels(tree->invisibleRootItem());
     }
     QJsonObject result()const{auto out=original;if(out["id"].toString().isEmpty())out["id"]=QUuid::createUuid().toString(QUuid::WithoutBraces);out["name"]=name->text().trimmed();out["group"]=trigger->currentData().toInt();out["target"]=target->isEnabled()?target->currentData().toInt():-1;out["after"]=position->currentIndex()==1;if(relative->currentIndex()>0)out["relativeTo"]=QJsonValue::fromVariant(relative->currentData());else out.remove("relativeTo");out["nodes"]=nodes(tree->invisibleRootItem());return out;}
@@ -320,9 +351,160 @@ class TreeDialog:public QDialog {
     QJsonObject serialize(QTreeWidgetItem *item)const{auto n=item->data(0,Qt::UserRole).toJsonObject();const auto type=n["type"].toString();
         if(type=="if"){n["condition"]=serialize(item->child(0));n["then"]=nodes(item->child(1));n["else"]=nodes(item->child(2));}
         else if(type=="all"||type=="any")n["conditions"]=nodes(item);else if(type=="not")n["condition"]=serialize(item->child(0));return n;}
-    void append(QTreeWidgetItem *parent,QJsonObject n,const QString &role){auto item=new QTreeWidgetItem(parent);item->setData(0,Qt::UserRole,n);item->setData(0,Qt::UserRole+1,role);title(item);
-        const auto type=n["type"].toString();if(type=="if"){append(item,n["condition"].toObject(),"condition");for(const auto &key:{"then","else"}){auto branch=new QTreeWidgetItem(item,{QString(key).toUpper()});branch->setData(0,Qt::UserRole+1,"branch");for(const auto &v:n[key].toArray())append(branch,v.toObject(),"node");}}
+    void rebindBranchWidgets(QTreeWidgetItem *parent){
+        for(int i=0;i<parent->childCount();++i){
+            auto *child=parent->child(i);
+            if(child->data(0,Qt::UserRole+1)=="branch" && !tree->itemWidget(child,0))
+                attachBranchButtons(child);
+            rebindBranchWidgets(child);
+        }
+    }
+    void attachBranchButtons(QTreeWidgetItem *branch){
+        if(!branch||original["id"]=="condition-editor-draft")return;
+        auto *host=new QWidget(tree);
+        auto *hl=new QHBoxLayout(host);
+        hl->setContentsMargins(0,1,4,1);
+        hl->setSpacing(3);
+        hl->addStretch();
+        auto mkBtn=[&](const QString &txt,const QString &tip){
+            auto *b=new QPushButton(txt,host);
+            b->setToolTip(tip);
+            b->setStyleSheet("QPushButton { padding: 1px 6px; font-size: 11px; }");
+            hl->addWidget(b);
+            return b;
+        };
+        auto *bScene=mkBtn("+ Cutscene","Append a Play cutscene step inside this branch.");
+        auto *bAction=mkBtn("+ Action","Choose an action (Set Flag, Recruit, Goth, Squad state…) to append inside this branch.");
+        auto *bIf=mkBtn("+ IF","Append a nested IF / ELSE inside this branch.");
+        connect(bScene,&QPushButton::clicked,this,[this,branch]{
+            tree->setCurrentItem(branch);
+            auto v=actionDefault("scene");
+            v["scene"]=preferredEventSceneSelector(project,row,trigger->currentData().toInt());
+            addNode(v);
+        });
+        connect(bAction,&QPushButton::clicked,this,[this,branch]{
+            tree->setCurrentItem(branch);
+            const auto type=chooseAction(this,row,trigger->currentData().toInt());
+            if(!type.isEmpty()){
+                auto v=actionDefault(type);
+                if(type=="scene")v["scene"]=preferredEventSceneSelector(project,row,trigger->currentData().toInt());
+                if(type=="flag"&&lastCreatedFlag_>=0)v["flag"]=lastCreatedFlag_;
+                addNode(v);
+            }
+        });
+        connect(bIf,&QPushButton::clicked,this,[this,branch]{
+            tree->setCurrentItem(branch);
+            addNode(actionDefault("if"));
+        });
+        branch->setSizeHint(0,QSize(0,26));
+        tree->setItemWidget(branch,0,host);
+    }
+    void append(QTreeWidgetItem *parent,QJsonObject n,const QString &role){auto item=new QTreeWidgetItem(parent);item->setData(0,Qt::UserRole,n);item->setData(0,Qt::UserRole+1,role);
+        auto flags=item->flags()&~(Qt::ItemIsDragEnabled|Qt::ItemIsDropEnabled);
+        if(role=="node")flags|=Qt::ItemIsDragEnabled;
+        item->setFlags(flags);
+        title(item);
+        const auto type=n["type"].toString();if(type=="if"){append(item,n["condition"].toObject(),"condition");for(const auto &key:{"then","else"}){auto branch=new QTreeWidgetItem(item,{QString(key).toUpper()});branch->setData(0,Qt::UserRole+1,"branch");branch->setFlags((branch->flags()&~Qt::ItemIsDragEnabled)|Qt::ItemIsDropEnabled);attachBranchButtons(branch);for(const auto &v:n[key].toArray())append(branch,v.toObject(),"node");}}
         else if(type=="all"||type=="any")for(const auto &v:n["conditions"].toArray())append(item,v.toObject(),"condition");else if(type=="not")append(item,n["condition"].toObject(),"condition");}
+    void wrapSelectedInIf(){
+        auto *cur=tree->currentItem();
+        if(cur && cur->data(0,Qt::UserRole+1)=="node"){
+            auto *parent=cur->parent()?cur->parent():tree->invisibleRootItem();
+            const int idx=parent->indexOfChild(cur);
+            const auto wrapped=serialize(cur);
+            QJsonObject ifNode=actionDefault("if");
+            if(lastCreatedFlag_>=0){
+                auto c=ifNode["condition"].toObject();
+                c["flag"]=lastCreatedFlag_;
+                ifNode["condition"]=c;
+            }
+            ifNode["then"]=QJsonArray{wrapped};
+            append(parent,ifNode,"node");
+            auto *replacement=parent->takeChild(parent->childCount()-1);
+            parent->insertChild(idx,replacement);
+            delete cur;
+            replacement->setExpanded(true);
+            for(int i=0;i<replacement->childCount();++i)replacement->child(i)->setExpanded(true);
+            tree->setCurrentItem(replacement->child(0));
+            error->clear();
+            return;
+        }
+        const auto existing=nodes(tree->invisibleRootItem());
+        if(existing.isEmpty()){addNode(actionDefault("if"));return;}
+        tree->clear();
+        QJsonObject ifNode=actionDefault("if");
+        if(lastCreatedFlag_>=0){
+            auto c=ifNode["condition"].toObject();
+            c["flag"]=lastCreatedFlag_;
+            ifNode["condition"]=c;
+        }
+        ifNode["then"]=existing;
+        append(tree->invisibleRootItem(),ifNode,"node");
+        tree->expandAll();
+        tree->setCurrentItem(tree->topLevelItem(0)->child(0));
+        error->clear();
+    }
+    void applyLiberationPreset(){
+        try{
+            QString rawTown=target->currentText().trimmed();
+            const int bracket=rawTown.lastIndexOf(" [");
+            if(bracket>0)rawTown=rawTown.left(bracket).trimmed();
+            if(rawTown.isEmpty()||rawTown=="Any")rawTown="Town";
+            const QString baseFlagName=QString("%1 liberation scene played").left(80).arg(rawTown);
+            int flagId=-1;
+            const auto choices=flagState.flagChoices(row);
+            for(auto it=choices.cbegin();it!=choices.cend();++it){
+                if(it.key()>=256 && it.value().contains(baseFlagName,Qt::CaseInsensitive)){
+                    flagId=it.key();
+                    break;
+                }
+            }
+            if(flagId<0){
+                QString candidate=baseFlagName;
+                int suffix=2;
+                while(flagId<0){
+                    try{flagId=flagState.createFlag(candidate);}
+                    catch(const Error &){candidate=QString("%1 %2").arg(baseFlagName).arg(suffix++);}
+                }
+            }
+            lastCreatedFlag_=flagId;
+            QJsonObject sceneStep{{"type","scene"},{"scene",preferredEventSceneSelector(project,row,1)}};
+            std::function<void(const QJsonArray &)> findExistingScene=[&](const QJsonArray &arr){
+                for(const auto &v:arr){
+                    const auto o=v.toObject();
+                    if(o["type"]=="scene"){sceneStep=o;return;}
+                    if(o["type"]=="if"){findExistingScene(o["then"].toArray());findExistingScene(o["else"].toArray());}
+                }
+            };
+            findExistingScene(nodes(tree->invisibleRootItem()));
+            QJsonObject preset{
+                {"type","if"},
+                {"condition",QJsonObject{
+                    {"type","all"},
+                    {"conditions",QJsonArray{
+                        QJsonObject{{"type","flag"},{"flag",flagId},{"value",0},{"comparison",10}},
+                        QJsonObject{{"type","squadState"},{"value",1},{"comparison",10}}
+                    }}
+                }},
+                {"then",QJsonArray{
+                    QJsonObject{{"type","flag"},{"flag",flagId},{"value",1}},
+                    sceneStep
+                }},
+                {"else",QJsonArray{}}
+            };
+            tree->clear();
+            append(tree->invisibleRootItem(),preset,"node");
+            tree->expandAll();
+            if(name->text().trimmed().isEmpty()||name->text().trimmed()=="New event"||name->text().trimmed()=="New cutscene rule")
+                name->setText(QString("%1 liberation").arg(rawTown));
+            auto *thenBranch=tree->topLevelItem(0)->child(1);
+            if(thenBranch && thenBranch->childCount()>=2)
+                tree->setCurrentItem(thenBranch->child(1));
+            else
+                tree->setCurrentItem(tree->topLevelItem(0));
+            error->clear();
+        }catch(const std::exception &e){error->setText(QString::fromUtf8(e.what()));}
+    }
     void refreshAnswerLabels(QTreeWidgetItem *parent){
         QJsonObject previous;
         for(int i=0;i<parent->childCount();++i){
@@ -387,16 +569,27 @@ class TreeDialog:public QDialog {
                 combo->setObjectName("eventTreeFlag");auto field=new QHBoxLayout;field->addWidget(combo,1);
                 auto create=new QPushButton("Create flag…");create->setObjectName("eventTreeCreateFlag");field->addWidget(create);form->addRow(label,field);
                 connect(create,&QPushButton::clicked,this,[this,set,key,combo]{
-                    bool ok=false;const auto text=QInputDialog::getText(this,"Create flag","Name",QLineEdit::Normal,{},&ok);if(!ok)return;
+                    int nextCustomId=256;
+                    const auto existingFlags=flagState.flagChoices(row);
+                    while(existingFlags.contains(nextCustomId))++nextCustomId;
+                    QInputDialog prompt(this);
+                    prompt.setWindowTitle("Create flag");
+                    prompt.setLabelText(QString("Flag name (allocates custom Flag %1):").arg(nextCustomId));
+                    prompt.setMinimumWidth(420);
+                    if(prompt.exec()!=QDialog::Accepted)return;
+                    const auto text=prompt.textValue();
                     try{
-                        const int id=flagState.createFlag(text);combo->clear();
+                        const int id=flagState.createFlag(text);
+                        lastCreatedFlag_=id;
+                        combo->clear();
                         for(auto [flag,label]:flagState.flagChoices(row).asKeyValueRange())combo->addItem(label,flag);
                         combo->setCurrentIndex(combo->findData(id));set(key,id);error->clear();
                     }catch(const std::exception &e){error->setText(QString::fromUtf8(e.what()));}
                 });
             }else if(key=="scene"){
                 combo->setObjectName("eventTreeSceneCombo");
-                combo->setMinimumContentsLength(18);
+                combo->setMinimumContentsLength(26);
+                combo->setSizePolicy(QSizePolicy::Expanding,QSizePolicy::Fixed);
                 auto field=new QHBoxLayout;field->addWidget(combo,1);
                 auto createSceneBtn=new QPushButton("New cutscene…");
                 createSceneBtn->setObjectName("eventTreeCreateScene");
@@ -528,7 +721,7 @@ class TreeDialog:public QDialog {
         else if(type=="goth")number("amount","Goth (negative = take)",-32767,32767,1);
         else if(type=="days")number("amount","Days (negative = earlier)",-32767,32767,1);
         else if(type=="program"){QMap<int,QString> programs;for(int r=1;r<SceneEvents::rowCapacity;++r){const auto name=flagState.missionName(r);if(!EventAuthoring::newMissionSlot(r)||!name.isEmpty())programs[r]=name.isEmpty()?EventScript::rowName(r):name;}choice("program","Event program",programs,4);number("clearFrom","Clear flags from",0,255,200);number("clearTo","Clear flags before",0,255,255);}
-        if(condition){auto options=QMap<int,QString>{{10,"Equals"},{11,"Does not equal"},{12,"Greater than"},{13,"Less than"},{14,"At least"},{15,"At most"}};if(type=="flag"||type=="squadState")options={{10,"Is"},{11,"Is not"}};choice("comparison","Test",options,10,false);}
+        if(condition && (type!="flag" || n["comparison"].toInt(10)!=10)){auto options=QMap<int,QString>{{10,"Equals"},{11,"Does not equal"},{12,"Greater than"},{13,"Less than"},{14,"At least"},{15,"At most"}};if(type=="flag"||type=="squadState")options={{10,"Is"},{11,"Is not"}};choice("comparison","Test",options,10,false);}
     }
 };
 }
@@ -656,6 +849,8 @@ std::optional<QJsonObject> editEventTree(Project *p,int row,QJsonObject tree,QWi
     if(dialog.exec()!=QDialog::Accepted){
         if(p->scenePrograms()&&p->scenePrograms()->json()!=dialog.initialScenePrograms)
             p->setScenePrograms(dialog.initialScenePrograms);
+        if(p->dialogues()&&p->dialogues()->json()!=dialog.initialDialogues)
+            p->setDialogues(dialog.initialDialogues);
         return {};
     }
     if(flagState)*flagState=dialog.flagState.json();

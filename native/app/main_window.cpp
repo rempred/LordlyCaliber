@@ -251,6 +251,12 @@ MainWindow::MainWindow(QWidget *parent, bool agentSession)
     toolbar->setMovable(false);
     toolbar->setFloatable(false);
     toolbar->setToolButtonStyle(Qt::ToolButtonTextOnly);
+    toolbar->setStyleSheet("QToolBar { spacing: 2px; } QToolButton { padding: 2px 6px; }");
+    open->setIconText("Open ROM");
+    loadProject->setIconText("Load project");
+    save->setIconText("Save");
+    build->setIconText("Export ROM");
+    review->setIconText("Changes");
     toolbar->addAction(open);
     toolbar->addAction(loadProject);
     toolbar->addAction(save);
@@ -258,6 +264,7 @@ MainWindow::MainWindow(QWidget *parent, bool agentSession)
     toolbar->addAction(review);
     auto uses = toolbar->addAction("Find uses", this, &MainWindow::showUses);
     uses->setObjectName("whereUsed");
+    uses->setIconText("Find uses");
     uses->setToolTip("Where is this used? Select a class, item, shop or sprite first.");
     toolbar->addAction(quickNavigateAction_);
     auto pending = toolbar->addAction("Pending changes", this, [this] {

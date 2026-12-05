@@ -18,11 +18,13 @@ class EventFlowEditor : public QWidget {
     EventFlowEditor(Project *,QUndoStack *,std::function<void()>,QWidget *parent=nullptr);
     void setRow(int, int entry = -1);
     void selectOffset(int);
+    void selectAuthoredRule(const QString &id);
     void editChartStep(int row,int offset,QWidget *owner);
     int selectedOffset() const;
     void editTree(QString id = {},QVector<int> path = {},int offset=-1,QJsonObject draft={});
     std::function<void(int)> rawInstructions;
     std::function<void(int selector,int row,int requestOffset)> editCutscene;
+    std::function<void(int selector,int row,int requestOffset,const QString &authoredId)> editCutsceneWithRule;
     std::function<void(int)> openEventProgram;
     std::function<void(int,int)> openEventInstruction;
   private:

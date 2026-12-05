@@ -108,7 +108,11 @@ SceneKeyPicker::SceneKeyPicker(const Rom &rom,QWidget *parent):QWidget(parent),r
     auto typeRow = new QHBoxLayout;
     typeRow->addWidget(new QLabel("Type"));
     typeRow->addWidget(kind_);
-    typeRow->addStretch();
+    actorSearch_ = new QLineEdit;
+    actorSearch_->setObjectName("sceneActorSearch");
+    actorSearch_->setPlaceholderText("Find actor / class (e.g. Townsperson, Knight, Soldier)…");
+    actorSearch_->setClearButtonEnabled(true);
+    typeRow->addWidget(actorSearch_, 1);
     layout->addLayout(typeRow);
     pages_ = new QTabWidget;
     pages_->setObjectName("sceneArtworkPages");
@@ -139,7 +143,7 @@ SceneKeyPicker::SceneKeyPicker(const Rom &rom,QWidget *parent):QWidget(parent),r
     facingFilter_->setObjectName("sceneKeyFacingFilter");
     facingFilter_->addItem("All facings", -1);
     static const char *const kCompassLabels[4] = {
-        "↘ Front-Right (0)", "↗ Back-Right (1)", "↖ Back-Left (2)", "↙ Front-Left (3)"};
+        "SE · Front-Right (0)", "NE · Back-Right (1)", "NW · Back-Left (2)", "SW · Front-Left (3)"};
     for (int f = 0; f <= 3; ++f)
         facingFilter_->addItem(QString::fromUtf8(kCompassLabels[f]), f);
     motionFilter_ = new QComboBox;
@@ -157,7 +161,7 @@ SceneKeyPicker::SceneKeyPicker(const Rom &rom,QWidget *parent):QWidget(parent),r
     animationLayout->addLayout(keyFilters);
     keys_=new QListWidget;keys_->setObjectName("sceneKeyGrid");keys_->setViewMode(QListView::IconMode);
     keys_->setResizeMode(QListView::Adjust);keys_->setMovement(QListView::Static);
-    keys_->setIconSize({64,64});keys_->setGridSize({126,154});keys_->setUniformItemSizes(true);keys_->setWordWrap(true);keys_->setSpacing(4);keys_->setTextElideMode(Qt::ElideNone);
+    keys_->setIconSize({64,64});keys_->setGridSize({130,158});keys_->setMinimumHeight(168);keys_->setUniformItemSizes(true);keys_->setWordWrap(true);keys_->setSpacing(4);keys_->setTextElideMode(Qt::ElideNone);
     animationLayout->addWidget(keys_,1);setMinimumWidth(240);
     audition_=new QWidget(this);audition_->setObjectName("sceneKeyAudition");
     auto auditionLayout=new QHBoxLayout(audition_);image_=new QLabel;image_->setObjectName("sceneKeyPreviewImage");image_->setAlignment(Qt::AlignCenter);
@@ -180,9 +184,32 @@ SceneKeyPicker::SceneKeyPicker(const Rom &rom,QWidget *parent):QWidget(parent),r
     connect(facingFilter_, &QComboBox::currentIndexChanged, this, &SceneKeyPicker::applyKeyFilters);
     connect(motionFilter_, &QComboBox::currentIndexChanged, this, &SceneKeyPicker::applyKeyFilters);
     connect(keySearch_, &QLineEdit::textChanged, this, &SceneKeyPicker::applyKeyFilters);
+    auto applyActorFilter = [this] {
+        const QString q = actorSearch_ ? actorSearch_->text().trimmed() : QString{};
+        if (gallery_) {
+            for (int i = 0; i < gallery_->count(); ++i) {
+                auto *tile = gallery_->item(i);
+                const QString hay = tile->text() + " " + tile->toolTip() + " " +
+                                    tile->data(Qt::UserRole + 2).toString();
+                tile->setHidden(!q.isEmpty() && !hay.contains(q, Qt::CaseInsensitive));
+            }
+        }
+        if (!q.isEmpty() && banks_) {
+            for (int i = 0; i < banks_->count(); ++i) {
+                const QString hay = banks_->itemText(i) + " " +
+                                    banks_->itemData(i, Qt::UserRole + 2).toString();
+                if (hay.contains(q, Qt::CaseInsensitive)) {
+                    if (banks_->currentIndex() != i)
+                        banks_->setCurrentIndex(i);
+                    break;
+                }
+            }
+        }
+    };
+    connect(actorSearch_, &QLineEdit::textChanged, this, applyActorFilter);
     galleryLoader_ = new QFutureWatcher<GalleryBank>(this);
     connect(pages_, &QTabWidget::currentChanged, this, &SceneKeyPicker::loadNextGalleryBank);
-    connect(galleryLoader_, &QFutureWatcher<GalleryBank>::finished, this, [this] {
+    connect(galleryLoader_, &QFutureWatcher<GalleryBank>::finished, this, [this, applyActorFilter] {
         const auto result = galleryLoader_->result();
         loadingBank_ = false;
         if (result.generation == galleryGeneration_) {
@@ -191,6 +218,10 @@ SceneKeyPicker::SceneKeyPicker(const Rom &rom,QWidget *parent):QWidget(parent),r
                 kind_->currentIndex() == 0 ? SceneActions::bankCharacterSummary(rom_, result.bank) : QString{};
             const int sep = fullSummary.indexOf(" · ");
             const auto castSummary = sep >= 0 ? fullSummary.mid(sep + 3) : QString{};
+            const QString aliasKeywords =
+                castSummary.contains("Commoner", Qt::CaseInsensitive)
+                    ? QStringLiteral("Townsperson Villager Citizen Civilian")
+                    : QString{};
             for (int child = 0; child < result.thumbnails.size(); ++child) {
                 const auto &image = result.thumbnails[child];
                 if (image.isNull()) continue;
@@ -203,9 +234,11 @@ SceneKeyPicker::SceneKeyPicker(const Rom &rom,QWidget *parent):QWidget(parent),r
                                      : tr("Bank %1 (%2), appearance %3").arg(result.bank).arg(castSummary).arg(child));
                 tile->setData(Qt::UserRole,result.bank);
                 tile->setData(Qt::UserRole+1,child);
+                tile->setData(Qt::UserRole+2,aliasKeywords);
                 if (result.bank == banks_->currentData().toInt() && child == variants_->currentData().toInt())
                     gallery_->setCurrentItem(tile);
             }
+            applyActorFilter();
         }
         loadNextGalleryBank();
     });
@@ -265,6 +298,10 @@ void SceneKeyPicker::populateSourceChoices() {
     for (int bank = 1; bank <= count; ++bank) {
         const auto summary = actor ? SceneActions::bankCharacterSummary(rom_, bank) : QString{};
         banks_->addItem(summary.isEmpty() ? QString("Bank %1").arg(bank) : summary, bank);
+        if (summary.contains("Commoner", Qt::CaseInsensitive))
+            banks_->setItemData(banks_->count() - 1,
+                                QStringLiteral("Townsperson Villager Citizen Civilian"),
+                                Qt::UserRole + 2);
     }
     const int idx = banks_->findData(previous > 0 ? previous : 1);
     banks_->setCurrentIndex(qMax(0, idx));

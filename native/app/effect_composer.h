@@ -18,6 +18,7 @@ class EffectComposer : public QDialog {
     Q_OBJECT
   public:
     EffectComposer(Project *, EffectComposition, QWidget * = nullptr, bool allowAssign = false);
+    ~EffectComposer() override;
     const EffectComposition &composition() const {
         return model_;
     }
@@ -61,9 +62,10 @@ class EffectComposer : public QDialog {
     QSpinBox *fromScale_, *toScale_, *fromAngle_, *toAngle_, *fromOpacity_, *toOpacity_;
     QSpinBox *speed_;
     QComboBox *easing_, *placement_;
-    QCheckBox *loop_, *playbackLoop_;
+    QCheckBox *loop_, *playbackLoop_, *showOtherPieces_ = nullptr;
     QWidget *pieceControls_;
     QPushButton *play_, *undo_, *redo_;
+    QPushButton *placeStartBtn_ = nullptr, *placeEndBtn_ = nullptr, *alignBtn_ = nullptr;
     QSlider *time_;
     QLabel *timeLabel_, *notice_;
 };

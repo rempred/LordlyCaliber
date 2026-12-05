@@ -143,9 +143,10 @@ int main(int argc, char **argv) {
             const auto path = parser.value("settings-dir");
             if (path.isEmpty() || !QDir().mkpath(path))
                 throw lordly::Error("Cannot create settings folder: " + path);
+            const QString absSettings = QFileInfo(path).absoluteFilePath();
+            qputenv("LORDLY_SETTINGS_DIR", absSettings.toUtf8());
             QSettings::setDefaultFormat(QSettings::IniFormat);
-            QSettings::setPath(QSettings::IniFormat, QSettings::UserScope,
-                               QFileInfo(path).absoluteFilePath());
+            QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, absSettings);
         }
         const QDir root = [&] {
             if (!parser.value("library").isEmpty())

@@ -192,7 +192,7 @@ ConsumableEditor::ConsumableEditor(Project *project, QUndoStack *undo,
     treeGroup_->setObjectName("consumableTreeGroup");
     auto treeGroupLayout = new QVBoxLayout(treeGroup_);
     treeHint_ = new QLabel(
-        "Click any step to edit it below, click + Effect / + IF on any branch, or drag an effect onto WHEN, THEN or ELSE.");
+        "Click any step to edit it below, use + Effect / + IF on THEN or ELSE, or drag an effect between THEN and ELSE.");
     treeHint_->setWordWrap(true);
     treeGroupLayout->addWidget(treeHint_);
 
@@ -255,7 +255,7 @@ ConsumableEditor::ConsumableEditor(Project *project, QUndoStack *undo,
     stepInspector_->setObjectName("consumableStepInspector");
     auto inspectorLayout = new QVBoxLayout(stepInspector_);
     stepEmptyHint_ = new QLabel(
-        "Select an effect or IF condition in the tree above to edit its parameters, or click + Effect / + IF on a branch to add a step.");
+        "Select an effect or IF condition in the tree above to edit its parameters, or click + Effect / + IF on THEN or ELSE to add a step.");
     stepEmptyHint_->setObjectName("itemStepEmptyHint");
     stepEmptyHint_->setWordWrap(true);
     inspectorLayout->addWidget(stepEmptyHint_);
@@ -557,11 +557,23 @@ void ConsumableEditor::syncStepInspector() {
     const bool active = !node.isEmpty();
     const bool condition = active && node["type"] == "if";
 
+    int rootIfIndex = -1;
+    for (int i = 0; i < steps.size(); ++i) {
+        if (steps.at(i).toObject()["type"] == "if") {
+            rootIfIndex = i;
+            break;
+        }
+    }
+
     QList<int> targetBranch;
     QString whereHint;
     if (!active) {
         targetBranch = (selectedPath_.size() % 2) == 0 ? selectedPath_ : QList<int>{};
-        whereHint = "Adds into: " + branchNameForPath(targetBranch);
+        if (targetBranch.isEmpty() && rootIfIndex >= 0) {
+            whereHint = "Adds effect into: THEN branch of IF condition";
+        } else {
+            whereHint = "Adds into: " + branchNameForPath(targetBranch);
+        }
     } else if (condition) {
         targetBranch = selectedPath_ + QList<int>{0};
         whereHint = "Adds into: THEN branch of selected IF condition";
@@ -751,7 +763,15 @@ void ConsumableEditor::addStepFromSelection(bool isIf) {
     const bool isStep = (selectedPath_.size() % 2) == 1;
     const QJsonObject node = isStep ? stepAtPath(current, selectedPath_) : QJsonObject{};
     if (node.isEmpty()) {
-        const QList<int> branch = (selectedPath_.size() % 2) == 0 ? selectedPath_ : QList<int>{};
+        QList<int> branch = (selectedPath_.size() % 2) == 0 ? selectedPath_ : QList<int>{};
+        if (!isIf && branch.isEmpty()) {
+            for (int i = 0; i < current.size(); ++i) {
+                if (current.at(i).toObject()["type"] == "if") {
+                    branch = {i, 0};
+                    break;
+                }
+            }
+        }
         addStepToBranch(branch, int(branchArray(current, branch).size()), isIf);
     } else if (node["type"] == "if") {
         const QList<int> thenBranch = selectedPath_ + QList<int>{0};
@@ -996,7 +1016,6 @@ void ConsumableEditor::refresh() {
                 steps.isEmpty() ? trigger + "  (no effects — item cannot be used yet)" : trigger;
             auto when = new QTreeWidgetItem(tree_, {whenLabel});
             when->setData(0, ConsumableBranchRole, QVariant::fromValue(QList<int>{}));
-            attachBranchButtons(when, {});
             if (selectedPath_.isEmpty())
                 matchedSelection = when;
 

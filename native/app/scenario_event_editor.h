@@ -7,6 +7,7 @@
 class QUndoStack;
 class QComboBox;
 class QCheckBox;
+class QLineEdit;
 class QTreeWidget;
 class QLabel;
 class QPushButton;
@@ -24,10 +25,14 @@ class ScenarioEventEditor : public QWidget {
     void selectScenario(int key);
     void selectLocation(int location);
     void showAllRows();
+    void setSingleScenarioMode(bool single);
     void selectEventRow(int row, int offset = -1);
+    void selectEventRule(int row, int offset = -1, const QString &authoredId = {});
+    void openTownCutsceneDraft(int siteTarget, const QString &siteName);
     void setRawInstructions(bool);
     void setCreateScenario(std::function<void(int)>);
     std::function<void(int selector,int row,int requestOffset)> editCutscene;
+    std::function<void(int selector,int row,int requestOffset,const QString &authoredId)> editCutsceneWithRule;
   protected:
     void showEvent(QShowEvent *) override;
   private:
@@ -57,9 +62,11 @@ class ScenarioEventEditor : public QWidget {
     int location_ = 6;
     bool loading_ = false;
     bool allRows_ = false;
+    bool singleScenarioMode_ = false;
     QComboBox *rows_, *flags_, *action_;
     QComboBox *locations_;
     QLabel *locationLabel_;
+    QLineEdit *programSearch_ = nullptr;
     QPushButton *createScenario_;
     std::function<void(int)> createScenarioCallback_;
     QTabBar *phases_;

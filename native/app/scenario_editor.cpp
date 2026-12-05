@@ -6,6 +6,7 @@
 #include "app/scenario_squad_panel.h"
 #include "app/scenario_map_editor.h"
 #include "app/scenario_route_editor.h"
+#include "app/squad_order_editor.h"
 #include "app/scenario_event_editor.h"
 #include "app/scenario_world_editor.h"
 #include "app/shop_editor.h"
@@ -26,6 +27,7 @@
 #include <QListWidget>
 #include <QPushButton>
 #include <QScrollArea>
+#include <QScopedValueRollback>
 #include <QSet>
 #include <QSignalBlocker>
 #include <QSpinBox>
@@ -101,11 +103,27 @@ ScenarioEditor::ScenarioEditor(Project *project, QUndoStack *undo, std::function
     auto navigation = navigation_ = new QTabBar;
     navigation->setObjectName("scenarioNavigation");
     navigation->setExpanding(false);
+    navigation->setUsesScrollButtons(true);
+    navigation->setMinimumWidth(160);
     navigation->setDrawBase(false);
     auto navigationRow = new QHBoxLayout;
-    auto browse = new QPushButton("Scenarios"); browse->setCheckable(true); browse->setChecked(true);
-    browse->setObjectName("scenarioBrowse"); navigationRow->addWidget(browse); navigationRow->addWidget(navigation);
-    auto title = new QLabel; title->setObjectName("scenarioCurrentTitle"); navigationRow->addWidget(title,1);
+    auto browse = new QPushButton("◂ Scenarios");
+    browse->setCheckable(true);
+    browse->setChecked(true);
+    browse->setObjectName("scenarioBrowse");
+    browse->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_B));
+    browse->setToolTip("Show or hide the scenario mission list (Ctrl+B).");
+    browse->setStyleSheet(
+        "QPushButton { padding: 4px 9px; margin-right: 6px; font-weight: bold; "
+        "background: #e9d7b1; color: #3d2817; border: 1px solid #9f865d; border-radius: 4px; }"
+        "QPushButton:checked { background: #dfd0ae; color: #3d2817; border: 1px solid #7d643d; }");
+    navigationRow->addWidget(browse);
+    navigationRow->addWidget(navigation);
+    auto title = new QLabel;
+    title->setObjectName("scenarioCurrentTitle");
+    title->setMinimumWidth(0);
+    title->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+    navigationRow->addWidget(title, 1);
     auto story=new QPushButton("Story connections…");story->setObjectName("scenarioStoryConnections");navigationRow->addWidget(story);
     connect(story,&QPushButton::clicked,this,[this]{if(key()>=0&&openStoryline)openStoryline(key());});
     auto test = new QPushButton("Test this mission…"); test->setObjectName("scenarioTestMission");
@@ -128,10 +146,15 @@ ScenarioEditor::ScenarioEditor(Project *project, QUndoStack *undo, std::function
     pickerLayout->addWidget(search_);
     scenarios_ = new QListWidget;
     scenarios_->setObjectName("scenarioList");
-    scenarios_->setMinimumWidth(190);
+    scenarios_->setMinimumWidth(150);
+    scenarios_->setWordWrap(true);
+    scenarios_->setSpacing(2);
     pickerLayout->addWidget(scenarios_, 1);
     split->addWidget(picker);
-    connect(browse,&QPushButton::toggled,picker,&QWidget::setVisible);
+    connect(browse, &QPushButton::toggled, this, [picker, browse](bool visible) {
+        picker->setVisible(visible);
+        browse->setText(visible ? "◂ Scenarios" : "▸ Scenarios");
+    });
     details_ = new QWidget;
     auto detail = new QVBoxLayout(details_);
     detail->setContentsMargins(0, 0, 0, 0);
@@ -177,12 +200,34 @@ ScenarioEditor::ScenarioEditor(Project *project, QUndoStack *undo, std::function
                 pages->setCurrentWidget(routes_);
             }
         });
+    routes_->orderEditor()->shareDraftsWith(map_->orderEditor());
+    routes_->openSquadOnMap = [this, pages](int sqRow) {
+        map_->selectSquad(sqRow);
+        pages->setCurrentWidget(map_);
+    };
     addPage(map_, "Map");
     addPage(squadPage, "Squads");
     addPage(routes_, "Orders");
     auto settingsPage = new QWidget;
     settingsPage->setObjectName("scenarioSettings");
     auto settingsLayout = new QVBoxLayout(settingsPage);
+    auto baseBox = new QGroupBox("Mission level baseline");
+    auto baseForm = new QFormLayout(baseBox);
+    settingsBase_ = new QSpinBox;
+    settingsBase_->setObjectName("scenarioSettingsBase");
+    settingsBase_->setRange(1, 99);
+    settingsBase_->setKeyboardTracking(false);
+    baseForm->addRow("Base level", settingsBase_);
+    auto baseHelp = new QLabel(
+        "Each deployed squad member's effective level equals this mission base level plus the member's level offset (also shown in Squads).");
+    baseHelp->setWordWrap(true);
+    baseForm->addRow(baseHelp);
+    settingsLayout->addWidget(baseBox);
+    connect(settingsBase_, &QSpinBox::valueChanged, this, [this](int val) {
+        if (loading_ || key() < 0)
+            return;
+        base_->setValue(val);
+    });
     auto clockBox = new QGroupBox("Mission starting time");
     auto clockForm = new QFormLayout(clockBox);
     missionTime_ = new QTimeEdit;
@@ -221,7 +266,8 @@ ScenarioEditor::ScenarioEditor(Project *project, QUndoStack *undo, std::function
         });
     }
     settingsLayout->addWidget(rewardBox);
-    auto townsHelp = new QLabel("Town names and populations: open Map, then select a town marker or its label. Changes apply automatically and affect every scenario that uses that town.");
+    auto townsHelp = new QLabel(
+        "Town names, morale, facilities, shops, and buried treasures: edit them in the Towns and Treasures tab or select a marker on Map. Shared town metadata updates every scenario that uses that town.");
     townsHelp->setWordWrap(true);
     settingsLayout->addWidget(townsHelp);
     settingsLayout->addStretch();
@@ -232,13 +278,47 @@ ScenarioEditor::ScenarioEditor(Project *project, QUndoStack *undo, std::function
     settingsScroll->setWidget(settingsPage);
     addPage(settingsScroll, "Settings");
     events_ = new ScenarioEventEditor(project_, undo_, changed_);
+    events_->setSingleScenarioMode(true);
     addPage(events_, "Events");
+    auto wireTownEventActions = [this, pages](ScenarioWorldEditor *we) {
+        if (!we)
+            return;
+        we->addTownEvent = [this, pages](int siteRow, const QString &siteName) {
+            if (!events_ || siteRow < 0)
+                return;
+            pages->setCurrentWidget(events_);
+            revealAncestors(events_);
+            events_->openTownCutsceneDraft(siteRow + 1, siteName);
+            if (map_ && map_->worldEditor())
+                map_->worldEditor()->refresh(key());
+            if (worldBrowser_)
+                worldBrowser_->refresh(key());
+        };
+        we->openTownEvent = [this, pages](int evRow, const QString &authoredId, int entryOffset) {
+            if (!events_ || evRow < 0)
+                return;
+            pages->setCurrentWidget(events_);
+            revealAncestors(events_);
+            events_->selectEventRule(evRow, authoredId.isEmpty() ? entryOffset : -1, authoredId);
+        };
+    };
+    wireTownEventActions(map_->worldEditor());
     if (project_->shops()) {
         shops_ = new ShopEditor(project_, undo_, changed_);
         addPage(shops_, "Shops");
         shops_->findChild<QComboBox *>("shopScope")->setCurrentIndex(0);
-        map_->editShop = [this](int id, int town) {
+        map_->editShop = [this, pages](int id, int town) {
             if (!shops_) return;
+            const int returnKey = key();
+            QWidget *returnPage = pages->currentWidget();
+            shops_->setReturnCallback(
+                QString("← Back to %1").arg(project_->scenarioName(returnKey)),
+                [this, pages, returnKey, returnPage] {
+                    revealAncestors(this);
+                    selectScenario(returnKey);
+                    if (returnPage)
+                        pages->setCurrentWidget(returnPage);
+                });
             shops_->selectShop(id, town);
             revealAncestors(shops_);
         };
@@ -288,10 +368,19 @@ ScenarioEditor::ScenarioEditor(Project *project, QUndoStack *undo, std::function
             worldScroll->setWidgetResizable(true);
             worldScroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
             worldBrowser_ = new ScenarioWorldEditor(project_, undo_, changed_, nullptr, "townBrowser");
-            worldBrowser_->setMinimumWidth(300);
+            worldBrowser_->setMinimumWidth(220);
+            wireTownEventActions(worldBrowser_);
             if (shops_) {
-                worldBrowser_->editShop = [this](int id, int town) {
+                worldBrowser_->editShop = [this, pages, townsPage](int id, int town) {
                     if (!shops_) return;
+                    const int returnKey = key();
+                    shops_->setReturnCallback(
+                        QString("← Back to %1").arg(project_->scenarioName(returnKey)),
+                        [this, pages, returnKey, townsPage] {
+                            revealAncestors(this);
+                            selectScenario(returnKey);
+                            pages->setCurrentWidget(townsPage);
+                        });
                     shops_->selectShop(id, town);
                     revealAncestors(shops_);
                 };
@@ -322,6 +411,21 @@ ScenarioEditor::ScenarioEditor(Project *project, QUndoStack *undo, std::function
             };
             connect(locateWorld, &QPushButton::clicked, this, jumpToMap);
             connect(worldObjects_, &QTableWidget::cellDoubleClicked, this, [jumpToMap](int, int) { jumpToMap(); });
+            map_->worldObjectSelected = [this](MapObject kind, int objRow) {
+                if (loading_ || !worldObjects_ || !worldBrowser_)
+                    return;
+                const bool wantTreasure = (kind == MapObject::Treasure);
+                for (int r = 0; r < worldObjects_->rowCount(); ++r) {
+                    auto *it = worldObjects_->item(r, 0);
+                    if (it && it->data(Qt::UserRole).toBool() == wantTreasure &&
+                        it->data(Qt::UserRole + 1).toInt() == objRow) {
+                        const QSignalBlocker b(worldObjects_);
+                        worldObjects_->setCurrentCell(r, 0);
+                        worldBrowser_->selectObject(wantTreasure, objRow);
+                        break;
+                    }
+                }
+            };
         }
     }
     connect(missionTime_, &QTimeEdit::timeChanged, this, [this](QTime time) {
@@ -375,17 +479,23 @@ ScenarioEditor::ScenarioEditor(Project *project, QUndoStack *undo, std::function
     notice_->setWordWrap(true);
     detail->addWidget(notice_);
     split->addWidget(details_);
-    split->setSizes({210, 1220});
+    split->setSizes({265, 1165});
     connect(search_, &QLineEdit::textChanged, this, [this] { filter(); });
     connect(scenarios_, &QListWidget::currentRowChanged, this, [this] { showScenario(); });
     connect(squads_, &QListWidget::currentRowChanged, this, [this] {
-        if(loading_)return;showSquad();map_->selectSquad(editingRow_);routes_->selectSquad(editingRow_);
+        if(loading_ || syncingSelection_)return;
+        const QScopedValueRollback<bool> guard(syncingSelection_, true);
+        showSquad();map_->selectSquad(editingRow_);routes_->selectSquad(editingRow_);
     });
     map_->squadSelected=[this](int row){
-        if(loading_)return;const QSignalBlocker block(squads_);squads_->setCurrentRow(row);showSquad();routes_->selectSquad(row);
+        if(loading_ || syncingSelection_)return;
+        const QScopedValueRollback<bool> guard(syncingSelection_, true);
+        const QSignalBlocker block(squads_);squads_->setCurrentRow(row);showSquad();routes_->selectSquad(row);
     };
     routes_->squadSelected=[this](int row){
-        if(loading_)return;const QSignalBlocker block(squads_);squads_->setCurrentRow(row);showSquad();map_->selectSquad(row);
+        if(loading_ || syncingSelection_)return;
+        const QScopedValueRollback<bool> guard(syncingSelection_, true);
+        const QSignalBlocker block(squads_);squads_->setCurrentRow(row);showSquad();map_->selectSquad(row);
     };
     connect(base_, &QSpinBox::valueChanged, this, [this] {
         if(loading_ || key()<0) return;
@@ -394,6 +504,7 @@ ScenarioEditor::ScenarioEditor(Project *project, QUndoStack *undo, std::function
     });
     connect(restore, &QPushButton::clicked, this, [this] {
         change("Restore loaded scenario", [this](Scenarios &next) { next.restore(key()); });
+        notice_->setText("Scenario restored from opened ROM (Edit → Undo restores your edits).");
     });
     connect(create, &QPushButton::clicked, this, [this] {
         change("New scenario squad", [this](Scenarios &next) {
@@ -554,7 +665,14 @@ void ScenarioEditor::showScenario() {
     if (editingKey_ != key())
         editingRow_ = 0;
     editingKey_ = key();
-    { const QSignalBlocker baseBlock(base_);base_->setValue(s.layout.baseLevel()); }
+    {
+        const QSignalBlocker baseBlock(base_);
+        base_->setValue(s.layout.baseLevel());
+    }
+    if (settingsBase_) {
+        const QSignalBlocker sbBlock(settingsBase_);
+        settingsBase_->setValue(s.layout.baseLevel());
+    }
     findChild<QLabel *>("scenarioCurrentTitle")->setText(project_->scenarioName(s.key));
     {
         const QSignalBlocker blocker(missionTime_);
@@ -580,17 +698,40 @@ void ScenarioEditor::showScenario() {
         const auto name = id < project_->records(Table::Classes).size()
                               ? project_->record(Table::Classes, id).name
                               : "Unknown class";
-        squads_->addItem(QString("%1 · %2\n%3 members%4")
-                             .arg(u8(s.layout.deployments[i], 0) & 127)
-                             .arg(QString(name).replace('\n', ' '))
-                             .arg(Scenarios::memberCount(s.squads[i]))
-                             .arg(u8(s.layout.deployments[i], 0) & 128 ? " · Allied" : ""));
+        const auto &dep = s.layout.deployments[i];
+        const int srcId = u8(dep, 0) & 127;
+        QString where;
+        if (u8(dep, 4) == 0 && u8(dep, 3) > 0 && project_->world() &&
+            u8(dep, 3) <= project_->world()->siteCount(key())) {
+            where = project_->world()->townName(
+                u16(project_->world()->scenario(key()).sites, 1 + (u8(dep, 3) - 1) * 4));
+        } else if (u8(dep, 3) || u8(dep, 4)) {
+            where = QString("(%1, %2)").arg(u8(dep, 3)).arg(u8(dep, 4));
+        }
+        const auto simpleCmd = project_->scenarios()->squadCommand(key(), i);
+        const QString orderTag =
+            u8(dep, 6) == 1 ? QStringLiteral("Guard")
+            : simpleCmd     ? QStringList{"Guard",      "Intercept", "Move",    "Move & attack",
+                                          "Hit & run",  "Evade",     "Retreat"}
+                                  .value(int(simpleCmd->behavior), "Order")
+                            : QStringLiteral("Patrol route");
+        const QString sub = (where.isEmpty() ? QString() : (where + " · ")) + orderTag + " · " +
+                            QString("%1 members%2")
+                                .arg(Scenarios::memberCount(s.squads[i]))
+                                .arg(u8(dep, 0) & 128 ? " · Allied" : "");
+        squads_->addItem(QString("Squad %1 · %2\n%3")
+                             .arg(srcId)
+                             .arg(QString(name).replace('\n', ' '), sub));
     }
     squads_->setCurrentRow(
         s.squads.isEmpty() ? -1 : std::clamp(editingRow_, 0, int(s.squads.size()) - 1));
-    showSquad();
-    routes_->refresh(key());
-    map_->refresh(key());
+    {
+        const QScopedValueRollback<bool> syncGuard(syncingSelection_, true);
+        showSquad();
+        map_->refresh(key());
+        routes_->refresh(key());
+        routes_->selectSquad(squads_->currentRow());
+    }
     events_->selectScenario(key());
     refreshWorldBrowser();
 }
@@ -663,7 +804,8 @@ void ScenarioEditor::refreshWorldBrowser() {
         kindItem->setData(Qt::UserRole, true);
         kindItem->setData(Qt::UserRole + 1, r);
         worldObjects_->setItem(row, 0, kindItem);
-        worldObjects_->setItem(row, 1, new QTableWidgetItem(itemName));
+        worldObjects_->setItem(row, 1,
+                               new QTableWidgetItem(QString("Treasure %1 · %2").arg(r + 1).arg(itemName)));
         worldObjects_->setItem(row, 2, new QTableWidgetItem(QString("(%1, %2)").arg(u8(rec, 1)).arg(u8(rec, 2))));
         worldObjects_->setItem(row, 3, new QTableWidgetItem(
             QString("%1 · Flag %2").arg(tbl == 1 ? "Equipment" : "Consumable").arg(u8(rec, 0))));
@@ -704,13 +846,34 @@ void ScenarioEditor::filterWorldBrowser() {
 }
 void ScenarioEditor::showSquad() {
     if(loading_) return;
-    editingRow_=squads_->currentRow();squadDetails_->setEnabled(editingRow_>=0);
+    editingRow_=squads_->currentRow();
+    const int depCount = key() >= 0 ? int(project_->scenarios()->scenario(key()).layout.deployments.size()) : 0;
+    if (editingRow_ >= depCount)
+        editingRow_ = -1;
+    squadDetails_->setEnabled(editingRow_>=0);
     squadPanel_->refresh(key(),editingRow_);
     if(editingRow_>=0) {
         const auto &d=project_->scenarios()->scenario(key()).layout.deployments[editingRow_];
         bool original=false;for(const auto &r:project_->scenarios()->original(key()).layout.deployments)original|=(u8(r,0)&127)==(u8(d,0)&127);
         remove_->setEnabled(!original);
+        remove_->setToolTip(
+            original
+                ? "Original ROM squad slots are preserved because story events may reference their ID; use Events → Set squad presence / allegiance to hide or gate an original squad."
+                : "Remove this custom added squad from the scenario.");
     }
+}
+void ScenarioEditor::selectTownEvent(int scenarioKey, int localSiteRow) {
+    selectScenario(scenarioKey);
+    if (!events_ || localSiteRow < 0)
+        return;
+    if (pages_)
+        pages_->setCurrentWidget(events_);
+    QString siteName;
+    if (project_->world() && scenarioKey > 0 && localSiteRow < project_->world()->siteCount(scenarioKey)) {
+        const int id = u16(project_->world()->scenario(scenarioKey).sites, 1 + localSiteRow * 4);
+        siteName = project_->world()->townName(id);
+    }
+    events_->openTownCutsceneDraft(localSiteRow + 1, siteName);
 }
 void ScenarioEditor::commit(const Scenarios &next, const QString &label) {
     const auto before = project_->scenarios()->json(), after = next.json();
