@@ -359,7 +359,7 @@ target_sources(lordly_ui PRIVATE app/cutscene_background.cpp)
 target_sources(lordly_ui PRIVATE app/scene_action_editor.cpp)
 target_sources(lordly_ui PRIVATE app/scene_timeline.cpp app/scene_key_picker.cpp app/cutscene_workspace.cpp)
 target_sources(lordly_engine PRIVATE rebuild/scene_logic.cpp)
-target_sources(lordly_engine PRIVATE rebuild/user_patches.cpp)
+target_sources(lordly_engine PRIVATE engine/user_extension.cpp rebuild/user_patches.cpp)
 target_sources(lordly_ui PRIVATE app/code_patch_dialog.cpp)
 target_sources(lordly_engine PRIVATE engine/agent_activity.cpp)
 target_sources(lordly_ui PRIVATE app/agents_page.cpp)
@@ -372,6 +372,7 @@ install(TARGETS LordlyCaliber RUNTIME DESTINATION .)
 add_library(lordly_cli_core STATIC
   app/agent_commands.cpp app/agent_schema.cpp app/agent_disassembly.cpp app/agent_rom_sources.cpp
   app/agent_xrefs.cpp app/agent_patch_inspect.cpp app/agent_routine_check.cpp app/agent_workspace.cpp
+  app/agent_save_commands.cpp app/agent_sim_commands.cpp
   app/agent_structured_combat.cpp app/agent_structured_world.cpp app/agent_structured_story.cpp
   app/agent_structured_artwork.cpp rebuild/agent_extension.cpp)
 target_link_libraries(lordly_cli_core PUBLIC lordly_ui)

@@ -25,6 +25,9 @@ struct CompiledModule {
     QByteArray bytes;
     quint32 address = 0;
     QMap<QString, quint32> entries;
+    QMap<QString, quint32> symbols;
+    QMap<QString, QByteArray> dataSections;
+    quint32 bssBytes = 0;
     quint32 functionExtent = 0;
     QVector<CompiledAddressReference> addressReferences;
     QByteArray fitOwner(qsizetype size) const;
@@ -48,6 +51,15 @@ class Compiler {
                                  const QMap<QString, QByteArray> &headers = {},
                                  const QMap<QString, quint32> &symbols = {},
                                  bool inlineReadOnlyData = false) const;
+    CompiledModule compileMultiPartModule(const QByteArray &source, const QString &directory,
+                                          const QString &name, quint32 address,
+                                          const QMap<QString, quint32> &dataSectionAddresses,
+                                          const QMap<QString, QByteArray> &headers = {},
+                                          const QMap<QString, quint32> &symbols = {}) const;
+    CompiledModule compileExpansionModule(const QByteArray &source, const QString &directory,
+                                          const QString &name, quint32 address, bool assemblyInput,
+                                          const QMap<QString, QByteArray> &headers = {},
+                                          const QMap<QString, quint32> &symbols = {}) const;
     void authenticate() const;
     void setProjectModules(const QJsonArray &patches);
     void verifyProjectModules(QStringList &report) const;

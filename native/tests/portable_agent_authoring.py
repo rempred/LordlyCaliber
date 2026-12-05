@@ -262,12 +262,15 @@ def routine_checks(client):
 
 def extension_checks(client):
     result, = client.commands([{"op": "extension.options", "module": "nonexistent_test_module",
-                                "newStorage": True, "limit": 1}])
+                                "newStorage": True, "requiredBytes": 4096, "limit": 1}])
     assert not result["mutated"] and not result["modules"]
     assert result["selection"]["status"] == "unsupported"
-    assert result["requestedExtension"]["status"] == "unsupported"
-    assert result["requestedExtension"]["missingEvidence"]
-    print("PASS executable growth inquiry reports unsupported allocation and missing evidence")
+    assert result["requestedExtension"]["status"] == "available"
+    assert result["requestedExtension"]["allocation"] == "expansionPak"
+    assert result["requestedExtension"]["ramBaseHex"] == "0x80500000"
+    assert result["fitsExpansionPak"] is True
+    assert result["memoryMap"]["userExpansionPak"]["availableBytes"] > 2000000
+    print("PASS extension.options reports inactive module rejection and Expansion Pak 0x80500000+ arena")
 
 
 def main():

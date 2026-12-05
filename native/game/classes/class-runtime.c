@@ -8,6 +8,9 @@ void lc_original_heap_init(u32, u32);
 void lc_original_pool_add(u32, u32);
 void lc_original_secondary_reset(void);
 void lc_dma_read(u32, void *, u32);
+#ifdef LC_USER_EXT
+void lc_load_user_ext(void);
+#endif
 /* Linker-provided absolute end avoids GCC materializing both the positive
  * address and its negation. Keep this tiny resident loader within its owner. */
 extern unsigned char lc_class_data_end[];
@@ -44,5 +47,8 @@ void lc_secondary_reset(void)
 void lc_boot_classes(u32 start, u32 size)
 {
     lc_dma_read(LC_ROM_DATA, (void *)0x80243DB0U, LC_RESERVED_BYTES);
+#ifdef LC_USER_EXT
+    lc_load_user_ext();
+#endif
     lc_heap_reset(start, size);
 }

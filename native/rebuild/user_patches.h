@@ -2,13 +2,38 @@
 #include "rebuild/compiler.h"
 #include "rebuild/export_plan.h"
 namespace lordly {
+struct UserExtensionModuleInfo {
+    QString id;
+    QString language;
+    quint32 address = 0;
+    quint32 loadBytes = 0;
+    quint32 bssBytes = 0;
+    QMap<QString, quint32> entries;
+    QMap<QString, quint32> symbols;
+};
+struct UserExtensionBuild {
+    QByteArray payload;
+    quint32 bssBytes = 0;
+    quint32 moduleCount = 0;
+    QMap<QString, quint32> exportedSymbols;
+    QVector<UserExtensionModuleInfo> modules;
+};
+qint64 parsePatchInteger(const QJsonValue &value, qint64 fallback = 0);
+bool isExpansionPakPatch(const QJsonObject &patch);
+bool hasEnabledExpansionPakPatches(const QJsonArray &patches);
 void validateUserPatches(const QJsonValue &value);
 void validateModuleSource(const QString &source, const QMap<QString, QByteArray> &headers);
-// Compile a fixed-allocation candidate without installing it. Keep the complete
+UserExtensionBuild buildUserExpansionPak(const QJsonArray &patches, const Compiler &compiler,
+                                         const QString &directory);
+// Compile a fixed-allocation or expansionPak candidate without installing it. Keep the complete
 // output available even when fitting the declared allocation subsequently fails.
 CompiledModule compileUserPatch(const QJsonObject &patch, const Compiler &compiler,
-                                const QString &directory);
+                                const QString &directory,
+                                const QMap<QString, quint32> &extraBindings = {},
+                                quint32 expansionAddress = 0x80500000U);
 QByteArray fitUserPatch(const QJsonObject &patch, const CompiledModule &module);
+QMap<QString, QByteArray> fitUserPatchDataParts(const QJsonObject &patch,
+                                                const CompiledModule &module);
 void addUserPatches(ExportPlan &plan, const QJsonArray &patches, const Compiler &compiler,
                     const QString &directory, QStringList &report);
 } // namespace lordly

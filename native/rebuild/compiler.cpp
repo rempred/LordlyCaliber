@@ -9,6 +9,7 @@
 #include "engine/deleted_content.h"
 #include "rebuild/goth_runtime.h"
 #include "rebuild/accepted_rom.h"
+#include "engine/user_extension.h"
 #include "rebuild/user_patches.h"
 #include "rebuild/persuasion.h"
 #include "rebuild/weapon_status.h"
@@ -113,7 +114,7 @@ QByteArray Compiler::compile(const QByteArray &source, const QString &directory,
                            inlineReadOnlyData, {});
 }
 // Both the relocatable object and linked output use ELF32 big-endian sections.
-static int elfSectionHeader(const QByteArray &elf, const QByteArray &name) {
+static int findElfSectionHeader(const QByteArray &elf, const QByteArray &name) {
     if (elf.first(7) != QByteArray::fromHex("7f454c46010201") || elf.size() < 52 ||
         u16(elf, 18) != 8 || u16(elf, 46) != 40)
         throw Error("Expected an ELF32 big-endian MIPS object");
@@ -132,7 +133,13 @@ static int elfSectionHeader(const QByteArray &elf, const QByteArray &name) {
         if (strings.mid(offset, strings.indexOf('\0', offset) - offset) == name)
             return int(at);
     }
-    throw Error("Missing ELF section: " + QString::fromLatin1(name));
+    return -1;
+}
+static int elfSectionHeader(const QByteArray &elf, const QByteArray &name) {
+    const int header = findElfSectionHeader(elf, name);
+    if (header < 0)
+        throw Error("Missing ELF section: " + QString::fromLatin1(name));
+    return header;
 }
 static QByteArray elfSectionBytes(const QByteArray &elf, const QByteArray &name) {
     const int header = elfSectionHeader(elf, name);
@@ -537,6 +544,172 @@ QByteArray Compiler::compileData(const QByteArray &bytes, const QString &directo
             throw Error("Unexpected nonzero compiler alignment bytes");
     return output.first(bytes.size());
 }
+namespace {
+QByteArray rewriteAssemblySource(const QByteArray &rawSource, quint32 address,
+                                 QMap<QString, quint32> &symbols, bool &explicitZeroJump,
+                                 bool &hasDataDirectives) {
+    static const QSet<QString> branchOps{
+        "b",       "bal",     "beq",     "bne",     "beql",   "bnel",   "blez",   "bgtz",
+        "bltz",    "bgez",    "blezl",   "bgtzl",   "bltzl",  "bgezl",  "bltzal", "bgezal",
+        "bltzall", "bgezall", "beqz",    "bnez",    "beqzl",  "bnezl",  "blt",    "ble",
+        "bgt",     "bge",     "bltu",    "bleu",    "bgtu",   "bgeu",   "bltl",   "blel",
+        "bgtl",    "bgel",    "bltul",   "bleul",   "bgtul",  "bgeul",  "bc1f",   "bc1t",
+        "bc1fl",   "bc1tl"};
+    static const QRegularExpression labelRe(QStringLiteral("^(?:[A-Za-z_.$][\\w.$]*|\\d+)\\s*:\\s*"));
+    static const QRegularExpression dataRe(
+        QStringLiteral("^\\.(?:word|half|byte|float|double|space|ascii|asciz|string)\\b"),
+        QRegularExpression::CaseInsensitiveOption);
+    static const QRegularExpression insnRe(
+        QStringLiteral("^([A-Za-z][A-Za-z0-9.]*)(?:\\s+(.*))?$"));
+    static const QRegularExpression bareNumRe(
+        QStringLiteral("^-?(?:0[xX][0-9a-fA-F]+|[0-9]+)$"));
+    static const QRegularExpression rdramHexRe(
+        QStringLiteral("^0[xX]([8aA]0[0-7][0-9a-fA-F]{5})$"));
+
+    auto rewriteStatement = [&](const QString &stmt) -> QString {
+        int pos = 0;
+        while (pos < stmt.size() && stmt[pos].isSpace())
+            ++pos;
+        QString prefix = stmt.left(pos);
+        QString body = stmt.mid(pos);
+        while (true) {
+            const auto lm = labelRe.match(body);
+            if (!lm.hasMatch())
+                break;
+            prefix += body.left(lm.capturedLength());
+            body.remove(0, lm.capturedLength());
+        }
+        const QString trimmed = body.trimmed();
+        if (trimmed.isEmpty())
+            return stmt;
+        if (dataRe.match(trimmed).hasMatch()) {
+            hasDataDirectives = true;
+            return stmt;
+        }
+        const auto im = insnRe.match(trimmed);
+        if (!im.hasMatch())
+            return stmt;
+        const QString mnemonic = im.captured(1);
+        const QString op = mnemonic.toLower();
+        const QString rest = im.captured(2).trimmed();
+        if ((op == "j" || op == "jal") && bareNumRe.match(rest).hasMatch()) {
+            bool ok = false;
+            qulonglong parsed = 0;
+            if (!rest.startsWith('-'))
+                parsed = rest.toULongLong(&ok, rest.startsWith("0x", Qt::CaseInsensitive) ? 16 : 10);
+            if (ok && parsed >= 0xa0000000ULL && parsed < 0xa0800000ULL)
+                parsed -= 0x20000000ULL;
+            if (!ok || parsed < 0x80000000ULL || parsed >= 0x80800000ULL || (parsed & 3ULL) != 0)
+                throw Error(QString("Direct %1 numeric target must be a word-aligned KSEG0 RAM "
+                                    "address (0x80000000..0x807ffffc): %2")
+                                .arg(op, rest));
+            const quint32 target = quint32(parsed);
+            if (((target ^ (address + 4U)) & 0xf0000000U) != 0)
+                throw Error(QString("Direct %1 target 0x%2 is outside the 256 MiB jump segment")
+                                .arg(op)
+                                .arg(target, 8, 16, QChar('0')));
+            if (target == 0x80000000U)
+                explicitZeroJump = true;
+            const QString sym = QString("__lc_abs_%1").arg(target, 8, 16, QChar('0'));
+            symbols.insert(sym, target);
+            return prefix + mnemonic + " " + sym;
+        }
+        if (branchOps.contains(op) && !rest.isEmpty()) {
+            const qsizetype comma = rest.lastIndexOf(',');
+            const QString argPrefix = comma >= 0 ? rest.left(comma + 1) + " " : QString{};
+            const QString targetText = (comma >= 0 ? rest.mid(comma + 1) : rest).trimmed();
+            const auto rm = rdramHexRe.match(targetText);
+            if (rm.hasMatch()) {
+                bool ok = false;
+                quint32 target = rm.captured(1).toUInt(&ok, 16);
+                if (target >= 0xa0000000U && target < 0xa0800000U)
+                    target -= 0x20000000U;
+                if (!ok || (target & 3U) != 0)
+                    throw Error("Branch target RAM address must be word-aligned: " + targetText);
+                const qint64 delta = qint64(target) - qint64(address);
+                if (std::abs(delta) > 0x24000)
+                    throw Error("PC-relative branch target is out of ±128 KiB range; use j/jal "
+                                "instead: " +
+                                targetText);
+                const QString expr =
+                    delta >= 0 ? QString("__lc_patch_base + 0x%1").arg(delta, 0, 16)
+                               : QString("__lc_patch_base - 0x%1").arg(-delta, 0, 16);
+                return prefix + mnemonic + " " + argPrefix + expr;
+            }
+        }
+        return stmt;
+    };
+
+    QString text = QString::fromLatin1(rawSource);
+    text.replace("\r\n", "\n").replace('\r', '\n');
+    QString out, current;
+    bool block = false, lineComment = false, inString = false;
+    auto flushCode = [&] {
+        if (current.isEmpty())
+            return;
+        QStringList parts = current.split(';');
+        for (int i = 0; i < parts.size(); ++i)
+            parts[i] = rewriteStatement(parts[i]);
+        out += parts.join(';');
+        current.clear();
+    };
+    for (qsizetype i = 0; i < text.size(); ++i) {
+        const QChar c = text[i];
+        const QChar next = i + 1 < text.size() ? text[i + 1] : QChar{};
+        if (c == '\n') {
+            if (!block && !lineComment && !inString)
+                flushCode();
+            out += c;
+            lineComment = false;
+            inString = false;
+        } else if (block) {
+            out += c;
+            if (c == '*' && next == '/') {
+                out += next;
+                ++i;
+                block = false;
+            }
+        } else if (lineComment) {
+            out += c;
+        } else if (inString) {
+            current += c;
+            if (c == '\\' && !next.isNull())
+                current += text[++i];
+            else if (c == '"')
+                inString = false;
+        } else if (c == '#' || (c == '/' && next == '/')) {
+            flushCode();
+            out += c;
+            lineComment = true;
+        } else if (c == '/' && next == '*') {
+            flushCode();
+            out += "/*";
+            ++i;
+            block = true;
+        } else {
+            current += c;
+            if (c == '"')
+                inString = true;
+        }
+    }
+    if (!block && !lineComment)
+        flushCode();
+    return out.toLatin1();
+}
+
+void verifyNoAccidentalZeroJumps(const QByteArray &binary, bool explicitZeroJump,
+                                 bool hasDataDirectives) {
+    if (explicitZeroJump || hasDataDirectives)
+        return;
+    for (qsizetype i = 0; i + 4 <= binary.size(); i += 4) {
+        const quint32 w = u32(binary, i);
+        if (w == 0x08000000U || w == 0x0c000000U)
+            throw Error("Assembly emitted an unresolved jump to 0x80000000; check jump/call target "
+                        "syntax");
+    }
+}
+} // namespace
+
 QByteArray Compiler::assembleOwner(const QByteArray &source, const QString &directory,
                                    const QString &name, quint32 address,
                                    const QMap<QString, quint32> &symbols,
@@ -545,16 +718,22 @@ QByteArray Compiler::assembleOwner(const QByteArray &source, const QString &dire
     QDir dir(directory);
     if (!dir.mkpath("."))
         throw Error("Cannot create assembly build directory");
+    auto localSymbols = symbols;
+    bool explicitZeroJump = false, hasDataDirectives = false;
+    const QByteArray normalizedSource =
+        rewriteAssemblySource(source, address, localSymbols, explicitZeroJump, hasDataDirectives);
     auto input = dir.absoluteFilePath(name + ".s"), object = dir.absoluteFilePath(name + ".o");
     auto script = dir.absoluteFilePath(name + ".ld"), elf = dir.absoluteFilePath(name + ".elf");
     auto binary = dir.absoluteFilePath(name + ".bin");
-    atomicWrite(input, ".set noat\n.set noreorder\n.section .owner,\"ax\"\n.balign 4\n" + source);
+    atomicWrite(input,
+                ".set noat\n.set noreorder\n.section .owner,\"ax\"\n.balign 4\n__lc_patch_base:\n" +
+                    normalizedSource);
     QStringList arguments = {"-G", "0", "-mips3", "-mabi=32", "-EB", "-o", object, input};
     if (preserveInstructionPositions)
         arguments.prepend("--vr4300mul-off");
     run("mips-kmc-elf-as.exe", arguments, directory);
     QByteArray bindings;
-    for (auto it = symbols.begin(); it != symbols.end(); ++it) {
+    for (auto it = localSymbols.begin(); it != localSymbols.end(); ++it) {
         if (!QRegularExpression("^[a-zA-Z_][a-zA-Z0-9_]*$").match(it.key()).hasMatch())
             throw Error("Invalid linked assembly symbol name");
         bindings += QString("%1 = 0x%2;\n").arg(it.key()).arg(it.value(), 0, 16).toLatin1();
@@ -562,7 +741,7 @@ QByteArray Compiler::assembleOwner(const QByteArray &source, const QString &dire
     atomicWrite(script,
                 bindings +
                     QString("FAMILY_LOOKUP = 0x801CF2F0; CHECK_CHANGE = 0x801D2358;\nSECTIONS "
-                            "{ .owner 0x%1 : { *(.owner) } }\n")
+                            "{ .owner 0x%1 : { *(.owner) } .reginfo 0 : { *(.reginfo) } }\n")
                         .arg(address, 0, 16)
                         .toLatin1());
     run("mips-kmc-elf-ld.exe", {"-EB", "-T", script, "-o", elf, object}, directory);
@@ -571,7 +750,334 @@ QByteArray Compiler::assembleOwner(const QByteArray &source, const QString &dire
         extract << "--remove-section=" + QString::fromLatin1(section);
     extract << elf << binary;
     run("mips-kmc-elf-objcopy.exe", extract, directory);
-    return readFile(binary);
+    const auto out = readFile(binary);
+    if (name.startsWith("lc_user_"))
+        verifyNoAccidentalZeroJumps(out, explicitZeroJump, hasDataDirectives);
+    return out;
+}
+
+CompiledModule Compiler::compileMultiPartModule(
+    const QByteArray &source, const QString &directory, const QString &name, quint32 address,
+    const QMap<QString, quint32> &dataSectionAddresses, const QMap<QString, QByteArray> &headers,
+    const QMap<QString, quint32> &symbols) const {
+    if (!QRegularExpression("^[a-zA-Z_][a-zA-Z0-9_]*$").match(name).hasMatch())
+        throw Error("Invalid source unit name");
+    if (!QDir().mkpath(directory))
+        throw Error("Cannot create build directory");
+    QDir dir(directory);
+    const auto input = dir.absoluteFilePath(name + ".c");
+    const auto preprocessed = dir.absoluteFilePath(name + ".i");
+    const auto assembly = dir.absoluteFilePath(name + ".compiler.s");
+    const auto object = dir.absoluteFilePath(name + ".o");
+    const auto script = dir.absoluteFilePath(name + ".ld");
+    const auto elfPath = dir.absoluteFilePath(name + ".elf");
+    const auto binary = dir.absoluteFilePath(name + ".bin");
+    atomicWrite(input, source);
+    QTemporaryDir headerDirectory(dir.absoluteFilePath(name + "_headers_XXXXXX"));
+    if (!headerDirectory.isValid())
+        throw Error("Cannot create source header directory");
+    QDir includes(headerDirectory.path());
+    for (auto it = headers.begin(); it != headers.end(); ++it) {
+        if (!QRegularExpression("^[a-zA-Z_][a-zA-Z0-9_/-]*\\.h$").match(it.key()).hasMatch())
+            throw Error("Invalid source header name");
+        if (!QDir().mkpath(QFileInfo(includes.absoluteFilePath(it.key())).absolutePath()))
+            throw Error("Cannot create source header folder");
+        atomicWrite(includes.absoluteFilePath(it.key()), it.value());
+    }
+    run("cpp.exe",
+        {"-P", "-undef", "-nostdinc", "-D__mips=3", "-D__mips__", "-D_MIPSEB", "-D__MIPSEB__",
+         "-I-", "-I", includes.absolutePath(), input, preprocessed},
+        directory);
+    run("cc1.exe",
+        {"-quiet", "-O2", "-meb", "-mips3", "-mgp32", "-mfp32", "-G", "0", "-fno-PIC",
+         "-mno-abicalls", "-fno-builtin", "-funsigned-char", preprocessed, "-o", assembly},
+        directory);
+    if (name.startsWith("lc_user_")) {
+        const auto listing = QString::fromLatin1(readFile(assembly));
+        const QRegularExpression external(
+            "\\.(?:include|incbin|macro|irp|irpc|altmacro|mri|rept|appfile|list)(?:\\s|$)",
+            QRegularExpression::CaseInsensitiveOption);
+        if (external.match(listing).hasMatch() || listing.contains("#APP"))
+            throw Error("Use an assembly patch for handwritten instructions. File-reading "
+                        "assembler directives are unsupported.");
+    }
+    run("mips-kmc-elf-as.exe",
+        {"-G", "0", "-mips3", "-mabi=32", "-force-n64align", "-EB", "-o", object, assembly},
+        directory);
+    {
+        auto objBytes = readFile(object);
+        put32(objBytes, elfSectionHeader(objBytes, ".text") + 32, 4);
+        for (auto it = dataSectionAddresses.cbegin(); it != dataSectionAddresses.cend(); ++it) {
+            const int secHdr = findElfSectionHeader(objBytes, it.key().toLatin1());
+            if (secHdr >= 0) {
+                put32(objBytes, secHdr + 8, u32(objBytes, secHdr + 8) | 2U);
+                put32(objBytes, secHdr + 32, 4);
+            }
+        }
+        atomicWrite(object, objBytes);
+    }
+    QByteArray bindings;
+    for (auto it = symbols.begin(); it != symbols.end(); ++it) {
+        if (!QRegularExpression("^[a-zA-Z_][a-zA-Z0-9_]*$").match(it.key()).hasMatch())
+            throw Error("Invalid linked symbol name");
+        bindings += QString("%1 = 0x%2;\n").arg(it.key()).arg(it.value(), 0, 16).toLatin1();
+    }
+    QString extraSections;
+    for (auto it = dataSectionAddresses.cbegin(); it != dataSectionAddresses.cend(); ++it) {
+        if (it.key() == ".rodata")
+            extraSections += QString(" .rodata 0x%1 : { *(.rodata) *(.rdata) *(.lit4) *(.lit8) }")
+                                 .arg(it.value(), 0, 16);
+        else if (it.key() == ".data")
+            extraSections += QString(" .data 0x%1 : { *(.data) *(.sdata) }").arg(it.value(), 0, 16);
+        else
+            throw Error("Unsupported multi-part C data section: " + it.key());
+    }
+    const auto linkScript =
+        bindings +
+        QString("SECTIONS { .text 0x%1 : { *(.text) }%2 .bss : { *(.bss) *(.sbss) *(.scommon) "
+                "*(COMMON) } .reginfo 0 : { *(.reginfo) } }\n")
+            .arg(address, 0, 16)
+            .arg(extraSections)
+            .toLatin1();
+    atomicWrite(script, linkScript);
+    run("mips-kmc-elf-ld.exe", {"-EB", "-m", "elf32bmip", "-T", script, "-o", elfPath, object},
+        directory);
+    const auto elf = readFile(elfPath);
+    CompiledModule result;
+    result.address = address;
+    result.bytes = elfSectionBytes(elf, ".text");
+    atomicWrite(binary, result.bytes);
+
+    const quint32 sectionOffset = u32(elf, 32);
+    const auto count = u16(elf, 48), nameIndex = u16(elf, 50);
+    auto section = [&](quint32 idx) { return elf.mid(qsizetype(sectionOffset) + idx * 40, 40); };
+    auto contents = [&](const QByteArray &hdr) {
+        return elf.mid(qsizetype(u32(hdr, 16)), qsizetype(u32(hdr, 20)));
+    };
+    auto string = [](const QByteArray &table, quint32 off) {
+        const auto end = table.indexOf(char(0), off);
+        if (off >= quint32(table.size()) || end < 0)
+            throw Error("Linked module contains an invalid string offset");
+        return table.mid(off, end - off);
+    };
+    const auto names = contents(section(nameIndex));
+    int textIndex = -1;
+    for (int idx = 0; idx < count; ++idx) {
+        const auto hdr = section(idx);
+        const auto label = QString::fromLatin1(string(names, u32(hdr, 0)));
+        if (label == ".text") {
+            if (u32(hdr, 12) != address)
+                throw Error("Linked text address does not match declared placement");
+            textIndex = idx;
+        } else if (dataSectionAddresses.contains(label)) {
+            if (u32(hdr, 20) > 0 && u32(hdr, 12) != dataSectionAddresses.value(label))
+                throw Error("Linked " + label + " address does not match declared placement");
+            result.dataSections[label] = contents(hdr);
+        } else if ((u32(hdr, 8) & 2) && u32(hdr, 20) && label != ".reginfo") {
+            throw Error("Code module requires a separate runtime data allocation: " + label +
+                        " (use allocation:\"expansionPak\" for new mutable state or unowned tables)");
+        }
+    }
+    for (auto it = dataSectionAddresses.cbegin(); it != dataSectionAddresses.cend(); ++it)
+        if (!result.dataSections.contains(it.key()))
+            result.dataSections[it.key()] = QByteArray{};
+    if (textIndex < 0 || result.bytes.isEmpty())
+        throw Error("Missing or invalid linked text allocation");
+
+    for (int idx = 0; idx < count; ++idx) {
+        const auto hdr = section(idx);
+        if (u32(hdr, 4) != 2)
+            continue;
+        const auto table = contents(hdr), labels = contents(section(u32(hdr, 24)));
+        for (qsizetype off = 0; off + 16 <= table.size(); off += 16) {
+            const auto info = u8(table, off + 12);
+            if ((info & 15) != 2)
+                continue;
+            const auto symName = QString::fromLatin1(string(labels, u32(table, off)));
+            const auto value = u32(table, off + 4), size = u32(table, off + 8);
+            if (u16(table, off + 14) != textIndex || value < address ||
+                quint64(value) >= quint64(address) + result.bytes.size() || (value & 3) || !size ||
+                size > quint64(address) + result.bytes.size() - value || symName.isEmpty() ||
+                result.entries.contains(symName))
+                throw Error("Invalid exported module function: " + symName);
+            result.functionExtent = std::max(result.functionExtent, value - address + size);
+            if ((info >> 4) == 1) {
+                result.entries[symName] = value;
+                result.symbols[symName] = value;
+            }
+        }
+    }
+    if (result.entries.isEmpty())
+        throw Error("Compiled module has no exported functions: " + name);
+    result.addressReferences = readMipsAddressReferences(readFile(object), result, symbols);
+    return result;
+}
+
+CompiledModule Compiler::compileExpansionModule(
+    const QByteArray &source, const QString &directory, const QString &name, quint32 address,
+    bool assemblyInput, const QMap<QString, QByteArray> &headers,
+    const QMap<QString, quint32> &symbols) const {
+    if (!QRegularExpression("^[a-zA-Z_][a-zA-Z0-9_]*$").match(name).hasMatch())
+        throw Error("Invalid source unit name");
+    if (!QDir().mkpath(directory))
+        throw Error("Cannot create Expansion Pak build directory");
+    QDir dir(directory);
+    const auto object = dir.absoluteFilePath(name + ".o");
+    const auto script = dir.absoluteFilePath(name + ".ld");
+    const auto elfPath = dir.absoluteFilePath(name + ".elf");
+    const auto binary = dir.absoluteFilePath(name + ".bin");
+
+    auto localSymbols = symbols;
+    bool explicitZeroJump = false, hasDataDirectives = false;
+    if (assemblyInput) {
+        const auto input = dir.absoluteFilePath(name + ".s");
+        const QByteArray normalized =
+            rewriteAssemblySource(source, address, localSymbols, explicitZeroJump, hasDataDirectives);
+        atomicWrite(input,
+                    ".set noat\n.set noreorder\n.text\n.balign 4\n__lc_patch_base:\n" + normalized);
+        run("mips-kmc-elf-as.exe",
+            {"--vr4300mul-off", "-G", "0", "-mips3", "-mabi=32", "-EB", "-o", object, input},
+            directory);
+    } else {
+        const auto input = dir.absoluteFilePath(name + ".c");
+        const auto preprocessed = dir.absoluteFilePath(name + ".i");
+        const auto assembly = dir.absoluteFilePath(name + ".compiler.s");
+        atomicWrite(input, source);
+        QTemporaryDir headerDirectory(dir.absoluteFilePath(name + "_headers_XXXXXX"));
+        if (!headerDirectory.isValid())
+            throw Error("Cannot create source header directory");
+        QDir includes(headerDirectory.path());
+        for (auto it = headers.begin(); it != headers.end(); ++it) {
+            if (!QRegularExpression("^[a-zA-Z_][a-zA-Z0-9_/-]*\\.h$").match(it.key()).hasMatch())
+                throw Error("Invalid source header name");
+            if (!QDir().mkpath(QFileInfo(includes.absoluteFilePath(it.key())).absolutePath()))
+                throw Error("Cannot create source header folder");
+            atomicWrite(includes.absoluteFilePath(it.key()), it.value());
+        }
+        run("cpp.exe",
+            {"-P", "-undef", "-nostdinc", "-D__mips=3", "-D__mips__", "-D_MIPSEB", "-D__MIPSEB__",
+             "-I-", "-I", includes.absolutePath(), input, preprocessed},
+            directory);
+        run("cc1.exe",
+            {"-quiet", "-O2", "-meb", "-mips3", "-mgp32", "-mfp32", "-G", "0", "-fno-PIC",
+             "-mno-abicalls", "-fno-builtin", "-funsigned-char", preprocessed, "-o", assembly},
+            directory);
+        const auto listing = QString::fromLatin1(readFile(assembly));
+        const QRegularExpression external(
+            "\\.(?:include|incbin|macro|irp|irpc|altmacro|mri|rept|appfile|list)(?:\\s|$)",
+            QRegularExpression::CaseInsensitiveOption);
+        if (external.match(listing).hasMatch() || listing.contains("#APP"))
+            throw Error("Use an assembly patch for handwritten instructions. File-reading "
+                        "assembler directives are unsupported.");
+        run("mips-kmc-elf-as.exe",
+            {"-G", "0", "-mips3", "-mabi=32", "-force-n64align", "-EB", "-o", object, assembly},
+            directory);
+    }
+
+    QByteArray bindings;
+    for (auto it = localSymbols.begin(); it != localSymbols.end(); ++it) {
+        if (!QRegularExpression("^[a-zA-Z_][a-zA-Z0-9_]*$").match(it.key()).hasMatch())
+            throw Error("Invalid linked symbol name");
+        bindings += QString("%1 = 0x%2;\n").arg(it.key()).arg(it.value(), 0, 16).toLatin1();
+    }
+    const auto linkScript =
+        bindings +
+        QString("FAMILY_LOOKUP = 0x801CF2F0; CHECK_CHANGE = 0x801D2358;\n"
+                "SECTIONS {\n"
+                "  .text 0x%1 : {\n"
+                "    *(.text)\n"
+                "    . = ALIGN(4);\n"
+                "    *(.rodata) *(.rdata) *(.lit4) *(.lit8)\n"
+                "    . = ALIGN(4);\n"
+                "    *(.data) *(.sdata)\n"
+                "    . = ALIGN(16);\n"
+                "  }\n"
+                "  .bss : {\n"
+                "    *(.bss) *(.sbss) *(.scommon) *(COMMON)\n"
+                "    . = ALIGN(16);\n"
+                "  }\n"
+                "  .reginfo 0 : { *(.reginfo) }\n"
+                "}\n")
+            .arg(address, 0, 16)
+            .toLatin1();
+    atomicWrite(script, linkScript);
+    run("mips-kmc-elf-ld.exe", {"-EB", "-m", "elf32bmip", "-T", script, "-o", elfPath, object},
+        directory);
+    run("mips-kmc-elf-objcopy.exe",
+        {"-O", "binary", "--remove-section=.bss", "--remove-section=.reginfo",
+         "--remove-section=.mdebug", "--remove-section=.pdr", "--remove-section=.comment", elfPath,
+         binary},
+        directory);
+
+    CompiledModule result;
+    result.address = address;
+    result.bytes = readFile(binary);
+    if (assemblyInput)
+        verifyNoAccidentalZeroJumps(result.bytes, explicitZeroJump, hasDataDirectives);
+    while (result.bytes.size() % 16)
+        result.bytes.append(char(0));
+    if (result.bytes.isEmpty())
+        throw Error("Expansion Pak module produced an empty binary: " + name);
+    result.functionExtent = quint32(result.bytes.size());
+
+    const auto elf = readFile(elfPath);
+    const quint32 sectionOffset = u32(elf, 32);
+    const auto count = u16(elf, 48), nameIndex = u16(elf, 50);
+    auto section = [&](quint32 idx) { return elf.mid(qsizetype(sectionOffset) + idx * 40, 40); };
+    auto contents = [&](const QByteArray &hdr) {
+        return elf.mid(qsizetype(u32(hdr, 16)), qsizetype(u32(hdr, 20)));
+    };
+    auto string = [](const QByteArray &table, quint32 off) {
+        const auto end = table.indexOf(char(0), off);
+        if (off >= quint32(table.size()) || end < 0)
+            throw Error("Linked Expansion Pak module contains an invalid string offset");
+        return table.mid(off, end - off);
+    };
+    const auto names = contents(section(nameIndex));
+    for (int idx = 0; idx < count; ++idx) {
+        const auto hdr = section(idx);
+        const auto label = QString::fromLatin1(string(names, u32(hdr, 0)));
+        if (label == ".bss" && u32(hdr, 20) > 0) {
+            const quint32 bssStart = u32(hdr, 12);
+            const quint32 bssEnd = (bssStart + u32(hdr, 20) + 15U) & ~15U;
+            const quint32 loadEnd = address + quint32(result.bytes.size());
+            if (bssStart < loadEnd)
+                throw Error("Expansion Pak .bss overlaps initialized image");
+            result.bssBytes = bssEnd - loadEnd;
+        }
+    }
+    const quint32 totalEnd = address + quint32(result.bytes.size()) + result.bssBytes;
+    if (address < UserExtensionPlacement::ramBase || totalEnd > UserExtensionPlacement::ramEnd)
+        throw Error("Expansion Pak module exceeds the 0x80500000..0x807dffff User Expansion Pak arena");
+
+    for (int idx = 0; idx < count; ++idx) {
+        const auto hdr = section(idx);
+        if (u32(hdr, 4) != 2)
+            continue;
+        const auto table = contents(hdr), labels = contents(section(u32(hdr, 24)));
+        for (qsizetype off = 0; off + 16 <= table.size(); off += 16) {
+            const auto info = u8(table, off + 12);
+            const auto bind = info >> 4, type = info & 15;
+            const auto shndx = u16(table, off + 14);
+            if (bind != 1 || shndx == 0 || shndx >= 0xff00)
+                continue;
+            const auto symName = QString::fromLatin1(string(labels, u32(table, off)));
+            if (symName.isEmpty() || symName.startsWith("__lc_"))
+                continue;
+            const quint32 value = u32(table, off + 4);
+            if (value < address || value >= totalEnd)
+                continue;
+            result.symbols[symName] = value;
+            if (type == 2 ||
+                (assemblyInput && type == 0 && value < address + quint32(result.bytes.size()) &&
+                 (value & 3U) == 0)) {
+                result.entries[symName] = value;
+            }
+        }
+    }
+    if (result.symbols.isEmpty())
+        throw Error("Expansion Pak module exports no public functions or global symbols: " + name);
+    return result;
 }
 static void rebuildPromotion(const Project &p, const Compiler &compiler, const QString &directory,
                              QByteArray &image, QStringList &report) {
@@ -848,6 +1354,14 @@ BuildResult rebuild(const Project &input, const QString &toolsRoot, const QStrin
     exportPlan.restore("remove-attack-references", [&](QByteArray &image) {
         image=removeAttackReferences(Rom::fromBytes(image));
     });
+    const auto priorUserExt = UserExtensionPlacement::read(p.rom());
+    exportPlan.restore("remove-user-extension", [&](QByteArray &image) {
+        if (priorUserExt)
+            image = UserExtensionPlacement::remove(Rom::fromBytes(image));
+    });
+    const bool hasUserExt = hasEnabledExpansionPakPatches(p.codePatches());
+    if (hasUserExt && p.rom().revision() != 0)
+        throw Error("User Expansion Pak modules require a US Rev 0 ROM");
     const bool expandedArmies=p.expandedArmies();
     std::optional<CapacityRuntimeBuild> capacityRuntime;
     const auto deploymentRules=p.tools()?p.tools()->gameRules():GameRules::load(p.rom());
@@ -1036,7 +1550,7 @@ BuildResult rebuild(const Project &input, const QString &toolsRoot, const QStrin
         if((r.original.size()>44 && u8(r.original,44)!=u8(r.bytes,44)) ||
            (r.romOffset<0 && p.movementTypes().entries().value(u8(r.bytes,44)).rules.airborne)) movementAssignmentsChanged=true;
     if(!p.rom().revision() && (p.movementTypes().requiresRuntime() || movementAssignmentsChanged)) movementInput=MovementInput{p.movementTypes(),p.rom(),expandedArmies,{}};
-    const bool relocateClasses = !cursorBoundaryKeys.isEmpty() || movementInput.has_value() || wideIdleHeight || !campaignStart.settings.isEmpty() || retailEventGates || !missionTables.isEmpty() || !battlefieldModels.isEmpty() || needsMissionRuntime || itemTrees || customStoryFlags || relocateAffinity || relocateItems || priorClassPlacement.has_value() ||
+    const bool relocateClasses = hasUserExt || !cursorBoundaryKeys.isEmpty() || movementInput.has_value() || wideIdleHeight || !campaignStart.settings.isEmpty() || retailEventGates || !missionTables.isEmpty() || !battlefieldModels.isEmpty() || needsMissionRuntime || itemTrees || customStoryFlags || relocateAffinity || relocateItems || priorClassPlacement.has_value() ||
                                  p.classNamesModified() || p.personalNamesModified() ||
                                  (p.nameTables() && p.nameTables()->expandedRandom()) || expandedClasses || customSquads ||
                                  avatarEdits || armyRoutes || expandedArmies || relocateAttacks;
@@ -1324,7 +1838,7 @@ BuildResult rebuild(const Project &input, const QString &toolsRoot, const QStrin
                 data, compiler, directory, offset,
                 customStoryFlags || expandedClasses || (priorClassPlacement && priorClassPlacement->saves.installed()),
                 residentBuilder, itemData ? &*itemData : nullptr,capacityRuntime?&*capacityRuntime:nullptr,
-                relocateAttacks ? &*p.attacks() : nullptr, relocateAffinity ? &affinity : nullptr, customStoryFlags, itemTreeInput ? &*itemTreeInput : nullptr, missionTables, &campaignStart, wideIdleHeight, movementInput ? &*movementInput : nullptr, cursorBoundaryKeys, sceneLogic);
+                relocateAttacks ? &*p.attacks() : nullptr, relocateAffinity ? &affinity : nullptr, customStoryFlags, itemTreeInput ? &*itemTreeInput : nullptr, missionTables, &campaignStart, wideIdleHeight, movementInput ? &*movementInput : nullptr, cursorBoundaryKeys, sceneLogic, hasUserExt);
             // Codec/adapters can grow independently of the class records. Once the
             // complete linked size is known, move a growing non-tail allocation as
             // a whole and relink its ROM loader and optional encounter library.
@@ -1337,7 +1851,7 @@ BuildResult rebuild(const Project &input, const QString &toolsRoot, const QStrin
                 classes=buildClassRuntime(data,compiler,directory,offset,
                     customStoryFlags || expandedClasses || priorClassPlacement->saves.installed(),residentBuilder,
                     itemData?&*itemData:nullptr,capacityRuntime?&*capacityRuntime:nullptr,
-                    relocateAttacks ? &*p.attacks() : nullptr, relocateAffinity ? &affinity : nullptr, customStoryFlags, itemTreeInput ? &*itemTreeInput : nullptr, missionTables, &campaignStart, wideIdleHeight, movementInput ? &*movementInput : nullptr, cursorBoundaryKeys, sceneLogic);
+                    relocateAttacks ? &*p.attacks() : nullptr, relocateAffinity ? &affinity : nullptr, customStoryFlags, itemTreeInput ? &*itemTreeInput : nullptr, missionTables, &campaignStart, wideIdleHeight, movementInput ? &*movementInput : nullptr, cursorBoundaryKeys, sceneLogic, hasUserExt);
             }
             // The save codec/adapters also grow a newly appended class allocation.
             // Reserve the squad library after the complete linked data, not just
@@ -1350,7 +1864,7 @@ BuildResult rebuild(const Project &input, const QString &toolsRoot, const QStrin
                 classes = buildClassRuntime(data, compiler, directory, offset,
                     customStoryFlags || expandedClasses || (priorClassPlacement && priorClassPlacement->saves.installed()),
                     residentBuilder, itemData ? &*itemData : nullptr, capacityRuntime ? &*capacityRuntime : nullptr,
-                    relocateAttacks ? &*p.attacks() : nullptr, relocateAffinity ? &affinity : nullptr, customStoryFlags, itemTreeInput ? &*itemTreeInput : nullptr, missionTables, &campaignStart, wideIdleHeight, movementInput ? &*movementInput : nullptr, cursorBoundaryKeys, sceneLogic);
+                    relocateAttacks ? &*p.attacks() : nullptr, relocateAffinity ? &affinity : nullptr, customStoryFlags, itemTreeInput ? &*itemTreeInput : nullptr, missionTables, &campaignStart, wideIdleHeight, movementInput ? &*movementInput : nullptr, cursorBoundaryKeys, sceneLogic, hasUserExt);
             }
             if(custom && custom->indexRomOffset >= offset && quint64(offset)+classes.data.bytes.size()>custom->indexRomOffset)
                 throw Error("Expanded army data overlaps the custom encounter library");
@@ -1893,6 +2407,10 @@ BuildResult rebuild(const Project &input, const QString &toolsRoot, const QStrin
     reporter.activity("Updating checksum and reopening the rebuilt ROM");
     Rom::updateChecksum(result.image);
     auto reopened = Project::fromRom(Rom::fromBytes(result.image), p.catalog());
+    if (hasUserExt && !UserExtensionPlacement::read(reopened.rom()))
+        throw Error("Exported User Expansion Pak descriptor failed readback");
+    if (!hasUserExt && priorUserExt && UserExtensionPlacement::read(reopened.rom()))
+        throw Error("Removed User Expansion Pak descriptor remained active");
     if (!p.rom().revision() && reopened.movementTypes().json()!=p.movementTypes().json()) throw Error("Exported movement types differ from the project");
     if (reopened.scenarioBattlefields() != p.scenarioBattlefields())
         throw Error("Exported custom battlefield snapshots differ from the project");

@@ -1,6 +1,7 @@
 #include "engine/mission_tables.h"
 #include "engine/agent_activity.h"
 #include "engine/project.h"
+#include "rebuild/user_patches.h"
 #include "engine/weapon_status.h"
 #include "engine/squad_members.h"
 #include "engine/event_script.h"
@@ -133,8 +134,16 @@ ChangeReport Project::changeReport(const Project *reference) const {
         QStringList details;
         for (const auto &v : codePatches()) {
             const auto patch = v.toObject();
-            details << QString("%1 (%2, %3)").arg(patch["id"].toString(), patch["language"].toString(),
-                patch["enabled"].toBool(true) ? "enabled" : "disabled");
+            const QString loc = patch.contains("module")
+                                    ? ("module " + patch["module"].toString())
+                                : isExpansionPakPatch(patch)
+                                    ? QStringLiteral("Expansion Pak 0x80500000+ · requires 8 MiB RAM")
+                                    : QString("ROM 0x%1 · RAM 0x%2")
+                                          .arg(parsePatchInteger(patch["offset"]), 0, 16)
+                                          .arg(parsePatchInteger(patch["address"]), 0, 16);
+            details << QString("%1 (%2, %3, %4)")
+                           .arg(patch["id"].toString(), patch["language"].toString(), loc,
+                                patch["enabled"].toBool(true) ? "enabled" : "disabled");
         }
         if (details.isEmpty()) details << "All custom code patches removed";
         add("Code patches", "Project-owned game code", details);

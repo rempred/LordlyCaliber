@@ -159,6 +159,9 @@ SaveDocument SaveDocument::newArmy(const Project &project) {
         throw Error("Cannot initialize the starting character");
     for(int i=0;i<13;++i)record[i]=char(i<6?QByteArray("Magnus")[i]+16:255);
     QByteArray memory(0x400000,0);
+    memory[roster+17]=1;memory[roster+18]=1;
+    memory.replace(0x193ab0,6,QByteArray(6,7));
+    memory.replace(0x1977d8,30,QByteArray(30,31));
     memory.replace(roster+stride,56,record);
     put8(memory,0x197711,1);
     put16(memory,0x196a30,251);put8(memory,0x196a32,3);put8(memory,0x196a33,3);
@@ -1463,6 +1466,26 @@ int SaveDocument::soldiersInGroup(int member) const {
     if (member < 100 || member >= 220)
         throw Error("Choose a known Soldier group");
     return lordly_soldier_count(u16(ram_, 0x190f84 + (member - 100) * 2), u16(ram_, 0x190f82));
+}
+SaveChange SaveDocument::planSetReserveSoldiers(int count, int groupMaxHp) const {
+    if (!canEditUnits())
+        throw Error("Soldier reserve changes require a regular battery-save slot");
+    if (count < 0 || count > 99)
+        throw Error("Reserve Soldiers must be between 0 and 99");
+    auto candidate = *this;
+    if (!u8(ram_, roster + 17)) {
+        candidate.apply(candidate.planBytes(roster + 17, QByteArray(2, char(1))), true);
+    }
+    const int nextMaxHp =
+        groupMaxHp > 0 ? groupMaxHp : (u16(ram_, 0x190f82) ? int(u16(ram_, 0x190f82)) : 300);
+    if (nextMaxHp < 3 || nextMaxHp > 999)
+        throw Error("Soldier group maximum HP must be between 3 and 999");
+    QByteArray maxHpBytes(2, 0);
+    put16(maxHpBytes, 0, quint16(nextMaxHp));
+    candidate.apply(candidate.planBytes(0x190f82, maxHpBytes), true);
+    candidate.apply(candidate.planBytes(0x190f81, QByteArray(1, char(count))), true);
+    return difference(candidate.data_, recordOffset(slot_, batteryFormat_),
+                      slotSize(slot_));
 }
 SaveChange SaveDocument::planSoldierGroup(int toUnit, int cell, const ClassData &classes) const {
     if (!canEditUnits())

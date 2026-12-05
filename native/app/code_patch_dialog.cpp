@@ -1,5 +1,6 @@
 #include "app/code_patch_dialog.h"
 #include "engine/project.h"
+#include "rebuild/user_patches.h"
 #include <QDialog>
 #include <QDialogButtonBox>
 #include <QLabel>
@@ -56,11 +57,15 @@ void showCodePatches(QWidget *parent, Project &project, QUndoStack &undo) {
             return;
         auto patch = patches.at(row).toObject();
         source->setPlainText(patch["source"].toString());
-        target->setText(patch.contains("module") ? "Build module " + patch["module"].toString()
-                                                 : QString("%1 · ROM 0x%2 · RAM 0x%3")
-                                                       .arg(patch["language"].toString())
-                                                       .arg(patch["offset"].toInteger(), 0, 16)
-                                                       .arg(patch["address"].toInteger(), 0, 16));
+        target->setText(
+            patch.contains("module") ? "Build module " + patch["module"].toString()
+            : isExpansionPakPatch(patch)
+                ? QString("%1 · Expansion Pak (RAM 0x80500000+, requires 8 MiB RAM)")
+                      .arg(patch["language"].toString())
+                : QString("%1 · ROM 0x%2 · RAM 0x%3")
+                      .arg(patch["language"].toString())
+                      .arg(parsePatchInteger(patch["offset"]), 0, 16)
+                      .arg(parsePatchInteger(patch["address"]), 0, 16));
     });
     if (list->count())
         list->setCurrentRow(0);

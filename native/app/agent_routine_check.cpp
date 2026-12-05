@@ -1,10 +1,14 @@
 #include "app/agent_routine_check.h"
+#include "engine/class_data.h"
 #include "engine/effect_machine.h"
+#include "engine/user_extension.h"
 #include <QDir>
 #include <QFile>
 #include <QJsonArray>
 #include <QJsonDocument>
+#include <QRegularExpression>
 #include <QSet>
+#include <algorithm>
 #include <bit>
 #include <cmath>
 #include <limits>
@@ -24,7 +28,7 @@ quint32 integer(const QJsonValue &v, const QString &label) {
     bool ok = false;
     quint64 n = 0;
     if (v.isString()) {
-        const auto s = v.toString();
+        const auto s = v.toString().trimmed();
         n = s.toULongLong(&ok, s.startsWith("0x", Qt::CaseInsensitive) ? 16 : 10);
     } else if (v.isDouble()) {
         const auto d = v.toDouble();
@@ -63,9 +67,49 @@ int reg(const QString &name) {
         throw Error("Unknown integer register: " + name + "; use o32 names (v0, a0, sp, ...)");
     return r;
 }
+int floatReg(const QString &name) {
+    static const QRegularExpression fprRe(QStringLiteral("^\\$?f([0-9]|[12][0-9]|3[01])$"),
+                                          QRegularExpression::CaseInsensitiveOption);
+    const auto m = fprRe.match(name.trimmed());
+    if (!m.hasMatch())
+        return -1;
+    return m.captured(1).toInt();
+}
+void setFloatRegisterValue(EffectMachine &machine, int fpr, const QJsonValue &val,
+                           const QString &label) {
+    if (val.isString()) {
+        const QString s = val.toString().trimmed();
+        if (s.startsWith("0x", Qt::CaseInsensitive)) {
+            bool ok = false;
+            const qulonglong raw = s.toULongLong(&ok, 16);
+            if (!ok)
+                throw Error("Invalid hex float register bits in " + label);
+            if (s.size() > 10) {
+                if ((fpr & 1) || fpr > 30)
+                    throw Error("64-bit double hex requires an even FPR pair (f0, f2, ...): " +
+                                label);
+                machine.floating[fpr] = quint32(raw);
+                machine.floating[fpr + 1] = quint32(raw >> 32);
+            } else {
+                machine.floating[fpr] = quint32(raw);
+            }
+            return;
+        }
+        bool ok = false;
+        const double d = s.toDouble(&ok);
+        if (!ok || !std::isfinite(d))
+            throw Error("Invalid float register number in " + label);
+        machine.single(fpr, float(d));
+        return;
+    }
+    if (!val.isDouble() || !std::isfinite(val.toDouble()))
+        throw Error(label + " must be a finite number or 0x... raw IEEE-754 hex string");
+    machine.single(fpr, float(val.toDouble()));
+}
+
 struct Region {
     quint32 address = 0, size = 0, offset = 0;
-    bool writable = false, executable = false, stack = false;
+    bool writable = false, executable = false, stack = false, directBytes = false;
     QByteArray bytes;
 };
 bool overlaps(const Region &a, const Region &b) {
@@ -80,6 +124,44 @@ void append(QVector<Region> &regions, Region r) {
                         hex(other.address));
     regions.push_back(std::move(r));
 }
+void coalesceReadOnlyRomRegion(QVector<Region> &regions, Region r) {
+    physical(r.address, r.size);
+    QVector<Region> pending{r};
+    for (auto &existing : regions) {
+        if (existing.writable || existing.directBytes)
+            continue;
+        QVector<Region> nextPending;
+        for (const auto &seg : pending) {
+            if (!overlaps(seg, existing)) {
+                nextPending.push_back(seg);
+                continue;
+            }
+            const quint32 sP = seg.address & 0x1fffffff, sEnd = sP + seg.size;
+            const quint32 eP = existing.address & 0x1fffffff, eEnd = eP + existing.size;
+            if (seg.executable && !existing.executable && sP >= eP && sEnd <= eEnd)
+                existing.executable = true;
+            if (sP < eP) {
+                const quint32 leftLen = eP - sP;
+                Region left = seg;
+                left.size = leftLen;
+                nextPending.push_back(left);
+            }
+            if (sEnd > eEnd) {
+                const quint32 delta = eEnd - sP;
+                Region right = seg;
+                right.address = seg.address + delta;
+                right.offset = seg.offset + delta;
+                right.size = sEnd - eEnd;
+                nextPending.push_back(right);
+            }
+        }
+        pending = std::move(nextPending);
+    }
+    for (const auto &seg : pending)
+        if (seg.size > 0)
+            append(regions, seg);
+}
+
 QByteArray bytes(const QJsonObject &o) {
     if (o.contains("hex")) {
         if (!o.value("hex").isString() || o.contains("size"))
@@ -97,36 +179,40 @@ QByteArray bytes(const QJsonObject &o) {
         throw Error("Explicit zero-filled memory size must be 1..1048576");
     return QByteArray(size, 0);
 }
-QVector<Region> mapping(const QJsonObject &o, const QString &library, bool entry) {
-    if (o.contains("owner")) {
-        QFile f(QDir(library).filePath("game/accepted/rom-owners.json"));
-        if (!f.open(QIODevice::ReadOnly))
-            throw Error("Cannot read bundled accepted ROM owner catalog: " + f.fileName());
-        const auto doc = QJsonDocument::fromJson(f.readAll());
-        if (!doc.isObject())
-            throw Error("Invalid accepted ROM owner catalog");
-        const auto owner = o.value("owner").toString();
-        QJsonObject found;
-        for (const auto &v : doc.object().value("sources").toArray()) {
-            const auto s = v.toObject();
-            bool targetMatch = s.value("name").toString().compare(owner, Qt::CaseInsensitive) == 0;
-            if (!targetMatch) {
-                for (const auto &tv : s.value("targets").toArray())
-                    targetMatch |= tv.toString().compare(owner, Qt::CaseInsensitive) == 0;
-            }
-            if (targetMatch) {
-                if (!found.isEmpty())
-                    throw Error("Owner lookup is ambiguous: " + owner);
-                found = s;
-            }
+
+QJsonObject loadJsonCatalog(const QString &library, const QString &relPath, const QString &label) {
+    QFile f(QDir(library).filePath(relPath));
+    if (!f.open(QIODevice::ReadOnly))
+        throw Error("Cannot read bundled " + label + ": " + f.fileName());
+    const auto doc = QJsonDocument::fromJson(f.readAll());
+    if (!doc.isObject())
+        throw Error("Invalid bundled " + label);
+    return doc.object();
+}
+
+QVector<Region> resolveNamedMapping(const QString &symName, const QString &library, bool entry) {
+    const auto ownersDoc = loadJsonCatalog(library, "game/accepted/rom-owners.json",
+                                           "accepted ROM owner catalog");
+    QJsonObject found;
+    for (const auto &v : ownersDoc.value("sources").toArray()) {
+        const auto s = v.toObject();
+        bool targetMatch = s.value("name").toString().compare(symName, Qt::CaseInsensitive) == 0;
+        if (!targetMatch) {
+            for (const auto &tv : s.value("targets").toArray())
+                targetMatch |= tv.toString().compare(symName, Qt::CaseInsensitive) == 0;
         }
-        if (found.isEmpty())
-            throw Error("Unknown accepted owner: " + owner);
+        if (targetMatch) {
+            if (!found.isEmpty())
+                throw Error("Owner lookup is ambiguous: " + symName);
+            found = s;
+        }
+    }
+    if (!found.isEmpty()) {
         if (entry && (found.value("targets").toArray().size() != 1 ||
                       found.value("targets").toArray().first().toString().compare(
-                          owner, Qt::CaseInsensitive) != 0))
+                          symName, Qt::CaseInsensitive) != 0))
             throw Error("Entry owner has multiple targets; specify explicit entry mapping");
-        QVector<Region> result;
+        QVector<Region> rawParts;
         for (const auto &v : found.value("parts").toArray()) {
             const auto part = v.toObject();
             Region r;
@@ -134,11 +220,76 @@ QVector<Region> mapping(const QJsonObject &o, const QString &library, bool entry
             r.offset = integer(part.value("start"), "owner.start");
             r.size = integer(part.value("size"), "owner.size");
             r.executable = part.value("code").toInt() != 0;
-            result.push_back(r);
+            rawParts.push_back(r);
         }
-        if (entry && (result.size() != 1 || !result.first().executable))
-            throw Error("Entry owner has multiple parts; specify explicit entry and mappings");
-        return result;
+        // Coalesce contiguous code parts and keep executable code first for entry.first().address.
+        QVector<Region> codeRegions, dataRegions;
+        for (const auto &p : rawParts) {
+            auto &bucket = p.executable ? codeRegions : dataRegions;
+            if (!bucket.isEmpty() && bucket.last().address + bucket.last().size == p.address &&
+                bucket.last().offset + bucket.last().size == p.offset) {
+                bucket.last().size += p.size;
+            } else {
+                bucket.push_back(p);
+            }
+        }
+        if (entry && codeRegions.size() != 1)
+            throw Error("Entry owner has disjoint code ranges; specify explicit entry mapping");
+        QVector<Region> out = codeRegions;
+        out += dataRegions;
+        return out;
+    }
+
+    // Fallback: check US Rev 0 rom-index.json regions (unmatched ASM functions & data symbols).
+    if (QFile::exists(QDir(library).filePath("game/accepted/rom-index.json"))) {
+        const auto indexDoc =
+            loadJsonCatalog(library, "game/accepted/rom-index.json", "ROM index");
+        QJsonObject matchedReg;
+        for (const auto &rv : indexDoc.value("regions").toArray()) {
+            const auto r = rv.toObject();
+            if (r.value("name").toString().compare(symName, Qt::CaseInsensitive) == 0 ||
+                r.value("assembly").toString().compare(symName, Qt::CaseInsensitive) == 0) {
+                if (!matchedReg.isEmpty())
+                    throw Error("Symbol lookup is ambiguous in rom-index.json: " + symName);
+                matchedReg = r;
+            }
+        }
+        if (!matchedReg.isEmpty()) {
+            const quint32 rOff = integer(matchedReg.value("offset"), "region.offset");
+            const quint32 rSize = integer(matchedReg.value("size"), "region.size");
+            const bool isCode = matchedReg.value("kind").toString() == "code" &&
+                                matchedReg.value("processor").toString().isEmpty();
+            QVector<quint32> candAddrs;
+            for (const auto &pv : indexDoc.value("placements").toArray()) {
+                const auto p = pv.toObject();
+                const quint32 pStart = integer(p.value("start"), "placement.start");
+                const quint32 pEnd = integer(p.value("end"), "placement.end");
+                const quint32 pAddr = integer(p.value("address"), "placement.address");
+                if (rOff >= pStart && quint64(rOff) + rSize <= pEnd)
+                    candAddrs.push_back(pAddr + (rOff - pStart));
+            }
+            if (candAddrs.size() == 1) {
+                Region reg;
+                reg.address = candAddrs.first();
+                reg.offset = rOff;
+                reg.size = rSize;
+                reg.executable = entry || isCode;
+                return {reg};
+            }
+            if (candAddrs.size() > 1)
+                throw Error("Symbol " + symName +
+                            " has multiple overlay placements; specify explicit offset/address/size");
+        }
+    }
+
+    throw Error("Unknown accepted owner or indexed symbol: " + symName);
+}
+
+QVector<Region> mapping(const QJsonObject &o, const QString &library, bool entry) {
+    if (o.contains("owner") || o.contains("symbol")) {
+        const QString name =
+            o.contains("owner") ? o.value("owner").toString() : o.value("symbol").toString();
+        return resolveNamedMapping(name, library, entry);
     }
     Region r;
     r.address = integer(o.value("address"), "mapping.address");
@@ -151,8 +302,9 @@ QVector<Region> mapping(const QJsonObject &o, const QString &library, bool entry
         throw Error("Executable mappings must be word aligned");
     return {r};
 }
-void requireOwnerLayout(const QJsonObject &mapping, const Rom &rom, const QString &image) {
-    if (!mapping.contains("owner"))
+
+void requireOwnerLayout(const QJsonObject &mappingObj, const Rom &rom, const QString &image) {
+    if (!mappingObj.contains("owner") && !mappingObj.contains("symbol"))
         return;
     try {
         rom.requireSupported();
@@ -164,13 +316,86 @@ void requireOwnerLayout(const QJsonObject &mapping, const Rom &rom, const QStrin
                         .arg(image, QString::fromUtf8(e.what())));
     }
 }
+
+void mountPlacementForRom(const QString &placementName, const QString &library, const Rom &rom,
+                          const QString &imageLabel, QVector<Region> &targetRegions) {
+    if (placementName.compare("expansionPak", Qt::CaseInsensitive) == 0) {
+        if (const auto ext = UserExtensionPlacement::read(rom)) {
+            Region codeReg;
+            codeReg.address = ext->ramAddress;
+            codeReg.size = ext->loadBytes;
+            codeReg.executable = true;
+            codeReg.writable = true; // Expansion Pak .data globals inside payload may be mutated!
+            codeReg.directBytes = true;
+            codeReg.bytes = ext->payload;
+            append(targetRegions, std::move(codeReg));
+            if (ext->bssBytes > 0) {
+                Region bssReg;
+                bssReg.address = ext->ramAddress + ext->loadBytes;
+                bssReg.size = ext->bssBytes;
+                bssReg.writable = true;
+                bssReg.directBytes = true;
+                bssReg.bytes = QByteArray(qsizetype(ext->bssBytes), 0);
+                append(targetRegions, std::move(bssReg));
+            }
+        }
+        return;
+    }
+    if (placementName.compare("classRuntime", Qt::CaseInsensitive) == 0) {
+        if (const auto cls = ClassPlacement::read(rom)) {
+            const quint32 dataLen = cls->layout.end - cls->layout.indexBase;
+            Region dataReg;
+            dataReg.address = cls->layout.indexBase;
+            dataReg.offset = cls->dataRomOffset;
+            dataReg.size = dataLen;
+            dataReg.executable = true;
+            coalesceReadOnlyRomRegion(targetRegions, dataReg);
+        }
+        return;
+    }
+    try {
+        rom.requireSupported();
+        if (rom.revision() != 0)
+            throw Error("Bundled placements describe US revision 0 only");
+    } catch (const Error &e) {
+        throw Error(QString("Named placement \"%1\" is unavailable for the %2 ROM: %3")
+                        .arg(placementName, imageLabel, QString::fromUtf8(e.what())));
+    }
+    const auto indexDoc = loadJsonCatalog(library, "game/accepted/rom-index.json", "ROM index");
+    for (const auto &pv : indexDoc.value("placements").toArray()) {
+        const auto p = pv.toObject();
+        if (p.value("name").toString().compare(placementName, Qt::CaseInsensitive) != 0)
+            continue;
+        const quint32 start = integer(p.value("start"), "placement.start");
+        const quint32 end = integer(p.value("end"), "placement.end");
+        const quint32 addr = integer(p.value("address"), "placement.address");
+        if (end <= start)
+            throw Error("Invalid placement bounds for " + placementName);
+        Region r;
+        r.address = addr;
+        r.offset = start;
+        r.size = end - start;
+        r.executable = true;
+        coalesceReadOnlyRomRegion(targetRegions, r);
+        return;
+    }
+    throw Error("Unknown ROM placement: " + placementName);
+}
+
+enum class ObsKind { IntReg, FloatReg32, FloatReg64, MemU8, MemU16, MemU32, MemF32, MemF64 };
 struct Observation {
     QString name;
+    ObsKind kind = ObsKind::IntReg;
     int index = -1;
     quint32 address = 0, size = 0;
+    bool isFloating() const {
+        return kind == ObsKind::FloatReg32 || kind == ObsKind::FloatReg64 ||
+               kind == ObsKind::MemF32 || kind == ObsKind::MemF64;
+    }
 };
+
 QVector<Observation> observations(const QJsonObject &c) {
-    QVector<Observation> result = {{"v0", 2, 0, 0}};
+    QVector<Observation> result = {{"v0", ObsKind::IntReg, 2, 0, 0}};
     QSet<QString> names = {"v0"};
     const auto obs = array(c, "observe");
     if (obs.size() > 256)
@@ -183,23 +408,62 @@ QVector<Observation> observations(const QJsonObject &c) {
             throw Error("Observation names must be nonempty and unique; v0 is built in");
         names.insert(x.name);
         if (o.contains("register")) {
-            if (o.contains("address") || o.contains("type"))
+            if (o.contains("address"))
                 throw Error("Observation must select a register OR typed memory");
-            x.index = reg(o.value("register").toString());
+            const QString regStr = o.value("register").toString();
+            const int fpr = floatReg(regStr);
+            if (fpr >= 0) {
+                const QString t = o.value("type").toString("f32");
+                if (t == "f64" || t == "double") {
+                    if ((fpr & 1) || fpr > 30)
+                        throw Error("Double register observation requires an even FPR pair");
+                    x.kind = ObsKind::FloatReg64;
+                } else if (t == "u32") {
+                    x.kind = ObsKind::FloatReg32; // Raw bits handled via type flag if desired, keep f32 numeric
+                    x.size = 4;                   // sentinel for raw u32 FPR bits
+                } else if (t == "f32" || t == "float") {
+                    x.kind = ObsKind::FloatReg32;
+                } else {
+                    throw Error("Float register observation type must be f32, f64, or u32");
+                }
+                x.index = fpr;
+            } else {
+                if (o.contains("type"))
+                    throw Error("Integer register observations do not take a memory type");
+                x.kind = ObsKind::IntReg;
+                x.index = reg(regStr);
+            }
         } else {
             x.address = integer(o.value("address"), "observation.address");
             const auto type = o.value("type").toString();
-            x.size = type == "u8" ? 1 : type == "u16" ? 2 : type == "u32" ? 4 : 0;
-            if (!x.size)
-                throw Error("Memory observations require type u8, u16 or u32 (big endian)");
+            if (type == "u8") {
+                x.kind = ObsKind::MemU8;
+                x.size = 1;
+            } else if (type == "u16") {
+                x.kind = ObsKind::MemU16;
+                x.size = 2;
+            } else if (type == "u32") {
+                x.kind = ObsKind::MemU32;
+                x.size = 4;
+            } else if (type == "f32" || type == "float") {
+                x.kind = ObsKind::MemF32;
+                x.size = 4;
+            } else if (type == "f64" || type == "double") {
+                x.kind = ObsKind::MemF64;
+                x.size = 8;
+            } else {
+                throw Error(
+                    "Memory observations require type u8, u16, u32, f32/float, or f64/double");
+            }
             physical(x.address, x.size);
-            if (x.address % x.size)
+            if (x.address % std::min<quint32>(4, x.size))
                 throw Error("Memory observations must be naturally aligned");
         }
         result.push_back(x);
     }
     return result;
 }
+
 QJsonObject expectations(const QJsonObject &c, const QString &key,
                          const QVector<Observation> &obs) {
     if (!c.contains(key))
@@ -208,36 +472,66 @@ QJsonObject expectations(const QJsonObject &c, const QString &key,
     QJsonObject result;
     for (auto it = values.begin(); it != values.end(); ++it) {
         bool known = false;
-        for (const auto &o : obs)
-            if (o.name == it.key()) {
+        for (const auto &o : obs) {
+            if (o.name != it.key())
+                continue;
+            known = true;
+            if (o.isFloating() && !(o.kind == ObsKind::FloatReg32 && o.size == 4)) {
+                bool ok = false;
+                double d = 0;
+                if (it.value().isDouble()) {
+                    d = it.value().toDouble();
+                    ok = std::isfinite(d);
+                } else if (it.value().isString()) {
+                    d = it.value().toString().trimmed().toDouble(&ok);
+                    ok = ok && std::isfinite(d);
+                }
+                if (!ok)
+                    throw Error("Expected float value must be a finite number: " + o.name);
+                result.insert(it.key(), d);
+            } else {
                 const auto value = integer(it.value(), key + "." + it.key());
-                if (o.size && quint64(value) >= (quint64(1) << (8 * o.size)))
+                if (o.size && o.size < 4 && quint64(value) >= (quint64(1) << (8 * o.size)))
                     throw Error("Expected value exceeds observation width: " + o.name);
                 result.insert(it.key(), double(value));
-                known = true;
             }
+        }
         if (!known)
             throw Error("Expectation names an unknown observation: " + it.key());
     }
     return result;
 }
+
+bool observationValuesEqual(const Observation &o, const QJsonValue &a, const QJsonValue &b) {
+    if (o.isFloating() && !(o.kind == ObsKind::FloatReg32 && o.size == 4)) {
+        const double x = a.toDouble(), y = b.toDouble();
+        const double scale = std::max({1.0, std::abs(x), std::abs(y)});
+        return std::abs(x - y) <= 1e-5 * scale;
+    }
+    return a == b;
+}
+
 struct Run {
     bool completed = false;
     QJsonObject report, values;
     QByteArray finalMemory;
-    QJsonArray calls;
+    QJsonArray calls, watchpoints;
 };
+
 Run run(const Rom &rom, const QVector<Region> &romRegions, const QJsonObject &c,
-        const QVector<Observation> &obs, const QJsonArray &stubs, quint32 entry, quint32 budget) {
+        const QVector<Observation> &obs, const QJsonArray &stubs, const QJsonArray &watchpointsSpec,
+        quint32 entry, quint32 stopAddress, quint32 budget, bool strictIntegerOnly) {
     EffectMachine machine;
     Run result;
     quint32 instructionAttempts = 0;
     QVector<Region> regions;
     try {
         for (auto r : romRegions) {
-            if (quint64(r.offset) + r.size > quint64(rom.bytes().size()))
-                throw Error("ROM mapping extends beyond this image at " + hex(r.offset));
-            r.bytes = rom.bytes().mid(r.offset, r.size);
+            if (!r.directBytes) {
+                if (quint64(r.offset) + r.size > quint64(rom.bytes().size()))
+                    throw Error("ROM mapping extends beyond this image at " + hex(r.offset));
+                r.bytes = rom.bytes().mid(r.offset, r.size);
+            }
             append(regions, r);
         }
         for (const auto &v : array(c, "memory")) {
@@ -247,13 +541,14 @@ Run run(const Rom &rom, const QVector<Region> &romRegions, const QJsonObject &c,
             r.bytes = bytes(o);
             r.size = quint32(r.bytes.size());
             r.writable = o.value("writable").toBool(false);
+            r.directBytes = true;
             append(regions, std::move(r));
         }
         Region stack;
         stack.address = stackAddress;
         stack.size = stackSize;
         stack.bytes = QByteArray(stackSize, 0);
-        stack.writable = stack.stack = true;
+        stack.writable = stack.stack = stack.directBytes = true;
         const auto stackArguments = array(c, "stackArguments");
         if (stackArguments.size() > 32)
             throw Error("At most 32 integer stack arguments are supported");
@@ -272,7 +567,17 @@ Run run(const Rom &rom, const QVector<Region> &romRegions, const QJsonObject &c,
                 throw Error("zero, ra and sp are controlled by the fixture runner");
             machine.registers[r] = integer(it.value(), "registers." + it.key());
         }
+        if (c.contains("floatRegisters")) {
+            const auto fprs = object(c.value("floatRegisters"), "floatRegisters");
+            for (auto it = fprs.begin(); it != fprs.end(); ++it) {
+                const int fpr = floatReg(it.key());
+                if (fpr < 0)
+                    throw Error("Unknown float register: " + it.key() + " (use f0..f31)");
+                setFloatRegisterValue(machine, fpr, it.value(), "floatRegisters." + it.key());
+            }
+        }
         const auto before = machine.registers;
+        const auto beforeFloat = machine.floating;
         machine.memoryGuard([&](quint32 address, quint32 size, bool write) {
             const auto p = physical(address, size);
             if (size > 1 && address % size)
@@ -295,13 +600,13 @@ Run run(const Rom &rom, const QVector<Region> &romRegions, const QJsonObject &c,
             const int op = instruction >> 26, fn = instruction & 63;
             const int rs = (instruction >> 21) & 31, rt = (instruction >> 16) & 31;
             const bool control = op == 1 || (op >= 2 && op <= 7) || (op >= 20 && op <= 23) ||
-                                 (op == 0 && (fn == 8 || fn == 9));
+                                 (op == 0 && (fn == 8 || fn == 9)) || (op == 17 && rs == 8);
             if (pc == delaySlot && control)
                 throw Error("Unsupported branch in a delay slot");
             delaySlot = control ? pc + 4 : 0;
-            if (op == 17 || op == 49 || op == 53 || op == 57 || op == 61)
+            if (strictIntegerOnly && (op == 17 || op == 49 || op == 53 || op == 57 || op == 61))
                 throw Error("FPU instructions require console validation; unsupported in strict "
-                            "routine checks");
+                            "integer-only routine checks");
             if (op == 0 && (fn == 26 || fn == 27) && machine.registers[rt] == 0)
                 throw Error("Division by zero is unsupported in strict routine checks");
             if (op == 8 || (op == 0 && (fn == 32 || fn == 34))) {
@@ -314,7 +619,36 @@ Run run(const Rom &rom, const QVector<Region> &romRegions, const QJsonObject &c,
                     throw Error("Signed arithmetic overflow trap requires console context");
             }
         });
+
+        QSet<quint32> watchAddresses;
+        for (const auto &wv : watchpointsSpec) {
+            const auto w = object(wv, "watchpoint");
+            const auto wpAddr = integer(w.value("address"), "watchpoint.address");
+            physical(wpAddr, 4);
+            if ((wpAddr & 3U) || watchAddresses.contains(wpAddr))
+                throw Error("Watchpoint addresses must be word-aligned and unique");
+            watchAddresses.insert(wpAddr);
+            const QString wpName = w.value("name").toString(hex(wpAddr));
+            const QJsonArray wpRegs = array(w, "registers");
+            machine.observe(wpAddr, [&, wpAddr, wpName, wpRegs]() {
+                if (result.watchpoints.size() >= 1024)
+                    return;
+                QJsonObject snap;
+                for (const auto &rv : wpRegs) {
+                    const QString rName = rv.toString();
+                    const int fpr = floatReg(rName);
+                    if (fpr >= 0)
+                        snap.insert(rName, double(machine.single(fpr)));
+                    else
+                        snap.insert(rName, double(machine.registers[reg(rName)]));
+                }
+                result.watchpoints.append(
+                    QJsonObject{{"name", wpName}, {"address", hex(wpAddr)}, {"registers", snap}});
+            });
+        }
+
         QSet<quint32> serviceAddresses;
+        QJsonArray stubbedMounted;
         for (const auto &v : stubs) {
             const auto s = object(v, "stub");
             const auto address = integer(s.value("address"), "stub.address");
@@ -322,13 +656,20 @@ Run run(const Rom &rom, const QVector<Region> &romRegions, const QJsonObject &c,
             if (address % 4 || serviceAddresses.contains(address))
                 throw Error("Stub addresses must be aligned and unique");
             serviceAddresses.insert(address);
-            // Stubbing mounted code would silently skip real behavior.
-            for (const auto &r : regions)
-                if (overlaps(r, Region{address, 4}))
-                    throw Error("Stub overlaps mounted memory at " + hex(address));
+            for (const auto &r : regions) {
+                if (overlaps(r, Region{address, 4})) {
+                    if (r.writable)
+                        throw Error("Stub overlaps writable memory at " + hex(address));
+                    stubbedMounted.append(hex(address));
+                    break;
+                }
+            }
             const auto returns = s.contains("registers")
                                      ? object(s.value("registers"), "stub.registers")
                                      : QJsonObject{};
+            const auto floatReturns = s.contains("floatRegisters")
+                                          ? object(s.value("floatRegisters"), "stub.floatRegisters")
+                                          : QJsonObject{};
             const auto writes = array(s, "writes");
             if (writes.size() > 128)
                 throw Error("At most 128 writes are supported per stub");
@@ -337,7 +678,7 @@ Run run(const Rom &rom, const QVector<Region> &romRegions, const QJsonObject &c,
                 stubBytes += bytes(object(w, "stub write")).size();
             if (stubBytes > 4096)
                 throw Error("At most 4096 fixed bytes may be written per stub invocation");
-            machine.service(address, [&, s, address, returns, writes]() {
+            machine.service(address, [&, s, address, returns, floatReturns, writes]() {
                 if (result.calls.size() >= 4096)
                     throw Error("Stub-call trace limit (4096) exceeded");
                 QJsonArray args;
@@ -349,8 +690,15 @@ Run run(const Rom &rom, const QVector<Region> &romRegions, const QJsonObject &c,
                 for (auto it = returns.begin(); it != returns.end(); ++it) {
                     const int r = reg(it.key());
                     if (r != 2 && r != 3)
-                        throw Error("Stubs may supply v0/v1 only");
+                        throw Error("Stubs may supply integer v0/v1 only");
                     machine.registers[r] = integer(it.value(), "stub.registers." + it.key());
+                }
+                for (auto it = floatReturns.begin(); it != floatReturns.end(); ++it) {
+                    const int fpr = floatReg(it.key());
+                    if (fpr != 0 && fpr != 1)
+                        throw Error("Stubs may supply float f0/f1 only");
+                    setFloatRegisterValue(machine, fpr, it.value(),
+                                          "stub.floatRegisters." + it.key());
                 }
                 for (const auto &w : writes) {
                     const auto o = object(w, "stub write");
@@ -361,23 +709,61 @@ Run run(const Rom &rom, const QVector<Region> &romRegions, const QJsonObject &c,
                 }
             });
         }
-        machine.call(entry, budget);
+        if (!stubbedMounted.isEmpty())
+            result.report.insert("stubbedMountedAddresses", stubbedMounted);
+
+        const bool stoppedEarly =
+            stopAddress ? machine.callUntil(entry, stopAddress, budget)
+                        : (machine.call(entry, budget), false);
+        if (stopAddress)
+            result.report.insert("stoppedAtAddress", stoppedEarly);
+
         QJsonArray abiErrors;
-        for (int r = 16; r <= 23; ++r)
-            if (machine.registers[r] != before[r])
-                abiErrors.append(registerNames[r]);
-        for (int r : {28, 29, 30})
-            if (machine.registers[r] != before[r])
-                abiErrors.append(registerNames[r]);
+        if (!stoppedEarly) {
+            for (int r = 16; r <= 23; ++r)
+                if (machine.registers[r] != before[r])
+                    abiErrors.append(registerNames[r]);
+            for (int r : {28, 29, 30})
+                if (machine.registers[r] != before[r])
+                    abiErrors.append(registerNames[r]);
+            for (int f = 20; f <= 31; ++f)
+                if (machine.floating[f] != beforeFloat[f])
+                    abiErrors.append(QString("f%1").arg(f));
+        }
         result.report.insert("clobberedPreservedRegisters", abiErrors);
         if (!abiErrors.isEmpty())
             throw Error("Routine did not preserve its o32 callee-saved registers");
         for (const auto &o : obs) {
-            const auto value = o.index >= 0  ? machine.registers[o.index]
-                               : o.size == 1 ? machine.byte(o.address)
-                               : o.size == 2 ? machine.half(o.address)
-                                             : machine.word(o.address);
-            result.values.insert(o.name, double(value));
+            switch (o.kind) {
+            case ObsKind::IntReg:
+                result.values.insert(o.name, double(machine.registers[o.index]));
+                break;
+            case ObsKind::FloatReg32:
+                result.values.insert(o.name, o.size == 4 ? double(machine.floating[o.index])
+                                                         : double(machine.single(o.index)));
+                break;
+            case ObsKind::FloatReg64:
+                result.values.insert(o.name, machine.real(o.index));
+                break;
+            case ObsKind::MemU8:
+                result.values.insert(o.name, double(machine.byte(o.address)));
+                break;
+            case ObsKind::MemU16:
+                result.values.insert(o.name, double(machine.half(o.address)));
+                break;
+            case ObsKind::MemU32:
+                result.values.insert(o.name, double(machine.word(o.address)));
+                break;
+            case ObsKind::MemF32:
+                result.values.insert(o.name, double(machine.number(o.address)));
+                break;
+            case ObsKind::MemF64: {
+                const quint64 bits =
+                    (quint64(machine.word(o.address)) << 32) | machine.word(o.address + 4);
+                result.values.insert(o.name, std::bit_cast<double>(bits));
+                break;
+            }
+            }
         }
         result.completed = true;
     } catch (const Error &e) {
@@ -390,6 +776,8 @@ Run run(const Rom &rom, const QVector<Region> &romRegions, const QJsonObject &c,
     result.report.insert("lastAttemptedPc", hex(machine.lastInstruction()));
     result.report.insert("observations", result.values);
     result.report.insert("stubCalls", result.calls);
+    if (!result.watchpoints.isEmpty())
+        result.report.insert("watchpointHits", result.watchpoints);
     return result;
 }
 } // namespace
@@ -426,11 +814,22 @@ QJsonObject agentRoutineCheck(const Rom &original, const QString &library,
             requireOwnerLayout(o, candidate, "candidate");
         for (const auto &r : mapping(o, library, false)) {
             if (image != "candidate")
-                append(originalRegions, r);
+                coalesceReadOnlyRomRegion(originalRegions, r);
             if (image != "original")
-                append(candidateRegions, r);
+                coalesceReadOnlyRomRegion(candidateRegions, r);
         }
     }
+    const auto placements = array(request, "placements");
+    if (placements.size() > 32)
+        throw Error("At most 32 named placements are supported");
+    for (const auto &pv : placements) {
+        if (!pv.isString() || pv.toString().trimmed().isEmpty())
+            throw Error("Each entry in placements must be a non-empty placement name");
+        const QString pName = pv.toString().trimmed();
+        mountPlacementForRom(pName, library, original, "original", originalRegions);
+        mountPlacementForRom(pName, library, candidate, "candidate", candidateRegions);
+    }
+
     const auto cases = array(request, "cases", true);
     if (cases.isEmpty() || cases.size() > 64)
         throw Error("routine.check requires 1..64 named cases");
@@ -438,9 +837,18 @@ QJsonObject agentRoutineCheck(const Rom &original, const QString &library,
         request.contains("budget") ? integer(request.value("budget"), "budget") : 100000;
     if (!budget || budget > 1000000)
         throw Error("Instruction budget must be 1..1000000 per image and case");
+    const quint32 globalStop =
+        request.contains("stopAddress") ? integer(request.value("stopAddress"), "stopAddress") : 0;
+    if (globalStop & 3U)
+        throw Error("stopAddress must be word-aligned");
+    const bool strictIntegerOnly = request.value("strictIntegerOnly").toBool(false);
     const auto stubs = array(request, "stubs");
     if (stubs.size() > 128)
         throw Error("At most 128 explicit stubs are supported");
+    const auto watchpointsSpec = array(request, "watchpoints");
+    if (watchpointsSpec.size() > 64)
+        throw Error("At most 64 watchpoints are supported");
+
     QJsonArray results;
     QSet<QString> caseNames;
     bool passed = true, conclusive = true;
@@ -452,6 +860,11 @@ QJsonObject agentRoutineCheck(const Rom &original, const QString &library,
         caseNames.insert(name);
         if (array(c, "memory").size() > 256)
             throw Error("At most 256 explicit memory regions are supported per case");
+        const quint32 caseStop =
+            c.contains("stopAddress") ? integer(c.value("stopAddress"), "case.stopAddress")
+                                      : globalStop;
+        if (caseStop & 3U)
+            throw Error("case.stopAddress must be word-aligned");
         const auto obs = observations(c);
         const auto expectOriginal = expectations(c, "expectOriginal", obs);
         const auto expectCandidate = expectations(c, "expectCandidate", obs);
@@ -471,9 +884,10 @@ QJsonObject agentRoutineCheck(const Rom &original, const QString &library,
             r.size = integer(o.value("size"), "allowed.size");
             append(allowMemory, r);
         }
-        const auto a = run(original, originalRegions, c, obs, stubs, entry.first().address, budget);
-        const auto b =
-            run(candidate, candidateRegions, c, obs, stubs, entry.first().address, budget);
+        const auto a = run(original, originalRegions, c, obs, stubs, watchpointsSpec,
+                           entry.first().address, caseStop, budget, strictIntegerOnly);
+        const auto b = run(candidate, candidateRegions, c, obs, stubs, watchpointsSpec,
+                           entry.first().address, caseStop, budget, strictIntegerOnly);
         QJsonArray failures, differences;
         bool ok = a.completed && b.completed;
         if (!ok) {
@@ -483,11 +897,13 @@ QJsonObject agentRoutineCheck(const Rom &original, const QString &library,
         } else {
             for (const auto &o : obs) {
                 const auto left = a.values.value(o.name), right = b.values.value(o.name);
-                if (expectOriginal.contains(o.name) && left != expectOriginal.value(o.name))
+                if (expectOriginal.contains(o.name) &&
+                    !observationValuesEqual(o, left, expectOriginal.value(o.name)))
                     failures.append("Original expectation failed: " + o.name);
-                if (expectCandidate.contains(o.name) && right != expectCandidate.value(o.name))
+                if (expectCandidate.contains(o.name) &&
+                    !observationValuesEqual(o, right, expectCandidate.value(o.name)))
                     failures.append("Candidate expectation failed: " + o.name);
-                if (left != right) {
+                if (!observationValuesEqual(o, left, right)) {
                     const bool allowed = allow.contains(o.name);
                     differences.append(QJsonObject{{"name", o.name},
                                                    {"original", left},
@@ -497,7 +913,7 @@ QJsonObject agentRoutineCheck(const Rom &original, const QString &library,
                         failures.append("Unexpected observation difference: " + o.name);
                 }
             }
-            if (a.calls != b.calls)
+            if (a.calls != b.calls && !c.value("allowStubDifferences").toBool(false))
                 failures.append("Explicit stub call sequence or arguments differ");
             quint32 totalDifferences = 0, unexpectedBytes = 0;
             for (const auto &m : array(c, "memory")) {
@@ -561,13 +977,13 @@ QJsonObject agentRoutineCheck(const Rom &original, const QString &library,
             {"cases", results},
             {"scope",
              "Controlled routine fixtures only; not console/gameplay verification. "
-             "Unspecified integer/FP registers and HI/LO start at zero. A zero-filled "
-             "64 KiB stack is at 0x807e0000; sp=0x807eff00; stackArguments initialize "
-             "the fifth and following integer arguments at sp+16. Other RAM must be declared. "
-             "Stubs replace behavior explicitly and their calls must agree. Stack contents "
-             "and caller-saved registers other than v0 are not compared unless observed. "
-             "No devices, OS, interrupts, cycle timing or 64-bit CPU state. FPU, signed "
-             "overflow traps, division by zero and branches in delay slots are rejected."}};
+             "Unspecified integer/FP registers and HI/LO start at zero. Single and double "
+             "COP1/FPU instructions are supported (callee-saved f20..f31 checked on full return). "
+             "A zero-filled 64 KiB stack is at 0x807e0000; sp=0x807eff00; stackArguments initialize "
+             "the fifth and following integer arguments at sp+16. Other RAM must be declared or "
+             "mounted via mappings/placements (including \"expansionPak\" and \"classRuntime\"). "
+             "Stubs intercept calls (including inside mounted read-only placements) and their calls "
+             "must agree unless allowStubDifferences:true."}};
 }
 
 QJsonObject agentRoutineCheckSchema() {
@@ -578,51 +994,69 @@ QJsonObject agentRoutineCheckSchema() {
       "$defs":{
         "uint32":{"oneOf":[{"type":"integer","minimum":0,"maximum":4294967295},
           {"type":"string","pattern":"^(0[xX][0-9a-fA-F]+|[0-9]+)$"}]},
+        "numOrHex":{"oneOf":[{"type":"number"},
+          {"type":"string","pattern":"^-?(0[xX][0-9a-fA-F]+|[0-9]+(\\.[0-9]+)?)$"}]},
         "range":{"type":"object","required":["address","size"],"properties":{
           "address":{"$ref":"#/$defs/uint32"},"size":{"$ref":"#/$defs/uint32"}}},
-        "mapping":{"type":"object","oneOf":[{"required":["owner"]},
+        "mapping":{"type":"object","oneOf":[{"required":["owner"]},{"required":["symbol"]},
           {"required":["offset","address","size"]}],"properties":{
-          "owner":{"type":"string","minLength":1},"offset":{"$ref":"#/$defs/uint32"},
-          "address":{"$ref":"#/$defs/uint32"},"size":{"$ref":"#/$defs/uint32"},
-          "executable":{"type":"boolean"},"image":{"enum":["both","original","candidate"]}}},
+          "owner":{"type":"string","minLength":1},"symbol":{"type":"string","minLength":1},
+          "offset":{"$ref":"#/$defs/uint32"},"address":{"$ref":"#/$defs/uint32"},
+          "size":{"$ref":"#/$defs/uint32"},"executable":{"type":"boolean"},
+          "image":{"enum":["both","original","candidate"]}}},
         "memory":{"type":"object","required":["address"],"oneOf":[{"required":["hex"]},
           {"required":["size"]}],"properties":{"address":{"$ref":"#/$defs/uint32"},
           "hex":{"type":"string","minLength":2,"maxLength":2097152,"pattern":"^([0-9a-fA-F]{2})+$"},
           "size":{"$ref":"#/$defs/uint32"},"writable":{"type":"boolean"}}},
         "values":{"type":"object","additionalProperties":{"$ref":"#/$defs/uint32"}},
+        "floatValues":{"type":"object","additionalProperties":{"$ref":"#/$defs/numOrHex"}},
         "observation":{"type":"object","required":["name"],"oneOf":[{"required":["register"]},
           {"required":["address","type"]}],"properties":{"name":{"type":"string","minLength":1},
           "register":{"type":"string"},"address":{"$ref":"#/$defs/uint32"},
-          "type":{"enum":["u8","u16","u32"]}}},
+          "type":{"enum":["u8","u16","u32","f32","f64","float","double"]}}},
         "case":{"type":"object","required":["name"],"properties":{
           "name":{"type":"string","minLength":1},"registers":{"$ref":"#/$defs/values"},
+          "floatRegisters":{"$ref":"#/$defs/floatValues"},
           "stackArguments":{"type":"array","maxItems":32,"items":{"$ref":"#/$defs/uint32"}},
+          "stopAddress":{"$ref":"#/$defs/uint32"},
+          "allowStubDifferences":{"type":"boolean"},
           "memory":{"type":"array","maxItems":256,"items":{"$ref":"#/$defs/memory"}},
           "observe":{"type":"array","maxItems":256,"items":{"$ref":"#/$defs/observation"}},
-          "expectOriginal":{"$ref":"#/$defs/values"},"expectCandidate":{"$ref":"#/$defs/values"},
+          "expectOriginal":{"$ref":"#/$defs/floatValues"},
+          "expectCandidate":{"$ref":"#/$defs/floatValues"},
           "allowDifferences":{"type":"array","items":{"type":"string"}},
           "allowMemoryDifferences":{"type":"array","items":{"$ref":"#/$defs/range"}}}},
         "stub":{"type":"object","required":["address"],"properties":{
           "address":{"$ref":"#/$defs/uint32"},"name":{"type":"string"},
-          "registers":{"$ref":"#/$defs/values"},"writes":{"type":"array","maxItems":128,
-            "items":{"$ref":"#/$defs/memory"}}}}
+          "registers":{"$ref":"#/$defs/values"},
+          "floatRegisters":{"$ref":"#/$defs/floatValues"},
+          "writes":{"type":"array","maxItems":128,"items":{"$ref":"#/$defs/memory"}}}},
+        "watchpoint":{"type":"object","required":["address"],"properties":{
+          "address":{"$ref":"#/$defs/uint32"},"name":{"type":"string"},
+          "registers":{"type":"array","items":{"type":"string"}}}}
       },
       "properties":{"op":{"const":"routine.check"},"candidateRom":{"type":"string","minLength":1},
-        "useProjectBuild":{"type":"boolean"},
+        "useProjectBuild":{"type":"boolean"},"strictIntegerOnly":{"type":"boolean"},
+        "stopAddress":{"$ref":"#/$defs/uint32"},
+        "placements":{"type":"array","maxItems":32,"items":{"type":"string"}},
         "entry":{"$ref":"#/$defs/mapping"},"mappings":{"type":"array","maxItems":128,
           "items":{"$ref":"#/$defs/mapping"}},"budget":{"type":"integer","minimum":1,"maximum":1000000},
         "cases":{"type":"array","minItems":1,"maxItems":64,"items":{"$ref":"#/$defs/case"}},
-        "stubs":{"type":"array","maxItems":128,"items":{"$ref":"#/$defs/stub"}}}
+        "stubs":{"type":"array","maxItems":128,"items":{"$ref":"#/$defs/stub"}},
+        "watchpoints":{"type":"array","maxItems":64,"items":{"$ref":"#/$defs/watchpoint"}}}
     })json")
                              .object();
     const auto response = QJsonDocument::fromJson(R"json({
       "type":"object","required":["operation","passed","conclusive","cases","scope"],
       "$defs":{"run":{"type":"object","required":["completed","guestInstructionAttempts",
         "lastAttemptedPc","observations","stubCalls"],"properties":{
-        "completed":{"type":"boolean"},"guestInstructionAttempts":{"type":"integer","minimum":0},
+        "completed":{"type":"boolean"},"stoppedAtAddress":{"type":"boolean"},
+        "guestInstructionAttempts":{"type":"integer","minimum":0},
         "lastAttemptedPc":{"type":"string"},"error":{"type":"string"},
         "lastInstruction":{"type":"string"},"observations":{"type":"object"},
         "clobberedPreservedRegisters":{"type":"array","items":{"type":"string"}},
+        "stubbedMountedAddresses":{"type":"array","items":{"type":"string"}},
+        "watchpointHits":{"type":"array","items":{"type":"object"}},
         "stubCalls":{"type":"array","items":{"type":"object"}}}}},
       "properties":{"operation":{"const":"routine.check"},"passed":{"type":"boolean"},
         "conclusive":{"type":"boolean"},"originalRom":{"type":"string"},
@@ -637,13 +1071,13 @@ QJsonObject agentRoutineCheckSchema() {
     })json")
                               .object();
     const auto sample = QJsonDocument::fromJson(R"json({
-      "op":"routine.check", "candidateRom":"C:/work/exported.z64",
-      "entry":{"offset":"0x1000","address":"0x80010000","size":16},
+      "op":"routine.check", "useProjectBuild":true,
+      "entry":{"symbol":"func_002152FC"},
+      "placements":["resource-loader-00213b10","expansionPak"],
       "budget":100000,
-      "cases":[{"name":"counter boundary", "registers":{"a0":"0x80020000"},
+      "cases":[{"name":"centurion-count", "registers":{"a0":"0x80020000"},
         "memory":[{"address":"0x80020000","hex":"00000019","writable":true}],
-        "observe":[{"name":"counter","address":"0x80020000","type":"u32"}],
-        "expectOriginal":{"counter":26},"expectCandidate":{"counter":26}}]
+        "observe":[{"name":"counter","address":"0x80020000","type":"u32"}]}]
     })json")
                             .object();
     return {
@@ -654,34 +1088,23 @@ QJsonObject agentRoutineCheckSchema() {
         {"example", sample},
         {"notes",
          QJsonObject{
-             {"entry", "{owner: exact single-part accepted function} OR {offset,address,size}; "
-                       "offsets are normalized z64 ROM, addresses are explicit runtime RDRAM. "
-                       "Implicit owner mappings require supported US revision 0 for every image "
-                       "to which they apply; other layouts require verified explicit mappings."},
-             {"mappings",
-              "Optional array of owner or offset/address/size objects. executable defaults "
-              "false; owner parts use catalog code flags. image=both|original|candidate. "
-              "Map real dependencies and relocation payloads, never infer overlay deltas."},
-             {"cases",
-              "1..64 named objects; registers: o32 uint32 inputs; stackArguments: up to 32 "
-              "uint32 inputs for fifth and following arguments at initial sp+16; memory: array of "
-              "{address,hex OR size,writable:false}. size explicitly initializes zeros. "
-              "observe: {name,register} OR {name,address,type:u8|u16|u32}. v0 built in; "
-              "observe v1 explicitly if relevant. "
-              "expectOriginal/expectCandidate: named uint32 expected outputs. "
-              "allowDifferences:[names] requires both expectations. "
-              "allowMemoryDifferences:[{address,size}] also requires covering allowed "
-              "typed observations with both expectations for every differing byte."},
+             {"entry",
+              "{owner|symbol: accepted C function (including multi-part .rodata owners) or "
+              "indexed US Rev 0 ASM function} OR {offset,address,size}."},
+             {"placements",
+              "Optional array of named ROM placements from rom-index.json (e.g. "
+              "\"cold-boot-loader-00040e80\", \"descriptor 10\", \"resource-loader-00213b10\") "
+              "plus \"expansionPak\" (mounts 0x80500000+ User Expansion Pak payload + .bss) and "
+              "\"classRuntime\". Automatically coalesces overlaps with entry/mappings."},
+             {"fpu",
+              "MIPS III COP1 single/double FPU instructions are enabled by default (pass "
+              "strictIntegerOnly:true to reject FPU). Supply floatRegisters:{f12:1.5} and "
+              "observe {name,register:\"f0\"} or {name,address,type:\"f32\"|\"f64\"}."},
              {"stubs",
-              "Optional [{address,name,registers:{v0:...,v1:...},writes:[memory objects]}]. "
-              "Explicit fixed host replacements; call addresses/arguments must agree."},
-             {"limits",
-              "8 MiB RDRAM; fixed 64 KiB stack; 100000 instructions default, maximum "
-              "1000000 per call; unsupported instructions/context fail incomplete. "
-              "Nonstack memory differences capped at 128 reported bytes but all checked."},
-             {"comparison",
-              "All declared writable memory plus named observations and stub call traces "
-              "are compared. Stack bytes excluded unless observed. A passed fixture is "
-              "not complete gameplay proof; test boundary cases and all actual callers."}}}};
+              "Optional [{address,name,registers:{v0,v1},floatRegisters:{f0,f1},writes:[...]}]. "
+              "Can intercept callees inside mounted read-only placements without overlap errors."},
+             {"stopAddress",
+              "Optional PC address stopping execution cleanly before routine return (useful for "
+              "testing prefix logic of large functions)."}}}};
 }
 } // namespace lordly

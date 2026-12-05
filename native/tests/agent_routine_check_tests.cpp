@@ -207,6 +207,84 @@ class AgentRoutineCheckTests : public QObject {
             rejected(synthetic, synthetic, options, imageName);
         }
     }
+    void fpuStopAddressWatchpointsAndStubOverMount() {
+        // 1. Single/double COP1 FPU math + callee-saved $f20..$f21 sdc1/ldc1 preservation:
+        //    addiu sp,sp,-16; sdc1 f20,0(sp); lwc1 f20,0(a0); mul.s f0,f12,f20;
+        //    add.s f0,f0,f14; swc1 f0,4(a0); ldc1 f20,0(sp); jr ra; addiu sp,sp,16
+        const auto fpuOk =
+            image({0x27bdfff0, 0xf7b40000, 0xc4940000, 0x46146002, 0x460e0000, 0xe4800004,
+                   0xd7b40000, 0x03e00008, 0x27bd0010});
+        QJsonObject fpuCase{
+            {"name", "fpu-mul-add"},
+            {"registers", QJsonObject{{"a0", "0x80020000"}}},
+            {"floatRegisters", QJsonObject{{"f12", 1.5}, {"f14", 2.5}, {"f20", 99.0}}},
+            {"memory", QJsonArray{QJsonObject{
+                           {"address", "0x80020000"},
+                           {"hex", "4080000000000000"}, // 4.0f at +0, output at +4
+                           {"writable", true}}}},
+            {"observe", QJsonArray{QJsonObject{{"name", "retF0"}, {"register", "f0"}},
+                                   QJsonObject{
+                                       {"name", "memOut"}, {"address", "0x80020004"}, {"type", "f32"}}}},
+            {"expectOriginal", QJsonObject{{"v0", 0}, {"retF0", 8.5}, {"memOut", 8.5}}},
+            {"expectCandidate", QJsonObject{{"v0", 0}, {"retF0", 8.5}, {"memOut", 8.5}}}};
+        const auto fpuRes = check(fpuOk, fpuOk, fpuCase);
+        QVERIFY2(fpuRes.value("passed").toBool() && fpuRes.value("conclusive").toBool(),
+                 qPrintable(QString::fromUtf8(QJsonDocument(fpuRes).toJson())));
+
+        // Opt-in strictIntegerOnly rejects FPU instructions.
+        const auto strictRes =
+            check(fpuOk, fpuOk, fpuCase, QJsonObject{{"strictIntegerOnly", true}});
+        QVERIFY(!strictRes.value("conclusive").toBool());
+        QVERIFY(firstCase(strictRes)
+                    .value("original")
+                    .toObject()
+                    .value("error")
+                    .toString()
+                    .contains("FPU"));
+
+        // Clobbering callee-saved $f20 without restoring it is caught.
+        const auto fpuClobber = image({0xc4940000, 0x03e00008, 0}); // lwc1 f20,0(a0); jr ra; nop
+        const auto clobberRes = check(fpuOk, fpuClobber, fpuCase);
+        QVERIFY(!clobberRes.value("passed").toBool());
+        QVERIFY(firstCase(clobberRes)
+                    .value("candidate")
+                    .toObject()
+                    .value("error")
+                    .toString()
+                    .contains("preserve"));
+
+        // 2. Stub overriding an address inside mounted read-only code + floatRegisters stub return
+        //    + watchpoints + stopAddress halting cleanly before trailing invalid instruction.
+        //    0x80010000: jal 0x80010020; nop; swc1 f0,0(a0); <stopAddress 0x8001000c: 0xffffffff>
+        //    0x80010020 (inside 64B mounted entry!): 0xffffffff (overridden by stub!)
+        const auto prefixImg =
+            image({0x0c004008, 0x00000000, 0xe4800000, 0xffffffff, 0, 0, 0, 0, 0xffffffff});
+        QJsonObject prefixCase{
+            {"name", "prefix-and-mounted-stub"},
+            {"registers", QJsonObject{{"a0", "0x80020000"}}},
+            {"memory", QJsonArray{QJsonObject{
+                           {"address", "0x80020000"}, {"hex", "00000000"}, {"writable", true}}}},
+            {"observe",
+             QJsonArray{QJsonObject{{"name", "stored"}, {"address", "0x80020000"}, {"type", "f32"}}}},
+            {"expectOriginal", QJsonObject{{"stored", 3.25}}},
+            {"expectCandidate", QJsonObject{{"stored", 3.25}}}};
+        const QJsonObject prefixOpts{
+            {"stopAddress", "0x8001000c"},
+            {"stubs", QJsonArray{QJsonObject{{"address", "0x80010020"},
+                                             {"name", "mounted_float_helper"},
+                                             {"floatRegisters", QJsonObject{{"f0", 3.25}}}}}},
+            {"watchpoints", QJsonArray{QJsonObject{{"address", "0x80010008"},
+                                                   {"name", "beforeStore"},
+                                                   {"registers", QJsonArray{"f0"}}}}}};
+        const auto prefixRes = check(prefixImg, prefixImg, prefixCase, prefixOpts);
+        QVERIFY2(prefixRes.value("passed").toBool() && prefixRes.value("conclusive").toBool(),
+                 qPrintable(QString::fromUtf8(QJsonDocument(prefixRes).toJson())));
+        const auto origRep = firstCase(prefixRes).value("original").toObject();
+        QCOMPARE(origRep.value("stoppedAtAddress").toBool(), true);
+        QCOMPARE(origRep.value("stubbedMountedAddresses").toArray().first().toString(),
+                 QString("0x80010020"));
+        QCOMPARE(origRep.value("watchpointHits").toArray().size(), 1);
+    }
 };
 QTEST_GUILESS_MAIN(AgentRoutineCheckTests)
 #include "agent_routine_check_tests.moc"

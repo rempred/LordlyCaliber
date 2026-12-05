@@ -4,6 +4,7 @@
 #include "app/agent_workspace.h"
 #include "app/agent_xrefs.h"
 #include "app/project_save_target.h"
+#include "engine/user_extension.h"
 #include "rebuild/compiler.h"
 #include <QBuffer>
 #include <QDir>
@@ -687,6 +688,305 @@ class AgentCliTests : public QObject {
             for (const auto &line : built.report)
                 linkedStoryLogic |= line.contains("Linked cutscene choices to saved story flags");
             QVERIFY2(linkedStoryLogic, qPrintable(built.report.join('\n')));
+        } catch (const std::exception &e) {
+            QFAIL(e.what());
+        }
+    }
+
+    void platformUpgradeEndToEnd() {
+        const QString romFile = testRomPath();
+        const QString tools = testToolsPath();
+        if (romFile.isEmpty() || !QFileInfo::exists(romFile) || tools.isEmpty())
+            QSKIP("LORDLY_TEST_ROM and N64 toolchain required for platform upgrade tests");
+
+        try {
+            const QString libRoot = QStringLiteral(LORDLY_SOURCE_DIR);
+            const auto sourceRom = Rom::open(romFile);
+            const QByteArray originalSha = sha256(sourceRom.bytes());
+            Project p = Project::fromRom(sourceRom, loadCatalog());
+            bool edited = false;
+
+            // 1. Assembler j/jal numeric KSEG0 targets + out-of-slice PC-relative 0x80...... branches
+            //    + padWithNop + baselineSha256 without expectedSha256 + non-RDRAM jal guard.
+            const auto asmChecks = runAgentCommands(
+                p,
+                QJsonArray{
+                    QJsonObject{
+                        {"op", "patch.check"},
+                        {"patch",
+                         QJsonObject{{"id", "asm_jump_branch_fix"},
+                                     {"language", "asm"},
+                                     {"offset", "0x002152FC"},
+                                     {"address", "0x801D202C"},
+                                     {"size", 32},
+                                     {"padWithNop", true},
+                                     {"source",
+                                      "jal 0x801e14c0\nnop\nbne $v0, $zero, 0x801d212c\nnop\n"
+                                      "j 0x801d25c8\nnop\n"}}}},
+                    QJsonObject{
+                        {"op", "patch.check"},
+                        {"patch",
+                         QJsonObject{{"id", "bad_rom_jal"},
+                                     {"language", "asm"},
+                                     {"offset", "0x002152FC"},
+                                     {"address", "0x801D202C"},
+                                     {"size", 8},
+                                     {"autoExpectedSha256", true},
+                                     {"source", "jal 0x002335e0\nnop\n"}}}}},
+                libRoot, tools, edited);
+
+            const auto goodAsm = asmChecks[0].toObject();
+            QCOMPARE(goodAsm["status"].toString(), QString("missingExpectedSha256"));
+            QVERIFY(!goodAsm["baselineSha256"].toString().isEmpty());
+            QVERIFY(goodAsm["compiled"].toBool());
+            QVERIFY(goodAsm["fits"].toBool());
+            QCOMPARE(goodAsm["installedBytes"].toInt(), 32);
+            QCOMPARE(goodAsm["tailPolicy"].toString(), QString("zero-nop-pad"));
+            const auto insns = goodAsm["instructions"].toArray();
+            QCOMPARE(insns[0].toObject()["word"].toString(), QString("0x0c078530")); // jal 0x801e14c0
+            QCOMPARE(insns[2].toObject()["word"].toString(), QString("0x1440003d")); // bne -> 0x801d212c
+            QCOMPARE(insns[4].toObject()["word"].toString(), QString("0x08074972")); // j 0x801d25c8
+
+            const auto badAsm = asmChecks[1].toObject();
+            QCOMPARE(badAsm["compiled"].toBool(), false);
+            QVERIFY(QJsonDocument(badAsm["diagnostics"].toArray())
+                        .toJson()
+                        .contains("KSEG0 RAM address"));
+
+            // 2. Symbol-first discovery (read, find, assembly, xrefs, symbol, region) & hex-string metadata.
+            bool readEdited = false;
+            const auto discovery = runAgentCommands(
+                p,
+                QJsonArray{
+                    QJsonObject{{"op", "region"}, {"offset", "0x002152FC"}},
+                    QJsonObject{{"op", "read"}, {"symbol", "func_002335E0"}, {"startLine", 1}, {"endLine", 25}},
+                    QJsonObject{{"op", "read"}, {"symbol", "func_002152FC"}, {"startLine", 1}, {"endLine", 20}},
+                    QJsonObject{{"op", "find"}, {"query", "0x82e"}, {"scope", "c"}, {"limit", 5}},
+                    QJsonObject{{"op", "assembly"}, {"symbol", "func_002152FC"}, {"count", 4}},
+                    QJsonObject{{"op", "assembly"}, {"offset", "0x002152FC"}, {"count", 4}},
+                    QJsonObject{{"op", "xrefs"}, {"address", "0x801969b8"}, {"size", 110}, {"limit", 5}},
+                    QJsonObject{{"op", "symbol"}, {"address", "0x801f0310"}},
+                    QJsonObject{{"op", "files"}, {"query", "func_002152fc"}}},
+                libRoot, tools, readEdited);
+            QVERIFY(!readEdited);
+            QCOMPARE(discovery[0].toObject()["name"].toString(), QString("func_002152FC"));
+            QCOMPARE(discovery[1].toObject()["sourceKind"].toString(), QString("c"));
+            QCOMPARE(discovery[2].toObject()["sourceKind"].toString(), QString("asm"));
+            QVERIFY(!discovery[3].toArray().isEmpty());
+            QCOMPARE(discovery[4].toArray().size(), 4);
+            QCOMPARE(discovery[5].toArray().size(), 4);
+            QCOMPARE(discovery[4].toArray()[0].toObject()["address"].toInteger(),
+                     discovery[5].toArray()[0].toObject()["address"].toInteger());
+            QVERIFY(discovery[6].toObject()["incomingDataAccesses"].toObject()["total"].toInt() > 0);
+            QCOMPARE(discovery[7].toObject()["canonicalName"].toString(), QString("func_002335E0"));
+            QVERIFY(!discovery[8].toArray().isEmpty());
+
+            // Hex-string patch.put normalizes integers so changes & agent.edits never show ROM 0x0.
+            const auto hexPut = runAgentCommands(
+                p,
+                QJsonArray{
+                    QJsonObject{{"op", "patch.put"},
+                                {"patch",
+                                 QJsonObject{{"id", "hex_meta_test"},
+                                             {"language", "asm"},
+                                             {"offset", "0x002152FC"},
+                                             {"address", "0x801D202C"},
+                                             {"size", "0x08"},
+                                             {"autoExpectedSha256", true},
+                                             {"source", "jr $ra\nnop\n"}}}},
+                    QJsonObject{{"op", "changes"}},
+                    QJsonObject{{"op", "agent.edits"}},
+                    QJsonObject{{"op", "patch.remove"}, {"id", "hex_meta_test"}}},
+                libRoot, tools, edited);
+            QVERIFY(hexPut[1].toString().contains("2152fc", Qt::CaseInsensitive));
+            QVERIFY(!hexPut[1].toString().contains("ROM 0x0 "));
+            const QString editsJson =
+                QString::fromUtf8(QJsonDocument(hexPut[2].toArray()).toJson());
+            QVERIFY(editsJson.contains("2152fc", Qt::CaseInsensitive));
+            QVERIFY(!editsJson.contains("ROM 0x0\""));
+
+            // 3. Multi-part (code + .rodata switch table) accepted C owner preflight on func_0022F580.
+            const auto cOwnerRead = runAgentCommands(
+                p, QJsonArray{QJsonObject{{"op", "read"}, {"symbol", "func_0022F580"}}}, libRoot,
+                tools, readEdited);
+            const QString func22f580Src = cOwnerRead[0].toObject()["text"].toString();
+            QVERIFY(!func22f580Src.isEmpty());
+            const auto multiPartCheck = runAgentCommands(
+                p,
+                QJsonArray{QJsonObject{
+                    {"op", "patch.check"},
+                    {"patch", QJsonObject{{"id", "multipart_c_check"},
+                                          {"owner", "func_0022F580"},
+                                          {"language", "c"},
+                                          {"source", func22f580Src}}}}},
+                libRoot, tools, readEdited)[0]
+                                            .toObject();
+            QVERIFY2(multiPartCheck["preflightPassed"].toBool(),
+                     qPrintable(QString::fromUtf8(QJsonDocument(multiPartCheck).toJson())));
+            QVERIFY(multiPartCheck["dataSectionBytes"].toObject()[".rodata"].toInt() > 0);
+
+            // 4. User Expansion Pak C module (0x80500000+) + auto-bound in-place hook + export + routine.check + clean removal.
+            QTemporaryDir tempDir;
+            QVERIFY(tempDir.isValid());
+            const QString expCSource =
+                "const int k_bonus[4] = {10, 20, 30, 40};\n"
+                "int g_accum;\n"
+                "int custom_exp_calc(int x) {\n"
+                "    g_accum += 5;\n"
+                "    return x + k_bonus[1] + g_accum;\n"
+                "}\n";
+            const auto expFlow = runAgentCommands(
+                p,
+                QJsonArray{
+                    QJsonObject{{"op", "patch.put"},
+                                {"patch", QJsonObject{{"id", "centurion_exp_mod"},
+                                                      {"allocation", "expansionPak"},
+                                                      {"language", "c"},
+                                                      {"source", expCSource}}}},
+                    QJsonObject{{"op", "patch.put"},
+                                {"patch", QJsonObject{{"id", "hook_2831e0"},
+                                                      {"owner", "func_002831E0"},
+                                                      {"language", "asm"},
+                                                      {"source", "j custom_exp_calc\nnop\n"}}}},
+                    QJsonObject{{"op", "extension.options"}, {"newStorage", true}},
+                    QJsonObject{
+                        {"op", "routine.check"},
+                        {"useProjectBuild", true},
+                        {"entry", QJsonObject{{"owner", "func_002831E0"}}},
+                        {"placements", QJsonArray{"expansionPak"}},
+                        {"stubs", QJsonArray{QJsonObject{{"address", "0x800ea838"},
+                                                         {"registers", QJsonObject{{"v0", 0}}}}}},
+                        {"cases",
+                         QJsonArray{QJsonObject{
+                             {"name", "exp-pak-hook"},
+                             {"registers", QJsonObject{{"a0", 7}, {"a1", 100}}},
+                             {"expectOriginal", QJsonObject{{"v0", 0}}},
+                             {"expectCandidate", QJsonObject{{"v0", 32}}},
+                             {"allowStubDifferences", true},
+                             {"allowDifferences", QJsonArray{"v0"}}}}}}},
+                libRoot, tools, edited);
+            const auto extInfo = expFlow[2].toObject();
+            QCOMPARE(extInfo["newAllocation"].toObject()["status"].toString(),
+                     QString("available"));
+            QCOMPARE(extInfo["memoryMap"]
+                         .toObject()["userExpansionPak"]
+                         .toObject()["activeModules"]
+                         .toArray()
+                         .size(),
+                     1);
+            const auto expRoutine = expFlow[3].toObject();
+            QVERIFY2(expRoutine["conclusive"].toBool() && expRoutine["passed"].toBool(),
+                     qPrintable(QString::fromUtf8(QJsonDocument(expRoutine).toJson())));
+
+            const QString expRomPath = tempDir.filePath("exp_" + QFileInfo(romFile).fileName());
+            const auto expBuilt = rebuild(p, tools, tempDir.filePath("build_exp"));
+            exportRom(p, expBuilt, expRomPath);
+            const auto reopenedExp = Rom::open(expRomPath);
+            const auto uext = UserExtensionPlacement::read(reopenedExp);
+            QVERIFY(uext.has_value());
+            QCOMPARE(uext->ramAddress, 0x80500000U);
+            QVERIFY(uext->bssBytes >= 16U);
+
+            // Disable both patches, re-export, and verify LC06UEXT is cleanly removed.
+            runAgentCommands(
+                p,
+                QJsonArray{QJsonObject{{"op", "patch.enable"},
+                                       {"id", "centurion_exp_mod"},
+                                       {"enabled", false}},
+                           QJsonObject{
+                               {"op", "patch.enable"}, {"id", "hook_2831e0"}, {"enabled", false}}},
+                libRoot, tools, edited);
+            const auto cleanedBuilt = rebuild(p, tools, tempDir.filePath("build_clean"));
+            QVERIFY(!UserExtensionPlacement::read(Rom::fromBytes(cleanedBuilt.image)).has_value());
+
+            // 5. Real retail FPU routine.check on func_002152FC (sdc1 $f20 prologue) with placements + stopAddress.
+            const auto retailFpuCheck = runAgentCommands(
+                p,
+                QJsonArray{QJsonObject{
+                    {"op", "routine.check"},
+                    {"useProjectBuild", true},
+                    {"entry", QJsonObject{{"symbol", "func_002152FC"}}},
+                    {"placements", QJsonArray{"resource-loader-00213b10"}},
+                    {"stopAddress", "0x801d2054"}, // Right after prologue stack + sdc1 $f20, 40($sp)
+                    {"cases",
+                     QJsonArray{QJsonObject{{"name", "prologue-sdc1-f20"},
+                                            {"registers", QJsonObject{{"a0", "0x80020000"}}},
+                                            {"floatRegisters", QJsonObject{{"f20", 12.5}}},
+                                            {"memory", QJsonArray{QJsonObject{
+                                                           {"address", "0x80020000"},
+                                                           {"size", 64},
+                                                           {"writable", true}}}}}}}}},
+                libRoot, tools, readEdited)[0]
+                                            .toObject();
+            QVERIFY2(retailFpuCheck["conclusive"].toBool() && retailFpuCheck["passed"].toBool(),
+                     qPrintable(QString::fromUtf8(QJsonDocument(retailFpuCheck).toJson())));
+
+            // 6. Save/Army builder (Centurion + Soldiers + Legion) + playtest.seed + headless simulators.
+            const QString armyPath = tempDir.filePath("centurion_army.sra");
+            const QString seededPath = tempDir.filePath("seeded_mission.sra");
+            const auto saveAndSim = runAgentCommands(
+                p,
+                QJsonArray{
+                    QJsonObject{
+                        {"op", "save.edit"},
+                        {"newArmy", true},
+                        {"outputFile", armyPath},
+                        {"edits",
+                         QJsonArray{
+                             QJsonObject{{"action", "setReserveSoldiers"}, {"count", 9}},
+                             QJsonObject{{"action", "createSquad"},
+                                         {"recruitClassId", 34}, // Centurion (Male), leadership 2
+                                         {"name", "Marcus"},
+                                         {"level", 15},
+                                         {"cell", 4}},
+                             QJsonObject{{"action", "createSquad"},
+                                         {"recruitClassId", 6},
+                                         {"name", "Valeria"},
+                                         {"level", 12},
+                                         {"cell", 4}}}}},
+                    QJsonObject{{"op", "save.inspect"}, {"file", armyPath}}},
+                libRoot, tools, readEdited);
+            const auto editedSummary = saveAndSim[0].toObject()["applied"].toArray();
+            const int marcusSquad = editedSummary[1].toObject()["squad"].toInt();
+            const int valeriaSquad = editedSummary[2].toObject()["squad"].toInt();
+            QVERIFY(marcusSquad >= 0 && valeriaSquad >= 0);
+
+            const auto legionAndSim = runAgentCommands(
+                p,
+                QJsonArray{
+                    QJsonObject{
+                        {"op", "save.edit"},
+                        {"file", armyPath},
+                        {"outputFile", armyPath},
+                        {"edits",
+                         QJsonArray{
+                             QJsonObject{
+                                 {"action", "addSoldierGroup"}, {"squad", marcusSquad}, {"cell", 1}},
+                             QJsonObject{
+                                 {"action", "createLegion"}, {"commanderSquad", marcusSquad}},
+                             QJsonObject{
+                                 {"action", "joinLegion"}, {"legion", 0}, {"squad", valeriaSquad}}}}},
+                    QJsonObject{{"op", "playtest.seed"},
+                                {"choice", 0},
+                                {"saveFile", armyPath},
+                                {"outputSave", seededPath}},
+                    QJsonObject{{"op", "save.inspect"}, {"file", seededPath}},
+                    QJsonObject{{"op", "scene.check"}, {"selector", 12}, {"maxUpdates", 40}},
+                    QJsonObject{{"op", "effect.check"}, {"attack", 55}, {"maxFrames", 300}},
+                    QJsonObject{{"op", "route.check"}, {"classes", QJsonArray{34, 1, 1, 1, 1}}},
+                    QJsonObject{{"op", "route.check"}, {"scenario", 1}, {"squad", 0}}},
+                libRoot, tools, readEdited);
+
+            const auto seededInspect = legionAndSim[2].toObject();
+            QCOMPARE(seededInspect["legions"].toArray().size(), 1);
+            QVERIFY(seededInspect["legions"].toArray()[0].toObject()["squads"].toArray().size() >= 2);
+            QVERIFY(legionAndSim[3].toObject()["updatesRun"].toInt() > 0);
+            QVERIFY(legionAndSim[4].toObject()["framesRun"].toInt() > 0);
+            QVERIFY(legionAndSim[5].toObject().contains("movementType"));
+            QVERIFY(legionAndSim[6].toObject().contains("reachable"));
+
+            // Master source ROM remains 100% untouched.
+            QCOMPARE(sha256(Rom::open(romFile).bytes()), originalSha);
         } catch (const std::exception &e) {
             QFAIL(e.what());
         }

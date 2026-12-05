@@ -4,7 +4,9 @@
 #include "app/project_save_target.h"
 #include "engine/director.h"
 #include "engine/project.h"
+#include "engine/user_extension.h"
 #include "rebuild/compiler.h"
+#include "rebuild/user_patches.h"
 #include <QApplication>
 #include <QCommandLineParser>
 #include <QCoreApplication>
@@ -125,8 +127,18 @@ int main(int argc, char **argv) {
         }
         if (parser.isSet("report-only") && !parser.isSet("report"))
             throw lordly::Error("--report-only requires --report PATH");
-        if (parser.isSet("read-batch") && !parser.isSet("commands"))
-            throw lordly::Error("--read-batch requires --commands FILE or --commands -");
+        QString commandsSource = parser.value("commands");
+        if (parser.isSet("read-batch") && !parser.isSet("commands")) {
+            const auto pos = parser.positionalArguments();
+            if (pos.size() == 1)
+                commandsSource = pos.first();
+            else
+                throw lordly::Error("--read-batch requires --commands FILE or --commands -");
+        } else if (!parser.positionalArguments().isEmpty()) {
+            throw lordly::Error("Unexpected positional argument: " +
+                                parser.positionalArguments().first() +
+                                " (pass --commands FILE for command files)");
+        }
         if (parser.isSet("settings-dir")) {
             const auto path = parser.value("settings-dir");
             if (path.isEmpty() || !QDir().mkpath(path))
@@ -135,9 +147,19 @@ int main(int argc, char **argv) {
             QSettings::setPath(QSettings::IniFormat, QSettings::UserScope,
                                QFileInfo(path).absoluteFilePath());
         }
-        const QDir root(parser.value("library").isEmpty()
-                            ? QCoreApplication::applicationDirPath()
-                            : QFileInfo(parser.value("library")).absoluteFilePath());
+        const QDir root = [&] {
+            if (!parser.value("library").isEmpty())
+                return QDir(QFileInfo(parser.value("library")).absoluteFilePath());
+            const QDir appDir(QCoreApplication::applicationDirPath());
+            if (QFileInfo::exists(appDir.filePath("game")))
+                return appDir;
+            for (const char *rel : {"..", "../.."}) {
+                const QString cand = appDir.filePath(QString::fromLatin1(rel));
+                if (QFileInfo::exists(QDir(cand).filePath("game/accepted/rom-owners.json")))
+                    return QDir(QFileInfo(cand).absoluteFilePath());
+            }
+            return appDir;
+        }();
         if (parser.isSet("extract-sources")) {
             const auto result = lordly::extractRomSources(lordly::Rom::open(parser.value("rom")),
                                                          root, parser.value("extract-sources"));
@@ -187,9 +209,10 @@ int main(int argc, char **argv) {
             const auto path = parser.value("project");
             inputs << (QFileInfo(path).isDir() ? QDir(path).filePath("project.json") : path);
         }
-        if (parser.isSet("commands") && parser.value("commands") != "-") {
-            inputs << parser.value("commands");
-            if (parser.isSet("save-project") && samePath(savedFile, parser.value("commands")))
+        const bool hasCommands = !commandsSource.isEmpty();
+        if (hasCommands && commandsSource != "-") {
+            inputs << commandsSource;
+            if (parser.isSet("save-project") && samePath(savedFile, commandsSource))
                 throw lordly::Error("Project destination overlaps the command file");
         }
         for (const auto &input : inputs)
@@ -202,7 +225,7 @@ int main(int argc, char **argv) {
              (parser.isSet("report") && samePath(savedFile, parser.value("report")))))
             throw lordly::Error("Choose distinct project, report and ROM destinations");
         if (workspace &&
-            (parser.isSet("output") || parser.isSet("save-project") || parser.isSet("commands") ||
+            (parser.isSet("output") || parser.isSet("save-project") || hasCommands ||
              parser.isSet("report") || parser.isSet("build-plan") || parser.isSet("build-dir")))
             throw lordly::Error("Use workspace save and desktop export inside a workspace session");
         QFile catalog(":/catalog.json");
@@ -256,8 +279,8 @@ int main(int argc, char **argv) {
             }
         }
         QJsonArray commandResults;
-        if (parser.isSet("commands")) {
-            const auto path = parser.value("commands");
+        if (hasCommands) {
+            const auto path = commandsSource;
             QFile input(path);
             const bool opened = path == "-" ? input.open(stdin, QIODevice::ReadOnly)
                                             : input.open(QIODevice::ReadOnly);
@@ -280,7 +303,8 @@ int main(int argc, char **argv) {
                 const auto operation = value.toObject();
                 const auto sourceFile = operation["patch"].toObject()["sourceFile"].toString();
                 const auto candidateRom = operation["candidateRom"].toString();
-                QStringList commandInputs{sourceFile, candidateRom, operation["file"].toString()};
+                QStringList commandInputs{sourceFile, candidateRom, operation["file"].toString(),
+                                          operation["saveFile"].toString()};
                 for (const auto &f : operation["files"].toArray())
                     if (f.isString())
                         commandInputs << f.toString();
@@ -388,6 +412,10 @@ int main(int argc, char **argv) {
             if (parser.isSet("build-plan")) {
                 report["modules"] = modules;
                 report["steps"] = steps;
+                report["requiresExpansionPak"] =
+                    lordly::UserExtensionPlacement::read(lordly::Rom::fromBytes(result.image))
+                        .has_value() ||
+                    lordly::hasEnabledExpansionPakPatches(project.codePatches());
             }
             if (parser.isSet("output")) {
                 lordly::exportRom(project, result, parser.value("output"));
@@ -399,7 +427,7 @@ int main(int argc, char **argv) {
             saveTarget.save(project);
             report["savedProject"] = savePath;
         }
-        if (parser.isSet("commands"))
+        if (hasCommands)
             report["results"] = commandResults;
         auto output = QJsonDocument(report).toJson();
         if (parser.isSet("report"))

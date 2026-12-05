@@ -1,4 +1,5 @@
 #include "engine/agent_activity.h"
+#include "rebuild/user_patches.h"
 #include <QDateTime>
 #include <QJsonDocument>
 #include <QSet>
@@ -203,10 +204,11 @@ void recordAgentEdits(const Project &before, Project &after, const QString &sour
         else
             detail = "Updated";
         const auto lang = p["language"] == "asm" ? QString("assembly") : QString("C");
-        const auto target = p.contains("module") ? p["module"].toString()
-                            : p.contains("owner")
-                                ? p["owner"].toString()
-                                : QString("ROM 0x%1").arg(p["offset"].toInteger(), 0, 16);
+        const auto target =
+            p.contains("module")       ? p["module"].toString()
+            : isExpansionPakPatch(p)   ? QStringLiteral("Expansion Pak (0x80500000+)")
+            : p.contains("owner")      ? p["owner"].toString()
+                                       : QString("ROM 0x%1").arg(parsePatchInteger(p["offset"]), 0, 16);
         add({{"kind", "patch"}, {"key", id}}, id,
             QString("%1 %2 patch · %3").arg(detail, lang, target),
             a.isEmpty() ? QString() : digest(a), b.isEmpty() ? QString() : digest(b));

@@ -1,56 +1,89 @@
-# Choosing a game-code extension
+# Choosing a game-code extension & N64 memory architecture
 
-`extension.options` discovers the managed modules actually built by the loaded
-project. It runs the ordinary rebuild without exporting a ROM or changing the
-project. Use `module` for an exact build-module name, `query` to filter names and
-public entries, or `residency:"permanent"` to require a module inside the current
-build's authenticated permanent class payload. `requiredBytes` records a desired
-size; it does not reserve or promise that much space.
-Results use bounded `start`/`limit` pagination (default 20, maximum 100). Select an
-exact `module` or request `details:true` to include its current C source, entry
-addresses, bindings and header names. This operation uses its own pagination,
-not the generic `page`.
+When a user asks for a mechanic that goes beyond the structured table/domain operations (`records`, `attacks`, `promotions`, `rules`, `scenarios`, `events`, etc.), choose the cleanest code-modification strategy based on **scope, mutable-state needs, and 4 MiB vs. 8 MiB console target**.
 
-A result supplies the original source digest, public entries that must remain,
-bindings and headers. Read the source and owning feature builder through the
-shipped library, then replace it with a C `patch.put` using `module` and
-`expectedSourceSha256`. Every existing public entry must retain its original
-calling convention. The owning feature must stay active. The candidate still
-needs `patch.check`, export, behavior checks and relevant game verification.
+Run `{"op": "extension.options", "details": true}` at any time to inspect the active build modules, exact N64 RAM map, remaining Expansion Pak bytes, and cartridge ROM headroom without modifying the project.
 
-For payload modules, the authenticated class descriptor maps RAM to the actual
-ROM allocation in this build. The class loader DMA-loads that payload before the
-first main-heap initialization; subsequent main-heap resets reserve it. This
-establishes payload lifetime. It does not make an external overlay function or
-data pointer permanently available. Treat the bindings independently.
+---
 
-Other active modules may have fixed original allocations or overlay lifetimes.
-Their emitted byte length is not a capacity. The owning builder checks fit.
-An inactive module, unknown residency, arbitrary new executable allocation or
-generic hook request returns a structured unsupported reason and missing proof.
-There is no automatic code-cave allocator. Mutable new globals also need proven
-runtime storage. Growing an in-place owner's declared range into neighboring
-code is not a supported workaround.
+## Decision tree: how to modify game code
 
-## Behavior checks
+1. **Structured domain op exists?**
+   Always use the structured op (`attack.set`, `promotion.set`, `rules.set`, `consumable.effect.set`, `scenario.set`, `event.set`, etc.) so binary descriptors and save/UI invariants stay synchronized.
+2. **Fits inside an existing retail function (`4 MiB` compatible)?**
+   - **Matched C owner (including 2-part `.text + .rodata` switch-table owners):**
+     `{"op": "patch.put", "patch": {"id": "...", "owner": "func_0022F580", "language": "c", "source": "..."}}`
+   - **Targeted ASM replacement:**
+     `{"op": "patch.put", "patch": {"id": "...", "offset": "0x002152FC", "address": "0x801D202C", "size": 32, "autoExpectedSha256": true, "padWithNop": true, "language": "asm", "source": "..."}}`
+3. **Modifying an active editor-managed C feature module (`4 MiB` compatible)?**
+   Inspect `{"op": "extension.options", "residency": "permanent", "details": true}` and replace the module via `"module"` + `"expectedSourceSha256"`, preserving all `preserveEntries`.
+4. **Need large new C functions, new lookup tables, or persistent mutable structs/arrays (`8 MiB` Expansion Pak)?**
+   Use **`"allocation": "expansionPak"`** (`0x80500000..0x807DFFFF`) for your C/ASM module and state, then place tiny 2-instruction `jal` / `j` hooks at the retail call sites!
 
-These checks verify discovery and refusal to invent an allocation. They do not
-establish new gameplay behavior because this operation installs no game code.
+---
 
-| Configuration | Expected outcome |
-| --- | --- |
-| Retail ROM, list options | Lists only active rebuilt modules; no project edits or exported file |
-| Existing active module selected | Original source digest and every public entry returned; replacement stays owned by its feature |
-| Permanent feature project | Only module extents contained in the validated class payload pass the permanent filter; exact ROM/RAM mapping returned |
-| Unknown module or overlay residency | Structured inactive/unverified result; no fabricated allocation |
-| `newStorage:true` or `hook` request | Structured unsupported result with loader, lifetime, hook and preservation evidence still needed |
-| Disabled module patch | Ordinary rebuild baseline restored; the disabled source does not become an active module replacement |
+## Ogre Battle 64 N64 RAM map (`0x80000000..0x807FFFFF`)
 
-CLI invocation after integration:
+| KSEG0 RAM range | Lifetime & residency | Contents & modding rules |
+| --- | --- | --- |
+| `0x80000000..0x8006FFFF` | Permanent (OS / boot) | Exception vectors, OS threads, audio/PI DMA queues |
+| `0x80070000..0x80190F10` | **Permanent (`4 MiB` base)** | Resident kernel (`0x80070000..0x800A9FFF`) + cold-boot segment (`ROM 0x40E80..0x66E10` → `RAM 0x8016AF80..0x80190F10`) |
+| `0x80190F10..0x801BA70F` | **Permanent (`4 MiB` BSS)** | Live campaign state: roster `D_80193BC0`, player squads `D_801971F0`, Legions `D_801969B8`, enemy squads `D_80195560` |
+| `0x801BA710..0x80243DAF` | **Mutually exclusive overlays** | Army Organization (`descriptor 07`), Shop, Battle (`resource-loader-00213b10`), Tactical Map (`descriptor 10`), Cutscenes |
+| `0x80243DB0..0x803FFFFF` | Permanent class data + **Main Heap** | Relocated class/item/attack/save/movement payload (`0x80243DB0..lc_class_data_end`), then dynamic heap ending at `0x80400000` |
+| `0x80400000..0x804FFFFF` | **Reserved (`8 MiB` editor tools)** | Built-in optional tools: Chaos Counter (`0x80420000`), High Attack (`0x80440000`), Anim Override (`0x80460000`), Luck/Align/Reserve XP (`0x80480000..0x804CFFFF`) |
+| `0x80500000..0x807DFFFF` | **Permanent (`8 MiB` User Expansion Pak)** | **`2,949,120` bytes (`2.8125 MiB`)** for `"allocation": "expansionPak"` user C/ASM `.text`, `.rodata`, `.data`, and `.bss` |
+| `0x807E0000..0x807FFFFF` | Reserved (`routine.check` stack) | Kept clear of user allocations so isolated `routine.check` fixtures never collide with Expansion Pak state |
+
+### Critical N64 overlay & hardware rules
+
+- **4 MiB vs. 8 MiB tradeoff:** Retail Ogre Battle 64 runs in 4 MiB RDRAM (`0x80000000..0x803FFFFF`). Any project with an enabled `"allocation": "expansionPak"` patch (or built-in Expansion Pak tool) requires **8 MiB RDRAM (Expansion Pak)** enabled in Project64 / Ares / CEN64 / flashcart settings. `--build-plan` and `changes` flag `requiresExpansionPak: true` automatically.
+- **Overlay call direction:**
+  - Any overlay (`Battle`, `Tactical Map`, `Army`, `Shop`) **can freely `jal` or `j` into `0x80500000..0x807DFFFF`** because Expansion Pak modules stay permanently resident after cold boot.
+  - Code in `0x80500000..0x807DFFFF` **can always call permanent kernel/boot symbols (`0x80070000..0x80190F10`) and read/write permanent globals (`0x80190F10..0x801BA70F`)**, and may call an overlay function **only when invoked from a hook inside that same active overlay**. Never call a Battle overlay function from a Tactical Map hook!
+- **Cold-boot vs. mid-game savestates:** `lc_boot_classes` DMAs `LC06UEXT` (`z64 0x27C5B00`), zeroes `.bss`, and invalidates I/D-cache once at **cold boot** before the first heap initialization. Always test new Expansion Pak builds from **cold boot + `.sra` battery save** (`playtest.seed`), never by loading an old pre-patch emulator savestate (which overwrites RDRAM).
+
+---
+
+## Worked example: Expansion Pak C module + in-place hook
+
+Every non-static C function, global variable, and `.globl` assembly label in an enabled `"allocation": "expansionPak"` patch is **automatically exported into `bindings`** for all subsequent Expansion Pak modules and in-place C/ASM hooks!
 
 ```json
-[{"op":"extension.options","residency":"permanent"}]
+[
+  {
+    "op": "patch.put",
+    "patch": {
+      "id": "legion_support_ext",
+      "allocation": "expansionPak",
+      "language": "c",
+      "source": "typedef unsigned char u8;\ntypedef unsigned int u32;\n\nconst u8 k_tier_bonus[4] = {0, 5, 10, 15};\nu8 g_squad_charge_stacks[32];\n\nint compute_custom_charge_bonus(int squad_index, int tier) {\n    if (squad_index < 0 || squad_index >= 32) return 0;\n    if (g_squad_charge_stacks[squad_index] < 3)\n        g_squad_charge_stacks[squad_index] += 1;\n    return (int)k_tier_bonus[tier & 3] + (int)g_squad_charge_stacks[squad_index] * 2;\n}\n"
+    }
+  },
+  {
+    "op": "patch.check",
+    "id": "legion_support_ext"
+  }
+]
 ```
 
-Game observation of a newly allocated generic extension remains unverified:
-generic allocation is explicitly unsupported by this interface.
+Then hook a retail instruction site with an in-place ASM trampoline (preserving caller-saved registers if needed and supplying the explicit delay slot):
+
+```json
+[
+  {
+    "op": "patch.put",
+    "patch": {
+      "id": "hook_charge_bonus",
+      "language": "asm",
+      "offset": "0x002152FC",
+      "address": "0x801D202C",
+      "size": 8,
+      "autoExpectedSha256": true,
+      "source": "j compute_custom_charge_bonus\nnop\n"
+    }
+  }
+]
+```
+
+Verify both together in memory before exporting using `routine.check` with `"useProjectBuild": true` and `"placements": ["resource-loader-00213b10", "expansionPak"]`!

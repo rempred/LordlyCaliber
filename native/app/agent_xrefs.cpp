@@ -130,7 +130,7 @@ std::shared_ptr<const AgentSymbolIndex> AgentSymbolIndex::load(const QDir &root)
         idx->regions_.append(reg);
         idx->regionsByLower_.insert(reg.name.toLower(), regIdx);
         if (!reg.assembly.isEmpty())
-            idx->regionByAssembly_.insert(reg.assembly, regIdx);
+            idx->regionByAssembly_.insert(reg.assembly.toLower(), regIdx);
         idx->regionByRomStart_.insert(reg.romOffset, regIdx);
     }
 
@@ -411,10 +411,21 @@ const IndexedTarget *AgentSymbolIndex::findTarget(const QString &name) const {
     return it == targetsByLower_.cend() ? nullptr : &it.value();
 }
 
+const PlacementSpan *AgentSymbolIndex::findPlacement(const QString &name) const {
+    const auto exact = placementByName_.constFind(name);
+    if (exact != placementByName_.cend())
+        return &placements_[exact.value()];
+    for (const auto &span : placements_)
+        if (span.name.compare(name, Qt::CaseInsensitive) == 0)
+            return &span;
+    return nullptr;
+}
+
 QVector<int> AgentSymbolIndex::findRegionsByName(const QString &name) const {
-    QVector<int> out = regionsByLower_.values(name.toLower()).toVector();
-    if (out.isEmpty() && regionByAssembly_.contains(name))
-        out.append(regionByAssembly_.value(name));
+    const QString lower = name.toLower();
+    QVector<int> out = regionsByLower_.values(lower).toVector();
+    if (out.isEmpty() && regionByAssembly_.contains(lower))
+        out.append(regionByAssembly_.value(lower));
     std::sort(out.begin(), out.end());
     out.erase(std::unique(out.begin(), out.end()), out.end());
     return out;
@@ -854,11 +865,16 @@ void collectOutgoingFromRange(const AgentSymbolIndex &idx, const QByteArray &rom
 } // namespace
 
 QJsonObject lookupAgentSymbol(const QDir &root, const QByteArray &romBytes, const QString &name) {
-    const QString trimmed = name.trimmed();
+    QString trimmed = name.trimmed();
     if (trimmed.isEmpty())
         throw Error("symbol name is required");
 
     const auto idx = AgentSymbolIndex::load(root);
+    if (!idx->findTarget(trimmed) && idx->findRegionsByName(trimmed).isEmpty()) {
+        const qsizetype colonPos = trimmed.indexOf(":.");
+        if (colonPos > 0)
+            trimmed = trimmed.left(colonPos);
+    }
     const QString lower = trimmed.toLower();
 
     QJsonObject ownerObj;
@@ -1114,6 +1130,123 @@ QJsonObject lookupAgentSymbol(const QDir &root, const QByteArray &romBytes, cons
     return out;
 }
 
+QJsonObject lookupAgentSymbolRequest(const QDir &root, const QByteArray &romBytes,
+                                     const QJsonObject &request) {
+    const bool hasName = request.contains("name") && !request["name"].toString().trimmed().isEmpty();
+    const bool hasAddress = request.contains("address");
+    const bool hasOffset = request.contains("offset");
+    if (int(hasName) + int(hasAddress) + int(hasOffset) != 1)
+        throw Error("symbol requires exactly one of name, address, or offset");
+    if (hasName)
+        return lookupAgentSymbol(root, romBytes, request["name"].toString());
+    const auto idx = AgentSymbolIndex::load(root);
+    if (hasAddress) {
+        const qint64 raw = agent_knowledge::number(request["address"], "address");
+        if (!isRdramAddress(quint32(raw)))
+            throw Error("symbol address must be in KSEG0/KSEG1 RDRAM (0x80000000..0x807fffff): " +
+                        hex32(raw));
+        const quint32 norm = normalizeKseg0(quint32(raw));
+        const QString reqPlacement = request.value("placement").toString().trimmed();
+
+        struct AddrHit {
+            QString symbol;
+            QString kind;
+            QString placement;
+            qint64 romOffset = -1;
+            qint64 offsetInSymbol = 0;
+            bool exact = false;
+            bool isCode = false;
+            bool isC = false;
+        };
+        QVector<AddrHit> hits;
+        for (const auto &reg : idx->regions()) {
+            for (const auto &pl : reg.placements) {
+                if (!reqPlacement.isEmpty() &&
+                    pl.placement.compare(reqPlacement, Qt::CaseInsensitive) != 0)
+                    continue;
+                if (norm >= pl.ramAddress && norm < pl.ramAddress + quint32(pl.size)) {
+                    const qint64 delta = qint64(norm - pl.ramAddress);
+                    QString sym = !reg.ownerSymbol.isEmpty() ? reg.ownerSymbol : reg.name;
+                    const qsizetype colonPos = sym.indexOf(":.");
+                    if (colonPos > 0)
+                        sym = sym.left(colonPos);
+                    hits.append(AddrHit{sym,
+                                        reg.kind,
+                                        pl.placement,
+                                        pl.romOffset + delta,
+                                        delta,
+                                        delta == 0,
+                                        pl.code || reg.kind == "code",
+                                        !reg.ownerSymbol.isEmpty()});
+                }
+            }
+        }
+        if (reqPlacement.isEmpty()) {
+            for (const auto &al : idx->aliases()) {
+                if (al.ramAddress == norm)
+                    hits.append(AddrHit{al.name, QStringLiteral("alias"), {}, -1, 0, true, true, false});
+            }
+        }
+        std::sort(hits.begin(), hits.end(), [](const AddrHit &a, const AddrHit &b) {
+            if (a.exact != b.exact)
+                return a.exact > b.exact;
+            if (a.isCode != b.isCode)
+                return a.isCode > b.isCode;
+            if (a.isC != b.isC)
+                return a.isC > b.isC;
+            if (a.offsetInSymbol != b.offsetInSymbol)
+                return a.offsetInSymbol < b.offsetInSymbol;
+            return a.symbol < b.symbol;
+        });
+
+        QString primary;
+        qint64 offsetInSymbol = 0;
+        if (!hits.isEmpty()) {
+            primary = hits.first().symbol;
+            offsetInSymbol = hits.first().offsetInSymbol;
+        } else {
+            idx->resolveRamSymbol(norm, reqPlacement, false, &primary);
+            const qsizetype colonPos = primary.indexOf(":.");
+            if (colonPos > 0)
+                primary = primary.left(colonPos);
+            if (primary.isEmpty())
+                primary = QString("D_%1").arg(norm, 8, 16, QChar('0'));
+        }
+
+        auto out = lookupAgentSymbol(root, romBytes, primary);
+        out["queriedAddress"] = qint64(norm);
+        out["queriedAddressHex"] = hex32(norm);
+        if (offsetInSymbol > 0)
+            out["offsetInSymbol"] = offsetInSymbol;
+        if (!hits.isEmpty()) {
+            QJsonArray candidatesJson;
+            for (const auto &h : hits) {
+                QJsonObject cObj{{"symbol", h.symbol},
+                                 {"kind", h.kind},
+                                 {"placement", h.placement},
+                                 {"offsetInSymbol", h.offsetInSymbol}};
+                if (h.romOffset >= 0) {
+                    cObj["romOffset"] = h.romOffset;
+                    cObj["romOffsetHex"] = hexOffset(h.romOffset);
+                }
+                candidatesJson.append(cObj);
+            }
+            out["addressCandidates"] = candidatesJson;
+        }
+        return out;
+    }
+    const qint64 off = agent_knowledge::number(request["offset"], "offset");
+    const int regIdx = idx->findRegionByRomOffset(off);
+    if (regIdx < 0)
+        throw Error("No physical ROM region covers offset " + hexOffset(off));
+    const auto &reg = idx->regions()[regIdx];
+    auto out = lookupAgentSymbol(root, romBytes, reg.name);
+    out["queriedOffset"] = off;
+    out["queriedOffsetHex"] = hexOffset(off);
+    out["offsetInRegion"] = off - reg.romOffset;
+    return out;
+}
+
 QJsonObject queryAgentXrefs(const QDir &root, const QByteArray &romBytes,
                             const QJsonObject &request) {
     if (romBytes.isEmpty())
@@ -1228,10 +1361,12 @@ QJsonObject queryAgentXrefs(const QDir &root, const QByteArray &romBytes,
         if (spec.targetRanges.isEmpty() && spec.exactTargetRams.isEmpty())
             throw Error("Unknown game symbol or unplaced region for xrefs: " + name);
     } else {
-        const QString space = request["space"].toString();
+        const qint64 addr = agent_knowledge::number(request["address"], "address");
+        QString space = request["space"].toString();
+        if (space.isEmpty() && isRdramAddress(quint32(addr)))
+            space = "ram";
         if (space != "ram" && space != "rom")
             throw Error("xrefs address requires space ram or rom");
-        const qint64 addr = agent_knowledge::number(request["address"], "address");
         const qint64 size =
             request.contains("size") ? agent_knowledge::number(request["size"], "size") : 4;
         if (size < 1 || size > 0x100000)

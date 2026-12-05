@@ -51,24 +51,29 @@ QJsonObject pngBinary() {
                  {"size", "sha256", "base64", "mime", "width", "height"});
 }
 QJsonObject patchSchema() {
-    auto s = shape({{"id", identifier(true)},
-                    {"language", options({"c", "asm"})},
-                    {"source", text()},
-                    {"sourceFile", text()},
-                    {"owner", text()},
-                    {"module", identifier()},
-                    {"entry", identifier()},
-                    {"offset", intOrHex()},
-                    {"address", intOrHex()},
-                    {"size", intOrHex()},
-                    {"expectedSha256", text()},
-                    {"expectedSourceSha256", text()},
-                    {"bindings", object()},
-                    {"headers", object()},
-                    {"after", text()},
-                    {"inlineConstants", QJsonObject{{"type", "boolean"}, {"default", false}}},
-                    {"enabled", QJsonObject{{"type", "boolean"}, {"default", true}}}},
-                   {"id", "language"});
+    auto s = shape(
+        {{"id", identifier(true)},
+         {"language", options({"c", "asm"})},
+         {"allocation", options({"fixed", "expansionPak"})},
+         {"source", text()},
+         {"sourceFile", text()},
+         {"owner", text()},
+         {"module", identifier()},
+         {"entry", identifier()},
+         {"offset", intOrHex()},
+         {"address", intOrHex()},
+         {"size", intOrHex()},
+         {"expectedSha256", text()},
+         {"autoExpectedSha256", QJsonObject{{"type", "boolean"}, {"default", false}}},
+         {"expectedSourceSha256", text()},
+         {"bindings", object()},
+         {"headers", object()},
+         {"after", text()},
+         {"dataParts", list(object())},
+         {"inlineConstants", QJsonObject{{"type", "boolean"}, {"default", false}}},
+         {"padWithNop", QJsonObject{{"type", "boolean"}, {"default", false}}},
+         {"enabled", QJsonObject{{"type", "boolean"}, {"default", true}}}},
+        {"id", "language"});
     s["additionalProperties"] = false;
     return s;
 }
@@ -805,17 +810,26 @@ QJsonObject agentSchema(const QString &operation) {
         {{"query", "damage"}},
         "Requires query or address (with space). Ranks dedicated mechanics chapters and native "
         "symbols ahead of incidental mentions.");
-    add("symbol", {{"name", text()}}, {"name"},
+    add("symbol",
+        {{"name", text()}, {"address", intOrHex()}, {"offset", intOrHex()}, {"placement", text()}},
+        {},
         shape({{"name", text()},
                {"canonicalName", text()},
+               {"queriedAddress", number()},
+               {"queriedAddressHex", text()},
+               {"queriedOffset", number()},
+               {"queriedOffsetHex", text()},
+               {"offsetInSymbol", number()},
+               {"offsetInRegion", number()},
+               {"addressCandidates", list(object())},
                {"owner", object()},
                {"region", object()},
                {"referencedBy", list(object())},
                {"resolved", object()}},
               {"name", "canonicalName", "owner", "referencedBy", "resolved"}),
         {{"name", "battle_roster_reset_member_fatigue"}},
-        "Case-insensitive. Resolves accepted C functions (with exact per-function ranges on "
-        "multi-function files), unmatched US Rev 0 assembly/data regions, and module aliases.");
+        "Accepts name, address (0x80......), or ROM offset (with optional placement filter). "
+        "Resolves accepted C functions, unmatched US Rev 0 assembly/data regions, and module aliases.");
     add("xrefs",
         {{"name", text()},
          {"address", intOrHex()},
@@ -826,35 +840,59 @@ QJsonObject agentSchema(const QString &operation) {
          {"limit", QJsonObject{{"type", "integer"}, {"minimum", 1}, {"maximum", 200}}}},
         {}, object(), {{"name", "D_80193BC0"}},
         "Traces incoming JAL/J calls, paired %hi/%lo global RAM reads/writes, .rodata pointer "
-        "words, outgoing callees/globals, and overlay RAM coexistence.");
+        "words, outgoing callees/globals, and overlay RAM coexistence. space defaults to \"ram\" "
+        "for KSEG0/KSEG1 RDRAM addresses (0x80000000..0x807fffff).");
     add("files", {{"query", text()}, {"content", text()}}, {}, list(text()),
-        {{"query", "reference/"}});
+        {{"query", "reference/"}},
+        "Lists packaged game C/JSON files, reference docs, and US Rev 0 virtual asm/original/rev0/* "
+        "regions.");
     add("read",
         {{"path", text()},
+         {"symbol", text()},
          {"line", QJsonObject{{"type", "integer"}, {"minimum", 1}, {"default", 1}}},
          {"count",
-          QJsonObject{{"type", "integer"}, {"minimum", 1}, {"maximum", 4096}, {"default", 40}}}},
-        {"path"},
+          QJsonObject{{"type", "integer"}, {"minimum", 1}, {"maximum", 4096}, {"default", 40}}},
+         {"startLine", QJsonObject{{"type", "integer"}, {"minimum", 1}}},
+         {"endLine", QJsonObject{{"type", "integer"}, {"minimum", 1}}}},
+        {},
         either({text(),
                 binary(),
-                shape({{"path", text()}, {"line", number()}, {"totalLines", number()}, {"text", text()}},
+                shape({{"path", text()},
+                       {"resolvedPath", text()},
+                       {"sourceKind", text()},
+                       {"symbol", text()},
+                       {"line", number()},
+                       {"totalLines", number()},
+                       {"text", text()}},
                       {"path", "line", "totalLines", "text"})}),
-        {{"path", "reference/agent-cli.md"}, {"line", 1}, {"count", 40}});
-    add("find", {{"path", text()}, {"query", text()}}, {"path", "query"},
-        list(shape({{"line", number()}, {"text", text()}}, {"line", "text"})),
-        {{"path", "reference/agent-cli.md"}, {"query", "patch"}});
+        {{"symbol", "func_002335E0"}},
+        "Pass path or symbol (preferring accepted C source in rom-owners.json, else disassembled "
+        "asm/original/rev0/*).");
+    add("find",
+        {{"path", text()},
+         {"query", text()},
+         {"scope", options({"all", "sources", "c", "asm", "reference"})},
+         {"limit", QJsonObject{{"type", "integer"}, {"minimum", 1}, {"maximum", 500}}}},
+        {"query"},
+        list(shape({{"path", text()}, {"line", number()}, {"text", text()}}, {"line", "text"})),
+        {{"query", "0x82e"}, {"scope", "c"}});
     add("owners", {{"query", text()}}, {}, list(object()), {{"query", "func_000424bc"}});
     add("regions", {{"query", text()}, {"kind", text()}, {"offset", intOrHex()}}, {}, list(object()),
         {});
     add("region",
-        {{"name", text()}, {"query", text()}, {"kind", text()}, {"offset", intOrHex()}}, {"name"},
-        object(), {{"name", "func_00219470"}});
+        {{"name", text()}, {"query", text()}, {"kind", text()}, {"offset", intOrHex()}}, {},
+        object(), {{"name", "func_00219470"}},
+        "Pass name (symbol or asm/original/rev0/* path, case-insensitive) or containing offset.");
     add("bytes", {{"offset", intOrHex()}, {"size", intOrHex()}}, {"offset", "size"}, binary(),
         {{"offset", "0x1000"}, {"size", 16}},
         "Offsets always refer to normalized z64 ROM byte order.");
     add("assembly",
-        {{"offset", intOrHex()}, {"size", intOrHex()}, {"address", intOrHex()}},
-        {"offset", "size", "address"},
+        {{"symbol", text()},
+         {"offset", intOrHex()},
+         {"size", intOrHex()},
+         {"count", QJsonObject{{"type", "integer"}, {"minimum", 1}, {"maximum", 4096}}},
+         {"address", intOrHex()}},
+        {},
         list(shape({{"offset", number()},
                     {"address", number()},
                     {"word", number()},
@@ -866,8 +904,9 @@ QJsonObject agentSchema(const QString &operation) {
                     {"effectiveAddress", number()},
                     {"effectiveSymbol", text()}},
                    {"offset", "address", "word", "instruction"})),
-        {{"offset", "0x1000"}, {"size", 16}, {"address", "0x80000400"}},
-        "Includes resolved JAL symbol names and paired %hi/%lo effective RAM addresses.");
+        {{"symbol", "func_002152FC"}, {"count", 16}},
+        "Pass symbol, or offset (+ optional size/count; address is auto-inferred on US Rev 0 when "
+        "unambiguous).");
     add("assets", {{"query", text()}}, {}, list(object()), {});
     auto assetResp = binary();
     auto assetProps = assetResp["properties"].toObject();
@@ -876,15 +915,86 @@ QJsonObject agentSchema(const QString &operation) {
     add("asset", {{"offset", intOrHex()}}, {"offset"}, assetResp, {{"offset", "0x2743c78"}},
         "Use a real archive-header offset returned by assets.");
     add("missions", {}, {}, list(object()), {});
-    add("mission.seed", {{"choice", intOrHex()}, {"army", text()}, {"slot", intOrHex()}},
+    add("mission.seed",
+        {{"choice", intOrHex()},
+         {"army", text()},
+         {"saveFile", text()},
+         {"slot", intOrHex()},
+         {"outputSave", text()}},
         {"choice"}, binary(), {{"choice", 0}});
+    add("save.inspect",
+        {{"file", text()},
+         {"army", text()},
+         {"newArmy", type("boolean")},
+         {"slot", intOrHex()},
+         {"includeCharacters", type("boolean")},
+         {"includeInventory", type("boolean")},
+         {"includeFields", type("boolean")}},
+        {}, object(), {{"newArmy", true}},
+        "Inspect a .sra/.SaveRAM/.ram/savestate file, base64 army, or fresh newArmy.");
+    add("save.edit",
+        {{"file", text()},
+         {"army", text()},
+         {"newArmy", type("boolean")},
+         {"slot", intOrHex()},
+         {"edits", list(object())},
+         {"outputFile", text()}},
+        {"edits"}, object(),
+        {{"newArmy", true},
+         {"edits",
+          QJsonArray{QJsonObject{{"action", "createSquad"},
+                                 {"recruitClassId", 34},
+                                 {"name", "Marcus"},
+                                 {"level", 15},
+                                 {"cell", 4}}}}},
+        "Apply ordered army/save mutations (createCharacter, setCharacter, createSquad, "
+        "setReserveSoldiers, addSoldierGroup, setSquad, setSquadSupplies, createLegion, "
+        "joinLegion, detachLegionSquad, disbandLegion, setTableValue) and serialize .sra/.ram.");
+    add("playtest.seed",
+        {{"choice", intOrHex()},
+         {"mission", text()},
+         {"saveFile", text()},
+         {"army", text()},
+         {"slot", intOrHex()},
+         {"outputSave", text()},
+         {"project64Exe", text()},
+         {"mergeSlot2", type("boolean")}},
+        {}, object(), {{"mission", "Tenne"}, {"outputSave", "playtest.sra"}},
+        "Seed a mission battery save with an optional custom donor saveFile/army and write "
+        "outputSave or install into Project64.");
+    add("scene.check",
+        {{"selector", intOrHex()},
+         {"id", text()},
+         {"authoredId", text()},
+         {"mode", intOrHex()},
+         {"maxUpdates", intOrHex()},
+         {"autoConfirmDialogue", type("boolean")},
+         {"useLaunchPlan", type("boolean")},
+         {"storyFlags", object()}},
+        {}, object(), {{"selector", 12}},
+        "Headless ScenePlayback verification on a cutscene selector or SceneId.");
+    add("effect.check",
+        {{"attack", intOrHex()},
+         {"effect", intOrHex()},
+         {"sourceClass", intOrHex()},
+         {"targetClass", intOrHex()},
+         {"targetCount", intOrHex()},
+         {"allies", type("boolean")},
+         {"enemyCaster", type("boolean")},
+         {"maxFrames", intOrHex()}},
+        {}, object(), {{"attack", 55}},
+        "Headless EffectPlayer battle visual verification.");
+    add("route.check",
+        {{"classes", list(intOrHex())}, {"scenario", intOrHex()}, {"squad", intOrHex()}}, {},
+        object(), {{"classes", QJsonArray{34, 1, 1, 1, 1}}},
+        "Compute effective squad movement type from class IDs or check a scenario squad route.");
     add("toolchain", {}, {}, object(), {});
     add("patches", {}, {}, list(patchSchema()), {});
     add("patch.put", {{"patch", patchSchema()}}, {"patch"}, text(),
-        {{"patch", QJsonObject{{"id", "my_patch"},
-                               {"language", "asm"},
-                               {"owner", "func_000424bc"},
-                               {"source", ".set noreorder\njr $ra\nnop\n"}}}});
+        {{"patch", QJsonObject{{"id", "my_ext"},
+                               {"allocation", "expansionPak"},
+                               {"language", "c"},
+                               {"source", "int my_helper(int x) { return x + 1; }\n"}}}});
     add("patch.enable", {{"id", identifier(true)}, {"enabled", type("boolean")}},
         {"id", "enabled"}, text(), {{"id", "my_patch"}, {"enabled", false}});
     add("patch.remove", {{"id", identifier(true)}}, {"id"}, text(), {{"id", "my_patch"}});
@@ -893,24 +1003,31 @@ QJsonObject agentSchema(const QString &operation) {
         shape({{"schemaVersion", number()},
                {"id", text()},
                {"module", text()},
+               {"allocation", text()},
+               {"requiresExpansionPak", type("boolean")},
                {"language", text()},
                {"compiled", type("boolean")},
                {"fits", type("boolean")},
                {"preflightPassed", type("boolean")},
                {"preflightScope", text()},
                {"behaviorVerified", QJsonObject{{"const", false}}},
-               {"tailPolicy", options({"preserve", "managed"})},
+               {"tailPolicy", options({"preserve", "managed", "zero-nop-pad"})},
                {"status", text()},
                {"capacityBytes", number()},
                {"emittedBytes", number()},
+               {"bssBytes", number()},
+               {"totalRamBytes", number()},
+               {"remainingExpansionPakBytes", number()},
                {"overageBytes", number()},
                {"headroomBytes", number()},
                {"preservedTailBytes", number()},
                {"installedBytes", number()},
                {"paddingTrimmedBytes", number()},
                {"functionExtentBytes", number()},
+               {"dataSectionBytes", object()},
                {"offset", number()},
                {"address", number()},
+               {"addressHex", text()},
                {"enabled", type("boolean")},
                {"expectedSha256", text()},
                {"expectedSourceSha256", text()},
@@ -921,6 +1038,7 @@ QJsonObject agentSchema(const QString &operation) {
                {"requiresExportContext", type("boolean")},
                {"sourceMappingAvailable", type("boolean")},
                {"entries", object()},
+               {"exportedSymbols", object()},
                {"addressReferences", list(object())},
                {"instructions", list(object())},
                {"instructionWordCount", number()},
@@ -951,8 +1069,10 @@ QJsonObject agentSchema(const QString &operation) {
                {"selection", object()},
                {"modules", list(object())},
                {"newAllocation", object()},
+               {"memoryMap", object()},
                {"requestedExtension", object()},
                {"requiredBytes", number()},
+               {"fitsExpansionPak", type("boolean")},
                {"capacityCheck", text()},
                {"requirements", list(text())},
                {"notes", list(text())},

@@ -4,7 +4,9 @@
 #include "app/agent_patch_inspect.h"
 #include "app/agent_rom_sources.h"
 #include "app/agent_routine_check.h"
+#include "app/agent_save_commands.h"
 #include "app/agent_schema.h"
+#include "app/agent_sim_commands.h"
 #include "app/agent_structured.h"
 #include "app/agent_xrefs.h"
 #include "engine/agent_activity.h"
@@ -17,6 +19,7 @@
 #include "engine/weapon_status.h"
 #include "rebuild/agent_extension.h"
 #include "rebuild/compiler.h"
+#include "rebuild/user_patches.h"
 #include <QBuffer>
 #include <QDirIterator>
 #include <QFile>
@@ -184,22 +187,37 @@ const QMap<QString, QString> operations = {
     {"routine.check",
      "compare original and candidate ROM or in-project build routines on bounded named input cases"},
     {"extension.options",
-     "inspect active managed modules, applicable replacements and residency proof; report "
-     "unsupported generic storage/hook requests"},
+     "inspect N64 4 MiB/8 MiB memory map, active managed modules, and User Expansion Pak "
+     "(0x80500000..0x807dffff) C/ASM allocation capacity"},
     {"agent.edits",
      "project CLI activity, newest first, with status against current project values"},
     {"lookup", "query words; search shipped reference passages and the per-function intake table"},
     {"symbol",
-     "name (case-insensitive); matched C function, unmatched assembly region or alias, exact "
+     "name, address, or offset; matched C function, unmatched assembly region or alias, exact "
      "ranges, linker bindings, direct callers and outgoing callees"},
     {"xrefs",
-     "name or address+space; incoming JAL/J callers, paired %hi/%lo global RAM reads/writes, "
-     "data pointer words, outgoing callees/globals and overlay coexistence"},
+     "name or address (space auto-inferred for 0x80......); incoming JAL/J callers, paired "
+     "%hi/%lo global RAM reads/writes, data pointer words, outgoing callees/globals and coexistence"},
     {"missions",
      "list testable mission choices in the input ROM. Export first to test project edits."},
     {"mission.seed",
-     "choice from missions, optional army (base64 battery save) and slot (zero-based). Returns a "
-     "prepared battery save as binary."},
+     "choice from missions, optional army/saveFile and slot, optional outputSave. Returns a "
+     "prepared battery save."},
+    {"save.inspect",
+     "inspect a .sra/.SaveRAM/.ram/savestate file or fresh newArmy: slots, characters, squads, "
+     "Legions, reserve Soldiers, inventory and game globals"},
+    {"save.edit",
+     "build or edit an army/save (.sra/.ram): create/edit characters, squads, Soldier groups, "
+     "Legions, supplies and game globals"},
+    {"playtest.seed",
+     "stage a mission battery save (.sra) with a custom saveFile/army and write outputSave or "
+     "install into Project64"},
+    {"scene.check",
+     "run headless ScenePlayback verification on a cutscene selector or SceneId without UI"},
+    {"effect.check",
+     "run headless EffectPlayer verification on a battle attack/effect ID without UI"},
+    {"route.check",
+     "compute effective squad movement type from classes or verify a scenario squad route"},
     {"domains", "list editable project domains"},
     {"uses",
      "kind, id and optional key; find references through the editor and return navigable locations"},
@@ -285,19 +303,21 @@ const QMap<QString, QString> operations = {
     {"apply",
      "manifest object containing a complete native project; uses the desktop project loader"},
     {"changes", "human-readable project changes"},
-    {"files", "optional query substring in packaged game sources, metadata and reference docs"},
-    {"read", "path from files or a region assembly path; optional one-based line and count"},
-    {"find", "path and literal query; return matching line numbers and text"},
+    {"files", "optional query substring in packaged game sources, metadata, reference docs and rev0 asm"},
+    {"read", "path or symbol; optional line/count or startLine/endLine"},
+    {"find", "literal query across path or scope (all, sources, c, asm, reference)"},
     {"owners", "optional query for a function name, path or linked symbol"},
     {"regions", "optional query, kind or containing offset across US Rev 0"},
-    {"region", "name or assembly path from regions; returns placements and annotated instructions"},
-    {"assembly", "offset in normalized ROM, size in bytes, RAM address; returns annotated instructions"},
+    {"region", "name, assembly path or containing offset; returns placements and annotated instructions"},
+    {"assembly", "symbol, or offset (+ optional size/count and optional RAM address); returns annotated instructions"},
     {"bytes", "offset in normalized ROM, size in bytes; returns original input data as base64"},
     {"assets", "optional query; lists named game archives from the input ROM"},
     {"asset", "offset of an archive header from assets; returns its decoded contents"},
     {"toolchain", "authenticated tools directory, executables and build manifest"},
     {"patches", "list project-owned C and assembly patches"},
-    {"patch.put", "install or update a project C or assembly patch (owner, range or module)"},
+    {"patch.put",
+     "install or update a project C or assembly patch (owner, fixed range, module, or "
+     "allocation:\"expansionPak\")"},
     {"patch.enable", "id and enabled boolean"},
     {"patch.remove", "id"}};
 
@@ -399,18 +419,21 @@ QJsonValue regionQuery(const Project &p, const QDir &root, const QJsonObject &o)
     const auto query = o["query"].toString(), kind = o["kind"].toString();
     const auto addressFilter = o.contains("offset") ? integer(o["offset"], "offset") : -1;
     const bool single = o["op"] == "region";
-    const auto name = single ? required(o, "name") : QString();
+    const bool hasName = o.contains("name") && !o["name"].toString().trimmed().isEmpty();
+    if (single && !hasName && addressFilter < 0)
+        throw Error("region requires name or offset");
+    const auto name = hasName ? o["name"].toString().trimmed() : QString();
     for (const auto &v : index["regions"].toArray()) {
         auto r = v.toObject();
         const auto start = r["offset"].toInteger(), size = r["size"].toInteger();
-        if (single && r["name"].toString().compare(name, Qt::CaseInsensitive) != 0 &&
-            r["assembly"].toString() != name)
+        if (single && hasName && r["name"].toString().compare(name, Qt::CaseInsensitive) != 0 &&
+            r["assembly"].toString().compare(name, Qt::CaseInsensitive) != 0)
             continue;
         if (!kind.isEmpty() && kind != r["kind"])
             continue;
         if (addressFilter >= 0 && (addressFilter < start || addressFilter >= start + size))
             continue;
-        if (!r["name"].toString().contains(query, Qt::CaseInsensitive) &&
+        if (!query.isEmpty() && !r["name"].toString().contains(query, Qt::CaseInsensitive) &&
             !r["assembly"].toString().contains(query, Qt::CaseInsensitive) &&
             !r["kind"].toString().contains(query, Qt::CaseInsensitive))
             continue;
@@ -431,11 +454,40 @@ QJsonValue regionQuery(const Project &p, const QDir &root, const QJsonObject &o)
         return r;
     }
     if (single)
-        throw Error("Unknown physical ROM region: " + name);
+        throw Error(hasName ? ("Unknown physical ROM region: " + name)
+                            : QString("No physical ROM region covers offset 0x%1")
+                                  .arg(addressFilter, 0, 16));
     return result;
 }
 
-QJsonObject preparePatch(const QDir &root, QJsonObject patch) {
+QJsonObject normalizePatchIntegers(QJsonObject patch, const Rom *sourceRom) {
+    for (const char *key : {"offset", "address", "size"}) {
+        if (patch.contains(QLatin1String(key)))
+            patch[QLatin1String(key)] = integer(patch[QLatin1String(key)], QString::fromLatin1(key));
+    }
+    if (patch.contains("bindings") && patch.value("bindings").isObject()) {
+        auto b = patch.value("bindings").toObject();
+        for (const auto &k : b.keys())
+            b[k] = integer(b[k], "bindings." + k);
+        patch["bindings"] = b;
+    }
+    if (patch.value("autoExpectedSha256").toBool(false)) {
+        if (!isExpansionPakPatch(patch) && !patch.contains("module")) {
+            if (!sourceRom)
+                throw Error("autoExpectedSha256 requires a loaded source ROM");
+            const qint64 off = integer(patch.value("offset"), "offset");
+            const qint64 sz = integer(patch.value("size"), "size");
+            if (off < 0 || sz <= 0 || off + sz > sourceRom->bytes().size())
+                throw Error("Patch allocation extends outside the source ROM");
+            patch["expectedSha256"] =
+                QString::fromLatin1(sha256(sourceRom->bytes().mid(qsizetype(off), qsizetype(sz))));
+        }
+    }
+    patch.remove("autoExpectedSha256");
+    return patch;
+}
+
+QJsonObject preparePatch(const QDir &root, QJsonObject patch, const Rom *sourceRom = nullptr) {
     if (patch.contains("sourceFile")) {
         if (patch.contains("source"))
             throw Error("Choose patch.source or patch.sourceFile, not both");
@@ -450,7 +502,7 @@ QJsonObject preparePatch(const QDir &root, QJsonObject patch) {
         patch.remove("sourceFile");
     }
     if (!patch.contains("owner"))
-        return patch;
+        return normalizePatchIntegers(std::move(patch), sourceRom);
     const auto requestedName = required(patch, "owner");
     for (const auto &v : catalog(root)) {
         auto owner = v.toObject();
@@ -465,14 +517,77 @@ QJsonObject preparePatch(const QDir &root, QJsonObject patch) {
         if (canonicalTarget.isEmpty())
             continue;
         const auto parts = owner["parts"].toArray();
-        if (targets.size() != 1 || parts.size() != 1 || !parts[0].toObject()["code"].toInt())
-            throw Error("This source has shared code or data. Select the exact function range from "
-                        "its disassembly.");
-        const auto part = parts[0].toObject();
-        patch["offset"] = part["start"];
-        patch["size"] = part["size"];
-        patch["address"] = part["address"];
-        patch["expectedSha256"] = part["sha256"];
+        if (targets.size() != 1 || !owner["projections"].toArray().isEmpty() || parts.isEmpty())
+            throw Error("This source has shared code or projections across multiple public targets. "
+                        "Select an explicit function range or use allocation:\"expansionPak\".");
+
+        struct SpanAcc {
+            QString section;
+            qint64 start = 0, address = 0, size = 0;
+            QVector<QJsonObject> rawParts;
+        };
+        QMap<QString, SpanAcc> bySection;
+        for (const auto &pv : parts) {
+            const auto pt = pv.toObject();
+            const QString sec = pt["section"].toString();
+            if (sec != ".text" && sec != ".rodata" && sec != ".data")
+                throw Error("Unsupported owner section " + sec + " on " + canonicalTarget);
+            if (!bySection.contains(sec)) {
+                bySection.insert(sec, SpanAcc{sec, pt["start"].toInteger(),
+                                              pt["address"].toInteger(), pt["size"].toInteger(),
+                                              {pt}});
+            } else {
+                auto &acc = bySection[sec];
+                if (pt["start"].toInteger() != acc.start + acc.size ||
+                    pt["address"].toInteger() != acc.address + acc.size)
+                    throw Error("Owner " + canonicalTarget + " has non-contiguous " + sec +
+                                " sub-parts; select an explicit range.");
+                acc.size += pt["size"].toInteger();
+                acc.rawParts.append(pt);
+            }
+        }
+        if (!bySection.contains(".text"))
+            throw Error("Owner " + canonicalTarget + " has no .text code section");
+        if (patch["language"] != "c" && bySection.size() > 1)
+            throw Error("Assembly owner patches cannot rebuild C .rodata/.data tables; use "
+                        "language:\"c\" or an explicit instruction range.");
+
+        auto spanDigest = [&](const SpanAcc &acc) -> QString {
+            if (acc.rawParts.size() == 1)
+                return acc.rawParts.first()["sha256"].toString().toLower();
+            if (!sourceRom || acc.start + acc.size > sourceRom->bytes().size())
+                throw Error("Contiguous multi-part owner " + canonicalTarget +
+                            " requires the US Rev 0 source ROM");
+            for (const auto &rp : acc.rawParts) {
+                const qint64 rs = rp["start"].toInteger(), rsz = rp["size"].toInteger();
+                if (sha256(sourceRom->bytes().mid(qsizetype(rs), qsizetype(rsz))) !=
+                    rp["sha256"].toString().toLower().toLatin1())
+                    throw Error("Source ROM bytes differ from catalog for " + canonicalTarget);
+            }
+            return QString::fromLatin1(
+                sha256(sourceRom->bytes().mid(qsizetype(acc.start), qsizetype(acc.size))));
+        };
+
+        const auto &textSpan = bySection[".text"];
+        patch["offset"] = textSpan.start;
+        patch["size"] = textSpan.size;
+        patch["address"] = textSpan.address;
+        patch["expectedSha256"] = spanDigest(textSpan);
+
+        if (bySection.size() > 1) {
+            QJsonArray dataParts;
+            for (auto it = bySection.cbegin(); it != bySection.cend(); ++it) {
+                if (it.key() == ".text")
+                    continue;
+                dataParts.append(QJsonObject{{"section", it.key()},
+                                             {"offset", it->start},
+                                             {"address", it->address},
+                                             {"size", it->size},
+                                             {"expectedSha256", spanDigest(*it)}});
+            }
+            patch["dataParts"] = dataParts;
+        }
+
         auto bindings = owner["bindings"].toObject();
         const auto extra = patch["bindings"].toObject();
         for (const auto &key : extra.keys())
@@ -493,7 +608,6 @@ QJsonObject preparePatch(const QDir &root, QJsonObject patch) {
                 const auto key = path.startsWith("include/") ? path.mid(8) : path;
                 if (!headers.contains(key))
                     headers[key] = text;
-                // Also expose source-directory-relative includes (e.g. src/boot/bitstream.h -> bitstream.h).
                 if (!ownerSourceDir.isEmpty() && ownerSourceDir != "." &&
                     path.startsWith(ownerSourceDir + "/")) {
                     const QString rel = path.mid(ownerSourceDir.size() + 1);
@@ -504,7 +618,7 @@ QJsonObject preparePatch(const QDir &root, QJsonObject patch) {
             patch["headers"] = headers;
         }
         patch.remove("owner");
-        return patch;
+        return normalizePatchIntegers(std::move(patch), sourceRom);
     }
     throw Error("No matched function named " + requestedName);
 }
@@ -596,7 +710,7 @@ QJsonValue execute(Project &p, const QJsonObject &o, const QDir &root, const QSt
         }
         if (patch.contains("owner") && p.runtimeRom().revision() != 0)
             throw Error("Named matching C owners require a US Rev 0 input");
-        patch = preparePatch(root, patch);
+        patch = preparePatch(root, patch, &p.rom());
         Compiler compiler(tools);
         compiler.authenticate();
         const bool retain = o.contains("outputDirectory");
@@ -622,6 +736,13 @@ QJsonValue execute(Project &p, const QJsonObject &o, const QDir &root, const QSt
     }
     if (op == "agent.edits")
         return agentEditRows(p);
+
+    // Save/army authoring, playtest seeding, and headless simulators.
+    {
+        QJsonValue extraOut;
+        if (trySaveCommandOp(p, o, extraOut) || trySimCommandOp(p, o, extraOut))
+            return extraOut;
+    }
 
     // Structured high-level domain operations.
     {
@@ -670,9 +791,8 @@ QJsonValue execute(Project &p, const QJsonObject &o, const QDir &root, const QSt
         return result;
     }
     if (op == "symbol") {
-        const auto name = required(o, "name");
-        return lookupAgentSymbol(
-            root, p.runtimeRom().revision() == 0 ? p.runtimeRom().bytes() : QByteArray(), name);
+        return lookupAgentSymbolRequest(
+            root, p.runtimeRom().revision() == 0 ? p.runtimeRom().bytes() : QByteArray(), o);
     }
     if (op == "missions" || op == "mission.seed") {
         if (p.runtimeRom().revision())
@@ -690,9 +810,16 @@ QJsonValue execute(Project &p, const QJsonObject &o, const QDir &root, const QSt
         const auto choice = agentBoundedInt(o["choice"], "choice", 0,
                                             int(seeder.choices().size()) - 1);
         std::optional<SaveDocument> donor;
-        if (o.contains("army")) {
-            const auto bytes = QByteArray::fromBase64(required(o, "army").toLatin1(),
-                                                      QByteArray::AbortOnBase64DecodingErrors);
+        const bool hasSaveFile =
+            o.contains("saveFile") && !o["saveFile"].toString().trimmed().isEmpty();
+        const bool hasArmy = o.contains("army") && !o["army"].toString().trimmed().isEmpty();
+        if (hasSaveFile && hasArmy)
+            throw Error("Specify either saveFile or army, not both");
+        if (hasSaveFile || hasArmy) {
+            const auto bytes =
+                hasSaveFile ? fileBytes(QFileInfo(o["saveFile"].toString()).absoluteFilePath())
+                            : QByteArray::fromBase64(required(o, "army").toLatin1(),
+                                                     QByteArray::AbortOnBase64DecodingErrors);
             donor = SaveDocument::open(seeder.rom(), bytes, p.records(Table::Classes).size());
             if (!donor->battery())
                 throw Error("Supply a battery save for a donor army");
@@ -700,7 +827,14 @@ QJsonValue execute(Project &p, const QJsonObject &o, const QDir &root, const QSt
                 donor->selectSlot(agentBoundedInt(o["slot"], "slot", 0, 15));
         } else if (o.contains("slot"))
             throw Error("slot requires a donor army");
-        return binary(seeder.seed(choice, donor ? &*donor : nullptr));
+        const auto seeded = seeder.seed(choice, donor ? &*donor : nullptr);
+        auto out = binary(seeded);
+        if (o.contains("outputSave") && !o["outputSave"].toString().trimmed().isEmpty()) {
+            const QString outPath = QFileInfo(o["outputSave"].toString()).absoluteFilePath();
+            atomicWrite(outPath, seeded);
+            out["outputSave"] = outPath;
+        }
+        return out;
     }
     if (op == "region" || op == "regions")
         return regionQuery(p, root, o);
@@ -1196,42 +1330,158 @@ QJsonValue execute(Project &p, const QJsonObject &o, const QDir &root, const QSt
     if (op == "changes")
         return p.changeReport().text();
     if (op == "files" || op == "read" || op == "find") {
+        if (op == "find" && (!o.contains("path") || o["path"].toString().trimmed().isEmpty())) {
+            const auto term = required(o, "query");
+            const QString scope = o.value("scope").toString("sources").trimmed().toLower();
+            if (!QStringList{"all", "sources", "c", "asm", "reference"}.contains(scope))
+                throw Error("find scope must be all, sources, c, asm, or reference");
+            const int limit =
+                o.contains("limit") ? agentBoundedInt(o["limit"], "limit", 1, 500) : 50;
+            auto searchLines = [&](const QString &logicalPath, const QString &text) {
+                const auto lines = text.split('\n');
+                for (int i = 0; i < lines.size() && result.size() < limit; ++i) {
+                    if (lines[i].contains(term, Qt::CaseInsensitive))
+                        result.append(QJsonObject{
+                            {"path", logicalPath}, {"line", i + 1}, {"text", lines[i]}});
+                }
+            };
+            if (scope == "all" || scope == "sources" || scope == "c") {
+                QDirIterator it(root.filePath("game"), QDir::Files, QDirIterator::Subdirectories);
+                while (it.hasNext() && result.size() < limit) {
+                    const QString abs = it.next();
+                    const QString rel = root.relativeFilePath(abs);
+                    if (scope == "c" && !rel.endsWith(".c") && !rel.endsWith(".h"))
+                        continue;
+                    const auto data = fileBytes(abs);
+                    if (data.contains('\0'))
+                        continue;
+                    searchLines(rel, QString::fromUtf8(data));
+                }
+            }
+            if ((scope == "all" || scope == "sources" || scope == "reference") &&
+                result.size() < limit) {
+                const QString refFolder =
+                    QFileInfo::exists(root.filePath("reference")) ? "reference" : "docs";
+                for (const auto &file :
+                     QDir(root.filePath(refFolder)).entryList(QDir::Files, QDir::Name)) {
+                    if (result.size() >= limit)
+                        break;
+                    if (refFolder == "docs" && file == "releases.md")
+                        continue;
+                    const QString logical = "reference/" + file;
+                    const auto data = fileBytes(packageFile(root, logical));
+                    if (data.contains('\0'))
+                        continue;
+                    searchLines(logical, QString::fromUtf8(data));
+                }
+            }
+            if ((scope == "all" || scope == "asm") && result.size() < limit &&
+                p.runtimeRom().revision() == 0) {
+                const auto symIdx = AgentSymbolIndex::load(root);
+                const auto &indexDoc = symIdx->romIndexDoc();
+                const auto placementsArr = indexDoc["placements"].toArray();
+                for (const auto &rv : indexDoc["regions"].toArray()) {
+                    if (result.size() >= limit)
+                        break;
+                    const auto r = rv.toObject();
+                    const QString asmPath = r["assembly"].toString();
+                    if (asmPath.isEmpty() || r["kind"].toString() != "code" ||
+                        !r["processor"].toString().isEmpty())
+                        continue;
+                    const auto mappings = regionPlacements(r, placementsArr);
+                    const QString asmText =
+                        regionAssembly(p.runtimeRom(), r, mappings, false, symIdx.get());
+                    searchLines(asmPath, asmText);
+                }
+            }
+            return result;
+        }
         if (op != "files") {
-            const auto path = required(o, "path");
+            QString path;
+            QString sourceKind;
+            const bool bySymbol =
+                o.contains("symbol") && !o["symbol"].toString().trimmed().isEmpty();
+            if (bySymbol) {
+                if (o.contains("path") && !o["path"].toString().trimmed().isEmpty())
+                    throw Error("read accepts either path or symbol, not both");
+                const QString sym = o["symbol"].toString().trimmed();
+                const auto symIdx = AgentSymbolIndex::load(root);
+                if (const auto *target = symIdx->findTarget(sym)) {
+                    path = symIdx->owners()[target->ownerIndex].toObject()["source"].toString();
+                    sourceKind = "c";
+                } else {
+                    for (int rIdx : symIdx->findRegionsByName(sym)) {
+                        const auto &reg = symIdx->regions()[rIdx];
+                        if (!reg.assembly.isEmpty()) {
+                            path = reg.assembly;
+                            sourceKind = "asm";
+                            break;
+                        }
+                    }
+                }
+                if (path.isEmpty())
+                    throw Error("No readable C source or assembly region for symbol: " + sym);
+            } else {
+                path = required(o, "path");
+            }
             QString content;
-            if (path.startsWith("asm/original/rev0/")) {
-                content = regionQuery(p, root, {{"op", "region"}, {"name", path}})
-                              .toObject()["source"]
-                              .toString();
+            if (path.startsWith("asm/original/rev0/", Qt::CaseInsensitive)) {
+                const auto regObj =
+                    regionQuery(p, root, {{"op", "region"}, {"name", path}}).toObject();
+                path = regObj["assembly"].toString(path);
+                content = regObj["source"].toString();
+                if (sourceKind.isEmpty())
+                    sourceKind = "asm";
             } else {
                 const auto data = fileBytes(packageFile(root, path));
                 content = QString::fromUtf8(data);
                 if (data.contains('\0') || content.toUtf8() != data) {
-                    if (op == "find" || o.contains("line") || o.contains("count"))
+                    if (op == "find" || o.contains("line") || o.contains("count") ||
+                        o.contains("startLine") || o.contains("endLine"))
                         throw Error("Text search and line ranges require a text file");
                     return binary(data);
                 }
+                if (sourceKind.isEmpty())
+                    sourceKind = path.endsWith(".c") || path.endsWith(".h") ? "c" : "text";
             }
             if (op == "find") {
                 const auto term = required(o, "query");
                 const auto lines = content.split('\n');
                 for (int i = 0; i < lines.size(); ++i)
                     if (lines[i].contains(term, Qt::CaseInsensitive))
-                        result.append(QJsonObject{{"line", i + 1}, {"text", lines[i]}});
+                        result.append(
+                            QJsonObject{{"path", path}, {"line", i + 1}, {"text", lines[i]}});
                 return result;
             }
-            if (!o.contains("line") && !o.contains("count"))
+            const bool hasRange = o.contains("line") || o.contains("count") ||
+                                  o.contains("startLine") || o.contains("endLine");
+            if (!hasRange && !bySymbol)
                 return content;
             const auto lines = content.split('\n');
+            const int maxLine = std::max(1, int(lines.size()));
             const int line = o.contains("line")
-                                 ? agentBoundedInt(o["line"], "line", 1, int(lines.size()))
+                                 ? agentBoundedInt(o["line"], "line", 1, maxLine)
+                             : o.contains("startLine")
+                                 ? agentBoundedInt(o["startLine"], "startLine", 1, maxLine)
                                  : 1;
-            const int count =
-                o.contains("count") ? agentBoundedInt(o["count"], "count", 1, 4096) : 40;
-            return QJsonObject{{"path", path},
-                               {"line", line},
-                               {"totalLines", lines.size()},
-                               {"text", lines.mid(line - 1, count).join('\n')}};
+            int count = int(lines.size()) - line + 1;
+            if (o.contains("count"))
+                count = agentBoundedInt(o["count"], "count", 1, 4096);
+            else if (o.contains("endLine")) {
+                const int endL = agentBoundedInt(o["endLine"], "endLine", line, maxLine);
+                count = std::min(4096, endL - line + 1);
+            } else if (hasRange) {
+                count = 40;
+            }
+            QJsonObject readOut{{"path", path},
+                                {"resolvedPath", path},
+                                {"sourceKind", sourceKind},
+                                {"line", line},
+                                {"totalLines", lines.size()},
+                                {"text", lines.mid(line - 1, count).join('\n')}};
+            if (bySymbol)
+                readOut["symbol"] = o["symbol"].toString().trimmed();
+            return readOut;
         }
         for (const auto folder : {QString("game"), QString("reference")}) {
             if (folder == "reference" && !QFileInfo::exists(root.filePath("reference")) &&
@@ -1263,6 +1513,17 @@ QJsonValue execute(Project &p, const QJsonObject &o, const QDir &root, const QSt
                 result.append(name);
             }
         }
+        if (p.runtimeRom().revision() == 0 && !o.contains("content")) {
+            const auto symIdx = AgentSymbolIndex::load(root);
+            for (const auto &reg : symIdx->regions()) {
+                if (reg.assembly.isEmpty())
+                    continue;
+                if (!reg.assembly.contains(query, Qt::CaseInsensitive) &&
+                    !reg.name.contains(query, Qt::CaseInsensitive))
+                    continue;
+                result.append(reg.assembly);
+            }
+        }
         return result;
     }
     if (op == "owners") {
@@ -1278,17 +1539,83 @@ QJsonValue execute(Project &p, const QJsonObject &o, const QDir &root, const QSt
         return result;
     }
     if (op == "bytes" || op == "assembly") {
-        const auto start = integer(o["offset"], "offset"), size = integer(o["size"], "size");
         const auto &data = p.runtimeRom().bytes();
-        if (start < 0 || size <= 0 || start + size > data.size())
-            throw Error("Requested range outside input ROM");
-        if (op == "bytes")
+        if (op == "bytes") {
+            const auto start = integer(o["offset"], "offset"), size = integer(o["size"], "size");
+            if (start < 0 || size <= 0 || start + size > data.size())
+                throw Error("Requested range outside input ROM");
             return binary(data.mid(start, size));
-        const auto address = integer(o["address"], "RAM address");
-        if (address < 0 || address + size > 0x100000000LL || (start | size | address) % 4)
-            throw Error("Invalid instruction range");
+        }
         const auto symbols =
             p.runtimeRom().revision() == 0 ? AgentSymbolIndex::load(root) : nullptr;
+        qint64 start = -1, size = -1, address = -1;
+        if (o.contains("symbol") && !o["symbol"].toString().trimmed().isEmpty()) {
+            if (!symbols)
+                throw Error("assembly by symbol requires a US Rev 0 ROM");
+            const QString sym = o["symbol"].toString().trimmed();
+            if (const auto *target = symbols->findTarget(sym)) {
+                for (const auto &r : target->ranges) {
+                    if (r.code) {
+                        start = r.romOffset;
+                        address = qint64(r.ramAddress);
+                        size = r.size;
+                        break;
+                    }
+                }
+            }
+            if (start < 0) {
+                for (int rIdx : symbols->findRegionsByName(sym)) {
+                    const auto &reg = symbols->regions()[rIdx];
+                    if (!reg.placements.isEmpty()) {
+                        start = reg.romOffset;
+                        size = reg.size;
+                        address = qint64(reg.placements.first().ramAddress);
+                        break;
+                    }
+                }
+            }
+            if (start < 0)
+                throw Error("Unknown placed code symbol for assembly: " + sym);
+            if (o.contains("size"))
+                size = integer(o["size"], "size");
+            else if (o.contains("count"))
+                size = qint64(agentBoundedInt(o["count"], "count", 1, 4096)) * 4;
+            else
+                size = std::min<qint64>(size, 16384);
+            if (o.contains("address"))
+                address = integer(o["address"], "RAM address");
+        } else {
+            start = integer(o["offset"], "offset");
+            if (o.contains("size"))
+                size = integer(o["size"], "size");
+            else if (o.contains("count"))
+                size = qint64(agentBoundedInt(o["count"], "count", 1, 4096)) * 4;
+            else
+                size = 64;
+            if (o.contains("address")) {
+                address = integer(o["address"], "RAM address");
+            } else if (symbols) {
+                const auto cands = symbols->placementsForRomRange(start, size, true);
+                if (cands.size() == 1)
+                    address = qint64(cands.first().ramAddress);
+                else if (cands.size() > 1) {
+                    QStringList opts;
+                    for (const auto &c : cands)
+                        opts << QString("0x%1 (%2)").arg(c.ramAddress, 8, 16, QChar('0')).arg(c.placement);
+                    throw Error("ROM offset maps to multiple overlay RAM addresses; pass address "
+                                "explicitly: " +
+                                opts.join(", "));
+                } else {
+                    throw Error("No known RAM placement for ROM offset; pass address explicitly");
+                }
+            } else {
+                address = integer(o["address"], "RAM address");
+            }
+        }
+        if (start < 0 || size <= 0 || start + size > data.size())
+            throw Error("Requested range outside input ROM");
+        if (address < 0 || address + size > 0x100000000LL || (start | size | address) % 4)
+            throw Error("Invalid instruction range");
         const QString placement =
             symbols ? symbols->placementForRange(start, size, quint32(address)) : QString{};
         const auto decoded = disassembleGameBlock(
@@ -1333,7 +1660,7 @@ QJsonValue execute(Project &p, const QJsonObject &o, const QDir &root, const QSt
         if (op == "patch.put") {
             if (patch.contains("owner") && p.runtimeRom().revision() != 0)
                 throw Error("Named matching C owners require a US Rev 0 input");
-            patch = preparePatch(root, patch);
+            patch = preparePatch(root, patch, &p.rom());
             if (index == patches.size())
                 patches.append(patch);
             else
@@ -1371,8 +1698,8 @@ QString agentOnboarding() {
     return QStringLiteral(
         "Read --guide for CLI commands, structured domain operations, and combat motion IDs.\n"
         "Find game rules with --systems, then read a chapter with --system TOPIC.\n"
-        "Trace functions and globals with search, symbol, and xrefs, or extract an annotated "
-        "workspace with --rom ROM --extract-sources NEW_FOLDER (US Rev 0).\n"
+        "Trace functions and globals with search, symbol, and xrefs, or extract annotated "
+        "assembly and matching C with --rom ROM --extract-sources NEW_FOLDER (US Rev 0).\n"
         "Mutations require --save-project, --output, or --build-plan.\n"
         "Tell the user about any CLI or editor issue, even if you find a workaround. "
         "Draft a report with steps and expected and actual results. The user can post it in Discord. "
@@ -1414,7 +1741,8 @@ bool agentOperationIsReadOnly(const QString &operation) {
         "world.scenario",    "campaign.map",     "scenarios",      "scenario",
         "encounters",        "training",         "battlefield",    "dialogues",
         "dialogue",          "events",           "artwork.export", "sprites",
-        "sprite.export"};
+        "sprite.export",     "save.inspect",     "scene.check",    "effect.check",
+        "route.check"};
     return reads.contains(operation);
 }
 

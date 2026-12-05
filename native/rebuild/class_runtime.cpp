@@ -30,7 +30,8 @@ buildClassRuntime(const ClassData &classes, const Compiler &compiler, const QStr
                   const ItemData *items, CapacityRuntimeBuild *capacity, const AttackData *attacks,
                   const LeaderAffinity *affinity, bool customStoryFlags, const ConsumableTreeInput *consumableTrees,
                   const QByteArray &missionTables, const NewCampaignInput *campaign,
-                  bool wideIdleHeight, const MovementInput *movement, const QSet<int> &cursorBoundaryKeys, bool sceneLogic) {
+                  bool wideIdleHeight, const MovementInput *movement, const QSet<int> &cursorBoundaryKeys, bool sceneLogic,
+                  bool userExtension) {
     ClassRuntimeBuild result;
     result.data = classes.build(0x80243db0);
     if (items) {
@@ -200,6 +201,43 @@ buildClassRuntime(const ClassData &classes, const Compiler &compiler, const QStr
         if (result.data.layout.end > 0x80400000U)
             throw Error("Custom story flags exceed permanent class storage");
     }
+    quint32 userExtLoaderEntry = 0;
+    if (userExtension) {
+        while (result.data.bytes.size() % 16)
+            result.data.bytes.append(char(0));
+        const quint32 loaderAddr = result.data.layout.indexBase + quint32(result.data.bytes.size());
+        const QByteArray loaderSource =
+            "typedef unsigned int u32;\n"
+            "void lc_raw_dma_read(u32, void *, u32);\n"
+            "void lc_ext_clear(void *, u32);\n"
+            "void lc_ext_inval_icache(void *, u32);\n"
+            "void lc_load_user_ext(void) {\n"
+            "    void *ram_dst = (void *)0x80500000U;\n"
+            "    volatile u32 *hdr_uc = (volatile u32 *)0xA0500000U;\n"
+            "    lc_raw_dma_read(0x27C5B00U, ram_dst, 32);\n"
+            "    if (hdr_uc[0] == 0x4C433036U && hdr_uc[1] == 0x55455854U) {\n"
+            "        u32 rom_at = hdr_uc[3];\n"
+            "        u32 load_bytes = hdr_uc[5];\n"
+            "        u32 bss_bytes = hdr_uc[6];\n"
+            "        lc_raw_dma_read(rom_at, ram_dst, load_bytes);\n"
+            "        if (bss_bytes)\n"
+            "            lc_ext_clear((void *)((u32)ram_dst + load_bytes), bss_bytes);\n"
+            "        lc_ext_inval_icache(ram_dst, load_bytes);\n"
+            "    }\n"
+            "}\n";
+        const auto loaderMod = compiler.compileModule(
+            loaderSource, directory, "user_ext_loader", loaderAddr, {},
+            {{"lc_raw_dma_read", 0x8009da50U},
+             {"lc_ext_clear", 0x80093380U},
+             {"lc_ext_inval_icache", 0x800900c0U}});
+        userExtLoaderEntry = loaderMod.entries.value("lc_load_user_ext");
+        if (!userExtLoaderEntry)
+            throw Error("Failed to link User Expansion Pak boot loader");
+        result.data.bytes += loaderMod.bytes;
+        result.data.layout.end = result.data.layout.indexBase + quint32(result.data.bytes.size());
+        if (result.data.layout.end > 0x80400000U)
+            throw Error("User Expansion Pak boot loader exceeds permanent class storage");
+    }
     result.dataRomOffset = dataRomOffset;
     if ((dataRomOffset & 15) || dataRomOffset < 0x2800000 ||
         quint64(dataRomOffset) + result.data.bytes.size() > 0x4000000)
@@ -221,24 +259,27 @@ buildClassRuntime(const ClassData &classes, const Compiler &compiler, const QStr
     QFile source(":/game/classes/class-runtime.c");
     if (!source.open(QIODevice::ReadOnly))
         throw Error("Missing maintained class initialization source");
-    const auto header = QString("#define LC_RESERVED_BYTES %1\n"
-                                "#define LC_RECLAIM_START %2U\n"
-                                "#define LC_RECLAIM_SIZE %3\n"
-                                "#define LC_ROM_DATA %4U\n")
-                            .arg(result.data.bytes.size())
-                            .arg(reclaimStart)
-                            .arg(ClassRuntimeBuild::reclaimedEnd - reclaimStart)
-                            .arg(dataRomOffset)
-                            .toLatin1();
+    auto header = QString("#define LC_RESERVED_BYTES %1\n"
+                          "#define LC_RECLAIM_START %2U\n"
+                          "#define LC_RECLAIM_SIZE %3\n"
+                          "#define LC_ROM_DATA %4U\n")
+                      .arg(result.data.bytes.size())
+                      .arg(reclaimStart)
+                      .arg(ClassRuntimeBuild::reclaimedEnd - reclaimStart)
+                      .arg(dataRomOffset)
+                      .toLatin1();
+    QMap<QString, quint32> runtimeSymbols{
+        {"lc_original_heap_init", result.attacks ? result.attacks->audioInstallEntry : 0x80070c60},
+        {"lc_class_data_end", result.data.layout.end},
+        {"lc_original_pool_add", 0x80070d20},
+        {"lc_original_secondary_reset", 0x80070f14},
+        {"lc_dma_read", result.saves ? result.saves->code.entries.value("lc_save_load_data") : 0x8009da50}};
+    if (userExtension) {
+        header += "#define LC_USER_EXT 1\n";
+        runtimeSymbols.insert("lc_load_user_ext", userExtLoaderEntry);
+    }
     result.code = compiler.compileModule(source.readAll(), directory, "class_runtime", 0x80187c14,
-                                         {{"class_runtime_config.h", header}},
-                                         // This existing post-DMA call keeps the small resident
-                                         // loader's size unchanged, including expanded saves.
-                                         {{"lc_original_heap_init", result.attacks ? result.attacks->audioInstallEntry : 0x80070c60},
-                                          {"lc_class_data_end", result.data.layout.end},
-                                          {"lc_original_pool_add", 0x80070d20},
-                                          {"lc_original_secondary_reset", 0x80070f14},
-                                          {"lc_dma_read", result.saves ? result.saves->code.entries.value("lc_save_load_data") : 0x8009da50}});
+                                         {{"class_runtime_config.h", header}}, runtimeSymbols);
     if (result.code.bytes.size() > ClassPlacement::codeCapacity ||
         result.code.entries.size() != 3 || !result.code.entries.contains("lc_heap_reset") ||
         !result.code.entries.contains("lc_secondary_reset") ||

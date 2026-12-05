@@ -75,6 +75,7 @@ class AgentSymbolIndex {
     QString placementForRange(qint64 romOffset, qint64 size, quint32 ramAddress) const;
 
     const IndexedTarget *findTarget(const QString &name) const;
+    const PlacementSpan *findPlacement(const QString &name) const;
     QVector<int> findRegionsByName(const QString &name) const;
     int findRegionByRomOffset(qint64 romOffset) const;
     QVector<int> findAliasesByName(const QString &name) const;
@@ -113,6 +114,8 @@ class AgentSymbolIndex {
 };
 
 QJsonObject lookupAgentSymbol(const QDir &root, const QByteArray &romBytes, const QString &name);
+QJsonObject lookupAgentSymbolRequest(const QDir &root, const QByteArray &romBytes,
+                                     const QJsonObject &request);
 QJsonObject queryAgentXrefs(const QDir &root, const QByteArray &romBytes,
                             const QJsonObject &request);
 

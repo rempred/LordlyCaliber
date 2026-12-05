@@ -81,6 +81,7 @@ class SaveDocument {
     SaveChange planDisbandUnit(int index) const;
     int reserveSoldiers() const;
     int soldiersInGroup(int member) const;
+    SaveChange planSetReserveSoldiers(int count, int groupMaxHp = 0) const;
     SaveChange planSoldierGroup(int toUnit, int cell, const ClassData &) const;
     bool canEditUnits() const;
     static QVector<int> carryableItems(const Project &);
