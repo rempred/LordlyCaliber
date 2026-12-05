@@ -14427,12 +14427,28 @@ QVERIFY(editor.grab().save("campaign-world-map.png"));
         auto list = attacks->findChild<QListWidget *>("attackList");
         auto banner = attacks->findChild<QLabel *>("attackInlineBanner");
         auto effectSummary = attacks->findChild<QLabel *>("attackEffectSummary");
+        auto effectPreview = attacks->findChild<QLabel *>("attackInlineEffectPreview");
+        auto effectPlay = attacks->findChild<QPushButton *>("attackEffectPlay");
+        auto effectStep = attacks->findChild<QPushButton *>("attackEffectStep");
+        auto effectFramePos = attacks->findChild<QLabel *>("attackEffectFramePos");
         auto genCaption = attacks->findChild<QPushButton *>("attackGenerateCaption");
         auto resetCaption = attacks->findChild<QPushButton *>("attackResetCaption");
-        auto liveStage = attacks->findChild<QWidget *>("attackLiveStage");
-        QVERIFY(catFilter && list && banner && effectSummary && genCaption && resetCaption && liveStage);
+        auto motionBox = attacks->findChild<QWidget *>("attackMotionBox");
+        auto previewClass = attacks->findChild<QComboBox *>("attackPreviewClass");
+        auto motionSummary = attacks->findChild<QLabel *>("attackMotionSummary");
+        QVERIFY(catFilter && list && banner && effectSummary && effectPreview && effectPlay &&
+                effectStep && effectFramePos && genCaption && resetCaption && motionBox &&
+                previewClass && motionSummary);
         QVERIFY(!banner->pixmap().isNull());
         QVERIFY(!effectSummary->text().isEmpty());
+        QCOMPARE(previewClass->currentData().toInt(), 49);
+        QVERIFY(motionSummary->text().contains("Gorgon"));
+        QTRY_VERIFY_WITH_TIMEOUT(effectStep->isEnabled() && !effectPreview->pixmap().isNull(), 15000);
+        const QString beforeStep = effectFramePos->text();
+        QVERIFY(beforeStep.startsWith("Frame "));
+        effectStep->click();
+        QVERIFY(effectFramePos->text().startsWith("Frame ") && effectFramePos->text() != beforeStep);
+        QVERIFY(undo->isClean());
 
         catFilter->setCurrentIndex(catFilter->findData(2)); // Spells & invocations
         int visibleSpells = 0;

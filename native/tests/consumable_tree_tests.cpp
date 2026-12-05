@@ -14,6 +14,7 @@
 #include <QFile>
 #include <QFontDatabase>
 #include <QJsonDocument>
+#include <QLabel>
 #include <QLineEdit>
 #include <QListWidget>
 #include <QMenu>
@@ -115,19 +116,16 @@ class ConsumableTreeTests : public QObject {
         p.loadConsumableEffects();
         QUndoStack undo;
         ConsumableEditor editor(&p, &undo, [] {});
+        editor.resize(680, 740);
         editor.selectConsumable(1);
+        editor.show();
         const auto before = p.manifest();
-        QTimer::singleShot(0, [&] {
-            auto d = qobject_cast<QDialog *>(QApplication::activeModalWidget());
-            QVERIFY(d);
-            auto tree = d->findChild<QTreeWidget *>("itemEffectTree");
-            tree->setCurrentItem(tree->topLevelItem(0)->child(0)->child(0)->child(0));
-            d->findChild<QSpinBox *>("itemEffectMinimum")->setValue(250);
-            d->findChild<QSpinBox *>("itemEffectMaximum")->setValue(250);
-            d->grab().save(QCoreApplication::applicationDirPath() + "/consumable-tree-dialog.png");
-            d->findChild<QDialogButtonBox *>()->button(QDialogButtonBox::Ok)->click();
-        });
-        editor.findChild<QPushButton *>("editConsumableTree")->click();
+        auto tree = editor.findChild<QTreeWidget *>("consumableTreeOverview");
+        QVERIFY(tree);
+        QCOMPARE(tree->currentItem(), tree->topLevelItem(0)->child(0)->child(0)->child(0));
+        QCOMPARE(QApplication::activeModalWidget(), nullptr);
+        editor.findChild<QSpinBox *>("itemEffectMinimum")->setValue(250);
+        editor.grab().save(QCoreApplication::applicationDirPath() + "/consumable-tree-dialog.png");
         QVERIFY(p.consumableEffects()->hasTrees());
         const auto changed = p.manifest();
         undo.undo();
@@ -226,27 +224,20 @@ class ConsumableTreeTests : public QObject {
         const auto before = project.manifest();
         QUndoStack undo;
         ConsumableEditor editor(&project, &undo, [] {});
-        editor.resize(600, 650);
+        editor.resize(680, 760);
         editor.selectConsumable(3);
         editor.show();
         auto overview = editor.findChild<QTreeWidget *>("consumableTreeOverview");
-        auto second = overview->topLevelItem(0)->child(1)->child(1)->child(0);
+        auto second = overview->topLevelItem(0)->child(0)->child(1)->child(0);
+        overview->scrollToItem(second);
         QVERIFY(!overview->visualItemRect(second).isEmpty());
-        bool correctBranch = false;
-        QTimer::singleShot(0, [&] {
-            auto dialog = qobject_cast<QDialog *>(QApplication::activeModalWidget());
-            if (!dialog)
-                return;
-            auto tree = dialog->findChild<QTreeWidget *>("itemEffectTree");
-            correctBranch = tree->currentItem() == tree->topLevelItem(0)->child(0)->child(1)->child(0);
-            dialog->findChild<QCheckBox *>("itemEffectRandomRange")->setChecked(true);
-            dialog->findChild<QSpinBox *>("itemEffectMinimum")->setValue(10);
-            dialog->findChild<QSpinBox *>("itemEffectMaximum")->setValue(25);
-            dialog->findChild<QDialogButtonBox *>()->button(QDialogButtonBox::Ok)->click();
-        });
         QTest::mouseClick(overview->viewport(), Qt::LeftButton, Qt::NoModifier,
                           overview->visualItemRect(second).center());
-        QVERIFY(correctBranch);
+        QCOMPARE(QApplication::activeModalWidget(), nullptr);
+        QCOMPARE(overview->currentItem(), second);
+        editor.findChild<QCheckBox *>("itemEffectRandomRange")->setChecked(true);
+        editor.findChild<QSpinBox *>("itemEffectMinimum")->setValue(10);
+        editor.findChild<QSpinBox *>("itemEffectMaximum")->setValue(25);
         const auto edited = project.consumableEffects()->tree(3).at(0).toObject();
         QCOMPARE(edited["then"].toArray(), QJsonArray{heal});
         QCOMPARE(edited["condition"], branch["condition"]);
@@ -286,47 +277,40 @@ class ConsumableTreeTests : public QObject {
         const auto luck = original["then"].toArray()[0].toObject();
         QUndoStack undo;
         ConsumableEditor editor(&project, &undo, [] {});
+        editor.resize(680, 760);
         editor.selectConsumable(19);
-        auto overview = editor.findChild<QTreeWidget *>("consumableTreeOverview");
-        const auto displayed = overview->topLevelItem(0)->child(1)->child(0)->child(0)->text(0);
+        editor.show();
+        auto tree = editor.findChild<QTreeWidget *>("consumableTreeOverview");
+        auto add = editor.findChild<QPushButton *>("itemAddEffect");
+        auto addIf = editor.findChild<QPushButton *>("itemAddIf");
+        auto amount = editor.findChild<QSpinBox *>("itemEffectMinimum");
+        auto hint = editor.findChild<QLabel *>("consumableInsertionHint");
+        const auto displayed = tree->topLevelItem(0)->child(0)->child(0)->child(0)->text(0);
         QVERIFY(displayed.startsWith("Change luck by "));
-        QTimer::singleShot(0, [&] {
-            auto dialog = qobject_cast<QDialog *>(QApplication::activeModalWidget());
-            QVERIFY(dialog);
-            const auto dismiss = qScopeGuard([&] { if (dialog->isVisible()) dialog->reject(); });
-            auto tree = dialog->findChild<QTreeWidget *>("itemEffectTree");
-            auto add = dialog->findChild<QPushButton *>("itemAddEffect");
-            auto addIf = dialog->findChild<QPushButton *>("itemAddIf");
-            auto amount = dialog->findChild<QSpinBox *>("itemEffectMinimum");
-            auto root = tree->topLevelItem(0);
-            auto condition = root->child(0);
-            auto then = condition->child(0);
-            QCOMPARE(then->child(0)->text(0), displayed);
-            QCOMPARE(tree->currentItem(), condition);
-            QCOMPARE(add->text(), QString("Add effect to THEN"));
-            add->click();
-            amount->setValue(33);
-            tree->setCurrentItem(then->child(0));
-            QCOMPARE(add->text(), QString("Add effect below in THEN"));
-            add->click();
-            amount->setValue(17);
-            tree->setCurrentItem(then);
-            QCOMPARE(addIf->text(), QString("Add IF / ELSE to THEN"));
-            addIf->click();
-            auto nested = tree->currentItem();
-            add->click();
-            amount->setValue(45);
-            tree->setCurrentItem(nested->child(1));
-            QCOMPARE(add->text(), QString("Add effect to ELSE"));
-            add->click();
-            amount->setValue(60);
-            tree->setCurrentItem(root);
-            QCOMPARE(add->text(), QString("Add effect at top level"));
-            add->click();
-            amount->setValue(8);
-            dialog->findChild<QDialogButtonBox *>()->button(QDialogButtonBox::Ok)->click();
-        });
-        editor.findChild<QPushButton *>("editConsumableTree")->click();
+        tree->setCurrentItem(tree->topLevelItem(0)->child(0));
+        QCOMPARE(add->text(), QString("+ Add Effect"));
+        QCOMPARE(addIf->text(), QString("+ Add IF / ELSE"));
+        QVERIFY(hint->text().contains("THEN"));
+        add->click();
+        amount->setValue(33);
+        tree->setCurrentItem(tree->topLevelItem(0)->child(0)->child(0)->child(0));
+        QCOMPARE(add->text(), QString("+ Add Effect"));
+        add->click();
+        amount->setValue(17);
+        tree->setCurrentItem(tree->topLevelItem(0)->child(0)->child(0));
+        QCOMPARE(addIf->text(), QString("+ Add IF / ELSE"));
+        addIf->click();
+        add->click();
+        amount->setValue(45);
+        tree->setCurrentItem(tree->topLevelItem(0)->child(0)->child(0)->child(3)->child(1));
+        QCOMPARE(add->text(), QString("+ Add Effect"));
+        QVERIFY(hint->text().contains("ELSE"));
+        add->click();
+        amount->setValue(60);
+        tree->setCurrentItem(tree->topLevelItem(0));
+        QCOMPARE(add->text(), QString("+ Add Effect"));
+        add->click();
+        amount->setValue(8);
         const auto result = project.consumableEffects()->tree(19);
         QCOMPARE(result.size(), 2);
         const auto condition = result[0].toObject();
@@ -341,12 +325,56 @@ class ConsumableTreeTests : public QObject {
         QCOMPARE(nested["then"].toArray().at(0).toObject()["minimum"].toInt(), 45);
         QCOMPARE(nested["else"].toArray().at(0).toObject()["minimum"].toInt(), 60);
         QCOMPARE(result[1].toObject()["minimum"].toInt(), 8);
-        undo.undo();
+        while (undo.canUndo())
+            undo.undo();
         QCOMPARE(project.consumableEffects()->tree(19), QJsonArray{original});
-        undo.redo();
+        while (undo.canRedo())
+            undo.redo();
         auto reopened = Project::fromRom(project.rom());
         reopened.applyManifest(project.manifest());
         QCOMPARE(reopened.consumableEffects()->tree(19), result);
+    }
+    void wrapStepInCondition() {
+        const auto path = qEnvironmentVariable("LORDLY_TEST_ROM");
+        if (path.isEmpty())
+            QSKIP("Private ROM not supplied");
+        auto project = Project::fromRom(Rom::open(path));
+        project.loadConsumableEffects();
+        auto effects = *project.consumableEffects();
+        const auto heal = QJsonObject{{"type", "heal"}, {"minimum", 120}, {"maximum", 120}};
+        effects.setTree(2, {heal});
+        project.setConsumableEffects(effects.json());
+        QUndoStack undo;
+        ConsumableEditor editor(&project, &undo, [] {});
+        editor.resize(680, 760);
+        editor.selectConsumable(2);
+        editor.show();
+        auto tree = editor.findChild<QTreeWidget *>("consumableTreeOverview");
+        auto wrap = editor.findChild<QPushButton *>("itemWrapIf");
+        auto unwrap = editor.findChild<QPushButton *>("itemUnwrapIf");
+        auto kind = editor.findChild<QComboBox *>("itemEffectKind");
+        auto threshold = editor.findChild<QSpinBox *>("itemEffectValue");
+        auto invert = editor.findChild<QCheckBox *>("itemEffectInvert");
+        QCOMPARE(tree->currentItem(), tree->topLevelItem(0)->child(0));
+        QVERIFY(wrap->isEnabled() && !unwrap->isEnabled());
+        wrap->click();
+        QCOMPARE(tree->currentItem(), tree->topLevelItem(0)->child(0));
+        QVERIFY(unwrap->isEnabled());
+        kind->setCurrentIndex(kind->findData("hpPercent"));
+        emit kind->activated(kind->currentIndex());
+        threshold->setValue(40);
+        invert->setChecked(true);
+        const auto wrapped = project.consumableEffects()->tree(2);
+        QCOMPARE(wrapped.size(), 1);
+        const auto cond = wrapped[0].toObject()["condition"].toObject();
+        QCOMPARE(cond["type"].toString(), QString("hpPercent"));
+        QCOMPARE(cond["value"].toInt(), 40);
+        QCOMPARE(cond["not"].toBool(), true);
+        QCOMPARE(wrapped[0].toObject()["then"].toArray(), QJsonArray{heal});
+        unwrap->click();
+        QCOMPARE(project.consumableEffects()->tree(2), QJsonArray{heal});
+        undo.undo();
+        QCOMPARE(project.consumableEffects()->tree(2), wrapped);
     }
     void dragExistingEffectAcrossBranches() {
         const auto path = qEnvironmentVariable("LORDLY_TEST_ROM");
@@ -370,8 +398,8 @@ class ConsumableTreeTests : public QObject {
         editor.show();
         auto tree = editor.findChild<QTreeWidget *>("consumableTreeOverview");
         auto when = tree->topLevelItem(0);
-        auto origin = when->child(1);  // TARGET precedes the effects.
-        auto nestedRow = when->child(2)->child(0)->child(0);
+        auto origin = when->child(0);
+        auto nestedRow = when->child(1)->child(0)->child(0);
         QVERIFY(!dropEffect(tree, nestedRow, when));
         QVERIFY(!dropEffect(tree, origin, nestedRow->child(0)->child(0)));
         QCOMPARE(undo.count(), 0);
@@ -388,35 +416,25 @@ class ConsumableTreeTests : public QObject {
         undo.undo();
         QCOMPARE(project.consumableEffects()->tree(19), initial);
         undo.redo();
-        for (bool accept : {false, true}) {
-            QTimer::singleShot(0, [&] {
-                auto dialog = qobject_cast<QDialog *>(QApplication::activeModalWidget());
-                QVERIFY(dialog);
-                const auto dismiss = qScopeGuard([&] { if (dialog->isVisible()) dialog->reject(); });
-                auto editTree = dialog->findChild<QTreeWidget *>("itemEffectTree");
-                auto inner = editTree->topLevelItem(0)->child(0)->child(0)->child(0);
-                auto effect = inner->child(1)->child(0);
-                QVERIFY(dropEffect(editTree, effect, inner->child(0)));
-                QCOMPARE(editTree->currentItem(), effect);
-                QCOMPARE(effect->parent(), inner->child(0));
-                auto buttons = dialog->findChild<QDialogButtonBox *>();
-                buttons->button(accept ? QDialogButtonBox::Ok : QDialogButtonBox::Cancel)->click();
-            });
-            editor.findChild<QPushButton *>("editConsumableTree")->click();
-            QCOMPARE(project.consumableEffects()->tree(19), withEffect(!accept));
-        }
+        auto inner = tree->topLevelItem(0)->child(0)->child(0)->child(0);
+        auto effect = inner->child(1)->child(0);
+        QVERIFY(dropEffect(tree, effect, inner->child(0)));
+        QCOMPARE(project.consumableEffects()->tree(19), withEffect(false));
+        undo.undo();
+        QCOMPARE(project.consumableEffects()->tree(19), withEffect(true));
+        undo.redo();
         auto reopened = Project::fromRom(project.rom());
         reopened.applyManifest(project.manifest());
         QCOMPARE(reopened.consumableEffects()->tree(19), withEffect(false));
         when = tree->topLevelItem(0);
-        nestedRow = when->child(1)->child(0)->child(0);
+        nestedRow = when->child(0)->child(0)->child(0);
         QVERIFY(dropEffect(tree, nestedRow->child(0)->child(1), when));
         QCOMPARE(project.consumableEffects()->tree(19), (QJsonArray{outer, heal}));
         // Applying a pending native amount rebuilds the overview during the drop.
         editor.selectConsumable(1);
         editor.setAdvancedVisible(true);
         editor.findChild<QSpinBox *>("effectMinimum")->setValue(123);
-        auto condition = tree->topLevelItem(0)->child(1);
+        auto condition = tree->topLevelItem(0)->child(0);
         QVERIFY(dropEffect(tree, condition->child(0)->child(0), condition->child(1)));
         const auto moved = project.consumableEffects()->tree(1).at(0).toObject();
         QVERIFY(moved["then"].toArray().isEmpty());

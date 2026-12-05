@@ -1,11 +1,13 @@
 #include "app/attack_editor.h"
-#include "app/effect_artwork.h"
 #include "app/actor_pose_editor.h"
 #include "app/attack_effect_editor.h"
-#include "app/effect_composer.h"
 #include "app/content_refresh.h"
 #include "app/custom_content.h"
+#include "app/effect_composer.h"
+#include "app/sound_output.h"
 #include "engine/combat_animation_edit.h"
+#include "engine/sound_preview.h"
+#include <QButtonGroup>
 #include <QCheckBox>
 #include <QComboBox>
 #include <QCompleter>
@@ -13,14 +15,17 @@
 #include <QDialogButtonBox>
 #include <QFileDialog>
 #include <QFormLayout>
+#include <QFutureWatcher>
 #include <QGridLayout>
 #include <QGroupBox>
 #include <QHeaderView>
+#include <QHideEvent>
 #include <QInputDialog>
 #include <QLabel>
 #include <QLineEdit>
 #include <QListWidget>
 #include <QPushButton>
+#include <QResizeEvent>
 #include <QScopedValueRollback>
 #include <QScrollArea>
 #include <QShowEvent>
@@ -30,6 +35,8 @@
 #include <QTimer>
 #include <QUndoStack>
 #include <QVBoxLayout>
+#include <QtConcurrent>
+#include <QtEndian>
 #include <algorithm>
 #include <climits>
 #include <cmath>
@@ -574,9 +581,48 @@ AttackEditor::AttackEditor(Project *p, QUndoStack *undo, std::function<void()> c
     auto visualLayout = new QVBoxLayout(visualBox);
     effectSummary_ = text({}, visualLayout);
     effectSummary_->setObjectName("attackEffectSummary");
-    auto effectButton = new QPushButton("Edit visual effect && sound cues…");
-    effectButton->setObjectName("attackEditEffect");
-    visualLayout->addWidget(effectButton);
+    effectPreview_ = new QLabel;
+    effectPreview_->setObjectName("attackInlineEffectPreview");
+    effectPreview_->setAlignment(Qt::AlignCenter);
+    effectPreview_->setWordWrap(true);
+    effectPreview_->setMinimumSize(320, 220);
+    effectPreview_->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Expanding);
+    effectPreview_->setStyleSheet(
+        "background: #242932; color: #f5e8cc; border: 1px solid #8c6c3b; border-radius: 4px; padding: 8px;");
+    visualLayout->addWidget(effectPreview_, 1);
+    auto effectPlaybackRow = new QHBoxLayout;
+    effectPlay_ = new QPushButton("Play");
+    effectPlay_->setObjectName("attackEffectPlay");
+    effectStep_ = new QPushButton("Step");
+    effectStep_->setObjectName("attackEffectStep");
+    effectStep_->setToolTip("Pause and advance one game tick (1/30 second).");
+    effectLoop_ = new QCheckBox("Loop");
+    effectLoop_->setObjectName("attackEffectLoop");
+    effectSoundOutput_ = new SoundOutput(this);
+    effectSound_ = new QCheckBox("Sound");
+    effectSound_->setObjectName("attackEffectSound");
+    effectSound_->setChecked(true);
+    effectPlaybackRow->addWidget(effectPlay_);
+    effectPlaybackRow->addWidget(effectStep_);
+    effectPlaybackRow->addWidget(effectLoop_);
+    effectPlaybackRow->addWidget(effectSound_);
+    effectPlaybackRow->addStretch();
+    effectPlaybackRow->addWidget(new QLabel("View"));
+    auto viewSides = new QButtonGroup(this);
+    for (int side = 0; side < 2; ++side) {
+        auto btn = new QPushButton(side ? "Enemy" : "Player");
+        btn->setObjectName(side ? "attackEffectViewEnemy" : "attackEffectViewPlayer");
+        btn->setCheckable(true);
+        btn->setChecked(!side);
+        viewSides->addButton(btn, side);
+        effectPlaybackRow->addWidget(btn);
+    }
+    visualLayout->addLayout(effectPlaybackRow);
+    effectFramePos_ = text({}, visualLayout);
+    effectFramePos_->setObjectName("attackEffectFramePos");
+    editEffectButton_ = new QPushButton("Edit visual effect && sound cues…");
+    editEffectButton_->setObjectName("attackEditEffect");
+    visualLayout->addWidget(editEffectButton_);
     auto effectSecondaryBtns = new QHBoxLayout;
     composeEffect_ = new QPushButton("Compose multi-part effect…");
     composeEffect_->setObjectName("attackComposeEffect");
@@ -585,37 +631,72 @@ AttackEditor::AttackEditor(Project *p, QUndoStack *undo, std::function<void()> c
     effectSecondaryBtns->addWidget(composeEffect_);
     effectSecondaryBtns->addWidget(resetEffect_);
     visualLayout->addLayout(effectSecondaryBtns);
-    connect(effectButton, &QPushButton::clicked, this, &AttackEditor::editEffect);
+    connect(viewSides, &QButtonGroup::idClicked, this, [this](int side) {
+        if (effectEnemyView_ == bool(side))
+            return;
+        effectEnemyView_ = bool(side);
+        updateEffectStage();
+    });
+    connect(effectSound_, &QCheckBox::toggled, this, [this] {
+        const bool resume = effectPlaying_ || effectPlayRequested_;
+        pauseEffectPlayback();
+        if (resume)
+            startEffectPlayback();
+    });
+    connect(effectPlay_, &QPushButton::clicked, this, [this] {
+        if (effectPlaying_ || effectPlayRequested_)
+            pauseEffectPlayback();
+        else
+            startEffectPlayback();
+        showEffectFrame();
+    });
+    connect(effectStep_, &QPushButton::clicked, this, [this] {
+        if (effectClipTicks_ <= 0)
+            return;
+        const int next = effectLoop_->isChecked()
+                             ? (currentEffectTick() + 1) % effectClipTicks_
+                             : qMin(currentEffectTick() + 1, effectClipTicks_ - 1);
+        pauseEffectPlayback();
+        effectPausedMs_ = (qint64(next) * 1000 + 29) / 30;
+        effectRestartOnPlay_ = next == effectClipTicks_ - 1;
+        showEffectFrame();
+    });
+    effectTimer_ = new QTimer(this);
+    effectTimer_->setInterval(33);
+    connect(effectTimer_, &QTimer::timeout, this, [this] {
+        if (effectPlaying_)
+            showEffectFrame();
+    });
+    effectTimer_->start();
+    connect(editEffectButton_, &QPushButton::clicked, this, &AttackEditor::editEffect);
     connect(composeEffect_, &QPushButton::clicked, this, &AttackEditor::composeEffect);
     connect(resetEffect_, &QPushButton::clicked, this, [this] {
         edit("Restore original attack effect", [](Attack &a) { a.visual = {}; });
     });
-    presLayout->addWidget(visualBox);
+    presLayout->addWidget(visualBox, 1);
 
-    auto animation = new QGroupBox("Class motion preview");
+    auto animation = new QGroupBox("Class motion");
     animation->setObjectName("attackMotionBox");
     auto animationLayout = new QVBoxLayout(animation);
     auto classRow = new QHBoxLayout;
-    classRow->addWidget(new QLabel("Class"));
+    classRow->addWidget(new QLabel("Assigned / caster class"));
     previewClass_ = new QComboBox;
     previewClass_->setObjectName("attackPreviewClass");
     previewClass_->setMinimumContentsLength(14);
     previewClass_->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
     classRow->addWidget(previewClass_, 1);
     animationLayout->addLayout(classRow);
-    liveStage_ = new ActorPoseEditor(project_->rom());
-    liveStage_->setObjectName("attackLiveStage");
-    liveStage_->setMinimumHeight(230);
-    animationLayout->addWidget(liveStage_, 1);
+    motionSummary_ = text({}, animationLayout);
+    motionSummary_->setObjectName("attackMotionSummary");
     auto animationRow = new QHBoxLayout;
-    auto previewButton = new QPushButton("Pop-out preview…"),
+    auto previewButton = new QPushButton("Pop-out motion preview…"),
          animationButton = new QPushButton("Edit in Combat Animations…");
     previewButton->setObjectName("attackPreview");
     animationButton->setObjectName("attackEditAnimation");
     animationRow->addWidget(previewButton);
     animationRow->addWidget(animationButton);
     animationLayout->addLayout(animationRow);
-    presLayout->addWidget(animation, 1);
+    presLayout->addWidget(animation);
 
     presentationScroll->setWidget(presentationPane);
     inspectorSplit->addWidget(presentationScroll);
@@ -629,7 +710,10 @@ AttackEditor::AttackEditor(Project *p, QUndoStack *undo, std::function<void()> c
     connect(search_, &QLineEdit::textChanged, this, [this] { filter(); });
     connect(categoryFilter_, &QComboBox::currentIndexChanged, this, [this] { filter(); });
     connect(previewClass_, &QComboBox::currentIndexChanged, this, [this] {
-        if (!refreshing_) updateLiveStage();
+        if (!refreshing_) {
+            updateMotionSummary();
+            updateEffectStage();
+        }
     });
     connect(list_, &QListWidget::currentRowChanged, this, [this] {
         if (!refreshing_)
@@ -728,9 +812,24 @@ AttackEditor::AttackEditor(Project *p, QUndoStack *undo, std::function<void()> c
     });
     refresh();
 }
+AttackEditor::~AttackEditor() {
+    if (effectSoundOutput_)
+        effectSoundOutput_->stop();
+    if (effectCancel_)
+        effectCancel_->store(true);
+}
 void AttackEditor::showEvent(QShowEvent *event) {
     QWidget::showEvent(event);
-    updateLiveStage();
+    updateEffectStage();
+}
+void AttackEditor::hideEvent(QHideEvent *event) {
+    pauseEffectPlayback();
+    QWidget::hideEvent(event);
+}
+void AttackEditor::resizeEvent(QResizeEvent *event) {
+    QWidget::resizeEvent(event);
+    if (!effectClip_.isEmpty())
+        showEffectFrame();
 }
 int AttackEditor::selected() const {
     return list_->currentItem() ? list_->currentItem()->data(Qt::UserRole).toInt() : -1;
@@ -1047,20 +1146,28 @@ void AttackEditor::showAttack() {
     }
     if (effectSummary_) {
         const int retailEff = u8(a.data, 0) < 2 ? -1 : EffectPlayer::retailEffect(a.animation);
+        const auto effNames = effectNames(project_->rom());
         QStringList summaryParts;
         if (templ) {
             summaryParts << "Uses the resolved spell's visual effect and sound cues.";
         } else {
-            if (a.visual.frames)
+            if (a.visual.frames) {
                 summaryParts << QString("<b>Custom frame sequence:</b> %1 frames · start delay %2 ticks")
                                     .arg(a.visual.frames->frames.size())
                                     .arg(a.visual.delay);
-            else if (a.visual.nativeEffect >= 0)
-                summaryParts << QString("<b>ROM effect #%1</b> (override)").arg(a.visual.nativeEffect);
-            else if (retailEff >= 0)
-                summaryParts << QString("<b>Original ROM effect #%1</b>").arg(retailEff);
-            else
-                summaryParts << "<b>Physical strike</b> (no spell overlay assigned)";
+            } else if (a.visual.nativeEffect >= 0) {
+                const auto label = effNames.value(a.visual.nativeEffect);
+                summaryParts << QString("<b>ROM effect #%1</b>%2 (override)")
+                                    .arg(a.visual.nativeEffect)
+                                    .arg(label.isEmpty() ? QString() : " · " + label.toHtmlEscaped());
+            } else if (retailEff >= 0) {
+                const auto label = effNames.value(retailEff);
+                summaryParts << QString("<b>Original ROM effect #%1</b>%2")
+                                    .arg(retailEff)
+                                    .arg(label.isEmpty() ? QString() : " · " + label.toHtmlEscaped());
+            } else {
+                summaryParts << "<b>Physical strike</b> (no separate visual overlay assigned)";
+            }
             if (a.visual.nativeEdited())
                 summaryParts << "Tint / size / offset customized";
             if (a.visual.audio.enabled)
@@ -1068,25 +1175,322 @@ void AttackEditor::showAttack() {
         }
         effectSummary_->setText(summaryParts.join("<br>"));
         const bool hasCustomVisual = a.visual.modified();
+        if (editEffectButton_) editEffectButton_->setEnabled(!templ);
         if (resetEffect_) resetEffect_->setEnabled(!templ && hasCustomVisual);
         if (composeEffect_) composeEffect_->setEnabled(!templ);
     }
-    updateLiveStage();
+    updateMotionSummary();
+    updateEffectStage();
     notice_->clear();
 }
-void AttackEditor::updateLiveStage() {
-    if (!liveStage_ || !isVisible() || selected() < 1 || previewClass_->currentIndex() < 0)
+void AttackEditor::updateMotionSummary() {
+    if (!motionSummary_ || selected() < 1)
         return;
+    const int id = selected();
+    const auto &a = project_->attacks()->entry(id);
+    if (AttackData::isTemplate(a.behavior)) {
+        motionSummary_->setText(
+            "Spell arrays use the resolved spell's character motion. Select a linked spell above to inspect or edit it.");
+        return;
+    }
+    const int cls = previewClass_->currentIndex() >= 0 ? previewClass_->currentData().toInt() : 1;
+    const QString clsText = previewClass_->currentText();
+    bool assigned = false, indirect = false;
+    for (int row = 0; row < users_->rowCount(); ++row) {
+        if (users_->item(row, 0)->data(Qt::UserRole).toInt() == cls) {
+            assigned = true;
+            indirect = users_->item(row, 0)->text().contains("via spell array");
+            break;
+        }
+    }
+    QString poseText;
     try {
-        project_->loadCombatArtwork();
-        const int cls = previewClass_->currentData().toInt();
-        liveStage_->setBodyAnimations(project_->bodyAnimationData());
-        liveStage_->setArtwork(project_->combatArtwork()->previewEdits());
-        liveStage_->selectPrivateSequence(
-            cls, 0, combatAnimationPose(*project_, {cls, 0, selected(), false}));
-        liveStage_->showReplacementPreview();
+        const int pose = combatAnimationPose(*project_, {cls, 0, id, false});
+        poseText = QString(" · Pose state %1").arg(pose);
     } catch (...) {
     }
+    const QString assignment =
+        assigned ? (indirect ? QString("Assigned to <b>%1</b> (via spell array)")
+                             : QString("Assigned to <b>%1</b>"))
+                       .arg(clsText.toHtmlEscaped())
+                 : QString("Previewing caster <b>%1</b> (not assigned to this attack)")
+                       .arg(clsText.toHtmlEscaped());
+    motionSummary_->setText(assignment + poseText +
+                            ". Character movement frames are edited in Combat Animations.");
+}
+void AttackEditor::updateEffectStage() {
+    if (!effectPreview_ || selected() < 1)
+        return;
+    if (!isVisible()) {
+        effectStageKey_ = {};
+        return;
+    }
+    const int id = selected();
+    const int cls = previewClass_->currentIndex() >= 0 ? previewClass_->currentData().toInt() : 1;
+    const auto &a = project_->attacks()->entry(id);
+    const bool templ = AttackData::isTemplate(a.behavior);
+    const EffectStageKey nextKey{id,
+                                 cls,
+                                 a.animation,
+                                 a.targetPattern,
+                                 a.targetSide,
+                                 a.strikeCount,
+                                 u8(a.data, 0),
+                                 u8(a.data, 3),
+                                 effectEnemyView_,
+                                 templ,
+                                 a.visual};
+    if (nextKey == effectStageKey_)
+        return;
+    effectStageKey_ = nextKey;
+    pauseEffectPlayback();
+    effectRestartOnPlay_ = false;
+    effectSoundTrack_.clear();
+    effectCues_.clear();
+    effectSoundReady_ = false;
+    effectSoundPreparing_ = false;
+    if (effectCancel_)
+        effectCancel_->store(true);
+    effectCancel_ = std::make_shared<std::atomic_bool>(false);
+    const auto cancel = effectCancel_;
+    const int generation = ++effectGeneration_;
+    effectClip_.clear();
+    effectHolds_.clear();
+    effectClipTicks_ = 0;
+    effectPausedMs_ = 0;
+    effectPlay_->setEnabled(false);
+    effectStep_->setEnabled(false);
+    effectFramePos_->clear();
+    effectPreview_->setPixmap({});
+    if (templ) {
+        effectPreview_->setText(
+            "Spell array — choose one of the linked spells in Spell array to preview or edit its visual effect and sound cues.");
+        return;
+    }
+    const int inherited = u8(a.data, 0) < 2 ? -1 : EffectPlayer::retailEffect(a.animation);
+    if (inherited < 0 && a.visual.nativeEffect < 0 && !a.visual.frames) {
+        effectPreview_->setText(
+            "Physical strike — uses the character's combat motion with no separate spell overlay.\n\n"
+            "Click “Edit visual effect & sound cues…” or “Compose multi-part effect…” below to add a visual effect.");
+        return;
+    }
+    effectPreview_->setText("Preparing effect preview…");
+    auto watcher = new QFutureWatcher<EffectClip>(this);
+    const auto rom = project_->rom();
+    const auto bodyAnimations = project_->bodyAnimationData();
+    const auto visual = a.visual;
+    const bool enemyPreview = effectEnemyView_;
+    const int inheritedId = std::max(0, inherited);
+    const bool retailStrikes = usesRetailSixStrikes(a, retailTargetPattern(rom, a));
+    const int fixedTarget = -1;
+    const bool allies = effectTargetsAllies(a);
+    const int targetCount =
+        a.targetPattern == 9 || a.targetSide == 3 || a.targetPattern == 1 ? 1 : 5;
+    const int strikes = a.targetPattern == 11 ? a.strikeCount : 0;
+    const int attackAnim = a.animation;
+    connect(watcher, &QFutureWatcher<EffectClip>::finished, this, [this, watcher, generation] {
+        const auto result = watcher->result();
+        watcher->deleteLater();
+        if (generation != effectGeneration_)
+            return;
+        if (!result.error.isEmpty()) {
+            effectPreview_->setPixmap({});
+            effectPreview_->setText(result.error);
+            return;
+        }
+        effectClip_ = result.images;
+        effectHolds_ = result.holds;
+        effectClipTicks_ = result.ticks;
+        effectCues_ = result.audio;
+        auto visibleSamples = [](const QImage &img) {
+            if (img.isNull())
+                return 0;
+            const QImage rgba = img.format() == QImage::Format_RGBA8888
+                                    ? img
+                                    : img.convertToFormat(QImage::Format_RGBA8888);
+            int count = 0;
+            const int sx = std::max(1, rgba.width() / 64);
+            const int sy = std::max(1, rgba.height() / 64);
+            for (int y = 0; y < rgba.height(); y += sy) {
+                const uchar *line = rgba.constScanLine(y);
+                for (int x = 0; x < rgba.width(); x += sx)
+                    if (line[x * 4 + 3] >= 16)
+                        ++count;
+            }
+            return count;
+        };
+        auto frameAtTick = [&](int targetTick) {
+            int t = std::clamp(targetTick, 0, std::max(0, effectClipTicks_ - 1)), idx = 0;
+            while (idx + 1 < effectHolds_.size() && t >= effectHolds_[idx])
+                t -= effectHolds_[idx++];
+            return idx;
+        };
+        int previewTick = 0;
+        if (!effectClip_.isEmpty() && effectClipTicks_ > 0 && visibleSamples(effectClip_[0]) <= 8) {
+            bool found = false;
+            for (const auto &hit : result.contacts) {
+                if (hit.tick >= 0 && hit.tick < effectClipTicks_ &&
+                    visibleSamples(effectClip_[frameAtTick(hit.tick)]) > 8) {
+                    previewTick = hit.tick;
+                    found = true;
+                    break;
+                }
+            }
+            if (!found) {
+                int bestScore = 0, accumTick = 0;
+                for (int i = 0; i < effectClip_.size(); ++i) {
+                    const int score = visibleSamples(effectClip_[i]);
+                    const int hold = i < effectHolds_.size() ? effectHolds_[i] : 1;
+                    if (score > bestScore) {
+                        bestScore = score;
+                        previewTick = std::clamp(accumTick + hold / 2, 0, effectClipTicks_ - 1);
+                    }
+                    accumTick += hold;
+                }
+            }
+        }
+        effectPausedMs_ = (qint64(previewTick) * 1000 + 29) / 30;
+        effectRestartOnPlay_ = previewTick > 0;
+        effectPlay_->setEnabled(effectClipTicks_ > 0);
+        effectStep_->setEnabled(effectClipTicks_ > 0);
+        effectPlaying_ = false;
+        effectPlay_->setText("Play");
+        showEffectFrame();
+    });
+    watcher->setFuture(QtConcurrent::run(
+        [rom, bodyAnimations, visual, inheritedId, cls, cancel, enemyPreview, allies, targetCount,
+         strikes, attackAnim, fixedTarget, retailStrikes] {
+            EffectPlayer::Scene scene;
+            scene.bodyAnimations = bodyAnimations;
+            scene.sourceClass = cls;
+            scene.enemyCaster = enemyPreview;
+            scene.allies = allies;
+            scene.fixedTargetCell = fixedTarget;
+            scene.retailSixStrikes = retailStrikes;
+            scene.targetCount = fixedTarget >= 0 ? 1 : targetCount;
+            scene.strikeCount = strikes;
+            scene.attack = attackAnim;
+            return renderEffectClip(rom, visual, inheritedId, scene, cancel);
+        }));
+}
+int AttackEditor::currentEffectTick() const {
+    if (effectClipTicks_ <= 0)
+        return 0;
+    return int(qMin<qint64>(effectPlaybackPosition() * 30 / 1000, effectClipTicks_ - 1));
+}
+qint64 AttackEditor::effectPlaybackPosition() const {
+    return effectPlaying_
+               ? (effectSoundPlaying_ ? effectSoundOffsetMs_ + effectSoundOutput_->positionMs()
+                                      : effectPausedMs_ + effectClock_.elapsed())
+               : effectPausedMs_;
+}
+qint64 AttackEditor::effectPlaybackDuration() const {
+    const qint64 visual = qint64(effectClipTicks_) * 1000 / 30;
+    return effectSound_->isChecked() ? qMax(visual, qint64(effectSoundTrack_.size() / 128))
+                                     : visual;
+}
+void AttackEditor::pauseEffectPlayback() {
+    effectPausedMs_ = effectPlaybackPosition();
+    effectPlaying_ = effectPlayRequested_ = effectSoundPlaying_ = false;
+    if (effectSoundOutput_)
+        effectSoundOutput_->stop();
+    if (effectPlay_)
+        effectPlay_->setText("Play");
+}
+void AttackEditor::startEffectPlayback() {
+    if (effectClipTicks_ <= 0)
+        return;
+    if (effectRestartOnPlay_) {
+        effectPausedMs_ = 0;
+        effectRestartOnPlay_ = false;
+    }
+    effectPlayRequested_ = true;
+    if (effectSound_->isChecked() && !effectCues_.isEmpty() && !effectSoundReady_) {
+        effectPlay_->setText("Loading…");
+        if (effectSoundPreparing_)
+            return;
+        effectSoundPreparing_ = true;
+        struct SoundResult {
+            SoundPreview sound;
+            QString error;
+        };
+        auto watcher = new QFutureWatcher<SoundResult>(this);
+        const int generation = effectGeneration_;
+        connect(watcher, &QFutureWatcherBase::finished, this, [this, watcher, generation] {
+            const auto result = watcher->result();
+            watcher->deleteLater();
+            if (generation != effectGeneration_)
+                return;
+            effectSoundPreparing_ = false;
+            effectSoundReady_ = true;
+            effectSoundTrack_ = result.sound.pcm;
+            if (!result.error.isEmpty())
+                notice_->setText("Sound preview unavailable: " + result.error);
+            if (effectPlayRequested_)
+                startEffectPlayback();
+        });
+        watcher->setFuture(QtConcurrent::run(
+            [rom = project_->rom(), cues = effectCues_, ticks = effectClipTicks_,
+             cancel = effectCancel_] {
+                SoundResult result;
+                try {
+                    result.sound = renderSoundTimeline(rom, cues, ticks, cancel);
+                } catch (const std::exception &e) {
+                    result.error = QString::fromUtf8(e.what());
+                }
+                return result;
+            }));
+        return;
+    }
+    if (effectPausedMs_ >= effectPlaybackDuration() - 1)
+        effectPausedMs_ = 0;
+    effectSoundPlaying_ = false;
+    if (effectSound_->isChecked() && !effectSoundTrack_.isEmpty()) {
+        const auto offset = qBound<qint64>(0, effectPausedMs_ * 32 * 4, effectSoundTrack_.size());
+        auto pcm = effectSoundTrack_.mid(offset);
+        if (!pcm.isEmpty()) {
+            try {
+                effectSoundOutput_->play(std::move(pcm));
+                effectSoundPlaying_ = true;
+                effectSoundOffsetMs_ = effectPausedMs_;
+            } catch (const std::exception &e) {
+                notice_->setText(QString::fromUtf8(e.what()));
+            }
+        }
+    }
+    effectPlaying_ = true;
+    effectPlayRequested_ = false;
+    effectClock_.restart();
+    effectPlay_->setText("Pause");
+}
+void AttackEditor::showEffectFrame() {
+    if (effectPlaying_ && effectPlaybackPosition() >= effectPlaybackDuration()) {
+        pauseEffectPlayback();
+        if (effectLoop_->isChecked()) {
+            effectPausedMs_ = 0;
+            startEffectPlayback();
+        }
+    }
+    if (effectClip_.isEmpty() || effectClipTicks_ <= 0)
+        return;
+    int tick = currentEffectTick(), index = 0;
+    while (index + 1 < effectHolds_.size() && tick >= effectHolds_[index])
+        tick -= effectHolds_[index++];
+    const auto &image = effectClip_[index];
+    if (image.isNull())
+        return;
+    const QString cuesText =
+        effectCues_.isEmpty() ? QString("no sound cues")
+                              : QString("%1 sound %2")
+                                    .arg(effectCues_.size())
+                                    .arg(effectCues_.size() == 1 ? "cue" : "cues");
+    effectFramePos_->setText(
+        QString("Frame %1 / %2 · 30 fps · %3").arg(currentEffectTick() + 1).arg(effectClipTicks_).arg(cuesText));
+    const QSize targetSize = effectPreview_->contentsRect().size();
+    effectPreview_->setPixmap(
+        QPixmap::fromImage(effectChecker(image))
+            .scaled(targetSize.width() > 16 ? targetSize : QSize(320, 210), Qt::KeepAspectRatio,
+                    Qt::FastTransformation));
 }
 void AttackEditor::publish(const AttackData &next, const QString &title) {
     if (next.json() != project_->attacks()->json())
@@ -1108,6 +1512,7 @@ void AttackEditor::edit(const QString &title, const std::function<void(Attack &)
 void AttackEditor::editEffect() {
     if (selected() < 1)
         return;
+    pauseEffectPlayback();
     try {
         const int id = selected();
         const auto before = project_->attacks()->entry(id);
@@ -1131,6 +1536,7 @@ void AttackEditor::editEffect() {
 }
 void AttackEditor::composeEffect() {
     if (selected() < 1) return;
+    pauseEffectPlayback();
     try {
         const int id = selected();
         const auto before = project_->attacks()->entry(id);

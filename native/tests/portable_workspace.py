@@ -382,15 +382,13 @@ def interaction_audit(client):
         call("clipboard",text="Portable")
         assert call("clipboard")=="Portable"
         ui.page("Items and Shops","Consumables");call("select",name="consumablesTable",index=[1])
-        call("activate",name="editConsumableTree")
-        tree=ui.field("itemEffectTree")
+        tree=ui.field("consumableTreeOverview")
         # Root WHEN, its IF, and the THEN and ELSE branch rows.
         for parent in ([0],[0,0],[0,0,0]):
             call("expand",id=tree["id"],index=parent)
         dest=call("cell",id=tree["id"],index=[0,0,1])
         call("transfer",id=dest["viewport"],x=dest["x"],y=dest["y"],
              **{"from":tree["id"],"index":[0,0,0,0],"action":"move"})
-        ui.button("OK")
         call("activate",name="editConsumableVisual")
         ui.button("Import sequence…")
         ui.button("Files…")

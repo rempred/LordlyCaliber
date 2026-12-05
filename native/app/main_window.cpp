@@ -1219,7 +1219,11 @@ QWidget *MainWindow::createRecordWorkspace(Table table) {
         if (project_->consumableEffects()) {
             effects = new ConsumableEditor(project_.get(), undo_, [this] { updateStatus(); });
             connect(advancedConsumables, &QCheckBox::toggled, effects, &ConsumableEditor::setAdvancedVisible);
-            addInspectorPage(effects, "Effects");
+            auto scroll = new QScrollArea;
+            scroll->setWidgetResizable(true);
+            scroll->setFrameShape(QFrame::NoFrame);
+            scroll->setWidget(effects);
+            addInspectorPage(scroll, "Effects");
         } else {
             auto unavailable = new QLabel("Effect editing is unavailable for this ROM.");
             unavailable->setWordWrap(true);
