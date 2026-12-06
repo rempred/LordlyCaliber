@@ -1,4 +1,5 @@
 #pragma once
+#include "engine/change_report.h"
 #include <QWidget>
 #include <functional>
 class QComboBox;
@@ -12,7 +13,9 @@ namespace lordly {
 class Project;
 class NamesTextEditor final : public QWidget {
   public:
-    NamesTextEditor(Project *,QUndoStack *,std::function<void()> changed,QWidget *parent=nullptr);
+    NamesTextEditor(Project *,QUndoStack *,std::function<void()> changed,
+                    QWidget *parent=nullptr,
+                    std::function<void(const EditLocation &)> navigate={});
   private:
     void refresh();
     void selection();
@@ -20,15 +23,17 @@ class NamesTextEditor final : public QWidget {
     void addName();
     void removeName();
     void filter();
+    void jumpToEditor();
     Project *project_;
     QUndoStack *undo_;
     std::function<void()> changed_;
+    std::function<void(const EditLocation &)> navigate_;
     QComboBox *kind_;
     QLineEdit *search_,*text_;
     QTableWidget *table_;
     QLabel *scope_,*error_;
     QCheckBox *shared_;
-    QPushButton *add_,*remove_;
+    QPushButton *add_,*remove_,*jump_=nullptr;
     bool loading_=false;
 };
 }

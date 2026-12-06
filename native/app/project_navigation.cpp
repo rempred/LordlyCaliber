@@ -438,6 +438,8 @@ void MainWindow::navigateTo(const EditLocation &location) {
             for (auto widget : findChildren<QWidget *>())
                 if (auto mv = dynamic_cast<MovementTypesEditor *>(widget)) {
                     destination = mv;
+                    if (id > 0)
+                        tryList("movementTypesList", id, Qt::UserRole, nullptr);
                     break;
                 }
         } else if (kind == "Weapon types" || kind == "weaponTypes") {
@@ -468,8 +470,15 @@ void MainWindow::navigateTo(const EditLocation &location) {
                 {"Cutscenes", "cutsceneScenes"},
                 {"Cutscene events", "cutsceneScenes"}};
             if (panels.contains(kind)) destination = findChild<QWidget *>(panels.value(kind));
-            else if (kind == "Attack names" || kind == "attackCaptions") destination = findTypedWidget<AttackCaptionEditor>(this);
-            else if (kind == "Effect library" || kind == "effectLibrary") destination = findTypedWidget<EffectLibraryEditor>(this);
+            else if (kind == "Battle name banners" || kind == "Attack names" || kind == "attackCaptions")
+                destination = findTypedWidget<AttackCaptionEditor>(this);
+            else if (kind == "Effect library" || kind == "effectLibrary") {
+                if (auto *eff = findTypedWidget<EffectLibraryEditor>(this)) {
+                    destination = eff;
+                    if (!location.key.isEmpty())
+                        eff->selectSavedEffect(location.key);
+                }
+            }
             else if (location.key == "description") {
                 if (agentSession_) {
                     for (auto widget : findChildren<QWidget *>())
@@ -638,7 +647,7 @@ void MainWindow::buildNavigateMenu() {
                   [this] { reveal(findTypedWidget<ArtEditor>(this)); });
         addTarget(artMenu, "Class Category Icons", "navCategoryIcons",
                   [this] { reveal(findTypedWidget<CategoryIconEditor>(this)); });
-        addTarget(artMenu, "Attack Name Banners", "navAttackNames",
+        addTarget(artMenu, "Battle Name Banners", "navAttackNames",
                   [this] { reveal(findTypedWidget<AttackCaptionEditor>(this)); });
         addTarget(artMenu, "Shared Actor Sprites", "navSharedActorSprites",
                   [this] { reveal(findTypedWidget<CombatEditor>(this)); });
@@ -750,7 +759,7 @@ void MainWindow::openQuickSwitcher() {
                  "variables switches 256", true,
                  [this] { reveal(findTypedWidget<StoryFlagsEditor>(this)); });
         addEntry(JumpScope::Editors, "Editor", "Names & Descriptions",
-                 "Story and Cutscenes → Names and Descriptions", "personal names strings", true,
+                 "Names and Descriptions", "personal names strings help text", true,
                  [this] { reveal(findTypedWidget<NamesTextEditor>(this)); });
         addEntry(JumpScope::Editors, "Editor", "Portraits", "Sprites and Portraits → Portraits",
                  "faces avatars", true,
@@ -763,8 +772,8 @@ void MainWindow::openQuickSwitcher() {
         addEntry(JumpScope::Editors, "Editor", "Class Category Icons",
                  "Sprites and Portraits → Class category icons", "crests family icons", true,
                  [this] { reveal(findTypedWidget<CategoryIconEditor>(this)); });
-        addEntry(JumpScope::Editors, "Editor", "Attack Names",
-                 "Sprites and Portraits → Attack names", "battle banners captions 90x15", true,
+        addEntry(JumpScope::Editors, "Editor", "Battle Name Banners",
+                 "Sprites and Portraits → Battle name banners", "attack names captions 90x15", true,
                  [this] { reveal(findTypedWidget<AttackCaptionEditor>(this)); });
         addEntry(JumpScope::Editors, "Editor", "Shared Actor Sprites",
                  "Sprites and Portraits → Shared actor sprites", "combat sheets", true,

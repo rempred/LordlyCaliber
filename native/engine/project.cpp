@@ -173,6 +173,13 @@ const QVector<Field> &fields(Table table) {
                                                {"raw11", "Raw byte 11", "Advanced", 11}};
     return table == Table::Classes ? classes : table == Table::Items ? items : consumables;
 }
+Project Project::fromRawRom(Rom rom, const QJsonObject &catalog) {
+    rom.requireSupported();
+    Project p;
+    p.rom_ = std::move(rom);
+    p.catalog_ = catalog;
+    return p;
+}
 Project Project::fromRom(Rom rom, const QJsonObject &catalog) {
     rom.requireSupported();
     Project p;
@@ -978,6 +985,16 @@ void Project::loadScenarios() {
 void Project::loadWorld() {
     if (!world_)
         world_ = ScenarioWorld::load(rom());
+    QSet<int> editableKeys;
+    for (const auto &value : scenarioBattlefields_)
+        editableKeys.insert(value.toObject()["key"].toInt());
+    world_->setEditableSiteKeys(editableKeys);
+}
+bool Project::isAuthoredScenario(int key) const {
+    for (const auto &value : scenarioBattlefields_)
+        if (value.toObject()["key"].toInt() == key)
+            return true;
+    return false;
 }
 void Project::loadCampaignMap() { if (!campaignMap_) campaignMap_.emplace(rom_); }
 void Project::setCampaignMap(const QJsonObject &value) { loadCampaignMap(); campaignMap_->apply(value); }

@@ -64,6 +64,7 @@ class Project {
   public:
     enum class SourcePolicy { RequireMatch, ImportIntoCurrentRom };
     static Project fromRom(Rom rom, const QJsonObject &catalog = {});
+    static Project fromRawRom(Rom rom, const QJsonObject &catalog = {});
     const Rom &rom() const {
         return battlefieldRom_ ? *battlefieldRom_ : rom_;
     }
@@ -176,6 +177,7 @@ class Project {
     void createScenarioBattlefield(int targetKey, int sourceKey, const QString &mode,
                                    const QString &name);
     const QJsonArray &scenarioBattlefields() const { return scenarioBattlefields_; }
+    bool isAuthoredScenario(int key) const;
     QString scenarioName(int key) const;
     void loadWorld();
     const std::optional<ScenarioWorld> &world() const {

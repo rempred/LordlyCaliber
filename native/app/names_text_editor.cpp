@@ -1,6 +1,8 @@
 #include "app/names_text_editor.h"
 #include "app/content_refresh.h"
+#include "app/sprite_library_command.h"
 #include "app/text_workspace.h"
+#include "engine/effect_composition.h"
 #include "engine/project.h"
 #include <QCheckBox>
 #include <QComboBox>
@@ -27,15 +29,16 @@ class NameCommand final : public QUndoCommand {
     Project *project_;Project before_,after_;
 };
 }
-NamesTextEditor::NamesTextEditor(Project *project,QUndoStack *undo,std::function<void()> changed,QWidget *parent)
-    :QWidget(parent),project_(project),undo_(undo),changed_(std::move(changed)) {
+NamesTextEditor::NamesTextEditor(Project *project,QUndoStack *undo,std::function<void()> changed,QWidget *parent,std::function<void(const EditLocation &)> navigate)
+    :QWidget(parent),project_(project),undo_(undo),changed_(std::move(changed)),navigate_(std::move(navigate)) {
     setObjectName("namesTextEditor");
     auto outer=new QVBoxLayout(this);auto pages=new QTabWidget;outer->addWidget(pages);
     auto names=new QWidget;auto layout=new QVBoxLayout(names);pages->addTab(names,"Names");
     auto toolbar=new QHBoxLayout;kind_=new QComboBox;kind_->setObjectName("nameTableKind");
     for(const auto &[label,key]:QVector<QPair<QString,QString>>{
         {"Classes","classes"},{"Equipment","items"},{"Consumables and treasures","consumables"},
-        {"Attacks and spells","attacks"},{"Character personal names","personal"},
+        {"Attacks and spells","attacks"},{"Movement types","movementTypes"},
+        {"Saved visual effects & sprites","sprites"},{"Character personal names","personal"},
         {"Random names · Male","random0"},{"Random names · Female","random1"},{"Random names · Creatures","random2"},
         {"World map locations","locations"},{"Towns and other sites","towns"},
         {"Class families","families"},{"Custom weapon types","weaponTypes"}})kind_->addItem(label,key);
@@ -43,6 +46,10 @@ NamesTextEditor::NamesTextEditor(Project *project,QUndoStack *undo,std::function
     search_->setPlaceholderText("Find a name or ID…");search_->setClearButtonEnabled(true);toolbar->addWidget(search_,1);
     add_=new QPushButton("Add name…");add_->setObjectName("nameTableAdd");toolbar->addWidget(add_);
     remove_=new QPushButton("Remove name");remove_->setObjectName("nameTableRemove");toolbar->addWidget(remove_);
+    if (navigate_) {
+        jump_=new QPushButton("Open in editor");jump_->setObjectName("nameTableJump");toolbar->addWidget(jump_);
+        connect(jump_,&QPushButton::clicked,this,[this]{jumpToEditor();});
+    }
     layout->addLayout(toolbar);
     table_=new QTableWidget;table_->setObjectName("nameTable");table_->setColumnCount(2);table_->setHorizontalHeaderLabels({"ID","Name"});
     table_->horizontalHeader()->setSectionResizeMode(0,QHeaderView::ResizeToContents);table_->horizontalHeader()->setStretchLastSection(true);
@@ -53,7 +60,7 @@ NamesTextEditor::NamesTextEditor(Project *project,QUndoStack *undo,std::function
     auto rename=new QPushButton("Rename");rename->setObjectName("nameTableRename");edit->addWidget(rename);layout->addLayout(edit);
     shared_=new QCheckBox("Rename all attacks sharing this name");shared_->setObjectName("nameTableShared");shared_->setChecked(true);layout->addWidget(shared_);
     error_=new QLabel;error_->setWordWrap(true);error_->setObjectName("nameTableError");layout->addWidget(error_);
-    pages->addTab(createTextWorkspace(project_,undo_,changed_),"Descriptions and help text");
+    pages->addTab(createTextWorkspace(project_,undo_,changed_,navigate_),"Descriptions and help text");
     connect(kind_,&QComboBox::currentIndexChanged,this,[this]{refresh();});
     connect(table_,&QTableWidget::currentCellChanged,this,[this]{selection();});
     connect(search_,&QLineEdit::textChanged,this,[this]{filter();});
@@ -66,11 +73,17 @@ NamesTextEditor::NamesTextEditor(Project *project,QUndoStack *undo,std::function
 }
 void NamesTextEditor::refresh() {
     if(loading_)return;loading_=true;
+    const QString selectedKey=table_->currentRow()>=0?table_->item(table_->currentRow(),0)->data(Qt::UserRole).toString():QString{};
     const int selected=table_->currentRow()>=0?table_->item(table_->currentRow(),0)->text().toInt():-1;
     const QSignalBlocker block(table_);table_->setRowCount(0);error_->clear();
-    auto add=[&](int id,const QString &text) {
-        const int row=table_->rowCount();table_->insertRow(row);table_->setItem(row,0,new QTableWidgetItem(QString::number(id)));
-        table_->setItem(row,1,new QTableWidgetItem(text));if(id==selected)table_->setCurrentCell(row,1);
+    auto add=[&](int id,const QString &text,const QString &strId={}) {
+        const int row=table_->rowCount();table_->insertRow(row);
+        auto *idItem=new QTableWidgetItem(strId.isEmpty()?QString::number(id):strId);
+        if(!strId.isEmpty())idItem->setData(Qt::UserRole,strId);
+        table_->setItem(row,0,idItem);
+        table_->setItem(row,1,new QTableWidgetItem(text));
+        if((!strId.isEmpty() && strId==selectedKey) || (strId.isEmpty() && id==selected))
+            table_->setCurrentCell(row,1);
     };
     try {
         const auto kind=kind_->currentData().toString();
@@ -81,6 +94,11 @@ void NamesTextEditor::refresh() {
         } else if(kind=="attacks") {
             project_->loadAttacks();for(int id=1;id<project_->attacks()->entries().size();++id)
                 if(!project_->contentDeleted(kind,id))add(id,decodeText(project_->attacks()->entry(id).name));
+        } else if(kind=="movementTypes") {
+            const auto entries=project_->movementTypes().entries();
+            for(auto it=entries.cbegin();it!=entries.cend();++it)add(it.key(),it.value().name);
+        } else if(kind=="sprites") {
+            for(const auto &asset:project_->sprites().assets())add(0,asset.name,asset.id);
         } else if(kind=="personal") {
             const auto names=project_->personalNames().names();for(int id=0;id<names.size();++id)add(id,QString::fromLatin1(names[id]));
         } else if(kind.startsWith("random")) {
@@ -115,12 +133,15 @@ void NamesTextEditor::selection() {
     const bool random=kind.startsWith("random");add_->setVisible(random);remove_->setVisible(random);
     add_->setEnabled(random && project_->nameTables() && project_->nameTables()->randomCount(kind.right(1).toInt())<NameTables::randomCapacity);
     remove_->setEnabled(random && row>=0 && table_->item(row,0)->text().toInt()>=256);
+    if (jump_) jump_->setEnabled(row >= 0 && !random);
     if(row<0)return;const int id=table_->item(row,0)->text().toInt();
     if(kind=="attacks")scope_->setText(QString("%1 attacks share this name.").arg(project_->attacks()->sharingName(id).size()));
     if(kind=="personal") {
         int users=0;const auto names=project_->personalNames();for(int cls=0;cls<project_->records(Table::Classes).size();++cls)users+=names.assignment(cls)==id;
         scope_->setText(QString("Used by %1 identity classes for newly created characters.").arg(users));text_->setMaxLength(16);
     }
+    if(kind=="movementTypes")text_->setMaxLength(80);
+    if(kind=="sprites")text_->setMaxLength(120);
     if(kind.startsWith("random"))text_->setMaxLength(12);
     if(kind=="locations")text_->setMaxLength(48);
     if(kind=="towns")text_->setMaxLength(20);
@@ -130,16 +151,82 @@ void NamesTextEditor::selection() {
     }
     scope_->setVisible(!scope_->text().isEmpty());
 }
+void NamesTextEditor::jumpToEditor() {
+    const int row = table_->currentRow();
+    if (!navigate_ || row < 0) return;
+    const auto kind = kind_->currentData().toString();
+    const int id = table_->item(row, 0)->text().toInt();
+    if (kind == "classes" || kind == "items" || kind == "consumables" || kind == "attacks")
+        navigate_({kind, id});
+    else if (kind == "locations")
+        navigate_({"campaignNode", id});
+    else if (kind == "towns")
+        navigate_({"town", id});
+    else if (kind == "families")
+        navigate_({"family", id});
+    else if (kind == "weaponTypes")
+        navigate_({"Weapon types"});
+    else if (kind == "movementTypes")
+        navigate_({"Movement types", id});
+    else if (kind == "sprites") {
+        const QString sid = table_->item(row, 0)->data(Qt::UserRole).toString();
+        bool isEffect = false;
+        for (const auto &a : project_->sprites().assets()) {
+            if (a.id == sid) {
+                isEffect = EffectComposition::contains(a);
+                break;
+            }
+        }
+        if (isEffect)
+            navigate_({"Effect library", -1, -1, sid});
+        else
+            navigate_({"sprites", -1, -1, sid});
+    } else if (kind == "personal") {
+        int clsId = 1;
+        const auto names = project_->personalNames();
+        for (int c = 0; c < project_->records(Table::Classes).size(); ++c) {
+            if (names.assignment(c) == id) { clsId = c; break; }
+        }
+        navigate_({"classes", clsId, -1, "section:Identity"});
+    }
+}
 void NamesTextEditor::applyName() {
     const int row=table_->currentRow();if(row<0)return;
     const int id=table_->item(row,0)->text().toInt();const auto text=text_->text(),kind=kind_->currentData().toString();
     if(text==table_->item(row,1)->text())return;
     try {
+        if (kind == "sprites") {
+            const QString sid = table_->item(row, 0)->data(Qt::UserRole).toString();
+            auto asset = project_->sprites().asset(sid);
+            const QString clean = text.trimmed();
+            if (clean.isEmpty()) throw Error("Enter a sprite or effect name");
+            asset.name = clean.left(120);
+            if (EffectComposition::contains(asset)) {
+                auto comp = EffectComposition::fromAsset(asset);
+                comp.name = asset.name;
+                asset = comp.bake();
+            }
+            asset.validate();
+            auto library = project_->sprites();
+            library.replace(asset);
+            undo_->push(new SpriteLibraryCommand(project_, "Rename sprite asset", std::move(library)));
+            error_->clear();
+            return;
+        }
         auto next=*project_;
         if(kind=="classes")next.setClassNameBytes(id,encodeClassName(text));
         else if(kind=="items")next.setItemNameBytes(id,encodeItemName(text,itemNameFont(next.itemNameBytes(id))));
         else if(kind=="attacks") {auto model=*next.attacks();model.rename(id,text,shared_->isChecked());next.setAttacks(model.json());}
-        else if(kind=="personal") {auto model=next.personalNames();model.rename(id,text);next.setPersonalNames(model.json());}
+        else if(kind=="movementTypes") {
+            auto mv=next.movementTypes();
+            if(!mv.entries().contains(id))throw Error("Unknown movement type");
+            auto entry=mv.entries().value(id);
+            const QString clean=text.trimmed();
+            if(clean.isEmpty())throw Error("Enter a movement type name");
+            entry.name=clean;
+            mv.set(id,entry);
+            next.setMovementTypes(mv.json());
+        } else if(kind=="personal") {auto model=next.personalNames();model.rename(id,text);next.setPersonalNames(model.json());}
         else if(kind.startsWith("random") || kind=="consumables") {
             auto model=*next.nameTables();if(kind=="consumables")model.setConsumableName(id,text);else model.setRandomName(kind.right(1).toInt(),id,text);
             next.setNameTables(model.json());

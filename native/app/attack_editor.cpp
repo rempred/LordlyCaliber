@@ -5,6 +5,7 @@
 #include "app/custom_content.h"
 #include "app/effect_composer.h"
 #include "app/sound_output.h"
+#include "app/text_workspace.h"
 #include "engine/combat_animation_edit.h"
 #include "engine/sound_preview.h"
 #include <QButtonGroup>
@@ -576,6 +577,17 @@ AttackEditor::AttackEditor(Project *p, QUndoStack *undo, std::function<void()> c
     });
     presLayout->addWidget(bannerBox);
 
+    auto descBox = new QGroupBox("In-game help description");
+    descBox->setObjectName("attackDescriptionBox");
+    auto descLayout = new QVBoxLayout(descBox);
+    descriptionPanel_ = new DescriptionPanel(project_, undo_, [this] {
+        if (changed_)
+            changed_();
+    });
+    descriptionPanel_->setObjectName("attackDescriptionPanel");
+    descLayout->addWidget(descriptionPanel_);
+    presLayout->addWidget(descBox);
+
     auto visualBox = new QGroupBox("Visual effect && sound");
     visualBox->setObjectName("attackVisualBox");
     auto visualLayout = new QVBoxLayout(visualBox);
@@ -1134,6 +1146,8 @@ void AttackEditor::showAttack() {
                            .arg(a.animation)
                            .arg(QString::fromLatin1(a.data.toHex(' '))));
     showUsers();
+    if (descriptionPanel_)
+        descriptionPanel_->selectDescription("actions", id);
     if (bannerPreview_) {
         const auto pixels = attacks.captionPixels(id);
         bannerPreview_->setPixmap(QPixmap::fromImage(renderCaption(pixels))

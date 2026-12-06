@@ -232,15 +232,50 @@ int main(int argc, char **argv) {
         QFile catalog(":/catalog.json");
         if (!catalog.open(QIODevice::ReadOnly))
             throw lordly::Error("Missing record catalog");
-        auto project =
-            lordly::Project::fromRom(lordly::Rom::open(parser.value("rom")),
-                                     QJsonDocument::fromJson(catalog.readAll()).object());
-        project.loadTexts();
-        if (project.rom().revision() == 0) {
-            project.loadPromotion();
-            project.loadShops();
-            project.loadConsumableEffects();
-            project.loadEncounters();
+        const auto catalogObj = QJsonDocument::fromJson(catalog.readAll()).object();
+        auto openedRom = lordly::Rom::open(parser.value("rom"));
+        const bool vanillaRom = openedRom.isVanillaRetail();
+        QStringList cliWarnings;
+        if (!vanillaRom) {
+            cliWarnings << "Non-vanilla input ROM detected: opening a clean retail ROM plus a "
+                           ".lcproject file is the supported authoring workflow. Pre-existing ROM "
+                           "byte edits outside the project file are not tracked by structured GUI "
+                           "domains.";
+        }
+        const bool readOnlyFallbackAllowed =
+            !vanillaRom && !workspace && !parser.isSet("project") &&
+            !parser.isSet("save-project") && !parser.isSet("output") &&
+            !parser.isSet("build-plan") && !parser.isSet("build-dir");
+        bool rawRomFallback = false;
+        lordly::Project project;
+        try {
+            project = lordly::Project::fromRom(openedRom, catalogObj);
+            auto tryLoad = [&](auto fn, const char *domainName) {
+                try {
+                    fn();
+                } catch (const lordly::Error &e) {
+                    if (vanillaRom)
+                        throw;
+                    cliWarnings << QString("Domain loader skipped on non-vanilla ROM (%1): %2")
+                                       .arg(QString::fromLatin1(domainName),
+                                            QString::fromUtf8(e.what()));
+                }
+            };
+            tryLoad([&] { project.loadTexts(); }, "texts");
+            if (project.rom().revision() == 0) {
+                tryLoad([&] { project.loadPromotion(); }, "promotion");
+                tryLoad([&] { project.loadShops(); }, "shops");
+                tryLoad([&] { project.loadConsumableEffects(); }, "consumableEffects");
+                tryLoad([&] { project.loadEncounters(); }, "encounters");
+            }
+        } catch (const lordly::Error &e) {
+            if (!readOnlyFallbackAllowed)
+                throw;
+            project = lordly::Project::fromRawRom(openedRom, catalogObj);
+            rawRomFallback = true;
+            cliWarnings << QString("Structured project loaders unavailable on non-vanilla ROM (%1); "
+                                   "running in raw-ROM inspection fallback mode.")
+                               .arg(QString::fromUtf8(e.what()));
         }
         if (parser.isSet("project")) {
             const auto manifest = lordly::Project::readProject(parser.value("project"));
@@ -338,16 +373,22 @@ int main(int argc, char **argv) {
             {"onboarding", lordly::agentOnboarding()},
             {"title", project.rom().title()},
             {"revision", project.rom().revision()},
-            {"classes", project.records(lordly::Table::Classes).size()},
-            {"items", project.records(lordly::Table::Items).size()},
-            {"consumables", project.records(lordly::Table::Consumables).size()},
+            {"vanillaRom", vanillaRom},
+            {"classes", rawRomFallback ? 0 : project.records(lordly::Table::Classes).size()},
+            {"items", rawRomFallback ? 0 : project.records(lordly::Table::Items).size()},
+            {"consumables", rawRomFallback ? 0 : project.records(lordly::Table::Consumables).size()},
             {"consumableEffectModels",
              project.consumableEffects() ? project.consumableEffects()->models().size() : 0},
             {"shops", project.shops() ? project.shops()->size() - 1 : 0},
             {"encounterPools", project.encounters() ? lordly::Encounters::poolCount : 0},
-            {"changedEntries", project.changedRecords()},
+            {"changedEntries", rawRomFallback ? 0 : project.changedRecords()},
             {"pendingImportedSections",
-             QJsonArray::fromStringList(project.pendingLegacySections())}};
+             rawRomFallback ? QJsonArray{}
+                            : QJsonArray::fromStringList(project.pendingLegacySections())}};
+        if (rawRomFallback)
+            report["rawRomFallback"] = true;
+        if (!cliWarnings.isEmpty())
+            report["warnings"] = QJsonArray::fromStringList(cliWarnings);
         if (parser.isSet("directors") || parser.isSet("scene")) {
             const auto directors = lordly::Directors::load(project.rom());
             QJsonObject classes;

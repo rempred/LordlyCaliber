@@ -7,7 +7,8 @@ class QComboBox;
 class QLabel;
 class QPushButton;
 namespace lordly {
-QWidget *createTextWorkspace(Project *project, QUndoStack *undo, std::function<void()> changed);
+QWidget *createTextWorkspace(Project *project, QUndoStack *undo, std::function<void()> changed,
+                             std::function<void(const EditLocation &)> navigate = {});
 void editDescription(QWidget *parent, Project *project, QUndoStack *undo, const QString &kind,
                      int entry, std::function<void()> changed);
 QPushButton *createActionDescriptionButton(QComboBox *actions, Project *project, QUndoStack *undo,

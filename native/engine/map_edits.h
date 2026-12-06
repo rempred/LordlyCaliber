@@ -29,6 +29,7 @@ struct MountainPeak {
 struct FieldChanges {
     QByteArray paint = QByteArray(65536, char(-1));
     QMap<int, QPointF> sites;
+    QVector<QPointF> addedSites;
     std::optional<QRectF> boundary;
     QVector<CityPlacement> city;
     QVector<MountainPeak> peaks;
@@ -59,6 +60,9 @@ class MapEdits {
     QVector<QPointF> points(int key) const;
     bool canMoveSite(int key, int row) const;
     void moveSite(int key, int row, QPointF destination);
+    int addSite(int key, QPointF destination);
+    void removeAddedSite(int key, int row);
+    void clearAddedSites(int key);
     void paint(int key, const QVector<QPointF> &stroke, int terrain, double radius);
     QVector<MountainPeak> mountainPeaks(int key) const;
     void setPeakHeight(int key, const MountainPeak &, double height);

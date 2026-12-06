@@ -43,7 +43,7 @@ class EffectLibraryEditor : public QWidget {
     QLabel *preview_, *piecePreview_, *details_, *notice_;
     QPushButton *save_, *export_, *edit_, *play_;
     QString sourceName_, savedId_;
-    QPushButton *editEffect_, *assignEffect_, *moreEffect_;
+    QPushButton *editEffect_, *renameEffect_, *assignEffect_, *moreEffect_;
     bool picker_ = false;
     int requested_ = -1, generation_ = 0;
     bool playing_ = false;

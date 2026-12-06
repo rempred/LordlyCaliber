@@ -184,23 +184,6 @@ buildClassRuntime(const ClassData &classes, const Compiler &compiler, const QStr
         result.data.layout.end=result.data.layout.indexBase+result.data.bytes.size();
         if(result.data.layout.end>0x80400000U)throw Error("Cutscene story logic exceeds permanent game storage");
     }
-    if (customStoryFlags) {
-        while (result.data.bytes.size() % 16) result.data.bytes.append(char(0));
-        QByteArray metadata(32, 0);
-        metadata.replace(0, 8, "LCFLAGS1");
-        result.placement.customFlagsGetter = result.saves->code.entries.value("lc_event_story_flag_get");
-        result.placement.customFlagsSetter = result.saves->code.entries.value("lc_event_story_flag_set");
-        put32(metadata, 8, result.data.layout.customFlags);
-        put32(metadata, 12, result.placement.customFlagsGetter);
-        put32(metadata, 16, result.placement.customFlagsSetter);
-        put32(metadata, 20, 256);
-        put32(metadata, 24, 512);
-        put32(metadata, 28, crc32(metadata.first(28)));
-        result.data.bytes += metadata;
-        result.data.layout.end = result.data.layout.indexBase + quint32(result.data.bytes.size());
-        if (result.data.layout.end > 0x80400000U)
-            throw Error("Custom story flags exceed permanent class storage");
-    }
     quint32 userExtLoaderEntry = 0;
     if (userExtension) {
         while (result.data.bytes.size() % 16)
@@ -237,6 +220,23 @@ buildClassRuntime(const ClassData &classes, const Compiler &compiler, const QStr
         result.data.layout.end = result.data.layout.indexBase + quint32(result.data.bytes.size());
         if (result.data.layout.end > 0x80400000U)
             throw Error("User Expansion Pak boot loader exceeds permanent class storage");
+    }
+    if (customStoryFlags) {
+        while (result.data.bytes.size() % 16) result.data.bytes.append(char(0));
+        QByteArray metadata(32, 0);
+        metadata.replace(0, 8, "LCFLAGS1");
+        result.placement.customFlagsGetter = result.saves->code.entries.value("lc_event_story_flag_get");
+        result.placement.customFlagsSetter = result.saves->code.entries.value("lc_event_story_flag_set");
+        put32(metadata, 8, result.data.layout.customFlags);
+        put32(metadata, 12, result.placement.customFlagsGetter);
+        put32(metadata, 16, result.placement.customFlagsSetter);
+        put32(metadata, 20, 256);
+        put32(metadata, 24, 512);
+        put32(metadata, 28, crc32(metadata.first(28)));
+        result.data.bytes += metadata;
+        result.data.layout.end = result.data.layout.indexBase + quint32(result.data.bytes.size());
+        if (result.data.layout.end > 0x80400000U)
+            throw Error("Custom story flags exceed permanent class storage");
     }
     result.dataRomOffset = dataRomOffset;
     if ((dataRomOffset & 15) || dataRomOffset < 0x2800000 ||

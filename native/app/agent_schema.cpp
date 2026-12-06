@@ -53,9 +53,10 @@ QJsonObject pngBinary() {
 QJsonObject patchSchema() {
     auto s = shape(
         {{"id", identifier(true)},
-         {"language", options({"c", "asm"})},
-         {"allocation", options({"fixed", "expansionPak"})},
+         {"language", options({"c", "asm", "hex", "data"})},
+         {"allocation", options({"fixed", "expansionPak", "romTail"})},
          {"source", text()},
+         {"hex", text()},
          {"sourceFile", text()},
          {"owner", text()},
          {"module", identifier()},
@@ -70,6 +71,15 @@ QJsonObject patchSchema() {
          {"headers", object()},
          {"after", text()},
          {"dataParts", list(object())},
+         {"container", options({"lha", "lzss"})},
+         {"stride", intOrHex()},
+         {"count", intOrHex()},
+         {"rows", list(object())},
+         {"bytePatches", list(object())},
+         {"padByte", intOrHex()},
+         {"repoint", list(object())},
+         {"envelope", type("boolean")},
+         {"lhaName", text()},
          {"inlineConstants", QJsonObject{{"type", "boolean"}, {"default", false}}},
          {"padWithNop", QJsonObject{{"type", "boolean"}, {"default", false}}},
          {"enabled", QJsonObject{{"type", "boolean"}, {"default", true}}}},
@@ -104,10 +114,13 @@ QJsonObject agentSchema(const QString &operation) {
             request["dependentSchemas"] =
                 QJsonObject{{"page", either({namesOnly, shape({{"name", text()}}, {"name"})})}};
         } else if (op == "text") {
-            const QJsonObject noBank{
-                {"not", QJsonObject{{"anyOf", QJsonArray{QJsonObject{{"required", QJsonArray{"bank"}}},
-                                                         QJsonObject{{"required", QJsonArray{"classId"}}}}}}}};
-            request["dependentSchemas"] = QJsonObject{{"page", noBank}};
+            const QJsonObject notSingleEntry{
+                {"not",
+                 QJsonObject{{"anyOf", QJsonArray{QJsonObject{{"required", QJsonArray{"id"}}},
+                                                  QJsonObject{{"required", QJsonArray{"classId"}}},
+                                                  QJsonObject{{"required", QJsonArray{"locationNode"}}},
+                                                  QJsonObject{{"required", QJsonArray{"attackId"}}}}}}}};
+            request["dependentSchemas"] = QJsonObject{{"page", notSingleEntry}};
         }
         request["$schema"] = "https://json-schema.org/draft/2020-12/schema";
         request["additionalProperties"] = false;
@@ -146,10 +159,12 @@ QJsonObject agentSchema(const QString &operation) {
     add("domain", {{"name", text()}}, {"name"}, object(), {{"name", "shops"}},
         "Prefer structured operations (attacks, promotions, shops, world.towns, scenario, "
         "dialogue, rules, etc.) before reading/writing raw desktop domain models.");
-    add("domain.set", {{"name", text()}, {"value", object()}}, {"name", "value"}, text(),
+    add("domain.set",
+        {{"name", text()}, {"value", object()}, {"replace", type("boolean")}},
+        {"name", "value"}, text(),
         {{"name", "shops"}, {"value", QJsonObject{}}},
-        "Example is structural. Read the current domain first, preserve unknown fields, and pass "
-        "the edited object to domain.set.");
+        "Example is structural. For campaignMap and categoryIcons, omitted top-level sections "
+        "are preserved unless replace:true.");
 
     // Combat & animation operations
     const auto trackFields =
@@ -274,23 +289,36 @@ QJsonObject agentSchema(const QString &operation) {
               {"table", "field", "choiceCatalog", "choices"}),
         {{"table", "items"}, {"field", "statusOnHit"}});
     const auto records = list(shape(
-        {{"id", number()}, {"name", text()}, {"values", object()}, {"deleted", type("boolean")}},
+        {{"id", number()},
+         {"name", text()},
+         {"values", object()},
+         {"hex", text()},
+         {"payloadHex", text()},
+         {"deleted", type("boolean")}},
         {"id", "name", "values"}));
     add("records",
         {{"table", table},
          {"ids", list(intOrHex())},
          {"query", text()},
          {"fields", list(text())},
-         {"includeDeleted", QJsonObject{{"type", "boolean"}, {"default", false}}}},
+         {"includeDeleted", QJsonObject{{"type", "boolean"}, {"default", false}}},
+         {"includeHex", QJsonObject{{"type", "boolean"}, {"default", false}}}},
         {"table"}, records,
         {{"table", "classes"}, {"ids", QJsonArray{1}}, {"fields", QJsonArray{"strBase"}}},
         "Soft-deleted custom classes/items are omitted from unfiltered scans unless "
-        "includeDeleted:true or explicit ids are passed.");
+        "includeDeleted:true or explicit ids are passed. Set includeHex:true for raw record bytes.");
     add("set",
-        {{"table", table}, {"ids", list(intOrHex())}, {"values", object()}, {"query", text()}},
-        {"table", "ids", "values"}, records,
+        {{"table", table},
+         {"ids", list(intOrHex())},
+         {"values", object()},
+         {"hex", text()},
+         {"bytePatches", list(object())},
+         {"includeHex", type("boolean")},
+         {"query", text()}},
+        {"table", "ids"}, records,
         {{"table", "classes"}, {"ids", QJsonArray{1}}, {"values", QJsonObject{{"strBase", 20}}}},
-        "Batch-edit record fields. Items also accept statusOnHit (0, 2, 4, 8, 32, 64, 128).");
+        "Batch-edit record fields and/or raw record bytes (hex or bytePatches). Items also accept "
+        "statusOnHit (0, 2, 4, 8, 32, 64, 128).");
 
     const QStringList createKinds{
         "classes",        "items",        "attacks",       "shops",         "encounterPools",
@@ -304,7 +332,7 @@ QJsonObject agentSchema(const QString &operation) {
          {"promotable", QJsonObject{{"type", "boolean"}, {"default", false}}},
          {"blank", type("boolean")},
          {"targetKey", intOrHex()},
-         {"mode", options({"clone", "blank"})}},
+         {"mode", options({"exact", "mapOnly", "blank", "clone"})}},
         {}, either({number(), text()}),
         {{"table", "classes"}, {"name", "Custom Paladin"}, {"template", 1}},
         "Create custom content. Copying a class defaults promotable:false (pass promotable:true "
@@ -441,8 +469,11 @@ QJsonObject agentSchema(const QString &operation) {
          {"consumables", list(intOrHex())},
          {"assignTownId", intOrHex()}},
         {"id"}, number(), {{"id", 1}, {"consumables", QJsonArray{1, 2, 3}}});
-    add("world.towns", {{"ids", list(intOrHex())}, {"query", text()}}, {}, list(object()),
-        {{"ids", QJsonArray{1}}}, "Decoded 1-based strongholds (1..316).");
+    const auto numVal = type("number");
+    add("world.towns",
+        {{"ids", list(intOrHex())}, {"query", text()}, {"unusedOnly", type("boolean")}}, {},
+        list(object()), {{"ids", QJsonArray{1}}},
+        "Decoded 1-based strongholds (1..316). Pass unusedOnly:true to list free town slots.");
     add("world.town.set",
         {{"id", intOrHex()},
          {"name", text()},
@@ -455,7 +486,32 @@ QJsonObject agentSchema(const QString &operation) {
          {"shopId", intOrHex()},
          {"restore", type("boolean")}},
         {"id"}, object(), {{"id", 1}, {"morale", 60}});
-    add("world.scenario", {{"key", intOrHex()}}, {"key"}, object(), {{"key", 1}});
+    add("world.scenario", {{"key", intOrHex()}, {"id", intOrHex()}}, {}, object(), {{"key", 1}});
+    const auto allegianceEnum =
+        options({"neutral", "allied", "alliedHq", "alliedTown", "alliedStronghold", "enemy"});
+    const auto addSiteSchema = strictShape(
+        {{"townId", intOrHex()},
+         {"allegiance", allegianceEnum},
+         {"deployableHq", type("boolean")},
+         {"allegianceRaw", intOrHex()},
+         {"x", intOrHex()},
+         {"z", intOrHex()},
+         {"y", intOrHex()},
+         {"worldX", numVal},
+         {"worldZ", numVal}},
+        {"townId"});
+    const auto setSiteSchema = strictShape(
+        {{"row", intOrHex()},
+         {"townId", intOrHex()},
+         {"allegiance", allegianceEnum},
+         {"deployableHq", type("boolean")},
+         {"allegianceRaw", intOrHex()},
+         {"x", intOrHex()},
+         {"z", intOrHex()},
+         {"y", intOrHex()},
+         {"worldX", numVal},
+         {"worldZ", numVal}},
+        {"row"});
     const auto treasureProps = QJsonObject{{"x", intOrHex()},
                                            {"z", intOrHex()},
                                            {"table", options({"items", "consumables"})},
@@ -464,59 +520,125 @@ QJsonObject agentSchema(const QString &operation) {
     setTreasureProps["row"] = intOrHex();
     add("world.scenario.set",
         {{"key", intOrHex()},
+         {"id", intOrHex()},
          {"siteAllegiance",
           strictShape({{"row", intOrHex()},
-                       {"allegiance", options({"neutral", "allied", "enemy"})}},
-                      {"row", "allegiance"})},
+                       {"allegiance", allegianceEnum},
+                       {"deployableHq", type("boolean")},
+                       {"allegianceRaw", intOrHex()}},
+                      {"row"})},
+         {"addSite", addSiteSchema},
+         {"addSites", list(addSiteSchema)},
+         {"setSite", setSiteSchema},
+         {"setSites", list(setSiteSchema)},
+         {"removeSiteRow", intOrHex()},
          {"addTreasure", either({type("boolean"), strictShape(treasureProps)})},
          {"setTreasure", strictShape(setTreasureProps, {"row"})},
          {"removeTreasureRow", intOrHex()},
          {"restore", type("boolean")}},
-        {"key"}, object(),
+        {}, object(),
         {{"key", 1}, {"siteAllegiance", QJsonObject{{"row", 0}, {"allegiance", "allied"}}}});
-    add("campaign.map", {}, {}, object(), {});
+    add("campaign.map", {}, {}, object(), {},
+        "Reads 1-based campaign map nodes (1..40), roads (1..totalRoads), descriptions and icons.");
+    const auto mapNodeSchema = strictShape(
+        {{"id", intOrHex()},
+         {"name", text()},
+         {"x", intOrHex()},
+         {"y", intOrHex()},
+         {"label", intOrHex()},
+         {"icon", intOrHex()},
+         {"description", text()}},
+        {"id"});
+    const auto addRoadSchema = strictShape(
+        {{"from", intOrHex()},
+         {"to", intOrHex()},
+         {"waypoints", list(list(numVal))},
+         {"dots", list(list(intOrHex()))}},
+        {"from", "to"});
+    const auto setRoadSchema = strictShape(
+        {{"id", intOrHex()},
+         {"from", intOrHex()},
+         {"to", intOrHex()},
+         {"waypoints", list(list(numVal))},
+         {"dots", list(list(intOrHex()))}},
+        {"id"});
     add("campaign.map.set",
-        {{"node",
-          strictShape({{"id", intOrHex()},
-                       {"name", text()},
-                       {"x", intOrHex()},
-                       {"y", intOrHex()},
-                       {"label", intOrHex()},
-                       {"icon", intOrHex()}},
-                      {"id"})},
-         {"addRoad", strictShape({{"from", intOrHex()}, {"to", intOrHex()}}, {"from", "to"})},
-         {"setRoad",
-          strictShape({{"id", intOrHex()},
-                       {"from", intOrHex()},
-                       {"to", intOrHex()},
-                       {"dots", list(list(intOrHex()))}},
-                      {"id"})},
-         {"removeRoad", intOrHex()}},
-        {}, object(), {{"node", QJsonObject{{"id", 1}, {"name", "Winnea"}}}});
+        {{"node", mapNodeSchema},
+         {"nodes", list(mapNodeSchema)},
+         {"addRoad", addRoadSchema},
+         {"addRoads", list(addRoadSchema)},
+         {"setRoad", setRoadSchema},
+         {"setRoads", list(setRoadSchema)},
+         {"removeRoad", intOrHex()},
+         {"clear", type("boolean")},
+         {"startEmpty", intOrHex()}},
+        {}, object(), {{"node", QJsonObject{{"id", 1}, {"name", "Winnea"}}}},
+        "All node and road IDs are 1-based (nodes 1..40, roads 1..totalRoads).");
+    add("campaign.setup", {{"includeSaveBytes", type("boolean")}}, {}, object(), {},
+        "Reads New Campaign mode settings, starting node/Goth/Chaos, and starting army summaries.");
+    const auto campaignArmySchema = strictShape(
+        {{"id", intOrHex()},
+         {"name", text()},
+         {"saveFile", text()},
+         {"slot", intOrHex()},
+         {"save", text()}},
+        {"id", "name"});
+    add("campaign.setup.set",
+        {{"initialize", type("boolean")},
+         {"location", intOrHex()},
+         {"startingLocation", intOrHex()},
+         {"locations", list(intOrHex())},
+         {"keepWorldMap", type("boolean")},
+         {"clearWorldMap", type("boolean")},
+         {"keepScenarioMaps", type("boolean")},
+         {"excludedBattlefields", list(intOrHex())},
+         {"goth", intOrHex()},
+         {"startingGoth", intOrHex()},
+         {"chaos", intOrHex()},
+         {"army", intOrHex()},
+         {"armies", list(campaignArmySchema)}},
+        {}, object(), {{"location", 1}, {"goth", 5000}},
+        "Initializes or configures New Campaign mode across sceneEvents, scenarios, and campaignMap.");
     add("scenarios", {{"query", text()}}, {}, list(object()), {});
-    add("scenario", {{"key", intOrHex()}}, {"key"}, object(), {{"key", 1}});
+    add("scenario", {{"key", intOrHex()}, {"id", intOrHex()}}, {}, object(), {{"key", 1}});
+    const auto squadCmdSchema = strictShape(
+        {{"behavior",
+          options({"Guard", "Intercept", "Move", "MoveAndAttack", "HitAndRun", "Evade", "Retreat"})},
+         {"x", intOrHex()},
+         {"z", intOrHex()},
+         {"y", intOrHex()}},
+        {"behavior"});
+    const auto squadEditSchema = strictShape(
+        {{"row", intOrHex()},
+         {"members", list(memberSchema)},
+         {"command", squadCmdSchema},
+         {"x", intOrHex()},
+         {"z", intOrHex()},
+         {"y", intOrHex()},
+         {"allied", type("boolean")}},
+        {"row"});
+    const auto addSquadSchema = strictShape(
+        {{"templateRow", intOrHex()},
+         {"members", list(memberSchema)},
+         {"command", squadCmdSchema},
+         {"x", intOrHex()},
+         {"z", intOrHex()},
+         {"y", intOrHex()},
+         {"allied", type("boolean")}});
     add("scenario.set",
         {{"key", intOrHex()},
+         {"id", intOrHex()},
          {"startHour", intOrHex()},
          {"startMinute", intOrHex()},
          {"baseLevel", intOrHex()},
          {"addSquadTemplateRow", intOrHex()},
-         {"squad",
-          strictShape(
-              {{"row", intOrHex()},
-               {"members", list(memberSchema)},
-               {"command",
-                strictShape(
-                    {{"behavior",
-                      options({"Guard", "Intercept", "Move", "MoveAndAttack", "HitAndRun", "Evade",
-                               "Retreat"})},
-                     {"x", intOrHex()},
-                     {"z", intOrHex()}},
-                    {"behavior"})}},
-              {"row"})},
+         {"addSquad", addSquadSchema},
+         {"addSquads", list(addSquadSchema)},
+         {"squad", squadEditSchema},
+         {"squads", list(squadEditSchema)},
          {"removeSquadRow", intOrHex()},
          {"restore", type("boolean")}},
-        {"key"}, object(), {{"key", 1}, {"baseLevel", 5}});
+        {}, object(), {{"key", 1}, {"baseLevel", 5}});
     add("encounters",
         {{"pool", intOrHex()},
          {"includeDeleted", type("boolean")},
@@ -548,30 +670,53 @@ QJsonObject agentSchema(const QString &operation) {
          {"price", intOrHex()},
          {"members", list(memberSchema)}},
         {}, object(), {{"row", 0}, {"price", 15}});
-    add("battlefield", {{"key", intOrHex()}, {"includeCityAssets", type("boolean")}}, {"key"},
+    add("battlefield",
+        {{"key", intOrHex()}, {"id", intOrHex()}, {"includeCityAssets", type("boolean")}}, {},
         object(), {{"key", 1}});
-    const auto numVal = type("number");
+    const auto paintStrokeSchema = strictShape(
+        {{"terrain", intOrHex()}, {"radius", numVal}, {"stroke", list(list(numVal))}},
+        {"terrain", "stroke"});
+    const auto placeCitySchema = strictShape(
+        {{"asset", text()},
+         {"x", numVal},
+         {"y", numVal},
+         {"z", numVal},
+         {"rotation", intOrHex()}},
+        {"asset", "x"});
     add("battlefield.set",
         {{"key", intOrHex()},
-         {"paint",
-          strictShape(
-              {{"terrain", intOrHex()}, {"radius", numVal}, {"stroke", list(list(numVal))}},
-              {"terrain", "stroke"})},
+         {"id", intOrHex()},
+         {"paint", paintStrokeSchema},
+         {"paints", list(paintStrokeSchema)},
          {"moveSite",
-          strictShape({{"row", intOrHex()}, {"x", numVal}, {"y", numVal}}, {"row", "x", "y"})},
+          strictShape({{"row", intOrHex()}, {"x", numVal}, {"y", numVal}, {"z", numVal}},
+                      {"row", "x"})},
          {"boundary",
-          strictShape({{"x", numVal}, {"y", numVal}, {"width", numVal}, {"height", numVal}},
-                      {"x", "y", "width", "height"})},
-         {"addPeak", strictShape({{"x", numVal}, {"y", numVal}, {"height", numVal}}, {"x", "y"})},
+          strictShape({{"x", numVal},
+                       {"y", numVal},
+                       {"z", numVal},
+                       {"width", numVal},
+                       {"height", numVal}},
+                      {"x", "width", "height"})},
+         {"addPeak",
+          strictShape({{"x", numVal}, {"y", numVal}, {"z", numVal}, {"height", numVal}}, {"x"})},
          {"restorePeaks", type("boolean")},
-         {"placeCity",
-          strictShape({{"asset", text()}, {"x", numVal}, {"y", numVal}, {"rotation", intOrHex()}},
-                      {"asset", "x", "y"})},
+         {"placeCity", placeCitySchema},
+         {"placeCities", list(placeCitySchema)},
+         {"moveCity",
+          strictShape({{"row", intOrHex()},
+                       {"x", numVal},
+                       {"y", numVal},
+                       {"z", numVal},
+                       {"rotation", intOrHex()}},
+                      {"row"})},
          {"removeCityRow", intOrHex()},
          {"restore", type("boolean")}},
-        {"key"}, object(),
+        {}, object(),
         {{"key", 1},
-         {"paint", QJsonObject{{"terrain", 2}, {"radius", 4.0}, {"stroke", QJsonArray{QJsonArray{128, 128}}}}}});
+         {"paint", QJsonObject{{"terrain", 2},
+                               {"radius", 4.0},
+                               {"stroke", QJsonArray{QJsonValue(QJsonArray{128, 128})}}}}});
 
     // Story, cutscenes & dialogues
     add("dialogues",
@@ -708,12 +853,15 @@ QJsonObject agentSchema(const QString &operation) {
     // Artwork & SpriteLibrary PNG import/export
     add("artwork.export",
         {{"kind",
-          options({"portrait", "icon", "army", "categoryIcon", "campaignBackground", "campaignIcon"})},
+          options({"portrait", "icon", "army", "categoryIcon", "campaignBackground", "campaignIcon",
+                   "campaignMapPreview", "battlefieldPreview"})},
          {"file", text()},
          {"classId", intOrHex()},
          {"variant", intOrHex()},
          {"table", options({"items", "consumables"})},
          {"id", intOrHex()},
+         {"key", intOrHex()},
+         {"pixels", intOrHex()},
          {"facing", intOrHex()},
          {"atlas", intOrHex()},
          {"model", intOrHex()},
@@ -757,18 +905,26 @@ QJsonObject agentSchema(const QString &operation) {
         object(), {{"id", "sprite_1"}});
 
     // Text, icons, manifests & tracing
-    add("text", {{"bank", text()}, {"id", intOrHex()}, {"classId", intOrHex()}}, {},
-        either({text(), list(text())}), {},
-        "Without arguments lists bank names (including classDescriptions). Pass classId (or "
-        "bank=classDescriptions, id=classId) for safe custom class descriptions.");
+    add("text",
+        {{"bank", text()},
+         {"id", intOrHex()},
+         {"classId", intOrHex()},
+         {"locationNode", intOrHex()},
+         {"attackId", intOrHex()},
+         {"query", text()}},
+        {}, either({text(), list(text()), list(object())}), {},
+        "Without arguments lists bank names. Pass bank alone (with optional query/page) to list "
+        "entries in that bank, or pass classId / locationNode (1..40) / attackId (1..158).");
     add("text.set",
         {{"bank", text()},
          {"id", intOrHex()},
          {"classId", intOrHex()},
+         {"locationNode", intOrHex()},
+         {"attackId", intOrHex()},
          {"text", text()},
          {"rawBankIndex", type("boolean")}},
         {"text"}, text(), {{"classId", 1}, {"text", "Updated class description"}},
-        "Pass classId (or bank=classDescriptions, id=classId) to edit class descriptions safely.");
+        "Pass classId, locationNode (1..40), attackId (1..158), or bank + id.");
     add("icon", {{"table", options({"items", "consumables"})}, {"id", intOrHex()}},
         {"table", "id"}, pngBinary(), {{"table", "items"}, {"id", 1}});
     add("use.animation", {{"id", intOrHex()}}, {"id"}, list(pngBinary()), {{"id", 1}});
@@ -776,7 +932,11 @@ QJsonObject agentSchema(const QString &operation) {
     add("apply", {{"manifest", object()}}, {"manifest"}, type("boolean"),
         {{"manifest", QJsonObject{}}},
         "Structural example only: manifest must be the full native document returned by manifest.");
-    add("changes", {}, {}, text(), {});
+    add("changes",
+        {{"structured", type("boolean")}, {"area", text()}, {"query", text()}}, {},
+        either({text(), list(object())}), {},
+        "Returns summary text by default, or structured/pageable change entries when "
+        "structured:true, area, query, or page is supplied.");
     add("lookup", {{"query", text()}}, {"query"}, list(object()),
         {{"query", "promotion requirements"}},
         "All query words must occur in the same shipped reference passage. search offers ranked "
@@ -883,9 +1043,38 @@ QJsonObject agentSchema(const QString &operation) {
         {{"name", text()}, {"query", text()}, {"kind", text()}, {"offset", intOrHex()}}, {},
         object(), {{"name", "func_00219470"}},
         "Pass name (symbol or asm/original/rev0/* path, case-insensitive) or containing offset.");
-    add("bytes", {{"offset", intOrHex()}, {"size", intOrHex()}}, {"offset", "size"}, binary(),
-        {{"offset", "0x1000"}, {"size", 16}},
-        "Offsets always refer to normalized z64 ROM byte order.");
+    const auto sliceSchemaItem = strictShape(
+        {{"name", text()},
+         {"offset", intOrHex()},
+         {"type",
+          options({"u8", "s8", "u16", "s16", "u32", "s32", "f32", "float", "ptr", "hex", "ascii",
+                   "shiftjis", "text"})},
+         {"size", intOrHex()}},
+        {"name", "offset"});
+    add("bytes",
+        {{"offset", intOrHex()},
+         {"size", intOrHex()},
+         {"source", options({"rom", "staged"})},
+         {"stride", intOrHex()},
+         {"count", intOrHex()},
+         {"rowOffset", intOrHex()},
+         {"schema", list(sliceSchemaItem)},
+         {"page", page}},
+        {"offset", "size"}, object(),
+        {{"offset", "0x645cc"}, {"size", 36}, {"stride", 12}},
+        "Offsets refer to normalized z64 ROM byte order. Returns hex, base64, and optional typed "
+        "struct rows.");
+    add("lzss",
+        {{"offset", intOrHex()},
+         {"size", intOrHex()},
+         {"source", options({"rom", "staged"})},
+         {"stride", intOrHex()},
+         {"count", intOrHex()},
+         {"rowOffset", intOrHex()},
+         {"schema", list(sliceSchemaItem)},
+         {"page", page}},
+        {"offset"}, object(), {{"offset", "0x241bc4"}},
+        "Decodes an OB64 Resource LZSS container ([u32 payloadSize, u32 decodedSize, lzss...]).");
     add("assembly",
         {{"symbol", text()},
          {"offset", intOrHex()},
@@ -908,12 +1097,29 @@ QJsonObject agentSchema(const QString &operation) {
         "Pass symbol, or offset (+ optional size/count; address is auto-inferred on US Rev 0 when "
         "unambiguous).");
     add("assets", {{"query", text()}}, {}, list(object()), {});
-    auto assetResp = binary();
-    auto assetProps = assetResp["properties"].toObject();
-    assetProps["name"] = text();
-    assetResp["properties"] = assetProps;
-    add("asset", {{"offset", intOrHex()}}, {"offset"}, assetResp, {{"offset", "0x2743c78"}},
-        "Use a real archive-header offset returned by assets.");
+    add("asset",
+        {{"offset", intOrHex()},
+         {"name", text()},
+         {"source", options({"rom", "staged"})},
+         {"stride", intOrHex()},
+         {"count", intOrHex()},
+         {"rowOffset", intOrHex()},
+         {"schema", list(sliceSchemaItem)},
+         {"page", page}},
+        {}, object(), {{"offset", "0x2743c78"}},
+        "Pass LHA archive header offset (from assets) or archive member name.");
+    add("rom.map",
+        {{"offset", intOrHex()},
+         {"size", intOrHex()},
+         {"filter", options({"all", "free", "lha", "owned"})},
+         {"minFreeBytes", intOrHex()},
+         {"page", page}},
+        {}, object(), {{"filter", "free"}, {"minFreeBytes", 256}},
+        "Inspects ROM ownership spans, LHA slots, 4 MiB padding runs, and 0x2800000..0x4000000 "
+        "cart-tail free space.");
+    add("rom.diff",
+        {{"candidateRom", text()}, {"maxSpans", intOrHex()}, {"page", page}}, {}, object(), {},
+        "Diffs input ROM against candidateRom or the staged project build.");
     add("missions", {}, {}, list(object()), {});
     add("mission.seed",
         {{"choice", intOrHex()},
@@ -1037,6 +1243,10 @@ QJsonObject agentSchema(const QString &operation) {
                {"baselineBytesMatch", type("boolean")},
                {"requiresExportContext", type("boolean")},
                {"sourceMappingAvailable", type("boolean")},
+               {"container", text()},
+               {"hexPreview", text()},
+               {"estimatedRomOffset", number()},
+               {"protectedSpanConflicts", list(object())},
                {"entries", object()},
                {"exportedSymbols", object()},
                {"addressReferences", list(object())},
@@ -1104,8 +1314,7 @@ QJsonObject agentSchema(const QString &operation) {
 
     auto textRead = all["text"].toObject();
     auto textRequest = textRead["request"].toObject();
-    textRequest["dependentRequired"] =
-        QJsonObject{{"bank", QJsonArray{"id"}}, {"id", QJsonArray{"bank"}}};
+    textRequest["dependentRequired"] = QJsonObject{{"id", QJsonArray{"bank"}}};
     textRead["request"] = textRequest;
     all["text"] = textRead;
 
@@ -1124,8 +1333,10 @@ QJsonObject agentSchema(const QString &operation) {
          strictShape({{"op", QJsonObject{{"const", "useWindow"}}}, {"id", number()}}, {"op", "id"})},
         {"pages", strictShape({{"op", QJsonObject{{"const", "pages"}}}}, {"op"})},
         {"openPage",
-         strictShape({{"op", QJsonObject{{"const", "openPage"}}}, {"path", list(text())}},
-                     {"op", "path"})},
+         strictShape({{"op", QJsonObject{{"const", "openPage"}}},
+                      {"path", list(text())},
+                      {"page", either({text(), list(text())})}},
+                     {"op"})},
         {"controls",
          strictShape({{"op", QJsonObject{{"const", "controls"}}}, {"query", text()}}, {"op"})},
         {"inspect",
@@ -1201,14 +1412,19 @@ QJsonObject agentSchema(const QString &operation) {
                            {"editor"})}},
              {"op", "location"})},
         {"save",
-         strictShape({{"op", QJsonObject{{"const", "save"}}}, {"path", text()}}, {"op", "path"})},
+         strictShape({{"op", QJsonObject{{"const", "save"}}}, {"path", text()}, {"file", text()}},
+                     {"op"})},
         {"export",
          strictShape({{"op", QJsonObject{{"const", "export"}}},
                       {"path", text()},
+                      {"file", text()},
                       {"buildPlan", type("boolean")}},
-                     {"op", "path"})},
+                     {"op"})},
         {"image",
-         strictShape({{"op", QJsonObject{{"const", "image"}}}, {"id", number()}, {"name", text()}},
+         strictShape({{"op", QJsonObject{{"const", "image"}}},
+                      {"id", number()},
+                      {"name", text()},
+                      {"file", text()}},
                      {"op"})}};
 
     if (!operation.isEmpty()) {

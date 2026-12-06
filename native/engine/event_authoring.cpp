@@ -191,7 +191,8 @@ QByteArray compileAll(const QByteArray &source,int row,const QJsonArray &trees,c
         else
             (follows?last:first)[group]<<entry;
     }
-    for(int group:changed){
+    for(int group=0;group<6;++group){
+        if(!changed.contains(group))continue;
         int activeRetail=0;
         for(int entry:groups[group])if(!disabledEntries.contains(entry))++activeRetail;
         QVector<int> order;

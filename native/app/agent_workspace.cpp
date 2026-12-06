@@ -1,5 +1,6 @@
 #include "app/agent_workspace.h"
 #include "app/agent_commands.h"
+#include "app/agent_structured.h"
 #include "app/main_window.h"
 #include "app/project_save_target.h"
 #include "app/theme.h"
@@ -56,6 +57,19 @@ class Workspace {
     Workspace(MainWindow &window, const QString &commandFile, const QString &tools)
         : window_(window), commandFile_(commandFile), tools_(tools) {}
     QJsonValue handle(const QJsonObject &command) {
+        static const QSet<QString> knownWorkspaceKeys{
+            "op",        "id",        "name",       "path",       "page",      "paths",
+            "file",      "query",     "text",       "location",   "buildPlan", "column",
+            "row",       "index",     "parent",     "decoration", "start",     "limit",
+            "expanded",  "value",     "extend",     "commit",     "readBack",  "key",
+            "x",         "y",         "dx",         "dy",         "from",      "mime",
+            "base64",    "action",    "event",      "button",     "modifiers"};
+        for (const auto &k : command.keys()) {
+            if (!knownWorkspaceKeys.contains(k))
+                throw Error("Unknown workspace command parameter: " + k +
+                            " (for save/export/image destination use \"path\" or \"file\"; "
+                            "for openPage use \"path\" or \"page\")");
+        }
         const auto op = command["op"].toString();
         auto root = QApplication::activePopupWidget();
         if (!root)
@@ -125,33 +139,51 @@ class Workspace {
                 }
                 return out;
             }
+            const QJsonValue rawPath = command.contains("path") ? command["path"] : command["page"];
+            QJsonArray pathArr = rawPath.isArray() ? rawPath.toArray()
+                               : rawPath.isString() && !rawPath.toString().trimmed().isEmpty()
+                                   ? QJsonArray{rawPath.toString().trimmed()}
+                                   : QJsonArray{};
             QStringList prefix;
-            for (const auto &part : command["path"].toArray()) {
+            for (const auto &part : pathArr) {
                 if (!part.isString())
                     throw Error("Use tab titles from pages");
                 prefix << part.toString();
                 QTabBar *match = nullptr;
                 int index = -1;
+                QStringList availableAtDepth;
                 for (auto tabs : allTabs()) {
                     if (!tabs->isVisible() || !tabs->isEnabled() ||
                         tabs->window() != root->window())
                         continue;
-                    for (int i = 0; i < tabs->count(); ++i)
-                        if (tabs->isTabVisible(i) && tabs->isTabEnabled(i) &&
-                            pathOf(tabs, i) == prefix) {
+                    for (int i = 0; i < tabs->count(); ++i) {
+                        if (!tabs->isTabVisible(i))
+                            continue;
+                        const auto candidate = pathOf(tabs, i);
+                        if (candidate.size() == prefix.size() &&
+                            candidate.mid(0, prefix.size() - 1) == prefix.mid(0, prefix.size() - 1) &&
+                            !availableAtDepth.contains(candidate.last()))
+                            availableAtDepth << candidate.last();
+                        if (tabs->isTabEnabled(i) && candidate == prefix) {
                             if (match)
                                 throw Error(
                                     "Ambiguous tab path. Use a bar ID and select its index.");
                             match = tabs;
                             index = i;
                         }
+                    }
                 }
-                if (!match)
-                    throw Error("Tab currently unavailable: " + prefix.join(" / "));
+                if (!match) {
+                    const QString availHint =
+                        availableAtDepth.isEmpty()
+                            ? QString()
+                            : QString(" (available: %1)").arg(availableAtDepth.join(", "));
+                    throw Error("Tab currently unavailable: " + prefix.join(" / ") + availHint);
+                }
                 match->setCurrentIndex(index);
             }
             if (prefix.isEmpty())
-                throw Error("openPage needs a nonempty path from pages");
+                throw Error("openPage needs a nonempty path (or page) from pages");
             return QJsonArray::fromStringList(prefix);
         }
         if (op == "controls") {
@@ -192,9 +224,10 @@ class Workspace {
         if (op == "save") {
             if (root != &window_)
                 throw Error("Finish the open dialog before saving");
-            const auto path = command["path"].toString();
+            const auto path =
+                command.contains("path") ? command["path"].toString() : command["file"].toString();
             if (path.isEmpty())
-                throw Error("save needs a .json file, folder, or .lcproject archive path");
+                throw Error("save needs a .json file, folder, or .lcproject archive path (or file)");
             if (!commandFile_.isEmpty() && QFileInfo(ProjectSaveTarget(path).filePath()) == QFileInfo(commandFile_))
                 throw Error("Project destination overlaps the workspace command file");
             if (!window_.saveProjectTo(path, false))
@@ -204,9 +237,10 @@ class Workspace {
         if (op == "export") {
             if (root != &window_)
                 throw Error("Finish the open dialog before exporting");
-            const auto path = command["path"].toString();
+            const auto path =
+                command.contains("path") ? command["path"].toString() : command["file"].toString();
             if (path.isEmpty())
-                throw Error("export needs a destination ROM path");
+                throw Error("export needs a destination ROM path (or file)");
             const auto snapshot = window_.activitySnapshot();
             const QFileInfo outInfo(path), srcInfo(snapshot.rom().sourcePath());
             if (outInfo.absoluteFilePath().compare(srcInfo.absoluteFilePath(),
@@ -325,13 +359,10 @@ class Workspace {
             return result;
         }
         if (op == "image" && w) {
-            QByteArray bytes;
-            QBuffer buffer(&bytes);
-            buffer.open(QIODevice::WriteOnly);
-            if (!w->grab().save(&buffer, "PNG"))
-                throw Error("Could not render the control");
-            return QJsonObject{{"mime", "image/png"},
-                               {"base64", QString::fromLatin1(bytes.toBase64())}};
+            const auto savePath =
+                command.contains("file") ? command["file"].toString() : command["path"].toString();
+            const QImage grabbed = w->grab().toImage();
+            return agentPngJson(grabbed, savePath);
         }
         if (op == "items" && (combo || tabs || view)) {
             if (view && !view->model())
@@ -838,23 +869,10 @@ int runAgentWorkspace(QApplication &app, Project project, const QString &input,
     // The reader waits for one reply at a time. Qt remains on its owning thread,
     // including when a clicked button enters a dialog's nested event loop.
     std::thread reader([&] {
-        for (;;) {
-            QByteArray line;
-            if (input == "-") {
-                std::string s;
-                if (!std::getline(std::cin, s))
-                    break;
-                line = QByteArray::fromStdString(s);
-            } else {
-                if (script.atEnd())
-                    break;
-                line = script.readLine();
-            }
-            if (line.trimmed().isEmpty())
-                continue;
+        auto dispatchOne = [&](const QByteArray &rawItem, const std::optional<QJsonObject> &parsedObj) {
             QMetaObject::invokeMethod(
                 &window,
-                [&, line] {
+                [&, rawItem, parsedObj] {
                     auto reply = std::make_shared<QJsonObject>();
                     auto completed = std::make_shared<bool>(false);
                     auto sent = std::make_shared<bool>(false);
@@ -872,10 +890,16 @@ int runAgentWorkspace(QApplication &app, Project project, const QString &input,
                         replied.release();
                     });
                     try {
-                        auto doc = QJsonDocument::fromJson(line);
-                        if (!doc.isObject())
-                            throw Error("Expected one JSON command object per line");
-                        const auto val = workspace.handle(doc.object());
+                        QJsonObject obj;
+                        if (parsedObj) {
+                            obj = *parsedObj;
+                        } else {
+                            auto doc = QJsonDocument::fromJson(rawItem);
+                            if (!doc.isObject())
+                                throw Error("Expected one JSON command object per line (or a JSON array of command objects)");
+                            obj = doc.object();
+                        }
+                        const auto val = workspace.handle(obj);
                         if (!*sent) {
                             *completed = true;
                             (*reply) = {{"ok", true}, {"result", val}};
@@ -889,8 +913,68 @@ int runAgentWorkspace(QApplication &app, Project project, const QString &input,
                 },
                 Qt::QueuedConnection);
             replied.acquire();
-            if (failed && input != "-")
+        };
+
+        auto readNextLine = [&](QByteArray &outLine) -> bool {
+            if (input == "-") {
+                std::string s;
+                if (!std::getline(std::cin, s))
+                    return false;
+                outLine = QByteArray::fromStdString(s);
+                return true;
+            }
+            if (script.atEnd())
+                return false;
+            outLine = script.readLine();
+            return true;
+        };
+
+        QByteArray firstLine;
+        bool hasFirst = false;
+        while (readNextLine(firstLine)) {
+            if (firstLine.startsWith(QByteArray::fromHex("efbbbf")))
+                firstLine.remove(0, 3);
+            if (!firstLine.trimmed().isEmpty()) {
+                hasFirst = true;
                 break;
+            }
+        }
+        if (hasFirst && firstLine.trimmed().startsWith('[')) {
+            QByteArray buffer = firstLine + '\n';
+            QJsonParseError err{};
+            auto doc = QJsonDocument::fromJson(buffer, &err);
+            QByteArray more;
+            while (err.error != QJsonParseError::NoError && readNextLine(more)) {
+                buffer += more + '\n';
+                doc = QJsonDocument::fromJson(buffer, &err);
+            }
+            if (err.error != QJsonParseError::NoError || !doc.isArray()) {
+                send({{"ok", false},
+                      {"error", QString("Invalid workspace JSON array: %1").arg(err.errorString())}});
+                failed = true;
+            } else {
+                for (const auto &elem : doc.array()) {
+                    if (!elem.isObject()) {
+                        send({{"ok", false},
+                              {"error", "Each element in workspace JSON array must be an object"}});
+                        failed = true;
+                        break;
+                    }
+                    dispatchOne({}, elem.toObject());
+                    if (failed)
+                        break;
+                }
+            }
+        } else if (hasFirst) {
+            dispatchOne(firstLine, std::nullopt);
+            QByteArray line;
+            while (!(failed && input != "-") && readNextLine(line)) {
+                if (line.trimmed().isEmpty())
+                    continue;
+                dispatchOne(line, std::nullopt);
+                if (failed && input != "-")
+                    break;
+            }
         }
         QMetaObject::invokeMethod(
             &app, [&] { QCoreApplication::exit(failed ? 1 : 0); }, Qt::QueuedConnection);

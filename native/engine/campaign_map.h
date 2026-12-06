@@ -32,7 +32,10 @@ class CampaignMap {
     static QVector<QVector<QPoint>> mergedRoadDots(const QVector<QVector<QPoint>> &);
     QVector<QPoint> pulledRoad(int id, int dot, QPoint delta) const;
     void setRoadDots(int id, const QVector<QPoint> &);
+    void clearRoadDots(int id);
     void removeRoad(int id);
+    void clearNode(int id);
+    QImage renderPreview() const;
     QByteArray roadBytes() const {
         return roads_;
     }

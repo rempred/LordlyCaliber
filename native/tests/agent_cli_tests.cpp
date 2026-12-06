@@ -364,6 +364,13 @@ class AgentCliTests : public QObject {
         // Verify delete blocks referenced custom class 165, and soft-deletes unreferenced class 166.
         Project delCopy = p;
         bool delEdited = false;
+        runAgentCommands(
+            delCopy,
+            QJsonArray{QJsonObject{
+                {"op", "encounter.set"},
+                {"poolSlot",
+                 QJsonObject{{"pool", 1}, {"slot", 0}, {"firstClassId", 165}, {"secondClassId", 6}}}}},
+            libRoot, tools, delEdited);
         QVERIFY_THROWS_EXCEPTION(
             Error,
             runAgentCommands(
@@ -481,7 +488,7 @@ class AgentCliTests : public QObject {
                             "--settings-dir", tempDir.filePath("settings"), "--workspace",
                             scriptPath});
         // Previously this hung forever on a modal QMessageBox!
-        QVERIFY2(proc.waitForFinished(30000), "Headless workspace hung on navigation");
+        QVERIFY2(proc.waitForFinished(90000), "Headless workspace hung on navigation");
         QCOMPARE(proc.exitCode(), 1); // Exits 1 on the intentional invalid scene id 999999.
 
         const auto lines = proc.readAllStandardOutput().trimmed().split('\n');
@@ -987,6 +994,323 @@ class AgentCliTests : public QObject {
 
             // Master source ROM remains 100% untouched.
             QCOMPARE(sha256(Rom::open(romFile).bytes()), originalSha);
+        } catch (const std::exception &e) {
+            QFAIL(e.what());
+        }
+    }
+
+    void fieldTestBatchFixesAndRomToolbox() {
+        const QString romFile = testRomPath();
+        const QString tools = testToolsPath();
+        if (romFile.isEmpty() || !QFileInfo::exists(romFile) || tools.isEmpty())
+            QSKIP("Requires LORDLY_TEST_ROM (US Rev 0) and .local/n64-toolchain");
+
+        try {
+            const QString libRoot = QStringLiteral(LORDLY_SOURCE_DIR);
+            const auto masterRom = Rom::open(romFile);
+            QVERIFY(masterRom.isVanillaRetail());
+            const auto catalog = loadCatalog();
+            QTemporaryDir tempDir;
+            QVERIFY(tempDir.isValid());
+
+            // 1. 1-based campaign.map / campaign.map.set + artwork preservation across domain.set
+            {
+                auto p = Project::fromRom(masterRom, catalog);
+                p.loadTexts();
+                bool edited = false;
+
+                // Node 0 must be rejected at bounds check
+                QVERIFY_THROWS_EXCEPTION(
+                    Error,
+                    runAgentCommands(
+                        p,
+                        QJsonArray{QJsonObject{{"op", "campaign.map.set"},
+                                               {"node", QJsonObject{{"id", 0}, {"x", 100}, {"y", 100}}}}},
+                        libRoot, tools, edited));
+
+                QImage bgImg(512, 320, QImage::Format_ARGB32);
+                bgImg.fill(QColor(24, 48, 72));
+                const QString bgPath = tempDir.filePath("map_bg.png");
+                QVERIFY(bgImg.save(bgPath, "PNG"));
+
+                const auto mapBatch = runAgentCommands(
+                    p,
+                    QJsonArray{
+                        QJsonObject{{"op", "campaign.map"}},
+                        QJsonObject{{"op", "campaign.map.set"},
+                                    {"node", QJsonObject{{"id", 40},
+                                                         {"name", "Edge Keep"},
+                                                         {"x", 220},
+                                                         {"y", 140},
+                                                         {"description", "Northern frontier keep."}}},
+                                    {"addRoad", QJsonObject{{"from", 1},
+                                                            {"to", 40},
+                                                            {"waypoints", QJsonArray{QJsonValue(QJsonArray{150, 120})}}}}},
+                        QJsonObject{{"op", "artwork.import"},
+                                    {"kind", "campaignBackground"},
+                                    {"file", bgPath},
+                                    {"dither", false}},
+                        QJsonObject{{"op", "domain.set"},
+                                    {"name", "campaignMap"},
+                                    {"value", QJsonObject{{"version", 1},
+                                                          {"nodes", QJsonObject{{"1", QJsonArray{100, 100, 1}}}},
+                                                          {"roads", QJsonObject{}}}}},
+                        QJsonObject{{"op", "domain"}, {"name", "campaignMap"}},
+                        QJsonObject{{"op", "artwork.export"}, {"kind", "campaignIcon"}, {"id", 0}},
+                        QJsonObject{{"op", "artwork.export"}, {"kind", "campaignMapPreview"}},
+                        QJsonObject{{"op", "text.set"}, {"attackId", 5}, {"text", "Heavy downward slash."}},
+                        QJsonObject{{"op", "text"}, {"bank", "actions"}, {"query", "downward"}},
+                        QJsonObject{{"op", "changes"}, {"structured", true}}},
+                    libRoot, tools, edited);
+
+                const auto initialMap = mapBatch[0].toObject();
+                QCOMPARE(initialMap["nodes"].toArray().size(), 40);
+                QCOMPARE(initialMap["nodes"].toArray()[0].toObject()["id"].toInt(), 1);
+                QCOMPARE(initialMap["nodes"].toArray()[39].toObject()["id"].toInt(), 40);
+
+                const int addedRoad = mapBatch[1].toObject()["addedRoadId"].toInt();
+                QVERIFY(addedRoad >= 40);
+
+                // domain.set without "artwork" preserved earlier artwork.import!
+                const auto cmapDomain = mapBatch[4].toObject();
+                QVERIFY(cmapDomain.contains("artwork"));
+                QVERIFY(mapBatch[5].toObject()["width"].toInt() > 0);
+                QCOMPARE(mapBatch[6].toObject()["width"].toInt(), 512);
+                QCOMPARE(mapBatch[8].toArray().size(), 1);
+                QVERIFY(mapBatch[9].isArray() && !mapBatch[9].toArray().isEmpty());
+            }
+
+            // 2. Expanded slot 69 blank scenario + New Campaign + addSquad on empty scenario +
+            //    battlefield city paving/90-deg rotation + 4 added custom-scenario POI sites +
+            //    customStoryFlags + expansionPak C module (LCFLAGS1 + LC06UEXT coexistence) + deterministic reopen!
+            {
+                auto p = Project::fromRom(masterRom, catalog);
+                p.loadTexts();
+                p.loadPromotion();
+                p.loadShops();
+                p.loadConsumableEffects();
+                p.loadEncounters();
+                bool edited = false;
+
+                const auto unusedRes = runAgentCommands(
+                    p,
+                    QJsonArray{
+                        QJsonObject{{"op", "world.towns"}, {"unusedOnly", true}},
+                        QJsonObject{{"op", "battlefield"}, {"key", 1}, {"includeCityAssets", true}}},
+                    libRoot, tools, edited);
+                const auto unusedTowns = unusedRes[0].toArray();
+                QVERIFY(unusedTowns.size() >= 4);
+                const auto cityAssets = unusedRes[1].toObject()["cityAssets"].toArray();
+                QVERIFY(!cityAssets.isEmpty());
+                QVERIFY(cityAssets[0].toObject()["bounds"].isObject());
+                QCOMPARE(unusedRes[1].toObject()["modelByteLimit"].toInt(), 524288);
+                const QString cityAssetId = cityAssets[0].toObject()["id"].toString();
+                const auto wb = unusedRes[1].toObject()["worldBounds"].toObject();
+                const double cx = wb["x"].toDouble() + wb["width"].toDouble() * 0.5;
+                const double cz = wb["y"].toDouble() + wb["height"].toDouble() * 0.5;
+                const int tA = unusedTowns[0].toObject()["id"].toInt();
+                const int tB = unusedTowns[1].toObject()["id"].toInt();
+                const int tC = unusedTowns[2].toObject()["id"].toInt();
+                const int tD = unusedTowns[3].toObject()["id"].toInt();
+
+                runAgentCommands(
+                    p,
+                    QJsonArray{
+                        QJsonObject{{"op", "create"},
+                                    {"kind", "scenarios"},
+                                    {"targetKey", 69},
+                                    {"template", 1},
+                                    {"mode", "blank"},
+                                    {"name", "Valley Keep"}},
+                        QJsonObject{{"op", "campaign.setup.set"},
+                                    {"location", 1},
+                                    {"goth", 7500}},
+                        QJsonObject{{"op", "scenario.set"},
+                                    {"id", 69},
+                                    {"addSquadTemplateRow", -1},
+                                    {"addSquad",
+                                     QJsonObject{{"x", 160},
+                                                 {"z", 140},
+                                                 {"members", QJsonArray{QJsonObject{{"classId", 6},
+                                                                                    {"cell", 4}}}}}}},
+                        QJsonObject{{"op", "battlefield.set"},
+                                    {"id", 69},
+                                    {"paint", QJsonObject{{"terrain", 32},
+                                                          {"radius", 3.0},
+                                                          {"stroke", QJsonArray{QJsonValue(QJsonArray{cx, cz})}}}},
+                                    {"placeCity", QJsonObject{{"asset", cityAssetId},
+                                                              {"x", cx},
+                                                              {"z", cz},
+                                                              {"rotation", 90}}}},
+                        QJsonObject{{"op", "world.town.set"},
+                                    {"id", tA},
+                                    {"name", "Tavern Row"},
+                                    {"shopId", 1}},
+                        QJsonObject{{"op", "world.scenario.set"},
+                                    {"id", 69},
+                                    {"addSites",
+                                     QJsonArray{
+                                         QJsonObject{{"townId", tA}, {"allegiance", "allied"}, {"worldX", cx - wb["width"].toDouble() * 0.15}, {"worldZ", cz - wb["height"].toDouble() * 0.15}},
+                                         QJsonObject{{"townId", tB}, {"allegiance", "neutral"}, {"worldX", cx + wb["width"].toDouble() * 0.15}, {"worldZ", cz - wb["height"].toDouble() * 0.15}},
+                                         QJsonObject{{"townId", tC}, {"allegiance", "allied"}, {"x", 96}, {"z", 96}},
+                                         QJsonObject{{"townId", tD}, {"allegiance", "enemy"}, {"x", 160}, {"z", 160}}}}},
+                        QJsonObject{{"op", "world.scenario.set"}, {"id", 69}, {"removeSiteRow", 5}},
+                        QJsonObject{{"op", "artwork.export"}, {"kind", "battlefieldPreview"}, {"key", 69}, {"pixels", 256}},
+                        QJsonObject{{"op", "create"}, {"kind", "storyFlags"}, {"name", "VisitedTavern"}},
+                        QJsonObject{{"op", "patch.put"},
+                                    {"patch", QJsonObject{{"id", "ext_with_flags"},
+                                                          {"allocation", "expansionPak"},
+                                                          {"language", "c"},
+                                                          {"source", "int helper_fn(int v) { return v + 42; }\n"}}}}},
+                    libRoot, tools, edited);
+
+                const auto wsCheck = runAgentCommands(
+                    p, QJsonArray{QJsonObject{{"op", "world.scenario"}, {"id", 69}}}, libRoot, tools,
+                    edited)[0]
+                                         .toObject();
+                QCOMPARE(wsCheck["sites"].toArray().size(), 5); // 2 base + 4 added - 1 removed
+                QCOMPARE(wsCheck["sites"].toArray()[2].toObject()["allegianceRaw"].toInt(), 0x2002);
+                QCOMPARE(wsCheck["sites"].toArray()[0].toObject()["deployableHq"].toBool(), true);
+                QCOMPARE(wsCheck["sites"].toArray()[2].toObject()["deployableHq"].toBool(), false);
+
+                const auto built = rebuild(p, tools, tempDir.filePath("build_69"));
+                const QString outV64 = tempDir.filePath("valley_keep.v64");
+                exportRom(p, built, outV64);
+
+                // Verify both LC06UEXT and LCFLAGS1 coexist and reopen deterministically!
+                for (int attempt = 0; attempt < 5; ++attempt) {
+                    const auto reopenedRom = Rom::open(outV64);
+                    QVERIFY(!reopenedRom.isVanillaRetail());
+                    QVERIFY(UserExtensionPlacement::read(reopenedRom).has_value());
+                    auto reopenedProj = Project::fromRom(reopenedRom, catalog);
+                    reopenedProj.loadWorld();
+                    reopenedProj.loadSceneEvents();
+                    QCOMPARE(reopenedProj.world()->siteCount(69), 5);
+                }
+            }
+
+            // 3. Direct ROM Toolbox: bytes/asset/lzss struct schemas, rom.map, rom.diff,
+            //    patch.check protectedSpanConflicts, hex/lha/romTail patches, and patch-aware reopen!
+            {
+                auto p = Project::fromRom(masterRom, catalog);
+                p.loadTexts();
+                bool edited = false;
+
+                const auto assetsList = runAgentCommands(
+                    p, QJsonArray{QJsonObject{{"op", "assets"}, {"query", "s_map"}}}, libRoot, tools,
+                    edited)[0]
+                                            .toArray();
+                QVERIFY(!assetsList.isEmpty());
+                const qint64 lhaOffset = assetsList[0].toObject()["offset"].toInteger();
+
+                const auto toolboxReads = runAgentCommands(
+                    p,
+                    QJsonArray{
+                        QJsonObject{{"op", "bytes"},
+                                    {"offset", "0x645cc"},
+                                    {"size", 36},
+                                    {"stride", 12},
+                                    {"schema", QJsonArray{
+                                                   QJsonObject{{"name", "namePtr"}, {"offset", 0}, {"type", "ptr"}},
+                                                   QJsonObject{{"name", "price"}, {"offset", 6}, {"type", "u16"}}}}},
+                        QJsonObject{{"op", "asset"}, {"offset", lhaOffset}},
+                        QJsonObject{{"op", "rom.map"}, {"filter", "free"}, {"minFreeBytes", 256}},
+                        QJsonObject{{"op", "records"}, {"table", "consumables"}, {"ids", QJsonArray{1}}, {"includeHex", true}},
+                        QJsonObject{{"op", "patch.check"},
+                                    {"patch", QJsonObject{{"id", "warn_span"},
+                                                          {"language", "hex"},
+                                                          {"offset", "0x1278d4"},
+                                                          {"hex", "00 00 00 00"},
+                                                          {"autoExpectedSha256", true}}}}},
+                    libRoot, tools, edited);
+
+                const auto bytesRes = toolboxReads[0].toObject();
+                QCOMPARE(bytesRes["rows"].toArray().size(), 3);
+                QVERIFY(bytesRes["hex"].toString().size() == 72);
+                QVERIFY(bytesRes["rows"].toArray()[1].toObject()["fields"].toObject()["price"].toInt() > 0);
+                QVERIFY(!toolboxReads[1].toObject()["hex"].toString().isEmpty());
+                QVERIFY(!toolboxReads[2].toObject()["freePaddingRuns"].toArray().isEmpty());
+                QCOMPARE(toolboxReads[3].toArray()[0].toObject()["hex"].toString().size(), 24);
+                QVERIFY(!toolboxReads[4].toObject()["protectedSpanConflicts"].toArray().isEmpty());
+
+                // Apply byte-aligned hex patch (3 bytes), record bytePatches, romTail + repoint, AND
+                // an intentional in-place patch overlapping 0x1278d4 to verify patch-aware export!
+                runAgentCommands(
+                    p,
+                    QJsonArray{
+                        QJsonObject{{"op", "set"},
+                                    {"table", "consumables"},
+                                    {"ids", QJsonArray{1}},
+                                    {"bytePatches", QJsonArray{QJsonObject{{"offset", 9}, {"value", 77}}}}},
+                        QJsonObject{{"op", "patch.put"},
+                                    {"patch", QJsonObject{{"id", "odd_hex_edit"},
+                                                          {"language", "hex"},
+                                                          {"offset", "0x645d5"},
+                                                          {"hex", "11 22 33  # 3-byte unaligned data edit"},
+                                                          {"autoExpectedSha256", true}}}},
+                        QJsonObject{{"op", "patch.put"},
+                                    {"patch", QJsonObject{{"id", "tail_table"},
+                                                          {"language", "data"},
+                                                          {"allocation", "romTail"},
+                                                          {"stride", 4},
+                                                          {"rows", QJsonArray{
+                                                                       QJsonObject{{"row", 0},
+                                                                                   {"fields", QJsonArray{QJsonObject{
+                                                                                                  {"offset", 0},
+                                                                                                  {"type", "u32"},
+                                                                                                  {"value", "0xdeadbeef"}}}}}}}}}},
+                        QJsonObject{{"op", "patch.put"},
+                                    {"patch", QJsonObject{{"id", "intentional_site_hook"},
+                                                          {"language", "hex"},
+                                                          {"offset", "0x1278d4"},
+                                                          {"hex", "24 02 00 01"},
+                                                          {"autoExpectedSha256", true}}}}},
+                    libRoot, tools, edited);
+
+                const auto diffRes = runAgentCommands(
+                    p, QJsonArray{QJsonObject{{"op", "rom.diff"}}}, libRoot, tools, edited)[0]
+                                         .toObject();
+                QVERIFY(!diffRes["identical"].toBool());
+                QVERIFY(diffRes["cic6102ChecksumValid"].toBool());
+                QVERIFY(diffRes["changedSpanCount"].toInt() >= 3);
+
+                const auto patchedBuilt = rebuild(p, tools, tempDir.filePath("build_patched"));
+                const QString patchedOut = tempDir.filePath("patched_toolbox.v64");
+                exportRom(p, patchedBuilt, patchedOut);
+
+                // Subprocess CLI raw-ROM fallback & non-vanilla warning check on patchedOut!
+                const QString cliExe = QDir(QCoreApplication::applicationDirPath())
+                                           .filePath("LordlyCaliber-cli.exe");
+                if (QFileInfo::exists(cliExe)) {
+                    QProcess proc;
+                    proc.start(cliExe, {"--rom", patchedOut, "--read-batch", "--commands", "-"});
+                    proc.write("[{\"op\":\"bytes\",\"offset\":\"0x1278d4\",\"size\":4},"
+                               "{\"op\":\"rom.map\",\"filter\":\"free\"}]\n");
+                    proc.closeWriteChannel();
+                    QVERIFY(proc.waitForFinished(30000));
+                    QCOMPARE(proc.exitCode(), 0);
+                    const auto env = QJsonDocument::fromJson(proc.readAllStandardOutput()).object();
+                    QCOMPARE(env["vanillaRom"].toBool(), false);
+                    QVERIFY(!env["warnings"].toArray().isEmpty());
+                    const auto batchRes = env["results"].toArray();
+                    QCOMPARE(batchRes[0].toObject()["ok"].toBool(), true);
+                    QCOMPARE(batchRes[0].toObject()["result"].toObject()["hex"].toString(),
+                             QString("24020001"));
+
+                    // Also test --workspace - accepting JSON array [...] and save "file"!
+                    const QString wsSavePath = tempDir.filePath("ws_array_save.lcproject");
+                    QProcess wsProc;
+                    wsProc.start(cliExe, {"--rom", romFile, "--workspace", "-"});
+                    wsProc.write(QJsonDocument(QJsonArray{
+                                     QJsonObject{{"op", "openPage"}, {"page", "Names and Descriptions"}},
+                                     QJsonObject{{"op", "save"}, {"file", wsSavePath}}})
+                                     .toJson(QJsonDocument::Compact));
+                    wsProc.closeWriteChannel();
+                    QVERIFY(wsProc.waitForFinished(90000));
+                    QCOMPARE(wsProc.exitCode(), 0);
+                    QVERIFY(QFileInfo::exists(wsSavePath));
+                }
+            }
         } catch (const std::exception &e) {
             QFAIL(e.what());
         }

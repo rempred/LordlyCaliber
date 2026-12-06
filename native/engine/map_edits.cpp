@@ -17,6 +17,7 @@ qsizetype FieldEditDelta::bytes() const {
     for (const auto &run : paint) result += sizeof(run) + run.before.size() + run.after.size();
     for (const auto *state : {&before, &after}) {
         result += state->sites.size() * (sizeof(QPointF) + sizeof(int));
+        result += state->addedSites.size() * sizeof(QPointF);
         result += state->city.size() * sizeof(CityPlacement) + state->peaks.size() * sizeof(MountainPeak);
         for (const auto &piece : state->city) result += piece.asset.size() * sizeof(QChar);
     }
@@ -234,13 +235,18 @@ QVector<int> MapEdits::sharedScenarios(int key) const {
 }
 QVector<QPointF> MapEdits::points(int key) const {
     auto out = source(key).map.points;
-    for (auto i = changes(key).sites.begin(); i != changes(key).sites.end(); ++i)
+    const auto &c = changes(key);
+    for (auto i = c.sites.begin(); i != c.sites.end(); ++i)
         out[i.key()] = i.value();
+    out += c.addedSites;
     return out;
 }
 bool MapEdits::canMoveSite(int key, int row) const {
     const auto &s = source(key);
-    return row >= 0 && row < s.map.points.size() && s.field.siteGroups().contains(row + 1);
+    const int baseCount = int(s.map.points.size());
+    if (row >= baseCount && row < baseCount + changes(key).addedSites.size())
+        return true;
+    return row >= 0 && row < baseCount && s.field.siteGroups().contains(row + 1);
 }
 void MapEdits::moveSite(int key, int row, QPointF point) {
     const auto &s = source(key);
@@ -248,6 +254,12 @@ void MapEdits::moveSite(int key, int row, QPointF point) {
         throw Error("This site has no independently identified building group yet");
     if (!std::isfinite(point.x()) || !std::isfinite(point.y()) || !s.map.bounds.contains(point))
         throw Error("Keep the site inside the map");
+    const int baseCount = int(s.map.points.size());
+    if (row >= baseCount) {
+        edits_[s.modelId].addedSites[row - baseCount] = point;
+        prune(s.modelId);
+        return;
+    }
     auto next = edits_.value(s.modelId);
     if (QLineF(point, s.map.points[row]).length() < .0001)
         next.sites.remove(row);
@@ -258,6 +270,34 @@ void MapEdits::moveSite(int key, int row, QPointF point) {
     editFieldModel(s, next, {}, next.city.isEmpty() ? QVector<CityAsset>{} : cityAssets());
     edits_[s.modelId] = next;
     prune(s.modelId);
+}
+int MapEdits::addSite(int key, QPointF point) {
+    const auto &s = source(key);
+    if (s.modelId < 45)
+        throw Error("Adding sites requires an independently created scenario battlefield");
+    const int baseCount = int(s.map.points.size());
+    if (baseCount + changes(key).addedSites.size() >= 20)
+        throw Error("This map already uses all 20 site slots");
+    if (!std::isfinite(point.x()) || !std::isfinite(point.y()) || !s.map.bounds.contains(point))
+        throw Error("Keep the site inside the map");
+    edits_[s.modelId].addedSites << point;
+    touch(s.modelId);
+    return baseCount + int(edits_[s.modelId].addedSites.size()) - 1;
+}
+void MapEdits::removeAddedSite(int key, int row) {
+    const auto &s = source(key);
+    const int idx = row - int(s.map.points.size());
+    if (s.modelId < 45 || idx < 0 || idx >= changes(key).addedSites.size())
+        throw Error("Only newly added marker-only sites can be removed");
+    edits_[s.modelId].addedSites.removeAt(idx);
+    prune(s.modelId);
+}
+void MapEdits::clearAddedSites(int key) {
+    const int id = modelId(key);
+    if (edits_.contains(id) && !edits_[id].addedSites.isEmpty()) {
+        edits_[id].addedSites.clear();
+        prune(id);
+    }
 }
 void MapEdits::paint(int key, const QVector<QPointF> &stroke, int terrain, double radius) {
     const auto &s = source(key);
@@ -382,13 +422,17 @@ void MapEdits::restorePeaks(int key) {
 void MapEdits::prune(int id) {
     touch(id);
     const auto &s = edits_[id];
-    if (!s.boundary && s.sites.isEmpty() && s.city.isEmpty() && s.peaks.isEmpty() &&
-        s.paint == QByteArray(65536, char(-1)))
+    if (!s.boundary && s.sites.isEmpty() && s.addedSites.isEmpty() && s.city.isEmpty() &&
+        s.peaks.isEmpty() && s.paint == QByteArray(65536, char(-1)))
         edits_.remove(id);
 }
 void MapEdits::restore(int key) {
-    edits_.remove(modelId(key));
-    touch(modelId(key));
+    const int id = modelId(key);
+    const auto added = edits_.value(id).addedSites;
+    edits_.remove(id);
+    if (!added.isEmpty())
+        edits_[id].addedSites = added;
+    touch(id);
 }
 QRectF MapEdits::boundary(int key) const {
     return changes(key).boundary.value_or(source(key).boundary);
@@ -654,6 +698,16 @@ QVector<FieldPlan> MapEdits::plan() const {
             real(ps, 28 + p.key() * 8, p->x());
             real(ps, 32 + p.key() * 8, p->y());
         }
+        if (!e->addedSites.isEmpty()) {
+            const int oldCount = int(u32(ps, 24));
+            const int totalCount = oldCount + int(e->addedSites.size());
+            ps.resize(28 + totalCount * 8);
+            put32(ps, 24, quint32(totalCount));
+            for (int idx = 0; idx < e->addedSites.size(); ++idx) {
+                real(ps, 28 + (oldCount + idx) * 8, e->addedSites[idx].x());
+                real(ps, 32 + (oldCount + idx) * 8, e->addedSites[idx].y());
+            }
+        }
         out << FieldPlan{s.geometryIndex,
                          s.terrainIndex,
                          s.pointIndex,
@@ -713,13 +767,19 @@ QJsonObject MapEdits::json() const {
     QJsonObject maps;
     const QByteArray unpainted(65536, char(-1));
     for (auto i = edits_.begin(); i != edits_.end(); ++i) {
-        if (!i->boundary && i->sites.isEmpty() && i->city.isEmpty() && i->peaks.isEmpty() &&
-            i->paint == unpainted)
+        if (!i->boundary && i->sites.isEmpty() && i->addedSites.isEmpty() && i->city.isEmpty() &&
+            i->peaks.isEmpty() && i->paint == unpainted)
             continue;
         QJsonObject sites;
         for (auto p = i->sites.begin(); p != i->sites.end(); ++p)
             sites[QString::number(p.key())] = QJsonArray{p->x(), p->y()};
         QJsonObject row{{"sites", sites}};
+        if (!i->addedSites.isEmpty()) {
+            QJsonArray added;
+            for (const auto &pt : i->addedSites)
+                added << QJsonArray{pt.x(), pt.y()};
+            row["addedSites"] = added;
+        }
         if (i->paint != unpainted)
             row["paint"] = QString::fromLatin1(i->paint.toBase64());
         maps[QString::number(i.key())] = row;
@@ -796,6 +856,22 @@ void MapEdits::apply(const QJsonObject &o) {
         }
         if (!row["sites"].isObject())
             throw Error("Invalid saved site positions");
+        if (row.contains("addedSites")) {
+            if (!row["addedSites"].isArray() || s.modelId < 45)
+                throw Error("Invalid saved added site positions");
+            const auto added = row["addedSites"].toArray();
+            if (s.map.points.size() + added.size() > 20)
+                throw Error("Saved map exceeds the 20-site limit");
+            for (const auto &item : added) {
+                const auto xy = item.toArray();
+                if (xy.size() != 2 || !xy[0].isDouble() || !xy[1].isDouble())
+                    throw Error("Invalid saved added site position");
+                const QPointF pt(xy[0].toDouble(), xy[1].toDouble());
+                if (!std::isfinite(pt.x()) || !std::isfinite(pt.y()) || !s.map.bounds.contains(pt))
+                    throw Error("Invalid saved added site position");
+                change.addedSites << pt;
+            }
+        }
         const auto sites = row["sites"].toObject();
         for (auto p = sites.begin(); p != sites.end(); ++p) {
             int n = p.key().toInt(&ok);

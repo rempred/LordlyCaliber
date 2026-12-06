@@ -166,9 +166,14 @@ void configureExportComposition(ExportPlan &plan) {
     for (const auto &earlier : {"class-runtime", "mission-tables", "army-capacity"})
         plan.compose("movement", earlier, {{header+52,header+56}, {header+124,header+128}});
     constexpr auto missions = MissionTables::descriptorOffset;
-    // Map edits own table rows. Linking sets only their runtime pointer and the
-    // descriptor checksum, after all rows have been written.
-    plan.compose("mission-tables", "maps", {{missions+16,missions+20}, {missions+60,missions+64}});
+    // Scenarios, towns, and map edits each own disjoint columns of extended mission
+    // rows and refresh the payload and descriptor CRCs in turn. Linking then sets
+    // only their runtime pointer and refreshes the descriptor checksum.
+    plan.compose("towns", "scenarios", {{missions+20,missions+24}, {missions+60,missions+64}});
+    for (const auto *earlier : {"scenarios", "towns"})
+        plan.compose("maps", earlier, {{missions+20,missions+24}, {missions+60,missions+64}});
+    for (const auto *earlier : {"scenarios", "towns", "maps"})
+        plan.compose("mission-tables", earlier, {{missions+16,missions+20}, {missions+60,missions+64}});
     constexpr auto fields = BattlefieldClone::descriptorOffset;
     plan.compose("battlefield-loaders", "maps", {{fields+40,fields+44}, {fields+60,fields+64}});
     // Custom encounters rebuild the same reward/dispatcher owners using the

@@ -1,5 +1,6 @@
 #include "app/effect_library_editor.h"
 #include <QCheckBox>
+#include <QInputDialog>
 #include "app/content_refresh.h"
 #include "app/effect_composer.h"
 #include "app/sprite_library_command.h"
@@ -39,6 +40,7 @@ EffectLibraryEditor::EffectLibraryEditor(Project *project, QUndoStack *undo,
     auto commands = new QHBoxLayout; root->addLayout(commands);
     auto create = new QPushButton("Create effect…"); create->setObjectName("effectLibraryCreate"); commands->addWidget(create);
     editEffect_ = new QPushButton("Edit effect…"); editEffect_->setObjectName("effectLibraryEdit"); commands->addWidget(editEffect_);
+    renameEffect_ = new QPushButton("Rename…"); renameEffect_->setObjectName("effectLibraryRename"); commands->addWidget(renameEffect_);
     assignEffect_ = new QPushButton("Assign to attack…"); assignEffect_->setObjectName("effectLibraryAssign"); commands->addWidget(assignEffect_);
     moreEffect_=new QPushButton("More…");commands->addWidget(moreEffect_);auto more=new QMenu(moreEffect_);moreEffect_->setMenu(more);commands->addStretch();
     more->addAction("Duplicate effect",this,[this]{guarded([this]{
@@ -50,9 +52,30 @@ EffectLibraryEditor::EffectLibraryEditor(Project *project, QUndoStack *undo,
         auto library=project_->sprites();library.remove(sources_->currentItem()->data(Qt::UserRole+1).toString());
         undo_->push(new SpriteLibraryCommand(project_,"Delete composed effect",library));
     });});
-    for(auto button : {create,editEffect_,assignEffect_,moreEffect_}) button->setVisible(!picker_);
+    for(auto button : {create,editEffect_,renameEffect_,assignEffect_,moreEffect_}) button->setVisible(!picker_);
     connect(create,&QPushButton::clicked,this,[this]{guarded([this]{compose(false);});});
     connect(editEffect_,&QPushButton::clicked,this,[this]{guarded([this]{compose(false,true);});});
+    connect(renameEffect_,&QPushButton::clicked,this,[this]{guarded([this]{
+        if (!sources_->currentItem()) return;
+        const auto id = sources_->currentItem()->data(Qt::UserRole + 1).toString();
+        if (id.isEmpty()) return;
+        auto asset = project_->sprites().asset(id);
+        bool ok = false;
+        const QString nextName = QInputDialog::getText(this, "Rename effect", "Effect name:",
+                                                       QLineEdit::Normal, asset.name, &ok).trimmed();
+        if (!ok || nextName.isEmpty() || nextName == asset.name) return;
+        asset.name = nextName.left(120);
+        if (EffectComposition::contains(asset)) {
+            auto comp = EffectComposition::fromAsset(asset);
+            comp.name = asset.name;
+            asset = comp.bake();
+        }
+        asset.validate();
+        auto library = project_->sprites();
+        library.replace(asset);
+        undo_->push(new SpriteLibraryCommand(project_, "Rename composed effect", std::move(library)));
+        selectSavedEffect(id);
+    });});
     connect(assignEffect_,&QPushButton::clicked,this,[this]{guarded([this]{
         const auto id=sources_->currentItem()->data(Qt::UserRole+1).toString();
         chooseEffectAttack(project_,undo_,project_->sprites().asset(id),this);
@@ -251,7 +274,7 @@ void EffectLibraryEditor::compose(bool fromPiece, bool editSaved) {
 }
 void EffectLibraryEditor::loadSelection() {
     const bool saved = sources_->currentItem() && !sources_->currentItem()->data(Qt::UserRole+1).toString().isEmpty();
-    editEffect_->setEnabled(saved); assignEffect_->setEnabled(saved); moreEffect_->setEnabled(saved);
+    editEffect_->setEnabled(saved); renameEffect_->setEnabled(saved); assignEffect_->setEnabled(saved); moreEffect_->setEnabled(saved);
     if (!isVisible() || !sources_->currentItem()) return;
     const auto item = sources_->currentItem();
     const int id = item->data(Qt::UserRole).toInt();

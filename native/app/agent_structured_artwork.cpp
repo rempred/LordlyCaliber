@@ -1,4 +1,6 @@
 #include "app/agent_structured.h"
+#include "engine/battlefield.h"
+#include "engine/scenario_map.h"
 #include <QColor>
 
 namespace lordly {
@@ -88,11 +90,16 @@ bool tryStructuredArtworkOp(Project &p, const QJsonObject &o, QJsonValue &out, b
         if (kind == "categoryIcons") {
             agentRequireRev0(p, op);
             p.loadCategoryIcons();
-            const int id = agentBoundedInt(o["id"], "id", 0, 255);
+            const int id = agentBoundedInt(o["id"], "id", 9, 255);
             auto json = p.categoryIcons()->json();
-            auto names = json["names"].toObject();
-            names[QString::number(id)] = name;
-            json["names"] = names;
+            auto custom = json["custom"].toObject();
+            const QString key = QString::number(id);
+            if (!custom.contains(key))
+                throw Error("Unknown custom category icon ID: " + key + " (retail icons 1..8 have fixed names)");
+            auto entry = custom[key].toObject();
+            entry["name"] = name;
+            custom[key] = entry;
+            json["custom"] = custom;
             p.setCategoryIcons(json);
             edited = true;
             out = name;
@@ -112,10 +119,11 @@ bool tryStructuredArtworkOp(Project &p, const QJsonObject &o, QJsonValue &out, b
             agentRequireRev0(p, op);
             p.loadCampaignMap();
             auto cm = *p.campaignMap();
-            cm.setName(agentBoundedInt(o["id"], "id", 0, CampaignMap::nodeCount - 1), name);
+            const int id = agentBoundedInt(o["id"], "id", 1, CampaignMap::nodeCount);
+            cm.setName(id, name);
             p.setCampaignMap(cm.json());
             edited = true;
-            out = name;
+            out = cm.name(id);
             return true;
         }
         if (kind == "towns") {
@@ -345,12 +353,48 @@ bool tryStructuredArtworkOp(Project &p, const QJsonObject &o, QJsonValue &out, b
                 saveFile);
             return true;
         }
+        if (kind == "campaignMapPreview") {
+            agentRequireRev0(p, op);
+            p.loadCampaignMap();
+            out = agentPngJson(p.campaignMap()->renderPreview(), saveFile);
+            return true;
+        }
+        if (kind == "battlefieldPreview") {
+            agentRequireRev0(p, op);
+            const QJsonValue keyVal = o.contains("key") ? o["key"] : o["id"];
+            const int key = agentBoundedInt(keyVal, "key", 1, 255);
+            const int pixels =
+                o.contains("pixels") ? agentBoundedInt(o["pixels"], "pixels", 256, 2048) : 1024;
+            p.loadWorld();
+            QByteArray model;
+            try {
+                p.loadMapEdits();
+                model = p.mapEdits()->model(key);
+            } catch (const Error &) {
+            }
+            QVector<quint16> siteFlags;
+            if (p.world()) {
+                try {
+                    const auto &world = *p.world();
+                    const auto &scene = world.scenario(key);
+                    for (int i = 0; i < world.siteCount(key); ++i) {
+                        const int tid = u16(scene.sites, 1 + i * 4);
+                        siteFlags << quint16(u16(world.town(tid), 25) + u16(scene.sites, 3 + i * 4));
+                    }
+                } catch (const Error &) {
+                }
+            }
+            const auto map = ScenarioMap::load(p.rom(), key);
+            const auto field = Battlefield::load(p.rom(), key, siteFlags, model);
+            out = agentPngJson(field.render(map.bounds, pixels), saveFile);
+            return true;
+        }
         if (kind == "campaignIcon") {
             agentRequireRev0(p, op);
             p.loadCampaignMap();
             const int id = agentBoundedInt(o["id"], "id", 0, CampaignMap::iconCapacity - 1);
-            const int st = o.contains("state") ? agentBoundedInt(o["state"], "state", 0, 3) : 0;
-            const int fr = o.contains("frame") ? agentBoundedInt(o["frame"], "frame", 0, 3) : 0;
+            const int st = o.contains("state") ? agentBoundedInt(o["state"], "state", 1, 2) : 1;
+            const int fr = o.contains("frame") ? agentBoundedInt(o["frame"], "frame", 0, 2) : 0;
             out = agentPngJson(p.campaignMap()->iconFrame(id, st, fr), saveFile);
             return true;
         }
@@ -493,8 +537,8 @@ bool tryStructuredArtworkOp(Project &p, const QJsonObject &o, QJsonValue &out, b
             p.loadCampaignMap();
             auto cm = *p.campaignMap();
             const int id = agentBoundedInt(o["id"], "id", 0, CampaignMap::iconCapacity - 1);
-            const int st = o.contains("state") ? agentBoundedInt(o["state"], "state", 0, 3) : 0;
-            const int fr = o.contains("frame") ? agentBoundedInt(o["frame"], "frame", 0, 3) : 0;
+            const int st = o.contains("state") ? agentBoundedInt(o["state"], "state", 1, 2) : 1;
+            const int fr = o.contains("frame") ? agentBoundedInt(o["frame"], "frame", 0, 2) : 0;
             cm.setIconFrame(id, st, fr,
                             CampaignMap::prepareArtwork(agentLoadPng(o), 16, false, dither));
             p.setCampaignMap(cm.json());

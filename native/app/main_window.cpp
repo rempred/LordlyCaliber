@@ -371,8 +371,11 @@ void MainWindow::loadRom(const QString &path) {
         updateStatus();
     });
     watcher->setFuture(QtConcurrent::run([path, catalog = catalog_] {
+        bool vanilla = true;
         try {
-            auto project = Project::fromRom(Rom::open(path), catalog);
+            auto opened = Rom::open(path);
+            vanilla = opened.isVanillaRetail();
+            auto project = Project::fromRom(std::move(opened), catalog);
             project.loadTexts();
             if (project.rom().revision() == 0) {
                 project.loadPromotion();
@@ -384,7 +387,13 @@ void MainWindow::loadRom(const QString &path) {
             }
             return Result{std::move(project), {}};
         } catch (const std::exception &e) {
-            return Result{{}, QString::fromUtf8(e.what())};
+            QString msg = QString::fromUtf8(e.what());
+            if (!vanilla)
+                msg = "This ROM is not a clean vanilla retail Ogre Battle 64 ROM. Opening a clean "
+                      "retail ROM plus a saved .lcproject file is the supported editing path.\n\n"
+                      "Details: " +
+                      msg;
+            return Result{{}, msg};
         }
     }));
 }
@@ -403,20 +412,18 @@ void MainWindow::installProject(Project project) {
     if (modifiedRomBanner_ && modifiedRomLabel_) {
         const auto runtimeBytes = project_->runtimeRom().bytes();
         const bool isExportedBuild = runtimeBytes != project_->rom().bytes();
-        const auto hash = sha256(runtimeBytes);
-        const bool isCleanRetail =
-            !isExportedBuild &&
-            (hash == "571e83396bc81e70da4c0a20313d82dbd7dfe685f2c37418c8e27f927e2cc67a" ||
-             hash == "3bfbaf0af968795102f6d136713665e347c22723b4ca75bd5494fdc97df5919e");
+        const bool isCleanRetail = !isExportedBuild && project_->runtimeRom().isVanillaRetail();
         if (isCleanRetail) {
             modifiedRomBanner_->hide();
         } else {
             modifiedRomLabel_->setText(
                 isExportedBuild
-                    ? "<b>Exported ROM opened as source:</b> Always edit from a clean retail ROM plus "
-                      "your saved project file — re-editing an exported build is outside the supported workflow."
-                    : "<b>Modified source ROM detected:</b> Project files only save your new edits; "
-                      "pre-existing changes in this ROM won't carry over when opened on a clean retail ROM.");
+                    ? "<b>Non-vanilla / exported ROM opened:</b> Opening modded ROMs is not "
+                      "supported as an editing workflow — open a clean vanilla retail ROM plus "
+                      "your saved <code>.lcproject</code> project file instead."
+                    : "<b>Non-vanilla ROM detected:</b> Opening modded ROMs is not supported as "
+                      "an editing workflow — open a clean vanilla retail ROM plus a "
+                      "<code>.lcproject</code> project file instead.");
             modifiedRomBanner_->show();
         }
     }
@@ -491,7 +498,7 @@ void MainWindow::installProject(Project project) {
         artwork->addTab(new CategoryIconEditor(project_.get(), undo_, [this] { updateStatus(); }),
                         "Class category icons");
         auto captions = new AttackCaptionEditor(project_.get(), undo_, [this] { updateStatus(); });
-        artwork->addTab(captions, "Attack names");
+        artwork->addTab(captions, "Battle name banners");
         if (attacks) {
             connect(attacks, &AttackEditor::editCaption, this,
                     [this, artwork, captions](int id) {
@@ -526,7 +533,7 @@ void MainWindow::installProject(Project project) {
         workspaces_->addTab(campaign, "World and Scenarios");
     }
 
-    // 7. Story and Cutscenes (Flow, Branches, Event rows, Cutscenes, Dialogue, Story Flags, Names and Descriptions)
+    // 7. Story and Cutscenes (Flow, Branches, Event rows, Cutscenes, Dialogue, Story Flags)
     if (storylineTabs) {
         if (auto cutscenes = storylineTabs->findChild<CutsceneEditor *>())
             if (auto dialogue = cutscenes->takeDialogueTab())
@@ -536,13 +543,19 @@ void MainWindow::installProject(Project project) {
                 project_.get(), undo_, [this] { updateStatus(); },
                 [this](const EditLocation &loc) { navigateTo(loc); }),
             "Story Flags");
-        storylineTabs->addTab(
-            new NamesTextEditor(project_.get(), undo_, [this] { updateStatus(); }),
-            "Names and Descriptions");
         workspaces_->addTab(storylineTabs, "Story and Cutscenes");
     }
 
-    // 8. Rules and Balance
+    // 8. Names and Descriptions (top-level naming & descriptions hub)
+    if (rev0) {
+        workspaces_->addTab(
+            new NamesTextEditor(
+                project_.get(), undo_, [this] { updateStatus(); }, nullptr,
+                [this](const EditLocation &loc) { navigateTo(loc); }),
+            "Names and Descriptions");
+    }
+
+    // 9. Rules and Balance
     workspaces_->addTab(
         new ToolsEditor(project_.get(), undo_, [this] { updateStatus(); }, nullptr, !rev0),
         "Rules and Balance");
@@ -732,6 +745,28 @@ QWidget *MainWindow::createRecordWorkspace(Table table) {
         split->setSizes({540, 700});
     auto selected = std::make_shared<int>(-1);
     QPushButton *editIcon = nullptr;
+    QPushButton *renameConsumable = nullptr;
+    if (table == Table::Consumables && project_->rom().revision() == 0) {
+        renameConsumable = new QPushButton("Rename…");
+        renameConsumable->setObjectName("consumablesRename");
+        inspectorHeader->addWidget(renameConsumable);
+        connect(renameConsumable, &QPushButton::clicked, page, [this, selected, model] {
+            const int id = *selected;
+            if (id < 1 || id >= 45)
+                return;
+            project_->loadNameTables();
+            const int cap = project_->nameTables()->consumableCapacity(id);
+            bool accepted = false;
+            const QString cur = project_->record(Table::Consumables, id).name;
+            const QString nextName = QInputDialog::getText(
+                this, "Rename consumable",
+                QString("In-game consumable name (up to %1 characters):").arg(cap),
+                QLineEdit::Normal, cur, &accepted);
+            if (!accepted || nextName == cur)
+                return;
+            model->setData(model->index(id, 1), nextName, Qt::EditRole);
+        });
+    }
     if ((table == Table::Items || table == Table::Consumables) && project_->rom().revision() == 0) {
         editIcon = new QPushButton("Edit icon…");
         editIcon->setObjectName(tableKey(table) + "EditIcon");
@@ -1269,7 +1304,7 @@ QWidget *MainWindow::createRecordWorkspace(Table table) {
         addInspectorPage(scroll, "Promotion");
     }
     auto refresh = [this, table, selected, editors, datedPriceNote, promotion, effects, model, addClass, newClass,
-                    addItem, newItem, renameClass, renameItem, description, actionDescriptions, actionId, setup,
+                    addItem, newItem, renameClass, renameItem, renameConsumable, description, actionDescriptions, actionId, setup,
                     weaponStatus, weaponStatusHelp, equipmentLocks, equipmentLocksField, leaderAffinity, uniqueName, choosePersonalName, deleteRecord, editIcon] {
         if (datedPriceNote) datedPriceNote->setVisible(*selected == 250);
         if (deleteRecord) deleteRecord->setEnabled(*selected >= (table==Table::Classes?165:278) && !project_->contentDeleted(tableKey(table),*selected));
@@ -1279,6 +1314,8 @@ QWidget *MainWindow::createRecordWorkspace(Table table) {
             *selected = -1;
         if (editIcon)
             editIcon->setEnabled(*selected > 0 && !project_->contentDeleted(tableKey(table), *selected));
+        if (renameConsumable)
+            renameConsumable->setEnabled(*selected >= 1 && *selected < 45);
         if (uniqueName) {
             const auto names=project_->personalNames();
             const int id=*selected>=0?names.assignment(*selected):-1;

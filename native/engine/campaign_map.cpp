@@ -4,6 +4,8 @@
 #include <QJsonArray>
 #include <QHash>
 #include <QLineF>
+#include <QPainter>
+#include <QSet>
 #include <cmath>
 namespace lordly {
 namespace {
@@ -122,8 +124,21 @@ void CampaignMap::startEmpty(int startingLocation) {
     roads_.fill(0);shapes_.clear();names_.clear();
     QImage blank(mapWidth,mapHeight,QImage::Format_RGBA8888);blank.fill(QColor(238,222,181));
     setBackground(prepareArtwork(blank,256,true));
-    setNode(startingLocation,{mapWidth/2,mapHeight/2},label(startingLocation));
+    const int lbl = label(startingLocation) > 0 ? label(startingLocation) : pointers_.firstKey();
+    setNode(startingLocation,{mapWidth/2,mapHeight/2},lbl);
     setName(startingLocation,"Starting location");
+}
+void CampaignMap::clearNode(int id) {
+    nodeId(id);
+    for (int r = 1; r <= totalRoads(); ++r)
+        if (road(r).first == id || road(r).second == id)
+            throw Error("Remove roads connected to map location " + QString::number(id) +
+                        " before clearing it");
+    const int lbl = label(id) > 0 ? label(id) : pointers_.firstKey();
+    put16(nodes_, (id - 1) * 8, 0);
+    put16(nodes_, (id - 1) * 8 + 2, 0);
+    put32(nodes_, (id - 1) * 8 + 4, pointers_[lbl]);
+    names_.remove(id);
 }
 void CampaignMap::setRoad(int id, int from, int to) {
     roadId(id);
@@ -131,7 +146,7 @@ void CampaignMap::setRoad(int id, int from, int to) {
     nodeId(from);
     nodeId(to);
     if (from == to || position(from).x() == 0 || position(to).x() == 0)
-        throw Error("Choose two different map locations");
+        throw Error("Choose two different active map locations");
     if (id > totalRoads())
         throw Error("Road does not exist");
     for (int r = 1; r <= totalRoads(); ++r)
@@ -143,6 +158,11 @@ void CampaignMap::setRoad(int id, int from, int to) {
 }
 void CampaignMap::removeRoad(int id) {
     road(id); roads_.replace((id-1)*2,2,QByteArray(2,0)); shapes_.remove(id);
+}
+void CampaignMap::clearRoadDots(int id) {
+    const auto ends = road(id);
+    if (!ends.first || !ends.second) throw Error("Choose an existing road");
+    shapes_.remove(id);
 }
 void CampaignMap::setRoadDots(int id,const QVector<QPoint> &points) {
     const auto ends=road(id);
@@ -381,6 +401,37 @@ RasterImage CampaignMap::roadArtwork() const {
                                      {"dataOffset", 0x4c0}})
         .composite;
 }
+QImage CampaignMap::renderPreview() const {
+    auto rasterToImg = [](const RasterImage &r) {
+        return QImage(reinterpret_cast<const uchar *>(r.rgba.constData()), r.width, r.height,
+                      QImage::Format_RGBA8888)
+            .copy();
+    };
+    QImage out = artworkImage(mapArtwork_, {mapWidth, mapHeight}, 256);
+    QPainter painter(&out);
+    const QImage dot = rasterToImg(roadArtwork()).copy(0, 0, 6, 6);
+    QVector<QVector<QPoint>> roadPoints(totalRoads() + 1);
+    for (int id = 1; id <= totalRoads(); ++id)
+        roadPoints[id] = roadDots(id);
+    const auto visibleRoads = mergedRoadDots(roadPoints);
+    QSet<int> drawn;
+    for (int id = 1; id < visibleRoads.size(); ++id) {
+        for (const auto &pt : visibleRoads[id]) {
+            const int key = pt.y() * mapWidth + pt.x();
+            if (!drawn.contains(key)) {
+                painter.drawImage(pt, dot);
+                drawn.insert(key);
+            }
+        }
+    }
+    for (int id = 1; id <= nodeCount; ++id) {
+        const auto pt = position(id);
+        if (!pt.x())
+            continue;
+        painter.drawImage(pt + QPoint(-4, -8), iconFrame(icon(id), 1, 0));
+    }
+    return out;
+}
 QJsonObject CampaignMap::json() const {
     QJsonObject nodes, roads;
     for (int id = 1; id <= nodeCount; ++id)
@@ -409,10 +460,15 @@ QJsonObject CampaignMap::json() const {
 }
 void CampaignMap::apply(const QJsonObject &value) {
     for(const auto &key:value.keys())if(key!="version" && key!="nodes" && key!="roads" && key!="shapes" && key!="names" && key!="icons" && key!="artwork")
-        throw Error("Unknown campaign map field");
-    if ((value.contains("icons") && !value["icons"].isObject()) || (value.contains("shapes") && !value["shapes"].isObject()) || (value.contains("names") && !value["names"].isObject()) || value["version"] != 1 || !value["nodes"].isObject() ||
-        !value["roads"].isObject())
-        throw Error("Invalid campaign map data");
+        throw Error("Unknown campaign map field: " + key + " (expected version, nodes, roads, shapes, names, icons, artwork)");
+    if (value["version"] != 1)
+        throw Error("Invalid campaign map data: version must be 1");
+    if (!value["nodes"].isObject() || !value["roads"].isObject())
+        throw Error("Invalid campaign map data: nodes and roads must be JSON objects keyed by 1-based ID");
+    if ((value.contains("icons") && !value["icons"].isObject()) ||
+        (value.contains("shapes") && !value["shapes"].isObject()) ||
+        (value.contains("names") && !value["names"].isObject()))
+        throw Error("Invalid campaign map data: icons, shapes, and names must be JSON objects when present");
     auto next = *this;
     next.shapes_.clear();
     next.names_.clear();
@@ -455,10 +511,12 @@ void CampaignMap::apply(const QJsonObject &value) {
             const auto a = it.value().toArray();
             if (!ok || QString::number(id) != it.key() || !it.value().isArray() ||
                 a.size() != (kind == "nodes" ? 3 : 2))
-                throw Error("Invalid campaign map record");
+                throw Error(QString("Invalid campaign map record for %1[\"%2\"]: expected %3")
+                                .arg(kind, it.key(), kind == "nodes" ? "[x, y, label]" : "[from, to]"));
             for (const auto v : a)
                 if (!v.isDouble() || v.toDouble() != v.toInt())
-                    throw Error("Campaign map fields must be integers");
+                    throw Error(QString("Campaign map fields must be integers in %1[\"%2\"]")
+                                    .arg(kind, it.key()));
             if (kind == "nodes") {
                 if(a[0].toInt()==0&&a[1].toInt()==0) {
                     nodeId(id);if(!next.pointers_.contains(a[2].toInt()))throw Error("Invalid cleared map location label");
@@ -482,21 +540,30 @@ void CampaignMap::apply(const QJsonObject &value) {
         if(ends.first&&(!next.position(ends.first).x()||!next.position(ends.second).x()))throw Error("A road connects to a cleared map location");
     }
     const auto shapeEdits=value["shapes"].toObject();
-    auto point=[](const QJsonValue &v) {
+    auto point=[](const QJsonValue &v, const QString &ctx) {
         const auto a=v.toArray();
         if (a.size()!=2 || !a[0].isDouble() || !a[1].isDouble() || a[0].toDouble()!=a[0].toInt() || a[1].toDouble()!=a[1].toInt() ||
             a[0].toInt()<1 || a[0].toInt()>=mapWidth || a[1].toInt()<1 || a[1].toInt()>=mapHeight)
-            throw Error("Invalid road dot position");
+            throw Error("Invalid road dot position in " + ctx + " (expected [x, y] within 1..511, 1..319)");
         return QPoint(a[0].toInt(),a[1].toInt());
     };
     for (auto it=shapeEdits.begin();it!=shapeEdits.end();++it) {
-        bool ok; const int id=it.key().toInt(&ok);const auto o=it.value().toObject();
-        if (!ok || QString::number(id)!=it.key() || o.size()!=3 || !next.road(id).first)
-            throw Error("Invalid road shape");
-        RoadShape shape{point(o["from"]),point(o["to"]),{}};
+        bool ok; const int id=it.key().toInt(&ok);
+        if (!ok || QString::number(id)!=it.key() || id < 1 || id > next.totalRoads() || !next.road(id).first)
+            throw Error("Invalid road shape for road " + it.key() + ": road must be an active 1-based road ID");
+        if (!it.value().isObject())
+            throw Error("Invalid road shape for road " + it.key() +
+                        ": expected object {\"from\":[x,y],\"to\":[x,y],\"points\":[[x,y],...]}");
+        const auto o=it.value().toObject();
+        if (o.size()!=3 || !o.contains("from") || !o.contains("to") || !o.contains("points"))
+            throw Error("Invalid road shape for road " + it.key() +
+                        ": expected object {\"from\":[x,y],\"to\":[x,y],\"points\":[[x,y],...]}");
+        RoadShape shape{point(o["from"], "shapes[\"" + it.key() + "\"].from"),
+                        point(o["to"], "shapes[\"" + it.key() + "\"].to"),
+                        {}};
         const auto points=o["points"].toArray();
         if (points.isEmpty() || points.size()>bendCapacity) throw Error("A road supports 1–14 bends across two sections");
-        for (const auto &v:points) shape.points.append(point(v));
+        for (const auto &v:points) shape.points.append(point(v, "shapes[\"" + it.key() + "\"].points"));
         next.shapes_[id]=shape;
     }
     const auto names=value["names"].toObject();

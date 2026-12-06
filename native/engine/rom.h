@@ -36,6 +36,7 @@ class Rom {
     }
     QString title() const;
     int revision() const;
+    bool isVanillaRetail() const;
     void requireSupported() const;
     QByteArray serialize(const QByteArray &normalized) const;
     static void updateChecksum(QByteArray &normalized);

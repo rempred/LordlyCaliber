@@ -203,7 +203,8 @@ void DescriptionPanel::refresh() {
     const auto text = valid ? project_->textBanks()[kind_].text(entry_) : QString();
     preview_->setText(valid ? (text.isEmpty() ? "No description yet." : text) : "Select a record.");
 }
-QWidget *createTextWorkspace(Project *project, QUndoStack *undo, std::function<void()> changed) {
+QWidget *createTextWorkspace(Project *project, QUndoStack *undo, std::function<void()> changed,
+                             std::function<void(const EditLocation &)> navigate) {
     project->loadTexts();
     if (!project->rom().revision()) project->loadCampaignMap();
     auto page = new QWidget;
@@ -256,6 +257,12 @@ QWidget *createTextWorkspace(Project *project, QUndoStack *undo, std::function<v
     auto restore = new QPushButton("Restore original description");
     restore->setObjectName("descriptionRestore");
     actionRow->addWidget(restore);
+    QPushButton *jumpBtn = nullptr;
+    if (navigate) {
+        jumpBtn = new QPushButton("Open in editor");
+        jumpBtn->setObjectName("descriptionJump");
+        actionRow->addWidget(jumpBtn);
+    }
     auto discard = new QPushButton("Discard invalid edit");
     discard->setObjectName("descriptionDiscard");
     discard->hide();
@@ -270,6 +277,33 @@ QWidget *createTextWorkspace(Project *project, QUndoStack *undo, std::function<v
         bool editing = false;
     };
     auto selected = std::make_shared<Selection>();
+    auto jumpLocation = [=]() -> std::optional<EditLocation> {
+        if (selected->row < 0)
+            return std::nullopt;
+        if (selected->bank == "classes") {
+            const int recId =
+                selected->row < 165 ? selected->row : selected->row >= 225 ? selected->row - 60 : -1;
+            if (recId >= 0 && recId < project->records(Table::Classes).size())
+                return EditLocation{"classes", recId};
+            return std::nullopt;
+        }
+        if (selected->bank == "items" && selected->row < project->records(Table::Items).size())
+            return EditLocation{"items", selected->row};
+        if (selected->bank == "consumables" &&
+            selected->row < project->records(Table::Consumables).size())
+            return EditLocation{"consumables", selected->row};
+        if (selected->bank == "actions" && selected->row >= 1)
+            return EditLocation{"attacks", selected->row};
+        if (selected->bank == "locations" && selected->row + 1 <= CampaignMap::nodeCount)
+            return EditLocation{"campaignNode", selected->row + 1};
+        return std::nullopt;
+    };
+    if (jumpBtn) {
+        QObject::connect(jumpBtn, &QPushButton::clicked, page, [=] {
+            if (const auto loc = jumpLocation())
+                navigate(*loc);
+        });
+    }
     auto updateEntry = [=](int row) {
         auto item = entries->item(row);
         if (!item)
@@ -324,6 +358,8 @@ QWidget *createTextWorkspace(Project *project, QUndoStack *undo, std::function<v
         selected->row = row;
         editor->setEnabled(row >= 0);
         restore->setEnabled(row >= 0);
+        if (jumpBtn)
+            jumpBtn->setEnabled(jumpLocation().has_value());
         heading->setText(row >= 0 ? entries->item(row)->text() : "Select a description");
         if (row < 0) {
             page->setProperty("invalidEdits", false);

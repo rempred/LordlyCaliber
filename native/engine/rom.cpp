@@ -267,6 +267,11 @@ QString Rom::title() const {
 int Rom::revision() const {
     return u8(bytes_, 0x3f);
 }
+bool Rom::isVanillaRetail() const {
+    const auto h = sha256(bytes_);
+    return h == "571e83396bc81e70da4c0a20313d82dbd7dfe685f2c37418c8e27f927e2cc67a" ||
+           h == "3bfbaf0af968795102f6d136713665e347c22723b4ca75bd5494fdc97df5919e";
+}
 void Rom::requireSupported() const {
     if (bytes_.size() < 0x2800000 || title() != "OgreBattle64" || bytes_.mid(0x3b, 2) != "NO" ||
         u8(bytes_, 0x3e) != 'E' || revision() > 1)

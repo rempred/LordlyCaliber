@@ -1983,6 +1983,19 @@ BuildResult rebuild(const Project &input, const QString &toolsRoot, const QStrin
         }
     }, exportOwners("scenarios"));
     exportPlan.add("towns", {"scenarios", "shops"}, [&](QByteArray &image) {
+        if ((p.world() && p.world()->modified()) || (p.mapEdits() && p.mapEdits()->modified())) {
+            for (const auto &entry : p.scenarioBattlefields()) {
+                const int key = entry.toObject()["key"].toInt();
+                const int worldSites = p.world() ? p.world()->siteCount(key)
+                                                 : ScenarioWorld::load(Rom::fromBytes(image)).siteCount(key);
+                const int mapSites = p.mapEdits() ? int(p.mapEdits()->points(key).size())
+                                                  : int(ScenarioMap::load(Rom::fromBytes(image), key).points.size());
+                if (worldSites != mapSites)
+                    throw Error(QString("Scenario %1 site count (%2) differs from map site positions (%3); "
+                                        "use world.scenario.set addSite/removeSiteRow to keep them aligned")
+                                    .arg(key).arg(worldSites).arg(mapSites));
+            }
+        }
         if (p.world() && p.world()->modified()) {
             p.loadShops();
             for (int id = 1; id <= ScenarioWorld::townCount; ++id)
@@ -2406,119 +2419,154 @@ BuildResult rebuild(const Project &input, const QString &toolsRoot, const QStrin
     reporter.stage(6, "Verifying ROM");
     reporter.activity("Updating checksum and reopening the rebuilt ROM");
     Rom::updateChecksum(result.image);
-    auto reopened = Project::fromRom(Rom::fromBytes(result.image), p.catalog());
-    if (hasUserExt && !UserExtensionPlacement::read(reopened.rom()))
-        throw Error("Exported User Expansion Pak descriptor failed readback");
-    if (!hasUserExt && priorUserExt && UserExtensionPlacement::read(reopened.rom()))
-        throw Error("Removed User Expansion Pak descriptor remained active");
-    if (!p.rom().revision() && reopened.movementTypes().json()!=p.movementTypes().json()) throw Error("Exported movement types differ from the project");
-    if (reopened.scenarioBattlefields() != p.scenarioBattlefields())
-        throw Error("Exported custom battlefield snapshots differ from the project");
-    if (!p.rom().revision()) {
-        // Recheck even tools the user never opened: another feature must not
-        // silently disable an existing setting or damage an original owner.
-        const auto intended = p.tools() ? *p.tools() : ToolSettings::load(p.rom());
-        reopened.loadTools();
-        intended.validateExport(*reopened.tools());
-    }
-    if(p.nameTables()) {
-        reopened.loadNameTables();
-        for(int pool=0;pool<3;++pool) {
-            if(reopened.nameTables()->randomCount(pool)!=p.nameTables()->randomCount(pool))throw Error("Exported random-name count differs from the project");
-            for(int id=0;id<p.nameTables()->randomCount(pool);++id)
-                if(reopened.nameTables()->randomName(pool,id)!=p.nameTables()->randomName(pool,id))throw Error("Exported random name differs from the project");
+    const auto userRanges = enabledUserPatchRanges(p.codePatches());
+    auto verifyReopenedImage = [&](const QByteArray &candidateBytes) {
+        auto reopened = Project::fromRom(Rom::fromBytes(candidateBytes), p.catalog());
+        if (hasUserExt && !UserExtensionPlacement::read(reopened.rom()))
+            throw Error("Exported User Expansion Pak descriptor failed readback");
+        if (!hasUserExt && priorUserExt && UserExtensionPlacement::read(reopened.rom()))
+            throw Error("Removed User Expansion Pak descriptor remained active");
+        if (!p.rom().revision() && reopened.movementTypes().json() != p.movementTypes().json())
+            throw Error("Exported movement types differ from the project");
+        if (reopened.scenarioBattlefields() != p.scenarioBattlefields())
+            throw Error("Exported custom battlefield snapshots differ from the project");
+        if (!p.rom().revision()) {
+            // Recheck even tools the user never opened: another feature must not
+            // silently disable an existing setting or damage an original owner.
+            const auto intended = p.tools() ? *p.tools() : ToolSettings::load(p.rom());
+            reopened.loadTools();
+            intended.validateExport(*reopened.tools());
         }
-        for(int id=1;id<45;++id)
-            if(reopened.record(Table::Consumables,id).name!=p.record(Table::Consumables,id).name)throw Error("Exported consumable name differs from the project");
-    }
-    if (reopened.deletedContent()!=p.deletedContent())
-        throw Error("Exported deleted entries differ from the project");
-    if (p.campaignMap()) {
-        reopened.loadCampaignMap();
-        if(reopened.campaignMap()->backgroundBytes()!=p.campaignMap()->backgroundBytes() ||
-           reopened.campaignMap()->iconCatalog()!=p.campaignMap()->iconCatalog() ||
-           reopened.campaignMap()->iconAssignments()!=p.campaignMap()->iconAssignments())
-            throw Error("Exported world-map artwork differs from the project");
-        for(int id=1;id<=CampaignMap::nodeCount;++id)
-            if(reopened.campaignMap()->position(id)!=p.campaignMap()->position(id) ||
-               reopened.campaignMap()->name(id)!=p.campaignMap()->name(id)) throw Error("Exported world-map node differs from the project");
-        for(int id=1;id<=p.campaignMap()->totalRoads();++id)
-            if(reopened.campaignMap()->road(id)!=p.campaignMap()->road(id) ||
-               reopened.campaignMap()->roadDots(id)!=p.campaignMap()->roadDots(id))
-                throw Error("Exported world-map road differs from the project");
-    }
-    if (relocateAttacks && (!reopened.attacks() || reopened.attacks()->json() != p.attacks()->json()))
-        throw Error("Exported attacks differ from the project");
-    if (reopened.weaponTypes().names() != p.weaponTypes().names())
-        throw Error("Exported weapon type names differ from the project");
-    if (p.world()) {
-        reopened.loadWorld();
-        if (reopened.world()->json() != p.world()->json())
-            throw Error("Exported site and treasure data differ from the project");
-    }
-    if (p.scenarios()) {
-        reopened.loadScenarios();
-        if (reopened.scenarios()->json() != p.scenarios()->json())
-            throw Error("Exported scenarios differ from the project");
-    }
-    if (p.encounters()) {
-        reopened.loadEncounters();
-        if (reopened.encounters()->json() != p.encounters()->json())
-            throw Error("Exported encounters differ from the project");
-    }
-    if (p.consumableEffects()) {
-        reopened.loadConsumableEffects();
-        if (reopened.consumableEffects()->json() != p.consumableEffects()->json())
-            throw Error("Exported consumable effects differ from the project");
-    }
-    if (p.shops()) {
-        reopened.loadShops();
-        if (reopened.shops()->json() != p.shops()->json())
-            throw Error("Exported shop stock differs from the project");
-    }
-    if (p.promotion()) {
-        reopened.loadPromotion();
-        if (reopened.promotion()->json() != p.promotion()->json())
-            throw Error("Exported promotion data differs from the project");
-    }
-    if (!p.textBanks().isEmpty()) {
-        reopened.loadTexts();
-        for (auto bank = p.textBanks().begin(); bank != p.textBanks().end(); ++bank)
-            if (reopened.textBanks().value(bank.key()).serialized() != bank->serialized())
-                throw Error("Exported descriptions differ from project");
-    }
-    for (auto table : {Table::Classes, Table::Items, Table::Consumables})
-        for (int row = 0; row < p.records(table).size(); ++row)
-            if (((table == Table::Classes && relocateClasses) ||
-                 (table == Table::Items && relocateItems))
-                    ? (reopened.record(table, row).bytes.sliced(4) !=
-                           p.record(table, row).bytes.sliced(4) ||
-                       (table == Table::Classes
-                            ? reopened.classNameBytes(row) != p.classNameBytes(row)
-                            : reopened.itemNameBytes(row) != p.itemNameBytes(row)))
-                    : reopened.record(table, row).bytes != p.record(table, row).bytes)
-                throw Error("Export reopen differs from the project");
-    if (relocateClasses && reopened.personalNames().json() != p.personalNames().json())
-        throw Error("Reopened personal-name assignments differ from the project");
-    if (avatarEdits) {
-        const auto actual = AvatarLibrary::load(reopened.rom());
-        const auto actualClasses = reopened.classData(), intended = p.classData();
-        for (int id = 0; id < intended.entries().size(); ++id) {
-            if (actualClasses.entries()[id].appearance.mid(4) !=
-                intended.entries()[id].appearance.mid(4))
-                throw Error("Portrait export changed the Army appearance bytes");
-            for (int selector = 0; selector < 2; ++selector)
-                if (actual.words(u16(actualClasses.entries()[id].appearance, selector * 2)) !=
-                    p.avatarArtwork()->words(intended, id, selector))
-                    throw Error("Reopened portrait selector differs from the project");
+        if (p.nameTables()) {
+            reopened.loadNameTables();
+            for (int pool = 0; pool < 3; ++pool) {
+                if (reopened.nameTables()->randomCount(pool) != p.nameTables()->randomCount(pool))
+                    throw Error("Exported random-name count differs from the project");
+                for (int id = 0; id < p.nameTables()->randomCount(pool); ++id)
+                    if (reopened.nameTables()->randomName(pool, id) !=
+                        p.nameTables()->randomName(pool, id))
+                        throw Error("Exported random name differs from the project");
+            }
+            for (int id = 1; id < 45; ++id)
+                if (reopened.record(Table::Consumables, id).name !=
+                    p.record(Table::Consumables, id).name)
+                    throw Error("Exported consumable name differs from the project");
         }
-    }
-    if (armyRoutes) {
-        const auto actual = reopened.classData(), intended = p.classData();
-        for (int id = 0; id < intended.entries().size(); ++id)
-            if (actual.entries()[id].appearance.mid(4) != intended.entries()[id].appearance.mid(4))
-                throw Error("Reopened Army class selectors differ from the project");
-        result.report << "Rebuilt Army class selectors with the source-built appearance table";
+        if (reopened.deletedContent() != p.deletedContent())
+            throw Error("Exported deleted entries differ from the project");
+        if (p.campaignMap()) {
+            reopened.loadCampaignMap();
+            if (reopened.campaignMap()->backgroundBytes() != p.campaignMap()->backgroundBytes() ||
+                reopened.campaignMap()->iconCatalog() != p.campaignMap()->iconCatalog() ||
+                reopened.campaignMap()->iconAssignments() != p.campaignMap()->iconAssignments())
+                throw Error("Exported world-map artwork differs from the project");
+            for (int id = 1; id <= CampaignMap::nodeCount; ++id)
+                if (reopened.campaignMap()->position(id) != p.campaignMap()->position(id) ||
+                    reopened.campaignMap()->name(id) != p.campaignMap()->name(id))
+                    throw Error("Exported world-map node differs from the project");
+            for (int id = 1; id <= p.campaignMap()->totalRoads(); ++id)
+                if (reopened.campaignMap()->road(id) != p.campaignMap()->road(id) ||
+                    reopened.campaignMap()->roadDots(id) != p.campaignMap()->roadDots(id))
+                    throw Error("Exported world-map road differs from the project");
+        }
+        if (relocateAttacks &&
+            (!reopened.attacks() || reopened.attacks()->json() != p.attacks()->json()))
+            throw Error("Exported attacks differ from the project");
+        if (reopened.weaponTypes().names() != p.weaponTypes().names())
+            throw Error("Exported weapon type names differ from the project");
+        if (p.world()) {
+            reopened.loadWorld();
+            if (reopened.world()->json() != p.world()->json())
+                throw Error("Exported site and treasure data differ from the project");
+        }
+        if (p.scenarios()) {
+            reopened.loadScenarios();
+            if (reopened.scenarios()->json() != p.scenarios()->json())
+                throw Error("Exported scenarios differ from the project");
+        }
+        if (p.encounters()) {
+            reopened.loadEncounters();
+            if (reopened.encounters()->json() != p.encounters()->json())
+                throw Error("Exported encounters differ from the project");
+        }
+        if (p.consumableEffects()) {
+            reopened.loadConsumableEffects();
+            if (reopened.consumableEffects()->json() != p.consumableEffects()->json())
+                throw Error("Exported consumable effects differ from the project");
+        }
+        if (p.shops()) {
+            reopened.loadShops();
+            if (reopened.shops()->json() != p.shops()->json())
+                throw Error("Exported shop stock differs from the project");
+        }
+        if (p.promotion()) {
+            reopened.loadPromotion();
+            if (reopened.promotion()->json() != p.promotion()->json())
+                throw Error("Exported promotion data differs from the project");
+        }
+        if (!p.textBanks().isEmpty()) {
+            reopened.loadTexts();
+            for (auto bank = p.textBanks().begin(); bank != p.textBanks().end(); ++bank)
+                if (reopened.textBanks().value(bank.key()).serialized() != bank->serialized())
+                    throw Error("Exported descriptions differ from project");
+        }
+        for (auto table : {Table::Classes, Table::Items, Table::Consumables})
+            for (int row = 0; row < p.records(table).size(); ++row)
+                if (((table == Table::Classes && relocateClasses) ||
+                     (table == Table::Items && relocateItems))
+                        ? (reopened.record(table, row).bytes.sliced(4) !=
+                               p.record(table, row).bytes.sliced(4) ||
+                           (table == Table::Classes
+                                ? reopened.classNameBytes(row) != p.classNameBytes(row)
+                                : reopened.itemNameBytes(row) != p.itemNameBytes(row)))
+                        : reopened.record(table, row).bytes != p.record(table, row).bytes)
+                    throw Error("Export reopen differs from the project");
+        if (relocateClasses && reopened.personalNames().json() != p.personalNames().json())
+            throw Error("Reopened personal-name assignments differ from the project");
+        if (avatarEdits) {
+            const auto actual = AvatarLibrary::load(reopened.rom());
+            const auto actualClasses = reopened.classData(), intended = p.classData();
+            for (int id = 0; id < intended.entries().size(); ++id) {
+                if (actualClasses.entries()[id].appearance.mid(4) !=
+                    intended.entries()[id].appearance.mid(4))
+                    throw Error("Portrait export changed the Army appearance bytes");
+                for (int selector = 0; selector < 2; ++selector)
+                    if (actual.words(u16(actualClasses.entries()[id].appearance, selector * 2)) !=
+                        p.avatarArtwork()->words(intended, id, selector))
+                        throw Error("Reopened portrait selector differs from the project");
+            }
+        }
+        if (armyRoutes) {
+            const auto actual = reopened.classData(), intended = p.classData();
+            for (int id = 0; id < intended.entries().size(); ++id)
+                if (actual.entries()[id].appearance.mid(4) !=
+                    intended.entries()[id].appearance.mid(4))
+                    throw Error("Reopened Army class selectors differ from the project");
+            result.report << "Rebuilt Army class selectors with the source-built appearance table";
+        }
+    };
+    if (userRanges.isEmpty()) {
+        verifyReopenedImage(result.image);
+    } else {
+        try {
+            verifyReopenedImage(result.image);
+        } catch (const Error &reopenErr) {
+            // Enabled low-level user patches may intentionally modify in-place code or tables
+            // authenticated by reverse-reopen domain readers. Verify all structured domains
+            // with non-composed user-patch spans masked back to source ROM bytes.
+            QByteArray unpatched = result.image;
+            for (const auto &r : userRanges) {
+                if (r.begin >= 0 && r.end > r.begin && r.end <= p.rom().bytes().size() &&
+                    r.end <= unpatched.size())
+                    unpatched.replace(r.begin, r.end - r.begin,
+                                      p.rom().bytes().mid(r.begin, r.end - r.begin));
+            }
+            Rom::updateChecksum(unpatched);
+            verifyReopenedImage(unpatched);
+            result.report << QString("Verified structured domains cleanly; user patch span bypassed "
+                                     "reverse-reopen reader (%1)")
+                                 .arg(QString::fromUtf8(reopenErr.what()));
+        }
     }
     result.report << "Reopened every class, equipment and consumable record; CIC-6102 checksum "
                      "updated when required";

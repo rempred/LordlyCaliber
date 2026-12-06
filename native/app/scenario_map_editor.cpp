@@ -686,6 +686,26 @@ class FieldEditCommand final : public QUndoCommand {
     Project *project_;
     FieldEditDelta delta_;
 };
+class SiteTopologyCommand final : public QUndoCommand {
+  public:
+    SiteTopologyCommand(Project *p, QJsonObject beforeWorld, QJsonObject afterWorld,
+                        FieldEditDelta mapDelta, const QString &label)
+        : QUndoCommand(label), project_(p), beforeWorld_(std::move(beforeWorld)),
+          afterWorld_(std::move(afterWorld)), mapDelta_(std::move(mapDelta)) {}
+    void undo() override {
+        project_->setWorld(beforeWorld_);
+        project_->applyMapDelta(mapDelta_, false);
+    }
+    void redo() override {
+        project_->setWorld(afterWorld_);
+        project_->applyMapDelta(mapDelta_, true);
+    }
+
+  private:
+    Project *project_;
+    QJsonObject beforeWorld_, afterWorld_;
+    FieldEditDelta mapDelta_;
+};
 ScenarioMapEditor::ScenarioMapEditor(Project *project, QUndoStack *undo,
                                      std::function<void(const Scenarios &, const QString &)> commit,
                                      std::function<void(MapObject, int)> editFields,
@@ -706,6 +726,11 @@ ScenarioMapEditor::ScenarioMapEditor(Project *project, QUndoStack *undo,
     addTreasure->setObjectName("mapTreasureAdd");
     addTreasure->setCheckable(true);
     toolbar->addWidget(addTreasure);
+    addSite_ = new QPushButton("+ Add site / POI…");
+    addSite_->setObjectName("mapSiteAdd");
+    addSite_->setCheckable(true);
+    addSite_->setEnabled(false);
+    toolbar->addWidget(addSite_);
     auto grid = new QCheckBox("Grid"), labels = new QCheckBox("Labels");
     grid->setChecked(false);
     labels->setChecked(true);
@@ -947,6 +972,7 @@ ScenarioMapEditor::ScenarioMapEditor(Project *project, QUndoStack *undo,
         if (on) {
             addSquad_->setChecked(false);
             addTreasure->setChecked(false);
+            addSite_->setChecked(false);
             tool_->setCurrentIndex(0);
             canvas_->cancelDrag();
             canvas_->setFocus();
@@ -1111,6 +1137,11 @@ ScenarioMapEditor::ScenarioMapEditor(Project *project, QUndoStack *undo,
     fields_ = new QPushButton("Edit selected fields");
     fields_->setObjectName("mapEditFields");
     fields->addWidget(fields_);
+    removeSite_ = new QPushButton("Remove added site");
+    removeSite_->setObjectName("mapSiteRemove");
+    removeSite_->setToolTip("Remove this newly added marker-only site from the custom scenario.");
+    fields->addWidget(removeSite_);
+    removeSite_->hide();
     // The shared object list owns selection; site/treasure forms need no second picker.
     world_ = new ScenarioWorldEditor(project_, undo_, [] {});
     world_->editShop = [this](int shop, int town) { if (editShop) editShop(shop, town); };
@@ -1202,14 +1233,15 @@ ScenarioMapEditor::ScenarioMapEditor(Project *project, QUndoStack *undo,
     connect(addTreasure, &QPushButton::toggled, this, [this](bool on) {
         if (on) {
             addSquad_->setChecked(false);
+            addSite_->setChecked(false);
             routes_->orderEditor()->cancelPick();
             routes_->stepsEditor()->cancelPick();
             tool_->setCurrentIndex(0);
             canvas_->cancelDrag();
             canvas_->setFocus();
         }
-        canvas_->placing = on;
-        canvas_->setCursor(on ? Qt::CrossCursor : Qt::ArrowCursor);
+        canvas_->placing = on || addSquad_->isChecked() || addSite_->isChecked();
+        canvas_->setCursor(canvas_->placing ? Qt::CrossCursor : Qt::ArrowCursor);
         notice_->setText(on ? "Click the map to place a new treasure. Click Add treasure again to "
                               "cancel. Choose its item in the sidebar."
                             : "");
@@ -1217,25 +1249,99 @@ ScenarioMapEditor::ScenarioMapEditor(Project *project, QUndoStack *undo,
     connect(addSquad_, &QPushButton::toggled, this, [this, addTreasure](bool on) {
         if (on) {
             addTreasure->setChecked(false);
+            addSite_->setChecked(false);
             routes_->orderEditor()->cancelPick();
             routes_->stepsEditor()->cancelPick();
             tool_->setCurrentIndex(0);
             canvas_->cancelDrag();
             canvas_->setFocus();
         }
-        canvas_->placing = on;
-        canvas_->setCursor(on ? Qt::CrossCursor : Qt::ArrowCursor);
+        canvas_->placing = on || addTreasure->isChecked() || addSite_->isChecked();
+        canvas_->setCursor(canvas_->placing ? Qt::CrossCursor : Qt::ArrowCursor);
         notice_->setText(on ? "Click the map to place a Knight leader with no other members. "
                               "Escape or Add squad cancels."
                             : "");
     });
+    connect(addSite_, &QPushButton::toggled, this, [this, addTreasure](bool on) {
+        if (on) {
+            addSquad_->setChecked(false);
+            addTreasure->setChecked(false);
+            routes_->orderEditor()->cancelPick();
+            routes_->stepsEditor()->cancelPick();
+            tool_->setCurrentIndex(0);
+            canvas_->cancelDrag();
+            canvas_->setFocus();
+        }
+        canvas_->placing = on || addSquad_->isChecked() || addTreasure->isChecked();
+        canvas_->setCursor(canvas_->placing ? Qt::CrossCursor : Qt::ArrowCursor);
+        notice_->setText(on ? "Click the map to place a new site / POI marker (town, shop, or stronghold). "
+                              "Place visual buildings with Scenery → City pieces."
+                            : "");
+    });
+    connect(removeSite_, &QPushButton::clicked, this, [this] {
+        const int row = objects_->currentRow();
+        if (row < 0 || row >= canvas_->markers.size() ||
+            canvas_->markers[row].kind != MapObject::Site)
+            return;
+        try {
+            const int siteRow = canvas_->markers[row].row;
+            auto nextWorld = *project_->world();
+            auto nextMap = *project_->mapEdits();
+            const auto beforeMap = nextMap;
+            nextWorld.removeSite(key_, siteRow);
+            nextMap.removeAddedSite(key_, siteRow);
+            undo_->push(new SiteTopologyCommand(project_, project_->world()->json(),
+                                                nextWorld.json(), beforeMap.difference(key_, nextMap),
+                                                "Remove added site"));
+            refresh(key_);
+        } catch (const Error &e) {
+            notice_->setText(QString::fromUtf8(e.what()));
+        }
+    });
     canvas_->cancelPlacement = [this, addTreasure] {
         addSquad_->setChecked(false);
         addTreasure->setChecked(false);
+        addSite_->setChecked(false);
     };
     canvas_->place = [this, addTreasure](QPointF position) {
         if (key_ < 1 || !maps_.contains(key_))
             return;
+        if (addSite_->isChecked()) {
+            if (position.x() < 0 || position.x() > 255 || position.y() < 0 || position.y() > 255) {
+                notice_->setText("Place the site inside the map bounds.");
+                return;
+            }
+            try {
+                auto nextWorld = *project_->world();
+                auto nextMap = *project_->mapEdits();
+                const auto beforeMap = nextMap;
+                const auto unused = nextWorld.unusedTownIds();
+                const int townId = unused.isEmpty() ? 1 : unused.first();
+                const QPointF worldPos =
+                    maps_[key_].world(qRound(position.x()), qRound(position.y()));
+                const int row = nextWorld.addSite(key_, townId, 0x2002);
+                const int mapRow = nextMap.addSite(key_, worldPos);
+                if (row != mapRow)
+                    throw Error("Scenario site table and map point set are out of sync");
+                addSite_->setChecked(false);
+                undo_->push(new SiteTopologyCommand(project_, project_->world()->json(),
+                                                    nextWorld.json(),
+                                                    beforeMap.difference(key_, nextMap),
+                                                    "Add site on map"));
+                refresh(key_);
+                for (int i = 0; i < canvas_->markers.size(); ++i)
+                    if (canvas_->markers[i].kind == MapObject::Site &&
+                        canvas_->markers[i].row == row) {
+                        objects_->setCurrentRow(i);
+                        break;
+                    }
+                notice_->setText("Site placed. Set its name, allegiance, shop, or town events in "
+                                 "the sidebar, and place visual buildings with Scenery → City pieces.");
+            } catch (const Error &e) {
+                notice_->setText(QString::fromUtf8(e.what()));
+            }
+            return;
+        }
         if (addSquad_->isChecked()) {
             if (position.x() < 1 || position.x() > 255 || position.y() < 1 || position.y() > 255) {
                 notice_->setText("Place the squad inside the map (X and Z from 1 to 255).");
@@ -1369,6 +1475,7 @@ void ScenarioMapEditor::refresh(int key) {
         canvas_->cancelPlacement();
     }
     addSquad_->setEnabled(false);
+    addSite_->setEnabled(false);
     routes_->orderEditor()->cancelPick();
     routes_->stepsEditor()->cancelPick();
     const ViewPosition keepView(this, key_ == key);
@@ -1464,6 +1571,18 @@ void ScenarioMapEditor::refresh(int key) {
             ? "Click the map to place a squad with one Knight leader and no other members."
             : "This scenario already has 30 enemy/allied squads.");
         if (!hasRoom) addSquad_->setChecked(false);
+        const bool authoredMap = project_->isAuthoredScenario(key);
+        const bool hasSiteRoom =
+            authoredMap && project_->world()->siteCount(key) < ScenarioWorld::siteCapacity;
+        addSite_->setEnabled(hasSiteRoom);
+        addSite_->setToolTip(
+            !authoredMap
+                ? "Create an independent scenario copy first to add new towns or POI sites."
+                : hasSiteRoom
+                      ? "Click the map to add a marker-only site / POI (up to 20 total sites)."
+                      : "This custom scenario already uses all 20 site slots.");
+        if (!hasSiteRoom)
+            addSite_->setChecked(false);
         bool editable = false;
         try {
             project_->loadMapEdits();
@@ -1768,6 +1887,11 @@ void ScenarioMapEditor::select(int row) {
     const bool worldObject = valid && (canvas_->markers[row].kind == MapObject::Site ||
                                        canvas_->markers[row].kind == MapObject::Treasure);
     world_->setVisible(worldObject);
+    const bool removableSite =
+        valid && canvas_->markers[row].kind == MapObject::Site &&
+        project_->isAuthoredScenario(key_) &&
+        canvas_->markers[row].row >= project_->world()->baseSiteCount(key_);
+    removeSite_->setVisible(removableSite);
     coordinates_->setVisible(
         valid && !peak &&
         (!worldObject || (canvas_->markers[row].kind == MapObject::Site && movable)));

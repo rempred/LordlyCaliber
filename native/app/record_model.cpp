@@ -135,8 +135,11 @@ Qt::ItemFlags RecordModel::flags(const QModelIndex &i) const {
             result |= Qt::ItemIsEditable;
         return result;
     }
-    if (i.column() == 1 && ((table_ == Table::Classes && project_->hasClassData()) ||
-                            (table_ == Table::Items && project_->hasItemData())))
+    if (i.column() == 1 &&
+        ((table_ == Table::Classes && project_->hasClassData()) ||
+         (table_ == Table::Items && project_->hasItemData()) ||
+         (table_ == Table::Consumables && project_->rom().revision() == 0 && i.row() >= 1 &&
+          i.row() < 45)))
         result |= Qt::ItemIsEditable;
     if (i.column() >= 2 && !(((table_ == Table::Classes && project_->hasClassData()) ||
                               (table_ == Table::Items && project_->hasItemData())) &&
@@ -152,6 +155,20 @@ bool RecordModel::setData(const QModelIndex &i, const QVariant &v, int role) {
             return false;
         if (table_ == Table::Items)
             return renameItem(i.row(), v.toString(), itemNameFont(project_->itemNameBytes(i.row())));
+        if (table_ == Table::Consumables) {
+            try {
+                auto next = *project_;
+                next.loadNameTables();
+                auto nt = *next.nameTables();
+                nt.setConsumableName(i.row(), v.toString());
+                next.setNameTables(nt.json());
+                undo_->push(new AddClass(this, *project_, std::move(next), "Rename consumable"));
+                return true;
+            } catch (const Error &error) {
+                emit editRejected(QString::fromUtf8(error.what()));
+                return false;
+            }
+        }
         try {
             const auto name = encodeClassName(v.toString());
             undo_->push(new EditClassName(this, i.row(), project_->classNameBytes(i.row()), name));

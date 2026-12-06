@@ -20,7 +20,12 @@ struct UserExtensionBuild {
 };
 qint64 parsePatchInteger(const QJsonValue &value, qint64 fallback = 0);
 bool isExpansionPakPatch(const QJsonObject &patch);
+bool isDataPatch(const QJsonObject &patch);
+bool isRomTailPatch(const QJsonObject &patch);
 bool hasEnabledExpansionPakPatches(const QJsonArray &patches);
+ExportPlan::Ranges enabledUserPatchRanges(const QJsonArray &patches);
+QByteArray parsePatchHexBytes(const QString &source);
+QByteArray materializeDataPatchBytes(const QJsonObject &patch, const Rom &rom);
 void validateUserPatches(const QJsonValue &value);
 void validateModuleSource(const QString &source, const QMap<QString, QByteArray> &headers);
 UserExtensionBuild buildUserExpansionPak(const QJsonArray &patches, const Compiler &compiler,

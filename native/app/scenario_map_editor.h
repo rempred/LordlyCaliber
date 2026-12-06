@@ -60,6 +60,8 @@ class ScenarioMapEditor : public QWidget {
     ScenarioWorldEditor *world_;
     ScenarioRouteEditor *routes_ = nullptr;
     QPushButton *addSquad_ = nullptr;
+    QPushButton *addSite_ = nullptr;
+    QPushButton *removeSite_ = nullptr;
     ScenarioSquadPanel *squadPanel_;
     QTabWidget *squadTabs_;
     QLineEdit *objectSearch_;

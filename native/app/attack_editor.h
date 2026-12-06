@@ -20,6 +20,7 @@ class QHideEvent;
 class QResizeEvent;
 class QTimer;
 namespace lordly {
+class DescriptionPanel;
 class SoundOutput;
 class AttackEditor : public QWidget {
     Q_OBJECT
@@ -76,6 +77,7 @@ class AttackEditor : public QWidget {
     QLabel *capacity_, *name_, *shared_, *relationship_, *elementHelp_, *targetHelp_,
         *nativeStatus_, *nativeAfter_, *advanced_, *notice_, *playback_;
     QLabel *bannerPreview_ = nullptr, *bannerStatus_ = nullptr, *effectSummary_ = nullptr;
+    DescriptionPanel *descriptionPanel_ = nullptr;
     QLabel *effectPreview_ = nullptr, *effectFramePos_ = nullptr, *motionSummary_ = nullptr;
     QPushButton *resetCaption_ = nullptr, *resetEffect_ = nullptr, *composeEffect_ = nullptr;
     QPushButton *editEffectButton_ = nullptr, *effectPlay_ = nullptr, *effectStep_ = nullptr;

@@ -134,6 +134,9 @@ foreach ($name in @('toolchain.json', 'toolchain-distribution.json', 'TOOLCHAIN-
     Copy-Item -LiteralPath (Join-Path $sourceRoot "rebuild/$name") -Destination $sources
 }
 Set-Content -LiteralPath (Join-Path $Destination 'qt.conf') -Value "[Paths]`nPrefix=." -Encoding ascii
+$nodeExe = (Get-Command node -ErrorAction Stop).Source
+& $nodeExe (Join-Path $PSScriptRoot 'generate-search-corpus.cjs') $Destination (Join-Path $Destination 'reference\search-corpus.json')
+if ($LASTEXITCODE -ne 0) { throw 'Failed to generate packaged search corpus.' }
 if ($Live) { Write-Output "Live editor: $Destination\LordlyCaliber.exe" }
 else {
     & (Join-Path $PSScriptRoot 'write-package-manifest.ps1') -Package $Destination

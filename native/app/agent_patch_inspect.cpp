@@ -23,6 +23,8 @@ QJsonObject inspectAgentPatch(const QJsonObject &inputPatch, const Compiler &com
     };
     const bool isModule = inputPatch.contains("module");
     const bool isExpPak = isExpansionPakPatch(inputPatch);
+    const bool isData = isDataPatch(inputPatch);
+    const bool isTail = isRomTailPatch(inputPatch);
     const bool padNop = inputPatch["padWithNop"].toBool(false);
     QJsonObject result{
         {"schemaVersion", 1},
@@ -39,14 +41,20 @@ QJsonObject inspectAgentPatch(const QJsonObject &inputPatch, const Compiler &com
          : isExpPak
              ? "User Expansion Pak module (0x80500000..0x807dffff): compile/link .text+.rodata+.data+.bss, "
                "capacity check and public symbol export; requires 8 MiB Expansion Pak"
+         : isTail
+             ? "cart-tail data allocation (0x2800000..0x4000000): payload materialization, "
+               "container codec check, and repoint site verification"
+         : isData
+             ? "ROM data/container patch: byte/struct/container materialization, slot capacity, "
+               "loaded-ROM digest, and span ownership check"
              : "fixed allocation: source validation, compile, entry placement, "
                "capacity and loaded-ROM digest; export checks composition, ownership and loading"},
-        {"tailPolicy", isModule || isExpPak ? "managed" : (padNop ? "zero-nop-pad" : "preserve")},
+        {"tailPolicy", isModule || isExpPak || isTail ? "managed" : (padNop ? "zero-nop-pad" : "preserve")},
         {"sourceMappingAvailable", false}};
 
     QJsonObject prepared = inputPatch;
     bool missingExpectedSha = false;
-    if (!isModule && !isExpPak) {
+    if (!isModule && !isExpPak && !isTail) {
         const qint64 offset = parsePatchInteger(prepared.value("offset"), -1);
         const qint64 capacity = parsePatchInteger(prepared.value("size"), -1);
         if (offset >= 0 && capacity > 0 && offset + capacity <= rom.bytes().size()) {
@@ -208,6 +216,90 @@ QJsonObject inspectAgentPatch(const QJsonObject &inputPatch, const Compiler &com
                        "Loaded once at cold boot via LC06UEXT (0x27c5b00) into 0x80500000+ RDRAM. "
                        "All public functions and globals in exportedSymbols are automatically "
                        "bound for in-place C and assembly hooks. Requires 8 MiB Expansion Pak.");
+        } else if (isData) {
+            result["enabled"] = p["enabled"].toBool(true);
+            if (p.contains("container"))
+                result["container"] = p["container"];
+            stage = "compile";
+            const auto payload = materializeDataPatchBytes(p, rom);
+            result["compiled"] = true;
+            result["emittedBytes"] = qint64(payload.size());
+            result["candidateSha256"] = QString::fromLatin1(sha256(payload));
+            result["hexPreview"] = QString::fromLatin1(payload.left(64).toHex());
+            if (isTail) {
+                const qint64 aligned =
+                    (std::max<qint64>(0x2800000LL, rom.bytes().size()) + 15) & ~qint64(15);
+                const bool fits = aligned + payload.size() <= 0x4000000LL;
+                result["allocation"] = "romTail";
+                result["estimatedRomOffset"] = aligned;
+                result["fits"] = fits;
+                result["preflightPassed"] = fits;
+                result["status"] = fits ? "preflightPassed" : "exceedsAllocation";
+            } else {
+                const qint64 offset = parsePatchInteger(p["offset"]);
+                const qint64 capacity = parsePatchInteger(p["size"]);
+                result["offset"] = offset;
+                result["capacityBytes"] = capacity;
+                const bool inRange = offset + capacity <= rom.bytes().size();
+                const auto digest =
+                    inRange ? sha256(rom.bytes().mid(qsizetype(offset), qsizetype(capacity)))
+                            : QByteArray{};
+                const bool baselineMatches =
+                    !missingExpectedSha && inRange &&
+                    digest == p["expectedSha256"].toString().toLatin1().toLower();
+                result["baselineBytesMatch"] = baselineMatches;
+                if (!digest.isEmpty())
+                    result["baselineSha256"] = QString::fromLatin1(digest);
+                QJsonArray protectedConflicts;
+                auto checkSpanCatalog = [&](const QString &resPath, const QString &kindLabel) {
+                    QFile f(resPath);
+                    if (!f.open(QIODevice::ReadOnly))
+                        return;
+                    const auto doc = QJsonDocument::fromJson(f.readAll()).object();
+                    for (const auto &sv : doc["spans"].toArray()) {
+                        const auto sp = sv.toObject();
+                        const qint64 sStart = sp["start"].toInteger();
+                        const qint64 sEnd = sStart + sp["size"].toInteger();
+                        if (offset < sEnd && sStart < offset + capacity)
+                            protectedConflicts.append(QJsonObject{
+                                {"kind", kindLabel},
+                                {"name", sp["name"].toString()},
+                                {"start", sStart},
+                                {"end", sEnd},
+                                {"startHex", QString("0x%1").arg(sStart, 0, 16)},
+                                {"endHex", QString("0x%1").arg(sEnd, 0, 16)}});
+                    }
+                    for (const auto &cv : doc["claims"].toArray()) {
+                        const auto cl = cv.toObject();
+                        const qint64 cStart = cl["start"].toInteger();
+                        const qint64 cEnd = cl["end"].toInteger();
+                        if (offset < cEnd && cStart < offset + capacity)
+                            protectedConflicts.append(QJsonObject{
+                                {"kind", kindLabel},
+                                {"group", cl["group"].toString()},
+                                {"name", cl["name"].toString()},
+                                {"start", cStart},
+                                {"end", cEnd},
+                                {"startHex", QString("0x%1").arg(cStart, 0, 16)},
+                                {"endHex", QString("0x%1").arg(cEnd, 0, 16)}});
+                    }
+                };
+                checkSpanCatalog(":/game/scenarios/world-owners.json", "authenticatedReader");
+                checkSpanCatalog(":/game/scenarios/resource-owners.json", "authenticatedReader");
+                checkSpanCatalog(":/generated/export-owners.json", "exportOwner");
+                result["protectedSpanConflicts"] = protectedConflicts;
+                const bool fits = payload.size() <= capacity;
+                result["fits"] = fits;
+                result["installedBytes"] = qint64(payload.size());
+                result["overageBytes"] = std::max<qint64>(0, payload.size() - capacity);
+                const bool requiresContext = !p["after"].toString().isEmpty();
+                const bool ok = fits && !missingExpectedSha && (baselineMatches || requiresContext);
+                result["preflightPassed"] = ok;
+                result["status"] = !fits                 ? "exceedsAllocation"
+                                   : missingExpectedSha  ? "missingExpectedDigest"
+                                   : !ok                 ? "baselineMismatch"
+                                                         : "preflightPassed";
+            }
         } else {
             const auto capacity = parsePatchInteger(p["size"]);
             const auto offset = parsePatchInteger(p["offset"]);
@@ -231,6 +323,65 @@ QJsonObject inspectAgentPatch(const QJsonObject &inputPatch, const Compiler &com
             result["requiresExportContext"] = requiresContext;
             if (!digest.isEmpty())
                 result["baselineSha256"] = QString::fromLatin1(digest);
+            {
+                QJsonArray protectedConflicts;
+                auto checkSpanCatalog = [&](const QString &resPath, const QString &kindLabel) {
+                    QFile f(resPath);
+                    if (!f.open(QIODevice::ReadOnly))
+                        return;
+                    const auto doc = QJsonDocument::fromJson(f.readAll()).object();
+                    for (const auto &sv : doc["spans"].toArray()) {
+                        const auto sp = sv.toObject();
+                        const qint64 sStart = sp["start"].toInteger();
+                        const qint64 sEnd = sStart + sp["size"].toInteger();
+                        if (offset < sEnd && sStart < offset + capacity) {
+                            protectedConflicts.append(QJsonObject{
+                                {"kind", kindLabel},
+                                {"name", sp["name"].toString()},
+                                {"start", sStart},
+                                {"end", sEnd},
+                                {"startHex", QString("0x%1").arg(sStart, 0, 16)},
+                                {"endHex", QString("0x%1").arg(sEnd, 0, 16)}});
+                        }
+                    }
+                    for (const auto &cv : doc["claims"].toArray()) {
+                        const auto cl = cv.toObject();
+                        const qint64 cStart = cl["start"].toInteger();
+                        const qint64 cEnd = cl["end"].toInteger();
+                        if (offset < cEnd && cStart < offset + capacity) {
+                            protectedConflicts.append(QJsonObject{
+                                {"kind", kindLabel},
+                                {"group", cl["group"].toString()},
+                                {"name", cl["name"].toString()},
+                                {"start", cStart},
+                                {"end", cEnd},
+                                {"startHex", QString("0x%1").arg(cStart, 0, 16)},
+                                {"endHex", QString("0x%1").arg(cEnd, 0, 16)}});
+                        }
+                    }
+                };
+                checkSpanCatalog(":/game/scenarios/world-owners.json", "authenticatedReader");
+                checkSpanCatalog(":/game/scenarios/resource-owners.json", "authenticatedReader");
+                checkSpanCatalog(":/generated/export-owners.json", "exportOwner");
+                result["protectedSpanConflicts"] = protectedConflicts;
+                if (!protectedConflicts.isEmpty()) {
+                    QStringList labels;
+                    for (const auto &pv : protectedConflicts) {
+                        const auto po = pv.toObject();
+                        const QString nm = po["name"].toString().isEmpty()
+                                               ? po["group"].toString()
+                                               : po["name"].toString();
+                        labels << QString("%1 (%2..%3)")
+                                      .arg(nm, po["startHex"].toString(), po["endHex"].toString());
+                    }
+                    labels.removeDuplicates();
+                    diagnostic("warning", "ownership",
+                               "Patch overlaps editor-managed or authenticated ROM span(s): " +
+                                   labels.mid(0, 6).join(", ") +
+                                   ". Prefer structured CLI operations when available, or set "
+                                   "\"after\" if composing with an active export step.");
+                }
+            }
             if (missingExpectedSha)
                 diagnostic("warning", "baseline",
                            "expectedSha256 was omitted. Copy baselineSha256 into expectedSha256 or "

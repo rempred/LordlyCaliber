@@ -1,6 +1,8 @@
 #include "app/agent_structured.h"
 #include "engine/event_authoring.h"
+#include "engine/new_campaign.h"
 #include "engine/scene_actions.h"
+#include <QFile>
 
 namespace lordly {
 namespace {
@@ -771,6 +773,128 @@ bool tryStructuredStoryOp(Project &p, const QJsonObject &o, QJsonValue &out, boo
         if (createdRow >= 0)
             res["createdMissionRow"] = createdRow;
         out = res;
+        return true;
+    }
+
+    if (op == "campaign.setup") {
+        agentRequireRev0(p, op);
+        p.loadSceneEvents();
+        const auto cur = NewCampaign::settings(*p.sceneEvents());
+        if (cur.isEmpty()) {
+            out = QJsonObject{{"initialized", false},
+                              {"defaults", NewCampaign::defaults(p, 1)}};
+            return true;
+        }
+        auto view = cur;
+        if (!o["includeSaveBytes"].toBool(false)) {
+            QJsonArray slimArmies;
+            for (const auto &av : view["armies"].toArray()) {
+                auto a = av.toObject();
+                a.remove("save");
+                slimArmies.append(a);
+            }
+            view["armies"] = slimArmies;
+        }
+        view["initialized"] = true;
+        out = view;
+        return true;
+    }
+
+    if (op == "campaign.setup.set") {
+        agentRequireRev0(p, op);
+        p.loadSceneEvents();
+        p.loadCampaignMap();
+        const auto existing = NewCampaign::settings(*p.sceneEvents());
+        const bool hasLoc = o.contains("location") || o.contains("startingLocation");
+        const QJsonValue locVal =
+            o.contains("location") ? o["location"] : o["startingLocation"];
+        const int defaultLoc =
+            hasLoc ? agentBoundedInt(locVal, "location", 1, 40)
+            : existing.contains("location") ? existing["location"].toInt(1)
+                                            : 1;
+        QJsonObject cfg = existing.isEmpty() ? NewCampaign::defaults(p, defaultLoc) : existing;
+        if (hasLoc) {
+            cfg["location"] = defaultLoc;
+            if (!o.contains("locations") && existing.isEmpty())
+                cfg["locations"] = QJsonArray{defaultLoc};
+        }
+        if (o.contains("locations")) {
+            if (!o["locations"].isArray())
+                throw Error("locations must be an array of 1-based world map node IDs (1..40)");
+            QJsonArray locs;
+            for (const auto &lv : o["locations"].toArray())
+                locs.append(agentBoundedInt(lv, "locations[]", 1, 40));
+            cfg["locations"] = locs;
+        }
+        if (o.contains("clearWorldMap"))
+            cfg["keepWorldMap"] = !o["clearWorldMap"].toBool();
+        for (const char *boolKey : {"keepWorldMap", "keepScenarioMaps"}) {
+            if (o.contains(QLatin1String(boolKey)))
+                cfg[QLatin1String(boolKey)] = o[QLatin1String(boolKey)].toBool();
+        }
+        if (o.contains("excludedBattlefields")) {
+            if (!o["excludedBattlefields"].isArray())
+                throw Error("excludedBattlefields must be an array");
+            QJsonArray ex;
+            for (const auto &evVal : o["excludedBattlefields"].toArray())
+                ex.append(agentBoundedInt(evVal, "excludedBattlefields[]", 1,
+                                          ScenarioResources::keyCount - 1));
+            cfg["excludedBattlefields"] = ex;
+        }
+        if (o.contains("goth") || o.contains("startingGoth")) {
+            const QJsonValue gVal = o.contains("goth") ? o["goth"] : o["startingGoth"];
+            cfg["goth"] = agentBoundedInt(gVal, "goth", 0, 99999999);
+        }
+        if (o.contains("chaos"))
+            cfg["chaos"] = agentBoundedInt(o["chaos"], "chaos", 0, 100);
+        if (o.contains("army"))
+            cfg["army"] = agentBoundedInt(o["army"], "army", 0, NewCampaign::armyCapacity - 1);
+        if (o.contains("armies")) {
+            if (!o["armies"].isArray())
+                throw Error("armies must be an array");
+            QJsonArray nextArmies;
+            for (const auto &av : o["armies"].toArray()) {
+                const auto a = av.toObject();
+                const int aid =
+                    agentBoundedInt(a["id"], "armies[].id", 0, NewCampaign::armyCapacity - 1);
+                const QString aname = agentReqStr(a, "name");
+                QByteArray sraBytes;
+                if (a.contains("saveFile") && !a["saveFile"].toString().isEmpty()) {
+                    QFile f(a["saveFile"].toString());
+                    if (!f.open(QIODevice::ReadOnly))
+                        throw Error("Cannot read starting army saveFile: " + a["saveFile"].toString());
+                    const auto raw = f.readAll();
+                    auto doc = SaveDocument::open(p.runtimeRom(), raw,
+                                                  int(p.records(Table::Classes).size()));
+                    doc.selectSlot(a.contains("slot") ? agentBoundedInt(a["slot"], "slot", 0, 1)
+                                                      : 0);
+                    sraBytes = doc.serialize();
+                } else if (a.contains("save") && !a["save"].toString().isEmpty()) {
+                    sraBytes = QByteArray::fromBase64(a["save"].toString().toLatin1());
+                } else if (!existing.isEmpty()) {
+                    try {
+                        sraBytes = NewCampaign::armyBytes(existing, aid);
+                    } catch (const Error &) {
+                        sraBytes = SaveDocument::newArmy(p).serialize();
+                    }
+                } else {
+                    sraBytes = SaveDocument::newArmy(p).serialize();
+                }
+                nextArmies.append(NewCampaign::army(p, aid, aname, sraBytes));
+            }
+            cfg["armies"] = nextArmies;
+        }
+        const bool doInit =
+            o.contains("initialize") ? o["initialize"].toBool() : existing.isEmpty();
+        if (doInit)
+            NewCampaign::initialize(p, cfg);
+        else
+            NewCampaign::configure(p, cfg);
+        edited = true;
+        QJsonValue refreshed;
+        bool dummy = false;
+        tryStructuredStoryOp(p, QJsonObject{{"op", "campaign.setup"}}, refreshed, dummy);
+        out = refreshed;
         return true;
     }
 

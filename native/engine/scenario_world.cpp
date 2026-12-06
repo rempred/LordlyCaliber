@@ -31,6 +31,23 @@ int ScenarioWorld::siteCount(int key) const {
     scenario(key);
     return siteCounts_.value(key);
 }
+int ScenarioWorld::baseSiteCount(int key) const {
+    scenario(key);
+    return baseSiteCounts_.value(key);
+}
+QVector<int> ScenarioWorld::unusedTownIds() const {
+    QSet<int> used;
+    for (auto it = rows_.cbegin(); it != rows_.cend(); ++it) {
+        const int count = siteCounts_.value(it.key());
+        for (int i = 0; i < count; ++i)
+            used.insert(u16(it->sites, 1 + i * 4));
+    }
+    QVector<int> out;
+    for (int id = 1; id <= townCount; ++id)
+        if (!used.contains(id))
+            out << id;
+    return out;
+}
 QVector<int> ScenarioWorld::availableTreasureFlags() const {
     auto used = reservedTreasureIds_;
     for (const auto &s : rows_)
@@ -80,6 +97,7 @@ ScenarioWorld ScenarioWorld::load(const Rom &rom) {
         result.originalTreasureGroups_[key] = resources.treasureSelector(key);
     }
     result.originals_ = result.rows_;
+    result.baseSiteCounts_ = result.siteCounts_;
     return result;
 }
 const WorldScenario &ScenarioWorld::scenario(int key) const {
@@ -135,18 +153,40 @@ void ScenarioWorld::setTown(int id, const QByteArray &record) {
 }
 void ScenarioWorld::validateScenario(int key, const WorldScenario &value) const {
     const auto &base = original(key);
-    const int sites = siteCount(key);
-    if (value.sites.size() != base.sites.size() || value.sites.left(1) != base.sites.left(1))
-        throw Error(
-            "Site membership/count is shared with mission geometry and cannot be resized here");
-    if (value.sites.mid(1 + sites * 4) != base.sites.mid(1 + sites * 4))
-        throw Error("Preserve inactive site descriptor data");
-    for (int i = 0; i < sites; ++i) {
-        const int at = 1 + i * 4, addend = u16(value.sites, at + 2);
-        if (u16(value.sites, at) != u16(base.sites, at))
-            throw Error("Site membership IDs must remain aligned with mission geometry");
-        if (addend != u16(base.sites, at + 2) && addend != 0 && addend != 4 && addend != 0x2012)
-            throw Error("New site allegiance must use a supported neutral, allied or enemy value");
+    if (editableSiteKeys_.contains(key)) {
+        const int sites = declaredSiteCount(value.sites);
+        const int baseSites = baseSiteCount(key);
+        if (sites < 1 || sites > siteCapacity || value.sites.size() < 1 + sites * 4)
+            throw Error("Custom scenario sites must contain 1–20 active records");
+        if (sites == baseSites && value.sites.size() == base.sites.size()) {
+            if (value.sites.mid(1 + sites * 4) != base.sites.mid(1 + baseSites * 4))
+                throw Error("Preserve inactive site descriptor data");
+        } else if (value.sites.size() != 1 + sites * 4) {
+            throw Error("Resized custom scenario site table must not contain trailing bytes");
+        }
+        for (int i = 0; i < sites; ++i) {
+            const int at = 1 + i * 4, townId = u16(value.sites, at), addend = u16(value.sites, at + 2);
+            if (townId < 1 || townId > townCount)
+                throw Error("Scenario site references a missing global record");
+            const bool sameOriginal = i < baseSites && addend == u16(base.sites, at + 2);
+            if (!sameOriginal && addend != 0 && addend != 4 && addend != 0x2002 && addend != 0x2012)
+                throw Error("New site allegiance must use a supported neutral, allied or enemy value");
+        }
+    } else {
+        const int sites = siteCount(key);
+        if (value.sites.size() != base.sites.size() || value.sites.left(1) != base.sites.left(1))
+            throw Error(
+                "Site membership/count is shared with mission geometry and cannot be resized here");
+        if (value.sites.mid(1 + sites * 4) != base.sites.mid(1 + sites * 4))
+            throw Error("Preserve inactive site descriptor data");
+        for (int i = 0; i < sites; ++i) {
+            const int at = 1 + i * 4, addend = u16(value.sites, at + 2);
+            if (u16(value.sites, at) != u16(base.sites, at))
+                throw Error("Site membership IDs must remain aligned with mission geometry");
+            if (addend != u16(base.sites, at + 2) && addend != 0 && addend != 4 &&
+                addend != 0x2002 && addend != 0x2012)
+                throw Error("New site allegiance must use a supported neutral, allied or enemy value");
+        }
     }
     const int count = treasureCount(value.treasures), oldCount = treasureCount(base.treasures);
     if (value.treasures.isEmpty() || count > treasureCapacity ||
@@ -168,11 +208,63 @@ void ScenarioWorld::validateScenario(int key, const WorldScenario &value) const 
 void ScenarioWorld::setSiteAllegiance(int key, int row, int allegiance) {
     auto next = scenario(key);
     rowRange(row, siteCount(key));
-    if (allegiance < 0 || allegiance > 2)
+    if (allegiance < 0 || allegiance > 3)
         throw Error("Choose neutral, allied or enemy allegiance");
-    put16(next.sites, 3 + row * 4, allegiance == 1 ? 0x2012 : allegiance == 2 ? 4 : 0);
+    const quint16 raw = allegiance == 1   ? 0x2012
+                        : allegiance == 2 ? 4
+                        : allegiance == 3 ? 0x2002
+                                          : 0;
+    put16(next.sites, 3 + row * 4, raw);
     validateScenario(key, next);
     rows_[key] = next;
+}
+void ScenarioWorld::setSiteAllegianceRaw(int key, int row, quint16 raw) {
+    auto next = scenario(key);
+    rowRange(row, siteCount(key));
+    put16(next.sites, 3 + row * 4, raw);
+    validateScenario(key, next);
+    rows_[key] = next;
+}
+void ScenarioWorld::setSiteTown(int key, int row, int townId) {
+    if (!editableSiteKeys_.contains(key))
+        throw Error("Changing a scenario's site town ID requires an independently created scenario");
+    town(townId);
+    auto next = scenario(key);
+    rowRange(row, siteCount(key));
+    put16(next.sites, 1 + row * 4, quint16(townId));
+    validateScenario(key, next);
+    rows_[key] = next;
+}
+int ScenarioWorld::addSite(int key, int townId, quint16 allegianceRaw) {
+    if (!editableSiteKeys_.contains(key))
+        throw Error("Adding sites requires an independently created scenario");
+    town(townId);
+    const int count = siteCount(key);
+    if (count >= siteCapacity)
+        throw Error("This scenario already uses all 20 site slots");
+    auto next = scenario(key);
+    next.sites = next.sites.left(1 + count * 4) + QByteArray(4, 0);
+    put8(next.sites, 0, quint8(count + 1));
+    put16(next.sites, 1 + count * 4, quint16(townId));
+    put16(next.sites, 3 + count * 4, allegianceRaw);
+    validateScenario(key, next);
+    rows_[key] = next;
+    siteCounts_[key] = count + 1;
+    return count;
+}
+void ScenarioWorld::removeSite(int key, int row) {
+    if (!editableSiteKeys_.contains(key))
+        throw Error("Removing sites requires an independently created scenario");
+    const int baseCount = baseSiteCount(key), count = siteCount(key);
+    if (row < baseCount || row >= count)
+        throw Error("Only newly added marker-only sites can be removed");
+    auto next = scenario(key);
+    next.sites = next.sites.left(1 + count * 4);
+    next.sites.remove(1 + row * 4, 4);
+    put8(next.sites, 0, quint8(count - 1));
+    validateScenario(key, next);
+    rows_[key] = next;
+    siteCounts_[key] = count - 1;
 }
 void ScenarioWorld::setTreasure(int key, int row, const QByteArray &record) {
     auto next = scenario(key);
@@ -215,6 +307,7 @@ void ScenarioWorld::removeTreasure(int key, int row) {
 }
 void ScenarioWorld::restoreScenario(int key) {
     rows_[key] = original(key);
+    siteCounts_[key] = baseSiteCounts_.value(key);
 }
 void ScenarioWorld::restoreTown(int id) {
     town(id);
@@ -249,6 +342,8 @@ void ScenarioWorld::apply(const QJsonObject &value) {
         WorldScenario s{hex(row["treasures"]), hex(row["sites"])};
         next.validateScenario(key, s);
         next.rows_[key] = s;
+        if (next.editableSiteKeys_.contains(key))
+            next.siteCounts_[key] = declaredSiteCount(s.sites);
     }
     QMap<int, int> addedIds;
     for (auto it = next.rows_.begin(); it != next.rows_.end(); ++it) {

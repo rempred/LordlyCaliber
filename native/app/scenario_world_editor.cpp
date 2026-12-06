@@ -23,18 +23,26 @@ namespace lordly {
 namespace {
 class WorldCommand final : public QUndoCommand {
   public:
-    WorldCommand(Project *p, const QString &label, QJsonObject before, QJsonObject after)
-        : QUndoCommand(label), p_(p), before_(std::move(before)), after_(std::move(after)) {}
+    WorldCommand(Project *p, const QString &label, QJsonObject before, QJsonObject after,
+                 std::optional<QJsonObject> beforeMap = {},
+                 std::optional<QJsonObject> afterMap = {})
+        : QUndoCommand(label), p_(p), before_(std::move(before)), after_(std::move(after)),
+          beforeMap_(std::move(beforeMap)), afterMap_(std::move(afterMap)) {}
     void undo() override {
         p_->setWorld(before_);
+        if (beforeMap_)
+            p_->setMapEdits(*beforeMap_);
     }
     void redo() override {
         p_->setWorld(after_);
+        if (afterMap_)
+            p_->setMapEdits(*afterMap_);
     }
 
   private:
     Project *p_;
     QJsonObject before_, after_;
+    std::optional<QJsonObject> beforeMap_, afterMap_;
 };
 QSpinBox *spin(const QString &name, int maximum) {
     auto box = new QSpinBox;
@@ -143,7 +151,8 @@ ScenarioWorldEditor::ScenarioWorldEditor(Project *project, QUndoStack *undo,
     allegiance_->setObjectName(prefix_ + "Allegiance");
     allegiance_->addItem("Keep loaded value", -1);
     allegiance_->addItem("Neutral", 0);
-    allegiance_->addItem("Allied", 1);
+    allegiance_->addItem("Allied HQ (deployable)", 1);
+    allegiance_->addItem("Allied stronghold (no deploy)", 3);
     allegiance_->addItem("Enemy", 2);
     form->addRow("Initial allegiance", allegiance_);
     auto eventsBox = new QGroupBox("Town events");
@@ -304,8 +313,29 @@ ScenarioWorldEditor::ScenarioWorldEditor(Project *project, QUndoStack *undo,
         });
     });
     connect(restore, &QPushButton::clicked, this, [this] {
-        change("Restore scenario world data",
-               [this](ScenarioWorld &next) { next.restoreScenario(key_); });
+        if (key_ <= 0)
+            return;
+        try {
+            auto next = *project_->world();
+            next.restoreScenario(key_);
+            std::optional<QJsonObject> beforeMap, afterMap;
+            if (project_->isAuthoredScenario(key_)) {
+                project_->loadMapEdits();
+                auto nextMap = *project_->mapEdits();
+                nextMap.clearAddedSites(key_);
+                if (nextMap.json() != project_->mapEdits()->json()) {
+                    beforeMap = project_->mapEdits()->json();
+                    afterMap = nextMap.json();
+                }
+            }
+            const auto before = project_->world()->json(), after = next.json();
+            if (before != after || beforeMap.has_value())
+                undo_->push(new WorldCommand(project_, "Restore scenario world data", before, after,
+                                             beforeMap, afterMap));
+            notice_->clear();
+        } catch (const Error &e) {
+            notice_->setText(QString::fromUtf8(e.what()));
+        }
     });
     watchContentChanges(undo_, this, [this] {
         cachedEventsKey_ = -1;
@@ -370,10 +400,11 @@ void ScenarioWorldEditor::showSite() {
     for (int i = 0; i < 4; ++i)
         facilities_[i]->setChecked(u8(record, 25) & (1 << i));
     const int raw = u16(project_->world()->scenario(key_).sites, 3 + siteRow_ * 4);
-    const auto label = raw == 0                                     ? "Neutral"
-                       : raw == 4                                   ? "Enemy"
-                       : raw == 0x2012 || raw == 0x2002 || raw == 2 ? "Allied"
-                                                                    : "Unclassified";
+    const auto label = raw == 0                    ? "Neutral"
+                       : raw == 4                  ? "Enemy"
+                       : raw == 0x2012             ? "Allied HQ"
+                       : raw == 0x2002 || raw == 2 ? "Allied stronghold"
+                                                   : "Unclassified";
     allegiance_->setItemText(0, QString("Keep current: %1").arg(label));
     allegiance_->setToolTip(
         QString("Stored descriptor: 0x%1. An explicit choice uses the game's standard value.")

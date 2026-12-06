@@ -113,14 +113,17 @@ void MainWindow::initializeRecovery() {
     recoveryNotice_->addAction(recover);recoveryNotice_->addAction(logs);
     recoveryNotice_->addAction("Dismiss",this,[this]{recoveryNotice_->hide();
         const auto reports=Diagnostics::crashReports();if(!reports.isEmpty())QSettings().setValue("acknowledgedCrashReport",reports.front());});recoveryNotice_->hide();
-    try {RecoveryStore store;const auto reports=Diagnostics::crashReports();
-        const bool newCrash=!reports.isEmpty()&&reports.front()!=QSettings().value("acknowledgedCrashReport").toString();
-        recoveryNotice_->setVisible(!recoverable(store).isEmpty()||newCrash);}
-    catch(const std::exception &e){recoveryStatus_->setText("Recovery unavailable");recoveryStatus_->setToolTip(QString::fromUtf8(e.what()));qWarning()<<e.what();}
-    auto timer=new QTimer(this);timer->setObjectName("recoveryTimer");timer->setInterval(60000);connect(timer,&QTimer::timeout,this,&MainWindow::autosaveRecovery);timer->start();
+    if (!agentSession_) {
+        try {RecoveryStore store;const auto reports=Diagnostics::crashReports();
+            const bool newCrash=!reports.isEmpty()&&reports.front()!=QSettings().value("acknowledgedCrashReport").toString();
+            recoveryNotice_->setVisible(!recoverable(store).isEmpty()||newCrash);}
+        catch(const std::exception &e){recoveryStatus_->setText("Recovery unavailable");recoveryStatus_->setToolTip(QString::fromUtf8(e.what()));qWarning()<<e.what();}
+    }
+    auto timer=new QTimer(this);timer->setObjectName("recoveryTimer");timer->setInterval(60000);connect(timer,&QTimer::timeout,this,&MainWindow::autosaveRecovery);if (!agentSession_) timer->start();
 }
 void MainWindow::beginRecoverySession() {
     recoverySession_=QUuid::createUuid().toString(QUuid::WithoutBraces);recoveryRevision_=projectRevision_;recoveryDrafts_={};projectLabel_.clear();
+    if (agentSession_) return;
     try {RecoveryStore store;recoverySessionLock_=std::make_unique<QLockFile>(store.root()+"/.session-"+recoverySession_+".lock");
         if(!recoverySessionLock_->tryLock(0))throw Error("Cannot reserve recovery session");}
     catch(const std::exception &e){qWarning()<<"Recovery session:"<<e.what();}

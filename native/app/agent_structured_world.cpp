@@ -242,19 +242,27 @@ bool tryStructuredWorldOp(Project &p, const QJsonObject &o, QJsonValue &out, boo
         p.loadWorld();
         const auto &world = *p.world();
         const QString query = o["query"].toString().trimmed();
+        const bool unusedOnly = o["unusedOnly"].toBool(false);
+        const auto unusedList = world.unusedTownIds();
+        const QSet<int> unusedSet(unusedList.begin(), unusedList.end());
         QVector<int> ids;
         if (o.contains("ids")) {
             if (!o["ids"].isArray() || o["ids"].toArray().isEmpty())
                 throw Error("Expected nonempty ids array");
             for (const auto &v : o["ids"].toArray())
                 ids << agentBoundedInt(v, "town id", 1, ScenarioWorld::townCount);
+        } else if (unusedOnly) {
+            ids = unusedList;
         } else {
             for (int id = 1; id <= ScenarioWorld::townCount; ++id)
                 ids << id;
         }
         QJsonArray rows;
         for (int id : ids) {
-            const auto row = serializeTown(world, id);
+            if (unusedOnly && !unusedSet.contains(id))
+                continue;
+            auto row = serializeTown(world, id);
+            row["unused"] = unusedSet.contains(id);
             if (!query.isEmpty() && !row["name"].toString().contains(query, Qt::CaseInsensitive))
                 continue;
             rows.append(row);
@@ -327,23 +335,48 @@ bool tryStructuredWorldOp(Project &p, const QJsonObject &o, QJsonValue &out, boo
     if (op == "world.scenario") {
         agentRequireRev0(p, op);
         p.loadWorld();
+        p.loadMapEdits();
         const auto &world = *p.world();
-        const int key = agentBoundedInt(o["key"], "key", 1, WorldResources::keyCount - 1);
+        const int key = agentBoundedInt(o.contains("key") ? o["key"] : o["id"], "key", 1,
+                                        WorldResources::keyCount - 1);
         const auto &ws = world.scenario(key);
         const int sCount = world.siteCount(key);
+        const int baseCount = world.baseSiteCount(key);
+        ScenarioMap map;
+        QVector<QPointF> pts;
+        bool hasMap = false;
+        try {
+            map = ScenarioMap::load(p.rom(), key);
+            pts = p.mapEdits()->points(key);
+            hasMap = true;
+        } catch (const Error &) {
+        }
         QJsonArray sites;
         for (int row = 0; row < sCount; ++row) {
             const int townId = u16(ws.sites, 1 + row * 4);
             const int raw = u16(ws.sites, 3 + row * 4);
-            const QString alleg = raw == 0                                     ? "neutral"
-                                  : raw == 4                                   ? "enemy"
-                                  : raw == 0x2012 || raw == 0x2002 || raw == 2 ? "allied"
-                                                                               : "unclassified";
-            sites.append(QJsonObject{{"row", row},
-                                     {"townId", townId},
-                                     {"townName", world.townName(townId)},
-                                     {"allegiance", alleg},
-                                     {"allegianceRaw", raw}});
+            const QString alleg = raw == 0                     ? "neutral"
+                                  : raw == 4                   ? "enemy"
+                                  : raw == 0x2012              ? "alliedHq"
+                                  : raw == 0x2002 || raw == 2  ? "allied"
+                                                               : "unclassified";
+            QJsonObject entry{{"row", row},
+                              {"townId", townId},
+                              {"townName", world.townName(townId)},
+                              {"allegiance", alleg == "alliedHq" ? "allied" : alleg},
+                              {"allegianceRole", alleg},
+                              {"deployableHq", raw == 0x2012},
+                              {"allegianceRaw", raw},
+                              {"added", row >= baseCount}};
+            if (hasMap && row < pts.size()) {
+                const QPoint grid = map.bytes(pts[row], false);
+                entry["x"] = grid.x();
+                entry["z"] = grid.y();
+                entry["worldX"] = pts[row].x();
+                entry["worldZ"] = pts[row].y();
+                entry["movable"] = p.mapEdits()->canMoveSite(key, row);
+            }
+            sites.append(entry);
         }
         const int tCount = ScenarioWorld::treasureCount(ws.treasures);
         QJsonArray treasures;
@@ -370,6 +403,8 @@ bool tryStructuredWorldOp(Project &p, const QJsonObject &o, QJsonValue &out, boo
             avail.append(f);
         out = QJsonObject{{"key", key},
                           {"name", p.scenarioName(key)},
+                          {"canResizeSites", world.canResizeSites(key)},
+                          {"baseSiteCount", baseCount},
                           {"sites", sites},
                           {"treasures", treasures},
                           {"availableTreasureFlags", avail}};
@@ -379,19 +414,125 @@ bool tryStructuredWorldOp(Project &p, const QJsonObject &o, QJsonValue &out, boo
     if (op == "world.scenario.set") {
         agentRequireRev0(p, op);
         p.loadWorld();
+        p.loadMapEdits();
         auto world = *p.world();
-        const int key = agentBoundedInt(o["key"], "key", 1, WorldResources::keyCount - 1);
+        auto mapEdits = *p.mapEdits();
+        bool mapChanged = false;
+        const int key = agentBoundedInt(o.contains("key") ? o["key"] : o["id"], "key", 1,
+                                        WorldResources::keyCount - 1);
+        auto parseAllegianceRaw = [](const QJsonObject &spec, bool defaultAdded) -> quint16 {
+            if (spec.contains("allegianceRaw")) {
+                const int raw = agentBoundedInt(spec["allegianceRaw"], "allegianceRaw", 0, 65535);
+                if (raw != 0 && raw != 4 && raw != 0x2002 && raw != 0x2012)
+                    throw Error("allegianceRaw must be 0 (neutral), 4 (enemy), 0x2002 (allied stronghold), or 0x2012 (allied HQ)");
+                return quint16(raw);
+            }
+            const QString al = spec.contains("allegiance")
+                                   ? agentReqStr(spec, "allegiance")
+                                   : QString(defaultAdded ? "neutral" : "");
+            if (al == "neutral")
+                return 0;
+            if (al == "enemy")
+                return 4;
+            if (al == "alliedHq")
+                return 0x2012;
+            if (al == "alliedTown" || al == "alliedStronghold")
+                return 0x2002;
+            if (al == "allied") {
+                if (spec.contains("deployableHq"))
+                    return spec["deployableHq"].toBool() ? 0x2012 : 0x2002;
+                return defaultAdded ? 0x2002 : 0x2012;
+            }
+            throw Error("allegiance must be neutral, allied, alliedHq, alliedStronghold, or enemy");
+        };
+        auto resolveSiteWorldPos = [&](const QJsonObject &spec, bool allowDefault) -> std::optional<QPointF> {
+            const auto map = ScenarioMap::load(p.rom(), key);
+            if (spec.contains("worldX") || spec.contains("worldZ")) {
+                if (!spec["worldX"].isDouble() || !spec["worldZ"].isDouble())
+                    throw Error("worldX and worldZ must be finite numbers");
+                return QPointF(spec["worldX"].toDouble(), spec["worldZ"].toDouble());
+            }
+            const QJsonValue zVal = spec.contains("z") ? spec["z"] : spec["y"];
+            if (spec.contains("x") || !zVal.isUndefined()) {
+                const int gx = agentBoundedInt(spec["x"], "x", 0, 255);
+                const int gz = agentBoundedInt(zVal, "z", 0, 255);
+                return map.world(gx, gz);
+            }
+            if (allowDefault)
+                return map.world(128, 128);
+            return std::nullopt;
+        };
         if (o["restore"].toBool(false)) {
             world.restoreScenario(key);
+            if (world.canResizeSites(key)) {
+                mapEdits.clearAddedSites(key);
+                mapChanged = true;
+            }
         } else {
             if (o.contains("siteAllegiance")) {
                 const auto sa = o["siteAllegiance"].toObject();
                 const int row = agentBoundedInt(sa["row"], "row", 0, world.siteCount(key) - 1);
-                const QString al = agentReqStr(sa, "allegiance");
-                const int code = al == "neutral" ? 0 : al == "allied" ? 1 : al == "enemy" ? 2 : -1;
-                if (code < 0)
-                    throw Error("allegiance must be neutral, allied or enemy");
-                world.setSiteAllegiance(key, row, code);
+                world.setSiteAllegianceRaw(key, row, parseAllegianceRaw(sa, false));
+            }
+            auto applyAddSite = [&](const QJsonObject &spec) {
+                const int townId =
+                    agentBoundedInt(spec["townId"], "townId", 1, ScenarioWorld::townCount);
+                const quint16 raw = parseAllegianceRaw(spec, true);
+                const QPointF pt = *resolveSiteWorldPos(spec, true);
+                const int worldRow = world.addSite(key, townId, raw);
+                const int mapRow = mapEdits.addSite(key, pt);
+                if (worldRow != mapRow)
+                    throw Error("Scenario site table and battlefield point set are out of sync");
+                mapChanged = true;
+            };
+            if (o.contains("addSite")) {
+                if (!o["addSite"].isObject())
+                    throw Error("addSite must be an object");
+                applyAddSite(o["addSite"].toObject());
+            }
+            if (o.contains("addSites")) {
+                if (!o["addSites"].isArray() || o["addSites"].toArray().isEmpty())
+                    throw Error("addSites must be a nonempty array of site objects");
+                for (const auto &v : o["addSites"].toArray()) {
+                    if (!v.isObject())
+                        throw Error("Each addSites entry must be an object");
+                    applyAddSite(v.toObject());
+                }
+            }
+            auto applySetSite = [&](const QJsonObject &spec) {
+                const int row = agentBoundedInt(spec["row"], "row", 0, world.siteCount(key) - 1);
+                if (spec.contains("townId"))
+                    world.setSiteTown(
+                        key, row,
+                        agentBoundedInt(spec["townId"], "townId", 1, ScenarioWorld::townCount));
+                if (spec.contains("allegiance") || spec.contains("allegianceRaw") ||
+                    spec.contains("deployableHq"))
+                    world.setSiteAllegianceRaw(key, row, parseAllegianceRaw(spec, false));
+                if (const auto pt = resolveSiteWorldPos(spec, false)) {
+                    mapEdits.moveSite(key, row, *pt);
+                    mapChanged = true;
+                }
+            };
+            if (o.contains("setSite")) {
+                if (!o["setSite"].isObject())
+                    throw Error("setSite must be an object");
+                applySetSite(o["setSite"].toObject());
+            }
+            if (o.contains("setSites")) {
+                if (!o["setSites"].isArray() || o["setSites"].toArray().isEmpty())
+                    throw Error("setSites must be a nonempty array of site objects");
+                for (const auto &v : o["setSites"].toArray()) {
+                    if (!v.isObject())
+                        throw Error("Each setSites entry must be an object");
+                    applySetSite(v.toObject());
+                }
+            }
+            if (o.contains("removeSiteRow")) {
+                const int row =
+                    agentBoundedInt(o["removeSiteRow"], "removeSiteRow", 0, world.siteCount(key) - 1);
+                world.removeSite(key, row);
+                mapEdits.removeAddedSite(key, row);
+                mapChanged = true;
             }
             auto applyTreasureFields = [&](int row, const QJsonObject &tr) {
                 auto rec = ScenarioWorld::treasureRecord(world.scenario(key).treasures, row);
@@ -425,6 +566,8 @@ bool tryStructuredWorldOp(Project &p, const QJsonObject &o, QJsonValue &out, boo
             }
         }
         p.setWorld(world.json());
+        if (mapChanged)
+            p.setMapEdits(mapEdits.json());
         edited = true;
         QJsonValue refreshed;
         bool dummy = false;
@@ -437,34 +580,52 @@ bool tryStructuredWorldOp(Project &p, const QJsonObject &o, QJsonValue &out, boo
     if (op == "campaign.map") {
         agentRequireRev0(p, op);
         p.loadCampaignMap();
+        p.loadTexts();
         const auto &cm = *p.campaignMap();
         QJsonArray nodes, roads, icons;
         const auto labels = cm.labels();
-        for (int i = 0; i < CampaignMap::nodeCount; ++i) {
-            const auto pos = cm.position(i);
-            const int lbl = cm.label(i);
-            nodes.append(QJsonObject{{"id", i},
-                                     {"name", cm.name(i)},
-                                     {"x", pos.x()},
-                                     {"y", pos.y()},
-                                     {"label", lbl},
-                                     {"labelText", labels.value(lbl)},
-                                     {"icon", cm.icon(i)}});
+        const bool hasLocTexts = p.textBanks().contains("locations");
+        for (int id = 1; id <= CampaignMap::nodeCount; ++id) {
+            const auto pos = cm.position(id);
+            const int lbl = cm.label(id);
+            const int descId = id - 1;
+            QJsonObject nodeObj{{"id", id},
+                                {"name", cm.name(id)},
+                                {"x", pos.x()},
+                                {"y", pos.y()},
+                                {"active", pos.x() != 0},
+                                {"label", lbl},
+                                {"labelText", labels.value(lbl)},
+                                {"icon", cm.icon(id)},
+                                {"descriptionBank", "locations"},
+                                {"descriptionId", descId}};
+            if (hasLocTexts && descId < p.textBanks()["locations"].entries.size())
+                nodeObj["description"] = p.textBanks()["locations"].text(descId);
+            nodes.append(nodeObj);
         }
-        for (int r = 0; r < cm.totalRoads(); ++r) {
+        for (int r = 1; r <= cm.totalRoads(); ++r) {
             const auto ends = cm.road(r);
             if (ends.first == 0 && ends.second == 0 && cm.roadDots(r).isEmpty())
                 continue;
-            QJsonArray dots;
+            QJsonArray dots, waypoints;
             for (const auto &pt : cm.roadDots(r))
                 dots.append(QJsonArray{pt.x(), pt.y()});
-            roads.append(QJsonObject{
-                {"id", r}, {"from", ends.first}, {"to", ends.second}, {"dots", dots}});
+            for (const auto &pt : cm.roadWaypoints(r))
+                waypoints.append(QJsonArray{pt.x(), pt.y()});
+            roads.append(QJsonObject{{"id", r},
+                                     {"from", ends.first},
+                                     {"to", ends.second},
+                                     {"waypoints", waypoints},
+                                     {"dots", dots}});
         }
         for (int ic : cm.iconIds())
             icons.append(
                 QJsonObject{{"id", ic}, {"name", cm.iconName(ic)}, {"kind", cm.iconKind(ic)}});
-        out = QJsonObject{{"nodes", nodes}, {"roads", roads}, {"icons", icons}};
+        out = QJsonObject{{"nodes", nodes},
+                          {"roads", roads},
+                          {"icons", icons},
+                          {"nodeBounds", QJsonArray{1, CampaignMap::nodeCount}},
+                          {"roadCapacity", CampaignMap::roadCapacity}};
         return true;
     }
 
@@ -472,59 +633,122 @@ bool tryStructuredWorldOp(Project &p, const QJsonObject &o, QJsonValue &out, boo
         agentRequireRev0(p, op);
         p.loadCampaignMap();
         auto cm = *p.campaignMap();
-        if (o.contains("node")) {
-            const auto nd = o["node"].toObject();
-            const int id = agentBoundedInt(nd["id"], "node.id", 0, CampaignMap::nodeCount - 1);
-            if (nd.contains("name"))
-                cm.setName(id, agentReqStr(nd, "name"));
+        if (o.contains("startEmpty")) {
+            const int startId =
+                o["startEmpty"].isBool()
+                    ? (o["startEmpty"].toBool() ? 1 : 0)
+                    : agentBoundedInt(o["startEmpty"], "startEmpty", 1, CampaignMap::nodeCount);
+            if (startId > 0)
+                cm.startEmpty(startId);
+        }
+        auto applyNode = [&](const QJsonObject &nd) {
+            const int id = agentBoundedInt(nd["id"], "node.id", 1, CampaignMap::nodeCount);
+            if (nd["clear"].toBool(false)) {
+                cm.clearNode(id);
+                return;
+            }
             if (nd.contains("x") || nd.contains("y") || nd.contains("label")) {
                 const auto curPos = cm.position(id);
-                const int x =
-                    nd.contains("x") ? agentBoundedInt(nd["x"], "x", 0, CampaignMap::mapWidth) : curPos.x();
-                const int y =
-                    nd.contains("y") ? agentBoundedInt(nd["y"], "y", 0, CampaignMap::mapHeight) : curPos.y();
-                const int lbl = nd.contains("label")
-                                    ? agentBoundedInt(nd["label"], "label", 0, 255)
-                                    : cm.label(id);
+                const int x = nd.contains("x")
+                                  ? agentBoundedInt(nd["x"], "x", 1, CampaignMap::mapWidth - 1)
+                                  : curPos.x();
+                const int y = nd.contains("y")
+                                  ? agentBoundedInt(nd["y"], "y", 1, CampaignMap::mapHeight - 1)
+                                  : curPos.y();
+                int lbl = nd.contains("label")
+                              ? agentBoundedInt(nd["label"], "label", 1, 255)
+                              : cm.label(id);
+                if (lbl <= 0 && !cm.labels().isEmpty())
+                    lbl = cm.labels().firstKey();
                 cm.setNode(id, QPoint{x, y}, lbl);
             }
+            if (nd.contains("name"))
+                cm.setName(id, agentReqStr(nd, "name"));
             if (nd.contains("icon"))
                 cm.setIcon(id, agentBoundedInt(nd["icon"], "icon", 0, CampaignMap::iconCapacity - 1));
+        };
+        if (o.contains("node"))
+            applyNode(o["node"].toObject());
+        if (o.contains("nodes")) {
+            for (const auto &nv : o["nodes"].toArray())
+                applyNode(nv.toObject());
         }
-        int addedRoad = -1;
-        if (o.contains("addRoad")) {
-            const auto ar = o["addRoad"].toObject();
-            addedRoad = cm.addRoad(agentBoundedInt(ar["from"], "from", 0, CampaignMap::nodeCount - 1),
-                                   agentBoundedInt(ar["to"], "to", 0, CampaignMap::nodeCount - 1));
-        }
-        if (o.contains("setRoad")) {
-            const auto sr = o["setRoad"].toObject();
-            const int rid = agentBoundedInt(sr["id"], "id", 0, cm.totalRoads() - 1);
-            if (sr.contains("from") || sr.contains("to")) {
-                const auto cur = cm.road(rid);
-                cm.setRoad(rid,
-                           sr.contains("from") ? agentBoundedInt(sr["from"], "from", 0, 39)
-                                               : cur.first,
-                           sr.contains("to") ? agentBoundedInt(sr["to"], "to", 0, 39)
-                                             : cur.second);
+        auto applyRoadPoints = [&](int rid, const QJsonObject &ro) {
+            const QString ptsKey = ro.contains("waypoints") ? QStringLiteral("waypoints")
+                                 : ro.contains("dots")      ? QStringLiteral("dots")
+                                                            : QString{};
+            if (ptsKey.isEmpty())
+                return;
+            const auto arr = ro[ptsKey].toArray();
+            if (arr.isEmpty()) {
+                cm.clearRoadDots(rid);
+                return;
             }
-            if (sr.contains("dots")) {
-                QVector<QPoint> pts;
-                for (const auto &dv : sr["dots"].toArray()) {
+            QVector<QPoint> pts;
+            if (arr.size() == 2 && arr[0].isDouble() && arr[1].isDouble()) {
+                pts.append(QPoint{
+                    agentBoundedInt(arr[0], "dot x", 1, CampaignMap::mapWidth - 1),
+                    agentBoundedInt(arr[1], "dot y", 1, CampaignMap::mapHeight - 1)});
+            } else {
+                for (const auto &dv : arr) {
                     const auto xy = dv.toArray();
                     if (xy.size() != 2)
-                        throw Error("Each road dot must be [x, y]");
-                    pts.append(QPoint{agentBoundedInt(xy[0], "dot x", 0, CampaignMap::mapWidth),
-                                      agentBoundedInt(xy[1], "dot y", 0, CampaignMap::mapHeight)});
+                        throw Error("Each road waypoint/dot must be [x, y]");
+                    pts.append(QPoint{
+                        agentBoundedInt(xy[0], "dot x", 1, CampaignMap::mapWidth - 1),
+                        agentBoundedInt(xy[1], "dot y", 1, CampaignMap::mapHeight - 1)});
                 }
-                cm.setRoadDots(rid, pts);
+            }
+            cm.setRoadDots(rid, pts);
+        };
+        int addedRoad = -1;
+        QJsonArray addedRoadIds;
+        if (o.contains("addRoad")) {
+            const auto ar = o["addRoad"].toObject();
+            addedRoad = cm.addRoad(agentBoundedInt(ar["from"], "from", 1, CampaignMap::nodeCount),
+                                   agentBoundedInt(ar["to"], "to", 1, CampaignMap::nodeCount));
+            applyRoadPoints(addedRoad, ar);
+            addedRoadIds.append(addedRoad);
+        }
+        if (o.contains("addRoads")) {
+            for (const auto &rv : o["addRoads"].toArray()) {
+                const auto ar = rv.toObject();
+                const int rid =
+                    cm.addRoad(agentBoundedInt(ar["from"], "from", 1, CampaignMap::nodeCount),
+                               agentBoundedInt(ar["to"], "to", 1, CampaignMap::nodeCount));
+                applyRoadPoints(rid, ar);
+                addedRoad = rid;
+                addedRoadIds.append(rid);
             }
         }
+        auto applySetRoad = [&](const QJsonObject &sr) {
+            const int rid = agentBoundedInt(sr["id"], "id", 1, qMax(1, cm.totalRoads()));
+            if (sr.contains("from") || sr.contains("to")) {
+                const auto cur = cm.road(rid);
+                const int from = sr.contains("from")
+                                     ? agentBoundedInt(sr["from"], "from", 1, CampaignMap::nodeCount)
+                                     : cur.first;
+                const int to = sr.contains("to")
+                                   ? agentBoundedInt(sr["to"], "to", 1, CampaignMap::nodeCount)
+                                   : cur.second;
+                cm.setRoad(rid, from, to);
+            }
+            applyRoadPoints(rid, sr);
+        };
+        if (o.contains("setRoad"))
+            applySetRoad(o["setRoad"].toObject());
+        if (o.contains("setRoads")) {
+            for (const auto &rv : o["setRoads"].toArray())
+                applySetRoad(rv.toObject());
+        }
         if (o.contains("removeRoad"))
-            cm.removeRoad(agentBoundedInt(o["removeRoad"], "removeRoad", 0, cm.totalRoads() - 1));
+            cm.removeRoad(agentBoundedInt(o["removeRoad"], "removeRoad", 1, qMax(1, cm.totalRoads())));
         p.setCampaignMap(cm.json());
         edited = true;
-        out = QJsonObject{{"updated", true}, {"addedRoadId", addedRoad}};
+        out = QJsonObject{{"updated", true},
+                          {"addedRoadId", addedRoad},
+                          {"addedRoadIds", addedRoadIds},
+                          {"totalRoads", cm.totalRoads()}};
         return true;
     }
 
@@ -558,7 +782,8 @@ bool tryStructuredWorldOp(Project &p, const QJsonObject &o, QJsonValue &out, boo
         agentRequireRev0(p, op);
         p.loadScenarios();
         const auto &sc = *p.scenarios();
-        const int key = agentBoundedInt(o["key"], "key", 1, ScenarioResources::keyCount - 1);
+        const QJsonValue keyVal = o.contains("key") ? o["key"] : o["id"];
+        const int key = agentBoundedInt(keyVal, "key", 1, ScenarioResources::keyCount - 1);
         const auto &s = sc.scenario(key);
         const auto classes = p.classData();
         QJsonArray squads;
@@ -597,7 +822,8 @@ bool tryStructuredWorldOp(Project &p, const QJsonObject &o, QJsonValue &out, boo
         p.loadScenarios();
         auto sc = *p.scenarios();
         const auto classes = p.classData();
-        const int key = agentBoundedInt(o["key"], "key", 1, ScenarioResources::keyCount - 1);
+        const QJsonValue keyVal = o.contains("key") ? o["key"] : o["id"];
+        const int key = agentBoundedInt(keyVal, "key", 1, ScenarioResources::keyCount - 1);
         if (o["restore"].toBool(false)) {
             sc.restore(key);
         } else {
@@ -613,33 +839,74 @@ bool tryStructuredWorldOp(Project &p, const QJsonObject &o, QJsonValue &out, boo
             }
             if (o.contains("baseLevel"))
                 sc.setBaseLevel(key, agentBoundedInt(o["baseLevel"], "baseLevel", 1, 99), classes);
-            if (o.contains("addSquadTemplateRow")) {
-                const int tpl = agentBoundedInt(o["addSquadTemplateRow"], "addSquadTemplateRow", 0,
-                                                sc.scenario(key).squads.size() - 1);
-                sc.addSquad(key, tpl, classes);
-            }
-            if (o.contains("squad")) {
-                const auto sq = o["squad"].toObject();
-                const int row =
-                    agentBoundedInt(sq["row"], "squad.row", 0, sc.scenario(key).squads.size() - 1);
+            auto configureSquad = [&](int row, const QJsonObject &sq) {
                 if (sq.contains("members")) {
                     const auto members = parseMembers(p, sq["members"]);
                     validateSquadFormation(members, classes);
                     const auto updated = editSquadMembers(sc.scenario(key).squads[row], members);
                     sc.setSquad(key, row, updated, classes);
                 }
+                if (sq.contains("x") || sq.contains("z") || sq.contains("y") || sq.contains("ally")) {
+                    auto dep = sc.scenario(key).layout.deployments[row];
+                    if (sq.contains("ally")) {
+                        const quint8 idBits = u8(dep, 0) & 127;
+                        put8(dep, 0, quint8(idBits | (sq["ally"].toBool() ? 128 : 0)));
+                    }
+                    if (sq.contains("x"))
+                        put8(dep, 3, quint8(agentBoundedInt(sq["x"], "x", 0, 255)));
+                    if (sq.contains("z") || sq.contains("y")) {
+                        const QJsonValue zv = sq.contains("z") ? sq["z"] : sq["y"];
+                        put8(dep, 4, quint8(agentBoundedInt(zv, "z", 0, 255)));
+                    }
+                    sc.setDeployment(key, row, dep, classes);
+                }
                 if (sq.contains("command")) {
                     const auto c = sq["command"].toObject();
                     SquadCommand cmd;
                     cmd.behavior = parseBehavior(agentReqStr(c, "behavior"));
                     cmd.x = c.contains("x") ? agentBoundedInt(c["x"], "x", 0, 255) : 128;
-                    cmd.z = c.contains("z") ? agentBoundedInt(c["z"], "z", 0, 255) : 128;
+                    const QJsonValue zv = c.contains("z") ? c["z"] : c["y"];
+                    cmd.z = !zv.isUndefined() ? agentBoundedInt(zv, "z", 0, 255) : 128;
                     sc.setSquadCommand(key, row, cmd, classes);
+                }
+            };
+            if (o.contains("addSquadTemplateRow")) {
+                const int maxTpl = int(sc.scenario(key).squads.size()) - 1;
+                const int tpl =
+                    agentBoundedInt(o["addSquadTemplateRow"], "addSquadTemplateRow", -1, maxTpl);
+                sc.addSquad(key, tpl, classes);
+            }
+            auto applyAddSquad = [&](const QJsonObject &as) {
+                const int maxTpl = int(sc.scenario(key).squads.size()) - 1;
+                const int tpl = as.contains("templateRow")
+                                    ? agentBoundedInt(as["templateRow"], "templateRow", -1, maxTpl)
+                                    : -1;
+                const int newRow = sc.addSquad(key, tpl, classes);
+                configureSquad(newRow, as);
+            };
+            if (o.contains("addSquad"))
+                applyAddSquad(o["addSquad"].toObject());
+            if (o.contains("addSquads")) {
+                for (const auto &av : o["addSquads"].toArray())
+                    applyAddSquad(av.toObject());
+            }
+            if (o.contains("squad")) {
+                const auto sq = o["squad"].toObject();
+                const int row = agentBoundedInt(sq["row"], "squad.row", 0,
+                                                int(sc.scenario(key).squads.size()) - 1);
+                configureSquad(row, sq);
+            }
+            if (o.contains("squads")) {
+                for (const auto &sv : o["squads"].toArray()) {
+                    const auto sq = sv.toObject();
+                    const int row = agentBoundedInt(sq["row"], "squad.row", 0,
+                                                    int(sc.scenario(key).squads.size()) - 1);
+                    configureSquad(row, sq);
                 }
             }
             if (o.contains("removeSquadRow")) {
                 const int row = agentBoundedInt(o["removeSquadRow"], "removeSquadRow", 0,
-                                                sc.scenario(key).squads.size() - 1);
+                                                int(sc.scenario(key).squads.size()) - 1);
                 sc.removeSquad(key, row, classes);
             }
         }
@@ -826,17 +1093,20 @@ bool tryStructuredWorldOp(Project &p, const QJsonObject &o, QJsonValue &out, boo
         agentRequireRev0(p, op);
         p.loadMapEdits();
         const auto &me = *p.mapEdits();
-        const int key = agentBoundedInt(o["key"], "key", 1, ScenarioResources::keyCount - 1);
+        const QJsonValue keyVal = o.contains("key") ? o["key"] : o["id"];
+        const int key = agentBoundedInt(keyVal, "key", 1, ScenarioResources::keyCount - 1);
         const auto &src = me.source(key);
         const auto bnd = me.boundary(key);
+        const auto wb = src.map.bounds;
         const auto pts = me.points(key);
-        QJsonArray sites, peaks, cities, assets, shared;
+        QJsonArray sites, peaks, cities, assets, shared, brushes;
         for (int k : me.sharedScenarios(key))
             shared.append(k);
         for (int i = 0; i < pts.size(); ++i)
             sites.append(QJsonObject{{"row", i},
                                      {"x", pts[i].x()},
                                      {"y", pts[i].y()},
+                                     {"z", pts[i].y()},
                                      {"canMove", me.canMoveSite(key, i)}});
         for (const auto &pk : me.mountainPeaks(key))
             peaks.append(QJsonObject{{"x", pk.position.x()},
@@ -851,21 +1121,49 @@ bool tryStructuredWorldOp(Project &p, const QJsonObject &o, QJsonValue &out, boo
                                       {"asset", c.asset},
                                       {"x", c.position.x()},
                                       {"y", c.position.y()},
+                                      {"z", c.position.y()},
                                       {"rotation", c.rotation}});
         }
+        for (int t = 1; t <= 14; ++t)
+            brushes.append(QJsonObject{{"terrain", t}, {"name", Encounters::mapTerrainName(t)}});
+        brushes.append(QJsonObject{{"terrain", 32}, {"name", "Cobblestone paving"}});
+        brushes.append(QJsonObject{{"terrain", 33}, {"name", "Cobblestone road"}});
+        brushes.append(QJsonObject{{"terrain", 34}, {"name", "Romulus road"}});
+        brushes.append(QJsonObject{{"terrain", 35}, {"name", "Talpaea road"}});
+        brushes.append(QJsonObject{{"terrain", 255}, {"name", "Erase painted terrain"}});
         if (o["includeCityAssets"].toBool(false)) {
             for (const auto &ca : me.cityAssets())
-                assets.append(QJsonObject{{"id", ca.id}, {"name", ca.name}});
+                assets.append(QJsonObject{{"id", ca.id},
+                                          {"name", ca.name},
+                                          {"scenario", ca.scenario},
+                                          {"faceCount", ca.faces.size()},
+                                          {"bounds",
+                                           QJsonObject{{"x", ca.bounds.x()},
+                                                       {"y", ca.bounds.y()},
+                                                       {"z", ca.bounds.y()},
+                                                       {"width", ca.bounds.width()},
+                                                       {"height", ca.bounds.height()}}}});
         }
+        const int modelBytes = int(me.model(key).size());
         QJsonObject res{{"key", key},
                         {"name", p.scenarioName(key)},
                         {"modelId", src.modelId},
+                        {"modelBytes", modelBytes},
+                        {"modelByteLimit", 524288},
                         {"sharedScenarios", shared},
+                        {"worldBounds",
+                         QJsonObject{{"x", wb.x()},
+                                     {"y", wb.y()},
+                                     {"z", wb.y()},
+                                     {"width", wb.width()},
+                                     {"height", wb.height()}}},
                         {"boundary",
                          QJsonObject{{"x", bnd.x()},
                                      {"y", bnd.y()},
+                                     {"z", bnd.y()},
                                      {"width", bnd.width()},
                                      {"height", bnd.height()}}},
+                        {"terrainBrushes", brushes},
                         {"sites", sites},
                         {"mountainPeaks", peaks},
                         {"cities", cities}};
@@ -879,47 +1177,91 @@ bool tryStructuredWorldOp(Project &p, const QJsonObject &o, QJsonValue &out, boo
         agentRequireRev0(p, op);
         p.loadMapEdits();
         auto me = *p.mapEdits();
-        const int key = agentBoundedInt(o["key"], "key", 1, ScenarioResources::keyCount - 1);
+        const QJsonValue keyVal = o.contains("key") ? o["key"] : o["id"];
+        const int key = agentBoundedInt(keyVal, "key", 1, ScenarioResources::keyCount - 1);
+        auto yOrZ = [](const QJsonObject &obj, const QString &ctx) -> double {
+            if (obj.contains("y"))
+                return obj["y"].toDouble();
+            if (obj.contains("z"))
+                return obj["z"].toDouble();
+            throw Error(ctx + " requires y (or z)");
+        };
         if (o["restore"].toBool(false)) {
             me.restore(key);
         } else {
-            if (o.contains("paint")) {
-                const auto pt = o["paint"].toObject();
-                const int terrain = agentBoundedInt(pt["terrain"], "terrain", 0, 31);
+            auto applyPaint = [&](const QJsonObject &pt) {
+                const int terrain = agentBoundedInt(pt["terrain"], "terrain", 1, 255);
+                if (terrain != 255 && !cityPaint(terrain) && (terrain < 1 || terrain > 14))
+                    throw Error("terrain must be 1..14 (landscape), 32..35 (city paving/roads), or 255 (erase)");
                 const double radius = pt.contains("radius") ? pt["radius"].toDouble(4.0) : 4.0;
                 QVector<QPointF> stroke;
-                for (const auto &sv : pt["stroke"].toArray()) {
-                    const auto xy = sv.toArray();
-                    if (xy.size() != 2)
-                        throw Error("Each paint stroke point must be [x, y]");
-                    stroke.append(QPointF{xy[0].toDouble(), xy[1].toDouble()});
+                const auto strokeArr = pt["stroke"].toArray();
+                if (strokeArr.size() == 2 && strokeArr[0].isDouble() && strokeArr[1].isDouble()) {
+                    stroke.append(QPointF{strokeArr[0].toDouble(), strokeArr[1].toDouble()});
+                } else {
+                    for (const auto &sv : strokeArr) {
+                        if (sv.isObject()) {
+                            const auto so = sv.toObject();
+                            stroke.append(QPointF{so["x"].toDouble(), yOrZ(so, "paint.stroke[]")});
+                        } else {
+                            const auto xy = sv.toArray();
+                            if (xy.size() != 2)
+                                throw Error("Each paint stroke point must be [x, y]");
+                            stroke.append(QPointF{xy[0].toDouble(), xy[1].toDouble()});
+                        }
+                    }
                 }
                 if (stroke.isEmpty())
                     throw Error("paint.stroke requires at least one [x, y] coordinate");
                 me.paint(key, stroke, terrain, radius);
+            };
+            if (o.contains("paint"))
+                applyPaint(o["paint"].toObject());
+            if (o.contains("paints")) {
+                for (const auto &pv : o["paints"].toArray())
+                    applyPaint(pv.toObject());
             }
             if (o.contains("moveSite")) {
                 const auto ms = o["moveSite"].toObject();
                 const int row = agentBoundedInt(ms["row"], "row", 0, 255);
-                me.moveSite(key, row, QPointF{ms["x"].toDouble(), ms["y"].toDouble()});
+                me.moveSite(key, row, QPointF{ms["x"].toDouble(), yOrZ(ms, "moveSite")});
             }
             if (o.contains("boundary")) {
                 const auto b = o["boundary"].toObject();
-                me.setBoundary(key, QRectF{b["x"].toDouble(), b["y"].toDouble(),
+                me.setBoundary(key, QRectF{b["x"].toDouble(), yOrZ(b, "boundary"),
                                            b["width"].toDouble(), b["height"].toDouble()});
             }
             if (o.contains("addPeak")) {
                 const auto ap = o["addPeak"].toObject();
-                me.addPeak(key, QPointF{ap["x"].toDouble(), ap["y"].toDouble()},
+                me.addPeak(key, QPointF{ap["x"].toDouble(), yOrZ(ap, "addPeak")},
                            ap.contains("height") ? ap["height"].toDouble(1.6) : 1.6);
             }
             if (o["restorePeaks"].toBool(false))
                 me.restorePeaks(key);
-            if (o.contains("placeCity")) {
-                const auto pc = o["placeCity"].toObject();
+            auto applyPlaceCity = [&](const QJsonObject &pc) {
+                const int rot =
+                    pc.contains("rotation") ? agentBoundedInt(pc["rotation"], "rotation", 0, 359) : 0;
                 me.placeCity(key, agentReqStr(pc, "asset"),
-                             QPointF{pc["x"].toDouble(), pc["y"].toDouble()},
-                             pc.contains("rotation") ? agentBoundedInt(pc["rotation"], "rotation", 0, 3) : 0);
+                             QPointF{pc["x"].toDouble(), yOrZ(pc, "placeCity")}, rot);
+            };
+            if (o.contains("placeCity"))
+                applyPlaceCity(o["placeCity"].toObject());
+            if (o.contains("placeCities")) {
+                for (const auto &cv : o["placeCities"].toArray())
+                    applyPlaceCity(cv.toObject());
+            }
+            if (o.contains("moveCity")) {
+                const auto mc = o["moveCity"].toObject();
+                const int row =
+                    agentBoundedInt(mc["row"], "moveCity.row", 0, int(me.changes(key).city.size()) - 1);
+                const auto &cur = me.changes(key).city[row];
+                const double x = mc.contains("x") ? mc["x"].toDouble() : cur.position.x();
+                const double y =
+                    (mc.contains("y") || mc.contains("z")) ? yOrZ(mc, "moveCity") : cur.position.y();
+                const int rot = mc.contains("rotation")
+                                    ? agentBoundedInt(mc["rotation"], "rotation", 0, 359)
+                                    : cur.rotation;
+                me.moveCity(key, row, QPointF{x, y}, rot);
             }
             if (o.contains("removeCityRow"))
                 me.removeCity(key, agentBoundedInt(o["removeCityRow"], "removeCityRow", 0, 1024));

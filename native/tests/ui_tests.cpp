@@ -14416,14 +14416,21 @@ QVERIFY(editor.grab().save("campaign-world-map.png"));
         const QStringList expected{
             "Classes", "Attacks and Effects", "Items and Shops", "Combat Animations",
             "Sprites and Portraits", "World and Scenarios", "Story and Cutscenes",
-            "Rules and Balance", "Playtest and Saves"};
+            "Names and Descriptions", "Rules and Balance", "Playtest and Saves"};
         QCOMPARE(titles, expected);
         QVERIFY(window.findChild<QAction *>("showAgentsDialog") != nullptr);
+        QVERIFY(window.findChild<QPushButton *>("consumablesRename") != nullptr);
+        QVERIFY(window.findChild<QPushButton *>("effectLibraryRename") != nullptr);
+        QVERIFY(window.findChild<QPushButton *>("nameTableJump") != nullptr);
+        QVERIFY(window.findChild<QPushButton *>("mapSiteAdd") != nullptr);
+        auto modBanner = window.findChild<QWidget *>("modifiedRomBanner");
+        QVERIFY(modBanner != nullptr && !modBanner->isVisible());
 
         // Verify Attacks & Effects inline Presentation column and category filter
         window.navigateTo({"attacks", 25});
         auto attacks = window.findChild<AttackEditor *>();
         QVERIFY(attacks && attacks->isVisible());
+        QVERIFY(attacks->findChild<QWidget *>("attackDescriptionPanel") != nullptr);
         auto undo = window.findChild<QUndoStack *>();
         QVERIFY(undo && undo->isClean());
 
@@ -14587,8 +14594,8 @@ QVERIFY(editor.grab().save("campaign-world-map.png"));
         QVERIFY(window.grab().save("native/build/dialogue-studio.png"));
 
         // Descriptions: >4 lines sets invalidEdits without freezing list navigation, and reverts on row switch
-        for (int i = 0; i < storyTabs->count(); ++i)
-            if (storyTabs->tabText(i) == "Names and Descriptions") storyTabs->setCurrentIndex(i);
+        for (int i = 0; i < workspaces->count(); ++i)
+            if (workspaces->tabText(i) == "Names and Descriptions") workspaces->setCurrentIndex(i);
         auto descPage = window.findChild<QWidget *>("descriptionsWorkspace");
         QVERIFY(descPage);
         if (auto namesTabs = qobject_cast<QTabWidget *>(descPage->parentWidget()->parentWidget()))
@@ -14779,7 +14786,7 @@ QVERIFY(editor.grab().save("campaign-world-map.png"));
             artTitles << artTabs->tabText(i);
         const QStringList expectedArt{
             "Portraits", "Army sprites", "Item icons", "Class category icons",
-            "Attack names", "Shared actor sprites", "Sprite library", "Effect library"};
+            "Battle name banners", "Shared actor sprites", "Sprite library", "Effect library"};
         QCOMPARE(artTitles, expectedArt);
         QVERIFY(artTabs->findChildren<QTabWidget *>().isEmpty());
 

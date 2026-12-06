@@ -329,8 +329,8 @@ struct IndexedDocFile {
     QString layer;
     bool reference = false;
     bool isJson = false;
+    QString content;
     QString lowerText;
-    QStringList lines;
 };
 struct KnowledgeCorpus {
     QJsonObject catalog;
@@ -379,8 +379,79 @@ struct KnowledgeCorpus {
             corpus->regionSearchTexts.append(
                 (reg["name"].toString() + ' ' + reg["assembly"].toString()).toLower());
         }
-        const auto gameFiles = packageFiles(root, "game");
-        corpus->aliasRows = moduleAliases(root, gameFiles);
+        QString prebuiltAbsPath;
+        if (QFileInfo::exists(root.filePath("reference/search-corpus.json"))) {
+            prebuiltAbsPath = root.filePath("reference/search-corpus.json");
+        } else {
+            const QString binCorpus =
+                QDir(QCoreApplication::applicationDirPath()).filePath("search-corpus.json");
+            if (QFileInfo::exists(binCorpus) && QFileInfo::exists(root.filePath("docs")))
+                prebuiltAbsPath = binCorpus;
+        }
+        if (!prebuiltAbsPath.isEmpty()) {
+            QFile pf(prebuiltAbsPath);
+            if (!pf.open(QIODevice::ReadOnly))
+                throw Error("Cannot read search corpus: " + prebuiltAbsPath);
+            QJsonParseError perr;
+            const auto prebuiltDoc = QJsonDocument::fromJson(pf.readAll(), &perr);
+            if (perr.error != QJsonParseError::NoError || !prebuiltDoc.isObject())
+                throw Error("Invalid search corpus: " + prebuiltAbsPath);
+            const auto prebuilt = prebuiltDoc.object();
+            const bool hasPrebuiltAliases =
+                prebuilt["version"].toInt() >= 2 && prebuilt["aliases"].isArray();
+            if (hasPrebuiltAliases)
+                corpus->aliasRows = prebuilt["aliases"].toArray();
+            const auto files = prebuilt["files"].toArray();
+            corpus->textFiles.reserve(files.size());
+            for (const auto &fv : files) {
+                const auto fobj = fv.toObject();
+                const QString path = fobj["path"].toString();
+                if (path.isEmpty() || (path.startsWith("game/accepted/") && path.endsWith(".json")))
+                    continue;
+                QString content = fobj["content"].toString();
+                if (!hasPrebuiltAliases && path.startsWith("game/") && path.endsWith(".json") &&
+                    (content.contains("\"symbols\"") || content.contains("\"bindings\""))) {
+                    QJsonParseError err;
+                    const auto doc = QJsonDocument::fromJson(content.toUtf8(), &err);
+                    if (err.error != QJsonParseError::NoError)
+                        throw Error("Invalid knowledge metadata: " + path);
+                    aliases(doc.isArray() ? QJsonValue(doc.array()) : QJsonValue(doc.object()),
+                            path, {}, corpus->aliasRows);
+                }
+                IndexedDocFile doc;
+                doc.path = path;
+                doc.reference = path.startsWith("reference/") &&
+                                (path.endsWith(".md") || path.endsWith(".tsv"));
+                doc.rowKind =
+                    doc.reference ? QStringLiteral("reference") : QStringLiteral("source");
+                doc.layer = sourceLayer(QJsonObject{{"kind", doc.rowKind}, {"path", path}});
+                doc.isJson = path.endsWith(".json");
+                doc.lowerText = content.toLower();
+                doc.content = std::move(content);
+                corpus->textFiles.append(std::move(doc));
+            }
+        } else {
+            const auto gameFiles = packageFiles(root, "game");
+            corpus->aliasRows = moduleAliases(root, gameFiles);
+            const auto allFiles = gameFiles + packageFiles(root, "reference");
+            corpus->textFiles.reserve(allFiles.size());
+            for (const auto &path : allFiles) {
+                if (path.startsWith("game/accepted/") && path.endsWith(".json"))
+                    continue;
+                IndexedDocFile doc;
+                doc.path = path;
+                doc.reference = path.startsWith("reference/") &&
+                                (path.endsWith(".md") || path.endsWith(".tsv"));
+                doc.rowKind =
+                    doc.reference ? QStringLiteral("reference") : QStringLiteral("source");
+                doc.layer = sourceLayer(QJsonObject{{"kind", doc.rowKind}, {"path", path}});
+                doc.isJson = path.endsWith(".json");
+                QString content = QString::fromUtf8(read(root, path));
+                doc.lowerText = content.toLower();
+                doc.content = std::move(content);
+                corpus->textFiles.append(std::move(doc));
+            }
+        }
         corpus->aliasSearchTexts.reserve(corpus->aliasRows.size());
         for (const auto &v : corpus->aliasRows) {
             const auto row = v.toObject();
@@ -390,23 +461,6 @@ struct KnowledgeCorpus {
         if (QFileInfo::exists(root.filePath("game/decomp-interest.json"))) {
             corpus->hasDecompInterest = true;
             corpus->decompGroups = json(root, "game/decomp-interest.json")["groups"].toArray();
-        }
-        const auto allFiles = gameFiles + packageFiles(root, "reference");
-        corpus->textFiles.reserve(allFiles.size());
-        for (const auto &path : allFiles) {
-            if (path.startsWith("game/accepted/") && path.endsWith(".json"))
-                continue;
-            IndexedDocFile doc;
-            doc.path = path;
-            doc.reference =
-                path.startsWith("reference/") && (path.endsWith(".md") || path.endsWith(".tsv"));
-            doc.rowKind = doc.reference ? QStringLiteral("reference") : QStringLiteral("source");
-            doc.layer = sourceLayer(QJsonObject{{"kind", doc.rowKind}, {"path", path}});
-            doc.isJson = path.endsWith(".json");
-            const QString content = QString::fromUtf8(read(root, path));
-            doc.lowerText = content.toLower();
-            doc.lines = content.split('\n');
-            corpus->textFiles.append(std::move(doc));
         }
         {
             QMutexLocker lock(&mutex);
@@ -658,7 +712,7 @@ inline QJsonObject searchAgentKnowledge(const QDir &root, const QJsonObject &req
             const auto &path = doc.path;
             const auto &rowKind = doc.rowKind;
             const bool reference = doc.reference;
-            const auto &lines = doc.lines;
+            const auto lines = doc.content.split('\n');
             for (int i = 0; i < lines.size(); ++i) {
                 const auto line = lines[i].trimmed();
                 if (line.isEmpty() || !hasAnyNeedle(line.toLower()))

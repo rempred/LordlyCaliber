@@ -47,6 +47,12 @@ add_custom_command(OUTPUT "${export_owner_catalog}"
   DEPENDS tools/runtime-ownership.cjs tools/runtime-sharing.json ${export_owner_inputs} ${export_owner_engine_inputs}
   COMMENT "Preparing native export ownership catalog" VERBATIM)
 set_source_files_properties("${export_owner_catalog}" PROPERTIES GENERATED TRUE)
+set(search_corpus_file "${CMAKE_CURRENT_BINARY_DIR}/search-corpus.json")
+add_custom_command(OUTPUT "${search_corpus_file}"
+  COMMAND "${NODE_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tools/generate-search-corpus.cjs" "${CMAKE_CURRENT_SOURCE_DIR}" "${search_corpus_file}"
+  DEPENDS tools/generate-search-corpus.cjs docs/agent-cli.md
+  COMMENT "Preparing pre-packed agent search corpus" VERBATIM)
+add_custom_target(lordly_search_corpus ALL DEPENDS "${search_corpus_file}")
 # Bundled via lordly_generated_blobs below so lordly_engine compiles without waiting on generated blobs.
 set(LORDLY_N64_TOOLS "${CMAKE_CURRENT_SOURCE_DIR}/.local/n64-toolchain" CACHE PATH "Authenticated N64 compiler directory")
 file(GLOB_RECURSE accepted_effect_inputs CONFIGURE_DEPENDS
@@ -371,6 +377,7 @@ set_target_properties(LordlyCaliber PROPERTIES WIN32_EXECUTABLE TRUE)
 install(TARGETS LordlyCaliber RUNTIME DESTINATION .)
 add_library(lordly_cli_core STATIC
   app/agent_commands.cpp app/agent_schema.cpp app/agent_disassembly.cpp app/agent_rom_sources.cpp
+  app/agent_rom_toolbox.cpp
   app/agent_xrefs.cpp app/agent_patch_inspect.cpp app/agent_routine_check.cpp app/agent_workspace.cpp
   app/agent_save_commands.cpp app/agent_sim_commands.cpp
   app/agent_structured_combat.cpp app/agent_structured_world.cpp app/agent_structured_story.cpp
