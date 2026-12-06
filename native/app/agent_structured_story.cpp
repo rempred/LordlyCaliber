@@ -665,9 +665,15 @@ bool tryStructuredStoryOp(Project &p, const QJsonObject &o, QJsonValue &out, boo
         p.loadSceneEvents();
         const auto &ev = *p.sceneEvents();
         const QString query = o["query"].toString().trimmed();
+        const int filterRow =
+            o.contains("row") ? agentBoundedInt(o["row"], "row", 0, SceneEvents::rowCapacity - 1)
+                              : -1;
+        const bool allSites = o["allSites"].toBool(false);
         QJsonArray sitesArr;
         for (auto it = SceneEvents::sites().cbegin(); it != SceneEvents::sites().cend(); ++it) {
             const auto &s = it.value();
+            if (filterRow >= 0 && !allSites && s.row != filterRow)
+                continue;
             if (!query.isEmpty() && !s.id.contains(query, Qt::CaseInsensitive) &&
                 !s.name.contains(query, Qt::CaseInsensitive) &&
                 !s.mission.contains(query, Qt::CaseInsensitive))
@@ -683,8 +689,8 @@ bool tryStructuredStoryOp(Project &p, const QJsonObject &o, QJsonValue &out, boo
         QJsonObject res{{"sites", sitesArr},
                         {"customFlags", ev.customFlags()},
                         {"flagEdits", ev.flagEdits()}};
-        if (o.contains("row")) {
-            const int row = agentBoundedInt(o["row"], "row", 0, SceneEvents::rowCapacity - 1);
+        if (filterRow >= 0) {
+            const int row = filterRow;
             QJsonArray scenKeys;
             for (int k : ev.scenarioKeys(row))
                 scenKeys.append(k);

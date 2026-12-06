@@ -926,16 +926,16 @@ bool tryStructuredWorldOp(Project &p, const QJsonObject &o, QJsonValue &out, boo
         const int totalPools = int(enc.poolBytes().size()) / (enc.slotsPerPool() * 2);
         QVector<int> poolIds;
         if (o.contains("pool"))
-            poolIds << agentBoundedInt(o["pool"], "pool", 0, totalPools - 1);
+            poolIds << agentBoundedInt(o["pool"], "pool", 1, totalPools);
         else
-            for (int i = 0; i < totalPools; ++i)
+            for (int i = 1; i <= totalPools; ++i)
                 poolIds << i;
         QJsonArray pools;
         for (int pool : poolIds) {
-            if (!o["includeDeleted"].toBool(false) && p.contentDeleted("encounterPools", pool))
-                continue;
             QJsonArray slotsArr;
             for (int s = 0; s < enc.slotsPerPool(); ++s) {
+                if (!o["includeDeleted"].toBool(false) && p.contentDeleted("pools", s))
+                    continue;
                 const int c0 = enc.classAt(pool, s, 0), c1 = enc.classAt(pool, s, 1);
                 slotsArr.append(QJsonObject{
                     {"slot", s},
@@ -981,7 +981,7 @@ bool tryStructuredWorldOp(Project &p, const QJsonObject &o, QJsonValue &out, boo
         const int totalPools = int(enc.poolBytes().size()) / (enc.slotsPerPool() * 2);
         if (o.contains("poolSlot")) {
             const auto ps = o["poolSlot"].toObject();
-            const int pool = agentBoundedInt(ps["pool"], "pool", 0, totalPools - 1);
+            const int pool = agentBoundedInt(ps["pool"], "pool", 1, totalPools);
             const int slot = agentBoundedInt(ps["slot"], "slot", 0, enc.slotsPerPool() - 1);
             const int first = agentBoundedInt(ps["firstClassId"], "firstClassId", 0, classCount - 1);
             const int second =

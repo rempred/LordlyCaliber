@@ -374,11 +374,15 @@ bool trySaveCommandOp(Project &project, const QJsonObject &o, QJsonValue &out) {
                 applied.append(QJsonObject{{"action", action}, {"squad", sq}});
             } else if (action == "setSquadSupplies") {
                 const int sq = boundedInt(e["squad"], "squad", 0, 29);
-                if (!e["supplies"].isArray() || e["supplies"].toArray().size() != 4)
-                    throw Error("setSquadSupplies requires a 4-item supplies array");
+                const QJsonValue arrVal =
+                    e.contains("supplies") ? e["supplies"] : e["items"];
+                if (!arrVal.isArray() || arrVal.toArray().size() > 10)
+                    throw Error("setSquadSupplies requires a supplies (or items) array of 0..10 item IDs");
                 QVector<int> sup;
-                for (const auto &sv : e["supplies"].toArray())
+                for (const auto &sv : arrVal.toArray())
                     sup.append(boundedInt(sv, "supply", 0, 510));
+                while (sup.size() < 10)
+                    sup.append(0);
                 doc.apply(doc.planUnitSupplies(sq, sup, project), true);
                 applied.append(QJsonObject{{"action", action}, {"squad", sq}});
             } else if (action == "createLegion") {
@@ -410,8 +414,14 @@ bool trySaveCommandOp(Project &project, const QJsonObject &o, QJsonValue &out) {
                 if (!e["values"].isObject())
                     throw Error("setTableValue requires a values object");
                 const auto vals = e["values"].toObject();
-                for (auto it = vals.begin(); it != vals.end(); ++it)
+                // Apply "id" before "count" so inventory rows can be initialized in one call.
+                if (vals.contains("id"))
+                    doc.apply(doc.planEdit(tbl, row, "id", vals["id"].toVariant()), true);
+                for (auto it = vals.begin(); it != vals.end(); ++it) {
+                    if (it.key() == "id")
+                        continue;
                     doc.apply(doc.planEdit(tbl, row, it.key(), it.value().toVariant()), true);
+                }
                 applied.append(QJsonObject{
                     {"action", action}, {"table", e["table"].toString()}, {"row", row}});
             } else {

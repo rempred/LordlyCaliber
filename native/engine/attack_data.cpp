@@ -494,11 +494,20 @@ void AttackData::validate(const Attack &a) {
         throw Error("Choose a valid target pattern with at least one position");
     if (a.strikeCount < 1 || a.strikeCount > maximumStrikes)
         throw Error(QString("Choose between 1 and %1 strikes").arg(maximumStrikes));
-    if (a.powerPercent < 0 || a.powerPercent > 1000 ||
-        (a.status != -1 && !statuses().contains(a.status)) || a.condition < 0 || a.condition > 2 ||
-        a.chance < 0 || a.chance > 100 || a.afterEffect < -1 || a.afterEffect > 2 ||
-        a.afterBasis < 0 || a.afterBasis > 3 || a.afterPercent < 0 || a.afterPercent > 1000)
-        throw Error("Attack effect setting is outside its supported range");
+    if (a.powerPercent < 0 || a.powerPercent > 1000)
+        throw Error("Attack powerPercent must be 0..1000");
+    if (a.status != -1 && !statuses().contains(a.status))
+        throw Error("Attack status is outside its supported values");
+    if (a.condition < 0 || a.condition > 2)
+        throw Error("Attack condition must be 0..2");
+    if (a.chance < 0 || a.chance > 100)
+        throw Error("Attack chance must be 0..100");
+    if (a.afterEffect < -1 || a.afterEffect > 2)
+        throw Error("Attack afterEffect must be -1..2");
+    if (a.afterBasis < 0 || a.afterBasis > 3)
+        throw Error("Attack afterBasis must be 0..3");
+    if (a.afterPercent < 0 || a.afterPercent > 1000)
+        throw Error("Attack afterPercent must be 0..1000");
     if (a.status == 7 && a.condition != 2)
         throw Error("Undead slaying requires a successful killing blow");
     if (a.playback < 0 || a.playback > 1)

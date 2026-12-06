@@ -215,16 +215,22 @@ bool trySimCommandOp(Project &p, const QJsonObject &o, QJsonValue &out) {
                 ? simInt(o["targetClass"], "targetClass", 1, int(p.records(Table::Classes).size()) - 1)
                 : 2;
         scene.targetCount =
-            o.contains("targetCount") ? simInt(o["targetCount"], "targetCount", 1, 9) : 5;
+            o.contains("targetCount") ? simInt(o["targetCount"], "targetCount", 1, 5) : 5;
         scene.allies = o["allies"].toBool(false);
         scene.enemyCaster = o["enemyCaster"].toBool(true);
+        scene.bodyAnimations = p.bodyAnimationData();
         const int maxFrames =
             o.contains("maxFrames") ? simInt(o["maxFrames"], "maxFrames", 1, 5000) : 600;
 
+        const auto &atk = p.attacks()->entry(scene.attack);
+        const int inheritedEffect = EffectPlayer::retailEffect(atk.animation);
         const int effectId = o.contains("effect") ? simInt(o["effect"], "effect", 0, 1023)
-                                                  : EffectPlayer::retailEffect(scene.attack);
+                                                  : inheritedEffect;
         EffectPlayer player(p.runtimeRom());
-        player.start(effectId, scene);
+        if (!o.contains("effect") && atk.visual.modified())
+            player.startVisual(atk.visual, inheritedEffect, scene);
+        else
+            player.start(effectId, scene);
         int frames = 0;
         while (player.running() && frames < maxFrames) {
             player.advance();

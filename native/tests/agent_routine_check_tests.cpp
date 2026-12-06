@@ -284,6 +284,27 @@ class AgentRoutineCheckTests : public QObject {
         QCOMPARE(origRep.value("stubbedMountedAddresses").toArray().first().toString(),
                  QString("0x80010020"));
         QCOMPARE(origRep.value("watchpointHits").toArray().size(), 1);
+
+        // 3. Explicit writable memory override inside a mounted read-only ROM mapping
+        //    splits the read-only placement instead of failing with overlapping regions.
+        //    0x80010000: lw v0, 0x20(a0); sw v0, 0x24(a0); jr ra; nop (a0 = 0x80010000)
+        //    Mounted entry covers 0x80010000..0x80010030; memory overrides 0x80010020..0x80010028.
+        const auto memOvImg =
+            image({0x8c820020, 0xac820024, 0x03e00008, 0x00000000, 0, 0, 0, 0, 0x11111111, 0, 0, 0});
+        QJsonObject memOvCase{
+            {"name", "memory-override-inside-mounted-placement"},
+            {"registers", QJsonObject{{"a0", "0x80010000"}}},
+            {"memory", QJsonArray{QJsonObject{{"address", "0x80010020"},
+                                              {"hex", "1234567800000000"},
+                                              {"writable", true}}}},
+            {"observe", QJsonArray{QJsonObject{{"name", "copied"},
+                                               {"address", "0x80010024"},
+                                               {"type", "u32"}}}},
+            {"expectOriginal", QJsonObject{{"v0", 0x12345678}, {"copied", 0x12345678}}},
+            {"expectCandidate", QJsonObject{{"v0", 0x12345678}, {"copied", 0x12345678}}}};
+        const auto memOvRes = check(memOvImg, memOvImg, memOvCase);
+        QVERIFY2(memOvRes.value("passed").toBool() && memOvRes.value("conclusive").toBool(),
+                 qPrintable(QString::fromUtf8(QJsonDocument(memOvRes).toJson())));
     }
 };
 QTEST_GUILESS_MAIN(AgentRoutineCheckTests)

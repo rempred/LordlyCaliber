@@ -49,11 +49,17 @@ SaveRuntimeBuild buildSaveRuntime(quint32 discovery, const Compiler &compiler,
         "    lc_native_invalidate_code(data, size);\n}\n";
     QByteArray capacityCode;
     services.insert(result.compression.entries);
+    {
+        QFile header(":/game/scenarios/capacity-save.h");
+        if (!header.open(QIODevice::ReadOnly))
+            throw Error("Missing expanded-army save header");
+        headers["capacity-save.h"] = header.readAll();
+    }
     if(expandedArmies) {
-        QFile migration(":/game/scenarios/capacity-save.c"),header(":/game/scenarios/capacity-save.h");
-        if(!migration.open(QIODevice::ReadOnly)||!header.open(QIODevice::ReadOnly))
+        QFile migration(":/game/scenarios/capacity-save.c");
+        if(!migration.open(QIODevice::ReadOnly))
             throw Error("Missing expanded-army save migration");
-        capacityCode=QByteArray(customFlagsRam ? "#define LC_CUSTOM_STORY_FLAGS 1\n" : "")+"\n"+migration.readAll();headers["capacity-save.h"]=header.readAll();
+        capacityCode=QByteArray(customFlagsRam ? "#define LC_CUSTOM_STORY_FLAGS 1\n" : "")+"\n"+migration.readAll();
         services["lc_save_expand_capacity"]=(compressionAddress+quint32(result.compression.bytes.size())+15U)&~15U;
     }
     if (customFlagsRam) {

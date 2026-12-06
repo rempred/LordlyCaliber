@@ -101,12 +101,28 @@ QVector<int> NameTables::sharingConsumableName(int id) const {
     return result;
 }
 void NameTables::setConsumableName(int id,const QString &text) {
-    nameText(text,consumableCapacity(id));const auto offset=consumableOffsets_[id];
+    const int cap = consumableCapacity(id);
+    if (text.isEmpty() || text.size() > cap)
+        throw Error(QString("Use 1–%1 characters").arg(cap));
+    int newlines = 0;
+    QByteArray encoded;
+    for (auto ch : text) {
+        if (ch == '\n') {
+            if (++newlines > 1)
+                throw Error("Consumable names support at most two lines");
+            encoded += "\x10" "c";
+        } else if (ch.unicode() < 32 || ch.unicode() > 126) {
+            throw Error("Use printable game characters");
+        } else {
+            encoded += char(ch.unicode());
+        }
+    }
+    const auto offset=consumableOffsets_[id];
     const auto before=consumableOriginal_[offset];
     // Keep the original font controls and resident pointers, including sharing.
     auto bytes=before;int begin=0;while(begin<bytes.size() && quint8(bytes[begin])<32)++begin;
     int end=bytes.size();while(end>begin && quint8(bytes[end-1])<32)--end;
-    bytes=before.first(begin)+text.toLatin1()+before.mid(end);
+    bytes=before.first(begin)+encoded+before.mid(end);
     if(bytes.size()>=consumableSizes_[offset])throw Error("Name exceeds its existing game allocation");
     if(bytes==before)consumableEdits_.remove(offset);else consumableEdits_[offset]=bytes;
 }

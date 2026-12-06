@@ -46,7 +46,19 @@ struct Compiler {
         if(type=="flag") {load(bytes,2,number(c,"flag",0,767));word(bytes,0x61,0x62);load(bytes,2,number(c,"value",0,1));}
         else if(type=="chaos") {word(bytes,0x61,0xff);load(bytes,2,number(c,"value",0,100,50));}
         else if(type=="answer") {load(bytes,2,3);word(bytes,0x61,0x92);load(bytes,2,number(c,"value",0,255,255));}
-        else if(type=="squad"||type=="town") {word(bytes,0x61,type=="town"?0xf8:0xfd);load(bytes,2,number(c,"value",type=="town"?1:0,255));}
+        else if(type=="squad"||type=="town") {
+            const QString valKey = (type == "town" && !c.contains("value") && c.contains("town"))
+                                       ? QString("town")
+                                   : (type == "squad" && !c.contains("value") && c.contains("squad"))
+                                       ? QString("squad")
+                                       : QString("value");
+            if (!c.contains(valKey))
+                throw Error(QString("Condition \"%1\" requires integer field \"value\" (%2..255)")
+                                .arg(type)
+                                .arg(type == "town" ? 1 : 0));
+            word(bytes,0x61,type=="town"?0xf8:0xfd);
+            load(bytes,2,number(c,valKey,type=="town"?1:0,255));
+        }
         else if(type=="squadState") {word(bytes,0x67,0xfe);word(bytes,0x61,0x6f);load(bytes,2,129);word(bytes,0x91,2);load(bytes,2,number(c,"value",0,129,1));
             if(c["value"].toInt(1)!=0&&c["value"].toInt(1)!=1&&c["value"].toInt(1)!=128&&c["value"].toInt(1)!=129)throw Error("Unknown squad state");
             if(relation!=10&&relation!=11)throw Error("Choose is / is not for a squad state");}
@@ -131,7 +143,9 @@ struct Compiler {
     }
     void eventBody(const QJsonObject &tree,int target){
         if(group>=1&&group<=4&&target>=0){word(bytes,0x61,group<=2?0xf8:0xfd);load(bytes,2,target);word(bytes,0xa6,1);word(bytes,0x2f);}
-        body(tree["nodes"].toArray());
+        const QJsonArray stepNodes =
+            tree["nodes"].isArray() ? tree["nodes"].toArray() : tree["steps"].toArray();
+        body(stepNodes);
     }
 };
 QVector<QVector<int>> tables(const QByteArray &source){
@@ -169,7 +183,10 @@ QByteArray compileAll(const QByteArray &source,int row,const QJsonArray &trees,c
     QMap<QString,int> authoredEntries;
     QMap<int,int> authoredGroups;
     for(const auto &v:trees){if(!v.isObject())throw Error("Invalid event tree");const auto tree=v.toObject();const auto id=tree["id"].toString(),name=tree["name"].toString().trimmed();
-        if(id.isEmpty()||authoredEntries.contains(id)||name.isEmpty()||name.size()>120||!tree["nodes"].isArray())throw Error("Each event needs a unique ID, name and steps");
+        const bool hasNodes = tree["nodes"].isArray() || tree["steps"].isArray();
+        if(id.isEmpty()||authoredEntries.contains(id))throw Error("Each event tree requires a unique non-empty string \"id\"");
+        if(name.isEmpty()||name.size()>120)throw Error(QString("Event tree \"%1\" requires a non-empty \"name\" (1..120 chars)").arg(id));
+        if(!hasNodes)throw Error(QString("Event tree \"%1\" requires a \"nodes\" array of event actions/branches").arg(id));
         const int group=number(tree,"group",0,5),target=number(tree,"target",-1,255,-1);if(group<=2&&group>=1&&target==0)throw Error("Town IDs start at 1");
         const int entry=c.bytes.size();authoredEntries[id]=entry;authoredGroups[entry]=group;c.count=0;c.group=group;
         c.eventBody(tree,target);

@@ -332,6 +332,25 @@ QVector<ExportIssue> exportIssues(Project p) {
     check({"Animation assignments"}, [&] { p.validateAnimationAssignments(); });
     check({"Cutscenes"}, [&] { if (p.scenePrograms()) p.scenePrograms()->validateReferences(p.rom(), p.dialogues() ? &*p.dialogues() : nullptr); });
     check({"Scenario events"}, [&] { if (p.sceneEvents() && p.scenePrograms()) p.sceneEvents()->validate(*p.scenePrograms()); });
+    for (const auto &bank : p.textBanks()) {
+        if (!bank.modified())
+            continue;
+        const bool relocates =
+            p.rom().revision() == 0 &&
+            (bank.spec.id == "classes" || bank.spec.id == "items" || bank.spec.id == "locations");
+        check({"Text"}, [&] {
+            const auto payload = bank.serialized();
+            if (!relocates) {
+                try {
+                    (void)bank.resource.container(payload);
+                } catch (const std::exception &e) {
+                    throw Error(QString("Text bank \"%1\" (%2): %3")
+                                    .arg(bank.spec.label, bank.spec.id,
+                                         QString::fromUtf8(e.what())));
+                }
+            }
+        });
+    }
     return issues;
 }
 } // namespace lordly

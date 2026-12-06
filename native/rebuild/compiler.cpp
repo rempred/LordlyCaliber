@@ -1610,7 +1610,14 @@ BuildResult rebuild(const Project &input, const QString &toolsRoot, const QStrin
                         encodeLzss(compiled).size() > bank.resource.capacity)) {
                 image = linkLocationText(Rom::fromBytes(image), compiled);
             } else {
-                auto container = bank.resource.container(compiled);
+                QByteArray container;
+                try {
+                    container = bank.resource.container(compiled);
+                } catch (const std::exception &e) {
+                    throw Error(QString("Text bank \"%1\" (%2): %3")
+                                    .arg(bank.spec.label, bank.spec.id,
+                                         QString::fromUtf8(e.what())));
+                }
                 image.replace(bank.resource.romOffset, container.size(), container);
             }
             result.report << "Rebuilt " + bank.spec.label + " from edited C data";

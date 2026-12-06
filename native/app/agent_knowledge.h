@@ -206,6 +206,8 @@ inline QStringList packageFiles(const QDir &root, const QString &folder) {
     QDirIterator it(root.filePath(folder), QDir::Files, QDirIterator::Subdirectories);
     while (it.hasNext()) {
         const auto path = root.relativeFilePath(it.next());
+        if (path == "reference/search-corpus.json" || path.endsWith("/search-corpus.json"))
+            continue;
         const auto suffix = QFileInfo(path).suffix().toLower();
         if (QStringList{"c", "cpp", "h", "s", "md", "tsv", "json", "py"}.contains(suffix))
             result.append(path);

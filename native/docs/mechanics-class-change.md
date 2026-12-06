@@ -62,7 +62,7 @@ When confirmed:
   - `{"op": "promotion.set", "classId": 6, "promotable": true, "familyId": 1, "compatibilityMask": 1, "equipmentSetListed": true, "gates": {"str": 70, "vit": 65, "alignmentMin": 0, "alignmentMax": 65}}`
 - **Create custom promotion families or cross-family links**:
   - `{"op": "promotion.set", "createFamily": {"name": "Constructs", "rules": "withinFamily"}}` (`rules`: `"withinFamily"`, `"withLich"`, `"withLichAndVampire"`, `"noManualChanges"`).
-  - `{"op": "promotion.set", "familyLinks": {"familyId": 1, "links": [36, 38, 43]}}` (compiles `game/promotion/family-menu.c` & `family-lookup.c`).
+  - `{"op": "promotion.set", "familyLinks": {"familyId": 1, "links": [16]}}` (`links` takes promotion **family IDs** — `1..15` retail or `16+` from `createFamily`, not class IDs; compiles `game/promotion/family-menu.c` & `family-lookup.c`).
 - **Edit catalyst / standard gear requirements**:
   - Change target class `equipment0..3` via `{"op": "set", "table": "classes", "ids": [33], "values": {"equipment3": 234}}` or toggle item auto-buy restriction bit `0x80` in `items.b22Raw` (`{"op": "set", "table": "items", "ids": [234], "values": {"b22Raw": 0}}`).
 

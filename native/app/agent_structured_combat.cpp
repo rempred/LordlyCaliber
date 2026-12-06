@@ -494,6 +494,30 @@ bool tryStructuredCombatOp(Project &p, const QJsonObject &o, QJsonValue &out, bo
                              agentBoundedInt(la["group"], "group", 0, 255),
                              agentBoundedInt(la["strength"], "strength", -128, 127));
                 current["leaderAffinity"] = affinity.json();
+            } else if (!la.contains("version") && (la.contains("rows") || la.contains("values"))) {
+                auto affinity = p.tools()->leaderAffinity();
+                const auto rowsVal = la.contains("rows") ? la["rows"] : la["values"];
+                if (!rowsVal.isObject())
+                    throw Error("leaderAffinity.rows (or values) must be an object mapping class IDs to bonus arrays");
+                const auto rowsObj = rowsVal.toObject();
+                const int groupCount = int(affinity.groups().size());
+                for (auto it = rowsObj.begin(); it != rowsObj.end(); ++it) {
+                    bool ok = false;
+                    const int leader = it.key().toInt(&ok);
+                    if (!ok || leader < 1 || leader > 255)
+                        throw Error("Invalid leaderAffinity class ID: " + it.key());
+                    if (!it.value().isArray())
+                        throw Error("leaderAffinity row for class " + it.key() + " must be an array");
+                    const auto arr = it.value().toArray();
+                    if (arr.size() > groupCount)
+                        throw Error(QString("leaderAffinity row for class %1 has %2 entries (max %3 groups)")
+                                        .arg(leader)
+                                        .arg(arr.size())
+                                        .arg(groupCount));
+                    for (int g = 0; g < arr.size(); ++g)
+                        affinity.set(leader, g, agentBoundedInt(arr[g], "strength", -128, 127));
+                }
+                current["leaderAffinity"] = affinity.json();
             } else {
                 current["leaderAffinity"] = la;
             }

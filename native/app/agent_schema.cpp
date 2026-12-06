@@ -431,7 +431,8 @@ QJsonObject agentSchema(const QString &operation) {
          {"createFamily", createFamilySchema},
          {"familyLinks", familyLinksSchema},
          {"automatic", object()}},
-        {}, object(), {{"classId", 6}, {"gates", QJsonObject{{"str", 45}}}});
+        {}, object(), {{"classId", 6}, {"gates", QJsonObject{{"str", 45}}}},
+        "familyLinks.links takes existing promotion family IDs (1..15 retail, 16+ from createFamily), not class IDs.");
     add("consumables.effects",
         {{"ids", list(intOrHex())}, {"includeCatalog", type("boolean")}}, {},
         either({list(object()), object()}), {{"ids", QJsonArray{1}}});
@@ -456,8 +457,14 @@ QJsonObject agentSchema(const QString &operation) {
          {"squadMenuAlignment", type("boolean")},
          {"highAttackStreamSplit", type("boolean")},
          {"gameRules", object()},
-         {"leaderAffinity", shape({{"enabled", type("boolean")}, {"values", object()}})}},
-        {}, object(), {{"experienceScalePercent", 150}});
+         {"leaderAffinity",
+          either({strictShape({{"leader", intOrHex()}, {"group", intOrHex()}, {"strength", intOrHex()}},
+                              {"leader", "group", "strength"}),
+                  shape({{"rows", object()}, {"values", object()}}),
+                  shape({{"version", intOrHex()}, {"groups", list(object())}, {"rows", object()}},
+                        {"version", "rows"})})}},
+        {}, object(), {{"experienceScalePercent", 150}},
+        "leaderAffinity accepts single-cell {leader, group, strength}, partial row merge {rows|values: {\"<classId>\": [g0, g1, g2, g3]}}, or full v2 {version: 2, groups, rows} from rules.");
 
     // Structured world, campaign, scenarios, encounters, training & battlefield operations
     add("shops",
@@ -644,7 +651,8 @@ QJsonObject agentSchema(const QString &operation) {
          {"includeDeleted", type("boolean")},
          {"includeRewards", type("boolean")},
          {"includePersuasion", type("boolean")}},
-        {}, object(), {{"pool", 0}});
+        {}, object(), {{"pool", 1}},
+        "Omit pool to list all 45 1-based encounter pools (1..45), or pass pool in 1..45.");
     add("encounter.set",
         {{"poolSlot",
           strictShape({{"pool", intOrHex()},
@@ -823,8 +831,22 @@ QJsonObject agentSchema(const QString &operation) {
         "removeCommand) and high-level Cutscene Editor step authoring (insertAction, editAction, "
         "moveAction, removeAction).");
     add("events",
-        {{"row", intOrHex()}, {"query", text()}, {"includeCatalog", type("boolean")}}, {}, object(),
-        {{"row", 1}});
+        {{"row", intOrHex()},
+         {"allSites", type("boolean")},
+         {"query", text()},
+         {"includeCatalog", type("boolean")}},
+        {}, object(), {{"row", 1}},
+        "When row is provided, sites is filtered to that event row unless allSites is true.");
+    const auto eventTreeSchema = strictShape(
+        {{"id", text()},
+         {"name", text()},
+         {"group", intOrHex()},
+         {"target", intOrHex()},
+         {"relativeTo", either({text(), intOrHex()})},
+         {"after", type("boolean")},
+         {"nodes", list(object())},
+         {"steps", list(object())}},
+        {"id", "name"});
     add("event.set",
         {{"bind",
           strictShape({{"site", text()}, {"selector", intOrHex()}}, {"site", "selector"})},
@@ -843,12 +865,18 @@ QJsonObject agentSchema(const QString &operation) {
                        {"prerequisiteFlag", intOrHex()}},
                       {"location", "scenarioKey", "name", "openingScene", "victoryScene"})},
          {"trees",
-          strictShape({{"row", intOrHex()}, {"trees", list(object())}}, {"row", "trees"})},
+          strictShape({{"row", intOrHex()}, {"trees", list(eventTreeSchema)}}, {"row", "trees"})},
          {"trigger",
           strictShape({{"row", intOrHex()}, {"entry", intOrHex()}, {"trigger", object()}},
                       {"row", "entry", "trigger"})},
          {"restoreFlags", intOrHex()}},
-        {}, object(), {{"unlockNodeAfter", QJsonObject{{"row", 1}, {"node", 2}, {"enabled", true}}}});
+        {}, object(), {{"unlockNodeAfter", QJsonObject{{"row", 1}, {"node", 2}, {"enabled", true}}}},
+        "Each trees.trees[] item uses {id, name, group (0..5), optional target, nodes: [...]}. "
+        "Nodes support {type:'if', condition, then:[...], else:[...]}, {type:'flag', flag, value}, "
+        "{type:'scene', scene}, {type:'squadState', squad, present, hostile}, {type:'recruit', template, mode}, "
+        "{type:'goth'|'days', amount}, {type:'chaos', value}, {type:'completeMission', location, nextMission}. "
+        "Conditions support {type:'all'|'any', conditions:[...]}, {type:'not', condition}, "
+        "{type:'flag', flag, value}, {type:'town'|'squad'|'chaos'|'answer'|'squadState', value, comparison:10..15}.");
 
     // Artwork & SpriteLibrary PNG import/export
     add("artwork.export",
@@ -1027,7 +1055,7 @@ QJsonObject agentSchema(const QString &operation) {
                       {"path", "line", "totalLines", "text"})}),
         {{"symbol", "func_002335E0"}},
         "Pass path or symbol (preferring accepted C source in rom-owners.json, else disassembled "
-        "asm/original/rev0/*).");
+        "asm/original/rev0/*). Bare path reads return a JSON string; symbol or line/startLine/endLine/count reads return an object {path, line, totalLines, text}. endLine clamps to EOF.");
     add("find",
         {{"path", text()},
          {"query", text()},
@@ -1153,9 +1181,15 @@ QJsonObject agentSchema(const QString &operation) {
                                  {"name", "Marcus"},
                                  {"level", 15},
                                  {"cell", 4}}}}},
-        "Apply ordered army/save mutations (createCharacter, setCharacter, createSquad, "
-        "setReserveSoldiers, addSoldierGroup, setSquad, setSquadSupplies, createLegion, "
-        "joinLegion, detachLegionSquad, disbandLegion, setTableValue) and serialize .sra/.ram.");
+        "Apply ordered army/save mutations and serialize .sra/.ram. Actions: "
+        "createCharacter {classId, level?, name?, seed?}, removeCharacter {id}, "
+        "setCharacter {id, values: {...}}, createSquad/createUnit {cell?, recruitClassId, level?, name?} or {cell?, leader}, "
+        "disbandSquad {squad}, setReserveSoldiers {count, groupMaxHp?}, addSoldierGroup {squad, cell, autoSupply?}, "
+        "fromReserve {member, squad, cell}, toReserve {squad, member}, "
+        "setSquad {squad, leader?, cells?[5], unity?, tactic?}, "
+        "setSquadSupplies {squad, supplies (or items): [0..10 item IDs, right-padded to 10]}, "
+        "createLegion {commanderSquad}, joinLegion {legion, squad}, detachLegionSquad {legion, squad}, "
+        "disbandLegion {legion}, setTableValue {table, row, values: {...}}.");
     add("playtest.seed",
         {{"choice", intOrHex()},
          {"mission", text()},

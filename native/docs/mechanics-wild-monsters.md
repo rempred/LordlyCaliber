@@ -71,7 +71,7 @@ The editor's `OBNT` v5 extension (`game/encounters/custom.c`, US Rev 0) keys cus
   - `{"op": "encounter.set", "poolSlot": {"pool": 1, "slot": 2, "firstClassId": 69, "secondClassId": 56}}` (`pool` `0..44` in `poolSlot`—check `schema` for `encounter.set`!)
   - `{"op": "encounter.set", "customSquad": {...}}` / `{"op": "encounter.set", "removeCustomSquad": ...}`
 - **Combat leader-to-monster stat/accuracy bonus (`+10%`/`+15%`, distinct from `Talk` rank!)**:
-  - `{"op": "rules.set", "leaderAffinity": {"enabled": true, "values": ...}}` (`game/tools/leader-affinity.c`).
+  - `{"op": "rules.set", "leaderAffinity": {"rows": {"9": [15, 12, 12, 12]}}}` (or single-cell `{"leader": 9, "group": 0, "strength": 15}`, or full `{"version": 2, "groups": [...], "rows": {...}}` from `rules`; `game/tools/leader-affinity.c`).
 
 ### Pure-C Functions, Adaptations & Native Owners
 

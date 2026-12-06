@@ -1315,6 +1315,241 @@ class AgentCliTests : public QObject {
             QFAIL(e.what());
         }
     }
+
+    void blindBatchFixes20261206() {
+        const QString romFile = testRomPath();
+        const QString tools = testToolsPath();
+        if (romFile.isEmpty() || !QFileInfo::exists(romFile) || tools.isEmpty())
+            QSKIP("Requires LORDLY_TEST_ROM (US Rev 0) and .local/n64-toolchain");
+
+        try {
+            const QString libRoot = QStringLiteral(LORDLY_SOURCE_DIR);
+            const auto masterRom = Rom::open(romFile);
+            const auto catalog = loadCatalog();
+            auto p = Project::fromRom(masterRom, catalog);
+            p.loadTexts();
+            bool edited = false;
+
+            // 1. encounters 1-based (omitted pool = 1..45, pool 45 editable via encounter.set)
+            const auto encRes = runAgentCommands(
+                p,
+                QJsonArray{
+                    QJsonObject{{"op", "encounters"}},
+                    QJsonObject{{"op", "encounters"}, {"pool", 45}},
+                    QJsonObject{{"op", "encounter.set"},
+                                {"poolSlot", QJsonObject{{"pool", 45},
+                                                         {"slot", 0},
+                                                         {"firstClassId", 1},
+                                                         {"secondClassId", 2}}}}},
+                libRoot, tools, edited);
+            const auto allPools = encRes[0].toObject()["pools"].toArray();
+            QCOMPARE(allPools.size(), 45);
+            QCOMPARE(allPools.first().toObject()["pool"].toInt(), 1);
+            QCOMPARE(allPools.last().toObject()["pool"].toInt(), 45);
+            QCOMPARE(encRes[1].toObject()["pools"].toArray().size(), 1);
+            QCOMPARE(encRes[1].toObject()["pools"].toArray()[0].toObject()["pool"].toInt(), 45);
+            QVERIFY_THROWS_EXCEPTION(
+                Error, runAgentCommands(p, QJsonArray{QJsonObject{{"op", "encounters"}, {"pool", 0}}},
+                                        libRoot, tools, edited));
+
+            // 2. rules.set leaderAffinity partial rows/values merge
+            const auto laRes = runAgentCommands(
+                p,
+                QJsonArray{QJsonObject{
+                    {"op", "rules.set"},
+                    {"leaderAffinity",
+                     QJsonObject{{"values", QJsonObject{{"9", QJsonArray{15, 12, 12, 12}}}}}}}},
+                libRoot, tools, edited);
+            const auto row9 =
+                laRes[0].toObject()["leaderAffinity"].toObject()["rows"].toObject()["9"].toArray();
+            QCOMPARE(row9.size(), 4);
+            QCOMPARE(row9[0].toInt(), 15);
+            QCOMPARE(row9[1].toInt(), 12);
+
+            // 3. create custom class (165) + custom attack (159), then run effect.check on both!
+            const auto createRes = runAgentCommands(
+                p,
+                QJsonArray{
+                    QJsonObject{{"op", "create"}, {"kind", "classes"}, {"name", "Apex Tamer"}, {"template", 9}},
+                    QJsonObject{{"op", "create"}, {"kind", "attacks"}, {"name", "Snare Volley"}, {"template", 12}}},
+                libRoot, tools, edited);
+            const int customCls = createRes[0].toInt();
+            const int customAtk = createRes[1].toInt();
+            QVERIFY(customCls >= 165);
+            QVERIFY(customAtk >= 159);
+            const auto effRes = runAgentCommands(
+                p,
+                QJsonArray{QJsonObject{{"op", "effect.check"},
+                                       {"attack", customAtk},
+                                       {"sourceClass", customCls},
+                                       {"targetCount", 3}}},
+                libRoot, tools, edited);
+            QVERIFY(effRes[0].toObject()["framesRun"].toInt() > 0);
+
+            // 4. save.edit setSquadSupplies with 4 items (right-padded to 10) and "items" alias
+            const auto saveRes = runAgentCommands(
+                p,
+                QJsonArray{QJsonObject{
+                    {"op", "save.edit"},
+                    {"newArmy", true},
+                    {"edits",
+                     QJsonArray{
+                         QJsonObject{{"action", "setTableValue"},
+                                     {"table", "consumables"},
+                                     {"row", 0},
+                                     {"values", QJsonObject{{"id", 1}, {"count", 2}}}},
+                         QJsonObject{{"action", "setTableValue"},
+                                     {"table", "consumables"},
+                                     {"row", 1},
+                                     {"values", QJsonObject{{"id", 2}, {"count", 2}}}},
+                         QJsonObject{{"action", "createSquad"},
+                                     {"recruitClassId", 9},
+                                     {"name", "Tamer"},
+                                     {"level", 10},
+                                     {"cell", 4}},
+                         QJsonObject{{"action", "setSquadSupplies"},
+                                     {"squad", 0},
+                                     {"items", QJsonArray{1, 2}}}}}}},
+                libRoot, tools, edited);
+            QCOMPARE(saveRes[0].toObject()["applied"].toArray().size(), 4);
+
+            // 5. events row filter + event.set trees aliases ("steps", "town")
+            const auto evRes = runAgentCommands(
+                p,
+                QJsonArray{QJsonObject{{"op", "events"}, {"row", 4}},
+                           QJsonObject{{"op", "events"}, {"row", 4}, {"allSites", true}}},
+                libRoot, tools, edited);
+            const auto row4Sites = evRes[0].toObject()["sites"].toArray();
+            const auto allEvSites = evRes[1].toObject()["sites"].toArray();
+            QVERIFY(!row4Sites.isEmpty());
+            QVERIFY(row4Sites.size() < allEvSites.size());
+            for (const auto &sv : row4Sites)
+                QCOMPARE(sv.toObject()["row"].toInt(), 4);
+
+            // 6. read endLine clamps to EOF & find excludes search-corpus.json
+            const auto readFindRes = runAgentCommands(
+                p,
+                QJsonArray{
+                    QJsonObject{{"op", "read"},
+                                {"path", "game/tools/clock.c"},
+                                {"startLine", 1},
+                                {"endLine", 9999}},
+                    QJsonObject{{"op", "find"},
+                                {"query", "lc_clock"},
+                                {"scope", "sources"},
+                                {"limit", 10}}},
+                libRoot, tools, edited);
+            QVERIFY(!readFindRes[0].toObject()["text"].toString().isEmpty());
+            for (const auto &hv : readFindRes[1].toArray()) {
+                const auto hit = hv.toObject();
+                QVERIFY(!hit["path"].toString().endsWith("search-corpus.json"));
+                QVERIFY(hit["text"].toString().size() <= 340);
+            }
+
+            // 7. rename consumable with newline (\n -> \x10c) round-trip
+            runAgentCommands(
+                p,
+                QJsonArray{QJsonObject{
+                    {"op", "rename"}, {"kind", "consumables"}, {"id", 4}, {"name", "Heal\nLeaf"}}},
+                libRoot, tools, edited);
+            QCOMPARE(p.nameTables()->consumableName(4), QString("Heal\nLeaf"));
+
+            // 8. attack.set specific field name on invalid afterEffect
+            try {
+                runAgentCommands(
+                    p,
+                    QJsonArray{QJsonObject{
+                        {"op", "attack.set"}, {"id", 1}, {"afterEffect", 99}}},
+                    libRoot, tools, edited);
+                QFAIL("Expected attack.set afterEffect range error");
+            } catch (const Error &e) {
+                QVERIFY(QString::fromUtf8(e.what()).contains("afterEffect"));
+            }
+
+            // 9. save_runtime patch.check with customStoryFlags (expandedArmies=false) includes capacity-save.h
+            auto pFlag = Project::fromRom(masterRom, catalog);
+            const auto flagOut = runAgentCommands(
+                pFlag,
+                QJsonArray{
+                    QJsonObject{{"op", "create"}, {"kind", "storyFlags"}, {"name", "Night Bonus"}},
+                    QJsonObject{
+                        {"op", "event.set"},
+                        {"trees",
+                         QJsonObject{
+                             {"row", 4},
+                             {"trees",
+                              QJsonArray{QJsonObject{
+                                  {"id", "night_bonus_evt"},
+                                  {"name", "Night Bonus"},
+                                  {"group", 1},
+                                  {"steps",
+                                   QJsonArray{QJsonObject{
+                                       {"type", "if"},
+                                       {"condition",
+                                        QJsonObject{{"type", "town"}, {"town", 19}}},
+                                       {"then",
+                                        QJsonArray{QJsonObject{{"type", "flag"},
+                                                               {"flag", 256},
+                                                               {"value", 1}}}},
+                                       {"else", QJsonArray{}}}}}}}}}}}},
+                libRoot, tools, edited);
+            QVERIFY(flagOut[0].toInt() >= 256);
+            const auto extOpts = runAgentCommands(
+                pFlag,
+                QJsonArray{QJsonObject{{"op", "extension.options"}, {"details", true}}},
+                libRoot, tools, edited)[0]
+                                     .toObject();
+            QJsonObject saveMod;
+            for (const auto &mv : extOpts["modules"].toArray()) {
+                if (mv.toObject()["module"].toString() == "save_runtime")
+                    saveMod = mv.toObject();
+            }
+            QVERIFY(!saveMod.isEmpty());
+            QVERIFY(saveMod["headers"].toArray().contains(QString("capacity-save.h")));
+            const auto checkSavePatch = runAgentCommands(
+                pFlag,
+                QJsonArray{QJsonObject{
+                    {"op", "patch.check"},
+                    {"patch",
+                     QJsonObject{{"id", "test_save_rt"},
+                                 {"module", "save_runtime"},
+                                 {"language", "c"},
+                                 {"expectedSourceSha256",
+                                  saveMod["expectedSourceSha256"].toString()},
+                                 {"source", saveMod["source"].toString()}}}}},
+                libRoot, tools, edited)[0]
+                                            .toObject();
+            QVERIFY2(checkSavePatch["preflightPassed"].toBool(),
+                     qPrintable(QString::fromUtf8(QJsonDocument(checkSavePatch).toJson())));
+
+            // 10. Text-bank overflow caught by issues with bank name before export!
+            auto pText = Project::fromRom(masterRom, catalog);
+            pText.loadTexts();
+            quint32 lcg = 0x12345678u;
+            for (int id = 1; id <= 30; ++id) {
+                QString filler;
+                for (int ch = 0; ch < 120; ++ch) {
+                    lcg = lcg * 1664525u + 1013904223u;
+                    filler += QChar('A' + int((lcg >> 24) % 26));
+                }
+                pText.setText("consumables", id, filler);
+            }
+            const auto iss = runAgentCommands(
+                pText, QJsonArray{QJsonObject{{"op", "issues"}}}, libRoot, tools, edited)[0]
+                                 .toArray();
+            bool sawConsumablesOverflow = false;
+            for (const auto &iv : iss) {
+                const QString msg = iv.toObject()["message"].toString();
+                if (msg.contains("consumables", Qt::CaseInsensitive) &&
+                    msg.contains("Resource needs", Qt::CaseInsensitive))
+                    sawConsumablesOverflow = true;
+            }
+            QVERIFY2(sawConsumablesOverflow,
+                     qPrintable(QString::fromUtf8(QJsonDocument(iss).toJson())));
+        } catch (const std::exception &e) {
+            QFAIL(e.what());
+        }
+    }
 };
 
 QTEST_MAIN(AgentCliTests)

@@ -1208,11 +1208,18 @@ QJsonValue execute(Project &p, const QJsonObject &o, const QDir &root, const QSt
         if (!p.textBanks().contains(bank))
             throw Error("Unknown text bank: " + bank + ". Valid banks: " +
                         (p.textBanks().keys() + QStringList{"classDescriptions"}).join(", "));
-        if (id < 0 || id >= p.textBanks()[bank].entries.size())
+        if (id < 0 || id >= p.textBanks()[bank].entries.size()) {
+            if (bank == "actions" && id >= p.textBanks()[bank].entries.size())
+                throw Error(QString("Attack description %1 is outside the retail \"actions\" text bank "
+                                    "(valid 0..%2; custom attacks >= 159 do not yet have separate "
+                                    "entries in \"actions\" — set their name/banner via attack.set)")
+                                .arg(id)
+                                .arg(p.textBanks()[bank].entries.size() - 1));
             throw Error(QString("Unknown text entry %1 in bank \"%2\" (valid 0..%3)")
                             .arg(id)
                             .arg(bank)
                             .arg(p.textBanks()[bank].entries.size() - 1));
+        }
         if (op == "text.set") {
             if (!o["text"].isString())
                 throw Error("Expected text");
@@ -1593,12 +1600,32 @@ QJsonValue execute(Project &p, const QJsonObject &o, const QDir &root, const QSt
                 throw Error("find scope must be all, sources, c, asm, or reference");
             const int limit =
                 o.contains("limit") ? agentBoundedInt(o["limit"], "limit", 1, 500) : 50;
+            auto makeFindHit = [&](const QString &logicalPath, int lineNum, const QString &rawLine) {
+                constexpr qsizetype maxExcerpt = 320;
+                QString text = rawLine;
+                bool truncated = false;
+                if (text.size() > maxExcerpt) {
+                    const qsizetype hitPos = text.indexOf(term, 0, Qt::CaseInsensitive);
+                    qsizetype start = 0;
+                    if (hitPos > maxExcerpt / 3)
+                        start = std::min(hitPos - maxExcerpt / 3, text.size() - maxExcerpt);
+                    const bool leftCut = start > 0;
+                    const bool rightCut = start + maxExcerpt < text.size();
+                    text = (leftCut ? QString("...") : QString()) +
+                           text.mid(start, maxExcerpt) +
+                           (rightCut ? QString("...") : QString());
+                    truncated = true;
+                }
+                QJsonObject hit{{"path", logicalPath}, {"line", lineNum}, {"text", text}};
+                if (truncated)
+                    hit["truncated"] = true;
+                return hit;
+            };
             auto searchLines = [&](const QString &logicalPath, const QString &text) {
                 const auto lines = text.split('\n');
                 for (int i = 0; i < lines.size() && result.size() < limit; ++i) {
                     if (lines[i].contains(term, Qt::CaseInsensitive))
-                        result.append(QJsonObject{
-                            {"path", logicalPath}, {"line", i + 1}, {"text", lines[i]}});
+                        result.append(makeFindHit(logicalPath, i + 1, lines[i]));
                 }
             };
             if (scope == "all" || scope == "sources" || scope == "c") {
@@ -1614,15 +1641,15 @@ QJsonValue execute(Project &p, const QJsonObject &o, const QDir &root, const QSt
                     searchLines(rel, QString::fromUtf8(data));
                 }
             }
-            if ((scope == "all" || scope == "sources" || scope == "reference") &&
-                result.size() < limit) {
+            if ((scope == "all" || scope == "reference") && result.size() < limit) {
                 const QString refFolder =
                     QFileInfo::exists(root.filePath("reference")) ? "reference" : "docs";
                 for (const auto &file :
                      QDir(root.filePath(refFolder)).entryList(QDir::Files, QDir::Name)) {
                     if (result.size() >= limit)
                         break;
-                    if (refFolder == "docs" && file == "releases.md")
+                    if (file == "search-corpus.json" ||
+                        (refFolder == "docs" && file == "releases.md"))
                         continue;
                     const QString logical = "reference/" + file;
                     const auto data = fileBytes(packageFile(root, logical));
@@ -1702,11 +1729,30 @@ QJsonValue execute(Project &p, const QJsonObject &o, const QDir &root, const QSt
             }
             if (op == "find") {
                 const auto term = required(o, "query");
+                const int limit =
+                    o.contains("limit") ? agentBoundedInt(o["limit"], "limit", 1, 500) : 500;
                 const auto lines = content.split('\n');
-                for (int i = 0; i < lines.size(); ++i)
-                    if (lines[i].contains(term, Qt::CaseInsensitive))
-                        result.append(
-                            QJsonObject{{"path", path}, {"line", i + 1}, {"text", lines[i]}});
+                for (int i = 0; i < lines.size() && result.size() < limit; ++i) {
+                    if (!lines[i].contains(term, Qt::CaseInsensitive))
+                        continue;
+                    constexpr qsizetype maxExcerpt = 320;
+                    QString text = lines[i];
+                    bool truncated = false;
+                    if (text.size() > maxExcerpt) {
+                        const qsizetype hitPos = text.indexOf(term, 0, Qt::CaseInsensitive);
+                        qsizetype start = 0;
+                        if (hitPos > maxExcerpt / 3)
+                            start = std::min(hitPos - maxExcerpt / 3, text.size() - maxExcerpt);
+                        text = (start > 0 ? QString("...") : QString()) +
+                               text.mid(start, maxExcerpt) +
+                               (start + maxExcerpt < text.size() ? QString("...") : QString());
+                        truncated = true;
+                    }
+                    QJsonObject hit{{"path", path}, {"line", i + 1}, {"text", text}};
+                    if (truncated)
+                        hit["truncated"] = true;
+                    result.append(hit);
+                }
                 return result;
             }
             const bool hasRange = o.contains("line") || o.contains("count") ||
@@ -1724,7 +1770,8 @@ QJsonValue execute(Project &p, const QJsonObject &o, const QDir &root, const QSt
             if (o.contains("count"))
                 count = agentBoundedInt(o["count"], "count", 1, 4096);
             else if (o.contains("endLine")) {
-                const int endL = agentBoundedInt(o["endLine"], "endLine", line, maxLine);
+                const int endL = std::min(
+                    maxLine, agentBoundedInt(o["endLine"], "endLine", line, 10000000));
                 count = std::min(4096, endL - line + 1);
             } else if (hasRange) {
                 count = 40;
@@ -1760,6 +1807,8 @@ QJsonValue execute(Project &p, const QJsonObject &o, const QDir &root, const QSt
             QDirIterator it(root.filePath(folder), QDir::Files, QDirIterator::Subdirectories);
             while (it.hasNext()) {
                 const auto name = root.relativeFilePath(it.next());
+                if (name == "reference/search-corpus.json" || name.endsWith("/search-corpus.json"))
+                    continue;
                 if (!name.contains(query, Qt::CaseInsensitive))
                     continue;
                 if (o.contains("content") &&

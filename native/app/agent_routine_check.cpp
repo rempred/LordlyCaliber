@@ -124,6 +124,41 @@ void append(QVector<Region> &regions, Region r) {
                         hex(other.address));
     regions.push_back(std::move(r));
 }
+void overlayMemoryRegion(QVector<Region> &regions, Region mem) {
+    physical(mem.address, mem.size);
+    const quint32 mP = mem.address & 0x1fffffff, mEnd = mP + mem.size;
+    QVector<Region> updated;
+    updated.reserve(regions.size() + 2);
+    for (const auto &other : regions) {
+        if (!overlaps(mem, other)) {
+            updated.push_back(other);
+            continue;
+        }
+        // Reject overlaps against other explicit memory/stack regions,
+        // but split read-only ROM placements so explicit memory overrides take precedence.
+        if (other.directBytes || other.writable || other.stack)
+            throw Error("Overlapping fixture regions at " + hex(mem.address) + " and " +
+                        hex(other.address));
+        const quint32 eP = other.address & 0x1fffffff, eEnd = eP + other.size;
+        if (eP < mP) {
+            Region left = other;
+            left.size = mP - eP;
+            left.bytes = other.bytes.left(left.size);
+            updated.push_back(std::move(left));
+        }
+        if (eEnd > mEnd) {
+            const quint32 delta = mEnd - eP;
+            Region right = other;
+            right.address = other.address + delta;
+            right.offset = other.offset + delta;
+            right.size = eEnd - mEnd;
+            right.bytes = other.bytes.mid(delta, right.size);
+            updated.push_back(std::move(right));
+        }
+    }
+    updated.push_back(std::move(mem));
+    regions = std::move(updated);
+}
 void coalesceReadOnlyRomRegion(QVector<Region> &regions, Region r) {
     physical(r.address, r.size);
     QVector<Region> pending{r};
@@ -542,7 +577,7 @@ Run run(const Rom &rom, const QVector<Region> &romRegions, const QJsonObject &c,
             r.size = quint32(r.bytes.size());
             r.writable = o.value("writable").toBool(false);
             r.directBytes = true;
-            append(regions, std::move(r));
+            overlayMemoryRegion(regions, std::move(r));
         }
         Region stack;
         stack.address = stackAddress;
