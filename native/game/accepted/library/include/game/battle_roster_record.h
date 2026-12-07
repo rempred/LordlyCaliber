@@ -7,6 +7,7 @@ void battle_show_class_change_message(BattleRosterRecord *actor, BattleRosterRec
 int battle_actor_secondary_class_is_71_or_72(BattleRosterRecord *record);
 BattleRosterRecord *battle_roster_find_first_side_one_with_flag_9(void);
 BattleRosterRecord *battle_roster_find_first_side_zero_with_flag_9(void);
+int func_0020D4C8(void *record, int amount);
 void func_0020CBDC(BattleRosterRecord *record, int mode);
 void battle_roster_init_actor_from_army_member(BattleRosterRecord *actor, int member_index);
 int battle_actor_scaled_distance_from_center_row(BattleRosterRecord *actor, int divisor);

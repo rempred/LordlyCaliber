@@ -44,6 +44,8 @@
 #include <QToolButton>
 #include <QTreeView>
 #include <QWheelEvent>
+#include <QElapsedTimer>
+#include <cstdio>
 #include <iostream>
 #include <thread>
 
@@ -859,6 +861,12 @@ int runAgentWorkspace(QApplication &app, Project project, const QString &input,
                 resolvedTools = bundled;
         }
     }
+    const bool prof = qEnvironmentVariable("LORDLY_PROFILE_LOAD") == "1";
+    QElapsedTimer preloadTimer;
+    if (prof) preloadTimer.start();
+    project.preloadAllDomains();
+    if (prof)
+        std::fprintf(stderr, "[profile] workspace.preloadAllDomains=%lldms\n", preloadTimer.elapsed());
     MainWindow window(nullptr, true);
     window.installProject(std::move(project));
     window.show();

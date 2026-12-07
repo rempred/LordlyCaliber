@@ -1,3 +1,4 @@
+#include "game/loader_scene.h"
 #include "game/battle_record_flag.h"
 
 typedef unsigned char u8;
@@ -20,18 +21,7 @@ typedef struct BodyUnit {
     u8 pad50[0xA8];
 } BodyUnit;
 
-typedef struct BodyActor {
-    u8 pad000[0xE4];
-    s32 slot;
-    u8 pad0E8[0x34];
-    f32 x, y, z;
-    u8 pad128[0x10];
-    s16 animation;
-    u8 pad13A[0xD];
-    u8 unitIndex;
-    u8 pad148;
-    u8 sourceIndex;
-} BodyActor;
+typedef struct BodyActor BodyActor;
 
 typedef struct BodyScene {
     u8 pad0000[0x18];
@@ -50,7 +40,6 @@ extern BodyScene *D_8022A974;
 extern BodyResident *D_801CE8BC;
 extern void *resource_alloc(u32 bytes);
 extern s32 func_0020C120(void *unit);
-extern s16 func_002A0A68(BodyActor *actor, f32 x, f32 z, f32 targetX, f32 targetZ);
 extern s32 func_002A9364(s32 slot, s32 sourceArt, s32 ownerContext, s32 animation,
                         s32 arg5, s32 arg6, u8 keep145, u8 keepUnit);
 

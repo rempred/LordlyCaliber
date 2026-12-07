@@ -70,6 +70,14 @@
     "reason": "Attack original owners retain table operands; compileAttackRuntime binds replacement C to relocated records. install/removeAttackReferences restore only exact directory words. Regression: attack_data_tests export/reopen.",
     "ranges": [
       [
+        "001f26a4",
+        "001f26a8"
+      ],
+      [
+        "001f26ac",
+        "001f26b0"
+      ],
+      [
         "0022b240",
         "0022b244"
       ],
@@ -316,10 +324,15 @@
       [
         "00219a64",
         "00219a6c"
-      ],
+      ]
+    ]
+  },
+  "encounters/custom-owners/catalog.json + scenarios/capacity/owners.json": {
+    "reason": "CapacityRuntimeBuild installs compiled C func_0023B048 (lc_capacity_neutral_construct) at the entry of the materializer owner after custom caller composition; recorded before-images preserve subsequent editable-model reopening. Regression: capacity tests.",
+    "ranges": [
       [
         "0023b048",
-        "0023b050"
+        "0023b210"
       ]
     ]
   },

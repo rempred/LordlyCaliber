@@ -1,3 +1,4 @@
+#include "game/unit_record_lookup.h"
 typedef unsigned char u8;
 typedef unsigned short u16;
 typedef unsigned int u32;
@@ -27,7 +28,6 @@ extern f32 D_801F0D9C;
 extern f32 D_801F0DA0;
 extern f32 D_801F0DA4;
 /* Retained edge-only overlay interface, with the retail call's explicit a0 input. */
-extern s32 func_801DD2B0(RuntimeUnit *unit);
 
 s32 func_00123458(s32 row, RuntimeUnit *unit)
 {

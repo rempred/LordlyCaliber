@@ -1,3 +1,4 @@
+#include "game/sound_mix_calls.h"
 #include "common/mus_config.h"
 #include "common/mus_channel.h"
 #include "common/mus_voice.h"
@@ -14,7 +15,6 @@ extern s32 D_800B1804;
 extern MusChannel *D_800B180C;
 extern MusChannel *D_800B1810;
 extern s32 D_800B1814;
-void func_000118c4(s32 flags, s16 volume);
 void func_000121b4(MusBank *bank, u8 *wbank);
 void func_00012530(s32 n);
 s32 func_000126ac(void *player);
@@ -95,7 +95,6 @@ void func_0001163c(MusConfig *config) {
     }
     func_00015f0c();
 }
-void func_000118c4(s32 flags, s16 volume);
 void func_000121b4(MusBank *bank, u8 *wbank);
 void func_00012530(s32 n);
 s32 func_000126ac(void *player);

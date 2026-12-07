@@ -1,7 +1,4 @@
-typedef signed char s8;
-typedef unsigned char u8;
-typedef unsigned short u16;
-typedef signed int s32;
+#include "game/ovl00_image.h"
 extern u8 *D_8019A660;
 void func_00019e10(void);
 typedef struct {

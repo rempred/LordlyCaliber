@@ -1,19 +1,7 @@
-typedef unsigned char u8;
-typedef signed short s16;
-typedef signed int s32;
-typedef unsigned int u32;
-extern void *D_801FDA44;
-typedef struct {
-    u8 next;
-    u8 kind;
-    u8 state;
-    u8 unk03;
-    s32 key;
-    u8 data[0x84];
-} Rec149;
+#include "game/ovl08_effect_record.h"
 extern s16 D_801FDA40;
 extern u8 D_801FDA42;
-extern void (*D_801FD1E4[])(Rec149 *e);
+extern void *D_801FDA44;
 void func_0014A950(void) {
     s32 i;
     Rec149 *e;

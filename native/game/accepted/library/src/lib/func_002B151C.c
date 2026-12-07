@@ -2,7 +2,7 @@ typedef unsigned char u8;
 typedef signed int s32;
 typedef float f32;
 extern u8 *D_8022A974;
-void func_002B118C(void);
+s32 func_002B118C(void);
 void func_002B151C(void) {
     u8 *s = D_8022A974;
     u8 *t = (*(u8 * *)((u8 *)(s) + (0x1BB0)));

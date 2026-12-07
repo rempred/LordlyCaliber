@@ -1,3 +1,4 @@
+#include "game/ovl09_draw.h"
 #include "game/combat_draw_commands.h"
 typedef signed char s8;
 typedef unsigned char u8;
@@ -11,7 +12,8 @@ extern signed char *D_80214AF8[];
 void func_001524F4(s32 a, s32 b, s32 c, s32 d);
 void func_0015E8F0(s32 x, s32 y);
 void func_0015EC18(s32 x, s32 y);
-void func_0015E754(u8 *o, s32 k) {
+void func_0015E754(struct Panel *panel, s32 k) {
+    u8 *o = (u8 *)panel;
     s16 *e = (s16 *)(k * 2 + (s32)o);
     if (e[0xC] != 0) {
         s32 x = (*(s32 *)((u8 *)(o) + (0x2C)));

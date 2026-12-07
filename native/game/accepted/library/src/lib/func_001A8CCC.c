@@ -1,3 +1,4 @@
+#include "game/scenario_loader_1a4c10.h"
 #include "game/panel_rect_call.h"
 struct Panel;
 typedef unsigned char u8;
@@ -21,7 +22,6 @@ extern u16 *D_801F0CA0;
 s32 D_801DADF0(u32 *u);
 struct Panel *D_8017F36C(unsigned short id);
 void D_8020CDA0(s32 se);
-void func_001A7D74(void);
 void func_001A7C2C(void);
 void func_001A8CCC(void) {
     s32 cur;

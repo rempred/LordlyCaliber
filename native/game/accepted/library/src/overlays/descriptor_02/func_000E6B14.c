@@ -1,11 +1,8 @@
-typedef unsigned char u8;
-typedef unsigned short u16;
-typedef signed int s32;
+#include "game/sound_loader_calls.h"
 extern u8 *D_8019E194;
 void func_000E6B14(void);
 extern u16 *D_800E8108;
 extern u16 *D_800C4C4C;
-void D_800EA9BC(s32 a, s32 b, s32 c, s32 d, s32 e);
 void func_000E6B14(void) {
     u8 k;
     D_8019E194[0x50] = 0;

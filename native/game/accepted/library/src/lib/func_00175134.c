@@ -1,3 +1,4 @@
+#include "game/scenario_loader_171ea0.h"
 #include "game/combat_draw_commands.h"
 typedef signed short s16;
 typedef signed int s32;

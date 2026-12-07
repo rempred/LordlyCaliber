@@ -1,3 +1,4 @@
+#include "game/battle_scene_steps.h"
 #include "game/class_field_lookups.h"
 s32 D_801C8E30(u8 *u);
 typedef struct {
@@ -21,7 +22,7 @@ typedef struct {
     u8 alignHi;
 } ClassReq213;
 extern ClassReq213 D_801E5B98[16];
-u8 func_00219730(u8 *u) {
+int func_00219730(u8 *u) {
     u32 i;
     if (D_801C8E30(u)) {
         return 0;

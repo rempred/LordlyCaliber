@@ -5,6 +5,8 @@ extern int lc_movement_rule(unsigned int, unsigned int);
 extern int lc_movement_profile_selector(unsigned int, int);
 extern unsigned char lc_movement_raw(int, int);
 extern float lc_movement_factor(unsigned int, float, int);
+#include "game/ovl03_terrain_height.h"
+#include "game/stage_map_site.h"
 #include "game/unit_cleanup.h"
 
 typedef signed char s8;
@@ -35,9 +37,6 @@ extern f64 D_801EE628;
 extern f64 D_801EE630;
 extern u8 D_801971F1[];
 
-f32 func_000F315C(u8, f32, f32);                    /* extern */
-f32 func_000F3428(u8, f32, f32);                    /* extern */
-void func_0012EA80(s32, f32 *);                  /* extern */
 
 
 /* By-value publishers retain each point across the cleanup call. Count-three

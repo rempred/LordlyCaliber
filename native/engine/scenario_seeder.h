@@ -20,7 +20,8 @@ class ScenarioSeeder {
     QByteArray defaultArmyBytes() const {
         return source_.serialize();
     }
-    QByteArray seed(int choice, const SaveDocument *army = nullptr) const;
+    QByteArray seed(int choice, const SaveDocument *army = nullptr,
+                    const ClassData *projectClasses = nullptr) const;
     static QString batteryPath(const Rom &, const QString &project64);
     // Returns the backup path, or empty for a new file. Existing slot 2 remains
     // untouched when merging a generated seed; a full user save is verbatim.
@@ -31,7 +32,8 @@ class ScenarioSeeder {
   private:
     static SaveDocument expanded(SaveDocument);
     static SaveDocument patch(SaveDocument, const QByteArray &memory);
-    SaveDocument withArmy(SaveDocument, const SaveDocument &) const;
+    SaveDocument withArmy(SaveDocument, const SaveDocument &,
+                          const ClassData *projectClasses = nullptr) const;
     Rom rom_;
     StoryRoutes routing_;
     SaveDocument source_;

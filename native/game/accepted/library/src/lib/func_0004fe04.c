@@ -35,7 +35,6 @@ extern u8 func_0004f2e4(u8 code, s32 small);
 extern s32 func_00050620(u8 **text);
 extern u8 *func_000507e8(s32 glyph);
 extern s32 func_00050ce8(s32 glyph);
-extern u8 func_00050f98_chunk4head(u8 **text);
 
 #define RECT_X(x) COMBAT_DRAW_FIELD(x, 12, 12)
 #define RECT_Y(y) COMBAT_DRAW_FIELD(y, 0, 12)
@@ -65,7 +64,7 @@ void func_0004fe04(u8 *text)
         s32 height;
         s32 right, bottom;
 
-        control = func_00050f98_chunk4head(&text);
+        control = func_00050F98(&text);
         if (control == 0) {
             break;
         }

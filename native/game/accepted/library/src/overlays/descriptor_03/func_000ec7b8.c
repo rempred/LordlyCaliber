@@ -1,8 +1,4 @@
-typedef unsigned char u8;
-typedef signed short s16;
-typedef unsigned short u16;
-typedef signed int s32;
-typedef unsigned int u32;
+#include "game/ovl03_blk58.h"
 typedef struct {
     u16 flags;
     u8 flags2;
@@ -48,9 +44,6 @@ typedef struct {
     u8 unkA4[4];
 } Scene;
 extern Scene g_state_slot_records[];
-typedef struct {
-    u32 w[22];
-} Blk58;
 void func_000ec7b8(s32 i, Blk58 *dst) {
     *dst = *(Blk58 *)g_state_slot_records[i].slotsA[g_state_slot_records[i].unk90[0]];
 }

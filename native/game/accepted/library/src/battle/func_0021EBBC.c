@@ -1,3 +1,7 @@
+#include "game/battle_callbacks.h"
+#include "game/battle_scene_steps.h"
+#include "game/battle_effect_updates.h"
+#include "game/battle_roster_replacement.h"
 #include "common/bcopy.h"
 #include "game/battle_predicates.h"
 #include "game/battle_roster_record.h"
@@ -113,13 +117,6 @@ extern u8 D_801976DC, D_801976E8;
 extern u8 D_801971F2[];
 extern u8 D_801CEAAC, D_801CEAAD, D_801CEAAE, D_801CEAA9;
 
-/* These function symbols are used only as opaque stored addresses here.
- * No call signature or callback behavior is inferred by these declarations. */
-extern void func_001F7370();
-extern void func_001F7148();
-extern void func_001F7584();
-extern void func_001F7828();
-
 /* The retained ROM copy routine is source-first. */
 extern void func_80093380(void *, u32);
 extern float vec3_distance(TerminalCommandVector *, TerminalCommandVector *);
@@ -148,7 +145,7 @@ extern u8 func_0020D434(int);
 extern int func_0020D444(int, int), func_0020D4C8(void *, int);
 extern int battle_roster_find_actor_index(void *), func_0020F80C(void);
 extern void func_0020FA04(void *, int), func_002158E4(void);
-extern void func_0021AE6C(float, int), func_0021C074(void *), func_0021C140(void *);
+extern void func_0021C074(void *), func_0021C140(void *);
 extern u32 func_0021C970(u32);
 extern void func_0021D784(void *), func_0021D7A8(void *), func_0021D7CC(void *);
 extern void func_0021D7F0(TerminalMotionState *, int, int);
@@ -157,8 +154,6 @@ extern void func_0021E070(TerminalMotionState *, TerminalMotionActor *);
 extern void func_0021E2C4(TerminalMotionState *, float, float, u8);
 extern void func_0021E50C(TerminalMotionState *);
 extern void func_0021E99C(TerminalCopyState *, TerminalCopyState *);
-extern void *func_00224930(void *, int, int);
-extern void func_00224D18(void *, u8 *), func_002267A8(void *, int, int);
 extern void func_0022EF50(void *), func_0025FC94(int, u8 *, u8 *, u8 *);
 extern void func_0025FD90(s16, s16 *, s16 *);
 

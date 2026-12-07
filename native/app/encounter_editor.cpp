@@ -425,8 +425,11 @@ EncounterEditor::EncounterEditor(Project *project, QUndoStack *undo, std::functi
         filter();
         changed_();
     });
-    pairTable_->setCurrentCell(1, 0);
-    pools_->setCurrentRow(0);
+    {
+        const QSignalBlocker pairBlock(pairTable_), poolBlock(pools_);
+        pairTable_->setCurrentCell(1, 0);
+        pools_->setCurrentRow(0);
+    }
     refresh();
 }
 int EncounterEditor::selected() const {

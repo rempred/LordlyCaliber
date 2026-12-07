@@ -280,12 +280,28 @@ QByteArray Persuasion::assembly(quint32 offset, quint32 allocation) const {
     for(int at=0;at<bytes.size();at+=4) out += ".word 0x" + QByteArray::number(u32(bytes,at),16) + '\n';
     return out;
 }
+QByteArray Persuasion::compiledCodeSha256() {
+    return QByteArrayLiteral("5776408d80a19b935fab86840b573d7285593ea9bafc11edf2f384dc806565b5");
+}
+QByteArray Persuasion::wrapCompiledOwner(const QByteArray &compiledCode, quint32 offset, quint32 allocation) {
+    if (offset < 0x2800000 || quint64(offset) + allocation > 0x4000000 || compiledCode.isEmpty() ||
+        compiledCode.size() > descriptor)
+        throw Error("Compiled persuasion lookup exceeds its original code owner.");
+    QByteArray out(ownerSize, 0);
+    out.replace(0, compiledCode.size(), compiledCode);
+    out.replace(descriptor, 8, "LCPERS02");
+    put32(out, descriptor + 8, offset);
+    put32(out, descriptor + 12, allocation);
+    put32(out, descriptor + 16, offset - resourceBase);
+    return out;
+}
 Persuasion Persuasion::load(const Rom &rom) {
     Persuasion out;
     try {
         rom.requireSupported(); if(rom.revision()) throw Error("Persuasion editing requires US revision 0.");
         const auto code=rom.bytes().mid(ownerOffset,ownerSize);
-        if(code.mid(descriptor,8)=="LCPERS01") {
+        const bool compiledV2 = code.mid(descriptor, 8) == "LCPERS02";
+        if(compiledV2 || code.mid(descriptor,8)=="LCPERS01") {
             out.installedOffset_=u32(code,descriptor+8); out.installedSize_=u32(code,descriptor+12);
             const quint64 at=out.installedOffset_, allocation=out.installedSize_;
             if(at<0x2800000 || allocation>131072 || at+allocation>quint64(rom.bytes().size())) throw Error("Invalid persuasion allocation.");
@@ -297,8 +313,15 @@ Persuasion Persuasion::load(const Rom &rom) {
             QJsonParseError error; const auto doc=QJsonDocument::fromJson(stored.mid(size+8,jsonSize),&error);
             if(error.error!=QJsonParseError::NoError || !doc.isObject()) throw Error("Invalid persuasion metadata.");
             out.apply(doc.object(),256);
-            if(out.storage()!=stored || out.owner(out.installedOffset_,out.installedSize_)!=code)
+            if(out.storage()!=stored) throw Error("Persuasion data failed readback.");
+            if (compiledV2) {
+                if (sha256(code.first(descriptor)) != compiledCodeSha256() ||
+                    u32(code, descriptor + 16) != quint32(at - resourceBase) ||
+                    code.mid(descriptor + 20, 12) != QByteArray(12, 0))
+                    throw Error("Persuasion code failed readback.");
+            } else if (out.owner(out.installedOffset_,out.installedSize_)!=code) {
                 throw Error("Persuasion code or data failed readback.");
+            }
         } else {
             const auto resource=rom.bytes().mid(0x8b15ac,0x158);
             if(sha256(code)!="4cf7b4f85c52f6b5d27e22cc88c29713a0d6a51110f7598e339b3367ee577ebb" ||

@@ -1,3 +1,4 @@
+#include "game/ovl03_map_draw.h"
 typedef unsigned char u8;
 typedef unsigned short u16;
 typedef signed int s32;
@@ -23,13 +24,6 @@ typedef struct {
 } Scene0E;
 extern Gfx *gTitleCardDisplayListCursor;
 extern Scene0E *D_801ABA58;
-typedef struct {
-    s32 m[16];
-} MtxE;
-typedef struct {
-    u8 unk0[8];
-    MtxE *mtx;
-} DynE;
 extern u16 gCardMatrixCount;
 extern u8 D_801ABAD8[];
 void guMtxIdent(MtxE *m);

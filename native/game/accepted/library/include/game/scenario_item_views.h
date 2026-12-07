@@ -29,7 +29,7 @@ typedef union {
     struct { u16 maximum; s16 values[156]; } pool;
 } ScenarioPoolView;
 extern ScenarioPoolView D_80190F82;
-extern u8 func_00040FF4(u8, u8);
+#include "game/member_sprite_count.h"
 extern s32 func_00041098(u8, s32, u16, u8);
 /* Callers supply a bounded member value; keep the full-width call operand. */
 extern u16 func_00153898(s32, s32, u8);

@@ -33,12 +33,15 @@
 #include <QSpinBox>
 #include <QSplitter>
 #include <QStackedWidget>
+#include <QStandardItemModel>
 #include <QTabBar>
 #include <QTabWidget>
 #include <QTableWidget>
 #include <QUndoStack>
 #include <QVBoxLayout>
+#include <QElapsedTimer>
 #include <algorithm>
+#include <cstdio>
 
 namespace lordly {
 class ScenarioCommand final : public QUndoCommand {
@@ -222,6 +225,13 @@ ScenarioEditor::ScenarioEditor(Project *project, QUndoStack *undo, std::function
     squadLayout->addLayout(top);
     auto body = new QSplitter;
     squadLayout->addWidget(body, 1);
+    const bool prof = qEnvironmentVariable("LORDLY_PROFILE_LOAD") == "1";
+    QElapsedTimer profTimer;
+    if (prof) profTimer.start();
+    auto profMark = [&](const char *label) {
+        if (prof)
+            std::fprintf(stderr, "[profile] scenario.%s=%lldms\n", label, profTimer.restart());
+    };
     map_ = new ScenarioMapEditor(
         project_, undo_,
         [this](const Scenarios &next, const QString &label) { commit(next, label); },
@@ -235,6 +245,7 @@ ScenarioEditor::ScenarioEditor(Project *project, QUndoStack *undo, std::function
             }
         });
     addPage(map_, "Map");
+    profMark("map");
     addPage(squadPage, "Squads");
     auto settingsPage = new QWidget;
     settingsPage->setObjectName("scenarioSettings");
@@ -308,6 +319,7 @@ ScenarioEditor::ScenarioEditor(Project *project, QUndoStack *undo, std::function
     events_ = new ScenarioEventEditor(project_, undo_, changed_);
     events_->setSingleScenarioMode(true);
     addPage(events_, "Events");
+    profMark("events");
     auto wireTownEventActions = [this, pages](ScenarioWorldEditor *we) {
         if (!we)
             return;
@@ -335,6 +347,7 @@ ScenarioEditor::ScenarioEditor(Project *project, QUndoStack *undo, std::function
         shops_ = new ShopEditor(project_, undo_, changed_);
         addPage(shops_, "Shops");
         shops_->findChild<QComboBox *>("shopScope")->setCurrentIndex(0);
+        profMark("shops");
         map_->editShop = [this, pages](int id, int town) {
             if (!shops_) return;
             const int returnKey = key();
@@ -354,6 +367,7 @@ ScenarioEditor::ScenarioEditor(Project *project, QUndoStack *undo, std::function
     if (project_->encounters()) {
         encounters_ = new EncounterEditor(project_, undo_, changed_);
         addPage(encounters_, "Neutral encounters");
+        profMark("encounters");
     }
     if (project_->rom().revision() == 0) {
         project_->loadWorld();
@@ -555,6 +569,7 @@ ScenarioEditor::ScenarioEditor(Project *project, QUndoStack *undo, std::function
         changed_();
     });
     refresh();
+    profMark("refresh");
 }
 int ScenarioEditor::key() const {
     const auto item = scenarios_->currentItem();
@@ -651,10 +666,27 @@ void ScenarioEditor::refresh() {
         if (editable && id == previous)
             scenarios_->setCurrentItem(item);
     }
-    for(auto box:missionRewards_) {
-        const QSignalBlocker blocker(box);box->clear();
-        for(const auto kind:{Table::Consumables,Table::Items})for(const auto &r:project_->records(kind))
-            box->addItem(QString("%1 %2 · %3").arg(kind==Table::Items?"Equipment":"Consumable").arg(r.id).arg(r.name.simplified()),r.id|(kind==Table::Items?0x8000:0));
+    {
+        QVector<QPair<int, QString>> rewardChoices;
+        rewardChoices.reserve(350);
+        for (const auto kind : {Table::Consumables, Table::Items})
+            for (const auto &r : project_->records(kind))
+                rewardChoices.append(
+                    {r.id | (kind == Table::Items ? 0x8000 : 0),
+                     QString("%1 %2 · %3")
+                         .arg(kind == Table::Items ? "Equipment" : "Consumable")
+                         .arg(r.id)
+                         .arg(r.name.simplified())});
+        for (auto box : missionRewards_) {
+            const QSignalBlocker blocker(box);
+            auto *model = new QStandardItemModel(int(rewardChoices.size()), 1, box);
+            for (int row = 0; row < rewardChoices.size(); ++row) {
+                auto *item = new QStandardItem(rewardChoices[row].second);
+                item->setData(rewardChoices[row].first, Qt::UserRole);
+                model->setItem(row, 0, item);
+            }
+            box->setModel(model);
+        }
     }
     loading_ = false;
     filter();

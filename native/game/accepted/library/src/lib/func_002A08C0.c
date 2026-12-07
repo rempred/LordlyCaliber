@@ -1,7 +1,4 @@
-typedef signed char s8;
-typedef unsigned char u8;
-typedef signed short s16;
-typedef signed int s32;
+#include "common/types.h"
 typedef float f32;
 
 typedef struct {
@@ -36,18 +33,19 @@ typedef struct {
 
 extern Func002A08C0Scene * volatile D_8022A974;
 
-s16 func_80231BBC(s32 source, s32 animation, s32 facing, s32 arg3);
-void *func_8009C970(void *destination, int value, unsigned int count);
-void func_8022E9E8(Func002A08C0Actor *actor);
+s32 func_002A13EC(s32 source, s32 animation, s32 facing, s32 arg3);
+void *func_0002CD70(void *destination, int value, unsigned int count);
+struct PoseActor;
+u8 func_0029E218(struct PoseActor *actor);
 
 s32 func_002A08C0(s32 slot, s32 source, s32 animation, s32 facing,
                   f32 x, f32 y, f32 z, s32 variant, s32 commandWord)
 {
     Func002A08C0Actor *actor;
-    register s32 actor_source asm("$18") = source;
-    register s32 actor_animation asm("$19") = animation;
-    register s32 actor_facing asm("$17") = facing;
-    register s32 none = -1;
+    s32 actor_source = source;
+    s32 actor_animation = animation;
+    s32 actor_facing = facing;
+    s32 none = -1;
     f32 actor_y;
     f32 actor_x;
     f32 actor_z;
@@ -70,11 +68,11 @@ s32 func_002A08C0(s32 slot, s32 source, s32 animation, s32 facing,
             variant = actor->variant;
         }
 
-        if (func_80231BBC(actor_source, actor_animation, actor_facing, 0) != none) {
+        if ((s16)func_002A13EC(actor_source, actor_animation, actor_facing, 0) != none) {
             actor->source = actor_source;
             actor->slot = slot;
             actor->animation = actor_animation;
-            actor->state = func_80231BBC(actor->source, (s16)actor_animation,
+            actor->state = func_002A13EC(actor->source, (s16)actor_animation,
                                          actor_facing, 0);
             actor->facing = actor_facing;
             actor->next_facing = actor_facing;
@@ -91,8 +89,8 @@ s32 func_002A08C0(s32 slot, s32 source, s32 animation, s32 facing,
                 actor->z = actor_z;
             }
 
-            func_8009C970(actor, 0xFF, 0x10);
-            func_8022E9E8(actor);
+            func_0002CD70(actor, 0xFF, 0x10);
+            func_0029E218((struct PoseActor *)actor);
         }
     }
     return slot;

@@ -1,5 +1,5 @@
-typedef signed char s8;
-typedef unsigned char u8;
+#include "game/resource_dispatcher.h"
+#include "common/types.h"
 
 typedef struct {
     u8 pad_0000[0x1CB1];
@@ -10,75 +10,70 @@ extern Func002A0680Scene *D_8022A974;
 extern u8 D_8018FC19;
 extern s8 D_801CFC70;
 
-void func_80227694(void);
-void func_802282B8(void);
-void func_8022CBD4(void);
-void func_8023C71C(void);
-void func_8023EAD0(void);
-void func_8023A7F4(void);
-void func_802401B4(void);
-void func_80241610(void);
-void func_8024049C(void);
-void func_8023BDDC(void);
-void func_8022AE84(void);
-void func_802316C0(void);
-void func_8022CF60(void);
-void func_80230FD4(void);
-void func_8023E354(void);
-void func_801C3D64(void);
-void func_80239AF8(void);
-void func_8023DAC4(void);
-void func_80230B60(void);
-void func_802345E0(void);
-void func_80234770(void);
-void func_80178E30(void);
+void func_00283664(void);
+int func_00284288(void);
+void func_0029C404(void);
+void func_002B151C(void);
+void func_002B38D0(void);
+void func_002AF5F4(void);
+void func_002B4FB4(void);
+void func_002B6410(void);
+void func_002B529C(void);
+void func_002AB53C(void);
+void func_0029A6B4(void);
+void func_002A0EF0(void);
+void func_0029C790(void);
+void func_002A0804(void);
+void func_002071F4(void);
+void func_002A9258(void);
+void func_002AD224(void);
+void func_002A0390(void);
+void func_002a3e10(void);
+int func_002a3fa0(void);
+void func_0004ed30(void);
 
 void func_002A0680(void)
 {
     int mode;
-    register int mode_two asm("$16");
-
     if (D_8022A974->alternate_scheduler != 0) {
-        func_80227694();
-        func_802282B8();
-        asm(".set noreorder\n.word 0x0808C3F1\nnop\n.set reorder");
+        func_00283664();
+        func_00284288();
+        return;
     }
 
-    func_8022CBD4();
+    func_0029C404();
     mode = D_8018FC19;
-    asm(".set noreorder\nbne %1,$0,.Lfunc_002A0680_mode_done\nli %0,2\n.set reorder"
-        : "=r"(mode_two)
-        : "r"(mode));
-    func_8023C71C();
-    func_8023EAD0();
-    func_8023A7F4();
-    func_802401B4();
-    func_80241610();
-    func_8024049C();
-    mode = D_8018FC19;
-    asm(".Lfunc_002A0680_mode_done:");
-    if (mode == mode_two) {
-        func_8023BDDC();
+    if (mode == 0) {
+        func_002B151C();
+        func_002B38D0();
+        func_002AF5F4();
+        func_002B4FB4();
+        func_002B6410();
+        func_002B529C();
+        mode = D_8018FC19;
+    }
+    if (mode == 2) {
+        func_002AB53C();
     }
 
-    func_80227694();
-    func_8022AE84();
-    func_802316C0();
-    func_8022CF60();
-    func_80230FD4();
+    func_00283664();
+    func_0029A6B4();
+    func_002A0EF0();
+    func_0029C790();
+    func_002A0804();
 
     mode = D_8018FC19;
-    if (mode == mode_two) {
-        func_8023E354();
-        func_801C3D64();
-        func_80239AF8();
-        func_8023DAC4();
+    if (mode == 2) {
+        func_002ADAB4();
+        func_002071F4();
+        func_002A9258();
+        func_002AD224();
     }
 
-    func_802282B8();
-    func_80230B60();
-    func_802345E0();
-    func_80234770();
+    func_00284288();
+    func_002A0390();
+    func_002a3e10();
+    func_002a3fa0();
 
     if (D_801CFC70 == 0) {
         D_801CFC70 = 10;
@@ -86,7 +81,7 @@ void func_002A0680(void)
     if (D_801CFC70 >= 10) {
         D_801CFC70++;
         if (D_801CFC70 >= 41) {
-            func_80178E30();
+            func_0004ed30();
             D_801CFC70 = -1;
         }
     }

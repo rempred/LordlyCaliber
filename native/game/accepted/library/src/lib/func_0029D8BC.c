@@ -44,7 +44,7 @@ typedef struct {
 } Battle;
 extern Battle *D_8022A974;
 void bzero(void *p, s32 n);
-void D_8019F3CC(void);
+#include "game/ovl04_window.h"
 void func_0029D8BC(void) {
     u8 i;
     for (i = 0; i < 0x1C; i++) {

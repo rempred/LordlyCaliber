@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "generator": "native/tools/generate-effect-owners.cjs",
-  "fingerprint": "7C8EEA5D89844DF1C9DB2B40853182C6BA07E0ADE70A42E5403450088ABDCE12",
-  "revision": "735904094e79e36f376e8128ede7ffd27157dace",
+  "fingerprint": "CFB8F1C67E2AA21F31C97A0D41C67C8D4B85B262824CC80819D64FF0AB833C15",
+  "revision": "bb27b0223d54abf9bcdcbaa742fcbbdab26277c3",
   "scope": {
     "inventorySha256": "AFD1CE586CBEC30D1DA458E8B291F63912980AC7715833EDB839E435D38BC70B",
     "targets": 529,
@@ -379,7 +379,7 @@
         {
           "name": "game/battle_callbacks.h",
           "file": "game/accepted/library/include/game/battle_callbacks.h",
-          "sha256": "6274DBA5738382EA79F319C498F8A701FB8F6F4876B3A248317DE26BA30F2020"
+          "sha256": "9C58A153B1D3B73E48BF94BDE3F5EC4D91C0258B0062D57F0560F78E38C43413"
         },
         {
           "name": "game/battle_roster_types.h",
@@ -439,7 +439,7 @@
         {
           "name": "game/battle_roster_record.h",
           "file": "game/accepted/library/include/game/battle_roster_record.h",
-          "sha256": "6FA4244F4FF4C59006E95A19ADD4C7E7342E298979B5854C5E6A5582C6252BA6"
+          "sha256": "5A3A19964F712ABBB9DB02B3B27B9C899D97E91906D5F0CEFDC0E90A4209DF88"
         },
         {
           "name": "game/battle_roster_types.h",
@@ -497,7 +497,7 @@
         {
           "name": "game/battle_roster_record.h",
           "file": "game/accepted/library/include/game/battle_roster_record.h",
-          "sha256": "6FA4244F4FF4C59006E95A19ADD4C7E7342E298979B5854C5E6A5582C6252BA6"
+          "sha256": "5A3A19964F712ABBB9DB02B3B27B9C899D97E91906D5F0CEFDC0E90A4209DF88"
         },
         {
           "name": "game/battle_roster_types.h",
@@ -562,7 +562,7 @@
         {
           "name": "game/battle_roster_record.h",
           "file": "game/accepted/library/include/game/battle_roster_record.h",
-          "sha256": "6FA4244F4FF4C59006E95A19ADD4C7E7342E298979B5854C5E6A5582C6252BA6"
+          "sha256": "5A3A19964F712ABBB9DB02B3B27B9C899D97E91906D5F0CEFDC0E90A4209DF88"
         },
         {
           "name": "game/battle_roster_types.h",
@@ -1256,7 +1256,7 @@
         {
           "name": "game/combat_draw.h",
           "file": "game/accepted/library/include/game/combat_draw.h",
-          "sha256": "DEA4C4DDDEA3D523C088558D41D15EDFCCC28C9467F48DA03E779F4F2F1A0B08"
+          "sha256": "15BB649BC52A8A25C7C2DCF42D07AE7FB8B75525130BEDAD6894A84600FDC3F4"
         },
         {
           "name": "game/effect_adapters_e08.h",
@@ -1353,7 +1353,7 @@
         {
           "name": "game/combat_draw.h",
           "file": "game/accepted/library/include/game/combat_draw.h",
-          "sha256": "DEA4C4DDDEA3D523C088558D41D15EDFCCC28C9467F48DA03E779F4F2F1A0B08"
+          "sha256": "15BB649BC52A8A25C7C2DCF42D07AE7FB8B75525130BEDAD6894A84600FDC3F4"
         },
         {
           "name": "game/effect_adapters_e08.h",
@@ -2297,7 +2297,7 @@
         {
           "name": "game/combat_draw.h",
           "file": "game/accepted/library/include/game/combat_draw.h",
-          "sha256": "DEA4C4DDDEA3D523C088558D41D15EDFCCC28C9467F48DA03E779F4F2F1A0B08"
+          "sha256": "15BB649BC52A8A25C7C2DCF42D07AE7FB8B75525130BEDAD6894A84600FDC3F4"
         },
         {
           "name": "game/effect_adapters_e08.h",
@@ -2642,7 +2642,7 @@
         {
           "name": "game/combat_draw.h",
           "file": "game/accepted/library/include/game/combat_draw.h",
-          "sha256": "DEA4C4DDDEA3D523C088558D41D15EDFCCC28C9467F48DA03E779F4F2F1A0B08"
+          "sha256": "15BB649BC52A8A25C7C2DCF42D07AE7FB8B75525130BEDAD6894A84600FDC3F4"
         },
         {
           "name": "game/effect_adapters_e08.h",
@@ -5586,7 +5586,7 @@
         {
           "name": "game/combat_draw.h",
           "file": "game/accepted/library/include/game/combat_draw.h",
-          "sha256": "DEA4C4DDDEA3D523C088558D41D15EDFCCC28C9467F48DA03E779F4F2F1A0B08"
+          "sha256": "15BB649BC52A8A25C7C2DCF42D07AE7FB8B75525130BEDAD6894A84600FDC3F4"
         },
         {
           "name": "game/effect_adapters_e08.h",
@@ -5663,7 +5663,7 @@
         {
           "name": "game/combat_draw.h",
           "file": "game/accepted/library/include/game/combat_draw.h",
-          "sha256": "DEA4C4DDDEA3D523C088558D41D15EDFCCC28C9467F48DA03E779F4F2F1A0B08"
+          "sha256": "15BB649BC52A8A25C7C2DCF42D07AE7FB8B75525130BEDAD6894A84600FDC3F4"
         },
         {
           "name": "game/effect_adapters_e08.h",
@@ -5751,7 +5751,7 @@
         {
           "name": "game/combat_draw.h",
           "file": "game/accepted/library/include/game/combat_draw.h",
-          "sha256": "DEA4C4DDDEA3D523C088558D41D15EDFCCC28C9467F48DA03E779F4F2F1A0B08"
+          "sha256": "15BB649BC52A8A25C7C2DCF42D07AE7FB8B75525130BEDAD6894A84600FDC3F4"
         },
         {
           "name": "game/effect_adapters_e08.h",
@@ -5832,7 +5832,7 @@
         {
           "name": "game/combat_draw.h",
           "file": "game/accepted/library/include/game/combat_draw.h",
-          "sha256": "DEA4C4DDDEA3D523C088558D41D15EDFCCC28C9467F48DA03E779F4F2F1A0B08"
+          "sha256": "15BB649BC52A8A25C7C2DCF42D07AE7FB8B75525130BEDAD6894A84600FDC3F4"
         },
         {
           "name": "game/effect_adapters_e08.h",
@@ -6829,7 +6829,7 @@
         {
           "name": "game/combat_draw.h",
           "file": "game/accepted/library/include/game/combat_draw.h",
-          "sha256": "DEA4C4DDDEA3D523C088558D41D15EDFCCC28C9467F48DA03E779F4F2F1A0B08"
+          "sha256": "15BB649BC52A8A25C7C2DCF42D07AE7FB8B75525130BEDAD6894A84600FDC3F4"
         },
         {
           "name": "game/effect_adapters_e08.h",
@@ -6906,7 +6906,7 @@
         {
           "name": "game/combat_draw.h",
           "file": "game/accepted/library/include/game/combat_draw.h",
-          "sha256": "DEA4C4DDDEA3D523C088558D41D15EDFCCC28C9467F48DA03E779F4F2F1A0B08"
+          "sha256": "15BB649BC52A8A25C7C2DCF42D07AE7FB8B75525130BEDAD6894A84600FDC3F4"
         },
         {
           "name": "game/effect_adapters_e08.h",
@@ -10143,7 +10143,7 @@
     {
       "symbol": "func_0025FD00",
       "source": "game/accepted/library/src/lib/func_0025FD00.c",
-      "sourceSha256": "2B2E03AE34AF4571BB3C68B982B0AD721B9BAFDC233353CC9BC573794CAD9985",
+      "sourceSha256": "0D491809C71BB33A232301BDAB65CD7ED6D3AC8605B3487C6D888AB03B0F77E7",
       "address": 2149626192,
       "start": 2489600,
       "size": 144,
@@ -10160,6 +10160,11 @@
           "name": "common/types.h",
           "file": "game/accepted/library/include/common/types.h",
           "sha256": "943133AAE4A5A2DF5FC41F480D969DF1DAD701C2C238B70E2DB42E168C922AB7"
+        },
+        {
+          "name": "game/loader_scene.h",
+          "file": "game/accepted/library/include/game/loader_scene.h",
+          "sha256": "BBC979C017F8E2940F3AEFCF558374B289E0A3FADB443069EB5B1635F0B1E2AC"
         }
       ],
       "tables": []
@@ -10191,7 +10196,7 @@
     {
       "symbol": "func_0025FE4C",
       "source": "game/accepted/library/src/lib/func_0025FE4C.c",
-      "sourceSha256": "ABF056722327DEDB8B748C78B20E12A2666D9A32FEE161B9A31DA6A69BE4F947",
+      "sourceSha256": "753D51A74059D89A8DE8D133CDA4F313FE18C5AD29CF7A108407965A08D7D4DA",
       "address": 2149626524,
       "start": 2489932,
       "size": 104,
@@ -10214,6 +10219,11 @@
           "name": "common/types.h",
           "file": "game/accepted/library/include/common/types.h",
           "sha256": "943133AAE4A5A2DF5FC41F480D969DF1DAD701C2C238B70E2DB42E168C922AB7"
+        },
+        {
+          "name": "game/battle_scene_color.h",
+          "file": "game/accepted/library/include/game/battle_scene_color.h",
+          "sha256": "C9DD7F2FEF40F6506561E6AFEB7D28BCA7D5AED8C5D9D73B3AAEDF0598CC6FA2"
         }
       ],
       "tables": []
@@ -12771,7 +12781,7 @@
     {
       "symbol": "func_002631CC",
       "source": "game/accepted/library/src/lib/func_002631CC.c",
-      "sourceSha256": "A5BC4361EB9EDC5E1C47C1E7765F638BCCEC5134A979B382A4D459D38E202710",
+      "sourceSha256": "6F3AA9826ED9E4EB977D5A5967BF78A84E2F60A7785D4DCD5D059C719A302C56",
       "address": 2149639708,
       "start": 2503116,
       "size": 564,
@@ -12798,6 +12808,11 @@
           "name": "common/types.h",
           "file": "game/accepted/library/include/common/types.h",
           "sha256": "943133AAE4A5A2DF5FC41F480D969DF1DAD701C2C238B70E2DB42E168C922AB7"
+        },
+        {
+          "name": "game/battle_scene_color.h",
+          "file": "game/accepted/library/include/game/battle_scene_color.h",
+          "sha256": "C9DD7F2FEF40F6506561E6AFEB7D28BCA7D5AED8C5D9D73B3AAEDF0598CC6FA2"
         }
       ],
       "tables": [
@@ -13012,7 +13027,7 @@
         {
           "name": "game/combat_draw.h",
           "file": "game/accepted/library/include/game/combat_draw.h",
-          "sha256": "DEA4C4DDDEA3D523C088558D41D15EDFCCC28C9467F48DA03E779F4F2F1A0B08"
+          "sha256": "15BB649BC52A8A25C7C2DCF42D07AE7FB8B75525130BEDAD6894A84600FDC3F4"
         },
         {
           "name": "game/effect_geometry_e05_internal.h",
@@ -13070,7 +13085,7 @@
         {
           "name": "game/combat_draw.h",
           "file": "game/accepted/library/include/game/combat_draw.h",
-          "sha256": "DEA4C4DDDEA3D523C088558D41D15EDFCCC28C9467F48DA03E779F4F2F1A0B08"
+          "sha256": "15BB649BC52A8A25C7C2DCF42D07AE7FB8B75525130BEDAD6894A84600FDC3F4"
         },
         {
           "name": "game/effect_geometry_e05_internal.h",
@@ -13128,7 +13143,7 @@
         {
           "name": "game/combat_draw.h",
           "file": "game/accepted/library/include/game/combat_draw.h",
-          "sha256": "DEA4C4DDDEA3D523C088558D41D15EDFCCC28C9467F48DA03E779F4F2F1A0B08"
+          "sha256": "15BB649BC52A8A25C7C2DCF42D07AE7FB8B75525130BEDAD6894A84600FDC3F4"
         },
         {
           "name": "game/effect_geometry_e05_internal.h",
@@ -13187,7 +13202,7 @@
         {
           "name": "game/combat_draw.h",
           "file": "game/accepted/library/include/game/combat_draw.h",
-          "sha256": "DEA4C4DDDEA3D523C088558D41D15EDFCCC28C9467F48DA03E779F4F2F1A0B08"
+          "sha256": "15BB649BC52A8A25C7C2DCF42D07AE7FB8B75525130BEDAD6894A84600FDC3F4"
         },
         {
           "name": "game/effect_geometry_e05_internal.h",
@@ -13246,7 +13261,7 @@
         {
           "name": "game/combat_draw.h",
           "file": "game/accepted/library/include/game/combat_draw.h",
-          "sha256": "DEA4C4DDDEA3D523C088558D41D15EDFCCC28C9467F48DA03E779F4F2F1A0B08"
+          "sha256": "15BB649BC52A8A25C7C2DCF42D07AE7FB8B75525130BEDAD6894A84600FDC3F4"
         },
         {
           "name": "game/effect_geometry_e05_internal.h",
@@ -13305,7 +13320,7 @@
         {
           "name": "game/combat_draw.h",
           "file": "game/accepted/library/include/game/combat_draw.h",
-          "sha256": "DEA4C4DDDEA3D523C088558D41D15EDFCCC28C9467F48DA03E779F4F2F1A0B08"
+          "sha256": "15BB649BC52A8A25C7C2DCF42D07AE7FB8B75525130BEDAD6894A84600FDC3F4"
         },
         {
           "name": "game/effect_geometry_e05_internal.h",
@@ -13364,7 +13379,7 @@
         {
           "name": "game/combat_draw.h",
           "file": "game/accepted/library/include/game/combat_draw.h",
-          "sha256": "DEA4C4DDDEA3D523C088558D41D15EDFCCC28C9467F48DA03E779F4F2F1A0B08"
+          "sha256": "15BB649BC52A8A25C7C2DCF42D07AE7FB8B75525130BEDAD6894A84600FDC3F4"
         },
         {
           "name": "game/effect_geometry_e05_internal.h",
@@ -13423,7 +13438,7 @@
         {
           "name": "game/combat_draw.h",
           "file": "game/accepted/library/include/game/combat_draw.h",
-          "sha256": "DEA4C4DDDEA3D523C088558D41D15EDFCCC28C9467F48DA03E779F4F2F1A0B08"
+          "sha256": "15BB649BC52A8A25C7C2DCF42D07AE7FB8B75525130BEDAD6894A84600FDC3F4"
         },
         {
           "name": "game/effect_geometry_e05_internal.h",
@@ -13481,7 +13496,7 @@
         {
           "name": "game/combat_draw.h",
           "file": "game/accepted/library/include/game/combat_draw.h",
-          "sha256": "DEA4C4DDDEA3D523C088558D41D15EDFCCC28C9467F48DA03E779F4F2F1A0B08"
+          "sha256": "15BB649BC52A8A25C7C2DCF42D07AE7FB8B75525130BEDAD6894A84600FDC3F4"
         },
         {
           "name": "game/effect_geometry_e05_internal.h",
@@ -13538,7 +13553,7 @@
         {
           "name": "game/combat_draw.h",
           "file": "game/accepted/library/include/game/combat_draw.h",
-          "sha256": "DEA4C4DDDEA3D523C088558D41D15EDFCCC28C9467F48DA03E779F4F2F1A0B08"
+          "sha256": "15BB649BC52A8A25C7C2DCF42D07AE7FB8B75525130BEDAD6894A84600FDC3F4"
         },
         {
           "name": "game/effect_geometry_e05_internal.h",
@@ -13596,7 +13611,7 @@
         {
           "name": "game/combat_draw.h",
           "file": "game/accepted/library/include/game/combat_draw.h",
-          "sha256": "DEA4C4DDDEA3D523C088558D41D15EDFCCC28C9467F48DA03E779F4F2F1A0B08"
+          "sha256": "15BB649BC52A8A25C7C2DCF42D07AE7FB8B75525130BEDAD6894A84600FDC3F4"
         },
         {
           "name": "game/effect_geometry_e05_internal.h",
@@ -13654,7 +13669,7 @@
         {
           "name": "game/combat_draw.h",
           "file": "game/accepted/library/include/game/combat_draw.h",
-          "sha256": "DEA4C4DDDEA3D523C088558D41D15EDFCCC28C9467F48DA03E779F4F2F1A0B08"
+          "sha256": "15BB649BC52A8A25C7C2DCF42D07AE7FB8B75525130BEDAD6894A84600FDC3F4"
         },
         {
           "name": "game/effect_geometry_e05_internal.h",
@@ -13711,7 +13726,7 @@
         {
           "name": "game/combat_draw.h",
           "file": "game/accepted/library/include/game/combat_draw.h",
-          "sha256": "DEA4C4DDDEA3D523C088558D41D15EDFCCC28C9467F48DA03E779F4F2F1A0B08"
+          "sha256": "15BB649BC52A8A25C7C2DCF42D07AE7FB8B75525130BEDAD6894A84600FDC3F4"
         },
         {
           "name": "game/effect_geometry_e05_internal.h",
@@ -13769,7 +13784,7 @@
         {
           "name": "game/combat_draw.h",
           "file": "game/accepted/library/include/game/combat_draw.h",
-          "sha256": "DEA4C4DDDEA3D523C088558D41D15EDFCCC28C9467F48DA03E779F4F2F1A0B08"
+          "sha256": "15BB649BC52A8A25C7C2DCF42D07AE7FB8B75525130BEDAD6894A84600FDC3F4"
         },
         {
           "name": "game/effect_geometry_e05_internal.h",
@@ -13823,7 +13838,7 @@
         {
           "name": "game/combat_draw.h",
           "file": "game/accepted/library/include/game/combat_draw.h",
-          "sha256": "DEA4C4DDDEA3D523C088558D41D15EDFCCC28C9467F48DA03E779F4F2F1A0B08"
+          "sha256": "15BB649BC52A8A25C7C2DCF42D07AE7FB8B75525130BEDAD6894A84600FDC3F4"
         },
         {
           "name": "game/effect_geometry_e05_internal.h",
@@ -13881,7 +13896,7 @@
         {
           "name": "game/combat_draw.h",
           "file": "game/accepted/library/include/game/combat_draw.h",
-          "sha256": "DEA4C4DDDEA3D523C088558D41D15EDFCCC28C9467F48DA03E779F4F2F1A0B08"
+          "sha256": "15BB649BC52A8A25C7C2DCF42D07AE7FB8B75525130BEDAD6894A84600FDC3F4"
         },
         {
           "name": "game/effect_geometry_e05_internal.h",
@@ -13939,7 +13954,7 @@
         {
           "name": "game/combat_draw.h",
           "file": "game/accepted/library/include/game/combat_draw.h",
-          "sha256": "DEA4C4DDDEA3D523C088558D41D15EDFCCC28C9467F48DA03E779F4F2F1A0B08"
+          "sha256": "15BB649BC52A8A25C7C2DCF42D07AE7FB8B75525130BEDAD6894A84600FDC3F4"
         },
         {
           "name": "game/effect_geometry_e05_internal.h",
@@ -13997,7 +14012,7 @@
         {
           "name": "game/combat_draw.h",
           "file": "game/accepted/library/include/game/combat_draw.h",
-          "sha256": "DEA4C4DDDEA3D523C088558D41D15EDFCCC28C9467F48DA03E779F4F2F1A0B08"
+          "sha256": "15BB649BC52A8A25C7C2DCF42D07AE7FB8B75525130BEDAD6894A84600FDC3F4"
         },
         {
           "name": "game/effect_geometry_e05_internal.h",
@@ -14056,7 +14071,7 @@
         {
           "name": "game/combat_draw.h",
           "file": "game/accepted/library/include/game/combat_draw.h",
-          "sha256": "DEA4C4DDDEA3D523C088558D41D15EDFCCC28C9467F48DA03E779F4F2F1A0B08"
+          "sha256": "15BB649BC52A8A25C7C2DCF42D07AE7FB8B75525130BEDAD6894A84600FDC3F4"
         },
         {
           "name": "game/effect_geometry_e05_internal.h",
@@ -14119,7 +14134,7 @@
         {
           "name": "game/combat_draw.h",
           "file": "game/accepted/library/include/game/combat_draw.h",
-          "sha256": "DEA4C4DDDEA3D523C088558D41D15EDFCCC28C9467F48DA03E779F4F2F1A0B08"
+          "sha256": "15BB649BC52A8A25C7C2DCF42D07AE7FB8B75525130BEDAD6894A84600FDC3F4"
         },
         {
           "name": "game/effect_geometry_e05_internal.h",
@@ -14175,7 +14190,7 @@
         {
           "name": "game/combat_draw.h",
           "file": "game/accepted/library/include/game/combat_draw.h",
-          "sha256": "DEA4C4DDDEA3D523C088558D41D15EDFCCC28C9467F48DA03E779F4F2F1A0B08"
+          "sha256": "15BB649BC52A8A25C7C2DCF42D07AE7FB8B75525130BEDAD6894A84600FDC3F4"
         },
         {
           "name": "game/effect_geometry_e05_internal.h",
@@ -14231,7 +14246,7 @@
         {
           "name": "game/combat_draw.h",
           "file": "game/accepted/library/include/game/combat_draw.h",
-          "sha256": "DEA4C4DDDEA3D523C088558D41D15EDFCCC28C9467F48DA03E779F4F2F1A0B08"
+          "sha256": "15BB649BC52A8A25C7C2DCF42D07AE7FB8B75525130BEDAD6894A84600FDC3F4"
         },
         {
           "name": "game/effect_geometry_e05_internal.h",
@@ -14296,7 +14311,7 @@
         {
           "name": "game/combat_draw.h",
           "file": "game/accepted/library/include/game/combat_draw.h",
-          "sha256": "DEA4C4DDDEA3D523C088558D41D15EDFCCC28C9467F48DA03E779F4F2F1A0B08"
+          "sha256": "15BB649BC52A8A25C7C2DCF42D07AE7FB8B75525130BEDAD6894A84600FDC3F4"
         },
         {
           "name": "game/effect_geometry_e05_internal.h",
@@ -14370,7 +14385,7 @@
         {
           "name": "game/combat_draw.h",
           "file": "game/accepted/library/include/game/combat_draw.h",
-          "sha256": "DEA4C4DDDEA3D523C088558D41D15EDFCCC28C9467F48DA03E779F4F2F1A0B08"
+          "sha256": "15BB649BC52A8A25C7C2DCF42D07AE7FB8B75525130BEDAD6894A84600FDC3F4"
         },
         {
           "name": "game/effect_geometry_e05_internal.h",
@@ -14426,7 +14441,7 @@
         {
           "name": "game/combat_draw.h",
           "file": "game/accepted/library/include/game/combat_draw.h",
-          "sha256": "DEA4C4DDDEA3D523C088558D41D15EDFCCC28C9467F48DA03E779F4F2F1A0B08"
+          "sha256": "15BB649BC52A8A25C7C2DCF42D07AE7FB8B75525130BEDAD6894A84600FDC3F4"
         },
         {
           "name": "game/effect_geometry_e05_internal.h",
@@ -14488,7 +14503,7 @@
         {
           "name": "game/combat_draw.h",
           "file": "game/accepted/library/include/game/combat_draw.h",
-          "sha256": "DEA4C4DDDEA3D523C088558D41D15EDFCCC28C9467F48DA03E779F4F2F1A0B08"
+          "sha256": "15BB649BC52A8A25C7C2DCF42D07AE7FB8B75525130BEDAD6894A84600FDC3F4"
         },
         {
           "name": "game/effect_geometry_e05_internal.h",
@@ -14551,7 +14566,7 @@
         {
           "name": "game/combat_draw.h",
           "file": "game/accepted/library/include/game/combat_draw.h",
-          "sha256": "DEA4C4DDDEA3D523C088558D41D15EDFCCC28C9467F48DA03E779F4F2F1A0B08"
+          "sha256": "15BB649BC52A8A25C7C2DCF42D07AE7FB8B75525130BEDAD6894A84600FDC3F4"
         },
         {
           "name": "game/effect_geometry_e05_internal.h",
@@ -14607,7 +14622,7 @@
         {
           "name": "game/combat_draw.h",
           "file": "game/accepted/library/include/game/combat_draw.h",
-          "sha256": "DEA4C4DDDEA3D523C088558D41D15EDFCCC28C9467F48DA03E779F4F2F1A0B08"
+          "sha256": "15BB649BC52A8A25C7C2DCF42D07AE7FB8B75525130BEDAD6894A84600FDC3F4"
         },
         {
           "name": "game/effect_geometry_e05_internal.h",
@@ -14663,7 +14678,7 @@
         {
           "name": "game/combat_draw.h",
           "file": "game/accepted/library/include/game/combat_draw.h",
-          "sha256": "DEA4C4DDDEA3D523C088558D41D15EDFCCC28C9467F48DA03E779F4F2F1A0B08"
+          "sha256": "15BB649BC52A8A25C7C2DCF42D07AE7FB8B75525130BEDAD6894A84600FDC3F4"
         },
         {
           "name": "game/effect_geometry_e05_internal.h",
@@ -14732,7 +14747,7 @@
         {
           "name": "game/combat_draw.h",
           "file": "game/accepted/library/include/game/combat_draw.h",
-          "sha256": "DEA4C4DDDEA3D523C088558D41D15EDFCCC28C9467F48DA03E779F4F2F1A0B08"
+          "sha256": "15BB649BC52A8A25C7C2DCF42D07AE7FB8B75525130BEDAD6894A84600FDC3F4"
         },
         {
           "name": "game/effect_geometry_e05_internal.h",
@@ -14788,7 +14803,7 @@
         {
           "name": "game/combat_draw.h",
           "file": "game/accepted/library/include/game/combat_draw.h",
-          "sha256": "DEA4C4DDDEA3D523C088558D41D15EDFCCC28C9467F48DA03E779F4F2F1A0B08"
+          "sha256": "15BB649BC52A8A25C7C2DCF42D07AE7FB8B75525130BEDAD6894A84600FDC3F4"
         },
         {
           "name": "game/effect_geometry_e05_internal.h",
@@ -14850,7 +14865,7 @@
         {
           "name": "game/combat_draw.h",
           "file": "game/accepted/library/include/game/combat_draw.h",
-          "sha256": "DEA4C4DDDEA3D523C088558D41D15EDFCCC28C9467F48DA03E779F4F2F1A0B08"
+          "sha256": "15BB649BC52A8A25C7C2DCF42D07AE7FB8B75525130BEDAD6894A84600FDC3F4"
         },
         {
           "name": "game/effect_geometry_e05_internal.h",
@@ -14906,7 +14921,7 @@
         {
           "name": "game/combat_draw.h",
           "file": "game/accepted/library/include/game/combat_draw.h",
-          "sha256": "DEA4C4DDDEA3D523C088558D41D15EDFCCC28C9467F48DA03E779F4F2F1A0B08"
+          "sha256": "15BB649BC52A8A25C7C2DCF42D07AE7FB8B75525130BEDAD6894A84600FDC3F4"
         },
         {
           "name": "game/effect_geometry_e05_internal.h",
@@ -14965,7 +14980,7 @@
         {
           "name": "game/combat_draw.h",
           "file": "game/accepted/library/include/game/combat_draw.h",
-          "sha256": "DEA4C4DDDEA3D523C088558D41D15EDFCCC28C9467F48DA03E779F4F2F1A0B08"
+          "sha256": "15BB649BC52A8A25C7C2DCF42D07AE7FB8B75525130BEDAD6894A84600FDC3F4"
         },
         {
           "name": "game/effect_geometry_e05_internal.h",
@@ -15026,7 +15041,7 @@
         {
           "name": "game/combat_draw.h",
           "file": "game/accepted/library/include/game/combat_draw.h",
-          "sha256": "DEA4C4DDDEA3D523C088558D41D15EDFCCC28C9467F48DA03E779F4F2F1A0B08"
+          "sha256": "15BB649BC52A8A25C7C2DCF42D07AE7FB8B75525130BEDAD6894A84600FDC3F4"
         },
         {
           "name": "game/effect_geometry_e05_internal.h",
@@ -15082,7 +15097,7 @@
         {
           "name": "game/combat_draw.h",
           "file": "game/accepted/library/include/game/combat_draw.h",
-          "sha256": "DEA4C4DDDEA3D523C088558D41D15EDFCCC28C9467F48DA03E779F4F2F1A0B08"
+          "sha256": "15BB649BC52A8A25C7C2DCF42D07AE7FB8B75525130BEDAD6894A84600FDC3F4"
         },
         {
           "name": "game/effect_geometry_e05_internal.h",
@@ -15140,7 +15155,7 @@
         {
           "name": "game/combat_draw.h",
           "file": "game/accepted/library/include/game/combat_draw.h",
-          "sha256": "DEA4C4DDDEA3D523C088558D41D15EDFCCC28C9467F48DA03E779F4F2F1A0B08"
+          "sha256": "15BB649BC52A8A25C7C2DCF42D07AE7FB8B75525130BEDAD6894A84600FDC3F4"
         },
         {
           "name": "game/effect_geometry_e05_internal.h",
@@ -15198,7 +15213,7 @@
         {
           "name": "game/combat_draw.h",
           "file": "game/accepted/library/include/game/combat_draw.h",
-          "sha256": "DEA4C4DDDEA3D523C088558D41D15EDFCCC28C9467F48DA03E779F4F2F1A0B08"
+          "sha256": "15BB649BC52A8A25C7C2DCF42D07AE7FB8B75525130BEDAD6894A84600FDC3F4"
         },
         {
           "name": "game/effect_geometry_e05_internal.h",
@@ -15256,7 +15271,7 @@
         {
           "name": "game/combat_draw.h",
           "file": "game/accepted/library/include/game/combat_draw.h",
-          "sha256": "DEA4C4DDDEA3D523C088558D41D15EDFCCC28C9467F48DA03E779F4F2F1A0B08"
+          "sha256": "15BB649BC52A8A25C7C2DCF42D07AE7FB8B75525130BEDAD6894A84600FDC3F4"
         },
         {
           "name": "game/effect_geometry_e05_internal.h",
@@ -15314,7 +15329,7 @@
         {
           "name": "game/combat_draw.h",
           "file": "game/accepted/library/include/game/combat_draw.h",
-          "sha256": "DEA4C4DDDEA3D523C088558D41D15EDFCCC28C9467F48DA03E779F4F2F1A0B08"
+          "sha256": "15BB649BC52A8A25C7C2DCF42D07AE7FB8B75525130BEDAD6894A84600FDC3F4"
         },
         {
           "name": "game/effect_geometry_e05_internal.h",
@@ -19195,7 +19210,7 @@
         {
           "name": "game/battle_roster_record.h",
           "file": "game/accepted/library/include/game/battle_roster_record.h",
-          "sha256": "6FA4244F4FF4C59006E95A19ADD4C7E7342E298979B5854C5E6A5582C6252BA6"
+          "sha256": "5A3A19964F712ABBB9DB02B3B27B9C899D97E91906D5F0CEFDC0E90A4209DF88"
         },
         {
           "name": "game/battle_roster_types.h",
@@ -19240,7 +19255,7 @@
         {
           "name": "game/battle_roster_record.h",
           "file": "game/accepted/library/include/game/battle_roster_record.h",
-          "sha256": "6FA4244F4FF4C59006E95A19ADD4C7E7342E298979B5854C5E6A5582C6252BA6"
+          "sha256": "5A3A19964F712ABBB9DB02B3B27B9C899D97E91906D5F0CEFDC0E90A4209DF88"
         },
         {
           "name": "game/battle_roster_types.h",
@@ -19285,7 +19300,7 @@
         {
           "name": "game/battle_roster_record.h",
           "file": "game/accepted/library/include/game/battle_roster_record.h",
-          "sha256": "6FA4244F4FF4C59006E95A19ADD4C7E7342E298979B5854C5E6A5582C6252BA6"
+          "sha256": "5A3A19964F712ABBB9DB02B3B27B9C899D97E91906D5F0CEFDC0E90A4209DF88"
         },
         {
           "name": "game/battle_roster_types.h",
@@ -19647,7 +19662,7 @@
         {
           "name": "game/combat_draw.h",
           "file": "game/accepted/library/include/game/combat_draw.h",
-          "sha256": "DEA4C4DDDEA3D523C088558D41D15EDFCCC28C9467F48DA03E779F4F2F1A0B08"
+          "sha256": "15BB649BC52A8A25C7C2DCF42D07AE7FB8B75525130BEDAD6894A84600FDC3F4"
         },
         {
           "name": "game/effect_adapters_e08.h",
@@ -20009,7 +20024,7 @@
         {
           "name": "game/combat_draw.h",
           "file": "game/accepted/library/include/game/combat_draw.h",
-          "sha256": "DEA4C4DDDEA3D523C088558D41D15EDFCCC28C9467F48DA03E779F4F2F1A0B08"
+          "sha256": "15BB649BC52A8A25C7C2DCF42D07AE7FB8B75525130BEDAD6894A84600FDC3F4"
         },
         {
           "name": "game/effect_adapters_e08.h",
@@ -20257,7 +20272,7 @@
         {
           "name": "game/combat_draw.h",
           "file": "game/accepted/library/include/game/combat_draw.h",
-          "sha256": "DEA4C4DDDEA3D523C088558D41D15EDFCCC28C9467F48DA03E779F4F2F1A0B08"
+          "sha256": "15BB649BC52A8A25C7C2DCF42D07AE7FB8B75525130BEDAD6894A84600FDC3F4"
         },
         {
           "name": "game/effect_adapters_e08.h",
@@ -20913,7 +20928,7 @@
         {
           "name": "game/combat_draw.h",
           "file": "game/accepted/library/include/game/combat_draw.h",
-          "sha256": "DEA4C4DDDEA3D523C088558D41D15EDFCCC28C9467F48DA03E779F4F2F1A0B08"
+          "sha256": "15BB649BC52A8A25C7C2DCF42D07AE7FB8B75525130BEDAD6894A84600FDC3F4"
         },
         {
           "name": "game/effect_adapters_e08.h",
@@ -21210,7 +21225,7 @@
         {
           "name": "game/combat_draw.h",
           "file": "game/accepted/library/include/game/combat_draw.h",
-          "sha256": "DEA4C4DDDEA3D523C088558D41D15EDFCCC28C9467F48DA03E779F4F2F1A0B08"
+          "sha256": "15BB649BC52A8A25C7C2DCF42D07AE7FB8B75525130BEDAD6894A84600FDC3F4"
         },
         {
           "name": "game/effect_adapters_e08.h",
@@ -21445,7 +21460,7 @@
         {
           "name": "game/combat_draw.h",
           "file": "game/accepted/library/include/game/combat_draw.h",
-          "sha256": "DEA4C4DDDEA3D523C088558D41D15EDFCCC28C9467F48DA03E779F4F2F1A0B08"
+          "sha256": "15BB649BC52A8A25C7C2DCF42D07AE7FB8B75525130BEDAD6894A84600FDC3F4"
         },
         {
           "name": "game/effect_adapters_e08.h",
@@ -22572,7 +22587,7 @@
         {
           "name": "game/combat_draw.h",
           "file": "game/accepted/library/include/game/combat_draw.h",
-          "sha256": "DEA4C4DDDEA3D523C088558D41D15EDFCCC28C9467F48DA03E779F4F2F1A0B08"
+          "sha256": "15BB649BC52A8A25C7C2DCF42D07AE7FB8B75525130BEDAD6894A84600FDC3F4"
         },
         {
           "name": "game/effect_adapters_e08.h",
@@ -22702,7 +22717,7 @@
         {
           "name": "game/combat_draw.h",
           "file": "game/accepted/library/include/game/combat_draw.h",
-          "sha256": "DEA4C4DDDEA3D523C088558D41D15EDFCCC28C9467F48DA03E779F4F2F1A0B08"
+          "sha256": "15BB649BC52A8A25C7C2DCF42D07AE7FB8B75525130BEDAD6894A84600FDC3F4"
         },
         {
           "name": "game/effect_adapters_e08.h",
@@ -22773,7 +22788,7 @@
         {
           "name": "game/combat_draw.h",
           "file": "game/accepted/library/include/game/combat_draw.h",
-          "sha256": "DEA4C4DDDEA3D523C088558D41D15EDFCCC28C9467F48DA03E779F4F2F1A0B08"
+          "sha256": "15BB649BC52A8A25C7C2DCF42D07AE7FB8B75525130BEDAD6894A84600FDC3F4"
         },
         {
           "name": "game/effect_adapters_e08.h",
@@ -22891,7 +22906,7 @@
         {
           "name": "game/combat_draw.h",
           "file": "game/accepted/library/include/game/combat_draw.h",
-          "sha256": "DEA4C4DDDEA3D523C088558D41D15EDFCCC28C9467F48DA03E779F4F2F1A0B08"
+          "sha256": "15BB649BC52A8A25C7C2DCF42D07AE7FB8B75525130BEDAD6894A84600FDC3F4"
         },
         {
           "name": "game/effect_adapters_e08.h",
@@ -22993,7 +23008,7 @@
         {
           "name": "game/combat_draw.h",
           "file": "game/accepted/library/include/game/combat_draw.h",
-          "sha256": "DEA4C4DDDEA3D523C088558D41D15EDFCCC28C9467F48DA03E779F4F2F1A0B08"
+          "sha256": "15BB649BC52A8A25C7C2DCF42D07AE7FB8B75525130BEDAD6894A84600FDC3F4"
         },
         {
           "name": "game/effect_adapters_e08.h",
@@ -23059,7 +23074,7 @@
         {
           "name": "game/combat_draw.h",
           "file": "game/accepted/library/include/game/combat_draw.h",
-          "sha256": "DEA4C4DDDEA3D523C088558D41D15EDFCCC28C9467F48DA03E779F4F2F1A0B08"
+          "sha256": "15BB649BC52A8A25C7C2DCF42D07AE7FB8B75525130BEDAD6894A84600FDC3F4"
         },
         {
           "name": "game/effect_adapters_e08.h",
@@ -23136,7 +23151,7 @@
         {
           "name": "game/combat_draw.h",
           "file": "game/accepted/library/include/game/combat_draw.h",
-          "sha256": "DEA4C4DDDEA3D523C088558D41D15EDFCCC28C9467F48DA03E779F4F2F1A0B08"
+          "sha256": "15BB649BC52A8A25C7C2DCF42D07AE7FB8B75525130BEDAD6894A84600FDC3F4"
         },
         {
           "name": "game/effect_adapters_e08.h",
@@ -23225,7 +23240,7 @@
         {
           "name": "game/combat_draw.h",
           "file": "game/accepted/library/include/game/combat_draw.h",
-          "sha256": "DEA4C4DDDEA3D523C088558D41D15EDFCCC28C9467F48DA03E779F4F2F1A0B08"
+          "sha256": "15BB649BC52A8A25C7C2DCF42D07AE7FB8B75525130BEDAD6894A84600FDC3F4"
         },
         {
           "name": "game/effect_adapters_e08.h",
@@ -23308,7 +23323,7 @@
         {
           "name": "game/combat_draw.h",
           "file": "game/accepted/library/include/game/combat_draw.h",
-          "sha256": "DEA4C4DDDEA3D523C088558D41D15EDFCCC28C9467F48DA03E779F4F2F1A0B08"
+          "sha256": "15BB649BC52A8A25C7C2DCF42D07AE7FB8B75525130BEDAD6894A84600FDC3F4"
         },
         {
           "name": "game/effect_adapters_e08.h",
@@ -23393,7 +23408,7 @@
         {
           "name": "game/combat_draw.h",
           "file": "game/accepted/library/include/game/combat_draw.h",
-          "sha256": "DEA4C4DDDEA3D523C088558D41D15EDFCCC28C9467F48DA03E779F4F2F1A0B08"
+          "sha256": "15BB649BC52A8A25C7C2DCF42D07AE7FB8B75525130BEDAD6894A84600FDC3F4"
         },
         {
           "name": "game/effect_adapters_e08.h",
@@ -23471,7 +23486,7 @@
         {
           "name": "game/combat_draw.h",
           "file": "game/accepted/library/include/game/combat_draw.h",
-          "sha256": "DEA4C4DDDEA3D523C088558D41D15EDFCCC28C9467F48DA03E779F4F2F1A0B08"
+          "sha256": "15BB649BC52A8A25C7C2DCF42D07AE7FB8B75525130BEDAD6894A84600FDC3F4"
         },
         {
           "name": "game/effect_adapters_e08.h",
@@ -23547,7 +23562,7 @@
         {
           "name": "game/combat_draw.h",
           "file": "game/accepted/library/include/game/combat_draw.h",
-          "sha256": "DEA4C4DDDEA3D523C088558D41D15EDFCCC28C9467F48DA03E779F4F2F1A0B08"
+          "sha256": "15BB649BC52A8A25C7C2DCF42D07AE7FB8B75525130BEDAD6894A84600FDC3F4"
         },
         {
           "name": "game/effect_adapters_e08.h",
@@ -23625,7 +23640,7 @@
         {
           "name": "game/combat_draw.h",
           "file": "game/accepted/library/include/game/combat_draw.h",
-          "sha256": "DEA4C4DDDEA3D523C088558D41D15EDFCCC28C9467F48DA03E779F4F2F1A0B08"
+          "sha256": "15BB649BC52A8A25C7C2DCF42D07AE7FB8B75525130BEDAD6894A84600FDC3F4"
         },
         {
           "name": "game/effect_adapters_e08.h",
@@ -23701,7 +23716,7 @@
         {
           "name": "game/combat_draw.h",
           "file": "game/accepted/library/include/game/combat_draw.h",
-          "sha256": "DEA4C4DDDEA3D523C088558D41D15EDFCCC28C9467F48DA03E779F4F2F1A0B08"
+          "sha256": "15BB649BC52A8A25C7C2DCF42D07AE7FB8B75525130BEDAD6894A84600FDC3F4"
         },
         {
           "name": "game/effect_adapters_e08.h",
@@ -23837,7 +23852,7 @@
         {
           "name": "game/combat_draw.h",
           "file": "game/accepted/library/include/game/combat_draw.h",
-          "sha256": "DEA4C4DDDEA3D523C088558D41D15EDFCCC28C9467F48DA03E779F4F2F1A0B08"
+          "sha256": "15BB649BC52A8A25C7C2DCF42D07AE7FB8B75525130BEDAD6894A84600FDC3F4"
         },
         {
           "name": "game/effect_adapters_e08.h",
@@ -23915,7 +23930,7 @@
         {
           "name": "game/combat_draw.h",
           "file": "game/accepted/library/include/game/combat_draw.h",
-          "sha256": "DEA4C4DDDEA3D523C088558D41D15EDFCCC28C9467F48DA03E779F4F2F1A0B08"
+          "sha256": "15BB649BC52A8A25C7C2DCF42D07AE7FB8B75525130BEDAD6894A84600FDC3F4"
         },
         {
           "name": "game/effect_adapters_e08.h",
@@ -23994,7 +24009,7 @@
         {
           "name": "game/combat_draw.h",
           "file": "game/accepted/library/include/game/combat_draw.h",
-          "sha256": "DEA4C4DDDEA3D523C088558D41D15EDFCCC28C9467F48DA03E779F4F2F1A0B08"
+          "sha256": "15BB649BC52A8A25C7C2DCF42D07AE7FB8B75525130BEDAD6894A84600FDC3F4"
         },
         {
           "name": "game/effect_adapters_e08.h",
@@ -24072,7 +24087,7 @@
         {
           "name": "game/combat_draw.h",
           "file": "game/accepted/library/include/game/combat_draw.h",
-          "sha256": "DEA4C4DDDEA3D523C088558D41D15EDFCCC28C9467F48DA03E779F4F2F1A0B08"
+          "sha256": "15BB649BC52A8A25C7C2DCF42D07AE7FB8B75525130BEDAD6894A84600FDC3F4"
         },
         {
           "name": "game/effect_adapters_e08.h",
@@ -24150,7 +24165,7 @@
         {
           "name": "game/combat_draw.h",
           "file": "game/accepted/library/include/game/combat_draw.h",
-          "sha256": "DEA4C4DDDEA3D523C088558D41D15EDFCCC28C9467F48DA03E779F4F2F1A0B08"
+          "sha256": "15BB649BC52A8A25C7C2DCF42D07AE7FB8B75525130BEDAD6894A84600FDC3F4"
         },
         {
           "name": "game/effect_adapters_e08.h",
@@ -24266,7 +24281,7 @@
         {
           "name": "game/combat_draw.h",
           "file": "game/accepted/library/include/game/combat_draw.h",
-          "sha256": "DEA4C4DDDEA3D523C088558D41D15EDFCCC28C9467F48DA03E779F4F2F1A0B08"
+          "sha256": "15BB649BC52A8A25C7C2DCF42D07AE7FB8B75525130BEDAD6894A84600FDC3F4"
         },
         {
           "name": "game/effect_adapters_e08.h",
@@ -24338,7 +24353,7 @@
         {
           "name": "game/combat_draw.h",
           "file": "game/accepted/library/include/game/combat_draw.h",
-          "sha256": "DEA4C4DDDEA3D523C088558D41D15EDFCCC28C9467F48DA03E779F4F2F1A0B08"
+          "sha256": "15BB649BC52A8A25C7C2DCF42D07AE7FB8B75525130BEDAD6894A84600FDC3F4"
         },
         {
           "name": "game/effect_adapters_e08.h",
@@ -24408,7 +24423,7 @@
         {
           "name": "game/combat_draw.h",
           "file": "game/accepted/library/include/game/combat_draw.h",
-          "sha256": "DEA4C4DDDEA3D523C088558D41D15EDFCCC28C9467F48DA03E779F4F2F1A0B08"
+          "sha256": "15BB649BC52A8A25C7C2DCF42D07AE7FB8B75525130BEDAD6894A84600FDC3F4"
         },
         {
           "name": "game/effect_adapters_e08.h",
@@ -24480,7 +24495,7 @@
         {
           "name": "game/combat_draw.h",
           "file": "game/accepted/library/include/game/combat_draw.h",
-          "sha256": "DEA4C4DDDEA3D523C088558D41D15EDFCCC28C9467F48DA03E779F4F2F1A0B08"
+          "sha256": "15BB649BC52A8A25C7C2DCF42D07AE7FB8B75525130BEDAD6894A84600FDC3F4"
         },
         {
           "name": "game/effect_adapters_e08.h",
@@ -24705,7 +24720,7 @@
         {
           "name": "game/combat_draw.h",
           "file": "game/accepted/library/include/game/combat_draw.h",
-          "sha256": "DEA4C4DDDEA3D523C088558D41D15EDFCCC28C9467F48DA03E779F4F2F1A0B08"
+          "sha256": "15BB649BC52A8A25C7C2DCF42D07AE7FB8B75525130BEDAD6894A84600FDC3F4"
         },
         {
           "name": "game/effect_adapters_e08.h",
@@ -24790,7 +24805,7 @@
         {
           "name": "game/combat_draw.h",
           "file": "game/accepted/library/include/game/combat_draw.h",
-          "sha256": "DEA4C4DDDEA3D523C088558D41D15EDFCCC28C9467F48DA03E779F4F2F1A0B08"
+          "sha256": "15BB649BC52A8A25C7C2DCF42D07AE7FB8B75525130BEDAD6894A84600FDC3F4"
         },
         {
           "name": "game/effect_adapters_e08.h",
@@ -24880,7 +24895,7 @@
         {
           "name": "game/combat_draw.h",
           "file": "game/accepted/library/include/game/combat_draw.h",
-          "sha256": "DEA4C4DDDEA3D523C088558D41D15EDFCCC28C9467F48DA03E779F4F2F1A0B08"
+          "sha256": "15BB649BC52A8A25C7C2DCF42D07AE7FB8B75525130BEDAD6894A84600FDC3F4"
         },
         {
           "name": "game/effect_adapters_e08.h",
@@ -24958,7 +24973,7 @@
         {
           "name": "game/combat_draw.h",
           "file": "game/accepted/library/include/game/combat_draw.h",
-          "sha256": "DEA4C4DDDEA3D523C088558D41D15EDFCCC28C9467F48DA03E779F4F2F1A0B08"
+          "sha256": "15BB649BC52A8A25C7C2DCF42D07AE7FB8B75525130BEDAD6894A84600FDC3F4"
         },
         {
           "name": "game/effect_adapters_e08.h",
@@ -25048,7 +25063,7 @@
         {
           "name": "game/combat_draw.h",
           "file": "game/accepted/library/include/game/combat_draw.h",
-          "sha256": "DEA4C4DDDEA3D523C088558D41D15EDFCCC28C9467F48DA03E779F4F2F1A0B08"
+          "sha256": "15BB649BC52A8A25C7C2DCF42D07AE7FB8B75525130BEDAD6894A84600FDC3F4"
         },
         {
           "name": "game/effect_adapters_e08.h",
@@ -25128,7 +25143,7 @@
         {
           "name": "game/combat_draw.h",
           "file": "game/accepted/library/include/game/combat_draw.h",
-          "sha256": "DEA4C4DDDEA3D523C088558D41D15EDFCCC28C9467F48DA03E779F4F2F1A0B08"
+          "sha256": "15BB649BC52A8A25C7C2DCF42D07AE7FB8B75525130BEDAD6894A84600FDC3F4"
         },
         {
           "name": "game/effect_adapters_e08.h",
@@ -25202,7 +25217,7 @@
         {
           "name": "game/combat_draw.h",
           "file": "game/accepted/library/include/game/combat_draw.h",
-          "sha256": "DEA4C4DDDEA3D523C088558D41D15EDFCCC28C9467F48DA03E779F4F2F1A0B08"
+          "sha256": "15BB649BC52A8A25C7C2DCF42D07AE7FB8B75525130BEDAD6894A84600FDC3F4"
         },
         {
           "name": "game/effect_adapters_e08.h",
@@ -25289,7 +25304,7 @@
         {
           "name": "game/combat_draw.h",
           "file": "game/accepted/library/include/game/combat_draw.h",
-          "sha256": "DEA4C4DDDEA3D523C088558D41D15EDFCCC28C9467F48DA03E779F4F2F1A0B08"
+          "sha256": "15BB649BC52A8A25C7C2DCF42D07AE7FB8B75525130BEDAD6894A84600FDC3F4"
         },
         {
           "name": "game/effect_adapters_e08.h",
@@ -25355,7 +25370,7 @@
         {
           "name": "game/combat_draw.h",
           "file": "game/accepted/library/include/game/combat_draw.h",
-          "sha256": "DEA4C4DDDEA3D523C088558D41D15EDFCCC28C9467F48DA03E779F4F2F1A0B08"
+          "sha256": "15BB649BC52A8A25C7C2DCF42D07AE7FB8B75525130BEDAD6894A84600FDC3F4"
         },
         {
           "name": "game/effect_adapters_e08.h",

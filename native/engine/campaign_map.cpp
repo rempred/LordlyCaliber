@@ -19,8 +19,11 @@ void roadId(int id) {
         throw Error("Invalid world-map road");
 }
 } // namespace
-CampaignMap::CampaignMap(const Rom &rom) {
-    StoryRoutes routes(rom);
+CampaignMap::CampaignMap(const Rom &rom, const StoryRoutes *cachedRoutes) {
+    std::optional<StoryRoutes> ownedRoutes;
+    if (!cachedRoutes)
+        ownedRoutes.emplace(rom);
+    const StoryRoutes &routes = cachedRoutes ? *cachedRoutes : *ownedRoutes;
     nodes_ = original_ = rom.bytes().mid(nodeOffset, nodeCount * 8);
     roads_ = originalRoads_ = rom.bytes().mid(roadOffset, roadCount * 2);
     originalDots_ = rom.bytes().mid(0x86040, roadCount * 28);
@@ -29,7 +32,8 @@ CampaignMap::CampaignMap(const Rom &rom) {
         const int id=quint8(value);
         if(id>=1 && id<=nodeCount)icons_[id-1]=1;
     }
-    if (const auto placement = CampaignPlacement::read(rom.bytes())) {
+    const auto placement = CampaignPlacement::read(rom.bytes());
+    if (placement) {
         roads_ = originalRoads_ = placement->roads;
         originalDots_ = placement->dots;
         originalBendCapacity_ = placement->bendCapacity;
@@ -41,12 +45,14 @@ CampaignMap::CampaignMap(const Rom &rom) {
     }
     auto resource = [&](int relative) {
         const int at = 0x594280 + relative;
-        return decodeLzss(rom.bytes().mid(at + 8, u32(rom.bytes(), at)), u32(rom.bytes(), at + 4));
+        const qsizetype stored =
+            qMin<qsizetype>(qsizetype(u32(rom.bytes(), at)), rom.bytes().size() - (at + 8));
+        return decodeLzssSlice(rom.bytes(), at + 8, stored, qsizetype(u32(rom.bytes(), at + 4)));
     };
     mapArtwork_ = resource(0x1d91cf6);
     markers_ = resource(0x1dd2486);
     initializeArtwork();
-    if(const auto placement=CampaignPlacement::read(rom.bytes());placement && !placement->artworkIcons.isEmpty()) {
+    if(placement && !placement->artworkIcons.isEmpty()) {
         loadIconCatalog(placement->artworkIcons);
         icons_=placement->artworkAssignments;
         mapArtwork_=placement->background;

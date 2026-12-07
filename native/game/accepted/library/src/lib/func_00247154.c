@@ -1,14 +1,13 @@
+#include "game/loader_2447a0_entries.h"
 #include "game/combat_pose_record.h"
 #include "game/combat_draw_commands.h"
 typedef unsigned char u8;
 typedef signed short s16;
 typedef signed int s32;
 typedef float f32;
-void func_00246270(u8 *img, s32 a, s32 b, s32 w, s32 h, f32 x, f32 y);
 s32 D_801C2178(s32 handle, s32 directoryIndex, u32 selected, CombatPoseRecord *record);
 void *D_801C33F8(s32 handle, CombatPoseIndexedRecord *request, u32 selected, u8 *valueOut);
 u32 D_801BE9A8(s32 siz, u32 w);
-void func_0024660C(u8 *img, u8 *pal, s32 a, s32 b, s32 w, s32 h, f32 x, f32 y);
 void func_00247154(u8 *a, s16 ox, s16 oy) {
     s32 i = 0;
     for (;; i++) {

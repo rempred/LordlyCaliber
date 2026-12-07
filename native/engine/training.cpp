@@ -6,14 +6,16 @@ namespace lordly {
 QJsonObject TrainingOpponent::json() const {
     return {{"node",node},{"slot",slot},{"price",price},{"squad",QString::fromLatin1(squad.toHex())}};
 }
-Training Training::load(const Rom &rom) {
+Training Training::load(const Rom &rom, const StoryRoutes *cachedRoutes) {
     rom.requireSupported();
     if(rom.revision()) throw Error("Training editing requires US revision zero.");
     Training result;
     result.table_=rom.bytes().mid(tableOffset,tableSize);
     for(const auto &entry:ClassData::load(rom).entries()) result.classSizes_+=entry.record[ClassData::unitSizeOffset];
     const auto enemies=ScenarioResources::load(rom).enemyData();
-    const auto nodes=StoryRoutes(rom).nodes;
+    std::optional<StoryRoutes> ownedRoutes;
+    if (!cachedRoutes) ownedRoutes.emplace(rom);
+    const auto &nodes = (cachedRoutes ? *cachedRoutes : *ownedRoutes).nodes;
     for(int node=1;node<=48;++node) for(int slot=0;slot<5;++slot) {
         const int at=(node-1)*24+slot*4,id=u16(result.table_,at);
         if(!id) continue; // Locations without training retain their original availability.

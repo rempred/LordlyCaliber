@@ -1592,11 +1592,20 @@ void ScenarioMapEditor::refresh(int key) {
             const auto fine=project_->mapEdits()->fineTerrain(key);
             canvas_->terrainEdge=QImage(256,256,QImage::Format_ARGB32);
             canvas_->terrainEdge.fill(Qt::transparent);
-            for(int y=0;y<256;++y)for(int x=0;x<256;++x) {
-                if(!u8(fine,y*256+x))continue;
-                if(!x || x==255 || !y || y==255 || !u8(fine,y*256+x-1) ||
-                   !u8(fine,y*256+x+1) || !u8(fine,(y-1)*256+x) || !u8(fine,(y+1)*256+x))
-                    canvas_->terrainEdge.setPixelColor(x,y,QColor("#73c5db"));
+            if (fine.size() >= 256 * 256) {
+                const auto *f = reinterpret_cast<const quint8 *>(fine.constData());
+                const QRgb edgeRgb = QColor("#73c5db").rgba();
+                for (int y = 0; y < 256; ++y) {
+                    auto *dst = reinterpret_cast<QRgb *>(canvas_->terrainEdge.scanLine(y));
+                    const int rowOff = y * 256;
+                    for (int x = 0; x < 256; ++x) {
+                        if (!f[rowOff + x])
+                            continue;
+                        if (!x || x == 255 || !y || y == 255 || !f[rowOff + x - 1] ||
+                            !f[rowOff + x + 1] || !f[rowOff - 256 + x] || !f[rowOff + 256 + x])
+                            dst[x] = edgeRgb;
+                    }
+                }
             }
             canvas_->editBoundary = activeTool() == 0 && key != 39;
             QStringList keys;

@@ -1,4 +1,7 @@
-int func_00239B84(void *left, void *right)
+int func_00239B84(const void *left, const void *right)
 {
-    return *((unsigned char *)left + 2) - *((unsigned char *)right + 2);
+    const unsigned char *a = left;
+    const unsigned char *b = right;
+
+    return a[2] - b[2];
 }

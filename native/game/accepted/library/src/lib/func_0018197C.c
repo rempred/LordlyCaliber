@@ -1,13 +1,6 @@
-typedef unsigned char u8;
-typedef unsigned short u16;
-typedef signed int s32;
-typedef unsigned int u32;
+#include "game/scenario_17f9c0.h"
+
 typedef float f32;
-typedef struct {
-    s32 data[0x16];
-} Camera;
-extern Camera *D_8018F58C;
-void func_0018197C(void);
 typedef struct {
     u32 w0;
     u32 w1;

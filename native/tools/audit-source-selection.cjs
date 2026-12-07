@@ -86,11 +86,16 @@ function main(args) {
   check('consumable effects', Number(effectsOffset[1]), Number(effectsSize[1]), 'adapted-c',
     'rebuild/compiler.cpp', 'game/consumables/effects.c');
   const dataRules = new Set(['tactics', 'elements', 'weapons', 'soldierPopulation']);
-  const partialRules = new Set(['deployment', 'deploymentMenu', 'deploymentMessage', 'trainingXp', 'resistance']);
-  const acceptedRules = new Set(['recovery', 'alignmentCap', 'restHealing']);
+  const acceptedRules = new Set(['recovery', 'fatigue', 'soldierMinimum', 'alignmentCap', 'restHealing',
+    'deployment', 'deploymentMenu', 'deploymentMessage', 'resistance']);
+  const ruleOwnerStart = {deployment: 0x10d1e8, deploymentMenu: 0x10d2b0, deploymentMessage: 0x120080, resistance: 0x23697c};
   for (const [name, owner] of Object.entries(game('tools/game-rules.json'))) {
     if (name === 'clock') {
       check(name, owner.offset, owner.size, 'adapted-c', 'rebuild/compiler.cpp', 'game/tools/clock.c');
+      continue;
+    }
+    if (name === 'trainingXp') {
+      check(name, 0x2190ac, 964, 'adapted-c', 'rebuild/compiler.cpp', 'game/tools/experience.c');
       continue;
     }
     if (name === 'goth') {
@@ -98,17 +103,18 @@ function main(args) {
       check(name, c.start, c.size + 16, 'adapted-c', 'rebuild/goth_runtime.cpp', 'game/' + c.source);
       continue;
     }
-    check(name, owner.offset, owner.size, dataRules.has(name) ? 'data' : partialRules.has(name) ? 'instruction-patch' :
+    check(name, owner.offset, owner.size, dataRules.has(name) ? 'data' :
       acceptedRules.has(name) ? 'compiled-c-with-bounded-hooks' :
       name === 'reserve' ? 'new-editor-module' : 'assembly-owner', 'engine/game_rules.cpp; rebuild/compiler.cpp',
-      acceptedRules.has(name) ? compiledSource(owner.offset) : 'game/tools/game-rules.json');
+      acceptedRules.has(name) ? compiledSource(ruleOwnerStart[name] ?? owner.offset) : 'game/tools/game-rules.json');
   }
   for (const [name, owner] of Object.entries(game('tools/status-effects.json')))
     check(name, owner.offset, owner.size, name === 'statusPoison' ? 'data' :
-      ['statusAttributes', 'statusSleep', 'statusParalysis', 'statusWake'].includes(name) ? 'compiled-c-with-bounded-hooks' :
-      ['statusPowerUp', 'statusPowerDown'].includes(name) ? 'instruction-patch' : 'assembly-owner',
+      ['statusAttributes', 'statusSleep', 'statusParalysis', 'statusWake', 'statusPowerUp', 'statusPowerDown'].includes(name)
+        ? 'compiled-c-with-bounded-hooks' : 'assembly-owner',
       'engine/status_rules.cpp; rebuild/compiler.cpp; rebuild/weapon_status.cpp',
-      ['statusAttributes', 'statusSleep', 'statusParalysis', 'statusWake'].includes(name) ? compiledSource(owner.offset) : 'game/tools/status-effects.json');
+      ['statusAttributes', 'statusSleep', 'statusParalysis', 'statusWake', 'statusPowerUp', 'statusPowerDown'].includes(name)
+        ? compiledSource(owner.offset) : 'game/tools/status-effects.json');
   for (const owner of game('shops/owners.json').owners)
     check('shop ' + hex(owner.start), owner.start, owner.size,
       'adapted-c', 'rebuild/shop_runtime.cpp',
@@ -129,21 +135,22 @@ function main(args) {
   check('16-bit battle pose dispatch', poseValue('battleDispatchOffset'), 4,
     'extension-hook', 'rebuild/pose_runtime.cpp', 'engine/pose_runtime.h');
 
-  for (const [header, name, startKey, sizeKey, consumer, acceptedC] of [
-    ['persuasion', 'persuasion table lookup', 'ownerOffset', 'ownerSize', 'rebuild/persuasion.cpp', false],
-    ['leader_affinity', 'combat leader affinity lookup', 'offset', 'size', 'rebuild/leader_affinity.cpp; rebuild/class_runtime.cpp', true]
+  for (const [header, name, startKey, sizeKey, consumer, selection, sourceOverride] of [
+    ['persuasion', 'persuasion table lookup', 'ownerOffset', 'ownerSize', 'rebuild/persuasion.cpp', 'adapted-c', 'game/encounters/persuasion-lookup.c'],
+    ['leader_affinity', 'combat leader affinity lookup', 'offset', 'size', 'rebuild/leader_affinity.cpp; rebuild/class_runtime.cpp', 'compiled-c-with-bounded-hooks', null]
   ]) {
     const text = fs.readFileSync(path.join(native, 'engine', header + '.h'), 'utf8');
     const start = text.match(new RegExp('\\b' + startKey + '\\s*=\\s*(0x[0-9a-f]+|[0-9]+)', 'i'));
     const size = text.match(new RegExp('\\b' + sizeKey + '\\s*=\\s*(0x[0-9a-f]+|[0-9]+)', 'i'));
     if (!start || !size) throw Error(name + ' allocation needs audit support');
-    check(name, Number(start[1]), Number(size[1]), acceptedC ? 'compiled-c-with-bounded-hooks' : 'assembly-owner',
-      consumer, acceptedC ? compiledSource(Number(start[1])) : 'engine/' + header + '.cpp');
+    check(name, Number(start[1]), Number(size[1]), selection,
+      consumer, sourceOverride ?? compiledSource(Number(start[1])));
   }
+  // Battle XP (func_002190AC) is compiled from accepted-derived C (experience.c).
+  check('battle XP owner', 0x2190ac, 964, 'adapted-c', 'rebuild/compiler.cpp', 'game/tools/experience.c');
   // Small extension entry/return hooks are not C-only either. Keep them
   // separate from the larger behavior adapters, but join every site to C.
   for (const [file, consumer, selection] of [
-    ['tools/experience.json', 'rebuild/compiler.cpp', 'instruction-patch'],
     ['tools/chaos.json', 'rebuild/chaos_counter.cpp', 'extension-hook'],
     ['tools/high-attack.json', 'rebuild/high_attack.cpp', 'extension-hook'],
     ['art/animation-overrides.json', 'rebuild/animation_overrides.cpp', 'extension-hook']
@@ -161,7 +168,7 @@ function main(args) {
       check(feature.name + ': ' + site.name, site.rom, site.size, 'extension-hook',
         'rebuild/display_tools.cpp', 'game/tools/' + site.source);
   for (const owner of game('classes/save-owners.json').pakOwners)
-    check(owner.symbol, owner.fragment, owner.fragmentSize, 'extension-hook',
+    check(owner.symbol, owner.start, owner.size, 'adapted-c',
       'rebuild/save_runtime.cpp', 'game/classes/' + owner.source);
   for (const owner of game('scenarios/capacity-save-owners.json').owners) {
     if (digest(fs.readFileSync(path.join(native, owner.adaptedSource))) !== owner.adaptedSha256.toUpperCase())
@@ -198,7 +205,9 @@ tools/luck-templates.s tools/reserve-bootstrap.s tools/reserve-xp.s`.split(/\s+/
   const whole = new Set(checks.map(row => row.source).filter(value => value.endsWith('.s')).map(value => value.slice(5)));
   const unused = new Set(['consumables/effects.s', 'promotion/family-menu.s', 'promotion/family-lookup.s', 'shops/producer.s',
     'shops/consumers.s', 'shops/selection-guard.s', 'tools/goth-retail.s', 'tools/goth-reward.s',
-    'tools/reserve-bootstrap.s', 'tools/chaos-hook.s',
+    'tools/reserve-bootstrap.s', 'tools/chaos-hook.s', 'tools/experience.s',
+    'classes/pak-import.s', 'classes/pak-export.s',
+    'encounters/custom-owners/materializer.s', 'encounters/custom-owners/persuasion.s', 'encounters/custom-owners/retreat.s',
     'art/body-construction.s', 'art/body-entrance-skip.s', 'art/body-entrance-sticky.s',
     'art/body-roster-sticky.s', 'art/body-markers.s', 'art/equipment-allocate.s',
     'art/equipment-image-context.s', 'art/equipment-image-kind.s', 'art/equipment-image.s', 'art/equipment-register.s']);
@@ -225,8 +234,7 @@ tools/luck-templates.s tools/reserve-bootstrap.s tools/reserve-xp.s`.split(/\s+/
   const coveredCapacityHooks = capacityHooks.filter(row => row.alternatives.length);
   const deferredGroups = [
     {name: 'Expanded capacity', reason: `${coveredCapacityHooks.length} of ${capacityHooks.length} entry/return hooks overlap accepted C. Compiler-derived settlement data relocations are preserved separately.`},
-    {name: 'High Attack and animation overrides', reason: 'High Attack also changes 546 runtime references in mixed C/assembly owners. Animation overrides share constructor 0021CBC4 and its fixed register/continuation contract.'},
-    {name: 'Custom encounters', reason: 'Materialization, persuasion and retreat callers still include unrecovered full functions.'}
+    {name: 'High Attack and animation overrides', reason: 'High Attack also changes 546 runtime references in mixed C/assembly owners. Animation overrides share constructor 0021CBC4 and its fixed register/continuation contract.'}
   ];
   const result = {generator: 'native/tools/audit-source-selection.cjs',
     status: gaps.length || unknown.length ? 'gaps-found' : partialWithC.length || hooksWithC.length ? 'partial-c-migrations-remain' : 'no-catalogued-gaps',

@@ -8,7 +8,7 @@ extern u8 D_801A8228;
 extern u8 D_8018ECE4[][6];
 
 void func_00083610(s32 x, s32 y, u16 image);
-u8 func_00040FF4(u8 alternate, u8 target);
+#include "game/member_sprite_count.h"
 u8 func_00043d1c(int primary_class_id, int secondary_class_id);
 int func_00043e18(int primary_class_id, int secondary_class_id);
 

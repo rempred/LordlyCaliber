@@ -1,3 +1,4 @@
+#include "game/scenario_loader_1a4c10.h"
 #include "game/panel_constructor.h"
 extern void *D_80219678[2];
 extern s32 D_80219630;
@@ -11,7 +12,6 @@ typedef struct {
     u8 unk34[0x48];
     s32 rect[4];
 } Win18C;
-void func_001A62F4(Panel *, s32);
 void func_001A6270(void) {
     if (D_80219630 == -1) {
         D_80219630 = D_80219660;

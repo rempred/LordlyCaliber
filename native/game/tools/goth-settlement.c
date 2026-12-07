@@ -5,6 +5,11 @@ extern const unsigned short lc_goth_settings[];
 extern unsigned short lc_goth_drops[];
 extern unsigned char lc_goth_pointers[];
 extern void lc_settlement_award(unsigned short, int);
+#include "game/ovl03_terrain_height.h"
+#include "game/sound_channel_table.h"
+#include "game/stage_map_events.h"
+#include "game/stage_map_camera.h"
+#include "game/stage_map_site.h"
 #include "game/sound_channel.h"
 
 #include "game/unit_cleanup.h"
@@ -30,23 +35,15 @@ typedef s64 M2C_UNK64;
 void func_0002de50(u32 rom_address, u8 *destination, u32 bytes);
 void func_0005c090(s32, s32);
 s32 func_0005c110(M2C_UNK);
-f32 func_000F315C(u8, f32, f32);
-M2C_UNK func_0010D484(f32, f32, f32, s32, s32);
 extern void func_00121DA8(RuntimeUnit *unit);
 void func_00127154(s32, s32, s32);
 s32 func_00127BFC(void);
-u8 func_00127C50();
-M2C_UNK func_0012EA80(s32, f32 *);
-s32 func_00130C2C();
+s32 func_00130C2C(void);
 extern void func_00130E60(u16, u8);
-s32 func_00139C10();
 s32 func_00139C88(void);
 s32 func_00139CE8(void);
 s32 func_00139D74(void);
-M2C_UNK func_00139DC0(u32, f32 *, u16 *, s8 *);
-M2C_UNK func_800EA6B0(void *, M2C_UNK, M2C_UNK, M2C_UNK);
 void func_800EA6C8(SoundChannel *);
-M2C_UNK func_802173B0(M2C_UNK);
 M2C_UNK memset_00023780(void *, s32);
 M2C_UNK os_inval_dcache(void *, s32);
 M2C_UNK os_inval_icache(void *, s32);
@@ -93,7 +90,7 @@ extern void *scenario_state_slot;
 extern void *D_801F0CB0[];
 extern u8 D_800EB0DC[];
 extern u8 D_8018F481;
-extern volatile s32 D_8018F58C;
+extern void *volatile D_8018F58C;
 extern u8 D_80190F80[];
 extern u32 D_80196A6C;
 extern f32 D_801F0D80;
@@ -308,7 +305,7 @@ block_42:
     *var_a3_248 = signed_invalid;
     *var_a2_247 = invalid_timer;
     *var_t0_245 = 0;
-    func_00139DC0(var_s1_236, event_position, var_a2_247, var_a3_248);
+    func_00139DC0(var_s1_236, event_position);
     func_0010D484(event_position[0], event_position[1], event_position[2], D_8018F58C, 0x2C);
     event_owner = *(void **)0x801AB850;
     (*(u32 *)((s8 *)s0_value + (-0x23E))) = var_s1_236;
@@ -581,7 +578,7 @@ block_124: {
     D_801F0DE8 = -1;
     D_801F365D = (u8)(flags | 1);
     if (final_word != 0xB) {
-        func_800EA6B0(final_state - 0x2C, 0xA, 0xA, (s32)var_a3_248);
+        func_800EA6B0((SoundChannel *)(final_state - 0x2C), 0xA, 0xA);
     }
     if (D_8018F481 != 0x36) {
         return 1;

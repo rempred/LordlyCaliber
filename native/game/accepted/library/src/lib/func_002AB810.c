@@ -21,9 +21,12 @@ typedef struct BodySource {
     s16 x, y, z;
 } BodySource;
 
+struct SceneActor;
+typedef int (*DrawActor)(struct SceneActor *, u8, u8);
+
 typedef struct SceneBody {
     u8 pad_000[0xE0];
-    void *descriptor;
+    DrawActor descriptor;
     SlotWord slot;
     s32 source;
     s32 variant;
@@ -61,7 +64,7 @@ typedef struct SceneManager {
 
 extern SceneManager *D_8022A974;
 extern s32 D_801CE8FC;
-extern u8 D_8022F2CC;
+extern int func_0029EAFC(struct SceneActor *, u8, u8);
 extern s32 func_0020C120(void *actor);
 extern void *resource_alloc(unsigned int size);
 extern void func_00023780(void *destination, s32 size);
@@ -69,7 +72,7 @@ extern void *func_0002CD70(void *record, s32 arg1, unsigned int arg2);
 extern f32 func_001FF7EC(s16 x, s16 z);
 
 static __inline__ void initialize_fields(SceneBody *record, s32 state,
-                                        s32 flip, void *descriptor,
+                                        s32 flip, DrawActor descriptor,
                                         s32 fill_size, s32 *scene_word)
 {
     s32 sceneValue;
@@ -93,7 +96,7 @@ static __inline__ void initialize_fields(SceneBody *record, s32 state,
 
 static __inline__ void initialize_body(SceneBody *record, s32 state,
                                       s32 primary_class_id, s32 secondary_class_id, s32 flip,
-                                      void *descriptor, s32 fill_size, s32 *scene_word,
+                                      DrawActor descriptor, s32 fill_size, s32 *scene_word,
                                       s32 kind)
 {
     /* Once-only scopes retain KMC flow notes used in register allocation.
@@ -128,7 +131,7 @@ s32 func_002AB810(s32 *slots, BattleRosterRecord *actor, s32 actor_index, s32 fl
     s32 i;
     s32 slot;
     s32 state;
-    void *descriptor = &D_8022F2CC;
+    DrawActor descriptor = func_0029EAFC;
     u8 stored_actor_index;
     s32 special_body_kind;
     s32 fill_size;

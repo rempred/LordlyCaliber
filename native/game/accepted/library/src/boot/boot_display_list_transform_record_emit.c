@@ -1,23 +1,10 @@
+#include "game/ovl03_map_draw.h"
 #include "common/reflect_light.h"
 typedef unsigned char u8;
 typedef unsigned short u16;
 typedef signed int s32;
 typedef unsigned int u32;
 typedef float f32;
-typedef struct {
-    f32 fovy;
-    f32 aspect;
-    f32 near;
-    f32 far;
-    f32 scale;
-    f32 eye[3];
-    f32 at[3];
-    f32 up[3];
-    f32 light1[3];
-    f32 light2[3];
-    s32 texWidth;
-    s32 texHeight;
-} Camera;
 typedef struct {
     ReflectLight (*lookat)[2];
     Hilite *hilite;

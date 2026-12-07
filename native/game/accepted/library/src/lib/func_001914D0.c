@@ -1,3 +1,4 @@
+#include "game/scenario_18f100_panels.h"
 #include "game/panel_rect_call.h"
 struct Panel;
 #include "game/panel_constructor.h"
@@ -13,7 +14,7 @@ extern u16 *D_801F0CA0;
 struct Panel *D_8017F36C(unsigned short id);
 void D_8017C384(struct Panel *);
 void D_8020CDA0(s32 se);
-void func_0019173C(Panel *, s32);
+
 s32 func_001914D0(void) {
     s32 ret = 1;
     if (D_8021B1E0 == ((void *)0)) {

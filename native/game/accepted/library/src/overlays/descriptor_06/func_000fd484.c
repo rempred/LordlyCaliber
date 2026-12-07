@@ -1,9 +1,10 @@
+#include "game/ovl06_tween.h"
 typedef unsigned char u8;
 typedef signed short s16;
 typedef unsigned short u16;
 typedef signed int s32;
 typedef float f32;
-typedef struct {
+typedef struct Anim0444 {
     u16 active;
     u8 pad02[2];
     s32 a;

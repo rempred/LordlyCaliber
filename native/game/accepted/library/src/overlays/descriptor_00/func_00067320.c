@@ -1,0 +1,63 @@
+#include "game/ovl00_image.h"
+#include "game/boot_archive_record.h"
+
+u32 func_0002def4(u32 resource);
+void *func_0002dfb8(void *destination, u32 resource);
+void *resource_alloc(u32 size);
+void *resource_free(void *allocation);
+u32 func_8007A7E0(const u8 *source);
+u32 boot_lzss_decompress(u8 *destination, const u8 *source);
+extern ResourceArchiveTemplate D_8019A4DC;
+void *resource_alloc_tree_scan(u32 size);
+extern u8 D_801976D8, D_801976D9, D_801976DA;
+extern s8 D_80196AED;
+extern void *D_80197774;
+
+void func_00067320(s32 selection)
+{
+    u32 *table;
+    u32 resource;
+    u32 size;
+    u8 *raw;
+
+    if (selection < 0) {
+        D_80196AED = func_000670dc(D_801976D9) - 1;
+    } else {
+        D_80196AED = selection;
+    }
+    if (D_801976D8 & 8) {
+        D_801976DA = 0x18;
+        D_801976D9 = 1;
+        D_80196AED = 0x31;
+    }
+    table = resource_alloc_tree_scan(func_0002def4(4));
+    func_0002dfb8(table, 4);
+    resource = table[(u8)D_80196AED];
+    resource_free(table);
+    size = func_0002def4(resource);
+    if (size != 0) {
+        raw = resource_alloc(size);
+        func_0002dfb8(raw, resource);
+        if (raw[0] == 'H' && raw[1] == 'U') {
+            func_00069328(raw, 1, 0);
+            D_80197774 = func_0006947c();
+        } else if (raw[0] == 'B' && raw[1] == '5') {
+            func_00069328(raw, 1, 0);
+            D_80197774 = func_0006947c();
+        } else if (raw[2] == '-' && raw[3] == 'l' && raw[4] == 'h') {
+            ResourceArchiveInput input = D_8019A4DC.input;
+            ResourceArchiveRequest request = D_8019A4DC.request;
+            input.buffer = raw;
+            input.size = size;
+            boot_resource_archive_load_many(&input, &request, 1);
+            D_80197774 = request.buffer;
+            resource_free(raw);
+            D_80197774 = func_00066e10(D_80197774);
+        } else {
+            D_80197774 = resource_alloc(func_8007A7E0(raw));
+            boot_lzss_decompress(D_80197774, raw);
+            resource_free(raw);
+            D_80197774 = func_00066e10(D_80197774);
+        }
+    }
+}

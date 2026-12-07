@@ -1,3 +1,4 @@
+#include "game/stage_map_camera.h"
 #include "common/syncprintf.h"
 typedef unsigned char u8;
 typedef unsigned short u16;
@@ -11,7 +12,8 @@ extern u8 D_801E7E18[];
 extern u8 D_802305CC, D_802305CD;
 extern u16 D_802305C0;
 extern volatile s32 D_801F0E00;
-extern s32 D_801F0E04, D_8018F58C;
+extern s32 D_801F0E04;
+extern void *D_8018F58C;
 extern s32 D_801F0DE0, D_801F0DFC, D_801F3610;
 extern u8 D_801F365D, D_801976BA, D_801968BD;
 extern u8 *D_801F0CB0[];
@@ -20,7 +22,6 @@ extern u8 D_801ED740[], D_801ED760[], D_801ED77E[], D_801F0AA0[];
 extern s32 func_0016C454(void);
 extern s32 func_0005c110(s32);
 extern u32 func_00022e60(void);
-extern void func_0010D484(f32, f32, f32, s32, s32);
 extern s32 func_801D935C(void *), func_801D92D0(void *);
 extern s32 func_001314D0(void *, u16);
 
@@ -74,7 +75,8 @@ void func_0013C060(void)
     }
     if (func_0016C454() && D_8018F481 == 0x3F && D_802305CD) {
         u8 *early_unit;
-        s32 early_value, early_parameter, early_index;
+        s32 early_value, early_index;
+        void *early_parameter;
         register s32 early_code;
 
         D_801F0E00 = D_802305CC;

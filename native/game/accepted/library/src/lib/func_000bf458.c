@@ -1,106 +1,53 @@
-typedef unsigned char u8;
-typedef signed short s16;
-typedef unsigned short u16;
-typedef signed int s32;
-typedef unsigned int u32;
+#include "game/character_equipment_preview.h"
 
-typedef u32 (*ClassCheck)(s32, s32);
-
-s32 func_000415fc(s32);
-s32 func_000bedb8(s32, s32);
-extern u8 D_80193BC0[];
-extern ClassCheck D_801EF288[];
+extern const u8 D_801EF3B8[];
+s32 func_000bedb8(s32 character, s32 selected_class);
+s32 func_000415fc(s32 item);
 
 void func_000bf458(void)
 {
-    register s32 available_count asm("$19");
-    register s32 exact_class_count asm("$21");
-    s32 check_result;
-    s32 class_group_index;
-    s32 class_id;
-    register s32 index asm("$16");
-    u16 selected_class;
-    register u32 eligible_count asm("$18");
-    u32 group_limit;
-    u8 alternate_class;
-    s32 current_class;
-    s32 primary_class_id;
-    s32 class_offset;
-    s32 group_class;
-    u8 secondary_class_id;
-    u8 *data;
-    register void *cursor asm("$17");
-    register s32 total asm("$3");
+    s32 index;
+    u32 eligible = 0;
+    u32 available = 0;
+    u32 selected = 0;
+    u8 class_id;
+    u8 *state;
 
-    available_count = 0;
-    eligible_count = 0;
-    exact_class_count = 0;
-    index = 1;
-    cursor = D_80193BC0 + 0x38;
-    do {
-        primary_class_id = ((u8 *)cursor)[0x11];
-        class_id = primary_class_id & 0xFF;
-        alternate_class = *(u8 *)(class_id + 0x801EF3B8);
-        secondary_class_id = ((u8 *)cursor)[0x12];
-        if (alternate_class != 0) {
-            class_offset = class_id * 0x48;
-            asm volatile(
-                "# Hybrid scope: these three instructions perform one class-table byte load.\n"
-                "# $at receives class_records[0].field_45's upper address, adds the\n"
-                "# class's 0x48-byte record offset, and loads field_45 into the C result.\n"
-                "# KMC otherwise hoists the table base into a saved register, changing\n"
-                "# the retail frame and loop schedule even though the C value is equal.\n"
-                "# The explicit $s3/$s5/$s2/$s0/$s1 and $v1 bindings elsewhere emit\n"
-                "# no opcodes; they preserve retail's long-lived counters, cursors, and\n"
-                "# final sum allocation after pure C selected different registers.\n"
-                "lui $1,%%hi(g_func_0019554C_class_records+0x45) # load the class field_45 table address high half into $at\n"
-                "addu $1,$1,%1 # add the selected class's 0x48-byte record offset to $at\n"
-                "lbu %0,%%lo(g_func_0019554C_class_records+0x45)($1) # load and zero-extend field_45 for that class record\n"
-                : "=r" (current_class)
-                : "r" (class_offset)
-                : "$1");
-            if (current_class == secondary_class_id) {
-                secondary_class_id = alternate_class;
+    for (index = 1; index < CHARACTER_TABLE_CAPACITY; index++) {
+        CharacterRecord *character = &D_80193BC0[index].record;
+        u8 primary = character->primary_class_id;
+        u8 mapped = D_801EF3B8[(u8)primary];
+        u8 effective = character->secondary_class_id;
+
+        if (mapped && g_func_0019554C_class_records[primary].related_class_id == effective) {
+            effective = mapped;
+        }
+        if (primary) {
+            u16 current = *(u16 *)(D_80196AF8 + 0x5E8);
+            if (effective == current) {
+                selected++;
+                eligible++;
+            } else if ((u8)func_000bedb8((u8)index, (u8)current)) {
+                available++;
+                eligible++;
             }
         }
-        if (primary_class_id != 0) {
-            selected_class = *(u16 *)(*(u8 **)0x80196AF8 + 0x5E8);
-            if (secondary_class_id == selected_class) {
-                exact_class_count += 1;
-                goto accepted_class;
+    }
+    class_id = D_80196AF8[0x5E9];
+    for (index = 0; index < 4; index++) {
+        u16 item = D_801EF288[index](class_id, class_id);
+        if (item) {
+            u8 inventory_index = func_000415fc(item);
+            u32 count = D_80196B00[inventory_index].total_count
+                      - D_80196B00[inventory_index].equipped_count;
+            if (count >= available) {
+                count = available;
             }
-            if (func_000bedb8(index & 0xFF,
-                              selected_class & 0xFF) & 0xFF) {
-                eligible_count += 1;
-accepted_class:
-                available_count += 1;
-            }
+            available = count;
         }
-        index += 1;
-        cursor = (u8 *)cursor + 0x38;
-    } while (index < 0x64);
-
-    index = 0;
-    cursor = D_801EF288;
-    group_class = (*(u8 **)0x80196AF8)[0x5E9];
-    do {
-        check_result = (*(ClassCheck *)cursor)(group_class, group_class) & 0xFFFF;
-        if (check_result != 0) {
-            class_group_index = (func_000415fc(check_result) & 0xFF) * 4;
-            group_limit = *(u8 *)(class_group_index + 0x80196B03) -
-                          *(u8 *)(class_group_index + 0x80196B02);
-            if (group_limit >= eligible_count) {
-                group_limit = eligible_count;
-            }
-            eligible_count = group_limit;
-        }
-        index += 1;
-        cursor = (u8 *)cursor + 4;
-    } while (index < 4);
-
-    data = *(u8 **)0x80196AF8;
-    total = exact_class_count + eligible_count;
-    *(s16 *)(data + 0x1BF6) = exact_class_count;
-    *(s16 *)(data + 0x1BF8) = total;
-    *(s16 *)(data + 0x1BFA) = available_count;
+    }
+    state = D_80196AF8;
+    *(u16 *)(state + 0x1BF6) = selected;
+    *(u16 *)(state + 0x1BF8) = selected + available;
+    *(u16 *)(state + 0x1BFA) = eligible;
 }

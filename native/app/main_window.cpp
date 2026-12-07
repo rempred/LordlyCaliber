@@ -55,7 +55,9 @@
 #include <QDir>
 #include <QDialog>
 #include <QDialogButtonBox>
+#include <QElapsedTimer>
 #include <QFile>
+#include <cstdio>
 #include <QFileDialog>
 #include <QFileInfo>
 #include <QFormLayout>
@@ -373,18 +375,23 @@ void MainWindow::loadRom(const QString &path) {
     watcher->setFuture(QtConcurrent::run([path, catalog = catalog_] {
         bool vanilla = true;
         try {
+            const bool prof = qEnvironmentVariable("LORDLY_PROFILE_LOAD") == "1";
+            QElapsedTimer timer;
+            if (prof) timer.start();
             auto opened = Rom::open(path);
+            const qint64 tOpen = prof ? timer.restart() : 0;
             vanilla = opened.isVanillaRetail();
+            const qint64 tVanilla = prof ? timer.restart() : 0;
             auto project = Project::fromRom(std::move(opened), catalog);
-            project.loadTexts();
-            if (project.rom().revision() == 0) {
-                project.loadPromotion();
-                project.loadShops();
-                project.loadConsumableEffects();
-                project.loadEncounters();
-                project.loadScenarios();
-                project.loadWorld();
-            }
+            const qint64 tFromRom = prof ? timer.restart() : 0;
+            project.preloadAllDomains();
+            const qint64 tPreload = prof ? timer.elapsed() : 0;
+            if (prof)
+                std::fprintf(stderr,
+                             "[profile] loadRom worker: open=%lldms vanilla=%lldms fromRom=%lldms "
+                             "preloadAllDomains=%lldms total=%lldms\n",
+                             tOpen, tVanilla, tFromRom, tPreload,
+                             tOpen + tVanilla + tFromRom + tPreload);
             return Result{std::move(project), {}};
         } catch (const std::exception &e) {
             QString msg = QString::fromUtf8(e.what());
@@ -398,6 +405,17 @@ void MainWindow::loadRom(const QString &path) {
     }));
 }
 void MainWindow::installProject(Project project) {
+    const bool prof = qEnvironmentVariable("LORDLY_PROFILE_LOAD") == "1";
+    QElapsedTimer totalTimer, stepTimer;
+    if (prof) {
+        totalTimer.start();
+        stepTimer.start();
+    }
+    auto mark = [&](const char *label) {
+        if (prof)
+            std::fprintf(stderr, "[profile] installProject.%s=%lldms\n", label,
+                         stepTimer.restart());
+    };
     clearRecovery();
     beginRecoverySession();
     if (auto back = findChild<QAction *>("returnToClassSetup")) back->setVisible(false);
@@ -443,6 +461,7 @@ void MainWindow::installProject(Project project) {
     } else {
         addRecordWorkspace(Table::Classes, "Classes");
     }
+    mark("classes");
 
     // 2. Attacks & Effects (and pre-build Campaign/Scenarios on Rev 0 so Shops & Encounters can be placed cleanly)
     AttackEditor *attacks = nullptr;
@@ -454,14 +473,17 @@ void MainWindow::installProject(Project project) {
     if (rev0) {
         attacks = new AttackEditor(project_.get(), undo_, [this] { updateStatus(); });
         workspaces_->addTab(attacks, "Attacks and Effects");
+        mark("attacks");
         combatAnimations =
             new CombatAnimationEditor(project_.get(), undo_, [this] { updateStatus(); });
+        mark("combatAnimations");
         connect(attacks, &AttackEditor::editAnimation, this,
                 [this, combatAnimations](int classId, int attackId) {
                     workspaces_->setCurrentWidget(combatAnimations);
                     combatAnimations->selectAttack(classId, attackId);
                 });
         campaign = new CampaignEditor(project_.get(), undo_, [this] { updateStatus(); });
+        mark("campaign");
         if (auto scenarios = campaign->scenarioEditor()) {
             shops = scenarios->takeShops();
             encounters = scenarios->takeEncounters();
@@ -478,6 +500,7 @@ void MainWindow::installProject(Project project) {
     if (shops)
         itemsWorkspace->addTab(shops, "Shops");
     workspaces_->addTab(itemsWorkspace, "Items and Shops");
+    mark("items");
 
     // 4. Combat Animations
     if (combatAnimations)
@@ -525,6 +548,7 @@ void MainWindow::installProject(Project project) {
     } else {
         workspaces_->addTab(libraryArtwork, "Sprites and Portraits");
     }
+    mark("artwork");
 
     // 6. World and Scenarios (World Map, Scenarios, Neutral Encounters)
     if (campaign) {
@@ -538,13 +562,16 @@ void MainWindow::installProject(Project project) {
         if (auto cutscenes = storylineTabs->findChild<CutsceneEditor *>())
             if (auto dialogue = cutscenes->takeDialogueTab())
                 storylineTabs->addTab(dialogue, "Dialogue");
+        mark("storyline.dialogue");
         storylineTabs->addTab(
             new StoryFlagsEditor(
                 project_.get(), undo_, [this] { updateStatus(); },
                 [this](const EditLocation &loc) { navigateTo(loc); }),
             "Story Flags");
+        mark("storyline.flags");
         workspaces_->addTab(storylineTabs, "Story and Cutscenes");
     }
+    mark("storyline");
 
     // 8. Names and Descriptions (top-level naming & descriptions hub)
     if (rev0) {
@@ -554,11 +581,13 @@ void MainWindow::installProject(Project project) {
                 [this](const EditLocation &loc) { navigateTo(loc); }),
             "Names and Descriptions");
     }
+    mark("namesText");
 
     // 9. Rules and Balance
     workspaces_->addTab(
         new ToolsEditor(project_.get(), undo_, [this] { updateStatus(); }, nullptr, !rev0),
         "Rules and Balance");
+    mark("tools");
 
     // 9. Playtest and Saves
     if (rev0) {
@@ -579,7 +608,7 @@ void MainWindow::installProject(Project project) {
             });
         testing->setProjectRevision(projectRevision_, false);
         testBuildLock_.reset();
-        const auto sourceId = QString::fromLatin1(sha256(project_->runtimeRom().bytes()).left(16));
+        const auto sourceId = QString::fromLatin1(project_->runtimeRom().sha256Hex().left(16));
         testBuildSettingsKey_ = "testing/buildPath/" + sourceId;
         const auto defaultPath = QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation) +
             "/Testing/ROMs/" + sourceId + "/" + QFileInfo(project_->rom().sourcePath()).fileName();
@@ -628,10 +657,14 @@ void MainWindow::installProject(Project project) {
                     }
                 });
     }
+    mark("playtest");
     for (auto drafts : workspaces_->findChildren<PendingEdits *>())
         connect(drafts, &PendingEdits::changed, this, &MainWindow::updateStatus);
     buildNavigateMenu();
     updateStatus();
+    mark("finalize");
+    if (prof)
+        std::fprintf(stderr, "[profile] installProject.TOTAL=%lldms\n", totalTimer.elapsed());
 }
 void MainWindow::updateActiveUndoStack() {
     auto activePage = workspaces_->currentWidget();
@@ -1470,7 +1503,7 @@ bool MainWindow::openProjectFile(const QString &path) {
     const auto sourceHash = object.value("sourceSha256").toString().toLatin1().toLower();
     if (object.value("format") == "LordlyCaliberProject" && object.value("version").toInt() == 1 &&
         sourceHash.size() == 64 && QByteArray::fromHex(sourceHash).toHex() == sourceHash &&
-        sourceHash != sha256(project_->runtimeRom().bytes())) {
+        sourceHash != project_->runtimeRom().sha256Hex()) {
         QMessageBox choice(QMessageBox::Warning, "Project uses a different ROM",
                            "Import this project's saved edits into the ROM you have open?",
                            QMessageBox::Cancel, this);

@@ -1,3 +1,4 @@
+#include "game/battle_effect_updates.h"
 typedef unsigned char u8;
 typedef signed short s16;
 typedef unsigned short u16;
@@ -19,7 +20,9 @@ typedef struct {
     f32 y;
     u32 step;
 } Walk224;
-void func_002285B8(u16 msg, u8 *o, Walk224 *a) {
+void func_002285B8(u16 msg, void *effect_data, void *animation_data) {
+    u8 *o = effect_data;
+    Walk224 *a = animation_data;
     switch (msg) {
         case 0:
             a->mode = 3;

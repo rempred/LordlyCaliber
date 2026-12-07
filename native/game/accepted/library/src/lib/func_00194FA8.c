@@ -1,7 +1,4 @@
-typedef unsigned char u8;
-typedef unsigned short u16;
-typedef signed int s32;
-typedef unsigned int u32;
+#include "game/scenario_18f100_slots.h"
 extern s32 D_801F3658;
 extern u32 *D_801F0CB0[];
 extern s32 D_801F0DE0;
@@ -12,7 +9,6 @@ extern u8 D_801969BA[];
 extern u16 D_801951CC[];
 extern u8 g_func_001957D0_source_records[];
 extern u8 D_801971F1[];
-u8 func_00191E50(void);
 s32 D_801DADF0(u32 *u);
 s32 D_801DA228(u32 *u);
 s32 D_801DD244(void);

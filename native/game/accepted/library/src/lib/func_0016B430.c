@@ -1,3 +1,4 @@
+#include "game/scenario_loader_165fc0.h"
 #include "game/panel_rect_call.h"
 #include "game/panel_constructor.h"
 extern u8 *D_8021EEF4;
@@ -6,21 +7,12 @@ extern u8 D_8021EEF9;
 extern u8 D_8021EEFA;
 extern u8 D_8021EEFB;
 extern s32 D_80214F4C;
-void func_0016B430(s16 k);
 void D_8020CDA0(s32 k);
 extern u8 D_800E7A32[];
-typedef struct {
-    void (*update)(void);
-    void (*draw)(void);
-    void (*exit)(void);
-    u16 size;
-} Funcs167;
-extern Funcs167 D_800E7A44;
+#include "game/ovl14_slot_callbacks.h"
 extern u8 D_800E7A33;
 extern s32 D_800E7A54;
 extern s16 D_800E91D0;
-void func_0016BB6C(void);
-void func_0016C8B8(void);
 typedef struct {
     s16 v[8];
 } Rect167;
@@ -30,8 +22,7 @@ typedef struct {
 extern Rects167 D_80220CF0;
 extern u8 D_800E9C0A[];
 struct Panel *D_8017F36C(unsigned short id);
-void func_0016C98C(Panel *, s32);
-void func_0016B430(s16 k) {
+void func_0016B430(int k) {
     Rects167 rc = D_80220CF0;
     u8 *flags = D_800E7A32;
     Panel *w;
@@ -71,4 +62,3 @@ void func_0016B430(s16 k) {
         D_8020CDA0(0x10);
     }
 }
-void func_0016C8B8(void);

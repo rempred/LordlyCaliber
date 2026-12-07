@@ -1,3 +1,6 @@
+#include "game/stage_map_commands.h"
+#include "game/stage_map_dialog_calls.h"
+#include "game/stage_map_site.h"
 #include "game/runtime_unit_source.h"
 #include "game/unit_record_lookup.h"
 
@@ -17,12 +20,9 @@ extern s32 D_801F36C4[];
 extern f32 D_801F0D98, D_801F0D9C, D_801F0DA0, D_801F0DA4;
 extern void *D_8018F500;
 extern u8 D_801971F2[], D_80193BD1[];
-extern void func_0012EA80_row(s32, f32 *);
-extern u32 func_801E5730(Q7Unit *);
 extern void func_0011D8D4(s32);
 extern void func_00131050(void);
-extern s32 func_801DCF90(Q7Unit *);
-extern void func_000ec838(s32, s32, s32, s32, s32, s32, s32, s32, s32);
+extern s32 func_801DCF90(void *);
 extern void func_0013A3D8(Q7Unit *, s32);
 
 void func_0011BB4C(void)

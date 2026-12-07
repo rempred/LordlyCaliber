@@ -1,3 +1,4 @@
+#include "game/ovl16_callbacks.h"
 #include "game/task27_object.h"
 
 typedef struct {
@@ -5,10 +6,6 @@ typedef struct {
     u32 w1;
 } Gfx;
 extern Gfx *gTitleCardDisplayListCursor;
-void func_0027F0EC(Obj27 *o);
-void func_0027EEE0(Obj27 *o);
-void func_0027F234(Obj27 *o);
-void func_0027F3EC(Obj27 *o);
 void func_00280460(Panel *panel, int selector) {
     Gfx *g = gTitleCardDisplayListCursor;
     Obj27 *o = D_8022CB20;

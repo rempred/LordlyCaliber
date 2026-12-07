@@ -1,3 +1,4 @@
+#include "game/ovl06_texture.h"
 typedef unsigned char u8;
 typedef signed short s16;
 typedef unsigned short u16;
@@ -17,7 +18,6 @@ typedef struct {
 extern FbSetFA5 *D_800E9BE0;
 extern u16 gCardMatrixCount;
 void guMtxF2L(f32 mf[4][4], void *m);
-void func_000fcd70(void *a, s32 b, s32 c);
 void guTranslateF(f32 mf[4][4], f32 x, f32 y, f32 z);
 typedef struct {
     u16 state;

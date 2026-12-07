@@ -1,9 +1,11 @@
 #include "app/agent_commands.h"
 #include "app/agent_disassembly.h"
 #include "app/agent_knowledge.h"
+#include "app/agent_schema.h"
 #include "app/agent_workspace.h"
 #include "app/agent_xrefs.h"
 #include "app/project_save_target.h"
+#include "engine/save_document.h"
 #include "engine/user_extension.h"
 #include "rebuild/compiler.h"
 #include <QBuffer>
@@ -767,7 +769,7 @@ class AgentCliTests : public QObject {
                 QJsonArray{
                     QJsonObject{{"op", "region"}, {"offset", "0x002152FC"}},
                     QJsonObject{{"op", "read"}, {"symbol", "func_002335E0"}, {"startLine", 1}, {"endLine", 25}},
-                    QJsonObject{{"op", "read"}, {"symbol", "func_002152FC"}, {"startLine", 1}, {"endLine", 20}},
+                    QJsonObject{{"op", "read"}, {"symbol", "func_0000BF90"}, {"startLine", 1}, {"endLine", 20}},
                     QJsonObject{{"op", "find"}, {"query", "0x82e"}, {"scope", "c"}, {"limit", 5}},
                     QJsonObject{{"op", "assembly"}, {"symbol", "func_002152FC"}, {"count", 4}},
                     QJsonObject{{"op", "assembly"}, {"offset", "0x002152FC"}, {"count", 4}},
@@ -1546,6 +1548,149 @@ class AgentCliTests : public QObject {
             }
             QVERIFY2(sawConsumablesOverflow,
                      qPrintable(QString::fromUtf8(QJsonDocument(iss).toJson())));
+        } catch (const std::exception &e) {
+            QFAIL(e.what());
+        }
+    }
+
+    void legionDoctrineCliReportRegressions() {
+        // 1. save.edit schema exposes per-action oneOf parameters (no ROM needed).
+        const auto saveEditSchema = agentSchema("save.edit");
+        const auto oneOf = saveEditSchema["definition"]
+                               .toObject()["request"]
+                               .toObject()["properties"]
+                               .toObject()["edits"]
+                               .toObject()["items"]
+                               .toObject()["oneOf"]
+                               .toArray();
+        QVERIFY2(oneOf.size() >= 15,
+                 qPrintable(QString::fromUtf8(QJsonDocument(saveEditSchema).toJson())));
+        const QString schemaJson = QString::fromUtf8(QJsonDocument(oneOf).toJson());
+        QVERIFY(schemaJson.contains("commanderSquad"));
+        QVERIFY(schemaJson.contains("fromReserve"));
+        QVERIFY(schemaJson.contains("setTableValue"));
+        QVERIFY(schemaJson.contains("createCharacter"));
+
+        const QString romFile = testRomPath();
+        const QString tools = testToolsPath();
+        if (romFile.isEmpty() || !QFileInfo::exists(romFile) || tools.isEmpty())
+            QSKIP("LORDLY_TEST_ROM and N64 toolchain required for CLI report regression tests");
+
+        try {
+            const QString libRoot = QStringLiteral(LORDLY_SOURCE_DIR);
+            const auto masterRom = Rom::open(romFile);
+            const auto catalog = loadCatalog();
+            bool edited = false;
+
+            // 2. createCharacter rejects misplaced squad/cell; createLegion hints commanderSquad.
+            auto pSave = Project::fromRom(masterRom, catalog);
+            try {
+                runAgentCommands(
+                    pSave,
+                    QJsonArray{QJsonObject{
+                        {"op", "save.edit"},
+                        {"newArmy", true},
+                        {"edits", QJsonArray{QJsonObject{{"action", "createCharacter"},
+                                                         {"classId", 2},
+                                                         {"squad", 0},
+                                                         {"cell", 4}}}}}},
+                    libRoot, tools, edited);
+                QFAIL("Expected createCharacter to reject squad/cell");
+            } catch (const Error &e) {
+                const QString msg = QString::fromUtf8(e.what());
+                QVERIFY2(msg.contains("fromReserve") && msg.contains("createSquad"),
+                         qPrintable(msg));
+            }
+            try {
+                runAgentCommands(
+                    pSave,
+                    QJsonArray{QJsonObject{
+                        {"op", "save.edit"},
+                        {"newArmy", true},
+                        {"edits", QJsonArray{QJsonObject{{"action", "createLegion"},
+                                                         {"squad", 0}}}}}},
+                    libRoot, tools, edited);
+                QFAIL("Expected createLegion to hint commanderSquad");
+            } catch (const Error &e) {
+                QVERIFY2(QString::fromUtf8(e.what()).contains("commanderSquad"), e.what());
+            }
+
+            // 3. playtest.seed validates custom class 165 against --project (not just vanilla --rom).
+            auto pCustom = Project::fromRom(masterRom, catalog);
+            const int newClassId = pCustom.appendClass(5, "War Marshal");
+            QCOMPARE(newClassId, 165);
+            QTemporaryDir tempDir;
+            QVERIFY(tempDir.isValid());
+            const QString donorPath = tempDir.filePath("war_marshal_donor.sra");
+            const QString seededPath = tempDir.filePath("war_marshal_seeded.sra");
+            runAgentCommands(
+                pCustom,
+                QJsonArray{
+                    QJsonObject{{"op", "save.edit"},
+                                {"newArmy", true},
+                                {"outputFile", donorPath},
+                                {"edits", QJsonArray{QJsonObject{{"action", "createSquad"},
+                                                                 {"recruitClassId", newClassId},
+                                                                 {"name", "Marshal"},
+                                                                 {"level", 10},
+                                                                 {"cell", 4}}}}},
+                    QJsonObject{{"op", "playtest.seed"},
+                                {"mission", "Tenne"},
+                                {"saveFile", donorPath},
+                                {"outputSave", seededPath}}},
+                libRoot, tools, edited);
+            QVERIFY(QFileInfo::exists(seededPath));
+            QFile seededFile(seededPath);
+            QVERIFY(seededFile.open(QIODevice::ReadOnly));
+            const auto seededDoc =
+                SaveDocument::open(masterRom, seededFile.readAll(),
+                                   int(pCustom.records(Table::Classes).size()));
+            QVERIFY(seededDoc.battery());
+
+            // 4. expansionPak C module compiles with #include "game/battle_roster_types.h".
+            auto pExp = Project::fromRom(masterRom, catalog);
+            const QString expHeaderSrc =
+                "#include \"game/battle_roster_types.h\"\n"
+                "int read_roster_class(const BattleRosterRecord *row) {\n"
+                "    return row->primary_class_id.bytes.low + row->level;\n"
+                "}\n";
+            const auto expCheck = runAgentCommands(
+                pExp,
+                QJsonArray{QJsonObject{
+                    {"op", "patch.check"},
+                    {"patch", QJsonObject{{"id", "exp_with_game_header"},
+                                          {"allocation", "expansionPak"},
+                                          {"language", "c"},
+                                          {"source", expHeaderSrc}}}}},
+                libRoot, tools, edited)[0]
+                                      .toObject();
+            QVERIFY2(expCheck["preflightPassed"].toBool(),
+                     qPrintable(QString::fromUtf8(QJsonDocument(expCheck).toJson())));
+
+            // 5. Failing save.edit invoked through LordlyCaliber-cli.exe exits with non-zero code 1.
+            const QString cliExe =
+                QDir(QCoreApplication::applicationDirPath()).filePath("LordlyCaliber-cli.exe");
+            if (QFileInfo::exists(cliExe)) {
+                const QString badCmdPath = tempDir.filePath("bad_save_edit.json");
+                const QString missingOut = tempDir.filePath("should_not_exist.sra");
+                QFile cmdFile(badCmdPath);
+                QVERIFY(cmdFile.open(QIODevice::WriteOnly));
+                cmdFile.write(QJsonDocument(
+                                  QJsonArray{QJsonObject{
+                                      {"op", "save.edit"},
+                                      {"newArmy", true},
+                                      {"outputFile", missingOut},
+                                      {"edits", QJsonArray{QJsonObject{{"action", "setTableValue"},
+                                                                       {"table", "consumables"},
+                                                                       {"row", 0}}}}}})
+                                  .toJson());
+                cmdFile.close();
+                QProcess proc;
+                proc.start(cliExe, {"--rom", romFile, "--commands", badCmdPath});
+                QVERIFY(proc.waitForFinished(60000));
+                QCOMPARE(proc.exitCode(), 1);
+                QVERIFY(!QFileInfo::exists(missingOut));
+            }
         } catch (const std::exception &e) {
             QFAIL(e.what());
         }

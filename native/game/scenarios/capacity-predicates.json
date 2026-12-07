@@ -1251,39 +1251,6 @@
       "source": ".set noat\n.set noreorder\n.globl lc_capacity_type_001535fc\n.type lc_capacity_type_001535fc, @function\nlc_capacity_type_001535fc:\naddu $at, $4, $zero\nandi $at, $at, 255\nbeq $at, $zero, pred_player\nnop\npred_enemy:\nlui $at, %hi(lc_enemy_types)\naddu $at, $at, $2\nlbu $2, %lo(lc_enemy_types)($at)\naddiu $2, $2, -2\nsltu $2, $zero, $2\nb pred_done\nnop\npred_player:\n.word 0x2c420064\npred_done:\n.word lc_displaced_0\nj lc_continue\nnop\n.size lc_capacity_type_001535fc, . - lc_capacity_type_001535fc\n"
     },
     {
-      "site": 1390748,
-      "hook": 1390748,
-      "address": 2149590828,
-      "kind": "plain",
-      "context": {
-        "kind": "poolFlag",
-        "register": 4,
-        "mask": 255
-      },
-      "expected": [
-        742522980,
-        135203
-      ],
-      "name": "lc_capacity_type_0015389c",
-      "bindings": {
-        "lc_continue": 2149590836,
-        "lc_displaced_0": 135203
-      },
-      "displaced": [
-        {
-          "symbol": "lc_displaced_0",
-          "site": 1390752
-        }
-      ],
-      "entryOffsets": {},
-      "owner": {
-        "start": 1390744,
-        "size": 180,
-        "retailSha256": "6f554612ae4cd6d2957f247db4e4a0aa82a648adc9f6bac34a66ec98cb1a2284"
-      },
-      "source": ".set noat\n.set noreorder\n.globl lc_capacity_type_0015389c\n.type lc_capacity_type_0015389c, @function\nlc_capacity_type_0015389c:\naddu $at, $4, $zero\nandi $at, $at, 255\nbeq $at, $zero, pred_player\nnop\npred_enemy:\nlui $at, %hi(lc_enemy_types)\naddu $at, $at, $2\nlbu $2, %lo(lc_enemy_types)($at)\naddiu $2, $2, -2\nsltu $2, $zero, $2\nb pred_done\nnop\npred_player:\n.word 0x2c420064\npred_done:\n.word lc_displaced_0\nj lc_continue\nnop\n.size lc_capacity_type_0015389c, . - lc_capacity_type_0015389c\n"
-    },
-    {
       "site": 1393292,
       "hook": 1393288,
       "address": 2149593368,

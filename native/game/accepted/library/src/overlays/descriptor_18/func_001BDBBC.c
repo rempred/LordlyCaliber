@@ -1,9 +1,7 @@
-typedef unsigned char u8;
-typedef signed int s32;
-typedef unsigned int u32;
+#include "game/panel_constructor.h"
 typedef struct { u8 b[0x76]; } ScriptObj;
 extern ScriptObj D_8022A2E8[];
-void func_001BDBBC();
+void func_001BDBBC(Panel *panel, s32 index);
 typedef void (*ScriptObjFn)(u8 *o);
 typedef struct {
     u32 w0;
@@ -12,7 +10,7 @@ typedef struct {
 extern GfxBB *gTitleCardDisplayListCursor;
 extern u8 D_80229FB8[];
 extern ScriptObjFn D_80229FA4[];
-void func_001BDBBC(void) {
+void func_001BDBBC(Panel *panel, s32 index) {
     GfxBB *g;
     s32 i;
     ScriptObjFn fn;

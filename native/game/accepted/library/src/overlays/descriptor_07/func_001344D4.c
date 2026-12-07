@@ -1,3 +1,4 @@
+#include "game/stage_map_draw.h"
 #include "game/combat_draw_commands.h"
 int func_0013466C(void *arg0);
 typedef unsigned char u8;

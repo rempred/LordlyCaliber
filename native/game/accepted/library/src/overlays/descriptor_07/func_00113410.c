@@ -1,3 +1,5 @@
+#include "game/stage_map_display.h"
+#include "game/stage_map_draw.h"
 typedef signed char s8;
 typedef unsigned char u8;
 typedef signed int s32;
@@ -12,8 +14,6 @@ extern f32 D_801F0DC4;
 extern f32 *D_8018F58C;
 extern u8 D_800E7A90[];
 s32 func_00131984(void);
-#include "game/camera_f63_view.h"
-s32 D_801AA8A4(s32 map, void *cam, f32 x, f32 y, f32 *out);
 void func_00113410(f32 speed) {
     f32 p[3];
     f32 dx;

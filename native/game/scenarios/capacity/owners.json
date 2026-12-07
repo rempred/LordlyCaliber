@@ -6,7 +6,7 @@
       "start": 1197344,
       "size": 2720,
       "address": 2149383648,
-      "sourceSha256": "c3d702b1853ac21d77bdf67eeed67415015b8f4f551abffe238aa1d30fad9504",
+      "sourceSha256": "2eadc6753aebef652ca648316805b2042bf3333f8e1a3c37772f3510e2f004e8",
       "retailSha256": "86ee425454232ff939c1cd97efde3d7d2d9043f9147a3c870e5cc61be2c79572",
       "symbols": {
         "D_801F1070": 2149519472,
@@ -46,6 +46,11 @@
       ],
       "headers": [
         {
+          "path": "include/game/stage_map_site.h",
+          "file": "game/accepted/library/include/game/stage_map_site.h",
+          "sha256": "69EDF712B4B797D5F506095DF3CAD1D66A5A9A038B2E5052468591BD2ABA7C93"
+        },
+        {
           "path": "include/game/unit_cleanup.h",
           "file": "game/accepted/library/include/game/unit_cleanup.h",
           "sha256": "9AB3B5592D6A432C18F42213D9AE91362CC2C27C374CF0DAF3919A9F8B84855C"
@@ -53,11 +58,11 @@
         {
           "path": "include/game/unit_record_lookup.h",
           "file": "game/accepted/library/include/game/unit_record_lookup.h",
-          "sha256": "A7DF18B9D5B398B05438659543AB093B38A0D58A6BD4F95C008D95A692585B77"
+          "sha256": "7D57B3E0347EF268C62789F10C49D4542C3D925D138E40B5E751726DED79682D"
         }
       ],
       "adaptedSource": "game/scenarios/capacity/squad_supply_end.c",
-      "adaptedSha256": "4512f35f5d397ff03135e5f374953c4e118e9820def3af4057be23497efa17ef"
+      "adaptedSha256": "f5ba3c507c1efc3a8d2bc3d5cf1effdab370043fda1063600ed06f0b73fbff2b"
     },
     {
       "source": "game/accepted/library/src/lib/func_00128E80.c",
@@ -137,7 +142,7 @@
       "start": 1663144,
       "size": 5776,
       "address": 2149669912,
-      "sourceSha256": "583cdc271bbaa9213779d70d786031f911cbe4d3a5acf95459cfec928ac4e020",
+      "sourceSha256": "4aa6fa39dc0c2c9e54a15c8a0695ccc87a112fa2ecab5022df02d0d554c6c146",
       "retailSha256": "9c56d2edc784bce4b789a3a5fe3a0226c10f9ec60cdd90dd27a2a41c834f46f6",
       "symbols": {
         "D_800E7AC6": 2148432582,
@@ -302,18 +307,28 @@
           "sha256": "04FE027AAB5703CAC223B0D6A1580D5933B2140190BD14C8C2F526925741E652"
         },
         {
+          "path": "include/game/ovl03_terrain_height.h",
+          "file": "game/accepted/library/include/game/ovl03_terrain_height.h",
+          "sha256": "9E84F982EB69474BB739F411DBA23996FEC477417C1011B0F48A0AF895CA322A"
+        },
+        {
           "path": "include/game/record_name_selection.h",
           "file": "game/accepted/library/include/game/record_name_selection.h",
           "sha256": "A3D36D7630D567FFBD271029FA0018FA9F6C6526A41F4EFF9F0FBCD2F0AFAD27"
         },
         {
+          "path": "include/game/stage_map_site.h",
+          "file": "game/accepted/library/include/game/stage_map_site.h",
+          "sha256": "69EDF712B4B797D5F506095DF3CAD1D66A5A9A038B2E5052468591BD2ABA7C93"
+        },
+        {
           "path": "include/game/unit_record_lookup.h",
           "file": "game/accepted/library/include/game/unit_record_lookup.h",
-          "sha256": "A7DF18B9D5B398B05438659543AB093B38A0D58A6BD4F95C008D95A692585B77"
+          "sha256": "7D57B3E0347EF268C62789F10C49D4542C3D925D138E40B5E751726DED79682D"
         }
       ],
       "adaptedSource": "game/scenarios/capacity/func_001960A8.c",
-      "adaptedSha256": "1ad74ca3861d3e9b3fd95d2eec28616fc251e8ab121989e05d92d1830297dae6"
+      "adaptedSha256": "a2262167d42ac0bd82562cdbe307c71ad256ddf1455e2a51d0cb7adf2dad7411"
     },
     {
       "source": "game/accepted/library/src/lib/func_00129068.c",
@@ -384,7 +399,7 @@
         {
           "path": "include/game/unit_record_lookup.h",
           "file": "game/accepted/library/include/game/unit_record_lookup.h",
-          "sha256": "A7DF18B9D5B398B05438659543AB093B38A0D58A6BD4F95C008D95A692585B77"
+          "sha256": "7D57B3E0347EF268C62789F10C49D4542C3D925D138E40B5E751726DED79682D"
         }
       ],
       "adaptedSource": "game/scenarios/capacity/func_0012A958.c",
@@ -428,7 +443,7 @@
         {
           "path": "include/game/unit_record_lookup.h",
           "file": "game/accepted/library/include/game/unit_record_lookup.h",
-          "sha256": "A7DF18B9D5B398B05438659543AB093B38A0D58A6BD4F95C008D95A692585B77"
+          "sha256": "7D57B3E0347EF268C62789F10C49D4542C3D925D138E40B5E751726DED79682D"
         }
       ],
       "adaptedSource": "game/scenarios/capacity/func_0012DA10.c",
@@ -556,7 +571,7 @@
         {
           "path": "include/game/unit_record_lookup.h",
           "file": "game/accepted/library/include/game/unit_record_lookup.h",
-          "sha256": "A7DF18B9D5B398B05438659543AB093B38A0D58A6BD4F95C008D95A692585B77"
+          "sha256": "7D57B3E0347EF268C62789F10C49D4542C3D925D138E40B5E751726DED79682D"
         }
       ],
       "adaptedSource": "game/scenarios/capacity/func_0012F8C0.c",
@@ -639,7 +654,7 @@
       "start": 1193048,
       "size": 920,
       "address": 2149379352,
-      "sourceSha256": "e851d47ec738790f6a6e164341f9c544de807872870d1173c6e877ddef787e06",
+      "sourceSha256": "7ce06c08ac039e60664d60a6266376c73f4c54d5c5c0dbb3298e8bd460267c9d",
       "retailSha256": "70ef2d5d56408ce6a25ace656871bb2240dca52ec8f168b2cd51239afd04f11a",
       "symbols": {
         "D_801F0E1A": 2149518874,
@@ -662,15 +677,22 @@
         "D_80196A2C": 2149149228,
         "D_801F0EBA": 2149519034
       },
+      "headers": [
+        {
+          "path": "include/game/unit_record_lookup.h",
+          "file": "game/accepted/library/include/game/unit_record_lookup.h",
+          "sha256": "7D57B3E0347EF268C62789F10C49D4542C3D925D138E40B5E751726DED79682D"
+        }
+      ],
       "adaptedSource": "game/scenarios/capacity/func_00123458.c",
-      "adaptedSha256": "efdcea55244edac9dda7d5bb6b859a6f409933072188ac2b88f624e388fab632"
+      "adaptedSha256": "d8c54846e3eb354a8c81b2044ce48209c0c02cd4d7f460d16ea520959849de66"
     },
     {
       "source": "game/accepted/library/src/battle/func_0021B0A0.c",
       "start": 2207904,
       "size": 576,
       "address": 2149416400,
-      "sourceSha256": "3a145ad0332528724db3c8d1eb07688dab1b103a9888a0b7b9f6655b31d09141",
+      "sourceSha256": "3e432c6f615977d165cf091fd7fbbf7b252cd7680f003ba5ff91c0b0e63cc602",
       "retailSha256": "df83c4cbff9c35b3622000b7c137750e8c0f0a0fee9f600634feb38961289068",
       "symbols": {
         "D_80190EBC": 2149125820,
@@ -698,7 +720,7 @@
         {
           "path": "include/game/battle_roster_record.h",
           "file": "game/accepted/library/include/game/battle_roster_record.h",
-          "sha256": "6FA4244F4FF4C59006E95A19ADD4C7E7342E298979B5854C5E6A5582C6252BA6"
+          "sha256": "5A3A19964F712ABBB9DB02B3B27B9C899D97E91906D5F0CEFDC0E90A4209DF88"
         },
         {
           "path": "include/game/battle_roster_types.h",
@@ -706,18 +728,23 @@
           "sha256": "FB035E8F1DB37D824FD8CB45C4408A029A063CB20C91596E89D391B8D5B64660"
         },
         {
+          "path": "include/game/battle_scene_steps.h",
+          "file": "game/accepted/library/include/game/battle_scene_steps.h",
+          "sha256": "0587734E2FBE7E61571D38F8F68F5DC79F5AB5A079C64E336812635BBF4B4350"
+        },
+        {
           "path": "include/game/combat_draw.h",
           "file": "game/accepted/library/include/game/combat_draw.h",
-          "sha256": "DEA4C4DDDEA3D523C088558D41D15EDFCCC28C9467F48DA03E779F4F2F1A0B08"
+          "sha256": "15BB649BC52A8A25C7C2DCF42D07AE7FB8B75525130BEDAD6894A84600FDC3F4"
         },
         {
           "path": "include/game/cutscene_panels.h",
           "file": "game/accepted/library/include/game/cutscene_panels.h",
-          "sha256": "0DE3106ACC1E7DDFEB22D8BA2B1F63E612EFC39D4F40C8162D5094BB63A42C98"
+          "sha256": "F2FFCA1CCEEB72F435E034FC09AA05E4D16D059C074C4DAD4658577A3B4AE78B"
         }
       ],
       "adaptedSource": "game/scenarios/capacity/func_0021B0A0.c",
-      "adaptedSha256": "36796a2a3d259cee0a6b62daee55d17ad5ac84717c2d4a2199b804321e0382ce"
+      "adaptedSha256": "5ac450775f03467a247793b29c8722626ceed9fb5149e0d5d9e6b1eb6a874a1b"
     },
     {
       "source": "game/accepted/library/src/battle/battle_roster_write_back_members.c",
@@ -756,7 +783,7 @@
         {
           "path": "include/game/battle_roster_record.h",
           "file": "game/accepted/library/include/game/battle_roster_record.h",
-          "sha256": "6FA4244F4FF4C59006E95A19ADD4C7E7342E298979B5854C5E6A5582C6252BA6"
+          "sha256": "5A3A19964F712ABBB9DB02B3B27B9C899D97E91906D5F0CEFDC0E90A4209DF88"
         },
         {
           "path": "include/game/battle_roster_types.h",
@@ -802,7 +829,7 @@
         {
           "path": "include/game/battle_roster_record.h",
           "file": "game/accepted/library/include/game/battle_roster_record.h",
-          "sha256": "6FA4244F4FF4C59006E95A19ADD4C7E7342E298979B5854C5E6A5582C6252BA6"
+          "sha256": "5A3A19964F712ABBB9DB02B3B27B9C899D97E91906D5F0CEFDC0E90A4209DF88"
         },
         {
           "path": "include/game/battle_roster_types.h",
@@ -812,6 +839,65 @@
       ],
       "adaptedSource": "game/scenarios/capacity/func_002ACA3C.c",
       "adaptedSha256": "a35ceb01d5c1d53079325ccddcea3c6c1f179cc260d8cef1ef00653484f53dcd"
+    },
+    {
+      "source": "game/accepted/library/src/lib/func_00153898.c",
+      "start": 1390744,
+      "size": 180,
+      "address": 2149590824,
+      "sourceSha256": "a0083447aa4ddd170573660ef08078f3aad207bc358048ef6e0dca606b02f0b3",
+      "retailSha256": "6f554612ae4cd6d2957f247db4e4a0aa82a648adc9f6bac34a66ec98cb1a2284",
+      "symbols": {
+        "D_80193BC0": 2149137344,
+        "D_80195560": 2149143904
+      },
+      "headers": [
+        {
+          "path": "include/common/types.h",
+          "file": "game/accepted/library/include/common/types.h",
+          "sha256": "943133AAE4A5A2DF5FC41F480D969DF1DAD701C2C238B70E2DB42E168C922AB7"
+        },
+        {
+          "path": "include/game/character_record.h",
+          "file": "game/accepted/library/include/game/character_record.h",
+          "sha256": "9A610D8DC6DCF34F9718D0EC806AEF3C257378339C67BB820AE6E91493AAFB37"
+        }
+      ],
+      "adaptedSource": "game/scenarios/capacity/func_00153898.c",
+      "adaptedSha256": "fce8cf2d7d3cd2c1ad702cc16d8fa4290f890ec563c429173edebe69e7c9f8d2"
+    },
+    {
+      "source": "game/accepted/library/src/lib/func_0023B048.c",
+      "start": 2338888,
+      "size": 456,
+      "address": 2149389544,
+      "sourceSha256": "b2c027a4402be5416591ec38ec7c5082d1163056e994aa2f29ae1a31c3b3f4db",
+      "retailSha256": "f2a86b5687ee9630eb48e705dcbb94224f51dd6738b5870f600cd3871a46e229",
+      "symbols": {
+        "D_801976E8": 2149152488,
+        "D_801936AC": 2149136044,
+        "D_801936E0": 2149136096,
+        "D_801936A7": 2149136039,
+        "D_801971F0": 2149151216,
+        "memset_00023780": 2148086656,
+        "D_801953F2": 2149143538,
+        "D_80195560": 2149143904,
+        "func_0023A3A0": 2149386304
+      },
+      "headers": [
+        {
+          "path": "include/common/types.h",
+          "file": "game/accepted/library/include/common/types.h",
+          "sha256": "943133AAE4A5A2DF5FC41F480D969DF1DAD701C2C238B70E2DB42E168C922AB7"
+        },
+        {
+          "path": "include/game/character_record.h",
+          "file": "game/accepted/library/include/game/character_record.h",
+          "sha256": "9A610D8DC6DCF34F9718D0EC806AEF3C257378339C67BB820AE6E91493AAFB37"
+        }
+      ],
+      "adaptedSource": "game/scenarios/capacity/func_0023B048.c",
+      "adaptedSha256": "52b789d8b84e42f373ae84dc8f87adedf1659868fbd530c4d544031e68fdb083"
     }
   ]
 }

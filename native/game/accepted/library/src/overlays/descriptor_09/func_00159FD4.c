@@ -1,34 +1,13 @@
+#include "game/ovl09_draw.h"
 #include "game/cutscene_panels.h"
+#include "game/selection_display_rows.h"
+#include "game/texture_load_calls.h"
 #include "game/character_record.h"
 #include "game/scenario_source_record.h"
 #include "game/combat_draw_commands.h"
 #include "game/display_list_cursor.h"
 
-typedef struct {
-    union {
-        struct {
-            u8 field00;
-            u8 selected_index;
-            u8 field02;
-            u8 first_index;
-        } bytes;
-        struct {
-            s16 selected_index;
-            u16 first_index;
-        } words;
-    } indices;
-    s16 first_drawn_row;
-    s16 last_drawn_row;
-    s16 field08;
-} SelectionPage;
 
-typedef struct {
-    void *record;
-    u8 field04;
-    u8 source_index;
-    u8 field06;
-    u8 flags;
-} SelectionDisplayRow;
 
 typedef struct {
     void *record;
@@ -37,13 +16,6 @@ typedef struct {
 } SelectionModeOneRow;
 
 
-typedef struct {
-    void *record;
-    u8 source_index;
-    u8 field_05;
-    u8 marker_flags;
-    u8 label_flags;
-} SelectionModeThreeRow;
 
 typedef struct {
     u8 field_00[3];
@@ -51,18 +23,6 @@ typedef struct {
     u8 field_04[8];
 } SelectionMarkerFlagRow;
 
-typedef struct {
-    u8 pad00[0x5E];
-    u8 mode;
-    u8 pad5F[0x379];
-    SelectionModeThreeRow mode_three_rows[64];
-    u8 pad5D8[0x1B];
-    u8 flag5F3;
-    u8 pad5F4;
-    u8 field5F5;
-    u8 pad5F6[0xE];
-    SelectionPage pages[4];
-} SelectionState;
 
 typedef struct { s32 value[4]; } FourValues;
 typedef struct { s32 value[10]; } TenValues;
@@ -76,7 +36,6 @@ typedef struct {
     FourValues row_icon_tiles;
 } SelectionDrawWork;
 
-extern SelectionState *D_80213778;
 extern s32 D_801F0DE0;
 typedef struct DisplayUnit {
     u32 flags;
@@ -117,25 +76,14 @@ void func_0004cb6c(s32, s32, s32, s32, s32, s32, s32);
 void func_0004ef34(void *, s32, s32);
 void func_0004fe04(u8 *);
 void func_000523b4(s32);
-void func_8017D6D0(void *, u32, u32, u32, s32, s32, s32);
 s32 func_0005c110(s32);
-void func_000e495c(s32);
-void func_000E4BE0(u32, s32, s32);
-void func_000E4C54(u32, s32, s32);
-void func_000E4DC8(u32, s32, s32);
-void func_000E4FE4(u32, s32, s32, u32, s32);
 s32 func_0012E968(void *);
 void func_00130D74(u16, s8 *, u8 *);
-void func_00151BA8(s32, s32);
 void func_00151F40(s32, s32, s32);
 void func_001520E0(void *, void *, u16, u16, u16);
 void func_0015239C(u32);
 void func_00152448(u32);
 void func_001524F4(s32, s32, s32, s32);
-s32 func_00158380(s8, s32, void *, void *, void *, void *);
-u8 func_001584F0(SelectionDisplayRow *, u8, u8);
-u8 func_001585DC(SelectionDisplayRow *, u8, u8, u8);
-u8 func_001586AC(SelectionDisplayRow *, u8, u8);
 
 extern const FourValues D_80214DB4;
 extern const FourValues D_80214DC4;
@@ -837,7 +785,7 @@ select_marker:
                             u32 fill_left_clip;
 
                             squad_index = func_00158380((s8)D_80213778->mode, display_row_index, D_80213778->pages,
-                                &D_80213778->pad5F[1], &D_80213778->pad5F[0x259], &D_80213778->pad5F[0x2F9]);
+                                &D_80213778->list.bytes[0x0], &D_80213778->list.bytes[0x258], &D_80213778->list.bytes[0x2F8]);
                             fatigue_unit = D_801F0CB0[squad_index];
                             group_slot = ((fatigue_unit->flags & 0x80) == 0) * 4;
                             digit_selected = 0;
@@ -1365,7 +1313,7 @@ select_marker:
         {
             COMBAT_DRAW_PAIR(0xE7000000, 0);
             if (selected_page->first_drawn_row <= selected_page->last_drawn_row) {
-                func_8017D6D0(draw_panel, (u32) selected_page->indices.bytes.first_index, (u8)selected_page->first_drawn_row, (u8)selected_page->last_drawn_row, draw_panel->field34 - 4, draw_panel->field30 + 0xC, draw_panel->field38 - 0xC);
+                func_000535d0(draw_panel, (u32) selected_page->indices.bytes.first_index, (u8)selected_page->first_drawn_row, (u8)selected_page->last_drawn_row, draw_panel->field34 - 4, draw_panel->field30 + 0xC, draw_panel->field38 - 0xC);
             }
         }
     }

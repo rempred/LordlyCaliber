@@ -31,7 +31,6 @@ s32 func_0020BFE4();
 s32 func_0020C24C(void *);
 void *battle_roster_lookup_actor(unsigned int index);
 u8 func_0020D434(s32);
-s32 func_0020D4C8(void *, u32);
 s32 battle_roster_find_actor_index(void *);
 void func_0021D200(s32, s32, void *);
 void func_0021D230(s32, s32, void *, s32);
@@ -803,7 +802,7 @@ mode_done:;
             temp_v0_1607 = func_00237750(arg0, var_s3_51, 1, sp1BC, 0);
             sp1BC = temp_v0_1607;
             func_0021D334(0x1F, sp16C + sp184 + prefix.buffer[0], arg0, 2, temp_v0_1607 >> 8, (s32) ((u8)sp1BC), (s32) sp1C7, (s32) (*(u8 *)((s8 *)(*(void **)0x801CE8C0) + (0x823))), 0);
-            (*(u16 *)((s8 *)(arg0) + (0x20))) = (u16) ((*(u16 *)((s8 *)(arg0) + (0x20))) + func_0020D4C8(arg0, (u32) sp1BC));
+            (*(u16 *)((s8 *)(arg0) + (0x20))) = (u16) ((*(u16 *)((s8 *)(arg0) + (0x20))) + func_0020D4C8(arg0, sp1BC));
         }
     }
     pair[0] = battle_roster_find_actor_index(arg0);
@@ -870,7 +869,3 @@ output_copy:
     *sp15C = sp16C;
     return 1;
 }
-
-
-
-

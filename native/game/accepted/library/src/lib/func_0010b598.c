@@ -1,3 +1,4 @@
+#include "game/scenario_19c760.h"
 #include "common/types.h"
 
 typedef struct {
@@ -24,7 +25,6 @@ void func_80090010(void *, s32);
 void func_8009DA50(u32 rom_address, u8 *destination, u32 bytes);
 void func_80093380(void *, s32);
 s32 func_801DA228(ScenarioB040Record *);
-void func_8021B1B0(s32);
 
 void func_0010B598(void)
 {

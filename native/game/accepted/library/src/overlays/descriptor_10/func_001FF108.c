@@ -1,3 +1,4 @@
+#include "game/battle_scene_steps.h"
 typedef unsigned char u8;
 typedef unsigned short u16;
 typedef signed int s32;
@@ -36,7 +37,6 @@ extern inline void func_001FB14C(u8 *p) {
         func_000016C4(p);
     }
 }
-void func_001F0F90(s32 o);
 void func_00205988(s32 a, s32 b);
 void func_00200684(void);
 void func_001FF108(void) {
@@ -48,7 +48,7 @@ void func_001FF108(void) {
     func_000016C4(D_801D0770.buf7C);
     func_000016C4(D_801D0770.buf80);
     for (i = 0; i < D_801D0770.nObjs; i++) {
-        func_001F0F90(*(s32 *)(D_801D0770.objs + i * 0xF8));
+        func_001F0F90(*(void **)(D_801D0770.objs + i * 0xF8));
     }
     func_000016C4(D_801D0770.objs);
     func_000016C4(D_801D0770.buf6C);

@@ -20,7 +20,8 @@ struct StoryNode {
 class StoryRoutes {
   public:
     explicit StoryRoutes(const Rom &);
-    QVector<StoryRoute> routes(int node, int chaos = 50, QMap<int, int> flags = {}) const;
+    QVector<StoryRoute> routes(int node, int chaos = 50, QMap<int, int> flags = {},
+                               bool *usedChaos = nullptr) const;
     QMap<int, QByteArray> scripts;
     QMap<int, QVector<int>> keys;
     QMap<int, StoryNode> nodes;

@@ -1,6 +1,6 @@
+#include "game/scenario_loader_1a4c10.h"
 #include "game/panel_constructor.h"
 extern void *D_80219650;
-void func_001A838C(Panel *, s32);
 void func_001A8318(void) {
     void **p = &D_80219650;
     if (*p == ((void *)0)) {

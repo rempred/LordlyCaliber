@@ -1,3 +1,4 @@
+#include "game/scenario_loader_171ea0.h"
 #include "game/boot_state_slot_callbacks.h"
 
 struct Panel;
@@ -44,8 +45,6 @@ void D_8020CDA0(s32 se);
 extern u16 *D_800C4BDC;
 extern s32 D_801F1070;
 extern u8 D_801951B0[][0x24];
-void func_001723B4();
-void func_001726A0();
 void func_00172364(void);
 void func_00171FE8(int slot) {
     u8 *loc = D_801951B0[0];

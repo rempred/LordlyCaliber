@@ -1,4 +1,4 @@
-#include "game/cutscene_panels.h"
+#include "game/panel_constructor.h"
 #include "game/story_event_entry.h"
 
 extern u8 D_8023E5FF[];
@@ -15,7 +15,6 @@ typedef struct PanelRect {
 } PanelRect;
 
 extern Panel *func_00051eb0(u16, u8, PanelCallback, s16, s16, s16, s16, s16, s16, s16, s16);
-extern Panel *func_00051f74(s32, s32, PanelCallback, s32, s32, s32, s32);
 extern void func_00296F98(Panel *, s32);
 extern void func_0029700C(Panel *, s32);
 extern void func_0029709C(Panel *, s32);

@@ -1,3 +1,4 @@
+#include "game/loader_scene.h"
 typedef unsigned char u8;
 typedef signed short s16;
 typedef unsigned short u16;
@@ -44,10 +45,9 @@ typedef struct {
     BObj *objs[1];
 } Battle;
 extern Battle *D_8022A974;
-typedef struct { s32 v[3]; } Pt29C;
-void func_0029CD64(s32 *a, f32 *out, s32 b, s32 c);
-extern Pt29C D_80239240;
-void func_002A0390(s32 a0, s32 a1, s32 a2, s32 arg0);
+typedef struct Vec3f { f32 x, y, z; } Vec3f;
+extern Vec3f D_80239240;
+void func_002A0390(void);
 typedef struct {
     u16 flags;
     u8 flags2;
@@ -83,8 +83,9 @@ typedef struct {
     u8 unkA4[4];
 } Scene;
 extern Scene g_state_slot_records[];
-void func_002A0390(s32 a0, s32 a1, s32 a2, s32 arg0) {
-    Pt29C p;
+void func_002A0390(void) {
+    s32 projected_x;
+    Vec3f p;
     f32 out[2];
     s16 i;
     p = D_80239240;
@@ -94,18 +95,18 @@ void func_002A0390(s32 a0, s32 a1, s32 a2, s32 arg0) {
         if (o != ((void *)0) && (y = (u32)D_8022A974->units[i]) != 0) {
             s16 n = o[0];
             if (!(g_state_slot_records[n].unk8A & 0x40) && (g_state_slot_records[n].flags & 0x8000)) {
-                func_0029CD64(p.v, out, y + 0xA0, arg0);
-                arg0 = out[0];
+                func_0029CD64(&p, out, (void *)(y + 0xA0));
+                projected_x = out[0];
                 if (out[1] < (s16)(o[2] * 14 + 0x31)) {
                     y = (s32)out[1] - 0x14;
                 } else {
                     y = (s32)out[1] - 0x2D;
                 }
                 {
-                    u8 xh = (u32)arg0 >> 8;
+                    u8 xh = (u32)projected_x >> 8;
                     u8 yh = y >> 8;
                     g_state_slot_records[n].unk8C = xh;
-                    g_state_slot_records[n].unk8D = arg0;
+                    g_state_slot_records[n].unk8D = projected_x;
                     g_state_slot_records[n].unk94 = yh;
                     g_state_slot_records[n].unk95 = y;
                 }

@@ -14,4 +14,7 @@ typedef struct CombatDrawVertex {
 
 extern void func_002103EC(CombatDrawVertex *, int, int, int, int);
 
+int func_00201E08(int size, int width, int height);
+int D_801BE978(int size, int width, int height);
+
 #endif

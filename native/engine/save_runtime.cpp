@@ -78,17 +78,18 @@ void SavePlacement::verify(const QByteArray &rom) const {
     if (version >= 2)
         for (const auto value : catalog["pakOwners"].toArray()) {
             const auto row = value.toObject();
-            const auto start = row["fragment"].toInt(), size = row["fragmentSize"].toInt();
+            const auto start = row["start"].toInt(), size = row["size"].toInt();
             int calls = 0;
             for (int at = start; at < start + size; at += 4) {
                 const auto word = u32(rom, at);
                 if (word >> 26 == 3) {
-                    entry(0x80000000U | ((word & 0x3ffffffU) << 2));
-                    ++calls;
+                    const quint32 target = 0x80000000U | ((word & 0x3ffffffU) << 2);
+                    if (target >= ramAddress && target < ramAddress + codeBytes)
+                        ++calls;
                 }
             }
             if (calls != 1)
-                throw Error("Controller Pak fragment is missing its compiled save call");
+                throw Error("Controller Pak owner is missing its compiled save call");
         }
     if (version >= 3)
         for (const auto value : catalog["lifecycleOwners"].toArray()) {

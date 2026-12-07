@@ -92,7 +92,7 @@ class DialogueCommand final : public QUndoCommand {
 } // namespace
 DialogueInspector::DialogueInspector(Project *project, QUndoStack *undo,
                                      std::function<void()> changed, QWidget *parent)
-    : DialogueInspector(project->rom(), parent) {
+    : DialogueInspector(project->rom(), false, parent) {
     project_ = project;
     preview_->setPortraitProvider([project](int id,bool variant) {
         project->loadAvatarArtwork();
@@ -148,7 +148,11 @@ DialogueInspector::DialogueInspector(Project *project, QUndoStack *undo,
     loadArchive();
 }
 
-DialogueInspector::DialogueInspector(const Rom &rom, QWidget *parent) : QWidget(parent), rom_(rom) {
+DialogueInspector::DialogueInspector(const Rom &rom, QWidget *parent)
+    : DialogueInspector(rom, true, parent) {}
+
+DialogueInspector::DialogueInspector(const Rom &rom, bool initialLoad, QWidget *parent)
+    : QWidget(parent), rom_(rom) {
     auto layout = new QVBoxLayout(this);
     returnBar_ = new QWidget;
     returnBar_->setObjectName("dialogueReturnBar");
@@ -302,7 +306,8 @@ DialogueInspector::DialogueInspector(const Rom &rom, QWidget *parent) : QWidget(
         archives_->setEnabled(false);
         return;
     }
-    loadArchive();
+    if (initialLoad)
+        loadArchive();
 }
 void DialogueInspector::loadArchive(int row) {
     const QSignalBlocker sourceBlock(source_);

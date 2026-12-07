@@ -20,14 +20,18 @@ StoryRoutes::StoryRoutes(const Rom &rom) {
             at + 4 + length > quint64(b.size()))
             throw Error("Event resource exceeds its ROM envelope");
         qsizetype consumed = 0;
-        auto script = decodeLzss(b.mid(at + 8, length - 4), decoded, &consumed);
+        auto script = decodeLzssSlice(b, qsizetype(at + 8), qsizetype(length - 4),
+                                      qsizetype(decoded), &consumed);
         if (consumed != length - 4)
             throw Error("Event resource size mismatch");
         scripts[row] = script;
         QSet<int> selected;
-        for (int i = 0; i + 5 < script.size(); i += 2)
-            if (u8(script, i) == 0x68 && script.mid(i + 2, 4) == QByteArray::fromHex("70e970e7"))
-                selected << u8(script, i + 1);
+        const auto *s = reinterpret_cast<const quint8 *>(script.constData());
+        const qsizetype scriptSize = script.size();
+        for (qsizetype i = 0; i + 5 < scriptSize; i += 2)
+            if (s[i] == 0x68 && s[i + 2] == 0x70 && s[i + 3] == 0xe9 && s[i + 4] == 0x70 &&
+                s[i + 5] == 0xe7)
+                selected << s[i + 1];
         keys[row] = selected.values();
         std::sort(keys[row].begin(), keys[row].end());
     }
@@ -62,7 +66,10 @@ StoryRoutes::StoryRoutes(const Rom &rom) {
         }
     }
 }
-QVector<StoryRoute> StoryRoutes::routes(int node, int chaos, QMap<int, int> flags) const {
+QVector<StoryRoute> StoryRoutes::routes(int node, int chaos, QMap<int, int> flags,
+                                        bool *usedChaos) const {
+    if (usedChaos)
+        *usedChaos = false;
     if (!nodes.contains(node) || chaos < 0 || chaos > 100)
         throw Error("Invalid story entry");
     const auto &world = scripts[0];
@@ -111,9 +118,11 @@ QVector<StoryRoute> StoryRoutes::routes(int node, int chaos, QMap<int, int> flag
                     r[op & 7] = 1;
                 else if (arg == 0xf9)
                     r[op & 7] = node;
-                else if (arg == 0xff)
+                else if (arg == 0xff) {
+                    if (usedChaos)
+                        *usedChaos = true;
                     r[op & 7] = chaos;
-                else
+                } else
                     throw Error("Unsupported world-entry property");
             } else if (op == 0x71 && arg == 0x60)
                 s.known[r[0]] = s.writes[r[0]] = bool(r[1]);
@@ -125,7 +134,7 @@ QVector<StoryRoute> StoryRoutes::routes(int node, int chaos, QMap<int, int> flag
                 s.pc += 2 + 2 * qint16((arg << 8) | (r[0] & 255));
                 continue;
             }
-            else if (op >= 0xa0 && QSet<int>{1,2,3,6,7,11,12,13,14,15}.contains(op&15)) {
+            else if (op >= 0xa0 && ((1u << (op & 15)) & 0xf8ceu) != 0) {
                 const int low=op&15, relation=op>>4;
                 int left=r[low>=12?low&3:(low>>2)&3],right=low>=12?0:r[low&3];
                 if(relation>=12){left=qint16(left);right=qint16(right);}

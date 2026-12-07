@@ -1,3 +1,4 @@
+#include "game/battle_effect_updates.h"
 void bzero(void *memory, unsigned int bytes);
 typedef unsigned char u8;
 typedef unsigned short u16;
@@ -17,7 +18,9 @@ typedef struct {
     u8 padC[0x3C];
     u32 step;
 } Glow224;
-void func_002287D8(u16 msg, u8 *o, Glow224 *a) {
+void func_002287D8(u16 msg, void *effect_data, void *animation_data) {
+    u8 *o = effect_data;
+#define a ((Glow224 *)animation_data)
     u32 i;
     switch (msg) {
         case 0:
@@ -49,3 +52,5 @@ void func_002287D8(u16 msg, u8 *o, Glow224 *a) {
             break;
     }
 }
+
+#undef a

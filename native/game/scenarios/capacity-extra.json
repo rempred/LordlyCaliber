@@ -234,24 +234,6 @@
       "source": ".set noat\n.set noreorder\n.globl lc_capacity_extra_00045f30\n.type lc_capacity_extra_00045f30, @function\nlc_capacity_extra_00045f30:\nj lc_enemy_reset_army\nnop\n.size lc_capacity_extra_00045f30, . - lc_capacity_extra_00045f30\n"
     },
     {
-      "site": 2338888,
-      "end": 2338896,
-      "address": 2149389544,
-      "name": "lc_capacity_extra_0023b048",
-      "reason": "Dedicated source60 for temporary encounter",
-      "owner": {
-        "start": 2338888,
-        "size": 472,
-        "retailSha256": "153f6808ba4c8a4de0167b7925d83cd100b658ebb81f53b229fd6f5acd670394"
-      },
-      "expected": [
-        666763216,
-        2947743780
-      ],
-      "bindings": {},
-      "source": ".set noat\n.set noreorder\n.globl lc_capacity_extra_0023b048\n.type lc_capacity_extra_0023b048, @function\nlc_capacity_extra_0023b048:\nj lc_capacity_neutral_construct\nnop\n.size lc_capacity_extra_0023b048, . - lc_capacity_extra_0023b048\n"
-    },
-    {
       "site": 2211756,
       "end": 2211908,
       "address": 2149420252,

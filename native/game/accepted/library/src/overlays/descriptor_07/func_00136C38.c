@@ -70,7 +70,7 @@ typedef struct DisplayUnit {
 extern DisplayUnit *D_801F0CB0[];
 extern void *D_801F0BCC;
 extern void func_00023780(void *destination, u32 bytes);
-extern u8 func_00040FF4(u8 alternate, u8 target);
+#include "game/member_sprite_count.h"
 extern u8 D_8016DE1C(s32 primary_class_id, s32 secondary_class_id);
 extern s32 func_00043e18(s32 primary_class_id, s32 secondary_class_id);
 extern s32 func_0005c110(s32 flag);

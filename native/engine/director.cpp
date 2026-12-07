@@ -3,6 +3,10 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QtConcurrent>
+#include <exception>
+#include <mutex>
+#include <vector>
 
 namespace lordly {
 namespace {
@@ -133,14 +137,24 @@ Directors Directors::load(const Rom &rom) {
     if (!size || size % 4 || size > 65536 * 4 || quint64(table) + 4 + size > quint64(bytes.size()))
         throw Error("Invalid Director selector directory");
     const auto names = catalog()["names"].toObject();
+    const auto selectorNames = catalog()["selectorNames"].toObject();
+    // Ensure grammar is initialized once before worker threads read it.
+    (void)Directors::grammar();
     Directors result;
     qsizetype retained = 0;
+    struct PendingResource {
+        quint32 key = 0, entry = 0, stored = 0, decoded = 0;
+        int firstSelector = 0;
+        DirectorResource resource;
+    };
+    std::vector<PendingResource> pending;
+    QHash<quint32, qsizetype> pendingIndex;
     for (int i = 0; i < int(size / 4); ++i) {
         const auto key = u32(bytes, table + 4 + i * 4);
         result.selectors_ << key;
         if (!key)
             continue;
-        if (!result.resources_.contains(key)) {
+        if (!pendingIndex.contains(key)) {
             if (key >= 0x10000000 || key % 2)
                 throw Error("Invalid Director resource key");
             const quint32 entry = key + base, stored = u32(bytes, entry),
@@ -149,22 +163,38 @@ Directors Directors::load(const Rom &rom) {
                 quint64(entry) + 4 + stored > quint64(bytes.size()) ||
                 (retained += decoded) > 128 * 1024 * 1024)
                 throw Error("Director resource exceeds its envelope or memory budget");
-            DirectorResource resource;
-            resource.key = key;
-            resource.envelope = entry;
-            resource.program =
-                DirectorProgram::decode(decodeLzss(bytes.mid(entry + 8, stored - 4), decoded));
-            if (resource.program.resourceClass() < 0)
-                throw Error("Directory-selected Director stream has no terminal resource class");
-            const auto name = names[QString::number(key)].toObject();
-            // A modified stream keeps its selector identity, but not a claimed
-            // match to the recorded content. No saved payload is substituted.
-            resource.name = name["name"].toString(
-                catalog()["selectorNames"].toObject()[QString::number(i)].toString(
-                    QString("Director %1").arg(i)));
-            result.resources_.insert(key, std::move(resource));
+            pendingIndex.insert(key, qsizetype(pending.size()));
+            pending.push_back({key, entry, stored, decoded, i, {}});
         }
-        result.resources_[key].selectors << i;
+        pending[size_t(pendingIndex.value(key))].resource.selectors << i;
+    }
+    std::exception_ptr workerError;
+    std::mutex errorMutex;
+    QtConcurrent::blockingMap(pending, [&](PendingResource &item) {
+        try {
+            item.resource.key = item.key;
+            item.resource.envelope = item.entry;
+            item.resource.program = DirectorProgram::decode(
+                decodeLzssSlice(bytes, qsizetype(item.entry + 8), qsizetype(item.stored - 4),
+                                qsizetype(item.decoded)));
+            if (item.resource.program.resourceClass() < 0)
+                throw Error("Directory-selected Director stream has no terminal resource class");
+        } catch (...) {
+            std::lock_guard<std::mutex> lock(errorMutex);
+            if (!workerError)
+                workerError = std::current_exception();
+        }
+    });
+    if (workerError)
+        std::rethrow_exception(workerError);
+    for (auto &item : pending) {
+        const auto name = names[QString::number(item.key)].toObject();
+        // A modified stream keeps its selector identity, but not a claimed
+        // match to the recorded content. No saved payload is substituted.
+        item.resource.name = name["name"].toString(
+            selectorNames[QString::number(item.firstSelector)].toString(
+                QString("Director %1").arg(item.firstSelector)));
+        result.resources_.insert(item.key, std::move(item.resource));
     }
     // These are default names for retail selector identities. Explicit project
     // names and authored scenes take precedence in ScenePrograms::displayName.
@@ -183,12 +213,14 @@ Directors Directors::load(const Rom &rom) {
     if (!continuationSize || continuationSize % 4 || continuationSize > 254 * 4 ||
         quint64(continuationTable) + 4 + continuationSize > quint64(bytes.size()))
         throw Error("Invalid Director continuation directory");
+    std::vector<PendingResource> pendingCont;
+    QHash<quint32, qsizetype> pendingContIndex;
     for (int i = 0; i < int(continuationSize / 4); ++i) {
         const auto key = u32(bytes, continuationTable + 4 + i * 4);
         result.continuationSelectors_ << key;
         if (!key)
             continue;
-        if (!result.continuations_.contains(key)) {
+        if (!pendingContIndex.contains(key)) {
             if (key >= 0x10000000 || key % 2)
                 throw Error("Invalid continuation resource key");
             const auto at = base + key, stored = u32(bytes, at), decoded = u32(bytes, at + 4);
@@ -196,15 +228,31 @@ Directors Directors::load(const Rom &rom) {
                 quint64(at) + 4 + stored > quint64(bytes.size()) ||
                 (retained += decoded) > 128 * 1024 * 1024)
                 throw Error("Continuation exceeds its resource envelope or memory budget");
-            auto program =
-                DirectorProgram::decode(decodeLzss(bytes.mid(at + 8, stored - 4), decoded));
-            if (program.commands.last().opcode != 0x80000001)
-                throw Error("Continuation lacks a terminal command");
-            result.continuations_.insert(
-                key, {key, at, {}, QString("Continuation %1").arg(i), std::move(program)});
+            pendingContIndex.insert(key, qsizetype(pendingCont.size()));
+            pendingCont.push_back({key, at, stored, decoded, i, {}});
         }
-        result.continuations_[key].selectors << i;
+        pendingCont[size_t(pendingContIndex.value(key))].resource.selectors << i;
     }
+    QtConcurrent::blockingMap(pendingCont, [&](PendingResource &item) {
+        try {
+            item.resource.key = item.key;
+            item.resource.envelope = item.entry;
+            item.resource.name = QString("Continuation %1").arg(item.firstSelector);
+            item.resource.program = DirectorProgram::decode(
+                decodeLzssSlice(bytes, qsizetype(item.entry + 8), qsizetype(item.stored - 4),
+                                qsizetype(item.decoded)));
+            if (item.resource.program.commands.last().opcode != 0x80000001)
+                throw Error("Continuation lacks a terminal command");
+        } catch (...) {
+            std::lock_guard<std::mutex> lock(errorMutex);
+            if (!workerError)
+                workerError = std::current_exception();
+        }
+    });
+    if (workerError)
+        std::rethrow_exception(workerError);
+    for (auto &item : pendingCont)
+        result.continuations_.insert(item.key, std::move(item.resource));
     return result;
 }
 } // namespace lordly

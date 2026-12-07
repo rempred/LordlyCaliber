@@ -1,8 +1,7 @@
+#include "game/scenario_18f100_panels.h"
 #include "game/combat_draw_commands.h"
-typedef signed int s32;
-typedef unsigned int u32;
 extern void *D_801F3654;
-void func_00191BCC(s32 x, s32 y) {
+void func_00191BCC(s32 x, s32 y, Panel *panel) {
     { CombatDrawCommand *_g = D_800E9BA0++; _g->first = (0xE3001001); _g->second = (0); };
     { CombatDrawCommand *_g = D_800E9BA0++; _g->first = (0xFD100000); _g->second = ((u32)D_801F3654); };
     { CombatDrawCommand *_g = D_800E9BA0++; _g->first = (0xF5100000); _g->second = (0x7080200); };

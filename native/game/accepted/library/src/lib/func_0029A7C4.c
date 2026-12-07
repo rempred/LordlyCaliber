@@ -1,3 +1,4 @@
+#include "game/loader_scene.h"
 void bzero(void *p, int n);
 typedef unsigned char u8;
 typedef signed short s16;
@@ -28,10 +29,8 @@ typedef struct {
     void *p1BB4[20];
 } Battle29;
 extern Battle29 *D_8022A974;
-void func_0029E7E0(u8 *e);
 s32 func_002A13EC(s32 a, s32 b, s32 c, s32 d);
 void *func_0002CD70(void *p, s32 c, u32 n);
-void func_0029F5E8();
 s32 func_0029A7C4(u8 i, s32 kind, s32 sub, s32 mode, s32 x, s32 y, s32 layer, s32 time, s32 flags) {
     u8 *e;
     if ((*(u8 * *)((u8 *)(D_8022A974) + (0x1AC0 + i * 4))) != ((void *)0)) {

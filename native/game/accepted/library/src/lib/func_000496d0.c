@@ -7,9 +7,9 @@ typedef struct {
 } SceneSlot;
 extern u8 D_8019EE50[];
 extern SceneSlot D_800E82CA[];
-s32 func_00007714(void *p);
+s32 func_00007714(unsigned int p);
 void func_000496d0(void) {
-    s32 i = func_00007714(D_8019EE50);
+    s32 i = func_00007714((unsigned int)D_8019EE50);
     if (i >= 0) {
         D_800E82CA[i].b[0] |= 2;
     }

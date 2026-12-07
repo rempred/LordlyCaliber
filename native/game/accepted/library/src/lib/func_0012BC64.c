@@ -1,3 +1,4 @@
+#include "game/ovl03_terrain_height.h"
 #include "game/route_record.h"
 
 typedef float f32;
@@ -26,7 +27,6 @@ extern s32 func_0012B440(RuntimeUnit *first, RuntimeUnit *second, s32 selector,
 extern f32 func_0002CB80(f32 dx, f32 dz);
 extern f32 func_800907F0(f32 angle);
 extern f32 func_80092DB0(f32 angle);
-extern f32 func_801A63FC(s32 selector, f32 x, f32 z);
 
 static inline f32 member_angle(RuntimeUnit *unit, f64 factor)
 {

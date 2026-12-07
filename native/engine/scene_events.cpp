@@ -41,7 +41,7 @@ QByteArray decode(const Rom &rom, quint32 key) {
     if (size < 4 || size > 1024 * 1024 || !decoded || decoded > 131070 || decoded % 2 ||
         at + 4 + size > quint64(rom.bytes().size()))
         throw Error("Event row exceeds its resource or cursor bounds");
-    return decodeLzss(rom.bytes().mid(at + 8, size - 4), decoded);
+    return decodeLzssSlice(rom.bytes(), qsizetype(at + 8), qsizetype(size - 4), qsizetype(decoded));
 }
 bool isMissionVictory(const QJsonObject &tree) {
     return tree["id"] == "mission-victory" && tree["group"] == 5;
@@ -275,8 +275,9 @@ SceneEvents SceneEvents::load(Rom rom) {
         result.bindings_ = placement->eventBindings;
         result.flags_ = placement->eventFlags;
     }
+    const auto catalogRows = catalog()["rows"].toArray();
     for (int row = 0; row < count; ++row) {
-        const auto info = row < retailRowCount ? catalog()["rows"].toArray()[row].toObject() : QJsonObject{};
+        const auto info = row < retailRowCount ? catalogRows[row].toObject() : QJsonObject{};
         const auto key = u32(rom.bytes(), SceneProgramResources::eventWord(row));
         if (key == quint32(info["key"].toInteger()))
             continue;

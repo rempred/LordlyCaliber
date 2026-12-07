@@ -1228,13 +1228,22 @@ class ToolSettingsTests : public QObject {
                 const int percent = row["percent"].toInt();
                 project.setTools({{"version", 1}, {"experienceScalePercent", percent}});
                 const auto built = rebuild(project, tools, work.path());
-                auto expected = rom.bytes();
+                auto legacyExpected = rom.bytes();
                 for (const auto &entry : row["writes"].toArray()) {
                     const auto write = entry.toObject();
                     const auto data = QByteArray::fromHex(write["bytes"].toString().toLatin1());
-                    expected.replace(write["offset"].toInt(), data.size(), data);
+                    legacyExpected.replace(write["offset"].toInt(), data.size(), data);
                 }
-                QCOMPARE(built.image, expected);
+                const auto legacyLoaded = ToolSettings::load(Rom::fromBytes(legacyExpected));
+                QCOMPARE(legacyLoaded.experiencePercent(), percent);
+                QVERIFY(!legacyLoaded.modified());
+                if (percent == 100) {
+                    QCOMPARE(built.image, rom.bytes());
+                } else {
+                    QCOMPARE(built.image.left(0x2190ac), rom.bytes().left(0x2190ac));
+                    QCOMPARE(built.image.mid(0x219470), rom.bytes().mid(0x219470));
+                    QCOMPARE(built.image.mid(0x219464, 4), QByteArray("LCXP", 4));
+                }
                 const auto directory = output.filePath(QString::number(percent));
                 QVERIFY(QDir().mkpath(directory));
                 const auto candidate = QDir(directory).filePath(QFileInfo(path).fileName());

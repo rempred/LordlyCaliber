@@ -36,4 +36,6 @@ typedef struct NUContPakFileStateMesg {
     void *state;
 } NUContPakFileStateMesg;
 
+void func_0001b0a0(NUContPakFile *file, u8 *noteName, u8 *extName, u32 mode, s32 size);
+
 #endif

@@ -1,6 +1,6 @@
+#include "game/scenario_18f100_panels.h"
 #include "game/panel_constructor.h"
 
-void func_0018FB30(Panel *panel, s32 page);
 extern void *D_8021B174;
 extern s32 D_8021B2AC;
 extern void *D_8021B174;

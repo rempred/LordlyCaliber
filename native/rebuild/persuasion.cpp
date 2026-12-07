@@ -1,4 +1,5 @@
 #include "rebuild/persuasion.h"
+#include <QFile>
 namespace lordly {
 QByteArray rebuildPersuasion(const Rom &rom, const Persuasion &table, const Compiler &compiler, const QString &directory) {
     const auto prior = Persuasion::load(rom);
@@ -7,11 +8,19 @@ QByteArray rebuildPersuasion(const Rom &rom, const Persuasion &table, const Comp
     const auto expected = table.storage();
     const bool reuse = prior.installedOffset() && expected.size() <= prior.installedSize();
     const quint32 offset = reuse ? prior.installedOffset() : quint32((rom.bytes().size() + 15) & ~qsizetype(15));
-    const auto expectedCode = table.owner(offset, expected.size());
     const auto data = compiler.compileData(expected, directory, "persuasion_table");
-    const auto code = compiler.assembleOwner(table.assembly(offset,expected.size()), directory,
-                                              "persuasion_lookup", Persuasion::ownerAddress, {}, true);
-    if (data != expected || code != expectedCode) throw Error("Persuasion compilation differs from the bounded source.");
+    QFile source(":/game/encounters/persuasion-lookup.c");
+    if (!source.open(QIODevice::ReadOnly)) throw Error("Missing persuasion lookup C source.");
+    const auto compiled = compiler.compileModule(
+        source.readAll(), directory, "persuasion_lookup", Persuasion::ownerAddress, {},
+        {{"func_0002dfb8", 0x8009dbb8u},
+         {"resource_free", 0x800712c4u},
+         {"lc_persuasion_key", Persuasion::ownerAddress + Persuasion::descriptorOffset + 16}});
+    if (compiled.entries.value("func_00214750") != Persuasion::ownerAddress)
+        throw Error("Compiled persuasion entry differs from its retail address.");
+    const auto code = Persuasion::wrapCompiledOwner(compiled.bytes, offset, expected.size());
+    if (data != expected || sha256(code.first(Persuasion::descriptorOffset)) != Persuasion::compiledCodeSha256())
+        throw Error("Persuasion compilation differs from the bounded source.");
     auto image = rom.bytes();
     if (prior.installedOffset())
         image.replace(prior.installedOffset(), prior.installedSize(), QByteArray(prior.installedSize(),char(-1)));

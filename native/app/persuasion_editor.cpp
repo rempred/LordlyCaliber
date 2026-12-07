@@ -132,6 +132,7 @@ void PersuasionEditor::refresh() {
     const bool enabled = affinity.unavailable().isEmpty() && !affinity.groups().isEmpty();
     {
         const QSignalBlocker block(table_);
+        table_->setUpdatesEnabled(false);
         table_->setColumnCount(affinity.groups().size()); table_->setRowCount(enabled ? leaders.size() + 1 : 0);
         for (int target = 0; target < affinity.groups().size(); ++target) {
             auto label = new QTableWidgetItem(wrapped(affinity.groups()[target].name));
@@ -158,6 +159,7 @@ void PersuasionEditor::refresh() {
             }
         }
         table_->setEnabled(enabled);
+        table_->setUpdatesEnabled(true);
         if (enabled) table_->setCurrentCell(qBound(0, row, table_->rowCount()-1), qBound(0, column < 0 ? affinity.groupFor(0x45) : column, table_->columnCount()-1));
     }
     table_->horizontalScrollBar()->setValue(scroll);

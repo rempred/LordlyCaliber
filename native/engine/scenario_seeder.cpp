@@ -97,7 +97,8 @@ SaveDocument ScenarioSeeder::patch(SaveDocument source, const QByteArray &memory
     source.selectSlot(source.slot_);
     return source;
 }
-SaveDocument ScenarioSeeder::withArmy(SaveDocument base, const SaveDocument &donor) const {
+SaveDocument ScenarioSeeder::withArmy(SaveDocument base, const SaveDocument &donor,
+                                      const ClassData *projectClasses) const {
     if (!donor.battery())
         throw Error("Choose a battery save for the tester army");
     if (donor.expanded())
@@ -114,7 +115,7 @@ SaveDocument ScenarioSeeder::withArmy(SaveDocument base, const SaveDocument &don
                     return cell.address + i >= r.first && cell.address + i < r.second;
                 }))
                 memory[cell.address + i] = army[cell.address + i];
-    auto classes = ClassData::load(rom_);
+    const auto classes = projectClasses ? *projectClasses : ClassData::load(rom_);
     auto assigned = [&](const QByteArray &ram) {
         std::array<QMap<int, int>, 2> result;
         for (int id = 1; id < 100; ++id) {
@@ -122,7 +123,9 @@ SaveDocument ScenarioSeeder::withArmy(SaveDocument base, const SaveDocument &don
             if (!primary)
                 continue;
             if (std::max(primary, secondary) >= classes.entries().size())
-                throw Error("Army references a class absent from the selected ROM");
+                throw Error(projectClasses
+                                ? "Army references a class absent from the loaded project"
+                                : "Army references a class absent from the selected ROM");
             for (int offset = 0; offset < 4; ++offset)
                 for (int item : {int(u16(ram, at + 42 + offset * 2)),
                                  classes.defaultEquipment(primary, secondary, offset)})
@@ -311,10 +314,11 @@ ScenarioSeeder::ScenarioSeeder(Rom rom) : rom_(std::move(rom)), routing_(rom_) {
     std::sort(choices_.begin(), choices_.end(),
               [&](const auto &a, const auto &b) { return rank(a) < rank(b); });
 }
-QByteArray ScenarioSeeder::seed(int index, const SaveDocument *army) const {
+QByteArray ScenarioSeeder::seed(int index, const SaveDocument *army,
+                                const ClassData *projectClasses) const {
     if (index < 0 || index >= choices_.size())
         throw Error("Choose a mission first");
-    auto source = army ? withArmy(source_, *army) : source_;
+    auto source = army ? withArmy(source_, *army, projectClasses) : source_;
     const auto &choice = choices_[index];
     const auto &route = choice.route;
     const bool first = route.node == 6 && route.event == 4;

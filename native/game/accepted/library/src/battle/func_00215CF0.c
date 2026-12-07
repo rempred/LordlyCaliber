@@ -1,3 +1,4 @@
+#include "game/battle_scene_steps.h"
 #include "common/bcopy.h"
 
 #include "game/cutscene_panels.h"
@@ -12,7 +13,7 @@ typedef s16 M2C_UNK16;
 typedef s32 M2C_UNK32;
 typedef s64 M2C_UNK64;
 s32 func_00045df4(s16);
-void func_00054e24(int, int, int, int, int, int, int, int, int, int);
+void func_00054e24(s32, u16, s16, s16, s16, s16, s16, s16, s16, s16);
 extern Panel *func_00055114(s32, u16, s32, s32, s16, s16, s16, s16, s16, s16, s16, s16);
 struct Opt1F;
 struct Opt1F *func_001F21A4(s32 i);
@@ -20,7 +21,6 @@ void func_00208DC8(void *channel, s32 request);
 void func_0020BD5C(s32 selector);
 s32 func_0020BF6C(void);
 void func_002159D0(void);
-M2C_UNK func_0021AE6C(f32, M2C_UNK, void *);
 void battle_roster_write_back_members(void);
 M2C_UNK func_801EFAAC();
 void *func_80070F30(u32);
@@ -134,7 +134,7 @@ state_2:
             goto state_3;
         }
         if (D_801CE8C4 == 0) {
-            func_0021AE6C(1.0f, 0, temp_a2_8);
+            func_0021AE6C(1.0f, 0);
             (*(s8 *)((s8 *)(D_801CE8BC) + (0x608C))) = 0;
             temp_a2_76 = D_801CE8BC;
             temp_v1_77 = (*(u8 *)((s8 *)(temp_a2_76) + (0x608B)));
@@ -277,14 +277,14 @@ block_49:
                 (*(s8 *)((s8 *)(D_801CE8BC) + (0x57DC))) = var_s0_379;
                 goto block_53;
 block_50:
-                var_a3_state3 = 0;
+                var_s1_755 = 0;
                 (*(s8 *)((s8 *)(D_801CE8BC) + (0x57DC))) = 0;
 loop_51:
-                if (func_00045df4(*(s16 *)((u8 *)D_801CE904 + var_a3_state3)) != 0) {
+                if (func_00045df4(*(s16 *)((u8 *)D_801CE904 + var_s1_755)) != 0) {
                     goto block_49;
                 }
                 var_s0_379 += 1;
-                var_a3_state3 += 6;
+                var_s1_755 += 6;
                 if (var_s0_379 < 6) {
                     goto loop_51;
                 }

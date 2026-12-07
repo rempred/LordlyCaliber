@@ -1,16 +1,12 @@
-typedef unsigned char u8;
-typedef signed short s16;
-typedef unsigned short u16;
-typedef signed int s32;
+#include "game/panel_constructor.h"
 extern u8 D_801BA6E1;
 extern void *D_801BA550;
 extern u8 *D_801BA554;
 extern s32 *D_801BA558;
 extern s32 *D_801BA55C;
 extern s32 D_801BA6EC;
-void func_001DB690(u8 *w, s32 i);
-void *D_8017C074(u16 kind, u8 b, void (*fn)(), s16 x, s16 y, s16 w, s16 h);
-void func_001DAECC();
+void func_001DB690(Panel *panel, s32 index);
+void func_001DAECC(Panel *panel, s32 index);
 void func_001DB800(void);
 extern void *D_801BA550;
 extern u8 *D_801BA554;

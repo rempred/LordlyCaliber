@@ -1,3 +1,4 @@
+#include "game/loader_scene.h"
 #include "common/bcopy.h"
 #include "game/battle_roster_record.h"
 #include "game/battle_dispatch_descriptor.h"
@@ -117,7 +118,6 @@ extern int rand(void);
 extern int func_0020C364(int);
 extern void *battle_roster_lookup_actor(unsigned int index);
 extern u8 func_0020D434(int);
-extern int func_0020D4C8(ResolutionObject *, int);
 extern int battle_roster_find_actor_index(void *);
 extern int func_0020F8DC(void);
 extern int func_0020BFE4(void);
@@ -140,7 +140,6 @@ int func_00237AF8(BattleRosterRecord *, int);
 extern void func_00237D5C(int, int *, int *);
 extern int func_0023887C(int, int, int, int);
 extern u8 func_002397D4(ResolutionRecord *, u32, u8 *);
-extern int func_0025FD00(u16);
 
 int func_0022F580(BattleResolutionRecord *input, int *outTime)
 {
@@ -362,7 +361,7 @@ int func_0022F580(BattleResolutionRecord *input, int *outTime)
         return 0;
     }
     func_00239338(&local.descriptor, (BattleRosterRecord *)local.selectedList.values[0], (BattleRosterRecord *)local.selectedList.values[1], (BattleRosterRecord *)local.selectedList.values[2]);
-    narrowed = func_0025FD00(rawResult);
+    narrowed = func_0025FD00((u16)rawResult);
     source = (StateBlock *)(local.selectedList.values[0]->first_primary_child + 0x44);
     destination = local.copiedState.blocks;
     sourceEnd = (StateBlock *)(local.selectedList.values[0]->first_primary_child + 0x94);

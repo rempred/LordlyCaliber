@@ -5,7 +5,6 @@ typedef struct {
 } Gfx;
 extern Gfx *gTitleCardDisplayListCursor;
 typedef Panel Win28;
-void D_8017D6D0(Win28 *w, u8 a, u8 b, u8 c, s32 d, s32 e, s32 f);
 void func_00291854(Win28 *w) {
     PanelContent *t = w->content;
     if (w->field18 != 0) {
@@ -19,7 +18,7 @@ void func_00291854(Win28 *w) {
             Gfx *g = gTitleCardDisplayListCursor++;
             g->w0 = 0xFA000000;
             g->w1 = ((u8 *)w)[0x19] | 0xFFFFFF00;
-            D_8017D6D0(w, a, first, last, y, x, width);
+            func_000535d0(w, a, first, last, y, x, width);
         }
     }
 }

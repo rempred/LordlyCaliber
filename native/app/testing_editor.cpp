@@ -345,7 +345,7 @@ void TestingEditor::loadRom(const QString &path) {
                           {},
                           after.size(),
                           after.lastModified().toMSecsSinceEpoch(),
-                          sha256(result->rom().bytes())};
+                          result->rom().sha256Hex()};
         } catch (const std::exception &e) {
             return Result{{}, QString::fromUtf8(e.what())};
         }

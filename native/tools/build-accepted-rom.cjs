@@ -8,9 +8,9 @@ const execFileAsync = promisify(execFile);
 const {digest, sourcePath} = require('./decomp-evidence.cjs');
 const {sections} = require('./build-accepted-effects.cjs');
 
-function projectReadonly(object, projections) {
+function projectReadonly(object, projections, textSection = '.text') {
   if (!projections.length) return object;
-  const raw = sections(object), symbols = raw['.symtab'], rels = raw['.rel.text'];
+  const raw = sections(object), symbols = raw['.symtab'], rels = raw['.rel' + textSection];
   assert.ok(symbols && rels);
   const entries = [symbols.bytes];
   const anchors = new Map();
@@ -127,25 +127,33 @@ async function build(native, tools, output, sourceFilter) {
           '-I', libraryIncludes, '-I', libraryRoot, input, 'source.i']);
         await run(dir, 'cc1.exe', ['-quiet','-O2','-meb','-mips3','-mgp32','-mfp32','-G','0','-fno-PIC',
           '-mno-abicalls','-fno-builtin','-funsigned-char','source.i','-o','source.s']);
+        const textSection = g.sectionAssigned ? '.ob64.text' : '.text';
+        if (g.sectionAssigned) {
+          const asmText = fs.readFileSync(path.join(dir, 'source.s'), 'utf8');
+          const rewritten = asmText.replace(/^[ \t]*\.text[ \t]*(\r?)$/gm,
+            (_, cr) => `.section .ob64.text,"ax",@progbits${cr}`);
+          fs.writeFileSync(path.join(dir, 'source.s'), rewritten, 'utf8');
+        }
         await run(dir, 'mips-kmc-elf-as.exe', ['-G','0','-mips3','-mabi=32','-force-n64align','-EB','-o','source.o','source.s']);
         let object = fs.readFileSync(path.join(dir, 'source.o'));
         const raw = sections(object);
         for (const section of Object.keys(g.sections)) {
-          assert.ok(raw[section], 'Missing compiled section: ' + section);
-          object.writeUInt32BE(4, raw[section].header + 32); // Placement only, never instruction changes.
+          const rawName = section === '.text' ? textSection : section;
+          assert.ok(raw[rawName], 'Missing compiled section: ' + rawName);
+          object.writeUInt32BE(4, raw[rawName].header + 32); // Placement only, never instruction changes.
           // GNU 2.6's implicit li.d literal pool can start with non-allocatable
           // flags. Accepted read-only placement requires PROGBITS/ALLOC; retain
           // the compiler's payload and relocations, changing only ELF attributes.
           if (section === '.rodata') {
-            assert.equal(object.readUInt32BE(raw[section].header + 4), 1);
-            object.writeUInt32BE(2, raw[section].header + 8);
+            assert.equal(object.readUInt32BE(raw[rawName].header + 4), 1);
+            object.writeUInt32BE(2, raw[rawName].header + 8);
           }
         }
-        object = projectReadonly(object, g.projections);
+        object = projectReadonly(object, g.projections, textSection);
         fs.writeFileSync(path.join(dir, 'source-link.o'), object);
         const script = Object.entries(g.bindings).map(([name, value]) => `${name} = 0x${value.toString(16)};`).join('\n') +
           '\nSECTIONS {\n' + Object.entries(g.sections).map(([name, address]) =>
-            `${name} 0x${address.toString(16)} : { *(${name}) }`).join('\n') + '\n}\n';
+            `${name} 0x${address.toString(16)} : { *(${name === '.text' ? textSection : name}) }`).join('\n') + '\n}\n';
         fs.writeFileSync(path.join(dir, 'source.ld'), script);
         await run(dir, 'mips-kmc-elf-ld.exe', ['-EB','-m','elf32bmip','-T','source.ld','-o','source.elf','source-link.o']);
         const linked = sections(fs.readFileSync(path.join(dir, 'source.elf')));

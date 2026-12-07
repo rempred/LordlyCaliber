@@ -1,7 +1,4 @@
-typedef unsigned char u8;
-typedef unsigned short u16;
-typedef signed int s32;
-typedef unsigned int u32;
+#include "game/ovl00_image.h"
 s32 func_00067570(u32 fmt, u8 *img) {
     s32 r;
     if (fmt & 1) {

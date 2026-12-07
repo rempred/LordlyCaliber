@@ -1,3 +1,4 @@
+#include "game/ovl18_map_lookup.h"
 typedef unsigned char u8;
 typedef unsigned short u16;
 typedef signed int s32;
@@ -21,7 +22,7 @@ extern inline MapEntry *func_00147B80(s32 id) {
     }
     return r;
 }
-u8 func_00147D44(s32 id) {
+s32 func_00147D44(s32 id) {
     MapEntry *e = func_00147B80(id);
     if (e != ((void *)0)) {
         return e->bB;

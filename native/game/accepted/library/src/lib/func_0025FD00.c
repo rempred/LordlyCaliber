@@ -1,7 +1,9 @@
+#include "game/loader_scene.h"
 #include "common/types.h"
 
-s32 func_0025FD00(u16 value)
+s32 func_0025FD00(s32 input)
 {
+    u16 value = input;
     if (value < 8) {
         return 1;
     }

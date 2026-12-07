@@ -31,7 +31,7 @@ extern char D_801E675C[];
 extern u32 D_801CE8FC;
 int func_000238B0(char *, const char *, ...);
 void D_801AF9B8(signed char *s, s32 k);
-void D_801ADB00(u8 *o);
+void D_801ADB00(void *record);
 void D_801ADBC0(void *);
 typedef struct {
     u8 pad[0x34];

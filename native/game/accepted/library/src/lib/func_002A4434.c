@@ -1,3 +1,4 @@
+#include "game/loader_scene.h"
 typedef unsigned char u8;
 typedef signed int s32;
 typedef struct {
@@ -10,13 +11,11 @@ typedef struct {
 } Battle2A3;
 extern Battle2A3 *D_8022A974;
 extern u8 D_8018FC19;
-extern s32 D_80197774;
+extern void *D_80197774;
 extern u8 D_8022A960;
 void D_801C22E8(s32 a);
 void D_801C45E0(void);
 void D_801B7E9C(void);
-void D_8023AA84(s32 a);
-void D_8023BF30(u8 a, s32 b);
 void func_002A2DB0(void);
 void func_0029B60C(void);
 void func_002A4434(void) {
@@ -28,7 +27,7 @@ void func_002A4434(void) {
         D_801B7E9C();
     } else {
         for (i = 0; i < 20; i++) {
-            D_8023AA84(((s32 *)((u8 *)D_8022A974 + 0x1C04))[i]);
+            D_8023AA84(((u8 **)((u8 *)D_8022A974 + 0x1C04))[i]);
             ((s32 *)((u8 *)D_8022A974 + 0x1C04))[i] = 0;
         }
         D_8023BF30(D_8022A960, 0);

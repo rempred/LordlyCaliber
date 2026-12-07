@@ -1,13 +1,5 @@
 #include "game/combat_draw_commands.h"
-typedef signed char s8;
-typedef unsigned char u8;
-typedef signed int s32;
-typedef unsigned int u32;
-typedef struct {
-    u8 pad[0x30];
-    void *pal;
-} Res836;
-extern Res836 *D_80197AF8;
+#include "game/cold_boot_loader_79730.h"
 extern s8 D_801A7A60[][2];
 void func_00085450(s32 x, s32 y, s32 c);
 void func_00085684(s32 x, s32 y, u8 *s) {
@@ -15,7 +7,7 @@ void func_00085684(s32 x, s32 y, u8 *s) {
     {
         CombatDrawCommand *_g = D_800E9BA0++;
         _g->first = 0xFD100000;
-        _g->second = (u32)D_80197AF8->pal;
+        _g->second = (u32)D_80197AF8->palette;
     }
     {
         CombatDrawCommand *_g = D_800E9BA0++;

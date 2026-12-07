@@ -1,3 +1,4 @@
+#include "game/ovl03_terrain_height.h"
 typedef unsigned char u8;
 typedef unsigned int u32;
 typedef signed int s32;
@@ -10,8 +11,6 @@ extern u8 D_800E7AB9;
 extern f32 func_00128050(RuntimeUnit *unit);
 extern void func_00106CE0(f32 *field18, f32 *field94, f32 step);
 extern s32 func_001284C4(RuntimeUnit *unit, f32 *output08, f32 *output10);
-extern f32 func_000F3428(u8 selector, f32 field08, f32 field10);
-extern f32 func_000F315C(u8 selector, f32 field08, f32 field10);
 
 void func_001289BC(RuntimeUnit *unit)
 {

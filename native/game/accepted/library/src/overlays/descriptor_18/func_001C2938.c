@@ -1,6 +1,4 @@
-typedef unsigned char u8;
-typedef signed short s16;
-extern s16 D_8022A71E;
+#include "overlays/descriptor_18_clip_rect.h"
 extern u8 D_8022A821;
 extern u8 D_8022A824;
 extern s16 D_8022A826;

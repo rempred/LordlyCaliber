@@ -1,3 +1,4 @@
+#include "game/combat_draw.h"
 typedef unsigned char u8;
 typedef signed short s16;
 typedef unsigned short u16;
@@ -36,7 +37,6 @@ typedef struct {
     u16 h;
 } SizeEB;
 extern u8 D_801F0320[];
-u32 D_801BE978(s32 siz, u16 w, u16 h);
 void func_00240048(void) {
     SizeEB *s = (*(SizeEB * *)((u8 *)(D_801EFE48) + (0x5C4)));
     { Gfx *_g = (Gfx *)(gTitleCardDisplayListCursor++); _g->w0 = ((unsigned int)(((unsigned int)(0xDE) & ((0x01 << (8)) - 1)) << (24))); _g->w1 = (unsigned int)(D_801F0320); };

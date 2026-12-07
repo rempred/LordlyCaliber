@@ -3,7 +3,7 @@
 extern u16 D_801953F2;
 extern u16 D_80190EBC[];
 extern u16 D_8019532C[];
-u8 func_00040FF4(u8 alternate, u8 target)
+s32 func_00040FF4(u8 alternate, u8 target)
 {
     u16 step;
     s16 remaining;
@@ -18,5 +18,5 @@ u8 func_00040FF4(u8 alternate, u8 target)
     count = 0;
     while (remaining > 0) { remaining -= step; count++; }
     if (count >= 4) count = 3;
-    return count;
+    return (u8)count;
 }

@@ -10,7 +10,7 @@ class CampaignMap {
   public:
     static constexpr int nodeCount = 40, roadCount = 40;
     static constexpr int roadCapacity = 96, bendCapacity = 14, mapWidth = 512, mapHeight = 320;
-    explicit CampaignMap(const Rom &);
+    explicit CampaignMap(const Rom &, const StoryRoutes *cachedRoutes = nullptr);
     QPoint position(int node) const;
     QString name(int node) const;
     void setName(int location, const QString &);

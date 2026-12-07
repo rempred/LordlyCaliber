@@ -4,6 +4,8 @@
  */
 #include "enemy-capacity.h"
 extern unsigned short lc_enemy_soldier_max_hp;
+#include "game/ovl03_terrain_height.h"
+#include "game/stage_map_site.h"
 #include "game/unit_record_lookup.h"
 
 #include "game/boot_command_stream.h"
@@ -142,14 +144,10 @@ typedef s16 M2C_UNK16;
 typedef s32 M2C_UNK32;
 typedef s64 M2C_UNK64;
 s32 func_0005c110(M2C_UNK);
-f32 func_000F315C(u8, f32, f32);
-f32 func_000F3428(u8, f32, f32);
 extern void func_00121DA8(RuntimeUnit *unit);
 void func_00128E80(void);
 u8 func_001291B4(u8 *);
 void func_0012967C(s32);
-M2C_UNK func_0012EA80(s32, f32 *);
-M2C_UNK func_0012EA80_row(s32, f32 *);
 s32 func_00130794(void);
 extern void func_00130E60(u16, u8);
 void func_00131B50(u16);

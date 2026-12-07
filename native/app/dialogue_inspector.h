@@ -23,6 +23,7 @@ class DialogueInspector : public QWidget {
     void setReturnCallback(const QString &label, std::function<void()> callback);
 
   private:
+    DialogueInspector(const Rom &rom, bool initialLoad, QWidget *parent);
     void loadArchive(int row = 0);
     void editSource();
     void updatePreview();

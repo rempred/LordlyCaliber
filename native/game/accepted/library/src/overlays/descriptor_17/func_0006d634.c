@@ -1,3 +1,4 @@
+#include "game/ovl_17_records.h"
 #include "game/class_field_lookups.h"
 typedef struct {
     u16 id;
@@ -10,7 +11,6 @@ typedef struct {
 } Char6D3;
 extern Char6D3 D_80193BC0_copy[];
 int D_8016B6FC(int);
-void func_0006d634(u8 *src, s32 n);
 extern inline u16 FreeStock6D3(void) {
     s32 i;
     for (i = 0; i < 0x116; i++) {

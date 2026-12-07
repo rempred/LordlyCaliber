@@ -7,6 +7,7 @@ extern SoundChannel *D_8022A8A8[7];
 /* Existing alias for the sixth slot of that pointer table. */
 extern SoundChannel *D_8022A8BC;
 
+void func_800EA6B0(SoundChannel *channel, int id, int fade);
 void D_800EA6B0(SoundChannel *channel, int id, int fade);
 void D_800EA86C(SoundChannel *channel, int param);
 void D_800EA89C(SoundChannel *channel, int param);

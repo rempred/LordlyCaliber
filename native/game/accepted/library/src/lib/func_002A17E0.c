@@ -8,8 +8,9 @@ typedef struct {
     s16 kind;
     s16 idx;
 } Sort29C;
-s32 func_002A17E0(Sort29C *a, Sort29C *b);
-s32 func_002A17E0(Sort29C *a, Sort29C *b) {
+s32 func_002A17E0(const void *left, const void *right) {
+    const Sort29C *a = left;
+    const Sort29C *b = right;
     if (a->key1 < b->key1) {
         return -1;
     }

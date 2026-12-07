@@ -1,10 +1,10 @@
 #include "game/boot_archive_record.h"
+#include "game/ovl03_block.h"
 
 extern u32 func_0002DEF4(u32 key);
 extern void *func_00001330(u32 size);
 extern void *func_0002DFB8(void *buffer, u32 key);
 extern u32 func_801AB720(void *buffer);
-extern void func_801AB74C(void *destination, void *source);
 
 extern void *g_resource_context_output;
 

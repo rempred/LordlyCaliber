@@ -1,9 +1,6 @@
+#include "game/ovl06_ribbon.h"
+
 void func_000FDFA0(void *record);
-typedef unsigned char u8;
-typedef signed short s16;
-typedef unsigned short u16;
-typedef signed int s32;
-typedef unsigned int u32;
 typedef float f32;
 typedef struct {
     s16 h0;
@@ -18,10 +15,7 @@ typedef struct {
     u8 x8A;
     u8 x8B;
 } Widget3390;
-typedef struct {
-    u32 w0;
-    u32 w1;
-} Gfx;
+typedef RibbonGfx Gfx;
 extern Gfx *gTitleCardDisplayListCursor;
 extern u8 D_801869C8[];
 void func_000FE5FC(Widget3390 *w);
@@ -76,8 +70,7 @@ typedef struct {
     u16 frame;
 } SparkFA5;
 void func_000FE370(SparkFA5 *o);
-typedef struct { s32 m[16]; } MtxFA5;
-void func_000ffdfc(u8 *m, Gfx **pg, MtxFA5 **pmtx, s32 k);
+typedef RibbonMatrix MtxFA5;
 void func_000225d0(void *m, f32 l, f32 r, f32 b, f32 t, f32 n, f32 f, f32 scale);
 extern u8 D_801B4828[];
 void func_000FE5FC(Widget3390 *w) {
@@ -105,7 +98,7 @@ void func_000FE5FC(Widget3390 *w) {
     mp = (MtxFA5 *)D_800E9BE0->mtx[gCardMatrixCount];
     for (k = 0; k < 3; k++) {
         if ((*(u8 * *)((u8 *)(p) + (0x524 + k * 4))) != ((void *)0)) {
-            func_000ffdfc((*(u8 * *)((u8 *)(p) + (0x524 + k * 4))), &gTitleCardDisplayListCursor, &mp, (*(s32 *)((u8 *)(p) + (0x198))));
+            func_000ffdfc((*(Ribbon **)((u8 *)(p) + (0x524 + k * 4))), &gTitleCardDisplayListCursor, &mp, (*(s32 *)((u8 *)(p) + (0x198))));
         }
     }
     (*(s32 *)((u8 *)(p) + (0x198))) ^= 1;

@@ -8,9 +8,12 @@ enum {
 };
 
 /* Partial views of the scene slots and deployed rows used by 2AAC60. */
+struct SceneActor;
+typedef int (*DrawActor)(struct SceneActor *, u8, u8);
+
 typedef struct Actor {
     u8 pad_000[0xE0];
-    void *descriptor;
+    DrawActor descriptor;
     s32 slot;
     s32 classId;
     s32 variant;
@@ -58,7 +61,7 @@ typedef struct Resident {
 extern Scene *D_8022A974;
 extern Resident *D_801CE8BC;
 extern s32 D_801CE8FC;
-extern u8 D_8022F2CC;
+extern int func_0029EAFC(struct SceneActor *, u8, u8);
 extern s32 func_0020C120(void *unit);
 extern void *func_0002CD70(void *destination, s32 value, u32 count);
 extern void func_00023780(void *destination, u32 count);
@@ -179,7 +182,7 @@ s32 func_002A9364(s32 slot, s32 requestedClass, s32 requestedVariant,
     actor->sequenceTimer = 0;
     actor->sequenceFlags = 0;
     actor->field_12C = 0;
-    actor->descriptor = &D_8022F2CC;
+    actor->descriptor = func_0029EAFC;
     /* Retail repeats the field reset around descriptor initialization. */
     actor->field_12C = 0;
     actor->field_128 = 0;

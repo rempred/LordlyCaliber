@@ -1,17 +1,12 @@
-typedef unsigned char u8;
-typedef signed short s16;
-typedef unsigned short u16;
-typedef signed int s32;
+#include "game/panel_constructor.h"
 typedef struct { u8 b[0x76]; } ScriptObj;
 extern ScriptObj D_8022A2E8[];
 void bzero(void *p, s32 size);
-void func_001BDBBC();
+void func_001BDBBC(Panel *panel, s32 index);
 void *func_000016C4(void *p);
-u8 *D_8017C074(u16 a, u8 b, void *fn, s16 c, s16 d, s16 e, s16 f);
 extern void *D_8022A260[];
 unsigned int D_8009DAF4(unsigned int id);
 void *D_8009DBB8(void *dst, unsigned int id);
-void func_001BDBBC(void);
 void func_001BDD70(void) {
     s32 n;
     s32 *tbl;

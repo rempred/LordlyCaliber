@@ -1,18 +1,10 @@
-typedef unsigned char u8;
-typedef signed short s16;
-typedef signed int s32;
-typedef struct {
-    s32 r;
-    s32 g;
-    s32 b;
-    s32 a;
-} Col2B6;
-extern Col2B6 D_80243D58;
-extern Col2B6 D_80243D68;
-s32 func_002B7B40(s32 pos, s32 p, u8 *o, Col2B6 *c1, Col2B6 *c2, s32 w);
+#include "game/dispatch_color.h"
+
+extern DispatchColor D_80243D58;
+extern DispatchColor D_80243D68;
 void func_002B7D50(u8 *o, s32 k) {
-    Col2B6 c1 = D_80243D58;
-    Col2B6 c2 = D_80243D68;
+    DispatchColor c1 = D_80243D58;
+    DispatchColor c2 = D_80243D68;
     s32 w = 0x20;
     s32 base;
     s32 x;
@@ -20,28 +12,28 @@ void func_002B7D50(u8 *o, s32 k) {
         case 0:
             break;
         case 1:
-            c1.r = 0xFF;
-            c1.g = 0x32;
-            c1.b = 0x32;
-            c2.r = 0xFF;
-            c2.g = 0x32;
-            c2.b = 0x32;
+            c1.channels[0] = 0xFF;
+            c1.channels[1] = 0x32;
+            c1.channels[2] = 0x32;
+            c2.channels[0] = 0xFF;
+            c2.channels[1] = 0x32;
+            c2.channels[2] = 0x32;
             break;
         case 2:
-            c1.r = 0x32;
-            c1.g = 0xFF;
-            c1.b = 0x64;
-            c2.r = 0x32;
-            c2.g = 0xFF;
-            c2.b = 0x64;
+            c1.channels[0] = 0x32;
+            c1.channels[1] = 0xFF;
+            c1.channels[2] = 0x64;
+            c2.channels[0] = 0x32;
+            c2.channels[1] = 0xFF;
+            c2.channels[2] = 0x64;
             break;
         case 3:
-            c1.r = 0xC8;
-            c1.g = 0x64;
-            c1.b = 0xB4;
-            c2.r = 0xC8;
-            c2.g = 0x64;
-            c2.b = 0xB4;
+            c1.channels[0] = 0xC8;
+            c1.channels[1] = 0x64;
+            c1.channels[2] = 0xB4;
+            c2.channels[0] = 0xC8;
+            c2.channels[1] = 0x64;
+            c2.channels[2] = 0xB4;
             break;
     }
     base = (*(s16 *)((u8 *)(o) + (0x80)));

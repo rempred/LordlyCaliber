@@ -1,9 +1,7 @@
+#include "game/battle_scene_color.h"
 #include "common/types.h"
 
 void bzero(void *memory, s32 bytes);
-s32 func_001FFBFC(void);
-s32 func_001FFCC8(void);
-s32 func_001FFDA4(void);
 extern u16 D_80220E70[15];
 
 void func_0025FE4C(void)

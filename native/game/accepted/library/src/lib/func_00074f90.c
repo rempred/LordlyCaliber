@@ -1,18 +1,12 @@
-struct NUContPakFile;
+#include "game/nu_cont_pak_file.h"
 void func_0001b240(unsigned char *companyCode, unsigned char *gameCode);
 void func_0001afd0(struct NUContPakFile *file, unsigned int contNo);
-typedef unsigned char u8;
-typedef signed short s16;
-typedef unsigned short u16;
-typedef signed int s32;
-typedef unsigned int u32;
 void * func_00001330(unsigned int);
 void *func_000016C4(void *ptr);
 extern u8 *D_8019780C;
 s32 memcmp_0002cc90(void *a, void *b, s32 n);
 void func_0001aaa0(void);
 void func_0001aac0(void);
-void func_0001b0a0(void *, u8 *, u8 *, u32, s32);
 void * func_001CED40(s32, s32);
 typedef struct {
     s16 h[13];
@@ -37,7 +31,6 @@ typedef struct {
     Note712 notes[16];
 } PakNotes712;
 void func_0001b320(struct NUContPakFile *, void *);
-void func_0001b0a0(void *file, u8 *noteName, u8 *extName, u32 mode, s32 size);
 void func_0001b290(struct NUContPakFile *, int, int, unsigned char *, unsigned int);
 extern u8 D_801A1DB8[];
 extern u8 D_801A1DBC[];

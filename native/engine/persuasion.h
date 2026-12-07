@@ -15,7 +15,11 @@ class Persuasion {
   public:
     void copyClass(int source, int target);
     static constexpr int ownerOffset = 0x214750, ownerSize = 0x13c;
+    static constexpr int descriptorOffset = ownerSize - 32;
     static constexpr quint32 ownerAddress = 0x801d1480;
+    static constexpr quint32 resourceBase = 0x594280;
+    static QByteArray compiledCodeSha256();
+    static QByteArray wrapCompiledOwner(const QByteArray &compiledCode, quint32 resourceOffset, quint32 allocation);
     static Persuasion load(const Rom &);
     const QVector<PersuasionGroup> &groups() const { return groups_; }
     QVector<PersuasionGroup> leaderGroups() const;

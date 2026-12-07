@@ -1,3 +1,4 @@
+#include "game/ovl00_image.h"
 #include "common/task_framebuffer.h"
 void *func_00001330(unsigned int size);
 extern void * resource_alloc_mode1_wrapper(unsigned int);
@@ -9,7 +10,6 @@ extern void *D_800C4BB8;
 extern void *D_800A8204[3];
 s32 func_00068c88(s32 type, u16 w, u16 h, u8 *data, u8 a, u8 b);
 void bzero(void *p, s32 n);
-void D_8019951C(NUScTask *task);
 extern inline void func_00068bec(u8 *o) {
     func_00019e10();
     o[0] = 0;

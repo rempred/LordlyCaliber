@@ -1,11 +1,5 @@
-typedef signed short s16;
-typedef signed int s32;
-typedef struct {
-    s16 x0;
-    s16 y0;
-    s16 x1;
-    s16 y1;
-} Rect1BB;
+#include "overlays/descriptor_18_clip_rect.h"
+
 s32 func_001C22F0(Rect1BB *a, Rect1BB *b, Rect1BB *out) {
     s32 n = 0;
     if (a->x0 < b->x0) {

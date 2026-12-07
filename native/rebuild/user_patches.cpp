@@ -3,6 +3,7 @@
 #include "engine/resource.h"
 #include "engine/user_extension.h"
 #include <QDir>
+#include <QFile>
 #include <QJsonArray>
 #include <QRegularExpression>
 #include <QSet>
@@ -36,6 +37,48 @@ qint64 number(const QJsonObject &o, const QString &key, qint64 high) {
 }
 const QRegularExpression symbol(QStringLiteral("^[A-Za-z_][A-Za-z0-9_]*$"));
 const QRegularExpression sha256Pattern(QStringLiteral("^[a-fA-F0-9]{64}$"));
+
+static bool isPackagedAcceptedHeader(const QString &name) {
+    if (name.contains("..") || name.startsWith('/') || name.contains('\\'))
+        return false;
+    static const QRegularExpression valid("^[A-Za-z_][A-Za-z0-9_/-]*\\.h$");
+    return valid.match(name).hasMatch() &&
+           QFile::exists(":/game/accepted/library/include/" + name);
+}
+
+static QByteArray readPackagedAcceptedHeader(const QString &name) {
+    QFile file(":/game/accepted/library/include/" + name);
+    if (!file.open(QIODevice::ReadOnly))
+        throw Error("Missing packaged accepted library header: " + name);
+    return file.readAll();
+}
+
+static void collectPackagedAcceptedIncludes(const QString &source,
+                                            QMap<QString, QByteArray> &includes) {
+    static const QRegularExpression includeRe(
+        "^\\s*#\\s*include\\s*[<\"]([A-Za-z_][A-Za-z0-9_/.-]*)[>\"]\\s*$");
+    QStringList queue;
+    auto scan = [&](const QString &text) {
+        QString normalized = text;
+        normalized.replace("\r\n", "\n").replace('\r', '\n');
+        for (const auto &rawLine : normalized.split('\n')) {
+            const auto match = includeRe.match(rawLine.trimmed());
+            if (!match.hasMatch())
+                continue;
+            const QString name = match.captured(1);
+            if (!includes.contains(name) && isPackagedAcceptedHeader(name)) {
+                includes.insert(name, readPackagedAcceptedHeader(name));
+                queue.append(name);
+            }
+        }
+    };
+    scan(source);
+    const auto existingKeys = includes.keys();
+    for (const auto &key : existingKeys)
+        scan(QString::fromUtf8(includes.value(key)));
+    for (int i = 0; i < queue.size(); ++i)
+        scan(QString::fromUtf8(includes.value(queue[i])));
+}
 
 void checkC(const QString &source, const QJsonObject &headers) {
     // Bind every include to a file carried in the project. Do not allow computed
@@ -92,7 +135,8 @@ void checkC(const QString &source, const QJsonObject &headers) {
         if (directive.match(line).hasMatch())
             continue;
         const auto match = include.match(line);
-        if (!match.hasMatch() || !headers.contains(match.captured(2)))
+        if (!match.hasMatch() ||
+            (!headers.contains(match.captured(2)) && !isPackagedAcceptedHeader(match.captured(2))))
             throw Error("Code patch requires a project header or an unsupported directive: " +
                         line);
     }
@@ -748,6 +792,8 @@ CompiledModule compileUserPatch(const QJsonObject &p, const Compiler &compiler,
     const auto headers = p["headers"].toObject();
     for (const auto &key : headers.keys())
         includes[key] = headers[key].toString().toUtf8();
+    if (p["language"].toString() == "c")
+        collectPackagedAcceptedIncludes(p["source"].toString(), includes);
     const auto dir = QDir(directory).filePath("user-patches/" + id);
 
     if (isExpansionPakPatch(p)) {

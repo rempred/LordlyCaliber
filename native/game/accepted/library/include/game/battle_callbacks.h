@@ -7,7 +7,7 @@
 /* Prefix shared by the descriptor 10 callback dispatchers. */
 typedef struct {
     s32 (*f0)(void);
-    void (*f1)(void);
+    void (*f1)(s32 frame_address);
     void (*f2)(s32);
     void (*f3)(s16);
     void (*f4)(s16, s32);
@@ -20,6 +20,10 @@ extern BattleCallbacks *D_801D0810;
 typedef int (*BattleChildCallback)(void *child);
 
 int func_001F7148(void *child);
+int func_001F7370(void *child);
+int D_801B3EE0(void *child);
 int func_001F89B4(void *child);
+int func_001F7584(void *child);
+int func_001F7828(void *child);
 
 #endif

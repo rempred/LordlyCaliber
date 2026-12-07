@@ -49,20 +49,50 @@ for(const price of [0,1,15,20,255])for(let level=1;level<=99;level++){
 console.log('PASS 495 native training price calculations, including both level boundaries and free training.');
 
 const {FloatMips}=require('./float-mips.cjs');let xpCases=0;
-for(const [image,bonus] of [[retail,0],[edited,20]])for(const training of [0,8])for(const story of [0,1])for(const manual of [0,1])for(const base of [0,1,25,99,100]) {
- const m=new FloatMips();m.load(0x801d5f38,image.subarray(0x219208,0x219444));
- m.set('sp',0x803fff00);m.set('s1',0);m.setSingle(20,base);
- m.trap(0x801c8aec,c=>c.set('v0',training));m.trap(0x801c8afc,c=>c.set('v0',story));
+function setupXpCpu(image,memberAddr,allyAddr,foeCount,foeLevel,memberLevel){
+ const m=new FloatMips();
+ m.load(0x801d5ddc,image.subarray(0x2190ac,0x219470));
+ m.set('sp',0x803fff00);
+ m.w8(0x801976dc,0);
+ m.w32(0x801ce8bc,0x80320000);
+ m.w8(0x8032608d,foeCount);
+ m.w8(0x8032608e,foeLevel);
+ m.w8(memberAddr+0x31,memberLevel);
+ m.w8(allyAddr+0x31,10);
+ m.trap(0x801c8fe8,c=>c.set('v0',c.get('a0')===0?memberAddr:(c.get('a0')===1?allyAddr:0)));
+ m.trap(0x801c8b68,c=>c.set('v0',0));
+ m.trap(0x801c8c3c,c=>c.set('v0',0));
+ m.trap(0x8009f3d0,c=>c.setSingle(0,Math.ceil(c.single(12))));
+ return m;
+}
+for(const [image,bonus] of [[retail,0],[edited,20]])for(const training of [0,8])for(const story of [0,1])for(const manual of [0,1])for(const [foeCount,diff] of [[0,0],[1,1],[1,5],[1,10]]) {
+ const m=setupXpCpu(image,0x80310000,0x80310100,foeCount,10+diff-8,10);
+ // Single recipient (only memberAddr is side 0; allyAddr absent for clean denominator = 1).
+ m.trap(0x801c8fe8,c=>c.set('v0',c.get('a0')===0?0x80310000:0));
+ m.trap(0x801c8b84,c=>c.set('v0',1));
+ m.trap(0x801c8e30,c=>c.set('v0',0));
+ m.trap(0x801c8c74,c=>c.set('v0',0));
+ m.trap(0x801c8e9c,c=>c.set('v0',0));
+ m.trap(0x801c8aec,c=>c.set('v0',training));
+ m.trap(0x801c8afc,c=>c.set('v0',story));
  m.trap(0x801cc51c,c=>c.set('v0',manual));
- m.call(0x801d5f88,0x801d6174);
+ m.set('a0',0x80310000);
+ m.call(0x801d5ddc);
+ const rawBase=foeCount?Math.min(100,Math.max(1,Math.ceil(diff*diff*(manual?2:1)))):0;
  const extra=training?bonus:story?0:1;
- assert.equal(m.get('v0'),Math.min(100,base+extra*(manual?2:1)));xpCases++;
+ assert.equal(m.get('v0'),Math.min(100,rawBase+extra*(manual?2:1)));xpCases++;
  // Existing eligibility gates still short-circuit with zero award.
  for(const blocked of [0,1,2,3,4]){
-  m.r.fill(0);m.set('sp',0x803fff00);m.set('s6',0x80310000);m.setSingle(20,0);
-  m.w8(0x80310031,blocked===4?99:10);
-  [0x801c8b84,0x801c8e30,0x801c8c74,0x801c8e9c].forEach((a,i)=>m.trap(a,c=>c.set('v0',i===0?blocked!==0:blocked===i)));
-  m.call(0x801d5f38,0x801d6174);assert.equal(m.get('v0'),0);xpCases++;
+  const g=setupXpCpu(image,0x80310000,0x80310100,1,15,blocked===4?99:10);
+  g.trap(0x801c8b84,c=>c.set('v0',c.get('a0')===0x80310100?1:(blocked!==0?1:0)));
+  g.trap(0x801c8e30,c=>c.set('v0',c.get('a0')===0x80310100?0:(blocked===1?1:0)));
+  g.trap(0x801c8c74,c=>c.set('v0',c.get('a0')===0x80310100?0:(blocked===2?1:0)));
+  g.trap(0x801c8e9c,c=>c.set('v0',c.get('a0')===0x80310100?0:(blocked===3?1:0)));
+  g.trap(0x801c8aec,c=>c.set('v0',training));
+  g.trap(0x801c8afc,c=>c.set('v0',story));
+  g.trap(0x801cc51c,c=>c.set('v0',manual));
+  g.set('a0',0x80310000);
+  g.call(0x801d5ddc);assert.equal(g.get('v0'),0);xpCases++;
  }
 }
 console.log(`PASS ${xpCases} training XP decisions, normal/story behavior, Manual of Warfare, cap and eligibility exits.`);

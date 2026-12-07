@@ -26,21 +26,7 @@ typedef struct {
 } Scene0E;
 extern Scene0E *D_801ABA58;
 f32 *D_8007FEE0(f32 *out, f32 *a, f32 *b);
-typedef struct {
-    f32 t;
-    f32 v;
-    f32 out;
-    f32 in;
-    s16 interp;
-} CurveKey;
-typedef struct {
-    CurveKey *keys;
-    s16 n;
-    s16 slopeMode;
-    s16 pre;
-    s16 post;
-} Curve;
-f32 func_000F4AFC(Curve *c, f32 t);
+#include "game/ovl03_curve.h"
 void mtx_apply_vec3(f32 mf[4][4], f32 x, f32 y, f32 z, f32 *ox, f32 *oy, f32 *oz);
 typedef struct {
     f32 v[3];

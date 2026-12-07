@@ -1,16 +1,11 @@
-void func_0006ce7c(void);
+#include "game/ovl_17_records.h"
 #include "game/sound_channel.h"
-typedef unsigned char u8;
-typedef signed short s16;
-typedef unsigned short u16;
-typedef signed int s32;
-typedef unsigned int u32;
 void *func_000016C4(void *ptr);
 extern u16 D_8019C91A;
 extern u8 D_8019C8E8;
 extern SoundChannel D_800EB0B0;
 extern u8 D_80196AEC;
-void func_00003564(s32 a, s32 b, s32 c, s32 d, s32 e, s32 f, s32 g);
+#include "game/boot_mode_message_fields.h"
 void D_800EA6C8(SoundChannel *);
 void D_8016C9FC(void);
 typedef struct {

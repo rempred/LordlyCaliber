@@ -35,6 +35,7 @@
 #include <QStringList>
 #include <QVector>
 #include <map>
+#include <memory>
 #include <optional>
 
 namespace lordly {
@@ -84,6 +85,8 @@ class Project {
     void loadCampaignMap();
     void setCampaignMap(const QJsonObject &);
     const std::optional<CampaignMap> &campaignMap() const { return campaignMap_; }
+    std::shared_ptr<const StoryRoutes> storyRoutes() const;
+    void preloadAllDomains();
     ChangeReport changeReport(const Project *reference = nullptr) const;
     ChangeReport compareWithRom(Rom reference) const;
     QJsonObject manifest() const;
@@ -318,6 +321,7 @@ class Project {
     std::optional<Scenarios> scenarios_;
     std::optional<Training> training_;
     std::optional<ScenarioWorld> world_;
+    mutable std::shared_ptr<const StoryRoutes> storyRoutes_;
     std::optional<CampaignMap> campaignMap_;
     std::optional<MapEdits> mapEdits_;
     std::optional<Dialogues> dialogues_;

@@ -14,7 +14,7 @@ void func_001CF960(void);
 void func_001D140C(void);
 void func_001D7514(void);
 void func_001D4F44(void);
-void func_00003564(s32 a, s32 b, s32 c, s32 d, s32 e, s32 f, s32 g);
+#include "game/boot_mode_message_fields.h"
 void bzero(void *p, s32 n);
 void func_001D4F44(void);
 extern inline void func_001D7210(void) {

@@ -1,4 +1,4 @@
-void func_002AA1EC(void *record);
+#include "game/resource_dispatcher.h"
 typedef unsigned char u8;
 typedef signed short s16;
 typedef signed int s32;
@@ -68,7 +68,6 @@ extern inline u8 MountState2A8(u8 *o) {
 void func_00028F60(f32 mf[4][4], f32 x, f32 y, f32 z);
 void func_00022e90(f32 mf[4][4], f32 r, f32 p, f32 h);
 extern f32 D_801D06FC;
-void func_002A9AD0(f32 rot[4][4], f32 scale[4][4], u8 *o);
 void func_002AA3B0(void) {
     f32 rot[4][4];
     f32 scale[4][4];

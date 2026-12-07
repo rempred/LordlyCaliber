@@ -26,6 +26,9 @@ Run `LordlyCaliber-cli.exe --schema-op routine.check` for the full JSON schema.
 6. **Prefix testing (`stopAddress`) & mid-routine `watchpoints`:**
    - Pass `"stopAddress": "0x801efc54"` (top-level or per-case) to stop execution cleanly via `callUntil` when `pc` reaches a target branch/join point—ideal for testing the prefix of a huge orchestrator without mocking every downstream subsystem!
    - Pass `"watchpoints": [{"address": "0x801d2040", "name": "loopBody", "registers": ["a0", "v0", "f0"]}]` to capture register snapshots mid-execution in `watchpointHits`.
+7. **Return-register (`v0`) & intentional writable-memory differences:**
+   - `v0` is observed automatically **unless** you explicitly declare an `observe` entry targeting integer register `v0` (e.g., `{"name": "damage", "register": "v0"}`), so aliasing `v0` never creates a duplicate `"v0"` observation.
+   - To approve an intentional difference in a writable memory region, supply **both** `"allowMemoryDifferences": [{"address": "0x...", "size": N}]` **and** a covering typed memory entry in `"observe"` (e.g., `{"name": "clamped", "address": "0x...", "type": "u8"}`) that is also listed in `"allowDifferences"`, `"expectOriginal"`, and `"expectCandidate"`.
 
 ---
 

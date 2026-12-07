@@ -1,7 +1,4 @@
-typedef unsigned char u8;
-typedef unsigned short u16;
-typedef signed int s32;
-typedef unsigned int u32;
+#include "game/scenario_19c760.h"
 extern u32 *D_801F0CB0[];
 extern s32 D_801F3658;
 extern s32 D_801F0DE0;
@@ -15,7 +12,6 @@ extern struct {
     u8 rest[0x22];
 } D_801951CC[];
 s32 D_801DA228(u32 *u);
-u8 func_0019C760(void *w);
 s32 D_801DADF0(u32 *u);
 s32 D_801DD244(void);
 void func_001A286C(void) {

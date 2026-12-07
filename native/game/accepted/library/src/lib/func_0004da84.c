@@ -7,7 +7,7 @@ extern void func_0002de50(u32 rom_address, u8 *destination, u32 bytes);
 extern void func_80093380(void *, s32);
 extern void func_801E6FB0(void);
 extern void func_801EE3C8(s32);
-extern void func_80073164(s32, s32, s32, s32, s32, s32, s32);
+#include "game/boot_mode_message_fields.h"
 extern void func_8007337C(void);
 extern s32 D_8018FB4C;
 

@@ -96,9 +96,16 @@ CustomSquadEditor::CustomSquadEditor(
     identity->setColumnStretch(3, 1);
     scenario_ = choice("customScenario");
     terrain_ = choice("customTerrain", false);
-    for (int key = 0; key < 256; ++key)
-        scenario_->addItem(
-            QString("%1 · %2").arg(key).arg(project_->encounters()->scenarioLabel(key)), key);
+    {
+        auto *model = new QStandardItemModel(256, 1, scenario_);
+        for (int key = 0; key < 256; ++key) {
+            auto *item = new QStandardItem(
+                QString("%1 · %2").arg(key).arg(project_->encounters()->scenarioLabel(key)));
+            item->setData(key, Qt::UserRole);
+            model->setItem(key, 0, item);
+        }
+        scenario_->setModel(model);
+    }
     for (int i = 0; i < project_->encounters()->slotsPerPool(); ++i)
         terrain_->addItem(project_->encounters()->poolSlotLabel(i), i);
     identity->addWidget(new QLabel("Scenario"), 0, 0);

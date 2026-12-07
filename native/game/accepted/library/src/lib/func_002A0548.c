@@ -13,7 +13,7 @@ typedef struct DialogueTrackingScene {
 extern DialogueTrackingScene *D_8022A974;
 extern void *resource_free(void *pointer);
 /* Window close entry in dialogue overlay 4. */
-extern void func_000fa4f4(u8 windowId);
+#include "game/ovl04_window.h"
 
 void func_002A0548(s32 operand)
 {

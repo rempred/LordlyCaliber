@@ -203,8 +203,11 @@ class PoseView : public QGraphicsView {
     QPointF startScene_;
 };
 } // namespace
-ActorPoseEditor::ActorPoseEditor(const Rom &rom, QWidget *parent)
-    : QWidget(parent), rom_(rom), bodyAnimations_(BodyAnimationData::load(rom)), renderer_(rom) {
+ActorPoseEditor::ActorPoseEditor(const Rom &rom, QWidget *parent,
+                                 BodyAnimationData::Pointer bodyAnimations)
+    : QWidget(parent), rom_(rom),
+      bodyAnimations_(bodyAnimations ? std::move(bodyAnimations) : BodyAnimationData::load(rom)),
+      renderer_(rom) {
     auto layout = new QVBoxLayout(this);
     sourceControls_=new QWidget;
     auto sourceLayout=new QVBoxLayout(sourceControls_);

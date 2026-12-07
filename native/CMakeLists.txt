@@ -143,7 +143,7 @@ if(WIN32)
 endif()
 lordly_embed_engine_files(game/tools/high-attack.json game/tools/high-attack-hooks.s game/tools/high-attack-bootstrap.s game/tools/high-attack-continuation.s game/tools/high-attack-module.s)
 lordly_embed_engine_files(game/tools/displays.json game/tools/display-hook.s game/tools/luck-bootstrap.s game/tools/luck-module.s game/tools/luck-templates.s game/tools/alignment-bootstrap.s game/tools/alignment-module.s game/tools/alignment-templates.s)
-lordly_embed_engine_files(game/tools/experience.json game/tools/experience.s game/tools/game-rules.json game/tools/clock.c game/tools/goth-settlement.c game/tools/goth-owner.json game/tools/training-constructor.c game/tools/reserve-xp.s game/accepted/library/src/lib/func_001390f0.c)
+lordly_embed_engine_files(game/tools/experience.json game/tools/experience.c game/tools/experience.s game/tools/game-rules.json game/tools/clock.c game/tools/goth-settlement.c game/tools/goth-owner.json game/tools/training-constructor.c game/tools/reserve-xp.s game/accepted/library/src/lib/func_001390f0.c)
 lordly_embed_engine_files(game/tools/chaos.json game/tools/chaos-bootstrap.s game/tools/chaos-continuation.s game/tools/chaos-module.s game/tools/chaos-title-list.s)
 target_sources(lordly_engine PRIVATE engine/background_image.cpp engine/huff_image.cpp)
 target_sources(lordly_engine PRIVATE engine/scene_images.cpp engine/raw_image.cpp)
@@ -298,7 +298,7 @@ lordly_embed_engine_files(game/encounters/dispatcher-hook-0.s game/encounters/di
 lordly_embed_engine_files(game/encounters/labels.json)
 lordly_embed_engine_files(game/consumables/effects.json game/consumables/effects.s game/consumables/effects.c game/consumables/effects-c.json)
 lordly_embed_engine_files(game/shops/owners.json game/shops/stock.c game/shops/selection-guard.c game/shops/consumers.json game/shops/func_001977E0.c game/shops/func_001989C4.c game/shops/func_001994B4.c game/shops/func_0019A294.c)
-target_link_libraries(lordly_engine PUBLIC Qt6::Core Qt6::Gui PRIVATE Qt6::Qml)
+target_link_libraries(lordly_engine PUBLIC Qt6::Core Qt6::Gui PRIVATE Qt6::Qml Qt6::Concurrent)
 target_sources(lordly_engine PRIVATE engine/project64_session.cpp)
 target_sources(lordly_engine PRIVATE engine/scene_document_compiler.cpp engine/scene_import.cpp)
 lordly_embed_engine_files(game/director/legacy-scenes.json)
@@ -308,7 +308,7 @@ qt_add_resources(lordly_engine legacy_playback_schema PREFIX "/legacy" BASE "${C
 lordly_embed_engine_files(rebuild/toolchain.json game/accepted/func_000bbd50.c game/promotion/owners.json game/promotion/family-lookup.c game/promotion/family-menu.c game/promotion/class-selection.c game/promotion/class-discovery.c game/promotion/class_menu_config.h game/classes/class-runtime.c game/classes/relocations.json game/items/relocations.json game/items/text-owners.json game/classes/text-owners.json game/classes/description-index.s)
 lordly_embed_engine_files(game/promotion/class-render-rows.c game/promotion/class-render-entry.s game/promotion/class-render-style.s game/promotion/compatibility-mask.c)
 lordly_embed_engine_files(game/promotion/equipment-class-menu.c game/promotion/class-categories.c game/promotion/category-class-counts.c game/promotion/class-screen.c game/promotion/equipment-first-class.s)
-lordly_embed_engine_files(game/classes/save-format.c game/classes/save-compression.c game/classes/save-image.c game/classes/save_compression.h game/classes/save_checksums.h game/classes/save_format.h game/classes/save-runtime.c game/classes/event-flags.c game/classes/save-owners.json game/classes/pak-import.s game/classes/pak-export.s)
+lordly_embed_engine_files(game/classes/save-format.c game/classes/save-compression.c game/classes/save-image.c game/classes/save_compression.h game/classes/save_checksums.h game/classes/save_format.h game/classes/save-runtime.c game/classes/event-flags.c game/classes/save-owners.json game/classes/pak-import.c game/classes/pak-export.c)
 if(MSVC)
   target_compile_options(lordly_engine PUBLIC /W4 /permissive- /utf-8 /fp:strict)
 endif()
@@ -615,9 +615,10 @@ lordly_embed_engine_files(game/scenarios/squad-member.c game/scenarios/squad-mem
 lordly_embed_engine_files(game/promotion/category-tabs.c)
 
 
-lordly_embed_engine_files(game/accepted/hybrid/func_000c37ec.c
+lordly_embed_engine_files(game/accepted/library/src/lib/func_000c37ec.c
   game/accepted/library/src/lib/sptask.c
   game/tools/chaos-call.json game/tools/chaos-task.c
+  game/encounters/persuasion-lookup.c
   game/accepted/library/src/battle/func_002142C4.c
   game/accepted/library/src/battle/func_002159D0.c
   game/accepted/library/src/battle/func_00215CF0.c
@@ -627,14 +628,31 @@ lordly_embed_engine_files(game/accepted/hybrid/func_000c37ec.c
   game/accepted/library/src/battle/func_0022A964.c
   game/accepted/library/src/battle/func_0022EC08.c
   game/accepted/library/src/battle/func_0022EDD4.c
+  game/accepted/library/src/lib/func_00074a9c.c
+  game/accepted/library/src/lib/func_00074f90.c
   game/accepted/library/src/lib/func_000E5968.c
   game/accepted/library/src/lib/func_00101ddc.c
   game/accepted/library/src/lib/func_0010ddb4.c
   game/accepted/library/src/lib/func_0013c060.c
+  game/accepted/library/src/lib/func_00153898.c
+  game/accepted/library/src/lib/func_00214750.c
+  game/accepted/library/src/lib/func_0021495C.c
+  game/accepted/library/src/lib/func_00214BDC.c
+  game/accepted/library/src/lib/func_002190AC.c
+  game/accepted/library/src/lib/func_0021D784.c
+  game/accepted/library/src/lib/func_0021D7A8.c
   game/accepted/library/src/lib/func_00233210.c
   game/accepted/library/src/lib/func_002347B8.c
+  game/accepted/library/src/lib/func_0023697C.c
+  game/accepted/library/src/lib/func_0023B048.c
+  game/accepted/library/src/overlays/descriptor_07/func_0010D1E8.c
+  game/accepted/library/src/overlays/descriptor_07/func_0010D2B0.c
+  game/accepted/library/src/overlays/descriptor_07/func_00120080.c
+  game/accepted/library/src/overlays/descriptor_07/func_00127C50.c
   game/accepted/library/src/overlays/descriptor_07/func_00133700.c
+  game/accepted/library/src/overlays/descriptor_07/func_00133944.c
   game/accepted/library/src/overlays/descriptor_07/func_00133BE0.c
+  game/accepted/library/src/overlays/descriptor_10/func_001F265C.c
   game/accepted/owners.json)
 
 target_sources(lordly_engine PRIVATE rebuild/encounter_owners.cpp)

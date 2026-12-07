@@ -1,5 +1,17 @@
 # Using newly accepted Decomp C
 
+## December 6 matching-C intake (`bb27b022`) and zero-partial-ASM C rebuilds
+
+The editor and portable CLI use Decomp revision `bb27b022` (verified state `CFB8F1C6`). The library contains **4,283 accepted targets** (`4,277` pure C and `6` hybrid C — `+773` new owners, `+802` pure C including `29` hybrid-to-pure conversions, and `0` symbol renames), represented by `4,152` producer C files (`4,365` functions) and `272` headers (`4,424` source and header files). The compiled ROM baseline authenticates `4,493` exact code and read-only blocks, and the effect preview baseline compiles `541` accepted owners (`550` blocks).
+
+| Editor area | What the new code and tooling changed |
+| --- | --- |
+| Section-assigned assembly baseline | `generate-accepted-owners.cjs` and `build-accepted-rom.cjs` preserve Decomp's `section-assigned` text mode (`.section .ob64.text,"ax",@progbits`) so functions beginning with `mult` (such as `func_002B2174`) match retail bit-for-bit without GNU `as` 2.6 inserting a leading `.text` hazard NOP. `func_000c37ec` graduated from `HYBRID_C` to `PURE_C`. |
+| Whole-owner C patches (`0` whole-owner ASM gaps) | All 6 newly-matched whole-owner ASM patches now compile from accepted C: custom encounter `materializer` (`func_0023B048`), `persuasion` (`func_0021495C`), and `retreat` (`func_00214BDC`); persuasion table lookup (`func_00214750` via `game/encounters/persuasion-lookup.c`, `LCPERS02`, with legacy `LCPERS01` readback preserved); `fatigue` (`func_00133944`); and `soldierMinimum` (`func_00127C50`). |
+| Raw instruction patches eliminated (`0` partial ASM adapters over C) | Battle XP scaling and training bonus now compile together from accepted-derived `game/tools/experience.c` (`func_002190AC`, `LCXP` footer, legacy readback preserved). `deployment` (`func_0010D1E8`), `deploymentMenu` (`func_0010D2B0`), `deploymentMessage` (`func_00120080`), `resistance` (`func_0023697C`), `statusPowerUp` (`func_0021D784`), and `statusPowerDown` (`func_0021D7A8`) all compile from accepted C. |
+| Newly-covered hook migrations | Controller Pak import (`func_00074a9c`) and export (`func_00074f90`) compile from `game/classes/pak-import.c` and `pak-export.c` (clearing `save-owners` ASM hooks to `0`). Expanded-army `func_00153898` and `func_0023B048` moved into compiled-C `game/scenarios/capacity/owners.json` (25 adapters). Battle caption renderer `func_001F265C` (`lc_caption_draw`) compiles directly in `game/attacks/attack-caption.c` without `captionSearch` instruction patching. |
+| Refreshed C catalogs | Regenerated `body-policy-c.json`, `campaign/flag-owners.json`, `scenarios/capacity/owners.json`, `scenarios/squad-member.json`, `shops/consumers.json`, `tools/chaos-call.json`, and `tools/goth-owner.json` against `bb27b022`. |
+
 ## December 3 editor priority batch, battle renames and whole-owner C patches
 
 The editor and portable CLI use Decomp revision `73590409` (verified state `7C8EEA5D`). The library contains **3,510 accepted targets** (3,475 pure C and 35 hybrid, `+859` pure C since `d59faaf2`), represented by 3,379 producer C files (3,584 functions) and 142 headers (`3,521` source and header files). The compiled ROM baseline authenticates 3,528 code regions and 95 read-only data regions (`3,623` blocks), and the effect preview baseline compiles 541 accepted owners (`550` blocks).

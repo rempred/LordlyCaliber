@@ -1,3 +1,4 @@
+#include "game/scenario_loader_165fc0.h"
 #include "game/combat_draw_commands.h"
 typedef unsigned char u8;
 typedef signed short s16;
@@ -9,7 +10,8 @@ extern s32 D_80214F4C;
 void D_8017C4B4(int);
 void D_80179034(void *, int, int);
 void D_801818A0(s32 x, s32 y);
-void func_0015E670(u8 *o, s32 k) {
+void func_0015E670(struct Panel *panel, s32 k) {
+    u8 *o = (u8 *)panel;
     s16 *e = (s16 *)(k * 2 + (s32)o);
     if (e[0xC] != 0) {
         s32 x = (*(s32 *)((u8 *)(o) + (0x2C)));

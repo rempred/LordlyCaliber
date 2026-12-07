@@ -1,3 +1,4 @@
+#include "game/ovl14_scene.h"
 #include "game/boot_command_stream.h"
 typedef unsigned char u8;
 typedef signed short s16;
@@ -74,7 +75,7 @@ extern void *D_80238A90;
 extern u8 D_8022A980;
 extern u8 *D_8018FDC0;
 extern s16 D_8018F1A0;
-void func_0029DA44(void) {
+void func_0029DA44(int unused) {
     D_8017BED4();
     func_002A4680();
     func_0029D8BC();

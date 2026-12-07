@@ -1,3 +1,4 @@
+#include "game/battle_effect_updates.h"
 typedef unsigned char u8;
 typedef signed short s16;
 typedef unsigned short u16;
@@ -21,7 +22,9 @@ typedef struct {
     s32 timer;
     u8 alpha;
 } FxCtl224;
-void func_0022891C(u16 k, Fx224 *o, FxCtl224 *s) {
+void func_0022891C(u16 k, void *effect_data, void *animation_data) {
+    Fx224 *o = effect_data;
+    FxCtl224 *s = animation_data;
     s32 t;
     switch (k) {
         case 0:

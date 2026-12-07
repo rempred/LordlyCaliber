@@ -333,7 +333,7 @@ AnimationSequenceEditor::AnimationSequenceEditor(Project *project, QUndoStack *u
     summary_->setObjectName("sequenceSummary");
     summary_->setWordWrap(true);
     panel->addWidget(summary_);
-    preview_ = new ActorPoseEditor(project_->rom());
+    preview_ = new ActorPoseEditor(project_->rom(), nullptr, project_->bodyAnimationData());
     preview_->setObjectName("sequencePreview");
     auto leftScroll = new QScrollArea;
     leftScroll->setWidgetResizable(true);

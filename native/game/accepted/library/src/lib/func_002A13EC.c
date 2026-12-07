@@ -1,41 +1,41 @@
-typedef signed short s16;
+#include "common/types.h"
 
 extern s16 *D_8022A97C;
 
-int func_002A13EC(int arg0, int arg1, int arg2, int arg3)
+int func_002A13EC(int source, int animation, int facing, int suppress_match)
 {
     s16 *base;
     s16 *table;
     int index;
-    register unsigned int next asm("$2");
-    int sentinel;
-    s16 current;
-    int target;
+    int next;
+    int end_marker;
+    s16 slot;
+    int state_key;
 
-    arg0--;
+    source = (int)((u32)source - 1);
     base = D_8022A97C;
-    table = base + base[(s16)(arg0 * 2)];
+    table = base + base[(s16)((u32)source * 2)];
     index = 0;
     if (*table == -1) {
         goto fail;
     }
 
-    target = arg1 * 10 + arg2;
-    sentinel = -1;
+    state_key = (u32)animation * 10 + (u32)facing;
+    end_marker = -1;
 loop:
-    current = (s16)index;
-    if (target != table[current]) {
+    slot = (s16)index;
+    if (state_key != table[slot]) {
         goto advance;
     }
-    if (arg3 != 0) {
+    if (suppress_match != 0) {
         goto fail;
     }
-    return current;
+    return slot;
 
 advance:
-    next = index + 1;
-    if (table[(s16)next] != sentinel) {
-        index = next;
+    next = (u32)index + 1;
+    index = next;
+    if (table[(s16)next] != end_marker) {
         goto loop;
     }
 

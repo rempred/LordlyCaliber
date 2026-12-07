@@ -8,6 +8,7 @@
 #include <QLineEdit>
 #include <QPushButton>
 #include <QSignalBlocker>
+#include <QStandardItemModel>
 #include <QTableWidget>
 #include <QUndoStack>
 #include <QVBoxLayout>
@@ -113,27 +114,39 @@ void SceneEventEditor::refresh() {
                 id.authoredId.isEmpty() ? source.name
                                         : scenes.authoredScenes()[id.authoredId].name);
     }
-    target_->clear();
-    for (auto it = names.cbegin(); it != names.cend(); ++it)
-        target_->addItem(it.value(), it.key());
+    auto *targetModel = new QStandardItemModel(int(names.size()), 1, target_);
+    int idx = 0;
+    for (auto it = names.cbegin(); it != names.cend(); ++it, ++idx) {
+        auto *item = new QStandardItem(it.value());
+        item->setData(it.key(), Qt::UserRole);
+        targetModel->setItem(idx, 0, item);
+    }
+    target_->setModel(targetModel);
+    sites_->setUpdatesEnabled(false);
     sites_->setRowCount(SceneEvents::sites().size());
+    const QBrush textBrush = palette().text();
+    const QBrush modifiedBrush(QColor("#982018"));
     int row = 0;
     for (const auto &site : SceneEvents::sites()) {
         const auto target = project_->sceneEvents()->target(site.id);
-        const QStringList values{site.id, QString("%1 · %2").arg(site.selector).arg(site.name),
-                                 names.value(target, QString::number(target)),
-                                 site.shared ? "Shared" : site.mission};
-        for (int col = 0; col < 4; ++col)
-            sites_->setItem(row, col, new QTableWidgetItem(values[col]));
-        sites_->item(row, 0)->setToolTip(site.role + " " + site.mission);
-        sites_->item(row, 2)->setForeground(target == site.selector ? palette().text()
-                                                                    : QBrush(QColor("#982018")));
+        auto *c0 = new QTableWidgetItem(site.id);
+        c0->setToolTip(site.role + " " + site.mission);
+        auto *c1 = new QTableWidgetItem(QString("%1 · %2").arg(site.selector).arg(site.name));
+        auto *c2 = new QTableWidgetItem(names.value(target, QString::number(target)));
+        c2->setForeground(target == site.selector ? textBrush : modifiedBrush);
+        auto *c3 = new QTableWidgetItem(site.shared ? QStringLiteral("Shared") : site.mission);
+        sites_->setItem(row, 0, c0);
+        sites_->setItem(row, 1, c1);
+        sites_->setItem(row, 2, c2);
+        sites_->setItem(row, 3, c3);
         ++row;
     }
     sites_->setCurrentCell(selected < 0 ? 0 : selected, 0);
     // Preserve the current filter while project changes update names and bindings.
     const auto query = search_->text();
-    search_->textChanged(query);
+    if (!query.isEmpty())
+        search_->textChanged(query);
+    sites_->setUpdatesEnabled(true);
     select();
 }
 void SceneEventEditor::select() {

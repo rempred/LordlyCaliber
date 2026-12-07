@@ -5,6 +5,7 @@ extern int lc_movement_rule(unsigned int, unsigned int);
 extern int lc_movement_profile_selector(unsigned int, int);
 extern unsigned char lc_movement_raw(int, int);
 extern float lc_movement_factor(unsigned int, float, int);
+#include "game/ovl03_terrain_height.h"
 #include "game/unit_cleanup.h"
 
 typedef unsigned char u8;
@@ -19,7 +20,6 @@ extern RuntimeUnit *D_801F0CB0[];
 extern u8 D_801F0D9C[];
 extern f64 D_801EE868, D_801EE870;
 extern void func_0011AB74(f32 value, RuntimeUnit *unit, f32 *x, f32 *z);
-extern f32 func_801A63FC(s32 selector, f32 x, f32 z);
 extern f32 func_00106E48(RuntimeUnit *unit, f32 x, f32 z);
 extern f32 func_0002CB80(f32 x, f32 z);
 extern f32 func_8009CFE0(f32 first, f32 second);

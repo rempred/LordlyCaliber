@@ -12,6 +12,12 @@ class ToolSettings {
   public:
     static ToolSettings load(const Rom &);
     static QJsonArray experienceSites();
+    static constexpr int experienceOwnerOffset = 0x2190ac, experienceOwnerSize = 964,
+                         experienceFooterOffset = 952;
+    static constexpr quint32 experienceOwnerAddress = 0x801d5ddc;
+    static QByteArray compiledExperienceSha256();
+    static QByteArray wrapCompiledExperience(const QByteArray &compiledCode, int percent, int trainingBonus);
+    static std::optional<QPair<int, int>> readCompiledExperience(const Rom &rom);
     bool available() const {
         return unavailable_.isEmpty();
     }

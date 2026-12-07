@@ -359,7 +359,7 @@ QJsonObject extractRomSources(const Rom &rom, const QDir &library, const QString
                        {"libraryRevision", index["revision"]},
                        {"inputRom", QFileInfo(rom.sourcePath()).fileName()},
                        {"inputOrder", rom.extension()},
-                       {"normalizedSha256", QString::fromLatin1(sha256(rom.bytes()))},
+                       {"normalizedSha256", QString::fromLatin1(rom.sha256Hex())},
                        {"romBytes", rom.bytes().size()},
                        {"indexedRetailBytes", indexedBytes},
                        {"assemblyFiles", listings},

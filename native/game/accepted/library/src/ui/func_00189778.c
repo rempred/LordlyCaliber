@@ -1,3 +1,4 @@
+#include "game/ovl09_draw.h"
 #include "game/display_list_cursor.h"
 #include "game/character_display_records.h"
 #include "game/character_display_members.h"
@@ -79,7 +80,6 @@ extern void func_00153F80(s32, s32, u8);
 extern void func_001540C4(s32, s32, u8);
 extern void func_001541C0(s32, s32, u8, s32);
 extern void func_00154694(s32, s32, u8);
-extern void func_001546C8(s32, s32, s32, s32);
 extern void func_00154F0C(s32, s32, s32);
 extern void func_0015E380(u8);
 extern void func_00188B60(s32, s32, s32, s32, s32, s32);

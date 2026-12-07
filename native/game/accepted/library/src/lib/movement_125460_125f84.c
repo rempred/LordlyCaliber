@@ -1,3 +1,6 @@
+#include "game/ovl03_terrain_height.h"
+#include "game/stage_map_commands.h"
+#include "game/stage_map_selection.h"
 #include "common/syncprintf.h"
 #include "game/unit_cleanup.h"
 
@@ -14,15 +17,12 @@ extern f64 D_801EE730, D_801EE738;
 extern void *resource_free(void *object);
 extern f32 func_0002CB80(f32 first, f32 second);
 extern f32 func_8009CFE0(f32 first, f32 second);
-extern f32 func_801A63FC(s32 selector, f32 first, f32 second);
-extern f32 func_801A66C8(s32 selector, f32 first, f32 second);
 extern void func_0011AB74(f32 value, RuntimeUnit *unit, f32 *firstOut, f32 *secondOut);
 extern f32 func_801B2708(RuntimeUnit *unit, f32 first, f32 second);
 extern void func_00106CE0(f32 *first, f32 *second, f32 step);
 extern void func_0011B344(RuntimeUnit *unit);
 extern void func_801D376C(RuntimeUnit *unit);
 extern void func_00106F34(RuntimeUnit *unit);
-extern s32 func_801E5730(RuntimeUnit *unit);
 extern s32 func_801D92D0(RuntimeUnit *unit);
 extern s32 func_801D935C(RuntimeUnit *unit);
 extern void func_801DD0E8(RuntimeUnit *unit);

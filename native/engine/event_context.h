@@ -16,7 +16,7 @@ struct EventLocationContext {
 // particular save's flags: all feasible world entry routes remain selectable.
 class EventContexts {
   public:
-    EventContexts(const Rom &, const SceneEvents &);
+    EventContexts(const Rom &, const SceneEvents &, const StoryRoutes *cachedRoutes = nullptr);
     EventLocationContext location(int) const;
     QVector<int> locationsForScenario(int key) const;
     QVector<int> locationsForProgram(int row, int offset = -1) const;

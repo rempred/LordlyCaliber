@@ -52,7 +52,6 @@ extern u8 D_801EB520[];
 extern s32 D_801E8670;
 extern s32 func_001079EC(MovementQueueEntry *queue, s32 *field34,
                         s32 index, u32 oldCost);
-extern s32 func_00107C58(MovementQueueEntry *queue, s32 *field34);
 
 /* The accepted physical owner also contains eight zero tail bytes. This C
  * describes its complete executable body; it adds no synthetic padding.

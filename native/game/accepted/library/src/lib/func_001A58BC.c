@@ -4,7 +4,7 @@ void *func_000016C4(void *ptr);
 void D_8017C584(Panel *, s32);
 struct Panel *D_8017F36C(unsigned short id);
 struct Panel * D_8017F334(unsigned short);
-void D_801807F4(Panel *w, s32 a);
+void D_801807F4(Panel *w, u32 a);
 void func_001A58BC(s32 a) {
     Panel *w;
     if (D_8017F36C(5) == 0) {

@@ -1,3 +1,5 @@
+#include "game/scene_projection.h"
+
 typedef union DrawMatrix {
     unsigned int words[16];
     double alignment;
@@ -8,8 +10,6 @@ extern void guScale(DrawMatrix *, float, float, float);
 extern void func_00028740(void *, void *, void *);
 extern void func_00023018(void *, float, float, float);
 extern void guMtxL2F(float [4][4], DrawMatrix *);
-extern void func_00210200(float *, float *, float [4][4],
-                         float *, float *, float *, float);
 
 void func_0020C4B8(int x, int y, int z, int *outX, int *outY)
 {

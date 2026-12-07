@@ -1,3 +1,4 @@
+#include "game/loader_scene.h"
 #include "game/battle_predicates.h"
 #include "game/battle_record_flag.h"
 #include "game/battle_roster_record.h"
@@ -51,7 +52,6 @@ extern const InputRecord D_8018AA80[];
 extern void func_00023780(void *, u32);
 extern int rand(void);
 extern int func_0023887C(int, int, int, int);
-extern int func_0025FD00(u16);
 extern void func_0021D1CC(int, int);
 extern void *battle_roster_lookup_actor(unsigned int index);
 int func_002363FC(BattleRosterRecord *);
@@ -137,7 +137,7 @@ int func_00232458(u8 *input, int *outTime)
         return 0;
     }
     func_00239338(&descriptor, temporary_actor, temporary_actor, temporary_actor);
-    narrowed = (s16)func_0025FD00(input[1]);
+    narrowed = (s16)func_0025FD00((u16)input[1]);
     time = 1;
     D_801CE8C0->field818++;
     func_0021D1CC(0x40, 0);

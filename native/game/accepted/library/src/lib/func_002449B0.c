@@ -1,44 +1,28 @@
-typedef signed short s16;
-typedef signed int s32;
-typedef float f32;
+#include "game/loader_2447a0_path.h"
 void * func_00001330(unsigned int);
 void bzero(void *p, s32 n);
-typedef struct {
-    s32 n;
-    s32 total;
-    f32 *d;
-    f32 *x;
-    f32 *y;
-    f32 *cx;
-    f32 *cy;
-} Path244;
-typedef struct {
-    s16 x;
-    s16 y;
-    s16 len;
-} PathPt244;
-void func_002447A0(s32 n, f32 *d, f32 *v, f32 *c);
-void func_002447A0(s32 n, f32 *x, f32 *y, f32 *z);
-void func_002449B0(Path244 *p, PathPt244 *pts) {
+void func_002447A0(s32 n, float *d, float *v, float *c);
+void func_002447A0(s32 n, float *x, float *y, float *z);
+void func_002449B0(Loader244Path *p, Loader244Knot *pts) {
     s32 i;
     bzero(p, 0x1C);
-    for (p->n = 0; pts[p->n].len >= 0; p->n++) {
+    for (p->count = 0; pts[p->count].duration >= 0; p->count++) {
     }
-    p->d = func_00001330(p->n * 5 * 4);
-    p->x = p->d + p->n;
-    p->y = p->d + p->n * 2;
-    p->cx = p->d + p->n * 3;
-    p->cy = p->d + p->n * 4;
-    bzero(p->d, p->n * 5 * 4);
-    p->d[0] = pts[0].len;
-    for (i = 1; i < p->n; i++) {
-        p->d[i] = p->d[i - 1] + pts[i].len;
+    p->distance = func_00001330(p->count * 5 * 4);
+    p->x = p->distance + p->count;
+    p->y = p->distance + p->count * 2;
+    p->cx = p->distance + p->count * 3;
+    p->cy = p->distance + p->count * 4;
+    bzero(p->distance, p->count * 5 * 4);
+    p->distance[0] = pts[0].duration;
+    for (i = 1; i < p->count; i++) {
+        p->distance[i] = p->distance[i - 1] + pts[i].duration;
     }
-    p->total = p->d[p->n - 1];
-    for (i = 0; i < p->n; i++) {
+    p->duration = p->distance[p->count - 1];
+    for (i = 0; i < p->count; i++) {
         p->x[i] = pts[i].x;
         p->y[i] = pts[i].y;
     }
-    func_002447A0(p->n, p->d, p->x, p->cx);
-    func_002447A0(p->n, p->d, p->y, p->cy);
+    func_002447A0(p->count, p->distance, p->x, p->cx);
+    func_002447A0(p->count, p->distance, p->y, p->cy);
 }

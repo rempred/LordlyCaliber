@@ -1,3 +1,4 @@
+#include "game/loader_2447a0_entries.h"
 #include "game/character_record.h"
 #include "game/class_field_lookups.h"
 #include "game/record_name_selection.h"
@@ -23,7 +24,6 @@ extern LinkValueEntry D_80196B00[];
 extern void memset_00023780(void *destination, s32 size);
 extern u8 func_8016C048(void);
 extern s32 func_8016B6FC(s32 value);
-extern void func_801D4CC0(CharacterRecord56 *record);
 extern void func_8016C0C8(u8 index);
 
 /* Each site has the same native inline update, including the bounded free-entry

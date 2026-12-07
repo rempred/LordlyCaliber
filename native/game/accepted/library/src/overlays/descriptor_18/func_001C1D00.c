@@ -1,43 +1,20 @@
-typedef unsigned char u8;
-typedef signed short s16;
-typedef unsigned short u16;
-typedef signed int s32;
-void func_001C1D00(s32 id);
+#include "overlays/descriptor_18_panels.h"
 void D_8017C4B4(int);
-void func_001BDF84(s16 x0, s16 y0, s16 x1, s16 y1);
 void D_80179034(void *s, s32 x, s32 y);
 extern u8 D_8022A1D8[];
-typedef struct {
-    s32 used;
-    void *text;
-    u8 flags;
-    u8 state;
-    s16 hA;
-    s16 hC;
-    u16 hE;
-    u16 h10;
-    u16 h12;
-    u16 h14;
-    s16 h16;
-    s16 h18;
-    s16 h1A;
-    s16 h1C;
-    u8 unk1E[2];
-} Rec698;
-extern Rec698 D_8022A698[];
-extern inline Rec698 *Rec698Find(s32 id) {
-    Rec698 *r = ((void *)0);
+extern inline ScriptPanel *Rec698Find(s32 id) {
+    ScriptPanel *r = ((void *)0);
     s32 i;
     for (i = 0; i < 4; i++) {
-        if (D_8022A698[i].used != 0 && D_8022A698[i].used == id) {
+        if (D_8022A698[i].panel != 0 && D_8022A698[i].panel == (Panel *)id) {
             r = &D_8022A698[i];
             break;
         }
     }
     return r;
 }
-void func_001C1D00(s32 id) {
-    Rec698 *r = Rec698Find(id);
+void func_001C1D00(Panel *panel, s32 index) {
+    ScriptPanel *r = Rec698Find((s32)panel);
     u16 x;
     if (r == ((void *)0)) {
         for (;;);

@@ -1,4 +1,4 @@
-#include "common/types.h"
+#include "game/ovl_17_menus.h"
 #include "game/sound_channel_services.h"
 extern u16 D_800E8100;
 extern u16 D_800E8700;

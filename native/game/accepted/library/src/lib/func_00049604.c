@@ -5,7 +5,7 @@ typedef struct {
 } SceneSlot;
 extern u8 D_8019EE50[];
 extern SceneSlot D_800E82CA[];
-void func_00003564(s32 a, s32 b, s32 c, s32 d, s32 e, s32 f, s32 g);
+#include "game/boot_mode_message_fields.h"
 int func_0000735C(unsigned short, void *, short, short, unsigned short, unsigned short, unsigned short);
 void func_0004f1bc(void);
 void func_0004ef60(void);

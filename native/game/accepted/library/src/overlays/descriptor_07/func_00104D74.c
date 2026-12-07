@@ -1,10 +1,10 @@
 #include "game/combat_draw_commands.h"
+#include "game/stage_map_ring.h"
 typedef signed int s32;
 typedef unsigned int u32;
 extern s32 D_801F0DE0;
 extern s32 D_801F3658;
 s32 func_0010D450(void);
-void func_00113C8C(void);
 void D_80217640(void);
 void func_00104D74(void) {
     switch (D_801F0DE0) {

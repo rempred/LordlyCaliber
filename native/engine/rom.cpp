@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <array>
 #include <bit>
+#include <cstring>
 #include <limits>
 #include <vector>
 
@@ -42,54 +43,77 @@ QByteArray sha256(const QByteArray &d) {
     return QCryptographicHash::hash(d, QCryptographicHash::Sha256).toHex();
 }
 
-QByteArray decodeLzss(const QByteArray &data, qsizetype size, qsizetype *consumed) {
+QByteArray decodeLzssSlice(const QByteArray &data, qsizetype offset, qsizetype length,
+                           qsizetype size, qsizetype *consumed) {
     if (size < 0 || size > 64 * 1024 * 1024)
         throw Error("Invalid decoded resource size");
-    QByteArray output;
-    output.reserve(size);
-    qsizetype pos = 0;
-    auto next = [&]() { return u8(data, pos++); };
-    auto repeat = [&](quint8 value, qsizetype count) {
-        count = std::min(count, size - output.size());
-        output.append(count, char(value));
+    if (offset < 0 || length < 0 || offset + length > data.size())
+        throw Error("Unexpected end of data");
+    QByteArray output(size, Qt::Uninitialized);
+    const auto *src = reinterpret_cast<const quint8 *>(data.constData() + offset);
+    auto *dst = reinterpret_cast<quint8 *>(output.data());
+    qsizetype pos = 0, outPos = 0;
+    auto next = [&]() -> quint8 {
+        if (pos >= length)
+            throw Error("Unexpected end of data");
+        return src[pos++];
     };
-    auto copy = [&](qsizetype distance, qsizetype count) {
-        count = std::min(count, size - output.size());
-        for (qsizetype i = 0; i < count; ++i) {
-            auto from = output.size() - distance;
-            output.append(from < 0 ? char(0) : output[from]);
-        }
-    };
-    while (output.size() < size) {
-        auto b = next();
+    while (outPos < size) {
+        const quint8 b = next();
         if (b >= 0x80) {
-            auto b2 = next();
-            copy(((b & 7) << 8 | b2) + 1, ((b >> 3) & 15) + 3);
+            const quint8 b2 = next();
+            const qsizetype distance = ((qsizetype(b & 7) << 8) | b2) + 1;
+            const qsizetype count = std::min<qsizetype>(((b >> 3) & 15) + 3, size - outPos);
+            for (qsizetype i = 0; i < count; ++i) {
+                const qsizetype from = outPos - distance;
+                dst[outPos++] = from < 0 ? 0 : dst[from];
+            }
         } else if (b >= 0x40) {
-            qsizetype count = (b & 63) + 1;
-            bounds(data, pos, count);
-            output.append(data.constData() + pos, std::min(count, size - output.size()));
+            const qsizetype count = (b & 63) + 1;
+            if (pos + count > length)
+                throw Error("Unexpected end of data");
+            const qsizetype copyLen = std::min(count, size - outPos);
+            std::memcpy(dst + outPos, src + pos, size_t(copyLen));
+            outPos += copyLen;
             pos += count;
-        } else if (b >= 0x20)
-            repeat(0, (b & 31) + 2);
-        else if (b >= 0x10) {
-            auto b2 = next();
-            auto b3 = next();
-            copy(((b2 & 63) << 8 | b3) + 1, ((b & 15) | ((b2 & 192) >> 2)) + 4);
+        } else if (b >= 0x20) {
+            const qsizetype count = std::min<qsizetype>((b & 31) + 2, size - outPos);
+            std::memset(dst + outPos, 0, size_t(count));
+            outPos += count;
+        } else if (b >= 0x10) {
+            const quint8 b2 = next();
+            const quint8 b3 = next();
+            const qsizetype distance = ((qsizetype(b2 & 63) << 8) | b3) + 1;
+            const qsizetype count =
+                std::min<qsizetype>(((b & 15) | ((b2 & 192) >> 2)) + 4, size - outPos);
+            for (qsizetype i = 0; i < count; ++i) {
+                const qsizetype from = outPos - distance;
+                dst[outPos++] = from < 0 ? 0 : dst[from];
+            }
         } else if (b == 0) {
-            auto n = next();
-            auto hi = next();
-            auto lo = next();
-            copy((hi << 8 | lo) + 1, n + 5);
+            const quint8 n = next();
+            const quint8 hi = next();
+            const quint8 lo = next();
+            const qsizetype distance = ((qsizetype(hi) << 8) | lo) + 1;
+            const qsizetype count = std::min<qsizetype>(qsizetype(n) + 5, size - outPos);
+            for (qsizetype i = 0; i < count; ++i) {
+                const qsizetype from = outPos - distance;
+                dst[outPos++] = from < 0 ? 0 : dst[from];
+            }
         } else if (b == 1 || b == 2) {
-            auto n = next();
-            repeat(b == 1 ? 255 : 0, n + 3);
+            const quint8 n = next();
+            const qsizetype count = std::min<qsizetype>(qsizetype(n) + 3, size - outPos);
+            std::memset(dst + outPos, b == 1 ? 255 : 0, size_t(count));
+            outPos += count;
         }
         // 0x03..0x0f are native no-ops. The input bound still guarantees termination.
     }
     if (consumed)
         *consumed = pos;
     return output;
+}
+QByteArray decodeLzss(const QByteArray &data, qsizetype size, qsizetype *consumed) {
+    return decodeLzssSlice(data, 0, data.size(), size, consumed);
 }
 QByteArray encodeLzss(const QByteArray &data) {
     if (data.size() > 16 * 1024 * 1024)
@@ -227,18 +251,24 @@ Rom Rom::fromBytes(QByteArray bytes, const QString &sourcePath) {
     case 0x80371240:
         rom.order_ = ByteOrder::BigEndian;
         break;
-    case 0x37804012:
+    case 0x37804012: {
         rom.order_ = ByteOrder::ByteSwapped;
-        for (qsizetype i = 0; i < bytes.size(); i += 2)
-            std::swap(bytes[i], bytes[i + 1]);
+        char *p = bytes.data();
+        const qsizetype n = bytes.size();
+        for (qsizetype i = 0; i < n; i += 2)
+            std::swap(p[i], p[i + 1]);
         break;
-    case 0x40123780:
+    }
+    case 0x40123780: {
         rom.order_ = ByteOrder::LittleEndian;
-        for (qsizetype i = 0; i < bytes.size(); i += 4) {
-            std::swap(bytes[i], bytes[i + 3]);
-            std::swap(bytes[i + 1], bytes[i + 2]);
+        char *p = bytes.data();
+        const qsizetype n = bytes.size();
+        for (qsizetype i = 0; i < n; i += 4) {
+            std::swap(p[i], p[i + 3]);
+            std::swap(p[i + 1], p[i + 2]);
         }
         break;
+    }
     default:
         throw Error("Unrecognized N64 ROM byte order");
     }
@@ -267,8 +297,13 @@ QString Rom::title() const {
 int Rom::revision() const {
     return u8(bytes_, 0x3f);
 }
+const QByteArray &Rom::sha256Hex() const {
+    if (sha256_.isEmpty())
+        sha256_ = sha256(bytes_);
+    return sha256_;
+}
 bool Rom::isVanillaRetail() const {
-    const auto h = sha256(bytes_);
+    const auto &h = sha256Hex();
     return h == "571e83396bc81e70da4c0a20313d82dbd7dfe685f2c37418c8e27f927e2cc67a" ||
            h == "3bfbaf0af968795102f6d136713665e347c22723b4ca75bd5494fdc97df5919e";
 }

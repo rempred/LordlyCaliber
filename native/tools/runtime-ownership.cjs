@@ -12,12 +12,14 @@ function claims(){
    throw Error(`Invalid ROM claim: ${group}:${name}`);
   result.push({group,name,start,end:start+size});
  };
- for(const file of ['tools/high-attack.json','tools/experience.json','tools/chaos.json','art/animation-overrides.json','attacks/effect-targets.json'])
+ for(const file of ['tools/high-attack.json','tools/chaos.json','art/animation-overrides.json','attacks/effect-targets.json'])
   for(const row of read(file).sites)add(file,row.name||'',row.rom??row.offset,row.size??row.original.length/2);
+ add('tools/experience.json','battle XP owner',0x2190ac,964);
  for(const feature of read('tools/displays.json').features)
   for(const row of feature.sites)add('display-'+feature.name,row.name,row.rom,row.size);
  for(const file of ['tools/game-rules.json','tools/status-effects.json'])
   for(const [name,row] of Object.entries(read(file))){
+   if(name==='trainingXp')continue;
    if(name==='goth'){
     const owner=read('tools/goth-owner.json').retail;
     add(file,name,owner.start,owner.size);

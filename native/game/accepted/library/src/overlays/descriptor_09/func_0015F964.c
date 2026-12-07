@@ -1,7 +1,8 @@
 #include "game/combat_draw_commands.h"
+#include "game/rect_0015f964.h"
 typedef signed int s32;
 typedef unsigned int u32;
-void func_0015F964(s32 x0, s32 x1, s32 y0, s32 y1) {
+void func_0015F964(s32 x0, s32 x1, s32 y0, s32 y1, u32 arg4) {
     { CombatDrawCommand *_g = D_800E9BA0++; _g->first = (0xE2001E01); _g->second = (0); };
     { CombatDrawCommand *_g = D_800E9BA0++; _g->first = (0xE200001C); _g->second = (0x504240); };
     { CombatDrawCommand *_g = D_800E9BA0++; _g->first = (0xFA000000); _g->second = (0x1236FF90); };

@@ -1,3 +1,5 @@
+#include "game/battle_scene_steps.h"
+#include "game/battle_effect_updates.h"
 #include "game/battle_record_flag.h"
 #include "game/battle_roster_record.h"
 #include "game/battle_recruitment.h"
@@ -17,10 +19,9 @@ typedef s8 M2C_UNK8;
 typedef s16 M2C_UNK16;
 typedef s32 M2C_UNK32;
 typedef s64 M2C_UNK64;
-M2C_UNK func_00041674();
-M2C_UNK func_0005a0f4();
+void func_00041674(void);
+void func_0005a0f4(void);
 void func_001F0B40(void);
-M2C_UNK func_001F1E18();
 void func_001FFE80(void);
 void func_002071F4(void);
 void func_00208D80(void);
@@ -28,18 +29,15 @@ void func_00208DC8(void *channel, s32 request);
 void func_00208EB0(void);
 void func_0020BD5C(s32 selector);
 s32 func_0020BF6C(void);
-s32 func_0020BF7C();
+s32 func_0020BF7C(void);
 s32 battle_actor_is_side_one(void *);
 void *battle_roster_lookup_actor(unsigned int index);
 void func_00215CF0(void);
 void func_00217BA8(void);
 void func_0021840C(void);
 void func_00218B58(void);
-M2C_UNK func_00219470();
-M2C_UNK func_00219F0C();
+void func_00219470(void);
 void func_0021A438(void);
-M2C_UNK func_0021A5C8();
-M2C_UNK func_0021A9B4();
 void func_0021B0A0(void);
 void func_0021B2E0(void);
 void func_0021B438(void);
@@ -47,7 +45,6 @@ void battle_roster_reset_member_fatigue(void);
 void battle_roster_write_back_members(void);
 void func_002215D0(void);
 s32 func_002224F4(void);
-M2C_UNK func_00226AFC();
 void func_0025FCB4(void);
 M2C_UNK memset_00023780(void *, M2C_UNK);
 extern u8 *volatile D_801CE8BC;

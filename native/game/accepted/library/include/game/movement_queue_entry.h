@@ -13,4 +13,6 @@ typedef struct MovementQueueEntry {
 
 s32 func_00107850(MovementQueueEntry *, s32 *, s32 *, s32, u32);
 
+s32 func_00107C58(MovementQueueEntry *queue, s32 *head);
+
 #endif

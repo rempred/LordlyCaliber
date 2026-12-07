@@ -1,3 +1,4 @@
+#include "game/cold_boot_071280.h"
 #include "game/combat_draw_commands.h"
 typedef unsigned char u8;
 typedef signed short s16;
@@ -13,8 +14,7 @@ typedef struct {
     s32 w34;
 } Win712;
 void D_80181504(s32 x, s32 y, s32 w);
-void func_00078038(u8 *s, s32 x, s32 y, s32 slot);
-void func_00077974(u8 *o, s32 k) {
+void func_00077974(struct Panel *o, s32 k) {
     s16 *e = (s16 *)(k * 2 + (s32)o);
     if (e[0xC] != 0) {
         s32 x = (*(s32 *)((u8 *)(o) + (0x2C)));

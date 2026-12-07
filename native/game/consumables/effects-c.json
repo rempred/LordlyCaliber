@@ -28,9 +28,14 @@
       "sha256": "943133aae4a5a2df5fc41f480d969df1dad701c2c238b70e2db42e168c922ab7"
     },
     {
+      "name": "game/member_sprite_count.h",
+      "source": "accepted/library/include/game/member_sprite_count.h",
+      "sha256": "fbe865c1bacf4a3704a14ba9c988accd12ce62d6aa36b7e83f43c1a4316f70fe"
+    },
+    {
       "name": "game/scenario_item_views.h",
       "source": "accepted/library/include/game/scenario_item_views.h",
-      "sha256": "268679cd82c00ac96c4c9ffea0d96f49daaf7922914c27aecec30947ed685fcd"
+      "sha256": "c2b5f62e80f8fb9cd7f6cf35621bc23d751153436c04b8d66c76b97ee4848331"
     }
   ],
   "metadata": {

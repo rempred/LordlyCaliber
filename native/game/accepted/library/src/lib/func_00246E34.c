@@ -1,3 +1,4 @@
+#include "game/loader_2447a0_entries.h"
 #include "game/combat_draw_commands.h"
 typedef unsigned char u8;
 typedef unsigned short u16;
@@ -5,7 +6,6 @@ typedef signed int s32;
 typedef unsigned int u32;
 typedef float f32;
 s32 D_801BE978(s32, s32, s32);
-void func_00246270(u8 *img, s32 a, s32 b, s32 w, s32 h, f32 x, f32 y);
 void func_00246E34(u8 *img, f32 x, f32 y) {
     if (img[2] == 2) {
         { CombatDrawCommand *_g = D_800E9BA0++; _g->first = (0xE3001001); _g->second = (0x8000); };

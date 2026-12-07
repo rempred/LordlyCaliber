@@ -1,3 +1,4 @@
+#include "game/scenario_loader_165fc0.h"
 typedef unsigned char u8;
 typedef unsigned short u16;
 typedef struct Node165 {

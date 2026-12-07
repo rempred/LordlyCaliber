@@ -1,4 +1,4 @@
-int func_0027A0BC(int index);
+#include "game/ovl16_callbacks.h"
 #include "game/sound_channel_services.h"
 typedef unsigned char u8;
 typedef signed short s16;

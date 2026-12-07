@@ -1,3 +1,4 @@
+#include "game/stage_map_site.h"
 typedef unsigned char u8;
 typedef unsigned short u16;
 typedef unsigned int u32;
@@ -10,7 +11,6 @@ extern u32 *D_801F0CB0[];
 extern s32 func_801DD244(void);
 extern void func_80093380(void *, s32);
 extern void func_8016FE78(s32, s32);
-extern void func_0012EA80_row(s32, f32 *);
 extern void func_801CC480(void *, f32, f32, f32, s32);
 
 void func_001307D4(void)

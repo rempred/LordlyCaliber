@@ -52,19 +52,28 @@ QByteArray AvatarArtwork::dialogueWords(const ClassData &data, int id, int selec
 }
 QImage AvatarArtwork::render(const QByteArray &words) {
     QImage image(40, 48, QImage::Format_RGBA8888);
-    image.fill(Qt::transparent);
-    if (words.isEmpty())
+    if (words.isEmpty()) {
+        image.fill(Qt::transparent);
         return image;
+    }
     if (words.size() != 3840)
         throw Error("Invalid portrait dimensions");
-    auto expand = [](int n) { return (255 * n + 15) / 31; };
-    for (int y = 0; y < 48; ++y)
+    static constexpr quint8 expand[32] = {
+        0,   8,   16,  25,  33,  41,  49,  58,  66,  74,  82,  90,  99,  107, 115, 123,
+        132, 140, 148, 156, 165, 173, 181, 189, 197, 206, 214, 222, 230, 239, 247, 255};
+    const auto *src = reinterpret_cast<const quint8 *>(words.constData());
+    for (int y = 0; y < 48; ++y) {
+        auto *dst = image.scanLine(y);
         for (int x = 0; x < 40; ++x) {
-            const auto word = u16(words, (y * 40 + x) * 2);
-            image.setPixelColor(x, y,
-                                {expand(word >> 11), expand((word >> 6) & 31),
-                                 expand((word >> 1) & 31), (word & 1) ? 255 : 0});
+            const quint16 word = (quint16(src[0]) << 8) | src[1];
+            src += 2;
+            dst[0] = expand[word >> 11];
+            dst[1] = expand[(word >> 6) & 31];
+            dst[2] = expand[(word >> 1) & 31];
+            dst[3] = (word & 1) ? 255 : 0;
+            dst += 4;
         }
+    }
     return image;
 }
 QImage AvatarArtwork::image(const ClassData &data, int id, int selector) const {

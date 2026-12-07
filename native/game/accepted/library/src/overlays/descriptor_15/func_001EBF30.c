@@ -8,7 +8,7 @@ void * func_00001330(unsigned int);
 extern u16 D_801BA6C0;
 extern u8 *D_801B989C;
 void func_001E9138(void);
-void func_00003564(s32 a, s32 b, s32 c, s32 d, s32 e, s32 f, s32 g);
+#include "game/boot_mode_message_fields.h"
 void func_001EAE50(void);
 void func_001EAE50(void);
 void func_001EBF30(void) {

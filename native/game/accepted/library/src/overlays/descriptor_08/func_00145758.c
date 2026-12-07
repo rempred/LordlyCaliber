@@ -1,7 +1,6 @@
-typedef unsigned char u8;
-typedef signed int s32;
+#include "game/scenario_graphics_request.h"
+
 void bzero(void *p, s32 size);
-void func_00145538(s32 kind, void *msg);
 typedef struct {
     s32 a;
     u8 b;

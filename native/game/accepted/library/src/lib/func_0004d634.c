@@ -13,7 +13,7 @@ extern void func_801D0A8C(void);
 extern void func_801D14E8(void);
 extern void func_801D0840(void);
 extern void func_801AFC0C(s32);
-extern void func_80073164(s32, s32, s32, s32, s32, s32, s32);
+#include "game/boot_mode_message_fields.h"
 extern void func_8007337C(void);
 
 /* These are separate linker boundaries even where their addresses coincide.

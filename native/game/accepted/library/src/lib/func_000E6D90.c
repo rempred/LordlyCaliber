@@ -1,4 +1,5 @@
 #include "game/dialogue_text.h"
+#include "game/texture_load_calls.h"
 
 typedef struct DialogueState {
     s16 field00;
@@ -82,11 +83,6 @@ static inline s32 bare_marker_source_y(s32 y, s32 n) { return DIALOGUE->style < 
 #define PORTRAIT_LOCAL(x) (DIALOGUE->portraitSide ? (x)+(-16-DIALOGUE->columns*7) : (x)-8)
 extern void func_0004c7d4(s32,s32,s32,s32,s32,s32);
 extern void func_000e48f0(void);
-extern void func_000e495c(s32);
-extern void func_000E4C54(u32,s32,s32);
-extern void func_000E4BE0(u32,s32,s32);
-extern void func_000E4FE4(u32,s32,s32,u32,s32);
-extern void func_000E4DC8(u32,s32,s32);
 extern void func_0004cb6c(s32,s32,s32,s32,s32,s32,s32);
 extern void func_0004c848(s32,s32,s32,s32,s32,s32,s32,s32,s32);
 extern void func_000ead04(s32,s32);

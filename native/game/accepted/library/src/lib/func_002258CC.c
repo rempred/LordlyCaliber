@@ -1,3 +1,4 @@
+#include "game/battle_effect_updates.h"
 typedef unsigned char u8;
 typedef unsigned short u16;
 typedef signed int s32;
@@ -22,7 +23,9 @@ typedef struct {
     u32 k2;
 } AnimPair224;
 extern Scale224 D_801E63D0[];
-void func_002258CC(u16 cmd, u8 *o, AnimPair224 *st) {
+void func_002258CC(u16 cmd, void *effect_data, void *animation_data) {
+    u8 *o = effect_data;
+    AnimPair224 *st = animation_data;
     switch (cmd) {
         case 0:
             st->state = 7;

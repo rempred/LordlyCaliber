@@ -13,12 +13,10 @@ extern u16 D_8019532C[];
 extern CharacterClassRecord D_80187C14[];
 extern u8 D_8018ECE4[][6];
 
-u8 func_00040FF4(u8 alternate_roster, u8 member_index);
+#include "game/member_sprite_count.h"
 u8 func_00043d1c(int primary_class_id, int secondary_class_id);
 int func_00043e18(int primary_class_id, int secondary_class_id);
 void func_00208F90(int x, int y, u16 tile);
-void *func_0020934C(int size, int icon, int style);
-void *func_002094F8(int size, int variant, int style);
 void func_00209A74(int x, int y, int hp, int max_hp);
 void func_00209CAC(int x, int y, int number, int digits);
 

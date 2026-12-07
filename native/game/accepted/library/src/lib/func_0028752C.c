@@ -4,8 +4,8 @@ unsigned int func_0028acdc(int format, unsigned int width);
 void func_0028752C(TitleImageHeader *s, s32 a, s32 b, s32 c, s32 d, s32 e, s32 f);
 s32 func_0028ac88(s32, u32);
 void func_00291194(s32, u8 *);
-void func_00286BD0(void *timg, s32 a, s32 b, s32 fmt, s32 siz, s32 stride, s32 height, s32 uls,
-s32 ult, s32 lrs, s32 lrt, s32 c, s32 d, s32 e, s32 f, s32 g, s32 h, s32 i);
+void func_00286BD0(void *image, u32 textureMemory, u32 tile, int type, int format, int width, int height,
+int x0, int y0, int x1, int y1, u32 palette, u32 cms, u32 cmt, u32 masks, u32 maskt, u32 shifts, u32 shiftt);
 void func_0028752C(TitleImageHeader *img, s32 s, s32 t, s32 w, s32 h, s32 x, s32 y) {
     s32 bpr;
     s32 rows;

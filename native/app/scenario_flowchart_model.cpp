@@ -221,7 +221,7 @@ QVector<ChartEvent> scenarioChart(Project &project,const QVector<QPair<QString,E
     project.loadCampaignMap();
     project.loadDialogues();
     const auto &events=*project.sceneEvents();
-    const bool original=sha256(project.runtimeRom().bytes())=="571e83396bc81e70da4c0a20313d82dbd7dfe685f2c37418c8e27f927e2cc67a";
+    const bool original=project.runtimeRom().isVanillaRetail();
     QSet<QPair<int,int>> seen;
     QSet<int> shownMissionEnd;
     std::optional<ChartEvent> missionEnd;

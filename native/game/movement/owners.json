@@ -33,20 +33,25 @@
     {
       "name": "func_000bd154",
       "source": "game/movement/func_000bd154.c",
-      "sha256": "b6163e5f8de39c4317e03a688c7ee7391b4db6083567ef15e7db3c75cb01b8de",
+      "sha256": "b345271c85f4bef482c4bc66bddf3f6d6ff657649ea552112584a8b32b5b7f29",
       "capacity": false,
       "originalSource": "game/accepted/library/src/lib/func_000bd154.c",
-      "originalSha256": "2E8890829D30BCE159D018006446DDF4FDEA1E829E448EB06D83385A2426B19D",
+      "originalSha256": "A3F4793243214BE20FC3A04A3948F079651A844DD5B52A11B8953F21972BD15D",
       "bindings": {
         "D_80193BC0": 2149137344,
-        "func_0016DBD8": 2148981720,
-        "func_0016B088": 2148970632
+        "func_00043ad8": 2148981720,
+        "func_00040f88": 2148970632
       },
       "headers": [
         {
           "path": "include/common/types.h",
           "file": "game/accepted/library/include/common/types.h",
           "sha256": "943133AAE4A5A2DF5FC41F480D969DF1DAD701C2C238B70E2DB42E168C922AB7"
+        },
+        {
+          "path": "include/game/character_record.h",
+          "file": "game/accepted/library/include/game/character_record.h",
+          "sha256": "9A610D8DC6DCF34F9718D0EC806AEF3C257378339C67BB820AE6E91493AAFB37"
         },
         {
           "path": "include/game/class_field_lookups.h",
@@ -132,10 +137,10 @@
     {
       "name": "func_00101DDC",
       "source": "game/movement/func_00101DDC.c",
-      "sha256": "3e1405fa4f1c5e2488c438fc1738a84ad9bb0f36c588320661bad8bb374bdb92",
+      "sha256": "9b20638f1fdde0f96053f0e2c062d73d8cf2dcd28ada980181b1668d739db213",
       "capacity": false,
       "originalSource": "game/accepted/library/src/lib/func_00101ddc.c",
-      "originalSha256": "EB11CB5F8E4C596E38C5E8D0390074788446FB27AFBC53FB9BF2245191EFCF06",
+      "originalSha256": "A18ED84BB13AEAA8E231268A03F3CDF7C77F7E334A248FFF32523AF5348D3CEC",
       "bindings": {
         "func_8020CE00": 2149633536,
         "D_801F0D84": 2149518724,
@@ -312,9 +317,29 @@
           "sha256": "943133AAE4A5A2DF5FC41F480D969DF1DAD701C2C238B70E2DB42E168C922AB7"
         },
         {
+          "path": "include/game/ovl09_draw.h",
+          "file": "game/accepted/library/include/game/ovl09_draw.h",
+          "sha256": "0A3369B5533EB6A115D49F198BF796808D4386CC3A5BD7C0A98691CC64651078"
+        },
+        {
           "path": "include/game/runtime_unit_source.h",
           "file": "game/accepted/library/include/game/runtime_unit_source.h",
           "sha256": "FB006257CC3A0FEC3EE41BFE3F95DABC29B8FFB210765BFFEBDCCBC376E2A36D"
+        },
+        {
+          "path": "include/game/sound_channel_table.h",
+          "file": "game/accepted/library/include/game/sound_channel_table.h",
+          "sha256": "B5150764D7E1B123AFA8D43C44DC4A7E8AA02EC207A1AFAD274129E2AFE7D800"
+        },
+        {
+          "path": "include/game/sound_channel.h",
+          "file": "game/accepted/library/include/game/sound_channel.h",
+          "sha256": "84F6AD6060E16A913F3BB10306CFC7D4831FADF2F346EE2080EB61E30F749F41"
+        },
+        {
+          "path": "include/game/stage_map_lighting.h",
+          "file": "game/accepted/library/include/game/stage_map_lighting.h",
+          "sha256": "3E663971D3E624C6CFF33D5CE030327D8E83459C463AC1CAD59AA3CCD7EDDDE3"
         },
         {
           "path": "include/game/unit_cleanup.h",
@@ -324,7 +349,7 @@
         {
           "path": "include/game/unit_record_lookup.h",
           "file": "game/accepted/library/include/game/unit_record_lookup.h",
-          "sha256": "A7DF18B9D5B398B05438659543AB093B38A0D58A6BD4F95C008D95A692585B77"
+          "sha256": "7D57B3E0347EF268C62789F10C49D4542C3D925D138E40B5E751726DED79682D"
         }
       ],
       "parts": [
@@ -339,10 +364,10 @@
     {
       "name": "func_00105CC0",
       "source": "game/movement/func_00105CC0.c",
-      "sha256": "e0a05c922ddcef354369fa81d20d3b94c85e164b5c2843bd8f911738514504dd",
+      "sha256": "11f9fb57e4e2ce09f5db9464aba0391490e2fb85d12972a773bf46338a7a2b0f",
       "capacity": false,
       "originalSource": "game/accepted/library/src/lib/func_00105CC0.c",
-      "originalSha256": "10288EB78FD11D8B27F92BFB2F1ABE81F8F121A657752AAFFB5A04A2C6090BE2",
+      "originalSha256": "BD2E126E4AAF339239909D811884FD6B3CF53740BC18FD82C9B2E13B5B3661E6",
       "bindings": {
         "D_801F367C": 2149529212,
         "D_801F0CB0": 2149518512,
@@ -431,9 +456,19 @@
           "sha256": "04FE027AAB5703CAC223B0D6A1580D5933B2140190BD14C8C2F526925741E652"
         },
         {
+          "path": "include/game/ovl03_terrain_height.h",
+          "file": "game/accepted/library/include/game/ovl03_terrain_height.h",
+          "sha256": "9E84F982EB69474BB739F411DBA23996FEC477417C1011B0F48A0AF895CA322A"
+        },
+        {
           "path": "include/game/sound_channel.h",
           "file": "game/accepted/library/include/game/sound_channel.h",
           "sha256": "84F6AD6060E16A913F3BB10306CFC7D4831FADF2F346EE2080EB61E30F749F41"
+        },
+        {
+          "path": "include/game/stage_map_site.h",
+          "file": "game/accepted/library/include/game/stage_map_site.h",
+          "sha256": "69EDF712B4B797D5F506095DF3CAD1D66A5A9A038B2E5052468591BD2ABA7C93"
         },
         {
           "path": "include/game/unit_cleanup.h",
@@ -443,7 +478,7 @@
         {
           "path": "include/game/unit_record_lookup.h",
           "file": "game/accepted/library/include/game/unit_record_lookup.h",
-          "sha256": "A7DF18B9D5B398B05438659543AB093B38A0D58A6BD4F95C008D95A692585B77"
+          "sha256": "7D57B3E0347EF268C62789F10C49D4542C3D925D138E40B5E751726DED79682D"
         }
       ],
       "parts": [
@@ -548,10 +583,10 @@
     {
       "name": "func_00121F38",
       "source": "game/movement/func_00121F38.c",
-      "sha256": "c8c85153166f0df069e311a6eff6db5e289b3c450deb060b0130ed960dbd12de",
+      "sha256": "fe2be4c0791d961859d2973cf1dddb478a6980a6ab395df24c5286156a20ef98",
       "capacity": false,
       "originalSource": "game/accepted/library/src/lib/func_00121F38.c",
-      "originalSha256": "10525AA2848EF8F8C9F5F1CB252E06582A93E7DD6A07C7DD49C4A4675B1BCBEB",
+      "originalSha256": "CA81C9B9829FA94D7062C9FF753A22FEA49C6423A4A37EEC07B1DF8A32485BCE",
       "bindings": {
         "D_801F0D98": 2149518744,
         "D_800E7AB9": 2148432569,
@@ -567,6 +602,16 @@
         "D_801971F1": 2149151217
       },
       "headers": [
+        {
+          "path": "include/game/ovl03_terrain_height.h",
+          "file": "game/accepted/library/include/game/ovl03_terrain_height.h",
+          "sha256": "9E84F982EB69474BB739F411DBA23996FEC477417C1011B0F48A0AF895CA322A"
+        },
+        {
+          "path": "include/game/stage_map_site.h",
+          "file": "game/accepted/library/include/game/stage_map_site.h",
+          "sha256": "69EDF712B4B797D5F506095DF3CAD1D66A5A9A038B2E5052468591BD2ABA7C93"
+        },
         {
           "path": "include/game/unit_cleanup.h",
           "file": "game/accepted/library/include/game/unit_cleanup.h",
@@ -585,10 +630,10 @@
     {
       "name": "func_00124520",
       "source": "game/movement/func_00124520.c",
-      "sha256": "f4144ef16da93461b5d79201bfcea962a11b9fa4f65771ee035bf4b173d88b19",
+      "sha256": "b47ed6ef803f63d8d5ad3c6c4374c9d17b911b6dd024deed0f05053793d19cd3",
       "capacity": false,
       "originalSource": "game/accepted/library/src/lib/squad_supply_end.c",
-      "originalSha256": "C3D702B1853AC21D77BDF67EEED67415015B8F4F551ABFFE238AA1D30FAD9504",
+      "originalSha256": "2EADC6753AEBEF652CA648316805B2042BF3333F8E1A3C37772F3510E2F004E8",
       "bindings": {
         "D_801F1070": 2149519472,
         "D_800E7AC3": 2148432579,
@@ -613,6 +658,11 @@
       },
       "headers": [
         {
+          "path": "include/game/stage_map_site.h",
+          "file": "game/accepted/library/include/game/stage_map_site.h",
+          "sha256": "69EDF712B4B797D5F506095DF3CAD1D66A5A9A038B2E5052468591BD2ABA7C93"
+        },
+        {
           "path": "include/game/unit_cleanup.h",
           "file": "game/accepted/library/include/game/unit_cleanup.h",
           "sha256": "9AB3B5592D6A432C18F42213D9AE91362CC2C27C374CF0DAF3919A9F8B84855C"
@@ -620,7 +670,7 @@
         {
           "path": "include/game/unit_record_lookup.h",
           "file": "game/accepted/library/include/game/unit_record_lookup.h",
-          "sha256": "A7DF18B9D5B398B05438659543AB093B38A0D58A6BD4F95C008D95A692585B77"
+          "sha256": "7D57B3E0347EF268C62789F10C49D4542C3D925D138E40B5E751726DED79682D"
         }
       ],
       "parts": [
@@ -647,10 +697,10 @@
     {
       "name": "func_00125460",
       "source": "game/movement/func_00125460.c",
-      "sha256": "199bf055a8db5fe9c3b15854ce67d2a4d072105c30c2aab32feecbfef8062b2c",
+      "sha256": "8c85f2eea6b7d187bdc27f749589d1b8b8f76664a99be0a019ec764c72e13fdc",
       "capacity": false,
       "originalSource": "game/accepted/library/src/lib/movement_125460_125f84.c",
-      "originalSha256": "6BEA7553B01A467888B79E430BC3446108D7FD4F4271F0B9B32669C349CAA2AA",
+      "originalSha256": "D3528ECD8F82814307BAB5CCC30DBBA29694EBCE559B2B23D56954F57BDCED39",
       "bindings": {
         "func_0011AB74": 2149344308,
         "func_801A66C8": 2149213896,
@@ -701,6 +751,36 @@
           "sha256": "E5AA5C22C7F362E0D4CD76C8976FABE7AB87F216ECF2D538DF3C7AF93FFC0970"
         },
         {
+          "path": "include/game/ovl03_terrain_height.h",
+          "file": "game/accepted/library/include/game/ovl03_terrain_height.h",
+          "sha256": "9E84F982EB69474BB739F411DBA23996FEC477417C1011B0F48A0AF895CA322A"
+        },
+        {
+          "path": "include/game/stage_map_camera.h",
+          "file": "game/accepted/library/include/game/stage_map_camera.h",
+          "sha256": "4EB28820E031211A8CC27EB9DD58CE657B89359D35E4812AABBA6390D1757DF7"
+        },
+        {
+          "path": "include/game/stage_map_commands.h",
+          "file": "game/accepted/library/include/game/stage_map_commands.h",
+          "sha256": "41727407DBA1497F6652010C2A4CA4F289A5E31D770F9822D5576326B717653A"
+        },
+        {
+          "path": "include/game/stage_map_dialog_calls.h",
+          "file": "game/accepted/library/include/game/stage_map_dialog_calls.h",
+          "sha256": "81A4390437002589BC26B617B920BD199085DD4D25E3FA2F0F54A723C9875CE8"
+        },
+        {
+          "path": "include/game/stage_map_selection.h",
+          "file": "game/accepted/library/include/game/stage_map_selection.h",
+          "sha256": "F2527B6A57A344AF06DF6E9543131704FF3EE07D7715B7756B000129650B0CD0"
+        },
+        {
+          "path": "include/game/stage_map_site.h",
+          "file": "game/accepted/library/include/game/stage_map_site.h",
+          "sha256": "69EDF712B4B797D5F506095DF3CAD1D66A5A9A038B2E5052468591BD2ABA7C93"
+        },
+        {
           "path": "include/game/unit_cleanup.h",
           "file": "game/accepted/library/include/game/unit_cleanup.h",
           "sha256": "9AB3B5592D6A432C18F42213D9AE91362CC2C27C374CF0DAF3919A9F8B84855C"
@@ -724,10 +804,10 @@
     {
       "name": "func_00126D24",
       "source": "game/movement/func_00126D24.c",
-      "sha256": "42d530d036a15f64df7b5892bcf03103495b79bca9018d06960394c17c1bce16",
+      "sha256": "81fe8aedf113cdd043150ac3395c3211369a80ee94c8ff1b65de50788b03978a",
       "capacity": false,
       "originalSource": "game/accepted/library/src/lib/func_00126D24.c",
-      "originalSha256": "3044297FE6B697ABD084C01CF39A54C847E159EAD6DF557B1C43A23EFF831479",
+      "originalSha256": "2DABFCF7751EAE8EF1C905A2122B5A3C630F3C3C025A526C35B2186B054F1BF6",
       "bindings": {
         "func_800907F0": 2148075504,
         "func_80092DB0": 2148085168,
@@ -749,6 +829,11 @@
         "func_00106F34": 2149263348
       },
       "headers": [
+        {
+          "path": "include/game/ovl03_terrain_height.h",
+          "file": "game/accepted/library/include/game/ovl03_terrain_height.h",
+          "sha256": "9E84F982EB69474BB739F411DBA23996FEC477417C1011B0F48A0AF895CA322A"
+        },
         {
           "path": "include/game/unit_cleanup.h",
           "file": "game/accepted/library/include/game/unit_cleanup.h",
@@ -819,10 +904,10 @@
     {
       "name": "func_0012B440",
       "source": "game/movement/func_0012B440.c",
-      "sha256": "6cca631b2e37ebb235293e983a5daaa2001afeb4739a24398d932a058975a730",
+      "sha256": "a307dc864e7381455d8fc906f169b8e8b0003ced1e661e2fee041c1f2557cac9",
       "capacity": false,
       "originalSource": "game/accepted/library/src/lib/func_0012B440.c",
-      "originalSha256": "9446EE4055CBAA801869E7A882218645FB9DF2EE17A77AE1231CED243E7C6C91",
+      "originalSha256": "985B9E22510DEA4FC285B7DE5784957DA797C0EA0AF31C49012C30A1699BCC09",
       "bindings": {
         "D_801F0D9C": 2149518748,
         "D_801F0DA4": 2149518756,
@@ -839,7 +924,13 @@
         "func_800907F0": 2148075504,
         "func_80092DB0": 2148085168
       },
-      "headers": [],
+      "headers": [
+        {
+          "path": "include/game/ovl03_terrain_height.h",
+          "file": "game/accepted/library/include/game/ovl03_terrain_height.h",
+          "sha256": "9E84F982EB69474BB739F411DBA23996FEC477417C1011B0F48A0AF895CA322A"
+        }
+      ],
       "parts": [
         {
           "start": 1225792,
@@ -852,10 +943,10 @@
     {
       "name": "func_0012C788",
       "source": "game/movement/func_0012C788.c",
-      "sha256": "9bb4cab542c8fcc93ccee005aafddda4e283433823814c0bf605e4f7f8cb8110",
+      "sha256": "e86f2db172cb21a51b082127cc8f40837d7d48b67a072ac68f7e72ea91f9690a",
       "capacity": false,
       "originalSource": "game/accepted/library/src/lib/func_0012C788.c",
-      "originalSha256": "E41417303DCCC4FAEFE1B59C888A5B691132C37D1A6A9BBF68385359FDB10E34",
+      "originalSha256": "509E30F00D4A78CB413291963202E52A5B4D2CDB74035BC50A2885751C2A6004",
       "bindings": {
         "func_0011AB74": 2149344308,
         "func_801A63FC": 2149213180,
@@ -875,6 +966,11 @@
         "func_0012FB64": 2149430308
       },
       "headers": [
+        {
+          "path": "include/game/ovl03_terrain_height.h",
+          "file": "game/accepted/library/include/game/ovl03_terrain_height.h",
+          "sha256": "9E84F982EB69474BB739F411DBA23996FEC477417C1011B0F48A0AF895CA322A"
+        },
         {
           "path": "include/game/unit_cleanup.h",
           "file": "game/accepted/library/include/game/unit_cleanup.h",
@@ -927,7 +1023,7 @@
         {
           "path": "include/game/unit_record_lookup.h",
           "file": "game/accepted/library/include/game/unit_record_lookup.h",
-          "sha256": "A7DF18B9D5B398B05438659543AB093B38A0D58A6BD4F95C008D95A692585B77"
+          "sha256": "7D57B3E0347EF268C62789F10C49D4542C3D925D138E40B5E751726DED79682D"
         }
       ],
       "parts": [
@@ -993,10 +1089,10 @@
     {
       "name": "func_001960A8",
       "source": "game/movement/func_001960A8.c",
-      "sha256": "62770a990d6feb72d75c6a0a14f26f5aff7c6f3fcef113eeb804ed93520eb369",
+      "sha256": "0ad73b2bddd678f4b0e9d2ed21ef8927bec39a7e837bb6c86d2bc170df861fe0",
       "capacity": false,
       "originalSource": "game/accepted/library/src/lib/func_001960A8.c",
-      "originalSha256": "583CDC271BBAA9213779D70D786031F911CBE4D3A5ACF95459CFEC928AC4E020",
+      "originalSha256": "4AA6FA39DC0C2C9E54A15C8A0695CCC87A112FA2ECAB5022DF02D0D554C6C146",
       "bindings": {
         "D_800E7AC6": 2148432582,
         "D_8018F481": 2149119105,
@@ -1160,14 +1256,24 @@
           "sha256": "04FE027AAB5703CAC223B0D6A1580D5933B2140190BD14C8C2F526925741E652"
         },
         {
+          "path": "include/game/ovl03_terrain_height.h",
+          "file": "game/accepted/library/include/game/ovl03_terrain_height.h",
+          "sha256": "9E84F982EB69474BB739F411DBA23996FEC477417C1011B0F48A0AF895CA322A"
+        },
+        {
           "path": "include/game/record_name_selection.h",
           "file": "game/accepted/library/include/game/record_name_selection.h",
           "sha256": "A3D36D7630D567FFBD271029FA0018FA9F6C6526A41F4EFF9F0FBCD2F0AFAD27"
         },
         {
+          "path": "include/game/stage_map_site.h",
+          "file": "game/accepted/library/include/game/stage_map_site.h",
+          "sha256": "69EDF712B4B797D5F506095DF3CAD1D66A5A9A038B2E5052468591BD2ABA7C93"
+        },
+        {
           "path": "include/game/unit_record_lookup.h",
           "file": "game/accepted/library/include/game/unit_record_lookup.h",
-          "sha256": "A7DF18B9D5B398B05438659543AB093B38A0D58A6BD4F95C008D95A692585B77"
+          "sha256": "7D57B3E0347EF268C62789F10C49D4542C3D925D138E40B5E751726DED79682D"
         }
       ],
       "parts": [
@@ -1182,10 +1288,10 @@
     {
       "name": "func_001960A8",
       "source": "game/movement/func_001960A8-capacity.c",
-      "sha256": "7c481e54421534f045a6e4fdd5a7fc69b6519512b232fcd819a6d58f6a9cf1ea",
+      "sha256": "7edbfc10f1f7e2b529c7854cebdaa1612fc6a5cc29db22453e6328c4c797a338",
       "capacity": true,
       "originalSource": "game/accepted/library/src/lib/func_001960A8.c",
-      "originalSha256": "583CDC271BBAA9213779D70D786031F911CBE4D3A5ACF95459CFEC928AC4E020",
+      "originalSha256": "4AA6FA39DC0C2C9E54A15C8A0695CCC87A112FA2ECAB5022DF02D0D554C6C146",
       "bindings": {
         "D_800E7AC6": 2148432582,
         "D_8018F481": 2149119105,
@@ -1349,14 +1455,24 @@
           "sha256": "04FE027AAB5703CAC223B0D6A1580D5933B2140190BD14C8C2F526925741E652"
         },
         {
+          "path": "include/game/ovl03_terrain_height.h",
+          "file": "game/accepted/library/include/game/ovl03_terrain_height.h",
+          "sha256": "9E84F982EB69474BB739F411DBA23996FEC477417C1011B0F48A0AF895CA322A"
+        },
+        {
           "path": "include/game/record_name_selection.h",
           "file": "game/accepted/library/include/game/record_name_selection.h",
           "sha256": "A3D36D7630D567FFBD271029FA0018FA9F6C6526A41F4EFF9F0FBCD2F0AFAD27"
         },
         {
+          "path": "include/game/stage_map_site.h",
+          "file": "game/accepted/library/include/game/stage_map_site.h",
+          "sha256": "69EDF712B4B797D5F506095DF3CAD1D66A5A9A038B2E5052468591BD2ABA7C93"
+        },
+        {
           "path": "include/game/unit_record_lookup.h",
           "file": "game/accepted/library/include/game/unit_record_lookup.h",
-          "sha256": "A7DF18B9D5B398B05438659543AB093B38A0D58A6BD4F95C008D95A692585B77"
+          "sha256": "7D57B3E0347EF268C62789F10C49D4542C3D925D138E40B5E751726DED79682D"
         }
       ],
       "parts": [
@@ -1411,7 +1527,7 @@
         {
           "path": "include/game/battle_roster_record.h",
           "file": "game/accepted/library/include/game/battle_roster_record.h",
-          "sha256": "6FA4244F4FF4C59006E95A19ADD4C7E7342E298979B5854C5E6A5582C6252BA6"
+          "sha256": "5A3A19964F712ABBB9DB02B3B27B9C899D97E91906D5F0CEFDC0E90A4209DF88"
         },
         {
           "path": "include/game/battle_roster_types.h",
@@ -1481,7 +1597,7 @@
         {
           "path": "include/game/battle_roster_record.h",
           "file": "game/accepted/library/include/game/battle_roster_record.h",
-          "sha256": "6FA4244F4FF4C59006E95A19ADD4C7E7342E298979B5854C5E6A5582C6252BA6"
+          "sha256": "5A3A19964F712ABBB9DB02B3B27B9C899D97E91906D5F0CEFDC0E90A4209DF88"
         },
         {
           "path": "include/game/battle_roster_types.h",

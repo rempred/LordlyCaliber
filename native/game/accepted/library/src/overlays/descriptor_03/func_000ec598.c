@@ -1,3 +1,6 @@
+#include "game/ovl03_map_callbacks.h"
+#include "game/stage_map_draw.h"
+
 typedef unsigned char u8;
 typedef signed short s16;
 typedef signed int s32;
@@ -21,11 +24,10 @@ void D_801B0634(s32 a);
 void D_801F7C40(s32 a, s32 b);
 void D_802167E8(void);
 void D_802154CC(void);
-void D_801C0D00(void);
 void D_80216380(void);
 void D_80215AC8(void);
 void func_000ecd24(s32 x, s32 y);
-void func_000ec598(void) {
+void func_000ec598(int slot) {
     s32 *st;
     D_8018F58C = ((s32 *)&D_800E7A90)[D_800E7A90.b30 - 10];
     func_00008A74(D_800E7A36, D_800E7A38, D_800E7A3A, D_800E7A3C);

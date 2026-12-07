@@ -258,9 +258,14 @@ void SquadMembersEditor::setMembers(const QVector<CustomMember> &values) {
         const auto m = i < values.size() ? values[i] : CustomMember{5, 0, 8 - i * 2, {0, 0}};
         auto box = classes_[i];
         if (classChoices_ != choices) {
-            box->clear();
-            for (const auto &[id, label] : choices)
-                box->addItem(label, id);
+            const QSignalBlocker b(box);
+            auto *model = new QStandardItemModel(int(choices.size()), 1, box);
+            for (int row = 0; row < choices.size(); ++row) {
+                auto *item = new QStandardItem(choices[row].second);
+                item->setData(choices[row].first, Qt::UserRole);
+                model->setItem(row, 0, item);
+            }
+            box->setModel(model);
         }
         if (box->findData(m.classId) < 0)
             box->addItem(QString("Original class %1").arg(m.classId), m.classId);
@@ -286,28 +291,40 @@ void SquadMembersEditor::setLevelEditable(int member, bool enabled) {
 void SquadMembersEditor::equipmentChoices(int member, const std::array<int, 2> &values) {
     const int cls = classes_[member]->currentData().toInt();
     const auto types = squadEquipmentTypes(*project_, cls);
+    QVector<QPair<int, QString>> compatible;
+    compatible.reserve(64);
+    compatible.append({0, QStringLiteral("None — keep class default")});
+    for (const auto &item : project_->records(Table::Items))
+        if (!project_->contentDeleted("items", item.id))
+            if (item.id && types.contains(u8(item.bytes, 4)))
+                compatible.append(
+                    {item.id, QString("%1 · %2").arg(item.id).arg(item.name.simplified())});
     for (int e = 0; e < 2; ++e) {
         auto box = equipment_[member * 2 + e];
         QSignalBlocker block(box);
-        box->clear();
-        box->addItem("None — keep class default", 0);
-        for (const auto &item : project_->records(Table::Items))
-            if (!project_->contentDeleted("items", item.id))
-                if (item.id && types.contains(u8(item.bytes, 4)))
-                    box->addItem(QString("%1 · %2").arg(item.id).arg(item.name.simplified()),
-                                 item.id);
-        if (box->findData(values[e]) < 0) {
+        auto *model = new QStandardItemModel(int(compatible.size()), 1, box);
+        int selectedIdx = -1;
+        for (int row = 0; row < compatible.size(); ++row) {
+            auto *item = new QStandardItem(compatible[row].second);
+            item->setData(compatible[row].first, Qt::UserRole);
+            model->setItem(row, 0, item);
+            if (compatible[row].first == values[e])
+                selectedIdx = row;
+        }
+        if (selectedIdx < 0) {
             const auto label =
                 values[e] > 0 && values[e] < project_->records(Table::Items).size()
                     ? project_->record(Table::Items, values[e]).name.simplified()
                     : QString("Unknown item");
-            box->addItem(QString("%1 · %2 — incompatible assignment").arg(values[e]).arg(label),
-                         values[e]);
-            qobject_cast<QStandardItemModel *>(box->model())
-                ->item(box->count() - 1)
-                ->setEnabled(false);
+            auto *extra = new QStandardItem(
+                QString("%1 · %2 — incompatible assignment").arg(values[e]).arg(label));
+            extra->setData(values[e], Qt::UserRole);
+            extra->setEnabled(false);
+            model->appendRow(extra);
+            selectedIdx = model->rowCount() - 1;
         }
-        box->setCurrentIndex(box->findData(values[e]));
+        box->setModel(model);
+        box->setCurrentIndex(selectedIdx);
     }
 }
 

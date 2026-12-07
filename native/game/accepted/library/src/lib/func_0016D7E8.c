@@ -1,3 +1,4 @@
+#include "game/scenario_loader_165fc0.h"
 typedef unsigned char u8;
 typedef unsigned short u16;
 typedef signed int s32;
@@ -7,14 +8,12 @@ extern u8 D_8021EF06;
 void D_8020CDA0(s32 k);
 extern u8 D_800E7A32[];
 extern u8 *D_8021EF00;
-void func_0016D7E8(void);
 extern u8 D_8021EF05;
 extern u16 *D_800C4BDC;
 extern u16 *D_800C4BAC;
-u8 func_0016DB68(u16 *b);
 extern u16 *D_800E8108;
 extern u16 *D_800C4C0C;
-void func_0016D7E8(void) {
+void func_0016D7E8(int slot) {
     u8 *st = &D_8021EF04;
     switch (*st) {
         case 1:
@@ -90,4 +89,3 @@ void func_0016D7E8(void) {
         o[0x64] = (u8)((f & 0x7F) + 1) % 60 | (f & 0x80);
     }
 }
-u8 func_0016DB68(u16 *b);

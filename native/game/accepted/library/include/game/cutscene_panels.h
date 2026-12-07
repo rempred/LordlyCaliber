@@ -129,10 +129,16 @@ extern PanelPositionState *D_8023DE30;
 
 typedef void (*PanelCallback)(Panel *, s32);
 
+void func_0004a150(u16 id, s32 x0, s32 y0, s32 x1, s32 y1);
 Panel *func_00055234(u16 id);
 Panel *func_0005526c(u16 id);
 Panel *func_000552c0(void);
 void func_000521fc(Panel *panel);
+void func_00052484(Panel *panel, s32 index);
+void func_000535d0(void *window, u8 firstRow, u8 visibleRows, u8 lastRow,
+                   s32 x, s32 top, s32 bottom);
+void func_00056adc(void);
+void func_0005a0f4(void);
 void func_00056a1c(Panel *panel, s16 x0, s16 y0, s16 x1, s16 y1);
 void D_80180B1C(Panel *panel, s16 x0, s16 y0, s16 x1, s16 y1);
 

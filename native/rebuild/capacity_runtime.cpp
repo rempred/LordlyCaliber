@@ -1,6 +1,7 @@
 #include "engine/mission_tables.h"
 #include "rebuild/capacity_runtime.h"
 #include "engine/capacity_placement.h"
+#include "engine/custom_runtime.h"
 #include "engine/scenario_member_runtime.h"
 #include "engine/goth_runtime.h"
 #include "engine/shop_runtime.h"
@@ -113,11 +114,19 @@ CapacityRuntimeBuild prepareCapacityRuntime(quint32 base, const Rom &rom) {
         auto bytes=MissionTables::canonicalCode(rom,at,size);
         return classes?classes->canonicalReferences(bytes,at):bytes;
     };
+    const auto custom = CustomPlacement::read(rom);
     for(const auto v:catalog("capacity/owners")["owners"].toArray()) {
         const auto o=v.toObject();const auto at=number(o["start"]);
         const auto bytes=ownerBytes(at,number(o["size"]));
-        if(sha256(bytes)!=o["retailSha256"].toString().toLatin1())
+        if(sha256(bytes)!=o["retailSha256"].toString().toLatin1()) {
+            if (at == 0x23b048 && custom) {
+                verifyCustomCallers(rom, custom);
+                b.ownerGuards[at] = bytes;
+                guardEntry(at);
+                continue;
+            }
             throw Error("Expanded armies cannot replace unrecognized code at z64 "+QString::number(at,16));
+        }
         b.ownerGuards[at]=bytes;guardEntry(at);
         for(const auto e:o["entryPoints"].toArray())guardEntry(number(e.toObject()["start"]));
     }
@@ -369,20 +378,28 @@ void applyCapacityRuntime(QByteArray &rom,const CapacityRuntimeBuild &b) {
         }
     }
     const auto classes=ClassPlacement::read(input);
-    bool memberVariant=false,trainingVariant=false;
+    bool memberVariant=false,trainingVariant=false,materializerVariant=false;
     for(auto it=b.ownerGuards.cbegin();it!=b.ownerGuards.cend();++it) {
         auto bytes=MissionTables::canonicalCode(input,it.key(),it.value().size());
         if(classes)bytes=classes->canonicalReferences(bytes,it.key());
         if(bytes==it.value())continue;
         if(it.key()==0x19554c && scenarioMemberRuntimeInstalled(input)){memberVariant=true;continue;}
         if(it.key()==0x23a5ec && bytes==b.trainingVariant){trainingVariant=true;continue;}
+        if(it.key()==0x23b048) {
+            if (const auto custom = CustomPlacement::read(input)) {
+                verifyCustomCallers(input, custom);
+                materializerVariant = true;
+                continue;
+            }
+        }
         throw Error("Expanded-army owner changed during export at z64 "+QString::number(it.key(),16));
     }
     if(u32(rom,0x19554c)!=b.entryGuards.value(0x19554c) || u32(rom,0x195550)!=b.entryGuards.value(0x195550))
         memberVariant=scenarioMemberRuntimeInstalled(Rom::fromBytes(rom));
     for(auto it=selected.expected.cbegin();it!=selected.expected.cend();++it)
         if(u32(rom,it.key())!=it.value() && !(memberVariant && (it.key()==0x19554c || it.key()==0x195550)) &&
-           !(trainingVariant && (it.key()==0x23a5ec || it.key()==0x23a5f0)))
+           !(trainingVariant && (it.key()==0x23a5ec || it.key()==0x23a5f0)) &&
+           !(materializerVariant && (it.key()==0x23b048 || it.key()==0x23b04c)))
             throw Error("Unrecognized capacity operand at z64 "+QString::number(it.key(),16));
     for(auto it=selected.words.cbegin();it!=selected.words.cend();++it)put32(rom,it.key(),it.value());
 }

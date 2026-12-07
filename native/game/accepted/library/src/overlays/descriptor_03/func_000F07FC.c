@@ -1,4 +1,4 @@
-typedef struct FrustumF63 { float eye[3]; float dir[3]; float corner[4][3]; float plane[4][3]; float min[3]; float max[3]; } FrustumF63;
+#include "game/ovl03_map_draw.h"
 typedef unsigned char u8;
 typedef signed int s32;
 typedef float f32;

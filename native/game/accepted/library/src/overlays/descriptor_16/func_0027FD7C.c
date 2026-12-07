@@ -1,7 +1,7 @@
+#include "game/ovl16_callbacks.h"
 #include "game/task27_object.h"
 #include "game/sound_channel_services.h"
 
-int func_0027F778(void *record);
 typedef struct Task27 {
     u8 unk00[4];
     u16 state;

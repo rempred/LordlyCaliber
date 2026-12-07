@@ -1,24 +1,7 @@
-typedef unsigned char u8;
-typedef signed int s32;
-typedef struct {
-    s32 unk00;
-    s32 request;
-    s32 command;
-    s32 fade;
-    u8 unk10[0x14];
-    s32 handle;
-    s32 unk28;
-    s32 saved[3];
-    s32 unk38;
-    s32 param;
-    u8 unk40[0xC];
-    s32 pending;
-} SoundChannel;
+#include "game/sound_loader_calls.h"
 extern SoundChannel D_800EB0B0[];
 s32 func_00011f08(s32 h);
 s32 func_00011e54(s32 h, s32 a);
-void func_0003fa18(SoundChannel *ch);
-void func_0003f974(SoundChannel *ch);
 void func_0003f974(SoundChannel *ch) {
     if (!func_00011f08(ch->handle)) {
         D_800EB0B0[0].unk38 = 0;

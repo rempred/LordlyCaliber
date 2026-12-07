@@ -23,10 +23,15 @@
 #include <QRegularExpression>
 #include <QSaveFile>
 #include <QSet>
+#include <QtConcurrent>
 #include <QtZlib/zlib.h>
 #include <cmath>
+#include <exception>
+#include <functional>
 #include <limits>
+#include <mutex>
 #include <tuple>
+#include <vector>
 
 namespace lordly {
 bool Project::expandedArmies() const {
@@ -968,7 +973,15 @@ void Project::setEncounters(const QJsonObject &value) {
     loadEncounters();
     encounters_->apply(value, int(records(Table::Classes).size()));
 }
-void Project::loadTraining() { if(!training_) training_=Training::load(rom_); }
+std::shared_ptr<const StoryRoutes> Project::storyRoutes() const {
+    if (!storyRoutes_)
+        storyRoutes_ = std::make_shared<const StoryRoutes>(rom_);
+    return storyRoutes_;
+}
+void Project::loadTraining() {
+    if (!training_)
+        training_ = Training::load(rom_, storyRoutes().get());
+}
 void Project::setTraining(const QJsonObject &value) {
     loadTraining(); training_->apply(value,classData(),int(records(Table::Items).size()));
 }
@@ -996,7 +1009,275 @@ bool Project::isAuthoredScenario(int key) const {
             return true;
     return false;
 }
-void Project::loadCampaignMap() { if (!campaignMap_) campaignMap_.emplace(rom_); }
+void Project::loadCampaignMap() {
+    if (!campaignMap_)
+        campaignMap_.emplace(rom_, storyRoutes().get());
+}
+void Project::preloadAllDomains() {
+    if (rom_.revision() != 0) {
+        loadTexts();
+        return;
+    }
+    const Rom &baseRom = rom_;
+    const Rom &activeRom = rom();
+    const bool hasBattlefieldRom = battlefieldRom_.has_value();
+    const int classCount = int(records(Table::Classes).size());
+    const ClassData origClasses = originalClasses_.value_or(ClassData{});
+
+    QMap<QString, TextBank> loadedTexts;
+    std::optional<Promotion> loadedPromotion;
+    std::optional<Shops> loadedShops;
+    std::optional<ConsumableEffects> loadedConsumableEffects;
+    std::optional<Encounters> loadedEncounters;
+    std::optional<Scenarios> loadedScenarios;
+    std::optional<ScenarioWorld> loadedWorld;
+    std::optional<MapEdits> loadedMapEdits;
+    std::optional<AttackData> loadedAttacks;
+    std::shared_ptr<const StoryRoutes> loadedStoryRoutes;
+    std::optional<CampaignMap> loadedCampaignMap;
+    std::optional<Training> loadedTraining;
+    std::optional<ScenePrograms> loadedScenePrograms;
+    std::optional<SceneEvents> loadedSceneEvents;
+    std::optional<Dialogues> loadedDialogues;
+    std::optional<NameTables> loadedNameTables;
+    std::optional<ToolSettings> loadedTools;
+    std::optional<AvatarArtwork> loadedAvatars;
+    std::optional<IconArtwork> loadedIcons;
+    std::optional<CategoryIcons> loadedCategoryIcons;
+    std::optional<ArmyArtwork> loadedArmy;
+    std::optional<CombatArtwork> loadedCombat;
+    std::optional<AnimationSequences> loadedAnimSeqs;
+    std::optional<AnimationRoutes> loadedAnimRoutes;
+    std::optional<AnimationOverrides> loadedAnimOverrides;
+
+    std::exception_ptr requiredError;
+    std::mutex errorMutex;
+    auto recordRequiredError = [&] {
+        std::lock_guard<std::mutex> lock(errorMutex);
+        if (!requiredError)
+            requiredError = std::current_exception();
+    };
+    auto tryOptional = [](const auto &fn) {
+        try {
+            fn();
+        } catch (const std::exception &) {
+        }
+    };
+
+    std::vector<std::function<void()>> tasks;
+    if (texts_.isEmpty())
+        tasks.emplace_back([&] {
+            try {
+                loadedTexts = TextBank::load(baseRom);
+            } catch (...) {
+                recordRequiredError();
+            }
+        });
+    if (!promotion_)
+        tasks.emplace_back([&] {
+            try {
+                loadedPromotion = Promotion::load(baseRom);
+            } catch (...) {
+                recordRequiredError();
+            }
+        });
+    if (!shops_)
+        tasks.emplace_back([&] {
+            try {
+                loadedShops = Shops::load(baseRom);
+            } catch (...) {
+                recordRequiredError();
+            }
+        });
+    if (!consumableEffects_)
+        tasks.emplace_back([&] {
+            try {
+                loadedConsumableEffects = ConsumableEffects::load(baseRom);
+            } catch (...) {
+                recordRequiredError();
+            }
+        });
+    if (!encounters_)
+        tasks.emplace_back([&] {
+            try {
+                loadedEncounters = Encounters::load(baseRom, classCount);
+            } catch (...) {
+                recordRequiredError();
+            }
+        });
+    if (!scenarios_)
+        tasks.emplace_back([&] {
+            try {
+                loadedScenarios = Scenarios::load(activeRom, hasBattlefieldRom);
+            } catch (...) {
+                recordRequiredError();
+            }
+        });
+    if (!world_)
+        tasks.emplace_back([&] {
+            try {
+                loadedWorld = ScenarioWorld::load(activeRom);
+            } catch (...) {
+                recordRequiredError();
+            }
+        });
+    if (!scenePrograms_)
+        tasks.emplace_back([&] {
+            tryOptional([&] { loadedScenePrograms = ScenePrograms::load(baseRom); });
+        });
+    if (!sceneEvents_)
+        tasks.emplace_back([&] {
+            tryOptional([&] { loadedSceneEvents = SceneEvents::load(baseRom); });
+        });
+    if (!dialogues_)
+        tasks.emplace_back([&] {
+            tryOptional([&] { loadedDialogues = Dialogues::load(baseRom); });
+        });
+    if (!storyRoutes_ || !campaignMap_ || !training_)
+        tasks.emplace_back([&] {
+            tryOptional([&] {
+                auto routes = storyRoutes_ ? storyRoutes_ : std::make_shared<const StoryRoutes>(baseRom);
+                loadedStoryRoutes = routes;
+                if (!campaignMap_)
+                    loadedCampaignMap.emplace(baseRom, routes.get());
+                if (!training_)
+                    loadedTraining = Training::load(baseRom, routes.get());
+            });
+        });
+    if (!animationSequences_ || !animationRoutes_ || !animationOverrides_)
+        tasks.emplace_back([&] {
+            tryOptional([&] {
+                auto seqs = animationSequences_ ? *animationSequences_
+                                                : AnimationSequences::load(baseRom);
+                const auto rawRoutes = AnimationRoutes::load(baseRom);
+                BodyVisualPolicyImage::validate(baseRom, rawRoutes);
+                BodySelectionImage::validate(baseRom, rawRoutes.privatePoses());
+                PoseRuntimeImage::validate(baseRom, rawRoutes.privatePoses(),
+                                           seqs.sourceRequiresWideStates(),
+                                           rawRoutes.hasBodyPolicies());
+                auto routes = seqs.baseRoutes(rawRoutes);
+                auto overrides = AnimationOverrides::load(baseRom, origClasses, rawRoutes);
+                loadedAnimSeqs = std::move(seqs);
+                loadedAnimRoutes = std::move(routes);
+                loadedAnimOverrides = std::move(overrides);
+            });
+        });
+    if (!attacks_)
+        tasks.emplace_back([&] {
+            tryOptional([&] {
+                auto data = AttackData::load(baseRom);
+                for (const auto &attack : data.entries())
+                    validateEffectArtwork(baseRom, attack.visual);
+                loadedAttacks = std::move(data);
+            });
+        });
+    if (!combat_)
+        tasks.emplace_back([&] {
+            tryOptional([&] { loadedCombat = CombatArtwork::load(baseRom); });
+        });
+    if (!army_)
+        tasks.emplace_back([&] {
+            tryOptional([&] { loadedArmy = ArmyArtwork::load(baseRom); });
+        });
+    if (!avatars_)
+        tasks.emplace_back([&] {
+            tryOptional([&] { loadedAvatars = AvatarArtwork::load(baseRom); });
+        });
+    if (!icons_)
+        tasks.emplace_back([&] {
+            tryOptional([&] { loadedIcons = IconArtwork::load(baseRom); });
+        });
+    if (!categoryIcons_)
+        tasks.emplace_back([&] {
+            tryOptional([&] { loadedCategoryIcons = CategoryIcons::load(baseRom); });
+        });
+    if (!mapEdits_)
+        tasks.emplace_back([&] {
+            tryOptional([&] { loadedMapEdits = MapEdits::load(activeRom); });
+        });
+    if (!nameTables_)
+        tasks.emplace_back([&] {
+            tryOptional([&] { loadedNameTables.emplace(baseRom); });
+        });
+    if (!tools_)
+        tasks.emplace_back([&] {
+            tryOptional([&] { loadedTools = ToolSettings::load(baseRom); });
+        });
+
+    QtConcurrent::blockingMap(tasks, [](const std::function<void()> &fn) { fn(); });
+    if (requiredError)
+        std::rethrow_exception(requiredError);
+
+    if (texts_.isEmpty() && !loadedTexts.isEmpty())
+        texts_ = std::move(loadedTexts);
+    if (!promotion_ && loadedPromotion)
+        promotion_ = std::move(loadedPromotion);
+    if (!shops_ && loadedShops)
+        shops_ = std::move(loadedShops);
+    if (!consumableEffects_ && loadedConsumableEffects)
+        consumableEffects_ = std::move(loadedConsumableEffects);
+    if (!encounters_ && loadedEncounters)
+        encounters_ = std::move(loadedEncounters);
+    if (!scenePrograms_ && loadedScenePrograms)
+        scenePrograms_ = std::move(loadedScenePrograms);
+    if (!sceneEvents_ && loadedSceneEvents)
+        sceneEvents_ = std::move(loadedSceneEvents);
+    if (!scenarios_ && loadedScenarios) {
+        for (const auto &value : scenarioBattlefields_) {
+            const auto row = value.toObject();
+            loadedScenarios->setAuthoredScenario(row["key"].toInt(), row["name"].toString());
+        }
+        scenarios_ = std::move(loadedScenarios);
+    }
+    if (scenarios_ && sceneEvents_)
+        scenarios_->setNewCampaign(!NewCampaign::settings(*sceneEvents_).isEmpty());
+    if (!world_ && loadedWorld) {
+        QSet<int> editableKeys;
+        for (const auto &value : scenarioBattlefields_)
+            editableKeys.insert(value.toObject()["key"].toInt());
+        loadedWorld->setEditableSiteKeys(editableKeys);
+        world_ = std::move(loadedWorld);
+    }
+    if (!storyRoutes_ && loadedStoryRoutes)
+        storyRoutes_ = std::move(loadedStoryRoutes);
+    if (!campaignMap_ && loadedCampaignMap)
+        campaignMap_ = std::move(loadedCampaignMap);
+    if (!training_ && loadedTraining)
+        training_ = std::move(loadedTraining);
+    if (!dialogues_ && loadedDialogues)
+        dialogues_ = std::move(loadedDialogues);
+    if (!animationSequences_ && loadedAnimSeqs)
+        animationSequences_ = std::move(loadedAnimSeqs);
+    if (!animationRoutes_ && loadedAnimRoutes)
+        animationRoutes_ = std::move(loadedAnimRoutes);
+    if (!animationOverrides_ && loadedAnimOverrides)
+        animationOverrides_ = std::move(loadedAnimOverrides);
+    if (!attacks_ && loadedAttacks) {
+        QJsonObject names;
+        names["0"] = "None";
+        for (int id = 1; id < loadedAttacks->entries().size(); ++id)
+            if (!contentDeleted("attacks", id))
+                names[QString::number(id)] = AttackData::displayName(loadedAttacks->entry(id));
+        catalog_["ACTION_NAMES"] = names;
+        attacks_ = std::move(loadedAttacks);
+    }
+    if (!combat_ && loadedCombat)
+        combat_ = std::move(loadedCombat);
+    if (!army_ && loadedArmy)
+        army_ = std::move(loadedArmy);
+    if (!avatars_ && loadedAvatars)
+        avatars_ = std::move(loadedAvatars);
+    if (!icons_ && loadedIcons)
+        icons_ = std::move(loadedIcons);
+    if (!categoryIcons_ && loadedCategoryIcons)
+        categoryIcons_ = std::move(loadedCategoryIcons);
+    if (!mapEdits_ && loadedMapEdits)
+        mapEdits_ = std::move(loadedMapEdits);
+    if (!nameTables_ && loadedNameTables)
+        nameTables_ = std::move(loadedNameTables);
+    if (!tools_ && loadedTools)
+        tools_ = std::move(loadedTools);
+}
 void Project::setCampaignMap(const QJsonObject &value) { loadCampaignMap(); campaignMap_->apply(value); }
 void Project::loadMapEdits() {if(!mapEdits_)mapEdits_=MapEdits::load(rom());}
 void Project::setMapEdits(const QJsonObject &value){loadMapEdits();mapEdits_->apply(value);}
@@ -1320,7 +1601,7 @@ QJsonObject Project::manifest() const {
     auto result = retained_;
     result["format"] = "LordlyCaliberProject";
     result["version"] = 1;
-    result["sourceSha256"] = QString::fromLatin1(sha256(runtimeRom().bytes()));
+    result["sourceSha256"] = QString::fromLatin1(runtimeRom().sha256Hex());
     result["sourcePath"] = rom_.sourcePath();
     QJsonObject edits;
     for (const auto &[table, records] : tables_) {
@@ -1568,7 +1849,7 @@ void Project::applyManifest(const QJsonObject &object, SourcePolicy sourcePolicy
         throw Error("Invalid project source ROM fingerprint");
     // An explicit import changes only source identity policy. All data validation
     // still runs on a candidate, so a failed import cannot replace the open project.
-    if (sourcePolicy == SourcePolicy::RequireMatch && sourceHash != sha256(runtimeRom().bytes()))
+    if (sourcePolicy == SourcePolicy::RequireMatch && sourceHash != runtimeRom().sha256Hex())
         throw Error("Project requires a different source ROM");
     if (!object.value("records").isObject())
         throw Error("Project records must be an object");

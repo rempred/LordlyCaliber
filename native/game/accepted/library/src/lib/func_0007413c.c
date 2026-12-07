@@ -1,3 +1,4 @@
+#include "game/cold_boot_071280.h"
 void bzero(void *memory, unsigned int bytes);
 typedef signed char s8;
 typedef unsigned char u8;
@@ -22,7 +23,6 @@ typedef struct {
     Note712 notes[16];
 } PakNotes712;
 void D_8017BDC0(void);
-s32 func_00074974(void);
 typedef struct {
     s16 h0;
     u8 pad2[0x18];

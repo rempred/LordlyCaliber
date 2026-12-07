@@ -1,3 +1,4 @@
+#include "game/battle_scene_units.h"
 typedef unsigned char u8;
 typedef signed short s16;
 typedef unsigned short u16;
@@ -34,7 +35,7 @@ typedef struct {
     u16 magic;
 } ImgHdr1F8;
 void func_001F91E8(ImgRef1F8 *pp);
-void func_001F962C(void *a, void *b, u8 *img, u8 c, s32 d, s32 e);
+#include "game/battle_image_parts.h"
 void func_001F9E00(void *a, void *b, u8 *img, u8 c, s32 d, s32 e);
 void func_001FA240(void *a, void *b, u8 *img);
 void func_001FA240(void *a, void *b, u8 *img);
@@ -64,7 +65,6 @@ extern u8 D_80220E73;
 extern u8 D_80220E75;
 extern u8 D_801CEBA0[];
 extern u8 D_801CEB30[];
-void func_001FDEC8(u8 *u, u8 *tint);
 void func_001FEA1C(ImgRef1F8 *pp) {
     Gfx1F8 *g;
     u8 r;

@@ -1,3 +1,4 @@
+#include "game/loader_scene.h"
 typedef unsigned char u8;
 typedef unsigned short u16;
 typedef signed int s32;
@@ -7,7 +8,6 @@ extern f32 e09_pointer_80220F6C;
 extern f32 e09_u16_80220F70;
 extern u8 D_80220EE0[];
 extern u8 g_func_0015DF10_match[];
-void func_002A7F3C(u16 msg, u8 *ctx);
 void D_8020DFB8(void);
 void D_8020DC80(u16 state);
 void D_8020E0B4(s32 a, s32 b);
@@ -67,4 +67,3 @@ s32 func_002A7D60(u16 msg, u8 *ctx) {
     }
     return 0;
 }
-void func_002A7F3C(u16 msg, u8 *ctx);

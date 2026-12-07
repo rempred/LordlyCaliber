@@ -1,3 +1,4 @@
+#include "game/scene_projection.h"
 typedef unsigned char u8;
 typedef signed int s32;
 typedef float f32;
@@ -15,7 +16,6 @@ extern f32 D_801F0548;
 void D_801BE71C(void);
 void func_002410A0(void);
 void func_0023B3E0(void);
-void D_801AEA90(void);
 void D_8020B030(void);
 void func_00242638(s32 k) {
     D_801BE71C();

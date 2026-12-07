@@ -1,9 +1,4 @@
-typedef unsigned char u8;
-typedef unsigned short u16;
-typedef signed int s32;
-typedef unsigned int u32;
-u8 *func_001B7630(u8 *t, u32 page);
-u8 *func_001B7630(u8 *t, u32 page);
+#include "game/scenario_1b_sprite.h"
 u8 *func_001B7754(u8 *t, u32 page) {
     u8 *e = func_001B7630(t, page);
     u16 w;

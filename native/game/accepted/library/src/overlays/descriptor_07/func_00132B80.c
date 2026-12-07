@@ -1,3 +1,4 @@
+#include "game/stage_map_draw.h"
 #include "common/bcopy.h"
 #include "game/panel_constructor.h"
 
@@ -8,13 +9,10 @@ void *D_8009DD38(u32 handle);
 void *func_00001330(unsigned int);
 void *func_000016C4(void *ptr);
 extern Panel *D_801EB284;
-extern void *D_801EB288;
-extern void *D_801EB28C;
 void *func_0000978C(unsigned int, ...);
 
 void D_8020CDA0(s32 se);
 extern s16 D_801F0B50;
-void func_00132538();
 void func_00132B80(s32 k) {
     s16 saved_k = k;
     void **p = &D_801EB288;

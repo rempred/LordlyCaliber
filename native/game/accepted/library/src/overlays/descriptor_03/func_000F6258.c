@@ -16,7 +16,7 @@ typedef struct {
 extern u8 D_8018F480;
 extern Scene0E *D_801ABA58;
 extern u8 D_801AC4D0[];
-void D_80197FA4(s32 a, s32 b, u8 c);
+#include "game/texture_load_calls.h"
 void func_000F6258(void) {
     s32 k = (f32)(D_801ABA58->w104 & 0x1FF) / 512.0f * 340.0f;
     D_8018F480 = 0;

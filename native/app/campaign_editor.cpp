@@ -47,7 +47,9 @@
 #include <QTimer>
 #include <QUndoStack>
 #include <QVBoxLayout>
+#include <QElapsedTimer>
 #include <algorithm>
+#include <cstdio>
 namespace lordly {
 namespace {
 class CampaignCommand final : public QUndoCommand {
@@ -398,7 +400,8 @@ class CampaignCanvas final : public QWidget {
 };
 CampaignEditor::CampaignEditor(Project *p, QUndoStack *undo, std::function<void()> changed,
                                QWidget *parent)
-    : QWidget(parent), project_(p), undo_(undo), changed_(std::move(changed)), routes_(p->rom()) {
+    : QWidget(parent), project_(p), undo_(undo), changed_(std::move(changed)),
+      routes_(*p->storyRoutes()) {
     setObjectName("campaignEditor");
     p->loadCampaignMap();
     p->loadTexts();
@@ -498,9 +501,18 @@ CampaignEditor::CampaignEditor(Project *p, QUndoStack *undo, std::function<void(
     detail->addStretch();
     split->addWidget(fields);
     split->setSizes({210, 600, 310});
+    const bool prof = qEnvironmentVariable("LORDLY_PROFILE_LOAD") == "1";
+    QElapsedTimer profTimer;
+    if (prof) profTimer.start();
+    auto profMark = [&](const char *label) {
+        if (prof)
+            std::fprintf(stderr, "[profile] campaign.%s=%lldms\n", label, profTimer.restart());
+    };
     tabs_->addTab(world, "World Map");
+    profMark("worldTab");
     scenarios_ = new ScenarioEditor(p, undo, changed_);
     tabs_->addTab(scenarios_, "Scenarios");
+    profMark("scenarios");
     story_ = new QTabWidget;
     story_->setObjectName("storylineTabs");
     auto flowPage = new QWidget;
@@ -562,8 +574,10 @@ CampaignEditor::CampaignEditor(Project *p, QUndoStack *undo, std::function<void(
             child->setObjectName(
                 QString(child->objectName()).replace("scenarioEvent", "storylineEvent"));
     story_->addTab(events_, "Event rows");
+    profMark("events");
     auto cutscenes = new CutsceneEditor(p->rom(), nullptr, p, undo, changed_);
     story_->addTab(cutscenes, "Cutscenes");
+    profMark("cutscenes");
     const int storylineTab=tabs_->addTab(story_, "Storyline");
     auto badgeArea = new QWidget;
     auto badgeLayout = new QHBoxLayout(badgeArea);
@@ -803,6 +817,7 @@ CampaignEditor::CampaignEditor(Project *p, QUndoStack *undo, std::function<void(
         changed_();
     }, true);
     refresh();
+    profMark("refresh");
 }
 QString CampaignEditor::eventName(int row) const {
     if(project_->sceneEvents()&&!project_->sceneEvents()->missionName(row).isEmpty())return project_->sceneEvents()->missionName(row);
@@ -963,11 +978,21 @@ void CampaignEditor::openCutscene(int selector, int eventRow, int requestOffset,
         }
 }
 void CampaignEditor::refreshFlow() {
+    static const QHash<int, QVector<const SceneEventSite *>> sitesByRow = [] {
+        QHash<int, QVector<const SceneEventSite *>> byRow;
+        for (const auto &site : SceneEvents::sites())
+            byRow[site.row].append(&site);
+        return byRow;
+    }();
+    flow_->setUpdatesEnabled(false);
+    flow_->header()->setSectionResizeMode(QHeaderView::Interactive);
     flow_->clear();
     auto routes = routes_;
     routes.scripts[0] = project_->sceneEvents()->program(0);
+    const auto &map = *project_->campaignMap();
+    const auto &scenarios = project_->scenarios()->entries();
+    const auto &events = *project_->sceneEvents();
     for (int node = 1; node <= CampaignMap::nodeCount; ++node) {
-        const auto &map = *project_->campaignMap();
         if (!map.position(node).x())
             continue;
         routes.nodes[node] = {map.name(node), map.position(node)};
@@ -979,7 +1004,7 @@ void CampaignEditor::refreshFlow() {
             for (const auto &route : routes.routes(node, flowChaos_->value())) {
                 QStringList checks;
                 for (auto it = route.requirements.cbegin(); it != route.requirements.cend(); ++it)
-                    checks << project_->sceneEvents()->flagName(it.key(), 0) + (it.value() ? " ON" : " OFF");
+                    checks << events.flagName(it.key(), 0) + (it.value() ? " ON" : " OFF");
                 auto event = new QTreeWidgetItem(
                     parent,
                     {eventName(route.event),
@@ -987,24 +1012,25 @@ void CampaignEditor::refreshFlow() {
                 event->setData(0, Qt::UserRole, "event");
                 event->setData(0, Qt::UserRole + 1, route.event);
                 for (int key : routes_.keys.value(route.event))
-                    if (project_->scenarios()->entries().contains(key)) {
+                    if (scenarios.contains(key)) {
                         auto scenario = new QTreeWidgetItem(
                             event, {project_->scenarios()->scenario(key).name, "Scenario map"});
                         scenario->setData(0, Qt::UserRole, "scenario");
                         scenario->setData(0, Qt::UserRole + 1, key);
                     }
-                for (const auto &site : SceneEvents::sites())
-                    if (site.row == route.event) {
-                        const int selector = project_->sceneEvents()->target(site.id);
-                        auto scene = new QTreeWidgetItem(event, {site.name, site.role});
-                        scene->setData(0, Qt::UserRole, "scene");
-                        scene->setData(0, Qt::UserRole + 1, selector);
-                    }
+                for (const SceneEventSite *site : sitesByRow.value(route.event)) {
+                    const int selector = events.target(site->id);
+                    auto scene = new QTreeWidgetItem(event, {site->name, site->role});
+                    scene->setData(0, Qt::UserRole, "scene");
+                    scene->setData(0, Qt::UserRole + 1, selector);
+                }
             }
         } catch (const Error &e) {
             new QTreeWidgetItem(parent, {"Route preview unavailable", QString::fromUtf8(e.what())});
         }
     }
+    flow_->header()->setSectionResizeMode(QHeaderView::ResizeToContents);
+    flow_->setUpdatesEnabled(true);
 }
 void CampaignEditor::showBranches() {
     const int node = branchNode_->currentData().toInt();

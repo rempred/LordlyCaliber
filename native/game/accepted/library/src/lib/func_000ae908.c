@@ -1,7 +1,4 @@
-typedef unsigned char u8;
-typedef signed short s16;
-typedef unsigned short u16;
-typedef signed int s32;
+#include "game/ovl01_sprite.h"
 void *func_000016C4(void *ptr);
 typedef struct {
     u16 v[3];
@@ -37,7 +34,6 @@ void func_00019e10(void);
 extern u8 D_801939D8;
 extern u8 D_801939D0;
 extern u8 D_801936E0;
-void D_80199E00(void *p);
 void D_80197DB8(void);
 void func_000c1d68(void);
 void D_80221CB8(void);

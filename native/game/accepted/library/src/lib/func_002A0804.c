@@ -1,9 +1,9 @@
+#include "game/loader_scene.h"
 typedef signed short s16;
 
 extern char *D_8022A974;
 
 void func_8022E9E8(void *actor);
-void func_8022EFB0(void *sprite);
 
 void func_002A0804(void)
 {

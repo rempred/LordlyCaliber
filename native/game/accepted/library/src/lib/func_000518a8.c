@@ -1,8 +1,7 @@
-typedef unsigned char u8;
-typedef signed int s32;
+#include "game/cold_boot_loader_79730.h"
+
 extern s32 D_801977C8;
 void func_00042714(void);
-void D_801A101C(void);
 void D_801B7FA0(u8 *p);
 void D_8019B040(s32 a);
 void func_000518a8(u8 *p) {

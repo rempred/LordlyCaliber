@@ -4,13 +4,15 @@ namespace lordly {
 std::optional<CampaignPlacement> CampaignPlacement::read(const QByteArray &b) {
     // Follow the active loader rather than matching text inside icon names or
     // stale descriptors left behind when an allocation grows.
-    qsizetype at = b.lastIndexOf("LCCAMP01");
+    qsizetype at = -1;
     if(b.size()>0x5152c && (u32(b,0x51524)&0xffff0000)==0x3c040000 && (u32(b,0x51528)&0xffff0000)==0x24840000) {
         const quint32 overlay=((u32(b,0x51524)&65535)<<16)+qint16(u32(b,0x51528)&65535);
         if(overlay==sourceStart)return {};
         if(overlay<0x2800050 || quint64(overlay)>quint64(b.size()) || b.mid(overlay-80,8)!="LCCAMP01")
             throw Error("The world-map loader references an unrecognized overlay");
         at=overlay-80;
+    } else {
+        at = b.lastIndexOf("LCCAMP01");
     }
     if (at < 0)
         return {};

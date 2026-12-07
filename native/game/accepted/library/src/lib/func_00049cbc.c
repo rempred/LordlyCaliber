@@ -1,14 +1,10 @@
-typedef unsigned char u8;
-typedef signed short s16;
-typedef unsigned short u16;
-typedef signed int s32;
-typedef unsigned int u32;
+#include "game/cutscene_panels.h"
+
 typedef signed long long s64;
 typedef union {
     s32 m[4][4];
     s64 force_structure_alignment;
 } Mtx;
-extern void *D_8018FDC0;
 typedef struct {
     u32 w0;
     u32 w1;
@@ -38,7 +34,6 @@ typedef struct {
 } Ctx49;
 extern u8 D_8018F3E0[];
 void func_0004a038(void *v, s16 x0, s16 y0, s16 x1, s16 y1);
-void func_0004a150(u16 id, s16 x0, s16 y0, s16 x1, s16 y1);
 void func_00049cbc(s32 id, s16 x0, s16 y0, s16 x1, s16 y1) {
     {
         Gfx49 *g = gTitleCardDisplayListCursor++;

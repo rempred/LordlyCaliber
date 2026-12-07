@@ -1,3 +1,4 @@
+#include "game/cold_boot_071280.h"
 typedef unsigned char u8;
 typedef signed short s16;
 typedef signed int s32;
@@ -10,7 +11,7 @@ typedef struct {
     signed char *b;
 } Help2_712;
 extern Help2_712 D_801A1A3C[];
-void func_00077d78(u8 *o, s32 k) {
+void func_00077d78(struct Panel *o, s32 k) {
     s16 *e = (s16 *)(k * 2 + (s32)o);
     if (e[0xC] != 0) {
         s32 x = (*(s32 *)((u8 *)(o) + (0x2C)));

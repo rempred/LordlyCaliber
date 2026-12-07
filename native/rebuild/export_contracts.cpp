@@ -19,6 +19,7 @@
 #include "engine/persuasion.h"
 #include "engine/promotion.h"
 #include "engine/consumable_effects.h"
+#include "engine/tool_settings.h"
 #include "engine/weapon_types.h"
 #include <QFile>
 #include <QJsonDocument>
@@ -127,6 +128,7 @@ ExportPlan::Ranges exportOwners(const QString &step) {
     }
     if(step=="consumable-effects") owner(ConsumableEffects::romOffset,ConsumableEffects::codeSize);
     if(step=="persuasion") owner(Persuasion::ownerOffset,Persuasion::ownerSize);
+    if(step=="experience") owner(ToolSettings::experienceOwnerOffset,ToolSettings::experienceOwnerSize);
     if(step=="scene-logic") owner(0x284288,8000);
     if(step=="weapon-status") {
         QFile f(":/game/items/weapon-hit.json");
@@ -199,6 +201,19 @@ void configureExportComposition(ExportPlan &plan) {
     // Accepted shop C has a different instruction schedule from the retail
     // assembly; its declared relocation words are the authoritative locations.
     plan.compose("class-runtime", "shops", shopReferences);
+    ExportPlan::Ranges promotionReferences;
+    for (const auto *key : {"owners", "expandedOwners"}) {
+        for (const auto &value : promotionOwners()[key].toArray()) {
+            const auto owner = value.toObject();
+            const auto start = qsizetype(owner["start"].toInteger());
+            for (const auto &entry : owner["cReferences"].toArray()) {
+                const auto ref = entry.toObject();
+                for (const auto *word : {"high", "low"})
+                    promotionReferences.append({start + ref[word].toInt(), start + ref[word].toInt() + 4});
+            }
+        }
+    }
+    plan.compose("class-runtime", "promotion", promotionReferences);
     const auto member = scenarioMemberOwner();
     const qsizetype memberStart = member["start"].toInteger();
     // The maintained constructor is compiled with the already relocated class

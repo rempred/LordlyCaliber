@@ -29,6 +29,39 @@ QJsonArray ToolSettings::experienceSites() {
         throw Error("Invalid experience source catalog");
     return sites;
 }
+QByteArray ToolSettings::compiledExperienceSha256() {
+    return QByteArrayLiteral("773b5588eaccd6dd54a11681d45a853e5911d8dee7ea51ec22b9ec82b57a2e07");
+}
+QByteArray ToolSettings::wrapCompiledExperience(const QByteArray &compiledCode, int percent,
+                                                int trainingBonus) {
+    if (compiledCode.isEmpty() || compiledCode.size() > experienceFooterOffset)
+        throw Error("Compiled experience C exceeds its original code owner");
+    if (percent < 0 || percent > 300 || trainingBonus < 0 || trainingBonus > 100)
+        throw Error("Experience settings are outside supported ranges");
+    QByteArray out(experienceOwnerSize, 0);
+    out.replace(0, compiledCode.size(), compiledCode);
+    out.replace(experienceFooterOffset, 4, "LCXP");
+    put32(out, experienceFooterOffset + 4, scaleBits(percent));
+    put16(out, experienceFooterOffset + 8, quint16(percent));
+    put8(out, experienceFooterOffset + 10, quint8(trainingBonus));
+    put8(out, experienceFooterOffset + 11, 0);
+    return out;
+}
+std::optional<QPair<int, int>> ToolSettings::readCompiledExperience(const Rom &rom) {
+    if (rom.revision() || rom.bytes().size() < experienceOwnerOffset + experienceOwnerSize)
+        return {};
+    const auto owner = rom.bytes().mid(experienceOwnerOffset, experienceOwnerSize);
+    if (owner.mid(experienceFooterOffset, 4) != "LCXP")
+        return {};
+    if (sha256(owner.first(experienceFooterOffset)) != compiledExperienceSha256())
+        throw Error("Experience code is unrecognized; its existing bytes will be preserved");
+    const int percent = u16(owner, experienceFooterOffset + 8);
+    const int bonus = u8(owner, experienceFooterOffset + 10);
+    if (percent > 300 || bonus > 100 || u8(owner, experienceFooterOffset + 11) != 0 ||
+        u32(owner, experienceFooterOffset + 4) != scaleBits(percent))
+        throw Error("Experience settings are outside the supported range");
+    return QPair<int, int>{percent, bonus};
+}
 ToolSettings ToolSettings::load(const Rom &rom) {
     ToolSettings result;
     result.chaos_ = ChaosCounter::load(rom);
@@ -41,27 +74,31 @@ ToolSettings ToolSettings::load(const Rom &rom) {
         rom.requireSupported();
         if (rom.revision())
             throw Error("Experience editing currently requires US revision zero");
-        const auto sites = experienceSites();
-        bool retail = true, patched = true;
-        for (int i = 0; i < sites.size(); ++i) {
-            const auto site = sites[i].toObject();
-            const auto bytes = rom.bytes().mid(site["rom"].toInt(), site["size"].toInt());
-            retail &= matches(bytes, site, "retailSha256");
-            patched &= matches(canonical(bytes, i), site, "patchedSha256");
-        }
-        if (!retail) {
-            if (!patched)
-                throw Error(
-                    "Experience code is unrecognized; its existing bytes will be preserved");
-            const auto at = sites[0].toObject()["rom"].toInt();
-            const auto bits = quint32(u16(rom.bytes(), at + 2)) << 16 | u16(rom.bytes(), at + 6);
-            const auto value = std::bit_cast<float>(bits);
-            if (!std::isfinite(value) || value < 0 || value > 3)
-                throw Error("Experience multiplier is outside the supported range");
-            const int percent = int(std::round(double(value) * 100));
-            if (scaleBits(percent) != bits)
-                throw Error("Experience multiplier does not use an integer percentage");
-            result.percent_ = result.original_ = percent;
+        if (const auto modern = readCompiledExperience(rom)) {
+            result.percent_ = result.original_ = modern->first;
+        } else {
+            const auto sites = experienceSites();
+            bool retail = true, patched = true;
+            for (int i = 0; i < sites.size(); ++i) {
+                const auto site = sites[i].toObject();
+                const auto bytes = rom.bytes().mid(site["rom"].toInt(), site["size"].toInt());
+                retail &= matches(bytes, site, "retailSha256");
+                patched &= matches(canonical(bytes, i), site, "patchedSha256");
+            }
+            if (!retail) {
+                if (!patched)
+                    throw Error(
+                        "Experience code is unrecognized; its existing bytes will be preserved");
+                const auto at = sites[0].toObject()["rom"].toInt();
+                const auto bits = quint32(u16(rom.bytes(), at + 2)) << 16 | u16(rom.bytes(), at + 6);
+                const auto value = std::bit_cast<float>(bits);
+                if (!std::isfinite(value) || value < 0 || value > 3)
+                    throw Error("Experience multiplier is outside the supported range");
+                const int percent = int(std::round(double(value) * 100));
+                if (scaleBits(percent) != bits)
+                    throw Error("Experience multiplier does not use an integer percentage");
+                result.percent_ = result.original_ = percent;
+            }
         }
     } catch (const Error &e) {
         result.unavailable_ = QString::fromUtf8(e.what());

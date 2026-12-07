@@ -1,13 +1,8 @@
-typedef signed char s8;
-typedef unsigned char u8;
-typedef signed short s16;
-typedef unsigned short u16;
-typedef signed int s32;
+#include "game/ovl00_image.h"
 extern u8 *D_8019A660;
 void func_00019e10(void);
 void func_00068808(u8 last);
 void memcpy_aligned(void *dst, void *src, s32 n);
-void func_000680f0(s8 mode, s32 a, s16 w, s16 h);
 void func_000689ec(void) {
     u8 *src;
     s32 row;

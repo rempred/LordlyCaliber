@@ -1,0 +1,57 @@
+#include "game/character_equipment_preview.h"
+
+extern CharacterClassRecord D_80187BCC[];
+extern int func_000415fc(int equipment_id);
+
+static inline void remove_equipped(u16 item)
+{
+    D_80196B00[(u16)func_000415fc(item)].equipped_count--;
+}
+
+static inline void change_default(u16 old_item, u16 new_item)
+{
+    InventoryEntry *entry;
+    u16 index;
+    s32 i;
+    if (old_item == new_item) return;
+    remove_equipped(old_item);
+    index = func_000415fc(new_item);
+    if (index == 0x1FF) {
+        for (i = 0; i < 0x116; ++i) {
+            entry = &D_80196B00[i];
+            if (!entry->equipment_id) {
+                index = i;
+                entry->equipment_id = new_item;
+                entry->total_count = 0;
+                entry->equipped_count = 0;
+                break;
+            }
+        }
+    }
+    entry = &D_80196B00[index];
+    if (entry->total_count < 99) ++entry->total_count;
+    ++entry->equipped_count;
+}
+
+static inline void replace_default_equipment(CharacterRecord *character)
+{
+    CharacterClassRecord *old_class = &D_80187BCC[character->primary_class_id];
+    CharacterClassRecord *new_class = (D_80187BCC + 1) + character->primary_class_id;
+    if (character->equipment_slot_0) remove_equipped(character->equipment_slot_0);
+    if (character->equipment_slot_1) remove_equipped(character->equipment_slot_1);
+    if (character->equipment_slot_2) remove_equipped(character->equipment_slot_2);
+    if (character->equipment_slot_3) remove_equipped(character->equipment_slot_3);
+    character->equipment_slot_0 = 0;
+    character->equipment_slot_1 = 0;
+    character->equipment_slot_2 = 0;
+    character->equipment_slot_3 = 0;
+    change_default(old_class->default_equipment_slot_0, new_class->default_equipment_slot_0);
+    change_default(old_class->default_equipment_slot_1, new_class->default_equipment_slot_1);
+    change_default(old_class->default_equipment_slot_2, new_class->default_equipment_slot_2);
+    change_default(old_class->default_equipment_slot_3, new_class->default_equipment_slot_3);
+}
+
+void func_00048b44(u8 *character_bytes)
+{
+    replace_default_equipment((CharacterRecord *)character_bytes);
+}

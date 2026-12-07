@@ -177,7 +177,7 @@ void AnimationSequenceEditor::chooseSource(bool compare, int destinationRecord, 
     routes.addItems({"Player · Base", "Enemy · Base", "Player · Alternate", "Enemy · Alternate"});
     routes.setCurrentIndex(routes_->currentIndex());
     choices->addWidget(&classes, 2); choices->addWidget(&routes); choices->addWidget(&poses);
-    ActorPoseEditor preview(project_->rom()); preview.setBodyAnimations(project_->bodyAnimationData());
+    ActorPoseEditor preview(project_->rom(), nullptr, project_->bodyAnimationData());
     preview.setArtwork(project_->combatArtwork()->previewEdits()); layout->addWidget(&preview, 1);
     QComboBox sourceFrame; sourceFrame.setObjectName("sequenceSourceFrame");
     QLabel framePreview; framePreview.setAlignment(Qt::AlignCenter); framePreview.setMinimumSize(256, 256);

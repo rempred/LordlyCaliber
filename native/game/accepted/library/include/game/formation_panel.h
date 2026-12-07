@@ -36,6 +36,8 @@ typedef struct FormationSquadView {
 
 extern FormationPanelView *D_801CFA70;
 
+void *func_0020934C(int size, int icon, int style);
+void *func_002094F8(int size, int variant, int style);
 void func_00209774(s32 selector, void *state, s32 squad_source_index);
 
 #endif

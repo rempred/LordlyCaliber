@@ -1,5 +1,5 @@
 #include "common/bcopy.h"
-#include "game/cutscene_panels.h"
+#include "game/panel_constructor.h"
 
 
 
@@ -18,10 +18,9 @@ typedef struct {
 extern Ctx1F *D_801CE8BC;
 void func_001F2BC0(void *a, s32 b);
 extern u8 D_800E9C0A[];
-void func_001F265C();
+void func_001F265C(Panel *panel, s32 index);
 void D_8017C2FC(Panel *);
 signed char *func_0002C950(signed char *dst, signed char *src);
-u8 *D_8017C074(s32 a, s32 b, void *fn, s32 x0, s32 y0, s32 x1, s32 y1);
 s32 strlen(const s8 *s);
 void func_001F2BC0(void *s, s32 right) {
     if (D_800E9C0A[5] != 0) {
@@ -34,7 +33,7 @@ void func_001F2BC0(void *s, s32 right) {
             }
             func_0002C950((signed char *)D_801CE8BC + 0x56C4, s);
             buf = (signed char *)D_801CE8BC + 0x56C4;
-            w = D_8017C074(0x100, 11, func_001F265C, 202, 210, 296, 228);
+            w = (u8 *)D_8017C074(0x100, 11, func_001F265C, 202, 210, 296, 228);
             (*(u8 * *)((u8 *)(w) + (0xD0))) = func_00001330(0x604);
             bcopy(buf, (*(u8 * *)((u8 *)(w) + (0xD0))), strlen(buf) + 1);
             (*(u8 * *)((u8 *)((*(u8 * *)((u8 *)(w) + (0xD0)))) + (0x530))) = (*(u8 * *)((u8 *)(w) + (0xD0)));
@@ -64,7 +63,7 @@ void func_001F2BC0(void *s, s32 right) {
         }
         func_0002C950((signed char *)D_801CE8BC + 0x5704, s);
         buf = (signed char *)D_801CE8BC + 0x5704;
-        w = D_8017C074(0x100, 11, func_001F265C, 28, 131, 122, 149);
+        w = (u8 *)D_8017C074(0x100, 11, func_001F265C, 28, 131, 122, 149);
         (*(u8 * *)((u8 *)(w) + (0xD0))) = func_00001330(0x604);
         bcopy(buf, (*(u8 * *)((u8 *)(w) + (0xD0))), strlen(buf) + 1);
         (*(u8 * *)((u8 *)((*(u8 * *)((u8 *)(w) + (0xD0)))) + (0x530))) = (*(u8 * *)((u8 *)(w) + (0xD0)));
@@ -88,6 +87,5 @@ void func_001F2BC0(void *s, s32 right) {
 }
 void D_8017C2FC(Panel *);
 signed char *func_0002C950(signed char *dst, signed char *src);
-u8 *D_8017C074(s32 a, s32 b, void *fn, s32 x0, s32 y0, s32 x1, s32 y1);
 s32 strlen(const s8 *s);
 void D_8017C2FC(Panel *);

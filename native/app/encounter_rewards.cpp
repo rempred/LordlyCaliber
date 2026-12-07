@@ -13,6 +13,7 @@
 #include <QSignalBlocker>
 #include <QSpinBox>
 #include <QSplitter>
+#include <QStandardItemModel>
 #include <QTableWidget>
 #include <QVBoxLayout>
 namespace lordly {
@@ -67,18 +68,28 @@ QWidget *EncounterEditor::createRewardsPage() {
     table->setEditTriggers(QAbstractItemView::NoEditTriggers);
     table->setMaximumHeight(160);
     detail->addWidget(table);
+    QVector<QPair<int, QString>> rewardChoices;
+    rewardChoices.reserve(350);
+    rewardChoices.append({0, QStringLiteral("None")});
+    for (const auto kind : {Table::Items, Table::Consumables})
+        for (int id = 1; id < project_->records(kind).size(); ++id)
+            rewardChoices.append(
+                {(kind == Table::Items ? 0x8000 : 0) | id,
+                 QString("%1 %2 · %3")
+                     .arg(kind == Table::Items ? "Equipment" : "Consumable")
+                     .arg(id)
+                     .arg(QString(project_->record(kind, id).name).replace('\n', ' '))});
     for (int slot = 0; slot < 3; ++slot) {
         table->setRowHeight(slot, 36);
         auto item = new RewardItemPicker(project_);
         item->setObjectName(QString("rewardItem_%1").arg(slot));
-        item->addItem("None", 0);
-        for (const auto kind : {Table::Items, Table::Consumables})
-            for (int id = 1; id < project_->records(kind).size(); ++id)
-                item->addItem(QString("%1 %2 · %3")
-                                  .arg(kind == Table::Items ? "Equipment" : "Consumable")
-                                  .arg(id)
-                                  .arg(QString(project_->record(kind, id).name).replace('\n', ' ')),
-                              (kind == Table::Items ? 0x8000 : 0) | id);
+        auto *model = new QStandardItemModel(int(rewardChoices.size()), 1, item);
+        for (int row = 0; row < rewardChoices.size(); ++row) {
+            auto *entry = new QStandardItem(rewardChoices[row].second);
+            entry->setData(rewardChoices[row].first, Qt::UserRole);
+            model->setItem(row, 0, entry);
+        }
+        item->setModel(model);
         table->setCellWidget(slot, 0, item);
         rewardItems_ << item;
         auto weight = new QSpinBox;

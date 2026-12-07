@@ -1,3 +1,4 @@
+#include "game/ovl09_draw.h"
 #include "game/cutscene_panels.h"
 #include "game/shop_price_interface.h"
 
@@ -25,7 +26,6 @@ extern void func_8017C4B4(int);
 extern void func_80200F70(void *a, void *b, s32 width, s32 height, s32 mode);
 extern void func_80200DD0(s32 x, s32 y, s32 size);
 extern void func_802027DC(void);
-extern void func_802004C4(s32 x, s32 y, u32 value, s32 digits);
 extern void func_802012D8(void *data);
 extern void func_80201384(s32 x, s32 y, s32 width, s32 height);
 extern void func_801818A0(s32 x, s32 y);

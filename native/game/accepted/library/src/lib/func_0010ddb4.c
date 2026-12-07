@@ -1,3 +1,6 @@
+#include "game/stage_map_commands.h"
+#include "game/stage_map_dialog_calls.h"
+#include "game/stage_map_site.h"
 #include "game/runtime_unit_source.h"
 #include "game/unit_record_lookup.h"
 
@@ -22,7 +25,6 @@ typedef s64 M2C_UNK64;
 extern u32 func_00022e60(void);
 void func_0002de50(u32 rom_address, u8 *destination, u32 bytes);
 void func_0005c090(s32, s32);
-M2C_UNK func_000ec838(M2C_UNK, s32, M2C_UNK, M2C_UNK, s32, s32, s32, s32, s32);
 void func_000f6b10(void *, f32 *, f32 *, f32 *);
 void func_00109C04(void);
 struct RuntimeUnit;
@@ -30,7 +32,6 @@ void func_00109C3C(struct RuntimeUnit *);
 f32 func_00118500(void *, void *);
 void func_0011BB4C(void);
 void func_00129948(const void *unit);
-void func_0012EA80(s32, f32 *);
 struct DeploymentUnit;
 void func_0012F140(struct DeploymentUnit *);
 void func_0012F8C0(struct DeploymentUnit *);
@@ -42,8 +43,6 @@ void func_00132B80(int);
 void func_00147BDC(void *);
 void func_0015DF10(u32 value);
 void func_800EA604(SoundChannel *channel, s32 id);
-s32 func_801DCF90(void *);
-s32 func_801DD2B0(void *);
 void memset_00023780(void *, s32);
 void os_inval_dcache(void *, s32);
 void os_inval_icache(void *, s32);

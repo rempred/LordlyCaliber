@@ -247,10 +247,13 @@ QByteArray compileAttackRuntime(const AttackData &attacks, AttackPlacement &p,
 }
 QByteArray removeAttackReferences(const Rom &rom) {
     const auto placement = AttackPlacement::read(rom);
-    return placement
-               ? references(Rom::fromBytes(effectTargets(placement->hookCount>=51?captionSearch(hooks(rom,*placement,true),false):hooks(rom,*placement,true), false)),
-                            placement->records, AttackData::retailBase)
-               : rom.bytes();
+    if (!placement)
+        return rom.bytes();
+    auto bytes = hooks(rom, *placement, true);
+    if (placement->hookCount >= 51 && u32(bytes, 0x801af22cu - 0x7ffbcb70u) == 0x2bc200ffu)
+        bytes = captionSearch(bytes, false);
+    return references(Rom::fromBytes(effectTargets(bytes, false)),
+                      placement->records, AttackData::retailBase);
 }
 QByteArray installAttackReferences(const Rom &rom, const AttackPlacement &placement) {
     // Whole-function replacements must not silently bypass an unknown patch.
@@ -300,9 +303,9 @@ QByteArray installAttackReferences(const Rom &rom, const AttackPlacement &placem
                 QString("Cannot replace unrecognized attack code at ROM %1; its code was preserved")
                     .arg(at, 0, 16));
     }
-    return captionSearch(effectTargets(
+    return effectTargets(
         hooks(Rom::fromBytes(references(rom, AttackData::retailBase, placement.records)), placement,
               false),
-        true),true);
+        true);
 }
 } // namespace lordly

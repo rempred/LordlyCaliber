@@ -247,6 +247,11 @@ bool trySaveCommandOp(Project &project, const QJsonObject &o, QJsonValue &out) {
             const auto e = ev.toObject();
             const QString action = e["action"].toString().trimmed();
             if (action == "createCharacter") {
+                if (e.contains("squad") || e.contains("cell"))
+                    throw Error(
+                        "createCharacter always places the new character in reserve and does not "
+                        "accept squad or cell; follow it with fromReserve {member, squad, cell} "
+                        "or use createSquad {recruitClassId, cell, level?, name?}");
                 const int classId =
                     boundedInt(e["classId"], "classId", 1, int(classes.entries().size()) - 1);
                 const int level = e.contains("level") ? boundedInt(e["level"], "level", 1, 99) : 1;
@@ -386,6 +391,8 @@ bool trySaveCommandOp(Project &project, const QJsonObject &o, QJsonValue &out) {
                 doc.apply(doc.planUnitSupplies(sq, sup, project), true);
                 applied.append(QJsonObject{{"action", action}, {"squad", sq}});
             } else if (action == "createLegion") {
+                if (!e.contains("commanderSquad") && e.contains("squad"))
+                    throw Error("createLegion expects commanderSquad (0..29), not squad");
                 const int sq = boundedInt(e["commanderSquad"], "commanderSquad", 0, 29);
                 doc.apply(doc.planCreateLegion(sq, classes), true);
                 int legIdx = -1;
@@ -491,7 +498,11 @@ bool trySaveCommandOp(Project &project, const QJsonObject &o, QJsonValue &out) {
             throw Error("slot requires saveFile or army");
         }
 
-        const QByteArray seeded = seeder.seed(choiceIdx, donor ? &*donor : nullptr);
+        const auto projectClasses = project.hasClassData()
+                                        ? std::optional<ClassData>(project.classData())
+                                        : std::nullopt;
+        const QByteArray seeded = seeder.seed(choiceIdx, donor ? &*donor : nullptr,
+                                              projectClasses ? &*projectClasses : nullptr);
         const auto &picked = choices[choiceIdx];
         QJsonObject result{{"choice", choiceIdx},
                            {"mission", picked.mission},

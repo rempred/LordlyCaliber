@@ -1,3 +1,4 @@
+#include "game/battle_scene_units.h"
 typedef unsigned char u8;
 typedef signed short s16;
 typedef signed int s32;
@@ -33,7 +34,6 @@ extern u8 D_80220E71;
 extern u8 D_80220E73;
 extern u8 D_80220E75;
 extern u8 D_801CEB30[];
-void func_001FDEC8(u8 *u, u8 *tint);
 extern u8 D_801CEC18[];
 void func_001FC538(u8 *img);
 typedef union {

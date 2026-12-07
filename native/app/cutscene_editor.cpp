@@ -254,7 +254,8 @@ CutsceneEditor::CutsceneEditor(const Rom &rom, QWidget *parent, Project *project
         });
     } else
         pages->addTab(commands_, "Source commands");
-    auto actorInspector = new ActorPoseEditor(rom_);
+    const auto initialAnimations = project_ ? project_->bodyAnimationData() : BodyAnimationData::Pointer{};
+    auto actorInspector = new ActorPoseEditor(rom_, nullptr, initialAnimations);
     scenePreview_ = new ScenePreview(rom_);
     if (project_) {
         scenePreview_->setPortraitProvider([project](int id, bool variant) {
@@ -273,9 +274,7 @@ CutsceneEditor::CutsceneEditor(const Rom &rom, QWidget *parent, Project *project
         };
         project->loadIconArtwork();
         scenePreview_->setItems(project->itemData(), *project->iconArtwork());
-        const auto initialAnimations = project->bodyAnimationData();
         scenePreview_->setBodyAnimations(initialAnimations);
-        actorInspector->setBodyAnimations(initialAnimations);
         const auto initialArtwork = artwork();
         scenePreview_->setArtwork(initialArtwork);
         actorInspector->setArtwork(initialArtwork);
@@ -563,7 +562,6 @@ DialogueInspector *CutsceneEditor::takeDialogueTab() {
     const int idx = detailPages_->indexOf(dialogue_);
     if (idx >= 0)
         detailPages_->removeTab(idx);
-    dialogue_->show();
     if (project_ && undo_) {
         watchContentChanges(undo_, this, [this] {
             if (project_ && project_->dialogues() && detailPages_ &&

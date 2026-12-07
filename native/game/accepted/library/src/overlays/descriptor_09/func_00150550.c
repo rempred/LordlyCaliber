@@ -1,13 +1,8 @@
+#include "game/ovl09_draw.h"
+#include "game/cutscene_panels.h"
 #include "game/character_display_records.h"
 #include "game/character_record.h"
 #include "game/display_list_cursor.h"
-
-typedef struct SquadSummaryPanel {
-    u8 field_00[0x18];
-    s16 fade[10];
-    s32 x;
-    s32 y;
-} SquadSummaryPanel;
 
 extern s32 D_80214E90;
 extern u8 D_8018F481;
@@ -36,7 +31,7 @@ void func_001520E0(void *palette, void *image, u16 width, u16 height, u16 mode);
     (((u32)(coordinate) << 2) & ((u32)((s32)~(s16)((u32)(coordinate) << 2) >> 31)) & 0xFFC)
 
 /* Draw the selected squad summary, including its fatigue and status markers. */
-void func_00150550(SquadSummaryPanel *panel, s32 panel_slot) {
+void func_00150550(Panel *panel, s32 panel_slot) {
     void *label;
     s16 split_wrapped_left_x;
     s16 marker_wrapped_left_x;
@@ -95,8 +90,8 @@ void func_00150550(SquadSummaryPanel *panel, s32 panel_slot) {
     fade_base = (s16 *)(fade_byte_offset + (u32)panel);
     if (fade_base[12] != 0) {
         squad_index = D_80214E90;
-        x = panel->x;
-        y = panel->y;
+        x = panel->field2C;
+        y = panel->field30;
         capacity = func_0014F300((u8)squad_index);
         {
             u32 unit_slots_address = (u32)D_801F0CB0;

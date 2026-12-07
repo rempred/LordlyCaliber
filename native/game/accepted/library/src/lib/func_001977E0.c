@@ -5,6 +5,7 @@
 #include "game/panel_constructor.h"
 #include "game/indexed_record_lookup.h"
 #include "game/scenario_source_record.h"
+#include "game/stage_map_commands.h"
 
 typedef double f64;
 
@@ -128,7 +129,6 @@ extern void func_0019B800(s32 count);
 extern void func_0019BB34(void);
 typedef struct ShopWindowBufferView ShopWindowBufferView;
 extern void func_0019ADF0(ShopWindowBufferView *window, s32 item, u8 mode);
-extern s32 func_801DCF90(void *unit);
 extern s32 func_0005148c(void *record);
 extern void func_0019BAB4(void);
 extern void func_0015DF10(u32 value);

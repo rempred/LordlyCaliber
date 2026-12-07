@@ -1,3 +1,4 @@
+#include "game/sound_channel_table.h"
 #include "game/class_sprite.h"
 #include "game/cutscene_panel_resource.h"
 #include "game/cutscene_panels.h"
@@ -10,7 +11,7 @@ extern struct {
 } data_00299e50;
 
 extern u8 D_8023E5D0[];
-extern u8 D_800EB0B0[];
+extern SoundChannel D_800EB0B0;
 extern void *D_8023DE38;
 extern void *D_8018F1A4;
 extern s16 D_8022A994;
@@ -22,7 +23,6 @@ extern void *func_00070F30(u32 size);
 extern void *func_0002dfb8(void *buffer, u32 key);
 extern void *func_0002e138(u32 key);
 extern void *resource_free(void *buffer);
-extern void func_800EA6B0(void *state, s32 arg1, s32 arg2);
 extern void func_00283FA8(s32 scenario, s32 mode);
 extern void func_00286620(void);
 extern s32 func_00284288(void);
@@ -48,7 +48,7 @@ void func_0028adf4(void)
     D_8023DE34->field10 = func_8016FBE0(0x7D, 0, &D_8023DE34->field00);
     D_8023DE34->field08 = func_00291130(&D_8023DE34->field04);
     D_8023DE34->field0C = func_0002e138(0x01885534);
-    func_800EA6B0(D_800EB0B0, 7, 5);
+    func_800EA6B0(&D_800EB0B0, 7, 5);
     D_8023DE38 = 0;
 
     D_8022A974 = func_00070F30(0x1CB8);

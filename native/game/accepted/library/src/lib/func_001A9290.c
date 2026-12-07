@@ -1,3 +1,5 @@
+#include "game/scenario_1a9290.h"
+#include "game/stage_map_camera.h"
 struct Panel;
 #include "game/panel_constructor.h"
 #include "game/indexed_record_lookup.h"
@@ -43,12 +45,9 @@ extern s32 D_801F3618, D_801ED5B0, D_801F0B94, D_801F0B98, D_801F3658, D_80214F4
 extern u8 D_80214F50, D_8018F481, D_8019EE40, D_80214F68, D_80214ED9[1], D_80214ECB[1];
 extern u16 D_80214EC0, D_80190EBC[];
 extern f64 D_8021E1F0, D_8021E1F8, D_8021E200;
-extern void D_80217648(Panel *panel, s32 slot);
-extern void D_80218400(Panel *panel, s32 slot);
 extern void D_802187A0(Panel *panel, s32 slot);
-extern void D_80218888(Panel *panel, s32 slot);
-extern void func_8021741C(void), func_80217458(void), func_8021D97C(void);
-extern void func_80217488(Panel *, s32), func_802174CC(Panel *, s32);
+extern void func_8021741C(void), func_80217458(void);
+extern void func_80217488(Panel *, s32);
 extern void func_8020CDA0(s32), func_8020DDD0(ScenarioCursor *);
 extern void *func_800712C4(void *);
 extern void func_8017C384(struct Panel *);
@@ -59,9 +58,8 @@ extern s32 func_801FE190(u8);
 extern s32 func_801DA228(ScenarioUnit *), func_8009C7CC(void);
 extern u8 func_801E027C(s32, void *, s32, s32, s32, s32, s32);
 extern s32 func_801E00F0(u8, s32, s32, s32, s32, s32);
-extern void func_8021DC08(u16, s32, s32, s32, u8);
 extern f32 sqrtf(f32), func_80092DB0(f32), func_800907F0(f32);
-extern void func_801B8D44(f32, f32, f32, ScenarioCamera *, s32), func_801B2D2C(ScenarioUnit *);
+extern void func_801B2D2C(ScenarioUnit *);
 
 #define POOL_FLAG(n) (*(u8 *)(0x80191010U + (n)))
 #define LOCATION_BYTE(n) (*(u8 *)(0x801969BAU + (n) * 11))

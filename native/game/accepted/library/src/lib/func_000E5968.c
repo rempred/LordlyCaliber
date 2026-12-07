@@ -87,8 +87,7 @@ extern void func_000E65DC(void);
 extern void func_000E6620(s32);
 extern void memset_00023780(void *, s32);
 extern void func_000ea930(void);
-extern u16 func_000e98bc(u8 *, s32);
-extern u16 func_000e9528(u8 *);
+#include "game/ovl02_dialogue_calls.h"
 
 void func_000E5968(s16 windowId)
 {

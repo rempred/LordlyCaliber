@@ -25,7 +25,8 @@ namespace lordly {
 class ActorPoseEditor : public QWidget {
     Q_OBJECT
   public:
-    explicit ActorPoseEditor(const Rom &rom, QWidget *parent = nullptr);
+    explicit ActorPoseEditor(const Rom &rom, QWidget *parent = nullptr,
+                             BodyAnimationData::Pointer bodyAnimations = {});
     void selectCommand(const DirectorProgram &, int command);
     void setArtwork(const ActorArtworkEdits &);
     void setBodyAnimations(BodyAnimationData::Pointer);

@@ -430,8 +430,9 @@ struct Observation {
 };
 
 QVector<Observation> observations(const QJsonObject &c) {
-    QVector<Observation> result = {{"v0", ObsKind::IntReg, 2, 0, 0}};
-    QSet<QString> names = {"v0"};
+    QVector<Observation> explicitObs;
+    QSet<QString> names;
+    bool observesV0 = false;
     const auto obs = array(c, "observe");
     if (obs.size() > 256)
         throw Error("At most 256 observations are supported");
@@ -440,7 +441,7 @@ QVector<Observation> observations(const QJsonObject &c) {
         Observation x;
         x.name = o.value("name").toString();
         if (x.name.isEmpty() || names.contains(x.name))
-            throw Error("Observation names must be nonempty and unique; v0 is built in");
+            throw Error("Observation names must be nonempty and unique");
         names.insert(x.name);
         if (o.contains("register")) {
             if (o.contains("address"))
@@ -467,6 +468,8 @@ QVector<Observation> observations(const QJsonObject &c) {
                     throw Error("Integer register observations do not take a memory type");
                 x.kind = ObsKind::IntReg;
                 x.index = reg(regStr);
+                if (x.index == 2)
+                    observesV0 = true;
             }
         } else {
             x.address = integer(o.value("address"), "observation.address");
@@ -494,8 +497,14 @@ QVector<Observation> observations(const QJsonObject &c) {
             if (x.address % std::min<quint32>(4, x.size))
                 throw Error("Memory observations must be naturally aligned");
         }
-        result.push_back(x);
+        explicitObs.push_back(x);
     }
+    QVector<Observation> result;
+    result.reserve(explicitObs.size() + 1);
+    if (!observesV0 && !names.contains("v0"))
+        result.push_back({"v0", ObsKind::IntReg, 2, 0, 0});
+    for (const auto &item : explicitObs)
+        result.push_back(item);
     return result;
 }
 
@@ -950,7 +959,8 @@ QJsonObject agentRoutineCheck(const Rom &original, const QString &library,
             }
             if (a.calls != b.calls && !c.value("allowStubDifferences").toBool(false))
                 failures.append("Explicit stub call sequence or arguments differ");
-            quint32 totalDifferences = 0, unexpectedBytes = 0;
+            quint32 totalDifferences = 0, unallowedBytes = 0, unobservedAllowedBytes = 0;
+            QStringList unobservedAddresses;
             for (const auto &m : array(c, "memory")) {
                 const auto o = m.toObject();
                 if (!o.value("writable").toBool(false))
@@ -969,13 +979,22 @@ QJsonObject agentRoutineCheck(const Rom &original, const QString &library,
                         inAllowRange |= at >= q && quint64(at) < quint64(q) + r.size;
                     }
                     for (const auto &ob : obs) {
+                        if (ob.kind == ObsKind::IntReg || ob.kind == ObsKind::FloatReg32 ||
+                            ob.kind == ObsKind::FloatReg64)
+                            continue;
                         const auto q = ob.address & 0x1fffffff;
                         expected |= ob.size && at >= q && quint64(at) < quint64(q) + ob.size &&
                                     allow.contains(ob.name) && expectOriginal.contains(ob.name) &&
                                     expectCandidate.contains(ob.name);
                     }
                     const bool allowed = inAllowRange && expected;
-                    unexpectedBytes += !allowed;
+                    if (!inAllowRange) {
+                        ++unallowedBytes;
+                    } else if (!expected) {
+                        ++unobservedAllowedBytes;
+                        if (unobservedAddresses.size() < 8)
+                            unobservedAddresses.append(hex(address + quint32(i)));
+                    }
                     if (totalDifferences <= 128)
                         differences.append(QJsonObject{{"address", hex(address + quint32(i))},
                                                        {"original", quint8(a.finalMemory[p + i])},
@@ -986,10 +1005,17 @@ QJsonObject agentRoutineCheck(const Rom &original, const QString &library,
             if (totalDifferences > 128)
                 differences.append(
                     QJsonObject{{"omittedMemoryDifferences", double(totalDifferences - 128)}});
-            if (unexpectedBytes)
+            if (unallowedBytes)
                 failures.append(
                     QString("Unexpected differences in %1 declared writable memory bytes")
-                        .arg(unexpectedBytes));
+                        .arg(unallowedBytes));
+            if (unobservedAllowedBytes)
+                failures.append(
+                    QString("Writable memory differences in %1 bytes inside allowMemoryDifferences "
+                            "(%2) also require a covering typed memory entry in observe listed in "
+                            "allowDifferences, expectOriginal, and expectCandidate")
+                        .arg(unobservedAllowedBytes)
+                        .arg(unobservedAddresses.join(", ")));
             ok = failures.isEmpty();
         }
         passed &= ok;
@@ -1005,8 +1031,8 @@ QJsonObject agentRoutineCheck(const Rom &original, const QString &library,
             {"conclusive", conclusive},
             {"originalRom", original.sourcePath()},
             {"candidateRom", candidate.sourcePath()},
-            {"originalNormalizedSha256", QString::fromLatin1(sha256(original.bytes()))},
-            {"candidateNormalizedSha256", QString::fromLatin1(sha256(candidate.bytes()))},
+            {"originalNormalizedSha256", QString::fromLatin1(original.sha256Hex())},
+            {"candidateNormalizedSha256", QString::fromLatin1(candidate.sha256Hex())},
             {"entryAddress", hex(entry.first().address)},
             {"budgetPerCall", double(budget)},
             {"cases", results},
@@ -1140,6 +1166,12 @@ QJsonObject agentRoutineCheckSchema() {
               "Can intercept callees inside mounted read-only placements without overlap errors."},
              {"stopAddress",
               "Optional PC address stopping execution cleanly before routine return (useful for "
-              "testing prefix logic of large functions)."}}}};
+              "testing prefix logic of large functions)."},
+             {"observations",
+              "v0 is observed automatically unless an explicit observe entry already targets "
+              "integer register v0 (under v0 or a custom alias). Allowing differing writable memory "
+              "bytes requires BOTH an allowMemoryDifferences [{address,size}] range AND a covering "
+              "typed memory entry in observe listed in allowDifferences, expectOriginal, and "
+              "expectCandidate."}}}};
 }
 } // namespace lordly

@@ -1,3 +1,4 @@
+#include "game/battle_scene_color.h"
 #include "common/types.h"
 
 typedef struct RecordValue {
@@ -21,9 +22,6 @@ extern u8 D_80220DB8[];
 extern ResultRecord *D_80220E08;
 extern s16 D_80220078[][3];
 extern s32 D_801CEAB0;
-s32 func_001FFBFC(void);
-s32 func_001FFCC8(void);
-s32 func_001FFDA4(void);
 void func_00260210(u16 *source);
 void func_0020BD8C(s32 value);
 

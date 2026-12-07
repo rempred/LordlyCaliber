@@ -1,3 +1,4 @@
+#include "game/ovl03_map_draw.h"
 typedef unsigned char u8;
 typedef unsigned short u16;
 typedef signed int s32;
@@ -7,10 +8,6 @@ typedef struct {
     u32 w0;
     u32 w1;
 } Gfx;
-typedef struct Tree0E {
-    struct Tree0E *left;
-    struct Tree0E *right;
-} Tree0E;
 typedef struct {
     u8 unk000[0x5C];
     f32 fov;
@@ -40,14 +37,6 @@ typedef struct {
     u8 (*mtx)[0x40];
 } FbSet0E;
 extern FbSet0E *D_800E9BE0;
-typedef struct {
-    Tree0E link;
-    f32 dist;
-    s32 c;
-    u16 key;
-    u16 m;
-    u16 frame;
-} DrawNode0E;
 extern u16 gCardMatrixCount;
 void guMtxF2L(void *mf, void *m);
 void func_000f0614(DrawNode0E *n, u16 k) {

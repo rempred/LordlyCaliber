@@ -1,11 +1,9 @@
-typedef unsigned char u8;
-typedef signed short s16;
-typedef unsigned short u16;
-typedef signed int s32;
+#include "game/panel_constructor.h"
 u16 D_801794C8(signed char *a);
 void D_8017C4B4(int);
 void D_80179034(void *text, s32 x, s32 y);
-void func_001F3714(u8 *o, s32 i) {
+void func_001F3714(Panel *panel, s32 i) {
+    u8 *o = (u8 *)panel;
     u16 w = D_801794C8(*(signed char **)((u8 *)(*(u8 **)((u8 *)(o) + (0xD0))) + (0x530)));
     s32 x;
     x = (270 - w) / 2;

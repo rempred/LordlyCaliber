@@ -40,7 +40,7 @@ extern Scene g_state_slot_records[];
 extern u8 D_801A07D0[];
 extern s32 D_80190F20;
 extern u8 *D_801977CC;
-void func_00003564(s32 a, s32 b, s32 c, s32 d, s32 e, s32 f, s32 g);
+#include "game/boot_mode_message_fields.h"
 int func_0000735C(unsigned short, void *, short, short, unsigned short, unsigned short, unsigned short);
 void *resource_alloc_mode1_wrapper(unsigned int size);
 extern s32 D_801951A4;

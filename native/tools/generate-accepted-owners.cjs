@@ -23,7 +23,8 @@ function generate(root, native, stateFile, evidence = readAcceptedEvidence(root,
         return {path: d.path, file, sha256: d.sha256};
       });
       group = {name: t.symbol, source, sourcePath: t.source, sourceSha256: t.sourceSha256, headers,
-        address: base, bindings: {}, sections: {'.text': base}, projections: [], parts: [], targets: [], targetRanges: {}};
+        address: base, bindings: {}, sections: {'.text': base}, projections: [], parts: [], targets: [], targetRanges: {},
+        ...(proof.textContract.mode === 'section-assigned' ? {sectionAssigned: true} : {})};
       groups.set(t.source, group);
     }
     assert.equal(group.address, base, 'Non-affine producer text: ' + t.source);
@@ -125,7 +126,11 @@ function exportOwners(native, evidence, baseline) {
   const names = ['func_0022EDD4','func_0022EC08','func_0022A964','func_000c37ec',
     'func_0013C060','func_00101DDC','func_000E5968','func_00215CF0','func_002159D0',
     'func_0010DDB4','func_0021EBBC','func_002142C4','func_00219A14','func_00133700',
-    'func_00233210','func_00133BE0','func_0021D450','func_002347B8'];
+    'func_00233210','func_00133BE0','func_0021D450','func_002347B8',
+    'func_0023B048','func_0021495C','func_00214BDC','func_00214750',
+    'func_00133944','func_00127C50','func_002190AC','func_0010D1E8',
+    'func_0010D2B0','func_00120080','func_0023697C','func_0021D784',
+    'func_0021D7A8','func_00074a9c','func_00074f90','func_00153898','func_001F265C'];
   const owners = names.map(symbol => {
     const target = evidence.targets.find(t => t.symbol === symbol);
     const group = baseline.sources.find(g => g.targets.includes(symbol));

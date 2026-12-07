@@ -19,6 +19,7 @@ struct RuleBuild {
     bool compiledRecovery = false;
     int recoveryChance = -1;
     bool acceptedOwner = false;
+    int ownerStart = 0;
 };
 void applyCompiledGameRule(const QString &name, int setting, QByteArray &bytes);
 class GameRules {

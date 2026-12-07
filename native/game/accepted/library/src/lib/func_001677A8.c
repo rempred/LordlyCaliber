@@ -1,4 +1,6 @@
+#include "game/scenario_loader_165fc0.h"
 #include "game/combat_draw_commands.h"
+#include "game/texture_load_calls.h"
 typedef unsigned char u8;
 typedef signed short s16;
 typedef signed int s32;
@@ -8,7 +10,6 @@ extern u8 D_8018F480;
 extern u8 D_8021EB50[];
 void D_8017C4B4(int);
 void D_80176C6C(s32 x0, s32 y0, s32 x1, s32 y1, s32 s, s32 t, s32 tile);
-u8 *D_80197E60(s32 a, s32 b, s32 c);
 void D_80179034(void *, int, int);
 typedef struct {
     signed char name[0x600];
@@ -22,7 +23,8 @@ typedef struct {
     u8 pad34[0xD0 - 0x34];
     Rec165 *rec;
 } Win165;
-void func_001677A8(Win165 *w, s32 k) {
+void func_001677A8(struct Panel *panel, s32 k) {
+    Win165 *w = (Win165 *)panel;
     s32 x;
     s32 y;
     Rec165 *d;

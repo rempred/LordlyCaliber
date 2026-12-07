@@ -1,4 +1,5 @@
-void func_000118c4(int arg0, signed short arg1) {
+#include "game/sound_mix_calls.h"
+void func_000118c4(int arg0, int arg1) {
     if (arg0 & 1) {
         *(signed short *)0x800B181C = arg1;
     }

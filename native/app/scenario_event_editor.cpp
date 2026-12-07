@@ -22,6 +22,7 @@
 #include <QSignalBlocker>
 #include <QSpinBox>
 #include <QStackedWidget>
+#include <QStandardItemModel>
 #include <QTabBar>
 #include <QTimer>
 #include <QStyledItemDelegate>
@@ -242,7 +243,15 @@ ScenarioEventEditor::ScenarioEventEditor(Project *p, QUndoStack *undo, std::func
     flags_->completer()->setCompletionMode(QCompleter::PopupCompletion);
     flags_->completer()->setFilterMode(Qt::MatchContains);
     flags_->completer()->setCaseSensitivity(Qt::CaseInsensitive);
-    for (int flag = 0; flag < 256; ++flag) flags_->addItem(EventScript::flagName(flag), flag);
+    {
+        auto *model = new QStandardItemModel(256, 1, flags_);
+        for (int flag = 0; flag < 256; ++flag) {
+            auto *item = new QStandardItem(EventScript::flagName(flag));
+            item->setData(flag, Qt::UserRole);
+            model->setItem(flag, 0, item);
+        }
+        flags_->setModel(model);
+    }
     action_ = new QComboBox; action_->setObjectName("scenarioEventAction");
     form->addRow("Flag", flags_); form->addRow("Action", action_); layout->addWidget(flagPanel_);
     branchPanel_=new QWidget;auto branch = new QHBoxLayout(branchPanel_);branch->setContentsMargins(0,0,0,0);
@@ -334,7 +343,17 @@ void ScenarioEventEditor::selectLocation(int location) {
     if(changed){const QSignalBlocker block(otherPrograms_);otherPrograms_->setChecked(false);}
     if(changed||!contexts_)refresh();
 }
-void ScenarioEventEditor::showAllRows() { singleScenarioMode_=false;allRows_=true;all_->setChecked(true);if(otherPrograms_)otherPrograms_->show();if(programSearch_)programSearch_->show();refresh(); }
+void ScenarioEventEditor::showAllRows() {
+    singleScenarioMode_ = false;
+    allRows_ = true;
+    {
+        const QSignalBlocker block(all_);
+        all_->setChecked(true);
+    }
+    if (otherPrograms_) otherPrograms_->show();
+    if (programSearch_) programSearch_->show();
+    refresh();
+}
 void ScenarioEventEditor::setSingleScenarioMode(bool single) {
     singleScenarioMode_ = single;
     if (single) {
@@ -427,7 +446,7 @@ void ScenarioEventEditor::refreshContext(){
     const auto rom=project_->rom().bytes().constData();
     if(!contexts_||signature!=contextSignature_||rom!=contextRom_){
         chartDirty_=true;
-        contexts_=std::make_unique<EventContexts>(project_->rom(),*project_->sceneEvents());
+        contexts_=std::make_unique<EventContexts>(project_->rom(),*project_->sceneEvents(),project_->storyRoutes().get());
         contextSignature_=signature;contextRom_=rom;
     }
     if(otherPrograms_->isChecked()){
@@ -527,14 +546,16 @@ void ScenarioEventEditor::showRow() {
         if(!raw_->isChecked())eventsView_->setRow(row,selectedEntry());
         {
             const QSignalBlocker flagBlock(flags_);
-            for (int i = 0; i < flags_->count(); ++i)
-                flags_->setItemText(i, EventScript::flagName(flags_->itemData(i).toInt(), row));
+            for (int i = 0; i < flags_->count(); ++i) {
+                const auto nextName = EventScript::flagName(flags_->itemData(i).toInt(), row);
+                if (flags_->itemText(i) != nextName)
+                    flags_->setItemText(i, nextName);
+            }
         }
         const auto bytes = project_->sceneEvents()->program(row);
         // Reopened ROMs can contain changed scene/dialogue resources without
         // pending project edits. Narrative meanings require the researched base.
-        const bool baseRetail = sha256(project_->runtimeRom().bytes()) ==
-            "571e83396bc81e70da4c0a20313d82dbd7dfe685f2c37418c8e27f927e2cc67a";
+        const bool baseRetail = project_->runtimeRom().isVanillaRetail();
         bool originalScenes = baseRetail;
         if (originalScenes) {
             const auto &sp = *project_->scenePrograms();
@@ -552,11 +573,27 @@ void ScenarioEventEditor::showRow() {
         const auto handlers = replaced?EventScript::decode(bytes,row):EventScript::display(bytes, row, originalScenes);
         const auto retailOffsets=replaced?QSet<int>{}:EventScript::instructionOffsets(row);
         QMap<int, QString> sceneNames;
-        for (const auto &id : project_->scenePrograms()->scenes())
-            for (int selector : project_->scenePrograms()->resource(id).selectors)
-                sceneNames[selector] = project_->scenePrograms()->displayName(id);
+        bool sceneNamesBuilt = false;
+        auto sceneNameFor = [&](int selector, const QString &fallback) {
+            if (!sceneNamesBuilt) {
+                sceneNamesBuilt = true;
+                for (const auto &id : project_->scenePrograms()->scenes())
+                    for (int sel : project_->scenePrograms()->resource(id).selectors)
+                        sceneNames[sel] = project_->scenePrograms()->displayName(id);
+            }
+            return sceneNames.value(selector, fallback);
+        };
         QMap<int, SceneEventSite> launches;
         for (const auto &site : SceneEvents::sites()) if (site.row == row) launches[site.offset] = site;
+        steps_->setUpdatesEnabled(false);
+        steps_->header()->setSectionResizeMode(0, QHeaderView::Interactive);
+        struct StepsRestore {
+            QTreeWidget *tree;
+            ~StepsRestore() {
+                tree->header()->setSectionResizeMode(0, QHeaderView::ResizeToContents);
+                tree->setUpdatesEnabled(true);
+            }
+        } restoreSteps{steps_};
         int handlerNumber = 0;
         for (const auto &handler : handlers) {
             auto parent = new QTreeWidgetItem(steps_, {QString::number(++handlerNumber),
@@ -568,7 +605,7 @@ void ScenarioEventEditor::showRow() {
                 if (launches.contains(step.offset) && !step.researched) {
                     const auto &site = launches[step.offset];
                     const int selector = project_->sceneEvents()->target(site.id);
-                    text = QString("Play cutscene %1 · %2").arg(selector).arg(sceneNames.value(selector, site.name));
+                    text = QString("Play cutscene %1 · %2").arg(selector).arg(sceneNameFor(selector, site.name));
                 }
                 QString value=QString::number(u8(bytes,step.offset+1))+" · Edit…";
                 const int opcode=u8(bytes,step.offset);

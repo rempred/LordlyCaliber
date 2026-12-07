@@ -33,8 +33,10 @@ ConsumableTreePlacement buildConsumableTrees(const ConsumableTreeInput &input,qu
     const auto nativePalettes = address + data.size(); data += ConsumableVisual::retailPalettes(input.source);
     align(data);const auto state=address+data.size();data+=QByteArray(32768,0);
     QMap<QString,QByteArray> headers;
-    headers["common/types.h"]=read("accepted/library/include/common/types.h");
-    headers["game/scenario_item_views.h"]=read("accepted/library/include/game/scenario_item_views.h");
+    for (const auto &hv : ConsumableEffects::runtimeOwner()["headers"].toArray()) {
+        const auto h = hv.toObject();
+        headers[h["name"].toString()] = read(h["source"].toString());
+    }
     QMap<QString,quint32> symbols;const auto base=ConsumableEffects::runtimeOwner()["symbols"].toObject();
     for(auto it=base.begin();it!=base.end();++it)symbols[it.key()]=relocate?relocate(quint32(it->toInteger())):quint32(it->toInteger());
     symbols["lc_effect_parameters"]=params;symbols["lc_tree_index"]=address+32;symbols["lc_tree_state"]=state;symbols["func_00040FF4"]=0x8016b0f4;

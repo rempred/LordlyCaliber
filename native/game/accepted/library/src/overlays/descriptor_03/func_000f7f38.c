@@ -41,11 +41,11 @@ typedef struct {
     u8 unkA4[4];
 } Scene;
 extern Scene g_state_slot_records[];
-static void func_000F7F74(u8 i, u8 a, u8 b, u8 c, u8 d, u8 e, u8 f, u8 g, u8 h);
+static void func_000F7F74(u8 i, s16 a, u8 b, u8 c, u8 d, u8 e, u8 f, u8 g, u8 h);
 void func_000f7f38(void) {
     func_0000745C(0xC000, func_000f8004, 0, 0, 0, 0, 0xF000);
 }
-static void func_000F7F74(u8 i, u8 a, u8 b, u8 c, u8 d, u8 e, u8 f, u8 g, u8 h) {
+static void func_000F7F74(u8 i, s16 a, u8 b, u8 c, u8 d, u8 e, u8 f, u8 g, u8 h) {
     g_state_slot_records[i].unk88 = a;
     g_state_slot_records[i].unk89 = b;
     g_state_slot_records[i].unk8A = c;

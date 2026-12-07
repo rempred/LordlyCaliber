@@ -1,3 +1,4 @@
+#include "game/ovl00_image.h"
 #include "game/scenario_item_views.h"
 #include "game/menu_cursor_stack.h"
 
@@ -29,8 +30,6 @@ extern void func_000b9234(s32);
 extern void func_000BA2C0(s32,s32);
 extern u8 func_000bc464(u16);
 extern void func_000bc7e4(s32,s32),func_000bc828(s32,s32);
-/* Accepted descriptor 0 entry at runtime address 0x80197B70. */
-extern s32 func_00066e10(void *);
 #define B(p,o) (*(u8 *)((p)+(o)))
 #define H(p,o) (*(u16 *)((p)+(o)))
 #define SH(p,o) (*(s16 *)((p)+(o)))
@@ -459,15 +458,3 @@ apply_group_value:
     return;
 
 }
-
-
-
-
-
-
-
-
-
-
-
-

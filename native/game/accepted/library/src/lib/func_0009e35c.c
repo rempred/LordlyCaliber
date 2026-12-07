@@ -13,7 +13,7 @@ typedef struct {
 void D_80179034(void *, int, int);
 extern signed char D_80196A58[];
 extern u8 D_06005B78[];
-s32 D_8017B58C(signed char *s);
+s32 D_8017B58C(void *text);
 void func_00087200(void *a, s32 y, s32 k);
 void func_000873a0(s32 x, s32 y, s32 x1, s32 k);
 void func_00087b30(void *pal, void *img, u16 w, u16 h, u16 mode);

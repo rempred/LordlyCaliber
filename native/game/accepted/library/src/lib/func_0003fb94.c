@@ -1,9 +1,6 @@
+#include "game/sound_loader_calls.h"
 #include "game/sound_channel_services.h"
-typedef unsigned char u8;
-typedef unsigned short u16;
-typedef signed int s32;
 
-s32 D_800EA924(SoundChannel *ch, s32 a, u16 b, s32 c);
 extern SoundChannel D_800EB1F0;
 extern SoundChannel D_800EB240;
 extern SoundChannel D_800EB290;

@@ -1,5 +1,8 @@
-typedef signed int s32;
-void D_801CCA5C(s32 a, s32 b, s32 c);
-void func_0029D4CC(s32 a, s32 b, s32 c) {
-    D_801CCA5C(a, c, b);
+typedef int (*Comparator)(const void *, const void *);
+
+void func_0020FEEC(void *base, int size, int count, Comparator compare);
+
+void func_0029D4CC(void *base, int count, int size, Comparator compare)
+{
+    func_0020FEEC(base, size, count, compare);
 }

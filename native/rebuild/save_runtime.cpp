@@ -1,6 +1,7 @@
 #include "rebuild/save_runtime.h"
 #include <QFile>
 #include <QJsonArray>
+#include <QJsonDocument>
 namespace lordly {
 SaveRuntimeBuild buildSaveRuntime(quint32 discovery, const Compiler &compiler,
                                   const QString &directory, quint32 compressionAddress,
@@ -88,21 +89,54 @@ SaveRuntimeBuild buildSaveRuntime(quint32 discovery, const Compiler &compiler,
     result.placement.codeChecksum = crc32(result.code.bytes);
     result.placement.version = customFlagsRam ? 5 : 4;
     result.placement.validate();
+    const auto acceptedCatalog = [&] {
+        QFile file(":/game/accepted/owners.json");
+        if (!file.open(QIODevice::ReadOnly))
+            throw Error("Missing accepted owner catalog for Controller Pak C build");
+        return QJsonDocument::fromJson(file.readAll()).object()["owners"].toArray();
+    }();
     for (const auto value : saveRuntimeCatalog()["pakOwners"].toArray()) {
         const auto row = value.toObject();
         const auto symbol = row["symbol"].toString();
+        const int start = row["start"].toInt();
+        const int size = row["size"].toInt();
         const auto delta = quint32(row["delta"].toDouble());
-        const auto bytes =
-            compiler.assembleOwner(source(row["source"].toString()), directory, symbol,
-                                   delta + quint32(row["fragment"].toInt()),
-                                   {{symbol, result.code.entries.value(symbol)},
-                                    {symbol + "_continue", delta + quint32(row["resume"].toInt())},
-                                    {symbol + "_reject", delta + quint32(row["reject"].toInt())}});
-        if (!result.code.entries.contains(symbol) || bytes.isEmpty() ||
-            bytes.size() > row["fragmentSize"].toInt())
-            throw Error("Controller Pak service exceeds its source allocation");
-        result.pakFragments[row["fragment"].toInt()] =
-            bytes + QByteArray(row["fragmentSize"].toInt() - bytes.size(), 0);
+        if (!result.code.entries.contains(symbol))
+            throw Error("Missing compiled Controller Pak runtime service: " + symbol);
+        QJsonObject acceptedOwner;
+        for (const auto &v : acceptedCatalog)
+            if (v.toObject()["start"].toInt() == start) {
+                acceptedOwner = v.toObject();
+                break;
+            }
+        if (acceptedOwner.isEmpty())
+            throw Error("Missing accepted owner metadata for Controller Pak routine");
+        QMap<QString, QByteArray> pakHeaders;
+        for (const auto &hv : acceptedOwner["headers"].toArray()) {
+            const auto h = hv.toObject();
+            QFile hf(":/game/" + h["source"].toString());
+            if (!hf.open(QIODevice::ReadOnly))
+                throw Error("Missing accepted Controller Pak header: " + h["name"].toString());
+            const auto hBytes = hf.readAll();
+            if (sha256(hBytes) != h["sha256"].toString().toLatin1())
+                throw Error("Accepted Controller Pak header changed: " + h["name"].toString());
+            pakHeaders.insert(h["name"].toString(), hBytes);
+        }
+        QMap<QString, quint32> pakSymbols;
+        const auto baseSyms = acceptedOwner["symbols"].toObject();
+        for (auto it = baseSyms.begin(); it != baseSyms.end(); ++it)
+            pakSymbols.insert(it.key(), quint32(it.value().toDouble()));
+        pakSymbols.insert(symbol, result.code.entries.value(symbol));
+        const quint32 ownerAddress = delta + quint32(start);
+        const auto compiled = compiler.compileModule(
+            source(row["source"].toString()), directory, symbol, ownerAddress, pakHeaders,
+            pakSymbols);
+        const auto entryName = acceptedOwner["symbol"].toString();
+        if (compiled.entries.value(entryName) != ownerAddress || compiled.bytes.isEmpty() ||
+            compiled.bytes.size() > size)
+            throw Error("Controller Pak C owner exceeds or shifts its original allocation");
+        result.pakFragments[start] =
+            compiled.bytes + QByteArray(size - compiled.bytes.size(), 0);
     }
     return result;
 }
@@ -175,7 +209,7 @@ SavePlacement installSaveRuntime(QByteArray &rom, const SaveRuntimeBuild &build,
     }
     for (const auto value : catalog["pakOwners"].toArray()) {
         const auto row = value.toObject();
-        const auto start = row["fragment"].toInt(), size = row["fragmentSize"].toInt();
+        const auto start = row["start"].toInt(), size = row["size"].toInt();
         if (!build.pakFragments.contains(start) || build.pakFragments[start].size() != size)
             throw Error("Missing Controller Pak rebuild fragment");
         rom.replace(start, size, build.pakFragments[start]);

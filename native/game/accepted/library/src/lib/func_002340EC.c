@@ -51,7 +51,7 @@ s32 battle_actor_has_flag_12(void *candidate);
 s32 battle_actor_secondary_class_is_45_to_48(void *candidate);
 s32 battle_actor_is_absent_or_has_flag_0(void *candidate);
 void *battle_roster_lookup_actor(unsigned int index);
-s32 D_801CA038(BattleUnit *candidate, s32 amount);
+s32 D_801CA038(void *record, s32 amount);
 s32 battle_roster_find_actor_index(void *candidate);
 s32 func_002340EC(void *record) {
     BattleUnit *actor = record;

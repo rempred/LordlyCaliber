@@ -306,6 +306,58 @@ class AgentRoutineCheckTests : public QObject {
         QVERIFY2(memOvRes.value("passed").toBool() && memOvRes.value("conclusive").toBool(),
                  qPrintable(QString::fromUtf8(QJsonDocument(memOvRes).toJson())));
     }
+
+    void v0AliasAndAllowMemoryDiagnostics() {
+        // 1. Aliasing register v0 under a custom name does not auto-observe "v0" separately.
+        //    orig: addiu v0, zero, 10; jr ra; nop
+        //    cand: addiu v0, zero, 25; jr ra; nop
+        const auto origRet = image({0x2402000a, 0x03e00008, 0x00000000});
+        const auto candRet = image({0x24020019, 0x03e00008, 0x00000000});
+        QJsonObject aliasCase{
+            {"name", "v0-alias"},
+            {"observe", QJsonArray{QJsonObject{{"name", "damage"}, {"register", "v0"}}}},
+            {"allowDifferences", QJsonArray{"damage"}},
+            {"expectOriginal", QJsonObject{{"damage", 10}}},
+            {"expectCandidate", QJsonObject{{"damage", 25}}}};
+        const auto aliasRes = check(origRet, candRet, aliasCase);
+        QVERIFY2(aliasRes.value("passed").toBool() && aliasRes.value("conclusive").toBool(),
+                 qPrintable(QString::fromUtf8(QJsonDocument(aliasRes).toJson())));
+        const auto origObs = firstCase(aliasRes)["original"].toObject()["observations"].toObject();
+        QVERIFY(!origObs.contains("v0"));
+        QCOMPARE(origObs["damage"].toInt(), 10);
+
+        // 2. Writable memory byte inside allowMemoryDifferences without a paired typed observe
+        //    produces a diagnostic naming the exact address and paired-observation requirement.
+        //    orig: addiu t0, zero, 55; sb t0, 3(a0); jr ra; nop
+        //    cand: addiu t0, zero, 49; sb t0, 3(a0); jr ra; nop
+        const auto origClamp = image({0x24080037, 0xa0880003, 0x03e00008, 0x00000000});
+        const auto candClamp = image({0x24080031, 0xa0880003, 0x03e00008, 0x00000000});
+        QJsonObject missingObsCase{
+            {"name", "allow-mem-missing-observe"},
+            {"registers", QJsonObject{{"a0", "0x80020000"}}},
+            {"memory", QJsonArray{QJsonObject{{"address", "0x80020000"},
+                                              {"hex", "00000000"},
+                                              {"writable", true}}}},
+            {"allowMemoryDifferences",
+             QJsonArray{QJsonObject{{"address", "0x80020003"}, {"size", 1}}}}};
+        const auto missingRes = check(origClamp, candClamp, missingObsCase);
+        QVERIFY(!missingRes.value("passed").toBool());
+        const QString failureText =
+            QString::fromUtf8(QJsonDocument(firstCase(missingRes)["failures"].toArray()).toJson());
+        QVERIFY2(failureText.contains("0x80020003") && failureText.contains("observe") &&
+                     failureText.contains("allowDifferences"),
+                 qPrintable(failureText));
+
+        // 3. Adding the paired typed memory observe + allowDifferences + expectations passes cleanly.
+        missingObsCase["observe"] =
+            QJsonArray{QJsonObject{{"name", "clamped"}, {"address", "0x80020003"}, {"type", "u8"}}};
+        missingObsCase["allowDifferences"] = QJsonArray{"clamped"};
+        missingObsCase["expectOriginal"] = QJsonObject{{"clamped", 55}};
+        missingObsCase["expectCandidate"] = QJsonObject{{"clamped", 49}};
+        const auto pairedRes = check(origClamp, candClamp, missingObsCase);
+        QVERIFY2(pairedRes.value("passed").toBool() && pairedRes.value("conclusive").toBool(),
+                 qPrintable(QString::fromUtf8(QJsonDocument(pairedRes).toJson())));
+    }
 };
 QTEST_GUILESS_MAIN(AgentRoutineCheckTests)
 #include "agent_routine_check_tests.moc"

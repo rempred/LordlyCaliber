@@ -1,17 +1,6 @@
-typedef signed char s8;
-typedef unsigned char u8;
-typedef signed short s16;
-typedef unsigned short u16;
-typedef signed int s32;
-typedef unsigned int u32;
-typedef struct {
-    u8 next;
-    u8 kind;
-    u8 state;
-    u8 unk03;
-    s32 key;
-    u8 data[0x84];
-} Rec149;
+#include "game/ovl08_matrix_sprite.h"
+
+#include "game/ovl08_effect_record.h"
 typedef struct {
     s16 t;
     u16 kind;
@@ -23,7 +12,6 @@ typedef struct {
 } Fade149;
 void func_00145DC8(s32 *p, s32 v);
 void func_00145DD0(void *, s32);
-void func_0014DB78(void);
 void func_0014A5EC(Rec149 *e) {
     Fade149 *f = (Fade149 *)e->data;
     switch (e->state) {

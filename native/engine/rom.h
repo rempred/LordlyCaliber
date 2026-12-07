@@ -17,6 +17,8 @@ void put8(QByteArray &data, qsizetype offset, quint8 value);
 void put16(QByteArray &data, qsizetype offset, quint16 value);
 void put32(QByteArray &data, qsizetype offset, quint32 value);
 QByteArray decodeLzss(const QByteArray &data, qsizetype outputSize, qsizetype *consumed = nullptr);
+QByteArray decodeLzssSlice(const QByteArray &data, qsizetype offset, qsizetype length,
+                           qsizetype outputSize, qsizetype *consumed = nullptr);
 QByteArray encodeLzss(const QByteArray &data);
 QByteArray sha256(const QByteArray &data);
 
@@ -27,6 +29,7 @@ class Rom {
     const QByteArray &bytes() const {
         return bytes_;
     }
+    const QByteArray &sha256Hex() const;
     ByteOrder byteOrder() const {
         return order_;
     }
@@ -45,5 +48,6 @@ class Rom {
     QByteArray bytes_;
     QString path_;
     ByteOrder order_ = ByteOrder::BigEndian;
+    mutable QByteArray sha256_;
 };
 } // namespace lordly

@@ -2,7 +2,7 @@ typedef unsigned short u16;
 typedef signed int s32;
 extern u16 D_8018F1A0;
 void func_0004ec3c(void);
-void func_00003564(s32 a, s32 b, s32 c, s32 d, s32 e, s32 f, s32 g);
+#include "game/boot_mode_message_fields.h"
 void D_8022681C(s32 a, s32 b);
 void func_0004e798(void) {
     u16 *p = &D_8018F1A0;

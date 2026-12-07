@@ -1,3 +1,4 @@
+#include "game/sound_mix_calls.h"
 typedef signed char s8;
 typedef unsigned char u8;
 typedef signed short s16;
@@ -109,7 +110,7 @@ typedef struct {
 } MusChannel;
 extern s32 D_800B1804;
 extern MusChannel *D_800B180C;
-s32 func_00011fc0(s32 handle, u16 value) {
+s32 func_00011fc0(s32 handle, s32 value) {
     s32 i, n;
     MusChannel *cp;
     if (handle == 0) {

@@ -5,6 +5,7 @@ extern int lc_movement_rule(unsigned int, unsigned int);
 extern int lc_movement_profile_selector(unsigned int, int);
 extern unsigned char lc_movement_raw(int, int);
 extern float lc_movement_factor(unsigned int, float, int);
+#include "game/stage_map_site.h"
 #include "game/unit_record_lookup.h"
 
 #include "game/unit_cleanup.h"
@@ -78,7 +79,6 @@ extern s32 D_801F1070, D_801F361C;
 extern u8 D_800E7AC3, D_8018F481;
 extern f32 D_801F0D98[];
 extern u16 D_801F36D8[][32];
-extern void func_0012EA80(s32 index, f32 *point);
 extern void func_0013A558(u8, u8, u8 *, u8 *);
 extern void func_0013AA40(u8, u8, u8 *, u8 *);
 extern void func_0013B350(u8, u8, u8 *, u8 *);

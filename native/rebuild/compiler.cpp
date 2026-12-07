@@ -232,10 +232,14 @@ QByteArray Compiler::compileAtLayout(const QByteArray &source, const QString &di
         for (auto &arg : args) arg.replace(dir.absolutePath(), "$BUILD");
         return QJsonArray::fromStringList(args);
     };
+    const bool wordAligned = !fixedLayout.isEmpty() || name.startsWith("lc_user_") ||
+                             name == "experience_owner" || name == "lc_pak_import" ||
+                             name == "lc_pak_export";
     const auto recipe = QJsonDocument(QJsonObject{
         {"name", name}, {"cc1", command(flags)}, {"as", command(assemble)},
         {"ld", command(link)}, {"objcopy", command(extract)},
-        {"script", QString::fromLatin1(linkScript)}, {"fixedLayout", fixedLayout}
+        {"script", QString::fromLatin1(linkScript)}, {"fixedLayout", fixedLayout},
+        {"textAlign", wordAligned ? 4 : 16}
     }).toJson(QJsonDocument::Compact);
     const auto resolvedSource = readFile(preprocessed);
     // Preprocessing always runs: header changes, external includes and __FILE__ /
@@ -262,7 +266,7 @@ QByteArray Compiler::compileAtLayout(const QByteArray &source, const QString &di
         }
         run("mips-kmc-elf-as.exe", assemble, directory);
         step(3);
-        if (!fixedLayout.isEmpty() || name.startsWith("lc_user_")) {
+        if (wordAligned) {
             auto bytes = readFile(object);
             // Original functions may begin at any word; keep their exact instructions.
             put32(bytes, elfSectionHeader(bytes, ".text") + 32, 4);
@@ -1672,28 +1676,70 @@ BuildResult rebuild(const Project &input, const QString &toolsRoot, const QStrin
         }
     }, exportOwners("custom-rewards"));
     exportPlan.add("experience", {}, [&](QByteArray &image) {
-        if (p.tools() && p.tools()->experienceModified()) {
-            if (!ToolSettings::load(p.rom()).available())
+        const bool expChanged = p.tools() && p.tools()->experienceModified();
+        const bool trainChanged = p.tools() && p.tools()->gameRules().value("trainingBonus") !=
+                                                   p.tools()->gameRules().loaded("trainingBonus");
+        if (expChanged || trainChanged) {
+            const auto loadedTools = ToolSettings::load(p.rom());
+            if (expChanged && !loadedTools.available())
                 throw Error("Experience source code changed outside its supported model");
-            const auto sites = ToolSettings::experienceSites();
-            for (int i = 0; i < sites.size(); ++i) {
-                const auto site = sites[i].toObject();
-                const int offset = site["rom"].toInt(), size = site["size"].toInt();
-                if (image.mid(offset, size) != p.rom().bytes().mid(offset, size))
-                    throw Error("Another rebuild owner overlaps the experience setting");
-                const auto code = compiler.assembleOwner(
-                    p.tools()->assemblyDefinitions(i) + readFile(":/game/tools/experience.s"),
-                    directory, QString("experience_%1").arg(i), quint32(site["ram"].toInteger()),
-                    {{"XP_RETAIL_WEIGHTED", 0x801d604c}}, true);
-                p.tools()->validateCompiled(i, code);
-                image.replace(offset, size, code);
+            if (trainChanged && !loadedTools.gameRules().unavailable("trainingXp").isEmpty())
+                throw Error(loadedTools.gameRules().unavailable("trainingXp"));
+            const int percent = p.tools()->experiencePercent();
+            const int bonus = p.tools()->gameRules().value("trainingBonus");
+            constexpr int at = ToolSettings::experienceOwnerOffset;
+            constexpr int size = ToolSettings::experienceOwnerSize;
+            if (image.mid(at, size) != p.rom().bytes().mid(at, size))
+                throw Error("Another rebuild owner overlaps the experience setting");
+            QByteArray ownerBytes;
+            if (percent == 100 && bonus == 0) {
+                ownerBytes = acceptedRomBytes(at, size);
+            } else {
+                const auto catalog = QJsonDocument::fromJson(readFile(":/game/accepted/owners.json")).object();
+                QJsonObject baseOwner;
+                for (const auto &v : catalog["owners"].toArray())
+                    if (v.toObject()["start"].toInt() == at) {
+                        baseOwner = v.toObject();
+                        break;
+                    }
+                if (baseOwner.isEmpty())
+                    throw Error("Missing accepted experience owner metadata");
+                QMap<QString, QByteArray> headers;
+                for (const auto &hv : baseOwner["headers"].toArray()) {
+                    const auto h = hv.toObject();
+                    const auto bytes = readFile(":/game/" + h["source"].toString());
+                    if (sha256(bytes) != h["sha256"].toString().toLatin1())
+                        throw Error("Accepted experience header changed: " + h["name"].toString());
+                    headers.insert(h["name"].toString(), bytes);
+                }
+                QMap<QString, quint32> symbols;
+                const auto baseSyms = baseOwner["symbols"].toObject();
+                for (auto it = baseSyms.begin(); it != baseSyms.end(); ++it)
+                    symbols.insert(it.key(), quint32(it.value().toDouble()));
+                symbols.insert("lc_xp_small_weight", 0x801e66d0u);
+                symbols.insert("lc_xp_large_weight", 0x801e66d8u);
+                symbols.insert("lc_xp_settings",
+                               ToolSettings::experienceOwnerAddress + ToolSettings::experienceFooterOffset);
+                const auto compiled = compiler.compileModule(
+                    readFile(":/game/tools/experience.c"), directory, "experience_owner",
+                    ToolSettings::experienceOwnerAddress, headers, symbols);
+                if (compiled.entries.value("func_002190AC") != ToolSettings::experienceOwnerAddress)
+                    throw Error("Compiled experience entry differs from its retail address");
+                ownerBytes = ToolSettings::wrapCompiledExperience(compiled.bytes, percent, bonus);
+                if (sha256(ownerBytes.first(ToolSettings::experienceFooterOffset)) !=
+                    ToolSettings::compiledExperienceSha256())
+                    throw Error("Compiled experience C differs from its pinned digest");
             }
+            image.replace(at, size, ownerBytes);
             const auto reopened = ToolSettings::load(Rom::fromBytes(image));
-            if (!reopened.available() || reopened.experiencePercent() != p.tools()->experiencePercent())
+            if (!reopened.available() || reopened.experiencePercent() != percent ||
+                !reopened.gameRules().unavailable("trainingXp").isEmpty() ||
+                reopened.gameRules().value("trainingBonus") != bonus)
                 throw Error("Rebuilt experience setting failed readback");
-            result.report << QString("Compiled experience size-weight scale at %1% in its original "
-                                     "combat code allocation")
-                                 .arg(p.tools()->experiencePercent());
+            result.report << QString("Compiled battle XP C owner (scale %1%, training bonus +%2) in "
+                                     "its original combat allocation")
+                                 .arg(percent)
+                                 .arg(bonus);
         }
     }, exportOwners("experience"));
     exportPlan.add("consumable-effects", {"records"}, [&](QByteArray &image) {
@@ -2264,13 +2310,25 @@ BuildResult rebuild(const Project &input, const QString &toolsRoot, const QStrin
                     }
                 } else if (owner.acceptedOwner) {
                     const auto &rules = p.tools()->gameRules();
-                    bytes = compiler.compileAcceptedOwner(owner.offset, directory, "rule_" + owner.name);
+                    const int compileStart = owner.ownerStart ? owner.ownerStart : owner.offset;
+                    bytes = compiler.compileAcceptedOwner(compileStart, directory, "rule_" + owner.name);
+                    if (owner.ownerStart)
+                        bytes = bytes.mid(owner.offset - owner.ownerStart, owner.size);
                     if (owner.name == "statusAttributes")
                         bytes = withStatusAttributes(bytes, rules.value("poisonStrength") != 10 ||
                             rules.value("powerUpStrength") != 10 || rules.value("powerDownStrength") != 10);
-                    else
-                        applyCompiledGameRule(owner.name,
-                            rules.value(owner.name == "recovery" ? "recoveryRate" : owner.name), bytes);
+                    else if (owner.name == "statusPowerUp" || owner.name == "statusPowerDown")
+                        bytes = withStatusStrength(bytes, owner.name,
+                            rules.value(owner.name == "statusPowerUp" ? "powerUpStrength" : "powerDownStrength"));
+                    else {
+                        const QString key = owner.name == "recovery" ? QString("recoveryRate")
+                            : owner.name == "fatigue" ? QString("fatigueRate")
+                            : owner.name.startsWith("deployment") ? QString("deploymentLimit")
+                            : owner.name == "trainingXp" ? QString("trainingBonus")
+                            : owner.name == "resistance" ? QString("resistanceStrength")
+                            : owner.name;
+                        applyCompiledGameRule(owner.name, rules.value(key), bytes);
+                    }
                 } else bytes = owner.compiledRecovery ? compileStatusRecovery(owner, compiler, directory) : owner.data
                     ? compiler.compileData(owner.expected, directory, "rule_" + owner.name)
                     : compiler.assembleOwner(owner.source, directory, "rule_" + owner.name,

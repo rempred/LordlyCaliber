@@ -1,16 +1,14 @@
-typedef unsigned char u8;
-typedef signed short s16;
-typedef unsigned short u16;
-typedef signed int s32;
+#include "game/ovl06_scene_calls.h"
+
 s32 rand(void);
-void func_000FDE88(u8 *p, s32 a, s32 b) {
+void func_000FDE88(u8 *p, float x, float y) {
     s32 pad[4];
     (*(s16 *)((u8 *)(p) + (0x14))) = 0xFF;
     (*(s16 *)((u8 *)(p) + (0x12))) = 0xFF;
     (*(s16 *)((u8 *)(p) + (0xC))) = 0xFF;
     (*(u16 *)((u8 *)(p) + (0))) = 1;
-    (*(s32 *)((u8 *)(p) + (4))) = a;
-    (*(s32 *)((u8 *)(p) + (8))) = b;
+    *(float *)(p + 4) = x;
+    *(float *)(p + 8) = y;
     (*(s16 *)((u8 *)(p) + (0x10))) = 0;
     (*(s16 *)((u8 *)(p) + (0xE))) = 0;
     (*(s16 *)((u8 *)(p) + (0x18))) = 10;

@@ -1,9 +1,5 @@
-void func_00181648(float matrix[4][4], int index);
-typedef unsigned char u8;
-typedef signed short s16;
-typedef unsigned short u16;
-typedef signed int s32;
-typedef unsigned int u32;
+#include "game/scenario_17f9c0.h"
+
 typedef signed long long s64;
 typedef float f32;
 typedef union {
@@ -11,20 +7,6 @@ typedef union {
     s64 force_structure_alignment;
 } Mtx;
 void guMtxF2L(f32 mf[4][4], Mtx *m);
-typedef struct {
-    s32 data[0x16];
-} Camera;
-typedef struct {
-    Camera *saved;
-    s32 arg;
-    s16 timer;
-    s16 alpha;
-    s16 *alphaPtr;
-    s16 unk10;
-    s32 unk14;
-} Ovl17F9C0Ctx;
-extern Ovl17F9C0Ctx *D_8021AF00;
-void func_00181B54(void);
 typedef struct {
     u32 w0;
     u32 w1;

@@ -1,19 +1,5 @@
-typedef signed short s16;
-typedef signed int s32;
-typedef struct {
-    s32 data[0x16];
-} Camera;
-typedef struct {
-    Camera *saved;
-    s32 arg;
-    s16 timer;
-    s16 alpha;
-    s16 *alphaPtr;
-    s16 unk10;
-    s32 unk14;
-} Ovl17F9C0Ctx;
-extern Ovl17F9C0Ctx *D_8021AF00;
-s32 func_00181520(void);
+#include "game/scenario_17f9c0.h"
+
 s32 func_00181520(void) {
     s16 *p = D_8021AF00->alphaPtr;
     s16 target = D_8021AF00->unk10;

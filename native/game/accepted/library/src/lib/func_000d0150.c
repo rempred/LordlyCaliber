@@ -191,13 +191,3 @@ scan_done:
     (*(s16 *)((s8 *)D_80196AF8 + (0x5E8))) = (s16) (var_s2_66 & 0xFF);
     return;
 }
-
-asm(
-    "# Hybrid tail ownership: the accepted func_000d0150 range extends five words past its C epilogue.\n"
-    "# The first three words are the retail 12-byte alignment gap, so .space emits three zero/NOP words.\n"
-    ".space 12 # emit the accepted owner's three zero alignment words\n"
-    "# The final two words are the accepted owner's share of the next routine's split preamble.\n"
-    "# lui/lw load D_80196AF8 into $a2; they do not execute as part of func_000d0150's gameplay body.\n"
-    "lui $6,%hi(D_80196AF8) # load the shared-state pointer address high half into $a2\n"
-    "lw $6,%lo(D_80196AF8)($6) # dereference the shared-state pointer into $a2\n"
-    ".size func_000d0150,568 # extend ELF ownership through the alignment gap and split preamble\n");

@@ -1,7 +1,8 @@
+#include "game/scenario_18f100_panels.h"
 #include "game/panel_constructor.h"
 
 extern void *D_8021B170;
-void func_0018FB30(Panel *panel, s32 page);
+
 void func_0018FA38(void) {
     if (D_8021B170 == ((void *)0)) {
         D_8021B170 =

@@ -1,3 +1,4 @@
+#include "game/stage_map_site.h"
 typedef unsigned char u8;
 typedef unsigned short u16;
 typedef unsigned int u32;
@@ -12,7 +13,6 @@ extern u8 D_8018F481;
 extern u8 D_801951CC[];
 extern f32 D_801F3A38;
 extern f64 D_801EEA38;
-extern void func_0012EA80(s32 index, Vec3f *point);
 static s32 func_00131984(void);
 
 void func_00131828(RuntimeUnit *unit)
@@ -27,13 +27,13 @@ void func_00131828(RuntimeUnit *unit)
             do {
                 if (!func_00131984() &&
                     !(FIELD(D_801951CC + recordOffset, u16, 0) & 2)) {
-                    Vec3f point;
+                    f32 point[3];
                     f32 dx, dz;
                     f64 range;
-                    func_0012EA80(index, &point);
+                    func_0012EA80(index, point);
                     range = (f64)D_801F3A38 * scale;
-                    dx = FIELD(unit, f32, 0x08) - point.x;
-                    dz = FIELD(unit, f32, 0x10) - point.z;
+                    dx = FIELD(unit, f32, 0x08) - point[0];
+                    dz = FIELD(unit, f32, 0x10) - point[2];
                     if ((f64)(dx * dx + dz * dz) < range * range) {
                         FIELD(unit, s32, 0x7C) = index;
                         FIELD(unit, u32, 0x78) =
@@ -101,7 +101,7 @@ static s32 func_001319C0(u32 selector)
     return result;
 }
 
-static s32 func_001319F0(RuntimeUnit *unit)
+static s32 func_001319F0(void *unit)
 {
     s32 result = 0;
     u32 input = FIELD(unit, u32, 0x00);

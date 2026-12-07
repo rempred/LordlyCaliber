@@ -1,9 +1,3 @@
-/*
- * HYBRID_C physical-owner fallback: readable C covers the reviewed 548-byte body.
- * The source-authored assembler below retains the original UNKNOWN 16-byte suffix.
- * The final .size represents the unchanged 564-byte physical owner envelope only;
- * it does not establish a logical function, entry, padding or semantics for the suffix.
- */
 #include "bitstream.h"
 
 void boot_bitstream_descriptor_encode(u8 *buffer, BitRecordSet *set)
@@ -31,12 +25,3 @@ void boot_bitstream_descriptor_encode(u8 *buffer, BitRecordSet *set)
     }
     bits_write(7, 0);
 }
-
-/* Exact original ROM 0x4AB8..0x4AC8, without new labels or alignment. */
-asm(
-    ".word 0x00000000\n"
-    ".word 0x00000000\n"
-    ".word 0x03E00008\n"
-    ".word 0x00000000\n"
-    ".size boot_bitstream_descriptor_encode, 564\n"
-);

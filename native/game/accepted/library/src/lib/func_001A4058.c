@@ -1,10 +1,6 @@
+#include "game/scenario_fade.h"
 #include "game/sound_channel.h"
 
-typedef unsigned char u8;
-typedef signed short s16;
-typedef unsigned short u16;
-typedef signed int s32;
-typedef float f32;
 typedef struct {
     u16 flags;
     u8 flags2;
@@ -40,39 +36,6 @@ typedef struct {
     u8 unkA4[4];
 } Scene;
 extern Scene g_state_slot_records[];
-typedef struct {
-    f32 persp[5];
-    f32 eye[3];
-    f32 at[3];
-    f32 up[3];
-    s32 rest[8];
-} Camera;
-typedef struct {
-    Camera *cam;
-    Camera *saved;
-} CamSave;
-typedef struct {
-    void *image;
-} TexRef;
-typedef struct {
-    s16 unk00;
-    CamSave cs;
-    TexRef tex;
-    s16 unk10;
-    s16 unk12;
-    s16 unk14;
-    s16 unk16;
-    s16 unk18;
-    f32 scaleX;
-    f32 scaleY;
-    u8 unk24[0xC];
-    void *unk30;
-    u8 unk34[6];
-    s16 alpha;
-    f32 unk3C;
-    f32 unk40;
-    u8 unk44[0x10];
-} FadeCtx;
 extern u16 *D_801AB850;
 extern u8 D_801F365D;
 extern s32 D_8018F590;
@@ -90,7 +53,6 @@ void *func_000016C4(void *pointer);
 s16 D_801AB0FC(u16 a, s32 b);
 void D_800EA7E4(SoundChannel *ch, s32 v);
 void D_8017BED4(void);
-s32 func_001A3180(void);
 void D_801C9AA4(void);
 extern inline void func_80214F80_ovl_1A2C20(void) {
     D_80216F8C = D_801AB0FC(*D_801AB850, 0x3C);
@@ -106,7 +68,6 @@ extern inline void func_8021562C_ovl_1A2C20(void) {
     D_80216BE0 = ((void *)0);
     D_80216BE4 = 0;
 }
-void func_001A3490(void);
 s32 func_001A4058(void) {
     s32 state;
     s32 ret = 0;

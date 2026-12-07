@@ -1773,8 +1773,7 @@ void AttackEditor::preview() {
         text(previewClass_->currentText() + " · " + attackName(*project_->attacks(), selected()) +
                  " · Player / base artwork",
              layout);
-        auto preview = new ActorPoseEditor(project_->rom());
-        preview->setBodyAnimations(project_->bodyAnimationData());
+        auto preview = new ActorPoseEditor(project_->rom(), nullptr, project_->bodyAnimationData());
         preview->setArtwork(project_->combatArtwork()->previewEdits());
         preview->selectPrivateSequence(
             previewClass_->currentData().toInt(), 0,

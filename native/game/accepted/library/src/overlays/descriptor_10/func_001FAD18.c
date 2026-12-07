@@ -13,7 +13,7 @@ typedef struct {
     u16 magic;
 } ImgHdr1F8;
 void func_001F91E8(ImgRef1F8 *pp);
-void func_001F962C(void *a, void *b, u8 *img, u8 c, s32 d, s32 e);
+#include "game/battle_image_parts.h"
 void func_001F9E00(void *a, void *b, u8 *img, u8 c, s32 d, s32 e);
 void func_001FA240(void *a, void *b, u8 *img);
 void func_001FA240(void *a, void *b, u8 *img);

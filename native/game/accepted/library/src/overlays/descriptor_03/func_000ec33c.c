@@ -1,3 +1,4 @@
+#include "game/ovl03_map_callbacks.h"
 typedef unsigned char u8;
 typedef signed short s16;
 typedef unsigned short u16;
@@ -76,7 +77,7 @@ void func_000ecc4c(u32 d);
 void func_000eccb8(u32 d);
 void func_000ecbe0(u32 d);
 void func_000ecf94(void);
-void func_000ec33c(void) {
+void func_000ec33c(int slot) {
     s32 i;
     D_801AB850[6] = D_800C4BE0[0][2];
     D_801AB850[7] = D_800C4BE0[0][3];

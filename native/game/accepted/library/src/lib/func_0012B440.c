@@ -1,3 +1,4 @@
+#include "game/ovl03_terrain_height.h"
 typedef unsigned char u8;
 typedef unsigned short u16;
 typedef signed int s32;
@@ -16,7 +17,6 @@ extern f64 D_801EE848, D_801EE850;
 extern f32 func_0002CB80(f32 dx, f32 dz);
 extern f32 func_800907F0(f32 value);
 extern f32 func_80092DB0(f32 value);
-extern f32 func_801A63FC(s32 selector, f32 x, f32 z);
 
 /* The direct consumer supplies two unit pointers, a byte-valued selector,
  * two three-float points and a full word. It consumes signed status values.

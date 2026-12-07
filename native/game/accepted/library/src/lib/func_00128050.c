@@ -1,3 +1,4 @@
+#include "game/ovl18_map_lookup.h"
 typedef unsigned char u8;
 typedef unsigned int u32;
 typedef signed int s32;
@@ -12,7 +13,6 @@ extern f32 D_801F3A38;
 extern f64 D_801EE808;
 extern f64 D_801EE810;
 extern f64 D_801EE818;
-extern s32 func_801F6B64(RuntimeUnit *target);
 extern f32 func_8009CFE0(f32 first, f32 second);
 
 f32 func_00128050(RuntimeUnit *unit)
@@ -31,7 +31,7 @@ f32 func_00128050(RuntimeUnit *unit)
                 RuntimeUnit *target = D_801F0CB0[UNIT_FIELD(s32 *, 0xA8)[index]];
 
                 if ((RECORD_FIELD(target, u32, 0x00) & 0x11) == 0x11 &&
-                    func_801F6B64(target) >= 200) {
+                    func_00147D44((s32)target) >= 200) {
                     f32 dx = RECORD_FIELD(target, f32, 0x08) - UNIT_FIELD(f32, 0x08);
                     f32 dz = -(RECORD_FIELD(target, f32, 0x10) - UNIT_FIELD(f32, 0x10));
                     f32 radius;

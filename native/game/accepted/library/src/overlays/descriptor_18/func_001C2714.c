@@ -1,16 +1,13 @@
-typedef signed short s16;
-typedef signed int s32;
+#include "overlays/descriptor_18_clip_rect.h"
 void bzero(void *p, s32 size);
-extern s32 D_8022A720;
 extern s16 D_8022A724;
 extern s16 D_8022A726;
 extern s16 D_8022A728;
 extern s16 D_8022A72A;
-void func_001C23EC(s16 *p);
 inline void func_001C2714(s16 *list) {
     if (list == ((void *)0)) {
-        s32 *p = &D_8022A720;
-        bzero(p, 0xF4);
+        s32 *p = &D_8022A720.count;
+        bzero(&D_8022A720, sizeof(D_8022A720));
         *p = 1;
         D_8022A72A = 0xF0;
         D_8022A726 = 0;

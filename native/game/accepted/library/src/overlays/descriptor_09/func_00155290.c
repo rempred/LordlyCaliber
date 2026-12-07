@@ -1,7 +1,5 @@
-typedef unsigned char u8;
-typedef signed short s16;
-typedef unsigned short u16;
-typedef signed int s32;
+#include "game/ovl09_menu.h"
+
 typedef struct {
     u16 flags;
     u8 flags2;
@@ -41,7 +39,6 @@ int func_0000735C(unsigned short, void *, short, short, unsigned short, unsigned
 extern s32 *D_80214E60;
 extern u8 D_80214EB8;
 extern u8 D_80214EB9;
-void func_00155380();
 void func_00155290(u8 mode, s32 *p, u8 b, u8 c) {
     s32 i;
     D_80214E60 = p;

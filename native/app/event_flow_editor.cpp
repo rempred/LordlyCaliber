@@ -123,7 +123,7 @@ void EventFlowEditor::setRow(int row,int entryFilter) {
         if(row>=0) {
             if(row!=65 && !((row>=4 && row<=61) || EventAuthoring::newMissionSlot(row)))returnMissionRow_=-1;
             program_=project_->sceneEvents()->program(row);
-            originalSceneText_=sha256(project_->runtimeRom().bytes())=="571e83396bc81e70da4c0a20313d82dbd7dfe685f2c37418c8e27f927e2cc67a";
+            originalSceneText_=project_->runtimeRom().isVanillaRetail();
             project_->loadCampaignMap();
             project_->loadDialogues();
             events_=EventFlow::read(project_->rom(),*project_->sceneEvents(),*project_->scenePrograms(),row,originalSceneText_,true,&*project_->campaignMap(),&*project_->dialogues());

@@ -1,3 +1,5 @@
+#include "game/scene_projection.h"
+#include "game/battle_scene_units.h"
 #include "game/formation_panel.h"
 
 extern u8 D_80196AED;
@@ -25,8 +27,6 @@ void func_002057A0(void);
 void func_00205760(s32 selector);
 void func_001FFA8C(void);
 void func_001FFAD0(void);
-void func_001FB32C(void);
-void func_001F1F20(void *owner);
 void battle_roster_build_scene_actors(s32 selector);
 void func_00200480(void);
 void func_0025FBE0(void);
@@ -89,7 +89,7 @@ void func_001F309C(void)
 
     owner = D_801CE8BC;
     *(s32 *)(owner + 0x1C0) = D_80197207[D_801976DC * 25];
-    func_001F1F20(owner);
+    func_001F1F20();
 
     state = D_801CE8C0;
     state[0] = 0;

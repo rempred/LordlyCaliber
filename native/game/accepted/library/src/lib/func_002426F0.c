@@ -13,7 +13,7 @@ extern f32 D_801F0544;
 extern f32 D_801F0548;
 u8 *D_801C8FE8(u32 i);
 void D_801BE894(void);
-void D_801ADB00(u8 *a);
+void D_801ADB00(void *record);
 void D_801ADBC0(void *actor);
 void D_8020B098(void);
 void D_801B0020(void);

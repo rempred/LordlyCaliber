@@ -30,7 +30,6 @@ extern s32 func_0012F010(s32);
 extern void func_800EA604(SoundChannel *, s32);
 extern void func_00127154(s32, s32, s32);
 extern void func_00118E44(Q7Unit *, Q7Unit *);
-extern s32 func_801DD2B0(Q7Unit *);
 struct DeploymentUnit;
 extern void func_0012F140(struct DeploymentUnit *);
 extern s32 func_001305B4(Q7Unit *);

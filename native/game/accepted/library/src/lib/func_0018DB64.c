@@ -1,7 +1,5 @@
+#include "game/scenario_188b60.h"
 #include "game/panel_constructor.h"
-
-
-
 
 extern s16 D_8021B5EC;
 extern u8 D_8021B5C8[];
@@ -9,7 +7,6 @@ extern void *D_8021B590;
 extern void *D_8021B590;
 extern u8 D_8021B5C8[];
 extern s16 D_8021B5EA[];
-void func_0018E61C();
 void func_0018DB64(void) {
     s32 n = 0;
     while (D_8021B5C8[n] != 0xFF) {

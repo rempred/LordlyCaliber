@@ -13,9 +13,14 @@
           "sha256": "943133AAE4A5A2DF5FC41F480D969DF1DAD701C2C238B70E2DB42E168C922AB7"
         },
         {
+          "path": "include/game/member_sprite_count.h",
+          "file": "game/accepted/library/include/game/member_sprite_count.h",
+          "sha256": "FBE865C1BACF4A3704A14BA9C988ACCD12CE62D6AA36B7E83F43C1A4316F70FE"
+        },
+        {
           "path": "include/game/scenario_item_views.h",
           "file": "game/accepted/library/include/game/scenario_item_views.h",
-          "sha256": "268679CD82C00AC96C4C9FFEA0D96F49DAAF7922914C27AECEC30947ED685FCD"
+          "sha256": "C2B5F62E80F8FB9CD7F6CF35621BC23D751153436C04B8D66C76B97EE4848331"
         }
       ],
       "address": 2149415920,
@@ -54,6 +59,16 @@
       "targets": [
         "func_000c4650"
       ],
+      "targetRanges": {
+        "func_000c4650": [
+          {
+            "start": 804432,
+            "address": 2149415920,
+            "size": 1004
+          }
+        ]
+      },
+      "sectionAssigned": true,
       "originalSource": "game/accepted/library/src/lib/func_000c4650.c",
       "originalSourceSha256": "951a474a42a8d4c76618d08dcd281151d766a7ab9c8217b293ee018513957d43"
     },
@@ -61,7 +76,7 @@
       "name": "func_000c9850",
       "source": "consumables/tree-func_000c9850.c",
       "sourcePath": "src/lib/func_000c9850.c",
-      "sourceSha256": "ba3a6e0fa07a8617077568b901f2bcd1d398d2565c577ae0e0f98307bd5e6fba",
+      "sourceSha256": "f0d9b8af9cd49e9dcc5671c1852970c1308a8c6bf4540bab0f0ebd804a639423",
       "headers": [
         {
           "path": "include/common/types.h",
@@ -69,14 +84,24 @@
           "sha256": "943133AAE4A5A2DF5FC41F480D969DF1DAD701C2C238B70E2DB42E168C922AB7"
         },
         {
+          "path": "include/game/member_sprite_count.h",
+          "file": "game/accepted/library/include/game/member_sprite_count.h",
+          "sha256": "FBE865C1BACF4A3704A14BA9C988ACCD12CE62D6AA36B7E83F43C1A4316F70FE"
+        },
+        {
           "path": "include/game/menu_cursor_stack.h",
           "file": "game/accepted/library/include/game/menu_cursor_stack.h",
           "sha256": "F89F98BE48E73AA389842EE4D01EBF91887134675B76A0797EFC6A72E87F1484"
         },
         {
+          "path": "include/game/ovl00_image.h",
+          "file": "game/accepted/library/include/game/ovl00_image.h",
+          "sha256": "8E31CEA2D8E1C0116F8310656ED871555837EE92D382BBD008995BB72243DED3"
+        },
+        {
           "path": "include/game/scenario_item_views.h",
           "file": "game/accepted/library/include/game/scenario_item_views.h",
-          "sha256": "268679CD82C00AC96C4C9FFEA0D96F49DAAF7922914C27AECEC30947ED685FCD"
+          "sha256": "C2B5F62E80F8FB9CD7F6CF35621BC23D751153436C04B8D66C76B97EE4848331"
         }
       ],
       "address": 2149436912,
@@ -150,8 +175,18 @@
       "targets": [
         "func_000c9850"
       ],
+      "targetRanges": {
+        "func_000c9850": [
+          {
+            "start": 825424,
+            "address": 2149436912,
+            "size": 3992
+          }
+        ]
+      },
+      "sectionAssigned": true,
       "originalSource": "game/accepted/library/src/lib/func_000c9850.c",
-      "originalSourceSha256": "5786f5e228cf02a3102dc2b62c224cb075870f81264f2dfcafcd12385c5c1bed"
+      "originalSourceSha256": "08863eb101c022372752f8e16fdb19d6256190068ac851848b40bfd828ea159a"
     },
     {
       "name": "func_001AD8CC",
@@ -165,9 +200,14 @@
           "sha256": "943133AAE4A5A2DF5FC41F480D969DF1DAD701C2C238B70E2DB42E168C922AB7"
         },
         {
+          "path": "include/game/member_sprite_count.h",
+          "file": "game/accepted/library/include/game/member_sprite_count.h",
+          "sha256": "FBE865C1BACF4A3704A14BA9C988ACCD12CE62D6AA36B7E83F43C1A4316F70FE"
+        },
+        {
           "path": "include/game/scenario_item_views.h",
           "file": "game/accepted/library/include/game/scenario_item_views.h",
-          "sha256": "268679CD82C00AC96C4C9FFEA0D96F49DAAF7922914C27AECEC30947ED685FCD"
+          "sha256": "C2B5F62E80F8FB9CD7F6CF35621BC23D751153436C04B8D66C76B97EE4848331"
         }
       ],
       "address": 2149684668,
@@ -205,6 +245,16 @@
       "targets": [
         "func_001AD8CC"
       ],
+      "targetRanges": {
+        "func_001AD8CC": [
+          {
+            "start": 1759436,
+            "address": 2149684668,
+            "size": 704
+          }
+        ]
+      },
+      "sectionAssigned": true,
       "originalSource": "game/accepted/library/src/lib/func_001AD8CC.c",
       "originalSourceSha256": "c783b34971f59a5557e2c70a2bf3734059144a355b1e8a562ba4d3614d37d64e"
     },
@@ -220,9 +270,14 @@
           "sha256": "943133AAE4A5A2DF5FC41F480D969DF1DAD701C2C238B70E2DB42E168C922AB7"
         },
         {
+          "path": "include/game/member_sprite_count.h",
+          "file": "game/accepted/library/include/game/member_sprite_count.h",
+          "sha256": "FBE865C1BACF4A3704A14BA9C988ACCD12CE62D6AA36B7E83F43C1A4316F70FE"
+        },
+        {
           "path": "include/game/scenario_item_views.h",
           "file": "game/accepted/library/include/game/scenario_item_views.h",
-          "sha256": "268679CD82C00AC96C4C9FFEA0D96F49DAAF7922914C27AECEC30947ED685FCD"
+          "sha256": "C2B5F62E80F8FB9CD7F6CF35621BC23D751153436C04B8D66C76B97EE4848331"
         }
       ],
       "address": 2149682644,
@@ -291,6 +346,16 @@
       "targets": [
         "func_001AD0E4"
       ],
+      "targetRanges": {
+        "func_001AD0E4": [
+          {
+            "start": 1757412,
+            "address": 2149682644,
+            "size": 2024
+          }
+        ]
+      },
+      "sectionAssigned": true,
       "originalSource": "game/accepted/library/src/lib/func_001AD0E4.c",
       "originalSourceSha256": "2659272d34ad7bb049b8651f1a00b290989862409c357a424fa155a517e708b6"
     },
@@ -298,7 +363,7 @@
       "name": "func_001A9290",
       "source": "consumables/tree-func_001a9290.c",
       "sourcePath": "src/lib/func_001A9290.c",
-      "sourceSha256": "852a78f0f63fd5d54806182ee60c60b247de023f61a274ace6aef25dc4561312",
+      "sourceSha256": "a16439444182a7576d13e436ba9d1e7ad4d13c68411b27aa6715f92aab07689a",
       "headers": [
         {
           "path": "include/common/types.h",
@@ -308,12 +373,12 @@
         {
           "path": "include/game/combat_draw.h",
           "file": "game/accepted/library/include/game/combat_draw.h",
-          "sha256": "DEA4C4DDDEA3D523C088558D41D15EDFCCC28C9467F48DA03E779F4F2F1A0B08"
+          "sha256": "15BB649BC52A8A25C7C2DCF42D07AE7FB8B75525130BEDAD6894A84600FDC3F4"
         },
         {
           "path": "include/game/cutscene_panels.h",
           "file": "game/accepted/library/include/game/cutscene_panels.h",
-          "sha256": "0DE3106ACC1E7DDFEB22D8BA2B1F63E612EFC39D4F40C8162D5094BB63A42C98"
+          "sha256": "F2FFCA1CCEEB72F435E034FC09AA05E4D16D059C074C4DAD4658577A3B4AE78B"
         },
         {
           "path": "include/game/indexed_record_lookup.h",
@@ -321,14 +386,29 @@
           "sha256": "E42A601D1243E969AAAFF6FF967279BB49AC3627EF124D7BDBAFA1B587FB3AC5"
         },
         {
+          "path": "include/game/member_sprite_count.h",
+          "file": "game/accepted/library/include/game/member_sprite_count.h",
+          "sha256": "FBE865C1BACF4A3704A14BA9C988ACCD12CE62D6AA36B7E83F43C1A4316F70FE"
+        },
+        {
           "path": "include/game/panel_constructor.h",
           "file": "game/accepted/library/include/game/panel_constructor.h",
-          "sha256": "F2DE0161B31ADE9066F32D417A5DEFE2F6C8A94503A7B1ECC7BE28FD02250803"
+          "sha256": "79600D3D443805A63E4BD3B54C7A89BD6EBBE0D4300C636812C3A5A0366D17B6"
+        },
+        {
+          "path": "include/game/scenario_1a9290.h",
+          "file": "game/accepted/library/include/game/scenario_1a9290.h",
+          "sha256": "698CF17313E3D0236A3629548E705669E1DF3DFC8254730316D1C412DAAD98FF"
         },
         {
           "path": "include/game/scenario_item_views.h",
           "file": "game/accepted/library/include/game/scenario_item_views.h",
-          "sha256": "268679CD82C00AC96C4C9FFEA0D96F49DAAF7922914C27AECEC30947ED685FCD"
+          "sha256": "C2B5F62E80F8FB9CD7F6CF35621BC23D751153436C04B8D66C76B97EE4848331"
+        },
+        {
+          "path": "include/game/stage_map_camera.h",
+          "file": "game/accepted/library/include/game/stage_map_camera.h",
+          "sha256": "4EB28820E031211A8CC27EB9DD58CE657B89359D35E4812AABBA6390D1757DF7"
         }
       ],
       "address": 2149666688,
@@ -431,8 +511,18 @@
       "targets": [
         "func_001A9290"
       ],
+      "targetRanges": {
+        "func_001A9290": [
+          {
+            "start": 1741456,
+            "address": 2149666688,
+            "size": 9372
+          }
+        ]
+      },
+      "sectionAssigned": true,
       "originalSource": "game/accepted/library/src/lib/func_001A9290.c",
-      "originalSourceSha256": "28a9f426939e2c04df6151b41452d2904ba04e60ff6ffa0b0ee462c444c95e4e"
+      "originalSourceSha256": "064cb7699e1de58c06f21fff2fe092d6d9c4ee447acdb25d511f624a5eadf89b"
     }
   ]
 }

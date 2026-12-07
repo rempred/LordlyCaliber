@@ -1,3 +1,4 @@
+#include "game/battle_scene_steps.h"
 #include "game/cutscene_panels.h"
 #include "game/battle_predicates.h"
 typedef signed long long s64;
@@ -6,10 +7,9 @@ typedef float f32;
 typedef double f64;
 typedef s32 M2C_UNK;
 
-s32 func_0020BFE4();
+s32 func_0020BFE4(void);
 s32 battle_actor_is_side_zero(void *);
 void *battle_roster_lookup_actor(unsigned int index);
-M2C_UNK func_0021AE6C(f32, M2C_UNK);
 
 extern u8 *D_801CE8BC;
 extern s32 D_801CE8C4;

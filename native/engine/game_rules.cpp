@@ -2,6 +2,7 @@
 #include "engine/goth_runtime.h"
 #include "engine/mission_runtime.h"
 #include "engine/status_rules.h"
+#include "engine/tool_settings.h"
 #include <QFile>
 #include <QJsonDocument>
 #include <cmath>
@@ -151,11 +152,15 @@ GameRules GameRules::load(const Rom &input) {
                 } else if(modern ? modern->reserve : hook!=QByteArray::fromHex("0c0771c8")) throw Error("Mission reward call has an unknown modification.");
                 result.values_["reserveXp"]=amount;result.owners_["reserveHook"]=hook;
             } else if(name=="trainingXp") {
-                const quint32 word=u32(bytes,0);
-                const int value=word==0x00008021?0:int(word&65535);
-                if(word!=0x00008021 && ((word&0xffff0000)!=0x24100000 || value>100))
-                    throw Error("Training XP rule is unrecognized; its existing code will be preserved.");
-                result.values_["trainingBonus"]=value;
+                if (const auto modern = ToolSettings::readCompiledExperience(rom)) {
+                    result.values_["trainingBonus"] = modern->second;
+                } else {
+                    const quint32 word=u32(bytes,0);
+                    const int value=word==0x00008021?0:int(word&65535);
+                    if(word!=0x00008021 && ((word&0xffff0000)!=0x24100000 || value>100))
+                        throw Error("Training XP rule is unrecognized; its existing code will be preserved.");
+                    result.values_["trainingBonus"]=value;
+                }
             } else if (name=="goth") {
                 const auto modern = GothRuntime::read(rom);
                 if (modern) {
@@ -288,16 +293,17 @@ QVector<RuleBuild> GameRules::builds() const {
             if(name=="alignmentCap") alignmentCap(build.expected,value(name)); else restHealing(build.expected,value(name));
             build.acceptedOwner=true;
         } else if(name.startsWith("deployment")) {
-            put16(build.expected,2,quint16(value("deploymentLimit")));build.source=words(build.expected);
+            put16(build.expected,2,quint16(value("deploymentLimit")));
+            build.acceptedOwner=true;
+            build.ownerStart = name=="deployment" ? 0x10d1e8 : name=="deploymentMenu" ? 0x10d2b0 : 0x120080;
         } else if(name=="reserve") {
             if(value("reserveXp")) {
                 build.source=QString(".set RESERVE_XP,%1\n").arg(value("reserveXp")).toLatin1()+resource("reserve-xp.s");
                 build.expected.clear();
             } else {build.expected=QByteArray(4096,char(-1));build.data=true;}
         } else if(name=="trainingXp") {
-            const auto bonus=value("trainingBonus");
-            put32(build.expected,0,bonus?0x24100000u|quint32(bonus):0x00008021u);
-            build.source=words(build.expected);
+            // Compiled with experience scale inside complete func_002190AC C owner.
+            continue;
         } else if(name=="goth") {
             // The exporter compiles the complete qualified C owner and table.
             build.offset = GothRuntime::offset;
@@ -306,11 +312,14 @@ QVector<RuleBuild> GameRules::builds() const {
         } else if(name=="soldierPopulation") {
             build.expected=soldierScale(value("soldierPopulationScale"));
         } else if(name=="soldierMinimum") {
-            soldierMinimum(build.expected,value("soldierMinimum"));build.source=words(build.expected);
+            soldierMinimum(build.expected,value("soldierMinimum"));
+            build.acceptedOwner=true;
         } else if(name=="elements" || name=="weapons") {
             build.expected=matchup(name=="elements"?5:7,value(name=="elements"?"elementAffinity":"weaponAffinity"));
         } else if(name=="resistance") {
-            build.expected=resistanceCode(value("resistanceStrength"));build.source=words(build.expected);
+            build.expected=resistanceCode(value("resistanceStrength"));
+            build.acceptedOwner=true;
+            build.ownerStart=0x23697c;
         } else if(name=="clock") {
             build.expected.clear();
         } else if(name=="tactics") {
@@ -318,8 +327,7 @@ QVector<RuleBuild> GameRules::builds() const {
             for(int i=0;i<4;++i) put8(build.expected,i,quint8(value(keys[i])));
         } else {
             period(build.expected,name,cycle(value(name=="fatigue"?"fatigueRate":"recoveryRate")));
-            if(name=="recovery") build.acceptedOwner=true;
-            else build.source=words(build.expected);
+            build.acceptedOwner=true;
         }
         if(name=="goth" || name=="reserve") build.symbols={{"RESERVE_INVALIDATE_I",0x800900c0},
             {"RESERVE_INVALIDATE_D",0x80090010},{"RESERVE_ENTRY",0x804c0010},
@@ -332,7 +340,11 @@ QVector<RuleBuild> GameRules::builds() const {
 void applyCompiledGameRule(const QString &name, int setting, QByteArray &bytes) {
     if (name == "alignmentCap") alignmentCap(bytes, setting);
     else if (name == "restHealing") restHealing(bytes, setting);
-    else if (name == "recovery") period(bytes, name, cycle(setting));
+    else if (name == "recovery" || name == "fatigue") period(bytes, name, cycle(setting));
+    else if (name == "soldierMinimum") soldierMinimum(bytes, setting);
+    else if (name.startsWith("deployment")) put16(bytes, 2, quint16(setting));
+    else if (name == "trainingXp") put32(bytes, 0, setting ? 0x24100000u | quint32(setting) : 0x00008021u);
+    else if (name == "resistance") bytes = resistanceCode(setting);
     else throw Error("Unsupported compiled game rule: " + name);
 }
 }

@@ -2,8 +2,9 @@
 #include "engine/event_script.h"
 #include <algorithm>
 namespace lordly {
-EventContexts::EventContexts(const Rom &rom, const SceneEvents &events)
-    : events_(events), routes_(rom) {
+EventContexts::EventContexts(const Rom &rom, const SceneEvents &events,
+                             const StoryRoutes *cachedRoutes)
+    : events_(events), routes_(cachedRoutes ? *cachedRoutes : StoryRoutes(rom)) {
     routes_.scripts[0] = events_.program(0);
     routes_.scripts[70] = events_.program(70);
 }
@@ -23,8 +24,14 @@ QVector<int> EventContexts::destinations(int location, int routingRow) const {
     // interpreter forks unknown flags and preserves repeated-flag constraints;
     // evaluating each legal CF exposes every supported branch without assuming
     // which story route a user intends to edit.
-    for (int chaos = 0; chaos <= 100; ++chaos)
-        for (const auto &route : routing.routes(location, chaos)) found.insert(route.event);
+    bool usedChaos = false;
+    for (const auto &route : routing.routes(location, 0, {}, &usedChaos))
+        found.insert(route.event);
+    if (usedChaos) {
+        for (int chaos = 1; chaos <= 100; ++chaos)
+            for (const auto &route : routing.routes(location, chaos))
+                found.insert(route.event);
+    }
     auto rows = found.values();
     std::sort(rows.begin(), rows.end());
     return rows;

@@ -260,7 +260,7 @@ class TreeDialog:public QDialog {
         if(value["id"]!="condition-editor-draft") {
             project->loadCampaignMap();
             project->loadDialogues();
-            const bool origText=sha256(project->runtimeRom().bytes())=="571e83396bc81e70da4c0a20313d82dbd7dfe685f2c37418c8e27f927e2cc67a";
+            const bool origText=project->runtimeRom().isVanillaRetail();
             for(const auto &e:EventFlow::read(project->rom(),flagState,*project->scenePrograms(),row,origText,false,&*project->campaignMap(),&*project->dialogues())) {
                 if((e.ruleIndex<0 && !e.disabled) || (!e.authoredId.isEmpty() && e.authoredId==value["id"].toString()))continue;
                 QVariant key=e.authoredId.isEmpty()?QVariant(e.entry):QVariant(e.authoredId);

@@ -1,3 +1,4 @@
+#include "game/scenario_188b60.h"
 #include "game/character_display_members.h"
 #include "game/character_display_records.h"
 #include "game/panel_constructor.h"
@@ -27,7 +28,6 @@ extern Panel *D_8017C29C(Panel *, s16 x1, s16 y1, s16 x2, s16 y2);
 
 extern void func_0018B9CC(u16 *palette);
 extern void func_0018BA40(u16 *palette);
-extern void func_0018BA8C(const u16 *source, u16 *dest);
 
 /* Initialize character panels or advance the active member's panel transition. */
 void func_00188CDC(void)
