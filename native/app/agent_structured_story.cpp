@@ -756,11 +756,21 @@ bool tryStructuredStoryOp(Project &p, const QJsonObject &o, QJsonValue &out, boo
                     : -1);
         }
         if (o.contains("trees")) {
-            const auto tr = o["trees"].toObject();
-            if (!tr["trees"].isArray())
-                throw Error("trees.trees must be an array");
-            ev.setTrees(agentBoundedInt(tr["row"], "row", 0, SceneEvents::rowCapacity - 1),
-                        tr["trees"].toArray(), sp);
+            if (o["trees"].isArray()) {
+                if (!o.contains("row"))
+                    throw Error("Top-level trees array requires top-level row (or pass trees: {row, trees: [...]})");
+                ev.setTrees(agentBoundedInt(o["row"], "row", 0, SceneEvents::rowCapacity - 1),
+                            o["trees"].toArray(), sp);
+            } else if (o["trees"].isObject()) {
+                const auto tr = o["trees"].toObject();
+                if (!tr["trees"].isArray())
+                    throw Error("trees.trees must be an array");
+                const QJsonValue rowVal = tr.contains("row") ? tr["row"] : o["row"];
+                ev.setTrees(agentBoundedInt(rowVal, "row", 0, SceneEvents::rowCapacity - 1),
+                            tr["trees"].toArray(), sp);
+            } else {
+                throw Error("trees must be an array (with top-level row) or an object {row, trees: [...]}");
+            }
         }
         if (o.contains("trigger")) {
             const auto tg = o["trigger"].toObject();

@@ -814,14 +814,20 @@ DirectorProgram SceneActions::remove(const DirectorProgram &p, int index) {
         if (a.command == index) {
             auto result = p;
             if (p.commands[index].opcode == 0xbf && a.timing != SceneActionTiming::Completion)
-                throw Error(
-                    "This window has a separate control layout; use Commands to remove it.");
+                throw Error(QString("This window has a separate control layout (command %1, %2 "
+                                    "command(s)); use Commands (or CLI removeCommand in reverse "
+                                    "index order) to remove it.")
+                                .arg(index)
+                                .arg(a.commandCount));
             if (a.timing == SceneActionTiming::Counter ||
                 a.timing == SceneActionTiming::Completion) {
                 const auto state = action_detail::counterStates(p)[index];
                 if (!state.known || state.arm >= 0)
-                    throw Error("This action follows uncertain counter state; use Commands to "
-                                "change its structure.");
+                    throw Error(QString("This action follows uncertain counter state (commands "
+                                        "%1..%2); use Commands (or CLI removeCommand in reverse "
+                                        "index order) to change its structure.")
+                                    .arg(index)
+                                    .arg(index + a.commandCount - 1));
             }
             if (a.timing == SceneActionTiming::SharedCounter) {
                 const auto state = action_detail::counterStates(p)[index];

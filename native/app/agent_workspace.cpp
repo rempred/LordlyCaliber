@@ -3,10 +3,14 @@
 #include "app/agent_structured.h"
 #include "app/main_window.h"
 #include "app/project_save_target.h"
+#include "app/scene_preview.h"
 #include "app/theme.h"
 #include "app/view_drop.h"
 #include "rebuild/compiler.h"
 #include <QAbstractButton>
+#include <QListView>
+#include <QListWidget>
+#include <QTableView>
 #include <QTemporaryDir>
 #include <QAbstractItemView>
 #include <QAccessible>
@@ -65,7 +69,8 @@ class Workspace {
             "row",       "index",     "parent",     "decoration", "start",     "limit",
             "expanded",  "value",     "extend",     "commit",     "readBack",  "key",
             "x",         "y",         "dx",         "dy",         "from",      "mime",
-            "base64",    "action",    "event",      "button",     "modifiers"};
+            "base64",    "action",    "event",      "button",     "modifiers", "count",
+            "autoAdvance"};
         for (const auto &k : command.keys()) {
             if (!knownWorkspaceKeys.contains(k))
                 throw Error("Unknown workspace command parameter: " + k +
@@ -409,9 +414,17 @@ class Workspace {
                 menu->popup(root->mapToGlobal(QPoint(0, 0)));
             else
                 action->trigger();
-        } else if (op == "activate" && button)
-            button->click();
-        else if (op == "activate" && qobject_cast<QMenu *>(obj))
+        } else if (op == "activate" && button) {
+            const int repeat = command.contains("count") ? command["count"].toInt(-1) : 1;
+            if (repeat < 1 || repeat > 5000)
+                throw Error("activate count must be an integer in 1..5000");
+            QPointer<QAbstractButton> btnGuard(button);
+            for (int i = 0; i < repeat; ++i) {
+                if (!btnGuard || !btnGuard->isEnabled() || !btnGuard->isVisible())
+                    break;
+                btnGuard->click();
+            }
+        } else if (op == "activate" && qobject_cast<QMenu *>(obj))
             qobject_cast<QMenu *>(obj)->popup(w->mapToGlobal(QPoint(0, 0)));
         else if (op == "select" && (combo || tabs)) {
             const int count = combo ? combo->count() : tabs->count();
@@ -444,12 +457,41 @@ class Workspace {
                 const int col = command["column"].toInt(0);
                 const QString want = command["text"].toString();
                 const QModelIndex rootIdx = view->rootIndex();
+                auto *listView = qobject_cast<QListView *>(view);
+                auto *tableView = qobject_cast<QTableView *>(view);
+                auto *treeView = qobject_cast<QTreeView *>(view);
+                auto rowHidden = [&](int r) {
+                    if (listView)
+                        return listView->isRowHidden(r);
+                    if (tableView)
+                        return tableView->isRowHidden(r);
+                    if (treeView)
+                        return treeView->isRowHidden(r, rootIdx);
+                    return false;
+                };
+                int exactRow = -1, ciRow = -1, subRow = -1, subMatches = 0;
                 for (int r = 0; r < view->model()->rowCount(rootIdx); ++r) {
-                    if (view->model()->index(r, col, rootIdx).data().toString() == want) {
-                        path = QJsonArray{r};
+                    if (rowHidden(r))
+                        continue;
+                    const QString text = view->model()->index(r, col, rootIdx).data().toString();
+                    if (text == want) {
+                        exactRow = r;
                         break;
                     }
+                    if (ciRow < 0 && text.compare(want, Qt::CaseInsensitive) == 0)
+                        ciRow = r;
+                    if (text.contains(want, Qt::CaseInsensitive)) {
+                        subRow = r;
+                        ++subMatches;
+                    }
                 }
+                const int matched = exactRow >= 0   ? exactRow
+                                    : ciRow >= 0    ? ciRow
+                                    : subMatches == 1 ? subRow
+                                                      : -1;
+                if (matched < 0)
+                    throw Error("No visible item matching text: " + want);
+                path = QJsonArray{matched};
             }
             const auto index = modelIndex(view, path, command["column"].toInt());
             if (!index.isValid())
@@ -475,9 +517,18 @@ class Workspace {
                         index, view->selectionBehavior() == QAbstractItemView::SelectRows
                                    ? flags | QItemSelectionModel::Rows
                                    : QItemSelectionModel::SelectionFlags(flags));
-                } else
+                } else if (auto *listWidget = qobject_cast<QListWidget *>(view)) {
+                    listWidget->setCurrentRow(index.row());
+                } else {
                     view->setCurrentIndex(index);
+                }
                 view->scrollTo(index);
+                if (view->objectName() == "sceneActionList" ||
+                    view->objectName() == "cutsceneScenes") {
+                    for (auto *preview : root->findChildren<ScenePreview *>())
+                        if (preview->isVisible())
+                            preview->waitForSeekComplete();
+                }
             }
         } else if (op == "set" && w) {
             const auto value = command["value"];
@@ -513,7 +564,21 @@ class Workspace {
                 if (!value.isDouble() || value.toDouble() != value.toInt() ||
                     value.toInt() < spin->minimum() || value.toInt() > spin->maximum())
                     throw Error("Integer outside the control range");
-                spin->setValue(value.toInt());
+                ScenePreview *preview = nullptr;
+                if (spin->objectName() == "scenePosition") {
+                    for (QWidget *cur = spin->parentWidget(); cur; cur = cur->parentWidget())
+                        if ((preview = qobject_cast<ScenePreview *>(cur)))
+                            break;
+                }
+                if (preview) {
+                    if (command["autoAdvance"].toBool(true))
+                        preview->scrubToUpdate(value.toInt());
+                    else
+                        preview->seekToUpdate(value.toInt());
+                    preview->waitForSeekComplete();
+                } else {
+                    spin->setValue(value.toInt());
+                }
             } else if (auto decimal = qobject_cast<QDoubleSpinBox *>(w)) {
                 if (!value.isDouble() || value.toDouble() < decimal->minimum() ||
                     value.toDouble() > decimal->maximum())
@@ -650,7 +715,8 @@ class Workspace {
                 throw Error("The control rejected the drop");
         } else if (op == "pointer" && w) {
             const QPoint at(command["x"].toInt(), command["y"].toInt());
-            const auto event = command["event"].toString();
+            const auto event = command.contains("event") ? command["event"].toString()
+                                                         : command["action"].toString();
             const auto buttonName = command["button"].toString("left");
             auto b = buttonName == "right"    ? Qt::RightButton
                      : buttonName == "middle" ? Qt::MiddleButton
@@ -663,9 +729,18 @@ class Workspace {
             if (event == "context") {
                 QContextMenuEvent e(QContextMenuEvent::Mouse, at, w->mapToGlobal(at));
                 QApplication::sendEvent(w, &e);
+            } else if (event == "click") {
+                held_ |= b;
+                QMouseEvent press(QEvent::MouseButtonPress, QPointF(at), QPointF(w->mapToGlobal(at)),
+                                  b, held_, modifiers);
+                QApplication::sendEvent(w, &press);
+                held_ &= ~b;
+                QMouseEvent release(QEvent::MouseButtonRelease, QPointF(at),
+                                    QPointF(w->mapToGlobal(at)), b, held_, modifiers);
+                QApplication::sendEvent(w, &release);
             } else {
                 if (type == QEvent::None)
-                    throw Error("Expected press, release, move, double or context");
+                    throw Error("Expected press, release, click, move, double or context");
                 if (type == QEvent::MouseButtonPress || type == QEvent::MouseButtonDblClick)
                     held_ |= b;
                 if (type == QEvent::MouseButtonRelease)

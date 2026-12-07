@@ -56,6 +56,7 @@ class ScenePreview : public QWidget {
     void seekToCommand(int word);
     void seekToUpdate(int tick);
     void scrubToUpdate(int tick);
+    void waitForSeekComplete();
     void setPreferredChoiceOption(int option);
     void setCastNames(SceneId id, const QMap<int, QString> &shortNames);
     void reportExit();

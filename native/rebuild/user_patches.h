@@ -40,5 +40,7 @@ QByteArray fitUserPatch(const QJsonObject &patch, const CompiledModule &module);
 QMap<QString, QByteArray> fitUserPatchDataParts(const QJsonObject &patch,
                                                 const CompiledModule &module);
 void addUserPatches(ExportPlan &plan, const QJsonArray &patches, const Compiler &compiler,
-                    const QString &directory, QStringList &report);
+                    const QString &directory, QStringList &report,
+                    const QByteArray &baselineRom = {},
+                    QVector<QPair<qsizetype, QByteArray>> *prePatchSnapshots = nullptr);
 } // namespace lordly

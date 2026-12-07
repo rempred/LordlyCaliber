@@ -884,7 +884,9 @@ QMap<QString, QByteArray> fitUserPatchDataParts(const QJsonObject &p,
 }
 
 void addUserPatches(ExportPlan &plan, const QJsonArray &patches, const Compiler &compiler,
-                    const QString &directory, QStringList &report) {
+                    const QString &directory, QStringList &report,
+                    const QByteArray &baselineRom,
+                    QVector<QPair<qsizetype, QByteArray>> *prePatchSnapshots) {
     validateUserPatches(patches);
     const auto extBuild = buildUserExpansionPak(patches, compiler, directory);
     const QMap<QString, quint32> extSymbols = extBuild.exportedSymbols;
@@ -1041,12 +1043,30 @@ void addUserPatches(ExportPlan &plan, const QJsonArray &patches, const Compiler 
                     } else {
                         const auto start = qsizetype(number(p, "offset", 0x7fffffff));
                         const auto size = qsizetype(number(p, "size", 0x2000000));
-                        if (start + size > image.size() ||
-                            sha256(image.mid(start, size)) !=
-                                p["expectedSha256"].toString().toLatin1().toLower())
-                            throw Error("Data patch " + id +
-                                        " conflicts with the current ROM bytes at z64 0x" +
-                                        QString::number(start, 16));
+                        const auto expected = p["expectedSha256"].toString().toLatin1().toLower();
+                        const bool currentOk =
+                            start + size <= image.size() &&
+                            sha256(image.mid(start, size)) == expected;
+                        const bool baselineOk =
+                            !after.isEmpty() && start + size <= baselineRom.size() &&
+                            sha256(baselineRom.mid(start, size)) == expected;
+                        if (!currentOk && !baselineOk)
+                            throw Error(
+                                QString("Data patch %1 conflicts with the current ROM bytes at z64 "
+                                        "0x%2 (expected %3, current %4%5)")
+                                    .arg(id)
+                                    .arg(start, 0, 16)
+                                    .arg(QString::fromLatin1(expected.left(12)),
+                                         start + size <= image.size()
+                                             ? QString::fromLatin1(
+                                                   sha256(image.mid(start, size)).left(12))
+                                             : QStringLiteral("out-of-range"),
+                                         after.isEmpty()
+                                             ? QStringLiteral("; if modified by an earlier export "
+                                                              "step, set \"after\": \"<step>\"")
+                                             : QString()));
+                        if (prePatchSnapshots && start + size <= image.size())
+                            prePatchSnapshots->append({start, image.mid(start, size)});
                         const auto payload = materializeDataPatchBytes(p, working);
                         image.replace(start, payload.size(), payload);
                         report << QString("Applied %1 patch %2 at z64 0x%3 (%4 bytes)")
@@ -1085,19 +1105,37 @@ void addUserPatches(ExportPlan &plan, const QJsonArray &patches, const Compiler 
         plan.add(
             step, dependencies,
             [=, &compiler, &report](QByteArray &image) {
-                if (start + size > image.size() ||
-                    sha256(image.mid(start, size)) !=
-                        p["expectedSha256"].toString().toLatin1().toLower())
-                    throw Error("Code patch " + id +
-                                " conflicts with the current ROM bytes at z64 0x" +
-                                QString::number(start, 16));
+                const auto expected = p["expectedSha256"].toString().toLatin1().toLower();
+                const bool currentOk =
+                    start + size <= image.size() && sha256(image.mid(start, size)) == expected;
+                const bool baselineOk =
+                    !after.isEmpty() && start + size <= baselineRom.size() &&
+                    sha256(baselineRom.mid(start, size)) == expected;
+                if (!currentOk && !baselineOk)
+                    throw Error(
+                        QString("Code patch %1 conflicts with the current ROM bytes at z64 0x%2 "
+                                "(expected %3, current %4%5)")
+                            .arg(id)
+                            .arg(start, 0, 16)
+                            .arg(QString::fromLatin1(expected.left(12)),
+                                 start + size <= image.size()
+                                     ? QString::fromLatin1(sha256(image.mid(start, size)).left(12))
+                                     : QStringLiteral("out-of-range"),
+                                 after.isEmpty()
+                                     ? QStringLiteral("; if modified by an earlier export step "
+                                                      "such as class-runtime, set \"after\": "
+                                                      "\"<step>\"")
+                                     : QString()));
                 for (const auto &dv : p["dataParts"].toArray()) {
                     const auto dp = dv.toObject();
                     const auto dStart = number(dp, "offset", 0x7fffffff);
                     const auto dSize = number(dp, "size", 0x800000);
-                    if (dStart + dSize > image.size() ||
-                        sha256(image.mid(dStart, dSize)) !=
-                            dp["expectedSha256"].toString().toLatin1().toLower())
+                    const auto dExpected = dp["expectedSha256"].toString().toLatin1().toLower();
+                    const bool dCurOk = dStart + dSize <= image.size() &&
+                                        sha256(image.mid(dStart, dSize)) == dExpected;
+                    const bool dBaseOk = !after.isEmpty() && dStart + dSize <= baselineRom.size() &&
+                                         sha256(baselineRom.mid(dStart, dSize)) == dExpected;
+                    if (!dCurOk && !dBaseOk)
                         throw Error("Code patch " + id + " " + dp["section"].toString() +
                                     " conflicts with the current ROM bytes at z64 0x" +
                                     QString::number(dStart, 16));
@@ -1105,12 +1143,16 @@ void addUserPatches(ExportPlan &plan, const QJsonArray &patches, const Compiler 
                 const auto compiled = compileUserPatch(p, compiler, directory, extSymbols);
                 const auto bytes = fitUserPatch(p, compiled);
                 const auto dataFitted = fitUserPatchDataParts(p, compiled);
+                if (prePatchSnapshots && start + bytes.size() <= image.size())
+                    prePatchSnapshots->append({start, image.mid(start, bytes.size())});
                 image.replace(start, bytes.size(), bytes);
                 for (const auto &dv : p["dataParts"].toArray()) {
                     const auto dp = dv.toObject();
                     const auto sec = dp["section"].toString();
                     const auto dStart = number(dp, "offset", 0x7fffffff);
                     const auto secBytes = dataFitted.value(sec);
+                    if (prePatchSnapshots && dStart + secBytes.size() <= image.size())
+                        prePatchSnapshots->append({dStart, image.mid(dStart, secBytes.size())});
                     image.replace(dStart, secBytes.size(), secBytes);
                 }
                 report << QString("Compiled %1 patch %2 at z64 0x%3, RAM 0x%4 (%5 bytes)")

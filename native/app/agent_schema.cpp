@@ -622,7 +622,8 @@ QJsonObject agentSchema(const QString &operation) {
          {"x", intOrHex()},
          {"z", intOrHex()},
          {"y", intOrHex()},
-         {"allied", type("boolean")}},
+         {"allied", type("boolean")},
+         {"ally", type("boolean")}},
         {"row"});
     const auto addSquadSchema = strictShape(
         {{"templateRow", intOrHex()},
@@ -631,7 +632,8 @@ QJsonObject agentSchema(const QString &operation) {
          {"x", intOrHex()},
          {"z", intOrHex()},
          {"y", intOrHex()},
-         {"allied", type("boolean")}});
+         {"allied", type("boolean")},
+         {"ally", type("boolean")}});
     add("scenario.set",
         {{"key", intOrHex()},
          {"id", intOrHex()},
@@ -829,7 +831,10 @@ QJsonObject agentSchema(const QString &operation) {
         {{"selector", 0}, {"setOperand", QJsonObject{{"command", 0}, {"operand", 0}, {"value", 1}}}},
         "Supports both low-level Director command edits (setOperand, insertCommand, insertCommands, "
         "removeCommand) and high-level Cutscene Editor step authoring (insertAction, editAction, "
-        "moveAction, removeAction).");
+        "moveAction, removeAction). On cloned retail scenes, actions inside retail branches with "
+        "uncertain timer/counter state or separate dialogue control layouts must be cleared via "
+        "removeCommand (in reverse index order) while keeping a Wait/yield barrier, then authored "
+        "via insertAction after that barrier.");
     add("events",
         {{"row", intOrHex()},
          {"allSites", type("boolean")},
@@ -864,15 +869,24 @@ QJsonObject agentSchema(const QString &operation) {
                        {"victoryScene", intOrHex()},
                        {"prerequisiteFlag", intOrHex()}},
                       {"location", "scenarioKey", "name", "openingScene", "victoryScene"})},
+         {"row", intOrHex()},
          {"trees",
-          strictShape({{"row", intOrHex()}, {"trees", list(eventTreeSchema)}}, {"row", "trees"})},
+          QJsonObject{
+              {"oneOf",
+               QJsonArray{list(eventTreeSchema),
+                          strictShape({{"row", intOrHex()}, {"trees", list(eventTreeSchema)}},
+                                      {"row", "trees"})}},
+              {"properties",
+               QJsonObject{{"row", intOrHex()}, {"trees", list(eventTreeSchema)}}},
+              {"items", eventTreeSchema}}},
          {"trigger",
           strictShape({{"row", intOrHex()}, {"entry", intOrHex()}, {"trigger", object()}},
                       {"row", "entry", "trigger"})},
          {"restoreFlags", intOrHex()}},
         {}, object(), {{"unlockNodeAfter", QJsonObject{{"row", 1}, {"node", 2}, {"enabled", true}}}},
-        "Each trees.trees[] item uses {id, name, group (0..5), optional target, nodes: [...]}. "
-        "Nodes support {type:'if', condition, then:[...], else:[...]}, {type:'flag', flag, value}, "
+        "Trees accept either top-level {row, trees: [...]} or nested {trees: {row, trees: [...]}}. "
+        "Each tree item uses {id, name, group (0..5), optional target, nodes: [...]}. "
+        "Nodes support {type:'if', condition, then:[...], optional else:[...]}, {type:'flag', flag, value}, "
         "{type:'scene', scene}, {type:'squadState', squad, present, hostile}, {type:'recruit', template, mode}, "
         "{type:'goth'|'days', amount}, {type:'chaos', value}, {type:'completeMission', location, nextMission}. "
         "Conditions support {type:'all'|'any', conditions:[...]}, {type:'not', condition}, "

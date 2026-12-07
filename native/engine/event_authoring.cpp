@@ -69,10 +69,10 @@ struct Compiler {
         for(int i=0;i<nodes.size();++i){const auto v=nodes[i];budget(depth);if(!v.isObject())throw Error("Invalid event step");const auto n=v.toObject();const auto type=n["type"].toString();
             const bool trackPath = wanted >= 0 || sceneRequests;
             const int start=bytes.size();const auto path=trackPath?parent+QVector<int>{i}:parent;
-            if(type=="if") {if(!n["condition"].isObject()||!n["then"].isArray()||!n["else"].isArray())throw Error("IF needs a condition, THEN and ELSE");
+            if(type=="if") {if(!n["condition"].isObject()||!n["then"].isArray()||(n.contains("else")&&!n["else"].isArray()))throw Error("IF needs a condition object, a then array, and an optional else array");
                 auto branches=condition(n["condition"].toObject(),depth+1,wanted<0?path:path+QVector<int>{0});for(int at:branches.first)link(bytes,at,bytes.size());
                 body(n["then"].toArray(),depth+1,trackPath?path+QVector<int>{1}:path);const int end=jump(bytes);for(int at:branches.second)link(bytes,at,bytes.size());
-                body(n["else"].toArray(),depth+1,trackPath?path+QVector<int>{2}:path);link(bytes,end,bytes.size());
+                body(n.contains("else")?n["else"].toArray():QJsonArray{},depth+1,trackPath?path+QVector<int>{2}:path);link(bytes,end,bytes.size());
             }else if(type=="flag") {load(bytes,0,number(n,"flag",0,767));load(bytes,1,number(n,"value",0,1,1));word(bytes,0x71,0x60);}
             else if(type=="squadState") {
                 const int squad=number(n,"squad",0,255);
@@ -98,7 +98,7 @@ struct Compiler {
                 if (sceneRequests) sceneRequests->insert(path, int(bytes.size()));
                 word(bytes,0x10);
             }
-            else if(type=="recruit") {load(bytes,0,number(n,"template",0,555));word(bytes,0x16,number(n,"mode",0,1,1));word(bytes,0x13,22);}
+            else if(type=="recruit") {load(bytes,0,number(n,"template",0,16383));word(bytes,0x16,number(n,"mode",0,1,1));word(bytes,0x13,22);}
             else if(type=="goth"||type=="days") {int amount=number(n,"amount",-32767,32767);if(type=="goth")amount=-amount;load(bytes,0,amount&255);word(bytes,type=="goth"?0x2e:0x17,(amount>>8)&255);}
             else if(type=="chaos") {load(bytes,0,number(n,"value",0,100,50));word(bytes,0x70,0xff);}
             else if(type=="program") {throw Error("Load event program (opcode 0x12) is only valid in world-map routing; use Arrival or Mission completion rules instead");}

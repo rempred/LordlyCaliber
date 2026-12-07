@@ -6,6 +6,7 @@
 #include "app/agent_xrefs.h"
 #include "app/project_save_target.h"
 #include "engine/save_document.h"
+#include "engine/scene_actions.h"
 #include "engine/user_extension.h"
 #include "rebuild/compiler.h"
 #include <QBuffer>
@@ -1690,6 +1691,251 @@ class AgentCliTests : public QObject {
                 QVERIFY(proc.waitForFinished(60000));
                 QCOMPARE(proc.exitCode(), 1);
                 QVERIFY(!QFileInfo::exists(missingOut));
+            }
+        } catch (const std::exception &e) {
+            QFAIL(e.what());
+        }
+    }
+    void crimsonSchismCliReportRegressions() {
+        const QString romFile = qEnvironmentVariable("LORDLY_TEST_ROM");
+        const QString tools = qEnvironmentVariable("LORDLY_N64_TOOLCHAIN");
+        if (romFile.isEmpty() || tools.isEmpty())
+            QSKIP("Private ROM and N64 toolchain required");
+        try {
+            const auto masterRom = Rom::open(romFile);
+            const auto catalog = loadCatalog();
+            const QString libRoot = QStringLiteral(LORDLY_SOURCE_DIR);
+            bool edited = false;
+
+            // 1. scenario.set honors both schema key "allied" and legacy alias "ally".
+            auto pScen = Project::fromRom(masterRom, catalog);
+            runAgentCommands(
+                pScen,
+                QJsonArray{QJsonObject{
+                    {"op", "scenario.set"},
+                    {"key", 1},
+                    {"addSquad", QJsonObject{{"templateRow", 0}, {"allied", true}, {"x", 40}, {"z", 40}}}}},
+                libRoot, tools, edited);
+            pScen.loadScenarios();
+            const auto &tenne = pScen.scenarios()->scenario(1);
+            const int addedRow = int(tenne.layout.deployments.size()) - 1;
+            QVERIFY((u8(tenne.layout.deployments[addedRow], 0) & 128) != 0);
+            runAgentCommands(
+                pScen,
+                QJsonArray{QJsonObject{
+                    {"op", "scenario.set"},
+                    {"key", 1},
+                    {"squad", QJsonObject{{"row", addedRow}, {"allied", false}}}}},
+                libRoot, tools, edited);
+            QCOMPARE(int(u8(pScen.scenarios()->scenario(1).layout.deployments[addedRow], 0) & 128), 0);
+
+            // 2 & 7. event.set accepts top-level row + trees array, optional else on if, and recruit template > 555.
+            auto pEv = Project::fromRom(masterRom, catalog);
+            const QJsonArray customTrees{QJsonObject{
+                {"id", "schism_recruit"},
+                {"name", "Schism custom recruit"},
+                {"group", 1},
+                {"target", 1},
+                {"nodes", QJsonArray{QJsonObject{
+                              {"type", "if"},
+                              {"condition", QJsonObject{{"type", "flag"}, {"flag", 100}, {"value", 0}}},
+                              {"then", QJsonArray{QJsonObject{{"type", "recruit"},
+                                                              {"template", 560},
+                                                              {"mode", 1}}}}}}}}};
+            const auto evRes = runAgentCommands(
+                pEv,
+                QJsonArray{QJsonObject{{"op", "event.set"}, {"row", 4}, {"trees", customTrees}}},
+                libRoot, tools, edited)[0]
+                                   .toObject();
+            QVERIFY(evRes["updated"].toBool());
+
+            // 4. scene.set removeAction on a retail 0xBF separate-control-layout barrier names removeCommand.
+            auto pSceneErr = Project::fromRom(masterRom, catalog);
+            const QString clonedId = runAgentCommands(
+                pSceneErr,
+                QJsonArray{QJsonObject{{"op", "create"},
+                                       {"kind", "scenes"},
+                                       {"name", "Cloned Barrier Check"},
+                                       {"template", 610}}},
+                libRoot, tools, edited)[0]
+                                         .toString();
+            QVERIFY(!clonedId.isEmpty());
+            pSceneErr.loadScenePrograms();
+            SceneId clonedSid;
+            clonedSid.authoredId = clonedId;
+            const auto clonedProg = pSceneErr.scenePrograms()->program(clonedSid);
+            int barrierCmd = -1;
+            for (const auto &act : SceneActions::inspect(clonedProg)) {
+                if (clonedProg.commands[act.command].opcode == 0xbf &&
+                    act.timing != SceneActionTiming::Completion) {
+                    barrierCmd = act.command;
+                    break;
+                }
+            }
+            if (barrierCmd >= 0) {
+                try {
+                    runAgentCommands(
+                        pSceneErr,
+                        QJsonArray{QJsonObject{
+                            {"op", "scene.set"}, {"id", clonedId}, {"removeAction", barrierCmd}}},
+                        libRoot, tools, edited);
+                    QFAIL("Expected removeAction on retail separate-layout 0xBF to guide to removeCommand");
+                } catch (const Error &e) {
+                    const QString msg = QString::fromUtf8(e.what());
+                    QVERIFY2(msg.contains("removeCommand"), qPrintable(msg));
+                }
+            }
+
+            // 5. patch.put with "after": "class-runtime" + autoExpectedSha256:true on func_00249A14
+            //    passes patch.check AND exports cleanly when class-runtime relocates item references.
+            auto pAfter = Project::fromRom(masterRom, catalog);
+            pAfter.createItem("Oathkeeper");
+            const QByteArray retail249a14 = masterRom.bytes().mid(0x249a14, 16);
+            QJsonObject afterPatch{{"id", "after_class_runtime_249a14"},
+                                   {"language", "asm"},
+                                   {"offset", 0x249a14},
+                                   {"address", qint64(0x801a9c14)},
+                                   {"size", 16},
+                                   {"after", "class-runtime"},
+                                   {"autoExpectedSha256", true},
+                                   {"source", QString(".word 0x%1, 0x%2, 0x%3, 0x%4\n")
+                                                  .arg(u32(retail249a14, 0), 8, 16, QChar('0'))
+                                                  .arg(u32(retail249a14, 4), 8, 16, QChar('0'))
+                                                  .arg(u32(retail249a14, 8), 8, 16, QChar('0'))
+                                                  .arg(u32(retail249a14, 12), 8, 16, QChar('0'))}};
+            runAgentCommands(pAfter, QJsonArray{QJsonObject{{"op", "patch.put"}, {"patch", afterPatch}}},
+                             libRoot, tools, edited);
+            const auto checkAfter = runAgentCommands(
+                pAfter, QJsonArray{QJsonObject{{"op", "patch.check"}, {"id", "after_class_runtime_249a14"}}},
+                libRoot, tools, edited)[0]
+                                        .toObject();
+            QVERIFY2(checkAfter["fits"].toBool() && checkAfter["baselineBytesMatch"].toBool() &&
+                         checkAfter["requiresExportContext"].toBool(),
+                     qPrintable(QString::fromUtf8(QJsonDocument(checkAfter).toJson())));
+            QTemporaryDir buildWork;
+            QVERIFY(buildWork.isValid());
+            const auto builtAfter = rebuild(pAfter, tools, buildWork.path());
+            QCOMPARE(builtAfter.image.mid(0x249a14, 16), retail249a14);
+
+            // 8. scene.check steps fade query (0x7f), class actors (0x2a), and dialogue (0xbf)
+            //    all the way to released, and classifies unmodeled roster launch as vmCoverageLimit.
+            auto pSim = Project::fromRom(masterRom, catalog);
+            const auto simBatch = runAgentCommands(
+                pSim,
+                QJsonArray{QJsonObject{{"op", "scene.check"},
+                                       {"selector", 12},
+                                       {"useLaunchPlan", true},
+                                       {"maxUpdates", 2500}},
+                           QJsonObject{{"op", "scene.check"},
+                                       {"selector", 610},
+                                       {"useLaunchPlan", true},
+                                       {"maxUpdates", 600}}},
+                libRoot, tools, edited);
+            const auto sim12 = simBatch[0].toObject();
+            const auto sim610 = simBatch[1].toObject();
+            QVERIFY2(sim12["completed"].toBool() &&
+                         sim12["status"].toString() == "released" &&
+                         sim12["stopCategory"].toString() == "completed",
+                     qPrintable(QString::fromUtf8(QJsonDocument(sim12).toJson())));
+            QVERIFY2(sim610["status"].toString() == "suspended" &&
+                         sim610["stopCategory"].toString() == "vmCoverageLimit",
+                     qPrintable(QString::fromUtf8(QJsonDocument(sim610).toJson())));
+
+            // 3, 9, 10, 11. CLI inline JSON diagnostics + --workspace Stage automation fixes.
+            const QString cliExe =
+                QDir(QCoreApplication::applicationDirPath()).filePath("LordlyCaliber-cli.exe");
+            if (QFileInfo::exists(cliExe)) {
+                // 3a. Malformed inline JSON reports JSON parse error, NOT Win32 filename syntax error.
+                {
+                    QProcess proc;
+                    proc.start(cliExe, {"--rom", romFile, "--commands", "[{op:domains}]"});
+                    QVERIFY(proc.waitForFinished(60000));
+                    QCOMPARE(proc.exitCode(), 1);
+                    const QString err = QString::fromUtf8(proc.readAllStandardError() +
+                                                          proc.readAllStandardOutput());
+                    QVERIFY2(err.contains("Invalid inline --commands JSON"), qPrintable(err));
+                    QVERIFY2(!err.contains("filename, directory name"), qPrintable(err));
+                }
+                // 3b. Valid inline JSON succeeds directly.
+                {
+                    QProcess proc;
+                    proc.start(cliExe, {"--rom", romFile, "--commands", "[{\"op\":\"domains\"}]"});
+                    QVERIFY(proc.waitForFinished(60000));
+                    QCOMPARE(proc.exitCode(), 0);
+                }
+                // 9, 10, 11. Workspace Stage automation: cutsceneScenes select by text under
+                // cutsceneModifiedOnly, pointer click, batched activate count, and synchronous scenePosition.
+                {
+                    QTemporaryDir wsDir;
+                    QVERIFY(wsDir.isValid());
+                    auto pWs = Project::fromRom(masterRom, catalog);
+                    runAgentCommands(
+                        pWs,
+                        QJsonArray{
+                            QJsonObject{{"op", "create"},
+                                        {"kind", "scenes"},
+                                        {"name", "Schism Test Alpha"},
+                                        {"template", 610}},
+                            QJsonObject{{"op", "create"},
+                                        {"kind", "scenes"},
+                                        {"name", "Schism Test Beta"},
+                                        {"template", 610}}},
+                        libRoot, tools, edited);
+                    const QString projPath = wsDir.filePath("schism_ws.lcproject");
+                    pWs.saveArchive(projPath);
+                    const QString wsCmdPath = wsDir.filePath("ws_cmds.json");
+                    QFile wf(wsCmdPath);
+                    QVERIFY(wf.open(QIODevice::WriteOnly));
+                    const QJsonArray wsCmds{
+                        QJsonObject{{"op", "openPage"},
+                                    {"path", QJsonArray{"Story and Cutscenes", "Cutscenes", "Stage"}}},
+                        QJsonObject{{"op", "activate"}, {"name", "cutsceneModifiedOnly"}},
+                        QJsonObject{{"op", "select"},
+                                    {"name", "cutsceneScenes"},
+                                    {"text", "Schism Test Alpha"}},
+                        QJsonObject{{"op", "inspect"}, {"name", "sceneStageTitle"}},
+                        QJsonObject{{"op", "set"}, {"name", "scenePlay"}, {"value", false}},
+                        QJsonObject{{"op", "set"}, {"name", "scenePosition"}, {"value", 40}},
+                        QJsonObject{{"op", "inspect"}, {"name", "scenePosition"}},
+                        QJsonObject{{"op", "activate"}, {"name", "sceneStep"}, {"count", 5}},
+                        QJsonObject{{"op", "inspect"}, {"name", "scenePosition"}},
+                        QJsonObject{{"op", "pointer"},
+                                    {"name", "sceneCanvas"},
+                                    {"action", "click"},
+                                    {"x", 10},
+                                    {"y", 10}},
+                        QJsonObject{{"op", "select"},
+                                    {"name", "cutsceneScenes"},
+                                    {"text", "Nonexistent Scene Name"}}};
+                    wf.write(QJsonDocument(wsCmds).toJson());
+                    wf.close();
+                    QProcess proc;
+                    QProcessEnvironment env = QProcessEnvironment::systemEnvironment();
+                    env.insert("QT_QPA_PLATFORM", "offscreen");
+                    proc.setProcessEnvironment(env);
+                    proc.start(cliExe, {"--rom", romFile, "--project", projPath, "--workspace", wsCmdPath});
+                    QVERIFY(proc.waitForFinished(120000));
+                    const QByteArray wsOut = proc.readAllStandardOutput();
+                    const QByteArray wsErr = proc.readAllStandardError();
+                    const QList<QByteArray> lines = wsOut.trimmed().split('\n');
+                    QVERIFY2(lines.size() >= 12,
+                             qPrintable(QString::fromUtf8(wsOut + "\n" + wsErr)));
+                    auto reply = [&](int idx) {
+                        return QJsonDocument::fromJson(lines[idx]).object();
+                    };
+                    // Line 0 is ready banner; command i is line i+1.
+                    QVERIFY2(reply(3)["ok"].toBool(), qPrintable(QString::fromUtf8(lines[3])));
+                    QCOMPARE(reply(4)["result"].toObject()["text"].toString(),
+                             QString("Schism Test Alpha"));
+                    // set scenePosition 40 reaches 40 synchronously.
+                    QCOMPARE(reply(7)["result"].toObject()["value"].toInt(), 40);
+                    // activate sceneStep count=5 advances to 45 in one command.
+                    QCOMPARE(reply(9)["result"].toObject()["value"].toInt(), 45);
+                    // pointer action:"click" succeeds.
+                    QVERIFY2(reply(10)["ok"].toBool(), qPrintable(QString::fromUtf8(lines[10])));
+                    // Nonexistent scene text must fail explicitly instead of silently returning ok:true.
+                    QVERIFY2(!reply(11)["ok"].toBool(), qPrintable(QString::fromUtf8(lines[11])));
+                }
             }
         } catch (const std::exception &e) {
             QFAIL(e.what());

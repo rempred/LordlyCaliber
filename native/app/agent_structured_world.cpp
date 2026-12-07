@@ -846,11 +846,17 @@ bool tryStructuredWorldOp(Project &p, const QJsonObject &o, QJsonValue &out, boo
                     const auto updated = editSquadMembers(sc.scenario(key).squads[row], members);
                     sc.setSquad(key, row, updated, classes);
                 }
-                if (sq.contains("x") || sq.contains("z") || sq.contains("y") || sq.contains("ally")) {
+                const bool hasAllied = sq.contains("allied") || sq.contains("ally");
+                if (sq.contains("allied") && sq.contains("ally") &&
+                    sq["allied"].toBool() != sq["ally"].toBool())
+                    throw Error("Specify only one of allied or ally (they disagree)");
+                if (sq.contains("x") || sq.contains("z") || sq.contains("y") || hasAllied) {
                     auto dep = sc.scenario(key).layout.deployments[row];
-                    if (sq.contains("ally")) {
+                    if (hasAllied) {
+                        const bool isAllied =
+                            sq.contains("allied") ? sq["allied"].toBool() : sq["ally"].toBool();
                         const quint8 idBits = u8(dep, 0) & 127;
-                        put8(dep, 0, quint8(idBits | (sq["ally"].toBool() ? 128 : 0)));
+                        put8(dep, 0, quint8(idBits | (isAllied ? 128 : 0)));
                     }
                     if (sq.contains("x"))
                         put8(dep, 3, quint8(agentBoundedInt(sq["x"], "x", 0, 255)));

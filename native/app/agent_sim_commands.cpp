@@ -1,6 +1,7 @@
 #include "app/agent_sim_commands.h"
 #include "engine/attack_data.h"
 #include "engine/class_data.h"
+#include "engine/dialogue_session.h"
 #include "engine/dialogues.h"
 #include "engine/effect_player.h"
 #include "engine/map_edits.h"
@@ -116,10 +117,16 @@ bool trySimCommandOp(Project &p, const QJsonObject &o, QJsonValue &out) {
                 playback.supplyLaunchPlan(directors, plans.first());
         }
 
+        playback.actors().allowNewBodyAppearance(true);
+        playback.actors().supplyBodyRows(QVector<QByteArray>(28, QByteArray(248, 0)));
+
         playback.supplyDialogue(SceneResources({1, -1, 0xffff}), SceneDialogue(0));
         playback.dialogue()->context = SceneDialogueContext::preview(
             {QByteArray("Magnus\0", 7), QByteArray("Blue\0", 5), QByteArray("Dio\0", 4),
              QByteArray("Leia\0", 5)});
+        playback.dialogue()->project = [](int) -> std::optional<QPointF> {
+            return QPointF{160.0, 120.0};
+        };
         playback.supplyAudio(
             SceneAudio(LordlyAudioInputs{}, std::array<quint32, 4>{0x7fff, 0x7fff, 0x7fff, 0x7fff}));
 
@@ -133,22 +140,18 @@ bool trySimCommandOp(Project &p, const QJsonObject &o, QJsonValue &out) {
             }
         }
 
+        DialoguePlayback dialoguePlayback(
+            rom, p.dialogues() ? std::optional<Dialogues>(*p.dialogues()) : std::nullopt);
+        const auto baseDialogueEnv = DialoguePlayback::environment(rom);
+        bool autoConfirmLast = false;
+
         int updatesRun = 0;
         int commandsExecuted = 0;
         QSet<quint32> uniqueOpcodes;
         ScenePlayback::Result lastResult = ScenePlayback::Advanced;
 
         while (updatesRun < maxUpdates && !playback.released()) {
-            if (autoConfirm && playback.dialogue()) {
-                auto &resources = playback.dialogue()->resources;
-                for (int slot = 0; slot < 6; ++slot) {
-                    if (resources.active(slot)) {
-                        auto record = resources.record(slot);
-                        put8(record, 0x8a, u8(record, 0x8a) | 1);
-                        resources.supplyRecord(slot, record);
-                    }
-                }
-            }
+            playback.advanceFade();
             lastResult = playback.advance(
                 [](LordlySceneService) { return true; },
                 [](quint32, const QVector<quint32> &, int &) { return true; }, 10000, 64,
@@ -156,6 +159,23 @@ bool trySimCommandOp(Project &p, const QJsonObject &o, QJsonValue &out) {
                     ++commandsExecuted;
                     uniqueOpcodes.insert(opcode);
                 });
+            if ((lastResult == ScenePlayback::Advanced || lastResult == ScenePlayback::Released) &&
+                playback.dialogue()) {
+                auto &state = *playback.dialogue();
+                const int dState = dialoguePlayback.focusedState(state.resources);
+                const quint16 confirmBtn =
+                    (autoConfirm && !autoConfirmLast && (dState == 3 || dState == 6 || dState == 7))
+                        ? quint16(0x8000)
+                        : quint16(0);
+                autoConfirmLast = confirmBtn != 0;
+                auto env = baseDialogueEnv;
+                if (state.context)
+                    state.context->supplyTextSources(env);
+                dialoguePlayback.advance(
+                    state.resources, state.windows, env,
+                    {state.context ? state.context->textParameter() : 0U, confirmBtn, 0,
+                     confirmBtn});
+            }
             ++updatesRun;
             if (lastResult == ScenePlayback::Released || lastResult == ScenePlayback::Suspended ||
                 lastResult == ScenePlayback::Budget)
@@ -183,17 +203,33 @@ bool trySimCommandOp(Project &p, const QJsonObject &o, QJsonValue &out) {
             : lastResult == ScenePlayback::Suspended ? QStringLiteral("suspended")
             : lastResult == ScenePlayback::Budget    ? QStringLiteral("instructionBudgetExceeded")
                                                      : QStringLiteral("maxUpdatesReached");
+        const QString reason = playback.reason();
+        const bool vmCoverage =
+            lastResult == ScenePlayback::Suspended &&
+            (reason.contains("not modeled", Qt::CaseInsensitive) ||
+             reason.contains("requires", Qt::CaseInsensitive) ||
+             reason.contains("unmodeled", Qt::CaseInsensitive) ||
+             reason.contains("renderer", Qt::CaseInsensitive) ||
+             reason.contains("projection", Qt::CaseInsensitive) ||
+             reason.contains("mode-zero", Qt::CaseInsensitive));
+        const QString stopCategory =
+            lastResult == ScenePlayback::Released    ? QStringLiteral("completed")
+            : lastResult == ScenePlayback::Budget    ? QStringLiteral("budgetExceeded")
+            : lastResult == ScenePlayback::Suspended ? (vmCoverage ? QStringLiteral("vmCoverageLimit")
+                                                                   : QStringLiteral("scriptError"))
+                                                     : QStringLiteral("maxUpdatesReached");
         QJsonObject res{{"selector", selector},
                         {"completed", playback.released()},
                         {"status", statusStr},
+                        {"stopCategory", stopCategory},
                         {"updatesRun", updatesRun},
                         {"commandsExecuted", commandsExecuted},
                         {"opcodesVisited", opcodesJson},
                         {"selectedSceneEntered", playback.selectedSceneEntered()},
                         {"activeActors", activeActors},
                         {"writtenStoryFlags", writtenFlags}};
-        if (!playback.reason().isEmpty())
-            res["reason"] = playback.reason();
+        if (!reason.isEmpty())
+            res["reason"] = reason;
         out = res;
         return true;
     }

@@ -953,8 +953,15 @@ QJsonObject agentRoutineCheck(const Rom &original, const QString &library,
                                                    {"original", left},
                                                    {"candidate", right},
                                                    {"allowed", allowed}});
-                    if (!allowed)
-                        failures.append("Unexpected observation difference: " + o.name);
+                    if (!allowed) {
+                        if (o.name == "v0")
+                            failures.append(
+                                "Unexpected observation difference: v0 (v0 is auto-observed by "
+                                "default; add \"v0\" to allowDifferences with expectOriginal and "
+                                "expectCandidate, or observe register v0 explicitly)");
+                        else
+                            failures.append("Unexpected observation difference: " + o.name);
+                    }
                 }
             }
             if (a.calls != b.calls && !c.value("allowStubDifferences").toBool(false))

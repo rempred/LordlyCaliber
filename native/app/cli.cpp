@@ -317,19 +317,41 @@ int main(int argc, char **argv) {
         QJsonArray commandResults;
         if (hasCommands) {
             const auto path = commandsSource;
-            QFile input(path);
-            const bool opened = path == "-" ? input.open(stdin, QIODevice::ReadOnly)
-                                            : input.open(QIODevice::ReadOnly);
-            if (!opened)
-                throw lordly::Error("Cannot read commands: " + input.errorString());
+            const auto trimmed = path.trimmed();
+            const bool looksLikeInlineJson =
+                trimmed.startsWith('[') || trimmed.startsWith('{');
+            QByteArray rawCommands;
+            if (path == "-") {
+                QFile input;
+                if (!input.open(stdin, QIODevice::ReadOnly))
+                    throw lordly::Error("Cannot read commands from stdin: " + input.errorString());
+                rawCommands = input.readAll();
+            } else {
+                QFile input(path);
+                if (input.open(QIODevice::ReadOnly)) {
+                    rawCommands = input.readAll();
+                } else if (looksLikeInlineJson) {
+                    rawCommands = trimmed.toUtf8();
+                } else {
+                    throw lordly::Error("Cannot read commands file \"" + path + "\": " +
+                                        input.errorString());
+                }
+            }
             QJsonParseError error;
-            auto rawCommands = input.readAll();
             if (rawCommands.startsWith(QByteArray::fromHex("efbbbf")))
                 rawCommands.remove(0, 3);
             const auto request = QJsonValue::fromJson(rawCommands, &error);
-            if (error.error != QJsonParseError::NoError)
+            if (error.error != QJsonParseError::NoError) {
+                if (looksLikeInlineJson)
+                    throw lordly::Error(
+                        QString("Invalid inline --commands JSON at byte %1: %2. In PowerShell, "
+                                "pass a file path (--commands commands.json) or pipe via stdin "
+                                "(--commands -) so shell quoting does not strip quotes.")
+                            .arg(error.offset)
+                            .arg(error.errorString()));
                 throw lordly::Error(QString("Invalid command JSON at byte %1: %2. Expected an array such as [{\"op\":\"domains\"}].")
                                         .arg(error.offset).arg(error.errorString()));
+            }
             if (request.isObject())
                 throw lordly::Error("Expected a JSON array of commands; received an object. Wrap the operation in [ ].");
             if (!request.isArray())

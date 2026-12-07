@@ -357,6 +357,26 @@ class AgentRoutineCheckTests : public QObject {
         const auto pairedRes = check(origClamp, candClamp, missingObsCase);
         QVERIFY2(pairedRes.value("passed").toBool() && pairedRes.value("conclusive").toBool(),
                  qPrintable(QString::fromUtf8(QJsonDocument(pairedRes).toJson())));
+
+        // 4. Explicitly declaring {"name": "v0", "register": "v0"} works (no "v0 is built in" error),
+        //    and omitting v0 from allowDifferences produces actionable guidance.
+        QJsonObject explicitV0Case{
+            {"name", "v0-explicit"},
+            {"observe", QJsonArray{QJsonObject{{"name", "v0"}, {"register", "v0"}}}},
+            {"allowDifferences", QJsonArray{"v0"}},
+            {"expectOriginal", QJsonObject{{"v0", 10}}},
+            {"expectCandidate", QJsonObject{{"v0", 25}}}};
+        const auto explicitRes = check(origRet, candRet, explicitV0Case);
+        QVERIFY2(explicitRes.value("passed").toBool() && explicitRes.value("conclusive").toBool(),
+                 qPrintable(QString::fromUtf8(QJsonDocument(explicitRes).toJson())));
+
+        QJsonObject unexpectedV0Case{{"name", "v0-unallowed"}};
+        const auto unallowedRes = check(origRet, candRet, unexpectedV0Case);
+        QVERIFY(!unallowedRes.value("passed").toBool());
+        const QString v0FailText = QString::fromUtf8(
+            QJsonDocument(firstCase(unallowedRes)["failures"].toArray()).toJson());
+        QVERIFY2(v0FailText.contains("v0 is auto-observed") && v0FailText.contains("allowDifferences"),
+                 qPrintable(v0FailText));
     }
 };
 QTEST_GUILESS_MAIN(AgentRoutineCheckTests)

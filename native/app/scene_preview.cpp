@@ -1085,7 +1085,11 @@ bool ScenePreview::eventFilter(QObject *object, QEvent *event) {
     if (object == view_ && event->type() == QEvent::KeyPress && current_ &&
         (!current_->playback.panels().empty() || hasDialogue() || scriptInputControls_)) {
         const auto key = static_cast<QKeyEvent *>(event);
-        const quint16 bit = key->key() == Qt::Key_A      ? 0x8000
+        const bool confirmKey =
+            key->key() == Qt::Key_A || key->key() == Qt::Key_Z || key->key() == Qt::Key_Space ||
+            ((key->key() == Qt::Key_Return || key->key() == Qt::Key_Enter) &&
+             !current_->playback.skipArmed());
+        const quint16 bit = confirmKey                   ? 0x8000
                             : key->key() == Qt::Key_B    ? 0x4000
                             : key->key() == Qt::Key_Up   ? 0x800
                             : key->key() == Qt::Key_Down ? 0x400
@@ -2322,6 +2326,10 @@ void ScenePreview::scrubToUpdate(int tick) {
     stop();
     scrubAutoAdvance_ = true;
     beginSeek(tick, -1);
+}
+void ScenePreview::waitForSeekComplete() {
+    for (int guard = 0; guard < 1000 && (preparing_ || seekTarget_ >= 0); ++guard)
+        continueSeek();
 }
 void ScenePreview::setPreferredChoiceOption(int option) {
     preferredChoiceOption_ = option == 2 ? 2 : 1;

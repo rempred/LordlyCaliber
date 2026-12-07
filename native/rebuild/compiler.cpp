@@ -2477,7 +2477,9 @@ BuildResult rebuild(const Project &input, const QString &toolsRoot, const QStrin
         }
         return ranges;
     });
-    addUserPatches(exportPlan, p.codePatches(), compiler, directory, result.report);
+    QVector<QPair<qsizetype, QByteArray>> preUserPatchSnapshots;
+    addUserPatches(exportPlan, p.codePatches(), compiler, directory, result.report, p.rom().bytes(),
+                   &preUserPatchSnapshots);
     result.image = exportPlan.run(stepInventory);
     compiler.verifyProjectModules(result.report);
     result.report << QString("Checked write ownership across %1 changed export steps").arg(exportPlan.changedSteps());
@@ -2620,11 +2622,19 @@ BuildResult rebuild(const Project &input, const QString &toolsRoot, const QStrin
             // authenticated by reverse-reopen domain readers. Verify all structured domains
             // with non-composed user-patch spans masked back to source ROM bytes.
             QByteArray unpatched = result.image;
-            for (const auto &r : userRanges) {
-                if (r.begin >= 0 && r.end > r.begin && r.end <= p.rom().bytes().size() &&
-                    r.end <= unpatched.size())
-                    unpatched.replace(r.begin, r.end - r.begin,
-                                      p.rom().bytes().mid(r.begin, r.end - r.begin));
+            if (!preUserPatchSnapshots.isEmpty()) {
+                for (int i = preUserPatchSnapshots.size() - 1; i >= 0; --i) {
+                    const auto &[at, orig] = preUserPatchSnapshots[i];
+                    if (at >= 0 && at + orig.size() <= unpatched.size())
+                        unpatched.replace(at, orig.size(), orig);
+                }
+            } else {
+                for (const auto &r : userRanges) {
+                    if (r.begin >= 0 && r.end > r.begin && r.end <= p.rom().bytes().size() &&
+                        r.end <= unpatched.size())
+                        unpatched.replace(r.begin, r.end - r.begin,
+                                          p.rom().bytes().mid(r.begin, r.end - r.begin));
+                }
             }
             Rom::updateChecksum(unpatched);
             verifyReopenedImage(unpatched);

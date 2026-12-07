@@ -691,7 +691,7 @@ class TreeDialog:public QDialog {
             const int selectedClass=selected>=0&&selected*35+35<=recruitmentTemplates.size()?u8(recruitmentTemplates,selected*35):-1;
             QMap<int,QString> classes,variants;
             QMap<int,int> firstTemplate;
-            for(int id=0;id<556&&id*35+35<=recruitmentTemplates.size();++id) {
+            for(int id=0;id*35+35<=recruitmentTemplates.size();++id) {
                 const int classId=u8(recruitmentTemplates,id*35);
                 if((classId<=0&&classId!=selectedClass)||classId>=project->records(Table::Classes).size()) continue;
                 classes[classId]=project->record(Table::Classes,classId).name;
