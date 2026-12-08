@@ -6,11 +6,14 @@ Person of Lordly Caliber* on Nintendo 64 (N64), with visual tools for classes, i
 story events, sprites and combat animations.
 
 **[Download the latest Windows release](https://github.com/rempred/LordlyCaliber/releases/latest)**
+· **[Ogre Battle 64 Player's Companion (Game Mechanics Wiki)](https://rempred.github.io/LordlyCaliber/)**
 · [User guide](native/README.md)
 · [Agent CLI and custom code patches](native/docs/agent-cli.md)
 · [Release notes](https://github.com/rempred/LordlyCaliber/releases)
 · [Report a bug](https://github.com/rempred/LordlyCaliber/issues)
 · [How to contribute](CONTRIBUTING.md)
+
+> **Looking for Ogre Battle 64 game mechanics?** Read the interactive **[Ogre Battle 64: Player's Companion](https://rempred.github.io/LordlyCaliber/)**, a 19-chapter decompilation-verified wiki covering damage, elements, accuracy, Unity, status effects, alignment, automatic class changes, experience, growth, wild monsters, item drops, items, equipment, squads, Chaos Frame, shops, and scenario rewards.
 
 ## What you can edit
 
