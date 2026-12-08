@@ -7,7 +7,7 @@ Technical reference for the 45-entry consumable/quest-item table (`0x000645CC`),
 ## Consumable Master Table & Army Inventory
 
 - **Master Table (`45` records × `12` bytes, `z64 0x000645CC`)**: Record `0` sentinel + IDs `1..44` (`price`, `flagHi`, `tier` target mode `1` character / `2` squad, `metadata` byte `+5` where `0` = squad-carriable).
-- **Live Army Consumable List (`RAM 0x80193AC0`, `40 × 4`-byte records)**: `[u16BE itemId, u8 assignedCount, u8 totalOwned]`. Carried items remain included in `totalOwned`; `func_00041674` recounts `assignedCount` across occupied player squads, and Army UI displays `available = totalOwned - assignedCount`.
+- **Live Army Consumable List (`RAM 0x80193AC0`, `40 × 4`-byte records)**: `[u16BE itemId, u8 assignedCount, u8 totalOwned]`. Carried items remain included in `totalOwned`; `inventory_recount_equipped` recounts `assignedCount` across occupied player squads, and Army UI displays `available = totalOwned - assignedCount`.
 - **Squad Carried-Item Slots (`saved +0x0D..+0x16` `u8[10]`, `active +0x22..+0x34` `u16[10]`)**:
   - **Squad Capacity**: `sum(class.B59)` (`classes.itemCapacity`, resolved via `B57` rule; Soldiers use `1/1` = `2` slots; regular humans `1..2`; max `10` per squad).
   - **Save Codec Width**: Regular battery saves pack each carried consumable ID in **5 bits (`0..31`)**; retail carriable IDs (`byte +5 == 0`) are **`1..20` and `24..31`**.

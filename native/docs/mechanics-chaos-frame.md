@@ -13,7 +13,7 @@ Technical reference for the global Chaos Frame byte (`0x801936A9`), stronghold t
   2. Player stronghold takeover (`func_0010DDB4` -> `func_0012FBB8`: `-5..+2`).
   3. Enemy stronghold recapture (`func_001172B0` -> `func_0012FDFC`: `-2` unless site Morale is `0xFF`).
   4. Resident event-script interpreter (`func_00046854`, property `0xFF`: clamped `±5/10/15/20`).
-  5. Director bytecode command `0xB6` (`func_00045cb0` clamp helper; unused in retail streams).
+  5. Director bytecode command `0xB6` (`chaos_frame_adjust` clamp helper; unused in retail streams).
 
 ## Stronghold Takeover Formula (`func_0012FBB8`)
 
@@ -78,7 +78,7 @@ In the 115-row event directory (`0x003A5668`, interpreted by `func_00046854`), C
 | `func_0010DDB4` | `game/accepted/library/src/lib/func_0010ddb4.c` | `0x0010DDB4` | `0x801B9674` | Site entry handler calling `func_0012FBB8` & setting flag `0x0002` |
 | `func_0012FDFC` | `game/accepted/library/src/overlays/descriptor_07/func_0012FDFC.c` | `0x0012FDFC` | `0x801DB6BC` | Enemy recapture `-2` CF penalty (`siteMoraleRaw != 0xFF`) |
 | `func_00046854` | `game/accepted/library/src/lib/func_00046854.c` | `0x00046854` | `0x80170954` | Event-script VM (`property 0xFF` reads at `0x470EC`, writes at `0x47360`) |
-| `func_00045cb0` | `game/accepted/library/src/lib/func_00045cb0.c` | `0x00045CB0` | `0x8016FDB0` | Director `0xB6` CF clamp helper |
+| `chaos_frame_adjust` | `game/accepted/library/src/lib/chaos_frame_adjust.c` | `0x00045CB0` | `0x8016FDB0` | Director `0xB6` CF clamp helper |
 | `func_00042800` | `game/accepted/library/src/lib/func_00042800.c` | `0x00042800` | `0x8016C900` | New-game `ChaosFrame = 50` initializer |
 | `chaos-task.c` | `game/tools/chaos-task.c`, `chaos-module.s` | relocated | relocated | Army Management live Chaos Frame counter (`chaosFrameCounter`) |
 

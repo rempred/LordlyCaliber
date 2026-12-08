@@ -20,8 +20,8 @@ Unity has **one** gameplay consumer in the entire ROM: the initial activation ro
 | Representation / Event | Location & Width | Exact Rule & Owner |
 |---|---|---|
 | **Persistent squad table** | `0x801971F0 + squadIdx * 25 + 0x0C` (`u8`; 7-bit `0..127` in battery save) | Read directly by `func_0022F580` in battle (`squadIdx` from `0x801976DC` player or `0x801976E8` opponent). |
-| **Active Army squad copy** | `*(0x80196AF8) + 0x117C + slot * 0x36 + 0x1F` (`u8`) | Copied in by `func_000C15F0` and written back by `func_000C1D68`. |
-| **Battle win progression** | `newUnity = min(oldUnity + 5, 99)` | `func_002152FC` (`z64 0x00215710..0x0021577C`) when `result +0x6068 == 0` and `playerSquad < 30`. |
+| **Active Army squad copy** | `*(0x80196AF8) + 0x117C + slot * 0x36 + 0x1F` (`u8`) | Copied in by `army_org_unpack_workspace` and written back by `func_000C1D68`. |
+| **Battle win progression** | `newUnity = min(oldUnity + 5, 99)` | `battle_set_result_phase` (`z64 0x00215710..0x0021577C`) when `result +0x6068 == 0` and `playerSquad < 30`. |
 | **Flag of Unity (`consumable 20` / `0x14`)** | `newUnity = min(oldUnity + (PRNG() % 5) + 1, 100)` | `func_000c9850` (`z64 0x000CA35C..0x000CA3A4`). |
 | **Non-player template init** | `0x50` (`80`) | `func_00105CC0` initializes non-player unit records `32..48` from templates at `z64 0x0013CCC0`. |
 | **Army composition resets** | Resets to `0` on ordinary nonleader reserve removal/placement (`func_000B7C7C`) | **Retained** on direct inter-squad move/swap (`func_000B7978`), leader change (`func_000B7910`), and Soldier group create/disband (`func_000B8160` / `func_000B7EA4`). |
@@ -75,7 +75,7 @@ Unity has **one** gameplay consumer in the entire ROM: the initial activation ro
 - **Category Filter (`0x008AC5F6`)**: Keeps all 3 for `(T1/T2)^3` or `T3+T3+T3`; drops the lone `T3` from `(T1/T2)+(T1/T2)+T3` (2-caster fallback); drops the lone `T1/T2` from `(T1/T2)+T3+T3` (2-caster fallback).
 - **Element Filter (`0x008AC4C6`)**: Keeps all 3 if same element or one of the 6 cross-element pairs above; if 2+1 incompatible elements, keeps the duplicated element pair; if 3 distinct elements, reduces to a deterministic pair (`W+F+E -> F+E`, `W+F+Wa/V/B -> W+F`, `W+E+Wa -> W+Wa`, `W+E+B -> W+B`, `W+E+V -> reject`, etc.). Unselected 3rd caster acts solo afterward!
 - **All-Three Outputs**: `24` same-element `(T1/T2)^3`, `72` cross-element `(T1/T2)^3` (`Low`: `A1+A1+B1`/`A1+B1+B1`; `Mid`: one `T2`; `High`: two or three `T2`s, with `71+79+81 -> 127` exception), and `12` cross-element `T3` triples (`A3+A3+B3` / `A3+B3+B3 -> 116, 109, 123, 130, 137, 144`).
-- **Retail 3-Caster Power Bug (`func_0022F580`)**: 2-caster spells average caster offense `A` and multiply by `1.5×`. In the 3-caster branch of retail `func_0022F580`, the code multiplies `actions_used` instead of the averaged offense sum before `func_0023697C`, collapsing 3-caster `A` to near zero (clamped to `baseDiff = 1`). Fixable via C adaptation of `game/attacks/attack-combined.c`!
+- **Retail 3-Caster Power Bug (`func_0022F580`)**: 2-caster spells average caster offense `A` and multiply by `1.5×`. In the 3-caster branch of retail `func_0022F580`, the code multiplies `actions_used` instead of the averaged offense sum before `battle_compute_attack_amount`, collapsing 3-caster `A` to near zero (clamped to `baseDiff = 1`). Fixable via C adaptation of `game/attacks/attack-combined.c`!
 
 ## Soldier Multi-Group Charge (`func_00230A9C`)
 
@@ -83,8 +83,8 @@ Accepted pure-C `func_00230A9C` (z64 `0x00230A9C`, Battle RAM `0x801ED7CC`):
 1. Selects `2` or `3` living, unpetrified, awake, unparalyzed **Soldier** groups (`secondary_class == 1`) in the bucket whose `func_00233ED4` target matches, provided `tactic != 1` (`Attack Strongest`).
 2. Rolls one outer hit check `func_002365BC(selected[0], target, ...)`.
 3. On hit, loops over each participating Soldier group (`i = 0..selectedCount-1`) and each living sub-member (`primary_children[0..2] != NULL`, up to `9` Soldiers), incrementing `hitCount` whenever `func_00022e60() % 100 < innerH`.
-4. Multiplies `func_00235754(selected[0], target)` by `D_801F68D0[hitCount]` (z64 `0x00239BA0`, RAM `0x801F68D0`):
-   - `hitCount 0..9` multipliers: **`[0.0, 0.6, 0.8, 1.0, 1.3, 1.6, 2.0, 2.3, 2.6, 3.0]`** (`3` hits = `1.0×`, `6` hits = `2.0×`, `9` hits = `3.0×`), then passes through `func_0023697C`!
+4. Multiplies `battle_compute_physical_attack_power(selected[0], target)` by `D_801F68D0[hitCount]` (z64 `0x00239BA0`, RAM `0x801F68D0`):
+   - `hitCount 0..9` multipliers: **`[0.0, 0.6, 0.8, 1.0, 1.3, 1.6, 2.0, 2.3, 2.6, 3.0]`** (`3` hits = `1.0×`, `6` hits = `2.0×`, `9` hits = `3.0×`), then passes through `battle_compute_attack_amount`!
 
 ## Modder reference
 
@@ -101,7 +101,7 @@ Accepted pure-C `func_00230A9C` (z64 `0x00230A9C`, Battle RAM `0x801ED7CC`):
 | `attack-combined.c` | `game/attacks/attack-combined.c` | relocated | relocated | Editor adaptation of `func_0022F580` for custom attack/stream rules |
 | `func_00230A9C` | `game/accepted/library/src/battle/func_00230A9C.c` | `0x00230A9C` | `0x801ED7CC` | Soldier 2/3-group Charge (`secondary_class == 1`, `D_801F68D0` `0.0..3.0×`) |
 | `func_0020D814` | `game/accepted/library/src/overlays/descriptor_10/func_0020D814.c` | `0x0020D814` | `0x801CA384` | Reads active tactic (`== 1` `Attack Strongest` aborts Charge & Combined Spells) |
-| `func_00239338` | `game/accepted/library/src/lib/func_00239338.c` | `0x00239338` | `0x801F6068` | Prefix-trie walker helper |
+| `battle_evaluate_combined_attack_amounts` | `game/accepted/library/src/lib/battle_evaluate_combined_attack_amounts.c` | `0x00239338` | `0x801F6068` | Prefix-trie walker helper |
 | `func_002397D4` | *(ASM / trie driver)* | `0x002397D4` | `0x801F6504` | Evaluates `0x008AC4C6` / `0x008AC5F6` / `0x008AC656` recipe tries |
 | `func_00210730` / `079C` / `0820` | `game/accepted/library/src/overlays/descriptor_10/func_00210730.c`.. | `0x00210730`.. | `0x801CD2A0`.. | Element, output, and category trie traversal wrappers |
 

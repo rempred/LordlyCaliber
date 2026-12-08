@@ -3561,6 +3561,8 @@ class SaveDocumentTests : public QObject {
                                 8); // Bounded output must reject expansion beyond declared chunk.
             QVERIFY_THROWS_EXCEPTION(Error, SaveDocument::open(rom, rzip));
             const auto goldenPath = QFileInfo(path).dir().filePath("tools/pj64_golden.sra");
+            if (!QFileInfo::exists(goldenPath))
+                QSKIP("Private golden save tools/pj64_golden.sra not supplied");
             QFile golden(goldenPath);
             QVERIFY(golden.open(QIODevice::ReadOnly));
             const auto goldenBytes = golden.readAll();

@@ -11,28 +11,28 @@ You can trace functions, read C/ASM sources, search literal struct offsets, and 
 ```json
 [
   {"op": "search", "query": "legion", "limit": 10},
-  {"op": "symbol", "name": "func_002335E0"},
+  {"op": "symbol", "name": "battle_count_legion_support_soldiers"},
   {"op": "symbol", "address": "0x801efaa0"},
-  {"op": "read", "symbol": "func_002335E0", "startLine": 1, "endLine": 90},
-  {"op": "read", "symbol": "func_002152FC", "startLine": 1, "endLine": 60},
+  {"op": "read", "symbol": "battle_count_legion_support_soldiers", "startLine": 1, "endLine": 90},
+  {"op": "read", "symbol": "battle_set_result_phase", "startLine": 1, "endLine": 60},
   {"op": "find", "query": "0x82e", "scope": "c", "limit": 30},
   {"op": "xrefs", "address": "0x801969b8", "size": 110},
-  {"op": "assembly", "symbol": "func_002152FC", "count": 20},
+  {"op": "assembly", "symbol": "battle_set_result_phase", "count": 20},
   {"op": "region", "offset": "0x002152FC"}
 ]
 ```
 
-- **`read` by `symbol`:** Resolves to the accepted C file in `rom-owners.json` when one exists (`sourceKind: "c"`), or automatically disassembles the physical `asm/original/rev0/*.s` region (`sourceKind: "asm"`). Supports `line`/`count` and `startLine`/`endLine`.
+- **`read` by `symbol`:** Resolves to the accepted C file in `rom-owners.json` when one exists (`sourceKind: "c"`), or automatically disassembles the physical `asm/original/rev0/*.s` region (`sourceKind: "asm"`). Both semantic function names (such as `battle_count_legion_support_soldiers`) and legacy `func_XXXXXXXX` owner aliases work in `symbol`, `read`, `assembly`, `patch.put` (`owner`), and `routine.check`. Supports `line`/`count` and `startLine`/`endLine`.
 - **`find` without `path`:** Searches literal substrings (such as struct offsets `0x82e` or `+ 24`) across `"scope": "c"`, `"reference"`, `"sources"`, `"asm"`, or `"all"` without punctuation tokenization loss.
-- **`assembly` without `address`:** Accepts `{"op": "assembly", "symbol": "func_002152FC", "count": 16}` or `{"op": "assembly", "offset": "0x002152FC", "count": 16}`, inferring the overlay RAM address from `rom-index.json` when unambiguous.
+- **`assembly` without `address`:** Accepts `{"op": "assembly", "symbol": "battle_set_result_phase", "count": 16}` or `{"op": "assembly", "offset": "0x002152FC", "count": 16}`, inferring the overlay RAM address from `rom-index.json` when unambiguous.
 - **`xrefs` with auto-inferred `space: "ram"`:** Passing `"address": "0x801969b8"` automatically infers `"space": "ram"` for KSEG0/KSEG1 RDRAM (`0x80000000..0x807fffff`) and reports `incomingCalls`, `incomingDataAccesses` (`%hi/%lo` reads/writes), `incomingDataPointers` (jump/callback tables), `outgoingCalls`, and overlay `coexistence`.
-- **Full source snapshot (`--extract-sources`):** Run `LordlyCaliber-cli --rom game.v64 --extract-sources "OB64 Sources"` when you want all 3,379+ matching C files, annotated `.s` files, `matching-c.tsv`, `regions.tsv`, `callees.tsv`, and `assets.tsv` extracted to disk for local `rg` searches.
+- **Full source snapshot (`--extract-sources`):** Run `LordlyCaliber-cli --rom game.v64 --extract-sources "OB64 Sources"` when you want all 4,152+ matching C files (4,283 accepted targets), annotated `.s` files, `matching-c.tsv`, `regions.tsv`, `callees.tsv`, and `assets.tsv` extracted to disk for local `rg` searches.
 
 ---
 
 ## 2. Authoring C & MIPS assembly patches
 
-Choose the right patch mode for your change (see [agent-extension-selection.md](agent-extension-selection.md) for the full N64 RAM map):
+Choose the right patch mode for your change (see [agent-extension-selection.md](agent-extension-selection.md) for the full N64 RAM map). Both named C owners and `expansionPak` C modules can `#include` the bundled shared domain headers under `game/` (including `game/character_record.h`, `game/class_entry.h`, `game/equipment_data.h`, `game/map_unit.h`, `game/army_records.h`, `game/battle_clash.h`, and `game/army_org.h`):
 
 | Mode | Patch fields | Best for |
 | --- | --- | --- |

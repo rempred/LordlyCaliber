@@ -6,7 +6,7 @@ Technical reference for manual Army class-change eligibility (`func_000BEDB8`), 
 
 ## Manual Class-Change Architecture
 
-Manual class changes in the Army menu read **three separate data structures** (never `class B53..B56`, which only control level-1..N stat initialization history in `func_00044934`):
+Manual class changes in the Army menu read **three separate data structures** (never `class B53..B56`, which only control level-1..N stat initialization history in `class_resolve_history_at_level`):
 
 1. **Class-Line Table (`z64 0x000DBD2C`, Army RAM `0x801EF2CC`, 81 × 2-byte rows for `0x00..0x50`, `FF FF` terminator)**:
    - `byte 0 & 0x0F`: `familyId` (`0` None, `1` Male, `2` Female, `3` Angels, `4` Undead, `5` Hawkmen, `6` Dragons, `7` Wyrms, `8` Griffins, `9` Hellhounds, `10` Golems; extended by editor `game/promotion/family-lookup.c`).
@@ -82,4 +82,4 @@ When confirmed:
 
 ### Verification & Edge Cases
 - **Never Patch Stat Gates at Observed Heap Addresses (`0x80237C10` / `0x80231DC0`)**: The 648-byte stat-gate table is dynamically heap-allocated from LZSS ROM (`0x023CDECE` or relocated `OBSG` at `0x027B0800`); always use `promotion.set`!
-- **`B53..B56` (`baseClass` / `intermediateClass`) Do NOT Unlock Promotions**: Editing `baseClass` only changes back-calculated stats for newly generated characters (`func_0004501C`); use `promotion.set` for menu eligibility.
+- **`B53..B56` (`baseClass` / `intermediateClass`) Do NOT Unlock Promotions**: Editing `baseClass` only changes back-calculated stats for newly generated characters (`character_init_stats_to_level`); use `promotion.set` for menu eligibility.

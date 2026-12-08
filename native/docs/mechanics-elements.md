@@ -22,9 +22,9 @@ Technical reference for character innate Element (`+0x1A`), action/weapon/spellb
 
 ## Character Innate Element (`character +0x1A` -> `actor +0x33`)
 
-- **Creation (`func_0004501C`)**: Reads class `B58` (`statOff+58`) via the `B57` class-copy rule. If `B58 == 0xFF`, assigns `(func_0002CBCC() % 4) + 1` (`1..4`); otherwise copies `B58` verbatim. Never changed by promotion or evolution.
+- **Creation (`character_init_stats_to_level`)**: Reads class `B58` (`statOff+58`) via the `B57` class-copy rule. If `B58 == 0xFF`, assigns `(func_0002CBCC() % 4) + 1` (`1..4`); otherwise copies `B58` verbatim. Never changed by promotion or evolution.
 - **Three Runtime Consumers**:
-  1. **5×5 Element Matchup (`D_801F6A14`)** in offense context (`func_00234B54` / `func_002351D4`), defense context (`func_00234E68`), and elemental resistance (`func_0023697C`).
+  1. **5×5 Element Matchup (`D_801F6A14`)** in offense context (`battle_compute_physical_attack_modifier` / `battle_compute_magic_attack_modifier`), defense context (`battle_compute_target_defense_modifier`), and elemental resistance (`battle_compute_attack_amount`).
   2. **Plain Spellbook (`0x00F3`) Element Conversion (`func_0004440C`)**: Adds `actor->element` (`1..4`) to `0x00F3` -> `0x00F4..0x00F7` (`Book of Wind..Water`); `0` falls back to front-row action (`B43`).
   3. **Young Dragon Evolution (`func_00219730`)**: Rows `2..5` match `actor->element` (`1..4`) for Thunder/Red/Earth/Blue Dragon.
 
@@ -46,16 +46,16 @@ Opposed pairs are **Wind (1) ↔ Earth (3)** and **Flame (2) ↔ Water (4)**. Re
 ## Attack Element & Spell-Weapon Synergy (`func_0022EF50` & `func_00234A88`)
 
 1. **Weapon-based attacks (`D1 == 15` or `255`)**: Use first equipped weapon's `B1` (`0` Physical if unarmed).
-2. **Template spells (`D1 == 8`, IDs `45..48, 145`)**: Check first equipped **Spellbook** (`func_00045A50`) first; only if none is worn, check first equipped **Weapon** (`func_00045934`). Drakonite books (`0xF9..0xFC`) resolve to actions `99..102` (`D1 == 7`).
-3. **Auto-T2 (`49` Evocation, `50` Ninja Art)**: Evaluates `57, 65, 73, 81, 93` against the target via `func_00237750` and casts the highest-damage spell.
+2. **Template spells (`D1 == 8`, IDs `45..48, 145`)**: Check first equipped **Spellbook** (`equipment_find_spellbook`) first; only if none is worn, check first equipped **Weapon** (`equipment_find_weapon`). Drakonite books (`0xF9..0xFC`) resolve to actions `99..102` (`D1 == 7`).
+3. **Auto-T2 (`49` Evocation, `50` Ninja Art)**: Evaluates `57, 65, 73, 81, 93` against the target via `battle_resolve_single_attack_amount` and casts the highest-damage spell.
 4. **Weapon × Spell Synergy (`func_00234A88`, `7 × 7` table at `z64 0x00239D14`)**: Adds **`+2%`** to Magic Power `ctxA` when first weapon's element matches the spell, **`-2%`** when opposed (`gameRules.weaponAffinity`). **Unarmed bug**: When `weaponId == 0`, `func_00234A88` reads before the table (`Phys -65, Wind 0, Flame +16, Earth +8, Water +7, Virtue -36, Bane +93`).
 
-## Resistance Formula (`func_0023697C`)
+## Resistance Formula (`battle_compute_attack_amount`)
 
 Class records store 7 unsigned resistance bytes (`statOff + B24..B30`, retail `40..96` for playable/monster classes, ~`45..50` human baseline); items store 7 signed modifiers (`statOff + B13..B19`):
 
 ```c
-/* Accepted pure C: game/accepted/library/src/lib/func_0023697C.c */
+/* Accepted pure C: game/accepted/library/src/lib/battle_compute_attack_amount.c */
 resistance = clamp(classRes[col] + sum(itemRes[col] for 4 slots) + defenderMatchupTerm, 0.0f, 100.0f);
 damageKept = (100.0f - resistance) / 100.0f;
 ```
@@ -85,11 +85,11 @@ damageKept = (100.0f - resistance) / 100.0f;
 
 | Symbol | Pure-C / Adaptation File | z64 ROM | Runtime RAM | Role |
 |---|---|---:|---:|---|
-| `func_0004501C` | `game/accepted/library/src/lib/func_0004501C.c` | `0x0004501C` | `0x8016F11C` | Initializes character `+0x1A` from class `B58` (`0xFF` -> `1..4` random) |
+| `character_init_stats_to_level` | `game/accepted/library/src/lib/character_init_stats_to_level.c` | `0x0004501C` | `0x8016F11C` | Initializes character `+0x1A` from class `B58` (`0xFF` -> `1..4` random) |
 | `func_0022EF50` / `func_0004440C` | `game/accepted/library/src/battle/func_0022EF50.c`, `src/lib/func_0004440C.c` | `0x0022EF50`, `0x0004440C` | `0x801EBC80`, `0x8016E50C` | Template spell & Plain Spellbook (`0xF3 + elem`) element resolution |
 | `func_00234A88` | `game/accepted/library/src/lib/func_00234A88.c` | `0x00234A88` | `0x801F17B8` | `±2%` weapon-spell synergy (`z64 0x00239D14`) |
-| `func_002351D4` | `game/accepted/library/src/lib/func_002351D4.c` | `0x002351D4` | `0x801F1F04` | Offense context `D_801F6A14` lookup |
-| `func_0023697C` | `game/accepted/library/src/lib/func_0023697C.c` | `0x0023697C` | `0x801F36AC` | Resistance lookup (`0..6`, dual mapping `9..14`, `0` Drakonite) & `(100 - res)/100` cut |
+| `battle_compute_magic_attack_modifier` | `game/accepted/library/src/lib/battle_compute_magic_attack_modifier.c` | `0x002351D4` | `0x801F1F04` | Offense context `D_801F6A14` lookup |
+| `battle_compute_attack_amount` | `game/accepted/library/src/lib/battle_compute_attack_amount.c` | `0x0023697C` | `0x801F36AC` | Resistance lookup (`0..6`, dual mapping `9..14`, `0` Drakonite) & `(100 - res)/100` cut |
 | `func_000be27c` | `game/accepted/library/src/lib/func_000be27c.c` | `0x000BE27C` | `0x801D181C` | Army UI resistance display sum |
 | `attack-select.c` | `game/attacks/attack-select.c` | relocated | relocated | Editor adaptation of `func_0022EF50` / `spellLinks` |
 

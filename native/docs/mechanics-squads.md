@@ -22,12 +22,12 @@ Middle row (row 1):  [5 Left]  [4 Center]  [3 Right]
 Front row  (row 2):  [8 Left]  [7 Center]  [6 Right]
 ```
 
-- **Slot Capacity (`func_00043d1c`)**: Resolves effective `unitSize` (`class nameOff+4`, via `B57` class-copy rule). `0` (Soldier) and `1` (Regular) cost **1** formation slot (Soldier `0` is coerced to `1` in Army placement `0x000C2FEC`); `2` (Large: Dragons, Wyrms, Griffins, Hellhounds, Golems, Giants) costs **2** slots. Total squad cost must be `<= 5` (`<= 4` characters when 1 Large unit is present; `<= 3` characters when 2 Large units are present).
+- **Slot Capacity (`class_get_unit_size`)**: Resolves effective `unitSize` (`class nameOff+4`, via `B57` class-copy rule). `0` (Soldier) and `1` (Regular) cost **1** formation slot (Soldier `0` is coerced to `1` in Army placement `0x000C2FEC`); `2` (Large: Dragons, Wyrms, Griffins, Hellhounds, Golems, Giants) costs **2** slots. Total squad cost must be `<= 5` (`<= 4` characters when 1 Large unit is present; `<= 3` characters when 2 Large units are present).
 - **8-Neighbor Large Exclusion (`func_000c2530`, z64 `0x000C2530`, Army RAM `0x801D5AD0`)**: Checks bitmask `D_801EF474[pos]` and offsets `D_801EF480[0..7]` around `pos`. A Large unit cannot share any orthogonal **or diagonal** neighbor with *any* other squad member, nor can any unit be placed adjacent to an existing Large unit. Consequently, cell `4` (Middle-Center) with a Large unit blocks all 8 other cells (leaving a solo Large monster), while corner cells (`0, 2, 6, 8`) block only 3 neighbors.
 
-## Leadership, Centurions, and Soldier Groups (`func_00043dc4`)
+## Leadership, Centurions, and Soldier Groups (`class_get_leadership`)
 
-`func_00043dc4(primary, secondary)` (z64 `0x00043DC4`, Resident RAM `0x8016DEC4`) reads class byte `nameOff+6` (`classes.leadership`, via `B57` match):
+`class_get_leadership(primary, secondary)` (z64 `0x00043DC4`, Resident RAM `0x8016DEC4`) reads class byte `nameOff+6` (`classes.leadership`, via `B57` match):
 
 | `leadership` Value | Label | Squad Leader? | Legion Commander? | Retail Classes & Special Rules |
 |---:|---|---|---|---|
@@ -39,7 +39,7 @@ Front row  (row 2):  [8 Left]  [7 Center]  [6 Right]
 - **Soldier Groups (`memberId` `100..219`, `game/army/soldier_reserve.c`)**:
   - Pool of 120 group slots: current HP `u16BE` at `0x80190F84 + (id - 100) * 2`, companion status `u8` at `0x80191074 + (id - 100)`, max group HP `u16BE` at `0x80190F82`, unassigned reserve `u8` at `0x80190F80` (max `200`).
   - Creating a Soldier group consumes `n = min(reserve, 3)` Soldiers and sets group HP to `maxHP` (`n == 3`) or `n * floor(maxHP / 3)` (`n in {1, 2}`). Disbanding returns `1..3` Soldiers via repeated subtraction of `floor(maxHP / 3)`.
-  - **Centurion Soldier Visual Latch**: In `battle_roster_build_scene_actors.c`, when the squad leader (`flag 0x200`) has `func_00043dc4(...) == 2`, `latch = 1` sets `battle_flags |= 0x400` on every Soldier group in that squad, switching Soldiers to the alternate Legion/Centurion palette.
+  - **Centurion Soldier Visual Latch**: In `battle_roster_build_scene_actors.c`, when the squad leader (`flag 0x200`) has `class_get_leadership(...) == 2`, `latch = 1` sets `battle_flags |= 0x400` on every Soldier group in that squad, switching Soldiers to the alternate Legion/Centurion palette.
 
 ## Legions (`0x801969B8`, 10 × 11-Byte Descriptors)
 
@@ -57,16 +57,16 @@ Player Legions and enemy route-groups share the 10-entry descriptor table at RAM
 
 ### Exact Retail Legion Mechanics & Limits
 1. **Commander Requirement (`func_000bcc28` / `func_000be820`)**: Lead squad `+2` must have a living, unpetrified leader with `leadership == 2`.
-2. **Soldier-Supported Follower Capacity (`func_000BBB34`, z64 `0x000BBB34..0x000BBB9C`)**: Counts occupied Soldier group slots (`memberId >= 100`) in the **command squad (`+2`)**! `maxSquadsInLegion = 1 + commandSquadSoldierGroups` (`0` Soldiers = lone command squad only; `4` Soldier groups around the Centurion = full `1 + 4 = 5` squads). Removing a Soldier group when followers exceed remaining capacity is refused until a follower detaches.
-3. **Soldier Graduation Suppression**: In `func_002152FC`, the lead squad (`record[+2]`) of any active Legion at `0x801969B8` never gains Soldier graduation progress (`+0x37`), preserving the Soldier groups that support follower squads! Follower squads (`+3..+6`) still graduate Soldiers normally.
-4. **Stage-Map Active Legion Gate & Charge Support Attack (`func_0012E12C` -> `func_00224790` -> `func_002335E0` / `func_002317C8`)**:
+2. **Soldier-Supported Follower Capacity (`army_org_count_squad_soldier_slots`, z64 `0x000BBB34..0x000BBB9C`)**: Counts occupied Soldier group slots (`memberId >= 100`) in the **command squad (`+2`)**! `maxSquadsInLegion = 1 + commandSquadSoldierGroups` (`0` Soldiers = lone command squad only; `4` Soldier groups around the Centurion = full `1 + 4 = 5` squads). Removing a Soldier group when followers exceed remaining capacity is refused until a follower detaches.
+3. **Soldier Graduation Suppression**: In `battle_set_result_phase`, the lead squad (`record[+2]`) of any active Legion at `0x801969B8` never gains Soldier graduation progress (`+0x37`), preserving the Soldier groups that support follower squads! Follower squads (`+3..+6`) still graduate Soldiers normally.
+4. **Stage-Map Active Legion Gate & Charge Support Attack (`stage_check_active_legion_support` -> `battle_get_active_side_legion_desc` -> `battle_count_legion_support_soldiers` / `func_002317C8`)**:
    - Followers project rotating formation offsets (`deltaX`, `deltaZ` scaled by `0.8`) around the anchor squad (`+2`) and march at the Legion's slowest priority movement type (`+9`).
-   - On stage clash (`func_001186CC`), `func_0012E12C` sets `D_801976DC.flags |= 0x01` (side 0) / `D_801976E8.flags |= 0x01` (side 1) iff the unit is in a Legion (`0x0040`), the Commander is alive (`!(flags & 0xC000)`), the unit is not garrisoned (`!(flags & 0x1000)`), `pattern != 0` (not Dispersed), and Euclidean stage distance `<= 1.04f` (`D_801F6CD0`).
-   - When a **subordinate squad (`legion[2] != group_index`)** fights with `flags & 0x01`, `func_002335E0` counts standing Soldiers (`0..12` across `1..4` teams) in the **Commander's anchor squad (`legion[2]`)**, `func_0023370C` breaks two-sided Charge ties by higher Commander `INT` (`+0x20`), and `func_002317C8` (called by `func_00232D7C` after Round 1 and Round 2, gated once per encounter by `D_801CE8C0->field82E` bits `0x01`/`0x02`) spawns `1..4` temporary Soldier teams (`0x3B` spawn -> `0x3C` move -> hits scaled by `(((enemies + 5) / (2 * enemies)) * soldiers) / 12.0f * func_00237750(...)` -> `0x3D` despawn; `func_0021D430` preserves `field82E` across Interrupt Commands). Retail applies **no** Legion modifier to Unity (`func_0022F580`) or XP (`func_002190AC`).
+   - On stage clash (`stage_prepare_battle_clash`), `stage_check_active_legion_support` sets `g_battle_side0_source.flags |= 0x01` (side 0) / `g_battle_side1_source.flags |= 0x01` (side 1) iff the unit is in a Legion (`0x0040`), the Commander is alive (`!(flags & 0xC000)`), the unit is not garrisoned (`!(flags & 0x1000)`), `pattern != 0` (not Dispersed), and Euclidean stage distance `<= 1.04f` (`D_801F6CD0`).
+   - When a **subordinate squad (`legion[2] != group_index`)** fights with `flags & 0x01`, `battle_count_legion_support_soldiers` counts standing Soldiers (`0..12` across `1..4` teams) in the **Commander's anchor squad (`legion[2]`)**, `func_0023370C` breaks two-sided Charge ties by higher Commander `INT` (`+0x20`), and `func_002317C8` (called by `func_00232D7C` after Round 1 and Round 2, gated once per encounter by `g_battle_command_stream->field82E` bits `0x01`/`0x02`) spawns `1..4` temporary Soldier teams (`0x3B` spawn -> `0x3C` move -> hits scaled by `(((enemies + 5) / (2 * enemies)) * soldiers) / 12.0f * battle_resolve_single_attack_amount(...)` -> `0x3D` despawn; `func_0021D430` preserves `field82E` across Interrupt Commands). Retail applies **no** Legion modifier to Unity (`func_0022F580`) or XP (`func_002190AC`).
 
 ## Movement Types & Priority Reducer (`func_00040f88`)
 
-Per-member movement (`func_00043ad8`) reads `class B32` (`classes.moveType`, via `B57` rule; Soldiers read character `0`). Squad movement (`func_000bd154` Army / `func_00129068` Scenario) and Legion movement (`func_000bd26c`) pass up to 5 movement types into `func_00040f88`, which returns the **first present type** in `D_80186FBC` (z64 `0x0005CEBC`):
+Per-member movement (`class_get_movement_type`) reads `class B32` (`classes.moveType`, via `B57` rule; Soldiers read character `0`). Squad movement (`func_000bd154` Army / `func_00129068` Scenario) and Legion movement (`func_000bd26c`) pass up to 5 movement types into `func_00040f88`, which returns the **first present type** in `D_80186FBC` (z64 `0x0005CEBC`):
 
 ```text
 Priority order (first match wins):  7 (Immobile) -> 2 (Plain) -> 6 (Marsh) -> 3 (Forest) -> 5 (Snow) -> 4 (Mountain) -> 1 (Sky)
@@ -97,8 +97,8 @@ Each scenario selects one of 63 `ESET` archives (`752..814`):
 
 | Symbol | Pure-C / Adaptation File | z64 ROM | Runtime RAM | Role |
 |---|---|---:|---:|---|
-| `func_00043dc4` | `game/accepted/library/src/lib/func_00043dc4.c` | `0x00043DC4` | `0x8016DEC4` | Class `leadership` getter (`0` No, `1` Yes, `2` Centurion) |
-| `func_00043d1c` | `game/accepted/library/src/lib/func_00043d1c.c` | `0x00043D1C` | `0x8016DE1C` | Class `unitSize` getter (`0`/`1` Regular, `2` Large) |
+| `class_get_leadership` | `game/accepted/library/src/lib/class_get_leadership.c` | `0x00043DC4` | `0x8016DEC4` | Class `leadership` getter (`0` No, `1` Yes, `2` Centurion) |
+| `class_get_unit_size` | `game/accepted/library/src/lib/class_get_unit_size.c` | `0x00043D1C` | `0x8016DE1C` | Class `unitSize` getter (`0`/`1` Regular, `2` Large) |
 | `func_000c2530` | `game/accepted/library/src/lib/func_000c2530.c` | `0x000C2530` | `0x801D5AD0` | 8-neighbor Large-unit adjacency validator |
 | `func_000bcc28` / `func_000be820` | `game/accepted/library/src/lib/func_000bcc28.c`, `func_000be820.c` | `0x000BCC28`, `0x000BE820` | `0x801D01C8`, `0x801D1DC0` | Legion commander (`leadership == 2`) count & predicate |
 | `func_00040f88` | `game/accepted/library/src/lib/func_00040f88.c` | `0x00040F88` | `0x8016B088` | 7-entry movement-type priority reducer (`D_80186FBC`) |

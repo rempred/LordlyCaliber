@@ -24,8 +24,8 @@ Battle actors and persistent character records store status flags in **different
 
 ## Petrification
 
-- **Combat Lockout**: Petrified actors (`actor +0x40 & 0x02`) cannot act, cannot evade (`func_002365BC` returns `100%` hit), cannot participate in Combined Spells or Soldier Charge, do not count as living survivors in battle-outcome checks (`func_002152FC`), and cannot receive post-battle Alignment convergence (`func_0021C140`), XP (`func_002190AC`), or evolution (`func_00219F0C`).
-- **Persistence (`func_0021C140` / `battle_roster_write_back_members`)**: Battle teardown translates actor `+0x40` bit `0x02` into persistent character `+0x33` bit `0x04` (and Soldier companion byte `0x80191074 + (id - 100)` bit `0x04`). On subsequent battles, `battle_roster_build_scene_actors` skips petrified members (`!(actor +0x40 & 0x02)` unless cutscene flag `+0x6084` is set). Training and scripted-preservation battles (`0x801976D8 & 0x08` or `0x80197B60 != 0`) restore pre-battle status.
+- **Combat Lockout**: Petrified actors (`actor +0x40 & 0x02`) cannot act, cannot evade (`func_002365BC` returns `100%` hit), cannot participate in Combined Spells or Soldier Charge, do not count as living survivors in battle-outcome checks (`battle_set_result_phase`), and cannot receive post-battle Alignment convergence (`battle_actor_write_back_record`), XP (`func_002190AC`), or evolution (`func_00219F0C`).
+- **Persistence (`battle_actor_write_back_record` / `battle_roster_write_back_members`)**: Battle teardown translates actor `+0x40` bit `0x02` into persistent character `+0x33` bit `0x04` (and Soldier companion byte `0x80191074 + (id - 100)` bit `0x04`). On subsequent battles, `battle_roster_build_scene_actors` skips petrified members (`!(actor +0x40 & 0x02)` unless cutscene flag `+0x6084` is set). Training and scripted-preservation battles (`0x801976D8 & 0x08` or `0x80197B60 != 0`) restore pre-battle status.
 - **Gaze of Terror Shield Rule (`D5 == 3` in `func_0022D14C`, z64 `0x0022DCEC..0x0022DD44`)**: Ignores evasion `H`; fails (`0%`) if any of the target's 4 equipment slots holds `equipType` `0x0E` (Light Shield) or `0x0F` (Heavy Shield), and auto-succeeds (`100%` primary hit before Petrification immunity `func_002379AC`) if unshielded.
 - **Golem Transformation Exception (`func_00237AF8`)**: A surviving Golem (`0x4E`) with baseline `STR >= 104` and `VIT >= 129` struck by a Petrification trigger (`type 0`) converts into Stone Golem (`0x4F`) instead of becoming petrified.
 - **Cures**: In battle, combined Virtue Healing (`88` Healing, `90` Healing Plus; secondary effect `11`) clears `0x3E` including `0x02`. On the map/Army menu, **Revive Stone** (`6`), **Altar of Resurrection** (`7`), and Witch's Den cure persistent `+0x33 & 0x04`.
@@ -37,12 +37,12 @@ Battle actors and persistent character records store status flags in **different
 - **Camp Ambush Sleep (`battle_roster_build_scene_actors`)**: Engaging a resting squad (`status[1] & 0x02`) inflicts Sleep (`0x04`) at battle start on every non-petrified member not immune to Sleep (`!func_0021062C(pri, sec, 4)`).
 - **Earthquake Grounding**: Petrification, Paralysis, or Sleep allows ground-only Earthquake actions to hit `Sky` units that would otherwise be untargetable.
 
-## Poison, Power Up, and Power Down (`func_0021D450`)
+## Poison, Power Up, and Power Down (`battle_actor_apply_stat_modifier`)
 
 Poison (`flag 0x10`, non-stacking `-0.1`) and Power Up / Power Down (`actor +0x44` `f32` accumulator, stacking `+0.1` / `-0.1` per application via `func_0021D784` / `func_0021D7A8`) rebuild `STR`, `VIT`, `INT`, `MEN`, `AGI`, `DEX` (`+0x24..+0x2E`) and `Luck` (`+0x30`) from the **persistent character baseline** (`0x80193BC0` or `0x80195560`), never compounding multiplicatively:
 
 ```c
-/* Exact IEEE-754 order in accepted pure C: game/accepted/library/src/battle/func_0021D450.c */
+/* Exact IEEE-754 order in accepted pure C: game/accepted/library/src/battle/battle_actor_apply_stat_modifier.c */
 m = f32(actor->power_accum + step);          /* step = +0.1f, -0.1f, or 0.0f */
 actor->power_accum = m;
 effective = (actor->battle_flags & 0x10) ? (float)((double)m - 0.1) : m;
@@ -52,7 +52,7 @@ for each stat in [STR, VIT, INT, MEN, AGI, DEX, Luck]:
 ```
 
 - **Remove Ailments (`effect == 11` in `func_0022B06C`)**: Clears `battle_flags & ~0x3E` and calls `func_0021D7CC` (`step = 0`), removing Poison's `-0.1` while **preserving** `power_accum` (`Power Up` / `Power Down` stacks remain!).
-- **Evolution Interaction**: `func_00219730` compares current battle stats (`+0x24..+0x2E`) against evolution thresholds, so `Power Up` can push a unit over stat gates if it does **not** level up in that same battle. If the unit reaches `100` XP first, `func_00219470` calls `func_0021C074`, reloading clean persistent stats without reapplying `power_accum`.
+- **Evolution Interaction**: `func_00219730` compares current battle stats (`+0x24..+0x2E`) against evolution thresholds, so `Power Up` can push a unit over stat gates if it does **not** level up in that same battle. If the unit reaches `100` XP first, `battle_update_post_battle_rewards` calls `func_0021C074`, reloading clean persistent stats without reapplying `power_accum`.
 
 ## Coexistence & Application Matrix
 
@@ -74,7 +74,7 @@ for each stat in [STR, VIT, INT, MEN, AGI, DEX, Luck]:
 
 - **Immunity Filter (`func_00237890` weapon B23 mask, `func_002379AC` action status code, `func_0021062C` class immunity)**: Combines class immunity byte (per-class status table) and all 4 equipped items' `B24` immunity bits (`0x02` Sleep, `0x04` Paralysis, `0x08` Petrification, `0x20` Poison; e.g., Smooth Stone, Awaken Stone, Stability Stone, Peridot, Talisman, Clau Solace).
 - **Undead (`0x2D` Zombie M, `0x2E` Zombie F, `0x2F` Skeleton, `0x30` Ghost)**: Ordinary `HP == 0` knocks them down temporarily in battle (`func_001B75DC` also restores undead HP to max after scenario clear). Lethal damage from an action with `status == 7` (`condition == 6`, e.g., Virtue spells / Banish) or a weapon with `B23 & 0x10` (`func_0022A280` -> `battle_actor_secondary_class_is_45_to_48`) triggers holy removal (`events 0x30/0x31`).
-- **Scripted Key-Character Death (`func_00239AA4`)**: Before `func_0022A280` applies holy/ordinary death, `func_002224F4` runs scheduler slot 4 (`opcode 0x10` in the scenario's event row) and stores scheduler flags at `D_801CE8BC + 0x606A`; if matching side/leader conditions hold and `0x8000` is clear, combat terminates for the scripted death scene.
+- **Scripted Key-Character Death (`func_00239AA4`)**: Before `func_0022A280` applies holy/ordinary death, `func_002224F4` runs scheduler slot 4 (`opcode 0x10` in the scenario's event row) and stores scheduler flags at `g_battle_scene_context + 0x606A`; if matching side/leader conditions hold and `0x8000` is clear, combat terminates for the scripted death scene.
 
 ## Modder reference
 
@@ -88,14 +88,14 @@ for each stat in [STR, VIT, INT, MEN, AGI, DEX, Luck]:
 | Symbol | Pure-C / Adaptation File | z64 ROM | Battle RAM | Role |
 |---|---|---:|---:|---|
 | `func_0022B06C` | `game/accepted/library/src/battle/func_0022B06C.c` | `0x0022B06C` | `0x801E7D9C` | Secondary status dispatcher (`codes 3..11`: eligibility, flag writes, cure) |
-| `func_0021D450` | `game/accepted/library/src/battle/func_0021D450.c` | `0x0021D450` | `0x801DA180` | Temporary attribute rebuild for `power_accum` (`+0x44`) and Poison (`0x10`) |
+| `battle_actor_apply_stat_modifier` | `game/accepted/library/src/battle/battle_actor_apply_stat_modifier.c` | `0x0021D450` | `0x801DA180` | Temporary attribute rebuild for `power_accum` (`+0x44`) and Poison (`0x10`) |
 | `func_0022A964` | `game/accepted/library/src/battle/func_0022A964.c` | `0x0022A964` | `0x801E7694` | Physical nonlethal hit: Sleep wake-up roll + weapon `B23` ailment application |
 | `func_0022A280` | `game/accepted/library/src/battle/func_0022A280.c` | `0x0022A280` | `0x801E6fb0` | Lethal hit handler: Death (`0x01`), key-death check, weapon `B23 & 0x10` undead removal |
 | `func_0022D14C` | `game/accepted/library/src/battle/func_0022D14C.c` | `0x0022D14C` | `0x801E9E7C` | Magic/special status executor, secondary rolls, Gaze shield override |
 | `func_0022EDD4` | `game/accepted/library/src/battle/func_0022EDD4.c` | `0x0022EDD4` | `0x801EBB04` | Turn-start Sleep recovery check |
 | `func_0022EC08` | `game/accepted/library/src/battle/func_0022EC08.c` | `0x0022EC08` | `0x801EB938` | Turn-start Paralysis recovery check |
 | `func_00237890` / `func_002379AC` | `game/accepted/library/src/lib/func_00237890.c`, `func_002379AC.c` | `0x00237890`, `0x002379AC` | `0x801F45C0`, `0x801F46DC` | Combined class + 4-slot equipment `B24` status-immunity filters |
-| `func_0021C140` | `game/accepted/library/src/battle/func_0021C140.c` | `0x0021C140` | `0x801D8E70` | Battle-to-persistent export (clears temporary ailments, maps `0x02 -> +0x33 & 0x04`) |
+| `battle_actor_write_back_record` | `game/accepted/library/src/battle/battle_actor_write_back_record.c` | `0x0021C140` | `0x801D8E70` | Battle-to-persistent export (clears temporary ailments, maps `0x02 -> +0x33 & 0x04`) |
 | `weapon-hit.c` | `game/items/weapon-hit.c` | `0x0022A964` | `0x801E7694` | Editor adaptation adding `B23` `0x20`/`0x40`/`0x80` weapon Poison / Power Up / Power Down |
 
 ### Verification & Edge Cases

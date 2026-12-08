@@ -4,12 +4,12 @@
 
 Technical reference for the four non-menu class transformation pipelines in *Ogre Battle 64* (US Rev 0): post-battle evolution (`func_00219730`), Soldier graduation (`func_00214560`), mid-battle attack conversions (`func_00237AF8`), and scenario-clear death transformations (`func_001B6538`).
 
-## Post-Battle Execution Order (`func_002152FC` -> `func_0021B894`)
+## Post-Battle Execution Order (`battle_set_result_phase` -> `func_0021B894`)
 
 At normal battle completion (`+0x6088 == 0`, not Training `0x08` and not scripted preservation `0x80197B60 != 0`):
 
-1. **Phase 9 -> Phase 5**: Computes battle outcome `+0x6068`, settles Alignment (`func_0021C140`), awards XP (`func_002190AC`), and applies level-ups (`func_00219470` -> `character_apply_level_up` + `func_0021C074` persistent stat reload).
-2. **Phase 8 (Soldier Graduation)**: Increments leader graduation progress (`+0x37`) if eligible, then runs `func_00214560` -> `func_00213E30`.
+1. **Phase 9 -> Phase 5**: Computes battle outcome `+0x6068`, settles Alignment (`battle_actor_write_back_record`), awards XP (`func_002190AC`), and applies level-ups (`battle_update_post_battle_rewards` -> `character_apply_level_up` + `func_0021C074` persistent stat reload).
+2. **Phase 8 (Soldier Graduation)**: Increments leader graduation progress (`+0x37`) if eligible, then runs `func_00214560` -> `battle_promote_soldier_to_character`.
 3. **Phase 7 (After-Battle Evolution)**: Scans all 20 battle actor slots once via `func_00219730` -> `func_00219F0C` (does **not** require a level-up in that battle!).
 
 ## 1. After-Battle Evolution (`func_00219730`, 16 × 11-Byte Rows)
@@ -38,7 +38,7 @@ Table at z64 `0x00228E68` (Battle RAM `0x801E5B98`), exposed as `promotions.auto
 - **Row Priority Overlap**: Rows `0` and `1` precede `2..5`, so at Alignment `70..75` (`25..30`) Platinum/Black Dragon preempts elemental Dragon evolution—and if a later check fails on that matched row, `func_00219730` returns `0` without testing later rows!
 - **Gear Check**: Every nonzero default item on the target class must exist in `0x80196B00` and either match a source default, match a currently worn item, or have `equipped < owned`. Thus Angel Knight -> Seraph only needs a spare **Baldr Mail (`0x00A9`)** (sharing Needle of Light `0x2D` and Kite Shield `0x8E` with Angel Knight).
 
-## 2. Soldier Graduation (`func_002152FC` -> `func_00214560` -> `func_00213E30`)
+## 2. Soldier Graduation (`battle_set_result_phase` -> `func_00214560` -> `battle_promote_soldier_to_character`)
 
 ### Progress Gain Formula (`character +0x37` on Squad Leader)
 Requires `result +0x6068 == 0`, living unpetrified player leader (`flag 0x200`), not Training (`0x08`), not neutral encounter (`0x40`), not preservation (`0x80197B60 != 0`), and **squad is NOT the lead squad (`record[+2]`) of any active Legion at `0x801969B8`**:
@@ -50,7 +50,7 @@ gain    = 2 * members * (2 if squad carries Medal of Vigor [consumable 0x18 / 24
 leader.gradProgress (+0x37) = (leader.gradProgress + gain) & 0xFF
 ```
 
-### Graduation Gates (`func_00214560`) & Result (`func_00213E30`)
+### Graduation Gates (`func_00214560`) & Result (`battle_promote_soldier_to_character`)
 1. **Threshold & Clamp**: Requires `leader.+0x37 >= 100`; **immediately writes `99`** to `+0x37` before checking remaining gates (so a blocked graduation stays at `99`, ready for the next battle).
 2. **Roster & Gear Gates**: Occupied player characters in `1..99` must be **`< 94`** (`93` max); rejects special fight `(0x801936A7 == 0x27 && 0x801976E8 == 0x1F)`; target class is **`0x02` Fighter** when `(leader.bodyCode (+0x14) ^ (carries Ansate Cross [0x19] ? 1 : 0)) == 0`, else **`0x04` Amazon**; requires **1 unequipped spare** (`owned > equipped`) of every target default item (`Short Sword, Chain Mail, Round Shield, Iron Helm` for Fighter; `Short Bow, Leather Armor, Bandanna` for Amazon).
 3. **Commit & Centurion Counter (`+0x36`)**:
@@ -99,12 +99,12 @@ Runs at scenario completion (`state 0x1B`, except internal key `0x36`). Scans pl
 | `func_00219730` | `game/accepted/library/src/lib/func_00219730.c` | `0x00219730` | `0x801D6460` | 16-row evolution selector & spare-equipment check |
 | `func_00219F0C` | *(ASM only)* | `0x00219F0C` | `0x801D6C3C` | Phase-7 evolution actor replacement & persistent class commit |
 | `func_00214560` | `game/accepted/library/src/lib/func_00214560.c` | `0x00214560` | `0x801D1290` | Soldier graduation predicate (`>= 100` -> `99` clamp, `< 94` roster, spare gear) |
-| `func_00213E30` | *(ASM only)* | `0x00213E30` | `0x801CE9A0` | Graduate Fighter/Amazon builder, `+0x37 = 0`, `+0x36 = min(+0x36 + 20, 99)` |
+| `battle_promote_soldier_to_character` | *(ASM only)* | `0x00213E30` | `0x801CE9A0` | Graduate Fighter/Amazon builder, `+0x37 = 0`, `+0x36 = min(+0x36 + 20, 99)` |
 | `func_00237AF8` | `game/accepted/library/src/lib/func_00237AF8.c` | `0x00237AF8` | `0x801F4828` | 5-row attack-conversion selector (`0x00239D48`) |
 | `battle_roster_change_actor_secondary_class` / `func_0023431C` | `game/accepted/library/src/lib/battle_roster_change_actor_secondary_class.c`, `func_0023431C.c` | `0x0023422C`, `0x0023431C` | `0x801F0F5C`, `0x801F104C` | Magic and physical mid-battle transformation writers |
 | `func_001B6538` / `func_001B7414` | *(ASM only)* | `0x001B6538`, `0x001B7414` | overlay | Scenario-end Angel Knight & Zombie selector and Mastaba's Barrier builder |
 | `func_001B75DC` | `game/accepted/library/src/lib/func_001B75DC.c` | `0x001B75DC` | overlay | Scenario-end undead HP restoration (`slots 1..94`) |
 
 ### Verification & Edge Cases
-- **Level-Up Clears `Power Up` Before Phase-7 Evolution**: If a Dragon/Monster hits `100` XP in the battle, `func_00219470` reloads persistent stats via `func_0021C074`, wiping temporary `Power Up` boosts before `func_00219730` runs.
+- **Level-Up Clears `Power Up` Before Phase-7 Evolution**: If a Dragon/Monster hits `100` XP in the battle, `battle_update_post_battle_rewards` reloads persistent stats via `func_0021C074`, wiping temporary `Power Up` boosts before `func_00219730` runs.
 - **Squad Leaders Never Turn Into Angel Knights or Zombies**: Persistent `+0x33 & 0x02` skips `func_001B6538` completely; test Angel Knight / Zombie changes on non-leader members!

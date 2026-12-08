@@ -55,7 +55,7 @@ p = clamp(p, 0, 100);
 | **Terrain (`func_002347B8`)** | `-5` to `+3` (`z64 0x00239BE0`) | Ground units read `7 × 27` combat terrain table; `Sky` (`moveType == 1`) always gets `0`. |
 | **Fatigue (`actor +0x3E`)** | `0` (`<70`), `-5` (`70..79`), `-18` (`80..89`), `-40` (`>=90`) | Subtracted from condition percentage. Soldiers zero battle Fatigue on actor import. |
 | **Leader Monster Affinity** | `+10` or `+15` (`func_00235610` / `func_002347B8`) | Applied when squad's own leader is alive, unpetrified, and matches monster group (`rules.set` `leaderAffinity`). |
-| **Poison / Power Up / Down** | `-10%` / `±10%` per stack on baseline `DEX`, `AGI`, and `Luck` | Rebuilt into actor `+0x2C`, `+0x2E`, `+0x30` by `func_0021D450`. |
+| **Poison / Power Up / Down** | `-10%` / `±10%` per stack on baseline `DEX`, `AGI`, and `Luck` | Rebuilt into actor `+0x2C`, `+0x2E`, `+0x30` by `battle_actor_apply_stat_modifier`. |
 
 ## `GUARD!` vs `MISS!` Presentation (`func_00201584`)
 

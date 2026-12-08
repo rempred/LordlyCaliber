@@ -1040,7 +1040,7 @@ QJsonObject agentSchema(const QString &operation) {
          {"direction", options({"incoming", "outgoing", "both"})},
          {"kind", options({"all", "calls", "data", "pointers"})},
          {"limit", QJsonObject{{"type", "integer"}, {"minimum", 1}, {"maximum", 200}}}},
-        {}, object(), {{"name", "D_80193BC0"}},
+        {}, object(), {{"name", "g_player_character_records"}},
         "Traces incoming JAL/J calls, paired %hi/%lo global RAM reads/writes, .rodata pointer "
         "words, outgoing callees/globals, and overlay RAM coexistence. space defaults to \"ram\" "
         "for KSEG0/KSEG1 RDRAM addresses (0x80000000..0x807fffff).");
@@ -1067,7 +1067,7 @@ QJsonObject agentSchema(const QString &operation) {
                        {"totalLines", number()},
                        {"text", text()}},
                       {"path", "line", "totalLines", "text"})}),
-        {{"symbol", "func_002335E0"}},
+        {{"symbol", "battle_count_legion_support_soldiers"}},
         "Pass path or symbol (preferring accepted C source in rom-owners.json, else disassembled "
         "asm/original/rev0/*). Bare path reads return a JSON string; symbol or line/startLine/endLine/count reads return an object {path, line, totalLines, text}. endLine clamps to EOF.");
     add("find",
@@ -1135,7 +1135,7 @@ QJsonObject agentSchema(const QString &operation) {
                     {"effectiveAddress", number()},
                     {"effectiveSymbol", text()}},
                    {"offset", "address", "word", "instruction"})),
-        {{"symbol", "func_002152FC"}, {"count", 16}},
+        {{"symbol", "battle_set_result_phase"}, {"count", 16}},
         "Pass symbol, or offset (+ optional size/count; address is auto-inferred on US Rev 0 when "
         "unambiguous).");
     add("assets", {{"query", text()}}, {}, list(object()), {});

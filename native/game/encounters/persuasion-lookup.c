@@ -1,12 +1,10 @@
 /* Compiled C replacement for func_00214750 (persuasion starting-score lookup).
  * Reads the resource key from the LCPERS02 footer at ownerAddress + 300,
- * loads the relocated persuasion table via func_0002dfb8, and looks up
+ * loads the relocated persuasion table via resource_dma_read, and looks up
  * table[leaderRow[leader] + memberGroup[target]]. */
-typedef unsigned char u8;
-typedef unsigned short u16;
-typedef unsigned int u32;
+#include "common/types.h"
 
-extern void *func_0002dfb8(void *buffer, u32 key);
+extern void *resource_dma_read(void *buffer, u32 key);
 extern void *resource_free(void *pointer);
 extern const u32 lc_persuasion_key;
 
@@ -20,7 +18,7 @@ int func_00214750(int leader, int target)
     if (!leader || (u32)leader >= 256 || (u32)target >= 256) {
         return 0;
     }
-    data = (u8 *)func_0002dfb8(0, lc_persuasion_key);
+    data = (u8 *)resource_dma_read(0, lc_persuasion_key);
     if (!data) {
         return 0;
     }

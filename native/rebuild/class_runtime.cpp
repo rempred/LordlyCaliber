@@ -244,13 +244,21 @@ buildClassRuntime(const ClassData &classes, const Compiler &compiler, const QStr
         throw Error("Class data needs an aligned allocation within the cartridge address range");
     QFile namesSource(":/game/classes/personal-names.c");
     if (!namesSource.open(QIODevice::ReadOnly)) throw Error("Missing personal-name C source");
+    auto readAcceptedHeader = [](const QString &name) {
+        QFile f(":/game/accepted/library/include/" + name);
+        if (!f.open(QIODevice::ReadOnly))
+            throw Error("Missing accepted C header: " + name);
+        return f.readAll();
+    };
     const auto namesModule = compiler.compileModule(namesSource.readAll(), directory, "personal_names", 0x8016bd20,
-        {{"personal_names_config.h", QByteArray("#define LC_ENEMY_COUNT ") + (capacity ? "256\n#define LC_CAPACITY 1\n" : "100\n")}},
-        {{"g_func_0019554C_records_56", 0x80193bc0},
-         {"g_func_0019554C_records_52", capacity ? capacity->base : 0x80195560U},
+        {{"personal_names_config.h", QByteArray("#define LC_ENEMY_COUNT ") + (capacity ? "256\n#define LC_CAPACITY 1\n" : "100\n")},
+         {"common/types.h", readAcceptedHeader("common/types.h")},
+         {"game/character_record.h", readAcceptedHeader("game/character_record.h")}},
+        {{"g_player_character_records", 0x80193bc0},
+         {"g_scenario_character_records", capacity ? capacity->base : 0x80195560U},
          {"lc_enemy_types", capacity ? capacity->symbols.value("lc_enemy_types") : 0},
          {"D_8018EA00", result.data.layout.names + PersonalNames::pointerOffset}, {"D_8018FEAC", 0x8018feac},
-         {"func_0002E138", 0x8009dd38}, {"rand", 0x8009c7cc}, {"func_80093380", 0x80093380},
+         {"resource_load_decompressed", 0x8009dd38}, {"rand", 0x8009c7cc}, {"func_80093380", 0x80093380},
          {"func_0002C950", 0x8009c550}, {"func_0002C9E0", 0x8009c5e0}, {"resource_free", 0x800712c4}});
     result.personalNamesCode = namesModule.fitOwner(PersonalNames::ownerSize);
     result.data.bytes.replace(result.data.layout.names - result.data.layout.indexBase + 32, 32,

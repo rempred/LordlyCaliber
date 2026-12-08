@@ -10,7 +10,7 @@ Run `LordlyCaliber-cli.exe --schema-op routine.check` for the full JSON schema.
 
 1. **In-memory project builds (`useProjectBuild: true`):** Test `patch.put` edits (including multi-part C owners and `"allocation": "expansionPak"` modules) immediately without writing a temporary ROM to disk first.
 2. **Universal `entry` & `mappings` (`owner` or `symbol`):**
-   - Pass `{"symbol": "func_002152FC"}` or `{"owner": "func_0022F580"}` for accepted C owners (automatically mounting both `.text` and `.rodata` switch jump tables!) **and** unmatched US Rev 0 ASM routines from `rom-index.json`.
+   - Pass `{"symbol": "battle_set_result_phase"}` or `{"owner": "func_0022F580"}` for accepted C owners (automatically mounting both `.text` and `.rodata` switch jump tables!) **and** unmatched US Rev 0 ASM routines from `rom-index.json`.
    - Or pass explicit `{"offset": "0x...", "address": "0x80...", "size": 64}` (normalized `.z64` ROM offset + runtime KSEG0 RAM address).
 3. **One-line overlay & Expansion Pak mounting (`placements`):**
    - Pass `"placements": ["cold-boot-loader-00040e80", "resource-loader-00213b10", "expansionPak"]` to mount entire named ROM placements from `rom-index.json`, `"expansionPak"` (`0x80500000+` payload + writable `.bss`), or `"classRuntime"` (`0x80243db0+` relocated class data).
@@ -39,7 +39,7 @@ Run `LordlyCaliber-cli.exe --schema-op routine.check` for the full JSON schema.
   {
     "op": "routine.check",
     "useProjectBuild": true,
-    "entry": {"symbol": "func_002152FC"},
+    "entry": {"symbol": "battle_set_result_phase"},
     "placements": ["resource-loader-00213b10", "expansionPak"],
     "stubs": [
       {"address": "0x8009c7cc", "name": "rand", "registers": {"v0": 0}}

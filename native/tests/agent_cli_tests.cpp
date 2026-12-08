@@ -1656,12 +1656,21 @@ class AgentCliTests : public QObject {
                                    int(pCustom.records(Table::Classes).size()));
             QVERIFY(seededDoc.battery());
 
-            // 4. expansionPak C module compiles with #include "game/battle_roster_types.h".
+            // 4. expansionPak C module compiles with #include "game/..." shared domain headers.
             auto pExp = Project::fromRom(masterRom, catalog);
             const QString expHeaderSrc =
                 "#include \"game/battle_roster_types.h\"\n"
-                "int read_roster_class(const BattleRosterRecord *row) {\n"
-                "    return row->primary_class_id.bytes.low + row->level;\n"
+                "#include \"game/equipment_data.h\"\n"
+                "#include \"game/map_unit.h\"\n"
+                "#include \"game/army_records.h\"\n"
+                "#include \"game/battle_clash.h\"\n"
+                "#include \"game/army_org.h\"\n"
+                "int read_shared_domains(const BattleRosterRecord *row, const EquipmentRecord *eq,\n"
+                "                        const MapUnit *unit, const SquadRecord *sq,\n"
+                "                        const BattleClashDescriptor *clash,\n"
+                "                        const ArmyOrgWorkspace *org) {\n"
+                "    return row->primary_class_id.bytes.low + row->level + eq->category +\n"
+                "           unit->squad_index + sq->members[0] + clash->terrain + org->squad_count;\n"
                 "}\n";
             const auto expCheck = runAgentCommands(
                 pExp,

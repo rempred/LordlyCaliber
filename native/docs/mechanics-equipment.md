@@ -12,7 +12,7 @@ Technical reference for the 278-entry equipment table (`0x00062310`), 4-slot equ
 - **Character Overrides (`u16BE × 4` at `+0x2A, +0x2C, +0x2E, +0x30`)**:
   - Slot order: **`0` Weapon (`+0x2A`)**, **`1` Body (`+0x2C`)**, **`2` Off-hand (`+0x2E`)**, **`3` Head / Accessory (`+0x30`)** (accessories can also occupy other compatible slots per `func_000bb47c`).
   - Value `0x0000` resolves dynamically to the character's class default (`class B34, B36, B38, B40` `u16BE`, via `B57` class-copy getters `func_00043208`..`func_00043358`). Always read/write full `16-bit` halfwords (`IDs >= 0x0100` use the high byte!).
-- **Army Equipment Registry (`RAM 0x80196B00`, `278 × 4` bytes)**: Stores `totalOwned` and `equippedCount` per item ID (`packed save` encodes 9-bit + 7-bit per record). `func_00041674` recounts `equippedCount` from active roster defaults and overrides.
+- **Army Equipment Registry (`RAM 0x80196B00`, `278 × 4` bytes)**: Stores `totalOwned` and `equippedCount` per item ID (`packed save` encodes 9-bit + 7-bit per record). `inventory_recount_equipped` recounts `equippedCount` from active roster defaults and overrides.
 
 ## 32-Byte Item Record Schema (`statOff + B0..B27`)
 
@@ -23,7 +23,7 @@ Technical reference for the 278-entry equipment table (`0x00062310`), 4-slot equ
 | `B2` | `u8` | `grade` | Tier `0..11`; `grade == 0` items are destroyed instead of unequipped on scenario-end Zombie conversion (`func_001B6538`). |
 | `B4..B5` | `u16BE` | `price` | Shop buy price in Goth (sell price = `price / 2`). |
 | `B6..B11` | `s8 × 6` | `str`, `int`, `agi`, `dex`, `vit`, `men` | Signed combat stat bonuses (`-128..127`); summed across all 4 slots in damage & accuracy/evasion. **Excluded** from manual promotion stat gates (`func_000BEDB8`) and mid-battle Golem `STR`/`VIT` gates (`func_00237AF8`). |
-| `B12` | `s8` | `b12Raw` | **Combat Luck modifier** (`func_00045544`): added to effective Luck in `func_0023697C` (damage + crit) and `func_002365BC` (accuracy), **not** Sleep/Paralysis recovery (`func_0022EDD4`/`EC08`) or Angel Knight roll. Hidden on retail stat card unless `rules.set` `characterCardLuck: true`. |
+| `B12` | `s8` | `b12Raw` | **Combat Luck modifier** (`equipment_get_luck_bonus`): added to effective Luck in `battle_compute_attack_amount` (damage + crit) and `func_002365BC` (accuracy), **not** Sleep/Paralysis recovery (`func_0022EDD4`/`EC08`) or Angel Knight roll. Hidden on retail stat card unless `rules.set` `characterCardLuck: true`. |
 | `B13..B19` | `s8 × 7` | `resPhys`, `resWind`, `resFire`, `resEarth`, `resWater`, `resVirtue`, `resBane` | Signed resistance modifiers summed with class `B24..B30` and clamped `[0, 100]`. |
 | `B20..B21` | `u8 × 2` | `growthHpStr`..`growthLck` | Eight 2-bit (`0..3`) permanent level-up growth lanes (see [mechanics-growth.md](mechanics-growth.md)). |
 | `B22` | `u8` | `b22Raw` | Bit `0x80`: **Unpurchasable / unique gear flag**—blocks auto-purchase during manual class change (`func_000BEDB8`, e.g., Dream Tiara, Ring of the Dead, Bloody Coat, Silvrleen). |
@@ -61,8 +61,8 @@ Technical reference for the 278-entry equipment table (`0x00062310`), 4-slot equ
 | Symbol | Pure-C / Adaptation File | z64 ROM | Runtime RAM | Role |
 |---|---|---:|---:|---|
 | `func_000431a8` | `game/accepted/library/src/lib/func_000431a8.c` | `0x000431A8` | `0x8016D2A8` | Class `fixedEquipment` (`B42`) mask getter via `B57` rule |
-| `func_00045514` / `func_000458f0` | `game/accepted/library/src/lib/func_00045514.c`, `func_000458f0.c` | `0x00045514`, `0x000458F0` | `0x8016F614`, `0x8016F9F0` | Item stat/type getters (`D_8018C410`) |
-| `func_00045934` / `func_00045a50` | `game/accepted/library/src/lib/func_00045934.c`, `func_00045a50.c` | `0x00045934`, `0x00045A50` | `0x8016FA34`, `0x8016FB50` | First equipped weapon and first equipped Spellbook resolvers |
+| `func_00045514` / `equipment_is_weapon` | `game/accepted/library/src/lib/func_00045514.c`, `equipment_is_weapon.c` | `0x00045514`, `0x000458F0` | `0x8016F614`, `0x8016F9F0` | Item stat/type getters (`D_8018C410`) |
+| `equipment_find_weapon` / `equipment_find_spellbook` | `game/accepted/library/src/lib/equipment_find_weapon.c`, `equipment_find_spellbook.c` | `0x00045934`, `0x00045A50` | `0x8016FA34`, `0x8016FB50` | First equipped weapon and first equipped Spellbook resolvers |
 | `func_000bb47c` / `func_000bc718` / `func_000d1564` | `game/accepted/library/src/lib/func_000bb47c.c`, `func_000bc718.c`, `func_000d1564.c` | `0x000BB47C`.. | `0x801CEA1C`.. | Army slot compatibility, two-handed clearing, and equip UI |
 | `weapon-types.c` | `game/items/weapon-types.c` | in-place | in-place | Custom weapon-type predicates (`lc_is_weapon`, `lc_sort_shop`) |
 | `weapon-hit.c` | `game/items/weapon-hit.c` | `0x0022A964` | `0x801E7694` | Extended 6-status weapon on-hit applier |

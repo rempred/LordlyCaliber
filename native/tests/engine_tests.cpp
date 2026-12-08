@@ -956,6 +956,11 @@ class EngineTests : public QObject {
                 {"codeAddress",double(capacity->codeAddress)},{"squads",30},{"members",150},
                 {"unchangedReexport",true},{"runtimePlayerSquads",30}}).toJson());
             report.close();
+            const auto privateCapture=root.filePath("runs/story-battery-captures-20261009/captures/OgreBattle64-96263551AD85189E8C9970E6439FF508/OgreBattle64__20261009T210433.942885Z.sra");
+            if(!QFileInfo::exists(privateCapture)&&!QFileInfo::exists(QDir(work).filePath("full-army-inputs/populated-1.bin"))) {
+                qInfo().noquote()<<"30 squads / 150 members exported; reopen and unchanged rebuild agree; 30 relocated player squads readable. Candidate:"<<outputPath;
+                QSKIP("Private capture fixture required for full-army MIPS save probe");
+            }
             QProcess execution;execution.start("node",{QFINDTESTDATA("capacity-export-save-mips.cjs"),work});
             QVERIFY(execution.waitForFinished(60000));
             QVERIFY2(!execution.exitCode(),execution.readAllStandardError().constData());
@@ -2812,7 +2817,15 @@ class EngineTests : public QObject {
                          saves ? placement->saves.endAddress() : ClassPlacement::residentBegin);
                 QCOMPARE(placement->residentBytes, quint32(runtime.resident.size()));
                 QCOMPARE(placement->residentChecksum, crc32(runtime.resident));
-                QCOMPARE(ClassData::load(reopened).build(0x80243db0).bytes, runtime.compiledData);
+                auto expectedData = ClassData::load(reopened).build(0x80243db0);
+                const int namesHashOffset =
+                    int(expectedData.layout.names - expectedData.layout.indexBase) + 32;
+                const auto namesHash = QByteArray::fromHex(sha256(runtime.personalNamesCode));
+                QCOMPARE(runtime.compiledData.mid(namesHashOffset, 32), namesHash);
+                expectedData.bytes.replace(namesHashOffset, 32, namesHash);
+                QCOMPARE(runtime.compiledData.first(expectedData.bytes.size()), expectedData.bytes);
+                if (!saves)
+                    QCOMPARE(runtime.compiledData.size(), expectedData.bytes.size());
                 QCOMPARE(linked.mid(placement->residentAddress - ClassPlacement::residentDelta,
                                     placement->residentBytes),
                          runtime.resident);
@@ -4285,7 +4298,11 @@ class EngineTests : public QObject {
             invalid = full;
             invalid.consumables << 31;
             QVERIFY_THROWS_EXCEPTION(Error, shops.setStock(2, invalid));
-            for (const auto id : {0, 278, 0x8001}) {
+            invalid = full;
+            invalid.equipment[0] = 278;
+            shops.setStock(2, invalid);
+            shops.setStock(2, full);
+            for (const auto id : {0, 511, 0x8001}) {
                 invalid = full;
                 invalid.equipment[0] = quint16(id);
                 QVERIFY_THROWS_EXCEPTION(Error, shops.setStock(2, invalid));
@@ -4901,7 +4918,12 @@ class EngineTests : public QObject {
         Compiler compiler(tools);
         compiler.authenticate();
         const auto runtime = buildClassRuntime(classes, compiler, work.path(), 0x2800000);
-        QCOMPARE(runtime.compiledData.first(result.bytes.size()), result.bytes);
+        auto expectedBytes = result.bytes;
+        const int namesHashOffset = int(result.layout.names - result.layout.indexBase) + 32;
+        const auto namesHash = QByteArray::fromHex(sha256(runtime.personalNamesCode));
+        QCOMPARE(runtime.compiledData.mid(namesHashOffset, 32), namesHash);
+        expectedBytes.replace(namesHashOffset, 32, namesHash);
+        QCOMPARE(runtime.compiledData.first(expectedBytes.size()), expectedBytes);
         QVERIFY(runtime.saves.has_value());
         const auto &codec = runtime.saves->compression;
         QVERIFY(codec.address >= result.layout.end);
@@ -6410,6 +6432,7 @@ unsigned char result[] = { LC_TWICE(21), sizeof(void *), sizeof(long), sizeof("/
                 put32(image, site, 0x3c040000 | (key >> 16));
                 put32(image, site + 4, 0x34840000 | (key & 65535));
             }
+            Rom::updateChecksum(image);
             auto p = Project::fromRom(Rom::fromBytes(image));
             p.loadPromotion();
             QVERIFY(p.promotion()->directGates);

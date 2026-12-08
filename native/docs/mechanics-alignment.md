@@ -8,7 +8,7 @@ Technical reference for character Alignment storage (`+0x1B`), kill-based shifts
 
 | Representation | Location & Width | Role |
 |---|---|---|
-| **Class default Alignment** | `statOff + B31` (`u8`, `classes.alignment`, `0..100`) | Copied once at character creation (`func_0004501C` via `B57` rule). |
+| **Class default Alignment** | `statOff + B31` (`u8`, `classes.alignment`, `0..100`) | Copied once at character creation (`character_init_stats_to_level` via `B57` rule). |
 | **Persistent character record** | `0x80193BC0 + id * 0x38 + 0x1B` (`u8`, `0..100`; `0x80195560 + id * 0x34 + 0x1B` enemy) | Durable Alignment; displayed as `Lawful` (`67..100`), `Neutral` (`34..66`), `Chaotic` (`0..33`), or exact numeric value when `squadMenuAlignment` is enabled. |
 | **Battle actor active / reference** | `actor +0x34` (`u8` live) and `actor +0x3F` (`u8` battle-start snapshot) | Playback clamps cumulative kill shifts to `[ref - 20, ref + 20]` before phase-5 convergence. |
 
@@ -54,7 +54,7 @@ Executed once in phase 5 (`game/accepted/library/src/lib/func_002333B4.c`, z64 `
 1. Computes `avg = trunc(sum(u.alignment) / n)` over **all** non-Soldier player actors in the battle (including dead or petrified members in `sum` and `n`).
 2. For each **living, non-petrified**, non-Soldier player actor, computes `d = avg - u.alignment` and shifts `u.alignment` toward `avg` via `D_801F6A04[7][2]` (z64 `0x00239CD4`):
    - `d >= 30 -> +3`, `d >= 20 -> +2`, `d >= 10 -> +1`, `-9 <= d <= 9 -> 0`, `d <= -10 -> -1`, `d <= -20 -> -2`, `d <= -30 -> -3` (clamped to `[0, 100]`).
-3. `func_0021C140` writes final `actor->alignment` back to `character->alignment` (`+0x1B`).
+3. `battle_actor_write_back_record` writes final `actor->alignment` back to `character->alignment` (`+0x1B`).
 
 ## Consumable & Downstream Consumers
 
@@ -63,7 +63,7 @@ Executed once in phase 5 (`game/accepted/library/src/lib/func_002333B4.c`, z64 `
   - **Urn of Chaos (`18`)**: `- ((rand() % 3) + 1)` (`-1..-3` Alignment, floor `0`).
 - **Downstream Consumers**:
   1. **Manual Class-Change Gates (`func_000BEDB8`)** & **Post-Battle Evolution (`func_00219730`)** & **Angel Knight Creation (`func_001B6538`, `50..100`)**.
-  2. **Virtue (`5`) & Bane (`6`) Combat Scaling (`func_002351D4`, `func_00234E68`, `func_0023697C`)**: `trunc((Alignment - 50) * 0.1)` (`-5..+5`) to offense context, defense context, and Virtue/Bane resistance.
+  2. **Virtue (`5`) & Bane (`6`) Combat Scaling (`battle_compute_magic_attack_modifier`, `battle_compute_target_defense_modifier`, `battle_compute_attack_amount`)**: `trunc((Alignment - 50) * 0.1)` (`-5..+5`) to offense context, defense context, and Virtue/Bane resistance.
   3. **Stronghold Takeover Chaos Frame (`func_0012FBB8`)**: Averages squad members' `+0x1B` Alignment (`1..98`, Soldiers excluded; empty fallback `50`) against `(siteMorale & 0x7F)`.
 
 ## Modder reference
@@ -81,7 +81,7 @@ Executed once in phase 5 (`game/accepted/library/src/lib/func_002333B4.c`, z64 `
 |---|---|---:|---:|---|
 | `func_00233210` | `game/accepted/library/src/lib/func_00233210.c` | `0x00233210` | `0x801EFF40` | Per-kill Alignment delta (`D_801F69D0`, `D_801F69E8`, `D_801F6A00`, `±5` cap) |
 | `func_002333B4` | `game/accepted/library/src/lib/func_002333B4.c` | `0x002333B4` | `0x801F00E4` | Post-battle squad Alignment convergence (`D_801F6A04`) |
-| `func_0021C140` | `game/accepted/library/src/battle/func_0021C140.c` | `0x0021C140` | `0x801D8E70` | Writes battle `actor->alignment` back to persistent `+0x1B` |
+| `battle_actor_write_back_record` | `game/accepted/library/src/battle/battle_actor_write_back_record.c` | `0x0021C140` | `0x801D8E70` | Writes battle `actor->alignment` back to persistent `+0x1B` |
 | `func_0012FBB8` | `game/accepted/library/src/lib/func_0012fbb8.c` | `0x0012FBB8` | `0x801DB478` | Squad average `+0x1B` reader for stronghold takeover Chaos Frame |
 | `func_00041098` | `game/accepted/library/src/lib/func_00041098.c` | `0x00041098` | `0x8016B198` | Consumable item dispatcher (`17` Scroll of Discipline, `18` Urn of Chaos) |
 | `func_00046358` | `game/accepted/library/src/lib/func_00046358.c` | `0x00046358` | `0x80170458` | Alignment band helper (`Chaotic` / `Neutral` / `Lawful` speech & UI) |

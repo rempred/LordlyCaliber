@@ -4,16 +4,16 @@
 
 Technical reference for physical, alternate-physical, magical, combined-spell, Elem Pedra, and special-calculation HP damage/healing pipelines in *Ogre Battle 64* (US Rev 0).
 
-## Pipeline Overview (`func_0023697C`)
+## Pipeline Overview (`battle_compute_attack_amount`)
 
 Ordinary damage (`calculation` `0` or `1`, plus scaled variants `2`, `7`, `8`, `10`) executes in accepted pure-C stages:
 
-1. **Offense Power (`power`)**: Computed by `func_00235754` (STR physical), `func_00235BB0` (DEX beast/dragon physical), or `func_00235DC8` (INT magical), truncated to `s32` before passing as `float power` into `func_0023697C` (`×1.5` for `calculation == 7`, `×1.6` for `calculation == 8`).
-2. **Defense Score (`defense`)**: Computed inside `func_0023697C` by `func_00235FE0` (`action_kind == 3` magic) or `func_002359A4` (physical).
-3. **Post-Defense Kernel (`func_0023697C`)**: Subtracts `defense`, adds effective Luck differential (`actor_luck - target_luck`), multiplies by `(100 - resistance) / 100`, applies `0.90..1.10` (`±10%`) random variation, applies post-calculation overrides (`calculation` `2, 3, 4, 5, 6, 9, 10`), clamps to **`[1, 9999]`**, and checks separate physical `2×` critical (`battle_actor_roll_luck_advantage`).
+1. **Offense Power (`power`)**: Computed by `battle_compute_physical_attack_power` (STR physical), `battle_compute_dexterity_attack_power` (DEX beast/dragon physical), or `battle_compute_magic_attack_power` (INT magical), truncated to `s32` before passing as `float power` into `battle_compute_attack_amount` (`×1.5` for `calculation == 7`, `×1.6` for `calculation == 8`).
+2. **Defense Score (`defense`)**: Computed inside `battle_compute_attack_amount` by `battle_compute_magic_defense_power` (`action_kind == 3` magic) or `battle_compute_physical_defense_power` (physical).
+3. **Post-Defense Kernel (`battle_compute_attack_amount`)**: Subtracts `defense`, adds effective Luck differential (`actor_luck - target_luck`), multiplies by `(100 - resistance) / 100`, applies `0.90..1.10` (`±10%`) random variation, applies post-calculation overrides (`calculation` `2, 3, 4, 5, 6, 9, 10`), clamps to **`[1, 9999]`**, and checks separate physical `2×` critical (`battle_actor_roll_luck_advantage`).
 
 ```c
-/* Exact pure-C kernel in game/accepted/library/src/lib/func_0023697C.c */
+/* Exact pure-C kernel in game/accepted/library/src/lib/battle_compute_attack_amount.c */
 luck_difference = (actor->luck + equipLck(actor)) - (target->luck + equipLck(target));
 variation       = (flags & 2) ? 1.0f : (D_801CD108(10) + 100) / 100.0;   /* 0.90 .. 1.10 */
 amount          = (int)((power - defense + luck_difference)
@@ -25,21 +25,21 @@ amount          = clamp(amount, 1, 9999);
 
 ## Stage 1: Exact Offense (`power`) & Defense (`defense`) Formulas
 
-Battle actor attributes (`+0x24..+0x2E`: `STR`, `VIT`, `INT`, `MEN`, `AGI`, `DEX`) reflect temporary Poison / Power Up / Power Down rebuilds (`func_0021D450`). Signed equipment bonuses (`item B6..B11`) are summed from all 4 slots (`+0x36..+0x3C`) on every hit:
+Battle actor attributes (`+0x24..+0x2E`: `STR`, `VIT`, `INT`, `MEN`, `AGI`, `DEX`) reflect temporary Poison / Power Up / Power Down rebuilds (`battle_actor_apply_stat_modifier`). Signed equipment bonuses (`item B6..B11`) are summed from all 4 slots (`+0x36..+0x3C`) on every hit:
 
 | Score | Pure-C Owner | Exact `f32` Formula (truncated to `s32` on return) | Notes |
 |---|---|---|---|
-| **Physical Power** | `func_00235754` | `((B49 + weaponSTR) / 6.0f) * ((STR + nonWeaponSTR + 50) / 50.0f) * ((DEX + equipDEX + 100) / 100.0f) * ((ctxA + 100.0f) / 100.0f)` | First weapon's `STR` (`D_801C8FB8`) joins `class.B49` (`physAtk`), scaling **twice as strongly** at `STR = 50` as armor/accessory `STR`! |
-| **Alt Physical Power** | `func_00235BB0` | `((B49 + equipDEX) / 6.0f) * ((DEX + 50) / 50.0f) * ((VIT + equipVIT + 100) / 100.0f) * ((ctxA + 100.0f) / 100.0f)` | Used by beast/dragon/special physical techniques (e.g., Life Drain, Sonic Boom). All `equipDEX` joins `B49`. |
-| **Physical Defense** | `func_002359A4` | `(B51 / 20.0f) * ((VIT + equipVIT + 25) / 25.0f) * ((STR + equipSTR + 100) / 100.0f) * ((ctxD + 100.0f) / 100.0f)` | Uses `class.B51` (`physDef`); both `VIT` and `STR` raise Physical Defense. |
-| **Magic Power** | `func_00235DC8` | `((B50 + equipINT) / 6.0f) * ((INT + 50) / 50.0f) * ((MEN + equipMEN + 100) / 100.0f) * ((ctxA + 100.0f) / 100.0f)` | Uses `class.B50` (`magAtk`); all 4 slots' `equipINT` join `B50`. |
-| **Magic Defense** | `func_00235FE0` | `(B52 / 20.0f) * ((MEN + equipMEN + 25) / 25.0f) * ((INT + equipINT + 100) / 100.0f) * ((ctxD + 100.0f) / 100.0f)` | Uses `class.B52` (`magDef`); also subtracted from incoming **Healing**! |
+| **Physical Power** | `battle_compute_physical_attack_power` | `((B49 + weaponSTR) / 6.0f) * ((STR + nonWeaponSTR + 50) / 50.0f) * ((DEX + equipDEX + 100) / 100.0f) * ((ctxA + 100.0f) / 100.0f)` | First weapon's `STR` (`D_801C8FB8`) joins `class.B49` (`physAtk`), scaling **twice as strongly** at `STR = 50` as armor/accessory `STR`! |
+| **Alt Physical Power** | `battle_compute_dexterity_attack_power` | `((B49 + equipDEX) / 6.0f) * ((DEX + 50) / 50.0f) * ((VIT + equipVIT + 100) / 100.0f) * ((ctxA + 100.0f) / 100.0f)` | Used by beast/dragon/special physical techniques (e.g., Life Drain, Sonic Boom). All `equipDEX` joins `B49`. |
+| **Physical Defense** | `battle_compute_physical_defense_power` | `(B51 / 20.0f) * ((VIT + equipVIT + 25) / 25.0f) * ((STR + equipSTR + 100) / 100.0f) * ((ctxD + 100.0f) / 100.0f)` | Uses `class.B51` (`physDef`); both `VIT` and `STR` raise Physical Defense. |
+| **Magic Power** | `battle_compute_magic_attack_power` | `((B50 + equipINT) / 6.0f) * ((INT + 50) / 50.0f) * ((MEN + equipMEN + 100) / 100.0f) * ((ctxA + 100.0f) / 100.0f)` | Uses `class.B50` (`magAtk`); all 4 slots' `equipINT` join `B50`. |
+| **Magic Defense** | `battle_compute_magic_defense_power` | `(B52 / 20.0f) * ((MEN + equipMEN + 25) / 25.0f) * ((INT + equipINT + 100) / 100.0f) * ((ctxD + 100.0f) / 100.0f)` | Uses `class.B52` (`magDef`); also subtracted from incoming **Healing**! |
 
 ## Context Modifiers (`ctxA` and `ctxD`)
 
-Computed by `func_00234B54` (physical `ctxA`), `func_002351D4` (magic `ctxA`), and `func_00234E68` (`ctxD`):
+Computed by `battle_compute_physical_attack_modifier` (physical `ctxA`), `battle_compute_magic_attack_modifier` (magic `ctxA`), and `battle_compute_target_defense_modifier` (`ctxD`):
 
-| Factor | Physical `ctxA` (`func_00234B54`) | Magic `ctxA` (`func_002351D4`) | Defense `ctxD` (`func_00234E68`) | Details & Data Source |
+| Factor | Physical `ctxA` (`battle_compute_physical_attack_modifier`) | Magic `ctxA` (`battle_compute_magic_attack_modifier`) | Defense `ctxD` (`battle_compute_target_defense_modifier`) | Details & Data Source |
 |---|---:|---:|---:|---|
 | **Terrain & Move Type** | `-5..+3` | `-5..+3` | `-5..+3` | `7 × 27` matrix at `z64 0x00239BE0` (`func_002347B8`); `Sky` (`1`) gets `0`. |
 | **Formation Row (`D0`)** | `+5, 0, -5` | `+5, 0, -5` | `0` | Table `z64 0x00239D00` by action `D0`: melee/breath `+5` Front / `-5` Rear; bows/spells `+5` Rear / `-5` Front; Middle `0`. |
@@ -52,10 +52,10 @@ Computed by `func_00234B54` (physical `ctxA`), `func_002351D4` (magic `ctxA`), a
 
 ## Stage 2: Luck, Resistance, Criticals, Miss-Half, and Special Modes
 
-- **Luck Difference (`func_0023697C`)**: `(actor->luck + sum(item.B12)) - (target->luck + sum(item.B12))` is added flat to `(power - defense)` *before* Resistance!
+- **Luck Difference (`battle_compute_attack_amount`)**: `(actor->luck + sum(item.B12)) - (target->luck + sum(item.B12))` is added flat to `(power - defense)` *before* Resistance!
 - **Resistance Cut (`(100 - resistance) / 100`)**:
   - `resistance = clamp(classRes[elem] + sum(itemRes[elem]) + defenderMatchupTerm, 0, 100)` (`50` baseline keeps **`50%`** of pre-resistance damage; `80` keeps **`20%`**; `0` keeps **`100%`**).
-  - Dual-element codes map to a single resistance column in `func_0023697C`: `9, 13 -> Wind (1)`, `10, 14 -> Flame (2)`, `11 -> Earth (3)`, `12 -> Water (4)`.
+  - Dual-element codes map to a single resistance column in `battle_compute_attack_amount`: `9, 13 -> Wind (1)`, `10, 14 -> Flame (2)`, `11 -> Earth (3)`, `12 -> Water (4)`.
   - Drakonite (`element == 7`) and Healing (`flags & 1`) force `resistance = 0.0f` (`100%` kept).
 - **Physical Double-Damage Critical (`battle_actor_roll_luck_advantage`, `z64 0x00237810`)**:
   - Tested on ordinary physical strikes and ranged `Shoot` (uses **raw `actor->luck` without `item B12`**!):
@@ -64,11 +64,11 @@ Computed by `func_00234B54` (physical `ctxA`), `func_002351D4` (magic `ctxA`), a
     if (chance > 0 && (rand() % 100) < chance) damage *= 2;
     ```
   - Failed physical hit -> `0` damage; failed damaging spell hit -> **half damage (`max(1, amount / 2)`)**.
-- **Action Calculation Modes (`D4` primary / `D8` secondary in `D_8018AA80`)**:
+- **Action Calculation Modes (`D4` primary / `D8` secondary in `g_battle_action_table`)**:
   - Pre-defense `power` multipliers: `7` -> `power *= 1.5` (Mirage Slash, Fatal Dance), `8` -> `power *= 1.6`.
   - Post-resistance `amount` overrides: `2` -> `amount /= 2` (Drakonite books), `3` -> `actor->hp / 20` (Throw a Kiss), `4` -> `target->hp / 2` (Pumpkin Smash/Shower), `5` -> `power / 6.0f` (Sonic Boom recoil), `6` -> `fixed_amount` (Life Drain heal = calculated damage before target HP cap!), `9` -> `actor->hp / 2` (Pumpkin Shower recoil), `10` -> `amount *= 0.8` (Wind Storm).
-- **Soldier Charge (`func_00230A9C`)**: Multiplies `func_00235754` by `D_801F68D0[hitCount]` (`[0, 0.6, 0.8, 1.0, 1.3, 1.6, 2.0, 2.3, 2.6, 3.0]` for `0..9` sub-hits) before `func_0023697C`.
-- **Debug Flag `0xB2` (`178`)**: In `func_0023697C`, if event flag `0xB2` is set, player side deals `clamp(amount * 4, 0, 9999)` and enemy side deals `0`.
+- **Soldier Charge (`func_00230A9C`)**: Multiplies `battle_compute_physical_attack_power` by `D_801F68D0[hitCount]` (`[0, 0.6, 0.8, 1.0, 1.3, 1.6, 2.0, 2.3, 2.6, 3.0]` for `0..9` sub-hits) before `battle_compute_attack_amount`.
+- **Debug Flag `0xB2` (`178`)**: In `battle_compute_attack_amount`, if event flag `0xB2` is set, player side deals `clamp(amount * 4, 0, 9999)` and enemy side deals `0`.
 
 ## Modder reference
 
@@ -82,15 +82,15 @@ Computed by `func_00234B54` (physical `ctxA`), `func_002351D4` (magic `ctxA`), a
 
 | Symbol | Pure-C / Adaptation File | z64 ROM | Battle RAM | Role |
 |---|---|---:|---:|---|
-| `func_00235754` | `game/accepted/library/src/lib/func_00235754.c` | `0x00235754` | `0x801F2484` | Physical `power` (`B49 + weaponSTR`, `STR`, `DEX`, `ctxA`) |
-| `func_00235BB0` | `game/accepted/library/src/lib/func_00235BB0.c` | `0x00235BB0` | `0x801F28E0` | Alternate physical `power` (`B49 + equipDEX`, `DEX`, `VIT`, `ctxA`) |
-| `func_002359A4` | `game/accepted/library/src/lib/func_002359A4.c` | `0x002359A4` | `0x801F26D4` | Physical `defense` (`B51`, `VIT`, `STR`, `ctxD`) |
-| `func_00235DC8` | `game/accepted/library/src/lib/func_00235DC8.c` | `0x00235DC8` | `0x801F2AF8` | Magical `power` (`B50 + equipINT`, `INT`, `MEN`, `ctxA`) |
-| `func_00235FE0` | `game/accepted/library/src/lib/func_00235FE0.c` | `0x00235FE0` | `0x801F2D10` | Magical `defense` (`B52`, `MEN`, `INT`, `ctxD`) |
-| `func_00234B54` / `func_002351D4` / `func_00234E68` | `game/accepted/library/src/lib/func_00234B54.c`.. | `0x00234B54`.. | `0x801F1884`.. | Physical `ctxA`, Magical `ctxA`, and Defense `ctxD` |
-| `func_0023697C` | `game/accepted/library/src/lib/func_0023697C.c` | `0x0023697C` | `0x801F36AC` | Final kernel (`power - defense + luck`, `100 - res`, `±10%`, `D4`/`D8` modes, `1..9999`) |
+| `battle_compute_physical_attack_power` | `game/accepted/library/src/lib/battle_compute_physical_attack_power.c` | `0x00235754` | `0x801F2484` | Physical `power` (`B49 + weaponSTR`, `STR`, `DEX`, `ctxA`) |
+| `battle_compute_dexterity_attack_power` | `game/accepted/library/src/lib/battle_compute_dexterity_attack_power.c` | `0x00235BB0` | `0x801F28E0` | Alternate physical `power` (`B49 + equipDEX`, `DEX`, `VIT`, `ctxA`) |
+| `battle_compute_physical_defense_power` | `game/accepted/library/src/lib/battle_compute_physical_defense_power.c` | `0x002359A4` | `0x801F26D4` | Physical `defense` (`B51`, `VIT`, `STR`, `ctxD`) |
+| `battle_compute_magic_attack_power` | `game/accepted/library/src/lib/battle_compute_magic_attack_power.c` | `0x00235DC8` | `0x801F2AF8` | Magical `power` (`B50 + equipINT`, `INT`, `MEN`, `ctxA`) |
+| `battle_compute_magic_defense_power` | `game/accepted/library/src/lib/battle_compute_magic_defense_power.c` | `0x00235FE0` | `0x801F2D10` | Magical `defense` (`B52`, `MEN`, `INT`, `ctxD`) |
+| `battle_compute_physical_attack_modifier` / `battle_compute_magic_attack_modifier` / `battle_compute_target_defense_modifier` | `game/accepted/library/src/lib/battle_compute_physical_attack_modifier.c`.. | `0x00234B54`.. | `0x801F1884`.. | Physical `ctxA`, Magical `ctxA`, and Defense `ctxD` |
+| `battle_compute_attack_amount` | `game/accepted/library/src/lib/battle_compute_attack_amount.c` | `0x0023697C` | `0x801F36AC` | Final kernel (`power - defense + luck`, `100 - res`, `±10%`, `D4`/`D8` modes, `1..9999`) |
 | `battle_actor_roll_luck_advantage` | `game/accepted/library/src/lib/battle_actor_roll_luck_advantage.c` | `0x00237810` | `0x801F4540` | Physical `2×` critical roll `5 + (atkLck - defLck) / 2` |
-| `func_00237750` | `game/accepted/library/src/lib/func_00237750.c` | `0x00237750` | `0x801F4480` | Deterministic estimator (`flags | 2` -> `variation = 1.0`) for `Attack Weakest` |
+| `battle_resolve_single_attack_amount` | `game/accepted/library/src/lib/battle_resolve_single_attack_amount.c` | `0x00237750` | `0x801F4480` | Deterministic estimator (`flags | 2` -> `variation = 1.0`) for `Attack Weakest` |
 | `attack-runtime.c` | `game/attacks/attack-runtime.c`, `attack-generic.c` | relocated | relocated | Editor attack extensions (`powerPercent`, `afterEffect`, `strikeCount`) |
 
 ### Verification & Edge Cases

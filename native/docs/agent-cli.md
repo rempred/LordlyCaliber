@@ -62,7 +62,7 @@ from lordly_client import Client
 client = Client(r"C:\LordlyCaliber\LordlyCaliber-cli.exe", r"C:\ROMs\Ogre Battle 64 [!].v64")
 
 reads = client.read_batch([
-    {"op": "read", "symbol": "func_002335E0", "startLine": 1, "endLine": 60},
+    {"op": "read", "symbol": "battle_count_legion_support_soldiers", "startLine": 1, "endLine": 60},
     {"op": "xrefs", "address": "0x801969b8", "size": 110},
 ])
 
@@ -82,10 +82,10 @@ report = client.request(
 
 1. **Symbol-first discovery:**
    - `{"op": "search", "query": "legion", "limit": 10}` ranks `reference/mechanics-*.md` guides, accepted C functions, and aliases first.
-   - `{"op": "symbol", "name": "func_002335E0"}` (or `"address": "0x801efaa0"`, or `"offset": "0x002152FC"`) resolves C owners, unmatched US Rev 0 assembly/data regions, callers, and callees.
-   - `{"op": "read", "symbol": "func_002152FC"}` reads the accepted `.c` file if matched, or disassembles the `asm/original/rev0/*.s` region automatically.
+   - `{"op": "symbol", "name": "battle_count_legion_support_soldiers"}` (or `"address": "0x801efaa0"`, or `"offset": "0x002152FC"`) resolves C owners, unmatched US Rev 0 assembly/data regions, callers, and callees.
+   - `{"op": "read", "symbol": "battle_set_result_phase"}` reads the accepted `.c` file if matched, or disassembles the `asm/original/rev0/*.s` region automatically.
    - `{"op": "find", "query": "0x82e", "scope": "c"}` performs literal substring search across C headers/sources, docs, and/or assembly without tokenization loss.
-   - `{"op": "assembly", "symbol": "func_002152FC", "count": 16}` and `{"op": "xrefs", "address": "0x801969b8"}` infer US Rev 0 overlay placements and `"space": "ram"` automatically.
+   - `{"op": "assembly", "symbol": "battle_set_result_phase", "count": 16}` and `{"op": "xrefs", "address": "0x801969b8"}` infer US Rev 0 overlay placements and `"space": "ram"` automatically.
 2. **In-place C/ASM owners & multi-part `.rodata` C functions (`4 MiB` compatible):**
    - `{"op": "patch.put", "patch": {"id": "my_c", "owner": "func_0022F580", "language": "c", "source": "..."}}` compiles single-part **and** multi-part `(code + switch .rodata)` C owners in place.
    - Explicit ASM slices support `"autoExpectedSha256": true`, `"padWithNop": true`, direct `j 0x80......` / `jal 0x80......` RAM jumps, and out-of-slice PC-relative branches (`bne $v0, $zero, 0x801ec514`).

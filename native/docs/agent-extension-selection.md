@@ -28,7 +28,7 @@ Run `{"op": "extension.options", "details": true}` at any time to inspect the ac
 | --- | --- | --- |
 | `0x80000000..0x8006FFFF` | Permanent (OS / boot) | Exception vectors, OS threads, audio/PI DMA queues |
 | `0x80070000..0x80190F10` | **Permanent (`4 MiB` base)** | Resident kernel (`0x80070000..0x800A9FFF`) + cold-boot segment (`ROM 0x40E80..0x66E10` → `RAM 0x8016AF80..0x80190F10`) |
-| `0x80190F10..0x801BA70F` | **Permanent (`4 MiB` BSS)** | Live campaign state: roster `D_80193BC0`, player squads `D_801971F0`, Legions `D_801969B8`, enemy squads `D_80195560` |
+| `0x80190F10..0x801BA70F` | **Permanent (`4 MiB` BSS)** | Live campaign state: roster `g_player_character_records`, player squads `g_squad_records`, Legions `g_legion_records`, enemy squads `g_scenario_character_records` |
 | `0x801BA710..0x80243DAF` | **Mutually exclusive overlays** | Army Organization (`descriptor 07`), Shop, Battle (`resource-loader-00213b10`), Tactical Map (`descriptor 10`), Cutscenes |
 | `0x80243DB0..0x803FFFFF` | Permanent class data + **Main Heap** | Relocated class/item/attack/save/movement payload (`0x80243DB0..lc_class_data_end`), then dynamic heap ending at `0x80400000` |
 | `0x80400000..0x804FFFFF` | **Reserved (`8 MiB` editor tools)** | Built-in optional tools: Chaos Counter (`0x80420000`), High Attack (`0x80440000`), Anim Override (`0x80460000`), Luck/Align/Reserve XP (`0x80480000..0x804CFFFF`) |

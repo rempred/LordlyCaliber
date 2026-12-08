@@ -1140,7 +1140,7 @@ QJsonObject agentRoutineCheckSchema() {
                               .object();
     const auto sample = QJsonDocument::fromJson(R"json({
       "op":"routine.check", "useProjectBuild":true,
-      "entry":{"symbol":"func_002152FC"},
+      "entry":{"symbol":"battle_set_result_phase"},
       "placements":["resource-loader-00213b10","expansionPak"],
       "budget":100000,
       "cases":[{"name":"centurion-count", "registers":{"a0":"0x80020000"},

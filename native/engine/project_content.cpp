@@ -129,7 +129,7 @@ void Project::deleteCustomContent(const QString &kind,int id) {
     } else if(kind=="families") {
         auto families=next.promotion_->families;auto list=families["families"].toArray();
         for(int i=list.size()-1;i>=0;--i)if(list[i].toObject()["id"].toInt()==id)list.removeAt(i);
-        families["families"]=Promotion::validateFamilies(families)["families"];
+        families["families"]=list;
         next.promotion_->families=Promotion::validateFamilies(families);
     } else if(kind=="storyFlags") {
         next.loadSceneEvents();next.loadScenePrograms();

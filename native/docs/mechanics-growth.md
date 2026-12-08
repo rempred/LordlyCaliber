@@ -2,7 +2,7 @@
 
 # Attribute growth
 
-Technical reference for per-level attribute gains (`character_apply_level_up`), packed equipment growth lanes (`item B20..B21`), new-character back-simulated initialization (`func_0004501C`), and level-history fields (`class B53..B57`) in *Ogre Battle 64* (US Rev 0).
+Technical reference for per-level attribute gains (`character_apply_level_up`), packed equipment growth lanes (`item B20..B21`), new-character back-simulated initialization (`character_init_stats_to_level`), and level-history fields (`class B53..B57`) in *Ogre Battle 64* (US Rev 0).
 
 ## One-Level Growth Formula (`character_apply_level_up`)
 
@@ -45,24 +45,24 @@ With `nameOff = 0x0005DAD8 + classId * 72 + 60` (RAM `0x80187C14 + classId * 72`
 
 ## Packed Equipment Growth Lanes (`item B20..B21`)
 
-Resolved across all 4 character slots (`+0x2A..+0x30`, falling back to class defaults `B34..B40` when override `== 0x0000`). Each byte holds four 2-bit unsigned lanes (`0..3`) read by pure-C getters `func_000457e4`..`func_000458b8`:
+Resolved across all 4 character slots (`+0x2A..+0x30`, falling back to class defaults `B34..B40` when override `== 0x0000`). Each byte holds four 2-bit unsigned lanes (`0..3`) read by pure-C getters `equipment_get_hp_growth_bonus`..`equipment_get_luck_growth_bonus`:
 
 | Byte & Bits | Getter Symbol | CLI `items` Field | Permanent Gain Added Per Level While Equipped | Retail Nonzero Items (all value `1`) |
 |---|---|---|---|---|
-| `B20` bits `7:6` | `func_000457e4` | `growthHpStr` | Adds to **BOTH `Max HP` AND `STR`** (called twice!) | 5 items (e.g., Sword of Tiamat, Mastaba's Barrier gear) |
+| `B20` bits `7:6` | `equipment_get_hp_growth_bonus` | `growthHpStr` | Adds to **BOTH `Max HP` AND `STR`** (called twice!) | 5 items (e.g., Sword of Tiamat, Mastaba's Barrier gear) |
 | `B20` bits `5:4` | `func_00045800` | `growthUnknown` | **Unused** (`character_apply_level_up` never calls `func_00045800`!) | 6 items (Ogre set `0x26/0x3F/0x97/0xB8/0xE3`, Firecrest `0xFF` — **no effect in retail!**) |
-| `B20` bits `3:2` | `func_00045820` | `growthInt` | Adds to **`INT`** | 9 items |
-| `B20` bits `1:0` | `func_00045840` | `growthAgi` | Adds to **`AGI`** | 5 items |
-| `B21` bits `7:6` | `func_0004585c` | `growthDex` | Adds to **`DEX`** | 5 items |
-| `B21` bits `5:4` | `func_00045878` | `growthVit` | Adds to **`VIT`** | 5 items |
-| `B21` bits `3:2` | `func_00045898` | `growthMen` | Adds to **`MEN`** | 6 items |
-| `B21` bits `1:0` | `func_000458b8` | `growthLck` | Adds to **`LCK`** on natural level-ups *(overwritten during `func_0004501C` init!)* | 0 retail items |
+| `B20` bits `3:2` | `equipment_get_intelligence_growth_bonus` | `growthInt` | Adds to **`INT`** | 9 items |
+| `B20` bits `1:0` | `equipment_get_agility_growth_bonus` | `growthAgi` | Adds to **`AGI`** | 5 items |
+| `B21` bits `7:6` | `equipment_get_dexterity_growth_bonus` | `growthDex` | Adds to **`DEX`** | 5 items |
+| `B21` bits `5:4` | `equipment_get_vitality_growth_bonus` | `growthVit` | Adds to **`VIT`** | 5 items |
+| `B21` bits `3:2` | `equipment_get_mentality_growth_bonus` | `growthMen` | Adds to **`MEN`** | 6 items |
+| `B21` bits `1:0` | `equipment_get_luck_growth_bonus` | `growthLck` | Adds to **`LCK`** on natural level-ups *(overwritten during `character_init_stats_to_level` init!)* | 0 retail items |
 
-## Generated Character Initialization & Level History (`func_0004501C` & `B53..B57`)
+## Generated Character Initialization & Level History (`character_init_stats_to_level` & `B53..B57`)
 
-When the game constructs an enemy, wild monster, Soldier graduate, or story recruit at target `level = L` (`func_0004501C`, z64 `0x0004501C`, RAM `0x8016F11C`):
+When the game constructs an enemy, wild monster, Soldier graduate, or story recruit at target `level = L` (`character_init_stats_to_level`, z64 `0x0004501C`, RAM `0x8016F11C`):
 
-1. **Level-1 Base**: Resolves the level-1 history class via `func_00044934` (`class B53..B57`) and copies its `baseHp` and `strBase..dexBase`.
+1. **Level-1 Base**: Resolves the level-1 history class via `class_resolve_history_at_level` (`class B53..B57`) and copies its `baseHp` and `strBase..dexBase`.
 2. **Simulated Level Loop (`2..L`)**: For each intermediate level `k`, resolves the history class for `k`:
    - Let `C = (class[primary].B57 == secondary) ? primary : secondary`.
    - If `class[C].B54 != 0xFF && k < class[C].B54` -> `class[C].B53` (`baseClass`, `baseTransitionLevel`).
@@ -85,12 +85,12 @@ When the game constructs an enemy, wild monster, Soldier graduate, or story recr
 | Symbol | Pure-C / Adaptation File | z64 ROM | Resident RAM | Role |
 |---|---|---:|---:|---|
 | `character_apply_level_up` | `game/accepted/library/src/lib/character_apply_level_up.c` | `0x00044AA4` | `0x8016EBA4` | Single-level stat & item-lane growth writer |
-| `func_0004501C` | `game/accepted/library/src/lib/func_0004501C.c` | `0x0004501C` | `0x8016F11C` | Level `1..L` character initializer using `B53..B57` history |
-| `func_00044934` | `game/accepted/library/src/lib/func_00044934.c` | `0x00044934` | `0x8016EA34` | Standalone `B53..B57` level-history class resolver |
-| `func_000457e4`..`func_000458b8` | `game/accepted/library/src/lib/func_000457e4.c`..`func_000458b8.c` | `0x000457E4`..`0x000458B8` | `0x8016F8E4`..`0x8016F9B8` | 2-bit packed `item B20..B21` growth lane getters |
+| `character_init_stats_to_level` | `game/accepted/library/src/lib/character_init_stats_to_level.c` | `0x0004501C` | `0x8016F11C` | Level `1..L` character initializer using `B53..B57` history |
+| `class_resolve_history_at_level` | `game/accepted/library/src/lib/class_resolve_history_at_level.c` | `0x00044934` | `0x8016EA34` | Standalone `B53..B57` level-history class resolver |
+| `equipment_get_hp_growth_bonus`..`equipment_get_luck_growth_bonus` | `game/accepted/library/src/lib/equipment_get_hp_growth_bonus.c`..`equipment_get_luck_growth_bonus.c` | `0x000457E4`..`0x000458B8` | `0x8016F8E4`..`0x8016F9B8` | 2-bit packed `item B20..B21` growth lane getters |
 | `func_0019554C` | `game/accepted/library/src/lib/func_0019554C.c`, `game/scenarios/squad-member.c` | `0x0019554C` | scenario | Scenario enemy/NPC character record builder |
-| `army/character.c` | `game/army/character.c` | host | host | Host editor preview adaptation of `func_0004501C` & `character_apply_level_up` |
+| `army/character.c` | `game/army/character.c` | host | host | Host editor preview adaptation of `character_init_stats_to_level` & `character_apply_level_up` |
 
 ### Verification & Edge Cases
 - **Ogre Set / Firecrest `growthUnknown` Trap**: Retail Ogre Blade/Axe/Shield/Armor/Helm and Firecrest put `1` in `B20` bits `5:4` (`growthUnknown`), which is dead data in `character_apply_level_up`. Put growth bonuses in `growthHpStr`, `growthVit`, etc., or patch `character_apply_level_up` if activating `func_00045800`.
-- **Named Characters & `classCopyMatch` (`B57`)**: Special named classes (e.g., `118` Berserker Asnabel) set `B57 = 6` (generic Berserker). While `secondary_class == 6`, `func_0004501C` uses record `118`'s history; once promoted to Black Knight (`secondary_class = 21 != 6`), `B57` no longer matches and history/stats follow class `21`.
+- **Named Characters & `classCopyMatch` (`B57`)**: Special named classes (e.g., `118` Berserker Asnabel) set `B57 = 6` (generic Berserker). While `secondary_class == 6`, `character_init_stats_to_level` uses record `118`'s history; once promoted to Black Knight (`secondary_class = 21 != 6`), `B57` no longer matches and history/stats follow class `21`.
