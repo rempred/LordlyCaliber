@@ -1,5 +1,6 @@
 #include "engine/cursor_boundary.h"
 #include "engine/project.h"
+#include "engine/project_archive.h"
 #include "engine/agent_activity.h"
 #include "rebuild/user_patches.h"
 #include "engine/rom_writer.h"
@@ -2771,6 +2772,8 @@ QJsonObject Project::readProject(const QString &path) {
 QJsonObject decodeProject(QByteArray bytes) {
     constexpr qsizetype limit = 512 * 1024 * 1024;
     if(bytes.size()>limit)throw Error("Project exceeds the document limit");
+    if (isZipArchiveBytes(bytes))
+        return unpackProjectArchive(bytes, limit);
     if (bytes.startsWith("LC05PACK\n")) {
         bytes = bytes.mid(9);
         if (bytes.size() < 5 || u32(bytes, 0) == 0 || u32(bytes, 0) > limit)
@@ -2794,12 +2797,7 @@ void Project::saveArchive(const QString &path) const {
     if (!rom_.sourcePath().isEmpty() &&
         QFileInfo(path).canonicalFilePath() == QFileInfo(rom_.sourcePath()).canonicalFilePath())
         throw Error("A project archive cannot overwrite the source ROM");
-    auto object = manifest();
-    object.remove("sourcePath");
-    const auto bytes = QJsonDocument(object).toJson(QJsonDocument::Compact);
-    if (bytes.size() > 512 * 1024 * 1024)
-        throw Error("Project exceeds the 512 MiB document limit");
-    atomicWrite(path, "LC05PACK\n" + qCompress(bytes, 9));
+    atomicWrite(path, packProjectArchive(manifest()));
 }
 QByteArray Project::rebuildRecords() const {
     auto out = rom().bytes();

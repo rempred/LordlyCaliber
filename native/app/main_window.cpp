@@ -1487,7 +1487,7 @@ void MainWindow::openProject() {
         return;
     }
     auto path = QFileDialog::getOpenFileName(this, "Load project file", {},
-                                             "Lordly projects (*.json *.lcproject);;All files (*)");
+                                             "Lordly projects (*.lcproject *.json);;All files (*)");
     if (path.isEmpty())
         return;
     try {
@@ -1575,19 +1575,29 @@ bool MainWindow::saveProjectTo(QString path, bool archive) {
         report("Correct invalid text input before saving.");
         return false;
     }
-    const bool chooseJsonFile = path.isEmpty() && !archive;
-    if (chooseJsonFile) {
+    const bool chooseProjectFile = path.isEmpty() && !archive;
+    if (chooseProjectFile) {
         QFileDialog dialog(this, "Save project file");
         dialog.setAcceptMode(QFileDialog::AcceptSave);
-        dialog.setNameFilter("Project files (*.json)");
-        dialog.setDefaultSuffix("json");
+        dialog.setNameFilter("Lordly project (*.lcproject);;JSON project (*.json)");
         const auto name = QFileInfo(projectLabel_).completeBaseName();
-        dialog.selectFile((name.isEmpty() ? QString("project") : name) + ".json");
+        const auto ext = QFileInfo(projectLabel_).suffix().toLower();
+        const bool keepJson = ext == "json";
+        dialog.setDefaultSuffix(keepJson ? "json" : "lcproject");
+        QObject::connect(&dialog, &QFileDialog::filterSelected, &dialog,
+                         [&dialog](const QString &filter) {
+                             dialog.setDefaultSuffix(filter.contains(".json") ? "json" : "lcproject");
+                         });
+        if (keepJson)
+            dialog.selectNameFilter("JSON project (*.json)");
+        dialog.selectFile((name.isEmpty() ? QString("project") : name) +
+                          (keepJson ? ".json" : ".lcproject"));
         if (dialog.exec() != QDialog::Accepted)
             return false;
         path = dialog.selectedFiles().value(0);
-        if (!path.isEmpty() && !path.endsWith(".json", Qt::CaseInsensitive)) {
-            report("Choose a filename ending in .json");
+        if (!path.isEmpty() && !path.endsWith(".lcproject", Qt::CaseInsensitive) &&
+            !path.endsWith(".json", Qt::CaseInsensitive)) {
+            report("Choose a filename ending in .lcproject or .json");
             return false;
         }
     } else if (path.isEmpty())

@@ -134,7 +134,10 @@ def workspace_history(client, folder, updated):
     manifest = json.loads(named.read_text("utf8"))
     for path in (plain_folder, legacy):
         assert json.loads((path / "project.json").read_text("utf8")) == manifest
-    assert updated.read_bytes().startswith(b"LC05PACK\n")
+    assert updated.read_bytes().startswith(b"PK\x03\x04")
+    import zipfile
+    with zipfile.ZipFile(updated) as zf:
+        assert "project.json" in zf.namelist()
     for path in (named, plain_folder, legacy, updated):
         assert client.commands([{"op": "manifest"}], "--project", path)["results"][0] == manifest
     history, changelog = client.commands([HISTORY, CHANGELOG], "--project", updated)["results"]

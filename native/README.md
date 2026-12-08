@@ -136,11 +136,12 @@ in the project and block export so they cannot be silently dropped.
 To resume editing, choose **Load ROM** and open the same clean, unmodified ROM
 you started with. The exported ROM is the copy you play in an emulator.
 Choose **Load project file** on the toolbar to open
-a `.json` project or `.lcproject` sharing archive. For an older project folder,
-select its `project.json`. **Save project file** lets you choose a filename and
-location for your JSON project. Use **File → Save sharing archive** for a
-compressed copy that omits the source ROM. The loader also accepts existing
-browser editor JSON projects.
+a `.lcproject` or `.json` project. For an older project folder,
+select its `project.json`. **Save project file** saves a `.lcproject` ZIP bundle
+(containing readable `project.json` plus deduplicated binary files under `media/`,
+with `.json` still available as a format option) and omits the source ROM.
+**File → Save sharing archive** writes the same `.lcproject` ZIP bundle. The loader
+also accepts legacy `.lcproject` archives and existing browser editor JSON projects.
 
 Choose Review project changes from the File menu or toolbar to inspect the current
 changes, find text, copy the report or save a text changelog. The comparison uses

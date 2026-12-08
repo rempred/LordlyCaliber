@@ -10,6 +10,7 @@
 #include "engine/eset.h"
 #include "engine/expanded_promotion_resource.h"
 #include "engine/project.h"
+#include "engine/project_archive.h"
 #include "engine/resource.h"
 #include "engine/scenario_resources.h"
 #include "engine/squad_members.h"
@@ -6471,6 +6472,118 @@ unsigned char result[] = { LC_TWICE(21), sizeof(void *), sizeof(long), sizeof("/
             corrupt[0x27b0800 + 960 + 4] = 1;
             QVERIFY_THROWS_EXCEPTION(Error, Promotion::load(Rom::fromBytes(corrupt)));
             QCOMPARE(Rom::open(path).bytes(), retail.bytes());
+        } catch (const std::exception &e) {
+            QFAIL(e.what());
+        }
+    }
+    void zipProjectArchiveBundle() {
+        try {
+            const QByteArray fakePng = QByteArray("\x89PNG\r\n\x1a\n", 8) + QByteArray(1024, 'P');
+            const QByteArray fakeRgba(2048, '\x42');
+            const QByteArray fakePcm(4096, '\x7f');
+            const QByteArray fakePortrait(3840, '\x11');
+            const QByteArray fakeMap(1536, '\x22');
+            const QByteArray fakeSave(32768, '\x33');
+            const QByteArray fakePaint(512, '\x05');
+
+            QJsonObject manifest{
+                {"format", "LordlyCaliberProject"},
+                {"version", 1},
+                {"sourceSha256", QString(64, 'a')},
+                {"sourcePath", "C:/private/should-be-stripped.v64"},
+                {"records", QJsonObject{{"classes", QJsonObject{{"5", "deadbeef"}}}}},
+                {"dialogues", QJsonObject{{"1", "Hero speaks plain text"}}},
+                {"spriteLibrary",
+                 QJsonObject{
+                     {"assets",
+                      QJsonArray{
+                          QJsonObject{{"id", "hero_1"},
+                                      {"frames",
+                                       QJsonArray{QJsonObject{
+                                           {"layers",
+                                            QJsonArray{
+                                                QJsonObject{{"pngBase64", QString::fromLatin1(fakePng.toBase64())}},
+                                                QJsonObject{{"pngBase64", QString::fromLatin1(fakePng.toBase64())}},
+                                            }}}}}},
+                      }}}},
+                {"avatarArtwork",
+                 QJsonObject{{"edits", QJsonObject{{"5", QJsonObject{{"pixels", QString::fromLatin1(fakePortrait.toBase64())}}}}}}},
+                {"attacks",
+                 QJsonObject{
+                     {"visuals", QJsonObject{{"10", QJsonObject{{"rgba", QString::fromLatin1(fakeRgba.toBase64())}}}}},
+                     {"audio", QJsonObject{{"10", QJsonObject{{"pcm", QString::fromLatin1(fakePcm.toBase64())}}}}},
+                 }},
+                {"campaignMap",
+                 QJsonObject{{"artwork", QJsonObject{{"background", QString::fromLatin1(fakeMap.toBase64())}}}}},
+                {"mapEdits",
+                 QJsonObject{{"scenarios", QJsonObject{{"1", QJsonObject{{"paint", QString::fromLatin1(fakePaint.toBase64())}}}}}}},
+                {"sceneEvents",
+                 QJsonObject{{"newCampaign", QJsonObject{{"save", QString::fromLatin1(fakeSave.toBase64())}}}}},
+            };
+
+            const QByteArray zipBytes = packProjectArchive(manifest);
+            QVERIFY(isZipArchiveBytes(zipBytes));
+            // Deterministic serialization across repeated saves.
+            QCOMPARE(packProjectArchive(manifest), zipBytes);
+
+            const auto entries = readZipArchive(zipBytes);
+            QVERIFY(entries.contains("project.json"));
+            const QString pngPath = "media/sprites/" + QString::fromLatin1(sha256(fakePng)) + ".png";
+            const QString rgbaPath = "media/effects/" + QString::fromLatin1(sha256(fakeRgba)) + ".bin";
+            const QString pcmPath = "media/audio/" + QString::fromLatin1(sha256(fakePcm)) + ".pcm";
+            const QString portraitPath = "media/portraits/" + QString::fromLatin1(sha256(fakePortrait)) + ".bin";
+            const QString mapPath = "media/maps/" + QString::fromLatin1(sha256(fakeMap)) + ".bin";
+            const QString paintPath = "media/maps/" + QString::fromLatin1(sha256(fakePaint)) + ".bin";
+            const QString savePath = "media/saves/" + QString::fromLatin1(sha256(fakeSave)) + ".sra";
+            // Duplicate fakePng layers deduplicate to a single ZIP entry: 1 project.json + 7 unique media files.
+            QCOMPARE(entries.size(), 8);
+            QCOMPARE(entries.value(pngPath), fakePng);
+            QCOMPARE(entries.value(rgbaPath), fakeRgba);
+            QCOMPARE(entries.value(pcmPath), fakePcm);
+            QCOMPARE(entries.value(portraitPath), fakePortrait);
+            QCOMPARE(entries.value(mapPath), fakeMap);
+            QCOMPARE(entries.value(paintPath), fakePaint);
+            QCOMPARE(entries.value(savePath), fakeSave);
+
+            // project.json inside the ZIP stays small and uses {"$media": "media/..."} links.
+            const auto storedJson = QJsonDocument::fromJson(entries.value("project.json")).object();
+            QVERIFY(!storedJson.contains("sourcePath"));
+            QCOMPARE(storedJson["dialogues"].toObject()["1"].toString(), QString("Hero speaks plain text"));
+            QCOMPARE(storedJson["campaignMap"].toObject()["artwork"].toObject()["background"].toObject()["$media"].toString(), mapPath);
+            QCOMPARE(storedJson["sceneEvents"].toObject()["newCampaign"].toObject()["save"].toObject()["$media"].toString(), savePath);
+            QVERIFY(entries.value("project.json").size() < 4096);
+
+            // decodeProject rehydrates the ZIP back to the exact original manifest (minus sourcePath).
+            auto expected = manifest;
+            expected.remove("sourcePath");
+            QCOMPARE(decodeProject(zipBytes), expected);
+
+            // Legacy LC05PACK and plain JSON remain readable via decodeProject.
+            const QByteArray compact = QJsonDocument(expected).toJson(QJsonDocument::Compact);
+            QCOMPARE(decodeProject(QByteArray("LC05PACK\n") + qCompress(compact, 6)), expected);
+            QCOMPARE(decodeProject(compact), expected);
+
+            // Corrupted payload byte fails CRC32 verification.
+            auto badCrc = zipBytes;
+            badCrc[40] ^= 0x55;
+            QVERIFY_THROWS_EXCEPTION(Error, decodeProject(badCrc));
+
+            // Missing project.json is rejected.
+            const QByteArray noManifest = writeZipArchive({{pngPath, fakePng}});
+            QVERIFY_THROWS_EXCEPTION(Error, decodeProject(noManifest));
+
+            // Missing referenced $media entry is rejected.
+            const QByteArray brokenRef = writeZipArchive(
+                {{"project.json",
+                  R"({"format":"LordlyCaliberProject","version":1,"avatarArtwork":{"edits":{"5":{"pixels":{"$media":"media/portraits/missing.bin"}}}}})"}});
+            QVERIFY_THROWS_EXCEPTION(Error, decodeProject(brokenRef));
+
+            // Path traversal entries are rejected on write and read.
+            QVERIFY_THROWS_EXCEPTION(Error, writeZipArchive({{"../evil.json", "{}"}}));
+            QVERIFY_THROWS_EXCEPTION(Error, writeZipArchive({{"media/../secret.bin", "x"}}));
+
+            // Decoded size limit guard rejects oversized archives before allocating.
+            QVERIFY_THROWS_EXCEPTION(Error, unpackProjectArchive(zipBytes, 1024));
         } catch (const std::exception &e) {
             QFAIL(e.what());
         }
