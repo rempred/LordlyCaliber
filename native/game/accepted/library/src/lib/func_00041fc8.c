@@ -1,5 +1,5 @@
 #include "game/character_record.h"
-extern u8 D_80197710[];
+extern u8 g_character_roster_order[];
 
 void func_00041fc8(u8 selected)
 {
@@ -7,13 +7,13 @@ void func_00041fc8(u8 selected)
     s32 index;
 
     for (index = 0; index < 100; index++) {
-        s32 member = D_80197710[index];
+        s32 member = g_character_roster_order[index];
         if ((!member && index != 0) ||
-            (!D_80193BC0[member].record.primary_class_id && member != selected) ||
+            (!g_player_character_records[member].record.primary_class_id && member != selected) ||
             member > 100) {
             slot = index;
             break;
         }
     }
-    D_80197710[slot] = selected;
+    g_character_roster_order[slot] = selected;
 }

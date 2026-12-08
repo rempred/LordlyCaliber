@@ -8,7 +8,7 @@ extern u8 D_801974E0[];
 extern u8 D_801971F2[][25];
 extern u8 D_801971F1[][25];
 extern u16 D_8019532C[];
-extern u16 D_80190EBC[];
+extern u16 g_player_soldier_hp_table[];
 extern u8 D_80195480[];
 extern u8 D_80191010[];
 extern u16 D_80195578[][26];
@@ -83,7 +83,7 @@ s32 func_0012ECDC(s32 squad_source_index)
 
     uses_army_roster = squad_source_index < 30;
     {
-        u16 *army_special_member_hp = D_80190EBC;
+        u16 *army_special_member_hp = g_player_soldier_hp_table;
         u16 *scenario_special_member_hp = D_8019532C;
         s32 squad_byte_offset = squad_source_index * 25;
         cursor = (u8 *)((u32)D_801971F2 + squad_byte_offset);

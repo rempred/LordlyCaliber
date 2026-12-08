@@ -1,11 +1,10 @@
-typedef unsigned char u8;
-typedef signed int s32;
-extern u8 *D_80196AF8;
+#include "game/army_org.h"
+
 u8 func_000b8600(void) {
-    u8 *st = D_80196AF8;
+    ArmyOrgWorkspace *st = ARMY_ORG_WORKSPACE;
     s32 i;
     for (i = 0; i < 30; i++) {
-        if (st[0x117F + i * 0x36] == 0xFF) {
+        if (st->squads[i].leader == 0xFF) {
             break;
         }
     }

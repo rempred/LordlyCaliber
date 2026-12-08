@@ -22,7 +22,7 @@ int func_00233F38(BattleRosterRecord *source);
 int func_00233F94(BattleRosterRecord *source);
 void func_0023431C(BattleRosterRecord *actor, int time, int new_class);
 int func_002361EC(BattleRosterRecord *actor);
-int func_0023697C(BattleRosterRecord *actor, BattleRosterRecord *target, float power, int secondary, int fixed_amount, int flags);
+int battle_compute_attack_amount(BattleRosterRecord *actor, BattleRosterRecord *target, float power, int secondary, int fixed_amount, int flags);
 int battle_actor_roll_luck_advantage(BattleRosterRecord *source, BattleRosterRecord *target);
 
 int func_00222190(BattleRosterRecord *actor, int x0, int z0, int x1, int z1);
@@ -30,7 +30,7 @@ int func_0022222C(BattleRosterRecord *actor, BattleRosterRecord *target, int x, 
 int func_00222344(BattleRosterRecord *actor, int x0, int z0, int x1, int z1);
 int func_0022B1F4(BattleRosterRecord *source, int *outWord);
 
-int func_00237750(BattleRosterRecord *actor, BattleRosterRecord *target, int c, int d, int e);
+int battle_resolve_single_attack_amount(BattleRosterRecord *actor, BattleRosterRecord *target, int c, int d, int e);
 int func_00237890(void *source, void *target);
 int func_002379AC(int effect, void *record);
 void battle_roster_change_actor_secondary_class(void *actor_record, int new_secondary_class_id);

@@ -23,7 +23,7 @@ typedef struct {
     s32 buffer[6];
 } LocalData;
 unsigned int func_00022e60(void);
-s32 func_000454e0(s32);
+s32 equipment_get_element(s32);
 s32 func_00201798(s32, s32, s32, UnknownWord);
 s32 func_0020BFE4();
 u16 func_0020C448(void *);
@@ -38,7 +38,7 @@ s32 func_0022257C(void *, s32, s32 *);
 s32 func_0022A4E0(void *);
 void func_0022ADFC(void *, s32, s32, s32, s32, u8, s32, s32);
 int func_00233210(BattleRosterRecord *, BattleRosterRecord *);
-int func_00235754(BattleRosterRecord *, BattleRosterRecord *);
+int battle_compute_physical_attack_power(BattleRosterRecord *, BattleRosterRecord *);
 int func_002363FC(BattleRosterRecord *);
 int func_002365BC(BattleRosterRecord *, BattleRosterRecord *, int, int);
 int func_00237AF8(BattleRosterRecord *, int);
@@ -232,7 +232,7 @@ s32 func_0022B1F4(BattleRosterRecord *sourceWords, s32 *outWord) {
             } else {
                 func_0021D28C(2, temp_s6_230, sourceWords, 0xFF, (*(s32 *)((s8 *)(sourceWords) + (0x68))), 5);
             }
-            if (func_00043ad8(sourceWords->primary_class_id.bytes.low,
+            if (class_get_movement_type(sourceWords->primary_class_id.bytes.low,
                                 sourceWords->secondary_class_id.bytes.low) != 1) {
                 temp_v0_257 = (*(s32 *)((s8 *)(sourceWords) + (0)));
                 data.state.copy = *(LocalCopy *)(temp_v0_257 + 0x44);
@@ -296,7 +296,7 @@ s32 func_0022B1F4(BattleRosterRecord *sourceWords, s32 *outWord) {
         spB4 = temp_t1_440 + sp9C;
         temp_a0_446 = func_0020C448(sourceWords) & 0xFFFF;
         if (temp_a0_446 != 0) {
-            spBF = func_000454e0(temp_a0_446);
+            spBF = equipment_get_element(temp_a0_446);
         } else {
             spBF = 0;
         }
@@ -351,9 +351,9 @@ s32 func_0022B1F4(BattleRosterRecord *sourceWords, s32 *outWord) {
                     }
                     index += 1;
                 } while ((u32)index < 3U);
-                spE4 = func_0023697C(sourceWords, temp_v0_169, (f32) (s32) ((f32) func_00235754(sourceWords, temp_v0_169) * (*(f32 *)((s8 *)(((var_s5_548 * 4) + 0x801F0000)) + (0x68D0)))), 0, 0, 0);
+                spE4 = battle_compute_attack_amount(sourceWords, temp_v0_169, (f32) (s32) ((f32) battle_compute_physical_attack_power(sourceWords, temp_v0_169) * (*(f32 *)((s8 *)(((var_s5_548 * 4) + 0x801F0000)) + (0x68D0)))), 0, 0, 0);
             } else {
-                spE4 = func_00237750(sourceWords, temp_v0_169, 0, 0, 0);
+                spE4 = battle_resolve_single_attack_amount(sourceWords, temp_v0_169, 0, 0, 0);
             }
             temp_s7_636 = func_0022257C((u8 *)temp_v0_169->primary_children[0] + 0x44, 0x11, 0);
             for (index = 0; index < entryCount - 1; index++) {

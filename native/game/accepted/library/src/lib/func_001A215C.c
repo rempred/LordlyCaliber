@@ -3,9 +3,9 @@
 
 #include "game/character_display_records.h"
 
-extern int func_00044130(int, int, int);
-extern int func_00044238(int, int, int);
-extern int func_00044358(int);
+extern int class_get_row_attack_id(int, int, int);
+extern int class_get_row_attack_count(int, int, int);
+extern int attack_get_category(int);
 extern u8 func_0004440c(u8 *, s32, s32, s32, u8, u16, u16, u16, u16);
 extern u16 func_001535A4(u8, u8, u8), func_00152FBC(u8, u8, u8), func_001532B0(u8, u8, u8);
 
@@ -23,7 +23,7 @@ s32 func_001A215C(u8 group_index, u8 direction)
     u8 leader_bonus;
     s32 total;
     total = 0;
-    leader_bonus = D_80193BC0[D_801971F2[group_index].members[0]].record.secondary_class_id == 0x21;
+    leader_bonus = g_player_character_records[D_801971F2[group_index].members[0]].record.secondary_class_id == 0x21;
     for (slot = 0; slot < 5; slot++) {
         member = D_801971F2[group_index].members[slot];
         position = D_801971F2[group_index].positions[slot];
@@ -31,8 +31,8 @@ s32 func_001A215C(u8 group_index, u8 direction)
             if (member >= 100) {
                 primary = secondary = 1;
             } else {
-                primary = D_80193BC0[member].record.primary_class_id;
-                secondary = D_80193BC0[member].record.secondary_class_id;
+                primary = g_player_character_records[member].record.primary_class_id;
+                secondary = g_player_character_records[member].record.secondary_class_id;
             }
             {
                 forward_position = position;
@@ -74,12 +74,12 @@ s32 func_001A215C(u8 group_index, u8 direction)
                     break;
                 }
             }
-            action = func_00044130(primary, secondary, position);
+            action = class_get_row_attack_id(primary, secondary, position);
             func_0004440c(
-                &action, primary, secondary, action, D_80193BC0[member].record.element,
-                D_80193BC0[member].record.equipment_slot_0, D_80193BC0[member].record.equipment_slot_1,
-                D_80193BC0[member].record.equipment_slot_2, D_80193BC0[member].record.equipment_slot_3);
-            action_type = (u8)func_00044358(action);
+                &action, primary, secondary, action, g_player_character_records[member].record.element,
+                g_player_character_records[member].record.equipment_slot_0, g_player_character_records[member].record.equipment_slot_1,
+                g_player_character_records[member].record.equipment_slot_2, g_player_character_records[member].record.equipment_slot_3);
+            action_type = (u8)attack_get_category(action);
             if ((u32)(D_8018AA83[action][0] - 1) < 2) {
                 switch (action_type) {
                 case 3:
@@ -97,7 +97,7 @@ s32 func_001A215C(u8 group_index, u8 direction)
                 amount = 0;
             attacks = slot != 0;
             attacks &= leader_bonus;
-            attacks += (u8)func_00044238(primary, secondary, position);
+            attacks += (u8)class_get_row_attack_count(primary, secondary, position);
             total += amount * attacks;
         }
     }

@@ -56,7 +56,7 @@ typedef struct PoseActor {
     u8 sourceIndex;
 } PoseActor;
 
-extern PoseResident *D_801CE8BC;
+extern PoseResident *g_battle_scene_context;
 extern u16 D_801CF3F0[], D_801CF3F2[], D_801CF3F4[];
 extern u16 D_801CEF10[], D_801CEF12[];
 extern u8 g_func_0015DF10_match[], g_func_0015DF10_default[];
@@ -212,7 +212,7 @@ specialArt:
                     }
                     func_00208DC8(recipient, value);
                 } else {
-                    PoseRow *row = &D_801CE8BC->rows[actor->unitIndex];
+                    PoseRow *row = &g_battle_scene_context->rows[actor->unitIndex];
                     PoseSource *source = row->sources[actor->sourceIndex];
                     if (source != 0) {
                         func_0029DF5C(&source->state, row->sourceArt, row->ownerContext,

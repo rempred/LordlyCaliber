@@ -1,10 +1,5 @@
+#include "game/army_org.h"
 #include "game/combat_draw_commands.h"
-typedef unsigned char u8;
-typedef signed short s16;
-typedef unsigned short u16;
-typedef signed int s32;
-typedef unsigned int u32;
-extern u8 *D_80196AF8;
 typedef struct {
     u8 pad0[4];
     u8 *img;
@@ -41,7 +36,7 @@ void func_0009e084(s32 unused, WinG87 *w, u8 k) {
     }
     { CombatDrawCommand *_g = D_800E9BA0++; _g->first = (0xFC119623); _g->second = (0xFF2FFFFF); };
     { CombatDrawCommand *_g = D_800E9BA0++; _g->first = (0xDE000000); _g->second = ((u32)D_060047A0); };
-    { CombatDrawCommand *_g = D_800E9BA0++; _g->first = (0xFD500000); _g->second = ((u32)(((Res87 *)D_80196AF8)->img + 0x948)); };
+    { CombatDrawCommand *_g = D_800E9BA0++; _g->first = (0xFD500000); _g->second = ((u32)(((Res87 *)g_army_org_workspace)->img + 0x948)); };
     { CombatDrawCommand *_g = D_800E9BA0++; _g->first = (0xF5500000); _g->second = (0x7000000); };
     { CombatDrawCommand *_g = D_800E9BA0++; _g->first = (0xE6000000); _g->second = (0); };
     { CombatDrawCommand *_g = D_800E9BA0++; _g->first = (0xF3000000); _g->second = (0x73FF200); };
@@ -49,7 +44,7 @@ void func_0009e084(s32 unused, WinG87 *w, u8 k) {
     { CombatDrawCommand *_g = D_800E9BA0++; _g->first = (0xF5400800); _g->second = (0); };
     { CombatDrawCommand *_g = D_800E9BA0++; _g->first = (0xF2000000); _g->second = (0xFC0FC); };
     func_00088b10(x + 8, y + 8, D_80196A6C[0], 7);
-    func_00087b30(((Res87 *)D_80196AF8)->pal + 0x320, ((Res87 *)D_80196AF8)->img + 0x2828, 0x30, 0x10, 2);
+    func_00087b30(((Res87 *)g_army_org_workspace)->pal + 0x320, ((Res87 *)g_army_org_workspace)->img + 0x2828, 0x30, 0x10, 2);
     func_00087200((void *)(x + 0x3C), y + 0xA, 0x1A);
     { CombatDrawCommand *_g = D_800E9BA0++; _g->first = (0xE7000000); _g->second = (0); };
     { CombatDrawCommand *_g = D_800E9BA0++; _g->first = (0xED000000); _g->second = (0x4FC3BC); };

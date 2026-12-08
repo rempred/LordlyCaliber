@@ -1,3 +1,4 @@
+#include "game/battle_clash.h"
 #include "game/scenario_17f9c0.h"
 #include "game/texture_load_calls.h"
 #include "game/character_display_records.h"
@@ -5,7 +6,7 @@
 #include "game/display_list_cursor.h"
 
 extern Panel *D_80214EA4;
-extern u8 D_801976DC, D_801976E8, D_8018F481;
+extern u8 D_8018F481;
 extern u8 D_801E8564[];
 extern void *D_801F3654;
 extern void func_000523b4(s32 fade);
@@ -58,7 +59,7 @@ void func_0017FAD4(Panel *panel, s32 index)
                 do {
                     packet[4].second = 0;
                 } while (0);
-                unit_slot = D_801976DC;
+                unit_slot = g_battle_side0_source.squad_index;
                 gTitleCardDisplayListCursor = packet + 1;
                 gTitleCardDisplayListCursor = packet + 2;
                 gTitleCardDisplayListCursor = packet + 3;
@@ -68,7 +69,7 @@ void func_0017FAD4(Panel *panel, s32 index)
             do {
                 member = D_801971F2[unit_slot].members[0];
             } while (0);
-            func_0004ef34(D_80193BC0[member].record.name, x + 10, y + 1);
+            func_0004ef34(g_player_character_records[member].record.name, x + 10, y + 1);
         } else {
             COMBAT_DRAW_PAIR(0xE7000000, 0);
             COMBAT_DRAW_PAIR(0xE3001001, 0);
@@ -84,10 +85,10 @@ void func_0017FAD4(Panel *panel, s32 index)
             COMBAT_DRAW_PAIR(0xE7000000, 0);
             COMBAT_DRAW_PAIR(0xE7000000, 0);
             COMBAT_DRAW_PAIR(0xE3001001, 0x8000);
-            if (D_8018F481 == 0x26 && D_801976E8 == 30 && !(D_801F0CB0[30]->flags & 0x01000000)) {
+            if (D_8018F481 == 0x26 && g_battle_side1_source.squad_index == 30 && !(g_map_unit_ptrs[30]->flags & 0x01000000)) {
                 func_0004ef34(D_801E8564, x + 10, y + 1);
             } else {
-                func_0004ef34(D_80195560[D_801971F2[D_801976E8].members[0]].name, x + 10, y + 1);
+                func_0004ef34(g_scenario_character_records[D_801971F2[g_battle_side1_source.squad_index].members[0]].name, x + 10, y + 1);
             }
         }
         COMBAT_DRAW_PAIR(0xE7000000, 0);

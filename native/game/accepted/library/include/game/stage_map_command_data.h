@@ -26,7 +26,7 @@ typedef struct {
     u8 tail[6];
 } MapLocation;
 
-extern Q7Unit *D_801F0CB0[];
+extern Q7Unit *g_map_unit_ptrs[];
 extern MapLocation D_801951B0[];
 extern s32 D_801F0DE8[];
 

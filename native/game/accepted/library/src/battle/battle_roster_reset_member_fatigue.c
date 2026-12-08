@@ -10,8 +10,8 @@ s32 battle_actor_is_absent_or_has_flag_0(void *);
 s32 battle_actor_has_flag_1(void *);
 void *battle_roster_lookup_actor(unsigned int index);
 
-extern u8 D_80193BC0[];
-extern u8 D_80195560[];
+extern u8 g_player_character_records[];
+extern u8 g_scenario_character_records[];
 
 /* Reset fatigue on the persistent characters represented by eligible battle actors. */
 void battle_roster_reset_member_fatigue(void)
@@ -40,9 +40,9 @@ void battle_roster_reset_member_fatigue(void)
             }
 
             if (uses_army_roster != 0) {
-                character_bytes = (actor->member_index * 0x38) + D_80193BC0;
+                character_bytes = (actor->member_index * 0x38) + g_player_character_records;
             } else {
-                character_bytes = (actor->member_index * 0x34) + D_80195560;
+                character_bytes = (actor->member_index * 0x34) + g_scenario_character_records;
             }
             character_bytes[0x32] = 0;
         }

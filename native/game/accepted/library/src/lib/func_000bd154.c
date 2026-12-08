@@ -37,19 +37,19 @@ int func_000bd154(int assignment_index)
     } while (index >= 0);
 
     index = 0;
-    characters = D_80193BC0;
+    characters = g_player_character_records;
     output = values;
     end = values + 5;
     for (; index < 9; index++) {
         character_index = (entry + index)[4];
         if ((character_index != 0xFF) & ((int)output < (int)end)) {
             if (character_index >= 100) {
-                character = D_80193BC0;
+                character = g_player_character_records;
             } else {
                 character = (CharacterRecord56 *)((character_index * sizeof(CharacterRecord56))
                                                 + (int)characters);
             }
-            result = func_00043ad8(character->record.primary_class_id,
+            result = class_get_movement_type(character->record.primary_class_id,
                                    character->record.secondary_class_id);
             *output = result;
             output++;

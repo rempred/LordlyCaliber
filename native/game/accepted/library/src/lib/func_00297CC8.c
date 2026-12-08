@@ -6,7 +6,7 @@ extern u8 D_8023E5FF[];
 extern void *resource_alloc(u32);
 extern void func_80093380(void *, u32);
 extern void *func_0002CD70(void *, s32, u32);
-extern s32 func_00045df4(s16);
+extern s32 event_flag_test(s16);
 extern u8 *func_0028ab74(s32);
 extern void func_0028F918(s32);
 
@@ -59,7 +59,7 @@ void func_00297CC8(s32 slot, s32 preset)
 
     func_00283748(slot);
     record = resource_alloc(sizeof(*record));
-    D_8022A974->slots[slot] = record;
+    g_cutscene_scene_manager->slots[slot] = record;
     func_80093380(record, sizeof(*record));
 
     switch (preset) {
@@ -75,7 +75,7 @@ void func_00297CC8(s32 slot, s32 preset)
         if (initial != 0) {
             panel->field22 = initial;
         }
-        if (func_00045df4(1) != 1) {
+        if (event_flag_test(1) != 1) {
             PanelContent *current = panel->content;
             current->field5F4--;
             current->field5F1++;
@@ -212,7 +212,7 @@ void func_00297CC8(s32 slot, s32 preset)
         D_8023DE34->field65 = 0x80;
         panel = func_00051eb0(0x400, 0, func_002971B4, 0x11E, 0x5E, 0x11E, 0x5E, 0x7F, 0x5E, 0x11E, 0xDC);
         func_0002CD70(D_8023E5FF, 0xFF, 8);
-        if (D_8023DE34->field18 != func_00045df4(1) + 1) {
+        if (D_8023DE34->field18 != event_flag_test(1) + 1) {
             func_00047ee0(0x43, 5);
             mode = 3;
         } else {
@@ -239,7 +239,7 @@ void func_00297CC8(s32 slot, s32 preset)
         s32 mode;
         u8 index;
         panel = func_00051eb0(0x100, 0, func_00052484, 0x1A, 0x58, 0x1A, 0x58, 0x1A, 0x58, 0x120, 0xDC);
-        if (D_8023DE34->field18 != func_00045df4(1) + 1) {
+        if (D_8023DE34->field18 != event_flag_test(1) + 1) {
             mode = 4;
             index = D_8023DE34->field67;
         } else {
@@ -374,7 +374,7 @@ void func_00297CC8(s32 slot, s32 preset)
     case 22:
         D_8023DE34->field65 = 0x80;
         frame.selection = D_8023DE34->field18;
-        if (func_00045df4(1) != 1) {
+        if (event_flag_test(1) != 1) {
             frame.selection++;
         }
         panel = func_00051eb0(0x200, 0, func_00052484, 0x1F, 0xB4, 0x1F, 0xB4, 0x1F, 0xB4, 0x121, 0xDC);

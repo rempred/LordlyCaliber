@@ -1,3 +1,4 @@
+#include "game/army_records.h"
 #include "game/scenario_188b60.h"
 #include "game/boot_command_stream.h"
 #include "game/character_display_records.h"
@@ -11,7 +12,7 @@ extern s32 D_801F3658, D_801F3618;
 extern s32 D_8021B5A0, D_8021B5A4, D_8021B5A8, D_8021B5AC, D_8021B5B0, D_8021B5B4;
 extern Panel *D_8021B588, *D_8021B58C, *D_8021B590;
 extern s16 D_8021B5E6, D_8021B5E8, D_8021B5EC;
-extern u8 D_8021B598[], D_8021B5C8[], D_801969BA[][11], D_801969B8[][11];
+extern u8 D_8021B598[], D_8021B5C8[], D_801969BA[][11];
 extern void func_0018D06C(void);
 extern void func_0018D0E0(void);
 extern void func_0018DB64(void);
@@ -42,7 +43,7 @@ void func_0018C4CC(void)
     DisplayUnit *unit;
     s32 index, previous;
     s8 remaining;
-    u8 *record;
+    LegionRecord *record;
     if (!D_8021B59D || !D_801ED5C0) return;
     switch (D_8021B59D) {
     case 1:
@@ -66,7 +67,7 @@ void func_0018C4CC(void)
         }
         return;
     }
-    unit = D_801F0CB0[D_801F3658];
+    unit = g_map_unit_ptrs[D_801F3658];
     D_8021B5B4 = func_0012E968(unit);
     if (D_8021B5A8 == -1) D_8021B5AC = D_8021B598[D_8021B59E];
     func_0018D06C();
@@ -82,8 +83,8 @@ void func_0018C4CC(void)
             if (!D_8021B590) {
                 if (D_8021B4E1 == 1) {
                     func_0018CB54();
-                    record = D_801969B8[func_0012E968(unit)];
-                    record[9] = func_001291B4(record);
+                    record = &g_legion_records[func_0012E968(unit)];
+                    record->move_type = func_001291B4((u8 *)record);
                     D_8021B5A8 = -1;
                     D_8021B4E1 = 0;
                 }

@@ -16,11 +16,11 @@ for(const name of names){
     if (lc_tree_has(item_id)) {
         if (func_00045440(item_id)==1) {
             for(index=0;index<220;index++) {
-                u8 *f=D_80196AF8+0x1872+index*2;
-                if(index && !(*f&0x10) && (index>=100||D_80193BC0[index].secondary_class_id) && lc_tree_allowed(item_id,index,0)) {*f&=0x7f;available++;} else *f|=0x80;
+                u8 *f=g_army_org_workspace+0x1872+index*2;
+                if(index && !(*f&0x10) && (index>=100||g_player_character_records[index].secondary_class_id) && lc_tree_allowed(item_id,index,0)) {*f&=0x7f;available++;} else *f|=0x80;
             }
         } else {
-            for(index=0;index<30;index++) { u8 *g=D_80196AF8+0x117c+index*0x36; int j,ok=0;
+            for(index=0;index<30;index++) { u8 *g=g_army_org_workspace+0x117c+index*0x36; int j,ok=0;
                 if(g[3]==255)continue;
                 for(j=0;j<9;j++)if(g[4+j]!=255&&lc_tree_allowed(item_id,g[4+j],0))ok=1;
                 if(ok&&!(g[1]&0x10)){g[1]&=0x7f;available++;}else g[1]|=0x80;
@@ -34,18 +34,18 @@ for(const name of names){
  replace('result=func_00041098(0,0,item,B(phase2,0x18B));',`resources=PTR(phase2,0x1E28);
             lc_item_visual_select(item,resources[0],resources[1]);
             result=func_00041098(0,0,item,B(phase2,0x18B));`);
- replace('item=D_80193AC0[entry].field00;\n\n        D_80193AC0',`item=D_80193AC0[entry].field00;
-        resources=PTR(D_80196AF8,0x1E28);
+ replace('item=g_item_inventory[entry].field00;\n\n        g_item_inventory',`item=g_item_inventory[entry].field00;
+        resources=PTR(g_army_org_workspace,0x1E28);
         lc_item_visual_select(item,resources[0],resources[1]);
 
-        D_80193AC0`);
- replace('s32 result=func_00041098(0,0,item,B(members,0x18B));\n                    u8 *result_base=D_80196AF8;',`s32 result;
+        g_item_inventory`);
+ replace('s32 result=func_00041098(0,0,item,B(members,0x18B));\n                    u8 *result_base=g_army_org_workspace;',`s32 result;
                     u8 *result_base;
                     if(lc_tree_has(item)) {
                         if(func_00045440(item)==1) result=output?0:lc_tree_prepare(item,B(members,0x18B),0,1);
                         else result=lc_tree_prepare(item,B((u32)group_members+(u32)value,0x1180),0,1);
                     } else result=func_00041098(0,0,item,B(members,0x18B));
-                    result_base=D_80196AF8;`);
+                    result_base=g_army_org_workspace;`);
  }
  if(name==='func_001AD8CC'){
   s='extern unsigned char func_00045440(int);\n'+s;
@@ -94,16 +94,16 @@ for(const name of names){
                         } else if ((D_8021E364 = func_00041098(0,0,item_value,member)), item_value < 4)`);
   replace('if (func_00045440(*item) == 2) {',`if (lc_tree_has(*item)) {
                     u8 leader=D_801971F2[D_8021E3B4].members[0];
-                    u16 beforeHp=leader<100?D_80193BC0[leader].hp:D_80190EBC[leader];
-                    u8 beforeStone=(leader<100?D_80193BC0[leader].status_flags:POOL_FLAG(leader))&4;
+                    u16 beforeHp=leader<100?g_player_character_records[leader].hp:g_player_soldier_hp_table[leader];
+                    u8 beforeStone=(leader<100?g_player_character_records[leader].status_flags:POOL_FLAG(leader))&4;
                     if(func_00045440(*item)==2){for(i=0;i<5;i++)func_00041098(1,0,*item,D_801971F2[D_8021E3B4].members[i]);}
                     else func_00041098(1,0,*item,*target);
-                    if((beforeHp==0)!=((leader<100?D_80193BC0[leader].hp:D_80190EBC[leader])==0) || beforeStone!=((leader<100?D_80193BC0[leader].status_flags:POOL_FLAG(leader))&4)) {
-                    unit=D_801F0CB0[D_801F3658];
+                    if((beforeHp==0)!=((leader<100?g_player_character_records[leader].hp:g_player_soldier_hp_table[leader])==0) || beforeStone!=((leader<100?g_player_character_records[leader].status_flags:POOL_FLAG(leader))&4)) {
+                    unit=g_map_unit_ptrs[D_801F3658];
                     func_801B2D2C(unit);
-                    unit->field84=-1;unit->field80=-1;unit->field92=0;unit->field91=0;unit->fieldB8=0;
-                    unit->field00&=0xFF7FFFFF;
-                    unit->field4C=unit->field08;unit->field50=unit->field0C;unit->field54=unit->field10;unit->field64=unit->field14;unit->field00&=0xFDFFFFFF;
+                    unit->words_7c[2]=-1;unit->words_7c[1]=-1;unit->bytes_90[2]=0;unit->bytes_90[1]=0;unit->bytes_b8[0]=0;
+                    unit->flags&=0xFF7FFFFF;
+                    unit->dest_pos[0]=unit->pos[0];unit->dest_pos[1]=unit->pos[1];unit->dest_pos[2]=unit->pos[2];unit->home_tile=unit->map_cell;unit->flags&=0xFDFFFFFF;
                     }
                 } else if (func_00045440(*item) == 2) {`);
   // Native cure/revival performs an early commit; custom plans commit only once.

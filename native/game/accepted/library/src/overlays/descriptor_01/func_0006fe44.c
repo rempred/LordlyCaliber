@@ -5,10 +5,10 @@ extern u8 D_80187C59[][72];
 extern void *D_8019A790, *D_8019A794;
 void *resource_alloc(u32);
 void *resource_free(void *);
-u32 func_0002def4(u32);
-void *func_0002dfb8(void *, u32);
-void *func_0002e138(u32);
-int func_000454e0(int);
+u32 resource_read_header_size(u32);
+void *resource_dma_read(void *, u32);
+void *resource_load_decompressed(u32);
+int equipment_get_element(int);
 void bzero(void *, s32);
 
 static inline u16 model_selector(s32 primary, s32 secondary, s32 variant, s32 side)
@@ -34,23 +34,23 @@ Model6E *func_0006fe44(Model6E *model, s32 primary, s32 secondary, s32 variant, 
 
     model->id = model_selector(primary, secondary, variant, side) & 0xFFF;
     if (!model->id) return 0;
-    handles = resource_alloc(func_0002def4(0x3B6CD0));
-    func_0002dfb8(handles, 0x3B6CD0);
+    handles = resource_alloc(resource_read_header_size(0x3B6CD0));
+    resource_dma_read(handles, 0x3B6CD0);
     model->handle = handles[model->id - 1];
-    model->p08 = resource_alloc(func_0002def4(model->handle));
+    model->p08 = resource_alloc(resource_read_header_size(model->handle));
     if (!model->p08) {
         resource_free(handles);
         return 0;
     }
-    func_0002dfb8(model->p08, model->handle);
+    resource_dma_read(model->p08, model->handle);
     resource_free(handles);
-    model->p44 = func_0002e138(model->p08[0]);
-    model->p40 = func_0002e138(model->p08[1]);
-    layout = func_0002e138(model->p08[2]);
-    model->p50 = func_0002e138(model->p08[3]);
+    model->p44 = resource_load_decompressed(model->p08[0]);
+    model->p40 = resource_load_decompressed(model->p08[1]);
+    layout = resource_load_decompressed(model->p08[2]);
+    model->p50 = resource_load_decompressed(model->p08[3]);
     model->kind = model_kind(primary, secondary, variant, side);
     model->unk10 = ((u8 *)D_8019A794)[palette];
-    model->unk14 = (u8)func_000454e0((u16)palette);
+    model->unk14 = (u8)equipment_get_element((u16)palette);
     model->count = layout[0];
     model->unk1C = layout[1];
     model->unk20 = layout[2];

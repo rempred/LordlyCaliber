@@ -3,7 +3,7 @@
 
 extern u8 D_8018F481, D_801974E0, D_801974F9, D_8021AFE9;
 extern void *D_8018F500, *D_8018F504, *D_8018F508;
-extern u8 D_80195560[][0x34];
+extern u8 g_scenario_character_records[][0x34];
 int func_0005c110(int flag);
 int func_00130C2C(void);
 void func_0013109C(int site);
@@ -34,10 +34,10 @@ void func_00175C44(void) {
     case 0x3d:
         func_0013109C((u16)func_00130C2C());
         if (((D_8018F481 == 0x27) | (D_8018F481 == 0x30)) || ((D_8018F481 == 0x3d) | (D_8018F481 == 0x33)) || func_0005c110(0)) goto primary;
-        args[0] = D_80195560[D_801974F9];
+        args[0] = g_scenario_character_records[D_801974F9];
         goto selected;
     primary:
-        args[0] = D_80195560[D_801974E0];
+        args[0] = g_scenario_character_records[D_801974E0];
     selected:
         args[1] = D_8018F504;
         args[2] = D_8018F508;

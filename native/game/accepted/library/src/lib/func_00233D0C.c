@@ -53,7 +53,7 @@ BattleRosterRecord *func_00233D0C(BattleRosterRecord *source, BattleRosterRecord
         int best_index = -1;
 
         for (index = 0; index < count; index++) {
-            int score = func_00237750(source, rows[index], 0, 0, 0);
+            int score = battle_resolve_single_attack_amount(source, rows[index], 0, 0, 0);
             if (best_score < score) {
                 best_score = score;
                 best_index = index;

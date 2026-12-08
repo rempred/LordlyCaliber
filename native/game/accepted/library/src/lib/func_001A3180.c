@@ -5,7 +5,7 @@
 
 extern Camera *D_8018F58C;
 extern u8 D_802167E0[];
-extern SoundChannel D_800EB0B0;
+extern SoundChannel g_bgm_sound_channel;
 void *resource_alloc(u32 bytes);
 void memset_00023780(void *buffer, int bytes);
 
@@ -33,6 +33,6 @@ void func_001A3180(void)
     D_80216BE0->unk40 = 1.0f;
     D_80216BE0->unk00 = -45;
     D_80216F70 ^= D_80216F70;
-    func_800EA6B0(&D_800EB0B0, 11, 10);
+    func_800EA6B0(&g_bgm_sound_channel, 11, 10);
     func_001A2CA0(31, 31, 31, 120);
 }

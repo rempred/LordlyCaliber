@@ -1,4 +1,4 @@
-#include "game/scenario_source_record.h"
+#include "game/army_records.h"
 
 extern void *func_80070F30(u32);
 extern void *func_800712C4(void *);
@@ -142,7 +142,7 @@ construction_entry:
     }
 
     sourceIndex = index;
-    destination = g_func_001957D0_source_records[sourceIndex].field_0D;
+    destination = g_squad_records[sourceIndex].items;
     func_80093380(destination, 10);
     if (preset0 || preset1 || preset2) {
         kind = 1;

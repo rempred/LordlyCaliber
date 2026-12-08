@@ -9,10 +9,10 @@ typedef struct {
     u8 unk0000[0x1CA4];
     Res2A3 *res;
 } Battle2A3;
-extern Battle2A3 *D_8022A974;
+extern Battle2A3 *g_cutscene_scene_manager;
 void func_002A4680(void);
 s32 func_002a3fa0(void) {
-    u8 *e = (u8 *)D_8022A974->res;
+    u8 *e = (u8 *)g_cutscene_scene_manager->res;
     if (e == ((void *)0)) {
         return 0;
     }

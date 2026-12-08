@@ -70,7 +70,7 @@ void func_0018E61C(Panel *panel, s32 slot)
                 if (selected == scroll[2]) {
                     func_0004ef34(D_8021B4B0, x + 38, (s32)((u32)y + row_y) + 4);
                 } else {
-                    func_0004ef34(D_80193BC0[D_801971F2[D_8021B5C8[selected]].members[0]].record.name,
+                    func_0004ef34(g_player_character_records[D_801971F2[D_8021B5C8[selected]].members[0]].record.name,
                                   x + 14, (s32)((u32)y + row_y) + 4);
                 }
                 func_00050614();

@@ -3,7 +3,7 @@
 #include "game/image_1f_view.h"
 #include "game/battle_image_record.h"
 
-extern u8 *D_801CE8BC;
+extern u8 *g_battle_scene_context;
 extern u8 D_800E9C0E;
 extern u8 D_801E5AC0[];
 #define SETUP_DISPLAY_LIST (D_801E5AC0 + 0x30)
@@ -11,8 +11,8 @@ extern void *func_001F0A9C(s32);
 extern s32 func_00201E08(s32, s32, s32);
 extern s32 func_0020BF6C(void);
 extern void func_00216A38(void);
-#define SELECTED (D_801CE8BC[0x6073])
-#define PHASE (*(u32 *)(D_801CE8BC + 0x1B0))
+#define SELECTED (g_battle_scene_context[0x6073])
+#define PHASE (*(u32 *)(g_battle_scene_context + 0x1B0))
 #define PALETTE_SIZE(img) func_00201E08((img)->siz, (img)->w, (img)->h)
 #define LOAD_PALETTE(img, size, tile) { \
     COMBAT_DRAW_PAIR(0xFD100000, (u32)((u8 *)(img) + ((size) + 8))); \
@@ -25,7 +25,7 @@ extern void func_00216A38(void);
 
 void func_0021765C(void)
 {
-    u32 state = (D_801CE8BC + D_801CE8BC[0x6072])[0x606E];
+    u32 state = (g_battle_scene_context + g_battle_scene_context[0x6072])[0x606E];
     if (((state >= 3) & (state != 9)) && state != 11) {
         BattleImageRecord *symbols = func_001F0A9C(0x3215D6);
         BattleImageRecord *border = func_001F0A9C(0x321B1C);

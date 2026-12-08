@@ -18,7 +18,7 @@ typedef struct {
 
 extern unsigned char g_func_0015DF10_match[];
 extern unsigned char g_func_0015DF10_default[];
-extern unsigned char D_800EB0B0[];
+extern unsigned char g_bgm_sound_channel[];
 extern unsigned char D_800EB100[];
 extern unsigned char D_800EB150[];
 extern unsigned char D_800EB1A0[];
@@ -35,7 +35,7 @@ void func_00208DC8(void *arg0, int arg1)
         if (D_800E810E != 12) {
             func_800EA604(0, arg1);
         }
-    } else if (arg0 == D_800EB0B0) {
+    } else if (arg0 == g_bgm_sound_channel) {
         *(int *)0x801D06B0 = arg1;
     } else if (arg0 == D_800EB100) {
         *(int *)0x801D06B4 = arg1;

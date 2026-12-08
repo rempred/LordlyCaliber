@@ -43,8 +43,8 @@ extern u16 *D_800C4BDC;
 extern u16 *D_801F0CA0;
 extern s32 D_801F0DE0;
 extern s32 D_801F0DE8;
-extern u8 D_800E7A90[];
-extern u8 D_800EB0B0[];
+extern u8 g_scenario_resource_containers[];
+extern u8 g_bgm_sound_channel[];
 extern FadeCtx *D_80216BE0;
 extern u8 D_80216BE4;
 extern u16 D_80216F70;
@@ -58,7 +58,7 @@ extern inline void func_80214F80_ovl_1A2C20(void) {
     D_80216F8C = D_801AB0FC(*D_801AB850, 0x3C);
     g_state_slot_records[D_80216F8C].unk89 = 9;
     D_80216F70 |= 0x20;
-    D_800EA7E4((SoundChannel *)D_800EB0B0, 300);
+    D_800EA7E4((SoundChannel *)g_bgm_sound_channel, 300);
 }
 extern inline void func_8021562C_ovl_1A2C20(void) {
     CamSave *cs = &D_80216BE0->cs;
@@ -89,7 +89,7 @@ s32 func_001A4058(void) {
         D_801F0DE0 = 0;
         D_801F0DE8 = 0;
         D_801F365D &= ~1;
-        g_state_slot_records[D_800E7A90[0x29]].unk8B &= ~4;
+        g_state_slot_records[g_scenario_resource_containers[0x29]].unk8B &= ~4;
         D_801C9AA4();
         D_8018F590 = 0;
     } else {

@@ -1,7 +1,7 @@
+#include "game/battle_clash.h"
 #include "game/cutscene_panels.h"
 
-extern void *D_801CE8BC;
-extern u8 D_80190F80[];
+extern void *g_battle_scene_context;
 extern u16 D_80193BD8[];
 extern u8 D_80193BF3[];
 
@@ -29,10 +29,10 @@ void func_001F3540(void)
     s32 cleanup_offset;
     Panel *pointer;
 
-    if (D_801CE8BC != 0) {
+    if (g_battle_scene_context != 0) {
         if ((func_0020BF7C() != 0) || (func_0020BF8C() != 0)) {
-            snapshot = *(u8 **)((u8 *)D_801CE8BC + 0x607C);
-            func_80080998(D_80190F80, snapshot, 0x16C);
+            snapshot = *(u8 **)((u8 *)g_battle_scene_context + 0x607C);
+            func_80080998(&g_player_soldier_pool, snapshot, 0x16C);
 
             index = 0;
             halfword_cursor = (u16 *)snapshot;
@@ -48,8 +48,8 @@ void func_001F3540(void)
                 character_byte_offset += 0x38;
             } while (index < 100);
 
-            func_800712C4(*(void **)((u8 *)D_801CE8BC + 0x607C));
-            *(void **)((u8 *)D_801CE8BC + 0x607C) = 0;
+            func_800712C4(*(void **)((u8 *)g_battle_scene_context + 0x607C));
+            *(void **)((u8 *)g_battle_scene_context + 0x607C) = 0;
         }
 
         cleanup_index = 0;
@@ -59,29 +59,29 @@ void func_001F3540(void)
         func_001FF108();
 
         do {
-            func_800712C4(*(void **)((u8 *)D_801CE8BC + cleanup_offset));
+            func_800712C4(*(void **)((u8 *)g_battle_scene_context + cleanup_offset));
             cleanup_index++;
             cleanup_offset += 0xC;
         } while (cleanup_index < 0x10);
 
         cleanup_index = 0;
         do {
-            func_800712C4(*(void **)((u8 *)D_801CE8BC +
+            func_800712C4(*(void **)((u8 *)g_battle_scene_context +
                                      0x180 + cleanup_index * 4));
             cleanup_index++;
         } while (cleanup_index < 0xA);
 
-        func_80093380(D_801CE8BC, 0xC0);
+        func_80093380(g_battle_scene_context, 0xC0);
 
-        pointer = *(Panel **)((u8 *)D_801CE8BC + 0x5748);
+        pointer = *(Panel **)((u8 *)g_battle_scene_context + 0x5748);
         if (pointer != 0) {
             func_000521fc(pointer);
         }
-        pointer = *(Panel **)((u8 *)D_801CE8BC + 0x574C);
+        pointer = *(Panel **)((u8 *)g_battle_scene_context + 0x574C);
         if (pointer != 0) {
             func_000521fc(pointer);
         }
-        pointer = *(Panel **)((u8 *)D_801CE8BC + 0x57D4);
+        pointer = *(Panel **)((u8 *)g_battle_scene_context + 0x57D4);
         if (pointer != 0) {
             func_000521fc(pointer);
         }
@@ -90,7 +90,7 @@ void func_001F3540(void)
         func_00204F2C();
         func_002057DC();
         func_0020F1D8();
-        func_800712C4(D_801CE8BC);
-        D_801CE8BC = 0;
+        func_800712C4(g_battle_scene_context);
+        g_battle_scene_context = 0;
     }
 }

@@ -15,7 +15,7 @@ typedef unsigned int u32;
 /* Each retail copy transfers five 16-byte groups: the full 0x50 bytes. */
 typedef struct { u32 words[20]; } LocalCopy;
 s32 func_00045480(s32);
-s32 func_000454e0(s32);
+s32 equipment_get_element(s32);
 s32 func_00201798(s32, s32, s32, s32);
 s32 func_0020BFE4(void);
 u16 func_0020C448(void *);
@@ -205,7 +205,7 @@ s32 func_0022C78C(void *record, s32 *out_time) {
         local_duration = 0x14;
         local_buffer[0] = 0xF;
     }
-    field_code = func_000454e0(func_0020C448(record) & 0xFFFF);
+    field_code = equipment_get_element(func_0020C448(record) & 0xFFFF);
     buffer_add = local_buffer[0];
     end_time = time2;
     end_time += local_duration;
@@ -259,7 +259,7 @@ merge_event_end:
     }
     if (check_value != 0) {
         local_hit = battle_actor_roll_luck_advantage(record, target);
-        check_value = func_00237750(record, target, 0, 0, 0);
+        check_value = battle_resolve_single_attack_amount(record, target, 0, 0, 0);
         if (local_hit != 0) {
             if (func_0020BFE4() != 0) {
                 func_0021D200(0x33, (time + offset + local_buffer[0]) - 0xA, target);

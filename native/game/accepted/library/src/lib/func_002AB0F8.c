@@ -35,7 +35,7 @@ typedef struct BodyActor {
 extern s32 func_0020C120(void *unit);
 extern f32 func_00201670(s32 sourceArt, s32 ownerContext);
 extern f32 func_002016F4(s32 sourceArt, s32 ownerContext);
-extern void func_002A0B14(s32 slot, f32 startX, f32 startZ, f32 targetX,
+extern void cutscene_start_actor_motion(s32 slot, f32 startX, f32 startZ, f32 targetX,
                          f32 targetZ, s32 duration, s32 scaledDuration);
 extern s32 func_002A9364(s32 slot, s32 sourceArt, s32 ownerContext, s32 animation,
                         s32 arg5, s32 arg6, u8 keep145, u8 keepUnit);
@@ -70,7 +70,7 @@ s32 func_002AB0F8(BodyActor *actor, BodyUnit *unit)
     work = 555.0f;
     scaledDuration = (s32)(scale * work);
     work = z;
-    func_002A0B14(actor->slot, -1.0f, -1.0f, x, work, 0, scaledDuration);
+    cutscene_start_actor_motion(actor->slot, -1.0f, -1.0f, x, work, 0, scaledDuration);
     paired = func_0020C120(unit);
     if (paired == 1 && actor->sourceIndex == paired) {
         animation += 0x32;

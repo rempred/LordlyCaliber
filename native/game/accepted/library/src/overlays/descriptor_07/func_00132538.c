@@ -7,7 +7,7 @@ extern void *D_801F3614;
 extern s16 D_801F0B50;
 extern void *D_80214B48, *D_80214B60;
 void func_000523b4(int value);
-s8 *func_000454b0(s32 selector);
+s8 *equipment_get_name(s32 selector);
 void func_0004ef34(void *text, s32 x, s32 y);
 void memset_00023780(void *buffer, s32 bytes);
 
@@ -78,7 +78,7 @@ void func_00132538(Panel *panel, s32 slot) {
     memset_00023780(buffer, 0x20);
     label_id = D_801F0B50;
     if (label_id) {
-        void *text = label_id & 0x8000 ? func_000454b0(label_id & 0x7FFF) : func_000453e0(label_id);
+        void *text = label_id & 0x8000 ? equipment_get_name(label_id & 0x7FFF) : item_get_name(label_id);
         func_0004ef34(text, x + 24, y - 5);
         func_0004ef34(D_80214B60, x + 46, y + 10);
     } else {

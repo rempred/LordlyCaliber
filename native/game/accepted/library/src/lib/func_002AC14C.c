@@ -15,7 +15,7 @@ extern Vertex *D_80197178;
 extern u8 D_800A81F0, D_8022A996, D_801CEAA8, D_801CEAA9, D_801CEAAA, D_801CEAAB;
 extern u16 D_80220E70[15];
 extern ImgRef1F8 D_801D0770, D_801D07A0;
-extern u8 *D_801CE8BC;
+extern u8 *g_battle_scene_context;
 extern int func_001F8DC4(void), func_001F8DD0(void);
 extern void func_001FC3BC(u8 *), func_001FEA1C(ImgRef1F8 *), func_001FED0C(ImgRef1F8 *);
 extern void func_001F8BDC(u8);
@@ -28,7 +28,7 @@ extern void func_00028740(void *, void *, void *);
 static inline void emit_transform(void)
 {
     DispatchMatrix scale, translation;
-    DispatchTransform *transform = *(DispatchTransform **)((u8 *)D_8022A974 + 0x19F0);
+    DispatchTransform *transform = *(DispatchTransform **)((u8 *)g_cutscene_scene_manager + 0x19F0);
     guScale(&scale, transform->scale_x, transform->scale_y, 1.0f);
     guTranslate(&translation, transform->offset_x, transform->offset_y, -100.0f);
     func_00028740(&scale, &translation, &scale);
@@ -86,7 +86,7 @@ void func_002AC14C(void)
     func_001F8BDC(D_801CEAAB);
     func_002ADAF4();
     func_002a4044();
-    if (D_801CE8BC != 0) ++*(int *)(D_801CE8BC + 0x6080);
+    if (g_battle_scene_context != 0) ++*(int *)(g_battle_scene_context + 0x6080);
     func_002A2AD0();
     finish_buffers();
 }

@@ -1,19 +1,10 @@
 #include "common/bcopy.h"
+#include "game/army_records.h"
 #include "game/character_display_records.h"
 #include "game/character_record.h"
 #include "game/combat_draw_commands.h"
 #include "game/panel_constructor.h"
 #include "game/unit_record_lookup.h"
-
-typedef struct DisplayUnitRecord {
-    u8 field_00[2];
-    u8 unit_index;
-    u8 field_03[6];
-    u8 movement_type;
-    u8 field_0A;
-} DisplayUnitRecord;
-
-extern DisplayUnitRecord D_801969B8[];
 
 extern u16 D_8019532C[];
 extern u8 D_80195480[];
@@ -29,7 +20,7 @@ extern s8 D_8021E31C[];
 extern s32 D_801F3618, D_801ED5B0;
 
 void func_0015DF10(u32 value);
-u8 func_00043100(int primary_class_id, int secondary_class_id);
+u8 class_get_item_capacity(int primary_class_id, int secondary_class_id);
 u16 D_801794C8(s8 *text);
 s32 func_0005148c(void *record);
 void func_001AE13C(Panel *panel, s32 pass);
@@ -119,10 +110,10 @@ void func_001AE25C(void)
             }
             status = D_80195480[member_id] & 4;
         } else {
-            if (D_80195560[member_id].hp == 0) {
+            if (g_scenario_character_records[member_id].hp == 0) {
                 continue;
             }
-            status = D_80195560[member_id].status_flags & 4;
+            status = g_scenario_character_records[member_id].status_flags & 4;
         }
         if (status == 0) {
             position = D_801971F2[D_8021E384].positions[slot];
@@ -226,7 +217,7 @@ void func_001AE25C(void)
             s32 offset;
             if (D_8021E383 != 0) {
                 u32 member_id = D_801971F2[D_8021E384].members[D_8021E385];
-                s32 name_width = func_0005148c(&D_80195560[member_id]);
+                s32 name_width = func_0005148c(&g_scenario_character_records[member_id]);
                 u16 template_width = D_801794C8(D_801ED434);
                 width = name_width + (template_width - D_801794C8(D_8021E31C));
                 if (width < D_801794C8(D_801ED430)) {
@@ -248,8 +239,8 @@ void func_001AE25C(void)
                 u32 group_index = D_8021E384;
                 u8 member_id = D_801971F2[group_index].members[D_8021E385];
                 s32 item_slot = func_0014F300(group_index);
-                u8 equipped_items = func_00043100(D_80195560[member_id].primary_class_id,
-                                                  D_80195560[member_id].secondary_class_id);
+                u8 equipped_items = class_get_item_capacity(g_scenario_character_records[member_id].primary_class_id,
+                                                  g_scenario_character_records[member_id].secondary_class_id);
                 u8 destination_status;
                 CharacterRecord56 *destination;
                 CharacterRecord *record;
@@ -266,33 +257,33 @@ void func_001AE25C(void)
                     u8 *selected_members = (u8 *)D_801971F2 + offset;
                     u32 member_base = (u32)D_801971F2;
                     selected_members[D_8021E385] = 0;
-                    D_80195560[member_id].status_flags &= 0x7F;
+                    g_scenario_character_records[member_id].status_flags &= 0x7F;
                     member_base -= 2;
                     D_801971F2[D_8021E384].movement_type =
                         func_00129068((u8 *)(sizeof(DisplayGroupRecord) * D_8021E384 + member_base));
                 }
                 {
                     u8 unit_group_index = D_8021E384;
-                    unit = D_801F0CB0[unit_group_index];
+                    unit = g_map_unit_ptrs[unit_group_index];
                     unit->field_70 = D_801971F2[unit_group_index].movement_type;
                 }
                 if (unit->flags & 0x40) {
-                    DisplayUnitRecord *record = &D_801969B8[func_0012E968(unit)];
-                    record->movement_type = func_001291B4((u8 *)record);
-                    record->field_0A = 11 - func_0012E8EC(D_801F0CB0[record->unit_index]);
+                    LegionRecord *record = &g_legion_records[func_0012E968(unit)];
+                    record->move_type = func_001291B4((u8 *)record);
+                    record->field_0A = 11 - func_0012E8EC(g_map_unit_ptrs[record->squads[0]]);
                 }
-                class_id = D_80195560[member_id].primary_class_id;
-                func_00131B50(g_func_0019554C_class_records[class_id].default_equipment_slot_0);
-                func_00131B50(g_func_0019554C_class_records[class_id].default_equipment_slot_1);
-                func_00131B50(g_func_0019554C_class_records[class_id].default_equipment_slot_2);
-                func_00131B50(g_func_0019554C_class_records[class_id].default_equipment_slot_3);
-                func_00131B50(D_80195560[member_id].equipment_slot_0);
-                func_00131B50(D_80195560[member_id].equipment_slot_1);
-                func_00131B50(D_80195560[member_id].equipment_slot_2);
-                func_00131B50(D_80195560[member_id].equipment_slot_3);
+                class_id = g_scenario_character_records[member_id].primary_class_id;
+                func_00131B50(g_class_records[class_id].default_equipment_slot_0);
+                func_00131B50(g_class_records[class_id].default_equipment_slot_1);
+                func_00131B50(g_class_records[class_id].default_equipment_slot_2);
+                func_00131B50(g_class_records[class_id].default_equipment_slot_3);
+                func_00131B50(g_scenario_character_records[member_id].equipment_slot_0);
+                func_00131B50(g_scenario_character_records[member_id].equipment_slot_1);
+                func_00131B50(g_scenario_character_records[member_id].equipment_slot_2);
+                func_00131B50(g_scenario_character_records[member_id].equipment_slot_3);
                 destination_status = func_8016C048();
-                record = &D_80195560[member_id];
-                destination = &D_80193BC0[D_8021E386];
+                record = &g_scenario_character_records[member_id];
+                destination = &g_player_character_records[D_8021E386];
                 func_00023460(record, &destination->record, sizeof(CharacterRecord));
                 destination->record.status_flags = 0;
                 destination->experience = 0;

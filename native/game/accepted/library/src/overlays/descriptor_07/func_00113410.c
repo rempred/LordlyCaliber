@@ -12,7 +12,7 @@ extern f32 D_801F0DBC;
 extern f32 D_801F0DC0;
 extern f32 D_801F0DC4;
 extern f32 *D_8018F58C;
-extern u8 D_800E7A90[];
+extern u8 g_scenario_resource_containers[];
 s32 func_00131984(void);
 void func_00113410(f32 speed) {
     f32 p[3];
@@ -27,7 +27,7 @@ void func_00113410(f32 speed) {
         if (!h) {
             D_801AAE10((CamF63 *)D_8018F58C, (*(f32 *)((u8 *)(D_801AB850) + (8))), (*(f32 *)((u8 *)(D_801AB850) + (0xC))), p);
         } else {
-            D_801AA8A4(D_800E7A90[0x29], D_8018F58C, (*(f32 *)((u8 *)(D_801AB850) + (8))), (*(f32 *)((u8 *)(D_801AB850) + (0xC))), p);
+            D_801AA8A4(g_scenario_resource_containers[0x29], D_8018F58C, (*(f32 *)((u8 *)(D_801AB850) + (8))), (*(f32 *)((u8 *)(D_801AB850) + (0xC))), p);
         }
         x = p[0] + dx;
         z = p[2] + dz;

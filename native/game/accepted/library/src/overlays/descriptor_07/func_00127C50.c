@@ -10,7 +10,7 @@ typedef struct {
     u8 remaining[0x1E];
 } SiteRecord;
 
-extern SiteRecord D_801951CC[];
+extern SiteRecord g_stage_site_records[];
 extern const double D_801EE7F0;
 
 u8 func_00127C50(void)
@@ -19,12 +19,12 @@ u8 func_00127C50(void)
     s32 total = 0;
 
     for (site = 0; site < D_801F1070; site++) {
-        if (D_801951CC[site].flags & 2) {
+        if (g_stage_site_records[site].flags & 2) {
             float base, fraction;
             s32 rate, amount;
 
-            base = D_801951CC[site].base;
-            rate = D_801951CC[site].rate;
+            base = g_stage_site_records[site].base;
+            rate = g_stage_site_records[site].rate;
             if (rate == 0xFF) {
                 fraction = 50.0f;
             } else {

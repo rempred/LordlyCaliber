@@ -44,7 +44,7 @@ typedef struct {
     BUnit *units[0x38];
     BObj *objs[1];
 } Battle;
-extern Battle *D_8022A974;
+extern Battle *g_cutscene_scene_manager;
 typedef struct Vec3f { f32 x, y, z; } Vec3f;
 extern Vec3f D_80239240;
 void func_002A0390(void);
@@ -90,9 +90,9 @@ void func_002A0390(void) {
     s16 i;
     p = D_80239240;
     for (i = 0; i < 0x1C; i++) {
-        s16 *o = ((s16 **)((u8 *)D_8022A974 + 0x1D8))[i];
+        s16 *o = ((s16 **)((u8 *)g_cutscene_scene_manager + 0x1D8))[i];
         u32 y;
-        if (o != ((void *)0) && (y = (u32)D_8022A974->units[i]) != 0) {
+        if (o != ((void *)0) && (y = (u32)g_cutscene_scene_manager->units[i]) != 0) {
             s16 n = o[0];
             if (!(g_state_slot_records[n].unk8A & 0x40) && (g_state_slot_records[n].flags & 0x8000)) {
                 func_0029CD64(&p, out, (void *)(y + 0xA0));

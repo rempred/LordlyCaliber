@@ -1,6 +1,4 @@
-typedef unsigned char u8;
-typedef unsigned short u16;
-typedef signed int s32;
+#include "game/army_records.h"
 typedef struct {
     u8 unk00[0x11];
     u8 cls;
@@ -29,23 +27,22 @@ typedef struct {
 extern PlayerChar D_80193BC0_copy[];
 extern Character D_80195560_copy[];
 extern void **D_801ED5C0;
-extern u8 g_func_001957D0_source_records[];
 unsigned char D_8016DE1C(int, int);
 void func_00135EE4(s32 k, s32 side) {
     u8 *w = (u8 *)D_801ED5C0;
-    u8 *sq;
+    SquadRecord *sq;
     u8 *g;
     s32 i;
     if (k < 50) {
-        sq = &g_func_001957D0_source_records[k * 25];
+        sq = &g_squad_records[k];
     } else {
         sq = ((void *)0);
     }
     if (side == 0) {
-        (*(u8 * *)((u8 *)(w) + (0xC))) = sq;
+        (*(SquadRecord * *)((u8 *)(w) + (0xC))) = sq;
         g = w + 0x14;
     } else {
-        (*(u8 * *)((u8 *)(w) + (0x10))) = sq;
+        (*(SquadRecord * *)((u8 *)(w) + (0x10))) = sq;
         g = w + 0x23;
     }
     for (i = 0; i < 15; i++) {
@@ -59,8 +56,8 @@ void func_00135EE4(s32 k, s32 side) {
         return;
     }
     for (i = 0; i < 5; i++) {
-        u8 id = (sq + i)[2];
-        s32 pos = (sq + i)[7];
+        u8 id = ((u8 *)sq + i)[2];
+        s32 pos = ((u8 *)sq + i)[7];
         u8 cls;
         u8 base;
         u8 *c;
@@ -68,7 +65,7 @@ void func_00135EE4(s32 k, s32 side) {
             base = 0;
             cls = 0;
             id = 0;
-        } else if (sq[0] >= 31) {
+        } else if (sq->number >= 31) {
             cls = D_80195560_copy[id].cls;
             base = D_80195560_copy[id].baseCls;
         } else {

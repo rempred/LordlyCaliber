@@ -5,8 +5,8 @@
 
 #define PAIR COMBAT_DRAW_PAIR
 extern u8 D_802390EC[][8];
-s8 *func_000453e0(s32 item);
-s8 *func_000454b0(s32 item);
+s8 *item_get_name(s32 item);
+s8 *equipment_get_name(s32 item);
 void func_0004ef34(void *text, s32 x, s32 y);
 
 #define LOAD_PALETTE(data, limit) \
@@ -34,7 +34,7 @@ struct TileResources {
 
 void func_002A54A8(u16 *choices, Panel *panel)
 {
-    struct TileResources *resources = *(struct TileResources **)((u8 *)D_8022A974 + 0x14);
+    struct TileResources *resources = *(struct TileResources **)((u8 *)g_cutscene_scene_manager + 0x14);
     PanelContent *content = panel->content;
     u16 row;
     u16 index;
@@ -59,9 +59,9 @@ void func_002A54A8(u16 *choices, Panel *panel)
             u32 tileOffset;
             if (item & 0x200) {
                 item &= 0x1FF;
-                text = func_000453e0(item);
+                text = item_get_name(item);
             } else {
-                text = func_000454b0(item);
+                text = equipment_get_name(item);
             }
             tileOffset = item * 256 + 256;
             y = panel->field30 + 4 + row * 17;

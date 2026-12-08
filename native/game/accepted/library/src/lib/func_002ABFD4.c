@@ -1,17 +1,12 @@
-typedef unsigned char u8;
-typedef unsigned short u16;
-typedef signed int s32;
-typedef unsigned int u32;
+#include "game/battle_clash.h"
 
 extern u8 D_8022A981;
 extern u8 D_80196AED;
 extern s32 D_801CEAB0;
-extern void *D_801CE8BC;
-extern void *D_801CE8C0;
-extern u8 D_801976D8;
+extern void *g_battle_scene_context;
+extern void *g_battle_command_stream;
 extern u16 D_80197B60;
 extern u8 D_8022A7F0;
-extern u8 D_80190F80[];
 extern u16 D_80193BD8[];
 extern u8 D_80193BF3[];
 
@@ -42,13 +37,13 @@ void func_002ABFD4(s32 commandWord)
 
     D_801CEAB0 = D_80196AED;
     func_801BE71C();
-    D_801CE8BC = func_80070F30(0x6094);
-    func_80093380(D_801CE8BC, 0x6094);
-    D_801CE8C0 = (u8 *)D_801CE8BC + 0x57E0;
+    g_battle_scene_context = func_80070F30(0x6094);
+    func_80093380(g_battle_scene_context, 0x6094);
+    g_battle_command_stream = (u8 *)g_battle_scene_context + 0x57E0;
 
-    if ((D_801976D8 & 8) || (D_80197B60 != 0)) {
+    if ((g_battle_clash_descriptor.flags & 8) || (D_80197B60 != 0)) {
         snapshot = func_80070F30(0x298);
-        func_80080998(snapshot, D_80190F80, 0x16C);
+        func_80080998(snapshot, &g_player_soldier_pool, 0x16C);
         index = 0;
         character_byte_offset = 0;
         /* Store character HP and status separately after the special-pool snapshot. */
@@ -63,7 +58,7 @@ void func_002ABFD4(s32 commandWord)
             character_byte_offset += 0x38;
             halfword_cursor++;
         } while (index < 100);
-        *(void **)((u8 *)D_801CE8BC + 0x607C) = snapshot;
+        *(void **)((u8 *)g_battle_scene_context + 0x607C) = snapshot;
     }
 
     func_801C1D90();

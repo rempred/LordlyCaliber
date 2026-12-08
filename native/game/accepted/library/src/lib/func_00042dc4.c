@@ -22,7 +22,7 @@ void func_00042dc4(u8 *save_buffer)
 
     boot_bitstream_descriptor_decode(save_buffer, &D_80187444);
     encoded_name = func_00001330(16);
-    for (record_index = 0, record = g_func_0019554C_records_56; record_index < 100; record_index++, record++) {
+    for (record_index = 0, record = g_player_character_records; record_index < 100; record_index++, record++) {
         func_00023460(record, encoded_name, 16);
         func_000509f4(encoded_name, record->record.name);
     }

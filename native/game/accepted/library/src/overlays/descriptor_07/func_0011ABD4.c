@@ -5,7 +5,7 @@ typedef signed int s32;
 extern struct {
     u8 pad[0x32];
     u8 b32;
-} D_800E7A90;
+} g_scenario_resource_containers;
 extern u16 D_801F36D8[][32];
 s32 func_0011ABD4(struct RuntimeUnit *u, s32 cell) {
     s32 n = 0;
@@ -15,7 +15,7 @@ s32 func_0011ABD4(struct RuntimeUnit *u, s32 cell) {
     s32 bx = cell % 64 * 4;
     s32 by = cell / 64 * 4;
     u16 best = 0xFFFF;
-    u8 *map = (u8 *)((s32 *)&D_800E7A90)[D_800E7A90.b32];
+    u8 *map = (u8 *)((s32 *)&g_scenario_resource_containers)[g_scenario_resource_containers.b32];
     s32 res = by * 256 + bx;
     u16 *cost = D_801F36D8[(*(s32 *)((u8 *)(u) + (0x70)))];
     s32 x;

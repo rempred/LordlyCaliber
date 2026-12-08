@@ -2,10 +2,9 @@
 #include "game/character_record.h"
 #include "game/combat_draw_commands.h"
 #include "game/cold_boot_loader_panels.h"
+#include "game/army_records.h"
 
 void func_000523b4(s32 alpha);
-
-extern u8 D_801971F0[][25];
 
 void func_0004ef34(void *text, s32 x, s32 y);
 void func_000577a0(s32 x, s32 y);
@@ -27,8 +26,8 @@ void func_0007fb98(Panel *panel, s32 index)
                 COMBAT_DRAW_PAIR(0xE3001001, 0x8000);
                 COMBAT_DRAW_PAIR(0xD7000002, 0x80008000);
                 func_0007e4f0((u8 *)D_80197AF8->buffer10 + 0x2A0, (u8 *)D_80197AF8->buffer0C + 0x948, 64, 64, 0);
-                func_0008265c(x + 16, y + numberY, D_801971F0[D_80197AF8->squads[row].squad][0], -2);
-                func_0004ef34(D_80193BC0[D_801971F0[D_80197AF8->squads[row].squad][2]].record.name, x + 32, y + textY);
+                func_0008265c(x + 16, y + numberY, g_squad_records[D_80197AF8->squads[row].squad].number, -2);
+                func_0004ef34(g_player_character_records[g_squad_records[D_80197AF8->squads[row].squad].members[0]].record.name, x + 32, y + textY);
             }
         }
         COMBAT_DRAW_PAIR(0xE7000000, 0);

@@ -4,11 +4,11 @@ typedef signed int s32;
 typedef unsigned int u32;
 void * func_00001330(unsigned int);
 void *D_8009DD38(u32 handle);
-extern u8 *D_8022A974;
+extern u8 *g_cutscene_scene_manager;
 extern u16 D_8019715E;
 extern inline void LoadMenuChunks2A4(u8 k) {
     void **p = func_00001330(12);
-    (*(void ** *)((u8 *)(D_8022A974) + (0x14))) = p;
+    (*(void ** *)((u8 *)(g_cutscene_scene_manager) + (0x14))) = p;
     if (k == 0) {
         p[0] = D_8009DD38(0x1DEE82C);
     } else {

@@ -1,7 +1,7 @@
 #include "common/types.h"
 #include "game/sound_channel.h"
 
-extern SoundChannel D_800EB0B0;
+extern SoundChannel g_bgm_sound_channel;
 extern s32 D_8019C928, D_80186FF0;
 extern u8 D_80197AFC, D_801951A0, D_80196A9A, D_80196AEC;
 extern u16 D_800C4C26;
@@ -18,7 +18,7 @@ void func_0006d2f8(void)
 {
     switch (D_8019C928) {
     case 0:
-        D_800EA6C8(&D_800EB0B0);
+        D_800EA6C8(&g_bgm_sound_channel);
         D_8019C928++;
         break;
     case 1:

@@ -10,7 +10,7 @@ typedef struct DialogueTrackingScene {
     DialogueTrackingEntry *entries[28];
 } DialogueTrackingScene;
 
-extern DialogueTrackingScene *D_8022A974;
+extern DialogueTrackingScene *g_cutscene_scene_manager;
 extern void *resource_free(void *pointer);
 /* Window close entry in dialogue overlay 4. */
 #include "game/ovl04_window.h"
@@ -20,11 +20,11 @@ void func_002A0548(s32 operand)
     s16 index = 0;
 
     do {
-        DialogueTrackingEntry *entry = D_8022A974->entries[index];
+        DialogueTrackingEntry *entry = g_cutscene_scene_manager->entries[index];
 
         if (entry != 0 && entry->windowId == operand) {
             resource_free((u8 *)entry);
-            D_8022A974->entries[index] = 0;
+            g_cutscene_scene_manager->entries[index] = 0;
             break;
         }
         ++index;

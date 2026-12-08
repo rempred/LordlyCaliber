@@ -7,8 +7,8 @@ u16 func_00153898(s32 alternate, s32 member, u8 stat)
     u8 raw = member;
     u8 index = raw < 100 ? raw : 0;
 
-    if ((u8)alternate == 0) character = &D_80193BC0[index].record;
-    else character = &D_80195560[index];
+    if ((u8)alternate == 0) character = &g_player_character_records[index].record;
+    else character = &g_scenario_character_records[index];
 
     value = 0;
     switch (stat) {

@@ -1,11 +1,11 @@
 #include "common/types.h"
 extern void *resource_free(void *pointer);
 
-extern u8 *D_8022A974;
+extern u8 *g_cutscene_scene_manager;
 
 void func_002B2118(void)
 {
-    void **group = *(void ***)(D_8022A974 + 0x10);
+    void **group = *(void ***)(g_cutscene_scene_manager + 0x10);
 
     if (group != 0) {
         resource_free(group[1]);

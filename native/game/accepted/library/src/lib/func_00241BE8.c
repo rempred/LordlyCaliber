@@ -14,11 +14,11 @@ typedef struct {
     u32 words[20];
 } ChildPose;
 
-extern u8 *D_801CE8BC;
+extern u8 *g_battle_scene_context;
 int func_0020D9C4(void *descriptor);
 extern u8 D_801F0404[], D_801F0410[], D_801F041C[];
 extern s32 D_801F0400;
-extern SoundChannel D_800EB0B0;
+extern SoundChannel g_bgm_sound_channel;
 extern u8 D_80187C59[];
 void func_0003fd74(SoundChannel *, int);
 void func_001F0F6C(void *), func_001F0F90(void *), func_001F102C(void *), func_001F1050(void *),
@@ -93,34 +93,34 @@ int func_00241BE8(int command, Task23 *task)
     switch ((u16)command) {
     case 0x11:
         func_0023B5FC(task);
-        func_001F0F90(D_801CE8BC + 0x5124);
-        D_801CE8BC[0x6044] = 4;
-        func_0003fd74(&D_800EB0B0, 30);
+        func_001F0F90(g_battle_scene_context + 0x5124);
+        g_battle_scene_context[0x6044] = 4;
+        func_0003fd74(&g_bgm_sound_channel, 30);
         break;
     case 0x10:
         memset_00023780(seq, 0x1C);
-        seq->actors[0] = (BattleRosterRecord *)(D_801CE8BC + 0x1C4);
-        seq->actors[1] = (BattleRosterRecord *)(D_801CE8BC + 0x2BC);
-        seq->actors[2] = (BattleRosterRecord *)(D_801CE8BC + 0x3B4);
-        if (D_801CE8BC[0x6073] == 3) {
+        seq->actors[0] = (BattleRosterRecord *)(g_battle_scene_context + 0x1C4);
+        seq->actors[1] = (BattleRosterRecord *)(g_battle_scene_context + 0x2BC);
+        seq->actors[2] = (BattleRosterRecord *)(g_battle_scene_context + 0x3B4);
+        if (g_battle_scene_context[0x6073] == 3) {
             seq->first = 0;
             seq->index = 0;
         } else {
-            seq->first = D_801CE8BC[0x6073] * 11;
+            seq->first = g_battle_scene_context[0x6073] * 11;
             seq->index = seq->first;
         }
-        FIELD(D_801CE8BC, BattleChildCallback, 0x5124) = func_0020D9C4;
-        FIELD(D_801CE8BC, int, 0x5128) = -4560;
-        FIELD(D_801CE8BC, int, 0x512C) = -4560;
-        FIELD(D_801CE8BC, int, 0x5130) = -4560;
-        func_001F0F6C(D_801CE8BC + 0x5124);
+        FIELD(g_battle_scene_context, BattleChildCallback, 0x5124) = func_0020D9C4;
+        FIELD(g_battle_scene_context, int, 0x5128) = -4560;
+        FIELD(g_battle_scene_context, int, 0x512C) = -4560;
+        FIELD(g_battle_scene_context, int, 0x5130) = -4560;
+        func_001F0F6C(g_battle_scene_context + 0x5124);
         task->state = 0x100;
         break;
     case 0x100: {
         int id;
         BattleRosterRecord *actor;
         mode = 1;
-        if (D_801CE8BC[0x6073] == 3) {
+        if (g_battle_scene_context[0x6073] == 3) {
             seq->leadClass = D_801F0404[seq->index];
             seq->otherClass = D_801F0410[seq->index];
         } else {

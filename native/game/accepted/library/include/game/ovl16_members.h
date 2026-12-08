@@ -10,8 +10,8 @@ typedef struct {
     u8 unk07[18];
 } SquadRec;
 
-extern u8 D_801976DC;
-extern SquadRec g_func_001957D0_source_records[];
+extern u8 g_battle_side0_source;
+extern SquadRec g_squad_records[];
 extern u8 *D_8022D150[];
 
 #endif

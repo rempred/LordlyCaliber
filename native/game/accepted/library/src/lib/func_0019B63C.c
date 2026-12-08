@@ -6,7 +6,7 @@ typedef struct {
     u8 field03;
 } ShopEntry;
 
-extern ShopEntry D_80193AC0[];
+extern ShopEntry g_item_inventory[];
 extern s32 func_8016B738(s32 item);
 
 void func_0019B63C(u16 item, u32 amount)
@@ -22,13 +22,13 @@ void func_0019B63C(u16 item, u32 amount)
     slot = func_8016B738(item);
     if (slot == 0x1FF) {
         for (index = 0; index < 40; index++) {
-            if (D_80193AC0[index].item == 0) {
-                D_80193AC0[index].item = item;
-                D_80193AC0[index].field02 += new_slot_amount;
+            if (g_item_inventory[index].item == 0) {
+                g_item_inventory[index].item = item;
+                g_item_inventory[index].field02 += new_slot_amount;
                 break;
             }
         }
     } else {
-        D_80193AC0[slot].field02 += amount;
+        g_item_inventory[slot].field02 += amount;
     }
 }

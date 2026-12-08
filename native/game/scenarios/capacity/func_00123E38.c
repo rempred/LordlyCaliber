@@ -4,14 +4,9 @@
  */
 #include "enemy-capacity.h"
 extern unsigned short lc_enemy_soldier_max_hp;
-typedef unsigned char u8;
-typedef unsigned short u16;
-typedef unsigned int u32;
-typedef signed int s32;
-typedef struct RuntimeUnit RuntimeUnit;
+#include "game/army_records.h"
+#include "game/map_unit.h"
 
-extern u8 D_801971F0[][25];
-extern RuntimeUnit *D_801F0CB0[];
 extern u32 func_0014F300(s32 source_word);
 extern void func_00131388(void *record);
 extern void func_00131050(void);
@@ -23,7 +18,7 @@ s32 func_00123E38(s32 source_word, s32 member)
     s32 eligible = 0;
     s32 index;
     s32 count;
-    u8 *record;
+    SquadRecord *record;
 
     /* The aligned base preserves the retail indexed field loads and stores. */
     if (!lc_enemy_is_soldier(member)) {
@@ -42,10 +37,9 @@ s32 func_00123E38(s32 source_word, s32 member)
 
     if (eligible != 0) {
         count = (u16)func_0014F300((u8)source_word);
-        record = D_801971F0[source_word];
+        record = &g_squad_records[source_word];
         for (index = 0; index < count; ++index) {
-            u8 *entry = record + index;
-            if (entry[13] == 6) {
+            if (record->items[index] == 6) {
                 if (!lc_enemy_is_soldier(member)) {
                     u8 *row = lc_enemy_characters[member];
                     row[0x33] &= 0xFB;
@@ -55,11 +49,11 @@ s32 func_00123E38(s32 source_word, s32 member)
                 }
                 /* Separate used pointer lifetimes retain the retail induction. */
                 {
-                    u8 *clear_entry = record + index;
+                    u8 *clear_entry = (u8 *)record + index;
                     clear_entry[13] = 0;
                 }
                 func_00131388(record);
-                if ((*(u32 *)D_801F0CB0[source_word] & 0x20) != 0) {
+                if ((g_map_unit_ptrs[source_word]->flags & 0x20) != 0) {
                     func_00131050();
                     func_00147FB8(6, source_word);
                     func_0015DF10(19);

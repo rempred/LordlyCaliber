@@ -1,13 +1,13 @@
 #include "game/scenario_item_views.h"
 
-extern u16 D_80190EBC[];
+extern u16 g_player_soldier_hp_table[];
 
 u16 func_000b86f8(u8 member)
 {
     /* Retail reserves an eight-byte leaf frame without accessing it. */
     u8 frame_padding[8];
     u16 step = D_80190F82.pool.maximum / 3U;
-    s32 remaining = D_80190EBC[member];
+    s32 remaining = g_player_soldier_hp_table[member];
     u16 groups = 0;
 
     do {

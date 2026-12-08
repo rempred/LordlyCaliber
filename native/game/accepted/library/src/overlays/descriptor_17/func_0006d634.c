@@ -5,7 +5,7 @@ typedef struct {
     u8 equipped;
     u8 count;
 } Stock6D3;
-extern Stock6D3 D_80196B00[];
+extern Stock6D3 g_equipment_inventory[];
 typedef struct {
     u8 b[0x38];
 } Char6D3;
@@ -14,7 +14,7 @@ int D_8016B6FC(int);
 extern inline u16 FreeStock6D3(void) {
     s32 i;
     for (i = 0; i < 0x116; i++) {
-        if (D_80196B00[i].id == 0) {
+        if (g_equipment_inventory[i].id == 0) {
             return i;
         }
     }
@@ -24,8 +24,8 @@ void func_0006d634(u8 *src, s32 n) {
     s32 i;
     s32 j;
     for (i = 0; i < n; i++) {
-        D_80196B00[i].id = *(u16 *)(src + i * 4);
-        D_80196B00[i].count = (src + i * 4)[2];
+        g_equipment_inventory[i].id = *(u16 *)(src + i * 4);
+        g_equipment_inventory[i].count = (src + i * 4)[2];
     }
     for (i = 0; i < 100; i++) {
         u8 cls = D_80193BC0_copy[i].b[0x11];
@@ -34,7 +34,7 @@ void func_0006d634(u8 *src, s32 n) {
             continue;
         }
         for (j = 0; j < 4; j++) {
-            u16 id = g_func_0018B494_equipment_selectors[j](cls, base);
+            u16 id = g_class_default_equipment_getters[j](cls, base);
             u16 s;
             if (id == 0) {
                 continue;
@@ -43,9 +43,9 @@ void func_0006d634(u8 *src, s32 n) {
             if (s == 0x1FF) {
                 s = FreeStock6D3();
             }
-            D_80196B00[s].id = id;
-            D_80196B00[s].equipped++;
-            D_80196B00[s].count++;
+            g_equipment_inventory[s].id = id;
+            g_equipment_inventory[s].equipped++;
+            g_equipment_inventory[s].count++;
         }
     }
 }

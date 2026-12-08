@@ -1,7 +1,7 @@
 #include "game/battle_roster_types.h"
 
-extern signed char func_000456ec(unsigned short);
-extern signed char func_0004569c(unsigned short);
+extern signed char equipment_get_dexterity_bonus(unsigned short);
+extern signed char equipment_get_agility_bonus(unsigned short);
 extern int func_002347B8(BattleRosterRecord *);
 
 static inline signed char item_bonus(unsigned short item, signed char (*lookup)(unsigned short))
@@ -25,11 +25,11 @@ static inline short equipment_bonus(BattleRosterRecord *actor, signed char (*loo
 
 int func_002361EC(BattleRosterRecord *actor)
 {
-    float power = actor->dexterity + equipment_bonus(actor, func_000456ec) + 50;
+    float power = actor->dexterity + equipment_bonus(actor, equipment_get_dexterity_bonus) + 50;
     float adjustment;
     int penalty;
 
-    power *= (float)(actor->agility + equipment_bonus(actor, func_0004569c) + 100) / 55.0f;
+    power *= (float)(actor->agility + equipment_bonus(actor, equipment_get_agility_bonus) + 100) / 55.0f;
     adjustment = func_002347B8(actor);
     if (!actor || actor->fatigue < 70)
         penalty = 0;

@@ -19,10 +19,10 @@ typedef struct {
 } ScenarioCharacter;
 
 typedef struct { u16 field00; u8 field02, field03; } ScenarioInventory;
-extern ScenarioInventory D_80193AC0[];
+extern ScenarioInventory g_item_inventory[];
 
 extern ScenarioGroup D_801971F2[];
-extern ScenarioCharacter D_80193BC0[];
+extern ScenarioCharacter g_player_character_records[];
 extern ScenarioCursor D_8021E3A0, D_8021E3AA;
 typedef union {
     u16 entries[157];

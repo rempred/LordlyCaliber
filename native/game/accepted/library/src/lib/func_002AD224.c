@@ -43,8 +43,8 @@ typedef struct BodyResident {
     BodyUnit units[0];
 } BodyResident;
 
-extern BodyScene *D_8022A974;
-extern BodyResident *D_801CE8BC;
+extern BodyScene *g_cutscene_scene_manager;
+extern BodyResident *g_battle_scene_context;
 extern void *resource_free(void *pointer);
 extern s32 func_0020C120(void *unit);
 extern s32 func_002A98C4(s32 slot);
@@ -66,7 +66,7 @@ void func_002AD224(void)
     s16 animation;
 
     /* Keep the initial null check separate from the loop's state pointer. */
-    initialStates = D_8022A974->states;
+    initialStates = g_cutscene_scene_manager->states;
     anyActive = 0;
     if (initialStates == 0) {
         return;
@@ -79,10 +79,10 @@ void func_002AD224(void)
         if (*state == 4) {
             continue;
         }
-        actor = D_8022A974->actors[slot];
+        actor = g_cutscene_scene_manager->actors[slot];
         anyActive = 1;
         animation = 0;
-        unit = &D_801CE8BC->units[actor->unitIndex];
+        unit = &g_battle_scene_context->units[actor->unitIndex];
         if (func_0020C120(unit) == 1) {
             animation = actor->sourceIndex == 1 ? 0x32 : 0;
         }
@@ -116,6 +116,6 @@ void func_002AD224(void)
     }
     if (!anyActive) {
         resource_free(states);
-        D_8022A974->states = 0;
+        g_cutscene_scene_manager->states = 0;
     }
 }

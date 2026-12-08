@@ -18,12 +18,12 @@ typedef struct {
     u8 *p34;
     void *p38;
 } Rec2A;
-extern Rec2A *D_802395B0;
+extern Rec2A *g_cutscene_pose_dir;
 Rec2A *func_002A2458(s32 id, s32 kind);
 Rec2A *func_002A2458(s32 id, s32 kind);
 u8 *func_002A2610(s32 id, s32 kind)
 {
-  Rec2A *r = D_802395B0;
+  Rec2A *r = g_cutscene_pose_dir;
   s32 i;
   for (i = 40; (i--) != 0; r++)
   {

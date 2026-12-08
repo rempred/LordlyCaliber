@@ -69,7 +69,7 @@ typedef struct {
     u8 unkBA;
 } MapUnit;
 
-extern MapUnit *D_801F0CB0[];
+extern MapUnit *g_map_unit_ptrs[];
 
 static inline s16 table_script_unit_active(MapUnit *unit)
 {

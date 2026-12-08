@@ -1,9 +1,5 @@
-typedef unsigned char u8;
-typedef unsigned int u32;
-typedef unsigned short u16;
-typedef signed int s32;
+#include "game/battle_clash.h"
 
-extern u8 D_801976D8;
 extern u16 D_80197B60;
 extern void os_inval_icache(void *, s32);
 extern void os_inval_dcache(void *, s32);
@@ -33,7 +29,7 @@ extern u8 cold_22a280_dcache_data_start[], cold_22a280_dma_text_start[];
 
 void func_0004d634(void)
 {
-    if ((D_801976D8 & 8) || D_80197B60 != 0) {
+    if ((g_battle_clash_descriptor.flags & 8) || D_80197B60 != 0) {
         os_inval_icache(cold_23a3a0_icache_text_start, cold_23a3a0_icache_data_start - cold_23a3a0_icache_text_start);
         os_inval_dcache(cold_23a3a0_dcache_data_start, cold_23a3a0_dcache_bss_start - cold_23a3a0_dcache_data_start);
         func_0002de50((u32)cold_23a3a0_rom_start, cold_23a3a0_dma_text_start,
@@ -42,7 +38,7 @@ void func_0004d634(void)
             func_80093380(cold_23a3a0_bss_start, cold_23a3a0_bss_end - cold_23a3a0_bss_start);
         }
         func_801D0A8C();
-    } else if (D_801976D8 & 0x40) {
+    } else if (g_battle_clash_descriptor.flags & 0x40) {
         os_inval_icache(cold_23a3a0_icache_text_start, cold_23a3a0_icache_data_start - cold_23a3a0_icache_text_start);
         os_inval_dcache(cold_23a3a0_dcache_data_start, cold_23a3a0_dcache_bss_start - cold_23a3a0_dcache_data_start);
         func_0002de50((u32)cold_23a3a0_rom_start, cold_23a3a0_dma_text_start,

@@ -2,7 +2,7 @@
 #include "game/stage_map_site.h"
 #include "common/types.h"
 extern s32 D_801F1070;
-extern u16 D_801951CC[][18];
+extern u16 g_stage_site_records[][18];
 extern u8 D_800E7AC5, D_8018F481, D_800E7AB9;
 extern float *D_801F0D28;
 
@@ -16,7 +16,7 @@ void func_0012EA80(s32 site, float *out)
     u32 displacement;
     if (site == -1) {
         for (index = 0; index < D_801F1070; ++index)
-            if (D_801951CC[index][0] & 0x10)
+            if (g_stage_site_records[index][0] & 0x10)
                 break;
     } else {
         index = site;

@@ -7,10 +7,20 @@
     "size": 2848,
     "address": 2149468592,
     "source": "accepted/library/src/lib/func_001390f0.c",
-    "sourceSha256": "f8ab73c14b46c359cf3911373727cac950a0d969d831045dc80809001f101364",
+    "sourceSha256": "f18ad492fac903cf6ee42ac6fe48b9634e29d10b3c90243c1c10455245944694",
     "sha256": "5e7eb4b9b953db5b49a960e913da64c4bb03ab5e91a6d9ca4afa820020eadba2",
     "padToOwner": true,
     "headers": [
+      {
+        "name": "common/types.h",
+        "source": "accepted/library/include/common/types.h",
+        "sha256": "943133aae4a5a2df5fc41f480d969df1dad701c2c238b70e2db42e168c922ab7"
+      },
+      {
+        "name": "game/battle_clash.h",
+        "source": "accepted/library/include/game/battle_clash.h",
+        "sha256": "559116428f5c2b42f6e65ce4c228ed94b12fd5322beb2aab9453de0796f92ff0"
+      },
       {
         "name": "game/ovl03_terrain_height.h",
         "source": "accepted/library/include/game/ovl03_terrain_height.h",
@@ -49,7 +59,7 @@
     ],
     "symbols": {
       "func_0005c110": 2149081616,
-      "D_801F0CB0": 2149518512,
+      "g_map_unit_ptrs": 2149518512,
       "func_00121DA8": 2149373544,
       "overlay_a_icache_text_start": 2149666688,
       "overlay_a_icache_data_start": 2149683216,
@@ -105,7 +115,7 @@
       "D_8021C744": 2149697348,
       "D_80196A6C": 2149149292,
       "func_00130E60": 2149435168,
-      "D_80190F80": 2149126016,
+      "g_player_soldier_pool": 2149126016,
       "D_800EB0DC": 2148446428,
       "D_801F0DE8": 2149518824,
       "func_800EA6B0": 2148443824,
@@ -145,10 +155,20 @@
     "size": 2832,
     "address": 2149468592,
     "source": "tools/goth-settlement.c",
-    "sourceSha256": "a84f693962f58b8c81309aa07c8a8d47e08c755d6f1e9dd6a6fc3feaadbf677e",
+    "sourceSha256": "a28cec54c858d3aa0c993cf66c9dedf2e1aed31ffeabe59ff3a4d31e15301618",
     "sha256": "3f94a43631c2e2d2342b0fc80ff84eac45dd925f3996255965a8829d68d6179d",
     "padToOwner": true,
     "headers": [
+      {
+        "name": "common/types.h",
+        "source": "accepted/library/include/common/types.h",
+        "sha256": "943133aae4a5a2df5fc41f480d969df1dad701c2c238b70e2db42e168c922ab7"
+      },
+      {
+        "name": "game/battle_clash.h",
+        "source": "accepted/library/include/game/battle_clash.h",
+        "sha256": "559116428f5c2b42f6e65ce4c228ed94b12fd5322beb2aab9453de0796f92ff0"
+      },
       {
         "name": "game/ovl03_terrain_height.h",
         "source": "accepted/library/include/game/ovl03_terrain_height.h",
@@ -187,7 +207,7 @@
     ],
     "symbols": {
       "func_0005c110": 2149081616,
-      "D_801F0CB0": 2149518512,
+      "g_map_unit_ptrs": 2149518512,
       "func_00121DA8": 2149373544,
       "overlay_a_icache_text_start": 2149666688,
       "overlay_a_icache_data_start": 2149683216,
@@ -243,7 +263,7 @@
       "D_8021C744": 2149697348,
       "D_80196A6C": 2149149292,
       "func_00130E60": 2149435168,
-      "D_80190F80": 2149126016,
+      "g_player_soldier_pool": 2149126016,
       "D_800EB0DC": 2148446428,
       "D_801F0DE8": 2149518824,
       "func_800EA6B0": 2148443824,
@@ -323,10 +343,20 @@
     "size": 2832,
     "address": 2149468592,
     "source": "tools/goth-settlement.c",
-    "sourceSha256": "a84f693962f58b8c81309aa07c8a8d47e08c755d6f1e9dd6a6fc3feaadbf677e",
+    "sourceSha256": "a28cec54c858d3aa0c993cf66c9dedf2e1aed31ffeabe59ff3a4d31e15301618",
     "sha256": "81a276daa844c5a9b1a67f739648923ff4f1e533329b9113a8652a1ddb394b45",
     "padToOwner": true,
     "headers": [
+      {
+        "name": "common/types.h",
+        "source": "accepted/library/include/common/types.h",
+        "sha256": "943133aae4a5a2df5fc41f480d969df1dad701c2c238b70e2db42e168c922ab7"
+      },
+      {
+        "name": "game/battle_clash.h",
+        "source": "accepted/library/include/game/battle_clash.h",
+        "sha256": "559116428f5c2b42f6e65ce4c228ed94b12fd5322beb2aab9453de0796f92ff0"
+      },
       {
         "name": "game/ovl03_terrain_height.h",
         "source": "accepted/library/include/game/ovl03_terrain_height.h",
@@ -365,7 +395,7 @@
     ],
     "symbols": {
       "func_0005c110": 2149081616,
-      "D_801F0CB0": 2149518512,
+      "g_map_unit_ptrs": 2149518512,
       "func_00121DA8": 2149373544,
       "overlay_a_icache_text_start": 2149666688,
       "overlay_a_icache_data_start": 2149683216,
@@ -421,7 +451,7 @@
       "D_8021C744": 2149697348,
       "D_80196A6C": 2149149292,
       "func_00130E60": 2149435168,
-      "D_80190F80": 2149126016,
+      "g_player_soldier_pool": 2149126016,
       "D_800EB0DC": 2148446428,
       "D_801F0DE8": 2149518824,
       "func_800EA6B0": 2148443824,

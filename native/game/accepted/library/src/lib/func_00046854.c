@@ -1,3 +1,4 @@
+#include "game/army_records.h"
 #include "game/story_event.h"
 
 typedef s32 (*EventReadFn)(s32, s32);
@@ -30,7 +31,6 @@ extern volatile u16 D_80197B04;
 extern u16 D_8018F1A0;
 extern s32 D_80197B14;
 extern u8 D_801936AA;
-extern u8 D_801969B8[];
 extern u8 D_80196AE9;
 extern u8 D_80197B20[];
 extern u32 D_80196A6C;
@@ -286,7 +286,7 @@ s32 func_00046854(s32 program)
             continue;
         case 0x21:
             if ((D_80196AE9 = (u8)frame.instruction.operand) == 0) {
-                func_00023780(D_801969B8, 0x6E);
+                func_00023780(g_legion_records, 0x6E);
             }
             goto next_instruction;
         case 0x22:

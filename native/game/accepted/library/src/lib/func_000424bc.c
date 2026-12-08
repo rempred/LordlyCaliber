@@ -8,7 +8,7 @@ typedef struct {
 } Date420;
 s32 func_000424bc(Date420 *d);
 extern u8 D_80186FFF[];
-extern inline s32 func_000420d0(u16 year, u8 era) {
+extern inline s32 calendar_is_leap_year(u16 year, u8 era) {
     s32 r;
     if (era) {
         year += 1748;
@@ -30,7 +30,7 @@ s32 func_000424bc(Date420 *d) {
         }
     }
     if (d->month == 3) {
-        if (func_000420d0(d->year, 1) == 1) {
+        if (calendar_is_leap_year(d->year, 1) == 1) {
             leap = 1;
         }
     }

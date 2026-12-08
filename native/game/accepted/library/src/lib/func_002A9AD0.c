@@ -13,7 +13,7 @@ typedef struct {
     u8 flags;
 } ProjectedActor;
 typedef float Matrix[4][4];
-extern u8 *D_8022A974;
+extern u8 *g_cutscene_scene_manager;
 extern float D_801D0768, D_801D0814, D_801D0718, D_801D06F0, D_801D0764, D_801D0740;
 extern const double D_8023EC10, D_8023EC18, D_8023EC20, D_8023EC28;
 extern float func_0002d3b0(float);
@@ -49,7 +49,7 @@ void func_002A9AD0(Matrix rotation, Matrix scale, u8 *record)
 {
     ProjectedActor *actor = (ProjectedActor *)record;
     Matrix out, local, temp, base;
-    short *offset = ((short **)(D_8022A974 + 0x88))[actor->slot];
+    short *offset = ((short **)(g_cutscene_scene_manager + 0x88))[actor->slot];
     short depth_offset = 0;
     float y, angle, height, unit_scale;
     short index;
@@ -77,7 +77,7 @@ void func_002A9AD0(Matrix rotation, Matrix scale, u8 *record)
     guMtxCatF(out, scale, temp);
     guMtxCatF(rotation, temp, out);
     guMtxF2L(out, actor->fixed[2]);
-    if (*(float *)(D_8022A974 + 8) == 0.0f && actor->angle == 0.0f && actor->height_scale == 1.0f) {
+    if (*(float *)(g_cutscene_scene_manager + 8) == 0.0f && actor->angle == 0.0f && actor->height_scale == 1.0f) {
         double degrees = D_8023EC10;
         double pi = D_8023EC18;
         for (index = 0; index < 2; index++) {
@@ -104,8 +104,8 @@ void func_002A9AD0(Matrix rotation, Matrix scale, u8 *record)
             angle = actor->angle;
             height = actor->height_scale;
         } else {
-            angle = func_0029D158((u8 *)actor, (float *)(D_8022A974 + 4));
-            height = func_0029D1B8((u8 *)actor, (float *)(D_8022A974 + 4));
+            angle = func_0029D158((u8 *)actor, (float *)(g_cutscene_scene_manager + 4));
+            height = func_0029D1B8((u8 *)actor, (float *)(g_cutscene_scene_manager + 4));
         }
         if ((150.0f <= angle) & (angle < 330.0f)) {
             guScaleF(out, -1.0f, height, 1.0f);

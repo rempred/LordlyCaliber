@@ -1,6 +1,6 @@
 #include "game/scenario_177ed0.h"
+#include "game/map_unit.h"
 
-extern u32 *D_801F0CB0[];
 extern u8 D_8021E300[50], D_80218D90, D_80218D91, D_8018F53E, D_801F365D;
 extern s8 D_801F3A34, D_801F0FE0;
 extern s32 D_80218D94, D_801F0DE0, D_801F3658, D_801F0DE8;
@@ -9,12 +9,12 @@ void func_001782C0(void) {
     int i;
     if (D_80218D94 == 0) {
         for (i = 0; i < 50; ++i) {
-            if (*D_801F0CB0[i] & 0x40000) {
+            if (g_map_unit_ptrs[i]->flags & MAP_UNIT_FLAG_MOVING) {
                 D_8021E300[i] = 1;
             } else {
                 D_8021E300[i] = 0;
             }
-            *D_801F0CB0[i] &= ~0x40000;
+            g_map_unit_ptrs[i]->flags &= ~MAP_UNIT_FLAG_MOVING;
         }
         D_80218D94 = 1;
         D_801F3A34 = 1;
@@ -32,7 +32,7 @@ void func_001782C0(void) {
         D_801F365D |= 1;
         for (i = 0; i < 50; ++i) {
             if (D_8021E300[i]) {
-                *D_801F0CB0[i] |= 0x40000;
+                g_map_unit_ptrs[i]->flags |= MAP_UNIT_FLAG_MOVING;
             }
         }
         D_80218D94 = 0;

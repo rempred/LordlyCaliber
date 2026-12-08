@@ -13,7 +13,7 @@ u16 func_00153898(s32 alternate, s32 member, u8 stat)
     u8 raw = member;
     u8 index = (u8)alternate == 0 ? (raw < 100 ? raw : 0) : (!lc_enemy_is_soldier(raw) ? raw : 0);
 
-    if ((u8)alternate == 0) character = &D_80193BC0[index].record;
+    if ((u8)alternate == 0) character = &g_player_character_records[index].record;
     else character = (CharacterRecord *)lc_enemy_characters[index];
 
     value = 0;

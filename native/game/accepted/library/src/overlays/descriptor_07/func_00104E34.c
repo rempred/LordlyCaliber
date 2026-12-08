@@ -5,6 +5,7 @@
 #include "game/stage_map_draw.h"
 #include "game/stage_map_clock.h"
 #include "common/types.h"
+#include "game/map_unit.h"
 
 typedef struct { float x, y, z; } MapPoint;
 typedef struct {
@@ -15,10 +16,9 @@ typedef struct {
     u8 pad21[3];
     s32 first;
     MapPoint points[3];
-} MapUnit;
+} MapUnitPathView;
 
 extern s32 D_801F0DE0[1];
-extern MapUnit *D_801F0CB0[];
 extern struct { u8 prefix[8]; float x, y, height; } *D_801AB850;
 extern MapPoint D_801F3664, D_801F0DC8;
 extern s32 D_801F0DE8, D_801F3658, D_80214F64;
@@ -50,7 +50,7 @@ void func_00104E34(void) {
     int status = 0;
     int first;
     float x, y, z;
-    MapUnit *unit;
+    MapUnitPathView *unit;
 
     if (D_801F0DE0[0] == 19)
         return;
@@ -63,7 +63,7 @@ void func_00104E34(void) {
             break;
         /* fall through */
     case 1: case 8: case 13: case 42:
-        unit = D_801F0CB0[D_801F3658];
+        unit = (MapUnitPathView *)g_map_unit_ptrs[D_801F3658];
         if (unit->count == 0) {
             x = unit->position.x;
             z = unit->position.z;

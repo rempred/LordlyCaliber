@@ -6,8 +6,8 @@ typedef struct {
     u8 field03;
 } EncodedItemEntry;
 
-extern EncodedItemEntry D_80196B00[];
-extern EncodedItemEntry D_80193AC0[];
+extern EncodedItemEntry g_equipment_inventory[];
+extern EncodedItemEntry g_item_inventory[];
 extern char D_801EE8C8[];
 extern void func_80093540(const char *, ...);
 
@@ -21,10 +21,10 @@ void func_00130E60(u16 code, u8 mode)
      * at eight bits before the following clamps. */
     if (code & 0x8000) {
         for (index = 0; index < 0x116; index++) {
-            if (D_80196B00[index].item == item) {
-                D_80196B00[index].field03 = D_80196B00[index].field03 + 1;
-                if (D_80196B00[index].field03 >= 100) {
-                    D_80196B00[index].field03 = 99;
+            if (g_equipment_inventory[index].item == item) {
+                g_equipment_inventory[index].field03 = g_equipment_inventory[index].field03 + 1;
+                if (g_equipment_inventory[index].field03 >= 100) {
+                    g_equipment_inventory[index].field03 = 99;
                 }
                 break;
             }
@@ -33,9 +33,9 @@ void func_00130E60(u16 code, u8 mode)
             return;
         }
         for (index = 0; index < 0x116; index++) {
-            if (D_80196B00[index].item == 0) {
-                D_80196B00[index].item = item;
-                D_80196B00[index].field03 = 1;
+            if (g_equipment_inventory[index].item == 0) {
+                g_equipment_inventory[index].item = item;
+                g_equipment_inventory[index].field03 = 1;
                 break;
             }
         }
@@ -44,16 +44,16 @@ void func_00130E60(u16 code, u8 mode)
         }
     } else {
         for (index = 0; index < 40; index++) {
-            if (D_80193AC0[index].item == item) {
-                D_80193AC0[index].field03 = D_80193AC0[index].field03 + 1;
+            if (g_item_inventory[index].item == item) {
+                g_item_inventory[index].field03 = g_item_inventory[index].field03 + 1;
                 if (mode) {
-                    D_80193AC0[index].field02 = D_80193AC0[index].field02 + 1;
+                    g_item_inventory[index].field02 = g_item_inventory[index].field02 + 1;
                 }
-                if (D_80193AC0[index].field03 >= 100) {
-                    D_80193AC0[index].field03 = 99;
+                if (g_item_inventory[index].field03 >= 100) {
+                    g_item_inventory[index].field03 = 99;
                 }
-                if (D_80193AC0[index].field03 < D_80193AC0[index].field02) {
-                    D_80193AC0[index].field02 = D_80193AC0[index].field03;
+                if (g_item_inventory[index].field03 < g_item_inventory[index].field02) {
+                    g_item_inventory[index].field02 = g_item_inventory[index].field03;
                 }
                 break;
             }
@@ -62,11 +62,11 @@ void func_00130E60(u16 code, u8 mode)
             return;
         }
         for (index = 0; index < 40; index++) {
-            if (D_80193AC0[index].item == 0) {
-                D_80193AC0[index].item = item;
-                D_80193AC0[index].field03 = 1;
+            if (g_item_inventory[index].item == 0) {
+                g_item_inventory[index].item = item;
+                g_item_inventory[index].field03 = 1;
                 if (mode) {
-                    D_80193AC0[index].field02 = 1;
+                    g_item_inventory[index].field02 = 1;
                 }
                 break;
             }

@@ -3,7 +3,7 @@
 #include "game/cold_boot_loader_panels.h"
 
 extern void func_00052284(Panel *);
-extern int func_00045df4(s16);
+extern int event_flag_test(s16);
 extern void func_0015DF10(u32);
 extern u8 D_80218D90, D_80218D91, D_8021C9A5, D_80219EE8;
 extern Panel *D_8021E2F0;
@@ -13,7 +13,7 @@ static inline u8 count_units(void) {
     u8 count = 0;
     int unit;
     for (unit = 0; unit < 6; unit++) {
-        if (func_00045df4(unit + 5)) count++;
+        if (event_flag_test(unit + 5)) count++;
     }
     return count;
 }
@@ -53,7 +53,7 @@ void func_0017B984(void) {
                 ordinal = D_80219EE8;
                 count = 0;
                 for (unit = 0; unit < 6; unit++) {
-                    if (func_00045df4(unit + 5)) {
+                    if (event_flag_test(unit + 5)) {
                         if (count == ordinal) break;
                         count++;
                     }

@@ -2,8 +2,8 @@
 
 extern u8 D_80187C59[][72];
 extern void *D_8019A790, *D_8019A794;
-s32 func_000454e0(s32);
-void *func_0002e138(u32);
+s32 equipment_get_element(s32);
+void *resource_load_decompressed(u32);
 void *resource_free(void *);
 u32 func_0006f47c(u32);
 
@@ -74,9 +74,9 @@ SpriteEntry *func_0006fa94(SpriteEntry *entry, Model6E *model, s32 primary, s32 
             page = model_kind(primary, secondary, variant, side);
             break;
         case 1: page = ((u8 *)D_8019A794)[palette]; break;
-        case 2: page = (u8)func_000454e0((u16)palette); break;
+        case 2: page = (u8)equipment_get_element((u16)palette); break;
         }
-        descriptor = func_0002e138(model->p08[id + 4]);
+        descriptor = resource_load_decompressed(model->p08[id + 4]);
         colors = (u16 *)model->p50 + model->p4C[id] * 256;
         if (page >= descriptor[2]) page = 0;
         frame = func_0006f53c(descriptor, page, colors, 0);

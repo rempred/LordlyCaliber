@@ -38,7 +38,7 @@ static __inline__ void project_point(float *screen, Vec3f *point, Matrix model, 
 
 extern void guMtxL2F(Matrix model, void *fixed);
 extern unsigned char D_8018FC19;
-extern unsigned char *D_8022A974;
+extern unsigned char *g_cutscene_scene_manager;
 extern float D_801D0710, D_801D0720, D_801D072C, D_801D0704;
 extern float D_801D0730, D_801D083C, D_801D0700;
 extern const Vec3f D_802391D0;
@@ -54,8 +54,8 @@ void func_0029CD64(Vec3f *position, float *out, void *transform)
         Vec3f at = { D_801D0730, D_801D083C, D_801D0700 };
         Vec3f up = D_802391D0;
         project_point(screen, position, model, &at, &eye, &up, D_801D0710, &D_802391E0);
-        out[0] = screen[0] + *(float *)(*(unsigned char **)(D_8022A974 + 0x19F0) + 0x30);
-        out[1] = (240.0f - screen[1]) - *(float *)(*(unsigned char **)(D_8022A974 + 0x19F0) + 0x34);
+        out[0] = screen[0] + *(float *)(*(unsigned char **)(g_cutscene_scene_manager + 0x19F0) + 0x30);
+        out[1] = (240.0f - screen[1]) - *(float *)(*(unsigned char **)(g_cutscene_scene_manager + 0x19F0) + 0x34);
     } else {
         project_point(screen, position, model, (Vec3f *)D_8022A720.at, (Vec3f *)D_8022A720.eye,
                       (Vec3f *)D_8022A720.up, D_8022A720.fov, &D_80239200);

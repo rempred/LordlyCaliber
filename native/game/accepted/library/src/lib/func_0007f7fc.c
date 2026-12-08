@@ -2,8 +2,8 @@
 
 extern u8 D_801A7814[];
 void func_000523b4(s32 value);
-s32 func_00045df4(s16 flag);
-char *func_00044340(s32 classId);
+s32 event_flag_test(s16 flag);
+char *attack_get_name(s32 classId);
 void func_0004ef34(void *text, s32 x, s32 y);
 
 void func_0007f7fc(Panel *panel, s32 index)
@@ -25,8 +25,8 @@ void func_0007f7fc(Panel *panel, s32 index)
         endHigh = 21 << 16;
         offsetY = 6;
 next_flag:
-        if (func_00045df4(flagHigh >> 16)) {
-            func_0004ef34(func_00044340(D_801A7814[classIndex - 5]), x + 32, y + offsetY);
+        if (event_flag_test(flagHigh >> 16)) {
+            func_0004ef34(attack_get_name(D_801A7814[classIndex - 5]), x + 32, y + offsetY);
             offsetY += 16;
         }
         classIndex++;

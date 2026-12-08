@@ -36,9 +36,9 @@ u16 func_001526AC(u8 record_pool, s32 member_index)
     float class_adjustment;
 
     if (record_pool == 0) {
-        record = &D_80193BC0[index].record;
+        record = &g_player_character_records[index].record;
     } else {
-        record = &D_80195560[index];
+        record = &g_scenario_character_records[index];
     }
     primary_class = record->primary_class_id;
     secondary_class = record->secondary_class_id;
@@ -49,7 +49,7 @@ u16 func_001526AC(u8 record_pool, s32 member_index)
 
     value = class_coefficient / 20.0f * (vitality + 25.0f) / 25.0f
         * (strength + 100.0f) / 100.0f;
-    class_adjustment = g_func_0019554C_class_records[record->secondary_class_id].field_25[0]
+    class_adjustment = g_class_records[record->secondary_class_id].physical_resistance
         + equipment_adjustment;
     return value * (class_adjustment + 50.0f) / 75.0f;
 }

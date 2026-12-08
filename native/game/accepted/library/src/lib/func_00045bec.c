@@ -2,7 +2,7 @@
 
 typedef unsigned short u16;
 typedef struct { u16 entry[3]; } TextureEntry;
-extern TextureEntry D_8018ECE0[];
+extern TextureEntry g_class_sprite_table[];
 
 void *func_00045bec(unsigned int identity, unsigned int variant, void **palette)
 {
@@ -10,9 +10,9 @@ void *func_00045bec(unsigned int identity, unsigned int variant, void **palette)
     unsigned char *texture;
     unsigned int resource_index, palette_index;
     if ((unsigned char)variant == 0) {
-        key = D_8018ECE0[(unsigned char)identity].entry[0];
+        key = g_class_sprite_table[(unsigned char)identity].entry[0];
     } else {
-        key = D_8018ECE0[(unsigned char)identity].entry[1];
+        key = g_class_sprite_table[(unsigned char)identity].entry[1];
     }
     resource_index = key >> 3;
     palette_index = key & 7;

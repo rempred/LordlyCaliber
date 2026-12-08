@@ -1,7 +1,7 @@
 #include "game/scenario_item_views.h"
 
 extern u8 D_801971F1[][25];
-extern u16 D_80190EBC[];
+extern u16 g_player_soldier_hp_table[];
 extern u8 D_80190F81[];
 
 void func_00101CE0(void)
@@ -11,7 +11,7 @@ void func_00101CE0(void)
     u8 *row;
     u16 *pool;
 
-    for (unit = 0, pool = D_80190EBC; unit < 30; unit++) {
+    for (unit = 0, pool = g_player_soldier_hp_table; unit < 30; unit++) {
         row = D_801971F2[unit].members;
         if (D_801971F1[unit][0] & 1) {
             u8 *member = row;

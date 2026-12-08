@@ -1,10 +1,10 @@
 #include "game/scenario_188b60.h"
 #include "game/character_display_members.h"
-#include "game/character_display_records.h"
+#include "game/map_unit.h"
 #include "game/panel_constructor.h"
 #include "game/class_sprite.h"
 #include "game/character_record.h"
-#include "game/scenario_source_record.h"
+#include "game/army_records.h"
 
 extern s32 D_801F3658, D_801F3618, D_801ED5B0;
 extern s32 D_801F0B94, D_801F0B98;
@@ -18,11 +18,11 @@ extern u8 D_8021B524;
 
 extern u16 *D_8021B540[5];
 
-extern u16 D_80190EBC[], D_8019532C[];
+extern u16 g_player_soldier_hp_table[], D_8019532C[];
 extern u8 D_80191010[], D_80195480[], D_8018F481;
 
 extern void *func_00001330(u32 bytes);
-extern void *func_0002E138(u32 key);
+extern void *resource_load_decompressed(u32 key);
 extern s32 func_80186210(s32 flag);
 extern Panel *D_8017C29C(Panel *, s16 x1, s16 y1, s16 x2, s16 y2);
 
@@ -44,7 +44,7 @@ void func_00188CDC(void)
         Panel **panel_slot;
         s32 coordinate, left, right;
 
-        u8 layout_bit = D_801F0CB0[D_8021B573]->flags;
+        u8 layout_bit = g_map_unit_ptrs[D_8021B573]->flags;
         u32 active_index = D_8021B570;
         u32 requested_index = D_8021B56C;
 
@@ -112,7 +112,7 @@ void func_00188CDC(void)
                 Panel **current_slot, **target_slot;
                 Panel *current, *target, *previous_current, *next, *previous;
 
-                position_or_scan_index = g_func_001957D0_source_records[D_8021B573].field_07[target_index];
+                position_or_scan_index = g_squad_records[D_8021B573].positions[target_index];
                 current_slot = &panel_table[D_8021B570];
                 current = *current_slot;
                 target_slot = &panel_table[target_index];
@@ -195,7 +195,7 @@ void func_00188CDC(void)
             palette_entry_address -= sizeof(u16 *);
         } while (palette_index >= 0);
         squad_word = D_801F3658;
-        squad_flags = D_801F0CB0[(u8)squad_word]->flags;
+        squad_flags = g_map_unit_ptrs[(u8)squad_word]->flags;
         D_8021B573 = squad_word;
         if ((squad_flags & 8) == 0) {
             scenario_layout_flag = 1;
@@ -222,7 +222,7 @@ void func_00188CDC(void)
             sprite_pixels = &sprite_pixel_table[slot];
             sprite_resource = &sprite_resource_table[slot];
 
-            D_8021B484[slot] = g_func_001957D0_source_records[D_8021B573].field_02[slot];
+            D_8021B484[slot] = g_squad_records[D_8021B573].members[slot];
             if (D_8021B484[slot] != 0) {
                 Panel *member_panel;
                 u8 class_id, variant;
@@ -244,16 +244,16 @@ void func_00188CDC(void)
                     if (scenario_layout_flag == 0) {
                         variant = 0;
                         if (D_8021B573 < 30) {
-                            class_id = D_80193BC0[0].record.primary_class_id;
+                            class_id = g_player_character_records[0].record.primary_class_id;
                             *sprite_resource = func_8016FBE0(class_id, variant, sprite_pixels);
                             goto copy_sprite_palette;
                         } else {
-                            class_id = D_80195560[0].primary_class_id;
+                            class_id = g_scenario_character_records[0].primary_class_id;
                             *sprite_resource = func_8016FBE0(class_id, variant, sprite_pixels);
                             goto copy_sprite_palette;
                         }
                     } else {
-                        class_id = D_80195560[0].primary_class_id;
+                        class_id = g_scenario_character_records[0].primary_class_id;
                         variant = 1;
                         *sprite_resource = func_8016FBE0(class_id, variant, sprite_pixels);
                         goto copy_sprite_palette;
@@ -261,11 +261,11 @@ void func_00188CDC(void)
                 } else if (scenario_layout_flag == 0) {
                     variant = 0;
                     if (D_8021B573 < 30) {
-                        class_id = D_80193BC0[member].record.primary_class_id;
+                        class_id = g_player_character_records[member].record.primary_class_id;
                         *sprite_resource = func_8016FBE0(class_id, variant, sprite_pixels);
                         goto copy_sprite_palette;
                     } else {
-                        class_id = D_80195560[member].primary_class_id;
+                        class_id = g_scenario_character_records[member].primary_class_id;
                     }
                     *sprite_resource = func_8016FBE0(class_id, variant, sprite_pixels);
                     goto copy_sprite_palette;
@@ -282,7 +282,7 @@ void func_00188CDC(void)
                     } else {
                         record_offset_words = D_8021B484[slot] * 13;
                     }
-                    class_id = ((const CharacterRecord *)((const u8 *)D_80195560
+                    class_id = ((const CharacterRecord *)((const u8 *)g_scenario_character_records
                                 + record_offset_words * 4))->primary_class_id;
                     variant = 1;
                 }
@@ -293,17 +293,17 @@ copy_sprite_palette:
                 if (scenario_layout_flag == 0 && D_8021B573 < 30) {
                     member_index = D_8021B484[slot];
                     if (member_index >= 100) {
-                        if (D_80190EBC[member_index] == 0) {
+                        if (g_player_soldier_hp_table[member_index] == 0) {
                             func_0018BA40(D_8021B558[slot]);
                             goto next_slot;
                         }
                         status = D_80191010[member_index] & 4;
                     } else {
-                        if (D_80193BC0[member_index].record.hp == 0) {
+                        if (g_player_character_records[member_index].record.hp == 0) {
                             func_0018BA40(D_8021B558[slot]);
                             goto next_slot;
                         }
-                        status = D_80193BC0[member_index].record.status_flags & 4;
+                        status = g_player_character_records[member_index].record.status_flags & 4;
                     }
                     if (status != 0) {
                         func_0018B9CC(D_8021B558[slot]);
@@ -318,11 +318,11 @@ copy_sprite_palette:
                         }
                         status = D_80195480[member_index] & 4;
                     } else {
-                        if (D_80195560[member_index].hp == 0) {
+                        if (g_scenario_character_records[member_index].hp == 0) {
                             func_0018BA40(D_8021B558[slot]);
                             goto next_slot;
                         }
-                        status = D_80195560[member_index].status_flags & 4;
+                        status = g_scenario_character_records[member_index].status_flags & 4;
                     }
                 }
                 if (status != 0) {
@@ -335,7 +335,7 @@ next_slot:
             slot--;
         } while (slot >= 0);
 
-        display_resource = func_0002E138(0x01DC2D10);
+        display_resource = resource_load_decompressed(0x01DC2D10);
         squad_word = D_8021B573;
         D_8021B489 = 1;
         D_80214E80 = display_resource;
@@ -344,7 +344,7 @@ next_slot:
         D_8021B56C = 0;
         D_8021B570 = 0;
         D_801F3618 = squad_word;
-        start_position = g_func_001957D0_source_records[squad_word].field_07[0];
+        start_position = g_squad_records[squad_word].positions[0];
         member_count = D_8021B571;
         D_8021B56D = 0;
         D_8021B56E = 0xF;

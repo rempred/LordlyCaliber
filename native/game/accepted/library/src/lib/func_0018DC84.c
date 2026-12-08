@@ -83,8 +83,8 @@ void func_0018DC84(void)
             leader = D_801971F2[member].members[0];
             x = origin_x + D_8021B4B8[index][0] + 8;
             y = origin_y + D_8021B4B8[index][1] + 14;
-            primary = D_80193BC0[leader].record.primary_class_id;
-            secondary = D_80193BC0[leader].record.secondary_class_id;
+            primary = g_player_character_records[leader].record.primary_class_id;
+            secondary = g_player_character_records[leader].record.secondary_class_id;
             display_class = primary;
             input_class = (u8)primary;
             fallback_class = (u8)secondary;

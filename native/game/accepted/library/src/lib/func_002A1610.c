@@ -41,7 +41,7 @@ typedef struct {
     BUnit *units[0x38];
     BObj *objs[1];
 } Battle;
-extern Battle *D_8022A974;
+extern Battle *g_cutscene_scene_manager;
 void func_002A1610(s32 i, f32 unused1, f32 v, f32 unused3) {
     s16 k;
     s32 end;
@@ -55,8 +55,8 @@ void func_002A1610(s32 i, f32 unused1, f32 v, f32 unused3) {
         end++;
     }
     for (k = start; k < (s16)end; k++) {
-        if (D_8022A974->units[k] != ((void *)0)) {
-            D_8022A974->units[k]->f12C = v;
+        if (g_cutscene_scene_manager->units[k] != ((void *)0)) {
+            g_cutscene_scene_manager->units[k]->f12C = v;
         }
     }
 }

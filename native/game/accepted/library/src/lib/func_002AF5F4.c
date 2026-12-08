@@ -1,14 +1,14 @@
 typedef unsigned char u8;
 typedef signed int s32;
 typedef float f32;
-extern u8 *D_8022A974;
+extern u8 *g_cutscene_scene_manager;
 void func_002AF5F4(void) {
-    f32 *c = (*(f32 * *)((u8 *)(D_8022A974) + (0x19B4)));
+    f32 *c = (*(f32 * *)((u8 *)(g_cutscene_scene_manager) + (0x19B4)));
     s32 i;
     if (c != ((void *)0)) {
         for (i = 0; i < 28; i++) {
-            if (((u8 **)(D_8022A974 + 0x18))[i] != ((void *)0)) {
-                u8 *u = ((u8 **)(D_8022A974 + 0x18))[i];
+            if (((u8 **)(g_cutscene_scene_manager + 0x18))[i] != ((void *)0)) {
+                u8 *u = ((u8 **)(g_cutscene_scene_manager + 0x18))[i];
                 f32 a;
                 f32 b;
                 if (c[1] == 0.0f) {

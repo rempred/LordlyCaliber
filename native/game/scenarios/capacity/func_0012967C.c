@@ -4,20 +4,17 @@
  */
 #include "enemy-capacity.h"
 extern unsigned short lc_enemy_soldier_max_hp;
-typedef unsigned char u8;
-typedef unsigned short u16;
-typedef unsigned int u32;
-typedef struct { u8 bytes[25]; } Record25;
+#include "game/army_records.h"
+
 typedef struct { u8 pad[24]; u16 hp; u8 tail[26]; } Record52;
 typedef struct { u8 pad[24]; u16 hp; u8 tail[30]; } Record56;
 typedef struct { u8 bytes[192]; } Record192;
 
-extern Record25 g_func_001957D0_source_records[];
-extern Record52 g_func_0019554C_records_52[];
-extern Record56 g_func_0019554C_records_56[];
+extern Record52 g_scenario_character_records[];
+extern Record56 g_player_character_records[];
 extern Record192 D_801F1080[];
 extern u16 D_8019532C[];
-extern u16 D_80190EBC[];
+extern u16 g_player_soldier_hp_table[];
 extern void func_80093380(void *, int);
 extern int func_00129068(u8 *);
 
@@ -26,7 +23,7 @@ extern int func_00129068(u8 *);
 /* Seed a runtime unit from its source record and check its members' HP. */
 void func_0012967C(int squad_source_index)
 {
-    u8 *source_record;
+    SquadRecord *source_record;
     u8 *object;
     u32 flags = 0;
     int has_member_with_hp;
@@ -35,34 +32,33 @@ void func_0012967C(int squad_source_index)
     int member_slot;
     int member_index;
     int member_hp;
-    u8 *member_entry;
 
-    source_record = g_func_001957D0_source_records[squad_source_index].bytes;
-    source_record[1] &= 0xFB;
+    source_record = &g_squad_records[squad_source_index];
+    source_record->flags &= 0xFB;
     object = D_801F1080[squad_source_index].bytes;
     func_80093380(object, 192);
     has_member_with_hp = 0;
     first_member_unavailable = 0;
     uses_scenario_roster = squad_source_index >= 30;
-    if (source_record[1] & 1) {
+    if (source_record->flags & 1) {
         for (member_slot = 0; member_slot < 5; member_slot++) {
-            member_entry = source_record + member_slot;
+            u8 *member_entry = (u8 *)source_record + member_slot;
             member_index = member_entry[2];
             if (member_index != 0) {
                 if (lc_member_is_soldier(squad_source_index, member_index)) {
                     if (uses_scenario_roster)
                         member_hp = D_8019532C[member_index];
                     else
-                        member_hp = D_80190EBC[member_index];
+                        member_hp = g_player_soldier_hp_table[member_index];
                     if (member_hp != 0)
                         has_member_with_hp = 1;
                     else
                         member_entry[2] = 0;
                 } else {
                     if (uses_scenario_roster)
-                        member_hp = g_func_0019554C_records_52[member_index].hp;
+                        member_hp = g_scenario_character_records[member_index].hp;
                     else
-                        member_hp = g_func_0019554C_records_56[member_index].hp;
+                        member_hp = g_player_character_records[member_index].hp;
                     if (member_hp != 0)
                         has_member_with_hp = 1;
                 }
@@ -76,7 +72,7 @@ void func_0012967C(int squad_source_index)
     if (!first_member_unavailable)
         flags |= 0x100;
     flags |= 0x40020;
-    if (!(source_record[1] & 0x80))
+    if (!(source_record->flags & 0x80))
         flags |= 8;
     else
         flags &= ~0x20;
@@ -109,7 +105,7 @@ void func_0012967C(int squad_source_index)
     WORD(object, 0x64) = 0;
     WORD(object, 0x68) = 0;
     WORD(object, 0x6c) = 0;
-    WORD(object, 0x70) = func_00129068(source_record);
+    WORD(object, 0x70) = func_00129068((u8 *)source_record);
     WORD(object, 0x74) = -1;
     WORD(object, 0x78) = 0;
     WORD(object, 0x7C) = -1;

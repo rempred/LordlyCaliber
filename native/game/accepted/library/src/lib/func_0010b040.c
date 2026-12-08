@@ -1,15 +1,5 @@
 #include "common/types.h"
-
-typedef struct {
-    u32 flags;
-    u8 field_04[0x70];
-    s32 field_74;
-    u8 field_78[0x19];
-    u8 field_91;
-    u8 field_92;
-    u8 field_93[5];
-    u8 field_98;
-} ScenarioB040Record;
+#include "game/map_unit.h"
 
 typedef struct {
     s8 field_0;
@@ -24,7 +14,6 @@ extern u8 b040_icache_start[], b040_icache_end[];
 extern u8 b040_dcache_start[], b040_dcache_end[];
 extern u8 b040_dma_destination[], b040_bss_start[], b040_bss_end[];
 extern u8 D_00165FC0[], D_00171EA0[];
-extern ScenarioB040Record *D_801F0CB0[];
 extern s32 D_801F3658, D_801F0DE0;
 extern u8 D_801F365D, D_80210219;
 
@@ -37,7 +26,7 @@ void func_8021A270(ScenarioB040Request);
 void func_0010B040(void)
 {
     ScenarioB040Request request;
-    ScenarioB040Record *record;
+    MapUnit *record;
 
     func_800900C0(b040_icache_start, b040_icache_end - b040_icache_start);
     func_80090010(b040_dcache_start, b040_dcache_end - b040_dcache_start);
@@ -46,7 +35,7 @@ void func_0010B040(void)
     if (b040_bss_start != b040_bss_end) {
         func_80093380(b040_bss_start, b040_bss_end - b040_bss_start);
     }
-    record = D_801F0CB0[D_801F3658];
+    record = g_map_unit_ptrs[D_801F3658];
     D_801F0DE0 = 0x2B;
     /* Keep separate nibble writes: the pinned compiler folds the byte store
      * but retains two unused homes, reproducing the retail frame. */
@@ -55,12 +44,12 @@ void func_0010B040(void)
     D_801F365D |= 1;
     /* Retail writes only bytes 2..5 of this six-byte argument. */
     if (record->flags & 0x2000) {
-        request.field_2 = record->field_98;
+        request.field_2 = record->byte_98;
     } else {
-        request.field_2 = record->field_91;
+        request.field_2 = record->bytes_90[1];
     }
-    request.field_3 = record->field_92;
-    request.field_4 = record->field_74 != -1;
+    request.field_3 = record->bytes_90[2];
+    request.field_4 = record->location != -1;
     if (record->flags & 0x2002) {
         request.field_5 = 1;
     } else {

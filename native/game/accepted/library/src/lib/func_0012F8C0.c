@@ -1,10 +1,8 @@
+#include "game/army_records.h"
+#include "game/map_unit.h"
 #include "game/unit_record_lookup.h"
 
 #include "game/unit_cleanup.h"
-
-typedef unsigned char u8;
-typedef unsigned int u32;
-typedef signed int s32;
 
 typedef struct DeploymentUnit {
     u32 flags;
@@ -18,14 +16,11 @@ typedef struct DeploymentUnit {
     u8 field91;
     u8 field92;
 } RuntimeUnit;
-typedef struct { u8 bytes[11]; } DeploymentRow11;
 
-extern DeploymentRow11 D_801969B8[];
 extern u8 D_801969BB[][11];
 extern u8 D_801969BE[][11];
 extern u8 D_801969C2[][11];
 extern u8 D_801971F2[][25];
-extern RuntimeUnit *D_801F0CB0[];
 extern u8 func_001291B4(u8 *row);
 
 static inline s32 row_index_for_unit(RuntimeUnit *unit)
@@ -33,8 +28,8 @@ static inline s32 row_index_for_unit(RuntimeUnit *unit)
     u32 source_index = unit->source_index;
     s32 row_index;
     for (row_index = 0; row_index < 10; row_index++) {
-        DeploymentRow11 *row = &D_801969B8[row_index];
-        u32 flags = row->bytes[1];
+        LegionRecord *row = &g_legion_records[row_index];
+        u32 flags = row->flags;
         s32 slot;
         if (!(flags & 1)) {
             continue;
@@ -47,7 +42,7 @@ static inline s32 row_index_for_unit(RuntimeUnit *unit)
             continue;
         }
         for (slot = 0; slot < 5; slot++) {
-            if (row->bytes[slot + 2] == source_index) {
+            if (row->squads[slot] == source_index) {
                 return row_index;
             }
         }
@@ -55,12 +50,12 @@ static inline s32 row_index_for_unit(RuntimeUnit *unit)
     return -1;
 }
 
-static inline s32 count_row_slots(RuntimeUnit *unit)
+static inline s32 count_row_slots(MapUnit *unit)
 {
     s32 row_index = func_0012E968(unit);
     /* Start the counter after the query, before forming the scan pointers. */
     s32 count = 0;
-    u8 *slot = D_801969B8[row_index].bytes + 2;
+    u8 *slot = g_legion_records[row_index].squads;
     u8 *end = slot + 5;
     do {
         count += *slot != 0xFF;
@@ -92,7 +87,7 @@ void func_0012F8C0(RuntimeUnit *unit)
     remaining = present - high_members;
     if (remaining > 0) {
         u32 sentinel = 0xFF;
-        RuntimeUnit **owners = D_801F0CB0;
+        MapUnit **owners = g_map_unit_ptrs;
         u8 *cursor = D_801969BE[row_index];
         /* Keep this explicit back edge: a do/while lets KMC hoist four
            mask constants across the callback and grow the saved-register frame. */
@@ -100,7 +95,7 @@ clear_next_slot:
         {
             u32 source_index = *cursor;
             if (source_index != sentinel) {
-                RuntimeUnit *removed = owners[source_index];
+                MapUnit *removed = owners[source_index];
                 func_0010746C(removed);
                 removed->flags &= ~0x80;
                 removed->flags &= ~0x40;
@@ -118,7 +113,7 @@ clear_next_slot:
         }
         if (remaining > 0) goto clear_next_slot;
     }
-    D_801969B8[row_index].bytes[9] = func_001291B4(D_801969B8[row_index].bytes);
+    g_legion_records[row_index].move_type = func_001291B4((u8 *)&g_legion_records[row_index]);
     D_801969C2[row_index][0] =
-        11 - count_row_slots(D_801F0CB0[D_801969B8[row_index].bytes[2]]);
+        11 - count_row_slots(g_map_unit_ptrs[g_legion_records[row_index].squads[0]]);
 }

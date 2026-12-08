@@ -14,7 +14,7 @@ extern u8 *D_80220F68;
 extern u8 *volatile p01_list_input_80220F6C;
 extern s16 p01_selector_80220F70;
 typedef struct InputRecord { u8 bytes[16]; } InputRecord;
-extern InputRecord D_8018AA80[];
+extern InputRecord g_battle_action_table[];
 
 u8 func_002014C4(u32 value);
 void func_0020BDCC(s16 value, s32 argument);
@@ -40,7 +40,7 @@ int func_0025DFE0(u32 message, void *payload)
         break;
     case 0x1000: {
         u8 index = func_002014C4((u8)LIST_STATE(payload)->selector);
-        func_00262C64(15, D_8018AA80[index].bytes[2] == 5 ? 0x1002 : 0x1001);
+        func_00262C64(15, g_battle_action_table[index].bytes[2] == 5 ? 0x1002 : 0x1001);
         break;
     }
     case 0x1001: {

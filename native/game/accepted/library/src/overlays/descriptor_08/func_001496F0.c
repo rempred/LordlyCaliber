@@ -5,7 +5,7 @@ typedef signed int s32;
 typedef unsigned int u32;
 extern u8 D_801FDA30;
 extern u8 *D_801FDA3C;
-extern s32 D_801F367C;
+extern s32 g_map_unit_active_count;
 void bzero(void *p, s32 size);
 void *func_00001330(u32 size);
 typedef struct {
@@ -44,7 +44,7 @@ void func_001496F0(void) {
     D_801FDA68 = 0;
     func_001466E4(0);
     func_00145CB0();
-    n = D_801F367C * 4;
+    n = g_map_unit_active_count * 4;
     D_801FDA3C = func_00001330(n);
     bzero(D_801FDA3C, n);
 }

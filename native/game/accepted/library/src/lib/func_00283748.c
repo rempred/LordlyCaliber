@@ -18,14 +18,14 @@ void func_00283748(s32 slot)
         /* Preserve the narrow comparison, then carry the word bound through the loop. */
         u32 last = end;
         do {
-            PanelSlot *record = D_8022A974->slots[current];
+            PanelSlot *record = g_cutscene_scene_manager->slots[current];
             ++index;
             if (record != 0) {
                 resource_free(record->field10);
                 resource_free(record->field08);
                 resource_free(record->field04);
                 resource_free((u8 *)record);
-                D_8022A974->slots[current] = 0;
+                g_cutscene_scene_manager->slots[current] = 0;
             }
             current = (u8)index;
         } while (current < last);

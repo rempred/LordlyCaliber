@@ -52,7 +52,7 @@ s32 func_00298B70(Panel *panel, PanelSlot *slot)
         func_800EA604(&D_800EB1F0, 1);
         status = panel->field24;
         if (content->field5FD == 16) {
-            PanelSlot *other = D_8022A974->slots[5];
+            PanelSlot *other = g_cutscene_scene_manager->slots[5];
             if (other != 0) {
                 Panel *linked = other->panel;
                 linked->field4C = 31;

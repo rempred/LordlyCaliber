@@ -5,7 +5,8 @@
 #include "game/sprite_sequence.h"
 #include "game/sound_channel.h"
 #include "game/cold_boot_loader_options.h"
-#include "game/scenario_source_record.h"
+#include "game/army_records.h"
+#include "game/battle_clash.h"
 
 extern int __builtin_abs(int);
 
@@ -54,10 +55,9 @@ s8 func_0007dc08(u8, u8);
 void *func_0007dca0(void);
 void func_0007dea8(s16, s16);
 void func_0007e148(void);
-void func_00083970(s32 useSourcePositions, const Func001957D0SourceRecord *record);
+void func_00083970(s32 useSourcePositions, const SquadRecord *record);
 
 extern u16 D_801A70B0[][14];
-extern Func001957D0SourceRecord D_801971F0[];
 extern u16 D_801A69BC[], D_801A69A2[], D_801A7AF4[][12];
 typedef struct {
     u16 value;
@@ -76,7 +76,7 @@ extern u16 D_800E79B0;
 extern u16 D_800E8100;
 extern u16 D_800E8700;
 extern u16 D_800E9BE4;
-extern SoundChannel D_800EB0B0[];
+extern SoundChannel g_bgm_sound_channel[];
 extern u8 D_80187031;
 extern s8 D_8018F320;
 extern u8 D_8018F481;
@@ -85,9 +85,6 @@ extern u8 D_80193671[];
 extern s32 D_801939DC[];
 extern u32 D_80196A6C[];
 extern s8 D_80196AA5;
-extern u8 D_801976D8[];
-extern u8 D_801976DC;
-extern s8 D_801976E8;
 extern const SpriteCommand D_8019A544[];
 extern const SpriteCommand D_8019A554[];
 
@@ -545,7 +542,7 @@ s32 func_00079e7c(void)
                                   0x98);
                     func_8017BFB0(5U, 0U, func_0007f8bc, 0xEE, 0x22, 0xF6, 0x32, 0xC8, 0x20, 0x124,
                                   0x34);
-                    func_00083970(0, &D_801971F0[D_80197AF8->squads[0].squad]);
+                    func_00083970(0, &g_squad_records[D_80197AF8->squads[0].squad]);
                     D_80197AF8->phase = 0xB;
                     goto finishChoice;
                 case 3:
@@ -1168,8 +1165,8 @@ s32 func_00079e7c(void)
         readSelectedSquad:
             squadIndex = D_80197AF8->squads[D_80197AF8->field31A].squad;
             selectedRegion = (D_80196A9A[0] & 63) - 1;
-            memberIndex = D_801971F0[squadIndex].field_02[0];
-            squadMember = &D_80193BC0[memberIndex];
+            memberIndex = g_squad_records[squadIndex].members[0];
+            squadMember = &g_player_character_records[memberIndex];
             if (squadMember->record.hp != 0) {
                 goto acceptSquad;
             }
@@ -1199,7 +1196,7 @@ s32 func_00079e7c(void)
                           0x1D8)) != 0) {
                 goto rememberSquadPrice;
             }
-            D_801976D8[0] |= 0x80;
+            g_battle_clash_descriptor.flags |= 0x80;
         rememberSquadPrice:
             D_801939DC[0] = D_80197AF8->squads[D_80197AF8->field31A].value;
             D_80197AF8->radiusScale = 0;
@@ -1212,7 +1209,7 @@ s32 func_00079e7c(void)
             nextMenuPhase = 3;
             D_80197AF8->phase = nextMenuPhase;
         updateSquadDisplay:
-            func_00083970(0, &D_801971F0[D_80197AF8->squads[D_80197AF8->field31A].squad]);
+            func_00083970(0, &g_squad_records[D_80197AF8->squads[D_80197AF8->field31A].squad]);
             return result;
         case 0xD:
             squadStage = D_80197AF8->radiusScale;
@@ -1272,15 +1269,15 @@ s32 func_00079e7c(void)
             s32 squadOffset, value, member;
             itemSlot = D_80196AA6;
             offeredSquad = D_80197AF8->squads[offerIndex].squad;
-            D_801976D8[0] = 8;
-            D_801976E8 = 0;
-            D_801976DC = offeredSquad;
+            g_battle_clash_descriptor.flags = 8;
+            g_battle_side1_source.squad_index = 0;
+            g_battle_side0_source.squad_index = offeredSquad;
             squadOffset = (u8)offeredSquad * 25;
             offerRegion = (D_80196A9A[0] & 63) - 1;
             value = D_801A7AE0[offerRegion][itemSlot].value;
-            member = ((u8 *)D_801971F0)[squadOffset + 2];
+            member = ((u8 *)g_squad_records)[squadOffset + 2];
             itemIndex = value - 1;
-            offeredMember = &D_80193BC0[member];
+            offeredMember = &g_player_character_records[member];
         }
             if (itemSlot != 4) {
                 goto applyOffer;
@@ -1302,7 +1299,7 @@ s32 func_00079e7c(void)
             }
             itemSlot = 5;
             itemIndex = offeredItem - 1;
-            D_801976D8[0] |= 0x80;
+            g_battle_clash_descriptor.flags |= 0x80;
         applyOffer:
             D_80193670 = (u8)(itemIndex >> 8);
             D_80196A6C[0] -= D_80197AF8->squads[D_80197AF8->field31A].value;
@@ -1531,7 +1528,7 @@ s32 func_00079e7c(void)
             if (D_80197AF8->result == 2) {
                 goto leaveMap;
             }
-            func_800EA7E4(D_800EB0B0, 0x3C);
+            func_800EA7E4(g_bgm_sound_channel, 0x3C);
         leaveMap:
             func_8017BED4();
             D_80197AF8->radiusScale = 0;

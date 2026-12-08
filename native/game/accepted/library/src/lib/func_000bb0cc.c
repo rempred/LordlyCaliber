@@ -1,11 +1,8 @@
-void bzero(void *memory, unsigned int bytes);
-typedef unsigned char u8;
-typedef signed int s32;
-extern u8 *D_80196AF8;
-typedef struct {
-    u8 b[0xE];
-} Group87;
-extern u8 D_80193AB0[];
+#include "game/army_org.h"
+#include "game/army_records.h"
+
+void bzero(void *memory, s32 bytes);
+
 void func_000bb0cc(void) {
     u8 seen[10];
     s32 i;
@@ -13,28 +10,28 @@ void func_000bb0cc(void) {
     bzero(seen, 10);
     n = 0;
     for (i = 0; i < 10; i++) {
-        s32 g = D_80193AB0[i];
+        s32 g = g_army_legion_order[i];
         if (g != 0xFF) {
-            u8 *gr = D_80196AF8 + 0x10D4;
-            if (((Group87 *)gr)[g].b[8] != 0) {
+            ArmyOrgLegion *gr = ARMY_ORG_WORKSPACE->legions;
+            if (gr[g].count != 0) {
                 if (++seen[g] == 1) {
-                    D_80193AB0[n] = g;
+                    g_army_legion_order[n] = g;
                     n++;
                 }
                 continue;
             }
         }
-        D_80193AB0[n] = 0xFF;
+        g_army_legion_order[n] = 0xFF;
     }
     for (i = 0; i < 10; i++) {
-        u8 *gr = D_80196AF8 + 0x10D4;
-        if (((Group87 *)gr)[i].b[8] != 0 && seen[i] == 0) {
-            D_80193AB0[n] = i;
+        ArmyOrgLegion *gr = ARMY_ORG_WORKSPACE->legions;
+        if (gr[i].count != 0 && seen[i] == 0) {
+            g_army_legion_order[n] = i;
             n++;
             seen[i]++;
         }
     }
     if (n < 6) {
-        D_80193AB0[n] = 0xFF;
+        g_army_legion_order[n] = 0xFF;
     }
 }

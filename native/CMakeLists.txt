@@ -61,7 +61,7 @@ file(GLOB_RECURSE accepted_effect_inputs CONFIGURE_DEPENDS
 set(accepted_headers ${accepted_effect_inputs})
 list(FILTER accepted_headers INCLUDE REGEX "\\.h$")
 lordly_embed_engine_files(${accepted_headers})
-set_property(SOURCE game/accepted/library/src/lib/func_00045e5c.c APPEND PROPERTY
+set_property(SOURCE game/accepted/library/src/lib/class_ids_are_equivalent.c APPEND PROPERTY
   INCLUDE_DIRECTORIES "${CMAKE_CURRENT_SOURCE_DIR}/game/accepted/library/include")
 set(accepted_effect_binary "${CMAKE_CURRENT_BINARY_DIR}/accepted-effects.bin")
 add_custom_command(OUTPUT "${accepted_effect_binary}"
@@ -195,7 +195,7 @@ target_sources(lordly_engine PRIVATE engine/scene_chapter_card.cpp engine/scene_
 set_property(SOURCE engine/scene_chapter_card.cpp APPEND PROPERTY INCLUDE_DIRECTORIES "${CMAKE_CURRENT_SOURCE_DIR}/game/accepted/library/include")
 target_sources(lordly_engine PRIVATE game/director/panel_animation.c engine/scene_panels.cpp)
 target_sources(lordly_engine PRIVATE game/director/actor_roster.c engine/scene_actor_roster.cpp
-  game/accepted/library/src/lib/func_00045e5c.c)
+  game/accepted/library/src/lib/class_ids_are_equivalent.c)
 target_sources(lordly_engine PRIVATE engine/scene_story_cast.cpp game/director/story_cast.c)
 target_sources(lordly_engine PRIVATE engine/scene_party.cpp)
 target_sources(lordly_engine PRIVATE engine/scene_launch_plan.cpp)
@@ -619,11 +619,11 @@ lordly_embed_engine_files(game/accepted/library/src/lib/func_000c37ec.c
   game/accepted/library/src/lib/sptask.c
   game/tools/chaos-call.json game/tools/chaos-task.c
   game/encounters/persuasion-lookup.c
-  game/accepted/library/src/battle/func_002142C4.c
+  game/accepted/library/src/battle/battle_recruit_side_one_member.c
   game/accepted/library/src/battle/func_002159D0.c
   game/accepted/library/src/battle/func_00215CF0.c
-  game/accepted/library/src/battle/func_00219A14.c
-  game/accepted/library/src/battle/func_0021D450.c
+  game/accepted/library/src/battle/battle_update_persuasion_sequence.c
+  game/accepted/library/src/battle/battle_actor_apply_stat_modifier.c
   game/accepted/library/src/battle/func_0021EBBC.c
   game/accepted/library/src/battle/func_0022A964.c
   game/accepted/library/src/battle/func_0022EC08.c
@@ -643,7 +643,7 @@ lordly_embed_engine_files(game/accepted/library/src/lib/func_000c37ec.c
   game/accepted/library/src/lib/func_0021D7A8.c
   game/accepted/library/src/lib/func_00233210.c
   game/accepted/library/src/lib/func_002347B8.c
-  game/accepted/library/src/lib/func_0023697C.c
+  game/accepted/library/src/lib/battle_compute_attack_amount.c
   game/accepted/library/src/lib/func_0023B048.c
   game/accepted/library/src/overlays/descriptor_07/func_0010D1E8.c
   game/accepted/library/src/overlays/descriptor_07/func_0010D2B0.c

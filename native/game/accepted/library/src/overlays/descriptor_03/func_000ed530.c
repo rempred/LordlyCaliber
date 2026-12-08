@@ -47,7 +47,7 @@ extern MapResource D_8018F5A3[];
 extern void bzero(void *dst, s32 len);
 extern void *resource_alloc(u32 size);
 extern void *resource_free(void *ptr);
-extern void *func_0002dfb8(void *buffer, u32 key);
+extern void *resource_dma_read(void *buffer, u32 key);
 extern u32 boot_lzss_decompress(u8 *dst, const u8 *src);
 extern void func_000F0B90(s32 *table, s32 count, s32 base);
 extern int func_000077D4(void), func_0000785C(void);
@@ -69,7 +69,7 @@ static inline void decode_scene_images(SceneResource *resource, u16 *ids, u8 *bu
     u8 *compressed;
     u32 imageIndex = 0;
     for (position = 0; position < resource->decodedSize; imageIndex++) {
-        compressed = func_0002dfb8(0, keys[ids[imageIndex]]);
+        compressed = resource_dma_read(0, keys[ids[imageIndex]]);
         position += boot_lzss_decompress(buffer + position, compressed);
         resource_free(compressed);
     }
@@ -174,7 +174,7 @@ void func_000ED530(int slot)
         u8 *allocation;
         D_800E7A30.slotsA[func_000077D4()] = allocation = resource_alloc(resource->decodedSize + 15);
         D_801ABA58->images = buffer = (u8 *)(((u32)allocation + 15) & ~15U);
-        D_800E7A30.slotsA[func_000077D4()] = keys = func_0002dfb8(0, 0x0203C53E);
+        D_800E7A30.slotsA[func_000077D4()] = keys = resource_dma_read(0, 0x0203C53E);
         decode_scene_images(resource, ids, buffer, keys);
     }
     if (CURRENT_KIND.flags & 8) {

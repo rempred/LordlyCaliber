@@ -1,14 +1,10 @@
-typedef unsigned char u8;
-typedef unsigned int u32;
-typedef int s32;
+#include "game/map_unit.h"
 
 typedef struct RuntimeUnit {
     u32 flags;
     u8 field_04_to_A7[0xA4];
     s32 *field_A8;
 } RuntimeUnit;
-
-extern RuntimeUnit *D_801F0CB0[];
 
 s32 func_0012FB64(RuntimeUnit *unit, s32 index)
 {
@@ -27,6 +23,6 @@ s32 func_0012FB64(RuntimeUnit *unit, s32 index)
             if (value == sentinel) return 0;
             if (value == index) break;
         }
-        return (D_801F0CB0[index]->flags & 0x31) == 0x31;
+        return (g_map_unit_ptrs[index]->flags & 0x31) == 0x31;
     }
 }

@@ -47,7 +47,7 @@ typedef struct {
 
 extern Ovl08Marker **D_801FDA34;
 extern u16 D_801FDA32;
-extern s32 D_801F367C;
+extern s32 g_map_unit_active_count;
 extern u8 *D_801FCD2C[];
 extern s16 D_801FDA58, D_801FDA68, D_801FDA6A;
 extern void *D_801FDA5C, *D_801FDA50;

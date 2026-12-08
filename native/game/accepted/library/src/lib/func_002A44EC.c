@@ -22,7 +22,7 @@ static __inline__ void *copy_framebuffer(void)
     return D_80197AF0;
 }
 
-extern u8 *D_8022A974;
+extern u8 *g_cutscene_scene_manager;
 void *resource_alloc(u32 bytes);
 void bzero(void *dst, s32 size);
 void func_0029AF24(void);
@@ -44,8 +44,8 @@ static __inline__ void clear_scene(void) {
         func_001FB32C();
     } else {
         for (i = 0; i < 20; i++) {
-            func_002AF884(((u8 **)((u8 *)D_8022A974 + 0x1C04))[i]);
-            ((s32 *)((u8 *)D_8022A974 + 0x1C04))[i] = 0;
+            func_002AF884(((u8 **)((u8 *)g_cutscene_scene_manager + 0x1C04))[i]);
+            ((s32 *)((u8 *)g_cutscene_scene_manager + 0x1C04))[i] = 0;
         }
         func_002B0D30(D_8022A960, 0);
     }
@@ -57,7 +57,7 @@ typedef struct SceneTransition SceneTransition;
 void func_002A44EC(u8 mode, u16 duration)
 {
     SceneTransition *transition = resource_alloc(sizeof(*transition));
-    *(SceneTransition **)(D_8022A974 + 0x1CA4) = transition;
+    *(SceneTransition **)(g_cutscene_scene_manager + 0x1CA4) = transition;
     bzero(transition, sizeof(*transition));
     transition->mode = mode;
     transition->image = copy_framebuffer();

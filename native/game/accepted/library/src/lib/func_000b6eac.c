@@ -1,37 +1,37 @@
-typedef unsigned char u8;
-typedef signed int s32;
-typedef unsigned short u16;
-extern u8 *D_80196AF8;
+#include "game/army_org.h"
+
 u16 func_000bacec(void);
+
 void func_000b6eac(u8 *sq) {
-    u8 *m;
+    ArmyOrgLegion *legion = (ArmyOrgLegion *)sq;
+    ArmyOrgSquad *m;
     u8 *p;
     s32 i;
     s32 j;
     s32 n;
     u8 c;
     n = 1;
-    m = D_80196AF8 + ((sq[2] * 0x36) + 0x117C);
+    m = &ARMY_ORG_WORKSPACE->squads[legion->squads[0]];
     for (i = 0; i < 9; i++) {
-        c = (m + i)[4];
+        c = m->members[i];
         n += (c != 0xFF) & (c >= 100);
         if (c != 0xFF) {
-            p = D_80196AF8 + ((c * 2) + 0x1872);
+            p = g_army_org_workspace + (c * sizeof(ArmyOrgMember) + ARMY_ORG_OFFSETOF(ArmyOrgWorkspace, members));
             *p &= 0xDF;
         }
     }
-    sq[9] = n;
-    for (j = 4; n < sq[8] && j != 0; j--) {
-        c = (sq + j)[2];
+    legion->capacity = n;
+    for (j = 4; n < legion->count && j != 0; j--) {
+        c = legion->squads[j];
         if (c != 0xFF) {
-            m = D_80196AF8 + ((c * 0x36) + 0x117C);
-            if (m[1] & 8) {
-                (*(s32 *)((u8 *)(D_80196AF8) + (0x2C0)))++;
+            m = &ARMY_ORG_WORKSPACE->squads[c];
+            if (m->flags & 8) {
+                ARMY_ORG_WORKSPACE->independent_squads++;
             }
-            m[1] = 0;
-            m[2] = 0xFF;
-            (sq + j)[2] = 0xFF;
-            sq[8]--;
+            m->flags = 0;
+            m->legion = 0xFF;
+            legion->squads[j] = 0xFF;
+            legion->count--;
         }
     }
     func_000bacec();

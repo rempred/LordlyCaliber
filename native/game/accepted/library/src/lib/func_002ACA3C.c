@@ -1,10 +1,5 @@
+#include "game/army_records.h"
 #include "game/battle_record_flag.h"
-
-typedef unsigned char u8;
-typedef unsigned short u16;
-typedef signed int s32;
-typedef unsigned int u32;
-
 #include "game/battle_roster_record.h"
 
 typedef BattleRosterRecord RosterRow;
@@ -14,11 +9,10 @@ typedef struct RosterTable {
     RosterRow rows[20];
 } RosterTable;
 
-extern RosterTable *D_801CE8BC;
-extern u8 D_801971F0[];
+extern RosterTable *g_battle_scene_context;
 extern u16 D_8019532C[];
 extern u8 D_80195480[];
-extern u8 func_00043dc4(s32, s32);
+extern u8 class_get_leadership(s32, s32);
 extern void func_001F0F6C(void *record);
 extern void func_001F102C(void *record);
 extern void *battle_roster_lookup_actor(unsigned int index);
@@ -43,7 +37,7 @@ void func_002ACA3C(s32 squad_source_index)
     s32 final_actor_index;
     s32 child_index;
     s32 special = 0;
-    u8 *squad_source = D_801971F0 + squad_source_index * 25;
+    SquadRecord *squad_source = &g_squad_records[squad_source_index];
     /* Separate pointers keep the three phases' register lifetimes distinct. */
     RosterRow *actor;
     RosterRow *candidate;
@@ -59,25 +53,25 @@ void func_002ACA3C(s32 squad_source_index)
     u32 run;
 
     for (member_slot = 0; member_slot < 5; member_slot++) {
-        if (squad_source[member_slot + 2] == 0) continue;
+        if (squad_source->members[member_slot] == 0) continue;
         for (free_actor_index = 0; free_actor_index < 20; free_actor_index++) {
-            if (D_801CE8BC->rows[free_actor_index].primary_class_id.word == 0) break;
+            if (g_battle_scene_context->rows[free_actor_index].primary_class_id.word == 0) break;
         }
-        actor = &D_801CE8BC->rows[free_actor_index];
+        actor = &g_battle_scene_context->rows[free_actor_index];
         if (battle_actor_has_flag_9(actor) &&
-            func_00043dc4(actor->primary_class_id.bytes.low, actor->secondary_class_id.bytes.low) == 2) {
+            class_get_leadership(actor->primary_class_id.bytes.low, actor->secondary_class_id.bytes.low) == 2) {
             special = 1;
         }
-        if (squad_source[member_slot + 2] < 100U) {
-            battle_roster_init_actor_from_scenario_member(actor, squad_source[member_slot + 2]);
-            actor->formation_column = (u8)(squad_source[member_slot + 7] % 3U);
-            actor->formation_row = (u8)(squad_source[member_slot + 7] / 3U);
+        if (squad_source->members[member_slot] < 100U) {
+            battle_roster_init_actor_from_scenario_member(actor, squad_source->members[member_slot]);
+            actor->formation_column = (u8)(squad_source->positions[member_slot] % 3U);
+            actor->formation_row = (u8)(squad_source->positions[member_slot] / 3U);
             func_0020CBDC(actor, 0);
         } else {
             battle_roster_init_actor_from_scenario_member(actor, 0);
-            actor->formation_column = (u8)(squad_source[member_slot + 7] % 3U);
-            actor->formation_row = (u8)(squad_source[member_slot + 7] / 3U);
-            actor->member_index = squad_source[member_slot + 2];
+            actor->formation_column = (u8)(squad_source->positions[member_slot] % 3U);
+            actor->formation_row = (u8)(squad_source->positions[member_slot] / 3U);
+            actor->member_index = squad_source->members[member_slot];
             actor->hp = D_8019532C[actor->member_index];
             if (D_80195480[actor->member_index] & 4) actor->battle_flags |= 2;
             func_0020CBDC(actor, special);

@@ -1,7 +1,7 @@
 #include "game/chapter_card.h"
 
 extern u16 D_8018F1A0;
-extern void *D_8022A974;
+extern void *g_cutscene_scene_manager;
 extern s32 D_8022A990;
 extern s16 D_8022A994;
 
@@ -11,8 +11,8 @@ extern void func_00283FA8(s32 scenario, s32 mode);
 extern s32 func_00284288(void);
 extern void func_002878F4(void);
 extern void func_002893E4(void);
-extern void *func_0002dfb8(void *buffer, u32 key);
-extern void *func_0002e138(u32 key);
+extern void *resource_dma_read(void *buffer, u32 key);
+extern void *resource_load_decompressed(u32 key);
 extern void *resource_free(void *buffer);
 
 void func_0028A310(void)
@@ -26,8 +26,8 @@ void func_0028A310(void)
     ChapterCard *card;
     TitleImageHeader *image;
 
-    D_8022A974 = func_00070F30(0x1CB8);
-    bzero(D_8022A974, 0x1CB8);
+    g_cutscene_scene_manager = func_00070F30(0x1CB8);
+    bzero(g_cutscene_scene_manager, 0x1CB8);
     func_00283FA8(D_8022A994, 0);
     firstSecondary = 0;
     D_8022A990 = 0;
@@ -66,12 +66,12 @@ void func_0028A310(void)
     }
 
     D_8023DE20->secondaryCount = secondaryCount;
-    keys = func_0002dfb8(0, 0x01890C90);
+    keys = resource_dma_read(0, 0x01890C90);
     child = firstSecondary;
-    D_8023DE20->images[0] = func_0002e138(keys[0]);
+    D_8023DE20->images[0] = resource_load_decompressed(keys[0]);
     for (i = 1; i < secondaryCount + 1; ++i) {
-        D_8023DE20->images[i] = func_0002e138(keys[child]);
-        D_8023DE20->secondary[i] = func_0002e138(keys[child]);
+        D_8023DE20->images[i] = resource_load_decompressed(keys[child]);
+        D_8023DE20->secondary[i] = resource_load_decompressed(keys[child]);
         ++child;
     }
     resource_free(keys);

@@ -8,7 +8,7 @@ typedef struct {
     u8 pad[2];
 } LineParameters;
 
-extern u8 *D_8022A974;
+extern u8 *g_cutscene_scene_manager;
 extern void *resource_alloc(u32 bytes);
 
 void func_002AF470(s16 x1, s16 y1, s16 x2, s16 y2, s32 mode0, s32 mode1)
@@ -18,10 +18,10 @@ void func_002AF470(s16 x1, s16 y1, s16 x2, s16 y2, s32 mode0, s32 mode1)
     u16 first_mode = mode0;
     u16 second_mode = mode1;
 
-    if (*(LineParameters **)(D_8022A974 + 0x19B4) == 0) {
-        *(LineParameters **)(D_8022A974 + 0x19B4) = resource_alloc(sizeof(LineParameters));
+    if (*(LineParameters **)(g_cutscene_scene_manager + 0x19B4) == 0) {
+        *(LineParameters **)(g_cutscene_scene_manager + 0x19B4) = resource_alloc(sizeof(LineParameters));
     }
-    line = *(LineParameters **)(D_8022A974 + 0x19B4);
+    line = *(LineParameters **)(g_cutscene_scene_manager + 0x19B4);
     line->modes[0] = first_mode;
     line->modes[1] = second_mode;
     dy = y2 - y1;

@@ -1,10 +1,11 @@
+#include "game/army_records.h"
+#include "game/battle_clash.h"
 #include "game/character_record.h"
 #include "game/battle_roster_record.h"
 #include "game/battle_record_flag.h"
 
-extern u8 D_801976DC, D_801976E8, D_801971F0[][25];
 extern float D_801976E0, D_801976EC;
-extern u8 *D_801CE8BC, *D_801CE8C0;
+extern u8 *g_battle_scene_context, *g_battle_command_stream;
 void *battle_roster_lookup_actor(unsigned index);
 int func_0020DA30(int position, float angle);
 int func_0020C180(int class_id);
@@ -36,22 +37,22 @@ void func_00214D30(void)
     int slot, index;
     CharacterRecord *character = 0;
     for (slot = 0; slot < 5; slot++) {
-        unsigned group = D_801976DC;
-        u8 *squad = D_801971F0[group];
+        unsigned group = g_battle_side0_source.squad_index;
+        u8 *squad = (u8 *)&g_squad_records[group];
         u8 *member = squad + slot;
         int position;
         if (!member[2])
             continue;
         if (group >= 30)
             break;
-        character = &D_80193BC0[member[2]].record;
-        position = func_0020DA30((D_801CE8C0 + slot)[0x836], D_801976E0);
+        character = &g_player_character_records[member[2]].record;
+        position = func_0020DA30((g_battle_command_stream + slot)[0x836], D_801976E0);
         if (!character->hp && func_0020C180(character->secondary_class_id)) {
             u8 *current_member;
             index = 0;
             current_member = member;
             for (; index < 20; index++) {
-                BattleRosterRecord *actor = (BattleRosterRecord *)(D_801CE8BC + 0x1C4) + index;
+                BattleRosterRecord *actor = (BattleRosterRecord *)(g_battle_scene_context + 0x1C4) + index;
                 int column = 2 - (u8)((u8)position % 3);
                 if (already_present(current_member[2], 0) || actor->primary_class_id.word)
                     continue;
@@ -67,21 +68,21 @@ void func_00214D30(void)
     }
 
     for (slot = 0; slot < 5; slot++) {
-        unsigned group = D_801976E8;
-        u8 *squad = D_801971F0[group];
+        unsigned group = g_battle_side1_source.squad_index;
+        u8 *squad = (u8 *)&g_squad_records[group];
         u8 *member = squad + slot;
         int position;
         if (!member[2])
             continue;
         if (group >= 30)
-            character = &D_80195560[member[2]];
-        position = func_0020DA30((D_801CE8C0 + slot)[0x84F], D_801976EC);
+            character = &g_scenario_character_records[member[2]];
+        position = func_0020DA30((g_battle_command_stream + slot)[0x84F], D_801976EC);
         if (!character->hp && func_0020C180(character->secondary_class_id)) {
             u8 *current_member;
             index = 0;
             current_member = member;
             for (; index < 20; index++) {
-                BattleRosterRecord *actor = (BattleRosterRecord *)(D_801CE8BC + 0x1C4) + index;
+                BattleRosterRecord *actor = (BattleRosterRecord *)(g_battle_scene_context + 0x1C4) + index;
                 int column = (u8)((u8)position % 3);
                 if (already_present(current_member[2], 1) || actor->primary_class_id.word)
                     continue;

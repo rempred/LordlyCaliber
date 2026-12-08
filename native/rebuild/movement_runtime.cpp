@@ -182,16 +182,17 @@ MovementPlacement buildMovementRuntime(const MovementInput &input, quint32 addre
             const auto own =
                 QString("func_%1").arg(part.toObject()["start"].toInteger(), 8, 16, QChar('0'));
             for (auto i = bindings.begin(); i != bindings.end();)
-                if (i.key().compare(own, Qt::CaseInsensitive) == 0)
+                if (i.key().compare(own, Qt::CaseInsensitive) == 0 ||
+                    i.key().compare(name, Qt::CaseInsensitive) == 0)
                     i = bindings.erase(i);
                 else
                     ++i;
         }
-        bindings["lc_movement_class_records"] = relocate(0x80187c18);
+        bindings["lc_movement_class_records"] = relocate(0x80187c14);
         if (name.compare("func_000bd154", Qt::CaseInsensitive) == 0) {
             if (!rawMovement)
                 throw Error("Missing raw movement lookup");
-            bindings["func_0016DBD8"] = rawMovement;
+            bindings["class_get_movement_type"] = rawMovement;
         }
         const auto code = compiler.compileModule(source, dir, "movement_" + name,
                                                  address + b.size(), headers, bindings, true);

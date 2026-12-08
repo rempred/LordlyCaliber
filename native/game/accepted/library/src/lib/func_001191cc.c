@@ -1,16 +1,13 @@
+#include "game/battle_clash.h"
+#include "game/map_unit.h"
 #include "game/unit_record_lookup.h"
 
-#include "common/types.h"
-
-typedef struct Q7Unit Q7Unit;
 #define FIELD(p, type, offset) (*(type *)((u8 *)(p) + (offset)))
-extern Q7Unit *D_801F0CB0[];
 extern u8 D_801969BA[];
 extern u8 D_801971F1[];
 extern u8 D_801971F2[];
 extern u8 D_801971FD[];
-extern u16 D_80190F80[], D_801953F0[];
-extern u8 D_80193AC2[], D_80193AC0[];
+extern u8 D_80193AC2[], g_item_inventory[];
 struct DeploymentUnit;
 extern void func_0012F8C0(struct DeploymentUnit *);
 extern u32 func_0014F300(s32);
@@ -19,14 +16,14 @@ extern s32 func_8016B738(s32);
 void func_001191CC(s32 source_index)
 {
     /* A named base retains the native base-before-scaled-index construction. */
-    Q7Unit **owners = D_801F0CB0;
-    Q7Unit **owner = (Q7Unit **)(source_index * 4 + (u32)owners);
+    MapUnit **owners = g_map_unit_ptrs;
+    MapUnit **owner = (MapUnit **)(source_index * 4 + (u32)owners);
     u8 *rows = D_801969BA;
     s32 source_offset = source_index * 25;
     u8 *members = D_801971F2 + source_offset;
     u8 *cursor;
     s32 member_index;
-    Q7Unit *unit;
+    MapUnit *unit;
 
     /* KMC transforms this fixed index loop into the observed pointer scan.
      * A hand-written pointer do/while changes the saved-register allocation. */
@@ -37,10 +34,10 @@ void func_001191CC(s32 source_index)
         /* Combining these guards with && emits a different predicate. */
         if (member != 0) {
             if (member >= 100) {
-                u16 *table = D_80190F80;
+                BattleSoldierPool *table = &g_player_soldier_pool;
                 u32 scaled_member;
                 if (D_801971F1[source_offset] & 0x80)
-                    table = D_801953F0;
+                    table = &g_scenario_soldier_pool;
                 /* Retain a named scale for the native add operand order. */
                 scaled_member = member * 2;
                 if (*(u16 *)((u32)table + scaled_member - 0xC4) == 0) {
@@ -91,7 +88,7 @@ next_item:
                         u16 index = func_8016B738(id);
                         /* Existing aliases name byte02 of one four-byte row.
                          * Separate spellings retain native load/store addresses. */
-                        D_80193AC0[index * 4 + 2] = D_80193AC2[index * 4] - 1;
+                        g_item_inventory[index * 4 + 2] = D_80193AC2[index * 4] - 1;
                         *item = 0;
                     }
                     ++item;

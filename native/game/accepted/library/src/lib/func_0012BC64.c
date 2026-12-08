@@ -1,4 +1,5 @@
 #include "game/ovl03_terrain_height.h"
+#include "game/map_unit.h"
 #include "game/route_record.h"
 
 typedef float f32;
@@ -12,10 +13,9 @@ typedef struct {
 } FormationEntry;
 #define FIELD(object, type, offset) (*(type *)((u8 *)(object) + (offset)))
 
-extern RuntimeUnit *D_801F0CB0[];
 extern s32 D_801EB118[][5];
 extern FormationEntry D_801EACE0[][5], D_801EAEFC[][5];
-extern u8 D_801F0D9C[], D_801F0EBF[], D_801F0ECF[], D_800E7AB9[], D_800E7A90[];
+extern u8 D_801F0D9C[], D_801F0EBF[], D_801F0ECF[], D_800E7AB9[], g_scenario_resource_containers[];
 extern f64 D_801EE858, D_801EE860;
 extern s32 func_0012E950(s32 value);
 extern void func_00126D24(RuntimeUnit *unit);
@@ -28,9 +28,9 @@ extern f32 func_0002CB80(f32 dx, f32 dz);
 extern f32 func_800907F0(f32 angle);
 extern f32 func_80092DB0(f32 angle);
 
-static inline f32 member_angle(RuntimeUnit *unit, f64 factor)
+static inline f32 member_angle(MapUnit *unit, f64 factor)
 {
-    f32 value = FIELD(unit, f32, 0x18);
+    f32 value = unit->angle;
     return (f32)((f64)(value + value) * factor);
 }
 
@@ -109,8 +109,8 @@ void func_0012BC64(f32 *initialPoint, u8 *group, s32 *state, s32 initialized)
     f32 point[3];
     f32 previous[3];
     u8 members[5];
-    RuntimeUnit *leader = 0;
-    RuntimeUnit *other;
+    MapUnit *leader = 0;
+    MapUnit *other;
     /* One definition keeps this real range bound global for KMC reload;
      * a block-local literal instead receives a local FP register. */
     f32 rangeZero = 0.0f;
@@ -130,14 +130,14 @@ void func_0012BC64(f32 *initialPoint, u8 *group, s32 *state, s32 initialized)
     s32 firstMode;
     u8 *firstBounds;
     u8 *tailBounds;
-    RuntimeUnit **tailUnits;
+    MapUnit **tailUnits;
     f32 tailScale;
     f64 factor;
     s32 occupied;
     s32 *firstIndices, *secondIndices;
-    union { FormationEntry *formation; RuntimeUnit **units; } entryOrUnits;
+    union { FormationEntry *formation; MapUnit **units; } entryOrUnits;
 
-    initialFlags = FIELD(D_801F0CB0[func_0012E950(group[2])], s32, 0);
+    initialFlags = (s32)g_map_unit_ptrs[func_0012E950(group[2])]->flags;
     initialFlags &= 0x4000;
     special = initialFlags != 0;
     if (special == 0)
@@ -180,9 +180,9 @@ void func_0012BC64(f32 *initialPoint, u8 *group, s32 *state, s32 initialized)
         } else {
             indices[fillIndex] = func_0012E950(members[fillIndex]);
             if (initialized == 0) {
-                FIELD(D_801F0CB0[indices[fillIndex]], f32, 0x08) = initialPoint[0];
-                FIELD(D_801F0CB0[indices[fillIndex]], f32, 0x0C) = initialPoint[1];
-                FIELD(D_801F0CB0[indices[fillIndex]], f32, 0x10) = initialPoint[2];
+                g_map_unit_ptrs[indices[fillIndex]]->pos[0] = initialPoint[0];
+                g_map_unit_ptrs[indices[fillIndex]]->pos[1] = initialPoint[1];
+                g_map_unit_ptrs[indices[fillIndex]]->pos[2] = initialPoint[2];
             }
         }
     }
@@ -194,14 +194,14 @@ void func_0012BC64(f32 *initialPoint, u8 *group, s32 *state, s32 initialized)
     firstBounds = D_801F0D9C;
     do {
         s32 position = D_801EB118[firstMode][pass];
-        RuntimeUnit *unit;
+        MapUnit *unit;
         u32 flags;
         s32 comparison;
         bypass = 0;
         if (members[position] == 0xFF)
             goto next_member;
         entryOrUnits.formation = &D_801EACE0[firstMode][position];
-        unit = D_801F0CB0[firstIndices[position]];
+        unit = g_map_unit_ptrs[firstIndices[position]];
         if (position == 0) {
             /* Keep the actual coordinate loads in one multi-set local so
              * KMC does not delay the first load with its single-set boost. */
@@ -209,30 +209,30 @@ void func_0012BC64(f32 *initialPoint, u8 *group, s32 *state, s32 initialized)
             RouteRecord *record;
             leader = unit;
             record = FIELD(leader, RouteRecord *, 0xA4);
-            FIELD(leader, f32, 0x08) = coordinate;
+            leader->pos[0] = coordinate;
             coordinate = initialPoint[1];
-            FIELD(leader, f32, 0x0C) = coordinate;
+            leader->pos[1] = coordinate;
             coordinate = initialPoint[2];
-            FIELD(leader, f32, 0x10) = coordinate;
+            leader->pos[2] = coordinate;
             if (record != 0)
                 step = func_0011AE34(record) * 0.8f;
             goto update_member;
         }
-        other = D_801F0CB0[firstIndices[entryOrUnits.formation->field00]];
-        if (FIELD(other, u32, 0) & 0x40000)
-            FIELD(unit, u32, 0) |= 0x40000;
+        other = g_map_unit_ptrs[firstIndices[entryOrUnits.formation->field00]];
+        if (other->flags & 0x40000)
+            unit->flags |= 0x40000;
         else
-            FIELD(unit, u32, 0) &= ~0x40000U;
-        flags = FIELD(unit, u32, 0);
+            unit->flags &= ~0x40000U;
+        flags = unit->flags;
         if (flags & 0x1000) {
-            FIELD(unit, u32, 0) = flags | 0x40000;
-            func_00126D24(unit);
+            unit->flags = flags | 0x40000;
+            func_00126D24((RuntimeUnit *)unit);
             goto next_member;
         }
-        previous[0] = FIELD(unit, f32, 0x08);
-        previous[1] = FIELD(unit, f32, 0x0C);
-        previous[2] = FIELD(unit, f32, 0x10);
-        flags = FIELD(unit, u32, 0);
+        previous[0] = unit->pos[0];
+        previous[1] = unit->pos[1];
+        previous[2] = unit->pos[2];
+        flags = unit->flags;
         if (flags & 2)
             goto deferred_movement;
         if (special != 0 && FIELD(leader, RouteRecord *, 0xA4) != 0) {
@@ -252,17 +252,17 @@ void func_0012BC64(f32 *initialPoint, u8 *group, s32 *state, s32 initialized)
                     FIELD(leader, RouteRecord *, 0xA4)->field10,
                     FIELD(leader, RouteRecord *, 0xA4)->field14);
                 point[1] = func_801A63FC(D_800E7AB9[0], point[0], point[2]);
-                if ((FIELD(leader, u32, 0) & 0xC000) == 0xC000) {
-                    if (FIELD(unit, f32, 0x28) != FIELD(unit, f32, 0x08) ||
-                        FIELD(unit, f32, 0x2C) != FIELD(unit, f32, 0x0C) ||
-                        FIELD(unit, f32, 0x30) != FIELD(unit, f32, 0x10)) {
-                        FIELD(unit, u8, 0x20) = 1;
-                        FIELD(unit, s32, 0x24) = 1;
-                        FIELD(unit, u32, 0) |= 2;
-                        FIELD(unit, f32, 0x28) = point[0];
-                        FIELD(unit, f32, 0x2C) = point[1];
-                        FIELD(unit, f32, 0x30) = point[2];
-                        FIELD(unit, s32, 0x58) = point_index(point[0], point[2], firstBounds);
+                if ((leader->flags & 0xC000) == 0xC000) {
+                    if (unit->waypoint_pos[0] != unit->pos[0] ||
+                        unit->waypoint_pos[1] != unit->pos[1] ||
+                        unit->waypoint_pos[2] != unit->pos[2]) {
+                        unit->field_20 = 1;
+                        unit->word_24 = 1;
+                        unit->flags |= 2;
+                        unit->waypoint_pos[0] = point[0];
+                        unit->waypoint_pos[1] = point[1];
+                        unit->waypoint_pos[2] = point[2];
+                        unit->words_58[0] = point_index(point[0], point[2], firstBounds);
                         goto next_member;
                     }
                 } else {
@@ -275,37 +275,37 @@ void func_0012BC64(f32 *initialPoint, u8 *group, s32 *state, s32 initialized)
                         formationX, formationZ, formationWeight, D_800E7AB9);
 apply_point:
         {
-            s32 result = func_0012B440(D_801F0CB0[indices[0]], other, group[9],
-                                      &FIELD(unit, f32, 0x08), point, bypass);
+            s32 result = func_0012B440((RuntimeUnit *)g_map_unit_ptrs[indices[0]], (RuntimeUnit *)other, group[9],
+                                      unit->pos, point, bypass);
             if (result > 0) {
                 if (result == 1)
-                    FIELD(unit, u32, 0) |= 0x40000;
+                    unit->flags |= 0x40000;
                 else {
                     comparison = 2;
                     if (result == comparison)
-                        FIELD(unit, u32, 0) &= ~0x10000U;
+                        unit->flags &= ~0x10000U;
                 }
             } else if (result == -1) {
-                FIELD(unit, u32, 0) |= 0x40000;
+                unit->flags |= 0x40000;
             } else {
-                FIELD(unit, u32, 0) &= ~0x40000U;
+                unit->flags &= ~0x40000U;
             }
         }
-        func_0012B1C4(leader, other, unit, previous);
+        func_0012B1C4((RuntimeUnit *)leader, (RuntimeUnit *)other, (RuntimeUnit *)unit, previous);
         goto movement_done;
 deferred_movement:
-        FIELD(unit, u32, 0) = flags | 0x40000;
-        func_0012D6FC(unit, group[9], state);
+        unit->flags = flags | 0x40000;
+        func_0012D6FC((RuntimeUnit *)unit, group[9], state);
 movement_done:
-        if ((FIELD(leader, u32, 0) & 0x8000) && !(FIELD(unit, u32, 0) & 2)) {
-            if (func_0002CB80(FIELD(unit, f32, 0x08) - previous[0],
-                              FIELD(unit, f32, 0x10) - previous[2]) < 0.010986328125f)
+        if ((leader->flags & 0x8000) && !(unit->flags & 2)) {
+            if (func_0002CB80(unit->pos[0] - previous[0],
+                              unit->pos[2] - previous[2]) < 0.010986328125f)
                 ++stationary;
         }
 update_member:
-        FIELD(unit, s32, 0x14) = point_index(FIELD(unit, f32, 0x08), FIELD(unit, f32, 0x10), firstBounds);
-        if (!(FIELD(unit, u32, 0) & 0x81)) {
-            u32 value = FIELD(unit, u8, 0xBA);
+        unit->map_cell = point_index(unit->pos[0], unit->pos[2], firstBounds);
+        if (!(unit->flags & 0x81)) {
+            u32 value = unit->eset_node_id;
             u32 row;
             if (value < 20) {
                 flags = value - 4;
@@ -315,13 +315,13 @@ update_member:
                     goto member_state_done;
             }
             row = value - 4;
-            FIELD(unit, u8, 0xBA) = D_801F0ECF[row * 18];
+            unit->eset_node_id = D_801F0ECF[row * 18];
 member_state_done:
             ;
         }
-        comparison = FIELD(unit, u32, 0);
+        comparison = unit->flags;
         comparison |= 1;
-        FIELD(unit, u32, 0) = comparison;
+        unit->flags = comparison;
         func_00129948(unit);
         group[1] |= 4;
 next_member:
@@ -331,7 +331,7 @@ next_member:
     occupied = 0;
     pass = 0;
     secondIndices = indices;
-    tailUnits = D_801F0CB0;
+    tailUnits = g_map_unit_ptrs;
     tailScale = 0.8f;
     factor = D_801EE860;
     progress = 64.0f;
@@ -353,7 +353,7 @@ next_member:
                                 formationX, formationZ, formationWeight, heightSelector);
                 {
                     s32 index = tail_point_index(point[0], point[2], tailBounds, progress);
-                    u8 *tailMap = D_800E7A90;
+                    u8 *tailMap = g_scenario_resource_containers;
                     u32 bank = heightSelector[0x0A];
                     u8 *map = *(u8 **)(tailMap + bank * 4);
                     if (map[index] != 0)
@@ -364,7 +364,7 @@ next_member:
         ++pass;
     } while (pass < 5);
     {
-        u32 flags = FIELD(leader, u32, 0);
+        u32 flags = leader->flags;
         if (!(flags & 0x8000)) {
             if (!(flags & 0x1000)) {
                 s32 remaining = FIELD(leader, s32, 0x88) - 1;
@@ -373,7 +373,7 @@ next_member:
                     FIELD(leader, s32, 0x88) = 0;
             }
         } else if (stationary == occupied - 1) {
-            FIELD(leader, u32, 0) = flags & ~0x8000U;
+            leader->flags = flags & ~0x8000U;
         }
     }
 }

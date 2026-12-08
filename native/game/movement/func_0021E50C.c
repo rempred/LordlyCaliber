@@ -60,7 +60,7 @@ double sin(double angle);
 void *resource_free(void *resource);
 void *resource_alloc(unsigned int bytes);
 void memset_00023780(void *destination, int bytes);
-extern void *D_801CE8BC;
+extern void *g_battle_scene_context;
 /* Bounded views of retained float_00228f94 storage; these emit no data. */
 extern float D_801E5D70[5];
 extern float D_801E5D84[5];
@@ -115,21 +115,21 @@ void func_0021E50C(TerminalMotionState *state)
     state->startX = (float)state->currentX;
     state->startZ = (float)state->currentZ;
 
-    if (func_00043ad8(state->actor->primary_class_id.word & 0xFF,
+    if (class_get_movement_type(state->actor->primary_class_id.word & 0xFF,
                      state->actor->secondary_class_id.word & 0xFF) == 1) {
         duration = func_00222344(state->actor,
             state->currentX, state->currentZ, state->coordinate28, state->coordinate2C);
         duration++;
-        slot = ((TerminalProfileContext *)D_801CE8BC)->nextProfile % 10;
+        slot = ((TerminalProfileContext *)g_battle_scene_context)->nextProfile % 10;
         count = 0;
-        if (((TerminalProfileContext *)D_801CE8BC)->profiles[slot] != 0) {
-            resource_free((unsigned char *)((TerminalProfileContext *)D_801CE8BC)->profiles[slot]);
+        if (((TerminalProfileContext *)g_battle_scene_context)->profiles[slot] != 0) {
+            resource_free((unsigned char *)((TerminalProfileContext *)g_battle_scene_context)->profiles[slot]);
         }
         allocation = resource_alloc(0x84);
-        ((TerminalProfileContext *)D_801CE8BC)->profiles[slot] = allocation;
+        ((TerminalProfileContext *)g_battle_scene_context)->profiles[slot] = allocation;
         memset_00023780(allocation, 0x84);
-        ((TerminalProfileContext *)D_801CE8BC)->nextProfile++;
-        state->profile = ((TerminalProfileContext *)D_801CE8BC)->profiles[slot];
+        ((TerminalProfileContext *)g_battle_scene_context)->nextProfile++;
+        state->profile = ((TerminalProfileContext *)g_battle_scene_context)->profiles[slot];
 
         selector = lc_movement_profile_selector(lc_movement_raw(state->actor->primary_class_id.word, state->actor->secondary_class_id.word), state->actor->secondary_class_id.word);
         /* Preserve the retail predicate groups with the pinned compiler. */

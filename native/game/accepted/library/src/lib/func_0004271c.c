@@ -11,7 +11,7 @@ typedef struct {
     u8 month;
     u8 day;
 } Date420;
-extern Clock420 D_80196A2C;
+extern Clock420 g_stage_clock_hour;
 extern u8 D_80196A30[];
 extern u8 D_80196A34;
 extern u8 D_80196A35;
@@ -40,7 +40,7 @@ void func_0004271c(void) {
     u8 *t = &D_80196A35;
     if (++*t >= D_80196A34) {
         *t = 0;
-        if (func_00042428(&D_80196A2C, 1) == 1) {
+        if (func_00042428(&g_stage_clock_hour, 1) == 1) {
             func_000424bc((Date420 *)D_80196A30);
         }
     }

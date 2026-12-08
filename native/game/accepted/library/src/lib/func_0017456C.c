@@ -12,7 +12,7 @@ extern u8 D_8021AFE7, D_8021AFE8, D_8021AFE9, D_8021AFEA, D_8021AFEB, D_8021AC18
 extern u8 D_80214E84, D_8018F481, D_801F365D, D_801F0FE0, D_801F0E0C;
 extern void *D_8018F58C, *D_8018F500, *D_8018F504, *D_8018F508, *D_8021AC24;
 extern Panel *D_801ED56C, *D_8021AC20;
-extern u16 *D_800C4BDC, *D_801F0CA0, D_801951CC[][18];
+extern u16 *D_800C4BDC, *D_801F0CA0, g_stage_site_records[][18];
 extern u8 D_80193BF8[];
 extern s32 D_801F1070;
 void func_0013109C(s32 site);
@@ -84,7 +84,7 @@ void func_0017456C(void)
         break;
     case 3:
         for (site = 0; site < D_801F1070; ++site) {
-            if (D_801951CC[site][0] & 16) break;
+            if (g_stage_site_records[site][0] & 16) break;
         }
         func_0013109C((u16)site);
         SHOW(40, D_80193BF8, 2, 23);

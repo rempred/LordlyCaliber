@@ -31,8 +31,8 @@ typedef struct BodyResident {
     BodyUnit units[20];
 } BodyResident;
 
-extern BodyScene *D_8022A974;
-extern BodyResident *D_801CE8BC;
+extern BodyScene *g_cutscene_scene_manager;
+extern BodyResident *g_battle_scene_context;
 extern s32 func_0020C120(void *unit);
 
 void func_002AB574(void)
@@ -42,11 +42,11 @@ void func_002AB574(void)
     BodyUnit *unit;
 
     for (i = 0; i < 0x1C; i++) {
-        actor = D_8022A974->actors[i];
+        actor = g_cutscene_scene_manager->actors[i];
         if (actor == 0) {
             continue;
         }
-        unit = &D_801CE8BC->units[actor->unitIndex];
+        unit = &g_battle_scene_context->units[actor->unitIndex];
         if (func_0020C120(unit) == 1 && actor->animation >= 0x32) {
             continue;
         }
@@ -64,7 +64,7 @@ void func_002AB574(void)
             if (i == 1) {
                 continue;
             }
-            scene = D_8022A974;
+            scene = g_cutscene_scene_manager;
             slot = (u8)i;
             moving = scene->actors[slot];
             displaced = scene->actors[1];
@@ -85,7 +85,7 @@ void func_002AB574(void)
             if (i == 0) {
                 continue;
             }
-            scene = D_8022A974;
+            scene = g_cutscene_scene_manager;
             slot = (u8)i;
             moving = scene->actors[slot];
             displaced = scene->actors[0];

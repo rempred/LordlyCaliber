@@ -1,13 +1,10 @@
+#include "game/army_records.h"
+#include "game/map_unit.h"
 #include "game/unit_record_lookup.h"
 
-typedef unsigned char u8;
-typedef unsigned int u32;
-typedef signed int s32;
 typedef float f32;
 typedef struct RuntimeUnit RuntimeUnit;
 #define FIELD(object, type, offset) (*(type *)((u8 *)(object) + (offset)))
-extern u8 D_801969B8[];
-extern RuntimeUnit *D_801F0CB0[];
 extern s32 func_0012E9F4(void *unit);
 extern s32 func_0012E950(s32 index);
 
@@ -23,11 +20,11 @@ f32 func_00126770(RuntimeUnit *first, RuntimeUnit *unit)
     f32 base, leaderHeading, difference, result, normalizationFloor;
     s32 row = func_0012E968(first);
     s32 member = func_0012E9F4(first);
-    u8 *group = D_801969B8 + row * 11;
-    RuntimeUnit *leader = D_801F0CB0[func_0012E950(group[2])];
-    if (FIELD(leader, u32, 0) & 0xC000)
+    LegionRecord *group = &g_legion_records[row];
+    MapUnit *leader = g_map_unit_ptrs[func_0012E950(group->squads[0])];
+    if (leader->flags & 0xC000)
         return FIELD(unit, f32, 0xAC);
-    switch (group[8]) {
+    switch (group->formation) {
     case 1:
     case 7:
     case 8:
@@ -35,11 +32,11 @@ f32 func_00126770(RuntimeUnit *first, RuntimeUnit *unit)
         if (FIELD(unit, u32, 0) & 2)
             base = FIELD(unit, f32, 0x18);
         else
-            base = FIELD(leader, f32, 0x18) - 0.5f;
+            base = leader->angle - 0.5f;
         normalizationFloor = 0.0f;
         if (base < normalizationFloor)
             base += 1.0f;
-        leaderHeading = FIELD(leader, f32, 0x18);
+        leaderHeading = leader->angle;
         difference = base - leaderHeading;
         if (difference < normalizationFloor)
             difference += 1.0f;
@@ -65,11 +62,11 @@ minusEighth:
         if (FIELD(unit, u32, 0) & 2)
             base = FIELD(unit, f32, 0x18);
         else
-            base = FIELD(leader, f32, 0x18) - 0.5f;
+            base = leader->angle - 0.5f;
         normalizationFloor = 0.0f;
         if (base < normalizationFloor)
             base += 1.0f;
-        leaderHeading = FIELD(leader, f32, 0x18);
+        leaderHeading = leader->angle;
         difference = base - leaderHeading;
         if (difference < normalizationFloor)
             difference += 1.0f;
@@ -96,11 +93,11 @@ plusEighth:
         if (FIELD(unit, u32, 0) & 2)
             base = FIELD(unit, f32, 0x18);
         else
-            base = FIELD(leader, f32, 0x18) - 0.5f;
+            base = leader->angle - 0.5f;
         normalizationFloor = 0.0f;
         if (base < normalizationFloor)
             base += 1.0f;
-        leaderHeading = FIELD(leader, f32, 0x18);
+        leaderHeading = leader->angle;
         difference = base - leaderHeading;
         if (difference < normalizationFloor)
             difference += 1.0f;
@@ -127,10 +124,10 @@ plusEighth:
         if (FIELD(unit, u32, 0) & 2)
             base = FIELD(unit, f32, 0x18);
         else
-            base = FIELD(leader, f32, 0x18) - 0.25f;
+            base = leader->angle - 0.25f;
         if (base < 0.0f)
             base += 1.0f;
-        quarterLeaderHeading = FIELD(leader, f32, 0x18);
+        quarterLeaderHeading = leader->angle;
         difference = base - quarterLeaderHeading;
         if (difference < 0.0f)
             difference += 1.0f;

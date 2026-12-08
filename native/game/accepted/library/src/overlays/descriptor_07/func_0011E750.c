@@ -1,4 +1,5 @@
 #include "game/stage_map_command_data.h"
+#include "game/army_records.h"
 #include "game/stage_map_commands.h"
 #include "game/dialog134.h"
 #include "game/stage_map_selection.h"
@@ -21,10 +22,6 @@ typedef struct {
 #define FLAGS(u) ((u)->flags)
 #define LINKS(u) ((u)->flags78)
 extern u8 D_801969BA[][11];
-typedef struct {
-    u8 prefix[2], entries[5], padding[4];
-} RosterRow;
-extern RosterRow D_801969B8[];
 extern void *D_8018F500, *D_8018F504, *D_8018F508;
 extern void *D_8018F58C;
 extern s32 D_801F0DE0[], D_801F0DFC, D_801F0E00, D_801F1074, D_801F3658;
@@ -55,7 +52,7 @@ typedef struct {
         D_801F3680 = -1; \
     }
 #define DIALOG_FINISHED ((response == 1) | (response == 3))
-#define MENU_UNIT() D_801F0CB0[D_801F3658]
+#define MENU_UNIT() g_map_unit_ptrs[D_801F3658]
 #define RESTORE_MENU() \
     { \
         Q7Unit *selected; \
@@ -116,8 +113,8 @@ s32 func_0011E750(void)
                     D_801F0DE0[0] = 0;
                     D_801F0DE8[0] = 0;
                     *dialog_active = 0;
-                    unit = D_801F0CB0[D_801F0E00];
-                    units = D_801F0CB0;
+                    unit = g_map_unit_ptrs[D_801F0E00];
+                    units = g_map_unit_ptrs;
                     D_801F36D0 = -1;
                     D_801F3680 = -1;
                     D_801F365D &= ~1;
@@ -130,7 +127,7 @@ s32 func_0011E750(void)
                         for (slot = 0; slot < 5; slot++) {
                             s32 entry = entries[slot];
                             if (entry != 255)
-                                FLAGS(D_801F0CB0[func_0012E950(entry)]) &= ~0x20;
+                                FLAGS(g_map_unit_ptrs[func_0012E950(entry)]) &= ~0x20;
                         }
                     }
                 } else if (D_8019EE40 == 1) {
@@ -172,7 +169,7 @@ s32 func_0011E750(void)
         case 1:
             if (DIALOG_FINISHED) {
                 Q7Unit *unit;
-                unit = D_801F0CB0[D_801F0E00];
+                unit = g_map_unit_ptrs[D_801F0E00];
                 *dialog_active = 0;
                 D_801F0DE0[0] = 0;
                 D_801F0DE8[0] = 0;
@@ -250,7 +247,7 @@ s32 func_0011E750(void)
                     D_801F0DE0[0] = 0;
                     D_801F0DE8[0] = 0;
                     unit = MENU_UNIT();
-                    units = D_801F0CB0;
+                    units = g_map_unit_ptrs;
                     D_801F365D &= ~1;
                     if (!(FLAGS(unit) & 0x40)) {
                         CLEAR_UNIT_LINK(unit);
@@ -260,11 +257,11 @@ s32 func_0011E750(void)
                         s32 group = func_0012E968(unit);
                         s32 slot_index;
                         for (slot_index = 0; slot_index < 5; slot_index++) {
-                            s32 member_index = D_801969B8[group].entries[slot_index];
+                            s32 member_index = g_legion_records[group].squads[slot_index];
                             if (member_index != 255) {
-                                Q7Unit **slot = &D_801F0CB0[member_index];
+                                Q7Unit **slot = &g_map_unit_ptrs[member_index];
                                 if (LINKS(*slot) & 16) {
-                                    LINKS(D_801F0CB0[DIALOG_FIELDS(*slot)->linked_index]) &= ~16;
+                                    LINKS(g_map_unit_ptrs[DIALOG_FIELDS(*slot)->linked_index]) &= ~16;
                                     LINKS(*slot) &= ~16;
                                 }
                                 func_0010746C(*slot);
@@ -274,7 +271,7 @@ s32 func_0011E750(void)
                     }
                     D_801F3658 = -1;
                 } else {
-                    units = D_801F0CB0;
+                    units = g_map_unit_ptrs;
                     unit = MENU_UNIT();
                     D_801F0DE0[0] = 4;
                     D_801F0FE1[0] = func_0012F530(unit);
@@ -314,7 +311,7 @@ s32 func_0011E750(void)
                 Q7Unit *unit;
                 Q7Unit **units;
                 unit = MENU_UNIT();
-                units = D_801F0CB0;
+                units = g_map_unit_ptrs;
                 *dialog_active = 0;
                 D_801F0DE0[0] = 4;
                 D_801F36D0 = -1;
@@ -329,7 +326,7 @@ s32 func_0011E750(void)
                 Q7Unit *unit;
                 Q7Unit **units;
                 unit = MENU_UNIT();
-                units = D_801F0CB0;
+                units = g_map_unit_ptrs;
                 *dialog_active = 0;
                 D_801F0DE0[0] = 4;
                 D_801F3680 = -1;
@@ -389,7 +386,7 @@ s32 func_0011E750(void)
             break;
         case 14:
             if (DIALOG_FINISHED) {
-                unit = D_801F0CB0[D_801F0E00];
+                unit = g_map_unit_ptrs[D_801F0E00];
                 D_801F3658 = -1;
                 *dialog_active = 0;
                 D_801F365D &= ~1;

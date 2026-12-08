@@ -52,7 +52,7 @@ void func_002B4990(s32 kind)
         if ((x != 0) | (y != 0)) {
             func_0029A7C4(slot, kind, 700, index, x, y, layer, 100, 0);
         }
-        D_8022A970->entries[index++] = D_8022A974->records[slot--];
+        D_8022A970->entries[index++] = g_cutscene_scene_manager->records[slot--];
     }
     D_8022A970->active = 1;
     D_8022A997++;

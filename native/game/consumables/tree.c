@@ -1,7 +1,7 @@
 /* Item effect programs: bounded forward-only branches and base character effects.
  * Query stores rolled results; apply never rerolls. Battle actors are not accepted. */
 #include "game/scenario_item_views.h"
-extern u16 D_80190EBC[];
+extern u16 g_player_soldier_hp_table[];
 extern u8 D_80191010[];
 extern u32 lc_tree_index[];
 extern u8 lc_tree_state[];
@@ -16,9 +16,9 @@ typedef struct { s32 amount; u8 op,percent,pad[2]; } Step;
 typedef struct { u16 item; u8 count,valid; Step steps[16]; } Plan;
 #define PLANS ((Plan *)lc_tree_state)
 #define CONTEXT (*(s32 *)(lc_tree_state+30000))
-static s32 hp(s32 id){return id<100?D_80193BC0[id].hp:D_80190EBC[id];}
-static s32 status(s32 id){return id<100?D_80193BC0[id].status_flags:D_80191010[id];}
-static s32 maximum(s32 id){return id<100?D_80193BC0[id].max_hp:D_80190EBC[99];}
+static s32 hp(s32 id){return id<100?g_player_character_records[id].hp:g_player_soldier_hp_table[id];}
+static s32 status(s32 id){return id<100?g_player_character_records[id].status_flags:D_80191010[id];}
+static s32 maximum(s32 id){return id<100?g_player_character_records[id].max_hp:g_player_soldier_hp_table[99];}
 static s32 limit(s32 id){s32 n,cap;if(id<100)return maximum(id);n=func_00040FF4(0,id);cap=maximum(id)/3*n;if(n==3)cap+=maximum(id)%3;return cap;}
 static s32 clamp(s32 v,s32 cap){if(v<0)return 0;if(v>cap)return cap;return v;}
 int lc_tree_has(int item){return item>0&&item<45&&lc_tree_index[item]!=0;}
@@ -49,7 +49,7 @@ void lc_item_visual_select(int item, u8 *pixels, u8 *palettes) {
     osWritebackDCache(palettes, 128);
 }
 static int retail(int item,int id,int context){
-    ScenarioCharacter *c=&D_80193BC0[id];
+    ScenarioCharacter *c=&g_player_character_records[id];
     if(item<=3)return hp(id)>0&&hp(id)<limit(id)&&(context==0||!(status(id)&4));
     if(item==6)return hp(id)>0&&(status(id)&4)!=0;
     if(item==7)return id<100&&hp(id)==0;
@@ -62,7 +62,7 @@ static int retail(int item,int id,int context){
     return 1;
 }
 static int predicate(int op,int value,int id,int context){
-    ScenarioCharacter *c=&D_80193BC0[id];
+    ScenarioCharacter *c=&g_player_character_records[id];
     switch(op){
     case 0:return retail(value,id,context);
     case 1:return hp(id)>0;case 2:return hp(id)==0;case 3:return hp(id)<limit(id);
@@ -85,7 +85,7 @@ static s32 stat_change(int op, int amount, ScenarioCharacter *c) {
     return minimum + clamp(before + amount - minimum, maximum - minimum) - before;
 }
 static int possible(int op,int lo,int hi,int id,int percent){
-    ScenarioCharacter *c=&D_80193BC0[id];
+    ScenarioCharacter *c=&g_player_character_records[id];
     if(op==1)return hp(id)>0&&hp(id)<limit(id)&&(percent?maximum(id)*hi/100:hi)>0;
     if(op==3)return (status(id)&4)!=0;
     if(id>=100)return 0;
@@ -116,11 +116,11 @@ int lc_tree_prepare(int item,int id,int context,int query){
             first=value;shown=1;
             if((op==1||op==4)&&n[1])first=maximum(id)*value/100;
             if(op==1)first=clamp(first,limit(id)-hp(id));
-            else if(op==2)first=clamp(first,D_80193BC0[id].fatigue);
+            else if(op==2)first=clamp(first,g_player_character_records[id].fatigue);
             else if(op==3)first=0;
             else if(op==4){first=clamp(first,maximum(id));if(first<1)first=1;}
-            else if(op==5)first=clamp(first,99-D_80193BC0[id].level);
-            else first=stat_change(op,value,&D_80193BC0[id]);
+            else if(op==5)first=clamp(first,99-g_player_character_records[id].level);
+            else first=stat_change(op,value,&g_player_character_records[id]);
         }
         count++;
     }
@@ -129,8 +129,8 @@ int lc_tree_prepare(int item,int id,int context,int query){
 }
 int lc_tree_allowed(int item,int id,int context){return lc_tree_prepare(item,id,context,0);}
 static void apply_step(int id,Step *s){
-    ScenarioCharacter *c=&D_80193BC0[id];int n=s->amount,op=s->op,value,i;
-    if(op==1){if(hp(id)==0)return;if(s->percent)n=maximum(id)*n/100;value=clamp(hp(id)+n,limit(id));if(id<100)c->hp=value;else D_80190EBC[id]=value;return;}
+    ScenarioCharacter *c=&g_player_character_records[id];int n=s->amount,op=s->op,value,i;
+    if(op==1){if(hp(id)==0)return;if(s->percent)n=maximum(id)*n/100;value=clamp(hp(id)+n,limit(id));if(id<100)c->hp=value;else g_player_soldier_hp_table[id]=value;return;}
     if(op==3){if(id<100)c->status_flags&=~4;else D_80191010[id]&=~4;return;}
     if(id>=100)return;
     if(op==2){c->fatigue=clamp(c->fatigue-n,255);return;}

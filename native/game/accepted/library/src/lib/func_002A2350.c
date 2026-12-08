@@ -18,17 +18,17 @@ typedef struct {
     u8 *p34;
     void *p38;
 } Rec2A;
-extern Rec2A *D_802395B0;
+extern Rec2A *g_cutscene_pose_dir;
 void bzero(void *p, s32 n);
 void *func_000016C4(void *p);
 extern inline void Rec2AFree(s32 id, s32 kind) {
     Rec2A *r;
     u32 i;
     u32 k;
-    if (D_802395B0 == ((void *)0)) {
+    if (g_cutscene_pose_dir == ((void *)0)) {
         return;
     }
-    r = D_802395B0;
+    r = g_cutscene_pose_dir;
     for (i = 0; i < 40; r++, i++) {
         if (r->id == id && r->kind == kind) {
             for (k = 0; k < r->n; k++) {

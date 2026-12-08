@@ -1,15 +1,9 @@
 #include "game/battle_roster_types.h"
 
+#include "game/battle_clash.h"
 #include "game/combat_state.h"
 
-typedef signed char s8;
-typedef unsigned char u8;
-typedef short s16;
-typedef unsigned short u16;
-typedef int s32;
-typedef unsigned int u32;
-
-extern u8 func_00043d70(int, int);
+extern u8 class_get_body_code(int, int);
 extern u32 func_00204F34(int, int, int, int, u32, u32, u8 *, u8 *, u8 *);
 extern u32 func_002050AC(u32, u32, u32, u8 *, u8 *, u8 *);
 extern void func_00208DC8(void *, int);
@@ -27,8 +21,6 @@ extern u16 D_801CEF10[];
 extern u16 D_801CEF12[];
 extern u8 D_80193BD4[];
 extern u8 D_80195574[];
-extern u8 D_801976DC;
-extern u8 D_801976E8;
 
 void func_001F1218(Func001F1218State *state, int arg1, int arg2, int arg3, int arg4)
 {
@@ -135,13 +127,13 @@ void func_001F1218(Func001F1218State *state, int arg1, int arg2, int arg3, int a
                         else if ((u32)(arg2 - 0x4E) < 3) byte1 = 10;
                         else if ((u32)(arg2 - 0x38) < 13) byte1 = 8;
                         else {
-                            switch (func_00043d70(arg1 & 255, arg2 & 255) & 255) {
+                            switch (class_get_body_code(arg1 & 255, arg2 & 255) & 255) {
                             case 0:
                             case 1:
                             case 4:
                                 if (battle_actor_is_side_zero(*(void **)((u8 *)state->field4C + 0x40)))
-                                    classValue = D_801976DC < 30;
-                                else classValue = D_801976E8 < 30;
+                                    classValue = g_battle_side0_source.squad_index < 30;
+                                else classValue = g_battle_side1_source.squad_index < 30;
                                 if (classValue)
                                     classValue = D_80193BD4[((BattleRosterRecord *)*(void **)((u8 *)state->field4C + 0x40))->member_index * 56];
                                 else

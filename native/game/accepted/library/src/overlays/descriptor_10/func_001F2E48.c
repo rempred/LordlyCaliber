@@ -15,7 +15,7 @@ typedef struct {
     s32 listA[0x100];
     s32 nA;
 } Ctx1F;
-extern Ctx1F *D_801CE8BC;
+extern Ctx1F *g_battle_scene_context;
 void func_001F2E48(signed char *s, s32 side);
 void D_8017C2FC(Panel *);
 signed char *func_0002C950(signed char *dst, signed char *src);
@@ -32,11 +32,11 @@ void func_001F2E48(signed char *s, s32 side) {
     if (side != 0) {
         y = 200;
     }
-    if ((*(void * *)((u8 *)(D_801CE8BC) + (0x57D4))) != ((void *)0)) {
-        D_8017C2FC((*(void * *)((u8 *)(D_801CE8BC) + (0x57D4))));
+    if ((*(void * *)((u8 *)(g_battle_scene_context) + (0x57D4))) != ((void *)0)) {
+        D_8017C2FC((*(void * *)((u8 *)(g_battle_scene_context) + (0x57D4))));
     }
-    func_0002C950((signed char *)D_801CE8BC + 0x5750, s);
-    buf = (signed char *)D_801CE8BC + 0x5750;
+    func_0002C950((signed char *)g_battle_scene_context + 0x5750, s);
+    buf = (signed char *)g_battle_scene_context + 0x5750;
     w = (u8 *)D_8017C074(0x100, 8, func_001F3714, 25, y, 295, y + 18);
     (*(u8 * *)((u8 *)(w) + (0xD0))) = func_00001330(0x604);
     bcopy(buf, (*(u8 * *)((u8 *)(w) + (0xD0))), strlen(buf) + 1);
@@ -52,7 +52,7 @@ void func_001F2E48(signed char *s, s32 side) {
     (*(u8 * *)((u8 *)(w) + (0xD0)))[0x5F6] = 15;
     (*(u8 * *)((u8 *)(w) + (0xD0)))[0x5FE] = 2;
     (*(u8 * *)((u8 *)(w) + (0xD0)))[0x5F7] = 0;
-    c = D_801CE8BC;
+    c = g_battle_scene_context;
     (*(s16 *)((u8 *)(w) + (0x18))) = 0xFF;
     (*(u8 * *)((u8 *)(c) + (0x57D4))) = w;
     (*(u8 *)((u8 *)(c) + (0x57D0))) = 30;

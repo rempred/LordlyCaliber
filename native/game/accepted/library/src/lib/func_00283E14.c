@@ -1,7 +1,7 @@
 #include "game/resource_arena.h"
 
-extern u32 func_0002def4(u32);
-extern void *func_0002dfb8(void *, unsigned int);
+extern u32 resource_read_header_size(u32);
+extern void *resource_dma_read(void *, unsigned int);
 extern void *resource_free(void *);
 extern u32 func_8007A7E0(const u8 *source);
 extern u32 boot_lzss_decompress(u8 *destination, const u8 *source);
@@ -15,13 +15,13 @@ s32 func_00283E14(s32 index)
     s32 tag;
     s32 adjusted_size;
 
-    table = resource_alloc_tree_scan(func_0002def4(0x019A8804));
-    func_0002dfb8(table, 0x019A8804);
+    table = resource_alloc_tree_scan(resource_read_header_size(0x019A8804));
+    resource_dma_read(table, 0x019A8804);
     resource = table[index];
     resource_free(table);
 
-    table = resource_alloc_tree_scan(func_0002def4(resource));
-    func_0002dfb8(table, resource);
+    table = resource_alloc_tree_scan(resource_read_header_size(resource));
+    resource_dma_read(table, resource);
     decoded_size = (s32)func_8007A7E0((const u8 *)table);
     decoded = resource_alloc_tree_scan(decoded_size);
     boot_lzss_decompress((u8 *)decoded, (const u8 *)table);

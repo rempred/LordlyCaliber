@@ -49,7 +49,7 @@ typedef struct {
     s32 extent;
 } SecondaryEntry;
 
-extern u8 * volatile D_801CE8C0;
+extern u8 * volatile g_battle_command_stream;
 extern s8 D_801CEAA9;
 extern u8 *D_801D07D0;
 extern u32 D_801D07D4;
@@ -227,7 +227,7 @@ next_entry:
         func_001FF8E0();
     } while (0);
 
-    temp_v1_158 = D_801CE8C0;
+    temp_v1_158 = g_battle_command_stream;
     temp_v0_159 = *(u8 *)((s8 *)temp_v1_158 + 0x82C);
     if (temp_v0_159 != 0) {
         temp_v0_159--;
@@ -235,7 +235,7 @@ next_entry:
         if (!(temp_v0_159 & 0xFF)) {
             D_801CEAA9 = 0;
         }
-        temp_v1_158 = D_801CE8C0;
+        temp_v1_158 = g_battle_command_stream;
     }
 
     temp_v0_172 = *(u8 *)((s8 *)temp_v1_158 + 0x82D);

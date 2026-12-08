@@ -19,7 +19,7 @@ typedef struct {
     u8 *p34;
     void *p38;
 } Rec2A;
-extern Rec2A *D_802395B0;
+extern Rec2A *g_cutscene_pose_dir;
 void *func_00001330(u32 size);
 void bzero(void *p, s32 n);
 void *func_000016C4(void *p);
@@ -28,7 +28,7 @@ u32 D_8009DAF4(u32 id);
 void *D_8009DBB8(void *dst, u32 id);
 void *D_8009DD38(u32 id);
 Rec2A *func_002A2458(s32 id, s32 kind) {
-    Rec2A *r = D_802395B0;
+    Rec2A *r = g_cutscene_pose_dir;
     s32 i = 39;
     s32 *tbl;
     u32 *hdr;

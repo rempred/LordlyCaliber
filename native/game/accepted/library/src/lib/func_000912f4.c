@@ -1,10 +1,5 @@
+#include "game/army_org.h"
 #include "game/combat_draw_commands.h"
-typedef unsigned char u8;
-typedef signed short s16;
-typedef unsigned short u16;
-typedef signed int s32;
-typedef unsigned int u32;
-extern u8 *D_80196AF8;
 void D_80179034(void *, int, int);
 extern u8 D_801EE868[];
 void func_00087dec(void *pal, void *img, u16 w, u16 h);
@@ -39,7 +34,7 @@ void func_000912f4(s32 unused, u8 *w, u8 k) {
     }
     { CombatDrawCommand *_g = D_800E9BA0++; _g->first = (0xFC119623); _g->second = (0xFF2FFFFF); };
     {
-        Port87 *pt = (Port87 *)(((Port87 *)D_80196AF8)->cur * 4 + (s32)D_80196AF8);
+        Port87 *pt = (Port87 *)(((Port87 *)g_army_org_workspace)->cur * 4 + (s32)g_army_org_workspace);
         if (pt->mdl[0] != ((void *)0)) {
             { CombatDrawCommand *_g = D_800E9BA0++; _g->first = (0xDE000000); _g->second = ((u32)D_801EE868); };
             func_00087dec(pt->pal[0], pt->mdl[0], 0x28, 0x30);

@@ -1,7 +1,7 @@
 #include "game/stage_map_lighting.h"
 
 typedef unsigned char u8;
-extern unsigned short D_80196A2C;
+extern unsigned short g_stage_clock_hour;
 extern u8 D_80196A2E, D_80196A33;
 extern u8 D_801F0E09, D_801F0E0A, D_801F0E0B;
 extern u8 D_8018F550, D_8018F551, D_8018F552;
@@ -25,7 +25,7 @@ void func_0005c090(int, int);
 
 void func_00105498(int update_flags)
 {
-    unsigned short *clock_hour = &D_80196A2C;
+    unsigned short *clock_hour = &g_stage_clock_hour;
     int hour, minute, elapsed;
     if (D_801F0E0A != *clock_hour) {
         if (*clock_hour == 6) {
@@ -48,7 +48,7 @@ void func_00105498(int update_flags)
     }
     minute = D_80196A2E;
     D_801F0E0B = minute;
-    D_801F0E0A = D_80196A2C;
+    D_801F0E0A = g_stage_clock_hour;
     hour = D_801F0E0A;
     D_801F0E09 = D_80196A33;
     if ((unsigned)hour < 4) {

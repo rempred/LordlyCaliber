@@ -19,7 +19,7 @@ typedef struct {
     u8 unk5C[0x14];
     s32 actsMax;
 } BattleUnit;
-extern u8 *D_801CE8BC;
+extern u8 *g_battle_scene_context;
 extern inline int battle_actor_is_side_zero(void *record) {
     BattleUnit *u = record;
 
@@ -48,7 +48,7 @@ extern inline int battle_actor_has_flag_1(void *record) {
     return (((const BattleRosterRecord *)record)->battle_flags >> 1) & 1;
 }
 extern inline BattleUnit *battle_roster_lookup_actor_inline(u32 actor_index) {
-    u8 *scene_bytes = D_801CE8BC;
+    u8 *scene_bytes = g_battle_scene_context;
     s32 roster_byte_offset;
     if (actor_index < 20) {
         roster_byte_offset = actor_index * 0xF8;

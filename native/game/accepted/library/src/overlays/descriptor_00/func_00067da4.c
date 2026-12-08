@@ -1,8 +1,8 @@
 #include "game/ovl00_image.h"
 #include "game/boot_archive_record.h"
 
-u32 func_0002def4(u32 resource);
-void *func_0002dfb8(void *destination, u32 resource);
+u32 resource_read_header_size(u32 resource);
+void *resource_dma_read(void *destination, u32 resource);
 void *resource_alloc(u32 size);
 void *resource_free(void *allocation);
 u32 func_8007A7E0(const u8 *source);
@@ -11,14 +11,14 @@ extern ResourceArchiveTemplate D_8019A63C;
 
 void *func_00067da4(u32 resource)
 {
-    u32 size = func_0002def4(resource);
+    u32 size = resource_read_header_size(resource);
     u8 *raw;
     u8 *image;
     void *result;
 
     if (size != 0) {
         raw = resource_alloc(size);
-        func_0002dfb8(raw, resource);
+        resource_dma_read(raw, resource);
         if (*(u16 *)raw == 0x4855) goto decode;
         if (*(u16 *)raw == 0x4235) {
             u8 flags = raw[2];

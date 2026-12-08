@@ -16,7 +16,7 @@ void func_0027F0EC(Obj27 *object)
         s16 mark = ovl16_entry_mark(list, entry);
         if (mark != 0) {
             func_0004ef34((void *)func_0027A06C(slot), x + 30, y + 2);
-            if (func_00043d1c(entry->primary_class_id.bytes.low, entry->secondary_class_id.bytes.low) == 2) {
+            if (class_get_unit_size(entry->primary_class_id.bytes.low, entry->secondary_class_id.bytes.low) == 2) {
                 y += 28 + 8;
             } else {
                 y += 24 + 12;

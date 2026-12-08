@@ -1,4 +1,4 @@
-#include "common/types.h"
+#include "game/army_org.h"
 
 typedef struct {
     u8 reserved_000[0x130];
@@ -16,8 +16,7 @@ typedef struct {
 
 enum { PROMOTION_CLASSES_OFFSET = 0x1C0E };
 
-extern u8 *D_80196AF8;
-#define PROMOTION_MENU ((PromotionMenu *)D_80196AF8)
+#define PROMOTION_MENU ((PromotionMenu *)g_army_org_workspace)
 extern u16 D_801EF2CC[];
 extern u8 D_80196A76[], D_801EF370[];
 s32 func_000bedb8(s32 member, s32 class_id);
@@ -59,7 +58,7 @@ void func_000bf248(void)
                     if (menu->selected_class == choice ||
                         (((u32)(family - 1) >= 2) & ((u16)family != 5)) ||
                         !(u8)func_000bedb8(PROMOTION_MENU->member, choice)) {
-                        *(u16 *)((u32)D_80196AF8 + (u32)(count << 1) + PROMOTION_CLASSES_OFFSET) |= 0x80;
+                        *(u16 *)((u32)g_army_org_workspace + (u32)(count << 1) + PROMOTION_CLASSES_OFFSET) |= 0x80;
                     }
                     count++;
                 }

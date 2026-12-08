@@ -1,6 +1,6 @@
+#include "game/army_org.h"
 #include "game/character_record.h"
 
-extern u8 *D_80196AF8;
 #define EXCLUDED_RELATED_CLASS(id) \
     (((id) & 0xFF) == 0 || ((((id) & 0xFF) != 0) & (((id) & 0xFF) >= 0x2A)))
 
@@ -8,10 +8,10 @@ static inline int find_unit(u8 character)
 {
     int unit, member;
     for (unit = 0; unit < 30; unit++) {
-        u8 *record = D_80196AF8 + (0x117C + unit * 54);
-        if (record[3] != 0xFF) {
+        ArmyOrgSquad *record = &ARMY_ORG_WORKSPACE->squads[unit];
+        if (record->leader != 0xFF) {
             for (member = 0; member < 9; member++) {
-                if ((record + member)[4] == character) {
+                if (record->members[member] == character) {
                     return unit;
                 }
             }
@@ -33,8 +33,8 @@ s32 func_000bc984(void)
 {
     int character, count;
     for (character = 0, count = 0; character < 220; character++) {
-        CharacterRecord *record = &D_80193BC0[character].record;
-        u8 *flags = D_80196AF8 + (0x1872 + character * 2);
+        CharacterRecord *record = &g_player_character_records[character].record;
+        u8 *flags = &ARMY_ORG_WORKSPACE->members[character].flags;
         u32 primary = record->primary_class_id;
         u32 secondary = record->secondary_class_id;
         u32 related = related_class(primary);
@@ -45,9 +45,8 @@ s32 func_000bc984(void)
                 *flags |= 0x80;
             } else {
                 if (*flags & 8) {
-                    u8 *unit = D_80196AF8 + (0x117C + (u8)find_unit(character) * 54);
-                    unit += unit[3];
-                    if (unit[4] == character) {
+                    ArmyOrgSquad *unit = &ARMY_ORG_WORKSPACE->squads[(u8)find_unit(character)];
+                    if (unit->members[unit->leader] == character) {
                         *flags |= 0x80;
                         continue;
                     }

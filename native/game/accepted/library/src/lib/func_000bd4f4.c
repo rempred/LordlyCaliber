@@ -30,10 +30,10 @@ s16 func_000bd4f4(s32 table_mode, s32 character_index, s32 stat_index)
         u8 callback_slot = slot;
 
         if (selected_mode == 0) {
-            lookup_word = (u32)D_80193BC0;
+            lookup_word = (u32)g_player_character_records;
             character = (const CharacterRecord *)(army_offset + lookup_word);
         } else {
-            lookup_word = (u32)D_80195560;
+            lookup_word = (u32)g_scenario_character_records;
             character = (const CharacterRecord *)(scenario_offset + lookup_word);
         }
 

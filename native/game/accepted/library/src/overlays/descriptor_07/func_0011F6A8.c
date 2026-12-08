@@ -72,11 +72,11 @@ void func_0011F6A8(void)
         D_801F0DE8[0] = 3;
     } else if (target == 99 && D_801F105E[0] == 1) {
         D_801F0DE8[0] = 1;
-    } else if (D_801F36CC != -1 || (FIELD(D_801F0CB0[D_801F3658], u32, 0) & 0x204) == 4) {
+    } else if (D_801F36CC != -1 || (FIELD(g_map_unit_ptrs[D_801F3658], u32, 0) & 0x204) == 4) {
         D_801F0DE8[0] = 3;
     }
 
-    unit = D_801F0CB0[D_801F3658];
+    unit = g_map_unit_ptrs[D_801F3658];
     if (*D_800C4BDC & D_801F0CA0[1]) {
         if (unit->point_count) {
             if ((unit->flags & 0x204) == 4) unit->flags &= ~4;
@@ -89,7 +89,7 @@ void func_0011F6A8(void)
             D_801F365D |= 1;
             func_00105C78((Unit105 *)unit);
             if (unit->flags & 0x40) {
-                unit = D_801F0CB0[D_801F1074];
+                unit = g_map_unit_ptrs[D_801F1074];
                 D_801F3658 = D_801F1074;
                 D_801F1074 = -1;
             }
@@ -190,7 +190,7 @@ void func_0011F6A8(void)
                 for (i = 0; ; ++i) {
                     s32 index = (*D_801F0BB0)[i];
                     if (index == -1) break;
-                    if (!(FIELD(D_801F0CB0[index], s32, 0) & 8)) ++count;
+                    if (!(FIELD(g_map_unit_ptrs[index], s32, 0) & 8)) ++count;
                 }
             } else {
                 count = 0;

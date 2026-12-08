@@ -10,7 +10,7 @@ typedef struct ResolutionGlobal {
     u8 field6074;
 } ResolutionGlobal;
 
-extern ResolutionGlobal *D_801CE8BC;
+extern ResolutionGlobal *g_battle_scene_context;
 extern int func_0020BF6C(void);
 extern void *battle_roster_lookup_actor(unsigned int index);
 
@@ -24,7 +24,7 @@ void func_00232280(BattleResolutionRecord *records)
 
     if (!func_0020BF6C())
         return;
-    if (!D_801CE8BC->field6074)
+    if (!g_battle_scene_context->field6074)
         return;
 
     for (i = 0; i < 20; ++i) {
@@ -44,7 +44,7 @@ void func_00232280(BattleResolutionRecord *records)
                     records[i - 1] = temporary;
                     --i;
                 }
-                D_801CE8BC->field6074 = 0;
+                g_battle_scene_context->field6074 = 0;
                 return;
             }
         }

@@ -1,9 +1,8 @@
 #include "common/syncprintf.h"
 #include "game/character_record.h"
 #include "game/character_template.h"
-#include "game/scenario_source_record.h"
+#include "game/army_records.h"
 
-extern u8 g_func_001957D0_active_source_ids[];
 extern u16 g_func_001957D0_special_slots[];
 extern u16 g_func_001957D0_normal_slots[];
 extern u16 g_func_001957D0_special_slot_seed;
@@ -13,7 +12,7 @@ extern u8 g_func_001957D0_normal_slot_state[];
 extern const char g_func_001957D0_record_error[];
 extern const char g_func_001957D0_slot_error[];
 extern void func_00023780(void *destination, int size);
-extern u8 func_001957D0_finalize(Func001957D0SourceRecord *record);
+extern u8 func_001957D0_finalize(SquadRecord *record);
 /* Build the scenario source's member list from its packed character template. */
 void func_001957D0(const CharacterTemplate *incoming_source, int source_index)
 {
@@ -39,7 +38,7 @@ void func_001957D0(const CharacterTemplate *incoming_source, int source_index)
     u32 field_10_special_slots;
     u8 third_class_id;
     u16 *slot_cursor;
-    Func001957D0SourceRecord *source_record;
+    SquadRecord *source_record;
     /* The packed-field read form retains KMC register allocation in the slot loops. */
     u32 source_work;
     source_byte = (u8)source_index;
@@ -53,23 +52,23 @@ void func_001957D0(const CharacterTemplate *incoming_source, int source_index)
     source_index &= 0x7F;
     masked_source_index = (s8)source_index;
     source_record_index = (u8)masked_source_index;
-    source_record = &g_func_001957D0_source_records[source_record_index];
-    g_func_001957D0_active_source_ids[source_record_index] = masked_source_index;
+    source_record = &g_squad_records[source_record_index];
+    g_army_squad_order[source_record_index] = masked_source_index;
     {
         if (masked_source_index) {
             source_index++;
         } else {
             source_index++;
         }
-        source_record->field_00 = source_index;
+        source_record->number = source_index;
     }
     source = incoming_source;
     if (force_scenario_roster != 0) {
-        source_record->field_01 = 0x81;
+        source_record->flags = 0x81;
     } else {
-        source_record->field_01 = 1;
+        source_record->flags = 1;
     }
-    func_00023780(source_record->field_02, 5);
+    func_00023780(source_record->members, 5);
     uses_scenario_roster = masked_source_index >= 30;
     uses_scenario_roster |= force_scenario_roster;
     /* Class byte +0x12 marks free rows in either character pool. */
@@ -79,7 +78,7 @@ void func_001957D0(const CharacterTemplate *incoming_source, int source_index)
         record_offset = 52;
 main_records_52:
         main_character_index = scan_index;
-        if (((u8 *)g_func_0019554C_records_52)[record_offset + 0x12] == 0) {
+        if (((u8 *)g_scenario_character_records)[record_offset + 0x12] == 0) {
             goto main_record_done;
         }
         scan_index++;
@@ -94,7 +93,7 @@ main_records_52:
         record_offset = 56;
 main_records_56:
         main_character_index = scan_index;
-        if (((u8 *)g_func_0019554C_records_56)[record_offset + 0x12] == 0) {
+        if (((u8 *)g_player_character_records)[record_offset + 0x12] == 0) {
             goto main_record_done;
         }
         scan_index++;
@@ -227,7 +226,7 @@ field_07_record_outer:
                 record_offset = 52;
 field_07_records_52:
                 second_character_index = scan_index;
-                if (((u8 *)g_func_0019554C_records_52)[record_offset + 0x12] == 0) {
+                if (((u8 *)g_scenario_character_records)[record_offset + 0x12] == 0) {
                     goto field_07_record_scan_done;
                 }
                 scan_index++;
@@ -241,7 +240,7 @@ field_07_records_52:
                 record_offset = 56;
 field_07_records_56:
                 second_character_index = scan_index;
-                if (((u8 *)g_func_0019554C_records_56)[record_offset + 0x12] == 0) {
+                if (((u8 *)g_player_character_records)[record_offset + 0x12] == 0) {
                     goto field_07_record_scan_done;
                 }
                 scan_index++;
@@ -374,7 +373,7 @@ field_10_record_outer:
             if (record_uses_scenario_roster != 0) {
                 record_offset = 52;
 field_10_records_52:
-                if (((u8 *)g_func_0019554C_records_52)[record_offset + 0x12] == 0) {
+                if (((u8 *)g_scenario_character_records)[record_offset + 0x12] == 0) {
                     record_index = scan_index;
                     goto field_10_record_scan_done;
                 }
@@ -388,7 +387,7 @@ field_10_records_52:
             } else {
                 record_offset = 56;
 field_10_records_56:
-                if (((u8 *)g_func_0019554C_records_56)[record_offset + 0x12] == 0) {
+                if (((u8 *)g_player_character_records)[record_offset + 0x12] == 0) {
                     goto field_10_record_found_56;
                 }
                 record_index = scan_index++;
@@ -438,5 +437,5 @@ field_10_record_scan_done:
     } else {
         source_record->field_18 = func_001957D0_finalize(source_record);
     }
-    func_00023780(source_record->field_0D, 10);
+    func_00023780(source_record->items, 10);
 }

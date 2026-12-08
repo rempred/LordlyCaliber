@@ -1,17 +1,10 @@
+#include "game/army_records.h"
+#include "game/map_unit.h"
 #include "game/unit_cleanup.h"
 
-typedef unsigned char u8;
-typedef unsigned short u16;
-typedef signed int s32;
-typedef unsigned int u32;
-typedef struct RuntimeUnit RuntimeUnit;
-
-extern RuntimeUnit *D_801F0CB0[];
-extern s32 D_801F367C;
-extern u8 D_80195560[];
+extern u8 g_scenario_character_records[];
 extern u16 D_801953F4[120];
 extern u8 D_801974DE[];
-extern u8 D_801969B8[];
 extern u8 D_801969B9[];
 extern void *resource_free(void *resource);
 extern void memset_00023780(void *destination, s32 bytes);
@@ -23,10 +16,10 @@ void func_0012A050(void)
     u8 *status_flags;
     s32 offset;
     u32 address;
-    u8 *last_record;
+    LegionRecord *last_record;
 
-    for (index = 0; index < D_801F367C; index++) {
-        RuntimeUnit *unit = D_801F0CB0[index];
+    for (index = 0; index < g_map_unit_active_count; index++) {
+        MapUnit *unit = g_map_unit_ptrs[index];
         void *fieldA8;
 
         func_0010746C(unit);
@@ -41,7 +34,7 @@ void func_0012A050(void)
     /* An integer base preserves the shared address before both byte offsets.
        Pointer CSE instead folds the base into a cursor and drops a retail instruction. */
     /* The character cursor starts at slot 1 and the flag cursor at its +0x33 status byte. */
-    address = (u32)D_80195560;
+    address = (u32)g_scenario_character_records;
     status_flags = (u8 *)(address + 0x67);
     character_bytes = (u8 *)(address + 0x34);
     for (; index < 99; index++) {
@@ -66,12 +59,12 @@ void func_0012A050(void)
     }
 
     index = 0;
-    last_record = D_801969B8;
+    last_record = g_legion_records;
     offset = 0;
     for (; index < 10; index++, offset += 11) {
         if (D_801969B9[offset] & 0x80) {
             memset_00023780(last_record, 11);
         }
-        last_record += 11;
+        last_record++;
     }
 }

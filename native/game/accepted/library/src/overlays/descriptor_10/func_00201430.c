@@ -6,7 +6,7 @@ typedef struct {
     u8 effect1[4];
     u8 effect2[4];
 } AttackData;
-extern AttackData D_8018AA7C[];
+extern AttackData g_attack_table[];
 signed char *func_00201430(u8 i) {
-    return D_8018AA7C[i + 0x37].name;
+    return g_attack_table[i + 0x37].name;
 }

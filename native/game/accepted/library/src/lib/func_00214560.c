@@ -1,3 +1,4 @@
+#include "game/battle_clash.h"
 #include "game/class_field_lookups.h"
 typedef struct {
     u8 unk00[0x11];
@@ -25,7 +26,6 @@ typedef struct {
     u8 pad[4];
 } PlayerChar;
 extern PlayerChar D_80193BC0_copy[];
-extern u8 D_801976E8;
 s32 D_801C8E30(u8 *u);
 extern u8 D_801936A7;
 s32 D_801C8AEC(void);
@@ -36,7 +36,7 @@ typedef struct {
     u8 equipped;
     u8 count;
 } StockEntry;
-extern StockEntry D_80196B00[];
+extern StockEntry g_equipment_inventory[];
 u8 *D_801C9380(void);
 s32 D_801CC51C(s32 flag);
 int D_8016B6FC(int);
@@ -67,7 +67,7 @@ s32 func_00214560(void) {
     for (i = 1, n = 0; i < 100; i++) {
         n += D_80193BC0_copy[i].c.cls != 0;
     }
-    if (n >= 94 || (D_801936A7 == 0x27 && D_801976E8 == 0x1F)) {
+    if (n >= 94 || (D_801936A7 == 0x27 && g_battle_side1_source.squad_index == 0x1F)) {
         return 0;
     }
     g = D_80193BC0_copy[u[0xF6]].c.gender;
@@ -89,7 +89,7 @@ s32 func_00214560(void) {
             if (s >= 0x117) {
                 return 0;
             }
-            if (!(D_80196B00[s].count > D_80196B00[s].equipped)) {
+            if (!(g_equipment_inventory[s].count > g_equipment_inventory[s].equipped)) {
                 return 0;
             }
         }

@@ -2,23 +2,23 @@
 #include "game/resource_dispatcher_types.h"
 #include "game/combat_draw_commands.h"
 
-extern u8 *D_8022A974;
+extern u8 *g_cutscene_scene_manager;
 extern DispatchMatrix *D_801969B0;
 extern float D_801D06FC;
 extern u8 D_8022AB18[];
 extern void guScale(void *, float, float, float);
 extern void memcpy_aligned(void *, const void *, int);
 extern void func_002ADF9C(u8 *actor);
-#define ACTOR(index) (((DispatchActor **)(D_8022A974 + 0x18))[index])
+#define ACTOR(index) (((DispatchActor **)(g_cutscene_scene_manager + 0x18))[index])
 typedef struct { u8 kind, pad01; u16 elapsed, duration; } ActorFade;
 extern int func_002AA608(u8 *);
 extern void func_00205760(int), func_00205778(int);
 
-#define ACTOR_FADE (*(ActorFade **)(D_8022A974 + 0x1CA4))
+#define ACTOR_FADE (*(ActorFade **)(g_cutscene_scene_manager + 0x1CA4))
 
 void func_002ADAF4(void)
 {
-    DispatchCounter *counter = *(DispatchCounter **)(D_8022A974 + 0x1CAC);
+    DispatchCounter *counter = *(DispatchCounter **)(g_cutscene_scene_manager + 0x1CAC);
     DispatchActor *actor;
     ActorFade *fade;
     int index, alpha;

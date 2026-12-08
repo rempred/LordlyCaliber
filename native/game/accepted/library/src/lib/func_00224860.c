@@ -1,19 +1,18 @@
-typedef unsigned char u8;
-typedef signed int s32;
-extern u8 D_801976E8[];
-u8 *func_002247CC(s32 enemy);
-extern inline u8 *func_00224790(s32 side) {
-    u8 *p = D_801976E8;
+#include "game/battle_clash.h"
+
+u8 *battle_find_side_legion_desc(s32 enemy);
+extern inline u8 *battle_get_active_side_legion_desc(s32 side) {
+    BattleSideSource *p = &g_battle_side1_source;
     if (!side) {
-        p -= 12;
+        p--;
     }
-    if (p[1] & 1) {
-        return func_002247CC(side);
+    if (p->flags & 1) {
+        return battle_find_side_legion_desc(side);
     }
     return ((void *)0);
 }
 u8 func_00224860(s32 side) {
-    u8 *r = func_00224790(side);
+    u8 *r = battle_get_active_side_legion_desc(side);
     if (r != ((void *)0)) {
         return r[8];
     }

@@ -1,7 +1,7 @@
 #include "game/chapter_card.h"
 
 extern u16 D_8018F1A0;
-extern void *D_8022A974;
+extern void *g_cutscene_scene_manager;
 extern void *resource_free(void *buffer);
 extern void func_002879F8(void);
 extern void func_00289504(void);
@@ -27,7 +27,7 @@ void func_0028a6e4(void)
     }
 
     func_00284184();
-    resource_free(D_8022A974);
-    D_8022A974 = 0;
+    resource_free(g_cutscene_scene_manager);
+    g_cutscene_scene_manager = 0;
     func_0028364C();
 }

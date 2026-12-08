@@ -49,11 +49,11 @@ void func_00209774(s32 selector, void *state, s32 squad_source_index)
             primary_class_id = 0;
             member_index = 0;
         } else if (formation->squad_source_index >= 30) {
-            primary_class_id = D_80195560[member_index].primary_class_id;
-            secondary_class_id = D_80195560[member_index].secondary_class_id;
+            primary_class_id = g_scenario_character_records[member_index].primary_class_id;
+            secondary_class_id = g_scenario_character_records[member_index].secondary_class_id;
         } else {
-            primary_class_id = D_80193BC0[member_index].record.primary_class_id;
-            secondary_class_id = D_80193BC0[member_index].record.secondary_class_id;
+            primary_class_id = g_player_character_records[member_index].record.primary_class_id;
+            secondary_class_id = g_player_character_records[member_index].record.secondary_class_id;
         }
 
         if (member_index == 0 || D_8016DE1C(primary_class_id, secondary_class_id) != 2) {

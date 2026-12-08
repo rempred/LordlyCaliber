@@ -3,10 +3,11 @@
 #include "game/unit_record_lookup.h"
 
 #include "game/ovl09_menu.h"
+#include "game/army_records.h"
+#include "game/map_unit.h"
 
 extern s32 D_801F3658;
-extern u32 *D_801F0CB0[];
-extern u8 D_801969B8[][11], D_800E7A32[], D_80214EB8, D_80214EB9;
+extern u8 D_800E7A32[], D_80214EB8, D_80214EB9;
 extern u16 *D_800C4BDC, *D_800C4C4C;
 void func_00155CC8(void);
 void func_00155CF0(void);
@@ -66,7 +67,7 @@ void func_0015550C(s32 slot)
                 else entry->key = 0x104C;
             }
             key = entry->key;
-            if (D_801F3658 != -1 && (((*D_801F0CB0[D_801F3658] >> 6) & 1) & (key == 0x1040))) key++;
+            if (D_801F3658 != -1 && (((g_map_unit_ptrs[D_801F3658]->flags >> 6) & 1) & (key == 0x1040))) key++;
             func_00054e24(key | 0x30000, 0x200, 152, 32, 168, 48, 24, 20, 296, 60);
             func_0005526c(0x300)->content->field5F4 = 2;
             func_0015DF10(16);
@@ -107,7 +108,7 @@ void func_0015550C(s32 slot)
                 STATE->group = entry->next;
                 STATE->saved[STATE->previous] = STATE->position;
                 if (entry->next == 4) {
-                    STATE->parent = D_801969B8[func_0012E968(D_801F0CB0[D_801F3658])][8] - 1;
+                    STATE->parent = g_legion_records[func_0012E968(g_map_unit_ptrs[D_801F3658])].formation - 1;
                     STATE->position = STATE->parent;
                     STATE->returning = 0;
                     STATE->parent |= 0x80;

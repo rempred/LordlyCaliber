@@ -4,7 +4,7 @@
 typedef float Matrix[4][4];
 extern const double D_80243C60, D_80243C68, D_80243C70;
 extern u8 D_8022A997;
-extern u8 *D_8022A974;
+extern u8 *g_cutscene_scene_manager;
 extern float __builtin_sqrtf(float value);
 extern double tan(double radians);
 extern void func_00022e90(Matrix, float, float, float);
@@ -32,7 +32,7 @@ void func_002AFA68(void)
     tangent *= dz;
     dy = tangent / D_80243C70;
     for (index = 0; index < D_8022A997 + 1; index++) {
-        u8 *record = ((u8 **)(D_8022A974 + 0x1C54))[index];
+        u8 *record = ((u8 **)(g_cutscene_scene_manager + 0x1C54))[index];
         func_00022e90(transform, *(float *)(record + 0x48), *(float *)(record + 0x4C), 0.0f);
         guTranslateF(adjustment, *(float *)(record + 0x40), *(float *)(record + 0x44), *(float *)(record + 0x50));
         guMtxCatF(transform, adjustment, transform);

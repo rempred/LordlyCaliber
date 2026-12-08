@@ -47,7 +47,7 @@ struct TerminalBridgeState;
 void func_0021EAF0(struct TerminalBridgeState *);
 s32 func_002224F4(void);
 
-extern void *D_801CE8BC;
+extern void *g_battle_scene_context;
 extern u8 D_801CEAAB;
 extern s8 D_801CEAAC;
 extern s8 D_801CEAAD;
@@ -91,7 +91,7 @@ void func_0021840C(void) {
     } else {
         var_s4_19 = 0x1E;
     }
-    temp_v1_23 = D_801CE8BC;
+    temp_v1_23 = g_battle_scene_context;
     if ((*(s32 *)((s8 *)(temp_v1_23) + (0x6048))) == 0) {
         D_801CEAAE = 0;
         D_801CEAAD = 0;
@@ -100,7 +100,7 @@ void func_0021840C(void) {
     }
     (*(s32 *)((s8 *)(temp_v1_23) + (0x6048))) = (s32) ((*(s32 *)((s8 *)(temp_v1_23) + (0x6048))) + 1);
     func_0021824C(&sp10, &sp14, &sp18, &sp1C);
-    if ((*(s32 *)((s8 *)D_801CE8BC + (0x6048))) < 0x4C) {
+    if ((*(s32 *)((s8 *)g_battle_scene_context + (0x6048))) < 0x4C) {
         var_s3_49 = 0;
         state_20 = 0x20;
         state_22 = 0x22;
@@ -164,7 +164,7 @@ void func_0021840C(void) {
             var_s3_49 += 1;
         } while (var_s3_49 < 0x14);
     }
-    temp_a2_150 = D_801CE8BC;
+    temp_a2_150 = g_battle_scene_context;
     temp_v1_151 = (*(s32 *)((s8 *)(temp_a2_150) + (0x6048)));
     if (temp_v1_151 < 0x10) {
         D_801CEAAB = (u8) (temp_v1_151 * 0xC);
@@ -200,7 +200,7 @@ void func_0021840C(void) {
         temp_a2_150->flags_604C.write = flags_604C;
         return;
     }
-    if (((func_0020BF8C() != 0) || (func_0020BF7C() != 0)) && ((*(u8 *)((s8 *)D_801CE8BC + (0x6087))) == 1)) {
+    if (((func_0020BF8C() != 0) || (func_0020BF7C() != 0)) && ((*(u8 *)((s8 *)g_battle_scene_context + (0x6087))) == 1)) {
         var_s1_224 = 0;
         do {
             temp_v0_226 = battle_roster_lookup_actor(var_s1_224);
@@ -211,9 +211,9 @@ void func_0021840C(void) {
             }
             var_s1_224 += 1;
         } while (var_s1_224 < 0x14);
-        (*(u16 *)((s8 *)D_801CE8BC + (0x606A))) = func_002224F4();
+        (*(u16 *)((s8 *)g_battle_scene_context + (0x606A))) = func_002224F4();
     }
-    temp_v0_250 = (*(u16 *)((s8 *)D_801CE8BC + (0x606A)));
+    temp_v0_250 = (*(u16 *)((s8 *)g_battle_scene_context + (0x606A)));
     var_a0_252 = 4;
     if (temp_v0_250 != 0) {
         if (!(temp_v0_250 & 0x800)) {

@@ -31,12 +31,12 @@ void func_001AD0E4(u16 item, s32 x, s32 y)
         eligible = 1;
         func_802027DC();
         if ((u8)member < 100) {
-            maximum = D_80193BC0[(u8)member].max_hp;
-            current = D_80193BC0[(u8)member].hp;
+            maximum = g_player_character_records[(u8)member].max_hp;
+            current = g_player_character_records[(u8)member].hp;
             cap = maximum;
             {
                 s32 usable = current != 0;
-                if (D_80193BC0[(u8)member].status_flags & 4)
+                if (g_player_character_records[(u8)member].status_flags & 4)
                     usable = 0;
                 eligible = usable;
             }
@@ -151,17 +151,17 @@ void func_001AD0E4(u16 item, s32 x, s32 y)
         func_802027DC();
         func_80200DD0(x + 6, y + 0x42, 1);
         {
-            s32 number_x = D_80193BC0[member].level < 10 ? x + 0x30 : x + 0x2D;
+            s32 number_x = g_player_character_records[member].level < 10 ? x + 0x30 : x + 0x2D;
             u32 shown_level;
             masked_member = member & 0xFF;
-            shown_level = D_80193BC0[masked_member].level;
+            shown_level = g_player_character_records[masked_member].level;
 
             func_802001A8(number_x, y + 0x42, shown_level, 0);
 
         }
         {
-            u16 shown_current = D_80193BC0[masked_member].hp;
-            u16 shown_maximum = D_80193BC0[masked_member].max_hp;
+            u16 shown_current = g_player_character_records[masked_member].hp;
+            u16 shown_maximum = g_player_character_records[masked_member].max_hp;
             func_802028A4(x + 6, y + 0x4C, shown_current, shown_maximum);
         }
         i = 0;

@@ -123,7 +123,7 @@ typedef struct PanelPositionState {
 } PanelPositionState;
 
 extern PanelParameters *D_8023DE34;
-extern PanelScene *D_8022A974;
+extern PanelScene *g_cutscene_scene_manager;
 extern PanelList *D_8018FDC0;
 extern PanelPositionState *D_8023DE30;
 

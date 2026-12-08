@@ -23,7 +23,7 @@ typedef struct PoseScene {
     PoseActor *actors[28];
 } PoseScene;
 
-extern PoseScene *D_8022A974;
+extern PoseScene *g_cutscene_scene_manager;
 extern u32 func_00204F34(s32 sourceArt, s32 ownerContext,
                          s32 field146, s32 field13A, u32 pose, u32 index,
                          u8 *out0, u8 *out1, u8 *out2);
@@ -33,7 +33,7 @@ s32 func_002A98C4(s32 slot)
     PoseActor *actor;
     s32 token;
 
-    actor = D_8022A974->actors[slot];
+    actor = g_cutscene_scene_manager->actors[slot];
     /* The decoder returns a word. This query uses the low byte of each token. */
     token = (u8)func_00204F34(actor->sourceArt, actor->ownerContext,
                               actor->field_146, actor->field_13A,

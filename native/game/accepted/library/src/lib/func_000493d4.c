@@ -1,11 +1,11 @@
 typedef unsigned short u16;
 typedef unsigned char u8;
-extern void *func_0002dfb8(void *, unsigned int);
+extern void *resource_dma_read(void *, unsigned int);
 extern void *resource_free(void *);
 
 void func_000493d4(u16 *out_group, u16 *out_offset, u8 key)
 {
-    u16 *offsets = func_0002dfb8(0, 0x01A8E7AE);
+    u16 *offsets = resource_dma_read(0, 0x01A8E7AE);
     u16 group = 0;
     u16 offset = 0;
     u16 *entries = offsets + offsets[0];

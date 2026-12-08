@@ -1,9 +1,8 @@
+#include "game/battle_clash.h"
 #include "game/battle_roster_record.h"
 #include "game/battle_record_flag.h"
 #include "game/character_record.h"
 
-extern u8 D_801976DC;
-extern u8 D_801976E8;
 
 void func_0021C074(void *record)
 {
@@ -12,12 +11,12 @@ void func_0021C074(void *record)
     int source_index;
 
     if (battle_actor_is_side_zero(actor)) {
-        source_index = D_801976DC;
+        source_index = g_battle_side0_source.squad_index;
     } else {
-        source_index = D_801976E8;
+        source_index = g_battle_side1_source.squad_index;
     }
     if (source_index < 30) {
-        source = &D_80193BC0[actor->member_index];
+        source = &g_player_character_records[actor->member_index];
         actor->hp = source->record.hp;
         actor->alignment = source->record.alignment;
         actor->strength = source->record.strength;

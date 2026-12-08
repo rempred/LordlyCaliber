@@ -1,11 +1,11 @@
 #include "game/scenario_loader_draw.h"
 #include "game/scenario_18f100_panels.h"
 #include "game/scenario_item_views.h"
+#include "game/map_unit.h"
 #include "game/unit_record_lookup.h"
 
 extern Panel *D_8021B170;
 extern s32 D_801F3658, D_801F0B9C, D_801ED5B0, D_8021B2B0, D_8021B2B4;
-extern void *D_801F0CB0[];
 extern u8 D_8021B290[], D_8021B330[], D_8021B178[], D_8021B180[];
 extern u8 D_802113D8[], D_802110B0[], D_801EB1D0[];
 extern u8 D_80193BD1[][56];
@@ -19,11 +19,11 @@ extern u16 D_80193BEA[][28];
 extern u16 D_80193BEC[][28];
 extern u16 D_80193BEE[][28];
 extern u16 D_80193BF0[][28];
-extern u16 D_80190EBC[];
-extern u8 func_00043100(s32, s32);
-extern s32 func_00044130(s32, s32, s32), func_00044238(s32, s32, s32);
-extern char *func_00044340(s32 attack);
-extern s32 func_00044358(s32 attack);
+extern u16 g_player_soldier_hp_table[];
+extern u8 class_get_item_capacity(s32, s32);
+extern s32 class_get_row_attack_id(s32, s32, s32), class_get_row_attack_count(s32, s32, s32);
+extern char *attack_get_name(s32 attack);
+extern s32 attack_get_category(s32 attack);
 extern u8 func_0004440c(u8 *attacks, s32 primary, s32 secondary, s32 attack, u8 element,
                          u16 stat0, u16 stat1, u16 stat2, u16 stat3);
 extern void func_00153A14(s32 x, s32 y, u16 value, u16 maximum);
@@ -151,7 +151,7 @@ static __inline__ void draw_pool_info(s32 x, s32 y, s32 member, s32 maximum)
             rank = 3;
         }
     }
-    func_00153A14(x + 54, y + 2, D_80190EBC[member], threshold);
+    func_00153A14(x + 54, y + 2, g_player_soldier_hp_table[member], threshold);
     func_00151318(x + 8, y + 2, rank, 1);
 }
 
@@ -161,18 +161,18 @@ void func_0018FB30(Panel *panel, s32 page)
     s32 formation_slot;
     u8 unit_bonus, action_id;
     s32 pool_x;
-    void *unit;
+    MapUnit *unit;
     if (!PANEL_ALPHA(panel, page)) return;
     x = panel->field2C;
     y = panel->field30;
     COMBAT_DRAW_PAIR(0xE7000000, 0);
     func_000523b4(PANEL_ALPHA(panel, page));
-    unit = D_801F0CB0[D_801F3658];
+    unit = g_map_unit_ptrs[D_801F3658];
     member = func_0012DA10(unit);
     if (!member || func_0012DA9C(unit)) {
         unit_bonus = 0;
     } else {
-        unit_bonus = D_80193BC0[D_801971F2[D_801F3658].members[0]].secondary_class_id == 0x21;
+        unit_bonus = g_player_character_records[D_801971F2[D_801F3658].members[0]].secondary_class_id == 0x21;
     }
     member = panel == D_8021B170 ? D_8021B2B0 : D_8021B2B4;
     for (slot = 0; slot < 9; ++slot) {
@@ -213,33 +213,33 @@ attack_bar:
         } else if (member) {
             s32 action_value;
             u8 extra_attacks;
-            func_00151318(x + 45, y + 2, func_00043100(D_80193BD1[member][0], D_80193BD2[member][0]), 1);
+            func_00151318(x + 45, y + 2, class_get_item_capacity(D_80193BD1[member][0], D_80193BD2[member][0]), 1);
             func_0018F100(x + 5, y + 2, x + 19, y + 9, 20, 8);
             func_00151318(x + 20, y + 2, D_80193BD3[member][0], 2);
             func_00153A14(x + 54, y + 2, D_80193BD8[member][0], D_80193BD6[member][0]);
             func_00153ADC(x + 4, y + 10, D_80193BDA[member][0]);
-            func_0004ef34(D_80193BC0[member].name, x + 26, y + 10);
+            func_0004ef34(g_player_character_records[member].name, x + 26, y + 10);
             DRAW_FORMATION_TEXTURE();
             if (slot < 3) { slot = 33; action_value = 2; }
             else if (slot < 6) { slot = 17; action_value = 1; }
             else { slot = 0; action_value = 0; }
             formation_row = action_value;
             func_0018F100(x + 2, y + 26, x + 25, y + 42, 0, slot);
-            action_value = func_00044130(D_80193BD1[member][0], D_80193BD2[member][0], formation_row);
+            action_value = class_get_row_attack_id(D_80193BD1[member][0], D_80193BD2[member][0], formation_row);
             action_id = action_value;
             func_0004440c(&action_id, D_80193BD1[member][0], D_80193BD2[member][0], action_id, D_80193BDA[member][0],
                           D_80193BEA[member][0], D_80193BEC[member][0],
                           D_80193BEE[member][0], D_80193BF0[member][0]);
-            slot = (u8)func_00044358(action_id);
+            slot = (u8)attack_get_category(action_id);
             draw_attack_bar(panel, page, x, y, slot);
             extra_attacks = 0;
             func_000523b4(PANEL_ALPHA(panel, page));
-            func_0004ef34(func_00044340(action_id), x + 26, y + 26);
+            func_0004ef34(attack_get_name(action_id), x + 26, y + 26);
             func_0015394C();
             if (unit_bonus) {
                 extra_attacks += !(D_80193BF3[member][0] & 2);
             }
-            func_00154F0C(x + 115, y + 31, extra_attacks + (u8)func_00044238(D_80193BD1[member][0], D_80193BD2[member][0], formation_row));
+            func_00154F0C(x + 115, y + 31, extra_attacks + (u8)class_get_row_attack_count(D_80193BD1[member][0], D_80193BD2[member][0], formation_row));
         }
     } else {
         DRAW_EMPTY_CARD(panel, page, x, y);

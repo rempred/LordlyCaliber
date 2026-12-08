@@ -3,7 +3,7 @@
 
 extern int func_002015C8(int, int, int, int);
 extern int func_0020161C(int, int, int, int);
-extern int func_000454E0(int);
+extern int equipment_get_element(int);
 extern CombatPosePoolRecord *func_00205C88(CombatPosePoolRecord *, int, int, int, int, int);
 
 static __inline__ int resolve_variant(int a, int variant)
@@ -56,7 +56,7 @@ static __inline__ CombatPosePoolRecord *name(int a, int b, int c, int d, int var
 }
 
 DEFINE_VARIANT_LOOKUP(find_10, field_10, func_0020156C)
-DEFINE_VARIANT_LOOKUP(find_14, field_14, func_000454E0)
+DEFINE_VARIANT_LOOKUP(find_14, field_14, equipment_get_element)
 
 void func_00207658(int *a, int *b, int *d, int *c, int *variants, u32 count)
 {

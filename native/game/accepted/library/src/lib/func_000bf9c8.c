@@ -4,7 +4,7 @@
 #define ITEM_VALUES ((const u16 (*)[16])0x8018C414)
 #define INVENTORY_RECORDS ((InventoryEntry *)0x80196B00)
 #define CLASS_EQUIPMENT_SELECTORS ((EquipmentSelector *)0x801EF288)
-extern s32 func_000415fc(s32 equipment_id);
+extern s32 inventory_find_equipment_index(s32 equipment_id);
 extern void func_00023780(void *destination, u32 bytes);
 
 static inline u32 stored_equipment(const CharacterRecord *character, u8 slot)
@@ -50,9 +50,9 @@ static inline void collect_equipment(s32 character_index, u16 *equipment)
         u32 actual, alternative;
 
         slot = index + 1;
-        actual = stored_equipment(&D_80193BC0[(u8)character_index].record, slot);
+        actual = stored_equipment(&g_player_character_records[(u8)character_index].record, slot);
         equipment[written] = actual;
-        alternative = equipment_with_class_default(slot, (u8)character_index * sizeof(*D_80193BC0), (u32)D_80193BC0);
+        alternative = equipment_with_class_default(slot, (u8)character_index * sizeof(*g_player_character_records), (u32)g_player_character_records);
         equipment[4 + written] = alternative;
         if (equipment[written] == (u16)alternative) {
             equipment[4 + written] = 0;
@@ -79,7 +79,7 @@ s32 func_000bf9c8(s32 character_index, s32 class_index)
 
         if (item_id != 0) {
             int entry;
-            u32 stock = (u16)func_000415fc(item_id);
+            u32 stock = (u16)inventory_find_equipment_index(item_id);
             int available = 0;
 
             if (stock != 0x1FF) {

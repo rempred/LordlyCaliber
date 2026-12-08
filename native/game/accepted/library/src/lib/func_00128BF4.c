@@ -1,14 +1,10 @@
+#include "game/map_unit.h"
 #include "game/unit_cleanup.h"
 
-typedef unsigned char u8;
-typedef unsigned int u32;
-typedef signed int s32;
 typedef float f32;
 typedef struct RuntimeUnit RuntimeUnit;
 
 #define UNIT_FIELD(type, offset) (*(type *)((u8 *)unit + (offset)))
-#define RECORD_FIELD(record, type, offset) (*(type *)((u8 *)(record) + (offset)))
-extern RuntimeUnit *D_801F0CB0[];
 
 void func_00128BF4(RuntimeUnit *unit, s32 index, s32 mode)
 {
@@ -48,8 +44,8 @@ void func_00128BF4(RuntimeUnit *unit, s32 index, s32 mode)
         UNIT_FIELD(s32, 0x58) = field14;
     }
 
-    UNIT_FIELD(f32, 0x4C) = RECORD_FIELD(D_801F0CB0[UNIT_FIELD(s32, 0x84)], f32, 0x08);
-    UNIT_FIELD(f32, 0x50) = RECORD_FIELD(D_801F0CB0[UNIT_FIELD(s32, 0x84)], f32, 0x0C);
-    UNIT_FIELD(f32, 0x54) = RECORD_FIELD(D_801F0CB0[UNIT_FIELD(s32, 0x84)], f32, 0x10);
-    UNIT_FIELD(s32, 0x64) = RECORD_FIELD(D_801F0CB0[UNIT_FIELD(s32, 0x84)], s32, 0x14);
+    UNIT_FIELD(f32, 0x4C) = g_map_unit_ptrs[UNIT_FIELD(s32, 0x84)]->pos[0];
+    UNIT_FIELD(f32, 0x50) = g_map_unit_ptrs[UNIT_FIELD(s32, 0x84)]->pos[1];
+    UNIT_FIELD(f32, 0x54) = g_map_unit_ptrs[UNIT_FIELD(s32, 0x84)]->pos[2];
+    UNIT_FIELD(s32, 0x64) = g_map_unit_ptrs[UNIT_FIELD(s32, 0x84)]->map_cell;
 }

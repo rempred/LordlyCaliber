@@ -5,7 +5,7 @@
  * pairs. This is modified-game C, not a claim of matching retail instructions. */
 #include "game/scenario_item_views.h"
 extern const u16 lc_effect_parameters[15];
-extern u16 D_80190EBC[];
+extern u16 g_player_soldier_hp_table[];
 extern u8 D_80191010[];
 extern s32 rand(void);
 struct CharacterRecord;
@@ -13,7 +13,7 @@ extern void character_apply_level_up(struct CharacterRecord *);
 
 s32 func_00041098(u8 apply, s32 value, u16 item, u8 target)
 {
-    ScenarioCharacter *character = &D_80193BC0[target];
+    ScenarioCharacter *character = &g_player_character_records[target];
     u16 amount;
     s32 current, maximum, parameter;
     u16 *stat;
@@ -22,7 +22,7 @@ s32 func_00041098(u8 apply, s32 value, u16 item, u8 target)
         amount = lc_effect_parameters[item - 1];
         if (apply) {
             if (target >= 100) {
-                u16 step = D_80190EBC[99] / 3U;
+                u16 step = g_player_soldier_hp_table[99] / 3U;
                 s32 segment_size = (u16)(D_80190F82.pool.maximum / 3U);
                 s16 remaining = D_80190F82.pool.values[target - 100];
                 s16 count = 0;
@@ -31,8 +31,8 @@ s32 func_00041098(u8 apply, s32 value, u16 item, u8 target)
                 if (count >= 4) count = 3;
                 if ((u32)(u8)count >= 3) limit = D_80190F82.pool.maximum;
                 else limit = segment_size * (u8)count;
-                if (limit < D_80190EBC[target] + amount) D_80190EBC[target] = limit;
-                else D_80190EBC[target] += amount;
+                if (limit < g_player_soldier_hp_table[target] + amount) g_player_soldier_hp_table[target] = limit;
+                else g_player_soldier_hp_table[target] += amount;
             } else if (character->hp != 0) {
                 if (character->max_hp < character->hp + value)
                     character->hp = character->max_hp;

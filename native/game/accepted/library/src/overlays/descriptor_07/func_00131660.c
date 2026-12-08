@@ -1,13 +1,13 @@
 #include "common/types.h"
-extern s32 func_00045df4(s16);
+extern s32 event_flag_test(s16);
 extern u8 D_801971F2[][25];
 extern u8 D_80193BD1[][56], D_80193BDB[][56], D_80193BD4[][56];
 
 s32 func_00131660(void)
 {
-    if (func_00045df4(5) || func_00045df4(6) || func_00045df4(7)) return 1;
-    if (func_00045df4(8) || func_00045df4(9)) return 1;
-    return func_00045df4(10) != 0;
+    if (event_flag_test(5) || event_flag_test(6) || event_flag_test(7)) return 1;
+    if (event_flag_test(8) || event_flag_test(9)) return 1;
+    return event_flag_test(10) != 0;
 }
 
 static s32 func_001316D0(void *unit)

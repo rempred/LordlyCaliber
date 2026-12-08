@@ -30,7 +30,7 @@ typedef struct {
     BUnit *units[0x38];
     BObj *objs[1];
 } Battle;
-extern Battle *D_8022A974;
+extern Battle *g_cutscene_scene_manager;
 void bzero(void *p, s32 n);
 extern s16 D_8022A994;
 extern u8 D_8018FC19;
@@ -49,8 +49,8 @@ u32 func_0000A510(u8 *dst, const u8 *src);
 void func_002A21E0(void);
 void func_0029C9DC(void) {
     void *raw;
-    D_8022A974 = func_00001330(0x1CB8);
-    bzero(D_8022A974, 0x1CB8);
+    g_cutscene_scene_manager = func_00001330(0x1CB8);
+    bzero(g_cutscene_scene_manager, 0x1CB8);
     D_80227FD8(D_8022A994, 0);
     if (D_8018FC19 == 2) {
         D_8023998C();

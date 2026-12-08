@@ -15,11 +15,11 @@ typedef struct {
     s32 ttl;
     s32 id;
 } Slot1F;
-extern Ctx1F *D_801CE8BC;
+extern Ctx1F *g_battle_scene_context;
 void *func_001F0A9C(s32 id);
 void *D_8009DD38(u32 id);
 void *func_001F0A9C(s32 id) {
-    Slot1F *s = (Slot1F *)D_801CE8BC;
+    Slot1F *s = (Slot1F *)g_battle_scene_context;
     u32 i;
     for (i = 0; i < 16; i++) {
         if (s[i].id == id) {
@@ -28,10 +28,10 @@ void *func_001F0A9C(s32 id) {
         }
     }
     for (i = 0; i < 16; i++) {
-        if ((s = (Slot1F *)D_801CE8BC + i)->id == 0) {
+        if ((s = (Slot1F *)g_battle_scene_context + i)->id == 0) {
             s->id = id;
             s->ttl = 15;
-            return (s = (Slot1F *)D_801CE8BC + i)->data = D_8009DD38(id);
+            return (s = (Slot1F *)g_battle_scene_context + i)->data = D_8009DD38(id);
         }
     }
     return ((void *)0);

@@ -9,14 +9,14 @@ typedef struct {
     s32 listA[0x100];
     s32 nA;
 } Ctx1F;
-extern Ctx1F *D_801CE8BC;
+extern Ctx1F *g_battle_scene_context;
 void func_001F1050(void *v) {
     s32 i;
-    for (i = 0; i < D_801CE8BC->nB; i++) {
-        if (D_801CE8BC->listB[i] == v) {
-            bcopy(&D_801CE8BC->listB[i + 1], &D_801CE8BC->listB[i], (D_801CE8BC->nB - i - 1) * 4);
-            D_801CE8BC->nB--;
-            D_801CE8BC->listB[D_801CE8BC->nB] = 0;
+    for (i = 0; i < g_battle_scene_context->nB; i++) {
+        if (g_battle_scene_context->listB[i] == v) {
+            bcopy(&g_battle_scene_context->listB[i + 1], &g_battle_scene_context->listB[i], (g_battle_scene_context->nB - i - 1) * 4);
+            g_battle_scene_context->nB--;
+            g_battle_scene_context->listB[g_battle_scene_context->nB] = 0;
             return;
         }
     }

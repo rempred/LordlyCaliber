@@ -1,7 +1,7 @@
 #include "game/scenario_item_views.h"
 
 extern u16 D_801953F2;
-extern u16 D_80190EBC[];
+extern u16 g_player_soldier_hp_table[];
 extern u16 D_8019532C[];
 s32 func_00040FF4(u8 alternate, u8 target)
 {
@@ -13,7 +13,7 @@ s32 func_00040FF4(u8 alternate, u8 target)
         remaining = D_8019532C[target];
     } else {
         step = D_80190F82.entries[0] / 3U;
-        remaining = D_80190EBC[target];
+        remaining = g_player_soldier_hp_table[target];
     }
     count = 0;
     while (remaining > 0) { remaining -= step; count++; }

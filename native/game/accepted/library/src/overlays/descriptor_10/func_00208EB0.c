@@ -4,7 +4,7 @@
 typedef unsigned char u8;
 typedef signed int s32;
 extern s32 D_801D06B0[8];
-extern SoundChannel D_800EB0B0;
+extern SoundChannel g_bgm_sound_channel;
 extern SoundChannel D_800EB100;
 extern SoundChannel D_800EB150;
 extern SoundChannel D_800EB1A0;
@@ -13,7 +13,7 @@ extern SoundChannel g_func_0015DF10_match;
 extern SoundChannel g_func_0015DF10_default;
 void func_00208EB0(void) {
     if (D_801D06B0[0] >= 0) {
-        D_800EA6B0(&D_800EB0B0, D_801D06B0[0], 10);
+        D_800EA6B0(&g_bgm_sound_channel, D_801D06B0[0], 10);
     }
     if (D_801D06B0[1] >= 0) {
         D_800EA6B0(&D_800EB100, D_801D06B0[1], 10);

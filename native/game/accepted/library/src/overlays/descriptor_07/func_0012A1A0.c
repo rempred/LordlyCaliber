@@ -1,5 +1,6 @@
 #include "game/unit_cleanup.h"
 #include "game/character_record.h"
+#include "game/army_records.h"
 
 typedef struct {
     u8 reserved[0xA8];
@@ -7,25 +8,15 @@ typedef struct {
     u8 tail[0x14];
 } StageUnit;
 
-typedef struct {
-    u8 field00, flags, squads[5], remaining[4];
-} Legion;
-
-typedef struct {
-    u8 field00, flags, members[5], remaining[18];
-} Squad;
-
 extern u8 D_801969BA[], D_801969BC[], D_801969BD[];
 extern s32 D_801951A8;
 extern StageUnit D_801910F0[];
-extern u16 D_80190EBC[];
+extern u16 g_player_soldier_hp_table[];
 extern void *resource_free(void *);
 extern void func_80093380(void *, u32);
-extern Legion D_801969B8[];
-#define LEGIONS D_801969B8
-extern Squad D_801971F0[];
-#define SQUADS D_801971F0
-#define CHARACTERS D_80193BC0
+#define LEGIONS g_legion_records
+#define SQUADS g_squad_records
+#define CHARACTERS g_player_character_records
 
 void func_0012A1A0(void)
 {
@@ -56,12 +47,12 @@ void func_0012A1A0(void)
     offset_plus_one = 1;
     /* This equivalent stride update keeps the independent row counters in retail order. */
     for (; index < 10;
-         squads += 11, row_offset = sizeof(Legion) - (u32)-row_offset, offset_plus_three += 11,
+         squads += 11, row_offset = sizeof(LegionRecord) - (u32)-row_offset, offset_plus_three += 11,
          offset_plus_two += 11, index++, offset_plus_one += 11) {
         int slot;
-        if (!(((Legion *)((u8 *)LEGIONS + row_offset))->flags & 1)) continue;
-        ((Legion *)((u8 *)LEGIONS + row_offset))->flags &= ~4;
-        if (((Legion *)((u8 *)LEGIONS + row_offset))->flags & 0x80) continue;
+        if (!(((LegionRecord *)((u8 *)LEGIONS + row_offset))->flags & 1)) continue;
+        ((LegionRecord *)((u8 *)LEGIONS + row_offset))->flags &= ~4;
+        if (((LegionRecord *)((u8 *)LEGIONS + row_offset))->flags & 0x80) continue;
         slot = 0;
         {
             u8 *legion_base;
@@ -79,7 +70,7 @@ void func_0012A1A0(void)
                     if (slot == 0) {
                         SQUADS[member].flags &= ~2;
                         legion_base = squad_slot_zero - 2;
-                        func_80093380((u8 *)((u32)legion_offset + (u32)legion_base), sizeof(Legion));
+                        func_80093380((u8 *)((u32)legion_offset + (u32)legion_base), sizeof(LegionRecord));
                         break;
                     }
                     switch (slot) {
@@ -108,11 +99,11 @@ void func_0012A1A0(void)
                 }
             }
         }
-        if (((Legion *)((u8 *)LEGIONS + row_offset))->squads[0] != empty) {
+        if (((LegionRecord *)((u8 *)LEGIONS + row_offset))->squads[0] != empty) {
             u8 *cursor, *end, *followers_cursor, *member_end;
             int capacity = 0, followers;
-            u16 *counts = D_80190EBC;
-            commander = SQUADS[((Legion *)((u8 *)LEGIONS + row_offset))->squads[0]].members;
+            u16 *counts = g_player_soldier_hp_table;
+            commander = SQUADS[((LegionRecord *)((u8 *)LEGIONS + row_offset))->squads[0]].members;
             member_end = commander + 5;
             do {
                 int id = *commander++;

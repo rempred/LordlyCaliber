@@ -17,7 +17,7 @@ extern void func_00054e24(s32 a, u16 kind, s16 x, s16 y, s16 w, s16 h,
 static __inline__ s32 unit_location(Q7Unit *unit)
 {
     if (!(unit->flags & 0x40)) return unit->location;
-    return D_801F0CB0[D_801969BA[func_0012E968(unit)][0]]->location;
+    return g_map_unit_ptrs[D_801969BA[func_0012E968(unit)][0]]->location;
 }
 
 void func_0018EBB8(void)
@@ -28,10 +28,10 @@ void func_0018EBB8(void)
     s32 slot, previous;
     if (D_8021B5A0 == -100) {
         D_801F0DE0 = 4;
-        D_801F0FE1 = func_0012F530(*(Q7Unit **)((u32)D_801F0CB0 + D_801F3658 * 4));
+        D_801F0FE1 = func_0012F530(*(Q7Unit **)((u32)g_map_unit_ptrs + D_801F3658 * 4));
         D_801F0FDF = 5;
         D_801F0FE0 = 4;
-        unit = *(Q7Unit **)((u32)D_801F0CB0 + D_801F3658 * 4);
+        unit = *(Q7Unit **)((u32)g_map_unit_ptrs + D_801F3658 * 4);
         location = unit_location(unit);
         if ((D_801951B0[location].flags & 0x100) || (D_801951B0[location].flags & 0x200)) {
             u8 *count = &D_801F0FE0;
@@ -41,7 +41,7 @@ void func_0018EBB8(void)
             flags = 0;
         } while (0);
         for (index = 0; index < 30; index++) {
-            other = D_801F0CB0[index];
+            other = g_map_unit_ptrs[index];
             if (unit->source_index != index && (other->flags & 1) && (other->flags & 0x12) == 0x10 &&
                 unit_location(other) == location) {
                 u8 found = flags | 1;

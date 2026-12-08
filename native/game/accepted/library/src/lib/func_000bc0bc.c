@@ -1,8 +1,7 @@
-#include "common/types.h"
+#include "game/army_org.h"
 
 extern u16 D_801EF2CC[];
 extern u8 D_80196A76[], D_801EF370[];
-extern u8 *D_80196AF8;
 void bzero(void *dest, s32 size);
 
 static inline int first_set_bit(u16 bits)
@@ -78,7 +77,7 @@ u16 func_000bc0bc(void)
         for (index = 0, frame_byte = (u32)seen; index < 9; index++, frame_byte++) {
             /* The ninth byte is the high byte of the return address saved in this frame. */
             if (*(u8 *)frame_byte) {
-                (D_80196AF8 + category_cursor++)[0x1E00] = index + 1;
+                (g_army_org_workspace + category_cursor++)[0x1E00] = index + 1;
             }
         }
     }

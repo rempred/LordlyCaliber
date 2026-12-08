@@ -1,3 +1,4 @@
+#include "game/army_records.h"
 #include "game/scenario_1b_scene.h"
 #include "game/scenario_1b_resources.h"
 #include "game/character_record.h"
@@ -9,7 +10,6 @@
 #include "game/character_display_records.h"
 #include "game/character_equipment_preview.h"
 
-extern u8 D_801971F0[][25], D_801969B8[][11];
 extern u16 *D_800C4BDC, *D_801F0CA0;
 extern u8 D_8021C74D, D_8021C7FB, D_8021C7FC, D_8021C988, D_8021C9B1;
 extern u8 D_8021C9B2, D_8021C9B3, D_8021C9B4, *D_8021C9B8;
@@ -21,13 +21,13 @@ void *resource_free(void *);
 s32 rand(void);
 s32 func_001B5FE0(void);
 void func_00052284(Panel *);
-s32 func_000415fc(s32);
+s32 inventory_find_equipment_index(s32);
 u8 func_00045514(s32);
 void func_00131B50(u16);
 int func_00129068(u8 *);
 u8 func_001291B4(u8 *);
-#define MEMBER(i) D_80193BC0[(i)].record
-#define CLASS(i) g_func_0019554C_class_records[(i)]
+#define MEMBER(i) g_player_character_records[(i)].record
+#define CLASS(i) g_class_records[(i)]
 #define IN_MASK(i) (D_8021C9C0_mask[(i) / 64] & (s32)(1U << ((i) % 64)))
 
 static inline void reset_scan(void)
@@ -41,21 +41,21 @@ static inline void reset_scan(void)
 static inline void add_equipped(u16 item)
 {
     if (item) {
-        u16 index = func_000415fc(item);
+        u16 index = inventory_find_equipment_index(item);
         if (index != 0x1FF) {
-            D_80196B00[index].equipped_count++;
-            if (D_80196B00[index].equipped_count >= 100)
-                D_80196B00[index].equipped_count = 99;
+            g_equipment_inventory[index].equipped_count++;
+            if (g_equipment_inventory[index].equipped_count >= 100)
+                g_equipment_inventory[index].equipped_count = 99;
         }
     }
 }
 static inline void remove_equipped(u16 item)
 {
     if (item) {
-        u16 index = func_000415fc(item);
-        D_80196B00[index].equipped_count--;
+        u16 index = inventory_find_equipment_index(item);
+        g_equipment_inventory[index].equipped_count--;
         if (!func_00045514(item))
-            D_80196B00[index].total_count--;
+            g_equipment_inventory[index].total_count--;
     }
 }
 void func_001B6538(void)
@@ -176,7 +176,7 @@ void func_001B6538(void)
                 u8 *begin, *cursor, *limit;
                 member = 0;
                 found = 0;
-                begin = &D_801971F0[0][2];
+                begin = g_squad_records[0].members;
                 do {
                     cursor = begin;
                     limit = begin + 5;
@@ -188,19 +188,19 @@ void func_001B6538(void)
                         cursor++;
                     } while ((s32)cursor < (s32)limit);
                     member++;
-                    begin += 25;
+                    begin += sizeof(SquadRecord);
                 } while (member < 30);
             }
         unit_search_done:
             if (found) {
-                u8 formation = func_00129068(D_801971F0[member]);
+                u8 formation = func_00129068((u8 *)&g_squad_records[member]);
                 DisplayUnit *state;
-                D_801971F0[member][24] = formation;
-                state = D_801F0CB0[member];
+                g_squad_records[member].field_18 = formation;
+                state = g_map_unit_ptrs[member];
                 state->field_70 = formation;
                 if (state->flags & 0x40) {
-                    u8 *row = D_801969B8[func_0012E968(state)];
-                    row[9] = func_001291B4(row);
+                    LegionRecord *row = &g_legion_records[func_0012E968(state)];
+                    row->move_type = func_001291B4((u8 *)row);
                 }
             }
             if (++D_8021C7FB == D_8021C9B2)

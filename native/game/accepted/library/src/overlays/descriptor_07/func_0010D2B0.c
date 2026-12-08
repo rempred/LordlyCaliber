@@ -1,7 +1,6 @@
 #include "common/types.h"
-typedef struct { u32 flags; u8 index; } MapUnit;
-extern MapUnit *D_801F0CB0[];
-extern s32 D_801F367C, D_801F0DE0, D_801F3658, D_801F0E00;
+#include "game/map_unit.h"
+extern s32 D_801F0DE0, D_801F3658, D_801F0E00;
 extern s32 *D_801F39A8;
 extern s8 D_801F3680;
 extern u8 D_801F3674;
@@ -18,9 +17,9 @@ void func_0010D2B0(void)
     s32 i, count, remaining, limit;
     if (list) {
         count = 0;
-        for (i = 0; i < D_801F367C; ++i) {
-            MapUnit *unit = D_801F0CB0[i];
-            if ((unit->flags & 1) && unit->index < 30)
+        for (i = 0; i < g_map_unit_active_count; ++i) {
+            MapUnit *unit = g_map_unit_ptrs[i];
+            if ((unit->flags & 1) && unit->squad_index < 30)
                 count += (unit->flags & 0x30) == 0x30;
             if (!(unit->flags & 0x11))
                 func_00147BDC(unit);

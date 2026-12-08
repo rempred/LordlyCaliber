@@ -4,7 +4,7 @@ extern u16 D_8019715E;
 extern u8 *D_8022A970;
 void *resource_alloc(u32 size);
 void bzero(void *memory, s32 size);
-void *func_0002e138(u32 key);
+void *resource_load_decompressed(u32 key);
 void func_00052484(Panel *, s32);
 void func_00054b84(Panel *, s32);
 
@@ -37,14 +37,14 @@ static __inline__ PanelContent *install_choices(Panel *panel, s32 key, PanelSlot
 static __inline__ void install_resources(u8 alternate)
 {
     void **resources;
-    *(void ***)((u8 *)D_8022A974 + 0x14) = resource_alloc(3 * sizeof(void *));
-    resources = *(void ***)((u8 *)D_8022A974 + 0x14);
+    *(void ***)((u8 *)g_cutscene_scene_manager + 0x14) = resource_alloc(3 * sizeof(void *));
+    resources = *(void ***)((u8 *)g_cutscene_scene_manager + 0x14);
     if (!alternate)
-        resources[0] = func_0002e138(0x01DEE82C);
+        resources[0] = resource_load_decompressed(0x01DEE82C);
     else
-        resources[0] = func_0002e138(0x01DF7BF8);
-    resources[2] = func_0002e138(0x01DC873E);
-    resources[1] = func_0002e138(0x01DCB92C);
+        resources[0] = resource_load_decompressed(0x01DF7BF8);
+    resources[2] = resource_load_decompressed(0x01DC873E);
+    resources[1] = resource_load_decompressed(0x01DCB92C);
 }
 
 void func_002A6150(s32 slot_index, s32 preset)
@@ -53,7 +53,7 @@ void func_002A6150(s32 slot_index, s32 preset)
     PanelSlot *slot;
     Panel *panel = 0;
     if (preset == 3) {
-        slot = D_8022A974->slots[slot_index];
+        slot = g_cutscene_scene_manager->slots[slot_index];
         if (slot) {
             Panel *node;
             u8 found = 0;
@@ -67,7 +67,7 @@ void func_002A6150(s32 slot_index, s32 preset)
     func_00283748(slot_index);
     {
         PanelSlot *allocated = resource_alloc(sizeof(*slot));
-        D_8022A974->slots[slot_index] = allocated;
+        g_cutscene_scene_manager->slots[slot_index] = allocated;
         slot = allocated;
     }
     bzero(slot, sizeof(*slot));

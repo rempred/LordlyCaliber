@@ -1,10 +1,10 @@
 #include "common/types.h"
 #include "game/cutscene_audio_envelope.h"
 
-extern s32 func_00045df4(s16 flag);
+extern s32 event_flag_test(s16 flag);
 extern s32 func_00283DF0(void);
 extern void func_00286524(void);
-extern void func_00045d78(s32 flag, s32 value);
+extern void event_flag_set(s32 flag, s32 value);
 extern s32 func_00046694(s32 mask);
 extern u8 func_002836BC(void);
 extern void func_8007337C(void);
@@ -21,11 +21,11 @@ void func_0004e834(void)
 {
     s32 state;
     func_00283350();
-    if (func_00045df4(0xB3) == 1 && (u8)func_00283DF0() != 1 &&
+    if (event_flag_test(0xB3) == 1 && (u8)func_00283DF0() != 1 &&
         (D_800E8100 & 0x1000) && D_8022A998 != 1) {
         func_00286524();
         D_8022A999 = 1;
-        func_00045d78(0xB4, 1);
+        event_flag_set(0xB4, 1);
     }
     if (D_8018F1A4) {
         if ((u8)func_00283DF0() != 1 && (D_800E8100 & 0x4000) && D_8022A998 != 1) {

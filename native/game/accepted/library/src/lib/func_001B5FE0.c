@@ -4,7 +4,7 @@ typedef struct {
     u8 equipped;
     u8 count;
 } StockEntry;
-extern StockEntry D_80196B00[];
+extern StockEntry g_equipment_inventory[];
 int D_8016B6FC(int);
 s32 func_001B5FE0(void) {
     u16 ids[4];
@@ -16,7 +16,7 @@ s32 func_001B5FE0(void) {
     for (i = 0; i < 4; i++) {
         if (ids[i] != 0) {
             u16 s = D_8016B6FC(ids[i]);
-            if (s >= 0x117 || !(D_80196B00[s].count > D_80196B00[s].equipped)) {
+            if (s >= 0x117 || !(g_equipment_inventory[s].count > g_equipment_inventory[s].equipped)) {
                 return 0;
             }
         }

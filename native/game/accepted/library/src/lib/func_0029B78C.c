@@ -20,17 +20,17 @@ typedef struct {
     u8 unk1A4C[0x168];
     void *p1BB4[20];
 } Battle29;
-extern Battle29 *D_8022A974;
+extern Battle29 *g_cutscene_scene_manager;
 void *func_00001330(unsigned int size);
 void *func_000016C4(void *p);
 void func_0029B78C(s32 *a) {
     s16 i = (*(s16 *)((u8 *)(a) + (2)));
     u8 *p;
-    if (D_8022A974->p1944[i] != ((void *)0)) {
-        func_000016C4(D_8022A974->p1944[i]);
+    if (g_cutscene_scene_manager->p1944[i] != ((void *)0)) {
+        func_000016C4(g_cutscene_scene_manager->p1944[i]);
     }
     p = func_00001330(7);
-    D_8022A974->p1944[i] = p;
+    g_cutscene_scene_manager->p1944[i] = p;
     p[0] = a[7];
     p[1] = a[1];
     p[2] = a[2];

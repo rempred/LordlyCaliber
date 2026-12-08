@@ -22,7 +22,7 @@ void func_0027F3EC(Obj27 *object)
         Ovl16ListEntry *entry = list->entries[slot];
         if (ovl16_entry_mark(list, entry)) {
             if (slot == *(s16 *)((u8 *)object + 0x10)) {
-                u8 kind = func_00043d1c(entry->primary_class_id.bytes.low, entry->secondary_class_id.bytes.low);
+                u8 kind = class_get_unit_size(entry->primary_class_id.bytes.low, entry->secondary_class_id.bytes.low);
                 if (kind == 2) {
                     y += 7;
                 } else {
@@ -31,7 +31,7 @@ void func_0027F3EC(Obj27 *object)
                 ovl16_draw_cursor(x - 16, y + 2, 1);
                 break;
             }
-            if (func_00043d1c(entry->primary_class_id.bytes.low, entry->secondary_class_id.bytes.low) == 2) {
+            if (class_get_unit_size(entry->primary_class_id.bytes.low, entry->secondary_class_id.bytes.low) == 2) {
                 y += 28 + 8;
             } else {
                 y += 24 + 12;

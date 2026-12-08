@@ -1,7 +1,4 @@
-typedef unsigned char u8;
-typedef unsigned short u16;
-typedef signed int s32;
-typedef unsigned int u32;
+#include "game/army_records.h"
 typedef float f32;
 typedef struct {
     signed char *name;
@@ -59,47 +56,11 @@ typedef struct {
     u8 fatigue;
     u8 status;
 } Character;
-extern ClassData g_func_0019554C_class_records[];
-typedef struct {
-    u8 unk0;
-    u8 flags;
-    u8 members[5];
-    u8 pos[5];
-    u8 harmony;
-    u8 items[10];
-    u8 strategy;
-    u8 legion;
-} SquadRec;
+extern ClassData g_class_records[];
 typedef struct {
     Character c;
     u8 unk34[4];
 } PlayerChar;
-typedef struct {
-    u32 flags;
-    u8 squad;
-    u8 unk05[3];
-    f32 x;
-    f32 y;
-    f32 z;
-    s32 unk14;
-    u8 unk18[0x34];
-    f32 savedX;
-    f32 savedY;
-    f32 savedZ;
-    u8 unk58[0xC];
-    s32 unk64;
-    u8 unk68[0x18];
-    s32 unk80;
-    s32 unk84;
-    u8 unk88[9];
-    u8 unk91;
-    u8 unk92;
-    u8 unk93[0x15];
-    s32 *ids;
-    u8 unkAC[0xE];
-    u8 unkBA;
-} MapUnit;
-extern SquadRec g_func_001957D0_source_records[];
 extern PlayerChar D_80193BC0_copy[];
 extern Character D_80195560_copy[];
 s32 func_001314D0(void *u, u16 id) {
@@ -114,7 +75,7 @@ s32 func_001314D0(void *u, u16 id) {
     }
     sq = ((u8 *)u)[4];
     player = sq < 30;
-    m = g_func_001957D0_source_records[sq].members;
+    m = g_squad_records[sq].members;
     end = m + 5;
     do {
         s32 k = *m;
@@ -131,10 +92,10 @@ s32 func_001314D0(void *u, u16 id) {
         if (c->items[0] == id || c->items[1] == id || c->items[2] == id || c->items[3] == id) {
             goto found;
         }
-        if (g_func_0019554C_class_records[c->cls].baseClass != 0) {
-            cls = &g_func_0019554C_class_records[c->baseCls];
+        if (g_class_records[c->cls].baseClass != 0) {
+            cls = &g_class_records[c->baseCls];
         } else {
-            cls = &g_func_0019554C_class_records[c->cls];
+            cls = &g_class_records[c->cls];
         }
         if (cls->defaultItems[0] == id || cls->defaultItems[1] == id || cls->defaultItems[2] == id ||
             cls->defaultItems[3] == id) {

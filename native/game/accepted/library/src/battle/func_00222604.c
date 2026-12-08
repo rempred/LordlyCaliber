@@ -35,7 +35,7 @@ s32 func_00222604(void *record, s32 incoming_flags)
         if (selector == 0xFF) {
             predicate = battle_actor_has_flag_9(record) != 0;
         } else {
-            predicate = func_00045e5c(((BattleRosterRecord *)record)->primary_class_id.bytes.low, selector) != 0;
+            predicate = class_ids_are_equivalent(((BattleRosterRecord *)record)->primary_class_id.bytes.low, selector) != 0;
         }
         result &= 0 - predicate;
     }

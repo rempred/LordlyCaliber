@@ -54,7 +54,7 @@ void func_001B60AC(Panel *panel, s32 page)
     PAIR(0xE7000000, 0);
     func_000523b4(PANEL_ALPHA(panel, page));
     bzero(name, 21);
-    sprintf(name, D_8021C93C, D_80193BC0[(s8)panel->field22].record.name);
+    sprintf(name, D_8021C93C, g_player_character_records[(s8)panel->field22].record.name);
     if (D_8021C9B4) {
         func_0004ef34(name, x + 52, y + 8);
         func_0004ef34(D_801ED404, x + 52, y + 24);

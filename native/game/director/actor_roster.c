@@ -1,7 +1,7 @@
 #include "actor_roster.h"
 #include "game/accepted/library/include/game/class_comparison.h"
 int lordly_roster_same(uint8_t a, uint8_t b) {
-    return func_00045e5c(a, b);
+    return class_ids_are_equivalent(a, b);
 }
 int lordly_roster_select(int32_t wanted[2], uint32_t flags, int32_t source) {
     const int deployed = (flags >> 8) & 1, leader = (flags >> 9) & 1;

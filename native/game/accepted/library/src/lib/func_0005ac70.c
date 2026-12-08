@@ -1,3 +1,5 @@
+#include "game/army_records.h"
+#include "game/battle_clash.h"
 #include "game/character_record.h"
 
 typedef struct { u8 rows[8][6]; } PackedRows;
@@ -9,8 +11,8 @@ extern u32 D_80196A58[];
 extern u8 D_80196AA7[];
 extern u8 D_801939D0, D_801939D1, D_801939D7, D_80196A9A;
 extern u8 D_80196AA5, D_80196AA6, D_801936AB, D_801936A7;
-extern u8 D_80190F80[], D_80190F81, D_80193C09, D_80193C0A, D_80193C2C, D_80197711;
-extern u8 D_801971F0[], D_801969B8[], D_80196B00[], D_80193AB0[], D_801977D8[], D_80197710[];
+extern u8 D_80190F81, D_80193C09, D_80193C0A, D_80193C2C, D_80197711;
+extern u8 g_equipment_inventory[], g_character_roster_order[];
 extern u16 D_80196A9C[4], D_80196A9E, D_80196AA0, D_80196AA2, D_80196A70, D_80190F82;
 extern u8 *D_80193A8C;
 extern u32 D_80196A6C;
@@ -51,22 +53,22 @@ void func_0005ac70(void)
             D_80196AA7[output++] = packed.rows[row][col] | (packed.rows[row][col + 1] << 4);
         }
     }
-    func_80093380(D_80193BC0, 0x15e0);
-    func_80093380(D_801971F0, 0x4e2);
-    func_80093380(D_801969B8, 0x6e);
-    func_80093380(D_80190F80, 0x16c);
-    func_80093380(D_80196B00, 0x458);
-    func_80093380(D_80193AB0, 10);
-    func_80093380(D_801977D8, 0x1e);
-    func_80093380(D_80197710, 0x64);
-    D_80193BC0[0].record.secondary_class_id = 1;
-    D_80193BC0[0].record.primary_class_id = 1;
-    func_0004501C(&D_80193BC0[0].record, 3);
+    func_80093380(g_player_character_records, 0x15e0);
+    func_80093380(g_squad_records, 0x4e2);
+    func_80093380(g_legion_records, 0x6e);
+    func_80093380(&g_player_soldier_pool, 0x16c);
+    func_80093380(g_equipment_inventory, 0x458);
+    func_80093380(g_army_legion_order, 10);
+    func_80093380(g_army_squad_order, 0x1e);
+    func_80093380(g_character_roster_order, 0x64);
+    g_player_character_records[0].record.secondary_class_id = 1;
+    g_player_character_records[0].record.primary_class_id = 1;
+    character_init_stats_to_level(&g_player_character_records[0].record, 3);
     D_80190F81 = 60;
-    D_80190F80[0] = 60;
+    g_player_soldier_pool.total_count = 60;
     D_80193C09 = 81;
     D_80193C0A = 81;
     D_80193C2C = 1;
     D_80197711 = 1;
-    D_80190F82 = D_80193BC0[0].record.max_hp;
+    D_80190F82 = g_player_character_records[0].record.max_hp;
 }

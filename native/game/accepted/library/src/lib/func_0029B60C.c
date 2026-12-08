@@ -20,14 +20,14 @@ typedef struct {
     u8 unk1A4C[0x168];
     void *p1BB4[20];
 } Battle29;
-extern Battle29 *D_8022A974;
+extern Battle29 *g_cutscene_scene_manager;
 void *func_000016C4(void *p);
 void D_801C22E8(s32 a);
 void func_0029B60C(void) {
-    if (D_8022A974->grid != ((void *)0)) {
-        func_000016C4(D_8022A974->grid->data);
-        func_000016C4(D_8022A974->grid);
-        D_8022A974->grid = ((void *)0);
+    if (g_cutscene_scene_manager->grid != ((void *)0)) {
+        func_000016C4(g_cutscene_scene_manager->grid->data);
+        func_000016C4(g_cutscene_scene_manager->grid);
+        g_cutscene_scene_manager->grid = ((void *)0);
         D_801C22E8(1);
     }
 }

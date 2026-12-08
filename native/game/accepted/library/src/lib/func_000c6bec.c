@@ -2,7 +2,7 @@
 
 typedef float f32;
 void *resource_free(void *resource);
-extern u8 * volatile D_80196AF8;
+extern u8 * volatile g_army_org_workspace;
 
 void func_000c6bec(s32 resource_index, s32 grayscale)
 {
@@ -14,18 +14,18 @@ void func_000c6bec(s32 resource_index, s32 grayscale)
     void *resource;
     u32 index;
 
-    early_data = D_80196AF8;
+    early_data = g_army_org_workspace;
     active_index = *(u16 *)(early_data + 0x24EC);
     resource = *(void **)(early_data + (active_index * 4) + 0x68);
     if (resource != 0) {
         resource_free(resource);
-        early_data = D_80196AF8;
+        early_data = g_army_org_workspace;
         active_index = *(u16 *)(early_data + 0x24EC);
         *(void **)(early_data + (active_index * 4) + 0x68) = 0;
     }
 
     resource = func_00045ae0(resource_index & 0xFF, *(u8 *)0x801939D3, &loaded_pixels);
-    data = D_80196AF8;
+    data = g_army_org_workspace;
     active_index = *(u16 *)(data + 0x24EC);
     *(void **)(data + (active_index * 4) + 0x68) = resource;
     active_index = *(u16 *)(data + 0x24EC);

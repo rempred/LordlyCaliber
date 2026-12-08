@@ -31,25 +31,25 @@ typedef struct {
     u8 fields1BB4[0xA0];
     SceneTransform *transforms[20];
 } AnimationScene;
-extern AnimationScene *D_8022A974;
+extern AnimationScene *g_cutscene_scene_manager;
 void *resource_free(void *);
 
 
 extern void *resource_alloc(u32 bytes);
-extern void *func_0002dfb8(void *buffer, u32 key);
-extern u32 func_0002def4(u32 key);
-extern void *func_0002e138(u32 key);
+extern void *resource_dma_read(void *buffer, u32 key);
+extern u32 resource_read_header_size(u32 key);
+extern void *resource_load_decompressed(u32 key);
 extern s32 func_002B118C(void);
 
 static __inline__ s32 *read_animation(s32 resource)
 {
     u32 *directory;
     s32 *data;
-    directory = func_0002dfb8(0, 0x019A63EC);
-    if (func_0002def4(directory[resource]) == 0) {
+    directory = resource_dma_read(0, 0x019A63EC);
+    if (resource_read_header_size(directory[resource]) == 0) {
         return 0;
     } else {
-        data = func_0002e138(directory[resource]);
+        data = resource_load_decompressed(directory[resource]);
         resource_free(directory);
     }
     return data;
@@ -61,11 +61,11 @@ s32 func_002B1028(s32 resource, s32 sequence, s32 duration)
     s32 *data;
     s32 index;
 
-    if (D_8022A974->animation) {
-        resource_free(D_8022A974->animation->allocation);
-        resource_free(D_8022A974->animation);
+    if (g_cutscene_scene_manager->animation) {
+        resource_free(g_cutscene_scene_manager->animation->allocation);
+        resource_free(g_cutscene_scene_manager->animation);
     }
-    animation = D_8022A974->animation = resource_alloc(sizeof(*animation));
+    animation = g_cutscene_scene_manager->animation = resource_alloc(sizeof(*animation));
     data = read_animation(resource);
     animation->allocation = data;
     {

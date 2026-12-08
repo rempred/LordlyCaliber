@@ -1,3 +1,4 @@
+#include "game/army_org.h"
 #include "game/character_record.h"
 #include "game/class_field_lookups.h"
 #include "game/indexed_record_lookup.h"
@@ -12,9 +13,8 @@ extern u8 D_801939D4, D_801939D5, D_801939D6, D_801939D8, D_801939E8;
 extern s32 D_8019391C[], D_801939DC, D_801939E4;
 extern u16 D_801939DE;
 extern u8 D_80193A90[];
-extern u8 *D_80196AF8;
 
-extern u8 func_00043b2c(int primary_class_id, int secondary_class_id);
+extern u8 class_get_front_row_attack_id(int primary_class_id, int secondary_class_id);
 extern u8 D_8016DEC4(int primary_class_id, int secondary_class_id);
 extern int D_8016E230(int primary_class_id, int secondary_class_id, int mode);
 extern u8 D_8016E470(int action, int item0, int item1, int item2, u16 item3);
@@ -41,9 +41,9 @@ s32 func_00055b28(u8 *source, u8 *destination, const u8 *supplied_text)
 
     selected_index &= -(selected_index < 100);
     if (pool == 0) {
-        record = &D_80193BC0[selected_index].record;
+        record = &g_player_character_records[selected_index].record;
     } else {
-        record = &D_80195560[(u8)selected_index];
+        record = &g_scenario_character_records[(u8)selected_index];
     }
 
     input = source;
@@ -109,7 +109,7 @@ s32 func_00055b28(u8 *source, u8 *destination, const u8 *supplied_text)
             switch (code) {
             case 0x3031: {
                 D_801939E8 = 0;
-                action_id = func_00043b2c(record->primary_class_id, record->secondary_class_id);
+                action_id = class_get_front_row_attack_id(record->primary_class_id, record->secondary_class_id);
                 D_8016E50C(&action, record->primary_class_id, record->secondary_class_id, (u8)action_id,
                             record->element, record->equipment_slot_0, record->equipment_slot_1,
                             record->equipment_slot_2, record->equipment_slot_3);
@@ -140,28 +140,28 @@ s32 func_00055b28(u8 *source, u8 *destination, const u8 *supplied_text)
                 output = func_000559f8(output, 0x01DE5EDC, record->element + 19);
                 break;
             case 0x3036:
-                if (D_8016DEC4(D_80193BC0[1].record.primary_class_id,
-                               D_80193BC0[1].record.secondary_class_id) == 2) {
+                if (D_8016DEC4(g_player_character_records[1].record.primary_class_id,
+                               g_player_character_records[1].record.secondary_class_id) == 2) {
                     output = func_000559f8(output, 0x01DE5EDC, 86);
                     break;
                 }
                 break;
             case 0x3037: {
-                u8 *menu = D_80196AF8;
-                u8 *menu_row = menu + D_801939D5 * 0x36;
-                output = func_000559f8(output, 0x01DE5EDC, menu_row[0x1199] - 1);
+                u8 *menu = g_army_org_workspace;
+                ArmyOrgWorkspace *menu_row = (ArmyOrgWorkspace *)(menu + D_801939D5 * (s32)sizeof(ArmyOrgSquad));
+                output = func_000559f8(output, 0x01DE5EDC, menu_row->squads[0].field_1D - 1);
                 break;
             }
             case 0x3038: {
-                u8 *menu = D_80196AF8;
-                u8 *menu_row = menu + D_801939D6 * 0xE;
-                output = func_000559f8(output, 0x01DE5EDC, menu_row[0x10DB] + 6);
+                u8 *menu = g_army_org_workspace;
+                ArmyOrgWorkspace *menu_row = (ArmyOrgWorkspace *)(menu + D_801939D6 * (s32)sizeof(ArmyOrgLegion));
+                output = func_000559f8(output, 0x01DE5EDC, menu_row->legions[0].field_07 + 6);
                 break;
             }
             case 0x3039: {
-                u8 *menu = D_80196AF8;
-                u8 *menu_row = menu + D_801939D6 * 0xE;
-                output = func_000559f8(output, 0x01DE5EDC, menu_row[0x10DE] - 1);
+                u8 *menu = g_army_org_workspace;
+                ArmyOrgWorkspace *menu_row = (ArmyOrgWorkspace *)(menu + D_801939D6 * (s32)sizeof(ArmyOrgLegion));
+                output = func_000559f8(output, 0x01DE5EDC, menu_row->legions[0].field_0A - 1);
                 break;
             }
             case 0x3130: {
@@ -176,7 +176,7 @@ s32 func_00055b28(u8 *source, u8 *destination, const u8 *supplied_text)
                 equipment[3] = record->equipment_slot_3;
                 slot = 0;
                 item = equipment;
-                fallback = g_func_0018B494_equipment_selectors;
+                fallback = g_class_default_equipment_getters;
 
                 /* The explicit back edge preserves the compiler's saved-register allocation. */
 next_equipment_slot:
@@ -208,23 +208,23 @@ next_equipment_slot:
                 output = func_000559f8(output, 0x01DE7414, 3);
                 break;
             case 0x3135:
-                text = D_80193BC0[D_801939D4].record.name;
+                text = g_player_character_records[D_801939D4].record.name;
                 func_8009C550(output, text);
                 output += func_80093460((const s8 *)text);
                 break;
             case 0x3136:
-                output = func_000559f8(output, 0x01DE5EDC, D_80196AF8[0x9D] + 83);
+                output = func_000559f8(output, 0x01DE5EDC, g_army_org_workspace[0x9D] + 83);
                 break;
             case 0x3137:
-                text = D_80193BC0[1].record.name;
+                text = g_player_character_records[1].record.name;
                 goto append_text;
             case 0x3138:
                 func_8009C550(output, supplied_text);
                 output += func_80093460((const s8 *)supplied_text);
                 break;
             case 0x3139: {
-                u16 class_id = *(u16 *)(D_80196AF8 + 0x5E8);
-                text = *(const u8 *const *)&g_func_0019554C_class_records[class_id];
+                u16 class_id = *(u16 *)(g_army_org_workspace + 0x5E8);
+                text = *(const u8 *const *)&g_class_records[class_id];
                 goto append_text;
             }
             case 0x3230:

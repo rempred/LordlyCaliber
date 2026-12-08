@@ -1,35 +1,34 @@
-typedef unsigned char u8;
-typedef unsigned short u16;
-typedef signed int s32;
-extern u8 *D_80196AF8;
+#include "game/army_org.h"
+
 s32 func_000bd26c(s32 row);
 void func_000bafa0(void);
 void func_000bb0cc(void);
 void func_000badd4(void);
 u16 func_000bacec(void);
+
 void func_000b7360(void) {
     s32 i;
     s32 k;
-    u8 *row;
-    u8 *rec;
+    ArmyOrgLegion *row;
+    ArmyOrgSquad *rec;
     u8 u;
     for (i = 0; i < 10; i++) {
-        row = D_80196AF8 + 0x10D4 + i * 14;
-        if (row[8] == 0) {
+        row = &ARMY_ORG_WORKSPACE->legions[i];
+        if (row->count == 0) {
             continue;
         }
         for (k = 0; k < 5; k++) {
-            u = (row + k)[2];
+            u = row->squads[k];
             if (u == 0xFF) {
                 continue;
             }
-            rec = D_80196AF8 + (u * 54 + 0x117C);
-            if (!(rec[1] & 8)) {
-                (*(s32 *)((u8 *)(D_80196AF8) + (0x2C0)))--;
-                rec[1] |= 8;
+            rec = &ARMY_ORG_WORKSPACE->squads[u];
+            if (!(rec->flags & 8)) {
+                ARMY_ORG_WORKSPACE->independent_squads--;
+                rec->flags |= 8;
             }
         }
-        row[0xA] = func_000bd26c((u16)i);
+        row->field_0A = func_000bd26c((u16)i);
     }
     func_000bafa0();
     func_000bb0cc();

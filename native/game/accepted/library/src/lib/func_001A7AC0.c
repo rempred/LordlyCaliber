@@ -5,7 +5,7 @@ extern u8 D_80219621[9], D_8021962B, D_8021962C, D_80219649, D_8021962A, D_80210
 extern s32 D_801F3658, D_80219654, D_80219658, D_801ED5B0;
 extern void *D_80219650, *D_80214E80;
 void memset_00023780(void *buffer, s32 bytes);
-void *func_0002e138(u32 key);
+void *resource_load_decompressed(u32 key);
 
 void func_001A7AC0(void)
 {
@@ -18,9 +18,9 @@ void func_001A7AC0(void)
         if (member) {
             D_80219621[D_801971F2[D_801F3658].positions[slot]] = member;
             if (slot == 0) {
-                if (!D_80193BC0[member].hp)
+                if (!g_player_character_records[member].hp)
                     D_8021962B = 1;
-                else if (D_80193BC0[member].status_flags & 4)
+                else if (g_player_character_records[member].status_flags & 4)
                     D_8021962C = 1;
             }
         }
@@ -31,6 +31,6 @@ void func_001A7AC0(void)
     D_80219649 = 0;
     D_8021962A = 0;
     D_801ED5B0 = D_801971F2[D_801F3658].positions[0];
-    D_80214E80 = func_0002e138(0x01DC2D10);
+    D_80214E80 = resource_load_decompressed(0x01DC2D10);
     D_80210219 = (D_80210219 & 15) | 0x20;
 }

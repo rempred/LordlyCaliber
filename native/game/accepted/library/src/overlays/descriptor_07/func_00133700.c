@@ -1,9 +1,5 @@
-typedef unsigned char u8;
-typedef unsigned short u16;
-typedef signed int s32;
-typedef unsigned int u32;
+#include "game/map_unit.h"
 extern u8 D_801969BA[];
-extern u8 *D_801F0CB0[];
 s32 func_0012E968(void *u);
 s32 func_00133700(u8 *u);
 s32 func_00131480(void *u, s32 a);
@@ -17,7 +13,7 @@ s32 func_00133700(u8 *u) {
     u8 step;
     s32 t;
     u8 *loc;
-    u8 *l;
+    MapUnit *l;
     s32 m;
     if (!((*(u32 *)((u8 *)(u) + (0))) & 1)) {
         goto yes;
@@ -39,9 +35,9 @@ s32 func_00133700(u8 *u) {
         }
     }
     if (((*(u32 *)((u8 *)(u) + (0))) & 0x40040) == 0x40) {
-        l = D_801F0CB0[D_801969BA[func_0012E968(u) * 11]];
-        if (!((*(u32 *)((u8 *)(l) + (0))) & 0x40000) && (*(s32 *)((u8 *)(l) + (0x74))) != -1) {
-            loc = D_801951B0[(*(s32 *)((u8 *)(l) + (0x74)))];
+        l = g_map_unit_ptrs[D_801969BA[func_0012E968(u) * 11]];
+        if (!(l->flags & MAP_UNIT_FLAG_MOVING) && l->location != -1) {
+            loc = D_801951B0[l->location];
             if ((*(u32 *)((u8 *)(u) + (0))) & 8) {
                 m = (*(u16 *)((u8 *)(loc) + (0x1C))) & 2;
             } else {

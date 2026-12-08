@@ -1,6 +1,7 @@
 #include "game/selection_display_rows.h"
+#include "game/army_records.h"
 
-extern u8 D_800E95AF[][8], D_801971F0[][25];
+extern u8 D_800E95AF[][8];
 extern s32 D_801F0BA8;
 
 s32 func_00158380(s8 mode, s32 line, void *pages, void *records, void *unused, void *rows)
@@ -37,7 +38,7 @@ s32 func_00158380(s8 mode, s32 line, void *pages, void *records, void *unused, v
         } else {
             u32 bound = mode == 3 ? 50 : 0;
             for (; member < bound; member++) {
-                if (D_801971F0[member][0] == (D_80213778->mode_three_rows[entry].source_index & 0x7F) && (D_801971F0[member][1] & 1))
+                if (g_squad_records[member].number == (D_80213778->mode_three_rows[entry].source_index & 0x7F) && (g_squad_records[member].flags & 1))
                     break;
             }
             result = member;

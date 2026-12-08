@@ -1,11 +1,11 @@
 #include "game/character_equipment_preview.h"
 
 extern CharacterClassRecord D_80187BCC[];
-extern int func_000415fc(int equipment_id);
+extern int inventory_find_equipment_index(int equipment_id);
 
 static inline void remove_equipped(u16 item)
 {
-    D_80196B00[(u16)func_000415fc(item)].equipped_count--;
+    g_equipment_inventory[(u16)inventory_find_equipment_index(item)].equipped_count--;
 }
 
 static inline void change_default(u16 old_item, u16 new_item)
@@ -15,10 +15,10 @@ static inline void change_default(u16 old_item, u16 new_item)
     s32 i;
     if (old_item == new_item) return;
     remove_equipped(old_item);
-    index = func_000415fc(new_item);
+    index = inventory_find_equipment_index(new_item);
     if (index == 0x1FF) {
         for (i = 0; i < 0x116; ++i) {
-            entry = &D_80196B00[i];
+            entry = &g_equipment_inventory[i];
             if (!entry->equipment_id) {
                 index = i;
                 entry->equipment_id = new_item;
@@ -28,7 +28,7 @@ static inline void change_default(u16 old_item, u16 new_item)
             }
         }
     }
-    entry = &D_80196B00[index];
+    entry = &g_equipment_inventory[index];
     if (entry->total_count < 99) ++entry->total_count;
     ++entry->equipped_count;
 }

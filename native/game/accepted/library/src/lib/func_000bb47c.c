@@ -11,9 +11,9 @@ u16 func_000bb47c(s32 table_mode, s32 character_index, s32 slot)
     u32 callback_slot;
 
     if ((table_mode & 0xFF) == 0) {
-        character = &D_80193BC0[(u8)character_index].record;
+        character = &g_player_character_records[(u8)character_index].record;
     } else {
-        character = &D_80195560[(u8)character_index];
+        character = &g_scenario_character_records[(u8)character_index];
     }
 
     primary_class_id = character->primary_class_id;

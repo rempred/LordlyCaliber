@@ -15,7 +15,7 @@ extern MapFrame *D_800E9BE0;
 extern u16 gCardMatrixCount;
 extern u8 D_801F0BA0[], D_801F0B00, D_8018F481, D_801E8240[];
 extern Q7Unit *D_801AB850;
-extern u16 D_80196A2C, D_801EACB0;
+extern u16 g_stage_clock_hour, D_801EACB0;
 extern u8 D_80196A2E;
 extern u8 D_801E8134[], D_801EACA0[], D_801EAC60[], D_801E9210[], D_801E9250[];
 extern u8 D_80186BD0[], D_801E91F0[], D_801E9C50[], D_801E9450[], D_801E9FB0[];
@@ -25,7 +25,7 @@ extern struct {
     u8 *images[12];
     u8 pad[2];
     u8 index;
-} D_800E7A90;
+} g_scenario_resource_containers;
 extern u8 D_80213783;
 extern s32 D_801F1070, D_801F3658;
 extern f32 D_801F0D98[4];
@@ -115,7 +115,7 @@ void func_00115440(void)
     }
 
     /* The palette intensity follows the clock in two twelve-hour ramps. */
-    minutes = D_80196A2C * 60 + D_80196A2E;
+    minutes = g_stage_clock_hour * 60 + D_80196A2E;
     day_fraction = minutes <= 720 ? minutes / 720.0f : (1440 - minutes) / 720.0f;
     if (func_801DD208())
         map_alpha = day_fraction * 100.0f + 120.0f;
@@ -180,7 +180,7 @@ void func_00115440(void)
     }
     SYNC();
     for (index = 0; index < 32; index++) {
-        TEXTURE(D_800E7A90.images[D_800E7A90.index] + index * 2048, 0x073FF040, 0xF5484000, 0x003FC01C);
+        TEXTURE(g_scenario_resource_containers.images[g_scenario_resource_containers.index] + index * 2048, 0x073FF040, 0xF5484000, 0x003FC01C);
         guTranslateF(local.matrix, center_x - offset_x, center_y - (index * 3.0f + offset_y), 0);
         guMtxF2L(local.matrix, D_800E9BE0->matrices[gCardMatrixCount]);
         MATRIX(0xDA380003);
@@ -266,12 +266,12 @@ void func_00115440(void)
     }
     selected_site = 255;
     if (D_80213783 & 0x40) {
-        unit = D_801F0CB0[D_80213783 & 63];
+        unit = g_map_unit_ptrs[D_80213783 & 63];
         if (unit->location != -1)
             selected_site = unit->location;
     }
     for (index = 0; index < 50; index++) {
-        unit = D_801F0CB0[index];
+        unit = g_map_unit_ptrs[index];
         if ((unit->flags & 0x31) != 0x31)
             continue;
         if (D_80213783 & 0xC0) {

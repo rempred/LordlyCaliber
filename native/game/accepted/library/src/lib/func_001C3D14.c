@@ -1,24 +1,23 @@
 #include "game/ovl18_table_script.h"
 
+#include "game/army_records.h"
 #include "game/character_record.h"
-
-extern u8 D_801971F0[][25];
 
 s32 func_001C3D14(TableScript *script)
 {
-    MapUnit *unit = D_801F0CB0[script->cursor.fetched[1]];
+    MapUnit *unit = g_map_unit_ptrs[script->cursor.fetched[1]];
 
     if (table_script_unit_active(unit)) {
-        u8 *squad = D_801971F0[unit->squad];
+        SquadRecord *squad = &g_squad_records[unit->squad];
         u32 slot;
         u16 percent = *(u16 *)(script->cursor.fetched + 2);
         for (slot = 0; slot < 5; slot++) {
-            u8 member = (squad + slot)[2];
+            u8 member = ((u8 *)squad + slot)[2];
             CharacterRecord *record;
             if ((member == 0) | (member >= 100U)) {
                 continue;
             }
-            record = &D_80193BC0[member].record;
+            record = &g_player_character_records[member].record;
             record->hp = (record->max_hp * percent) / 100;
         }
     }

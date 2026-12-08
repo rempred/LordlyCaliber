@@ -27,19 +27,19 @@ typedef struct BodyResident {
     BattleRosterRecord units[20];
 } BodyResident;
 
-extern BodyScene *D_8022A974;
-extern BodyResident *D_801CE8BC;
+extern BodyScene *g_cutscene_scene_manager;
+extern BodyResident *g_battle_scene_context;
 extern s32 D_801CEAB0;
 extern s8 D_8022AC80;
 extern u8 D_8022A980;
 extern void *resource_alloc(u32 bytes);
 extern void *resource_free(void *pointer);
-extern void *func_0002E138(u32 key);
+extern void *resource_load_decompressed(u32 key);
 extern void *func_0002CD70(void *destination, s32 value, u32 count);
 extern s32 func_0020C120(void *unit);
 extern f32 func_00201670(s32 classId, s32 variant);
 extern u8 func_002AD574(void *unit);
-extern void func_002A0B14(s32 slot, f32 startX, f32 startY, f32 targetX,
+extern void cutscene_start_actor_motion(s32 slot, f32 startX, f32 startY, f32 targetX,
                          f32 targetY, s32 duration, s32 scaledDuration);
 extern s32 func_002A9364(s32 slot, s32 classId, s32 variant, s32 animation,
                         s32 arg5, s32 arg6, u8 keep145, u8 keepUnit);
@@ -52,7 +52,7 @@ static __inline__ s16 find_free_slot(s32 unitIndex)
     s32 k;
     BodyActor *scan;
     for (k = 0; k < 28; k++) {
-        scan = D_8022A974->actors[k];
+        scan = g_cutscene_scene_manager->actors[k];
         if (scan == 0) {
             lastFree = k;
         } else if (scan->unitIndex == unitIndex) {
@@ -81,12 +81,12 @@ void func_002AAC60(s32 commandWord)
 
     /* KMC hoists this load ahead of the prologue, including the original
      * AAC60/AAC64 preamble in this complete owner. */
-    initialStates = D_8022A974->states;
+    initialStates = g_cutscene_scene_manager->states;
     seenLeader = 0;
     if (initialStates == 0) {
         u8 n;
         initialStates = resource_alloc(0x1D);
-        D_8022A974->states = initialStates;
+        g_cutscene_scene_manager->states = initialStates;
         for (n = 0; n < 0x1C; n++) {
             initialStates[n] = 4;
         }
@@ -94,7 +94,7 @@ void func_002AAC60(s32 commandWord)
     states = initialStates;
     states[0x1C] = 1;
     row = D_801CEAB0;
-    block = func_0002E138(0x01A9045A);
+    block = resource_load_decompressed(0x01A9045A);
     entry = (s16 *)((u8 *)block + row * 8);
     /* Loading all four scalars before the stores retains retail scheduling. */
     x0 = entry[0];
@@ -109,11 +109,11 @@ void func_002AAC60(s32 commandWord)
     D_8022A980 = 0x80;
 
     for (i = 0; i < 0x1C; i++) {
-        actor = D_8022A974->actors[i];
+        actor = g_cutscene_scene_manager->actors[i];
         if (actor == 0) continue;
         if (actor->unitIndex == 0xFF) continue;
         state = 9;
-        unit = &D_801CE8BC->units[actor->unitIndex];
+        unit = &g_battle_scene_context->units[actor->unitIndex];
         isLeader = battle_actor_is_side_one(unit) != 0;
         if (func_0020C120(unit) == 1 && actor->sourceIndex == 1) {
             state = 0x3B;
@@ -138,7 +138,7 @@ void func_002AAC60(s32 commandWord)
     }
     for (u = 0; u < 20; u++) {
         func_0002CD70(&work[4], 0xFF, 0x10);
-        unit = &D_801CE8BC->units[u];
+        unit = &g_battle_scene_context->units[u];
         if (unit->primary_class_id.word == 0) continue;
         if ((D_8022AC80 == -3 || D_8022AC80 == -10) &&
             func_002AD574(unit) == 1) continue;
@@ -160,9 +160,9 @@ void func_002AAC60(s32 commandWord)
         if (unit->primary_class_id.word == 0x87) seenLeader = 1;
         for (isLeader = 0; work[isLeader + 4] != -1; isLeader++) {
             i = work[isLeader + 4];
-            actor = D_8022A974->actors[i];
+            actor = g_cutscene_scene_manager->actors[i];
             states[i] = 2;
-            func_002A0B14(i, startX, startY, actor->x, actor->z, 0,
+            cutscene_start_actor_motion(i, startX, startY, actor->x, actor->z, 0,
                           (s32)(555.0f * func_00201670(unit->primary_class_id.word, unit->secondary_class_id.word)));
             if (actor->animation == 10) {
                 func_002A9364(i, -1, -1, 5, -1, -1, 0, 1);

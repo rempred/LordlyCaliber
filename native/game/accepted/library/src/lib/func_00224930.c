@@ -7,7 +7,7 @@ typedef struct {
     u8 prefix[0x1C4];
     BattleRosterRecord roster[20];
 } ReplacementRoster;
-extern ReplacementRoster *D_801CE8BC;
+extern ReplacementRoster *g_battle_scene_context;
 
 extern int battle_actor_has_flag_10(void *);
 extern u16 func_0020C448(void *);
@@ -40,7 +40,7 @@ void *func_00224930(void *record, int new_class, int slot)
 #define source ((BattleRosterRecord *)record)
     new_class = (u8)new_class;
     primary_class = new_class;
-    replacement = &D_801CE8BC->roster[(u8)slot];
+    replacement = &g_battle_scene_context->roster[(u8)slot];
     if (source->secondary_class_id.word != source->primary_class_id.word) {
         primary_class = source->primary_class_id.word;
     }

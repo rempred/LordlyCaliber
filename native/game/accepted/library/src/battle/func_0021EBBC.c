@@ -1,4 +1,5 @@
 #include "game/battle_callbacks.h"
+#include "game/battle_clash.h"
 #include "game/battle_scene_steps.h"
 #include "game/battle_effect_updates.h"
 #include "game/battle_roster_replacement.h"
@@ -105,24 +106,23 @@ typedef struct TerminalMotionState TerminalMotionState;
 typedef struct TerminalMotionActor TerminalMotionActor;
 typedef struct TerminalCopyState TerminalCopyState;
 
-extern TerminalCommandStream *D_801CE8C0;
-extern u8 *D_801CE8BC;
+extern TerminalCommandStream *g_battle_command_stream;
+extern u8 *g_battle_scene_context;
 extern int D_801CE8C4;
 extern u8 *D_801D0738;
 extern u8 D_8021FEE0[];
 extern u8 D_800EB290[];
 extern u16 D_801CEF14, D_801CEF16;
 extern u16 D_80196A70;
-extern u8 D_801976DC, D_801976E8;
 extern u8 D_801971F2[];
 extern u8 D_801CEAAC, D_801CEAAD, D_801CEAAE, D_801CEAA9;
 
 /* The retained ROM copy routine is source-first. */
 extern void func_80093380(void *, u32);
 extern float vec3_distance(TerminalCommandVector *, TerminalCommandVector *);
-extern void func_0004196c(u8, u8);
-extern char *func_00044340(int);
-extern void func_00045d78(int, int);
+extern void character_delete_record(u8, u8);
+extern char *attack_get_name(int);
+extern void event_flag_set(int, int);
 extern void func_000466f4(void), func_00048294(void);
 /* Director2069 binds the compatible return view to a future combined source
  * correction; accepted 4813C remains void until that integration. */
@@ -145,7 +145,7 @@ extern u8 func_0020D434(int);
 extern int func_0020D444(int, int), func_0020D4C8(void *, int);
 extern int battle_roster_find_actor_index(void *), func_0020F80C(void);
 extern void func_0020FA04(void *, int), func_002158E4(void);
-extern void func_0021C074(void *), func_0021C140(void *);
+extern void func_0021C074(void *), battle_actor_write_back_record(void *);
 extern u32 func_0021C970(u32);
 extern void func_0021D784(void *), func_0021D7A8(void *), func_0021D7CC(void *);
 extern void func_0021D7F0(TerminalMotionState *, int, int);
@@ -170,8 +170,8 @@ extern void func_0025FD90(s16, s16 *, s16 *);
     (child)->half32 = D_801D0738[(selector) * 3 + 2]
 #define ACCOUNT_VALUE() \
     if (battle_actor_is_side_zero(record) != 0) func_0021AE6C(0.0f, value); \
-    if (battle_actor_is_side_zero(record) != 0) WORD_AT(D_801CE8BC, 0x6060) += value; \
-    else WORD_AT(D_801CE8BC, 0x6064) += value
+    if (battle_actor_is_side_zero(record) != 0) WORD_AT(g_battle_scene_context, 0x6060) += value; \
+    else WORD_AT(g_battle_scene_context, 0x6064) += value
 #define CLEAR_PAIRS() \
     SELECTED_CHILDREN() { \
         func_001F0F90(record->primary_children[i]); \
@@ -222,18 +222,18 @@ void func_0021EBBC(void)
 
     exitFlag = 0;
     for (;;) {
-        command = (u8 *)D_801CE8C0 + (D_801CE8C0->cursor + 0x10u);
+        command = (u8 *)g_battle_command_stream + (g_battle_command_stream->cursor + 0x10u);
         waitLimit = command[1];
         raw = command[0];
-        if (((u8 *)D_801CE8C0 + D_801CE8C0->cursor)[0x12] == D_801CE8C0->word04) {
-        D_801CE8C0->word04 = 0;
+        if (((u8 *)g_battle_command_stream + g_battle_command_stream->cursor)[0x12] == g_battle_command_stream->word04) {
+        g_battle_command_stream->word04 = 0;
         switch (raw) {
         case 0x41: /* 21EC4C */
             D_801CE8C4 = 0;
             exitFlag = 1;
             goto exit_checks;
         case 0x40: /* 21EC60 -> 21F268 */
-            waitStream = D_801CE8C0;
+            waitStream = g_battle_command_stream;
             goto wait_command;
         case 0x16: { /* 21EC6C */
             u8 *firstEnd, *secondEnd, *scan;
@@ -245,14 +245,14 @@ void func_0021EBBC(void)
             while (*firstEnd != 255) firstEnd++;
             secondEnd = firstEnd + 1;
             while (*secondEnd != 255) secondEnd++;
-            D_801CE8C0->byte821 = command[5];
-            D_801CE8C0->byte822 = 1;
-            D_801CE8C0->byte820 = command[4];
-            source = battle_roster_lookup_actor(D_801CE8C0->byte821);
+            g_battle_command_stream->byte821 = command[5];
+            g_battle_command_stream->byte822 = 1;
+            g_battle_command_stream->byte820 = command[4];
+            source = battle_roster_lookup_actor(g_battle_command_stream->byte821);
             memcpy(command + 5, source->bytesD2, 12);
             memcpy(firstEnd + 1, source->bytesDE, 12);
             memcpy(secondEnd + 1, source->bytesEA, 12);
-            if ((u32)(D_801CE8C0->byte820 - 0x2F) < 4u) {
+            if ((u32)(g_battle_command_stream->byte820 - 0x2F) < 4u) {
                 int count = 1;
                 u32 sourceIndex;
                 for (sourceIndex = 0; sourceIndex < 20u; sourceIndex++) {
@@ -275,26 +275,26 @@ void func_0021EBBC(void)
                 source->bytesDE[1] = 255;
             }
             func_0025FC94(command[4], source->bytesD2, source->bytesDE, source->bytesEA);
-            D_801CE8C0->byte824 = 0;
+            g_battle_command_stream->byte824 = 0;
             firstEnd++;
             for (;;) {
                 if (*firstEnd != 255) {
-                    if (*firstEnd < 20) D_801CE8C0->byte824++;
+                    if (*firstEnd < 20) g_battle_command_stream->byte824++;
                     firstEnd++;
                 } else {
                     break;
                 }
             }
-            switch (D_801CE8C0->byte820) {
+            switch (g_battle_command_stream->byte820) {
             case 0x61:
             case 0x66:
             case 0x6B:
-                D_801CE8C0->byte824++;
+                g_battle_command_stream->byte824++;
                 break;
             default:
                 break;
             }
-            D_801CE8C0->byte823++;
+            g_battle_command_stream->byte823++;
             for (i = 0; i < 20u; i++) {
                     TerminalCommandRecord *other;
                 other = battle_roster_lookup_actor(i);
@@ -309,7 +309,7 @@ void func_0021EBBC(void)
                     other = battle_roster_lookup_actor(i);
                     if (battle_actor_is_side_zero(other) != 0) {
                         int skipMode;
-                        mode = D_801CE8C0->byte820;
+                        mode = g_battle_command_stream->byte820;
                         skipMode = ((mode == 7) | (mode == 15)) ||
                             ((mode == 23) | (mode == 31)) ||
                             ((mode == 38) | (mode == 46));
@@ -344,11 +344,11 @@ void func_0021EBBC(void)
                             child->payload.bytes[2] = 255;
                         } else {
                             int payloadOffset;
-                            payloadOffset = D_801CE8C0->byte820 * 3;
+                            payloadOffset = g_battle_command_stream->byte820 * 3;
                             child->payload.bytes[2] = D_8021FEE0[payloadOffset];
-                            payloadOffset = D_801CE8C0->byte820 * 3;
+                            payloadOffset = g_battle_command_stream->byte820 * 3;
                             child->payload.bytes[3] = D_8021FEE0[payloadOffset + 1];
-                            payloadOffset = D_801CE8C0->byte820 * 3;
+                            payloadOffset = g_battle_command_stream->byte820 * 3;
                             child->payload.bytes[4] = D_8021FEE0[payloadOffset + 2];
                         }
                         payload->bytes[0] = 0;
@@ -368,7 +368,7 @@ void func_0021EBBC(void)
             goto advance_command;
         }
         case 0x20: /* 21F1C4 */
-            if (D_801CE8C0->byte822 != 0) goto exit_checks;
+            if (g_battle_command_stream->byte822 != 0) goto exit_checks;
             goto advance_command;
         case 0x1E:
         case 0x38:
@@ -389,7 +389,7 @@ void func_0021EBBC(void)
         switch (raw) {
         case 0x1C: /* 21F254 */
             record->actions_used = (u32)record->actions_used + 1u;
-            waitStream = D_801CE8C0;
+            waitStream = g_battle_command_stream;
 wait_command:
             if (waitStream->byte819 < waitLimit) waitStream->byte819 = waitLimit;
             break;
@@ -531,7 +531,7 @@ wait_command:
                 SELECTED_CHILDREN() func_001F0E64(POSE(record->primary_children[i]), record->byteA8);
             if (func_0020BFE4() == 0)
                 func_002267A8(record, 14, func_002014C4(record->byteA7) & 255);
-            effect = func_00044340(func_002014C4(record->byteA7) & 255);
+            effect = attack_get_name(func_002014C4(record->byteA7) & 255);
             side = battle_actor_is_side_zero(record);
             func_001F2BC0(effect, side);
             break;
@@ -686,7 +686,7 @@ wait_command:
                 if (counterValue >= 10000) counterValue = 9999;
                 *counter = counterValue;
             } else {
-                u8 *state = D_801CE8BC;
+                u8 *state = g_battle_scene_context;
                 int counterIndex = BYTE_AT(state, 0x608D);
                 BYTE_AT(state, 0x608D) = counterIndex + 1;
                 BYTE_AT(state, 0x608E + counterIndex) = record->level;
@@ -699,20 +699,20 @@ wait_command:
             case 0x5C: event = 0xA8; break;
             default: goto after_record_dispatch;
             }
-            func_00045d78(event, 1);
+            event_flag_set(event, 1);
 after_record_dispatch:
-            func_0004196c(battle_actor_is_side_one(record) & 255, record->member_index);
+            character_delete_record(battle_actor_is_side_one(record) & 255, record->member_index);
             side = battle_actor_is_side_zero(record);
             /* Keep the common reset separate from the per-arm write that
              * must precede the selector byte read in this compiler. */
             record->secondary_class_id.word = 0;
             if (side != 0) {
                 *(volatile int *)&record->primary_class_id.word = 0;
-                count = D_801976DC;
+                count = g_battle_side0_source.squad_index;
                 key = record->member_index;
             } else {
                 *(volatile int *)&record->primary_class_id.word = 0;
-                count = D_801976E8;
+                count = g_battle_side1_source.squad_index;
                 key = record->member_index;
             }
             {
@@ -840,9 +840,9 @@ after_record_dispatch:
         case 0x37: /* 220A2C */
             func_002267A8(record, 12, 0);
             record->experience = 0;
-            func_0021C140(record);
+            battle_actor_write_back_record(record);
             /* Write back the battle state before leveling the persistent character. */
-            character_apply_level_up(&D_80193BC0[record->member_index].record);
+            character_apply_level_up(&g_player_character_records[record->member_index].record);
             func_0021C074(record);
             break;
         case 0x2E: /* 220A78 */
@@ -864,7 +864,7 @@ after_record_dispatch:
             secondOutputX = (u32)secondOutputX - 160;
             secondOutputY = (u32)secondOutputY - 120;
             func_001FF868((s16)(0u - secondOutputX), (s16)(0u - secondOutputY), 128, 128, 2);
-            D_801CE8C0->byte82D = 24;
+            g_battle_command_stream->byte82D = 24;
             break;
         case 0x34: { /* 220B9C */
             int finalComponent;
@@ -873,13 +873,13 @@ after_record_dispatch:
             finalComponent = D_801D0738[record->byteA6 * 3 + 2];
             D_801CEAA9 = 128;
             D_801CEAAE = finalComponent;
-            D_801CE8C0->byte82C = 4;
+            g_battle_command_stream->byte82C = 4;
             break;
         }
         case 0x1F: { /* 220C18 */
             for (i = 7; i >= 0; i--)
                 record->wordsAC[i + 1] = record->wordsAC[i];
-            record->wordsAC[1] = D_801CE8C0->cursor;
+            record->wordsAC[1] = g_battle_command_stream->cursor;
             if (record->byteD0 != 0) record->byteD1 = 1;
             record->byteD0++;
             break;
@@ -923,9 +923,9 @@ after_record_dispatch:
             record->primary_children[0] = 0; record->secondary_children[0] = 0;
             if (record->extra18 != 0) record->extra18->word18 = 0;
             if (record->extra1C != 0) record->extra1C->word18 = 0;
-            memcpy(D_801CE8BC + 0x1C4 + sourceIndex * 248,
-                   D_801CE8BC + 0x1C4 + destinationIndex * 248, 248);
-            func_80093380(D_801CE8BC + 0x1C4 + sourceIndex * 248, 248);
+            memcpy(g_battle_scene_context + 0x1C4 + sourceIndex * 248,
+                   g_battle_scene_context + 0x1C4 + destinationIndex * 248, 248);
+            func_80093380(g_battle_scene_context + 0x1C4 + sourceIndex * 248, 248);
             {
                 TerminalCommandChild *second = record->secondary_children[0];
                 TerminalCommandChild *first = record->primary_children[0];
@@ -935,11 +935,11 @@ after_record_dispatch:
             if (record->extra18 != 0) record->extra18->owner = record;
             if (record->extra1C != 0) record->extra1C->owner = record;
             if (battle_actor_is_side_zero(record) != 0) {
-                if (D_801976DC < 30) persistent_member_bytes = (u8 *)D_80193BC0 + record->member_index * 56;
-                else persistent_member_bytes = (u8 *)D_80195560 + record->member_index * 52;
+                if (g_battle_side0_source.squad_index < 30) persistent_member_bytes = (u8 *)g_player_character_records + record->member_index * 56;
+                else persistent_member_bytes = (u8 *)g_scenario_character_records + record->member_index * 52;
             } else {
-                if (D_801976E8 < 30) persistent_member_bytes = (u8 *)D_80193BC0 + record->member_index * 56;
-                else persistent_member_bytes = (u8 *)D_80195560 + record->member_index * 52;
+                if (g_battle_side1_source.squad_index < 30) persistent_member_bytes = (u8 *)g_player_character_records + record->member_index * 56;
+                else persistent_member_bytes = (u8 *)g_scenario_character_records + record->member_index * 52;
             }
             {
                 int secondary_class_id;
@@ -949,20 +949,20 @@ after_record_dispatch:
                 SHORT_AT(persistent_member_bytes, 0x2C) = 0; SHORT_AT(persistent_member_bytes, 0x2A) = 0;
                 persistent_member_bytes[0x12] = secondary_class_id;
             }
-            record->equipment_slot_0 = func_00043e88(record->primary_class_id.bytes.low, record->secondary_class_id.bytes.low);
-            record->equipment_slot_1 = func_00043edc(record->primary_class_id.bytes.low, record->secondary_class_id.bytes.low);
-            record->equipment_slot_2 = func_00043f30(record->primary_class_id.bytes.low, record->secondary_class_id.bytes.low);
-            record->equipment_slot_3 = func_00043f84(record->primary_class_id.bytes.low, record->secondary_class_id.bytes.low);
+            record->equipment_slot_0 = class_get_default_equipment_slot_0(record->primary_class_id.bytes.low, record->secondary_class_id.bytes.low);
+            record->equipment_slot_1 = class_get_default_equipment_slot_1(record->primary_class_id.bytes.low, record->secondary_class_id.bytes.low);
+            record->equipment_slot_2 = class_get_default_equipment_slot_2(record->primary_class_id.bytes.low, record->secondary_class_id.bytes.low);
+            record->equipment_slot_3 = class_get_default_equipment_slot_3(record->primary_class_id.bytes.low, record->secondary_class_id.bytes.low);
             if (record->battle_flags & 0x800) record->battle_flags &= ~0x800u;
             if (record->battle_flags & 0x2000) record->battle_flags &= ~0x2000u;
             break;
         }
         case 0x3B: /* 220FB0: crosses original physical-part boundary */
             if (record == 0) {
-                if (D_801CE8C0->byte819 < waitLimit) D_801CE8C0->byte819 = waitLimit;
-                record = (TerminalCommandRecord *)(D_801CE8BC + 0x1C4 + command[3] * 248);
+                if (g_battle_command_stream->byte819 < waitLimit) g_battle_command_stream->byte819 = waitLimit;
+                record = (TerminalCommandRecord *)(g_battle_scene_context + 0x1C4 + command[3] * 248);
                 func_00224D18(record, command + 3);
-                D_801CE8C0->byte82E |= record->byteA7 ? 2 : 1;
+                g_battle_command_stream->byte82E |= record->byteA7 ? 2 : 1;
                 for (i = 0; i < 3u; i++) {
                     /* Original tests bit 1 for every slot, not bit i. */
                     if (((record->byteA5 >> 1) & 1) != 0 && record->primary_children[i] != 0) {
@@ -993,7 +993,7 @@ after_record_dispatch:
                 other = battle_roster_lookup_actor(i);
                 if (other != 0 && (other->battle_flags & 0x800)) other->battle_flags &= ~0x800u;
             }
-            func_80093380(D_801CE8BC + 0x1C4 + command[3] * 248, 248);
+            func_80093380(g_battle_scene_context + 0x1C4 + command[3] * 248, 248);
             break;
         }
         case 0x3E: /* 2211D8 */
@@ -1005,44 +1005,44 @@ after_record_dispatch:
         goto advance_command;
 advance_command:
         {
-            u32 next = func_0021C970(D_801CE8C0->cursor);
-            D_801CE8C0->cursor = next;
+            u32 next = func_0021C970(g_battle_command_stream->cursor);
+            g_battle_command_stream->cursor = next;
         }
         } else {
             break;
         }
     }
-    D_801CE8C0->word04++;
-    D_801CE8C0->word08++;
+    g_battle_command_stream->word04++;
+    g_battle_command_stream->word08++;
 exit_checks:
     if (exitFlag != 0) {
         int index;
-        if (BYTE_AT(D_801CE8BC, 0x6044) == 1 &&
-            ((TerminalExitByteView *)D_801CE8BC)->window606E[BYTE_AT(D_801CE8BC, 0x6072)] == 2) return;
+        if (BYTE_AT(g_battle_scene_context, 0x6044) == 1 &&
+            ((TerminalExitByteView *)g_battle_scene_context)->window606E[BYTE_AT(g_battle_scene_context, 0x6072)] == 2) return;
         func_00048294();
         i = func_0004813C(16);
         func_000466f4();
         if ((func_0020BF7C() != 0 || func_0020BF8C() != 0) &&
-            func_0020F80C() == 0 && i == 0 && BYTE_AT(D_801CE8BC, 0x6087) == 0) {
+            func_0020F80C() == 0 && i == 0 && BYTE_AT(g_battle_scene_context, 0x6087) == 0) {
             for (index = 0; index < 20; index++) {
                 TerminalCommandRecord *other = battle_roster_lookup_actor(index);
                 if (battle_actor_is_absent_or_has_flag_0(other) == 0) {
                     int third;
                     other->actions_used = 0;
                     third = func_0020D434(other->formation_row) & 255;
-                    other->action_limit = func_00044238(other->primary_class_id.bytes.low, other->secondary_class_id.bytes.low, third) & 255;
+                    other->action_limit = class_get_row_attack_count(other->primary_class_id.bytes.low, other->secondary_class_id.bytes.low, third) & 255;
                 }
             }
             D_801CE8C4 = 1;
             func_002158E4();
-            if (BYTE_AT(D_801CE8BC, 0x6044) == 1 &&
-                ((TerminalExitByteView *)D_801CE8BC)->window606E[BYTE_AT(D_801CE8BC, 0x6072)] == 9) {
+            if (BYTE_AT(g_battle_scene_context, 0x6044) == 1 &&
+                ((TerminalExitByteView *)g_battle_scene_context)->window606E[BYTE_AT(g_battle_scene_context, 0x6072)] == 9) {
                 D_801CE8C4 = 0;
-                ((TerminalExitByteView *)D_801CE8BC)->window606E[BYTE_AT(D_801CE8BC, 0x6072)] = 2;
+                ((TerminalExitByteView *)g_battle_scene_context)->window606E[BYTE_AT(g_battle_scene_context, 0x6072)] = 2;
             }
-        } else if (BYTE_AT(D_801CE8BC, 0x6044) == 1 &&
-                   ((TerminalExitByteView *)D_801CE8BC)->window606E[BYTE_AT(D_801CE8BC, 0x6072)] < 2) {
-            if (BYTE_AT(D_801CE8BC, 0x6088) != 0) {
+        } else if (BYTE_AT(g_battle_scene_context, 0x6044) == 1 &&
+                   ((TerminalExitByteView *)g_battle_scene_context)->window606E[BYTE_AT(g_battle_scene_context, 0x6072)] < 2) {
+            if (BYTE_AT(g_battle_scene_context, 0x6088) != 0) {
                 func_0020BD5C(11);
             } else {
                 func_0020BD5C(9);

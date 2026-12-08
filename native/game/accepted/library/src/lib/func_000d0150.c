@@ -14,7 +14,7 @@ void func_000bf248(void);
 void func_000bf458(void);                                        
 M2C_UNK func_000c6e38(u8);                                      
 M2C_UNK func_000cf62c(s32, u8, u8, u8);                         
-extern u8 * volatile D_80196AF8;
+extern u8 * volatile g_army_org_workspace;
 
 asm(
     "# func_000d0150 rebuilds class-change screen state for the current actor.\n"
@@ -43,7 +43,7 @@ void func_000d0150(s32 arg0) {
     void *var_a0_28;
     volatile u64 frame_pad;
 
-    temp_a2_8 = D_80196AF8;
+    temp_a2_8 = g_army_org_workspace;
     temp_s3_15 = (*(u8 *)((s8 *)(temp_a2_8) + (0x18B)));
     temp_a1_16 = temp_s3_15 & 0xFF;
     var_s1 = 3;
@@ -51,7 +51,7 @@ void func_000d0150(s32 arg0) {
         goto block_4;
     }
     (*(u8 *)((s8 *)(temp_a2_8) + (0x5EC))) = 0U;
-    temp_v1_25 = D_80196AF8;
+    temp_v1_25 = g_army_org_workspace;
     (*(s16 *)((s8 *)(temp_a2_8) + (0x5E8))) = 0;
     var_a0_28 = temp_v1_25 + 6;
     (*(s16 *)((s8 *)(temp_v1_25) + (0x5EA))) = 0;
@@ -64,8 +64,8 @@ loop_2:
     if (var_s1 >= 0) {
         goto loop_2;
     }
-    (*(s8 *)((s8 *)D_80196AF8 + (0x60C))) = 0;
-    temp_v0_41 = D_80196AF8;
+    (*(s8 *)((s8 *)g_army_org_workspace + (0x60C))) = 0;
+    temp_v0_41 = g_army_org_workspace;
     (*(s16 *)((s8 *)(temp_v0_41) + (0x1BFA))) = 0;
     (*(s16 *)((s8 *)(temp_v0_41) + (0x1BF6))) = 0;
     return;
@@ -92,7 +92,7 @@ block_8:
         var_s2_66 = temp_a1_62;
     }
 block_10:
-    temp_v0_78 = D_80196AF8;
+    temp_v0_78 = g_army_org_workspace;
     (*(u8 *)((s8 *)(temp_v0_78) + (0x5EC))) = var_s2_66;
     (*(s16 *)((s8 *)(temp_v0_78) + (0x5E8))) = (s16) (var_s2_66 & 0xFF);
     if (!(arg0 & 0xFF)) {
@@ -112,7 +112,7 @@ block_12:
         register void *scan_data asm("$5");
         register u32 scan_selected asm("$6");
 
-        scan_base = D_80196AF8;
+        scan_base = g_army_org_workspace;
         scan_v1 = (*(u16 *)((s8 *)(scan_base) + (0x1BFC)));
         (*(s16 *)((s8 *)(scan_base) + (0x5EA))) = 0;
         if ((s32)scan_v1 <= 0) {
@@ -167,7 +167,7 @@ scan_done:
             : "=r" (ui_zero), "=r" (ui_next), "=r" (ui_class), "=r" (var_s1)
             : "3" (var_s1), "r" (temp_s3_15));
         temp_v0_118 = func_000bb47c(ui_zero, ui_class, ui_next & 0xFF);
-        temp_a0_121 = D_80196AF8;
+        temp_a0_121 = g_army_org_workspace;
         temp_v1_122 = var_s1 * 2;
         var_s1 = ui_next;
         (*(u16 *)((s8 *)((temp_a0_121 + temp_v1_122)) + (0x1BFE))) = temp_v0_118;
@@ -187,7 +187,7 @@ scan_done:
             : "r" (var_s1));
     }
     temp_v0_130 = func_000bbd50((*(u8 *)((s8 *)(temp_a0_121) + (0x5E9))));
-    (*(s8 *)((s8 *)D_80196AF8 + (0x60C))) = (s8) (((u32) ((temp_v0_130 - 1) & 0xFFFF) < 2U) | ((temp_v0_130 & 0xFFFF) == 5));
-    (*(s16 *)((s8 *)D_80196AF8 + (0x5E8))) = (s16) (var_s2_66 & 0xFF);
+    (*(s8 *)((s8 *)g_army_org_workspace + (0x60C))) = (s8) (((u32) ((temp_v0_130 - 1) & 0xFFFF) < 2U) | ((temp_v0_130 & 0xFFFF) == 5));
+    (*(s16 *)((s8 *)g_army_org_workspace + (0x5E8))) = (s16) (var_s2_66 & 0xFF);
     return;
 }

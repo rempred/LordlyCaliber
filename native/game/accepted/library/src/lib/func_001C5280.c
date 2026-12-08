@@ -11,7 +11,7 @@ extern MapEntry *func_00147B80(s32 id);
 
 s32 func_001C5280(TableScript *script)
 {
-    MapUnit *unit = D_801F0CB0[*(u16 *)(script->cursor.fetched + 2)];
+    MapUnit *unit = g_map_unit_ptrs[*(u16 *)(script->cursor.fetched + 2)];
 
     if (table_script_unit_active(unit)) {
         u8 *entry = (u8 *)func_00147B80((s32)unit);

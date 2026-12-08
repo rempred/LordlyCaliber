@@ -5,7 +5,7 @@ extern u32 *D_800E9BA0;
 extern u16 *D_8021A134;
 extern void *D_8021A130;
 extern s32 D_801F3658;
-extern u8 D_801971F2[][25], D_80193BC0[][56];
+extern u8 D_801971F2[][25], g_player_character_records[][56];
 extern u8 D_80219DB8[], D_80219C28[][2];
 extern void *D_80219C5C[];
 extern void func_8017C4B4(int);
@@ -64,7 +64,7 @@ void func_0019AB44(Panel *window, s32 slot)
     func_80203558(inner_x, inner_y, x + 46, y + 54);
     func_80093380(buffer, 33);
     func_800934B0(buffer, (const char *)D_80219DB8,
-                 (const char *)D_80193BC0[D_801971F2[D_801F3658][0]]);
+                 (const char *)g_player_character_records[D_801971F2[D_801F3658][0]]);
     func_80179034(buffer, x + 52, inner_y);
     count = D_80219C28[(s8)window->field22][1];
     start = D_80219C28[(s8)window->field22][0];

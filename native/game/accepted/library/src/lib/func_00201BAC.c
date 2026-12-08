@@ -1,8 +1,8 @@
 #include "common/bcopy.h"
 #include "game/resource_arena.h"
 
-extern u32 func_0002def4(u32 key);
-extern void *func_0002dfb8(void *data, u32 key);
+extern u32 resource_read_header_size(u32 key);
+extern void *resource_dma_read(void *data, u32 key);
 extern void *resource_alloc(u32 size);
 extern void *resource_free(void *resource);
 
@@ -44,8 +44,8 @@ void func_00201BAC(void)
     u8 *table13;
     u8 *table14;
 
-    source = resource_alloc_tree_scan(func_0002def4(0x315736));
-    func_0002dfb8(source, 0x315736);
+    source = resource_alloc_tree_scan(resource_read_header_size(0x315736));
+    resource_dma_read(source, 0x315736);
     D_801D06AC = resource_alloc(((u16 *)source)[15]);
     memcpy(source, D_801D06AC, ((u16 *)source)[15]);
     base = D_801D06AC;

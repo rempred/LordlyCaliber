@@ -12,7 +12,7 @@ extern StoryOverride table_002868F0[];
 /* Combine the persistent gender with the actor's alignment band for the profile query. */
 s32 func_002AC700(s32 slot)
 {
-    QueryActor *scene_body = D_8022A974->actors[slot];
+    QueryActor *scene_body = g_cutscene_scene_manager->actors[slot];
     ActorInput *actor_record;
     s32 profile;
     s32 gender;
@@ -23,7 +23,7 @@ s32 func_002AC700(s32 slot)
         return -1;
     }
 
-    actor_record = &D_801CE8BC->roster[scene_body->battle_roster_index];
+    actor_record = &g_battle_scene_context->roster[scene_body->battle_roster_index];
     if (actor_record->primary_class_id == 0) {
         return -1;
     }

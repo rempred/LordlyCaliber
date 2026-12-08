@@ -46,7 +46,7 @@ void func_001ADD4C(u8 group_index)
     D_8021E3E0 = 0;
     D_8021E384 = group_index;
     do {
-        if (D_80193BC0[slot].record.primary_class_id != 0) {
+        if (g_player_character_records[slot].record.primary_class_id != 0) {
             occupied++;
         } else if (first_free == 0) {
             first_free = slot;
@@ -74,7 +74,7 @@ void func_001ADD4C(u8 group_index)
                     active_members += blocked == 0;
                 }
             } else {
-                const CharacterRecord *member = &D_80195560[member_index];
+                const CharacterRecord *member = &g_scenario_character_records[member_index];
                 if (member->hp != 0 && (member->status_flags & 4) == 0) {
                     u32 class_id = member->primary_class_id;
                     if ((class_id >= 81) | (slot == 0)) {

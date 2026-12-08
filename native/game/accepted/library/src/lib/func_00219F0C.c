@@ -10,9 +10,9 @@ typedef struct {
     BattleRosterRecord *actor;
     union { BattleRosterRecord *replacement; int empty_sides; } field_605C;
 } BattleScene;
-extern u8 *D_801CE8BC;
+extern u8 *g_battle_scene_context;
 extern s32 D_801CE8FC;
-#define SCENE ((BattleScene *)D_801CE8BC)
+#define SCENE ((BattleScene *)g_battle_scene_context)
 #define CHILD_FIELD(child,type,offset) (*(type *)((u8 *)(child) + (offset)))
 #define LEVEL(child) CHILD_FIELD(child, s16, 0x34)
 extern void *battle_roster_lookup_actor(unsigned index);
@@ -57,23 +57,23 @@ void func_00219F0C(void)
                 !battle_actor_has_flag_12(actor) && !battle_actor_has_flag_1(actor) &&
                 !battle_actor_secondary_class_is_one(actor) && new_class && !SLOT_MARK(actor)) {
                 unsigned slot;
-                const u8 *class_name = func_000440dc((u8)new_class, (u8)new_class);
-                sprintf(message, CLASS_CHANGE_FORMAT, D_80193BC0[actor->member_index].record.name, class_name);
+                const u8 *class_name = class_get_name((u8)new_class, (u8)new_class);
+                sprintf(message, CLASS_CHANGE_FORMAT, g_player_character_records[actor->member_index].record.name, class_name);
                 func_001F2E48((s8 *)message, 0);
                 SCENE->ticks = 0;
                 SCENE->phase = 2;
                 for (slot = 0; (int)slot < 20; slot++) {
-                    BattleRosterRecord *replacement = (BattleRosterRecord *)(D_801CE8BC + (slot * 0xF8 + 0x1C4));
+                    BattleRosterRecord *replacement = (BattleRosterRecord *)(g_battle_scene_context + (slot * 0xF8 + 0x1C4));
                     if (replacement->primary_class_id.word) continue;
                     battle_roster_init_actor_from_army_member(replacement, actor->member_index);
                     STATS(replacement) = STATS(actor);
                     SLOT_MARK(replacement) = 1;
                     if (replacement->primary_class_id.word == replacement->secondary_class_id.word) {
-                        D_80193BC0[replacement->member_index].record.primary_class_id = new_class;
+                        g_player_character_records[replacement->member_index].record.primary_class_id = new_class;
                         replacement->primary_class_id.word = new_class;
                     }
                     replacement->secondary_class_id.word = new_class;
-                    D_80193BC0[replacement->member_index].record.secondary_class_id = new_class;
+                    g_player_character_records[replacement->member_index].record.secondary_class_id = new_class;
                     replacement->formation_row = actor->formation_row;
                     replacement->formation_column = actor->formation_column;
                     func_0020CBDC(replacement, 0);

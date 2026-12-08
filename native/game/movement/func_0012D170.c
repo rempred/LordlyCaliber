@@ -5,23 +5,18 @@ extern int lc_movement_rule(unsigned int, unsigned int);
 extern int lc_movement_profile_selector(unsigned int, int);
 extern unsigned char lc_movement_raw(int, int);
 extern float lc_movement_factor(unsigned int, float, int);
+#include "game/map_unit.h"
 #include "game/unit_record_lookup.h"
-
 #include "game/unit_cleanup.h"
 
-typedef unsigned char u8;
-typedef unsigned short u16;
-typedef unsigned int u32;
-typedef signed int s32;
 typedef float f32;
 typedef struct RuntimeUnit RuntimeUnit;
 typedef struct MovementAux MovementAux;
 #define FIELD(object, type, offset) (*(type *)((u8 *)(object) + (offset)))
-extern u8 D_800E7AB9, D_800E7A90[], D_801F0D98[];
+extern u8 D_800E7AB9, g_scenario_resource_containers[], D_801F0D98[];
 extern s32 D_801F0DA8, D_801F0DAC;
 extern u8 *D_801F0DB0;
 extern u16 *D_801F0DB4, D_801F36D8[];
-extern RuntimeUnit *D_801F0CB0[];
 extern void *resource_alloc(u32 bytes);
 extern void *resource_free(void *object);
 extern void func_00126D24(RuntimeUnit *unit);
@@ -102,9 +97,9 @@ void func_0012D170(RuntimeUnit *unit, u8 selector, s32 *state, s32 context)
             u32 row = selector;
             u32 bank;
             row <<= 6;
-            bank = D_800E7A90[0x33];
+            bank = g_scenario_resource_containers[0x33];
             D_801F0DB4 = (u16 *)((u32)D_801F36D8 + row);
-            D_801F0DB0 = *(u8 **)(D_800E7A90 + bank * 4);
+            D_801F0DB0 = *(u8 **)(g_scenario_resource_containers + bank * 4);
         }
         if (aux != 0) {
             if (FIELD(aux, void *, 0x1C) == 0 ||
@@ -177,18 +172,18 @@ dispatch:
                   *(s32 *)((u32)unit + (index << 2) + 0x54)) == 0) {
             if ((FIELD(unit, u8, 0xB8) & 0xF0) != 0x10) {
                 s32 position;
-                RuntimeUnit **slot;
+                MapUnit **slot;
                 u8 *point;
                 FIELD(unit, u8, 0xB8) = 0x10;
                 FIELD(unit, u8, 0xB9) = 2;
                 func_001072B8(unit);
                 position = FIELD(unit, s32, 0x24) - 1;
-                slot = &D_801F0CB0[FIELD(unit, s32, 0x80)];
+                slot = &g_map_unit_ptrs[FIELD(unit, s32, 0x80)];
                 point = (u8 *)unit + position * 12;
-                FIELD(point, f32, 0x28) = FIELD(*slot, f32, 0x08);
-                FIELD(point, f32, 0x2C) = FIELD(*slot, f32, 0x0C);
-                FIELD(point, f32, 0x30) = FIELD(*slot, f32, 0x10);
-                FIELD(unit, s32, 0x58 + position * 4) = FIELD(*slot, s32, 0x14);
+                FIELD(point, f32, 0x28) = (*slot)->pos[0];
+                FIELD(point, f32, 0x2C) = (*slot)->pos[1];
+                FIELD(point, f32, 0x30) = (*slot)->pos[2];
+                FIELD(unit, s32, 0x58 + position * 4) = (*slot)->map_cell;
             }
         }
     }

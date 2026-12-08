@@ -3,8 +3,8 @@
 #include "game/resource_dispatcher_types.h"
 #include "game/combat_draw_commands.h"
 
-extern unsigned char *D_8022A974;
-#define TRANSFORM (*(DispatchTransform **)(D_8022A974 + 0x19F0))
+extern unsigned char *g_cutscene_scene_manager;
+#define TRANSFORM (*(DispatchTransform **)(g_cutscene_scene_manager + 0x19F0))
 extern DispatchMatrix *D_801969B0;
 extern CamF63 D_8022A720;
 extern const double D_8023EBE0, D_8023EBE8;

@@ -1,11 +1,11 @@
 #include "game/unit_cleanup.h"
 
 #include "common/types.h"
+#include "game/map_unit.h"
 typedef float f32;
 typedef double f64;
 typedef struct Q7Unit Q7Unit;
 #define FIELD(p, type, offset) (*(type *)((u8 *)(p) + (offset)))
-extern Q7Unit *D_801F0CB0[];
 extern f64 D_801EE780, D_801EE788, D_801EE790, D_801EE798, D_801EE7A0;
 extern f64 D_801EE7A8, D_801EE7B0, D_801EE7B8, D_801EE7C0, D_801EE7C8;
 extern f32 D_801F3A38;
@@ -28,8 +28,8 @@ static __inline__ f32 wrap_once(f64 wide)
 
 void func_00127154(s32 first_index, s32 second_index, s32 mode)
 {
-    Q7Unit *unit = D_801F0CB0[second_index];
-    Q7Unit *other = D_801F0CB0[first_index];
+    MapUnit *unit = g_map_unit_ptrs[second_index];
+    MapUnit *other = g_map_unit_ptrs[first_index];
     /* The real result/division/result phases share this working float.
      * Separate scalars change the native register choices. */
     f32 first, second, base, value;
@@ -37,13 +37,13 @@ void func_00127154(s32 first_index, s32 second_index, s32 mode)
     f64 double_work;
     s32 slot;
 
-    if (FIELD(unit, u32, 0) & 2)
+    if (unit->flags & 2)
         func_001072B8(unit);
-    if (FIELD(other, u32, 0) & 2)
+    if (other->flags & 2)
         func_001072B8(other);
-    FIELD(unit, u32, 0) |= 0x1000;
-    second = FIELD(unit, f32, 8) - FIELD(other, f32, 8);
-    first = FIELD(other, f32, 0x10) - FIELD(unit, f32, 0x10);
+    unit->flags |= 0x1000;
+    second = unit->pos[0] - other->pos[0];
+    first = other->pos[2] - unit->pos[2];
     if (second == 0.0f) {
         if (0.0f < first)
             base = 0.25f;
@@ -68,7 +68,7 @@ void func_00127154(s32 first_index, s32 second_index, s32 mode)
     {
         f32 difference, scaled;
         f64 converted;
-        difference = FIELD(unit, f32, 0x18) - base;
+        difference = unit->angle - base;
         while (difference < 0.0f)
             difference += 1.0f;
         while (difference >= 1.0f)
@@ -89,14 +89,14 @@ void func_00127154(s32 first_index, s32 second_index, s32 mode)
         while (value >= 1.0f)
             value -= 1.0f;
         scaled = D_801F3A38 * 1.5f;
-        FIELD(unit, f32, 0xAC) = value;
-        FIELD(unit, u8, 0xB4) = first_index;
-        FIELD(unit, f32, 0xB0) = scaled;
+        unit->floats_ac[0] = value;
+        unit->bytes_b4[0] = first_index;
+        unit->floats_ac[1] = scaled;
     }
-    if ((FIELD(other, u32, 0) & 0xC0) == 0x40)
-        FIELD(unit, f32, 0xAC) = func_00126770(other, unit);
+    if ((other->flags & 0xC0) == 0x40)
+        unit->floats_ac[0] = func_00126770((Q7Unit *)other, (Q7Unit *)unit);
     for (slot = 0; slot < 8; ++slot) {
-        if (D_801F1039[slot] == FIELD(unit, u8, 4))
+        if (D_801F1039[slot] == unit->squad_index)
             break;
     }
     if (slot != 8) {
@@ -106,16 +106,16 @@ void func_00127154(s32 first_index, s32 second_index, s32 mode)
     }
     if (mode) {
         f32 difference, scaled;
-        FIELD(other, u32, 0) |= 0x1000;
-        value = FIELD(unit, f32, 0xB0);
+        other->flags |= 0x1000;
+        value = unit->floats_ac[1];
         value /= 2.0f;
         base = (f32)((f64)base - D_801EE7A8);
-        FIELD(unit, f32, 0xB0) = value;
+        unit->floats_ac[1] = value;
         while (base < 0.0f)
             base += 1.0f;
         while (base >= 1.0f)
             base -= 1.0f;
-        difference = FIELD(other, f32, 0x18) - base;
+        difference = other->angle - base;
         if (difference < 0.0f)
             difference += 1.0f;
         if (D_801EE7B0 < (f64)difference && (f64)difference < D_801EE7B8) {
@@ -132,14 +132,14 @@ void func_00127154(s32 first_index, s32 second_index, s32 mode)
             value += 1.0f;
         while (value >= 1.0f)
             value -= 1.0f;
-        FIELD(other, f32, 0xAC) = value;
-        scaled = FIELD(unit, f32, 0xB0);
-        FIELD(other, u8, 0xB4) = second_index;
-        FIELD(other, f32, 0xB0) = scaled;
-        if ((FIELD(unit, u32, 0) & 0xC0) == 0x40)
-            FIELD(other, f32, 0xAC) = func_00126770(unit, other);
+        other->floats_ac[0] = value;
+        scaled = unit->floats_ac[1];
+        other->bytes_b4[0] = second_index;
+        other->floats_ac[1] = scaled;
+        if ((unit->flags & 0xC0) == 0x40)
+            other->floats_ac[0] = func_00126770((Q7Unit *)unit, (Q7Unit *)other);
         for (slot = 0; slot < 8; ++slot) {
-            if (D_801F1039[slot] == FIELD(other, u8, 4))
+            if (D_801F1039[slot] == other->squad_index)
                 break;
         }
         if (slot != 8) {

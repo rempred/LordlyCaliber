@@ -1,6 +1,7 @@
 #include "game/sound_channel.h"
 
 #include "common/types.h"
+#include "game/map_unit.h"
 
 typedef struct RuntimeUnit Q7Unit;
 #define FIELD(p, type, offset) (*(type *)((u8 *)(p) + (offset)))
@@ -13,11 +14,10 @@ extern s32 func_801DA228(Q7Unit *);
 extern SoundChannel D_800EB1F0;
 extern s32 D_801F0E04;
 extern u8 D_801969BA[];
-extern Q7Unit *D_801F0CB0[];
 
 void func_00118E44(Q7Unit *first, Q7Unit *second)
 {
-    Q7Unit *selected;
+    MapUnit *selected;
     s32 mask;
 
     func_801B2D2C(second);
@@ -42,12 +42,12 @@ void func_00118E44(Q7Unit *first, Q7Unit *second)
             FIELD(first, s32, 0x84) = -1;
         }
     } else {
-        selected = D_801F0CB0[D_801969BA[func_801DA228(first) * 11]];
-        if ((FIELD(selected, u32, 0) & 0x204) == 4 &&
-            FIELD(selected, s32, 0x24) == FIELD(selected, u8, 0x20) &&
-            FIELD(selected, s32, 0x80) == D_801F0E04) {
-            FIELD(selected, u32, 0x78) |= 0x80;
-            func_801B2D2C(selected);
+        selected = g_map_unit_ptrs[D_801969BA[func_801DA228(first) * 11]];
+        if ((selected->flags & 0x204) == 4 &&
+            (s32)selected->word_24 == selected->field_20 &&
+            (s32)selected->words_7c[1] == D_801F0E04) {
+            selected->word_78 |= 0x80;
+            func_801B2D2C((Q7Unit *)selected);
         }
     }
 }

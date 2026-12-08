@@ -94,7 +94,7 @@ void func_00150550(Panel *panel, s32 panel_slot) {
         y = panel->field30;
         capacity = func_0014F300((u8)squad_index);
         {
-            u32 unit_slots_address = (u32)D_801F0CB0;
+            u32 unit_slots_address = (u32)g_map_unit_ptrs;
             u32 unit_slot_offset = (u32)squad_index * sizeof(*unit_slot);
 
             unit_slot_offset += unit_slots_address;
@@ -118,7 +118,7 @@ void func_00150550(Panel *panel, s32 panel_slot) {
             && !((*unit_slot)->flags & 0x01000000)) {
             label = D_801E8564;
         } else {
-            label = D_80195560[D_801971F2[squad_index].members[0]].name;
+            label = g_scenario_character_records[D_801971F2[squad_index].members[0]].name;
         }
         label_x = x + 0x2A;
         func_0004ef34(label, label_x, y + 4);
@@ -195,7 +195,7 @@ void func_00150550(Panel *panel, s32 panel_slot) {
         fatigue_setup[14].first = 0xF2000000;
         fatigue_setup[14].second = 0x7C07C;
         if (most_fatigued_index < 100) {
-            s32 selected_fatigue = D_80195560[most_fatigued_index].fatigue;
+            s32 selected_fatigue = g_scenario_character_records[most_fatigued_index].fatigue;
 
             fatigue_texture_row = 0;
             if ((float)selected_fatigue / 100.0f >= 0.7f) {

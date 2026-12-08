@@ -8,13 +8,13 @@ extern CombatDrawCommand D_801CFBF8[];
 extern u16 D_801CFAD8[];
 extern u16 D_801CFB38[];
 extern u8 D_801CFB58[];
-extern u16 D_80190EBC[];
+extern u16 g_player_soldier_hp_table[];
 extern u16 D_8019532C[];
-extern CharacterClassRecord D_80187C14[];
+extern CharacterClassRecord g_class_records[];
 extern u8 D_8018ECE4[][6];
 
 #include "game/member_sprite_count.h"
-u8 func_00043d1c(int primary_class_id, int secondary_class_id);
+u8 class_get_unit_size(int primary_class_id, int secondary_class_id);
 int func_00043e18(int primary_class_id, int secondary_class_id);
 void func_00208F90(int x, int y, u16 tile);
 void func_00209A74(int x, int y, int hp, int max_hp);
@@ -554,12 +554,12 @@ void func_00209F74(s32 first_x, s32 first_y, s32 second_x, s32 second_y, s32 sho
                     u32 member_or_secondary_class = icon_member_index;
 
                     if (formation->squad_source_index >= 0x1E) {
-                        primary_class_byte = D_80195560[icon_member_index].primary_class_id;
-                        member_or_secondary_class = D_80195560[member_or_secondary_class].secondary_class_id;
+                        primary_class_byte = g_scenario_character_records[icon_member_index].primary_class_id;
+                        member_or_secondary_class = g_scenario_character_records[member_or_secondary_class].secondary_class_id;
                         class_override_key = primary_class_byte ^ 0x5D;
                     } else {
-                        primary_class_byte = D_80193BC0[icon_member_index].record.primary_class_id;
-                        member_or_secondary_class = D_80193BC0[member_or_secondary_class].record.secondary_class_id;
+                        primary_class_byte = g_player_character_records[icon_member_index].record.primary_class_id;
+                        member_or_secondary_class = g_player_character_records[member_or_secondary_class].record.secondary_class_id;
                         class_override_key = primary_class_byte ^ 0x5D;
                     }
                     primary_class = primary_class_byte & 0xFF;
@@ -574,11 +574,11 @@ void func_00209F74(s32 first_x, s32 first_y, s32 second_x, s32 second_y, s32 sho
                         primary_class_byte = 0x72;
                     }
                     primary_class = primary_class_byte & 0xFF;
-                    unit_size = func_00043d1c(primary_class, (u8)member_or_secondary_class);
+                    unit_size = class_get_unit_size(primary_class, (u8)member_or_secondary_class);
                     icon_index = func_00043e18(primary_class,
                                               secondary_class = (u8)member_or_secondary_class);
                 }
-                related_class = D_80187C14[primary_class].related_class_id;
+                related_class = g_class_records[primary_class].related_class_id;
                 if ((related_class != 0) && (related_class == secondary_class)) {
                     secondary_class = primary_class;
                 }
@@ -791,7 +791,7 @@ void func_00209F74(s32 first_x, s32 first_y, s32 second_x, s32 second_y, s32 sho
                 }
                 slot_index = 0;
                 scenario_hp_pool = D_8019532C;
-                army_hp_pool = D_80190EBC;
+                army_hp_pool = g_player_soldier_hp_table;
                 for (; slot_index < 5; slot_index++) {
                     hp_member = squad->member_indices[slot_index];
                     draw_hp = 1;
@@ -816,11 +816,11 @@ void func_00209F74(s32 first_x, s32 first_y, s32 second_x, s32 second_y, s32 sho
                             }
                             draw_hp &= -soldier_has_hp;
                         } else if (formation->squad_source_index >= 0x1E) {
-                            hp = D_80195560[hp_member_index].hp;
-                            max_hp = D_80195560[hp_member_index].max_hp;
+                            hp = g_scenario_character_records[hp_member_index].hp;
+                            max_hp = g_scenario_character_records[hp_member_index].max_hp;
                         } else {
-                            hp = D_80193BC0[hp_member_index].record.hp;
-                            max_hp = D_80193BC0[hp_member_index].record.max_hp;
+                            hp = g_player_character_records[hp_member_index].record.hp;
+                            max_hp = g_player_character_records[hp_member_index].record.max_hp;
                         }
                         hp_column_quotient = hp_formation_slot / 3;
                         hp_layer = hp_formation_slot / 9;

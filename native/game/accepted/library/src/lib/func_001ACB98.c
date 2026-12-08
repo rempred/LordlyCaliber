@@ -2,14 +2,14 @@
 #include "game/scenario_loader_draw.h"
 #include "game/scenario_item_views.h"
 #include "game/rect_0015f964.h"
+#include "game/map_unit.h"
 
 extern void *D_801ED41C, *D_801ED420;
 extern u8 D_8021E3C3, D_8021E198[], D_8021E3BD, D_80211530[], D_8021E248[];
 extern s16 D_8021E3B0;
-extern u8 D_80195560[][52];
+extern u8 g_scenario_character_records[][52];
 extern u32 D_8021E194;
 extern s32 D_80214F4C, D_801F0DE0, D_801F3658, D_8021E3B8, D_8021E3B4;
-extern u32 *D_801F0CB0[];
 extern void func_001551C0(s32 alpha), func_00050604(void), func_00050614(void);
 extern void func_000577a0(s32 x, s32 y), func_0015F694(s32 x, s32 y);
 extern void func_0004cb6c(s32 x0, s32 y0, s32 x1, s32 y1, s32 s, s32 t, s32 tile);
@@ -22,7 +22,7 @@ void func_001ACB98(Panel *panel, s32 page)
     s32 x, y, i, row, step;
     u8 visible;
     s32 row_y, arrow_y, right;
-    u32 *unit;
+    MapUnit *unit;
     if (!PANEL_ALPHA(panel, page)) return;
     x = panel->field2C;
     y = panel->field30;
@@ -51,7 +51,7 @@ void func_001ACB98(Panel *panel, s32 page)
                         func_00050604();
                         func_00152448((u32)D_80211530);
                     }
-                    func_0004ef34(D_80195560[D_801971F2[D_8021E198[row]].members[0]],
+                    func_0004ef34(g_scenario_character_records[D_801971F2[D_8021E198[row]].members[0]],
                         x + 14, (s32)((u32)y + row_y) + 4);
                     func_00050614();
                     if (CURSOR_FROM_SCROLL(scroll)->field00 == row) {
@@ -88,11 +88,11 @@ void func_001ACB98(Panel *panel, s32 page)
         if (D_8021E3B8 != position) goto empty_member;
         member = (u8)member;
         if ((u8)member < 100U) {
-            func_0004ef34(&D_80193BC0[member], x + 22, y + 4);
+            func_0004ef34(&g_player_character_records[member], x + 22, y + 4);
             if (D_8021E3AA.field00 == 0) {
                 s32 left, top, bottom;
                 s32 flag;
-                unit = D_801F0CB0[D_801F3658];
+                unit = g_map_unit_ptrs[D_801F3658];
                 left = x + 5;
                 D_8018F480 = 1;
                 COMBAT_DRAW_PAIR(0xE3001001, 0);
@@ -104,7 +104,7 @@ void func_001ACB98(Panel *panel, s32 page)
                 COMBAT_DRAW_PAIR(0xF5100C00, 0x00080200);
                 top = y + 8;
                 COMBAT_DRAW_PAIR(0xF2000000, 0x0005C020);
-                flag = *unit & 0x80;
+                flag = unit->flags & MAP_UNIT_FLAG_LEGION_ANCHOR;
                 right = x + 12;
                 if (flag) right = x + 14;
                 bottom = y + 16;

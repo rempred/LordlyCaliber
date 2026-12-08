@@ -9,7 +9,7 @@ void func_000c3dac(void)
     s32 character, class_id;
     u16 *entry;
     for (character = 1; character < 100; character++) {
-        CharacterRecord *row = &D_80193BC0[character].record;
+        CharacterRecord *row = &g_player_character_records[character].record;
         s32 primary = row->primary_class_id;
         s32 mapped = D_801EF3B8[primary];
         u8 selected = mapped;

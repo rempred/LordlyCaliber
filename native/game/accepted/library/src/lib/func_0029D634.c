@@ -8,7 +8,7 @@ typedef struct {
     char pad88[0x2A0];
     DrawEntry entries[0];
 } Scene;
-extern Scene *D_8022A974;
+extern Scene *g_cutscene_scene_manager;
 typedef struct SceneActor {
     char pad00[0x11C];
     float x, y, z;
@@ -22,17 +22,17 @@ typedef struct {
     SceneObject *objects[256];
     unsigned int count;
 } Resident;
-extern Resident *D_801CE8BC;
+extern Resident *g_battle_scene_context;
 extern int func_0029D4F0(int);
 
 short func_0029D634(void)
 {
     int i, count = 0;
     DrawEntry *entry;
-    for (i = 0; i < D_801CE8BC->count; i++) {
-        SceneObject *object = D_801CE8BC->objects[i];
+    for (i = 0; i < g_battle_scene_context->count; i++) {
+        SceneObject *object = g_battle_scene_context->objects[i];
         if (object && ((object->kind > 0) & (object->kind < 4))) {
-            entry = &D_8022A974->entries[count];
+            entry = &g_cutscene_scene_manager->entries[count];
             entry->x = object->x;
             entry->y = object->y;
             entry->z = object->z;
@@ -46,9 +46,9 @@ short func_0029D634(void)
         }
     }
     for (i = 0; i < 28; i++) {
-        SceneActor *actor = D_8022A974->actors[i];
+        SceneActor *actor = g_cutscene_scene_manager->actors[i];
         if (actor) {
-            entry = &D_8022A974->entries[count];
+            entry = &g_cutscene_scene_manager->entries[count];
             entry->x = actor->x * 30.0f;
             entry->y = actor->y * 30.0f;
             entry->z = actor->z * 30.0f;

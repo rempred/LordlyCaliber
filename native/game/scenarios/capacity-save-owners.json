@@ -3,15 +3,15 @@
   "inputRomSha256": "571e83396bc81e70da4c0a20313d82dbd7dfe685f2c37418c8e27f927e2cc67a",
   "owners": [
     {
-      "symbol": "func_0005b008",
+      "symbol": "mission_suspend_restore_payload",
       "start": 372744,
       "size": 2140,
       "address": 2149077256,
       "retailSha256": "c368a1c61cfcd6302ede2fdf6614b222a608583dda769c2d09abf76ca03e295d",
-      "originalSource": "src/lib/func_0005b008.c",
-      "originalSha256": "857192145D49BB7ECD2C7289575EC42E20B305BED9A653852328E7BC45BA0F3F",
+      "originalSource": "src/lib/mission_suspend_restore_payload.c",
+      "originalSha256": "902BFAC2E0BC6466391EFCA39E54C47660CCE1EFB8B2A8F1E98B683E794A088A",
       "adaptedSource": "game/scenarios/capacity-suspend-load.c",
-      "adaptedSha256": "5f5a2bb155c120c4ecbf66b72371396aeaaf0425f69be7f3465b51d38c557db6",
+      "adaptedSha256": "b43ab73f831681e970eff568e0b8c4032e018704ddd6dbe066cdefa7378578fd",
       "symbols": {
         "D_801936B8": 2149136056,
         "D_80186FF0": 2149085168,
@@ -28,6 +28,11 @@
           "path": "include/common/types.h",
           "file": "game/accepted/library/include/common/types.h",
           "sha256": "943133AAE4A5A2DF5FC41F480D969DF1DAD701C2C238B70E2DB42E168C922AB7"
+        },
+        {
+          "path": "include/game/map_unit.h",
+          "file": "game/accepted/library/include/game/map_unit.h",
+          "sha256": "779663EFAC7DA1A6F8F5A697F0C16E9632F9F3382DDC63595C771F6E5DB7527F"
         }
       ],
       "patches": [

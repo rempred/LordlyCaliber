@@ -24,7 +24,7 @@ void func_0027EEE0(Obj27 *object)
         s16 mark = ovl16_entry_mark(list, entry);
         if (mark != 0) {
             s16 baseY = y;
-            s32 offset = func_00043d1c(entry->primary_class_id.bytes.low, entry->secondary_class_id.bytes.low) == 2 ? 22 : 20;
+            s32 offset = class_get_unit_size(entry->primary_class_id.bytes.low, entry->secondary_class_id.bytes.low) == 2 ? 22 : 20;
             s32 cost;
             s16 palette;
             func_0027D050(D_8022D104 + 0x320, D_8022D100 + 0x2828, 48, 32, 2);
@@ -33,7 +33,7 @@ void func_0027EEE0(Obj27 *object)
             palette = ((u32)D_80196A6C < cost);
             func_0027D050(palette * 64 + D_8022C9D8, D_8022D120, 80, 17, 2);
             func_0027D68C(right - 80, baseY + offset, cost, -7);
-            if (func_00043d1c(entry->primary_class_id.bytes.low, entry->secondary_class_id.bytes.low) == 2) {
+            if (class_get_unit_size(entry->primary_class_id.bytes.low, entry->secondary_class_id.bytes.low) == 2) {
                 y += 28 + 8;
             } else {
                 y += 24 + 12;

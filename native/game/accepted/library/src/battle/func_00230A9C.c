@@ -60,13 +60,13 @@ typedef union A9CWork {
     } fields;
 } A9CWork;
 
-extern A9CContext *D_801CE8C0;
+extern A9CContext *g_battle_command_stream;
 /* The ten accessed words span both existing original data owners. */
 extern const float D_801F68D0[];
 extern void func_00023780(void *, u32);
 extern unsigned int func_00022e60(void);
 extern int rand(void);
-extern int func_000454E0(int);
+extern int equipment_get_element(int);
 extern void *battle_roster_lookup_actor(unsigned int index);
 extern int func_0022F2BC(void *, int *);
 extern int func_0020F8DC(void);
@@ -83,7 +83,7 @@ extern void func_0021D2C0(int, int, void *, int, int, int, int);
 extern int battle_roster_find_actor_index(void *);
 int func_002363FC(BattleRosterRecord *);
 int func_002365BC(BattleRosterRecord *, BattleRosterRecord *, int, int);
-int func_00235754(BattleRosterRecord *, BattleRosterRecord *);
+int battle_compute_physical_attack_power(BattleRosterRecord *, BattleRosterRecord *);
 extern int func_0022A4E0(void *);
 extern void func_0022ADFC(void *, int, int, int, int, u8, int, int);
 
@@ -161,7 +161,7 @@ int func_00230A9C(BattleResolutionRecord *input, int *outTime)
             continue;
         if (battle_actor_has_flag_2(input->actors[i]) != 0)
             continue;
-        if (((A9CObject *)input->actors[i])->actions_used != D_801CE8C0->field00)
+        if (((A9CObject *)input->actors[i])->actions_used != g_battle_command_stream->field00)
             continue;
         if (((A9CObject *)input->actors[i])->actions_used >= ((A9CObject *)input->actors[i])->action_limit)
             continue;
@@ -238,7 +238,7 @@ int func_00230A9C(BattleResolutionRecord *input, int *outTime)
         if (scheduled[i] < deficitObjectTime && base < deficitObjectTime - scheduled[i])
             base = deficitObjectTime - scheduled[i];
     }
-    D_801CE8C0->field818++;
+    g_battle_command_stream->field818++;
     if (selectedCount != 0) {
         i = 0;
         do {
@@ -248,10 +248,10 @@ int func_00230A9C(BattleResolutionRecord *input, int *outTime)
             if (publicationTime < scheduled[i])
                 publicationTime = scheduled[i];
             object->scheduled_time = publicationTime;
-            if ((u32)D_801CE8C0->field828 < (u32)publicationTime)
+            if ((u32)g_battle_command_stream->field828 < (u32)publicationTime)
                 publication = publicationTime;
             else
-                publication = D_801CE8C0->field828;
+                publication = g_battle_command_stream->field828;
             object->scheduled_time = publication;
             func_0021D200(0x1C, publication, object);
             object->actions_used++;
@@ -259,7 +259,7 @@ int func_00230A9C(BattleResolutionRecord *input, int *outTime)
             ++i;
         } while (i < selectedCount);
     }
-    narrowed = func_000454E0((u16)func_0020C448(selected[0]));
+    narrowed = equipment_get_element((u16)func_0020C448(selected[0]));
     for (i = 0; i < selectedCount; ++i)
         func_0021D230(0x3E, scheduled[i], selected[i], (u8)narrowed);
 
@@ -372,11 +372,11 @@ int func_00230A9C(BattleResolutionRecord *input, int *outTime)
                 }
             }
         }
-        rounded = (float)(int)((float)func_00235754((BattleRosterRecord *)selected[0], (BattleRosterRecord *)target) *
+        rounded = (float)(int)((float)battle_compute_physical_attack_power((BattleRosterRecord *)selected[0], (BattleRosterRecord *)target) *
                               D_801F68D0[hitCount]);
         /* Retail has a zero guard separate from the one-word result.
          * The guard's original source-level purpose is unknown. */
-        result = func_0023697C((BattleRosterRecord *)selected[0], (BattleRosterRecord *)target, rounded, 0, 0, 0);
+        result = battle_compute_attack_amount((BattleRosterRecord *)selected[0], (BattleRosterRecord *)target, rounded, 0, 0, 0);
         if (auxiliaryGuard != 0)
             auxiliary = func_0022A4E0(target);
         else

@@ -1,8 +1,8 @@
 #include "game/resource_arena.h"
 #include "game/launch_config.h"
 
-u32 func_0002def4(u32 resource);
-void *func_0002dfb8(void *destination, u32 resource);
+u32 resource_read_header_size(u32 resource);
+void *resource_dma_read(void *destination, u32 resource);
 void *resource_free(void *pointer);
 u32 func_8007A7E0(const u8 *source);
 u32 boot_lzss_decompress(u8 *destination, const u8 *source);
@@ -17,15 +17,15 @@ s32 func_0004ed60(s32 selector, Func0004ED60Launch *launch)
     u32 unused[2];
 
     flags = 0;
-    buffer = resource_alloc_tree_scan(func_0002def4(0x019A8804));
-    func_0002dfb8(buffer, 0x019A8804);
+    buffer = resource_alloc_tree_scan(resource_read_header_size(0x019A8804));
+    resource_dma_read(buffer, 0x019A8804);
     selector *= 4;
     selector += (u32)buffer;
     resource = *(u32 *)selector;
     resource_free(buffer);
 
-    buffer = resource_alloc_tree_scan(func_0002def4(resource));
-    func_0002dfb8(buffer, resource);
+    buffer = resource_alloc_tree_scan(resource_read_header_size(resource));
+    resource_dma_read(buffer, resource);
     selector = (s32)func_8007A7E0((const u8 *)buffer);
     decoded = resource_alloc_tree_scan(selector);
     boot_lzss_decompress((u8 *)decoded, (const u8 *)buffer);

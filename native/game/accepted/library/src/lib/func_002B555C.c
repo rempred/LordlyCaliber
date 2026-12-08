@@ -1,6 +1,6 @@
 #include "game/dispatch_ribbon.h"
 typedef float f32;
-extern u8 *D_8022A974;
+extern u8 *g_cutscene_scene_manager;
 typedef struct {
     u8 unk0[0xF];
     u8 flag;
@@ -32,7 +32,7 @@ extern inline s32 func_002B5230(u8 *o, s32 k) {
 void func_002B555C(void) {
     s32 i;
     for (i = 0; i < 20; i++) {
-        u8 *o = (*(u8 * *)((u8 *)(D_8022A974 + i * 4) + (0x19F4)));
+        u8 *o = (*(u8 * *)((u8 *)(g_cutscene_scene_manager + i * 4) + (0x19F4)));
         if (o != ((void *)0)) {
             CombatDrawCommand *g = D_800E9BA0;
             g->first = 0xDE000000;

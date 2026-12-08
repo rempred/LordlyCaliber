@@ -9,7 +9,7 @@ extern s16 D_8021B318, D_8021B31A, D_8021B31C, D_8021B31E;
 extern float D_8021B2F0, D_8021B2F4;
 extern u8 D_801F365B, D_8021B2E0, D_8021B309, D_8021B1FC, D_8021B2D0, D_8021B2D1, D_8021B308, D_80210219;
 extern u16 *D_800C4BDC, *D_800C4C4C, *D_801F0CA0;
-#include "game/scenario_source_record.h"
+#include "game/army_records.h"
 extern Panel *D_8021B2D4, *D_8021B2D8, *D_8021B2DC;
 extern void *resource_alloc(u32 bytes);
 extern void *resource_free(void *allocation);
@@ -46,7 +46,7 @@ u8 func_00191E50(void)
             record = D_801F365B;
             selected = D_8021B2E4 - D_8021B309;
         }
-        item = g_func_001957D0_source_records[record].field_0D[selected];
+        item = g_squad_records[record].items[selected];
         if (item) {
             func_00054e24(item | 0x33000, 0x200, 0x98, 0x70, 0xA8, 0x80, 0x18, 0x64, 0x128, 0x8C);
             func_0015DF10(0x10);

@@ -1,8 +1,8 @@
 #include "game/scenario_item_views.h"
 
 #define GROUP_STATE (*(u8 **)0x80196AF8)
-extern s32 func_00041638(s32 item);
-extern u8 func_00043100(s32 primary, s32 secondary);
+extern s32 inventory_find_item_index(s32 item);
+extern u8 class_get_item_capacity(s32 primary, s32 secondary);
 
 static inline int member_capacity(u8 character_slot)
 {
@@ -20,11 +20,11 @@ static inline int member_capacity(u8 character_slot)
             if ((character == 0) | (character >= 100)) {
                 primary = secondary = 1;
             } else {
-                ScenarioCharacter *record = &D_80193BC0[character];
+                ScenarioCharacter *record = &g_player_character_records[character];
                 primary = record->primary_class_id;
                 secondary = record->secondary_class_id;
             }
-            capacity += func_00043100(primary, secondary);
+            capacity += class_get_item_capacity(primary, secondary);
         }
     }
     return capacity;
@@ -45,8 +45,8 @@ void func_000bcee4(s32 character_slot)
     for (read_slot = (u16)capacity; read_slot < 10; read_slot++) {
         u16 item = items[read_slot + 17];
         if (item != 0) {
-            u16 stock = func_00041638(item);
-            D_80193AC0[stock].field02--;
+            u16 stock = inventory_find_item_index(item);
+            g_item_inventory[stock].field02--;
             {
                 u8 *row = GROUP_STATE;
                 row += (u16)character_slot * 54;

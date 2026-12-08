@@ -12,7 +12,7 @@ typedef struct {
     u32 field_C8;
 } CombatServiceView;
 
-extern CombatServiceView *D_801CE8BC;
+extern CombatServiceView *g_battle_scene_context;
 extern void *func_001F0A9C(int);
 extern int func_00201E08(int, int, int);
 extern u32 func_00201E38(int, u32);
@@ -23,7 +23,7 @@ u8 *func_001F0C24(u32 key)
     /* Volatile access prevents KMC from hoisting the 0xC0 field offset into
      * the scan base. Read the found pointer before refreshing its counter.
      */
-    volatile CombatServiceView *scan = D_801CE8BC;
+    volatile CombatServiceView *scan = g_battle_scene_context;
     CombatServiceView *slot;
     u32 i, selected, row, x;
     u8 *found;
@@ -41,7 +41,7 @@ u8 *func_001F0C24(u32 key)
      * using a multiply changes KMC's address-operand order at lookup.
      */
     for (selected = 0; selected < 16; selected++) {
-        if (((CombatServiceView *)((u8 *)D_801CE8BC +
+        if (((CombatServiceView *)((u8 *)g_battle_scene_context +
                                   ((selected << 3) + (selected << 2))))->field_C0 == 0) {
             source = func_001F0A9C(0x00391270);
             output = func_00001330(func_00201E08(0, 90, 15) + 8);
@@ -63,7 +63,7 @@ u8 *func_001F0C24(u32 key)
                     sourceRow++;
                 }
             }
-            slot = (CombatServiceView *)((u8 *)D_801CE8BC +
+            slot = (CombatServiceView *)((u8 *)g_battle_scene_context +
                                         ((selected << 3) + (selected << 2)));
             slot->field_C0 = output;
             slot->field_C4 = key;

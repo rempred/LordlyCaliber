@@ -1,7 +1,7 @@
 typedef signed short s16;
 typedef unsigned char u8;
 
-extern char *D_8022A974;
+extern char *g_cutscene_scene_manager;
 
 int func_80233968(int bank, int state, int cursor, int variant,
                   u8 *value0, u8 *value1, u8 *value2);
@@ -9,7 +9,7 @@ int func_80233968(int bank, int state, int cursor, int variant,
 /* The dispatcher consumes a word result. Narrow here, where retail does so. */
 int func_0029DF04(int slot)
 {
-    char *actor = *(char **)(D_8022A974 + slot * 4 + 0x18);
+    char *actor = *(char **)(g_cutscene_scene_manager + slot * 4 + 0x18);
     u8 value0;
     u8 value1;
     u8 value2;

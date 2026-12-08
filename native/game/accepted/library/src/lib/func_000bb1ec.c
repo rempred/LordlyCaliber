@@ -33,7 +33,7 @@ typedef struct {
     u8 count;
 } StockEntry;
 int D_8016B6FC(int);
-extern StockEntry D_80196B00[];
+extern StockEntry g_equipment_inventory[];
 void func_000bb1ec(u8 k) {
     Character *c = &D_80193BC0_copy[k].c;
     s32 i;
@@ -58,7 +58,7 @@ void func_000bb1ec(u8 k) {
                 break;
         }
         if (id != 0) {
-            D_80196B00[(u16)D_8016B6FC(id)].equipped--;
+            g_equipment_inventory[(u16)D_8016B6FC(id)].equipped--;
         }
     }
 }

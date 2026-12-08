@@ -34,8 +34,8 @@ extern ResourceArchiveTemplate D_801D0178;
 extern const double D_801D0188;
 extern void *resource_alloc(u32);
 extern void *resource_free(void *);
-extern u32 func_0002def4(u32);
-extern void *func_0002dfb8(void *, u32);
+extern u32 resource_read_header_size(u32);
+extern void *resource_dma_read(void *, u32);
 extern u32 func_8007A7E0(const u8 *);
 extern u32 boot_lzss_decompress(u8 *, const u8 *);
 extern void *func_001FAF0C(void *);
@@ -110,15 +110,15 @@ void func_001FB32C(void)
     memset_00023780(&scene, sizeof(scene));
     scene.sprite = D_80197774;
     if (!scene.sprite) {
-        size = func_0002def4(4);
+        size = resource_read_header_size(4);
         packed = resource_alloc_tree_scan(size);
-        func_0002dfb8(packed, 4);
+        resource_dma_read(packed, 4);
         entryIndex = ((u32 *)packed)[D_801CEAB0];
         resource_free(packed);
-        size = func_0002def4(entryIndex);
+        size = resource_read_header_size(entryIndex);
         if (size) {
             packed = resource_alloc(size);
-            func_0002dfb8(packed, entryIndex);
+            resource_dma_read(packed, entryIndex);
             if (packed[2] == '-' && packed[3] == 'l' && packed[4] == 'h') {
                 work.archive.in = D_801D0178;
                 work.archive.out = D_801D0178;
@@ -136,15 +136,15 @@ void func_001FB32C(void)
             }
         }
     }
-    size = func_0002def4(0x2938C8);
+    size = resource_read_header_size(0x2938C8);
     packed = resource_alloc_tree_scan(size);
-    func_0002dfb8(packed, 0x2938C8);
+    resource_dma_read(packed, 0x2938C8);
     entryIndex = ((u32 *)packed)[D_801CEAB0];
     resource_free(packed);
-    size = func_0002def4(entryIndex);
+    size = resource_read_header_size(entryIndex);
     if (size) {
         packed = resource_alloc(size);
-        func_0002dfb8(packed, entryIndex);
+        resource_dma_read(packed, entryIndex);
         if (packed[2] == '-' && packed[3] == 'l' && packed[4] == 'h') {
             work.archive.in = D_801D0178;
             work.archive.out = D_801D0178;
@@ -162,15 +162,15 @@ void func_001FB32C(void)
         scene.secondSprite = func_001FAF0C(scene.secondSprite);
     }
     func_001FB1E4(bounds);
-    size = func_0002def4(0x3126EC);
+    size = resource_read_header_size(0x3126EC);
     packed = resource_alloc_tree_scan(size);
-    func_0002dfb8(packed, 0x3126EC);
+    resource_dma_read(packed, 0x3126EC);
     entryIndex = ((u32 *)packed)[D_801CEAB0];
     resource_free(packed);
-    size = func_0002def4(entryIndex);
+    size = resource_read_header_size(entryIndex);
     if (size) {
         packed = resource_alloc_tree_scan(size);
-        func_0002dfb8(packed, entryIndex);
+        resource_dma_read(packed, entryIndex);
         mesh = resource_alloc_tree_scan(func_8007A7E0(packed));
         boot_lzss_decompress((u8 *)mesh, packed);
         resource_free(packed);

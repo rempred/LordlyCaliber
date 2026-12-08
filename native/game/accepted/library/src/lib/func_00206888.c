@@ -1,13 +1,13 @@
 #include "game/combat_pose_pool.h"
 #include "game/combat_pose_record.h"
 
-extern void *func_0002E138(u32);
+extern void *resource_load_decompressed(u32);
 extern void *func_00204A70(void *, u32, u16 *, u8 *, u32);
 extern void *func_002043E0(void *, u32, u16 *, u8 *, u32);
 
 #define RESOLVE_SLOT(slot, counter, convert) \
     if (record->slot[index] == 0) { \
-        decoded = func_0002E138(record->field_08[originalIndex + 4]); \
+        decoded = resource_load_decompressed(record->field_08[originalIndex + 4]); \
         if (*(u16 *)decoded == 0x5554) { \
             record->slot[index] = convert(decoded, \
                 selected < decoded[2] ? selected : 0, \

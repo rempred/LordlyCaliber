@@ -1,7 +1,4 @@
-typedef unsigned char u8;
-typedef unsigned short u16;
-typedef signed int s32;
-typedef unsigned int u32;
+#include "game/army_records.h"
 typedef struct {
     u8 unk00[0x11];
     u8 cls;
@@ -24,24 +21,13 @@ typedef struct {
     u8 status;
 } Character;
 typedef struct {
-    u8 unk0;
-    u8 flags;
-    u8 members[5];
-    u8 pos[5];
-    u8 harmony;
-    u8 items[10];
-    u8 strategy;
-    u8 legion;
-} Squad132;
-typedef struct {
     Character c;
     u8 unk34[4];
 } Player132;
-extern Squad132 g_func_001957D0_source_records[];
 extern Player132 D_80193BC0_copy[];
 extern Character D_80195560_copy[];
 u8 func_00133BE0(u8 *u);
-extern u16 D_80190EBC[];
+extern u16 g_player_soldier_hp_table[];
 extern u8 D_80191010[];
 extern u16 D_8019532C[];
 extern u8 D_80195480[];
@@ -53,7 +39,7 @@ u8 func_00133BE0(u8 *u) {
     u16 *cap;
     u8 *f;
     for (k = 0; k < 5; k++) {
-        c = g_func_001957D0_source_records[u[4]].members[k];
+        c = g_squad_records[u[4]].members[k];
         if (c == 0) {
             continue;
         }
@@ -65,8 +51,8 @@ u8 func_00133BE0(u8 *u) {
                 if (D_80191010[c] & 4) {
                     continue;
                 }
-                p = &D_80190EBC[c];
-                cap = &D_80190EBC[99];
+                p = &g_player_soldier_hp_table[c];
+                cap = &g_player_soldier_hp_table[99];
             } else {
                 if (D_80195480[c] & 4) {
                     continue;

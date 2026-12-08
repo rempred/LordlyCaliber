@@ -13,7 +13,7 @@ typedef struct CutscenePendingAudio {
 } CutscenePendingAudio;
 
 extern CutsceneAudioContext *table_00286878[];
-extern void *D_8022A974;
+extern void *g_cutscene_scene_manager;
 extern void *resource_free(void *memory);
 extern s32 func_00011f08(s32 handle);
 
@@ -27,13 +27,13 @@ void func_00283350(void) {
     s16 remaining;
     s32 route;
 
-    if (D_8022A974 != 0) {
+    if (g_cutscene_scene_manager != 0) {
         indexOrGain = 0;
         context = table_00286878;
         do {
-            if (((CutscenePendingAudio *)D_8022A974)->requests[indexOrGain] != 0 &&
+            if (((CutscenePendingAudio *)g_cutscene_scene_manager)->requests[indexOrGain] != 0 &&
                 func_00011f08((*context)->handle) == 0) {
-                func_00208DC8(*context, ((CutscenePendingAudio *)D_8022A974)->requests[indexOrGain]);
+                func_00208DC8(*context, ((CutscenePendingAudio *)g_cutscene_scene_manager)->requests[indexOrGain]);
                 func_000118c4(2, 0x7FFF);
                 toFree = D_8022A8C4;
                 if (toFree != 0) {
@@ -41,7 +41,7 @@ void func_00283350(void) {
                     D_8022A8C4 = 0;
                     func_000118c4(1, 0x7FFF);
                 }
-                ((CutscenePendingAudio *)D_8022A974)->requests[indexOrGain] = 0;
+                ((CutscenePendingAudio *)g_cutscene_scene_manager)->requests[indexOrGain] = 0;
             }
             indexOrGain++;
             context++;

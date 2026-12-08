@@ -20,7 +20,7 @@ extern CardScene *D_801B3390;
 extern u16 D_801B3394[], D_800E8100;
 extern u8 D_800E7A32, D_8018F564;
 extern u32 D_8018F560, D_8018F568;
-extern SoundChannel D_800EB0B0;
+extern SoundChannel g_bgm_sound_channel;
 s32 func_000f7e5c(s32 slot, u8 frames);
 void func_0003fd74(SoundChannel *channel, s32 frames);
 void func_000F7F74(u8 slot, s16 parent, u8 mode, u8 red, u8 green, u8 blue, u8 rate, u8 from, u8 to);
@@ -59,7 +59,7 @@ void func_000fa788(int slot)
         D_801B3390->skipping = 1;
         D_801B3390->skip_slot = func_000f7e5c(slot, 20);
         g_state_slot_records[D_801B3390->skip_slot].unk89 = 9;
-        func_0003fd74(&D_800EB0B0, 40);
+        func_0003fd74(&g_bgm_sound_channel, 40);
     }
     paused = 0;
     do {
@@ -156,8 +156,8 @@ void func_000fa788(int slot)
             if (D_801B3390->finished) { func_000fbdac((u8 *)D_801B3390); D_801B3390->pc++; }
             else paused = 1;
             break;
-        case 19: D_801B3390->pc++; func_0003fd74(&D_800EB0B0, NEXT() * 2); break;
-        case 20: D_801B3390->pc++; func_800EA6B0(&D_800EB0B0, 0x35, 40); break;
+        case 19: D_801B3390->pc++; func_0003fd74(&g_bgm_sound_channel, NEXT() * 2); break;
+        case 20: D_801B3390->pc++; func_800EA6B0(&g_bgm_sound_channel, 0x35, 40); break;
         }
     } while (!paused);
 update_cards:

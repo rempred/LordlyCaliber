@@ -1,7 +1,6 @@
-#include "common/types.h"
+#include "game/army_org.h"
 #include "game/combat_draw_commands.h"
 
-extern u8 *D_80196AF8;
 extern u32 D_80196A6C;
 extern u8 D_060047A0[], D_06000120[], D_060000C0[];
 extern s32 func_000bf9c8(s32 character, s32 class_id);
@@ -58,7 +57,7 @@ void func_00099b1c(void *unused, u8 *screen, s32 slot)
     }
     COMBAT_DRAW_PAIR(0xFC119623, 0xFF2FFFFF);
     COMBAT_DRAW_PAIR(0xDE000000, (u32)D_060047A0);
-    state = D_80196AF8;
+    state = g_army_org_workspace;
     COMBAT_DRAW_PAIR(0xFD500000, ((PanelAssets *)state)->image + 0x948);
     COMBAT_DRAW_PAIR(0xF5500000, 0x07000000);
     COMBAT_DRAW_PAIR(0xE6000000, 0);
@@ -74,17 +73,17 @@ void func_00099b1c(void *unused, u8 *screen, s32 slot)
     }
 
     func_00088b10(x + 4, y + 6, value, -4);
-    func_00087b30(((PanelAssets *)D_80196AF8)->palette + 0x300,
-                  ((PanelAssets *)D_80196AF8)->image + 0x27E8, 18, 8, 4);
+    func_00087b30(((PanelAssets *)g_army_org_workspace)->palette + 0x300,
+                  ((PanelAssets *)g_army_org_workspace)->image + 0x27E8, 18, 8, 4);
     COMBAT_DRAW_PAIR(0xE7000000, 0);
     COMBAT_DRAW_PAIR(0xED000000, 0x004FC3BC);
     COMBAT_DRAW_PAIR(0xE7000000, 0);
     func_0008b5e4(x + 7, y - 6, 3);
     func_000873a0(x + 11, y - 6, *(s32 *)(screen + 0x14), 0x56);
-    func_00087b30(((PanelAssets *)D_80196AF8)->palette + 0x320,
-                  ((PanelAssets *)D_80196AF8)->image + 0x2828, 48, 16, 2);
+    func_00087b30(((PanelAssets *)g_army_org_workspace)->palette + 0x320,
+                  ((PanelAssets *)g_army_org_workspace)->image + 0x2828, 48, 16, 2);
     func_00087200(x + 36, y + 7, 0x1A);
-    func_00087b30(((PanelAssets *)D_80196AF8)->secondary_image,
-                  ((PanelAssets *)D_80196AF8)->secondary_image + 0x2E0, 48, 32, 2);
+    func_00087b30(((PanelAssets *)g_army_org_workspace)->secondary_image,
+                  ((PanelAssets *)g_army_org_workspace)->secondary_image + 0x2E0, 48, 32, 2);
     func_00087200(x + 4, y - 7, 0x4B);
 }

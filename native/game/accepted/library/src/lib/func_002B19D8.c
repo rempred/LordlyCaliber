@@ -5,29 +5,29 @@ typedef struct { u16 count, field02; u16 (*triplets04)[3]; s16 (*triplets08)[3];
 extern void *resource_alloc(u32 bytes);
 extern void *resource_alloc_tree_scan(u32 bytes);
 extern void *resource_free(void *pointer);
-extern u32 func_0002def4(u32 key);
-extern void *func_0002dfb8(void *buffer, u32 key);
+extern u32 resource_read_header_size(u32 key);
+extern void *resource_dma_read(void *buffer, u32 key);
 extern u32 func_0000ABE0(const u8 *buffer);
 extern u32 boot_lzss_decompress(u8 *output, const u8 *input);
-extern u8 *D_8022A974;
+extern u8 *g_cutscene_scene_manager;
 
 void func_002B19D8(s32 slot)
 {
-    s32 *coordinates = resource_alloc_tree_scan(func_0002def4(0x01890AFE));
+    s32 *coordinates = resource_alloc_tree_scan(resource_read_header_size(0x01890AFE));
     u8 *packed;
     u32 *header;
     Mesh *mesh;
     u32 index = 0;
 
-    func_0002dfb8(coordinates, 0x01890AFE);
-    packed = resource_alloc_tree_scan(func_0002def4(coordinates[slot]));
-    func_0002dfb8(packed, coordinates[slot]);
+    resource_dma_read(coordinates, 0x01890AFE);
+    packed = resource_alloc_tree_scan(resource_read_header_size(coordinates[slot]));
+    resource_dma_read(packed, coordinates[slot]);
     resource_free(coordinates);
     header = resource_alloc_tree_scan(func_0000ABE0(packed));
     boot_lzss_decompress((u8 *)header, packed);
     resource_free(packed);
-    *(Mesh **)(D_8022A974 + 0x10) = resource_alloc(sizeof(*mesh));
-    mesh = *(Mesh **)(D_8022A974 + 0x10);
+    *(Mesh **)(g_cutscene_scene_manager + 0x10) = resource_alloc(sizeof(*mesh));
+    mesh = *(Mesh **)(g_cutscene_scene_manager + 0x10);
     mesh->count = header[3];
     mesh->triplets08 = resource_alloc(header[2] * 6);
     coordinates = (s32 *)(header + 4);

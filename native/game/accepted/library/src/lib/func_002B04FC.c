@@ -7,7 +7,7 @@ typedef struct {
     float x, y, rotation_x, rotation_y, z, scale;
 } LayerTransform;
 
-extern u8 *D_8022A974;
+extern u8 *g_cutscene_scene_manager;
 extern u8 D_8022A9F0[];
 extern u16 D_80220E70[];
 extern DispatchMatrix *D_801969B0;
@@ -19,9 +19,9 @@ extern void func_002B16E4(u8 *image);
 extern void func_002B15E4(u8 *image, s32 x, s32 y);
 extern s32 func_002B2868(u8 *image);
 
-#define LAYERS ((LayerTransform **)(D_8022A974 + 0x1C54))
-#define IMAGES ((u8 **)(D_8022A974 + 0x1C04))
-#define COLORS ((u8 **)(D_8022A974 + 0x1BB4))
+#define LAYERS ((LayerTransform **)(g_cutscene_scene_manager + 0x1C54))
+#define IMAGES ((u8 **)(g_cutscene_scene_manager + 0x1C04))
+#define COLORS ((u8 **)(g_cutscene_scene_manager + 0x1BB4))
 #define PRIMITIVE(r,g,b) (((u32)(r) << 24) | ((g) << 16) | ((b) << 8) | 255)
 
 void func_002B04FC(s32 layer, s32 count)

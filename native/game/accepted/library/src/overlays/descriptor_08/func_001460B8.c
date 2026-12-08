@@ -13,12 +13,12 @@ s32 func_001460B8(DisplayUnit *unit, s32 mode)
     if (unit->flags & 8) {
         if (group >= 30)
             goto other;
-        primary = D_80193BC0[member].record.primary_class_id;
-        fallback = D_80193BC0[member].record.secondary_class_id;
+        primary = g_player_character_records[member].record.primary_class_id;
+        fallback = g_player_character_records[member].record.secondary_class_id;
     } else {
     other:
-        primary = D_80195560[member].primary_class_id;
-        fallback = D_80195560[member].secondary_class_id;
+        primary = g_scenario_character_records[member].primary_class_id;
+        fallback = g_scenario_character_records[member].secondary_class_id;
     }
     alternate = D_80187C59[primary][0];
     if (alternate == 0) {

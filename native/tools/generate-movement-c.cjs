@@ -7,7 +7,8 @@ const out=path.join(root,'game/movement');fs.mkdirSync(out,{recursive:true});
 const ids=['00043ad8','000bd154','00042dc4','00040f88','00101DDC','00105CC0','00106CE0','00121F38','00124520','00125460','00126D24','00127D30','001284C4','0012B440','0012C788','0012D170','0012D6FC','00146094','001960A8','0021D7F0','0021E50C'];
 const owners=[];
 for(const id of ids){
- const g=catalog.sources.find(s=>s.name.toLowerCase()===('func_'+id).toLowerCase());assert(g,id);
+ const romStart=parseInt(id,16);
+ const g=catalog.sources.find(s=>s.name.toLowerCase()===('func_'+id).toLowerCase()||s.parts.some(p=>p.code&&p.start===romStart));assert(g,id);
  let s=fs.readFileSync(path.join(root,g.source),'utf8');assert.equal(digest(Buffer.from(s)),g.sourceSha256);s=s.replace(/\r\n/g,'\n');
  const variants=[{s,capacity:false}];
  const capacityFile=path.join(root,'game/scenarios/capacity',`func_${id}.c`);
@@ -21,8 +22,11 @@ for(const id of ids){
   if(id==='00124520')s=s.replaceAll('if (kind == 1)','if (lc_movement_kind(kind) == 1)');
   if(id==='00106CE0')s=s.replaceAll('unit->field_70 == 7','lc_movement_kind(unit->field_70) == 7');
   if(id==='00105CC0')s=s.replace('((*(u8 *)((s8 *)(((func_0012E968(temp_s1_34) * 0xB) + ((u32)D_801969BA))) + (7))) != 7)', '(lc_movement_kind((*(u8 *)((s8 *)(((func_0012E968(temp_s1_34) * 0xB) + ((u32)D_801969BA))) + (7)))) != 7)');
-  if(id==='00043ad8')s=s.replace('u8 func_00043ad8(', 'u8 lc_movement_raw(').replace('(ClassEntry *)0x80187C18','(ClassEntry *)lc_movement_class_records');
-  if(id==='00043ad8')s='extern unsigned char lc_movement_class_records[];\n'+s+'\nu8 func_00043ad8(int a, int b) { return lc_movement_kind(lc_movement_raw(a,b)); }\n';
+  if(id==='00043ad8'){
+   assert(s.includes('u8 class_get_movement_type(') && s.includes('(CharacterClassRecord *)0x80187C14'), 'Changed 00043ad8 source');
+   s=s.replace('u8 class_get_movement_type(', 'u8 lc_movement_raw(').replace('(CharacterClassRecord *)0x80187C14','(CharacterClassRecord *)lc_movement_class_records');
+   s='extern unsigned char lc_movement_class_records[];\n'+s+'\nu8 func_00043ad8(int a, int b) { return lc_movement_kind(lc_movement_raw(a,b)); }\n';
+  }
   if(id==='00042dc4')s='extern void lc_movement_refresh_saved(void);\n'+s.replace('    func_8016CC2C(D_80196A28);','    func_8016CC2C(D_80196A28);\n    lc_movement_refresh_saved();');
   if(id==='00040f88')s=s.replace('order_index < 7','order_index < LC_MOVE_COUNT');
   if(id==='00101DDC')s=s.replace('memcpy(D_801EB318, D_801F36D8, 0x200);','memcpy(D_801EB318, D_801F36D8, LC_MOVE_ROWS * 64);').replaceAll('index = 7; index >= 0','index = LC_MOVE_ROWS - 1; index >= 0');

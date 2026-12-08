@@ -5,7 +5,7 @@ void func_00083080(CharacterRecord56 *entry);
 void func_000834f8(u16 mode)
 {
     s32 index;
-    CharacterRecord56 *entries = D_80193BC0;
+    CharacterRecord56 *entries = g_player_character_records;
 
     for (index = 1; index < 100; index++) {
         CharacterRecord56 *entry = &entries[index];

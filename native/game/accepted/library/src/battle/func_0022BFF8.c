@@ -10,7 +10,7 @@ typedef signed int s32;
 typedef unsigned int u32;
 
 s32 func_00045480(s32);
-s32 func_000454e0(s32);
+s32 equipment_get_element(s32);
 s32 func_00201798(s32, s32, s32, s32);
 s32 func_0020BFE4(void);
 u16 func_0020C448(void *);
@@ -128,7 +128,7 @@ s32 func_0022BFF8(void *record, s32 *out_time) {
     selector_id = func_0020C448(record);
     field_code = 0;
     if (selector_id != 0) {
-        field_code = func_000454e0(selector_id);
+        field_code = equipment_get_element(selector_id);
     }
     record_time2 = ((BattleRosterRecord *)record)->scheduled_time;
     if (record_time2 < time) {
@@ -162,7 +162,7 @@ s32 func_0022BFF8(void *record, s32 *out_time) {
         source_code0 = battle_roster_find_actor_index(record);
         func_0021D2C0(0x17, time + buffer[0], 0, 0x5E, field_code & 0xFF, source_code0, battle_roster_find_actor_index(target));
     }
-    value = func_00237750(record, target, 0, 0, 0);
+    value = battle_resolve_single_attack_amount(record, target, 0, 0, 0);
     if (check_value != 0) {
         if (func_0020BFE4() != 0) {
             record58_0 = ((BattleRosterRecord *)record)->formation_row;

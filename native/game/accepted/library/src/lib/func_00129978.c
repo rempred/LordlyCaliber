@@ -1,5 +1,7 @@
 #include "common/types.h"
-typedef struct Q7Unit Q7Unit;
+#include "game/army_records.h"
+#include "game/map_unit.h"
+
 /* Word-aligned copy extents observed in this body; no field meanings implied. */
 typedef struct { u32 words[2400]; } Q7Copy2580;
 typedef struct { u32 words[184]; } Q7Copy2E0;
@@ -8,10 +10,9 @@ extern Q7Copy2580 D_801F1080, D_801910F0;
 extern Q7Copy2E0 D_801F0D90, D_801936E8;
 extern Q7Copy58 D_80193B60;
 extern Q7Copy58 *D_8018F58C;
-extern s32 D_801951A8, D_801F367C;
-extern u8 D_801971F0[], D_801971F1[], D_801977F6[];
+extern s32 D_801951A8;
+extern u8 D_801971F1[], D_801977F6[];
 extern u8 D_801F1038, D_801F365D;
-extern Q7Unit *D_801F0CB0[];
 extern void func_0012967C(s32);
 extern void func_00128E80(void);
 extern s32 func_80186210(s32);
@@ -26,7 +27,7 @@ static __inline__ void restore_first_blocks(void)
 
 static __inline__ void restore_last_block(void)
 {
-    D_801F367C = D_801951A8;
+    g_map_unit_active_count = D_801951A8;
     *D_8018F58C = D_80193B60;
 }
 
@@ -34,14 +35,14 @@ static __inline__ void select_records(void)
 {
     s32 index = 0;
     u8 *unit = (u8 *)&D_801F1080;
-    u8 *metadata = D_801971F0;
+    SquadRecord *metadata = g_squad_records;
     for (; index < 50; ++index) {
-        if (!(metadata[1] & 4)) {
+        if (!(metadata->flags & 4)) {
             if (index < 30 || !(*(u32 *)unit & 0x11))
                 func_0012967C(index);
         }
         unit += 0xC0;
-        metadata += 25;
+        metadata++;
     }
 }
 
@@ -61,13 +62,13 @@ void func_00129978(s32 mode)
     volatile u32 frame_pad[2];
     s32 metadata_offset;
     u8 *mapping;
-    Q7Unit **unit_slot;
+    MapUnit **unit_slot;
     u8 *unit;
 
     if (mode == 0) {
         for (index = 0; index < 50; ++index)
             func_0012967C(index);
-        D_801F367C = index;
+        g_map_unit_active_count = index;
         goto finish_restore;
     }
     if (mode == 1) {
@@ -95,7 +96,7 @@ void func_00129978(s32 mode)
     if (mode != -1)
         goto finalize;
     restore_first_blocks();
-    D_801F367C = D_801951A8;
+    g_map_unit_active_count = D_801951A8;
     if (D_801F1038 == 0)
         *D_8018F58C = D_80193B60;
     select_records();
@@ -104,13 +105,13 @@ finish_restore:
     func_00128E80();
 
 finalize:
-    count = D_801F367C;
+    count = g_map_unit_active_count;
     index = 0;
     if (count > 0) {
-        unit_slot = D_801F0CB0;
+        unit_slot = g_map_unit_ptrs;
         unit = (u8 *)&D_801F1080;
         do {
-            *unit_slot++ = (Q7Unit *)unit;
+            *unit_slot++ = (MapUnit *)unit;
             unit += 0xC0;
             ++index;
         } while (index < count);

@@ -2,11 +2,11 @@
 #include "game/combat_draw_commands.h"
 #include "game/image_1f_view.h"
 
-extern u8 *D_801CE8BC;
+extern u8 *g_battle_scene_context;
 extern void *func_001F0A9C(s32);
 extern s32 func_0020BFE4(void);
 extern s32 func_00201E08(s32, s32, s32);
-#define FRAME (*(s32 *)(D_801CE8BC + 0x6048))
+#define FRAME (*(s32 *)(g_battle_scene_context + 0x6048))
 extern u8 D_801E5AC0[];
 #define SETUP_DISPLAY_LIST (D_801E5AC0 + 0x68)
 extern s32 func_0021048C(s32);

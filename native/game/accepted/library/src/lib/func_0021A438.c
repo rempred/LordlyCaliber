@@ -25,7 +25,7 @@ typedef struct {
     u8 pad[4];
 } PlayerChar;
 extern PlayerChar D_80193BC0_copy[];
-extern u8 *D_801CE8BC;
+extern u8 *g_battle_scene_context;
 void D_801C88CC(s32 k);
 extern char D_801E675C[];
 extern u32 D_801CE8FC;
@@ -44,9 +44,9 @@ typedef struct {
 } Pair213;
 void func_0021A438(void) {
     char buf[0x80];
-    s32 t = (*(s32 *)((u8 *)(D_801CE8BC) + (0x6048)));
-    Pair213 *old = (*(Pair213 * *)((u8 *)(D_801CE8BC) + (0x6050)));
-    u8 *u = (*(u8 * *)((u8 *)(D_801CE8BC) + (0x6054)));
+    s32 t = (*(s32 *)((u8 *)(g_battle_scene_context) + (0x6048)));
+    Pair213 *old = (*(Pair213 * *)((u8 *)(g_battle_scene_context) + (0x6050)));
+    u8 *u = (*(u8 * *)((u8 *)(g_battle_scene_context) + (0x6054)));
     s32 v;
     s32 w;
     if (t == 0) {
@@ -84,5 +84,5 @@ void func_0021A438(void) {
             return;
         }
     }
-    (*(s32 *)((u8 *)(D_801CE8BC) + (0x6048)))++;
+    (*(s32 *)((u8 *)(g_battle_scene_context) + (0x6048)))++;
 }

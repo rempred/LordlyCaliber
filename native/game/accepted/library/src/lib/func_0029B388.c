@@ -24,7 +24,7 @@ typedef struct {
     u8 unk1A4C[0x168];
     void *p1BB4[20];
 } Battle29;
-extern Battle29 *D_8022A974;
+extern Battle29 *g_cutscene_scene_manager;
 void func_0029B388(s32 a, s32 b);
 typedef struct {
     s16 x[4];
@@ -42,7 +42,7 @@ void func_0029B388(s32 a, s32 b) {
     Quad29 first;
     Quad29 c;
     v = func_00001330(0x3A0);
-    D_8022A974->grid->data = v;
+    g_cutscene_scene_manager->grid->data = v;
     c.x[0] = -a;
     c.x[1] = -a;
     c.x[2] = a;

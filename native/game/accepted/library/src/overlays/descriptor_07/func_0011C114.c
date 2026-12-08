@@ -5,6 +5,7 @@
 #include "game/unit_record_lookup.h"
 
 #include "common/types.h"
+#include "game/map_unit.h"
 #include "game/unit_cleanup.h"
 
 typedef float f32;
@@ -15,7 +16,6 @@ extern s32 D_801F0DF8[];
 extern s32 D_801F0DE0, D_801F0DE8;
 extern s32 D_801F3658, D_801F0BA8, D_801F0E04, D_801F0E00;
 
-extern Q7Unit *D_801F0CB0[];
 extern u8 D_801F365D, D_801F3680, D_801F3674;
 extern u8 D_800E9C16;
 extern u16 D_801F36D0;
@@ -51,8 +51,8 @@ typedef struct { f32 value; } CoordinateWord;
 
 void func_0011C114(void)
 {
-    Q7Unit *unit = D_801F0CB0[D_801F3658];
-    Q7Unit *other;
+    MapUnit *unit = g_map_unit_ptrs[D_801F3658];
+    MapUnit *other;
     s32 selected, dialog_offset;
     void *camera;
     u32 flags, clear_mask;
@@ -119,10 +119,10 @@ void func_0011C114(void)
     default:
         return;
     }
-    other = D_801F0CB0[D_80213782];
-    point[0] = FIELD(other, f32, 8);
-    point[1] = FIELD(other, f32, 12);
-    point[2] = FIELD(other, f32, 16);
+    other = g_map_unit_ptrs[D_80213782];
+    point[0] = other->pos[0];
+    point[1] = other->pos[1];
+    point[2] = other->pos[2];
     if (D_80213782 != D_801F3658)
         goto append_other;
     if (FIELD(unit, u32, 0) & 0x40)
@@ -161,7 +161,7 @@ void func_0011C114(void)
         D_801F0E00 = source_byte;
         return;
     }
-    func_0013A3D8(unit, FIELD(unit, u8, 0x7F));
+    func_0013A3D8((Q7Unit *)unit, FIELD(unit, u8, 0x7F));
     func_001072B8(unit);
     FIELD(unit, u8, 0x90) = 0;
     FIELD(unit, u8, 0x92) = 0;
@@ -189,8 +189,8 @@ append_other:
         s32 picked;
         u32 coordinate_offset, byte_index;
 
-        grid_row = GRID(FIELD(other, f32, 0x10), D_801F0D9C, D_801F0DA4, 64.0f);
-        grid_column = GRID(FIELD(other, f32, 8), D_801F0D98, D_801F0DA0, 64.0f);
+        grid_row = GRID(other->pos[2], D_801F0D9C, D_801F0DA4, 64.0f);
+        grid_column = GRID(other->pos[0], D_801F0D98, D_801F0DA0, 64.0f);
         D_801F36C4[COUNT(unit)] = ((u32)(s32)grid_row << 6) + (s32)grid_column;
         coordinate_offset = COUNT(unit) * 12;
         FIELD(unit, f32, 0x28 + coordinate_offset) = point[0];

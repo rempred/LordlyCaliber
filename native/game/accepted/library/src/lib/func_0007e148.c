@@ -3,7 +3,7 @@
 extern u8 D_80196A9A;
 extern u16 D_801A7AE0[][12];
 s32 func_0004813c(s32 mask);
-s32 func_00045df4(s16 flag);
+s32 event_flag_test(s16 flag);
 
 void func_0007e148(void)
 {
@@ -17,7 +17,7 @@ void func_0007e148(void)
     D_80197AF8->choices[i++] = 0;
     D_80197AF8->choices[i++] = 3;
     if (func_0004813c(0x80)) D_80197AF8->choices[i++] = 6;
-    if (func_00045df4(1) && D_801A7AE0[(D_80196A9A & 63) - 1][0])
+    if (event_flag_test(1) && D_801A7AE0[(D_80196A9A & 63) - 1][0])
         D_80197AF8->choices[i++] = 2;
     if (include_seven) D_80197AF8->choices[i++] = 7;
     D_80197AF8->choices[i++] = 1;

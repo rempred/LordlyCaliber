@@ -42,29 +42,29 @@ typedef struct {
     BUnit *units[0x38];
     BObj *objs[1];
 } Battle;
-extern Battle *D_8022A974;
+extern Battle *g_cutscene_scene_manager;
 void bzero(void *p, s32 n);
 #include "game/ovl04_window.h"
 void func_0029D8BC(void) {
     u8 i;
     for (i = 0; i < 0x1C; i++) {
-        func_000016C4(D_8022A974->units[i]);
-        func_000016C4(((void **)((u8 *)(D_8022A974) + (0xF8)))[i]);
-        func_000016C4(((void **)((u8 *)(D_8022A974) + (0x168)))[i]);
-        func_000016C4(((void **)((u8 *)(D_8022A974) + (0x248)))[i]);
-        func_000016C4(((void **)((u8 *)(D_8022A974) + (0x2B8)))[i]);
-        func_000016C4(((void **)((u8 *)(D_8022A974) + (0x1A50)))[i]);
-        func_000016C4(((void **)((u8 *)(D_8022A974) + (0x1D8)))[i]);
-        func_000016C4(((void **)((u8 *)(D_8022A974) + (0x88)))[i]);
+        func_000016C4(g_cutscene_scene_manager->units[i]);
+        func_000016C4(((void **)((u8 *)(g_cutscene_scene_manager) + (0xF8)))[i]);
+        func_000016C4(((void **)((u8 *)(g_cutscene_scene_manager) + (0x168)))[i]);
+        func_000016C4(((void **)((u8 *)(g_cutscene_scene_manager) + (0x248)))[i]);
+        func_000016C4(((void **)((u8 *)(g_cutscene_scene_manager) + (0x2B8)))[i]);
+        func_000016C4(((void **)((u8 *)(g_cutscene_scene_manager) + (0x1A50)))[i]);
+        func_000016C4(((void **)((u8 *)(g_cutscene_scene_manager) + (0x1D8)))[i]);
+        func_000016C4(((void **)((u8 *)(g_cutscene_scene_manager) + (0x88)))[i]);
     }
-    bzero(((void **)((u8 *)(D_8022A974) + (0x18))), 0x70);
-    bzero(((void **)((u8 *)(D_8022A974) + (0xF8))), 0x70);
-    bzero(((void **)((u8 *)(D_8022A974) + (0x168))), 0x70);
-    bzero(((void **)((u8 *)(D_8022A974) + (0x248))), 0x70);
-    bzero(((void **)((u8 *)(D_8022A974) + (0x1D8))), 0x70);
-    bzero(((void **)((u8 *)(D_8022A974) + (0x2B8))), 0x70);
-    bzero(((void **)((u8 *)(D_8022A974) + (0x1A50))), 0x70);
-    bzero(((void **)((u8 *)(D_8022A974) + (0x88))), 0x70);
+    bzero(((void **)((u8 *)(g_cutscene_scene_manager) + (0x18))), 0x70);
+    bzero(((void **)((u8 *)(g_cutscene_scene_manager) + (0xF8))), 0x70);
+    bzero(((void **)((u8 *)(g_cutscene_scene_manager) + (0x168))), 0x70);
+    bzero(((void **)((u8 *)(g_cutscene_scene_manager) + (0x248))), 0x70);
+    bzero(((void **)((u8 *)(g_cutscene_scene_manager) + (0x1D8))), 0x70);
+    bzero(((void **)((u8 *)(g_cutscene_scene_manager) + (0x2B8))), 0x70);
+    bzero(((void **)((u8 *)(g_cutscene_scene_manager) + (0x1A50))), 0x70);
+    bzero(((void **)((u8 *)(g_cutscene_scene_manager) + (0x88))), 0x70);
     D_8019F3CC();
 }
 void func_0029D8BC(void);

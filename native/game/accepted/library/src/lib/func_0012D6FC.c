@@ -12,7 +12,7 @@ typedef struct MovementAux MovementAux;
 extern u8 D_800E7AB9;
 /* The observed bank has its selector byte at +0x33; pointer entries use
  * four-byte offsets from this base. This view assigns no entry capacity. */
-extern u8 D_800E7A90[];
+extern u8 g_scenario_resource_containers[];
 extern u8 D_801F0D98[];
 extern s32 D_801F0DA8, D_801F0DAC;
 extern u8 *D_801F0DB0;
@@ -62,11 +62,11 @@ void func_0012D6FC(RuntimeUnit *unit, u8 selector, s32 *state)
                 u32 row = selector;
                 u32 bank_index;
                 row <<= 6;
-                bank_index = D_800E7A90[0x33];
+                bank_index = g_scenario_resource_containers[0x33];
                 D_801F0DB4 = (u16 *)((u32)D_801F36D8 + row);
                 /* Keep the four-byte scale as multiplication: KMC CSE then
                  * shares the selector/address base. A shift splits it. */
-                D_801F0DB0 = *(u8 **)(D_800E7A90 + (bank_index * 4));
+                D_801F0DB0 = *(u8 **)(g_scenario_resource_containers + (bank_index * 4));
             }
 
             if (aux != 0) {

@@ -1,23 +1,22 @@
-typedef unsigned char u8;
-typedef signed int s32;
-extern u8 *D_80196AF8;
+#include "game/army_org.h"
+
 void func_000da730(void) {
-    u8 *s = D_80196AF8;
+    ArmyOrgWorkspace *s = ARMY_ORG_WORKSPACE;
     s32 none;
     s32 i;
-    s[0x1169] = 0;
-    s[0x1168] = 0;
-    s[0x1167] = 0;
+    s->legions[10].capacity = 0;
+    s->legions[10].count = 0;
+    s->legions[10].field_07 = 0;
     none = 0xFF;
-    s[0x116D] = 0xFF;
-    s[0x116B] = 0;
-    s[0x116C] = 0;
-    s[0x1160] = 0;
+    s->legions[10].source = 0xFF;
+    s->legions[10].field_0B = 0;
+    s->legions[10].field_0C = 0;
+    s->legions[10].number = 0;
     {
-        u8 *p = s + 0x1164;
+        ArmyOrgLegion *p = (ArmyOrgLegion *)((u8 *)&s->legions[10] + 4);
         for (i = 4; i >= 0; i--) {
-            p[2] = none;
-            p--;
+            p->squads[0] = none;
+            p = (ArmyOrgLegion *)((u8 *)p - 1);
         }
     }
 }

@@ -6,7 +6,7 @@
 
 extern void *func_001F0A9C(s32);
 extern s32 func_00201E08(s32, s32, s32);
-extern s32 func_00045df4(s16);
+extern s32 event_flag_test(s16);
 struct Opt1F {
     u8 unk0[4];
     s16 flag;
@@ -15,13 +15,13 @@ extern struct Opt1F *func_001F21A4(s32);
 extern void func_001F913C(Size1F *, s32, s32);
 extern void func_0004ef34(void *, s32, s32);
 extern void func_000577a0(s32, s32);
-extern u8 *D_801CE8BC;
+extern u8 *g_battle_scene_context;
 extern struct Opt1F D_801CE900[];
 extern u16 D_801939B8[];
 extern u8 D_801939CC, D_801E66C0[], D_801E66C8[];
 #define PAIR COMBAT_DRAW_PAIR
-#define ACTIVE(slot) func_00045df4(D_801CE900[slot].flag)
-#define SELECTED D_801CE8BC[0x57DC]
+#define ACTIVE(slot) event_flag_test(D_801CE900[slot].flag)
+#define SELECTED g_battle_scene_context[0x57DC]
 #define XY(x,y) (COMBAT_DRAW_FIELD((x)*4,12,12) | COMBAT_DRAW_FIELD((y)*4,0,12))
 #define RECT(x,y) (0xE4000000 | COMBAT_DRAW_FIELD((x)*4,12,12) | COMBAT_DRAW_FIELD((y)*4,0,12))
 #define PAL(image) ((u8 *)(image) + (func_00201E08((image)->unk0[3], (image)->w, (image)->h) + 8))
@@ -40,7 +40,7 @@ void func_00216A38(void)
     u8 *tiles;
     s32 tile_offset;
 
-    if (!*(s32 *)(D_801CE8BC + 0x57D8))
+    if (!*(s32 *)(g_battle_scene_context + 0x57D8))
         return;
     bar = func_001F0A9C(0x3A53A0);
     frame = func_001F0A9C(0x3A3DD8);
@@ -124,7 +124,7 @@ void func_00216A38(void)
     for (slot = 0; (u32)slot < 6; slot++) {
         if (ACTIVE(slot)) {
             func_0004fe04(SELECTED == slot ? D_801E66C0 : D_801E66C8);
-            func_0004ef34(func_000453e0((u16)(slot + 39)), x + 26, y + 1);
+            func_0004ef34(item_get_name((u16)(slot + 39)), x + 26, y + 1);
             y += 17;
         }
     }
@@ -137,7 +137,7 @@ void func_00216A38(void)
             y += 17;
         }
     }
-    if (*(s32 *)(D_801CE8BC + 0x6080) & 0x20) {
+    if (*(s32 *)(g_battle_scene_context + 0x6080) & 0x20) {
         y = top + 24;
         for (slot = 0; (u32)slot < 6; slot++) {
             if (ACTIVE(slot)) {

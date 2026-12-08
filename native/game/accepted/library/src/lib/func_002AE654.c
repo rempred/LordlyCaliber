@@ -53,7 +53,7 @@ static inline void project_center(u32 i, ProjectionMatrix *composed)
     float matrix[4][4];
     ProjectionVector origin = D_80243C00;
     ScreenPoint center;
-    ProjectedActor *destination = (ProjectedActor *)D_8022A974->actors[i];
+    ProjectedActor *destination = (ProjectedActor *)g_cutscene_scene_manager->actors[i];
     guMtxL2F(matrix, composed);
     func_0029CBDC(&center.x, &origin, matrix,
                   (SceneVec3f *)D_8022A778.at, (SceneVec3f *)D_8022A778.eye,
@@ -79,7 +79,7 @@ float func_002AE654(ScreenPoint *scales, ScreenPoint *positions, ProjectionMatri
     func_00023018(&rotation, D_8022A984, D_8022A988, D_8022A98C);
 
     for (i = 0; i < 28; i++) {
-        ProjectedActor *actor = (ProjectedActor *)D_8022A974->actors[i];
+        ProjectedActor *actor = (ProjectedActor *)g_cutscene_scene_manager->actors[i];
         if (actor) {
             guScale(&scale, actor->scale.x, actor->scale.y, actor->scale.z);
             guTranslate(&translation, actor->position.x, 0.0f, actor->position.z);

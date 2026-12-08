@@ -4,14 +4,14 @@
 
 extern int func_002015C8(int, int, int, int);
 extern int func_0020161C(int, int, int, int);
-extern int func_000454E0(int);
-extern void *func_0002E138(u32);
+extern int equipment_get_element(int);
+extern void *resource_load_decompressed(u32);
 extern void *func_00204A70(void *, u32, u16 *, u8 *, u32);
 extern void *func_002043E0(void *, u32, u16 *, u8 *, u32);
 
 #define RESOLVE_SLOT(slot, counter, convert, argument, tableOffset) \
     if (record->slot[index] == 0) { \
-        decoded = func_0002E138(record->field_08[originalIndex + 4]); \
+        decoded = resource_load_decompressed(record->field_08[originalIndex + 4]); \
         record->slot[index] = convert(decoded, argument, \
             (u16 *)record->field_6C + (tableOffset), \
             &record->field_58[originalIndex], (u8)flags); \
@@ -97,7 +97,7 @@ void *func_00206BE0(int a, int b, CombatPoseIndexedRecord *request,
                     record->field_5C[originalIndex] << 8);
             }
         } else {
-            selected = (u8)func_000454E0((u16)variant);
+            selected = (u8)equipment_get_element((u16)variant);
             previous = record->field_14;
             if (previous != selected)
                 continue;

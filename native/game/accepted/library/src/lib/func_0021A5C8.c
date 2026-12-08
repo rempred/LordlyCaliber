@@ -49,8 +49,8 @@ typedef struct BattleSceneSnapshot {
 } BattleSceneSnapshot;
 
 /* The native scene pointer is reread after calls and indirect writes. */
-extern u8 *D_801CE8BC;
-extern u8 *D_801CE8C0;
+extern u8 *g_battle_scene_context;
+extern u8 *g_battle_command_stream;
 extern s32 D_801CE8C4;
 extern char D_801E675C[];
 #define FLEE_FORMAT (D_801E675C + 0x10)
@@ -68,7 +68,7 @@ extern void *resource_free(void *resource);
 extern s32 sprintf(char *buffer, const char *format, ...);
 extern s32 rand(void);
 
-#define SCENE ((BattleSceneSnapshot *)D_801CE8BC)
+#define SCENE ((BattleSceneSnapshot *)g_battle_scene_context)
 
 void func_0021A5C8(void)
 {
@@ -80,7 +80,7 @@ void func_0021A5C8(void)
     switch (phase) {
     case 0: {
         BattleRosterRecord *lead = (BattleRosterRecord *)battle_roster_find_first_side_one();
-        sprintf((char *)message, FLEE_FORMAT, func_000440dc(lead->primary_class_id.bytes.low,
+        sprintf((char *)message, FLEE_FORMAT, class_get_name(lead->primary_class_id.bytes.low,
                                                            lead->secondary_class_id.bytes.low));
         func_001F2E48(message, 0);
         SCENE->phase_ticks = 60;
@@ -186,11 +186,11 @@ move_child:
         SCENE->field_6087 = 2;
         D_801CE8C4 = phase;
         snapshot = resource_alloc(sizeof(*snapshot));
-        ((BattleResolutionView *)D_801CE8C0)->field_814 = 0;
+        ((BattleResolutionView *)g_battle_command_stream)->field_814 = 0;
         memcpy(SCENE, snapshot, sizeof(*snapshot));
-        saved_resolution_byte = D_801CE8C0[0x82E];
+        saved_resolution_byte = g_battle_command_stream[0x82E];
         func_00232D7C();
-        D_801CE8C0[0x82E] = saved_resolution_byte;
+        g_battle_command_stream[0x82E] = saved_resolution_byte;
 
         memcpy(snapshot->roster, SCENE->roster, sizeof(snapshot->roster));
         memcpy(snapshot->field_1524, SCENE->field_1524, sizeof(snapshot->field_1524));

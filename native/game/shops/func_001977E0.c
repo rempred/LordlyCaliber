@@ -7,8 +7,9 @@ extern unsigned int lc_shop_can_buy(unsigned int, unsigned int);
 
 #include "game/panel_constructor.h"
 #include "game/indexed_record_lookup.h"
-#include "game/scenario_source_record.h"
+#include "game/army_records.h"
 #include "game/stage_map_commands.h"
+#include "game/map_unit.h"
 
 typedef double f64;
 
@@ -105,7 +106,6 @@ extern u8 D_8019EE40;
 extern s32 D_801F3658;
 extern u8 D_801F365B;
 extern u16 *D_801F0CA0;
-extern void *D_801F0CB0[];
 extern u16 *D_800C4BDC;
 extern u16 *D_800C4C4C;
 extern u8 D_80219C28[];
@@ -114,7 +114,7 @@ extern ShopValueRecord12 D_8018E6D2[];
 extern ShopValueRecord32 D_8018C414[];
 extern u8 D_801971F2[][25];
 extern u8 D_801971FD[][25];
-extern ShopValueRecord56 D_80193BC0[];
+extern ShopValueRecord56 g_player_character_records[];
 extern f64 D_80219DA0, D_80219DA8;
 extern SoundChannel D_800EB1F0;
 extern void D_80216164(Panel *panel, s32 slot);
@@ -138,7 +138,7 @@ extern void func_0015DF10(u32 value);
 extern u8 func_802189BC(u8 category);
 extern u32 func_0019BD14(void);
 extern u8 func_0019B26C(u16 selected, u8 mode);
-extern signed char *func_000454b0(s32 value);
+extern signed char *equipment_get_name(s32 value);
 extern void func_0019BAE4(s32 quantity, u8 *payload);
 extern void func_0019B710(u8 *quantity, u8 value);
 extern void func_0019B4C4(u16 selected, u32 quantity, u8 consumable);
@@ -268,7 +268,7 @@ u8 func_001977E0(void)
     case 1: {
         if (D_80219F00.tick >= 9) {
             /* Byte-table values remain word-sized loop locals. */
-            s32 selector = func_801DCF90(D_801F0CB0[D_801F3658]);
+            s32 selector = func_801DCF90(g_map_unit_ptrs[D_801F3658]);
             s32 start = D_80219C28[selector * 2];
             s32 count = D_80219C28[selector * 2 + 1];
             s32 maximum = 0;
@@ -415,10 +415,10 @@ u8 func_001977E0(void)
         if (mask & input_words[0]) {
             if (D_8021A121 == D_8021A122) {
                 D_80219F00.arg_10 =
-                    func_000453e0((u16)D_80219F00.selected_id);
+                    item_get_name((u16)D_80219F00.selected_id);
             } else {
                 D_80219F00.arg_10 =
-                    func_000454b0((u16)D_80219F00.selected_id);
+                    equipment_get_name((u16)D_80219F00.selected_id);
             }
             func_0019BAE4(D_8021A123 & 0x7F,
                             D_80219F00.payload_18);
@@ -467,9 +467,9 @@ u8 func_001977E0(void)
     case 6: {
         if (D_80219F00.tick >= 9) {
             u8 selector = D_801971F2[D_801F3658][0];
-            D_80219F00.arg_10 = &D_80193BC0[selector];
+            D_80219F00.arg_10 = &g_player_character_records[selector];
             D_80219F00.arg_14 =
-                func_000453e0((u16)D_80219F00.selected_id);
+                item_get_name((u16)D_80219F00.selected_id);
             D_80219F00.prompt_code = 0x55;
             D_80219D24 = 8;
         }
@@ -561,7 +561,7 @@ u8 func_001977E0(void)
         if (mask & input_words[0]) {
             func_0019BAB4();
             D_80219F00.arg_10 =
-                func_000453e0((u16)D_80219F00.selected_id);
+                item_get_name((u16)D_80219F00.selected_id);
             D_80219F00.prompt_code = 0x58;
             D_80219F00.prompt_variant = 2;
             D_80219D24 = 12;
@@ -603,7 +603,7 @@ u8 func_001977E0(void)
                 func_0019B63C((u16)D_80219F00.selected_id, remaining);
                     for (index = 0; index < 10 && (u8)remaining != 0;
                          index++) {
-                        u8 *slot = &g_func_001957D0_source_records[D_801F3658].field_0D[index];
+                        u8 *slot = &g_squad_records[D_801F3658].items[index];
                         if (*slot == 0) {
                             *slot = D_80219F08;
                             remaining--;
@@ -619,7 +619,7 @@ u8 func_001977E0(void)
     case 13: {
         if (D_80219F00.tick >= 9) {
             D_80219F00.arg_10 =
-                func_000453e0((u16)D_80219F00.selected_id);
+                item_get_name((u16)D_80219F00.selected_id);
             D_80219F00.prompt_code = 0x57;
             D_80219F00.prompt_variant = 2;
             D_80219D24 = 11;

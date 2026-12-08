@@ -17,9 +17,9 @@ extern void *D_8018FC14;
 extern s8 D_80196AED;
 extern u8 D_801976D9;
 
-u32 func_0002def4(u32 resource);
+u32 resource_read_header_size(u32 resource);
 void *resource_alloc(u32 size);
-void *func_0002dfb8(void *destination, u32 resource);
+void *resource_dma_read(void *destination, u32 resource);
 void *resource_free(void *pointer);
 void func_0004ec10(void);
 
@@ -45,9 +45,9 @@ s32 func_00067fa8(void)
         terminal_class = launch.record.terminal_class;
         if (environment >= -1) {
             if ((u32)(terminal_class - 4) < 2) {
-                table = resource_alloc(func_0002def4(0x016B3D18));
-                func_0002dfb8(table, 0x016B3D18);
-                group = func_0002dfb8(0, table[environment]);
+                table = resource_alloc(resource_read_header_size(0x016B3D18));
+                resource_dma_read(table, 0x016B3D18);
+                group = resource_dma_read(0, table[environment]);
                 resource_free(table);
                 D_8018FC14 = func_80198B04(*group);
                 resource_free(group);

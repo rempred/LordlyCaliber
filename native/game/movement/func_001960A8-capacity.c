@@ -11,6 +11,8 @@ extern float lc_movement_factor(unsigned int, float, int);
  */
 #include "enemy-capacity.h"
 extern unsigned short lc_enemy_soldier_max_hp;
+#include "game/army_records.h"
+#include "game/battle_clash.h"
 #include "game/ovl03_terrain_height.h"
 #include "game/stage_map_site.h"
 #include "game/unit_record_lookup.h"
@@ -36,13 +38,11 @@ extern unsigned char D_80187C64[];
 extern unsigned char D_80187CA1[];
 extern unsigned char D_8018A9F2[];
 extern unsigned char D_8018F481[];
-extern unsigned char D_80190F80[];
 extern unsigned char D_80190F81[];
 extern unsigned char D_80190F82[];
 extern unsigned char D_8019367C[];
 extern unsigned char D_801936AC[];
-extern unsigned char D_80193AB0[];
-extern unsigned char D_80193AC0[];
+extern unsigned char g_item_inventory[];
 extern unsigned char D_80193BD1[];
 extern unsigned char D_80193BD2[];
 extern unsigned char D_80193BD3[];
@@ -51,7 +51,6 @@ extern unsigned char D_80193BEC[];
 extern unsigned char D_80193BEE[];
 extern unsigned char D_80193BF0[];
 extern unsigned char D_80193C09[];
-extern unsigned char D_801953F0[];
 extern unsigned char D_801953F2[];
 extern unsigned char D_80195571[];
 extern unsigned char D_80195572[];
@@ -62,7 +61,6 @@ extern unsigned char D_8019558E[];
 extern unsigned char D_80195590[];
 extern unsigned char D_80195592[];
 extern unsigned char D_80195593[];
-extern unsigned char D_801969B8[];
 extern unsigned char D_801969B9[];
 extern unsigned char D_801969BA[];
 extern unsigned char D_801969BB[];
@@ -73,22 +71,20 @@ extern unsigned char D_801969BF[];
 extern unsigned char D_801969C0[];
 extern unsigned char D_801969C1[];
 extern unsigned char D_801969C2[];
-extern unsigned char D_80196A2C[];
+extern unsigned char g_stage_clock_hour[];
 extern unsigned char D_80196A2E[];
 extern unsigned char D_80196A2F[];
 extern unsigned char D_80196AA4[];
-extern unsigned char D_80196B00[];
-extern unsigned char D_801971F0[];
+extern unsigned char g_equipment_inventory[];
 extern unsigned char D_801971F1[];
 extern unsigned char D_801971F2[];
 extern unsigned char D_801971FC[];
 extern unsigned char D_801971FD[];
 extern unsigned char D_80197207[];
 extern unsigned char D_801974DE[];
-extern unsigned char D_80197710[];
-extern unsigned char D_801977D8[];
+extern unsigned char g_character_roster_order[];
 extern unsigned char D_801E7E16[];
-extern unsigned char D_801F0CB0[];
+extern unsigned char g_map_unit_ptrs[];
 extern unsigned char D_801F0D24[];
 extern unsigned char D_801F0D28[];
 extern unsigned char D_801F0D98[];
@@ -360,7 +356,7 @@ void func_001960A8(void) {
         *(u8 *)D_801F1035 = *(u8 *)var_s2_27++;
         *(u8 *)D_801F1036 = *(u8 *)var_s2_27++;
         *(u8 *)D_801F1037 = *(u8 *)var_s2_27++;
-        *(s16 *)D_80196A2C = *(u8 *)var_s2_27++;
+        *(s16 *)g_stage_clock_hour = *(u8 *)var_s2_27++;
         temp_v0_62 = *(u8 *)var_s2_27++;
         *(u8 *)D_80196A2F = 0;
         *(u8 *)D_80196A2E = temp_v0_62;
@@ -435,22 +431,22 @@ void func_001960A8(void) {
         }
     }
     if (func_00130794() != 0) {
-        memset_00023780(((u32)D_80190F80), 0x16C);
-        memset_00023780(((u32)D_80193BC0), 0x15E0);
-        memset_00023780(((u32)D_801971F0), 0x2EE);
-        memset_00023780(((u32)D_801969B8), 0x6E);
-        memset_00023780(((u32)D_80197710), 0x64);
-        memset_00023780(((u32)D_801977D8), 0x1E);
-        memset_00023780(((u32)D_80193AB0), 0xA);
-        memset_00023780(((u32)D_80193AC0), 0xA0);
-        memset_00023780(((u32)D_80196B00), 0x458);
-        memset_00023780(((u32)D_801953F0), 0x16C);
+        memset_00023780(((u32)&g_player_soldier_pool), 0x16C);
+        memset_00023780(((u32)g_player_character_records), 0x15E0);
+        memset_00023780(((u32)g_squad_records), 0x2EE);
+        memset_00023780(((u32)g_legion_records), 0x6E);
+        memset_00023780(((u32)g_character_roster_order), 0x64);
+        memset_00023780(((u32)g_army_squad_order), 0x1E);
+        memset_00023780(((u32)g_army_legion_order), 0xA);
+        memset_00023780(((u32)g_item_inventory), 0xA0);
+        memset_00023780(((u32)g_equipment_inventory), 0x458);
+        memset_00023780(((u32)&g_scenario_soldier_pool), 0x16C);
         lc_enemy_reset();
-        memset_00023780(((u32)D_801971F0 + 0x2EE), LC_ENEMY_SAVE_SOURCES * 25);
+        memset_00023780(((u32)g_squad_records + 0x2EE), LC_ENEMY_SAVE_SOURCES * 25);
         memset_00023780(((u32)D_801F1080), 0x1680);
-        memset_00023780(((u32)D_801F0CB0), 0x78);
+        memset_00023780(((u32)g_map_unit_ptrs), 0x78);
         index = 0x1D;
-        cursor0 = (s32 *)((u32)D_801F0CB0 + 0x74);
+        cursor0 = (s32 *)((u32)g_map_unit_ptrs + 0x74);
         var_s1_403 = ((u32)D_801F1080 + 0x15C0);
         do {
             *(s32 *)cursor0 = var_s1_403;
@@ -498,7 +494,7 @@ health_iteration:
         *(u16 *)((u32)D_80190F82) = *(u16 *)((u32)D_801953F2);
     }
     /* Initialize slot zero with the scene's class and level inputs. */
-    memset_00023780(((u32)D_80195560), 0x34);
+    memset_00023780(((u32)g_scenario_character_records), 0x34);
     secondary_class_id_52 = *(u8 *)((u32)D_80187CA1);
     D_80195560_copy = D_802172D0_copy_a;
     *(s8 *)((u32)D_80195571) = 1;
@@ -506,7 +502,7 @@ health_iteration:
         secondary_class_id_52 = 1;
     }
     starting_level_52 = (*(u8 *)((s8 *)((void *)((u32)D_801F1035)) + (0)));
-    func_0004501C(&D_80195560[0], (*(u8 *)((u32)D_80195572) = secondary_class_id_52, *(u8 *)((u32)D_80195573) = starting_level_52));
+    character_init_stats_to_level(&g_scenario_character_records[0], (*(u8 *)((u32)D_80195572) = secondary_class_id_52, *(u8 *)((u32)D_80195573) = starting_level_52));
     *(s16 *)((u32)D_8019558A) = 0;
     *(s16 *)((u32)D_8019558C) = 0;
     *(s16 *)((u32)D_8019558E) = 0;
@@ -514,7 +510,7 @@ health_iteration:
     *(s8 *)((u32)D_80195592) = 0;
     *(s8 *)((u32)D_80195593) = 0;
     if (func_00130794() != 0) {
-        memset_00023780(((u32)D_80193BC0), 0x38);
+        memset_00023780(((u32)g_player_character_records), 0x38);
         secondary_class_id_56 = *(u8 *)((u32)D_80187CA1_second);
         D_80193BC0_copy = D_802172D0_copy_b;
         *(s8 *)((u32)D_80193BD1) = 1;
@@ -522,7 +518,7 @@ health_iteration:
             secondary_class_id_56 = 1;
         }
         starting_level_56 = (*(u8 *)((s8 *)((void *)((u32)D_801F1035_second)) + (0)));
-        func_0004501C(&D_80193BC0[0].record, (*(u8 *)((u32)D_80193BD2) = secondary_class_id_56, *(u8 *)((u32)D_80193BD3) = starting_level_56));
+        character_init_stats_to_level(&g_player_character_records[0].record, (*(u8 *)((u32)D_80193BD2) = secondary_class_id_56, *(u8 *)((u32)D_80193BD3) = starting_level_56));
     }
     var_s1_565 = ((u32)D_801F2700);
     memset_00023780(((u32)D_801F2700), LC_ENEMY_SAVE_SOURCES * 192);
@@ -604,7 +600,7 @@ first_row:
                 (*(u8 *)(D_801971FC + ((temp_v1_711 * 0x19)))) = (u8) (*(u8 *)((s8 *)(cursor0) + (9)));
                 (*(s8 *)(D_80197207 + (((*(u8 *)((s8 *)(cursor0) + (0))) * 0x19)))) = (s8) ((*(u8 *)((s8 *)(cursor0) + (8))) - 1);
                 func_0012967C((*(u8 *)((s8 *)(cursor0) + (0))));
-                cursor1 = (*(void **)((s8 *)((((*(u8 *)((s8 *)(cursor0) + (0))) * 4) + (u32)D_801F0CB0))));
+                cursor1 = (*(void **)((s8 *)((((*(u8 *)((s8 *)(cursor0) + (0))) * 4) + (u32)g_map_unit_ptrs))));
                 (*(u8 *)((s8 *)(cursor1) + (0xBA))) = (u8) (*(u8 *)((s8 *)(cursor0) + (6)));
                 (*(u8 *)((s8 *)(cursor1) + (0xBB))) = (u8) (*(u8 *)((s8 *)(cursor0) + (7)));
                 if (var_s7_620 == 0) {
@@ -689,7 +685,7 @@ first_row:
         if (count != 0) {
             cursor1 = (void *)0xFF;
             var_a2_952 = ((u32)D_801969BA);
-            bounds = D_801F0CB0;
+            bounds = g_map_unit_ptrs;
             cursor0 = (void *)(var_s4_619 + 2);
             do {
                 temp_v1_957 = *(u8 *)var_s4_619;
@@ -737,9 +733,9 @@ loop_105:
                         *(u8 *)(temp_a0_1019 + var_a2_952 + var_s6_610) = (*(u8 *)((s8 *)(cursor0) + (0)));
                         var_s6_610 += 1;
                         if (temp_a1_964 & 0xFF) {
-                            (*(s8 *)(D_801969B8 + (temp_a0_1019))) = var_s8_613;
+                            (*(s8 *)((u8 *)g_legion_records + (temp_a0_1019))) = var_s8_613;
                         } else {
-                            (*(s8 *)(D_801969B8 + (temp_a0_1019))) = var_s7_947;
+                            (*(s8 *)((u8 *)g_legion_records + (temp_a0_1019))) = var_s7_947;
                         }
                         temp_v1_1061 = (*(s32 **)((s8 *)(((*(u8 *)((s8 *)(cursor0) + (0))) * 4)) + (((u32)bounds))));
                         *temp_v1_1061 |= 0x40;
@@ -772,9 +768,9 @@ block_118:
             } while (index < count);
         }
         index = 0;
-        var_s4_619 = (s32)D_801F0CB0;
+        var_s4_619 = (s32)g_map_unit_ptrs;
         activeValue = 0xB;
-        group_row = D_801969B8;
+        group_row = (u8 *)g_legion_records;
         var_s0_1138 = 0;
         do {
             if ((*(u8 *)(D_801969B9 + var_s0_1138)) & 1) {
@@ -862,17 +858,17 @@ block_133:
                                     new_character_index += 1;
                                 } while ((*(u8 *)(D_80193BD1 + (var_v1_1307))) != 0);
                             }
-                            new_character = &D_80193BC0[new_character_index];
+                            new_character = &g_player_character_records[new_character_index];
                             (*(u8 *)((s8 *)(new_character) + (0x11))) = temp_s3_1299;
                             (*(u8 *)((s8 *)(new_character) + (0x12))) = temp_s3_1299;
-                            func_0004501C(&new_character->record, (*(u8 *)((s8 *)((void *)((u32)D_801F1035)) + (0))));
+                            character_init_stats_to_level(&new_character->record, (*(u8 *)((s8 *)((void *)((u32)D_801F1035)) + (0))));
                             (*(s16 *)((s8 *)(new_character) + (0x30))) = 0;
                             (*(s16 *)((s8 *)(new_character) + (0x2E))) = 0;
                             (*(s16 *)((s8 *)(new_character) + (0x2C))) = 0;
                             (*(s16 *)((s8 *)(new_character) + (0x2A))) = 0;
                             (*(s8 *)((s8 *)(new_character) + (0x32))) = 0;
                             (*(s8 *)((s8 *)(new_character) + (0x33))) = 0;
-                            func_00041c20(0, new_character_index & 0xFF);
+                            character_assign_name(0, new_character_index & 0xFF);
                             (*(s8 *)((s8 *)(new_character) + (0x34))) = new_character_index;
                             (*(s8 *)((s8 *)(new_character) + (0x37))) = 0;
                             (*(s8 *)((s8 *)(new_character) + (0x36))) = 0;

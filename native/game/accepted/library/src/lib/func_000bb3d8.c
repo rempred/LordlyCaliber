@@ -2,8 +2,8 @@ typedef unsigned char u8;
 typedef unsigned short u16;
 typedef signed int s32;
 
-extern u8 D_80193BC0[];
-extern u8 D_80195560[];
+extern u8 g_player_character_records[];
+extern u8 g_scenario_character_records[];
 
 /* Read an equipment halfword from the selected persistent character table. */
 u16 func_000bb3d8(s32 table_mode, u8 character_index, u8 slot)
@@ -11,9 +11,9 @@ u16 func_000bb3d8(s32 table_mode, u8 character_index, u8 slot)
     u8 *character_bytes;
 
     if ((table_mode & 0xFF) == 0) {
-        character_bytes = D_80193BC0 + ((s32)character_index * 0x38);
+        character_bytes = g_player_character_records + ((s32)character_index * 0x38);
     } else {
-        character_bytes = D_80195560 + ((s32)character_index * 0x34);
+        character_bytes = g_scenario_character_records + ((s32)character_index * 0x34);
     }
 
     switch (slot) {

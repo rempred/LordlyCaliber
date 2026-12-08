@@ -45,10 +45,10 @@ void func_002418A8(BattleRosterRecord *actor, u8 mode)
     ((u8 *)actor)[0xAB] = ((u8 *)actor)[0xAC] = 0xFF;
     *(s32 *)actor->world_y_bytes = 0;
     actor->body_resource_key = func_002015C8(primary, secondary, battle_actor_is_side_one(actor), battle_actor_is_side_one(actor));
-    if (!actor->equipment_slot_0) actor->equipment_slot_0 = func_00043e88(primary & 255, secondary & 255);
-    if (!actor->equipment_slot_1) actor->equipment_slot_1 = func_00043edc(primary & 255, secondary & 255);
-    if (!actor->equipment_slot_2) actor->equipment_slot_2 = func_00043f30(primary & 255, secondary & 255);
-    if (!actor->equipment_slot_3) actor->equipment_slot_3 = func_00043f84(primary & 255, secondary & 255);
+    if (!actor->equipment_slot_0) actor->equipment_slot_0 = class_get_default_equipment_slot_0(primary & 255, secondary & 255);
+    if (!actor->equipment_slot_1) actor->equipment_slot_1 = class_get_default_equipment_slot_1(primary & 255, secondary & 255);
+    if (!actor->equipment_slot_2) actor->equipment_slot_2 = class_get_default_equipment_slot_2(primary & 255, secondary & 255);
+    if (!actor->equipment_slot_3) actor->equipment_slot_3 = class_get_default_equipment_slot_3(primary & 255, secondary & 255);
     if (actor->equipment_slot_0 == 0xF3) actor->equipment_slot_0 += actor->element;
     if (actor->equipment_slot_1 == 0xF3) actor->equipment_slot_1 += actor->element;
     if (actor->equipment_slot_2 == 0xF3) actor->equipment_slot_2 += actor->element;

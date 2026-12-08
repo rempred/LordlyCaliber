@@ -29,9 +29,9 @@ u16 func_000be494(u8 table_mode, u8 character_index)
 
     character_index = character_index < CHARACTER_TABLE_CAPACITY ? character_index : 0;
     if ((u8)table_mode == 0) {
-        character = &D_80193BC0[(u8)character_index].record;
+        character = &g_player_character_records[(u8)character_index].record;
     } else {
-        character = &D_80195560[(u8)character_index];
+        character = &g_scenario_character_records[(u8)character_index];
     }
 
     selected_mode = table_mode;
@@ -48,7 +48,7 @@ u16 func_000be494(u8 table_mode, u8 character_index)
 
     preview_value = class_coefficient / 20.0f
         * (mentality + 25.0f) / 25.0f * (intelligence + 100.0f) / 100.0f;
-    class_adjustment = g_func_0019554C_class_records[character->secondary_class_id].field_25[0]
+    class_adjustment = g_class_records[character->secondary_class_id].physical_resistance
         + equipment_adjustment;
     return preview_value * (class_adjustment + 50.0f) / 75.0f;
 }

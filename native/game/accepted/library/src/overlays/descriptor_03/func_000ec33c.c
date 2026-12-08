@@ -61,7 +61,7 @@ extern struct {
     u8 b29;
     u8 pad2A[6];
     u8 b30;
-} D_800E7A90;
+} g_scenario_resource_containers;
 extern s32 D_8018F58C;
 extern s32 D_801F0DE0;
 extern u8 **D_800C4BE0;
@@ -85,12 +85,12 @@ void func_000ec33c(int slot) {
         D_80196AEE[i] = D_800C4BE0[i][2];
         D_801971E4[i] = D_800C4BE0[i][3];
     }
-    D_8018F58C = ((s32 *)&D_800E7A90)[D_800E7A90.b30 - 10];
-    if (!(g_state_slot_records[D_800E7A90.b29].flags & 0x1000) && !(D_800E7A30 & 0x1000)) {
-        g_state_slot_records[D_800E7A90.b29].x = D_800E7A36;
-        g_state_slot_records[D_800E7A90.b29].y = D_800E7A38;
-        g_state_slot_records[D_800E7A90.b29].x2 = D_800E7A3A;
-        g_state_slot_records[D_800E7A90.b29].y2 = D_800E7A3C;
+    D_8018F58C = ((s32 *)&g_scenario_resource_containers)[g_scenario_resource_containers.b30 - 10];
+    if (!(g_state_slot_records[g_scenario_resource_containers.b29].flags & 0x1000) && !(D_800E7A30 & 0x1000)) {
+        g_state_slot_records[g_scenario_resource_containers.b29].x = D_800E7A36;
+        g_state_slot_records[g_scenario_resource_containers.b29].y = D_800E7A38;
+        g_state_slot_records[g_scenario_resource_containers.b29].x2 = D_800E7A3A;
+        g_state_slot_records[g_scenario_resource_containers.b29].y2 = D_800E7A3C;
     }
     if (D_801936E0 != 0) {
         D_8022A840();

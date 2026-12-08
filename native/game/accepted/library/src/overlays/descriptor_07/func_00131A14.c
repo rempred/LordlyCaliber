@@ -8,7 +8,7 @@ typedef struct {
     u8 pref;
     u8 unk03[0x21];
 } LocationRec;
-extern LocationRec D_801951CC[];
+extern LocationRec g_stage_site_records[];
 typedef struct {
     u32 flags;
     u8 squad;
@@ -68,7 +68,7 @@ void func_00131A14(MapUnit *u, s32 a, s32 b) {
     u->unk80 = -1;
     u->flags &= ~0x2000;
     u->flags &= ~0x800000;
-    if (b == 0 && ((u)->loc) != -1 && (D_801951CC[((u)->loc)].flags & 2)) {
+    if (b == 0 && ((u)->loc) != -1 && (g_stage_site_records[((u)->loc)].flags & 2)) {
         u->flags |= 0x800000;
         u->savedX = u->x;
         u->savedY = u->y;

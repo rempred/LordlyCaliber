@@ -21,7 +21,7 @@ extern inline s32 func_0022257C(void *record, s32 a, s32 *c) {
     D_801AD9D4(&local.selector, a);
     return D_801AE4EC(*(void **)(*(u8 **)((u8 *)record + 0x4C) + 0x40), &local.evaluator, c);
 }
-extern u8 *D_801CE8C0;
+extern u8 *g_battle_command_stream;
 void func_00223B78(u8 *m, s32 pos, s32 hit, u8 extra);
 void func_00223D9C(u8 *m, s32 pos, u8 kind);
 void func_00224004(u8 *m, s32 a, s32 pos, s32 c, s32 d, u8 f, s32 g, s32 h, s32 k) {
@@ -36,14 +36,14 @@ void func_00224004(u8 *m, s32 a, s32 pos, s32 c, s32 d, u8 f, s32 g, s32 h, s32 
         } else {
             D_801D9FF0(k ? 0x32 : 0xC, pos, m, 0xFF, c >> 8, c & 0xFF, d);
             if (h) {
-                D_801D9FF0(0x17, pos, 0, 0x5D, d, D_801CE8C0[0x821], D_801CA29C(m));
+                D_801D9FF0(0x17, pos, 0, 0x5D, d, g_battle_command_stream[0x821], D_801CA29C(m));
             }
         }
     } else {
         n = 6;
         D_801D9FF0(k ? 0x32 : 0xC, pos, m, 0xFF, c >> 8, c & 0xFF, d);
         if (h) {
-            D_801D9FF0(0x17, pos, 0, 0x5D, d, D_801CE8C0[0x821], D_801CA29C(m));
+            D_801D9FF0(0x17, pos, 0, 0x5D, d, g_battle_command_stream[0x821], D_801CA29C(m));
         }
     }
     if (D_801C8C74(m)) {

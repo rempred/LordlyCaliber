@@ -2,7 +2,7 @@ typedef unsigned char u8;
 typedef signed short s16;
 typedef signed int s32;
 typedef float f32;
-extern u8 *D_8022A974;
+extern u8 *g_cutscene_scene_manager;
 void *func_00001330(unsigned int size);
 void func_002A90EC(void);
 extern f32 D_801CE8CC;
@@ -29,7 +29,7 @@ void func_002A90EC(void) {
     D_8022A744 = D_801CE8DC;
     D_8022A748 = D_801CE8E0;
     t = func_00001330(0x4C);
-    (*(f32 * *)((u8 *)(D_8022A974) + (0x19F0))) = t;
+    (*(f32 * *)((u8 *)(g_cutscene_scene_manager) + (0x19F0))) = t;
     t[0] = t[9] = 1.0f;
     t[1] = t[10] = 1.0f;
     t[2] = t[11] = 1.0f;

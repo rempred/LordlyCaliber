@@ -1,10 +1,5 @@
+#include "game/army_org.h"
 #include "game/combat_draw_commands.h"
-typedef unsigned char u8;
-typedef signed short s16;
-typedef unsigned short u16;
-typedef signed int s32;
-typedef unsigned int u32;
-extern u8 *D_80196AF8;
 typedef struct {
     u8 pad0[4];
     u8 *img;
@@ -39,7 +34,7 @@ void func_0009e35c(s32 unused, u8 *w, u8 k) {
     { CombatDrawCommand *_g = D_800E9BA0++; _g->first = (0xED000000); _g->second = (0x4FC3BC); };
     { CombatDrawCommand *_g = D_800E9BA0++; _g->first = (0xE7000000); _g->second = (0); };
     { CombatDrawCommand *_g = D_800E9BA0++; _g->first = (0xDE000000); _g->second = ((u32)D_06005B78); };
-    func_00087b30(((Res87 *)D_80196AF8)->pal + 0x520, ((Res87 *)D_80196AF8)->img + 0x3E28, 0x20, 0x2D,
+    func_00087b30(((Res87 *)g_army_org_workspace)->pal + 0x520, ((Res87 *)g_army_org_workspace)->img + 0x3E28, 0x20, 0x2D,
                              10);
     {
         s32 w = n + 0x20;

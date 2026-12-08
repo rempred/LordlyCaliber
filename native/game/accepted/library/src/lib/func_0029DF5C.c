@@ -1,8 +1,5 @@
-typedef unsigned char u8;
-typedef signed short s16;
-typedef unsigned short u16;
-typedef signed int s32;
-typedef unsigned int u32;
+#include "game/battle_clash.h"
+
 void D_801C9028(s32 x, s32 y, s32 z, s32 *sx, s32 *sy);
 void D_801C5938(s32 a, s32 b);
 unsigned char D_8016DE70(int, int);
@@ -14,8 +11,6 @@ extern u16 D_801CEF12[];
 extern u16 D_801CF3F0[];
 extern u16 D_801CF3F2[];
 extern u16 D_801CF3F4[];
-extern u8 D_801976DC;
-extern u8 D_801976E8;
 extern u8 D_80193BD4[];
 extern u8 D_80195574[];
 void func_0029DF5C(u8 *a, s32 cls, s32 kind, u8 hi, u8 lo, u8 bank) {
@@ -42,9 +37,9 @@ void func_0029DF5C(u8 *a, s32 cls, s32 kind, u8 hi, u8 lo, u8 bank) {
                     case 1:
                     case 4:
                         if (D_801C8B84((*(u8 * *)((u8 *)((*(u8 * *)((u8 *)(a) + (0x4C)))) + (0x40))))) {
-                            g = (u32)D_801976DC < 30;
+                            g = (u32)g_battle_side0_source.squad_index < 30;
                         } else {
-                            g = (u32)D_801976E8 < 30;
+                            g = (u32)g_battle_side1_source.squad_index < 30;
                         }
                         if (g) {
                             g = D_80193BD4[(*(u8 * *)((u8 *)((*(u8 * *)((u8 *)(a) + (0x4C)))) + (0x40)))[0xF6] * 0x38] != 0;

@@ -18,18 +18,18 @@ typedef struct {
     u8 *p34;
     void *p38;
 } Rec2A;
-extern Rec2A *D_802395B0;
+extern Rec2A *g_cutscene_pose_dir;
 void *func_000016C4(void *p);
 void func_002A2AD0(void) {
     Rec2A *r;
     u32 i;
     u32 k;
-    if (D_802395B0 == ((void *)0)) {
+    if (g_cutscene_pose_dir == ((void *)0)) {
         return;
     }
     for (i = 0; i < 40; i++) {
-        r = &D_802395B0[i];
-        for (k = 0; k < D_802395B0[i].n; k++) {
+        r = &g_cutscene_pose_dir[i];
+        for (k = 0; k < g_cutscene_pose_dir[i].n; k++) {
             if (r->list[k] != ((void *)0)) {
                 r->age[k]++;
                 if (r->age[k] >= 3) {

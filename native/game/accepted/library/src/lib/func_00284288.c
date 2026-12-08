@@ -16,14 +16,14 @@ typedef float f32;
 void func_00019e10();
 void func_00019fc0();
 void func_0001a050(void);
-void func_00045cb0(s8);
-s32 func_00045df4(s16);
+void chaos_frame_adjust(s8);
+s32 event_flag_test(s16);
 void func_000466f4();
 s32 func_00048024(void);
 void func_00048294();
 void func_0004ecfc();
 s32 func_0026285C(void *, u16);
-void func_0028308C(s32, s32, s32);
+void cutscene_sound_handle_request(s32, s32, s32);
 void func_002831E0(s32, s32);
 void func_002834C4(s32, s32);
 void func_00283564(s32, s32, s32, s32);
@@ -59,7 +59,7 @@ void func_002A053C(s32);
 u8 func_002A05DC(s32);
 void func_002A05EC(s32);
 s32 func_002A08C0(s32, s32, s32, s32, f32, f32, f32, s32, s32);
-void func_002A0B14(s32, f32, f32, f32, f32, s32, s32);
+void cutscene_start_actor_motion(s32, f32, f32, f32, f32, s32, s32);
 s32 func_002A13C4(s32);
 void func_002A1610(s32, f32, f32, f32);
 void func_002A175C(s32, s32);
@@ -126,8 +126,8 @@ extern u16 D_800E8100;
 extern u16 D_8018F1A0;
 extern void * D_8018F1A4;
 extern u8 D_8018FC19;
-extern u8 D_801936A9;
-extern u16 D_80196A2C;
+extern u8 g_chaos_frame;
+extern u16 g_stage_clock_hour;
 extern s32 D_801CEAB0;
 extern s8 D_801CFC70;
 extern s32 D_801D06F4;
@@ -142,7 +142,7 @@ extern s32 * D_8022A958;
 extern s32 * D_8022A95C;
 extern s8 D_8022A960;
 extern void * D_8022A970;
-extern void * D_8022A974;
+extern void * g_cutscene_scene_manager;
 extern s32 D_8022A990;
 extern s16 D_8022A994;
 extern s8 D_8022A998;
@@ -295,7 +295,7 @@ s32 func_00284288(void) {
         case 0x7:
             args_7 = (s32 *)(cursor * 4 + (s32)stream);
             cursor += 7;
-            func_002A0B14(
+            cutscene_start_actor_motion(
                 *(s32 *)((u8 *)args_7 + 4),
                 (f32) *(s32 *)((u8 *)args_7 + 8) / 1000.0f,
                 (f32) *(s32 *)((u8 *)args_7 + 0xC) / 1000.0f,
@@ -619,7 +619,7 @@ s32 func_00284288(void) {
         case_47_join_318:
             value_47 = cursor * 4;
             cursor += 3;
-            value_47_2 = D_8022A974;
+            value_47_2 = g_cutscene_scene_manager;
             value_47_3 = (u8 *)(value_47 + (s32)stream);
             *(f32 *)((u8 *)value_47_2 + 4) = (f32) *(s32 *)((u8 *)value_47_3 + 4);
             *(f32 *)((u8 *)value_47_2 + 8) = (f32) *(s32 *)((u8 *)value_47_3 + 8);
@@ -826,7 +826,7 @@ s32 func_00284288(void) {
         case 0x6E:
             args_6e = (s32 *)(cursor * 4 + (s32)stream);
             cursor += 3;
-            func_0028308C(
+            cutscene_sound_handle_request(
                 *(s32 *)((u8 *)args_6e + 4),
                 *(s32 *)((u8 *)args_6e + 8),
                 *(s32 *)((u8 *)args_6e + 0xC));
@@ -883,7 +883,7 @@ s32 func_00284288(void) {
             break;
         case 0x7C:
             cursor += 1;
-            *(s8 *)((u8 *)D_8022A974 + 0x1CB0) = (s8) *(s32 *)((u8 *)command_address + 4);
+            *(s8 *)((u8 *)g_cutscene_scene_manager + 0x1CB0) = (s8) *(s32 *)((u8 *)command_address + 4);
             break;
         case 0x7D:
             func_002839A8();
@@ -897,7 +897,7 @@ s32 func_00284288(void) {
             scan_mode = 0;
             break;
         case 0x80:
-            { void *record = *(void **)((u8 *)D_8022A974 + 0x1A48);
+            { void *record = *(void **)((u8 *)g_cutscene_scene_manager + 0x1A48);
                 u8 value = *(u8 *)(cursor * 4 + (s32)stream + 7);
                 cursor++;
                 *(s16 *)((u8 *)record + 4) = value;
@@ -948,7 +948,7 @@ s32 func_00284288(void) {
             break;
         case 0x8F:
             scan_mode = 1;
-            command_result = func_00045df4(
+            command_result = event_flag_test(
                 (s16) ((*(s32 *)((s8 *)(((s32 *)(cursor * 4 + (s32)stream))) + (0xC))) + 0xAA));
             break;
         case 0x90:
@@ -1037,7 +1037,7 @@ s32 func_00284288(void) {
         case 0xAA:
             code_choices[0] = 0x1009;
             code_choices[1] = 0x1005;
-            value_aa = *(s32 *)((u8 *)D_8022A974 + 0);
+            value_aa = *(s32 *)((u8 *)g_cutscene_scene_manager + 0);
             if (value_aa != 0) {
                 func_0026285C((void *)value_aa, code_choices[*(s32 *)((s8 *)(command_address) + (4))]);
             }
@@ -1106,7 +1106,7 @@ s32 func_00284288(void) {
             break;
         case 0xB6:
             if (D_8018F1A4 == 0) {
-                func_00045cb0((s8) *(u8 *)((u8 *)command_address + 7));
+                chaos_frame_adjust((s8) *(u8 *)((u8 *)command_address + 7));
             }
             cursor += 1;
             break;
@@ -1137,7 +1137,7 @@ s32 func_00284288(void) {
             scan_mode = 0;
             goto case_bc_join_432;
         case_bc_join_432:
-            { u32 range_value = D_80196A2C - 6;
+            { u32 range_value = g_stage_clock_hour - 6;
                 command_result = range_value < 0xCU; }
             break;
         case 0xBD:
@@ -1145,7 +1145,7 @@ s32 func_00284288(void) {
             command_result = D_8018F1A4 != 0;
             break;
         case 0xBE:
-            command_result = (D_801936A9 / 34) & 0xFF;
+            command_result = (g_chaos_frame / 34) & 0xFF;
             if (command_result < 3) {
                 goto case_be_join_436;
             }
@@ -1307,7 +1307,7 @@ s32 func_00284288(void) {
                 (f32) *(s32 *)((u8 *)args_80000009 + 0xC) / 1000.0f,
                 (f32) *(s32 *)((u8 *)args_80000009 + 0x10) / 1000.0f);
             D_801CFC70 = 2;
-            *(void **)((u8 *)D_8022A974 + 0) = value_80000009;
+            *(void **)((u8 *)g_cutscene_scene_manager + 0) = value_80000009;
             break;
         case 0x8000000A:
             if (D_801CFC70 != -1) {

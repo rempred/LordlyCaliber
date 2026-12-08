@@ -1,7 +1,5 @@
 #include "game/combat_draw_commands.h"
-
-typedef struct RuntimeUnit RuntimeUnit;
-extern RuntimeUnit *D_801F0CB0[];
+#include "game/map_unit.h"
 extern signed char D_801F1039[];
 extern unsigned short D_801F1042[];
 extern void *D_8018F58C;
@@ -38,7 +36,7 @@ void func_00114CE4(void)
         int index = D_801F1039[slot];
         if (index == -1)
             continue;
-        func_000f6b10(D_8018F58C, (float *)((char *)D_801F0CB0[index] + 8), &x, &y);
+        func_000f6b10(D_8018F58C, g_map_unit_ptrs[index]->pos, &x, &y);
         y -= 40.0f;
         frame = (unsigned short)(D_801F1042[slot] / 120u) + 1;
         if (frame < 0)

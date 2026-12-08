@@ -4,7 +4,7 @@ typedef unsigned char u8;
 typedef signed short s16;
 typedef unsigned short u16;
 typedef signed int s32;
-void func_0004196c(u8 a, u8 b);
+void character_delete_record(u8 a, u8 b);
 extern struct { u8 primary_class_id; u8 pad[55]; } D_80193BD1[];
 extern u8 D_8018F320;
 extern u8 D_8018F321;
@@ -16,9 +16,9 @@ void func_00048928(s32 mode, s32 kind, s32 val, u8 extra) {
     *state_mode = 0;
     if (mode == 1) {
         for (character_index = 0; character_index < 100; character_index++) {
-            if (func_00045e5c(D_80193BD1[character_index].primary_class_id, val) == 1) {
+            if (class_ids_are_equivalent(D_80193BD1[character_index].primary_class_id, val) == 1) {
                 func_00048510(character_index);
-                func_0004196c(0, character_index);
+                character_delete_record(0, character_index);
             }
         }
     } else {

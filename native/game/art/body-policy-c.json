@@ -24,7 +24,7 @@
       "size": 1124,
       "address": 2149328888,
       "source": "accepted/library/src/lib/func_00205C88.c",
-      "sourceSha256": "05a378adc381002fc37d07ce31892ac20146746d3cf0d32dd141b84e2564738a",
+      "sourceSha256": "b5847997aee24843f717a46339e8e62267366c628a41499a4f1700850af6dcb9",
       "sha256": "e19428f37be11fef7fc305b8c00656a123a2ee8fc29ce141faf0de09e572ba95",
       "padToOwner": true,
       "headers": [
@@ -76,11 +76,11 @@
         "func_8009DBB8": 2148129720,
         "func_00001330": 2147946288,
         "func_000016C4": 2147947204,
-        "func_0002E138": 2148130104,
+        "resource_load_decompressed": 2148130104,
         "func_0002E348": 2148130632,
         "func_0020161C": 2149310860,
         "func_0020156C": 2149310684,
-        "func_000454E0": 2148988384,
+        "equipment_get_element": 2148988384,
         "func_00023780": 2148086656,
         "func_00023460": 2148085856
       },
@@ -100,7 +100,7 @@
       "size": 1352,
       "address": 2149330608,
       "source": "accepted/library/src/lib/func_00206340.c",
-      "sourceSha256": "91bc725af52f378cb79a87a8f31cc525962194c18d065e9a6382ebb3cfac1706",
+      "sourceSha256": "c8097e0dd2f91fd0fb7e56fa41463ff5e8a25d73e441fbbbf7f975963541f73a",
       "sha256": "6753b83ff5572518870614acf12801a678ad7e32a1b982d237d5db606969f9ef",
       "padToOwner": true,
       "headers": [
@@ -153,8 +153,8 @@
         "func_0020156C": 2149310684,
         "func_0002E348": 2148130632,
         "func_00204A70": 2149324256,
-        "func_000454E0": 2148988384,
-        "func_0002E138": 2148130104,
+        "equipment_get_element": 2148988384,
+        "resource_load_decompressed": 2148130104,
         "func_002043E0": 2149322576,
         "func_000016C4": 2147947204
       },
@@ -174,7 +174,7 @@
       "size": 1048,
       "address": 2149335496,
       "source": "accepted/library/src/lib/func_00207658.c",
-      "sourceSha256": "504ef31c48f973a3078bf2dd6a0d54857e8186bcb85a1027ad29c554cb06fe76",
+      "sourceSha256": "59c842b19b0c9a67d912f34202384a18ba94b51a51e13d550ef3669dca62c85a",
       "sha256": "9ee0cd8ae020a0bd45351f069b10b8d4535ba3edfe2d389eaf02758f64dd2b95",
       "padToOwner": true,
       "headers": [
@@ -214,7 +214,7 @@
         "func_0020161C": 2149310860,
         "D_801D0728": 2149386024,
         "func_0020156C": 2149310684,
-        "func_000454E0": 2148988384,
+        "equipment_get_element": 2148988384,
         "func_00205C88": 2149328888
       },
       "tables": [
@@ -233,7 +233,7 @@
       "size": 812,
       "address": 2149826736,
       "source": "accepted/library/src/lib/func_002AB810.c",
-      "sourceSha256": "0d02ac13b420b230106bf0e1d45ac1775c99a071456a6d81126ba1042d8742fa",
+      "sourceSha256": "0f6fbf16adb24abaa6035df10d64b74cefd4aa2f74db110128ef6937a44555bf",
       "sha256": "a7f63418950ee849795e64ef0347e01efc79301b8e3e9da77c1d0c82cc69be31",
       "padToOwner": true,
       "headers": [
@@ -245,7 +245,7 @@
         {
           "name": "game/battle_roster_record.h",
           "source": "accepted/library/include/game/battle_roster_record.h",
-          "sha256": "5a3a19964f712abbb9db02b3b27b9c899d97e91906d5f0cefdc0e90a4209df88"
+          "sha256": "c368e6a45a72bc311e3693555fd5febf10bf76a3903547f9192e94c45d2601a3"
         },
         {
           "name": "game/battle_roster_types.h",
@@ -260,7 +260,7 @@
         {
           "name": "battle_roster_record.h",
           "source": "accepted/library/include/game/battle_roster_record.h",
-          "sha256": "5a3a19964f712abbb9db02b3b27b9c899d97e91906d5f0cefdc0e90a4209df88"
+          "sha256": "c368e6a45a72bc311e3693555fd5febf10bf76a3903547f9192e94c45d2601a3"
         },
         {
           "name": "battle_roster_types.h",
@@ -271,7 +271,7 @@
       "symbols": {
         "battle_actor_secondary_class_is_one": 2149354612,
         "func_0020C120": 2149354640,
-        "D_8022A974": 2149755252,
+        "g_cutscene_scene_manager": 2149755252,
         "resource_alloc": 2147946288,
         "func_00023780": 2148086656,
         "D_801CE8FC": 2149378300,
@@ -287,7 +287,7 @@
       "size": 1176,
       "address": 2149823744,
       "source": "accepted/library/src/lib/func_002AAC60.c",
-      "sourceSha256": "0a6b7700840b5dd157cb397d384669aba75ef9c92b22d64922264d0c7569be25",
+      "sourceSha256": "a786a8034abf60b6713af8150047bbce0d9091010f8dd98b1606c891e046b4c0",
       "sha256": "efa5492bfa568946dc485cd49e96fd6bfb58911d9a7e5fc5e3fe37fdbcd29fdf",
       "padToOwner": true,
       "headers": [
@@ -299,7 +299,7 @@
         {
           "name": "game/battle_roster_record.h",
           "source": "accepted/library/include/game/battle_roster_record.h",
-          "sha256": "5a3a19964f712abbb9db02b3b27b9c899d97e91906d5f0cefdc0e90a4209df88"
+          "sha256": "c368e6a45a72bc311e3693555fd5febf10bf76a3903547f9192e94c45d2601a3"
         },
         {
           "name": "game/battle_roster_types.h",
@@ -319,7 +319,7 @@
         {
           "name": "battle_roster_record.h",
           "source": "accepted/library/include/game/battle_roster_record.h",
-          "sha256": "5a3a19964f712abbb9db02b3b27b9c899d97e91906d5f0cefdc0e90a4209df88"
+          "sha256": "c368e6a45a72bc311e3693555fd5febf10bf76a3903547f9192e94c45d2601a3"
         },
         {
           "name": "battle_roster_types.h",
@@ -333,13 +333,13 @@
         }
       ],
       "symbols": {
-        "D_8022A974": 2149755252,
+        "g_cutscene_scene_manager": 2149755252,
         "resource_alloc": 2147946288,
         "D_801CEAB0": 2149378736,
-        "func_0002E138": 2148130104,
+        "resource_load_decompressed": 2148130104,
         "resource_free": 2147947204,
         "D_8022A980": 2149755264,
-        "D_801CE8BC": 2149378236,
+        "g_battle_scene_context": 2149378236,
         "battle_actor_is_side_one": 2149354344,
         "func_0020C120": 2149354640,
         "func_002A9364": 2149817348,
@@ -349,7 +349,7 @@
         "func_002AD574": 2149834260,
         "func_002AB810": 2149826736,
         "func_00201670": 2149310944,
-        "func_002A0B14": 2149782244
+        "cutscene_start_actor_motion": 2149782244
       },
       "tables": []
     },
@@ -359,7 +359,7 @@
       "size": 1064,
       "address": 2149827548,
       "source": "accepted/library/src/lib/func_002ABB3C.c",
-      "sourceSha256": "8cf7b9742128367b0b3a94878503112972115ebab4d38060ac8b66925cdaf84e",
+      "sourceSha256": "bb20cad1b944abe371347a3984a9a7f63e1eb3f7bc6368351e850c8b71ba2288",
       "sha256": "c929df3aaf03d0de0969c4ec5acbbcbb3307e6c35fab22597f40097cfe1b4604",
       "padToOwner": true,
       "headers": [
@@ -371,7 +371,7 @@
         {
           "name": "game/battle_roster_record.h",
           "source": "accepted/library/include/game/battle_roster_record.h",
-          "sha256": "5a3a19964f712abbb9db02b3b27b9c899d97e91906d5f0cefdc0e90a4209df88"
+          "sha256": "c368e6a45a72bc311e3693555fd5febf10bf76a3903547f9192e94c45d2601a3"
         },
         {
           "name": "game/battle_roster_types.h",
@@ -381,7 +381,7 @@
         {
           "name": "game/class_comparison.h",
           "source": "accepted/library/include/game/class_comparison.h",
-          "sha256": "d4c196e80b9e8a79806f51c18c55c4bf6ea1f5f150e0c1484a5f00a43be6dca8"
+          "sha256": "51d1c1e3707feef6a3b8fe56a34b3562f68c7c40532bb8f59d6564848deccedd"
         },
         {
           "name": "battle_record_flag.h",
@@ -391,7 +391,7 @@
         {
           "name": "battle_roster_record.h",
           "source": "accepted/library/include/game/battle_roster_record.h",
-          "sha256": "5a3a19964f712abbb9db02b3b27b9c899d97e91906d5f0cefdc0e90a4209df88"
+          "sha256": "c368e6a45a72bc311e3693555fd5febf10bf76a3903547f9192e94c45d2601a3"
         },
         {
           "name": "battle_roster_types.h",
@@ -401,21 +401,21 @@
         {
           "name": "class_comparison.h",
           "source": "accepted/library/include/game/class_comparison.h",
-          "sha256": "d4c196e80b9e8a79806f51c18c55c4bf6ea1f5f150e0c1484a5f00a43be6dca8"
+          "sha256": "51d1c1e3707feef6a3b8fe56a34b3562f68c7c40532bb8f59d6564848deccedd"
         }
       ],
       "symbols": {
         "D_8022AC80": 2149756032,
-        "D_801CE8BC": 2149378236,
+        "g_battle_scene_context": 2149378236,
         "battle_actor_is_side_one": 2149354344,
         "battle_actor_has_flag_9": 2149354584,
-        "func_00045e5c": 2148990812,
+        "class_ids_are_equivalent": 2148990812,
         "func_002AD574": 2149834260,
         "func_0002CD70": 2148125040,
         "func_002AB810": 2149826736,
         "D_8022A994": 2149755284,
         "battle_actor_has_flag_1": 2149355164,
-        "D_8022A974": 2149755252,
+        "g_cutscene_scene_manager": 2149755252,
         "func_002A9364": 2149817348,
         "func_0029E70C": 2149773020,
         "func_002AB574": 2149826068
@@ -431,12 +431,12 @@
       "size": 1120,
       "address": 2149328888,
       "source": "art/body-policy-00205C88-retail-narrow.c",
-      "sourceSha256": "6ccf0325fe6bc397dab07aa29469fb5a195563f3b27970c28c43d841e8c3b7ef",
+      "sourceSha256": "9840536e2f2f6d2340c0519d7ae388001a8824021340f8b8f5620423f60cb33f",
       "sha256": "9ff2c688adbf3b513dfb0595826b7d2fdc195786be8171d27160af01f42e18a9",
       "padToOwner": true,
       "original": {
         "source": "accepted/library/src/lib/func_00205C88.c",
-        "sourceSha256": "05a378adc381002fc37d07ce31892ac20146746d3cf0d32dd141b84e2564738a",
+        "sourceSha256": "b5847997aee24843f717a46339e8e62267366c628a41499a4f1700850af6dcb9",
         "size": 1124,
         "sha256": "e19428f37be11fef7fc305b8c00656a123a2ee8fc29ce141faf0de09e572ba95"
       },
@@ -489,11 +489,11 @@
         "func_8009DBB8": 2148129720,
         "func_00001330": 2147946288,
         "func_000016C4": 2147947204,
-        "func_0002E138": 2148130104,
+        "resource_load_decompressed": 2148130104,
         "func_0002E348": 2148130632,
         "func_0020161C": 2149310860,
         "func_0020156C": 2149310684,
-        "func_000454E0": 2148988384,
+        "equipment_get_element": 2148988384,
         "func_00023780": 2148086656,
         "func_00023460": 2148085856,
         "lc_visual_policy": 2149336480,
@@ -516,12 +516,12 @@
       "size": 1120,
       "address": 2149328888,
       "source": "art/body-policy-00205C88-retail-wide.c",
-      "sourceSha256": "d0c21ead7468ac50baee1773612cacf4dede12904c339c5792e6fa442bdafe3f",
+      "sourceSha256": "7f901e20256c8eb05689b5a13b21d91a7f79f66c43afebbb64a20bc75a2a3305",
       "sha256": "728ae6f71e91d363d01868138f6940e1f554c2dbd7038ed79572805a24c9f72c",
       "padToOwner": true,
       "original": {
         "source": "accepted/library/src/lib/func_00205C88.c",
-        "sourceSha256": "05a378adc381002fc37d07ce31892ac20146746d3cf0d32dd141b84e2564738a",
+        "sourceSha256": "b5847997aee24843f717a46339e8e62267366c628a41499a4f1700850af6dcb9",
         "size": 1124,
         "sha256": "e19428f37be11fef7fc305b8c00656a123a2ee8fc29ce141faf0de09e572ba95"
       },
@@ -574,11 +574,11 @@
         "func_8009DBB8": 2148129720,
         "func_00001330": 2147946288,
         "func_000016C4": 2147947204,
-        "func_0002E138": 2148130104,
+        "resource_load_decompressed": 2148130104,
         "func_0002E348": 2148130632,
         "func_0020161C": 2149310860,
         "func_0020156C": 2149310684,
-        "func_000454E0": 2148988384,
+        "equipment_get_element": 2148988384,
         "func_00023780": 2148086656,
         "func_00023460": 2148085856,
         "lc_visual_policy": 2149336480,
@@ -601,12 +601,12 @@
       "size": 1120,
       "address": 2149328888,
       "source": "art/body-policy-00205C88-policy-narrow.c",
-      "sourceSha256": "0c4c93e8b5cb987a095220281b6bb91de9f18fd78e68c8f59f7ab42c887cfd2c",
+      "sourceSha256": "f91a2e057d6bf0974cd837285bfb90ce4ee90d1858d5338b988284dbe41b3a31",
       "sha256": "bf04c0f0a5bc2394dbff85b1d101a9f887990891863147f2b0b5e60eb235a130",
       "padToOwner": true,
       "original": {
         "source": "accepted/library/src/lib/func_00205C88.c",
-        "sourceSha256": "05a378adc381002fc37d07ce31892ac20146746d3cf0d32dd141b84e2564738a",
+        "sourceSha256": "b5847997aee24843f717a46339e8e62267366c628a41499a4f1700850af6dcb9",
         "size": 1124,
         "sha256": "e19428f37be11fef7fc305b8c00656a123a2ee8fc29ce141faf0de09e572ba95"
       },
@@ -659,11 +659,11 @@
         "func_8009DBB8": 2148129720,
         "func_00001330": 2147946288,
         "func_000016C4": 2147947204,
-        "func_0002E138": 2148130104,
+        "resource_load_decompressed": 2148130104,
         "func_0002E348": 2148130632,
         "func_0020161C": 2149310860,
         "func_0020156C": 2149310684,
-        "func_000454E0": 2148988384,
+        "equipment_get_element": 2148988384,
         "func_00023780": 2148086656,
         "func_00023460": 2148085856,
         "lc_visual_policy": 2149336480,
@@ -678,12 +678,12 @@
       "size": 1120,
       "address": 2149328888,
       "source": "art/body-policy-00205C88-policy-wide.c",
-      "sourceSha256": "97bbb9bb7806c2b28ba98ab981a7d4cc144e5ceed65d9e2206a3a3f336e37326",
+      "sourceSha256": "4e6628f1ee580622f52ec41fae9111f68574473d7353327ee4ec57d17c99f2bb",
       "sha256": "4c10dfd62520a1ff6c849ed55bbfba580504c4e87c97c8db5985741bc9f60e91",
       "padToOwner": true,
       "original": {
         "source": "accepted/library/src/lib/func_00205C88.c",
-        "sourceSha256": "05a378adc381002fc37d07ce31892ac20146746d3cf0d32dd141b84e2564738a",
+        "sourceSha256": "b5847997aee24843f717a46339e8e62267366c628a41499a4f1700850af6dcb9",
         "size": 1124,
         "sha256": "e19428f37be11fef7fc305b8c00656a123a2ee8fc29ce141faf0de09e572ba95"
       },
@@ -736,11 +736,11 @@
         "func_8009DBB8": 2148129720,
         "func_00001330": 2147946288,
         "func_000016C4": 2147947204,
-        "func_0002E138": 2148130104,
+        "resource_load_decompressed": 2148130104,
         "func_0002E348": 2148130632,
         "func_0020161C": 2149310860,
         "func_0020156C": 2149310684,
-        "func_000454E0": 2148988384,
+        "equipment_get_element": 2148988384,
         "func_00023780": 2148086656,
         "func_00023460": 2148085856,
         "lc_visual_policy": 2149336480,
@@ -755,12 +755,12 @@
       "size": 1352,
       "address": 2149330608,
       "source": "art/body-policy-00206340-policy.c",
-      "sourceSha256": "b17f8e12b3ea57d3a4482abb486d046814abbdc76d73a28754e3cdf4f9302be7",
+      "sourceSha256": "3dabe170d670ad58b2121c7c18cd4bd5400282de76e375020485504cf30ac9ae",
       "sha256": "a4b2632b52f6b078d25c39e9c93eb93f52c68ae850b6438e1ccf07268f0b5f2d",
       "padToOwner": true,
       "original": {
         "source": "accepted/library/src/lib/func_00206340.c",
-        "sourceSha256": "91bc725af52f378cb79a87a8f31cc525962194c18d065e9a6382ebb3cfac1706",
+        "sourceSha256": "c8097e0dd2f91fd0fb7e56fa41463ff5e8a25d73e441fbbbf7f975963541f73a",
         "size": 1352,
         "sha256": "6753b83ff5572518870614acf12801a678ad7e32a1b982d237d5db606969f9ef"
       },
@@ -814,8 +814,8 @@
         "func_0020156C": 2149310684,
         "func_0002E348": 2148130632,
         "func_00204A70": 2149324256,
-        "func_000454E0": 2148988384,
-        "func_0002E138": 2148130104,
+        "equipment_get_element": 2148988384,
+        "resource_load_decompressed": 2148130104,
         "func_002043E0": 2149322576,
         "func_000016C4": 2147947204,
         "lc_visual_policy": 2149336480,
@@ -830,12 +830,12 @@
       "size": 984,
       "address": 2149335496,
       "source": "art/body-policy-00207658-policy.c",
-      "sourceSha256": "25e957ad3020eee345c14d13180c8b534a68d729d0e3ac8c267cffbcbff6ba8c",
+      "sourceSha256": "5ec2b2f56296a21468b2ffaf8d4e728260b6b6247599eae6265c89d072057a5f",
       "sha256": "3075131733e7b3bf67a71ce7aded7cca696cfdf2ea497a149c1f7b87f45cdc9f",
       "padToOwner": true,
       "original": {
         "source": "accepted/library/src/lib/func_00207658.c",
-        "sourceSha256": "504ef31c48f973a3078bf2dd6a0d54857e8186bcb85a1027ad29c554cb06fe76",
+        "sourceSha256": "59c842b19b0c9a67d912f34202384a18ba94b51a51e13d550ef3669dca62c85a",
         "size": 1048,
         "sha256": "9ee0cd8ae020a0bd45351f069b10b8d4535ba3edfe2d389eaf02758f64dd2b95"
       },
@@ -876,7 +876,7 @@
         "func_0020161C": 2149310860,
         "D_801D0728": 2149386024,
         "func_0020156C": 2149310684,
-        "func_000454E0": 2148988384,
+        "equipment_get_element": 2148988384,
         "func_00205C88": 2149328888,
         "lc_visual_policy": 2149336480,
         "lc_body_directory_key": 2149330008
@@ -890,12 +890,12 @@
       "size": 812,
       "address": 2149826736,
       "source": "art/body-policy-002AB810-policy.c",
-      "sourceSha256": "dd2b0010da6e5bc1fc1c5d99c9916eb74329923bfa9b371949c44536e8f9625f",
+      "sourceSha256": "b6432d9c213d293c75eec68180efe840f4171548dee0c3c50a161c571d4d9d2f",
       "sha256": "f6be442f14104f83c3546cb358c19c845430d92272f5830b0a2dfd04c38d5f38",
       "padToOwner": true,
       "original": {
         "source": "accepted/library/src/lib/func_002AB810.c",
-        "sourceSha256": "0d02ac13b420b230106bf0e1d45ac1775c99a071456a6d81126ba1042d8742fa",
+        "sourceSha256": "0f6fbf16adb24abaa6035df10d64b74cefd4aa2f74db110128ef6937a44555bf",
         "size": 812,
         "sha256": "a7f63418950ee849795e64ef0347e01efc79301b8e3e9da77c1d0c82cc69be31"
       },
@@ -908,7 +908,7 @@
         {
           "name": "game/battle_roster_record.h",
           "source": "accepted/library/include/game/battle_roster_record.h",
-          "sha256": "5a3a19964f712abbb9db02b3b27b9c899d97e91906d5f0cefdc0e90a4209df88"
+          "sha256": "c368e6a45a72bc311e3693555fd5febf10bf76a3903547f9192e94c45d2601a3"
         },
         {
           "name": "game/battle_roster_types.h",
@@ -923,7 +923,7 @@
         {
           "name": "battle_roster_record.h",
           "source": "accepted/library/include/game/battle_roster_record.h",
-          "sha256": "5a3a19964f712abbb9db02b3b27b9c899d97e91906d5f0cefdc0e90a4209df88"
+          "sha256": "c368e6a45a72bc311e3693555fd5febf10bf76a3903547f9192e94c45d2601a3"
         },
         {
           "name": "battle_roster_types.h",
@@ -934,7 +934,7 @@
       "symbols": {
         "battle_actor_secondary_class_is_one": 2149354612,
         "func_0020C120": 2149354640,
-        "D_8022A974": 2149755252,
+        "g_cutscene_scene_manager": 2149755252,
         "resource_alloc": 2147946288,
         "func_00023780": 2148086656,
         "D_801CE8FC": 2149378300,
@@ -953,12 +953,12 @@
       "size": 1176,
       "address": 2149823744,
       "source": "art/body-policy-002AAC60-policy.c",
-      "sourceSha256": "495d5ece56ff042d6181c1e7bc8f9a6877c8211d1e06216f40cad260e8cbf084",
+      "sourceSha256": "accd584e8a9182d2320b4cc8ed19a8c3f7e97bec4addefe69761e4b9f7e5d445",
       "sha256": "c039e745f1d30efbab71c899c1c8e784c8a8e60b4390bdf9bbbb8d16a93451c5",
       "padToOwner": true,
       "original": {
         "source": "accepted/library/src/lib/func_002AAC60.c",
-        "sourceSha256": "0a6b7700840b5dd157cb397d384669aba75ef9c92b22d64922264d0c7569be25",
+        "sourceSha256": "a786a8034abf60b6713af8150047bbce0d9091010f8dd98b1606c891e046b4c0",
         "size": 1176,
         "sha256": "efa5492bfa568946dc485cd49e96fd6bfb58911d9a7e5fc5e3fe37fdbcd29fdf"
       },
@@ -971,7 +971,7 @@
         {
           "name": "game/battle_roster_record.h",
           "source": "accepted/library/include/game/battle_roster_record.h",
-          "sha256": "5a3a19964f712abbb9db02b3b27b9c899d97e91906d5f0cefdc0e90a4209df88"
+          "sha256": "c368e6a45a72bc311e3693555fd5febf10bf76a3903547f9192e94c45d2601a3"
         },
         {
           "name": "game/battle_roster_types.h",
@@ -991,7 +991,7 @@
         {
           "name": "battle_roster_record.h",
           "source": "accepted/library/include/game/battle_roster_record.h",
-          "sha256": "5a3a19964f712abbb9db02b3b27b9c899d97e91906d5f0cefdc0e90a4209df88"
+          "sha256": "c368e6a45a72bc311e3693555fd5febf10bf76a3903547f9192e94c45d2601a3"
         },
         {
           "name": "battle_roster_types.h",
@@ -1005,13 +1005,13 @@
         }
       ],
       "symbols": {
-        "D_8022A974": 2149755252,
+        "g_cutscene_scene_manager": 2149755252,
         "resource_alloc": 2147946288,
         "D_801CEAB0": 2149378736,
-        "func_0002E138": 2148130104,
+        "resource_load_decompressed": 2148130104,
         "resource_free": 2147947204,
         "D_8022A980": 2149755264,
-        "D_801CE8BC": 2149378236,
+        "g_battle_scene_context": 2149378236,
         "battle_actor_is_side_one": 2149354344,
         "func_0020C120": 2149354640,
         "func_002A9364": 2149817348,
@@ -1021,7 +1021,7 @@
         "func_002AD574": 2149834260,
         "func_002AB810": 2149826736,
         "func_00201670": 2149310944,
-        "func_002A0B14": 2149782244,
+        "cutscene_start_actor_motion": 2149782244,
         "lc_visual_policy": 2149336480,
         "lc_body_directory_key": 2149330008
       },
@@ -1034,12 +1034,12 @@
       "size": 1064,
       "address": 2149827548,
       "source": "art/body-policy-002ABB3C-policy.c",
-      "sourceSha256": "a502006bbc3f7231528a5bc614a4a3d73adaf38ff89c9cd3d0b2d4ae4c306bca",
+      "sourceSha256": "67766965cd6a34d26234cf3d0556b907032ab8563e291fa6f12e650162b55c9b",
       "sha256": "af4187141737041659a9e61a603a9288dfcf1608bd9ae7373aa1efcd88148b95",
       "padToOwner": true,
       "original": {
         "source": "accepted/library/src/lib/func_002ABB3C.c",
-        "sourceSha256": "8cf7b9742128367b0b3a94878503112972115ebab4d38060ac8b66925cdaf84e",
+        "sourceSha256": "bb20cad1b944abe371347a3984a9a7f63e1eb3f7bc6368351e850c8b71ba2288",
         "size": 1064,
         "sha256": "c929df3aaf03d0de0969c4ec5acbbcbb3307e6c35fab22597f40097cfe1b4604"
       },
@@ -1052,7 +1052,7 @@
         {
           "name": "game/battle_roster_record.h",
           "source": "accepted/library/include/game/battle_roster_record.h",
-          "sha256": "5a3a19964f712abbb9db02b3b27b9c899d97e91906d5f0cefdc0e90a4209df88"
+          "sha256": "c368e6a45a72bc311e3693555fd5febf10bf76a3903547f9192e94c45d2601a3"
         },
         {
           "name": "game/battle_roster_types.h",
@@ -1062,7 +1062,7 @@
         {
           "name": "game/class_comparison.h",
           "source": "accepted/library/include/game/class_comparison.h",
-          "sha256": "d4c196e80b9e8a79806f51c18c55c4bf6ea1f5f150e0c1484a5f00a43be6dca8"
+          "sha256": "51d1c1e3707feef6a3b8fe56a34b3562f68c7c40532bb8f59d6564848deccedd"
         },
         {
           "name": "battle_record_flag.h",
@@ -1072,7 +1072,7 @@
         {
           "name": "battle_roster_record.h",
           "source": "accepted/library/include/game/battle_roster_record.h",
-          "sha256": "5a3a19964f712abbb9db02b3b27b9c899d97e91906d5f0cefdc0e90a4209df88"
+          "sha256": "c368e6a45a72bc311e3693555fd5febf10bf76a3903547f9192e94c45d2601a3"
         },
         {
           "name": "battle_roster_types.h",
@@ -1082,21 +1082,21 @@
         {
           "name": "class_comparison.h",
           "source": "accepted/library/include/game/class_comparison.h",
-          "sha256": "d4c196e80b9e8a79806f51c18c55c4bf6ea1f5f150e0c1484a5f00a43be6dca8"
+          "sha256": "51d1c1e3707feef6a3b8fe56a34b3562f68c7c40532bb8f59d6564848deccedd"
         }
       ],
       "symbols": {
         "D_8022AC80": 2149756032,
-        "D_801CE8BC": 2149378236,
+        "g_battle_scene_context": 2149378236,
         "battle_actor_is_side_one": 2149354344,
         "battle_actor_has_flag_9": 2149354584,
-        "func_00045e5c": 2148990812,
+        "class_ids_are_equivalent": 2148990812,
         "func_002AD574": 2149834260,
         "func_0002CD70": 2148125040,
         "func_002AB810": 2149826736,
         "D_8022A994": 2149755284,
         "battle_actor_has_flag_1": 2149355164,
-        "D_8022A974": 2149755252,
+        "g_cutscene_scene_manager": 2149755252,
         "func_002A9364": 2149817348,
         "func_0029E70C": 2149773020,
         "func_002AB574": 2149826068,

@@ -9,7 +9,7 @@ u8 func_00041f48(void)
 
     bzero(used, sizeof(used));
     for (index = 1; index < 100; index++) {
-        character = &D_80193BC0[index];
+        character = &g_player_character_records[index];
         if (character->record.primary_class_id)
             used[character->field_34] = 1;
     }

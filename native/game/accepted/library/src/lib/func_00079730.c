@@ -1,18 +1,19 @@
+#include "game/battle_clash.h"
 #include "game/cold_boot_loader_79730.h"
 #include "game/character_record.h"
 #include "game/sound_channel_table.h"
 #include "game/story_event_entry.h"
 
-extern SoundChannel D_800EB0B0[];
-extern u8 D_801976D8[], D_801936A7;
+extern SoundChannel g_bgm_sound_channel[];
+extern u8 D_801936A7;
 extern u8 D_80196A9A, D_80196AA5, D_80196AEA, D_80196AEB;
 extern u16 D_80196A9C[4];
 void memset_00023780(void *destination, s32 size);
 void *resource_alloc(u32 size);
 void *resource_free(void *allocation);
-void *func_0002e138(u32 resource);
-u32 func_0002def4(u32 resource);
-void *func_0002dfb8(void *destination, u32 resource);
+void *resource_load_decompressed(u32 resource);
+u32 resource_read_header_size(u32 resource);
+void *resource_dma_read(void *destination, u32 resource);
 void func_00048294(void);
 void func_0007e148(void);
 void func_00045f30(void);
@@ -37,35 +38,35 @@ void func_00079730(void)
     u8 *row, *indices;
     volatile u8 *mode;
 
-    if (D_800EB0B0[0].saved[0] != 7) {
-        func_800EA6B0(D_800EB0B0, 6, 10);
+    if (g_bgm_sound_channel[0].saved[0] != 7) {
+        func_800EA6B0(g_bgm_sound_channel, 6, 10);
     }
-    memset_00023780(D_801976D8, 0x1C);
+    memset_00023780(&g_battle_clash_descriptor, 0x1C);
     D_80197AF8 = resource_alloc(0x470);
     memset_00023780(D_80197AF8, 0x470);
     FIELD(s16, 0x1CA) = FIELD(s16, 0x1C4) = D_80197AF8->radiusScale = FIELD(s16, 0x1C8) = 0;
-    D_80197AF8->buffer00 = func_0002e138(0x01D91CF6);
-    D_80197AF8->buffer04 = func_0002e138(0x01DD2486);
-    D_80197AF8->buffer28 = func_0002e138(0x01DC2EE8);
-    D_80197AF8->buffer0C = func_0002e138(0x01DC873E);
-    D_80197AF8->buffer10 = func_0002e138(0x01DCB92C);
-    D_80197AF8->buffer38 = func_0002e138(0x01DDBDBE);
-    D_80197AF8->palette = func_0002e138(0x01DD375A);
-    D_80197AF8->buffer2C = func_0002e138(0x01DDDB12);
-    D_80197AF8->buffer24 = func_0002e138(0x01DF98EA);
-    directory = resource_alloc(func_0002def4(0x01DEA00A));
-    func_0002dfb8(directory, 0x01DEA00A);
-    D_80197AF8->buffer18 = func_0002e138(directory[0]);
-    D_80197AF8->buffer14 = func_0002e138(directory[9]);
+    D_80197AF8->buffer00 = resource_load_decompressed(0x01D91CF6);
+    D_80197AF8->buffer04 = resource_load_decompressed(0x01DD2486);
+    D_80197AF8->buffer28 = resource_load_decompressed(0x01DC2EE8);
+    D_80197AF8->buffer0C = resource_load_decompressed(0x01DC873E);
+    D_80197AF8->buffer10 = resource_load_decompressed(0x01DCB92C);
+    D_80197AF8->buffer38 = resource_load_decompressed(0x01DDBDBE);
+    D_80197AF8->palette = resource_load_decompressed(0x01DD375A);
+    D_80197AF8->buffer2C = resource_load_decompressed(0x01DDDB12);
+    D_80197AF8->buffer24 = resource_load_decompressed(0x01DF98EA);
+    directory = resource_alloc(resource_read_header_size(0x01DEA00A));
+    resource_dma_read(directory, 0x01DEA00A);
+    D_80197AF8->buffer18 = resource_load_decompressed(directory[0]);
+    D_80197AF8->buffer14 = resource_load_decompressed(directory[9]);
     resource_free(directory);
-    directory = resource_alloc(func_0002def4(0x01DEC07C));
-    func_0002dfb8(directory, 0x01DEC07C);
-    D_80197AF8->buffer20 = func_0002e138(directory[0]);
-    D_80197AF8->buffer1C = func_0002e138(directory[9]);
+    directory = resource_alloc(resource_read_header_size(0x01DEC07C));
+    resource_dma_read(directory, 0x01DEC07C);
+    D_80197AF8->buffer20 = resource_load_decompressed(directory[0]);
+    D_80197AF8->buffer1C = resource_load_decompressed(directory[9]);
     resource_free(directory);
 
     D_80197AF8->buffer34 = resource_alloc(0x18000);
-    if (D_80193BC0[1].record.primary_class_id == 0x53) {
+    if (g_player_character_records[1].record.primary_class_id == 0x53) {
         colorKey = 0x01DD7E60;
         alphaKey = 0x01DDA29E;
     } else {
@@ -73,10 +74,10 @@ void func_00079730(void)
         alphaKey = 0x01DD640E;
     }
     output = D_80197AF8->buffer34;
-    colorImage = func_0002e138(colorKey);
+    colorImage = resource_load_decompressed(colorKey);
     indices = (u8 *)((u16 *)colorImage + 256);
     palette = (u16 *)colorImage;
-    alphaImage = func_0002e138(alphaKey);
+    alphaImage = resource_load_decompressed(alphaKey);
     alpha = alphaImage;
 
     for (i = 0, row = indices; i < 0x300; i++, row += 32) {

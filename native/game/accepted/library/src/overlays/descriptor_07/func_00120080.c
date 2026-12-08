@@ -1,13 +1,8 @@
-typedef signed char s8;
-typedef unsigned char u8;
-typedef signed short s16;
-typedef signed int s32;
-typedef unsigned int u32;
+#include "game/map_unit.h"
 extern s32 D_801F0E04;
 extern s32 D_801F0DE0;
 extern s32 D_801F0DE8;
 extern s32 D_801F3658;
-extern u32 *D_801F0CB0[];
 extern u8 D_801F365D;
 extern u8 D_801F0FE0;
 s32 func_0012E968(void *);
@@ -31,7 +26,7 @@ void func_0012DBB4(s32, s8 *);
 void * func_0012E7E8(void *);
 void func_00120080(void) {
     u8 *r = &D_80213780;
-    u32 *u;
+    MapUnit *u;
     if (r[0] == 0) {
         return;
     }
@@ -47,8 +42,8 @@ void func_00120080(void) {
         }
         return;
     }
-    u = D_801F0CB0[D_80213782];
-    if (*u & 0x40) {
+    u = g_map_unit_ptrs[D_80213782];
+    if (u->flags & MAP_UNIT_FLAG_LEGION_FOLLOWER) {
         s32 a = func_0010D1E8();
         s32 b = func_0012E8EC(u);
         if (a < b) {
@@ -67,7 +62,7 @@ void func_00120080(void) {
             D_8018F508 = (s32)(s + 0x10);
             return;
         }
-        if (*u & 0x40) {
+        if (u->flags & MAP_UNIT_FLAG_LEGION_FOLLOWER) {
             D_801F0E04 = func_0012E968(u);
         }
     }
@@ -75,7 +70,7 @@ void func_00120080(void) {
     D_801F0E00 = r[2];
     D_8018F500 = func_0012E7E8(u);
     {
-        u32 f = *u;
+        u32 f = *(u32 *)u;
         D_801F3680 = 2;
         if (f & 0x40) {
             D_801F36D0 = 0x7C;

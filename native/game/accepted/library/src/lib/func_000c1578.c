@@ -1,17 +1,16 @@
-typedef unsigned char u8;
-typedef unsigned short u16;
-extern u8 *D_80196AF8;
+#include "game/army_org.h"
+
 u8 func_000c1578(u16 l, u16 k) {
     if (l < 0x80) {
         if (k < 9) {
-            u8 *b = D_80196AF8;
-            u8 *g = b + l * 0x36;
+            u8 *b = g_army_org_workspace;
+            u8 *g = b + l * (s32)sizeof(ArmyOrgSquad);
             g += k;
-            return g[0x1180];
+            return ((ArmyOrgWorkspace *)g)->squads[0].members[0];
         } else {
-            u16 n = (*(u16 *)((u8 *)(D_80196AF8) + (0x19A)));
+            u16 n = (*(u16 *)((u8 *)(g_army_org_workspace) + (0x19A)));
             if (n < 13) {
-                return (D_80196AF8 + n)[0x1A21];
+                return (g_army_org_workspace + n)[0x1A21];
             }
         }
     }

@@ -28,8 +28,8 @@ typedef struct QueryResident {
     ActorInput roster[20];
 } QueryResident;
 
-extern QueryScene *D_8022A974;
-extern QueryResident *D_801CE8BC;
+extern QueryScene *g_cutscene_scene_manager;
+extern QueryResident *g_battle_scene_context;
 
 s32 battle_actor_is_side_one(void *input);
 

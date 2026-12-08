@@ -1,26 +1,26 @@
 #include "game/scenario_loader_1a4c10.h"
 #include "game/scenario_item_views.h"
 #include "game/dialog134.h"
+#include "game/map_unit.h"
 
 extern s32 D_801ED5B0, D_801F3658, D_80219658, D_801F3618;
 extern u8 D_80219621[9], D_80219620, D_80219649, D_80210219;
-extern u32 *D_801F0CB0[];
 extern Panel *D_80219650;
 void func_001A8318(void);
 s32 func_00147F1C(s32 id);
 void func_0015DF10(u32 value);
 void func_00052284(Panel *panel);
 s32 func_001A8C70(u8 primary, u8 secondary);
-u8 func_00043dc4(s32 primary, s32 secondary);
+u8 class_get_leadership(s32 primary, s32 secondary);
 
 void func_001A7D74(void)
 {
     /* Preserve the four unused words in the retail stack frame. */
     s32 frame_space[4];
     u8 member, primary, secondary;
-    u32 *unit;
+    MapUnit *unit;
     func_001A8318();
-    if (func_00147F1C((s32)D_801F0CB0[D_801F3658])) {
+    if (func_00147F1C((s32)g_map_unit_ptrs[D_801F3658])) {
         D_80219658 = 0;
         return;
     }
@@ -42,37 +42,37 @@ void func_001A7D74(void)
             if (member >= 100) {
                 primary = secondary = 1;
             } else {
-                primary = D_80193BC0[member].primary_class_id;
-                secondary = D_80193BC0[member].secondary_class_id;
+                primary = g_player_character_records[member].primary_class_id;
+                secondary = g_player_character_records[member].secondary_class_id;
             }
-            unit = D_801F0CB0[D_801F3658];
+            unit = g_map_unit_ptrs[D_801F3658];
             if (D_801F3658 == 0 && D_801971F2[0].positions[0] != D_801ED5B0) {
                 D_80219620 = 0x4A;
                 D_80219649 = 1;
                 func_0015DF10(9);
-            } else if (*unit & 0x80) {
-                if ((u8)func_001A8C70(primary, secondary) && D_80193BC0[member].hp &&
-                    !(D_80193BC0[member].status_flags & 4)) {
+            } else if (unit->flags & MAP_UNIT_FLAG_LEGION_ANCHOR) {
+                if ((u8)func_001A8C70(primary, secondary) && g_player_character_records[member].hp &&
+                    !(g_player_character_records[member].status_flags & 4)) {
                     func_001A80EC();
                     func_0015DF10(0);
                     D_80219658 = 0;
                     return;
                 }
                 D_80219620 =
-                    member >= 100 || (D_80193BC0[member].hp && !(D_80193BC0[member].status_flags & 4)) ? 0x49
+                    member >= 100 || (g_player_character_records[member].hp && !(g_player_character_records[member].status_flags & 4)) ? 0x49
                                                                                                        : 0x77;
                 D_80219649 = 1;
                 func_0015DF10(9);
             } else {
-                if (func_00043dc4(primary, secondary) && D_80193BC0[member].hp &&
-                    !(D_80193BC0[member].status_flags & 4)) {
+                if (class_get_leadership(primary, secondary) && g_player_character_records[member].hp &&
+                    !(g_player_character_records[member].status_flags & 4)) {
                     func_001A80EC();
                     func_0015DF10(0);
                     D_80219658 = 0;
                     return;
                 }
                 D_80219620 =
-                    member >= 100 || (D_80193BC0[member].hp && !(D_80193BC0[member].status_flags & 4)) ? 0x48
+                    member >= 100 || (g_player_character_records[member].hp && !(g_player_character_records[member].status_flags & 4)) ? 0x48
                                                                                                        : 0x77;
                 D_80219649 = 1;
                 func_0015DF10(9);

@@ -3,7 +3,7 @@ typedef unsigned char u8;
 typedef signed short s16;
 typedef signed int s32;
 typedef unsigned int u32;
-extern u8 *D_8022A974;
+extern u8 *g_cutscene_scene_manager;
 void func_002B5D8C(s32 a, s32 b, s32 c, s32 d, s32 e);
 extern u8 D_8022A9F0[];
 typedef struct {
@@ -26,7 +26,7 @@ typedef struct {
     u8 layer;
 } Fade2B5;
 void func_002B616C(s32 k) {
-    Fade2B5 *f = (*(Fade2B5 * *)((u8 *)(D_8022A974) + (0x1A44)));
+    Fade2B5 *f = (*(Fade2B5 * *)((u8 *)(g_cutscene_scene_manager) + (0x1A44)));
     s32 t;
     s32 n;
     if (f == ((void *)0) || k != f->layer) {

@@ -38,7 +38,7 @@ typedef struct TerminalUpdateContext {
 } TerminalUpdateContext;
 
 typedef struct TerminalPosition TerminalPosition;
-unsigned char func_00043ad8(int sourceArt, int ownerContext);
+unsigned char class_get_movement_type(int sourceArt, int ownerContext);
 void func_001F10F0(void *state, void *destination);
 int func_00222530(TerminalPosition *first, TerminalPosition *second);
 float func_001FF7EC(short x, short z);
@@ -58,7 +58,7 @@ int func_002213DC(TerminalUpdateContext *context)
             first = context->first[i];
             second = context->second[i];
             if ((first != 0) && (second != 0)) {
-                if (func_00043ad8(context->sourceArt & 0xFF,
+                if (class_get_movement_type(context->sourceArt & 0xFF,
                                  context->ownerContext & 0xFF) != 1) {
                     func_001F10F0(first, &first->destinationX);
                     func_00222530((TerminalPosition *)first, (TerminalPosition *)second);

@@ -14,9 +14,9 @@ u16 func_000bd43c(s32 table_mode, s32 character_index, s32 stat_index)
     table_mode &= 0xFF;
     checked_index = character_index & index_mask;
     if (table_mode == 0) {
-        character = &D_80193BC0[(u8)checked_index].record;
+        character = &g_player_character_records[(u8)checked_index].record;
     } else {
-        character = &D_80195560[(u8)checked_index];
+        character = &g_scenario_character_records[(u8)checked_index];
     }
 
     switch ((u8)stat_index) {

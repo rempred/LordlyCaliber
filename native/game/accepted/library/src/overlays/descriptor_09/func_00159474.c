@@ -1,7 +1,7 @@
 #include "common/types.h"
 #include "game/character_display_records.h"
 #include "game/character_record.h"
-#include "game/scenario_source_record.h"
+#include "game/army_records.h"
 #include "game/unit_record_lookup.h"
 
 
@@ -21,7 +21,7 @@ typedef struct {
 } CompactSelectionEntry;
 
 
-extern u8 D_800E7A90[];
+extern u8 g_scenario_resource_containers[];
 extern u8 D_801E8564[];
 extern u8 D_8018F481;
 extern u8 D_801969BA[][11];
@@ -43,8 +43,8 @@ extern s8 D_801F1039[];
 u8 func_00159474(SortRec *previous_entries, s32 primary_pool_count,
                  CompactSelectionEntry *entries, DisplayUnit **units)
 {
-    s32 *ordered_units = ((s32 **)D_800E7A90)[1];
-    void *extra_record = ((void **)D_800E7A90)[0];
+    s32 *ordered_units = ((s32 **)g_scenario_resource_containers)[1];
+    void *extra_record = ((void **)g_scenario_resource_containers)[0];
     u32 separator_state = 0;
     u8 source_id = 0;
     s8 list_index;
@@ -66,7 +66,7 @@ u8 func_00159474(SortRec *previous_entries, s32 primary_pool_count,
         s8 pinned_slot;
         DisplayUnit *unit;
         /* Keep the indexed record offset first in both alternate-pool address adds. */
-        void *record_data = D_80195560;
+        void *record_data = g_scenario_character_records;
 
         for (; member_slot < 5; member_slot++) {
             u8 member_index = group->members[member_slot];
@@ -77,36 +77,36 @@ u8 func_00159474(SortRec *previous_entries, s32 primary_pool_count,
             }
             if ((*unit_slot)->flags & 8) {
                 if (unit_index < 30) {
-                    if (!(D_80193BC0[member_index].record.status_flags & 2)) {
+                    if (!(g_player_character_records[member_index].record.status_flags & 2)) {
                         continue;
                     }
                     entry = (CompactSelectionEntry *)((u32)((s32)entry_index * (s32)(sizeof(*entries))) + (u32)entries);
-                    entry->record_or_fallback = &D_80193BC0[member_index].record;
+                    entry->record_or_fallback = &g_player_character_records[member_index].record;
                     {
                         u32 group_source;
 
                         /* KMC schedules the byte read and kind store before the ID mask. */
                         do {
-                            group_source = ((const u8 *)g_func_001957D0_source_records)[group_offset];
+                            group_source = ((const u8 *)g_squad_records)[group_offset];
                             entry->record_kind = 0;
                         } while (0);
                         source_id = group_source | 0x80;
                     }
                 } else {
-                    if (!(D_80195560[member_index].status_flags & 2)) {
+                    if (!(g_scenario_character_records[member_index].status_flags & 2)) {
                         continue;
                     }
-                    if (D_8018F481 == 0x26 && D_80195560[member_index].primary_class_id == 0x9C &&
-                        !(D_801F0CB0[group_id]->flags & 0x01000000)) {
+                    if (D_8018F481 == 0x26 && g_scenario_character_records[member_index].primary_class_id == 0x9C &&
+                        !(g_map_unit_ptrs[group_id]->flags & 0x01000000)) {
                         entries[entry_index].record_or_fallback = D_801E8564;
                     } else {
                         entries[entry_index].record_or_fallback = (CharacterRecord *)((u32)member_index * (u32)(sizeof(CharacterRecord)) + (u32)record_data);
                     }
-                    source_id = ((const u8 *)g_func_001957D0_source_records)[group_offset] | 0x80;
+                    source_id = ((const u8 *)g_squad_records)[group_offset] | 0x80;
                     entries[entry_index].record_kind = 2;
                 }
             } else {
-                if (!(D_80195560[member_index].status_flags & 2)) {
+                if (!(g_scenario_character_records[member_index].status_flags & 2)) {
                     continue;
                 }
                 if (list_index == 0) {
@@ -117,12 +117,12 @@ u8 func_00159474(SortRec *previous_entries, s32 primary_pool_count,
                     separator_state |= 1;
                 }
                 if (((D_8018F481 == 0x26) & (group_id == 30)) &&
-                    !(D_801F0CB0[30]->flags & 0x01000000)) {
+                    !(g_map_unit_ptrs[30]->flags & 0x01000000)) {
                     entries[entry_index].record_or_fallback = D_801E8564;
                 } else {
                     entries[entry_index].record_or_fallback = (CharacterRecord *)((u32)member_index * (u32)(sizeof(CharacterRecord)) + (u32)record_data);
                 }
-                source_id = ((const u8 *)g_func_001957D0_source_records)[group_offset] & 0x7F;
+                source_id = ((const u8 *)g_squad_records)[group_offset] & 0x7F;
                 entries[entry_index].record_kind = 0;
             }
             break;

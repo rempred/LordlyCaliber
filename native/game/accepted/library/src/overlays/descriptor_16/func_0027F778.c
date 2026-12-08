@@ -15,7 +15,7 @@ s32 func_0027F778(void *record)
     for (slot = 0; slot < 5; slot++) {
         if (ovl16_entry_mark(list, list->entries[slot]) != 0) {
             Ovl16ListEntry *entry = list->entries[slot];
-            if (func_00043d1c(entry->primary_class_id.bytes.low, entry->secondary_class_id.bytes.low) == 2) {
+            if (class_get_unit_size(entry->primary_class_id.bytes.low, entry->secondary_class_id.bytes.low) == 2) {
                 object->h += 28 + 8;
             } else {
                 object->h += 24 + 12;

@@ -70,7 +70,7 @@ static inline s32 allows_followup(u8 *actor, u32 flags)
         if (class_id == 0xFF) {
             if (!battle_actor_has_flag_9(actor))
                 allowed = 0;
-        } else if (!func_00045e5c(((BattleRosterRecord *)actor)->primary_class_id.bytes.low, class_id)) {
+        } else if (!class_ids_are_equivalent(((BattleRosterRecord *)actor)->primary_class_id.bytes.low, class_id)) {
             allowed = 0;
         }
     }

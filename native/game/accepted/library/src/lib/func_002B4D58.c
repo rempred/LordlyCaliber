@@ -13,7 +13,7 @@ typedef struct {
     s32 elapsed;
 } CameraMotion;
 
-extern u8 *D_8022A974; /* Director scene block */
+extern u8 *g_cutscene_scene_manager; /* Director scene block */
 extern u8 *D_8022A970; /* Director playback block: +0x83C phase, +0x828 counter, +0x830 total */
 
 extern void *resource_alloc(u32 size);
@@ -33,14 +33,14 @@ void func_002B4D58(s32 startX, s32 startY, s32 unused, s32 targetX, s32 targetY,
     f32 y;
     u8 phase;
 
-    motion = *(CameraMotion **)(D_8022A974 + 0x1A4C);
+    motion = *(CameraMotion **)(g_cutscene_scene_manager + 0x1A4C);
     if (motion == 0) {
         motion = resource_alloc(0x10);
-        *(CameraMotion **)(D_8022A974 + 0x1A4C) = motion;
+        *(CameraMotion **)(g_cutscene_scene_manager + 0x1A4C) = motion;
     }
 
     if ((startX == -1) & (startY == -1)) {
-        camera = *(u8 **)(D_8022A974 + 0x1C58);
+        camera = *(u8 **)(g_cutscene_scene_manager + 0x1C58);
         x = *(f32 *)(camera + 0x40);
         y = *(f32 *)(camera + 0x44);
     } else {

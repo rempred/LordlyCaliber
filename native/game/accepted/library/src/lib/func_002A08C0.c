@@ -31,7 +31,7 @@ typedef struct {
     Func002A08C0Actor *actors[1];
 } Func002A08C0Scene;
 
-extern Func002A08C0Scene * volatile D_8022A974;
+extern Func002A08C0Scene * volatile g_cutscene_scene_manager;
 
 s32 func_002A13EC(s32 source, s32 animation, s32 facing, s32 arg3);
 void *func_0002CD70(void *destination, int value, unsigned int count);
@@ -54,7 +54,7 @@ s32 func_002A08C0(s32 slot, s32 source, s32 animation, s32 facing,
     actor_x = x;
     actor_z = z;
     if (slot != none) {
-        actor = D_8022A974->actors[slot];
+        actor = g_cutscene_scene_manager->actors[slot];
         if (actor_source == none) {
             actor_source = actor->source;
         }

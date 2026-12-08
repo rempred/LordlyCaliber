@@ -25,7 +25,7 @@ extern s16 D_8022CB28;
 extern s16 D_8022CB2A;
 extern u8 D_8022CB2C;
 extern s16 D_8022CB30[];
-u8 func_00043d1c(int primary_class_id, int secondary_class_id);
+u8 class_get_unit_size(int primary_class_id, int secondary_class_id);
 void func_0004ef34(void *text, s32 x, s32 y);
 void func_000577a0(s32 x, s32 y);
 const u8 *func_0027A06C(s16 slot);

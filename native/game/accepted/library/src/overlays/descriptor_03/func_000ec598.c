@@ -15,7 +15,7 @@ extern struct {
     u8 b29;
     u8 pad2A[6];
     u8 b30;
-} D_800E7A90;
+} g_scenario_resource_containers;
 extern s32 D_8018F58C;
 extern s32 D_8018F590;
 extern s32 D_801F0DE0;
@@ -29,7 +29,7 @@ void D_80215AC8(void);
 void func_000ecd24(s32 x, s32 y);
 void func_000ec598(int slot) {
     s32 *st;
-    D_8018F58C = ((s32 *)&D_800E7A90)[D_800E7A90.b30 - 10];
+    D_8018F58C = ((s32 *)&g_scenario_resource_containers)[g_scenario_resource_containers.b30 - 10];
     func_00008A74(D_800E7A36, D_800E7A38, D_800E7A3A, D_800E7A3C);
     D_801B0634(D_8018F58C);
     if (D_801F0DE0 != 0x13) {

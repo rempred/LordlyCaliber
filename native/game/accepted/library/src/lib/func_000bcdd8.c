@@ -1,6 +1,5 @@
-typedef unsigned char u8;
-typedef unsigned short u16;
-typedef signed int s32;
+#include "game/army_org.h"
+
 typedef struct {
     u8 unk00[0x11];
     u8 cls;
@@ -27,16 +26,16 @@ typedef struct {
     u8 pad[4];
 } PlayerChar;
 extern PlayerChar D_80193BC0_copy[];
-extern u8 *D_80196AF8;
 unsigned char D_8016D200(int, int);
+
 u16 func_000bcdd8(u8 l) {
     s32 sum = 0;
     s32 i = 0;
-    s32 o = l * 0x36;
+    s32 o = l * sizeof(ArmyOrgSquad);
     for (; i < 9; i++) {
-        u8 *b = D_80196AF8;
+        u8 *b = g_army_org_workspace;
         u8 *g = b + o;
-        u8 m = (g + i)[0x1180];
+        u8 m = ((ArmyOrgWorkspace *)(g + i))->squads[0].members[0];
         if (m != 0xFF) {
             u8 a;
             u8 bb;

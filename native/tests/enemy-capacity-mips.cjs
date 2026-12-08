@@ -128,9 +128,9 @@ for(const owner of catalog.owners){
  run('cpp.exe',['-P','-undef','-nostdinc','-I',path.join(native,'game/accepted/library/include'),name+'.c',name+'.i']);
  run('cc1.exe',['-quiet','-O2','-meb','-mips3','-mgp32','-mfp32','-G','0','-fno-PIC','-mno-abicalls','-fno-builtin','-funsigned-char',name+'.i','-o',name+'.s']);
  run('mips-kmc-elf-as.exe',['-G','0','-mips3','-mabi=32','-force-n64align','-EB','-o',name+'.o',name+'.s']);
- const binds={...Object.fromEntries(Object.entries(owner.symbols).map(([n,a])=>[n,relocate(a)])),...symbols,...entries};
+ const binds={...Object.fromEntries(Object.entries(owner.symbols).map(([n,a])=>[n,relocate(a)])),...symbols,...entries,lc_capacity_neutral_construct:0x80000150};
  binding[name]=binds;
- for(const [n,a] of Object.entries(owner.symbols))if(/^(?:func_|battle_actor_|battle_roster_|resource_free)/.test(n))m.trap(a,c=>c.set('v0',0));
+ for(const [n,a] of Object.entries(owner.symbols))if(/^(?:func_|battle_actor_|battle_roster_|resource_free|character_|class_)/.test(n))m.trap(a,c=>c.set('v0',0));
  fs.writeFileSync(path.join(work,name+'.ld'),Object.entries(binds).map(([n,a])=>`${n} = 0x${a.toString(16)};`).join('\n')+`\nSECTIONS { .text 0x${nextModule.toString(16)} : { *(.text) } }\n`);
  run('mips-kmc-elf-ld.exe',['-EB','-T',name+'.ld','-o',name+'.elf',name+'.o']);
  run('mips-kmc-elf-objcopy.exe',['-O','binary',...['.data','.bss','.reginfo','.pdr','.mdebug','.comment'].map(n=>'--remove-section='+n),name+'.elf',name+'.bin']);
@@ -201,7 +201,7 @@ for(const handle of [1,99,100,127,128,219,220,254])for(const kind of [1,2]){
  m.load(symbols.lc_enemy_characters,template0);m.load(symbols.lc_capacity_sources,players);
  m.load(specAt,template(false));for(let source=30;source<60;source++)assert.equal(call('lc_enemy_construct',specAt,source),1);
  m.load(mapBase,Buffer.alloc(61*192));for(let i=0;i<61;i++)m.w32(pointerBase+i*4,mapBase+i*192);
- m.w32(binding.func_0012A050.D_801F367C,61);call(adapters.func_0012A050);
+ m.w32(binding.func_0012A050.g_map_unit_active_count??binding.func_0012A050.D_801F367C,61);call(adapters.func_0012A050);
  assert.deepEqual(read(symbols.lc_enemy_characters,52),template0);
  assert.deepEqual(read(symbols.lc_enemy_characters+52,255*52),Buffer.alloc(255*52));
  assert.deepEqual(read(symbols.lc_enemy_types,256),Buffer.alloc(256));

@@ -1,3 +1,5 @@
+#include "game/army_records.h"
+#include "game/battle_clash.h"
 #include "game/ovl_17_records.h"
 #include "game/character_record.h"
 
@@ -6,9 +8,8 @@ typedef struct { u8 rows[8][6]; } PackedRows;
 extern const ByteRows D_8019C880;
 extern const PackedRows D_8019C894;
 extern u8 D_801939D0, D_801939D1;
-extern u8 D_80196A58[], D_80196AA7[], D_80193AC0[];
-extern u8 D_801971F0[], D_801969B8[], D_80190F80[], D_80196B00[];
-extern u8 D_80193AB0[], D_801977D8[], D_80197710[];
+extern u8 D_80196A58[], D_80196AA7[], g_item_inventory[];
+extern u8 g_equipment_inventory[], g_character_roster_order[];
 void bzero(void *destination, unsigned int size);
 
 void func_0006d3d0(void)
@@ -38,13 +39,13 @@ void func_0006d3d0(void)
             }
         }
     }
-    bzero(D_80193BC0, 0x15e0);
-    bzero(D_801971F0, 0x4e2);
-    bzero(D_801969B8, 0x6e);
-    bzero(D_80190F80, 0x16c);
-    bzero(D_80196B00, 0x458);
-    bzero(D_80193AC0, 0xa0);
-    bzero(D_80193AB0, 10);
-    bzero(D_801977D8, 0x1e);
-    bzero(D_80197710, 0x64);
+    bzero(g_player_character_records, 0x15e0);
+    bzero(g_squad_records, 0x4e2);
+    bzero(g_legion_records, 0x6e);
+    bzero(&g_player_soldier_pool, 0x16c);
+    bzero(g_equipment_inventory, 0x458);
+    bzero(g_item_inventory, 0xa0);
+    bzero(g_army_legion_order, 10);
+    bzero(g_army_squad_order, 0x1e);
+    bzero(g_character_roster_order, 0x64);
 }

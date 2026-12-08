@@ -4,11 +4,11 @@
  */
 #include "enemy-capacity.h"
 extern unsigned short lc_enemy_soldier_max_hp;
+#include "game/army_records.h"
+#include "game/battle_clash.h"
 #include "game/character_record.h"
 
-extern u8 D_801976E8;
 extern u8 D_801936AC, D_801936E0, D_801936A7;
-extern u8 D_801971F0[][25];
 extern u16 D_801953F2;
 void memset_00023780(void *destination, int count);
 

@@ -6,7 +6,7 @@ typedef struct {
     u8 alternate_scheduler;
 } Func002A0680Scene;
 
-extern Func002A0680Scene *D_8022A974;
+extern Func002A0680Scene *g_cutscene_scene_manager;
 extern u8 D_8018FC19;
 extern s8 D_801CFC70;
 
@@ -35,7 +35,7 @@ void func_0004ed30(void);
 void func_002A0680(void)
 {
     int mode;
-    if (D_8022A974->alternate_scheduler != 0) {
+    if (g_cutscene_scene_manager->alternate_scheduler != 0) {
         func_00283664();
         func_00284288();
         return;

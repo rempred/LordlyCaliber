@@ -1,3 +1,5 @@
+#include "game/army_records.h"
+#include "game/battle_clash.h"
 #include "game/loader_scene.h"
 #include "common/bcopy.h"
 #include "game/battle_roster_record.h"
@@ -11,11 +13,6 @@
 #include "game/combat_evaluator.h"
 #include "game/battle_position_lookup.h"
 
-
-typedef unsigned char u8;
-typedef unsigned short u16;
-typedef signed short s16;
-typedef unsigned int u32;
 
 typedef struct ResolutionObject {
     u8 *first_primary_child;
@@ -63,7 +60,6 @@ typedef struct StateBlock { int words[4]; } StateBlock;
 
 typedef struct ResolutionRecord { u8 bytes[5]; } ResolutionRecord;
 typedef struct InputRecord { u8 bytes[16]; } InputRecord;
-typedef struct InitialRecord { u8 bytes[25]; } InitialRecord;
 
 /* This overlay retains the observed adjacent work/list storage. The evaluator
    clears six words but its terminated output has no established universal bound.
@@ -106,11 +102,8 @@ typedef struct ResolutionScratch {
     ResolutionTail tail;
 } ResolutionScratch;
 
-extern ResolutionContext *D_801CE8C0;
-extern InputRecord D_8018AA80[];
-extern const InitialRecord D_801971F0[];
-extern u8 D_801976DC;
-extern u8 D_801976E8;
+extern ResolutionContext *g_battle_command_stream;
+extern InputRecord g_battle_action_table[];
 extern const ResolutionPointers D_801F6C74;
 extern void func_00023780(void *, u32);
 extern unsigned int func_00022e60(void);
@@ -123,7 +116,7 @@ extern int func_0020F8DC(void);
 extern int func_0020BFE4(void);
 extern u8 func_002014C4(unsigned int);
 extern int func_00201798(int, int, int, int);
-extern int func_00044130(int, int, int);
+extern int class_get_row_attack_id(int, int, int);
 extern void func_0021D200(int, int, void *);
 extern void func_0021D230(int, int, void *, int);
 extern void func_0021D2C0(int, int, void *, int, int, int, int);
@@ -149,7 +142,7 @@ int func_0022F580(BattleResolutionRecord *input, int *outTime)
     ResolutionObject *object;
     ResolutionObject *resolved_actor;
     ResolutionDescriptor *repeatedDescriptor;
-    const InitialRecord *initial;
+    const SquadRecord *initial;
     ResolutionRecord *recordPointer;
     int rawResultWord;
     int objectTime;
@@ -214,15 +207,15 @@ int func_0022F580(BattleResolutionRecord *input, int *outTime)
     suppress = 0;
     maximum = 0;
     if (battle_actor_is_side_zero((ResolutionObject *)input->actors[0]) != 0)
-        initial = &D_801971F0[D_801976DC];
+        initial = &g_squad_records[g_battle_side0_source.squad_index];
     else
-        initial = &D_801971F0[D_801976E8];
+        initial = &g_squad_records[g_battle_side1_source.squad_index];
     identifier = (int)func_00022e60();
     /* The real quotient and later guard share one work word. This keeps
      * KMC's guard promotion in the retail register without an extra move. */
     quotientWork = identifier / 100;
     identifier -= quotientWork * 100;
-    if (initial->bytes[12] < identifier)
+    if (initial->field_0C < identifier)
         return 0;
 
     survivors = 0;
@@ -232,14 +225,14 @@ int func_0022F580(BattleResolutionRecord *input, int *outTime)
         if (battle_actor_is_absent_or_has_flag_0(first_actor) != 0 || battle_actor_has_flag_1(first_actor) != 0 ||
             battle_actor_has_flag_3(first_actor) != 0 || battle_actor_has_flag_2(first_actor) != 0)
             continue;
-        if (first_actor->actions_used != D_801CE8C0->field00 || first_actor->actions_used >= first_actor->action_limit)
+        if (first_actor->actions_used != g_battle_command_stream->field00 || first_actor->actions_used >= first_actor->action_limit)
             continue;
         func_0022EF50(first_actor);
         ++survivors;
         if (first_actor->action_kind != 3) {
             excluded = first_actor;
         } else {
-            local.raw[selectedCount] = D_8018AA80[first_actor->action_id].bytes[1];
+            local.raw[selectedCount] = g_battle_action_table[first_actor->action_id].bytes[1];
             if (local.raw[selectedCount] >= 7) {
                 excluded = first_actor;
             } else {
@@ -307,20 +300,20 @@ int func_0022F580(BattleResolutionRecord *input, int *outTime)
         func_00023460(local.tail.fields.temporaryList.values, local.selectedList.values, 12);
     }
     for (i = 0; i < selectedCount; ++i) {
-        local.raw[i] = D_8018AA80[local.selectedList.values[i]->action_id].bytes[1];
+        local.raw[i] = g_battle_action_table[local.selectedList.values[i]->action_id].bytes[1];
         if (local.raw[i] == 8)
             local.raw[i] = func_00233568(local.selectedList.values[i]);
     }
     func_00023780(&local.descriptor, 0x80);
     rawResultWord = rawResult;
-    local.descriptor.header[0] = D_8018AA80[rawInput].bytes[2];
-    local.descriptor.header[1] = D_8018AA80[rawInput].bytes[3];
-    local.descriptor.header[2] = D_8018AA80[rawInput].bytes[4];
-    local.descriptor.header[3] = D_8018AA80[rawInput].bytes[5];
-    local.descriptor.header[4] = D_8018AA80[rawInput].bytes[6];
-    local.descriptor.header[5] = D_8018AA80[rawInput].bytes[7];
-    local.descriptor.header[6] = D_8018AA80[rawInput].bytes[8];
-    local.descriptor.header[7] = D_8018AA80[rawInput].bytes[9];
+    local.descriptor.header[0] = g_battle_action_table[rawInput].bytes[2];
+    local.descriptor.header[1] = g_battle_action_table[rawInput].bytes[3];
+    local.descriptor.header[2] = g_battle_action_table[rawInput].bytes[4];
+    local.descriptor.header[3] = g_battle_action_table[rawInput].bytes[5];
+    local.descriptor.header[4] = g_battle_action_table[rawInput].bytes[6];
+    local.descriptor.header[5] = g_battle_action_table[rawInput].bytes[7];
+    local.descriptor.header[6] = g_battle_action_table[rawInput].bytes[8];
+    local.descriptor.header[7] = g_battle_action_table[rawInput].bytes[9];
     if (func_0020C364(rawResultWord) != 0) {
         producer = func_002340EC(local.selectedList.values[0]);
         side = battle_actor_is_side_zero(local.selectedList.values[0]) == 0;
@@ -331,10 +324,10 @@ int func_0022F580(BattleResolutionRecord *input, int *outTime)
         producer = func_0023887C(producer, local.tail.fields.mode, side, rawResultWord);
     }
     local.descriptor.header[8] = local.tail.fields.mode;
-    func_00237E2C(&local.descriptor, local.tail.fields.mode, producer);
+    battle_expand_target_pattern(&local.descriptor, local.tail.fields.mode, producer);
     if (local.descriptor.count == 0) {
         for (i = 0; i < selectedCount; ++i) {
-            D_801CE8C0->field818++;
+            g_battle_command_stream->field818++;
             first_actor = local.selectedList.values[i];
             {
                 int incomingTime;
@@ -344,7 +337,7 @@ int func_0022F580(BattleResolutionRecord *input, int *outTime)
                 if (zeroWork < incomingTime)
                     zeroWork = incomingTime;
                 first_actor->scheduled_time = zeroWork;
-                contextZero = D_801CE8C0->field828;
+                contextZero = g_battle_command_stream->field828;
                 {
                     int publication = contextZero;
                     if ((u32)contextZero < (u32)zeroWork)
@@ -360,7 +353,7 @@ int func_0022F580(BattleResolutionRecord *input, int *outTime)
         }
         return 0;
     }
-    func_00239338(&local.descriptor, (BattleRosterRecord *)local.selectedList.values[0], (BattleRosterRecord *)local.selectedList.values[1], (BattleRosterRecord *)local.selectedList.values[2]);
+    battle_evaluate_combined_attack_amounts(&local.descriptor, (BattleRosterRecord *)local.selectedList.values[0], (BattleRosterRecord *)local.selectedList.values[1], (BattleRosterRecord *)local.selectedList.values[2]);
     narrowed = func_0025FD00((u16)rawResult);
     source = (StateBlock *)(local.selectedList.values[0]->first_primary_child + 0x44);
     destination = local.copiedState.blocks;
@@ -391,9 +384,9 @@ int func_0022F580(BattleResolutionRecord *input, int *outTime)
         if (time < resolved_actor->scheduled_time)
             time = resolved_actor->scheduled_time;
     }
-    D_801CE8C0->field818++;
+    g_battle_command_stream->field818++;
     for (i = 0; i < selectedCount; ++i) {
-        action = (u8)func_00044130(((u8 *)&local.selectedList.values[i]->primary_class_id)[3],
+        action = (u8)class_get_row_attack_id(((u8 *)&local.selectedList.values[i]->primary_class_id)[3],
                               ((u8 *)&local.selectedList.values[i]->secondary_class_id)[3],
                               func_0020D434(local.selectedList.values[i]->formation_row) & 0xFF);
         actionResult = func_00201798(local.selectedList.values[i]->primary_class_id,
@@ -403,7 +396,7 @@ int func_0022F580(BattleResolutionRecord *input, int *outTime)
         if (objectTime < time)
             objectTime = time;
         first_actor->scheduled_time = objectTime;
-        contextSelected = D_801CE8C0->field828;
+        contextSelected = g_battle_command_stream->field828;
         {
             int publication = contextSelected;
             if ((u32)contextSelected < (u32)objectTime)
@@ -421,7 +414,7 @@ int func_0022F580(BattleResolutionRecord *input, int *outTime)
             func_0021D2C0(0xB, time, local.selectedList.values[i], 0, action, rawResult, 0);
         func_0021D230(0x3E, time, local.selectedList.values[i], local.raw[i]);
     }
-    D_801CE8C0->field823++;
+    g_battle_command_stream->field823++;
     ++time;
     if (local.descriptor.header[8] != 8 && local.descriptor.header[8] != 9 &&
         local.descriptor.header[8] != 10) {
@@ -534,9 +527,9 @@ int func_0022F580(BattleResolutionRecord *input, int *outTime)
             if (primary != 0) {
                 func_0022A7B8(object, 0, time + local.tail.words[0], value, narrowed, 0);
                 mode = -1;
-                if (D_8018AA80[rawInput].bytes[1] == 10)
+                if (g_battle_action_table[rawInput].bytes[1] == 10)
                     mode = 1;
-                else if (D_8018AA80[rawInput].bytes[1] == 2)
+                else if (g_battle_action_table[rawInput].bytes[1] == 2)
                     mode = 2;
                 if (mode != -1) {
                     repeatedDescriptor = &local.descriptor;
@@ -549,7 +542,7 @@ int func_0022F580(BattleResolutionRecord *input, int *outTime)
                 }
                 if (special != 0 && battle_actor_is_absent_or_has_flag_0(object) == 0 && battle_actor_has_flag_1(object) == 0) {
                     func_0021D334(0x1F, time + local.tail.words[0], object, 13,
-                        value >> 8, value & 0xFF, narrowed, D_801CE8C0->field823, (u8)special);
+                        value >> 8, value & 0xFF, narrowed, g_battle_command_stream->field823, (u8)special);
                     battle_roster_change_actor_secondary_class(object, special);
                 } else {
                     if (secondary != 0)
@@ -557,7 +550,7 @@ int func_0022F580(BattleResolutionRecord *input, int *outTime)
                     else
                         local.tail.fields.modifier = 0;
                     func_0021D334(0x1F, time + local.tail.words[0], object, 0,
-                        value >> 8, value & 0xFF, narrowed, D_801CE8C0->field823,
+                        value >> 8, value & 0xFF, narrowed, g_battle_command_stream->field823,
                         local.tail.fields.modifier);
                     object->scheduled_time = time + local.tail.words[0];
                 }
@@ -568,7 +561,7 @@ int func_0022F580(BattleResolutionRecord *input, int *outTime)
                 if (value >= 10000)
                     value = 9999;
                 func_0021D334(0x1F, time + local.tail.words[0], object, 1,
-                    value >> 8, value & 0xFF, narrowed, D_801CE8C0->field823, 0);
+                    value >> 8, value & 0xFF, narrowed, g_battle_command_stream->field823, 0);
                 func_0022A7B8(object, 0, time + local.tail.words[0], value, narrowed, 0);
                 object->scheduled_time = time + local.tail.words[0];
             }
@@ -589,7 +582,7 @@ int func_0022F580(BattleResolutionRecord *input, int *outTime)
             else
                 local.tail.fields.modifier = 0;
             func_0021D334(0x1F, time + local.tail.words[0], object, 2,
-                value >> 8, value & 0xFF, narrowed, D_801CE8C0->field823, local.tail.fields.modifier);
+                value >> 8, value & 0xFF, narrowed, g_battle_command_stream->field823, local.tail.fields.modifier);
             object->scheduled_time = time + local.tail.words[0];
         } else if (local.descriptor.header[1] == 8) {
             if (primary != 0) {
@@ -599,10 +592,10 @@ int func_0022F580(BattleResolutionRecord *input, int *outTime)
                 else
                     local.tail.fields.modifier = 0;
                 func_0021D334(0x1F, time + local.tail.words[0], object, 3,
-                    0, 0, narrowed, D_801CE8C0->field823, local.tail.fields.modifier);
+                    0, 0, narrowed, g_battle_command_stream->field823, local.tail.fields.modifier);
             } else {
                 func_0021D334(0x1F, time + local.tail.words[0], object, 6,
-                    0, 0, narrowed, D_801CE8C0->field823, 0);
+                    0, 0, narrowed, g_battle_command_stream->field823, 0);
             }
             object->scheduled_time = time + local.tail.words[0];
         } else if (local.descriptor.header[1] == 10) {
@@ -613,10 +606,10 @@ int func_0022F580(BattleResolutionRecord *input, int *outTime)
                 else
                     local.tail.fields.modifier = 0;
                 func_0021D334(0x1F, time + local.tail.words[0], object, 7,
-                    0, 0, narrowed, D_801CE8C0->field823, local.tail.fields.modifier);
+                    0, 0, narrowed, g_battle_command_stream->field823, local.tail.fields.modifier);
             } else {
                 func_0021D334(0x1F, time + local.tail.words[0], object, 6,
-                    0, 0, narrowed, D_801CE8C0->field823, 0);
+                    0, 0, narrowed, g_battle_command_stream->field823, 0);
             }
             object->scheduled_time = time + local.tail.words[0];
         } else if (local.descriptor.header[1] == 4) {
@@ -627,10 +620,10 @@ int func_0022F580(BattleResolutionRecord *input, int *outTime)
                 else
                     local.tail.fields.modifier = 0;
                 func_0021D334(0x1F, time + local.tail.words[0], object, 4,
-                    0, 0, narrowed, D_801CE8C0->field823, local.tail.fields.modifier);
+                    0, 0, narrowed, g_battle_command_stream->field823, local.tail.fields.modifier);
             } else {
                 func_0021D334(0x1F, time + local.tail.words[0], object, 6,
-                    0, 0, narrowed, D_801CE8C0->field823, local.tail.fields.modifier);
+                    0, 0, narrowed, g_battle_command_stream->field823, local.tail.fields.modifier);
             }
             object->scheduled_time = time + local.tail.words[0];
         }
@@ -671,7 +664,7 @@ int func_0022F580(BattleResolutionRecord *input, int *outTime)
             *outTime = local.selectedList.values[i]->scheduled_time;
     }
     *outTime += 0x200;
-    D_801CE8C0->field828 = *outTime;
-    func_0021D230(0x20, *outTime, 0, D_801CE8C0->field823);
+    g_battle_command_stream->field828 = *outTime;
+    func_0021D230(0x20, *outTime, 0, g_battle_command_stream->field823);
     return 1;
 }

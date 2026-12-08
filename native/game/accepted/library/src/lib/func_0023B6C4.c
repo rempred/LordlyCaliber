@@ -55,7 +55,7 @@ void func_0023B6C4(TerminalMotionState *state, int x, int z)
     state->startX = (float)state->currentX;
     state->startZ = (float)state->currentZ;
 
-    if (func_00043ad8(state->actor->primary_class_id.word & 0xFF,
+    if (class_get_movement_type(state->actor->primary_class_id.word & 0xFF,
                      state->actor->secondary_class_id.word & 0xFF) == 1) {
         duration = func_00222190(state->actor,
             state->currentX, state->currentZ, x, z);

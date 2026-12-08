@@ -19,9 +19,9 @@ typedef struct BattleDispatchDescriptor {
 typedef BattleDispatchDescriptor DispatchDescriptor;
 typedef BattleDispatchDescriptor ResolutionDescriptor;
 
-void func_00237E2C(BattleDispatchDescriptor *packet, int pattern, int target);
-void func_00238D94(BattleDispatchDescriptor *packet, unsigned char action, BattleRosterRecord *actor);
-void func_00239338(BattleDispatchDescriptor *descriptor, BattleRosterRecord *first,
+void battle_expand_target_pattern(BattleDispatchDescriptor *packet, int pattern, int target);
+void battle_build_action_target_packet(BattleDispatchDescriptor *packet, unsigned char action, BattleRosterRecord *actor);
+void battle_evaluate_combined_attack_amounts(BattleDispatchDescriptor *descriptor, BattleRosterRecord *first,
                    BattleRosterRecord *second, BattleRosterRecord *third);
 
 #endif

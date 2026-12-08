@@ -29,9 +29,9 @@ typedef struct {
     BUnit *units[0x38];
     BObj *objs[1];
 } Battle;
-extern Battle *D_8022A974;
+extern Battle *g_cutscene_scene_manager;
 void *func_000016C4(void *p);
 void func_002A1380(s32 i) {
-    func_000016C4(D_8022A974->objs[i]);
-    D_8022A974->objs[i] = ((void *)0);
+    func_000016C4(g_cutscene_scene_manager->objs[i]);
+    g_cutscene_scene_manager->objs[i] = ((void *)0);
 }

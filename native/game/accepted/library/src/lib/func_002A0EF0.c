@@ -21,7 +21,7 @@ typedef struct {
     Proximity *pairs[28];
     Motion *motions[28];
 } Scene;
-extern Scene *D_8022A974;
+extern Scene *g_cutscene_scene_manager;
 extern u8 D_8018FC19;
 extern int D_80197B14;
 extern float func_001FF7EC(s16, s16);
@@ -33,11 +33,11 @@ static inline s16 find_neighbor(SceneActor *actor)
 {
     s16 i;
     for (i = 0; (unsigned short)i < 28; i++) {
-        SceneActor *other = D_8022A974->actors[i];
+        SceneActor *other = g_cutscene_scene_manager->actors[i];
         if (!other) continue;
         if (other == actor) continue;
         if (other->unitIndex == actor->unitIndex) continue;
-        if (D_8022A974->pairs[i]) continue;
+        if (g_cutscene_scene_manager->pairs[i]) continue;
         {
             float dx = other->x - actor->x;
             float dz = other->z - actor->z;
@@ -54,15 +54,15 @@ void func_002A0EF0(void)
     s16 slot = 0;
     const int combatMode = 2;
     for (; (unsigned short)slot < 28; slot++) {
-        Motion *motion = D_8022A974->motions[slot];
+        Motion *motion = g_cutscene_scene_manager->motions[slot];
         SceneActor *actor;
         if (!motion) continue;
-        actor = D_8022A974->actors[slot];
+        actor = g_cutscene_scene_manager->actors[slot];
         if (D_8018FC19 == combatMode && (D_80197B14 & 8)) {
             s16 neighbor = find_neighbor(actor);
-            if (neighbor != -1 && !D_8022A974->pairs[neighbor]) {
+            if (neighbor != -1 && !g_cutscene_scene_manager->pairs[neighbor]) {
                 Proximity *pair = func_00001330(sizeof(*pair));
-                D_8022A974->pairs[neighbor] = pair;
+                g_cutscene_scene_manager->pairs[neighbor] = pair;
                 pair->otherSlot = slot;
             }
         }
@@ -78,7 +78,7 @@ void func_002A0EF0(void)
         }
         if (!motion->remaining) {
             func_000016C4(motion);
-            D_8022A974->motions[slot] = 0;
+            g_cutscene_scene_manager->motions[slot] = 0;
         }
         if (D_8018FC19 == combatMode && (actor->flags & 1)) {
             actor->y = func_001FF7EC((s16)actor->x, (s16)actor->z);
@@ -86,7 +86,7 @@ void func_002A0EF0(void)
     }
     for (slot = 0; (unsigned short)slot < 28; slot++) {
         int offset;
-        Scene *scene = D_8022A974;
+        Scene *scene = g_cutscene_scene_manager;
         Proximity *pair;
         /* KMC keeps the byte offset and both actor pointers in saved registers
          * when the slot lookup and actor lookup have separate once-only scopes. */
@@ -123,7 +123,7 @@ void func_002A0EF0(void)
             }
 clear_pair:
             func_000016C4(pair);
-            *(Proximity **)((u8 *)D_8022A974->pairs + offset) = 0;
+            *(Proximity **)((u8 *)g_cutscene_scene_manager->pairs + offset) = 0;
         }
     }
 }

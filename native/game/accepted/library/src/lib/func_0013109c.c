@@ -1,17 +1,11 @@
-typedef unsigned char u8;
-typedef signed char s8;
-typedef unsigned short u16;
-typedef signed short s16;
-typedef unsigned int u32;
-typedef int s32;
+#include "game/map_unit.h"
 
 extern u8 D_8018F481;
 extern u8 D_801951B0[];
-extern u16 D_801951CC[][18];
+extern u16 g_stage_site_records[][18];
 extern u8 D_801E7E13[], D_801E7E14[];
-extern void *D_801F0CB0[];
 extern s32 func_0005c110(s32);
-extern s32 func_00045df4(s16);
+extern s32 event_flag_test(s16);
 extern void func_801B2B78(void *);
 /* The address is shared by separately loaded images. Keep this call neutral. */
 extern void func_80214F80(u16, s32, s8, u8);
@@ -25,7 +19,7 @@ static __inline__ void site_outputs(u16 site, s8 *out0, u8 *out1)
     if (flags & 2) {
         *out0 = D_801E7E13[D_8018F481 * 12];
         if (func_0005c110(0x11)) {
-            if (func_00045df4(0x6B)) {
+            if (event_flag_test(0x6B)) {
                 *out0 = 1;
             } else {
                 *out0 = 4;
@@ -50,7 +44,7 @@ void func_0013109C(s32 site)
     s32 site_id;
     s32 selection;
     s32 index;
-    void **units;
+    MapUnit **units;
     u16 flags;
 
     scenario = D_8018F481;
@@ -81,7 +75,7 @@ void func_0013109C(s32 site)
             /* A register halfword retains the fresh truncation/index sequence.
              * The flags view is the existing 36-byte record alias. */
             register u16 second_site = site;
-            u16 flags2 = D_801951CC[second_site][0];
+            u16 flags2 = g_stage_site_records[second_site][0];
 
             if (flags2 & 0x40) {
                 selection = 1;
@@ -122,9 +116,9 @@ void func_0013109C(s32 site)
     site_outputs((u16)site, &out0, &out1);
 
     index = 0;
-    units = D_801F0CB0;
+    units = g_map_unit_ptrs;
     do {
-        void *unit = *units++;
+        MapUnit *unit = *units++;
 
         index++;
         func_801B2B78(unit);

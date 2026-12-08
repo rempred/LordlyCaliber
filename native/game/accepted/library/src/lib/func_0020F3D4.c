@@ -4,7 +4,7 @@ typedef struct {
     int words[20];
 } Func0020F3D4Block;
 
-extern unsigned char *D_801CE8BC;
+extern unsigned char *g_battle_scene_context;
 extern void func_001F114C(void *actor);
 
 void func_0020F3D4(void)
@@ -27,7 +27,7 @@ void func_0020F3D4(void)
     do {
         actor = 0;
         if (actor_index < 20U) {
-            value = (unsigned int)D_801CE8BC;
+            value = (unsigned int)g_battle_scene_context;
             if (((BattleRosterRecord *)((unsigned char *)value + roster_byte_offset + 0x1C4))->primary_class_id.word != 0) {
                 actor = (unsigned char *)value + (roster_byte_offset + 0x1C4);
             }
@@ -104,6 +104,6 @@ void func_0020F3D4(void)
         roster_byte_offset += 0xF8;
     } while ((int)actor_index < 20);
 
-    scene_bytes = D_801CE8BC;
+    scene_bytes = g_battle_scene_context;
     (*(int *)(scene_bytes + 0x6080))++;
 }

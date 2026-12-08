@@ -53,11 +53,11 @@ typedef struct BriefingScene {
     BriefingActor *actors[28];
 } BriefingScene;
 
-extern BriefingScene *D_8022A974;
+extern BriefingScene *g_cutscene_scene_manager;
 extern s32 func_0020C120(void *row);
 extern void *resource_alloc(u32 size);
 extern void func_00023780(void *record, u32 size);
-extern s32 func_00045934(s32, s32, s32, s32);
+extern s32 equipment_find_weapon(s32, s32, s32, s32);
 extern void func_00207658(s32 *, s32 *, s32 *, s32 *, s32 *, u32);
 extern void func_8022E9E8(void *actor);
 
@@ -78,7 +78,7 @@ void func_002B867C(BriefingRow *row, s32 rowIndex, s32 mode, s32 field48,
 
     seed.bits = (u16)initialAnimation;
     if (func_0020C120(row) == 1) {
-        BriefingScene *scene = D_8022A974;
+        BriefingScene *scene = g_cutscene_scene_manager;
 
         for (cloneSlot = 0; cloneSlot < 28; cloneSlot++) {
             if (scene->actors[cloneSlot] == 0) {
@@ -101,14 +101,14 @@ void func_002B867C(BriefingRow *row, s32 rowIndex, s32 mode, s32 field48,
 
             if (ordinal == 0) {
                 slots[ordinal] = anchorSlot;
-                actor = *(BriefingActor **)((u8 *)D_8022A974->actors + anchorOffset);
+                actor = *(BriefingActor **)((u8 *)g_cutscene_scene_manager->actors + anchorOffset);
             } else {
                 float x, z;
 
                 slots[ordinal] = cloneSlot;
                 actor = resource_alloc(sizeof(*actor));
                 /* The retail write uses the scan result even when it reaches 28. */
-                *(BriefingActor **)((u8 *)D_8022A974 + 0x18 +
+                *(BriefingActor **)((u8 *)g_cutscene_scene_manager + 0x18 +
                                     cloneSlot * (s32)sizeof(BriefingActor *)) = actor;
                 func_00023780(actor, sizeof(*actor));
                 *actor = *previous;
@@ -137,7 +137,7 @@ void func_002B867C(BriefingRow *row, s32 rowIndex, s32 mode, s32 field48,
             actor->field0EC = rowField4C;
             actor->field13A = modeHalf;
             actor->field146 = modeByte;
-            tag = (u16)func_00045934(row->field36, row->field38,
+            tag = (u16)equipment_find_weapon(row->field36, row->field38,
                                     row->field3A, row->field3C);
             func_00207658(&field48, &field4C, &mode, &mode, &tag, 1);
             func_8022E9E8(actor);

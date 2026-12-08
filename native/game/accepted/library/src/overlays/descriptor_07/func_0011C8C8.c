@@ -32,7 +32,7 @@ extern void func_0005c090(s32, s32), func_00131050(void);
 extern void func_00155290(u8, s32 *, u8, u8);
 
 #define MEMBER_NUMBER(unit) D_801969B0[func_0012E968(unit)].unit_number
-#define MEMBER_UNIT(unit) D_801F0CB0[MEMBER_NUMBER(unit)]
+#define MEMBER_UNIT(unit) g_map_unit_ptrs[MEMBER_NUMBER(unit)]
 #define ENTRY D_801F3A70[input_index + adjustment]
 #define COPY_ENTRY(src) bcopy((src), &ENTRY, sizeof(ENTRY))
 #define APPEND_ENTRY(src) do { \
@@ -60,7 +60,7 @@ s32 func_0011C8C8(void)
     D_80210219 = 17;
     reply.value = 0;
     D_801F365D |= 1;
-    unit = D_801F0CB0[D_801F3658];
+    unit = g_map_unit_ptrs[D_801F3658];
     switch (*D_801F0FE1) {
     case 2: commands = D_801E8CD0; break;
     case 3: commands = D_801E8D14; break;
@@ -138,7 +138,7 @@ disabled_entry:
                     s32 i;
                     command_flags = 0;
                     for (i = 0; i < 30; ++i) {
-                        other = D_801F0CB0[i];
+                        other = g_map_unit_ptrs[i];
                         if (unit->source_index != i && (other->flags & 1) && (other->flags & 0x12) == 0x10) {
                             s32 other_location;
                             if (!(other->flags & 0x40)) other_location = other->location;

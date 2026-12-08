@@ -19,18 +19,18 @@ typedef struct {
     u8 *p34;
     void *p38;
 } Rec2A;
-extern Rec2A *D_802395B0;
-extern u8 *D_8022A974;
+extern Rec2A *g_cutscene_pose_dir;
+extern u8 *g_cutscene_scene_manager;
 void bzero(void *p, s32 n);
 void func_00019e10(void);
 extern inline void Rec2AFree(s32 id, s32 kind) {
     Rec2A *r;
     u32 i;
     u32 k;
-    if (D_802395B0 == ((void *)0)) {
+    if (g_cutscene_pose_dir == ((void *)0)) {
         return;
     }
-    r = D_802395B0;
+    r = g_cutscene_pose_dir;
     for (i = 0; i < 40; r++, i++) {
         if (r->id == id && r->kind == kind) {
             for (k = 0; k < r->n; k++) {
@@ -55,13 +55,13 @@ void func_002A2DB0(void) {
     u8 *o;
     func_00019e10();
     for (i = 0; i < 28; i++) {
-        o = (*(u8 * *)((u8 *)(D_8022A974) + (0x18 + i * 4)));
+        o = (*(u8 * *)((u8 *)(g_cutscene_scene_manager) + (0x18 + i * 4)));
         if (o != ((void *)0)) {
             Rec2AFree((*(s32 *)((u8 *)(o) + (0xE8))), o[0x146]);
         }
     }
     for (i = 0; i < 30; i++) {
-        o = (*(u8 * *)((u8 *)(D_8022A974) + (0x1AC0 + i * 4)));
+        o = (*(u8 * *)((u8 *)(g_cutscene_scene_manager) + (0x1AC0 + i * 4)));
         if (o != ((void *)0)) {
             Rec2AFree((*(s32 *)((u8 *)(o) + (0x30))), o[0x4C]);
         }

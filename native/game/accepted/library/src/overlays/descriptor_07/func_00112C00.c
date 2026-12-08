@@ -12,7 +12,7 @@ typedef struct {
 extern Cursor *D_801AB850;
 extern CamF63 *D_8018F58C;
 extern u8 D_80196AEE[], D_801971E4[], D_801F365D, D_8018F481, D_801F0D88;
-extern u8 D_800E7A90[];
+extern u8 g_scenario_resource_containers[];
 extern u16 *D_801F0CA0, *D_800E8108;
 extern int D_801E91C4, D_801E91C0, D_801F0DE0, D_801F3610, D_801F0DE8;
 extern float D_801F0DB8, D_801F0DC0, D_801F0DBC, D_801F0DC4;
@@ -85,11 +85,11 @@ void func_00112C00(float speed)
     next_y = D_801AB850->y;
     if (!use_map) {
         func_000f7b70(D_8018F58C, next_x, next_y, point);
-    } else if (!D_801AA8A4(D_800E7A90[0x29], D_8018F58C, D_801AB850->x, D_801AB850->y, point)
+    } else if (!D_801AA8A4(g_scenario_resource_containers[0x29], D_8018F58C, D_801AB850->x, D_801AB850->y, point)
             && (D_8018F481 != 0x27 || point[2] < 8.68f)) {
         D_801AB850->x = old_x;
         D_801AB850->y = old_y;
-        D_801AA8A4(D_800E7A90[0x29], D_8018F58C, D_801AB850->x, D_801AB850->y, point);
+        D_801AA8A4(g_scenario_resource_containers[0x29], D_8018F58C, D_801AB850->x, D_801AB850->y, point);
     }
     if (point[0] < D_801F0DB8 || point[0] > D_801F0DC0
             || point[2] < D_801F0DBC || point[2] > D_801F0DC4) {

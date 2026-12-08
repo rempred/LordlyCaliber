@@ -1,8 +1,6 @@
+#include "game/army_org.h"
 #include "common/bcopy.h"
-typedef unsigned char u8;
-typedef unsigned short u16;
-typedef signed int s32;
-extern u8 *D_80196AF8;
+
 void func_000b84d4(u16 i) {
-    bcopy(D_80196AF8 + 0x1806, D_80196AF8 + 0x117C + i * 0x36, 0x36);
+    bcopy(&ARMY_ORG_WORKSPACE->squads[31], &ARMY_ORG_WORKSPACE->squads[i], sizeof(ArmyOrgSquad));
 }

@@ -188,14 +188,14 @@ typedef float f32;
 void func_00019e10();
 void func_00019fc0();
 void func_0001a050(void);
-void func_00045cb0(s8);
-s32 func_00045df4(s16);
+void chaos_frame_adjust(s8);
+s32 event_flag_test(s16);
 void func_000466f4();
 s32 func_00048024(void);
 void func_00048294();
 void func_0004ecfc();
 s32 func_0026285C(void *, u16);
-void func_0028308C(s32, s32, s32);
+void cutscene_sound_handle_request(s32, s32, s32);
 void func_002831E0(s32, s32);
 void func_002834C4(s32, s32);
 void func_00283564(s32, s32, s32, s32);
@@ -231,7 +231,7 @@ void func_002A053C(s32);
 u8 func_002A05DC(s32);
 void func_002A05EC(s32);
 s32 func_002A08C0(s32, s32, s32, s32, f32, f32, f32, s32, s32);
-void func_002A0B14(s32, f32, f32, f32, f32, s32, s32);
+void cutscene_start_actor_motion(s32, f32, f32, f32, f32, s32, s32);
 s32 func_002A13C4(s32);
 void func_002A1610(s32, f32, f32, f32);
 void func_002A175C(s32, s32);
@@ -298,8 +298,8 @@ extern u16 D_800E8100;
 extern u16 D_8018F1A0;
 extern void * D_8018F1A4;
 extern u8 D_8018FC19;
-extern u8 D_801936A9;
-extern u16 D_80196A2C;
+extern u8 g_chaos_frame;
+extern u16 g_stage_clock_hour;
 extern s32 D_801CEAB0;
 extern s8 D_801CFC70;
 extern s32 D_801D06F4;
@@ -314,7 +314,7 @@ extern s32 * D_8022A958;
 extern s32 * D_8022A95C;
 extern s8 D_8022A960;
 extern void * D_8022A970;
-extern void * D_8022A974;
+extern void * g_cutscene_scene_manager;
 extern s32 D_8022A990;
 extern s16 D_8022A994;
 extern s8 D_8022A998;
@@ -476,7 +476,7 @@ s32 func_00284288(void) {
         case 0x7:
             args_7 = (s32 *)(cursor * 4 + (s32)stream);
             cursor += 7;
-            func_002A0B14(
+            cutscene_start_actor_motion(
                 *(s32 *)((u8 *)args_7 + 4),
                 (f32) *(s32 *)((u8 *)args_7 + 8) / 1000.0f,
                 (f32) *(s32 *)((u8 *)args_7 + 0xC) / 1000.0f,
@@ -800,7 +800,7 @@ s32 func_00284288(void) {
         case_47_join_318:
             value_47 = cursor * 4;
             cursor += 3;
-            value_47_2 = D_8022A974;
+            value_47_2 = g_cutscene_scene_manager;
             value_47_3 = (u8 *)(value_47 + (s32)stream);
             *(f32 *)((u8 *)value_47_2 + 4) = (f32) *(s32 *)((u8 *)value_47_3 + 4);
             *(f32 *)((u8 *)value_47_2 + 8) = (f32) *(s32 *)((u8 *)value_47_3 + 8);
@@ -1007,7 +1007,7 @@ s32 func_00284288(void) {
         case 0x6E:
             args_6e = (s32 *)(cursor * 4 + (s32)stream);
             cursor += 3;
-            func_0028308C(
+            cutscene_sound_handle_request(
                 *(s32 *)((u8 *)args_6e + 4),
                 *(s32 *)((u8 *)args_6e + 8),
                 *(s32 *)((u8 *)args_6e + 0xC));
@@ -1064,7 +1064,7 @@ s32 func_00284288(void) {
             break;
         case 0x7C:
             cursor += 1;
-            *(s8 *)((u8 *)D_8022A974 + 0x1CB0) = (s8) *(s32 *)((u8 *)command_address + 4);
+            *(s8 *)((u8 *)g_cutscene_scene_manager + 0x1CB0) = (s8) *(s32 *)((u8 *)command_address + 4);
             break;
         case 0x7D:
             func_002839A8();
@@ -1078,7 +1078,7 @@ s32 func_00284288(void) {
             scan_mode = 0;
             break;
         case 0x80:
-            { void *record = *(void **)((u8 *)D_8022A974 + 0x1A48);
+            { void *record = *(void **)((u8 *)g_cutscene_scene_manager + 0x1A48);
                 u8 value = *(u8 *)(cursor * 4 + (s32)stream + 7);
                 cursor++;
                 *(s16 *)((u8 *)record + 4) = value;
@@ -1133,7 +1133,7 @@ s32 func_00284288(void) {
                 command_result = lc_scene_flag_get(((u32 *)command_address)[3] & 0xffffU);
             else if((((u32 *)command_address)[3] & 0xffff0000U) == 0x4c4d0000U)
                 command_result = lc_scene_sprite_busy(((u32 *)command_address)[3] & 0xffffU);
-            else command_result = func_00045df4(
+            else command_result = event_flag_test(
                 (s16) ((*(s32 *)((s8 *)(((s32 *)(cursor * 4 + (s32)stream))) + (0xC))) + 0xAA));
             break;
         case 0x90:
@@ -1229,7 +1229,7 @@ s32 func_00284288(void) {
         case 0xAA:
             code_choices[0] = 0x1009;
             code_choices[1] = 0x1005;
-            value_aa = *(s32 *)((u8 *)D_8022A974 + 0);
+            value_aa = *(s32 *)((u8 *)g_cutscene_scene_manager + 0);
             if (value_aa != 0) {
                 func_0026285C((void *)value_aa, code_choices[*(s32 *)((s8 *)(command_address) + (4))]);
             }
@@ -1298,7 +1298,7 @@ s32 func_00284288(void) {
             break;
         case 0xB6:
             if (D_8018F1A4 == 0) {
-                func_00045cb0((s8) *(u8 *)((u8 *)command_address + 7));
+                chaos_frame_adjust((s8) *(u8 *)((u8 *)command_address + 7));
             }
             cursor += 1;
             break;
@@ -1329,7 +1329,7 @@ s32 func_00284288(void) {
             scan_mode = 0;
             goto case_bc_join_432;
         case_bc_join_432:
-            { u32 range_value = D_80196A2C - 6;
+            { u32 range_value = g_stage_clock_hour - 6;
                 command_result = range_value < 0xCU; }
             break;
         case 0xBD:
@@ -1337,7 +1337,7 @@ s32 func_00284288(void) {
             command_result = D_8018F1A4 != 0;
             break;
         case 0xBE:
-            command_result = (D_801936A9 / 34) & 0xFF;
+            command_result = (g_chaos_frame / 34) & 0xFF;
             if (command_result < 3) {
                 goto case_be_join_436;
             }
@@ -1499,7 +1499,7 @@ s32 func_00284288(void) {
                 (f32) *(s32 *)((u8 *)args_80000009 + 0xC) / 1000.0f,
                 (f32) *(s32 *)((u8 *)args_80000009 + 0x10) / 1000.0f);
             D_801CFC70 = 2;
-            *(void **)((u8 *)D_8022A974 + 0) = value_80000009;
+            *(void **)((u8 *)g_cutscene_scene_manager + 0) = value_80000009;
             break;
         case 0x8000000A:
             if (D_801CFC70 != -1) {
@@ -1536,8 +1536,8 @@ void lc_scene_sprite_cancel(int slot) {
     }
 }
 static u8 *lc_scene_sprite_record(int slot) {
-    if(slot<0 || slot>=30 || !D_8022A974) return (u8 *)0;
-    return *(u8 **)((u8 *)D_8022A974+0x1ac0+slot*4);
+    if(slot<0 || slot>=30 || !g_cutscene_scene_manager) return (u8 *)0;
+    return *(u8 **)((u8 *)g_cutscene_scene_manager+0x1ac0+slot*4);
 }
 void lc_scene_sprite_command(u32 command,u32 value) {
     int slot=command&0xffff;
@@ -1553,12 +1553,12 @@ void lc_scene_sprite_command(u32 command,u32 value) {
         lc_scene_sprite_cancel(slot);
         *(s32 *)(record+0x28)=-(s32)value;
     } else if(kind==0x4c4d0000U) {
-        motion->owner=(u32)D_8022A974;motion->record=(u32)record;
+        motion->owner=(u32)g_cutscene_scene_manager;motion->record=(u32)record;
         motion->to_x=(s32)value;
         motion->duration=0;
-    } else if(kind==0x4c4e0000U && motion->owner==(u32)D_8022A974 && motion->record==(u32)record) {
+    } else if(kind==0x4c4e0000U && motion->owner==(u32)g_cutscene_scene_manager && motion->record==(u32)record) {
         motion->to_y=-(s32)value;
-    } else if(kind==0x4c540000U && motion->owner==(u32)D_8022A974 && motion->record==(u32)record && value>0 && value<=1800) {
+    } else if(kind==0x4c540000U && motion->owner==(u32)g_cutscene_scene_manager && motion->record==(u32)record && value>0 && value<=1800) {
         motion->from_x=motion->last_x=*(s32 *)(record+0x24);
         motion->from_y=motion->last_y=*(s32 *)(record+0x28);
         motion->elapsed=0;motion->duration=value;
@@ -1569,14 +1569,14 @@ int lc_scene_sprite_busy(int slot) {
     LcSceneSpriteMotion *motion;
     if(!record) return 0;
     motion=&lc_scene_sprite_motion[slot];
-    return motion->owner==(u32)D_8022A974 && motion->record==(u32)record && motion->duration>0;
+    return motion->owner==(u32)g_cutscene_scene_manager && motion->record==(u32)record && motion->duration>0;
 }
 void lc_scene_sprites_update(void) {
     int i,x,y;
     u8 *record;
     LcSceneSpriteMotion *motion;
     lc_original_scene_poses();
-    if(!D_8022A974 || *((u8 *)D_8022A974+0x1cb1)) return;
+    if(!g_cutscene_scene_manager || *((u8 *)g_cutscene_scene_manager+0x1cb1)) return;
     for(i=0;i<30;i++) {
         motion=&lc_scene_sprite_motion[i];
         if(!lc_scene_sprite_busy(i)) continue;

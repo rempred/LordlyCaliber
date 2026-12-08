@@ -311,6 +311,25 @@ std::shared_ptr<const AgentSymbolIndex> AgentSymbolIndex::load(const QDir &root)
         idx->targetsByLower_.insert(it.key(), target);
     }
 
+    // Alias physical assembly owner names (e.g. func_XXXXXXXX) to semantically renamed C targets
+    // when the region's ROM start matches an exact target range start.
+    QHash<qint64, QString> exactTargetByRomStart;
+    for (auto it = idx->targetsByLower_.constBegin(); it != idx->targetsByLower_.constEnd(); ++it) {
+        const auto &t = it.value();
+        if (t.entryScope == "exact" && !t.ranges.isEmpty() && t.ranges[0].romOffset >= 0)
+            exactTargetByRomStart.insert(t.ranges[0].romOffset, it.key());
+    }
+    for (const auto &reg : idx->regions_) {
+        if (reg.ownerIndex < 0 || reg.name.isEmpty())
+            continue;
+        const QString regLower = reg.name.toLower();
+        if (idx->targetsByLower_.contains(regLower))
+            continue;
+        const auto matchIt = exactTargetByRomStart.constFind(reg.romOffset);
+        if (matchIt != exactTargetByRomStart.cend())
+            idx->targetsByLower_.insert(regLower, idx->targetsByLower_.value(matchIt.value()));
+    }
+
     // Index physical ROM regions in RAM lookup tables.
     for (int i = 0; i < idx->regions_.size(); ++i) {
         const auto &reg = idx->regions_[i];
@@ -939,9 +958,17 @@ QJsonObject lookupAgentSymbol(const QDir &root, const QByteArray &romBytes, cons
     }
 
     // 3. Check physical US Rev 0 regions (unmatched assembly functions & data symbols).
-    const auto regionIndices = idx->findRegionsByName(trimmed);
+    auto regionIndices = idx->findRegionsByName(trimmed);
+    if (regionIndices.isEmpty() && !spec.targetRanges.isEmpty() &&
+        spec.targetRanges[0].romOffset >= 0) {
+        const int byRom = idx->findRegionByRomOffset(spec.targetRanges[0].romOffset);
+        if (byRom >= 0 && idx->regions()[byRom].romOffset == spec.targetRanges[0].romOffset)
+            regionIndices.append(byRom);
+    }
     for (int regIdx : regionIndices) {
         const auto &reg = idx->regions()[regIdx];
+        if (!reg.name.isEmpty())
+            spec.symbolNamesLower.insert(reg.name.toLower());
         if (ownerObj.isEmpty() && canonicalName == trimmed)
             canonicalName = reg.name;
         const auto rawReg = idx->romIndexDoc()["regions"].toArray()[regIdx].toObject();

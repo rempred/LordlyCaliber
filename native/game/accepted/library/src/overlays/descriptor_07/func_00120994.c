@@ -7,7 +7,7 @@ extern s32 D_801EACCC, D_801F0DE0;
 extern void *D_8018F58C;
 extern u32 *D_801F0D54;
 extern u8 D_8018F481, D_801F365D;
-extern u16 D_80196A2C;
+extern u16 g_stage_clock_hour;
 extern s32 func_0005c110(s32);
 extern void func_0005c090(s32, s32);
 extern void func_00131050(void);
@@ -39,7 +39,7 @@ void func_00120994(void)
                     offset = 3;
                 else
                     offset = 6;
-                switch (D_80196A2C) {
+                switch (g_stage_clock_hour) {
                 case 13:
                     message = offset + 0x26E;
                     func_0005c090(0x25, 0);

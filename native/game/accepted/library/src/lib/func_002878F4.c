@@ -1,21 +1,21 @@
 #include "game/chapter_card.h"
 
-extern void *func_0002dfb8(void *buffer, u32 key);
-extern void *func_0002e138(u32 key);
+extern void *resource_dma_read(void *buffer, u32 key);
+extern void *resource_load_decompressed(u32 key);
 extern void *resource_free(void *buffer);
 extern void *func_00070F30(u32 size);
 extern void memcpy_aligned(void *destination, const void *source, s32 count);
 
 void func_002878F4(void)
 {
-    u8 *buffer = func_0002dfb8(0, 0x01890C90);
+    u8 *buffer = resource_dma_read(0, 0x01890C90);
     TitleImageHeader *image;
     s32 rowBytes;
     s32 payloadBytes;
 
-    D_8023E588 = func_0002e138(((u32 *)buffer)[17]);
-    D_8023E584 = func_0002e138(((u32 *)buffer)[18]);
-    D_8023E580 = func_0002e138(((u32 *)buffer)[19]);
+    D_8023E588 = resource_load_decompressed(((u32 *)buffer)[17]);
+    D_8023E584 = resource_load_decompressed(((u32 *)buffer)[18]);
+    D_8023E580 = resource_load_decompressed(((u32 *)buffer)[19]);
     resource_free(buffer);
 
     image = D_8023E584;

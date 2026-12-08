@@ -32,9 +32,9 @@ void func_0019554C(
 
     /* Select between the 0x34-byte and 0x38-byte character tables. */
     if ((force_scenario_roster != 0) | (source_index >= 30)) {
-        character = &g_func_0019554C_records_52[record_index];
+        character = &g_scenario_character_records[record_index];
     } else {
-        character = &g_func_0019554C_records_56[record_index].record;
+        character = &g_player_character_records[record_index].record;
     }
 
     if (template_member == 0) {
@@ -46,18 +46,18 @@ void func_0019554C(
     }
 
     character->primary_class_id = class_id;
-    secondary_class_id = g_func_0019554C_class_records[class_id].related_class_id;
+    secondary_class_id = g_class_records[class_id].related_class_id;
     if (secondary_class_id == 0) {
         secondary_class_id = class_id;
     }
     character->secondary_class_id = secondary_class_id;
 
     if (template_member == 0) {
-        func_0004501C(character, (u8)(g_func_0019554C_base_level + source->main_level_offset));
+        character_init_stats_to_level(character, (u8)(g_func_0019554C_base_level + source->main_level_offset));
     } else if (template_member == 1) {
-        func_0004501C(character, (u8)(g_func_0019554C_base_level + source->second_level_offset));
+        character_init_stats_to_level(character, (u8)(g_func_0019554C_base_level + source->second_level_offset));
     } else {
-        func_0004501C(character, (u8)(g_func_0019554C_base_level + source->third_level_offset));
+        character_init_stats_to_level(character, (u8)(g_func_0019554C_base_level + source->third_level_offset));
     }
 
     character->equipment_slot_0 = 0;

@@ -18,11 +18,11 @@ typedef struct {
     u8 *p34;
     void *p38;
 } Rec2A;
-extern Rec2A *D_802395B0;
+extern Rec2A *g_cutscene_pose_dir;
 void *func_00001330(u32 size);
 void bzero(void *p, s32 n);
 void func_002A21E0(void) {
     Rec2A *p = func_00001330(0x960);
-    D_802395B0 = p;
+    g_cutscene_pose_dir = p;
     bzero(p, 0x960);
 }

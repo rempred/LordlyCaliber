@@ -9,7 +9,7 @@ extern u16 D_800E8700;
 extern SoundChannel D_800EB1F0;
 
 extern void func_00052284(struct Panel *);
-extern s32 func_00045df4(s16);
+extern s32 event_flag_test(s16);
 extern void func_800EA604(SoundChannel *, s32);
 
 s32 func_00298948(Panel *panel)
@@ -64,7 +64,7 @@ s32 func_00298948(Panel *panel)
         buttons = *pressed;
         if (buttons & 0x8000) {
             status = (s8)panel->field22;
-            status += func_00045df4(1) != 1;
+            status += event_flag_test(1) != 1;
             func_800EA604(&D_800EB1F0, 3);
             goto submitted;
         }

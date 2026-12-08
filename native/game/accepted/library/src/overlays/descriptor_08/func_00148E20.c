@@ -8,7 +8,7 @@ typedef struct {
 } MarkerMatrixBank;
 extern MarkerMatrixBank *D_800E9BE0;
 extern u16 D_800C4BE4, D_800E7A0E;
-extern u8 *D_800E7A90[], D_800E7AC2, D_801FD0D4[];
+extern u8 *g_scenario_resource_containers[], D_800E7AC2, D_801FD0D4[];
 extern CombatDrawCommand D_801FD0E8[];
 extern const double D_801FD9A8, D_801FD9B0;
 extern void func_000225d0(void *fixed, float left, float right, float bottom, float top, float near_clip,
@@ -95,7 +95,7 @@ void func_00148E20(u8 mode, Ovl08Camera *camera)
         {
             u8 *terrain;
             cell = OVL08_UNIT(marker)->cell;
-            terrain = D_800E7A90[D_800E7AC2];
+            terrain = g_scenario_resource_containers[D_800E7AC2];
             row = cell / 64;
             cell = row * 1024 + (cell - row * 64) * 4;
             tile = terrain[cell];
@@ -142,7 +142,7 @@ void func_00148E20(u8 mode, Ovl08Camera *camera)
         Ovl08Marker *selected, *marker;
         s32 i;
         s32 n;
-        DisplayUnit *selected_unit = D_801F0CB0[D_801F3658];
+        DisplayUnit *selected_unit = g_map_unit_ptrs[D_801F3658];
         i = marker_for_unit(selected_unit);
         selected = D_801FDA34[i];
         for (i = 0, n = 0; i < D_801FDA32; i++) {

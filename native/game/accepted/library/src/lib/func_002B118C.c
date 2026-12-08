@@ -30,12 +30,12 @@ typedef struct {
     u8 fields1BB4[0xA0];
     SceneTransform *transforms[20];
 } AnimationScene;
-extern AnimationScene *D_8022A974;
+extern AnimationScene *g_cutscene_scene_manager;
 void *resource_free(void *);
 
 s32 func_002B118C(void)
 {
-    SceneAnimation *animation = D_8022A974->animation;
+    SceneAnimation *animation = g_cutscene_scene_manager->animation;
     s32 index = animation->index, last = animation->last;
     SceneKeyframe *current = &animation->frames[animation->sequence.values.frame_ids[index]];
     /* Retail reads one word ahead even at the last keyframe. At index 19
@@ -47,7 +47,7 @@ s32 func_002B118C(void)
     s32 i, duration;
 
     for (i = 0; i < 20; i++) {
-        SceneTransform *transform = D_8022A974->transforms[i];
+        SceneTransform *transform = g_cutscene_scene_manager->transforms[i];
         transform->offset_x = current->offset_x[i] / 1000.0f;
         transform->offset_y = current->offset_y[i] / 1000.0f;
         transform->x = current->x[i] / 1000.0f;
@@ -58,7 +58,7 @@ s32 func_002B118C(void)
     if (last == index) {
         resource_free(animation->allocation);
         resource_free(animation);
-        D_8022A974->animation = 0;
+        g_cutscene_scene_manager->animation = 0;
         return -1;
     }
 

@@ -15,6 +15,8 @@ extern float lc_movement_factor(unsigned int, float, int);
 #include "game/unit_cleanup.h"
 
 #include "common/types.h"
+#include "game/army_records.h"
+#include "game/battle_clash.h"
 typedef float f32;
 typedef struct Q7Unit Q7Unit;
 #define FIELD(p, type, offset) (*(type *)((u32)(p) + (offset)))
@@ -33,19 +35,19 @@ extern u32 func_00022E60(void);
 void func_00132B80(int);
 extern void func_00130E60(u16, u8);
 extern s32 func_00130794(void);
-extern void *func_0002e138(u32);
+extern void *resource_load_decompressed(u32);
 extern void *boot_command_stream_dispatch(u32, ...);
 extern void func_8020E9A4(void);
 extern void func_00101CE0(void);
 
 extern u8 D_8018F481, D_800E9C16, D_80193670;
 extern s32 D_80186FF0, D_800EB0DC;
-extern Q7Unit *D_801AB850, *D_801F0CB0[], *D_801F0D28, *D_801F0D2C;
-extern u8 D_801E7E17[][12], D_801971F0[][25], D_801971F1[][25];
+extern Q7Unit *D_801AB850, *g_map_unit_ptrs[], *D_801F0D28, *D_801F0D2C;
+extern u8 D_801E7E17[][12], D_801971F1[][25];
 extern u8 D_800E7AC3, D_80196A34, D_80197AE7[], D_801939CC;
-extern s32 D_800E7A90[];
+extern s32 g_scenario_resource_containers[];
 extern u16 D_8019367C[], D_801EDB18[][4], D_801EDB1A[][4];
-extern u8 D_801E7D60, D_801976D8, D_801976DC, D_801976E8;
+extern u8 D_801E7D60;
 extern s32 D_801F0D84, D_80214F64;
 extern f32 D_801F3A38, D_801F0D94;
 extern u8 D_801F0D90;
@@ -107,7 +109,7 @@ void func_00101DDC(void)
     func_00048294();
     for (index = 0; index < 50; ++index) {
         if (D_801971F1[index][0] & 1)
-            func_00131388(D_801971F0[index]);
+            func_00131388(&g_squad_records[index]);
     }
     D_801F365D = 0;
     if (D_80186FF0 == -1) {
@@ -233,7 +235,7 @@ void func_00101DDC(void)
     state = D_80186FF0;
     if (state == 1) {
         if (func_00119454()) {
-            unit = D_801F0CB0[D_801976DC];
+            unit = g_map_unit_ptrs[g_battle_side0_source.squad_index];
             if (D_800E9C16 == 2) {
                 D_801F0DE0 = 45;
                 D_801F0DE8 = 0;
@@ -271,12 +273,12 @@ void func_00101DDC(void)
             }
             goto after_state;
         }
-        source_index = D_801976E8;
-        other_index = D_801976DC;
-        unit = D_801F0CB0[source_index];
+        source_index = g_battle_side1_source.squad_index;
+        other_index = g_battle_side0_source.squad_index;
+        unit = g_map_unit_ptrs[source_index];
         code = D_8019367C[source_index];
-        other = D_801F0CB0[other_index];
-        if (D_801976D8 & 0x40) {
+        other = g_map_unit_ptrs[other_index];
+        if (g_battle_clash_descriptor.flags & 0x40) {
             u16 *row = D_801EDB18[0];
             u16 value;
             index = 0;
@@ -400,7 +402,7 @@ reset_state:
         *state_word = 0;
         D_801F0DE8 = 0;
         if (func_80186210(0x1D)) {
-            s32 selection = D_801976DC;
+            s32 selection = g_battle_side0_source.squad_index;
             s32 result;
             u32 post_index;
             Q7Unit *call_unit;
@@ -409,7 +411,7 @@ reset_state:
                 *state_word = 4;
                 D_801F0DE8 = 0;
             } while (0);
-            call_unit = D_801F0CB0[selection];
+            call_unit = g_map_unit_ptrs[selection];
             D_801F3658 = selection;
             D_801F365D |= 1;
             result = func_0012F530(call_unit);
@@ -420,19 +422,19 @@ reset_state:
                 D_801F0FE0 = 0;
             } while (0);
             post_index *= 4;
-            FIELD(FIELD(D_801F0CB0, Q7Unit *, post_index), u32, 0) &= ~0x10000000U;
+            FIELD(FIELD(g_map_unit_ptrs, Q7Unit *, post_index), u32, 0) &= ~0x10000000U;
         }
     } else if (state == -1) {
         D_801F0DE0 = 0;
         D_801F0DE8 = 0;
     } else if (state == 5) {
-        s32 selection = D_801976DC;
+        s32 selection = g_battle_side0_source.squad_index;
         Q7Unit *call_unit;
         do {
             D_801F0DE0 = 4;
             D_801F0DE8 = 0;
         } while (0);
-        call_unit = D_801F0CB0[selection];
+        call_unit = g_map_unit_ptrs[selection];
         D_801F3658 = selection;
         D_801F365D |= 1;
         D_801F0FE1 = func_0012F530(call_unit);
@@ -441,9 +443,9 @@ reset_state:
     }
 after_state:
     func_80186190(0x1D, 0);
-    D_801F0B90 = func_0002e138(0x01DC873E);
-    D_801F36C0 = func_0002e138(0x01DCB92C);
-    D_801F3614 = func_0002e138(0x01DF7BF8);
+    D_801F0B90 = resource_load_decompressed(0x01DC873E);
+    D_801F36C0 = resource_load_decompressed(0x01DCB92C);
+    D_801F3614 = resource_load_decompressed(0x01DF7BF8);
     D_801F3654 = boot_command_stream_dispatch(0x0218E9B4, 25, -3, 0);
     D_801F0BCC = boot_command_stream_dispatch(0x0218E9B4, 25, -3, 5);
     D_801F0B58 = boot_command_stream_dispatch(0x0218E9B4, 23, -3, 0);

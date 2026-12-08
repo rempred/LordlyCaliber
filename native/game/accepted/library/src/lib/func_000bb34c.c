@@ -8,9 +8,9 @@ u16 func_000bb34c(s32 table_mode, u8 character_index, u8 slot)
     u32 equipment_id;
 
     if ((table_mode & 0xFF) == 0) {
-        character = &D_80193BC0[character_index].record;
+        character = &g_player_character_records[character_index].record;
     } else {
-        character = &D_80195560[character_index];
+        character = &g_scenario_character_records[character_index];
     }
 
     if (slot == 0) {

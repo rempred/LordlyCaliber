@@ -19,7 +19,7 @@ typedef struct {
 extern const XpSettings lc_xp_settings;
 
 void *battle_roster_lookup_actor(unsigned index);
-u8 func_00043d1c(int primary_class_id, int secondary_class_id);
+u8 class_get_unit_size(int primary_class_id, int secondary_class_id);
 int func_0020BF7C(void);
 int func_0020BF8C(void);
 int func_0020F9AC(int item);
@@ -51,7 +51,7 @@ int func_002190AC(BattleRosterRecord *member)
             recipients += !battle_actor_has_flag_1(actor);
         if (battle_actor_is_side_one(actor) && !battle_actor_has_flag_12(actor) && !actor->hp) {
             levels[count] = actor->level;
-            sizes[count] = func_00043d1c(actor->primary_class_id.bytes.low, actor->secondary_class_id.bytes.low);
+            sizes[count] = class_get_unit_size(actor->primary_class_id.bytes.low, actor->secondary_class_id.bytes.low);
             count++;
         }
     }

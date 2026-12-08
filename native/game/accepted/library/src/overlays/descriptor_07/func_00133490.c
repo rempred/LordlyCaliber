@@ -1,8 +1,9 @@
 #include "common/types.h"
+#include "game/army_records.h"
+#include "game/map_unit.h"
 #include "game/unit_record_lookup.h"
 
-extern u8 D_801969BA[][11], D_801969B8[][11], D_800E7AC3;
-extern u8 *D_801F0CB0[];
+extern u8 D_801969BA[][11], D_800E7AC3;
 extern void func_00131050(void);
 
 void func_00133490(u8 *unit, s32 mode)
@@ -31,12 +32,12 @@ void func_00133490(u8 *unit, s32 mode)
                     for (i = 0; i < 5; ++i) {
                         s32 id = members[i];
                         if (id != 255) {
-                            u8 *member = D_801F0CB0[id];
-                            if (*(u32 *)member & 0x20000) {
+                            MapUnit *member = g_map_unit_ptrs[id];
+                            if (member->flags & 0x20000) {
                                 *(u32 *)(unit + 0x78) |= 0x2000;
                                 break;
                             }
-                            if (*(u32 *)(member + 0x78) & 0x2000)
+                            if (member->word_78 & 0x2000)
                                 break;
                         }
                     }
@@ -57,11 +58,11 @@ void func_00133490(u8 *unit, s32 mode)
                     *(u32 *)unit |= 0x20000;
                 } else {
                     s32 member_index;
-                    u8 *group = D_801969B8[func_0012E968(unit)];
+                    LegionRecord *group = &g_legion_records[func_0012E968(unit)];
                     for (member_index = 0; member_index < 5; ++member_index) {
                         s32 id = *((u8 *)((u32)group + (u32)member_index) + 2);
                         if (id != 255)
-                            *(u32 *)D_801F0CB0[id] |= 0x20000;
+                            g_map_unit_ptrs[id]->flags |= 0x20000;
                     }
                 }
             }

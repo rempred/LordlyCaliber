@@ -4,14 +4,10 @@
  */
 #include "enemy-capacity.h"
 extern unsigned short lc_enemy_soldier_max_hp;
-typedef unsigned char u8;
-typedef unsigned short u16;
-typedef signed int s32;
+#include "game/army_records.h"
 
-typedef struct { u8 bytes[25]; } SourceRecord25;
-extern SourceRecord25 g_func_001957D0_source_records[];
 extern u16 D_8019532C[];
-extern u16 D_80190EBC[];
+extern u16 g_player_soldier_hp_table[];
 extern u8 D_80195480[];
 extern u8 D_80191010[];
 extern u16 D_80195578[][26];
@@ -23,7 +19,7 @@ extern u8 D_80193BF3[][56];
 s32 func_0012F010(s32 squad_source_index)
 {
     s32 uses_army_roster = squad_source_index < 30;
-    u8 *member_slots = g_func_001957D0_source_records[squad_source_index].bytes + 2;
+    u8 *member_slots = g_squad_records[squad_source_index].members;
     s32 member_slot;
     for (member_slot = 0; member_slot < 5; member_slot++) {
         s32 member_index = member_slots[member_slot];
@@ -38,7 +34,7 @@ s32 func_0012F010(s32 squad_source_index)
                 }
                 status_flags = D_80195480[member_index];
             } else {
-                if (D_80190EBC[member_index] == 0) {
+                if (g_player_soldier_hp_table[member_index] == 0) {
                     continue;
                 }
                 status_flags = D_80191010[member_index];

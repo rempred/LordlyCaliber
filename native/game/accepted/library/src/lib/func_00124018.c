@@ -1,13 +1,9 @@
-typedef unsigned char u8;
-typedef unsigned short u16;
-typedef unsigned int u32;
-typedef signed int s32;
-typedef float f32;
-typedef struct RuntimeUnit RuntimeUnit;
+#include "game/army_records.h"
+#include "game/map_unit.h"
 
-extern u8 D_801971F0[][25];
+typedef float f32;
+
 extern u16 D_8019532C[];
-extern RuntimeUnit *D_801F0CB0[];
 extern u32 func_0014F300(s32 source_word);
 extern void func_00131388(void *record);
 extern void func_00131050(void);
@@ -21,7 +17,7 @@ s32 func_00124018(s32 source_word, s32 selector, s32 member)
     s32 eligible;
     s32 index;
     s32 count;
-    u8 *record;
+    SquadRecord *record;
 
     if (selector == 1)
         ratio = 0.35f;
@@ -38,9 +34,9 @@ s32 func_00124018(s32 source_word, s32 selector, s32 member)
 
     if (eligible != 0) {
         count = (u16)func_0014F300((u8)source_word);
-        record = D_801971F0[source_word];
+        record = &g_squad_records[source_word];
         for (index = 0; index < count; ++index) {
-            u8 *entry = record + index;
+            u8 *entry = (u8 *)record + index;
             s32 value = entry[13];
             if (value == 1) {
                 u8 *row = (u8 *)0x80190000 + member * 52;
@@ -68,7 +64,7 @@ s32 func_00124018(s32 source_word, s32 selector, s32 member)
                 entry[13] = 0;
                 func_00131388(record);
                 for (slot = 0; slot < 5; ++slot) {
-                    member = (record + slot)[2];
+                    member = record->members[slot];
                     if (member != 0) {
                         if (member < 100) {
                             u8 *row = (u8 *)0x80190000 + member * 52;
@@ -100,7 +96,7 @@ s32 func_00124018(s32 source_word, s32 selector, s32 member)
         if (index == count) {
             eligible = 0;
         } else {
-            if ((*(u32 *)D_801F0CB0[source_word] & 0x20) != 0) {
+            if ((g_map_unit_ptrs[source_word]->flags & 0x20) != 0) {
                 func_00131050();
                 func_00147FB8(1, source_word);
                 func_0015DF10(19);

@@ -42,9 +42,11 @@ typedef struct CharacterRecord56 {
 
 /* Class defaults and growth data, indexed by a character's class ID. */
 typedef struct CharacterClassRecord {
-    u8 field_00[0x05];
+    const u8 *name_ptr;
+    u8 unit_size;
     u8 body_code;
-    u8 field_06[2];
+    u8 leadership;
+    u8 field_07;
     u16 base_max_hp;
     u8 max_hp_growth;
     u8 field_0B;
@@ -67,37 +69,49 @@ typedef struct CharacterClassRecord {
     u8 dexterity_growth;
     u8 base_luck;
     u8 base_alignment;
-    /* Covers the resistance bytes and movement type at +0x2C. */
-    u8 field_25[9];
+    u8 physical_resistance;
+    u8 air_resistance;
+    u8 fire_resistance;
+    u8 earth_resistance;
+    u8 water_resistance;
+    u8 virtue_resistance;
+    u8 bane_resistance;
+    u8 movement_type;
+    u8 field_2D;
     u16 default_equipment_slot_0;
     u16 default_equipment_slot_1;
     u16 default_equipment_slot_2;
     u16 default_equipment_slot_3;
-    u8 field_36[0x0B];
+    u8 field_36;
+    u8 front_row_attack_id;
+    u8 front_row_attack_count;
+    u8 middle_row_attack_id;
+    u8 middle_row_attack_count;
+    u8 rear_row_attack_id;
+    u8 rear_row_attack_count;
+    u8 field_3D[4];
     u8 first_history_class_id;
     u8 first_history_level_cutoff;
     u8 second_history_class_id;
     u8 second_history_level_cutoff;
     u8 related_class_id;
     u8 element;
-    u8 field_47;
+    u8 item_capacity;
 } CharacterClassRecord;
 
 typedef char CharacterRecord_size[(sizeof(CharacterRecord) == 0x34) ? 1 : -1];
 typedef char CharacterRecord56_size[(sizeof(CharacterRecord56) == 0x38) ? 1 : -1];
 typedef char CharacterClassRecord_size[(sizeof(CharacterClassRecord) == 0x48) ? 1 : -1];
 
-extern CharacterRecord D_80195560[];
-extern CharacterRecord56 D_80193BC0[];
-extern CharacterRecord g_func_0019554C_records_52[];
-extern CharacterRecord56 g_func_0019554C_records_56[];
-extern CharacterClassRecord g_func_0019554C_class_records[];
+extern CharacterRecord g_scenario_character_records[];
+extern CharacterRecord56 g_player_character_records[];
+extern CharacterClassRecord g_class_records[];
 
-void func_0004501C(CharacterRecord *character, int target_level);
+void character_init_stats_to_level(CharacterRecord *character, int target_level);
 void func_8016F11C(CharacterRecord *character, int target_level);
 void character_apply_level_up(CharacterRecord *character);
 void func_00195410(u16 equipment_id, CharacterRecord *character);
-void func_0023A3A0(CharacterRecord *character, u32 class_id, s32 target_level,
-                   u32 first_equipment_override, u32 second_equipment_override);
+void character_build_from_class(CharacterRecord *character, u32 class_id, s32 target_level,
+                                u32 first_equipment_override, u32 second_equipment_override);
 
 #endif

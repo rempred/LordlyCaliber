@@ -3,8 +3,8 @@
 static __inline__ s32 unit_index(DisplayUnit *unit)
 {
     s32 i;
-    s32 count = D_801F367C;
-    DisplayUnit **units = D_801F0CB0;
+    s32 count = g_map_unit_active_count;
+    DisplayUnit **units = g_map_unit_ptrs;
     for (i = 0; i < (s32)count; i++) {
         if (units[i] == unit)
             return i;
@@ -39,7 +39,7 @@ void func_001479D0(DisplayUnit *unit)
     marker->red = marker->green = marker->blue = marker->alpha = 255;
     marker->alpha = 0;
     marker->unit = unit;
-    marker->priority = D_801F367C - unit_index(unit);
+    marker->priority = g_map_unit_active_count - unit_index(unit);
     func_00145DC8(marker->callback, (s32)func_0014C59C);
     func_00145DD0(marker->callback, (s32)marker->transform);
     D_801FDA34[slot] = marker;

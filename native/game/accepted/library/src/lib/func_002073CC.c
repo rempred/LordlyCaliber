@@ -4,7 +4,7 @@
 extern u32 func_8009DAF4(u32);
 extern void *func_80071C04(u32);
 extern void *func_8009DBB8(void *, unsigned int);
-extern void *func_0002E138(u32);
+extern void *resource_load_decompressed(u32);
 extern void *func_0002E348(u32);
 
 void func_002073CC(int key, int value)
@@ -43,10 +43,10 @@ initialize:
     record->field_08 = func_00001330(func_8009DAF4(record->field_04));
     func_8009DBB8(record->field_08, record->field_04);
     func_000016C4(offsets);
-    record->field_48 = func_0002E138(record->field_08[0]);
-    record->field_44 = func_0002E138(record->field_08[1]);
+    record->field_48 = resource_load_decompressed(record->field_08[0]);
+    record->field_44 = resource_load_decompressed(record->field_08[1]);
     decoded = func_0002E348(record->field_08[2]);
-    record->field_6C = func_0002E138(record->field_08[3]);
+    record->field_6C = resource_load_decompressed(record->field_08[3]);
     record->field_50 = record->field_48[0] >> 2;
     record->field_4C = record->field_44[0] >> 2;
     record->field_0C = value;

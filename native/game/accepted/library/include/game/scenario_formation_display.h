@@ -1,10 +1,10 @@
 #ifndef OB64_GAME_SCENARIO_FORMATION_DISPLAY_H
 #define OB64_GAME_SCENARIO_FORMATION_DISPLAY_H
 
-#include "game/scenario_source_record.h"
+#include "game/army_records.h"
 
 typedef struct FormationDisplayState {
-    const Func001957D0SourceRecord *source_record;
+    const SquadRecord *source_record;
     u8 cell_flags[15];
     u8 field_13;
     u32 member_image_14;

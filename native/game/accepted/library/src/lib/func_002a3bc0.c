@@ -1,19 +1,19 @@
 #include "game/loader_scene.h"
 #include "common/types.h"
-void *func_0002dfb8(void *out, u32 key);
-u32 func_0002def4(u32 key);
-void *func_0002e138(u32 key);
+void *resource_dma_read(void *out, u32 key);
+u32 resource_read_header_size(u32 key);
+void *resource_load_decompressed(u32 key);
 void *resource_free(void *pointer);
 extern s32 *D_80238A90;
 
 static __inline__ void load_coordinates(s32 resource_index)
 {
     if (!D_80238A90) {
-        u32 *keys = func_0002dfb8(0, 0x019A856A);
+        u32 *keys = resource_dma_read(0, 0x019A856A);
         u32 key = keys[resource_index];
         resource_free(keys);
-        if (func_0002def4(key)) {
-            s32 *table = func_0002e138(key);
+        if (resource_read_header_size(key)) {
+            s32 *table = resource_load_decompressed(key);
             s32 count = table[1];
             s32 i;
             float *coordinates;
@@ -29,7 +29,7 @@ static __inline__ void load_coordinates(s32 resource_index)
         }
     }
 }
-extern u8 *D_8022A974;
+extern u8 *g_cutscene_scene_manager;
 void *resource_alloc(u32 bytes);
 void func_002a3630(float *, float *, float *, s16, s16, float *, float *, float *);
 typedef struct {
@@ -46,17 +46,17 @@ void func_002a3bc0(s32 resource, s32 slot, s32 path_index, s32 samples)
     load_coordinates(resource);
     {
     SamplePath *previous;
-    previous = ((SamplePath **)(D_8022A974 + 0x2B8))[slot];
+    previous = ((SamplePath **)(g_cutscene_scene_manager + 0x2B8))[slot];
     if (previous) {
         resource_free(previous->out_x);
         resource_free(previous->out_y);
         resource_free(previous->out_z);
-        resource_free(((SamplePath **)(D_8022A974 + 0x2B8))[slot]);
-        ((SamplePath **)(D_8022A974 + 0x2B8))[slot] = 0;
+        resource_free(((SamplePath **)(g_cutscene_scene_manager + 0x2B8))[slot]);
+        ((SamplePath **)(g_cutscene_scene_manager + 0x2B8))[slot] = 0;
     }
     }
     path = resource_alloc(sizeof(*path));
-    ((SamplePath **)(D_8022A974 + 0x2B8))[slot] = path;
+    ((SamplePath **)(g_cutscene_scene_manager + 0x2B8))[slot] = path;
     path->out_x = resource_alloc(samples * sizeof(float));
     path->out_y = resource_alloc(samples * sizeof(float));
     path->out_z = resource_alloc(samples * sizeof(float));

@@ -5,7 +5,7 @@
 #include "game/sound_channel.h"
 #include "game/cold_boot_071280.h"
 
-extern SoundChannel D_800EB0B0;
+extern SoundChannel g_bgm_sound_channel;
 extern void func_0003fd74(SoundChannel *, s32);
 extern u8 *D_801951AC;
 extern u8 D_801939D1, D_801939D4, D_801936AB, D_80196AE9;
@@ -92,7 +92,7 @@ s32 func_00071744(void)
         break;
     case 1:
     case 3:
-        bcopy(D_801951AC + 0x5C, D_80193BC0[D_801939D4].record.name, D_801951AC[0x76] + 1);
+        bcopy(D_801951AC + 0x5C, g_player_character_records[D_801939D4].record.name, D_801951AC[0x76] + 1);
         break;
     case 2:
         break;
@@ -138,7 +138,7 @@ s32 func_00071744(void)
         selection = 0;
     } else {
         if (selection != 1) {
-            func_0003fd74(&D_800EB0B0, 1);
+            func_0003fd74(&g_bgm_sound_channel, 1);
         }
         func_00019e10();
         resource_free(*(void **)(D_801951AC + 0x30));

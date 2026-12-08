@@ -42,8 +42,8 @@ function main() {
   const opt = options(process.argv.slice(2));
   const before = gitJson(opt.decomp, opt.base, 'config/matching-c-targets.json').targets;
   const after = gitJson(opt.decomp, opt.head, 'config/matching-c-targets.json').targets;
-  const old = new Set(before.map(t => norm(t.symbol)));
-  const additions = after.filter(t => !old.has(norm(t.symbol)));
+  const old = new Set(before.flatMap(t => [norm(t.symbol), ...(t.ownerSymbol ? [norm(t.ownerSymbol)] : [])]));
+  const additions = after.filter(t => !old.has(norm(t.symbol)) && !(t.ownerSymbol && old.has(norm(t.ownerSymbol))));
   const original = gitJson(opt.decomp, opt.head, 'asm/original/rev0/manifest.json').chunks.flatMap(c => c.parts);
   const physical = new Map(original.map(p => [norm(p.name), p]));
   const logical = new Map(gitJson(opt.decomp, opt.head, 'config/logical-functions.json').bodies.map(p => [norm(p.symbol), p]));
@@ -62,9 +62,10 @@ function main() {
   }
   const bySymbol = new Map(), byRom = [];
   for (const target of additions) {
-    const owner = physical.get(norm(target.symbol));
+    const ownerName = target.ownerSymbol || target.symbol;
+    const owner = physical.get(norm(ownerName));
     if (!owner) throw Error('Missing original owner for ' + target.symbol);
-    const body = logical.get(norm(target.symbol));
+    const body = logical.get(norm(target.symbol)) || logical.get(norm(ownerName));
     const start = body ? body.romStart : Number(owner.romStart);
     const end = body ? body.romEndExclusive : Number(owner.romEndExclusive);
     const row = {symbol: target.symbol, source: target.source, romStart: hex(start),

@@ -11,7 +11,7 @@ extern u8 *D_801F3614;
 
 extern u8 D_80213648[], D_80211558[], D_8021C6E0[];
 extern u16 D_8021C740;
-extern s8 *func_000454b0(s32);
+extern s8 *equipment_get_name(s32);
 void func_0015239C(u32);
 
 #define PAIR COMBAT_DRAW_PAIR
@@ -107,7 +107,7 @@ void func_001B4F74(Panel *panel, s32 page)
     }
     func_00151F40(x + 74, y + 69, 0x1B);
     SYNC();
-    func_0004ef34(*selection & 0x8000 ? func_000454b0(*selection & 0x7FFF) : func_000453e0(*selection),
+    func_0004ef34(*selection & 0x8000 ? equipment_get_name(*selection & 0x7FFF) : item_get_name(*selection),
                   x + 97, y + 70);
     func_001524F4(0, 0, 320, 240);
     PAIR(0xDE000000, (u32)D_8021C6E0);

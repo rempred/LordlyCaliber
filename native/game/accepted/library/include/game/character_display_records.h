@@ -20,7 +20,7 @@ typedef struct DisplayUnit {
 } DisplayUnit;
 
 extern DisplayGroupRecord D_801971F2[];
-extern DisplayUnit *D_801F0CB0[];
+extern DisplayUnit *g_map_unit_ptrs[];
 extern void *D_801EB290[7];
 
 #endif

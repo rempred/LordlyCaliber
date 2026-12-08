@@ -32,7 +32,7 @@ typedef struct CharacterInput {
     u8 pad_36[2];
 } CharacterInput;
 
-extern CharacterInput D_80193BC0[];
+extern CharacterInput g_player_character_records[];
 extern void func_00023780(void *destination, u32 size);
 
 /* Initialize a battle actor from an Army roster member, including experience. */
@@ -43,7 +43,7 @@ void battle_roster_init_actor_from_army_member(BattleRosterRecord *actor, s32 me
     s32 has_secondary_class_one;
     u8 alignment;
 
-    army_character = &D_80193BC0[member_index];
+    army_character = &g_player_character_records[member_index];
     func_00023780(actor, sizeof(*actor));
     actor->primary_class_id.word = army_character->primary_class_id;
     secondary_class_id = army_character->secondary_class_id;

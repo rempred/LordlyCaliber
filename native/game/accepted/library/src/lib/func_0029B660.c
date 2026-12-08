@@ -23,7 +23,7 @@ typedef struct {
     u8 unk1A4C[0x168];
     void *p1BB4[20];
 } Battle29;
-extern Battle29 *D_8022A974;
+extern Battle29 *g_cutscene_scene_manager;
 typedef struct {
     u32 w0;
     u32 w1;
@@ -33,7 +33,7 @@ extern s32 D_80197178;
 extern u8 D_8022AB48[];
 void memcpy_aligned(s32 dst, void *src, s32 n);
 void func_0029B660(void) {
-    Grid29 *g = D_8022A974->grid;
+    Grid29 *g = g_cutscene_scene_manager->grid;
     s32 v;
     s32 i;
     if (g == ((void *)0)) {

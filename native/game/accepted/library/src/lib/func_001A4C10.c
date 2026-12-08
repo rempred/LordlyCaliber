@@ -10,7 +10,7 @@ extern u16 D_80219554[], D_800E8100, D_800C4B28;
 extern u16 *D_801F0CA0, *D_800C4BDC;
 extern s8 *D_800C47F0;
 extern void *D_80219640;
-void *func_0002e138(u32 key);
+void *resource_load_decompressed(u32 key);
 void *resource_free(void *memory);
 void func_001A5658(void);
 void func_001A578C(void);
@@ -30,7 +30,7 @@ void func_001A4C10(void)
     switch (D_80219550) {
     case 1: {
         s32 visible_row, skipped;
-        D_80219640 = func_0002e138(0x01DD2486);
+        D_80219640 = resource_load_decompressed(0x01DD2486);
         D_80219634.field04 = 6;
         D_80219634.field06 = 12;
         position = D_80214A66 & 0x7F;

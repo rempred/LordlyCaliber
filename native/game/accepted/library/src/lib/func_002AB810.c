@@ -62,7 +62,7 @@ typedef struct SceneManager {
     SceneBody *records[0x1C];
 } SceneManager;
 
-extern SceneManager *D_8022A974;
+extern SceneManager *g_cutscene_scene_manager;
 extern s32 D_801CE8FC;
 extern int func_0029EAFC(struct SceneActor *, u8, u8);
 extern s32 func_0020C120(void *actor);
@@ -158,7 +158,7 @@ s32 func_002AB810(s32 *slots, BattleRosterRecord *actor, s32 actor_index, s32 fl
     do {
         if (actor->primary_children[i] != 0) {
             for (slot = 0; slot < 0x1C; slot++) {
-                if (D_8022A974->records[slot] == 0) {
+                if (g_cutscene_scene_manager->records[slot] == 0) {
                     break;
                 }
             }
@@ -166,7 +166,7 @@ s32 func_002AB810(s32 *slots, BattleRosterRecord *actor, s32 actor_index, s32 fl
             if (i == 0) {
                 first_body_slot = slot;
             }
-            record = D_8022A974->records[slot] = resource_alloc(0x150);
+            record = g_cutscene_scene_manager->records[slot] = resource_alloc(0x150);
             func_00023780(record, 0x150);
             if (i == 1 && kind == 2) {
                 record->slot.value = slot & 0xFF;

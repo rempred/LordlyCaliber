@@ -1,23 +1,22 @@
-typedef unsigned char u8;
-typedef signed short s16;
-typedef signed int s32;
-extern u8 *D_80196AF8;
+#include "game/army_org.h"
+
 void func_000b3210(s32 sq);
+
 void func_000b851c(u8 sq) {
-    u8 *q = D_80196AF8 + (sq * 0x36 + 0x117C);
+    ArmyOrgSquad *q = &ARMY_ORG_WORKSPACE->squads[sq];
     s32 k;
-    q[1] = 0;
-    q[2] = 0xFF;
-    q[3] = 0xFF;
-    q[0xD] = 0xFF;
-    q[0x20] = 0;
-    q[0x1E] = 0;
-    q[0x1D] = 0;
+    q->flags = 0;
+    q->legion = 0xFF;
+    q->leader = 0xFF;
+    q->source = 0xFF;
+    q->item_count = 0;
+    q->field_1E = 0;
+    q->field_1D = 0;
     for (k = 0; k < 9; k++) {
-        (q + k)[4] = 0xFF;
+        q->members[k] = 0xFF;
     }
     for (k = 0; k < 10; k++) {
-        (*(s16 *)((u8 *)(q) + (0x22 + k * 2))) = 0;
+        q->items[k] = 0;
     }
     func_000b3210(sq);
 }

@@ -19,7 +19,7 @@ void func_002B4C14(void)
         {
             DispatchEdgeScene *initial_scene;
             index = 0;
-            initial_scene = D_8022A974;
+            initial_scene = g_cutscene_scene_manager;
             mask = 29;
             for (; index < 4; index++) {
                 DispatchEdgePosition *record = initial_scene->records[mask - index];
@@ -31,7 +31,7 @@ void func_002B4C14(void)
             u8 *state;
             s32 *flag;
             index = 0;
-            scene = D_8022A974;
+            scene = g_cutscene_scene_manager;
             slot = 29;
             state = (u8 *)D_8022A970;
             flag = enabled.value;

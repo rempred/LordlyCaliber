@@ -1,8 +1,5 @@
-typedef signed char s8;
-typedef unsigned char u8;
-typedef unsigned short u16;
-typedef signed int s32;
-extern u8 *D_80196AF8;
+#include "game/army_org.h"
+
 void func_000c54c0(s32 k);
 s32 func_000b246c(void);
 typedef struct {
@@ -16,13 +13,13 @@ void func_000c8c60(void) {
     s32 to;
     u16 cur;
     if (d >= 0) {
-        cur = (*(u16 *)((u8 *)(D_80196AF8) + (0x198)));
+        cur = (*(u16 *)((u8 *)(g_army_org_workspace) + (0x198)));
         to = t.v[cur][d];
         if (to >= 0) {
             if (cur != to) {
                 func_000c54c0(2);
             }
-            (*(u16 *)((u8 *)(D_80196AF8) + (0x198))) = to;
+            (*(u16 *)((u8 *)(g_army_org_workspace) + (0x198))) = to;
         }
     }
 }

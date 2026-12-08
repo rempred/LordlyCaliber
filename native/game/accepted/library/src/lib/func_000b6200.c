@@ -1,11 +1,8 @@
-typedef unsigned char u8;
-typedef signed short s16;
-typedef unsigned short u16;
-typedef signed int s32;
-extern u8 *D_80196AF8;
+#include "game/army_org.h"
+
 void func_000b6200(void) {
     s32 pad;
-    u8 *st = D_80196AF8;
+    u8 *st = g_army_org_workspace;
     s16 v = (*(s16 *)((u8 *)(st) + (0x122)));
     switch (v) {
         case 0:

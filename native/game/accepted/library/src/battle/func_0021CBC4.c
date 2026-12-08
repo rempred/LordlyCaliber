@@ -7,7 +7,7 @@ typedef unsigned int u32;
 extern s32 battle_roster_find_actor_index(void *);
 extern void func_001CD01C(void *, void *, s32);
 extern u32 func_801D96A0(u32);
-extern u8 * volatile D_801CE8C0;
+extern u8 * volatile g_battle_command_stream;
 extern u8 D_801E6AE0[];
 extern u8 D_801E6B08[];
 
@@ -88,7 +88,7 @@ void func_0021CBC4(
     u8 *var_v0_74;
 
     var_s4_13 = arg1;
-    temp_s1_23 = D_801CE8C0 + 0x10;
+    temp_s1_23 = g_battle_command_stream + 0x10;
     if (arg0 == 0x16) {
         goto type_16_size;
     }
@@ -123,7 +123,7 @@ regular_size:
 
 size_done:
     var_s0_73 = 0;
-    if (*(u32 *)(D_801CE8C0 + 0x814) != 0) {
+    if (*(u32 *)(g_battle_command_stream + 0x814) != 0) {
 loop_13:
         var_v0_74 = (u8 *)((s32)var_s0_73 - -(u32)temp_s1_23);
         temp_v1_76 = *(u8 *)(var_v0_74 + 2);
@@ -132,15 +132,15 @@ loop_13:
         }
         var_s4_13 -= temp_v1_76;
         var_s0_73 = func_801D96A0(var_s0_73);
-        if (var_s0_73 < *(u32 *)(D_801CE8C0 + 0x814)) {
+        if (var_s0_73 < *(u32 *)(g_battle_command_stream + 0x814)) {
             goto loop_13;
         }
 check_cursor:
-        if (var_s0_73 >= *(u32 *)(D_801CE8C0 + 0x814)) {
-            var_s0_73 = *(volatile u32 *)(D_801CE8C0 + 0x814);
+        if (var_s0_73 >= *(u32 *)(g_battle_command_stream + 0x814)) {
+            var_s0_73 = *(volatile u32 *)(g_battle_command_stream + 0x814);
         }
     } else {
-        var_s0_73 = *(volatile u32 *)(D_801CE8C0 + 0x814);
+        var_s0_73 = *(volatile u32 *)(g_battle_command_stream + 0x814);
     }
     var_s6_96 = var_s4_13 < 0xFF;
     if (var_s6_96 == 0) {
@@ -150,8 +150,8 @@ check_cursor:
     func_001CD01C(
         temp_s2_118 + var_s3_29,
         temp_s2_118,
-        *(u32 *)(D_801CE8C0 + 0x814) - var_s0_73);
-    temp_v1_125 = D_801CE8C0;
+        *(u32 *)(g_battle_command_stream + 0x814) - var_s0_73);
+    temp_v1_125 = g_battle_command_stream;
     *(u32 *)(temp_v1_125 + 0x814) += var_s3_29;
     if (var_s6_96 == 0) {
         pad_kind = 0x1E;
@@ -162,14 +162,14 @@ check_cursor:
             var_a1_132 += 1;
             var_s0_73 += 3;
             var_s4_13 -= 0xFF;
-            *(u8 *)var_a1_132 = *(u8 *)(D_801CE8C0 + 0x818);
+            *(u8 *)var_a1_132 = *(u8 *)(g_battle_command_stream + 0x818);
             var_a1_132 += 1;
             *(u8 *)var_a1_132 = pad_marker;
             var_a1_132 += 1;
         } while (var_s4_13 >= 0xFF);
     }
     temp_s1_23[var_s0_73++] = arg0;
-    temp_s1_23[var_s0_73++] = *(u8 *)(D_801CE8C0 + 0x818);
+    temp_s1_23[var_s0_73++] = *(u8 *)(g_battle_command_stream + 0x818);
     temp_s1_23[var_s0_73++] = var_s4_13;
     switch (arg0) {
     case 0x16:
@@ -337,7 +337,7 @@ loop_53:
     }
 
 block_54:
-    if (var_s0_73 < *(u32 *)(D_801CE8C0 + 0x814)) {
+    if (var_s0_73 < *(u32 *)(g_battle_command_stream + 0x814)) {
         var_v0_74 = (u8 *)(var_s0_73 + (u32)temp_s1_23);
         if (*(volatile u8 *)(var_v0_74 + 2) < var_s4_13) {
             func_00093540((const char *)D_801E6B08);

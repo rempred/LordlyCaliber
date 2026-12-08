@@ -3,9 +3,9 @@ typedef signed short s16;
 typedef unsigned short u16;
 typedef signed int s32;
 typedef float f32;
-extern u8 *D_8022A974;
+extern u8 *g_cutscene_scene_manager;
 void func_00297B5C(u8 k) {
-    u8 *o = (*(u8 * *)((u8 *)((*(u8 * *)((u8 *)(D_8022A974 + k * 4) + (0x19B8)))) + (0xC)));
+    u8 *o = (*(u8 * *)((u8 *)((*(u8 * *)((u8 *)(g_cutscene_scene_manager + k * 4) + (0x19B8)))) + (0xC)));
     f32 d0;
     f32 d1;
     f32 d2;

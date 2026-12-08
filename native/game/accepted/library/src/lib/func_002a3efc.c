@@ -6,9 +6,9 @@ typedef struct {
     void *slots[1];
 } SceneSlots;
 
-extern SceneSlots *D_8022A974;
+extern SceneSlots *g_cutscene_scene_manager;
 
 s32 func_002a3efc(s32 index)
 {
-    return D_8022A974->slots[index] != 0;
+    return g_cutscene_scene_manager->slots[index] != 0;
 }

@@ -1,12 +1,12 @@
 typedef unsigned char u8;
 typedef signed int s32;
-extern u8 D_800E7A90[];
+extern u8 g_scenario_resource_containers[];
 extern u8 D_8018F520;
 extern u8 D_8018F521;
 s32 D_80186210(s32 flag);
 void func_0013BC5C(void) {
-    u8 *cells = (u8 *)((s32 *)D_800E7A90)[D_800E7A90[0x33]];
-    u8 *tiles = (u8 *)((s32 *)D_800E7A90)[D_800E7A90[0x32]];
+    u8 *cells = (u8 *)((s32 *)g_scenario_resource_containers)[g_scenario_resource_containers[0x33]];
+    u8 *tiles = (u8 *)((s32 *)g_scenario_resource_containers)[g_scenario_resource_containers[0x32]];
     s32 y;
     s32 x;
     if (D_80186210(0xB)) {

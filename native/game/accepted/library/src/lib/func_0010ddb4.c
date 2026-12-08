@@ -1,3 +1,4 @@
+#include "game/army_records.h"
 #include "game/stage_map_commands.h"
 #include "game/stage_map_dialog_calls.h"
 #include "game/stage_map_site.h"
@@ -7,12 +8,6 @@
 #include "game/sound_channel.h"
 #include "game/unit_cleanup.h"
 
-typedef signed char s8;
-typedef unsigned char u8;
-typedef signed short s16;
-typedef unsigned short u16;
-typedef signed int s32;
-typedef unsigned int u32;
 typedef signed long long s64;
 typedef unsigned long long u64;
 typedef float f32;
@@ -65,7 +60,7 @@ extern f32 D_801F366C;
 extern f64 D_801EE2E0;
 extern f64 D_801EE2E8;
 extern s32 D_801F0CA4;
-extern s32 *D_801F0CB0[];
+extern s32 *g_map_unit_ptrs[];
 extern s32 D_801F0DE0;
 extern s32 D_801F0DE8;
 extern s32 D_801F0DEC;
@@ -109,7 +104,6 @@ extern f32 D_801F0DA0;
 extern f32 D_801F0DA4;
 extern u8 D_801969B9[];
 extern u8 D_801969BA[];
-extern u8 D_801969B8[];
 extern u8 D_80196A38[];
 extern u8 D_8018F520[];
 extern u8 D_8018F481;
@@ -621,7 +615,7 @@ dispatch_case_00_2f:
     selected_record_index = D_801F3658;
     state_four = 4;
     D_801F0DE0 = state_four;
-    selected_record_slot = &D_801F0CB0[selected_record_index];
+    selected_record_slot = &g_map_unit_ptrs[selected_record_index];
     D_801F0FE1 = func_0012F530(*selected_record_slot);
     D_801F0FDF = 1;
     if (D_801F0CA4 != 0) {
@@ -631,7 +625,7 @@ dispatch_case_00_2f:
     goto block_64;
 block_61:
     
-    var_v0_468 = *D_801F0CB0[D_801F3658] & 0x40;
+    var_v0_468 = *g_map_unit_ptrs[D_801F3658] & 0x40;
     if (var_v0_468 != 0) {
         var_v0_468 = 2;
         goto block_63;
@@ -647,7 +641,7 @@ dispatch_case_01:
     selected_record_index = D_801F3658;
     state_four = 4;
     D_801F0DE0 = state_four;
-    selected_record_slot = &D_801F0CB0[selected_record_index];
+    selected_record_slot = &g_map_unit_ptrs[selected_record_index];
     D_801F0FE1 = func_0012F530(*selected_record_slot);
     var_v1_548 = D_801F365D;
     D_801F0FDF = 0;
@@ -666,7 +660,7 @@ dispatch_case_02:
     var_v1_548 = D_801F365D;
     goto block_117_flags;
 block_70:
-    current_object = D_801F0CB0[temp_v1_500];
+    current_object = g_map_unit_ptrs[temp_v1_500];
     state_base_s1 = &D_801F0DE0;
     D_801F3658 = temp_v1_500;
     *state_base_s1 = 4;
@@ -719,7 +713,7 @@ block_79:
 dispatch_case_15:
     var_s2_638 = 0;
     cleanup_mask = -2;
-    var_s1_641 = D_801F0CB0;
+    var_s1_641 = g_map_unit_ptrs;
     do {
     current_object = *var_s1_641;
     object_header_word = *current_object;
@@ -736,7 +730,7 @@ block_84:
     /* Qualify the integer read; the later shifted base accesses separate float objects. */
     temp_s2_734 = (void *)&D_801F0E00;
     temp_a2_661 = *(volatile s32 *)temp_s2_734;
-    current_object = D_801F0CB0[temp_a2_661];
+    current_object = g_map_unit_ptrs[temp_a2_661];
     initial_object_flags_v1 = *(s32 *)((s8 *)current_object + 0);
     initial_object_mask_v0 = 0x80000;
     D_801F3658 = temp_a2_661;
@@ -774,7 +768,7 @@ block_84:
     (*(s32 *)((s8 *)(current_object) + (0))) = primary_object_flags;
     (*(s32 *)((s8 *)(current_object) + (0x14))) = ((s32) normalized_z << 6) + (s32) normalized_x;
     func_00129948(primary_object_arg);
-    var_s1_641 = D_801F0CB0;
+    var_s1_641 = g_map_unit_ptrs;
     if (!(*(s32 *)((s8 *)current_object + 0) & 0x40)) {
         goto block_90;
     }
@@ -841,7 +835,7 @@ block_90:
     var_a0_821 = current_object;
     goto block_93;
 block_92:
-    var_a0_821 = D_801F0CB0[D_801969BA[func_0012E968(current_object) * 0xB]];
+    var_a0_821 = g_map_unit_ptrs[D_801969BA[func_0012E968(current_object) * 0xB]];
 block_93:
     func_00109C3C((struct RuntimeUnit *)var_a0_821);
     D_801F0DE0 = 4;
@@ -851,7 +845,7 @@ block_93:
     D_801F0FDF = 0;
     goto function_return;
 dispatch_case_0b:
-    current_object = D_801F0CB0[D_801F0E00];
+    current_object = g_map_unit_ptrs[D_801F0E00];
     D_801F36D0 = 0x74;
     /* The actual pointer argument is captured before the word update;
      * all three paths pass the same current object to the shared call. */
@@ -859,7 +853,7 @@ dispatch_case_0b:
     *(s32 *)((s8 *)current_object + 0x78) &= -2;
     goto block_103;
 dispatch_case_2b:
-    current_object = D_801F0CB0[D_801F0E00];
+    current_object = g_map_unit_ptrs[D_801F0E00];
     D_801F0DFC = 0;
     (*(s32 *)((s8 *)(current_object) + (0x78))) = (s32) ((*(s32 *)((s8 *)(current_object) + (0x78))) & 0xFFDFFFFF);
     D_8018F500 = func_0012E7E8(current_object);
@@ -869,7 +863,7 @@ dispatch_case_2b:
     D_801F365D = (u8) (D_801F365D | 1);
     goto block_199;
 dispatch_case_11:
-    current_object = D_801F0CB0[D_801F0E00];
+    current_object = g_map_unit_ptrs[D_801F0E00];
     (*(s32 *)((s8 *)(current_object) + (0x78))) = (s32) ((*(s32 *)((s8 *)(current_object) + (0x78))) & ~0x40);
     D_801F0DFC = 0;
     case11_result_v0 = func_0012E7E8(current_object);
@@ -923,7 +917,7 @@ block_100:
     (*(s16 *)((s8 *)((case11_offset_v0 + 0x80190000)) + (0x51CC))) = (s16) case11_index_v1;
     goto function_return;
 dispatch_case_0c:
-    current_object = D_801F0CB0[D_801F0E00];
+    current_object = g_map_unit_ptrs[D_801F0E00];
     D_801F36D0 = 0x42U;
     /* The actual pointer argument is captured before the word update;
      * all three paths pass the same current object to the shared call. */
@@ -931,7 +925,7 @@ dispatch_case_0c:
     *(s32 *)((s8 *)current_object + 0x78) &= -3;
     goto block_103;
 dispatch_case_12:
-    current_object = D_801F0CB0[D_801F0E00];
+    current_object = g_map_unit_ptrs[D_801F0E00];
     D_801F36D0 = 0x5BU;
     /* The actual pointer argument is captured before the word update;
      * all three paths pass the same current object to the shared call. */
@@ -955,7 +949,7 @@ dispatch_case_13:
     D_801F0DE0 = 9;
     /* The existing pointer-table entry is four bytes. This raw byte-address
      * form tests array-access alias metadata without another load or field. */
-    current_object = *(void **)((s32)D_801F0CB0 + case13_index * 4);
+    current_object = *(void **)((s32)g_map_unit_ptrs + case13_index * 4);
     D_801F3680 = -1;
     D_801F36D0 = 7;
     D_801F3674 = 2;
@@ -981,7 +975,7 @@ block_107:
     goto block_212;
 dispatch_case_17:
     temp_v0_1157 = (D_801F0E00);
-    current_object = D_801F0CB0[temp_v0_1157];
+    current_object = g_map_unit_ptrs[temp_v0_1157];
     D_801F3658 = temp_v0_1157;
     case17_selector_or_flags = (*(u8 *)((s8 *)(current_object) + (4)));
     case17_index_or_flags = 0;
@@ -1058,7 +1052,7 @@ dispatch_case_19:
     var_v0_619 = D_801F365D & 0xFE;
     goto block_224;
 dispatch_case_0f:
-    case0f_secondary_word = (u32)D_801F0CB0[D_801F0E04];
+    case0f_secondary_word = (u32)g_map_unit_ptrs[D_801F0E04];
     if (!((*(s32 *)((s8 *)(case0f_secondary_word) + (0))) & 0x20000)) {
         goto block_123;
     }
@@ -1075,7 +1069,7 @@ block_123:
     (*(s8 *)((s8 *)(case0f_secondary_word) + (0xB4))) = 0;
 block_125:
     (*(s32 *)((s8 *)(case0f_secondary_word) + (0x78))) = (s32) ((*(s32 *)((s8 *)(case0f_secondary_word) + (0x78))) & ~0x10);
-    current_object = D_801F0CB0[D_801F0E00];
+    current_object = g_map_unit_ptrs[D_801F0E00];
     D_8018F500 = func_0012E7E8(current_object);
     if (func_801DD2B0(current_object) != 0) {
         goto block_128;
@@ -1129,7 +1123,7 @@ block_137:
     
     /* The same four-byte entry, represented by its actual byte address;
      * inspect whether the state store retains its retail order here. */
-    current_object = *(s32 **)((s32)D_801F0CB0 + case2e_record_index_v0 * 4);
+    current_object = *(s32 **)((s32)g_map_unit_ptrs + case2e_record_index_v0 * 4);
     D_801F3680 = -1;
     D_801F365D = (u8) (case2e_flags_v1 | 1);
     if (case2e_mode_a0 != 0x2E) {
@@ -1194,7 +1188,7 @@ block_152:
     D_801F0DFC = 0;
     goto function_return;
 dispatch_case_1a:
-    current_object = D_801F0CB0[D_801F0E00];
+    current_object = g_map_unit_ptrs[D_801F0E00];
     (*(s32 *)((s8 *)(current_object) + (0x78))) = (s32) ((*(s32 *)((s8 *)(current_object) + (0x78))) & ~0x400);
     D_801F0DFC = 0;
     D_8018F500 = func_0012E7E8(current_object);
@@ -1203,7 +1197,7 @@ dispatch_case_1a:
     D_801F36D0 = 0x8D;
     goto shared_timer_stored;
 dispatch_case_1b:
-    current_object = D_801F0CB0[D_801F0E00];
+    current_object = g_map_unit_ptrs[D_801F0E00];
     (*(s32 *)((s8 *)(current_object) + (0x78))) = (s32) ((*(s32 *)((s8 *)(current_object) + (0x78))) & ~0x800);
     D_801F0DFC = 0;
     D_8018F500 = func_0012E7E8(current_object);
@@ -1212,13 +1206,13 @@ dispatch_case_1b:
     D_801F36D0 = 0xA6;
     goto shared_timer_stored;
 dispatch_case_1e:
-    current_object = D_801F0CB0[D_801F0E00];
+    current_object = g_map_unit_ptrs[D_801F0E00];
     (*(s32 *)((s8 *)(current_object) + (0x78))) = (s32) ((*(s32 *)((s8 *)(current_object) + (0x78))) & ~0x2000);
     D_801F0DFC = 0;
     func_00131050();
     temp_v1_1641 = (*(s32 *)((s8 *)(current_object) + (0)));
     
-    case1e_table_s1 = D_801F0CB0;
+    case1e_table_s1 = g_map_unit_ptrs;
     
     var_a0_1646 = current_object;
     if (temp_v1_1641 & 0x40) {
@@ -1230,7 +1224,7 @@ block_157:
     case1e_record_index = func_0012E968(current_object);
     case1e_v1 = case1e_record_index * 0xB;
     
-    case1e_v0 = (s32)D_801969B8;
+    case1e_v0 = (s32)g_legion_records;
     
     case1e_list_a1 = (u8 *)(case1e_v1 + case1e_v0);
     case1e_loop_a0 = 0;
@@ -1255,7 +1249,7 @@ block_160:
     if (case1e_loop_a0 < 5) {
         goto loop_158;
     }
-    var_a0_1646 = D_801F0CB0[*(u8 *)(case1e_list_a1 + 2)];
+    var_a0_1646 = g_map_unit_ptrs[*(u8 *)(case1e_list_a1 + 2)];
 block_162:
     D_8018F500 = func_0012E7E8(var_a0_1646);
     if (func_0012DA10(current_object) == 0) {
@@ -1267,7 +1261,7 @@ block_162:
     if (!((*(s32 *)((s8 *)(current_object) + (0))) & 0x40)) {
         goto block_166;
     }
-    current_object = D_801F0CB0[D_801969BA[func_0012E968(current_object) * 0xB]];
+    current_object = g_map_unit_ptrs[D_801969BA[func_0012E968(current_object) * 0xB]];
 block_166:
     D_801F0DE0 = 0x2D;
     D_801F3680 = -1;
@@ -1283,7 +1277,7 @@ dispatch_case_1f:
     /* Actual existing pointer-table byte offset; end the unscaled value
      * lifetime before loading the object, then reuse it for the flag. */
     case1f_index_v0 <<= 2;
-    current_object = *(s32 **)((s32)D_801F0CB0 + case1f_index_v0);
+    current_object = *(s32 **)((s32)g_map_unit_ptrs + case1f_index_v0);
     
     /* The first index's lifetime ends at the lookup. Reuse that real
      * working value for the flag update before the second index read. */
@@ -1315,7 +1309,7 @@ block_171:
     var_v0_1730 = 0x12;
     goto block_192;
 dispatch_case_21:
-    current_object = D_801F0CB0[D_801F0E00];
+    current_object = g_map_unit_ptrs[D_801F0E00];
     D_801F0DFC = 0;
     D_8018F500 = func_0012E7E8(current_object);
     D_801F3658 = (s32) (D_801F0E00);
@@ -1344,13 +1338,13 @@ dispatch_case_20:
 dispatch_case_22:
     case22_index_v0 = D_801F0E00;
     
-    current_object = D_801F0CB0[case22_index_v0];
+    current_object = g_map_unit_ptrs[case22_index_v0];
     
     case22_mask_v1 = 0xFFFF0000;
     
     case22_flags_v0 = (*(s32 *)((s8 *)(current_object) + (0x78)));
     case22_mask_v1 |= 0x7FFF;
-    case22_table_s1 = D_801F0CB0;
+    case22_table_s1 = g_map_unit_ptrs;
     case22_flags_v0 &= case22_mask_v1;
     (*(s32 *)((s8 *)(current_object) + (0x78))) = case22_flags_v0;
     case22_state_v0 = 0x2D;
@@ -1383,7 +1377,7 @@ dispatch_case_23:
     case23_index_v0 = D_801F0E00;
     case23_mask_a1 = 0xFFFDFFFF;
     
-    current_object = D_801F0CB0[case23_index_v0];
+    current_object = g_map_unit_ptrs[case23_index_v0];
     
     case23_loaded_flag_byte = D_801F365D;
     case23_flags_a0 = (*(s32 *)((s8 *)(current_object) + (0x78)));
@@ -1403,7 +1397,7 @@ dispatch_case_23:
     var_s5_11 = 0x23;
     goto block_226;
 dispatch_case_25:
-    current_object = D_801F0CB0[D_801F0E00];
+    current_object = g_map_unit_ptrs[D_801F0E00];
     
     case25_mask_v1 = 0xFFFB0000;
     
@@ -1431,7 +1425,7 @@ block_185:
     func_0012F8C0((struct DeploymentUnit *)current_object);
     goto function_return;
 dispatch_case_26:
-    current_object = D_801F0CB0[D_801F0E00];
+    current_object = g_map_unit_ptrs[D_801F0E00];
     (*(s32 *)((s8 *)(current_object) + (0x78))) = (s32) ((*(s32 *)((s8 *)(current_object) + (0x78))) & 0xFFF7FFFF);
     D_801F0DFC = 0;
     D_8018F500 = func_0012E7E8(current_object);
@@ -1458,7 +1452,7 @@ block_193:
     D_801F3674 = var_v0_1818;
     goto function_return;
 dispatch_case_32:
-    current_object = D_801F0CB0[D_801F0E00];
+    current_object = g_map_unit_ptrs[D_801F0E00];
     (*(s32 *)((s8 *)(current_object) + (0x78))) = (s32) ((*(s32 *)((s8 *)(current_object) + (0x78))) & 0xFDFFFFFF);
     D_801F0DFC = 0;
     D_8018F500 = func_0012E7E8(current_object);
@@ -1494,7 +1488,7 @@ dispatch_case_27:
     case27_index_v0 = D_801F0E00;
     case27_mask_a1 = 0xFFEF0000;
     
-    current_object = D_801F0CB0[case27_index_v0];
+    current_object = g_map_unit_ptrs[case27_index_v0];
     
     case27_mask_a1 |= 0xFFFF;
     /* The existing byte read follows pure local mask completion; keep the
@@ -1583,7 +1577,7 @@ dispatch_case_2d:
     /* Keep the complete slot address separate from its scaled index and the
      * loaded object. Its eliminated address retains a death USE and frame home;
      * collapsing the source phases shrinks the retail frame by eight bytes. */
-    case2d_slot_address = (s32)D_801F0CB0;
+    case2d_slot_address = (s32)g_map_unit_ptrs;
     final_record_index_v0 = (u32)final_record_index_v0 << 2;
     case2d_slot_address += final_record_index_v0;
     current_object = *(s32 **)case2d_slot_address;

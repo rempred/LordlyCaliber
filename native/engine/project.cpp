@@ -1020,6 +1020,9 @@ void Project::preloadAllDomains() {
     }
     const Rom &baseRom = rom_;
     const Rom &activeRom = rom();
+    (void)baseRom.sha256Hex();
+    if (&activeRom != &baseRom)
+        (void)activeRom.sha256Hex();
     const bool hasBattlefieldRom = battlefieldRom_.has_value();
     const int classCount = int(records(Table::Classes).size());
     const ClassData origClasses = originalClasses_.value_or(ClassData{});

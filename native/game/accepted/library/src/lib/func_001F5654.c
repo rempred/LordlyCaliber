@@ -17,7 +17,7 @@ typedef struct DrawScene {
     u8 unknown00[0x6080];
     int field6080;
 } DrawScene;
-extern DrawScene *D_801CE8BC;
+extern DrawScene *g_battle_scene_context;
 /* The decoder bounds the indexed trailing bytes of this interior view. */
 typedef struct DrawPose {
     u8 unknown00[0x12];
@@ -25,7 +25,7 @@ typedef struct DrawPose {
 } DrawPose;
 
 extern void func_00022e90(float [4][4], float, float, float);
-extern u8 func_00043d1c(int, int);
+extern u8 class_get_unit_size(int, int);
 extern void *func_001F0A9C(int);
 extern u32 func_00201E38(int, u32);
 extern u32 func_00201E9C(int, u32);
@@ -103,8 +103,8 @@ int func_001F5654(void *object)
     PAIR(0xE7000000, 0);
     PAIR(0xF58003F0, 0x01010040);
     PAIR(0xF2000000, 0x0103C03C);
-    PAIR(0xF2000000 | FIELD((0u - (D_801CE8BC->field6080 & 15)) << 2, 0, 12),
-         0x01040000 | FIELD((0u - ((D_801CE8BC->field6080 & 15) + 16)) << 2, 0, 12));
+    PAIR(0xF2000000 | FIELD((0u - (g_battle_scene_context->field6080 & 15)) << 2, 0, 12),
+         0x01040000 | FIELD((0u - ((g_battle_scene_context->field6080 & 15) + 16)) << 2, 0, 12));
     while (1) {
         bit10 = battle_actor_has_flag_10(actor);
         if (!func_00205484(firstId, secondId, bit10, battle_actor_is_side_one(actor),
@@ -136,7 +136,7 @@ int func_001F5654(void *object)
                 u0 = 0;
                 u1 = decoded.record.field_0C - 1;
             }
-            if (func_00043d1c(actor->primary_class_id.bytes.low, actor->secondary_class_id.bytes.low) == 2) {
+            if (class_get_unit_size(actor->primary_class_id.bytes.low, actor->secondary_class_id.bytes.low) == 2) {
                 decoded.record.field_18 *= *(double *)0x801CFE08;
                 decoded.record.field_1C *= *(double *)0x801CFE08;
             }

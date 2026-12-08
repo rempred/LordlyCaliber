@@ -22,7 +22,7 @@ typedef struct {
     u8 unk1A4C[0x168];
     void *p1BB4[20];
 } Battle29;
-extern Battle29 *D_8022A974;
+extern Battle29 *g_cutscene_scene_manager;
 typedef struct {
     u32 w0;
     u32 w1;
@@ -36,7 +36,7 @@ typedef struct {
     u8 c[3];
 } Tint29;
 void func_0029B87C(u8 *u) {
-    Tint29 *p = D_8022A974->p1944[u[0xE7]];
+    Tint29 *p = g_cutscene_scene_manager->p1944[u[0xE7]];
     if (p != ((void *)0)) {
         Tint29 *t = p;
         { Gfx29 *_g = gTitleCardDisplayListCursor++; _g->w0 = (0xE7000000); _g->w1 = (0); };

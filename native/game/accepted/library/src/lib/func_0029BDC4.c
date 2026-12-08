@@ -20,9 +20,9 @@ typedef struct {
     u8 unk1A4C[0x168];
     void *p1BB4[20];
 } Battle29;
-extern Battle29 *D_8022A974;
+extern Battle29 *g_cutscene_scene_manager;
 s32 func_0029BDC4(s32 i) {
-    Pair29 *p = D_8022A974->p248[i];
+    Pair29 *p = g_cutscene_scene_manager->p248[i];
     s32 r = 0;
     if (p != ((void *)0)) {
         r = p->hA != p->h8;

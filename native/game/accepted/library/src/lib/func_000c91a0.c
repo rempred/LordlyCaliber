@@ -1,6 +1,5 @@
-#include "common/types.h"
+#include "game/army_org.h"
 
-extern u8 *D_80196AF8;
 extern u16 D_800E8100, D_800E8700;
 void func_000bc684(void);
 void func_000bf5dc(void);
@@ -18,7 +17,7 @@ enum {
 
 s32 func_000c91a0(void)
 {
-    u8 *menu = D_80196AF8;
+    u8 *menu = g_army_org_workspace;
     u16 buttons = D_800E8100;
     u16 selected = MENU_U16(menu, POSITION_OFFSET);
     u8 previous = selected;
@@ -45,18 +44,18 @@ s32 func_000c91a0(void)
         }
     }
     {
-        u8 *changed = D_80196AF8;
+        u8 *changed = g_army_org_workspace;
         if (previous != MENU_U16(changed, POSITION_OFFSET)) {
             if (MENU_U16(changed, POSITION_OFFSET) >= MENU_U16(changed, CLASS_COUNT_OFFSET)) {
                 MENU_U16(changed, POSITION_OFFSET) = MENU_U16(changed, CLASS_COUNT_OFFSET) - 1;
             }
-            changed = D_80196AF8;
+            changed = g_army_org_workspace;
             {
                 s32 offset = MENU_U16(changed, POSITION_OFFSET) * 2;
                 MENU_U16(changed, SELECTED_CLASS_OFFSET) = *(u16 *)((u32)changed + offset + CLASS_LIST_OFFSET) & 0x7F;
             }
             func_000bc684();
-            if (MENU_U16(D_80196AF8, MENU_FLAGS_OFFSET) & 0x200) func_000bf5dc();
+            if (MENU_U16(g_army_org_workspace, MENU_FLAGS_OFFSET) & 0x200) func_000bf5dc();
         }
     }
     return action;

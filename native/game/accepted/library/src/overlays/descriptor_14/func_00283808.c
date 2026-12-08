@@ -8,7 +8,7 @@ typedef struct {
 } ArmyRosterRow;
 extern ScenarioRosterRow D_80195560_copy[];
 extern ArmyRosterRow D_80193BC0_copy[];
-extern char *D_8018EA00[];
+extern char *g_unique_character_names[];
 /* Find a persistent character by primary class ID, with the fixed name table as fallback. */
 void *func_00283808(s32 primary_class_id) {
     s32 character_index;
@@ -23,7 +23,7 @@ void *func_00283808(s32 primary_class_id) {
         }
     }
     if (primary_class_id >= 0x54) {
-        return D_8018EA00[primary_class_id];
+        return g_unique_character_names[primary_class_id];
     }
     return ((void *)0);
 }

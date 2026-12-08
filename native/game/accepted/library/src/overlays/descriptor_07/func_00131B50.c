@@ -6,7 +6,7 @@ typedef struct {
     u8 equipped;
     u8 count;
 } StockEntry;
-extern StockEntry D_80196B00[];
+extern StockEntry g_equipment_inventory[];
 int D_8016B6FC(int);
 void func_00131B50(u16 v) {
     s32 i;
@@ -14,22 +14,22 @@ void func_00131B50(u16 v) {
         i = (unsigned short)D_8016B6FC((unsigned short)(v));
         if (i == 0x1FF) {
             for (i = 0; i < 0x116; i++) {
-                if (D_80196B00[i].id == 0) {
-                    D_80196B00[i].id = v;
-                    D_80196B00[i].equipped++;
-                    D_80196B00[i].count++;
+                if (g_equipment_inventory[i].id == 0) {
+                    g_equipment_inventory[i].id = v;
+                    g_equipment_inventory[i].equipped++;
+                    g_equipment_inventory[i].count++;
                     break;
                 }
             }
         } else {
-            D_80196B00[i].equipped++;
-            D_80196B00[i].count++;
+            g_equipment_inventory[i].equipped++;
+            g_equipment_inventory[i].count++;
         }
-        if (D_80196B00[i].count >= 100) {
-            D_80196B00[i].count = 99;
+        if (g_equipment_inventory[i].count >= 100) {
+            g_equipment_inventory[i].count = 99;
         }
-        if (D_80196B00[i].equipped >= 100) {
-            D_80196B00[i].equipped = 99;
+        if (g_equipment_inventory[i].equipped >= 100) {
+            g_equipment_inventory[i].equipped = 99;
         }
     }
 }

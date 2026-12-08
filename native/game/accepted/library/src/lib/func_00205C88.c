@@ -4,11 +4,11 @@
 
 extern int func_002015C8(int, int, int, int);
 extern int func_0020161C(int, int, int, int);
-extern int func_000454E0(int);
+extern int equipment_get_element(int);
 extern u32 func_8009DAF4(u32);
 extern void *func_80071C04(u32);
 extern void *func_8009DBB8(void *, unsigned int);
-extern void *func_0002E138(u32);
+extern void *resource_load_decompressed(u32);
 extern void *func_0002E348(u32);
 
 #define RECORD_BYTES(token) (*(u8 *)(0x801CEEE0 + (token)))
@@ -56,15 +56,15 @@ CombatPosePoolRecord *func_00205C88(CombatPosePoolRecord *record,
     }
     func_8009DBB8(record->field_08, record->field_04);
     func_000016C4(offsets);
-    record->field_48 = func_0002E138(record->field_08[0]);
-    record->field_44 = func_0002E138(record->field_08[1]);
+    record->field_48 = resource_load_decompressed(record->field_08[0]);
+    record->field_44 = resource_load_decompressed(record->field_08[1]);
     decoded = func_0002E348(record->field_08[2]);
-    record->field_6C = func_0002E138(record->field_08[3]);
+    record->field_6C = resource_load_decompressed(record->field_08[3]);
     record->field_50 = record->field_48[0] >> 2;
     record->field_4C = record->field_44[0] >> 2;
     record->field_0C = func_0020161C(a, b, c, d);
     record->field_10 = (u8)func_0020156C((u16)variant);
-    record->field_14 = (u8)func_000454E0((u16)variant);
+    record->field_14 = (u8)equipment_get_element((u16)variant);
     record->field_1C = decoded[0];
     record->field_18 = decoded[0] + 10;
     record->field_20 = decoded[1];

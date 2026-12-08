@@ -1,8 +1,8 @@
+#include "game/army_org.h"
 #include "game/scenario_item_views.h"
 
-extern u16 D_80190EBC[];
+extern u16 g_player_soldier_hp_table[];
 extern u8 D_80191010[];
-extern u8 *D_80196AF8;
 extern u8 func_00045440(s32 item_id);
 
 /* Update target availability for the requested Army consumable. */
@@ -13,15 +13,15 @@ u16 func_000c4650(u16 item_id)
     u8 capped;
     if (func_00045440(item_id) == 1) {
         for (index = 0; index < 220; index++) {
-            ScenarioCharacter *character = &D_80193BC0[index];
-            u8 *flags = D_80196AF8 + 0x1872 + index * 2;
+            ScenarioCharacter *character = &g_player_character_records[index];
+            u8 *flags = &ARMY_ORG_WORKSPACE->members[index].flags;
             switch (item_id) {
             case 1:
             case 2:
                 if (index == 0 || (*flags & 0x10)) goto disabled;
                 if (index >= 100) {
-                    u16 hp = D_80190EBC[index];
-                    u16 maximum = D_80190EBC[99];
+                    u16 hp = g_player_soldier_hp_table[index];
+                    u16 maximum = g_player_soldier_hp_table[99];
                     u16 third;
                     if (hp == maximum) *flags |= 0x80;
                     else {
@@ -40,7 +40,7 @@ u16 func_000c4650(u16 item_id)
             case 6:
                 if (index == 0 || (*flags & 0x10)) goto disabled;
                 if (index >= 100) {
-                    if (D_80190EBC[index] == 0 || !(D_80191010[index] & 4)) goto disabled;
+                    if (g_player_soldier_hp_table[index] == 0 || !(D_80191010[index] & 4)) goto disabled;
                     *flags &= 0x7F;
                     available++;
                 } else if (character->secondary_class_id != 0) {
@@ -117,14 +117,12 @@ disabled:
         }
     } else {
         for (index = 0; index < 30; index++) {
-            u8 *squad = D_80196AF8 + 0x117C + index * 0x36;
-            if (squad[3] != 0xFF) {
-                if (squad[1] & 0x10) squad[1] |= 0x80;
-                else squad[1] &= 0x7F;
+            ArmyOrgSquad *squad = &ARMY_ORG_WORKSPACE->squads[index];
+            if (squad->leader != 0xFF) {
+                if (squad->flags & 0x10) squad->flags |= 0x80;
+                else squad->flags &= 0x7F;
             }
         }
     }
     return available;
 }
-
-

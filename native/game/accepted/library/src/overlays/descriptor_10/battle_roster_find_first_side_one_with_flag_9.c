@@ -5,7 +5,7 @@ typedef unsigned char u8;
 typedef unsigned short u16;
 typedef signed int s32;
 typedef unsigned int u32;
-extern u8 *D_801CE8BC;
+extern u8 *g_battle_scene_context;
 extern inline s32 battle_actor_is_side_one(void *record) {
     BattleRosterRecord *actor = record;
 
@@ -21,7 +21,7 @@ extern inline int battle_actor_has_flag_9(void *record) {
     return (((const BattleRosterRecord *)record)->battle_flags >> 9) & 1;
 }
 extern inline BattleRosterRecord *battle_roster_lookup_actor_inline(u32 actor_index) {
-    u8 *scene_bytes = D_801CE8BC;
+    u8 *scene_bytes = g_battle_scene_context;
     s32 roster_byte_offset;
     if (actor_index < 20) {
         roster_byte_offset = actor_index * 0xF8;

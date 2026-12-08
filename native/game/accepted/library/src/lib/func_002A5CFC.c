@@ -51,7 +51,7 @@ void func_002A5CFC(Panel *panel, s32 index)
     if (!alpha) return;
     content = panel->content;
     func_000523b4(alpha);
-    func_002A54A8((u16 *)D_8022A974->slots[6]->field04, panel);
+    func_002A54A8((u16 *)g_cutscene_scene_manager->slots[6]->field04, panel);
     switch (content->field5F0) {
     case 0:
         if (content->field5F2 + content->field5F4 < content->field5F5) {

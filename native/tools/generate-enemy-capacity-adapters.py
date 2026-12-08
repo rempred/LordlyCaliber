@@ -22,22 +22,22 @@ EDITS = {
                          ('member < 100', '!lc_enemy_is_soldier(member)', 1)],
     'func_00128E80': [
         ('func_80093380(D_801F0BD8, 200);', 'func_80093380(D_801F0BD8, 100 + LC_ENEMY_HANDLES);', 1),
-        ('for (character_index = 1; character_index < 100; character_index++) {\n        if (g_func_0019554C_records_52[character_index].secondary_class_id == 0)',
+        ('for (character_index = 1; character_index < 100; character_index++) {\n        if (g_scenario_character_records[character_index].secondary_class_id == 0)',
          'for (character_index = 1; character_index < LC_ENEMY_HANDLES; character_index++) {\n        if (lc_enemy_types[character_index] != LC_MEMBER_ORDINARY)', 1),
         ('source_index < 50', 'source_index < LC_TOTAL_SOURCES', 1),
-        ('if (member_index != 0 && (member_index = g_func_001957D0_source_records[source_index].members[member_slot]) < 100)\n                        (*(u8 *)',
+        ('if (member_index != 0 && (member_index = g_squad_records[source_index].members[member_slot]) < 100)\n                        (*(u8 *)',
          'if (member_index != 0 && !lc_enemy_is_soldier(member_index))\n                        (*(u8 *)', 1)],
     'func_0012A828': [('''                if (member_index >= 100) {
                     D_8019532C[member_index] = 0;
                     D_80195480[member_index] = 0;
                 } else {
-                    func_80093380(&D_80195560[member_index], 52);
+                    func_80093380(&g_scenario_character_records[member_index], 52);
                 }''', '                lc_enemy_release(member_index);', 1)],
     'func_0012A050': [('''    index = 1;
     /* An integer base preserves the shared address before both byte offsets.
        Pointer CSE instead folds the base into a cursor and drops a retail instruction. */
     /* The character cursor starts at slot 1 and the flag cursor at its +0x33 status byte. */
-    address = (u32)D_80195560;
+    address = (u32)g_scenario_character_records;
     status_flags = (u8 *)(address + 0x67);
     character_bytes = (u8 *)(address + 0x34);
     for (; index < 99; index++) {
@@ -54,14 +54,14 @@ EDITS = {
         ('index < 50', 'index < LC_TOTAL_SOURCES', 1)],
     'func_001960A8': [
         ('((((*(u8 *)((s8 *)(cursor0) + (0))) * 4) + 0x801F0000)) + (0xCB0)',
-         '((((*(u8 *)((s8 *)(cursor0) + (0))) * 4) + (u32)D_801F0CB0))', 1),
+         '((((*(u8 *)((s8 *)(cursor0) + (0))) * 4) + (u32)g_map_unit_ptrs))', 1),
         ('(u8 *)0x80187C42', 'D_80187C42', 1),
         ('(u8 *)0x80187C44', 'D_80187C44', 1),
         ('(u8 *)0x80187C46', 'D_80187C46', 1),
         ('(u8 *)0x80187C48', 'D_80187C48', 1),
-        ('memset_00023780(((u32)D_80195560), 0x1450);', 'lc_enemy_reset();', 1),
-        ('memset_00023780(((u32)D_801971F0 + 0x2EE), 0x1F4);',
-         'memset_00023780(((u32)D_801971F0 + 0x2EE), LC_ENEMY_SAVE_SOURCES * 25);', 1),
+        ('memset_00023780(((u32)g_scenario_character_records), 0x1450);', 'lc_enemy_reset();', 1),
+        ('memset_00023780(((u32)g_squad_records + 0x2EE), 0x1F4);',
+         'memset_00023780(((u32)g_squad_records + 0x2EE), LC_ENEMY_SAVE_SOURCES * 25);', 1),
         ('memset_00023780(((u32)D_801F2700), 0xF00);',
          'memset_00023780(((u32)D_801F2700), LC_ENEMY_SAVE_SOURCES * 192);', 1),
         ('memset_00023780(((u32)D_801F0D28), 0x50);',
@@ -90,7 +90,7 @@ EDITS = {
                       '(lc_enemy_characters[scenario_member_index] + 0x18)', 1)],
     'battle_roster_write_back_members': [
         ('member_index < 100', '!lc_member_is_soldier(squad_source_index, member_index)', 1),
-        ('} else {\n                special_member_data = special_member_pool;',
+        ('} else {\n                special_member_pool->hp[member_index - 100] = actor->hp;',
          '''} else if (squad_source_index >= 30) {
                 lc_enemy_soldier_hp[member_index] = actor->hp;
                 if (battle_actor_is_absent_or_has_flag_0(actor) == 0 &&
@@ -99,24 +99,24 @@ EDITS = {
                 else
                     lc_enemy_soldier_state[member_index] &= 0xFB;
             } else {
-                special_member_data = special_member_pool;''', 1)],
-    'func_002ACA3C': [('squad_source[member_slot + 2] < 100U', '!lc_enemy_is_soldier(squad_source[member_slot + 2])', 1)],
+                special_member_pool->hp[member_index - 100] = actor->hp;''', 1)],
+    'func_002ACA3C': [('squad_source->members[member_slot] < 100U', '!lc_enemy_is_soldier(squad_source->members[member_slot])', 1)],
     'func_00153898': [
         ('u8 index = raw < 100 ? raw : 0;',
          'u8 index = (u8)alternate == 0 ? (raw < 100 ? raw : 0) : (!lc_enemy_is_soldier(raw) ? raw : 0);', 1),
-        ('else character = &D_80195560[index];',
+        ('else character = &g_scenario_character_records[index];',
          'else character = (CharacterRecord *)lc_enemy_characters[index];', 1),
     ],
     'func_0023B048': [
         ('''void func_0023B048(void)
 {
-    int previous_group = D_801976E8;
+    int previous_group = g_battle_side1_source.squad_index;
     int level = D_801936AC;
     unsigned group;
     int offset;
     unsigned index;
     int member_index;
-    u8 *squad;
+    SquadRecord *squad;
     CharacterRecord *character;
 
     for (group = 49, offset = 49 * 25; group >= 30; group--, offset -= 25) {
@@ -125,10 +125,10 @@ EDITS = {
     }
     if (D_801936E0 && D_801936A7 == 63)
         level += 15;
-    D_801976E8 = group;
-    squad = D_801971F0[(u8)group];
+    g_battle_side1_source.squad_index = group;
+    squad = &g_squad_records[(u8)group];
     memset_00023780(squad, 25);
-    squad[1] = 0x81;
+    squad->flags = 0x81;
     if (previous_group == 1) {
         for (index = 0; index < 120; index++)
             if (!(((u8 *)0x801954E4)[index] & 1))
@@ -137,19 +137,19 @@ EDITS = {
         ((u8 *)0x801954E4)[index] = 1;
         member_index = index + 100;
     } else {
-        for (character = D_80195560 + 1; character->primary_class_id; character++)
+        for (character = g_scenario_character_records + 1; character->primary_class_id; character++)
             ;
-        func_0023A3A0(character, previous_group, level, 0, 0);
-        member_index = character - D_80195560;
+        character_build_from_class(character, previous_group, level, 0, 0);
+        member_index = character - g_scenario_character_records;
     }
-    squad[3] = member_index;
+    squad->members[1] = member_index;
     if (D_801936E0) {
         if (D_801936A7 == 63)
-            squad[8] = 7;
+            squad->positions[1] = 7;
         else
-            squad[8] = 4;
+            squad->positions[1] = 4;
     } else {
-        squad[8] = 4;
+        squad->positions[1] = 4;
     }
 }''',
          '''extern void lc_capacity_neutral_construct(void);

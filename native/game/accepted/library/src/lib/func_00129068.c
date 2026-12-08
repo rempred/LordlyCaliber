@@ -5,9 +5,9 @@ typedef struct { u8 bytes[56]; } Record56;
 typedef struct { u8 bytes[72]; } Record72;
 
 extern u8 D_8018F481;
-extern Record52 g_func_0019554C_records_52[];
-extern Record56 g_func_0019554C_records_56[];
-extern Record72 g_func_0019554C_class_records[];
+extern Record52 g_scenario_character_records[];
+extern Record56 g_player_character_records[];
+extern Record72 g_class_records[];
 extern int func_00040f88(u8, u8, u8, u8, u8);
 
 /* Combine movement types for the members of a source record. */
@@ -40,11 +40,11 @@ int func_00129068(u8 *source_record)
             movement_types[member_slot] = 2;
         } else {
             if (source_record[0] >= 0x1F) {
-                member_or_class_id = g_func_0019554C_records_52[member_or_class_id].bytes[0x12];
+                member_or_class_id = g_scenario_character_records[member_or_class_id].bytes[0x12];
             } else {
-                member_or_class_id = g_func_0019554C_records_56[member_or_class_id].bytes[0x12];
+                member_or_class_id = g_player_character_records[member_or_class_id].bytes[0x12];
             }
-            movement_types[member_slot] = g_func_0019554C_class_records[member_or_class_id].bytes[0x2C];
+            movement_types[member_slot] = g_class_records[member_or_class_id].bytes[0x2C];
         }
     }
     return (u8)func_00040f88(movement_types[0], movement_types[1], movement_types[2], movement_types[3], movement_types[4]);

@@ -1,5 +1,6 @@
 #include "game/combat_draw_commands.h"
 #include "game/texture_load_calls.h"
+#include "game/map_unit.h"
 
 typedef struct {
     unsigned char pad[0x20];
@@ -9,7 +10,6 @@ typedef struct {
     float points[3][3];
 } PointUnit;
 
-extern PointUnit *D_801F0CB0[];
 extern int D_801F3658, D_801F0DE0, D_801F36C4[];
 extern unsigned char D_801F3600;
 extern float D_801F3664[];
@@ -49,7 +49,7 @@ void func_00112650(int selector, float height)
     COMBAT_DRAW_PAIR(0xD9FFFFFF, 5);
     COMBAT_DRAW_PAIR(0xE200001C, 0x00504A50);
     COMBAT_DRAW_PAIR(0xE2001D00, 4);
-    unit = D_801F0CB0[D_801F3658];
+    unit = (PointUnit *)g_map_unit_ptrs[D_801F3658];
     if (D_801F0DE0 != 42) {
         for (index = 0; index < 3; index++) {
             if (D_801F36C4[index] == -1)

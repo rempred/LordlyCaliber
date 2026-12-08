@@ -6,7 +6,7 @@ typedef struct {
     float pad00[5], eye_x, field18, eye_z, x, field24, z;
 } ItemCamera;
 extern ItemCamera *D_8018F58C;
-extern ScenarioInventory D_80196B00[];
+extern ScenarioInventory g_equipment_inventory[];
 extern u16 D_801F0FE4[], D_801F0B50, D_801F4020;
 extern s8 D_801F0BC0;
 extern u8 D_801F0BD1, D_801F1004[], D_801F1014[];
@@ -16,7 +16,7 @@ extern void *D_801EB2C0[];
 extern float D_801F4014[], D_801F4018[], D_801F3628[], D_801F3688[], D_801F362C[], D_801F368C[];
 extern float D_801F0DB8[], D_801F0DBC, D_801F0DC0, D_801F0DC4;
 extern float D_801F3640[], D_801F36A8[], D_801F3A50[];
-extern s32 func_000415fc(s32), func_00041638(s32);
+extern s32 inventory_find_equipment_index(s32), inventory_find_item_index(s32);
 extern void func_00132CBC(void), func_001466E4(u32);
 extern u32 func_00022e60(void);
 extern void func_0011A850(float *, float *, float *, float *, float *, s32);
@@ -33,29 +33,29 @@ void func_001AFB74(s8 slot)
         D_801F0B50 = D_801F0FE4[slot];
         if (D_801F0B50 & 0x8000) {
             u16 key = D_801F0B50 & 0x7FFF;
-            i = (u16)func_000415fc(key);
+            i = (u16)inventory_find_equipment_index(key);
             if (i == 0x1FF) {
                 for (i = 0; i < 278; i++) {
-                    if (D_80196B00[i].field00 == 0) {
-                        D_80196B00[i].field00 = key;
-                        D_80196B00[i].field03 = 1;
+                    if (g_equipment_inventory[i].field00 == 0) {
+                        g_equipment_inventory[i].field00 = key;
+                        g_equipment_inventory[i].field03 = 1;
                         break;
                     }
                 }
-            } else D_80196B00[i].field03++;
-            if (D_80196B00[i].field03 >= 100) D_80196B00[i].field03 = 99;
+            } else g_equipment_inventory[i].field03++;
+            if (g_equipment_inventory[i].field03 >= 100) g_equipment_inventory[i].field03 = 99;
         } else {
-            i = (u16)func_00041638(D_801F0B50);
+            i = (u16)inventory_find_item_index(D_801F0B50);
             if (i == 0x1FF) {
                 for (i = 0; i < 40; i++) {
-                    if (D_80193AC0[i].field00 == 0) {
-                        D_80193AC0[i].field00 = D_801F0B50;
-                        D_80193AC0[i].field03 = 1;
+                    if (g_item_inventory[i].field00 == 0) {
+                        g_item_inventory[i].field00 = D_801F0B50;
+                        g_item_inventory[i].field03 = 1;
                         break;
                     }
                 }
-            } else D_80193AC0[i].field03++;
-            if (D_80193AC0[i].field03 >= 100) D_80193AC0[i].field03 = 99;
+            } else g_item_inventory[i].field03++;
+            if (g_item_inventory[i].field03 >= 100) g_item_inventory[i].field03 = 99;
         }
     } else D_801F0B50 = 0;
 

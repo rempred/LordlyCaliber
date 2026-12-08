@@ -7,14 +7,14 @@
 
 extern s32 D_801D74D4;
 extern u16 D_800E8100, D_800C4C26, D_8018F1A2;
-extern SoundChannel D_800EB0B0, D_800EB100, D_800EB150, D_800EB1A0, D_800EB1F0, D_800EB240, D_800EB290;
+extern SoundChannel g_bgm_sound_channel, D_800EB100, D_800EB150, D_800EB1A0, D_800EB1F0, D_800EB240, D_800EB290;
 extern void *resource_free(void *resource);
 extern void func_002071F4(void);
 extern void func_00048294(void);
 extern s32 func_00048024(void);
 extern void func_000466f4(void);
-extern s32 func_00045df4(s16 flag);
-extern void func_00045d78(s32 flag, s32 value);
+extern s32 event_flag_test(s16 flag);
+extern void event_flag_set(s32 flag, s32 value);
 extern void func_0003fd74(SoundChannel *channel, s32 value);
 
 static inline void finish(void)
@@ -43,15 +43,15 @@ s32 func_002478D4(void)
         if (!D_801D7EE0.finished) finish();
         return 1;
     }
-    if ((D_800E8100 & 0x1000) && func_00045df4(0xB3)) {
+    if ((D_800E8100 & 0x1000) && event_flag_test(0xB3)) {
         if (!D_801D7EE0.finished) {
-            func_00045d78(0xB4, 1);
+            event_flag_set(0xB4, 1);
             func_00048294();
             func_00048024();
             func_000466f4();
             D_801D7EE0.finished = 1;
             D_800C4C26 = D_8018F1A2;
-            func_0003fd74(&D_800EB0B0, 10);
+            func_0003fd74(&g_bgm_sound_channel, 10);
             func_0003fd74(&D_800EB100, 10);
             func_0003fd74(&D_800EB150, 10);
             func_0003fd74(&D_800EB1A0, 10);

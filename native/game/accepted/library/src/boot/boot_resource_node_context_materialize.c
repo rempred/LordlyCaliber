@@ -1,8 +1,8 @@
 #include "game/boot_archive_record.h"
 
-extern u32 func_0002DEF4(u32 key);
+extern u32 resource_read_header_size(u32 key);
 extern void *func_00001330(u32 bytes);
-extern void *func_0002DFB8(void *destination, u32 key);
+extern void *resource_dma_read(void *destination, u32 key);
 extern void *g_resource_context_output;
 
 void boot_resource_node_context_materialize(ResourceNode28 *node, u32 mode)
@@ -17,9 +17,9 @@ void boot_resource_node_context_materialize(ResourceNode28 *node, u32 mode)
     input.size = node->field_08;
     if (mode == (u32)-22) {
         if (node->field_04 == 0) {
-            node->field_08 = func_0002DEF4(node->field_00);
+            node->field_08 = resource_read_header_size(node->field_00);
             if (node->field_08 != 0) {
-                func_0002DFB8(
+                resource_dma_read(
                     (node->field_04 = func_00001330(node->field_08)),
                     node->field_00);
             }
@@ -38,9 +38,9 @@ void boot_resource_node_context_materialize(ResourceNode28 *node, u32 mode)
         if (g_boot_resource_context->field_04 == 0) {
             if (mode != (u32)-22) {
                 if (node->field_04 == 0) {
-                    node->field_08 = func_0002DEF4(node->field_00);
+                    node->field_08 = resource_read_header_size(node->field_00);
                     if (node->field_08 != 0) {
-                        func_0002DFB8(
+                        resource_dma_read(
                             (node->field_04 = func_00001330(node->field_08)),
                             node->field_00);
                     }

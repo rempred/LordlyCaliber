@@ -54,8 +54,8 @@ void func_002AEFB8(void)
     func_001F8BDC(D_801CEAAA);
     func_001F8BDC(D_801CEAAB);
     func_002B4C14();
-    if (*(void **)((u8 *)D_8022A974 + 0x1C54)) {
-        memcpy_aligned(D_801969B0, ((void **)((u8 *)D_8022A974 + 0x1C54))[D_8022A997], 64);
+    if (*(void **)((u8 *)g_cutscene_scene_manager + 0x1C54)) {
+        memcpy_aligned(D_801969B0, ((void **)((u8 *)g_cutscene_scene_manager + 0x1C54))[D_8022A997], 64);
         COMBAT_DRAW_PAIR(0xE7000000, 0);
         COMBAT_DRAW_PAIR(0xDA380003, (u32)D_801969B0++);
         COMBAT_DRAW_PAIR(0xE7000000, 0);

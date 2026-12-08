@@ -3,7 +3,7 @@
 extern u8 D_8019EE40[], D_80196A58[];
 typedef struct { u8 value, padding[0xA7]; } Cell;
 extern Cell D_800E8352[], D_800E8354[], D_800E8355[], D_800E835A[], D_800E835B[], D_800E835C[], D_800E835D[];
-extern u8 D_8018FC19, *D_8022A974;
+extern u8 D_8018FC19, *g_cutscene_scene_manager;
 extern void *D_8018F500, *D_8018F504, *D_8018F508, *D_8018F50C;
 void func_0004e434(void);
 void bzero(void *buffer, s32 count);
@@ -53,9 +53,9 @@ void func_002A0088(s32 id, s32 value, s32 x, s32 y, s32 flag, s32 slot, u8 bits,
     }
     D_800E835A[index].value = packed >> 8;
     D_800E835B[index].value = packed;
-    resource_free(((void **)(D_8022A974 + 0x1D8))[slot]);
+    resource_free(((void **)(g_cutscene_scene_manager + 0x1D8))[slot]);
     entry = resource_alloc(6);
-    ((s16 **)(D_8022A974 + 0x1D8))[slot] = entry;
+    ((s16 **)(g_cutscene_scene_manager + 0x1D8))[slot] = entry;
     entry[0] = index;
     entry[1] = id;
     entry[2] = mode != 1 ? y : 0;

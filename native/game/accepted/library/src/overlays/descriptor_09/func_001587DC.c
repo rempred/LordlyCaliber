@@ -2,7 +2,7 @@
 #include "common/syncprintf.h"
 #include "game/character_display_records.h"
 #include "game/character_record.h"
-#include "game/scenario_source_record.h"
+#include "game/army_records.h"
 
 
 typedef struct {
@@ -17,7 +17,6 @@ extern const char D_80214D30[];
 extern u8 D_8018F481;
 extern u8 D_801E8564[];
 extern s8 D_801F1039[];
-extern u8 g_func_001957D0_active_source_ids[];
 
 void func_00159A90(SortRec *list, s16 n);
 
@@ -57,7 +56,7 @@ u8 func_001587DC(DisplayUnit **units, s32 unit_count, SortRec *entries)
 
         group_id = UNIT_GROUP(unit);
         for (slot_index = 0; slot_index < 5; slot_index++) {
-            u8 member_index = g_func_001957D0_source_records[group_id].field_02[slot_index];
+            u8 member_index = g_squad_records[group_id].members[slot_index];
 
             if (member_index >= 100U) {
                 continue;
@@ -66,41 +65,41 @@ u8 func_001587DC(DisplayUnit **units, s32 unit_count, SortRec *entries)
             flags = units[unit_index]->flags;
             if (flags & 8) {
                 if (unit_index < 30) {
-                    if (!(D_80193BC0[member_index].record.status_flags & 2)) {
+                    if (!(g_player_character_records[member_index].record.status_flags & 2)) {
                         continue;
                     }
-                    entries[FIRST_POOL_COUNT].c = (s32)&D_80193BC0[member_index].record;
+                    entries[FIRST_POOL_COUNT].c = (s32)&g_player_character_records[member_index].record;
                     if (entries[FIRST_POOL_COUNT].c == 0) {
                         func_00023940(D_80214D30, unit_index);
                     }
-                    source_id = g_func_001957D0_source_records[group_id].field_00 | 0x80;
+                    source_id = g_squad_records[group_id].number | 0x80;
                     written_slot = FIRST_POOL_COUNT++;
                     ENTRY_BYTE(entries[(s8)written_slot], 3) = 0;
                 } else {
-                    if (!(D_80195560[member_index].status_flags & 2)) {
+                    if (!(g_scenario_character_records[member_index].status_flags & 2)) {
                         continue;
                     }
-                    entries[FIRST_POOL_COUNT].c = (s32)&D_80195560[member_index];
+                    entries[FIRST_POOL_COUNT].c = (s32)&g_scenario_character_records[member_index];
                     if (entries[FIRST_POOL_COUNT].c == 0) {
                         func_00023940(D_80214D30, unit_index);
                     }
-                    source_id = g_func_001957D0_source_records[group_id].field_00 | 0x80;
+                    source_id = g_squad_records[group_id].number | 0x80;
                     written_slot = FIRST_POOL_COUNT++;
                     ENTRY_BYTE(entries[(s8)written_slot], 3) = 2;
                 }
             } else {
-                if (!(D_80195560[member_index].status_flags & 2)) {
+                if (!(g_scenario_character_records[member_index].status_flags & 2)) {
                     continue;
                 }
                 if (((D_8018F481 == 0x26) & (group_id == 30)) && !(flags & 0x01000000)) {
                     entries[SECOND_POOL_END].c = (s32)D_801E8564;
                 } else {
-                    entries[SECOND_POOL_END].c = (s32)&D_80195560[member_index];
+                    entries[SECOND_POOL_END].c = (s32)&g_scenario_character_records[member_index];
                 }
                 if (entries[SECOND_POOL_END].c == 0) {
                     func_00023940(D_80214D30, unit_index);
                 }
-                source_id = g_func_001957D0_source_records[group_id].field_00 & 0x7F;
+                source_id = g_squad_records[group_id].number & 0x7F;
                 written_slot = SECOND_POOL_END++;
                 ENTRY_BYTE(entries[(s8)written_slot], 3) = 0;
             }
@@ -124,7 +123,7 @@ u8 func_001587DC(DisplayUnit **units, s32 unit_count, SortRec *entries)
         }
         ENTRY_BYTE(entries[(s8)written_slot], 0) = unit_index;
         ENTRY_BYTE(entries[(s8)written_slot], 1) = source_id;
-        entries[(s8)written_slot].key = g_func_001957D0_active_source_ids[group_id];
+        entries[(s8)written_slot].key = g_army_squad_order[group_id];
     }
 
     func_00159A90(entries, FIRST_POOL_COUNT);

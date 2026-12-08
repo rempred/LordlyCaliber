@@ -38,7 +38,7 @@ void func_00299AC8(void)
     }
 
     for (slot = 0; slot < 14; ++slot) {
-        PanelSlot *record = D_8022A974->slots[slot];
+        PanelSlot *record = g_cutscene_scene_manager->slots[slot];
         u32 contentOrKey;
 
         /* KMC reuses one register for the content pointer and its key. */

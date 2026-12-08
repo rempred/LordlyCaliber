@@ -9,7 +9,7 @@ extern u8 D_8018ECE4[][6];
 
 void func_00083610(s32 x, s32 y, u16 image);
 #include "game/member_sprite_count.h"
-u8 func_00043d1c(int primary_class_id, int secondary_class_id);
+u8 class_get_unit_size(int primary_class_id, int secondary_class_id);
 int func_00043e18(int primary_class_id, int secondary_class_id);
 
 #define FORMATION_CLIP4(value) (((u32)(value) << 2) & \
@@ -78,7 +78,7 @@ int func_00043e18(int primary_class_id, int secondary_class_id);
 void func_00083c5c(s32 x, s32 y)
 {
     FormationDisplayState *display;
-    const Func001957D0SourceRecord *source_record;
+    const SquadRecord *source_record;
     s32 index;
     /* The halfword count preserves the compiler scheduling of the cell setup. */
     s16 palette_colors;
@@ -172,10 +172,10 @@ cell_palette:
     alternate = 0;
     COMBAT_DRAW_PAIR(0xD7000000u, 0x80008000u)
     for (index = 0; index < 5; index++) {
-        u32 member_id = source_record->field_02[index];
+        u32 member_id = source_record->members[index];
         u8 tile_index;
         if (member_id != 0) {
-            s32 position = 8 - source_record->field_07[index];
+            s32 position = 8 - source_record->positions[index];
             s32 column_quotient = position / 3;
             s32 column = position - column_quotient * 3;
             s32 member_x = x + 8;
@@ -231,14 +231,14 @@ palette_mode_1:
                     goto *&&palette_mode_2;
 palette_mode_2:
                     if (alternate != 0) {
-                        primary_class = D_80195560[member_id].primary_class_id;
-                        secondary_class = D_80195560[member_id].secondary_class_id;
+                        primary_class = g_scenario_character_records[member_id].primary_class_id;
+                        secondary_class = g_scenario_character_records[member_id].secondary_class_id;
                     } else {
-                        primary_class = D_80193BC0[member_id].record.primary_class_id;
-                        secondary_class = D_80193BC0[member_id].record.secondary_class_id;
+                        primary_class = g_player_character_records[member_id].record.primary_class_id;
+                        secondary_class = g_player_character_records[member_id].record.secondary_class_id;
                     }
                 }
-                member_size = func_00043d1c(primary_class, secondary_class);
+                member_size = class_get_unit_size(primary_class, secondary_class);
                 tile_index = func_00043e18(primary_class, secondary_class);
                 COMBAT_DRAW_PAIR(0xE7000000u, 0)
                 switch (member_size) {

@@ -1,11 +1,9 @@
-typedef unsigned char u8;
-typedef unsigned short u16;
-typedef signed int s32;
+#include "game/army_records.h"
+
 extern s32 D_801F3658;
 extern u8 D_801F365B;
 extern u8 D_8021B45C;
 extern u8 D_801971FD[][25];
-extern u8 g_func_001957D0_source_records[];
 u16 D_801FE190(u8 slot);
 void D_801DCC48(u8 *sq);
 void func_001A1F84(u8 k) {
@@ -39,6 +37,6 @@ void func_001A1F84(u8 k) {
             a++;
         }
     }
-    D_801DCC48(&g_func_001957D0_source_records[D_801F3658 * 25]);
-    D_801DCC48(&g_func_001957D0_source_records[D_8021B45C * 25]);
+    D_801DCC48((u8 *)&g_squad_records[D_801F3658]);
+    D_801DCC48((u8 *)&g_squad_records[D_8021B45C]);
 }

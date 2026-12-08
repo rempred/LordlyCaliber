@@ -1,4 +1,4 @@
-#include "common/types.h"
+#include "game/army_org.h"
 #include "game/combat_draw_commands.h"
 
 typedef struct {
@@ -31,8 +31,9 @@ typedef struct {
     u16 second_value;
 } ScreenResources;
 
-extern ClassTextRecord D_80187C14[];
-extern ScreenResources *D_80196AF8;
+#define SCREEN_RES ((ScreenResources *)g_army_org_workspace)
+
+extern ClassTextRecord g_class_records[];
 extern u8 D_060047A0[];
 extern u8 D_06000180[];
 extern u8 D_060047F0[];
@@ -64,10 +65,10 @@ void func_0009ed1c(void *unused, u8 *screen, s32 slot)
         COMBAT_DRAW_PAIR(0xE200001C, 0x00504240);
     }
     COMBAT_DRAW_PAIR(0xFC119623, 0xFF2FFFFF);
-    func_0004ef34(D_80187C14[D_80196AF8->class_index].text, x + 4, y + 4);
+    func_0004ef34(g_class_records[SCREEN_RES->class_index].text, x + 4, y + 4);
 
     COMBAT_DRAW_PAIR(0xDE000000, (u32)D_060047A0);
-    COMBAT_DRAW_PAIR(0xFD500000, (u32)(D_80196AF8->image + 0x948));
+    COMBAT_DRAW_PAIR(0xFD500000, (u32)(SCREEN_RES->image + 0x948));
     COMBAT_DRAW_PAIR(0xF5500000, 0x07000000);
     COMBAT_DRAW_PAIR(0xE6000000, 0);
     COMBAT_DRAW_PAIR(0xF3000000, 0x073FF200);
@@ -75,18 +76,18 @@ void func_0009ed1c(void *unused, u8 *screen, s32 slot)
     COMBAT_DRAW_PAIR(0xF5400800, 0);
     COMBAT_DRAW_PAIR(0xF2000000, 0x000FC0FC);
     COMBAT_DRAW_PAIR(0xDE000000, (u32)D_060047F0);
-    func_00087b30(D_06000180, D_80196AF8->image58, 80, 17, 2);
-    func_00088304(x + 0x65, y + 7, D_80196AF8->first_value, -2);
+    func_00087b30(D_06000180, SCREEN_RES->image58, 80, 17, 2);
+    func_00088304(x + 0x65, y + 7, SCREEN_RES->first_value, -2);
     func_00087200(x + 0x75, y + 7, 0x19);
-    func_00088304(x + 0x7E, y + 7, D_80196AF8->second_value, -2);
-    func_00087b30(D_80196AF8->palette + 0x300,
-                  D_80196AF8->image + 0x27E8, 16, 8, 4);
+    func_00088304(x + 0x7E, y + 7, SCREEN_RES->second_value, -2);
+    func_00087b30(SCREEN_RES->palette + 0x300,
+                  SCREEN_RES->image + 0x27E8, 16, 8, 4);
 
     COMBAT_DRAW_PAIR(0xE7000000, 0);
     COMBAT_DRAW_PAIR(0xED000000, 0x004FC3BC);
     COMBAT_DRAW_PAIR(0xE7000000, 0);
-    func_00087b30(D_80196AF8->image64,
-                  D_80196AF8->image64 + 0x2E0, 48, 32, 2);
+    func_00087b30(SCREEN_RES->image64,
+                  SCREEN_RES->image64 + 0x2E0, 48, 32, 2);
     COMBAT_DRAW_PAIR(0xE7000000, 0);
     command = D_800E9BA0++;
     command->first = 0xED000000 |

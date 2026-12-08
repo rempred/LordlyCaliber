@@ -7,11 +7,11 @@ typedef struct {
 extern Opts42 D_800ABD80;
 extern Opts42 D_800E9C08;
 void func_00042800(void);
-void func_00042e64(void *buffer);
+void save_encode_player_roster(void *buffer);
 /* Copy the save options before encoding the 0x38-byte character table. */
 void func_00042d40(void *save_buffer) {
     func_00042800();
     D_800E9C08 = D_800ABD80;
-    func_00042e64(save_buffer);
+    save_encode_player_roster(save_buffer);
 }
-void func_00042e64(void *save_buffer);
+void save_encode_player_roster(void *save_buffer);

@@ -1,7 +1,7 @@
 #include "game/scenario_item_views.h"
 
-/* Partial pool view: maximum is also D_80190EBC[99]; target IDs100..255 follow it. */
-extern u16 D_80190EBC[];
+/* Partial pool view: maximum is also g_player_soldier_hp_table[99]; target IDs100..255 follow it. */
+extern u16 g_player_soldier_hp_table[];
 extern u8 D_80191010[];
 extern u16 D_801953F2;
 extern u16 D_8019532C[];
@@ -18,7 +18,7 @@ static inline s32 above(s32 value, s32 maximum) { return value > maximum; }
 /* Preview an item effect so the caller can retain its value, or apply that saved value. */
 s32 func_00041098(u8 apply_effect, s32 effect_value, u16 item_id, u8 target_index)
 {
-    ScenarioCharacter *character = &D_80193BC0[target_index];
+    ScenarioCharacter *character = &g_player_character_records[target_index];
     s32 result = 0;
     u16 amount;
     s32 current;
@@ -37,7 +37,7 @@ s32 func_00041098(u8 apply_effect, s32 effect_value, u16 item_id, u8 target_inde
 heal:
         if (apply_effect) {
             if (target_index >= 100) {
-                u16 step = D_80190EBC[99] / 3U;
+                u16 step = g_player_soldier_hp_table[99] / 3U;
                 /* Widen after narrowing: keep the cap unit distinct from the countdown step. */
                 s32 segment_size = (u16)(D_80190F82.pool.maximum / 3U);
                 s16 remaining = D_80190F82.pool.values[target_index - 100];
@@ -49,8 +49,8 @@ heal:
                 segments = (u8)count;
                 if ((u32)segments >= 3) limit = D_80190F82.pool.maximum;
                 else limit = segment_size * segments;
-                if (limit < D_80190EBC[target_index] + amount) D_80190EBC[target_index] = limit;
-                else D_80190EBC[target_index] = D_80190EBC[target_index] + amount;
+                if (limit < g_player_soldier_hp_table[target_index] + amount) g_player_soldier_hp_table[target_index] = limit;
+                else g_player_soldier_hp_table[target_index] = g_player_soldier_hp_table[target_index] + amount;
             } else {
                 u16 hp = character->hp;
                 if (hp != 0) {

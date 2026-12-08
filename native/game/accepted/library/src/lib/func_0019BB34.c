@@ -11,7 +11,7 @@ extern u8 D_80193BD1[][56];
 
 extern void *resource_alloc(u32 size);
 extern void *resource_free(void *resource);
-extern void *func_0002E138(u32 key);
+extern void *resource_load_decompressed(u32 key);
 
 void func_0019BB34(void)
 {
@@ -24,7 +24,7 @@ void func_0019BB34(void)
     }
 
     if (D_8021A010[0] != 0) {
-        u8 *bank = func_0002E138(0x01DEE82C);
+        u8 *bank = resource_load_decompressed(0x01DEE82C);
         u32 *equipment_cursor;
         void **output_cursor;
 
@@ -48,8 +48,8 @@ void func_0019BB34(void)
         resource_free(bank);
     }
 
-    D_8021A128 = func_0002E138(0x01DC2EE8);
-    D_8021A12C = func_0002E138(0x01DCBFC2);
+    D_8021A128 = resource_load_decompressed(0x01DC2EE8);
+    D_8021A12C = resource_load_decompressed(0x01DCBFC2);
     D_8021A130 = func_8016FBE0(
         D_80193BD1[D_801971F2[D_801F3658][0]][0], 0, &D_8021A134);
 }

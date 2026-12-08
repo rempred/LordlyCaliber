@@ -1,23 +1,13 @@
-typedef unsigned char u8;
-
-typedef struct Entry {
-    u8 bytes[14];
-} Entry;
-
-typedef struct Data {
-    u8 unk_0000[0x10D4];
-    Entry entries[1];
-} Data;
+#include "game/army_org.h"
 
 extern int func_0016B088(u8, u8, u8, u8, u8);
-extern u8 *D_80196AF8;
 
 int func_000bd26c(int arg0)
 {
     u8 values[5];
     int index;
     u8 *output;
-    u8 *entry;
+    ArmyOrgLegion *entry;
     u8 *lookup;
     u8 item;
     int sentinel;
@@ -26,13 +16,13 @@ int func_000bd26c(int arg0)
     sentinel = 0xFF;
     output = values;
     arg0 &= 0xFFFF;
-    entry = (*(Data **)0x80196AF8)->entries[arg0].bytes;
+    entry = &(*(ArmyOrgWorkspace **)0x80196AF8)->legions[arg0];
     do {
-        item = (entry + index)[2];
+        item = entry->squads[index];
         if (item != sentinel) {
-            lookup = D_80196AF8;
-            lookup += item * 54;
-            *output = lookup[0x1199];
+            lookup = g_army_org_workspace;
+            lookup += item * (s32)sizeof(ArmyOrgSquad);
+            *output = ((ArmyOrgWorkspace *)lookup)->squads[0].field_1D;
         } else {
             *output = 0;
         }

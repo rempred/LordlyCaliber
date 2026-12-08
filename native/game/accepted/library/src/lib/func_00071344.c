@@ -20,7 +20,7 @@ extern s8 D_80196A58[];
 extern void *__builtin_memcpy(void *, const void *, u32);
 extern void func_00051cc0(void);
 extern void *resource_alloc(u32);
-extern void *func_0002e138(u32);
+extern void *resource_load_decompressed(u32);
 extern s32 strlen(const s8 *);
 extern s8 *strcpy_0002c950(s8 *, s8 *);
 extern void func_00042168(CalendarDate *);
@@ -64,10 +64,10 @@ void func_00071344(void)
         fields[0] = 0;
         fields[13] = 0;
     }
-    STATE(void *, 0x24) = func_0002e138(0x01DEDD82);
-    STATE(void *, 0x28) = func_0002e138(0x01E355F4);
-    STATE(void *, 0x2C) = func_0002e138(0x01E382D2);
-    STATE(void *, 0x30) = func_0002e138(0x01E399EC);
+    STATE(void *, 0x24) = resource_load_decompressed(0x01DEDD82);
+    STATE(void *, 0x28) = resource_load_decompressed(0x01E355F4);
+    STATE(void *, 0x2C) = resource_load_decompressed(0x01E382D2);
+    STATE(void *, 0x30) = resource_load_decompressed(0x01E399EC);
     for (i = 0; i < 6; i++) {
         D_801A2C50[i].text = page_text(STATE(u16 *, 0x30), i + 1);
         D_801A2C50[i].last_row = (u32)strlen((s8 *)D_801A2C50[i].text) / 20 - 1;
@@ -110,7 +110,7 @@ void func_00071344(void)
         }
         /* Fall through to the selected character. */
     case 3:
-        bcopy(D_80193BC0[D_801939D4].record.name, D_801951AC + 0x5C, 17);
+        bcopy(g_player_character_records[D_801939D4].record.name, D_801951AC + 0x5C, 17);
         bcopy(D_801951AC + 0x5C, D_801951AC + 0x34, D_801951AC[0x76] + 1);
         break;
     case 2:

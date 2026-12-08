@@ -9,7 +9,7 @@ typedef struct RuntimeUnit RuntimeUnit;
 #define FIELD(object, type, offset) (*(type *)((u8 *)(object) + (offset)))
 
 extern u8 D_800E7AB9;
-extern u8 D_800E7A90[];
+extern u8 g_scenario_resource_containers[];
 extern u16 D_801F36D8[];
 extern u8 D_801EB520[][32];
 extern f32 D_801F0D98, D_801F0D9C, D_801F0DA0, D_801F0DA4;
@@ -65,8 +65,8 @@ s32 func_0012B440(RuntimeUnit *first, RuntimeUnit *second, s32 selector,
     if (bypass == 0) {
         f32 cellZ = (z - lowZ) * 64.0f / (workZ - lowZ);
         f32 cellX = (x - lowX) * 64.0f / (highX - lowX);
-        u32 bankIndex = D_800E7A90[0x33];
-        u8 *map = *(u8 **)(D_800E7A90 + (bankIndex * 4));
+        u32 bankIndex = g_scenario_resource_containers[0x33];
+        u8 *map = *(u8 **)(g_scenario_resource_containers + (bankIndex * 4));
         s32 index = ((s32)cellZ << 6) + (s32)cellX;
         s32 rowOffset = selector << 6;
         u8 cell = map[index];
@@ -114,8 +114,8 @@ s32 func_0012B440(RuntimeUnit *first, RuntimeUnit *second, s32 selector,
     if (bypass == 0) {
         f32 cellZ = (boundPointZ - pointLowZ) * 64.0f / (pointHighZ - pointLowZ);
         f32 cellX = (boundPointX - pointLowX) * 64.0f / (pointHighX - pointLowX);
-        u32 bankIndex = D_800E7A90[0x33];
-        u8 *map = *(u8 **)(D_800E7A90 + (bankIndex * 4));
+        u32 bankIndex = g_scenario_resource_containers[0x33];
+        u8 *map = *(u8 **)(g_scenario_resource_containers + (bankIndex * 4));
         s32 index = ((s32)cellZ << 6) + (s32)cellX;
         s32 rowOffset = selector << 6;
         u8 cell = map[index];
@@ -203,8 +203,8 @@ second_path:
     if (bypass == 0) {
         f32 cellZ = (boundPointZ - pointLowZ) * 64.0f / (pointHighZ - pointLowZ);
         f32 cellX = (boundPointX - pointLowX) * 64.0f / (pointHighX - pointLowX);
-        u32 bankIndex = D_800E7A90[0x33];
-        u8 *map = *(u8 **)(D_800E7A90 + (bankIndex * 4));
+        u32 bankIndex = g_scenario_resource_containers[0x33];
+        u8 *map = *(u8 **)(g_scenario_resource_containers + (bankIndex * 4));
         s32 index = ((s32)cellZ << 6) + (s32)cellX;
         s32 rowOffset = selector << 6;
         u8 cell = map[index];

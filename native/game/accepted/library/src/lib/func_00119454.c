@@ -5,19 +5,21 @@
 #include "game/unit_cleanup.h"
 
 #include "common/types.h"
+#include "game/army_records.h"
+#include "game/battle_clash.h"
 typedef float f32;
 typedef struct RuntimeUnit Q7Unit;
 #define FIELD(p, type, offset) (*(type *)((u32)(p) + (offset)))
-extern u8 D_801939CC, D_801976D8, D_801976E8, D_8018F481;
+extern u8 D_801939CC, D_8018F481;
 extern u8 D_801F365D, D_801974DF, D_80193672, D_80193673;
 extern u16 D_801F1060[];
 extern volatile s32 D_801F0E00, D_801F0E04;
-extern Q7Unit *D_801F0CB0[], *D_801F0D28, *D_801F0D2C;
-extern u8 D_801971F0[][25], D_801971F2[][25], D_80197208[][25];
-extern u8 D_801969B8[][11], D_801969BA[][11], D_801969C1[][11], D_801969C2[][11];
+extern Q7Unit *g_map_unit_ptrs[], *D_801F0D28, *D_801F0D2C;
+extern u8 D_801971F2[][25], D_80197208[][25];
+extern u8 D_801969BA[][11], D_801969C1[][11], D_801969C2[][11];
 extern u16 D_80195578[][26], D_80193BD8[][28], D_80193BD6[][28], D_8019532C[];
 extern s8 D_801F1039[];
-extern u16 D_801F1042[], D_801951CC[][18];
+extern u16 D_801F1042[], g_stage_site_records[][18];
 extern u8 D_801F1052[];
 extern SoundChannel D_800EB1F0;
 extern void func_80186190(s32, s32);
@@ -43,7 +45,7 @@ static __inline__ void clear_field_20000(Q7Unit *unit)
     if (FIELD(unit, u32, 0) & 0x40) {
         s32 row = func_0012E968(unit);
         u32 sentinel = 0xFF;
-        Q7Unit **owners = D_801F0CB0;
+        Q7Unit **owners = g_map_unit_ptrs;
         u32 mask = ~0x20000U;
         u8 *cursor = D_801969BA[row];
         u8 *end = cursor + 5;
@@ -64,13 +66,13 @@ static __inline__ void clear_field_20000(Q7Unit *unit)
 
 static __inline__ void refresh_metadata(Q7Unit *unit)
 {
-    u8 value = func_00129068(D_801971F0[FIELD(unit, u8, 4)]);
+    u8 value = func_00129068((u8 *)&g_squad_records[FIELD(unit, u8, 4)]);
     D_80197208[FIELD(unit, u8, 4)][0] = value;
     value = D_80197208[FIELD(unit, u8, 4)][0];
     FIELD(unit, u32, 0x70) = value;
     if (FIELD(unit, u32, 0) & 0x40) {
         s32 row = func_0012E968(unit);
-        D_801969C1[row][0] = func_001291B4(D_801969B8[row]);
+        D_801969C1[row][0] = func_001291B4((u8 *)&g_legion_records[row]);
         D_801969C2[row][0] = 11 - func_0012E8EC(unit);
     }
 }
@@ -100,15 +102,15 @@ s32 func_00119454(void)
         ++timers;
     }
     {
-        u8 *mode_flags = &D_801976D8;
+        BattleClashDescriptor *mode_flags = &g_battle_clash_descriptor;
     /* These once-only phases retain the measured mode allocation weight without runtime loops. */
     do {
-        if (*mode_flags & 0x40)
+        if (mode_flags->flags & 0x40)
             separate_mode = 1;
     } while (0);
-    if (*mode_flags & 0x20) {
+    if (mode_flags->flags & 0x20) {
         func_80186190(0x24, 1);
-        *mode_flags &= 0xDF;
+        mode_flags->flags &= 0xDF;
     } else {
         func_80186190(0x24, 0);
         D_801F365D &= 0xFD;
@@ -119,15 +121,15 @@ s32 func_00119454(void)
     second_index = D_801F0E04;
     second_unit = D_801F0D28;
     result = 0;
-    first_unit = D_801F0CB0[first_index];
+    first_unit = g_map_unit_ptrs[first_index];
     if (!separate_mode)
-        second_unit = D_801F0CB0[second_index];
+        second_unit = g_map_unit_ptrs[second_index];
     if (D_8018F481 == 0x27 || ((D_8018F481 == 0x2F) | (D_8018F481 == 0x3C)) ||
         D_8018F481 == 0x36)
         primary_result = 1;
     if ((u8)primary_result) {
         s32 index_matches = second_index == 0x1F;
-        s32 source_matches = D_801976E8 == 0x1E;
+        s32 source_matches = g_battle_side1_source.squad_index == 0x1E;
         source_matches &= index_matches;
         if (source_matches) {
             second_unit = D_801F0D28;
@@ -138,7 +140,7 @@ s32 func_00119454(void)
             func_801F69FC(D_801F0D2C);
             func_00118D0C(D_801F0D2C);
             for (index = 0; index < 30; ++index) {
-                Q7Unit *unit = D_801F0CB0[index];
+                Q7Unit *unit = g_map_unit_ptrs[index];
                 if ((FIELD(unit, u32, 0) & 0x215) == 0x15) {
                     if (FIELD(unit, s32, 0x80) == 0x1F) {
                         s32 byte_index;
@@ -362,7 +364,7 @@ after_actions:
         }
     }
     if (primary_result) {
-        if (func_0012DA9C(D_801F0CB0[first_index]) && !primary_filter && (first_state & 4)) {
+        if (func_0012DA9C(g_map_unit_ptrs[first_index]) && !primary_filter && (first_state & 4)) {
             result = 1;
             if (FIELD(first_unit, u32, 0) & 0x40) {
             result = 0;
@@ -382,7 +384,7 @@ after_actions:
                 D_801F1052[index] = 0;
             }
         } else if (primary_result) {
-            Q7Unit **owner_base = D_801F0CB0;
+            Q7Unit **owner_base = g_map_unit_ptrs;
             Q7Unit **owner;
             /* Keep the scaled index in the address phase; a direct array address reverses the temporary allocation. */
             do {
@@ -470,8 +472,8 @@ after_primary_adjustment:
         if (selector) {
             u16 flags;
             D_801F365D &= 0xFD;
-            flags = D_801951CC[selector][0];
-            D_801951CC[selector][0] = (flags & 0xFFFB) | 2;
+            flags = g_stage_site_records[selector][0];
+            g_stage_site_records[selector][0] = (flags & 0xFFFB) | 2;
             func_0012FBB8(first_index, selector);
         }
     } else if (!separate_mode && !(FIELD(second_unit, u32, 0) & 0x10) &&

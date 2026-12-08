@@ -1,10 +1,10 @@
+#include "game/army_org.h"
 #include "game/character_record.h"
 #include "game/character_equipment.h"
 
-extern u8 *D_80196AF8, D_801EF3B8[], D_80191010[], D_80190F81, D_80193BD1[][56];
+extern u8 D_801EF3B8[], D_80191010[], D_80190F81, D_80193BD1[][56];
 extern u8 D_80187C59[][72];
-extern u8 func_00043dc4(int, int), func_000431a8(int, int);
-extern s32 func_000be964(u8);
+extern u8 class_get_leadership(int, int), func_000431a8(int, int);
 extern s32 func_000bedb8(s32, s32);
 
 static inline u8 available(CharacterRecord *c)
@@ -31,10 +31,10 @@ static inline u8 find_squad(u8 member)
 {
     int i, slot;
     for (i = 0; i < 30; i++) {
-        u8 *row = D_80196AF8 + (0x117C + i * 54);
-        if (row[3] != 255) {
+        ArmyOrgSquad *row = &ARMY_ORG_WORKSPACE->squads[i];
+        if (row->leader != 255) {
             for (slot = 0; slot < 9; slot++) {
-                if ((row + slot)[4] == member) return i;
+                if (row->members[slot] == member) return i;
             }
         }
     }
@@ -45,27 +45,22 @@ static inline u8 find_legion(u8 squad)
 {
     int i, slot;
     for (i = 0; i < 10; i++) {
-        u8 *row = D_80196AF8 + (0x10D4 + i * 14);
-        if (row[8]) {
+        ArmyOrgLegion *row = &ARMY_ORG_WORKSPACE->legions[i];
+        if (row->count) {
             for (slot = 0; slot < 5; slot++) {
-                if ((row + slot)[2] == squad) return i;
+                if (row->squads[slot] == squad) return i;
             }
         }
     }
     return 255;
 }
-typedef struct {
-    u8 prefix[0x117C];
-    u8 squads[30][54];
-} Army;
+
 static inline u8 commander_squad(u8 squad)
 {
     u8 result = 0;
-    if (squad < 128 && (((Army *)D_80196AF8)->squads[squad][1] & 8)) {
+    if (squad < 128 && (ARMY_ORG_WORKSPACE->squads[squad].flags & 8)) {
         u8 legion = find_legion(squad);
-        u8 *base = D_80196AF8;
-        u8 *row = base + legion * 14;
-        if (row[0x10D6] == squad) result = 1;
+        if (ARMY_ORG_WORKSPACE->legions[legion].squads[0] == squad) result = 1;
     }
     return result;
 }
@@ -106,8 +101,8 @@ s32 func_000c01dc(u8 member, u16 checks, u8 mode)
 {
     u8 character = member < 100 ? member : 0;
     s32 result = -1;
-    u8 *state = D_80196AF8 + (0x1872 + member * 2);
-    CharacterRecord *c = &D_80193BC0[character].record;
+    u8 *state = &ARMY_ORG_WORKSPACE->members[member].flags;
+    CharacterRecord *c = &g_player_character_records[character].record;
     if (checks & 128) {
         if (member == 255) result = 8;
     }
@@ -152,7 +147,7 @@ s32 func_000c01dc(u8 member, u16 checks, u8 mode)
     if (result >= 0) return result;
     if ((checks & 8) && special_class(member)) result = 4;
     if (result >= 0) return result;
-    if ((checks & 16) && (u8)func_000be964(member)) result = 5;
+    if ((checks & 16) && (u8)army_org_is_squad_leader(member)) result = 5;
     if (result >= 0) return result;
     if (checks & 32) {
         if (!member) result = 6;
@@ -173,14 +168,14 @@ s32 func_000c01dc(u8 member, u16 checks, u8 mode)
             if (is_high_class(c)) result = 9;
             break;
         case 3:
-            if (!func_00043dc4(primary, secondary) || (*state & 10)) result = 9;
+            if (!class_get_leadership(primary, secondary) || (*state & 10)) result = 9;
             else if (member < 100 && !available(c)) result = 10;
             break;
         case 4:
             if (*state & 10) result = 9;
             break;
         case 5: {
-            u8 leadership = func_00043dc4(primary, secondary);
+            u8 leadership = class_get_leadership(primary, secondary);
             if (!leadership) result = 9;
             else if ((*state & 48) == 48 && commander_squad(find_squad(member)) && leadership != 2)
                 result = 10;
@@ -206,7 +201,7 @@ s32 func_000c01dc(u8 member, u16 checks, u8 mode)
             u16 choice;
             do { secondary = effective_secondary(primary, secondary); } while (0);
 
-            choice = *(u16 *)(D_80196AF8 + 0x5E8);
+            choice = *(u16 *)(g_army_org_workspace + 0x5E8);
             if (class_byte(secondary) == choice) result = 12;
             else if (!(u8)func_000bedb8(character, (u8)choice)) result = 11;
             break;
@@ -214,7 +209,7 @@ s32 func_000c01dc(u8 member, u16 checks, u8 mode)
         case 10: {
             u8 effective;
             u16 choice;
-            choice = *(u16 *)(D_80196AF8 + 0x5E8);
+            choice = *(u16 *)(g_army_org_workspace + 0x5E8);
             /* Both paths retain the same class byte across the menu selection comparison. */
             if (secondary != choice) effective = class_byte(secondary);
             else effective = class_byte(secondary);

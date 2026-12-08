@@ -74,8 +74,8 @@ void func_001A6D5C(void)
         x = left + D_80219560[slot].x + 8;
         member_id = formation->members[0];
         y = top + D_80219560[slot].y + 14;
-        primary = D_80193BC0[member_id].primary_class_id;
-        secondary = D_80193BC0[member_id].secondary_class_id;
+        primary = g_player_character_records[member_id].primary_class_id;
+        secondary = g_player_character_records[member_id].secondary_class_id;
         sheet_class = primary;
         primary_argument = (u8)primary;
         secondary_argument = (u8)secondary;

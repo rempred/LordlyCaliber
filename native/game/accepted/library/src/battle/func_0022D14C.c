@@ -21,8 +21,8 @@ typedef s16 M2C_UNK16;
 typedef s32 M2C_UNK32;
 typedef s64 M2C_UNK64;
 typedef union { u8 bytes[128]; u16 halves[64]; s32 words[32]; } LocalPacket;
-u8 func_00043ad8(s32, s32);
-s32 func_00044130(s32, s32, s32);
+u8 class_get_movement_type(s32, s32);
+s32 class_get_row_attack_id(s32, s32, s32);
 s32 func_0020144C(u8);
 u8 func_002014C4(u32);
 int func_00201798(s32, s32, s32, M2C_UNK);
@@ -199,7 +199,7 @@ s32 func_0022D14C(void *arg0, s32 *arg1) {
     sp164 = func_0020144C((*(u8 *)((s8 *)(arg0) + (0x7F)))) & 0xFF;
     sp1CC = 0;
     sp1D7 = 0;
-    func_00238D94((BattleDispatchDescriptor *)&prefix.packet, (*(u8 *)((s8 *)(arg0) + (0x7F))), (BattleRosterRecord *)arg0);
+    battle_build_action_target_packet((BattleDispatchDescriptor *)&prefix.packet, (*(u8 *)((s8 *)(arg0) + (0x7F))), (BattleRosterRecord *)arg0);
     temp_v0_44 = (*(u8 *)((s8 *)((((*(s32 *)((s8 *)(arg0) + (0x7C))) * 0x10) + 0x80190000)) + (-0x557F)));
     sp1C7 = temp_v0_44;
     var_s3_51 = 0;
@@ -234,7 +234,7 @@ s32 func_0022D14C(void *arg0, s32 *arg1) {
         while (var_s5_693 < prefix.packet.words[3]) {
                 s32 *filterWordSource = prefix.packet.words + var_s5_693;
                 temp_v0_104 = battle_roster_lookup_actor(*(s32 *)((u8 *)filterWordSource + 0x10));
-                if ((battle_actor_has_flag_1(temp_v0_104) != 0) || (battle_actor_has_flag_3(temp_v0_104) != 0) || (battle_actor_has_flag_2(temp_v0_104) != 0) || ((func_00043ad8((temp_v0_104->primary_class_id.bytes.low), (temp_v0_104->secondary_class_id.bytes.low)) & 0xFF) != 1)) {
+                if ((battle_actor_has_flag_1(temp_v0_104) != 0) || (battle_actor_has_flag_3(temp_v0_104) != 0) || (battle_actor_has_flag_2(temp_v0_104) != 0) || ((class_get_movement_type((temp_v0_104->primary_class_id.bytes.low), (temp_v0_104->secondary_class_id.bytes.low)) & 0xFF) != 1)) {
                     u8 *retainedWord = (u8 *)prefix.packet.words + sp1DC * 4;
                     u8 *retainedHalf = (u8 *)prefix.packet.words + sp1DC * 2;
                     u8 *filterHalfSource = (u8 *)prefix.packet.words + var_s5_693 * 2;
@@ -277,7 +277,7 @@ s32 func_0022D14C(void *arg0, s32 *arg1) {
         goto block_32;
     }
 block_32:
-    func_00239338((BattleDispatchDescriptor *)&prefix.packet, (BattleRosterRecord *)arg0, (BattleRosterRecord *)0, (BattleRosterRecord *)0);
+    battle_evaluate_combined_attack_amounts((BattleDispatchDescriptor *)&prefix.packet, (BattleRosterRecord *)arg0, (BattleRosterRecord *)0, (BattleRosterRecord *)0);
     if (func_0020BFE4() != 0) {
         if ((u32) ((((BattleRosterRecord *)arg0)->action_kind) - 4) < 2U) {
             void *scanBase073C = *(void **)0x801D073C;
@@ -350,7 +350,7 @@ block_32:
         } else {
 block_65:
             if ((((BattleRosterRecord *)arg0)->action_kind) == 3) {
-                sp1B7 = func_00201798((((BattleRosterRecord *)arg0)->primary_class_id.word), (((BattleRosterRecord *)arg0)->secondary_class_id.word), func_00044130((((BattleRosterRecord *)arg0)->primary_class_id.bytes.low), (((BattleRosterRecord *)arg0)->secondary_class_id.bytes.low), func_0020D434((((BattleRosterRecord *)arg0)->formation_row)) & 0xFF) & 0xFF, 0);
+                sp1B7 = func_00201798((((BattleRosterRecord *)arg0)->primary_class_id.word), (((BattleRosterRecord *)arg0)->secondary_class_id.word), class_get_row_attack_id((((BattleRosterRecord *)arg0)->primary_class_id.bytes.low), (((BattleRosterRecord *)arg0)->secondary_class_id.bytes.low), func_0020D434((((BattleRosterRecord *)arg0)->formation_row)) & 0xFF) & 0xFF, 0);
                 sp17C = func_0022257C( (void *)((*(s32 *)((s8 *)(arg0) + (0))) + 0x44), sp1B7, &prefix.buffer[0]);
             }
         }
@@ -415,20 +415,20 @@ block_65:
             s32 type5SumValue = sp16C + sp184;
             temp_a2_513 = func_0020D434((((BattleRosterRecord *)arg0)->formation_row)) & 0xFF;
             sp174 = type5SumValue;
-            temp_s0_523 = func_00044130((((BattleRosterRecord *)arg0)->primary_class_id.bytes.low), (((BattleRosterRecord *)arg0)->secondary_class_id.bytes.low), temp_a2_513);
+            temp_s0_523 = class_get_row_attack_id((((BattleRosterRecord *)arg0)->primary_class_id.bytes.low), (((BattleRosterRecord *)arg0)->secondary_class_id.bytes.low), temp_a2_513);
             func_0021D28C(4, sp16C, arg0, 0xFF, prefix.packet.words[4], (s32) temp_s0_504);
             func_0021D25C(5, sp174 - sp18C, arg0, 0xFF, 6);
             func_0021D2C0(0xB, sp174, arg0, 0xFF, temp_s0_523 & 0xFF, sp164, sp1B7);
             goto event_b_done;
         }
-        normalEmitCode = func_00044130((((BattleRosterRecord *)arg0)->primary_class_id.bytes.low), (((BattleRosterRecord *)arg0)->secondary_class_id.bytes.low), func_0020D434((((BattleRosterRecord *)arg0)->formation_row)) & 0xFF) & 0xFF;
+        normalEmitCode = class_get_row_attack_id((((BattleRosterRecord *)arg0)->primary_class_id.bytes.low), (((BattleRosterRecord *)arg0)->secondary_class_id.bytes.low), func_0020D434((((BattleRosterRecord *)arg0)->formation_row)) & 0xFF) & 0xFF;
         emitExtra = sp1B7;
         func_0021D2C0(0xB, sp16C, arg0, 0xFF, normalEmitCode, sp164, emitExtra);
         if ((((BattleRosterRecord *)arg0)->primary_class_id.word) == 0x87) {
             func_0021D2C0(0xB, sp16C, (u8 *)arg0 + 0xF8, 0xFF, normalEmitCode, sp164, emitExtra);
         }
     } else {
-        emitCode = func_00044130((((BattleRosterRecord *)arg0)->primary_class_id.bytes.low), (((BattleRosterRecord *)arg0)->secondary_class_id.bytes.low), func_0020D434((((BattleRosterRecord *)arg0)->formation_row)) & 0xFF) & 0xFF;
+        emitCode = class_get_row_attack_id((((BattleRosterRecord *)arg0)->primary_class_id.bytes.low), (((BattleRosterRecord *)arg0)->secondary_class_id.bytes.low), func_0020D434((((BattleRosterRecord *)arg0)->formation_row)) & 0xFF) & 0xFF;
         func_0021D2C0(0xB, sp16C, arg0, 0, emitCode, sp164, 0);
         if ((((BattleRosterRecord *)arg0)->primary_class_id.word) == 0x87) {
             func_0021D2C0(0xB, sp16C, (u8 *)arg0 + 0xF8, 0, emitCode, sp164, 0);
@@ -793,13 +793,13 @@ mode_done:;
 
     if (prefix.packet.bytes[4] == 0xB) {
         if (prefix.packet.bytes[5] == 1) {
-            temp_v0_1568 = func_00237750(arg0, var_s3_51, 1, sp1BC, 0);
+            temp_v0_1568 = battle_resolve_single_attack_amount(arg0, var_s3_51, 1, sp1BC, 0);
             sp1BC = temp_v0_1568;
             temp_s0_1586 = sp16C + sp184;
             func_0021D334(0x1F, temp_s0_1586 + prefix.buffer[0], arg0, 0, temp_v0_1568 >> 8, (s32) ((u8)sp1BC), (s32) sp1C7, (s32) (*(u8 *)((s8 *)(*(void **)0x801CE8C0) + (0x823))), 0);
             func_0022A7B8(arg0, 0, temp_s0_1586 + prefix.buffer[0], (u32) sp1BC, (s32) sp1C7, 0);
         } else if (prefix.packet.bytes[5] == 2) {
-            temp_v0_1607 = func_00237750(arg0, var_s3_51, 1, sp1BC, 0);
+            temp_v0_1607 = battle_resolve_single_attack_amount(arg0, var_s3_51, 1, sp1BC, 0);
             sp1BC = temp_v0_1607;
             func_0021D334(0x1F, sp16C + sp184 + prefix.buffer[0], arg0, 2, temp_v0_1607 >> 8, (s32) ((u8)sp1BC), (s32) sp1C7, (s32) (*(u8 *)((s8 *)(*(void **)0x801CE8C0) + (0x823))), 0);
             (*(u16 *)((s8 *)(arg0) + (0x20))) = (u16) ((*(u16 *)((s8 *)(arg0) + (0x20))) + func_0020D4C8(arg0, sp1BC));

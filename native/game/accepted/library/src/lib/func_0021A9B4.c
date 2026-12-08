@@ -10,9 +10,9 @@ typedef struct {
     BattleRosterRecord *actor;
     union { BattleRosterRecord *replacement; int empty_sides; } field_605C;
 } BattleScene;
-extern u8 *D_801CE8BC;
+extern u8 *g_battle_scene_context;
 extern s32 D_801CE8FC;
-#define SCENE ((BattleScene *)D_801CE8BC)
+#define SCENE ((BattleScene *)g_battle_scene_context)
 #define CHILD_FIELD(child,type,offset) (*(type *)((u8 *)(child) + (offset)))
 #define LEVEL(child) CHILD_FIELD(child, s16, 0x34)
 extern void *battle_roster_lookup_actor(unsigned index);
@@ -81,8 +81,8 @@ void func_0021A9B4(void)
                     (!(SCENE->field_605C.empty_sides & 1) || !battle_actor_is_side_zero(actor)) &&
                     (!(SCENE->field_605C.empty_sides & 2) || !battle_actor_is_side_one(actor)) &&
                     !func_00215134((u8 *)actor)) {
-                    if (battle_actor_is_side_zero(actor)) name = D_80193BC0[actor->member_index].record.name;
-                    else name = D_80195560[actor->member_index].name;
+                    if (battle_actor_is_side_zero(actor)) name = g_player_character_records[actor->member_index].record.name;
+                    else name = g_scenario_character_records[actor->member_index].name;
                     sprintf(message, REGENERATION_FORMAT, name);
                     func_001F2E48((s8 *)message, battle_actor_is_side_zero(actor));
                     SLOT_MARK(actor) = 1;
@@ -101,7 +101,7 @@ void func_0021A9B4(void)
                     break;
                 }
                 /* The loop rereads the scene pointer after publishing the slot. */
-                *(s32 *)(D_801CE8BC + 0x6050) = SCENE->slot + 1;
+                *(s32 *)(g_battle_scene_context + 0x6050) = SCENE->slot + 1;
             } while (((BattleScene *)*(u8 **)0x801CE8BC)->slot < 20);
         }
         if (SCENE->slot >= 20) {

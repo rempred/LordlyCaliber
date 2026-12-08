@@ -4,7 +4,7 @@ typedef struct {
     u16 sprite[2];
     u8 flags;
 } ClassSpriteInfo;
-extern ClassSpriteInfo D_8018ECE0[];
+extern ClassSpriteInfo g_class_sprite_table[];
 unsigned int D_8009DAF4(unsigned int handle);
 void *D_8009DBB8(void *dst, unsigned int handle);
 void *D_8009DD38(unsigned int handle);
@@ -18,10 +18,10 @@ void *func_00045ae0(u8 cls, u8 variant, u16 **out_pixels) {
     u8 *chunk;
     u32 *entry;
     if (variant == 0) {
-        v = D_8018ECE0[cls].sprite[0];
+        v = g_class_sprite_table[cls].sprite[0];
         index = v >> 3;
     } else {
-        v = D_8018ECE0[cls].sprite[1];
+        v = g_class_sprite_table[cls].sprite[1];
         index = v >> 3;
     }
     sub = v & 7;

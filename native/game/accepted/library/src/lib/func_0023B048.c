@@ -1,20 +1,20 @@
+#include "game/army_records.h"
+#include "game/battle_clash.h"
 #include "game/character_record.h"
 
-extern u8 D_801976E8;
 extern u8 D_801936AC, D_801936E0, D_801936A7;
-extern u8 D_801971F0[][25];
 extern u16 D_801953F2;
 void memset_00023780(void *destination, int count);
 
 void func_0023B048(void)
 {
-    int previous_group = D_801976E8;
+    int previous_group = g_battle_side1_source.squad_index;
     int level = D_801936AC;
     unsigned group;
     int offset;
     unsigned index;
     int member_index;
-    u8 *squad;
+    SquadRecord *squad;
     CharacterRecord *character;
 
     for (group = 49, offset = 49 * 25; group >= 30; group--, offset -= 25) {
@@ -23,10 +23,10 @@ void func_0023B048(void)
     }
     if (D_801936E0 && D_801936A7 == 63)
         level += 15;
-    D_801976E8 = group;
-    squad = D_801971F0[(u8)group];
+    g_battle_side1_source.squad_index = group;
+    squad = &g_squad_records[(u8)group];
     memset_00023780(squad, 25);
-    squad[1] = 0x81;
+    squad->flags = 0x81;
     if (previous_group == 1) {
         for (index = 0; index < 120; index++)
             if (!(((u8 *)0x801954E4)[index] & 1))
@@ -35,18 +35,18 @@ void func_0023B048(void)
         ((u8 *)0x801954E4)[index] = 1;
         member_index = index + 100;
     } else {
-        for (character = D_80195560 + 1; character->primary_class_id; character++)
+        for (character = g_scenario_character_records + 1; character->primary_class_id; character++)
             ;
-        func_0023A3A0(character, previous_group, level, 0, 0);
-        member_index = character - D_80195560;
+        character_build_from_class(character, previous_group, level, 0, 0);
+        member_index = character - g_scenario_character_records;
     }
-    squad[3] = member_index;
+    squad->members[1] = member_index;
     if (D_801936E0) {
         if (D_801936A7 == 63)
-            squad[8] = 7;
+            squad->positions[1] = 7;
         else
-            squad[8] = 4;
+            squad->positions[1] = 4;
     } else {
-        squad[8] = 4;
+        squad->positions[1] = 4;
     }
 }

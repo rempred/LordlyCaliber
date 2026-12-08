@@ -58,14 +58,14 @@ typedef struct Resident {
     BodyUnit units[0];
 } Resident;
 
-extern Scene *D_8022A974;
-extern Resident *D_801CE8BC;
+extern Scene *g_cutscene_scene_manager;
+extern Resident *g_battle_scene_context;
 extern s32 D_801CE8FC;
 extern int func_0029EAFC(struct SceneActor *, u8, u8);
 extern s32 func_0020C120(void *unit);
 extern void *func_0002CD70(void *destination, s32 value, u32 count);
 extern void func_00023780(void *destination, u32 count);
-extern s32 func_00045934(s32 item0, s32 item1, s32 item2, s32 item3);
+extern s32 equipment_find_weapon(s32 item0, s32 item1, s32 item2, s32 item3);
 extern void func_00207658(s32 *, s32 *, s32 *, s32 *, s32 *, u32 count);
 extern void func_8022E9E8(Actor *actor);
 
@@ -80,7 +80,7 @@ static __inline__ u8 classify_body(Actor *actor, Actor *parent, s32 checkParent)
         if (checkParent && unitIndex != parent->unitIndex) {
             return 0;
         }
-        unit = &D_801CE8BC->units[unitIndex];
+        unit = &g_battle_scene_context->units[unitIndex];
         if (unit->classId != 0) {
             kind = func_0020C120(unit);
             if (kind == 1) {
@@ -103,7 +103,7 @@ static __inline__ u8 find_unused_index(void)
 
     for (row = 0; row < SCENE_SLOT_COUNT; row++) {
         for (scan = 0; scan < SCENE_SLOT_COUNT; scan++) {
-            other = D_8022A974->actors[scan];
+            other = g_cutscene_scene_manager->actors[scan];
             if (other != 0 && other->unitIndex == row) {
                 break;
             }
@@ -141,7 +141,7 @@ s32 func_002A9364(s32 slot, s32 requestedClass, s32 requestedVariant,
     if (slot == -1) {
         goto done;
     }
-    actor = D_8022A974->actors[slot];
+    actor = g_cutscene_scene_manager->actors[slot];
     if (actor == 0) {
         return slot;
     }
@@ -202,15 +202,15 @@ s32 func_002A9364(s32 slot, s32 requestedClass, s32 requestedVariant,
     if (keepUnit == 0 && actor->unitIndex == UNASSIGNED_ROW) {
         actor->unitIndex = find_unused_index();
         actor->field_148 = 1;
-        unit = &D_801CE8BC->units[actor->unitIndex];
-        unit->equipment[0] = func_00043e88((u8)classId, (u8)variant);
-        unit->equipment[1] = func_00043edc((u8)classId, (u8)variant);
-        unit->equipment[2] = func_00043f30((u8)classId, (u8)variant);
-        unit->equipment[3] = func_00043f84((u8)classId, (u8)variant);
+        unit = &g_battle_scene_context->units[actor->unitIndex];
+        unit->equipment[0] = class_get_default_equipment_slot_0((u8)classId, (u8)variant);
+        unit->equipment[1] = class_get_default_equipment_slot_1((u8)classId, (u8)variant);
+        unit->equipment[2] = class_get_default_equipment_slot_2((u8)classId, (u8)variant);
+        unit->equipment[3] = class_get_default_equipment_slot_3((u8)classId, (u8)variant);
     } else {
-        unit = &D_801CE8BC->units[actor->unitIndex];
+        unit = &g_battle_scene_context->units[actor->unitIndex];
     }
-    equipment = (u16)func_00045934(unit->equipment[0], unit->equipment[1],
+    equipment = (u16)equipment_find_weapon(unit->equipment[0], unit->equipment[1],
                                    unit->equipment[2], unit->equipment[3]);
     func_00207658(&classId, &variant, &field13A, &field146, &equipment, 1);
     func_8022E9E8(actor);
@@ -219,7 +219,7 @@ s32 func_002A9364(s32 slot, s32 requestedClass, s32 requestedVariant,
     if (kind == 1) {
         i = 0;
         do {
-            other = D_8022A974->actors[i];
+            other = g_cutscene_scene_manager->actors[i];
             kind = classify_body(other, actor, 1);
             if (kind == 2) {
                 /* Each linked slot resolves its own inherited inputs. */

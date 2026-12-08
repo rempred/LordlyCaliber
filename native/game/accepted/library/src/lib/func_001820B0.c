@@ -56,7 +56,7 @@ extern u8 D_8021AF04;
 extern Camera *D_8018F58C;
 extern SoundChannel g_func_0015DF10_default;
 extern u8 D_801F365D;
-extern u8 D_800E7A90[];
+extern u8 g_scenario_resource_containers[];
 extern s32 D_801F3620;
 void *func_00001330(unsigned int size);
 void *func_000016C4(void *p);
@@ -98,7 +98,7 @@ extern inline void func_802175B0_ovl_17F9C0(void) {
 s32 func_001820B0(void) {
     s32 ret = 0;
     D_801F365D |= 1;
-    g_state_slot_records[D_800E7A90[0x29]].unk8B |= 4;
+    g_state_slot_records[g_scenario_resource_containers[0x29]].unk8B |= 4;
     if (D_8021AF04 == 0) {
         D_801DFF50();
         D_8017BED4();

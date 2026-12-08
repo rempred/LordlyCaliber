@@ -10,7 +10,7 @@ extern s16 D_80197B06;
 
 extern void func_00023780(void *destination, u32 size);
 extern void *func_8009DBB8(void *destination, u32 resource);
-extern void *func_0002e138(u32 resource);
+extern void *resource_load_decompressed(u32 resource);
 extern void *resource_free(void *resource);
 extern s32 func_00046854(s32 program);
 extern s32 func_00047a94(void);
@@ -45,7 +45,7 @@ s32 func_00048024(void)
         resources = func_8009DBB8(0, 0x3A5668);
         resource = resources[D_80197B00];
         resource_free((u8 *)resources);
-        programs = func_0002e138(resource);
+        programs = resource_load_decompressed(resource);
         func_00046854((s32)(programs + ((u16 *)programs)[D_80197B01]));
         resource_free(programs);
         return *(s32 *)0x80197B14;

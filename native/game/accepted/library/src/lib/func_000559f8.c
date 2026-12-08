@@ -1,11 +1,11 @@
 #include "common/types.h"
 
-extern void *func_0002e138(u32 key);
+extern void *resource_load_decompressed(u32 key);
 extern void *resource_free(void *pointer);
 
 u8 *func_000559f8(u8 *destination, s32 text_table_offset, s32 entry)
 {
-    u8 *table = func_0002e138(text_table_offset);
+    u8 *table = resource_load_decompressed(text_table_offset);
     s32 remaining;
     u8 *output = destination;
     u8 *cursor = table;

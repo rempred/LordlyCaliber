@@ -44,7 +44,7 @@ typedef struct {
     BUnit *units[0x38];
     BObj *objs[1];
 } Battle;
-extern Battle *D_8022A974;
+extern Battle *g_cutscene_scene_manager;
 extern u8 D_8018FC19;
 extern s16 *D_8022A97C;
 void func_0029D8BC(void);
@@ -85,9 +85,9 @@ void func_0029DA44(int unused) {
     func_000016C4(D_80238A90);
     D_80238A90 = ((void *)0);
     if (D_8018FC19 != 2) {
-        if ((*(void * *)((u8 *)(D_8022A974) + (0x1BB0))) != ((void *)0)) {
-            func_000016C4((*(void * *)((u8 *)((*(void * *)((u8 *)(D_8022A974) + (0x1BB0)))) + (4))));
-            func_000016C4((*(void * *)((u8 *)(D_8022A974) + (0x1BB0))));
+        if ((*(void * *)((u8 *)(g_cutscene_scene_manager) + (0x1BB0))) != ((void *)0)) {
+            func_000016C4((*(void * *)((u8 *)((*(void * *)((u8 *)(g_cutscene_scene_manager) + (0x1BB0)))) + (4))));
+            func_000016C4((*(void * *)((u8 *)(g_cutscene_scene_manager) + (0x1BB0))));
         }
     }
     func_000016C4(D_8022A97C);
@@ -119,8 +119,8 @@ void func_0029DA44(int unused) {
         D_8022A980 = 0xFE;
     }
     D_8022767C();
-    func_000016C4(D_8022A974);
-    D_8022A974 = ((void *)0);
+    func_000016C4(g_cutscene_scene_manager);
+    g_cutscene_scene_manager = ((void *)0);
     D_8018FDC0[0xD2] = 0;
     D_8018F1A0 = 0;
 }

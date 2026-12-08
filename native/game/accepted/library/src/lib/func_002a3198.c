@@ -1,6 +1,6 @@
 #include "common/types.h"
 
-u8 *func_002A2674(s32 arg0, s32 arg1);
+u8 *cutscene_resolve_pose_program_table(s32 arg0, s32 arg1);
 
 s32 func_002a3198(s32 arg0, s32 table_index, s32 wanted_index, s32 selector,
                   u8 *out0, u8 *out1, u8 *out2)
@@ -13,7 +13,7 @@ s32 func_002a3198(s32 arg0, s32 table_index, s32 wanted_index, s32 selector,
     s32 record_size;
     u32 stack_shape[2];
 
-    base = func_002A2674(arg0, selector);
+    base = cutscene_resolve_pose_program_table(arg0, selector);
     if (base != 0) {
         record_offset = *(u32 *)(base + table_index * 4);
         record = (u8 *)(record_offset + (u32)base);

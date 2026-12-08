@@ -21,8 +21,8 @@ typedef struct ResolutionContext {
     u32 field828;
 } ResolutionContext;
 
-extern ResolutionContext *D_801CE8C0;
-extern u8 *D_801CE8BC;
+extern ResolutionContext *g_battle_command_stream;
+extern u8 *g_battle_scene_context;
 extern u8 D_801939CC;
 extern void func_0021088C(void);
 extern void func_00210930(void);
@@ -35,7 +35,7 @@ extern int func_0020BF7C(void);
 extern int func_0020BF8C(void);
 extern int func_0020F8DC(void);
 extern int func_0020F80C(void);
-extern int func_002335E0(int);
+extern int battle_count_legion_support_soldiers(int);
 extern int func_0023370C(void);
 extern int func_00232458(u8 *, int *);
 extern int func_002317C8(int *, int);
@@ -77,17 +77,17 @@ void func_00232D7C(void)
     int savedValue;
 
     func_0021088C();
-    D_801CE8C0->field823 = 0;
-    D_801CE8C0->field822 = 0;
-    initialContext = D_801CE8C0;
+    g_battle_command_stream->field823 = 0;
+    g_battle_command_stream->field822 = 0;
+    initialContext = g_battle_command_stream;
     initialContext->field818 = 0;
     initialContext->field819 = 0;
-    global = D_801CE8BC;
+    global = g_battle_scene_context;
     initialContext->field814 = 0;
     initialContext->field828 = 0;
     initialContext->field00 = 0;
     global[0x6088] = 0;
-    clearContext = D_801CE8C0;
+    clearContext = g_battle_command_stream;
     *(u16 *)(global + 0x606A) = 0;
     func_00023780(clearContext->unknown10, 0x800);
     for (i = 0; i < 20; ++i) {
@@ -96,18 +96,18 @@ void func_00232D7C(void)
             actor->scheduled_time = 0;
     }
 
-    descriptorIndex = *(u16 *)(D_801CE8BC + 0x6076);
+    descriptorIndex = *(u16 *)(g_battle_scene_context + 0x6076);
     work.outTime = 0;
     if (descriptorIndex != 0) {
         descriptor = (u8 *)func_001F21A4(descriptorIndex & 0xFF);
         /* The original has no local bit-index guard; its byte domain is upstream. */
         D_801939CC &= ~(1u << descriptor[0]);
         func_00232458(descriptor, &work.outTime);
-        *(u16 *)(D_801CE8BC + 0x6076) = 0;
+        *(u16 *)(g_battle_scene_context + 0x6076) = 0;
     }
 
     for (;;) {
-        if (D_801CE8BC[0x6087] != 0 || func_0020F8DC() != 0)
+        if (g_battle_scene_context[0x6087] != 0 || func_0020F8DC() != 0)
             break;
         func_00231CC0(work.records);
         func_00232280(work.records);
@@ -118,7 +118,7 @@ void func_00232D7C(void)
                 empty = work.records[0].actors[0] == 0;
                 goto record_ready;
             }
-            D_801CE8C0->field00++;
+            g_battle_command_stream->field00++;
             {
                 int firstQuantity;
                 int secondQuantity;
@@ -126,8 +126,8 @@ void func_00232D7C(void)
                 int complete;
                 if (func_0020BF8C() == 0) {
                     if (func_0020BF7C() == 0) {
-                        firstQuantity = func_002335E0(0);
-                        secondQuantity = func_002335E0(1);
+                        firstQuantity = battle_count_legion_support_soldiers(0);
+                        secondQuantity = battle_count_legion_support_soldiers(1);
                         savedValue = (firstQuantity != 0) + (secondQuantity != 0);
                     } else {
                         savedValue = 0;
@@ -199,21 +199,21 @@ record_ready:
             maximum = actor->scheduled_time;
         finalTime = maximum;
     }
-    globalTime = D_801CE8C0->field828;
+    globalTime = g_battle_command_stream->field828;
     if (globalTime >= finalTime)
         finalTime = globalTime;
     savedValue = finalTime;
-    D_801CE8BC[0x6086] = 0;
+    g_battle_scene_context[0x6086] = 0;
     if ((func_0020BF7C() != 0 || func_0020BF8C() != 0) &&
-        (func_0020F80C() != 0 || D_801CE8BC[0x6087] != 0))
-        D_801CE8BC[0x6086] = 1;
+        (func_0020F80C() != 0 || g_battle_scene_context[0x6087] != 0))
+        g_battle_scene_context[0x6086] = 1;
     func_0021D1CC(0x41, (u32)savedValue + 20);
     func_00210930();
-    finalContext = D_801CE8C0;
+    finalContext = g_battle_command_stream;
     finalContext->field823 = 0;
     finalContext->field810 = 0;
     finalContext->field04 = 0;
     finalContext->field08 = 0;
-    D_801CE8C0->field822 = 0;
-    D_801CE8C0->field00 = 0;
+    g_battle_command_stream->field822 = 0;
+    g_battle_command_stream->field00 = 0;
 }

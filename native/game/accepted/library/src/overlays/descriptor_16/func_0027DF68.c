@@ -59,7 +59,7 @@ void func_0027DF68(Ovl16ListEntry *entry, s32 x, s32 y, s16 mark)
     if (D_80187C59[(u8)primary * 72] == (u8)secondary) {
         secondary = primary;
     }
-    kind = func_00043d1c((u8)firstClass, (u8)secondClass);
+    kind = class_get_unit_size((u8)firstClass, (u8)secondClass);
     icon = func_00043e18((u8)primary, (u8)secondary);
     switch ((u8)kind) {
     case 0:

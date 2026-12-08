@@ -15,7 +15,7 @@ void func_0027F234(Obj27 *object)
         Ovl16ListEntry *entry = list->entries[slot];
         s16 mark = ovl16_entry_mark(list, entry);
         if (mark != 0) {
-            s32 kind = func_00043d1c(entry->primary_class_id.bytes.low, entry->secondary_class_id.bytes.low);
+            s32 kind = class_get_unit_size(entry->primary_class_id.bytes.low, entry->secondary_class_id.bytes.low);
             func_0027D930(x, y + 1, kind);
             func_0027DF68(entry, x, y + 1, mark);
             if (mark == 1) {

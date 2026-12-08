@@ -1,3 +1,4 @@
+#include "game/army_org.h"
 #include "game/display_list_cursor.h"
 #include "game/character_record.h"
 
@@ -9,7 +10,6 @@ typedef struct StatPanelResources {
     u8 show_adjustment_delta;
 } StatPanelResources;
 
-extern u8 *D_80196AF8;
 /* The RSP consumes this display-list address in segment 6. */
 extern const CombatDrawCommand D_060047A0[];
 
@@ -24,7 +24,7 @@ extern s16 func_000bd4f4(s32 table_mode, s32 character_index, s32 stat_index);
 /* Draw the six character stats and optionally mark equipment adjustment changes. */
 void func_0008e728(s32 x, s32 y, u8 table_mode, s32 character_index)
 {
-    StatPanelResources *setup_resources = (StatPanelResources *)D_80196AF8;
+    StatPanelResources *setup_resources = (StatPanelResources *)g_army_org_workspace;
     StatPanelResources *resources;
     CombatDrawCommand *commands;
     u32 load_block;
@@ -43,7 +43,7 @@ void func_0008e728(s32 x, s32 y, u8 table_mode, s32 character_index)
     load_block = 0x073FF200;
     set_tile = 0xF5400800;
     commands = gTitleCardDisplayListCursor;
-    resources = (StatPanelResources *)D_80196AF8;
+    resources = (StatPanelResources *)g_army_org_workspace;
     tile_size = 0x000FC0FC;
     commands[0].first = 0xDE000000;
     commands[0].second = (u32)D_060047A0;
@@ -81,12 +81,12 @@ void func_0008e728(s32 x, s32 y, u8 table_mode, s32 character_index)
     character_index &= -(original_index < 100);
     selected_index = character_index;
     if ((u8)table_mode == 0) {
-        record = &D_80193BC0[(u8)selected_index].record;
+        record = &g_player_character_records[(u8)selected_index].record;
     } else {
-        record = &D_80195560[(u8)selected_index];
+        record = &g_scenario_character_records[(u8)selected_index];
     }
 
-    if (((StatPanelResources *)D_80196AF8)->show_adjustment_delta == 0) {
+    if (((StatPanelResources *)g_army_org_workspace)->show_adjustment_delta == 0) {
         s32 plain_x;
         s32 value;
 

@@ -5,18 +5,14 @@ extern int lc_movement_rule(unsigned int, unsigned int);
 extern int lc_movement_profile_selector(unsigned int, int);
 extern unsigned char lc_movement_raw(int, int);
 extern float lc_movement_factor(unsigned int, float, int);
+#include "game/map_unit.h"
 #include "game/ovl03_terrain_height.h"
 #include "game/unit_cleanup.h"
 
-typedef unsigned char u8;
-typedef unsigned int u32;
-typedef signed int s32;
 typedef float f32;
 typedef double f64;
 typedef struct RuntimeUnit RuntimeUnit;
 #define FIELD(object, type, offset) (*(type *)((u8 *)(object) + (offset)))
-
-extern RuntimeUnit *D_801F0CB0[];
 extern u8 D_801F0D9C[];
 extern f64 D_801EE868, D_801EE870;
 extern void func_0011AB74(f32 value, RuntimeUnit *unit, f32 *x, f32 *z);
@@ -155,7 +151,7 @@ void func_0012C788(s32 selector, RuntimeUnit *unit, s32 context, s32 mode)
         func_0011B344(unit);
         if ((FIELD(unit, u32, 0) & 0x204) == 4) {
             s32 *list = FIELD(unit, s32 *, 0xA8);
-            RuntimeUnit *target = D_801F0CB0[FIELD(unit, s32, 0x80)];
+            MapUnit *target = g_map_unit_ptrs[FIELD(unit, s32, 0x80)];
             s32 noIdMatch = 1;
             u32 failedFlags;
             s32 offset = list != 0;
@@ -294,10 +290,10 @@ completion_flags_done:
                 }
                 if (func_0012FB64(unit, index)) {
                     RuntimeUnit *goal = goal_view(unit, selector);
-                    FIELD(goal, f32, 0x28) = FIELD(D_801F0CB0[index], f32, 8);
-                    FIELD(goal, f32, 0x2C) = FIELD(D_801F0CB0[index], f32, 12);
-                    FIELD(goal, f32, 0x30) = FIELD(D_801F0CB0[index], f32, 16);
-                    FIELD(unit, s32, 0x58 + selector * 4) = FIELD(D_801F0CB0[index], s32, 0x14);
+                    FIELD(goal, f32, 0x28) = g_map_unit_ptrs[index]->pos[0];
+                    FIELD(goal, f32, 0x2C) = g_map_unit_ptrs[index]->pos[1];
+                    FIELD(goal, f32, 0x30) = g_map_unit_ptrs[index]->pos[2];
+                    FIELD(unit, s32, 0x58 + selector * 4) = g_map_unit_ptrs[index]->map_cell;
                 } else if ((FIELD(unit, u32, 0) & 0x204) != 4 || FIELD(unit, s32, 0x24) != FIELD(unit, u8, 0x20)) {
                     FIELD(unit, s32, 0x84) = -1;
                 }

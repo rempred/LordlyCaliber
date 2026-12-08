@@ -30,11 +30,11 @@ s32 func_002A68C0(Panel *panel, PanelSlot *slot)
                 D_80193C12 = D_80239064[(s8)panel->field22].value;
                 D_8018F51C = D_80239064[(s8)panel->field22].data;
             } else {
-                u8 *totals = *(u8 **)((u8 *)D_8022A974 + 0x19F4);
+                u8 *totals = *(u8 **)((u8 *)g_cutscene_scene_manager + 0x19F4);
                 u8 *option;
                 if (!totals) {
                     totals = resource_alloc(5);
-                    *(u8 **)((u8 *)D_8022A974 + 0x19F4) = totals;
+                    *(u8 **)((u8 *)g_cutscene_scene_manager + 0x19F4) = totals;
                     bzero(totals, 5);
                 }
                 option = D_80238AA0[content->field5F4 * 6 + (s8)panel->field22];

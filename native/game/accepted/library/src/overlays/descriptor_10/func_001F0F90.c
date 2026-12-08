@@ -8,18 +8,18 @@ typedef struct {
     u32 count;
 } SceneList;
 
-extern SceneList *D_801CE8BC;
+extern SceneList *g_battle_scene_context;
 
 void func_001F0F90(void *record)
 {
     u32 index;
 
-    for (index = 0; index < D_801CE8BC->count; index++) {
-        if (D_801CE8BC->entries[index] == record) {
-            for (; index < D_801CE8BC->count - 1; index++) {
-                D_801CE8BC->entries[index] = D_801CE8BC->entries[index + 1];
+    for (index = 0; index < g_battle_scene_context->count; index++) {
+        if (g_battle_scene_context->entries[index] == record) {
+            for (; index < g_battle_scene_context->count - 1; index++) {
+                g_battle_scene_context->entries[index] = g_battle_scene_context->entries[index + 1];
             }
-            D_801CE8BC->entries[--D_801CE8BC->count] = 0;
+            g_battle_scene_context->entries[--g_battle_scene_context->count] = 0;
             return;
         }
     }

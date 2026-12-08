@@ -1,12 +1,10 @@
+#include "game/army_records.h"
 #include "game/character_record.h"
 #include "game/member_sprite_count.h"
 
-typedef struct { u8 number, flags, pad[9]; } Legion;
-typedef struct { u8 number, flags, pad[23]; } Squad;
-extern u8 D_801969B8[], D_801971F0[];
-extern u16 D_80190EBC[];
+extern u16 g_player_soldier_hp_table[];
 extern u8 D_80191010[];
-void func_00041674(void);
+void inventory_recount_equipped(void);
 
 static inline s16 scaled_hp(s32 rank, s16 third, CharacterRecord *base)
 {
@@ -28,15 +26,15 @@ void func_0007e2e4(void)
     CharacterRecord *base;
     s32 slot;
     u16 *hp;
-    Legion *legion;
-    Squad *squad;
-    for (i = 0, legion = (Legion *)D_801969B8; i < 10; i++, legion++) ((volatile Legion *)legion)->flags &= 1;
-    for (i = 0, squad = (Squad *)D_801971F0; i < 30; i++, squad++) ((volatile Squad *)squad)->flags &= 3;
+    LegionRecord *legion;
+    SquadRecord *squad;
+    for (i = 0, legion = g_legion_records; i < 10; i++, legion++) ((volatile LegionRecord *)legion)->flags &= 1;
+    for (i = 0, squad = g_squad_records; i < 30; i++, squad++) ((volatile SquadRecord *)squad)->flags &= 3;
     total = 0;
     i = 1;
     count = 0;
     for (; i < 100; i++) {
-        CharacterRecord *row = &D_80193BC0[i].record;
+        CharacterRecord *row = &g_player_character_records[i].record;
         if (row->primary_class_id) {
             if (row->primary_class_id == 44)
                 row->secondary_class_id = row->primary_class_id = 43;
@@ -48,11 +46,11 @@ void func_0007e2e4(void)
         }
     }
     if (count) total /= count;
-    base = &D_80193BC0[0].record;
+    base = &g_player_character_records[0].record;
     func_8016F11C(base, (u8)total);
-    third = (u32)D_80193BC0[0].record.hp / 3;
+    third = (u32)g_player_character_records[0].record.hp / 3;
     i = 0;
-    hp = &D_80190EBC[100];
+    hp = &g_player_soldier_hp_table[100];
     slot = 100;
     do {
         s32 rank = (u8)func_00040FF4(0, slot);
@@ -62,6 +60,6 @@ void func_0007e2e4(void)
         slot++;
         i++;
     } while (i < 120);
-    D_80190EBC[99] = base->max_hp;
-    func_00041674();
+    g_player_soldier_hp_table[99] = base->max_hp;
+    inventory_recount_equipped();
 }

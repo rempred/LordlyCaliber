@@ -146,7 +146,7 @@ void func_0020CBDC(BattleRosterRecord *record, int mode)
     SupplementChild *primary, *secondary;
     SupplementChild **cursor, **end;
 
-    action_limit = func_00044238((unsigned char)primary_class_id, (unsigned char)secondary_class_id,
+    action_limit = class_get_row_attack_count((unsigned char)primary_class_id, (unsigned char)secondary_class_id,
                             (unsigned char)func_0020D434(formation_row));
     actor->x = (int)(((u32)formation_row - 4u) * 38u);
     actor->action_limit = (unsigned char)action_limit;
@@ -156,10 +156,10 @@ void func_0020CBDC(BattleRosterRecord *record, int mode)
     actor->y = (int)func_001BC35C(*(short *)((unsigned char *)actor + 0x5E),
                                  (short)actor->z);
     actor->resource = func_002015C8(primary_class_id, secondary_class_id, flag8(actor), flag8(actor));
-    if (!actor->equipment_slot_0) actor->equipment_slot_0 = func_00043e88((unsigned char)primary_class_id, (unsigned char)secondary_class_id);
-    if (!actor->equipment_slot_1) actor->equipment_slot_1 = func_00043edc((unsigned char)primary_class_id, (unsigned char)secondary_class_id);
-    if (!actor->equipment_slot_2) actor->equipment_slot_2 = func_00043f30((unsigned char)primary_class_id, (unsigned char)secondary_class_id);
-    if (!actor->equipment_slot_3) actor->equipment_slot_3 = func_00043f84((unsigned char)primary_class_id, (unsigned char)secondary_class_id);
+    if (!actor->equipment_slot_0) actor->equipment_slot_0 = class_get_default_equipment_slot_0((unsigned char)primary_class_id, (unsigned char)secondary_class_id);
+    if (!actor->equipment_slot_1) actor->equipment_slot_1 = class_get_default_equipment_slot_1((unsigned char)primary_class_id, (unsigned char)secondary_class_id);
+    if (!actor->equipment_slot_2) actor->equipment_slot_2 = class_get_default_equipment_slot_2((unsigned char)primary_class_id, (unsigned char)secondary_class_id);
+    if (!actor->equipment_slot_3) actor->equipment_slot_3 = class_get_default_equipment_slot_3((unsigned char)primary_class_id, (unsigned char)secondary_class_id);
     func_0020C4B8(actor->x, actor->y, actor->z, &screen_x, &screen_y);
     actor->screen_x = screen_x;
     actor->screen_y = screen_y;

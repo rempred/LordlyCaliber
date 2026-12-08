@@ -30,9 +30,9 @@ typedef struct {
     BUnit *units[0x38];
     BObj *objs[1];
 } Battle;
-extern Battle *D_8022A974;
+extern Battle *g_cutscene_scene_manager;
 void func_0029DEC8(s32 i, f32 v, s32 flag) {
-    BUnit *u = D_8022A974->units[i];
+    BUnit *u = g_cutscene_scene_manager->units[i];
     u->field128 = v;
     u->b145 |= 2;
     if (flag) {

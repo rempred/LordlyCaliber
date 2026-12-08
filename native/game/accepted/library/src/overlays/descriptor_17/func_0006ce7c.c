@@ -6,9 +6,9 @@ extern void *D_8019C8D0[4];
 extern ResourceArchiveTemplate D_8019C86C;
 
 void bzero(void *destination, unsigned int bytes);
-void *func_0002e138(u32 key);
-u32 func_0002def4(u32 key);
-void *func_0002dfb8(void *buffer, u32 key);
+void *resource_load_decompressed(u32 key);
+u32 resource_read_header_size(u32 key);
+void *resource_dma_read(void *buffer, u32 key);
 void *resource_free(void *buffer);
 void *resource_alloc(u32 size);
 u32 func_8007A7E0(const u8 *source);
@@ -28,15 +28,15 @@ void func_0006ce7c(void)
     u8 *packed;
 
     bzero(D_8019C8D0, sizeof(D_8019C8D0));
-    D_8019C8D0[0] = func_0002e138(0x01DB156C);
-    buffer = resource_alloc_tree_scan(func_0002def4(0x018855FE));
-    func_0002dfb8(buffer, 0x018855FE);
+    D_8019C8D0[0] = resource_load_decompressed(0x01DB156C);
+    buffer = resource_alloc_tree_scan(resource_read_header_size(0x018855FE));
+    resource_dma_read(buffer, 0x018855FE);
     payload_key = ((u32 *)buffer)[8];
-    payload_size = func_0002def4(payload_key);
+    payload_size = resource_read_header_size(payload_key);
     resource_free(buffer);
 
     packed = resource_alloc_tree_scan(payload_size);
-    func_0002dfb8(packed, payload_key);
+    resource_dma_read(packed, payload_key);
     if (packed[2] == '-' && packed[3] == 'l' && packed[4] == 'h') {
         ResourceArchiveTemplate input, request;
         copy_archive_template(&input);
@@ -51,8 +51,8 @@ void func_0006ce7c(void)
     }
     resource_free(packed);
     D_8019C8D0[1] = buffer;
-    additional_keys = func_0002dfb8(0, 0x021C3B04);
-    D_8019C8D0[2] = func_0002dfb8(0, additional_keys[0]);
-    D_8019C8D0[3] = func_0002dfb8(0, additional_keys[1]);
+    additional_keys = resource_dma_read(0, 0x021C3B04);
+    D_8019C8D0[2] = resource_dma_read(0, additional_keys[0]);
+    D_8019C8D0[3] = resource_dma_read(0, additional_keys[1]);
     resource_free(additional_keys);
 }

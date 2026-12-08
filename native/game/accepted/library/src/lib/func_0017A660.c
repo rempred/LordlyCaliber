@@ -14,7 +14,7 @@
     COMBAT_DRAW_PAIR((render_header), (render_tile)) \
     COMBAT_DRAW_PAIR(0xF2000000u, (render_size))
 
-extern int func_00045df4(s16);
+extern int event_flag_test(s16);
 extern void func_000523b4(int), func_0015239C(u32), func_00152448(u32);
 extern void func_0004ef34(void *, s32, s32);
 extern void func_000577a0(s32, s32);
@@ -27,7 +27,7 @@ static inline u8 count_units(void) {
     u8 count = 0;
     int i;
     for (i = 0; i < 6; ++i) {
-        if (func_00045df4(i + 5)) {
+        if (event_flag_test(i + 5)) {
             count++;
         }
     }
@@ -38,7 +38,7 @@ static inline int select_unit(u8 ordinal) {
     u8 count = 0;
     int i;
     for (i = 0; i < 6; ++i) {
-        if (func_00045df4(i + 5)) {
+        if (event_flag_test(i + 5)) {
             if (count == ordinal) {
                 break;
             }
@@ -94,7 +94,7 @@ void func_0017A660(Panel *panel, s32 page) {
     COMBAT_DRAW_PAIR(0xE7000000, 0)
     func_000523b4(PANEL_ALPHA(panel, page));
     for (i = 0; i < count; ++i) {
-        s8 *text = func_000453e0((u8)select_unit(i) + 39);
+        s8 *text = item_get_name((u8)select_unit(i) + 39);
         func_0004fe04(D_80219EE8 == i ? D_8021CA38 : D_8021CA40);
         func_0004ef34(text, left + 26, top + ROW_PIXEL(i, 25));
     }

@@ -19,12 +19,12 @@ extern u16 D_80187C42[][36];
 extern u16 D_80187C44[][36];
 extern u16 D_80187C46[][36];
 extern u16 D_80187C48[][36];
-extern void *func_0002DFB8(void *destination, u32 key);
-extern u32 func_0002DEF4(u32 key);
+extern void *resource_dma_read(void *destination, u32 key);
+extern u32 resource_read_header_size(u32 key);
 extern void *resource_free(void *resource);
 extern void memcpy_aligned(void *destination, const void *source, s32 size);
 extern void memset_00023780(void *destination, s32 size);
-extern u8 func_000454c8(s32 selector);
+extern u8 equipment_get_category(s32 selector);
 extern u32 func_00249290(u16 class_id, u16 *equipment_overrides, s8 level_offset, u8 apply_extra_setup);
 extern s32 func_002488D0(u8 *staged, u32 selector);
 
@@ -43,11 +43,11 @@ s32 func_00249A14(s32 record_index, s32 option, u8 apply_flag)
     scratch.apply_flag = apply_flag;
     retained_option = option;
 
-    link = (u32 *)func_0002DFB8(0, 0x021AE74C);
+    link = (u32 *)resource_dma_read(0, 0x021AE74C);
     inner_key = *link;
     resource_free(link);
-    scratch.first.size = func_0002DEF4(inner_key);
-    scratch.first.buffer = (u8 *)func_0002DFB8(0, inner_key);
+    scratch.first.size = resource_read_header_size(inner_key);
+    scratch.first.buffer = (u8 *)resource_dma_read(0, inner_key);
     scratch.second.record_index = 0;
     boot_resource_archive_load_many(&scratch.first, &scratch.second, 1);
     group = 0;
@@ -95,21 +95,21 @@ s32 func_00249A14(s32 record_index, s32 option, u8 apply_flag)
             group = 0;
             while ((u8)group < 2) {
                 u8 *slot = (u8 *)&scratch + ((u8)member * 8);
-                u8 equipment_category = func_000454c8(*(u16 *)(slot + 4 + (u8)group * 2));
+                u8 equipment_category = equipment_get_category(*(u16 *)(slot + 4 + (u8)group * 2));
                 u8 class_id = slot[0];
                 s32 match;
                 u8 index;
-                if (func_000454c8(D_80187C42[class_id][0]) == equipment_category) {
+                if (equipment_get_category(D_80187C42[class_id][0]) == equipment_category) {
                     match = 1;
-                } else if (func_000454c8(D_80187C44[class_id][0]) == equipment_category) {
+                } else if (equipment_get_category(D_80187C44[class_id][0]) == equipment_category) {
                     match = 2;
-                } else if (func_000454c8(D_80187C46[class_id][0]) == equipment_category) {
+                } else if (equipment_get_category(D_80187C46[class_id][0]) == equipment_category) {
                     match = 3;
                 } else {
                     /* Keep the final probe in the word-sized result before
                      * narrowing the selected index. This preserves the pinned
                      * compiler's branch and delay-slot ordering. */
-                    match = func_000454c8(D_80187C48[class_id][0]);
+                    match = equipment_get_category(D_80187C48[class_id][0]);
                     if (match == equipment_category) {
                         match = 4;
                     } else {

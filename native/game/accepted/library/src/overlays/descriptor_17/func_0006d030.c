@@ -3,7 +3,7 @@
 void *func_000016C4(void *ptr);
 extern u16 D_8019C91A;
 extern u8 D_8019C8E8;
-extern SoundChannel D_800EB0B0;
+extern SoundChannel g_bgm_sound_channel;
 extern u8 D_80196AEC;
 #include "game/boot_mode_message_fields.h"
 void D_800EA6C8(SoundChannel *);
@@ -41,7 +41,7 @@ void func_0006d030(void) {
     }
     func_00003564(0, 1, 1, 0x100, 1, 0x100, 0x1400);
     D_80196AEC &= 0xF9;
-    D_800EA6C8(&D_800EB0B0);
+    D_800EA6C8(&g_bgm_sound_channel);
     D_8019C8E8 = 0;
     D_8019C91A = 0;
     D_8019C918 = (D_80196AEC & 1) ? 6 : 0;

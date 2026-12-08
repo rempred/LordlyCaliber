@@ -1,3 +1,5 @@
+#include "game/army_records.h"
+#include "game/map_unit.h"
 #include "game/scenario_19c760.h"
 #include "game/scenario_item_views.h"
 #include "game/unit_record_lookup.h"
@@ -6,9 +8,6 @@ extern int func_00129068(u8 *group);
 extern u8 func_001291B4(u8 *record);
 extern int D_8021B508, D_801F3658;
 extern u8 D_8021B4D6, D_8021B45C, D_8021B4A8[], D_8021B4C0[];
-extern u8 D_801971F0[][25], D_801969B8[][11];
-typedef struct { u32 flags; u8 pad[0x6C]; s32 movement; } ScenarioUnit;
-extern u32 *D_801F0CB0[];
 
 void func_001A1B38(void)
 {
@@ -73,13 +72,13 @@ void func_001A1B38(void)
 
     for (side = 0; side < 2; side++) {
         if (groups[side] >= 0) {
-            ScenarioUnit *unit;
-            D_801971F0[groups[side]][24] = func_00129068(D_801971F0[groups[side]]);
-            unit = (ScenarioUnit *)D_801F0CB0[groups[side]];
-            unit->movement = D_801971F0[groups[side]][24];
+            MapUnit *unit;
+            g_squad_records[groups[side]].field_18 = func_00129068((u8 *)&g_squad_records[groups[side]]);
+            unit = g_map_unit_ptrs[groups[side]];
+            unit->unit_kind = g_squad_records[groups[side]].field_18;
             if (unit->flags & 0x40) {
-                u8 *record = D_801969B8[func_0012E968(unit)];
-                record[9] = func_001291B4(record);
+                LegionRecord *record = &g_legion_records[func_0012E968(unit)];
+                record->move_type = func_001291B4((u8 *)record);
             }
         }
     }

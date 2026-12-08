@@ -2,11 +2,11 @@
 #include "game/cutscene_panels.h"
 #include "game/ovl14_names.h"
 #include "common/bcopy.h"
+#include "game/map_unit.h"
 
 extern void *resource_alloc(u32 bytes);
 extern s32 strlen(const s8 *text);
 extern s32 D_801F0DE0, D_801F3658;
-extern u8 *D_801F0CB0[];
 
 void func_00167AC0(Panel *panel, s8 *text, s32 key)
 {
@@ -19,7 +19,7 @@ void func_00167AC0(Panel *panel, s8 *text, s32 key)
     strcpy_0002c950(buffer, text);
     memcpy(buffer, content, sizeof(buffer));
     if (D_801F0DE0 == 0x2A) {
-        s32 value = *(s32 *)(D_801F0CB0[D_801F3658] + 0x24);
+        s32 value = (s32)g_map_unit_ptrs[D_801F3658]->word_24;
         s32 adjusted = value - 1;
         content->key = key - adjusted;
     } else {

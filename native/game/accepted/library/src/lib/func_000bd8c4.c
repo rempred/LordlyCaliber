@@ -25,16 +25,16 @@ s16 func_000bd8c4(s32 table_mode, s32 character_index, s32 stat_index)
     /* Retail writes both class bytes to the stack, even though this sum does not read them. */
     primary_class_out = &class_ids[0];
     if ((u8)table_mode == 0) {
-        character_index = (s32)&D_80193BC0[(u8)character_index].record;
+        character_index = (s32)&g_player_character_records[(u8)character_index].record;
     } else {
-        character_index = (s32)&D_80195560[(u8)character_index];
+        character_index = (s32)&g_scenario_character_records[(u8)character_index];
     }
 
     checked_character = (CharacterRecord *)character_index;
     slot = 1;
     selected_mode = table_mode & 0xFF;
     army_offset = original_index * sizeof(CharacterRecord56);
-    army_base = (u32)D_80193BC0;
+    army_base = (u32)g_player_character_records;
     primary_value = checked_character->primary_class_id;
     scenario_offset = original_index * sizeof(CharacterRecord);
     equipment_selector_base = (u32)D_801EF288 - sizeof(EquipmentSelector);
@@ -58,7 +58,7 @@ s16 func_000bd8c4(s32 table_mode, s32 character_index, s32 stat_index)
 
         /* Keep the stored halfword separate from the word passed through preview selection. */
         stored_equipment = (s16)equipment_id;
-        preview_state = D_80196AF8;
+        preview_state = g_army_org_workspace;
         preview_flags = *(u16 *)(preview_state + PREVIEW_FLAGS_OFFSET);
         adjustment_argument = (u16)stored_equipment;
         if (preview_flags & PREVIEW_FLAG_INVENTORY) {
@@ -66,7 +66,7 @@ s16 func_000bd8c4(s32 table_mode, s32 character_index, s32 stat_index)
                 s16 selection_index = *(s16 *)(preview_state + PREVIEW_SELECTION_INDEX_OFFSET);
                 u16 inventory_index = ((u16 *)(preview_state + PREVIEW_INVENTORY_INDICES_OFFSET))[selection_index];
 
-                adjustment_argument = D_80196B00[inventory_index].equipment_id;
+                adjustment_argument = g_equipment_inventory[inventory_index].equipment_id;
             }
         } else {
             if (preview_flags & PREVIEW_FLAG_CLASS_EQUIPMENT) {

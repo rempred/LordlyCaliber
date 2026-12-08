@@ -33,9 +33,9 @@ u16 func_000be024(u8 table_mode, u8 character_index, u8 multiplier_index)
 
     character_index = character_index < CHARACTER_TABLE_CAPACITY ? character_index : 0;
     if ((u8)table_mode == 0) {
-        character = &D_80193BC0[(u8)character_index].record;
+        character = &g_player_character_records[(u8)character_index].record;
     } else {
-        character = &D_80195560[(u8)character_index];
+        character = &g_scenario_character_records[(u8)character_index];
     }
 
     selected_mode = table_mode;

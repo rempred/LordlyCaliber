@@ -1,3 +1,5 @@
+#include "game/army_records.h"
+#include "game/map_unit.h"
 #include "game/ovl03_terrain_height.h"
 #include "game/stage_map_site.h"
 #include "game/unit_record_lookup.h"
@@ -13,12 +15,10 @@ extern unsigned char D_800E7AB9[];
 extern SoundChannel D_800EB240;
 extern unsigned char D_8018F481[];
 extern unsigned char D_80190000[];
-extern unsigned char D_801969B8[];
 extern unsigned char D_801969BA[];
 extern unsigned char D_801969BF[];
 extern unsigned char D_801E85A0[];
 extern unsigned char D_801F0000[];
-extern unsigned char D_801F0CB0[];
 extern unsigned char D_801F0D30[];
 extern unsigned char D_801F0D98[];
 extern unsigned char D_801F0D9C[];
@@ -26,7 +26,6 @@ extern unsigned char D_801F0DA0[];
 extern unsigned char D_801F0DA4[];
 extern unsigned char D_801F0E18[];
 extern unsigned char D_801F0FDE[];
-extern unsigned char D_801F367C[];
 extern unsigned char D_80214F80[];
 extern unsigned char D_802172B0[];
 extern unsigned char D_80217350[];
@@ -50,7 +49,7 @@ void func_00118D0C(RuntimeUnit *);
 void func_00120CF0(RuntimeUnit *, f32, f32, f32);
 void func_00121724(RuntimeUnit *, f32, f32, f32);
 extern void func_00121DA8(RuntimeUnit *unit);
-s32 func_001237F0(RuntimeUnit *);
+s32 eset_resolve_section2_gate(RuntimeUnit *);
 s32 func_00124B98(RuntimeUnit *);
 void func_00125F84(RuntimeUnit *, s32, s32 *);
 void func_00126D24(RuntimeUnit *);
@@ -158,12 +157,12 @@ void func_00105CC0(s32 arg0) {
     void *temp_s1_34;
     void *temp_s1_882;
 
-    mainUnits = (void **)D_801F0CB0;
+    mainUnits = (void **)g_map_unit_ptrs;
     var_s3_13 = 0;
     locals.sp37 = 0;
     locals.sp28 = 0;
     tailOne = 1;
-    if (*(s32 *)((u32)D_801F367C) > 0) {
+    if (g_map_unit_active_count > 0) {
         do {
             s32 shiftOne = 1;
             f32 negativeOne = -1.0f;
@@ -175,7 +174,7 @@ void func_00105CC0(s32 arg0) {
                     if (temp_a0_39 & 0x20000000) {
                         func_00121DA8(temp_s1_34);
                         (*(s32 *)((s8 *)(temp_s1_34) + (0))) = (s32) ((*(s32 *)((s8 *)(temp_s1_34) + (0))) & 0xDFFFFFFF);
-                    } else if (((temp_a0_39 & 0xC0) != 0x40) && (func_0012DA10(temp_s1_34) != 0) && !((*(s32 *)((s8 *)(temp_s1_34) + (0))) & 0x08000000) && (temp_v0_66 = func_001237F0(temp_s1_34), (temp_v0_66 != 0))) {
+                    } else if (((temp_a0_39 & 0xC0) != 0x40) && (func_0012DA10(temp_s1_34) != 0) && !((*(s32 *)((s8 *)(temp_s1_34) + (0))) & 0x08000000) && (temp_v0_66 = eset_resolve_section2_gate(temp_s1_34), (temp_v0_66 != 0))) {
                         if (temp_v0_66 == 0xFF) {
                             func_0010746C(temp_s1_34);
                             (*(s32 *)((s8 *)(temp_s1_34) + (0))) = (s32) ((*(s32 *)((s8 *)(temp_s1_34) + (0))) & ~0x10);
@@ -463,7 +462,7 @@ block_142:
                                                 temp_s0_708 = (*(u8 *)((s8 *)(((func_0012E968(temp_s1_34) * 0xB) + ((u32)D_80190000))) + (0x69C1)));
                                                 func_0012D170(temp_s1_34, temp_s0_708, &locals.sp28, func_0012E8EC(temp_s1_34));
                                             }
-                                            func_0012BC64((f32 *)((u8 *)temp_s1_34 + 8), D_801969B8 + func_0012E968(temp_s1_34) * 0xB, &locals.sp28, 1);
+                                            func_0012BC64((f32 *)((u8 *)temp_s1_34 + 8), (u8 *)&g_legion_records[func_0012E968(temp_s1_34)], &locals.sp28, 1);
                                         } else {
                                             var_s0_579 = 0;
                                             goto block_149;
@@ -520,10 +519,10 @@ block_154:
                 }
             }
             var_s3_13 += 1;
-        } while (var_s3_13 < *(s32 *)((u32)D_801F367C));
+        } while (var_s3_13 < g_map_unit_active_count);
         var_s3_13 = 0;
     }
-    lateUnits = (void **)D_801F0CB0;
+    lateUnits = (void **)g_map_unit_ptrs;
     lateMask = 0x20000;
     lateTwo = 2;
     lateOne = 1;

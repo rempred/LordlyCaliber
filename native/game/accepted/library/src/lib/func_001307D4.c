@@ -1,13 +1,10 @@
+#include "game/army_records.h"
+#include "game/map_unit.h"
 #include "game/stage_map_site.h"
-typedef unsigned char u8;
-typedef unsigned short u16;
-typedef unsigned int u32;
-typedef signed int s32;
 typedef float f32;
 
-extern u8 D_801969B8[], D_801971F0[], D_8018F481[], D_80197AE6[];
-extern u16 D_801951CC[][18], D_801951F0;
-extern u32 *D_801F0CB0[];
+extern u8 D_8018F481[], D_80197AE6[];
+extern u16 g_stage_site_records[][18], D_801951F0;
 extern s32 func_801DD244(void);
 extern void func_80093380(void *, s32);
 extern void func_8016FE78(s32, s32);
@@ -24,13 +21,13 @@ void func_001307D4(void)
     /* Reuse this counter across resets/search for the KMC register allocation. */
     s32 recordIndex;
     s32 i;
-    u8 *cursor;
+    LegionRecord *cursor;
     u8 *cursor0;
     u8 *cursor1;
-    u8 *record;
-    u32 **units;
-    u32 *unit;
-    u32 *firstUnit;
+    LegionRecord *record;
+    MapUnit **units;
+    MapUnit *unit;
+    MapUnit *firstUnit;
     u8 stage0, stage1, stage2;
     s32 isStage0, isStage1, isStage2;
 
@@ -38,37 +35,37 @@ void func_001307D4(void)
         u32 clearMask0;
         u32 clearMask1;
         recordIndex = 0;
-        cursor0 = D_801969B8 + 1;
+        cursor0 = &g_legion_records[0].flags;
         do {
             if (!(*cursor0 & 0x80)) {
                 *cursor0 &= 0xFE;
             }
             recordIndex++;
-            cursor0 += 0xB;
+            cursor0 += sizeof(LegionRecord);
         } while (recordIndex < 10);
-        func_80093380(D_801969B8, 0x6E);
+        func_80093380(g_legion_records, 0x6E);
         recordIndex = 0;
-        cursor1 = D_801971F0 + 1;
+        cursor1 = &g_squad_records[0].flags;
         do {
             if ((*cursor1 & 1) && (*cursor1 & 2)) {
                 *cursor1 &= 0xFD;
             }
             recordIndex++;
-            cursor1 += 0x19;
+            cursor1 += sizeof(SquadRecord);
         } while (recordIndex < 30);
         recordIndex = 0;
         /* Explicit masks preserve their setup before the table address. */
         clearMask0 = ~0x40U;
         clearMask1 = ~0x80U;
-        units = D_801F0CB0;
+        units = g_map_unit_ptrs;
         do {
             u32 flags;
             /* Share the later call argument's real pointer lifetime. */
             firstUnit = *units;
-            flags = firstUnit[0];
+            flags = firstUnit->flags;
             flags &= clearMask0;
             flags &= clearMask1;
-            firstUnit[0] = flags;
+            firstUnit->flags = flags;
             recordIndex++;
             units++;
         } while (recordIndex < 30);
@@ -118,7 +115,7 @@ void func_001307D4(void)
             }
             func_0012EA80_row(selector, position0);
             if (selector != -1) {
-                D_801951CC[selector][0] = (D_801951CC[selector][0] & 0xFFFB) | 2;
+                g_stage_site_records[selector][0] = (g_stage_site_records[selector][0] & 0xFFFB) | 2;
             }
         } else {
             func_0012EA80_row(-1, position0);
@@ -127,35 +124,35 @@ void func_001307D4(void)
         func_0012EA80_row(-1, position0);
     }
 
-    firstUnit = D_801F0CB0[0];
+    firstUnit = g_map_unit_ptrs[0];
     recordIndex = 0;
-    cursor = D_801969B8;
+    cursor = g_legion_records;
     do {
         record = cursor;
-        if (record[1] == 0) {
+        if (record->flags == 0) {
             recordIndex++;
         } else {
-            if (record[2] == 0) {
+            if (record->squads[0] == 0) {
                 break;
             }
             recordIndex++;
         }
-        cursor = record + 0xB;
+        cursor = record + 1;
     } while (recordIndex < 10);
 
     if (recordIndex != 10) {
         for (i = 0; i < 5; i++) {
             /* Group base + index to retain the native ADDU operand order. */
-            u8 index = (record + i)[2];
-            u32 *selectedUnit;
+            u8 index = ((u8 *)record + i)[2];
+            MapUnit *selectedUnit;
             if (index == 0xFF) {
                 continue;
             }
-            selectedUnit = D_801F0CB0[index];
+            selectedUnit = g_map_unit_ptrs[index];
             func_801CC480(selectedUnit,
                 position0[0], position0[1], position0[2], i == 0);
         }
-        record[1] |= 4;
+        record->flags |= 4;
     } else {
         func_801CC480(firstUnit, position0[0], position0[1], position0[2], 1);
     }
@@ -167,7 +164,7 @@ void func_001307D4(void)
     }
     if (isStage1) {
         if (special) {
-            unit = D_801F0CB0[1];
+            unit = g_map_unit_ptrs[1];
             func_0012EA80_row(1, position1);
             func_801CC480(unit, position1[0], position1[1], position1[2], 1);
             D_801951F0 = (D_801951F0 & 0xFFFB) | 2;
@@ -181,11 +178,10 @@ void func_001307D4(void)
     }
     if (isStage2) {
         if (stage2 == 0x40) {
-            unit = D_801F0CB0[7];
+            unit = g_map_unit_ptrs[7];
             func_0012EA80_row(1, position2);
             func_801CC480(unit, position2[0], position2[1], position2[2], 1);
             D_801951F0 = (D_801951F0 & 0xFFFB) | 2;
         }
     }
 }
-

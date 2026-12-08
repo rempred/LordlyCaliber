@@ -16,7 +16,7 @@ typedef struct {
     StrikeDrawState draw;
 } StrikeEffect;
 
-extern u8 func_00044370(s32, s32, s32, s32, u16);
+extern u8 attack_get_effective_element(s32, s32, s32, s32, u16);
 extern s32 func_00201B18(u32);
 extern u8 *func_001F0C24(u32);
 extern void func_001F913C(Size1F *, s32, s32);
@@ -32,7 +32,7 @@ void func_00227E64(u8 *effect, s32 x, s32 y)
     u8 palette;
 
     x -= 60;
-    palette = func_00044370((u8)state->image_key, equipment, equipment, equipment, equipment);
+    palette = attack_get_effective_element((u8)state->image_key, equipment, equipment, equipment, equipment);
     switch (palette) {
     case 0: case 1: case 2: case 3:
     case 4: case 5: case 6: case 7:

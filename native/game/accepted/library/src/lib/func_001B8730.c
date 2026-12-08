@@ -2,8 +2,8 @@
 
 extern u8 D_80187C59[][72];
 extern u8 *D_8021C9E0, *D_8021C9E4;
-s32 func_000454e0(s32);
-void *func_0002e138(u32);
+s32 equipment_get_element(s32);
+void *resource_load_decompressed(u32);
 void *resource_free(void *);
 
 static inline u32 model_kind(s32 primary, s32 secondary, s32 variant, s32 side)
@@ -51,10 +51,10 @@ SprFrame *func_001B8730(SprFrame *entry, SprRec *model, s32 primary, s32 seconda
             page = ((u8 *)D_8021C9E4)[palette];
             break;
         case 2:
-            page = (u8)func_000454e0((u16)palette);
+            page = (u8)equipment_get_element((u16)palette);
             break;
         }
-        descriptor = func_0002e138(model->chunks[id + 4]);
+        descriptor = resource_load_decompressed(model->chunks[id + 4]);
         colors = (u16 *)model->res50 + model->bytes4C[id] * 256;
         if (page >= descriptor[2])
             page = 0;

@@ -6,7 +6,7 @@ typedef struct {
     u8 equipped;
     u8 count;
 } StockEntry;
-extern StockEntry D_80196B00[];
+extern StockEntry g_equipment_inventory[];
 int D_8016B6FC(int);
 typedef struct {
     u8 from;
@@ -60,7 +60,7 @@ int func_00219730(u8 *u) {
                 items[j] == (*(u16 *)((u8 *)(u) + (0x3A))) || items[j] == (*(u16 *)((u8 *)(u) + (0x3C)))) {
                 continue;
             }
-            if (!(D_80196B00[s].count > D_80196B00[s].equipped)) {
+            if (!(g_equipment_inventory[s].count > g_equipment_inventory[s].equipped)) {
                 return 0;
             }
         }

@@ -19,8 +19,8 @@ void func_0028b0e0(void)
     func_0004ef58();
     func_0004ef18();
 
-    resource_free((u8 *)D_8022A974);
-    D_8022A974 = 0;
+    resource_free((u8 *)g_cutscene_scene_manager);
+    g_cutscene_scene_manager = 0;
 
     resource_free(D_8023DE34->field14);
     resource_free(D_8023DE34->field10);

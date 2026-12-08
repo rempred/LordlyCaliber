@@ -15,9 +15,9 @@ void func_000bd3d0(s32 table_mode, s32 character_index, u8 *primary_class_id,
     table_mode &= 0xFF;
     checked_index = character_index & index_mask;
     if (table_mode == 0) {
-        character = &D_80193BC0[(u8)checked_index].record;
+        character = &g_player_character_records[(u8)checked_index].record;
     } else {
-        character = &D_80195560[(u8)checked_index];
+        character = &g_scenario_character_records[(u8)checked_index];
     }
 
     *primary_class_id = character->primary_class_id;

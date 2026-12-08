@@ -20,8 +20,8 @@ enum {
     PREVIEW_FLAG_CLASS_EQUIPMENT = 0x80
 };
 
-extern u8 *D_80196AF8;
-extern InventoryEntry D_80196B00[];
+extern u8 *g_army_org_workspace;
+extern InventoryEntry g_equipment_inventory[];
 
 static inline u16 get_slot_equipment(s32 selected_mode, s32 army_offset, s32 scenario_offset,
                                      u32 army_base, u32 equipment_selector_base, s32 slot_word)
@@ -37,7 +37,7 @@ static inline u16 get_slot_equipment(s32 selected_mode, s32 army_offset, s32 sce
     if (selected_mode == 0) {
         character = (const CharacterRecord *)(army_offset + army_base);
     } else {
-        lookup_address = (u32)D_80195560;
+        lookup_address = (u32)g_scenario_character_records;
         character = (const CharacterRecord *)(scenario_offset + lookup_address);
     }
 
@@ -77,7 +77,7 @@ static inline u32 get_default_equipment(s32 selected_mode, s32 army_offset, s32 
     if (selected_mode == 0) {
         character = (const CharacterRecord *)(army_offset + army_base);
     } else {
-        lookup_word = (u32)D_80195560;
+        lookup_word = (u32)g_scenario_character_records;
         character = (const CharacterRecord *)(scenario_offset + lookup_word);
     }
 

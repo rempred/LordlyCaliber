@@ -11,7 +11,7 @@ s32 func_0027A23C(s16 slot)
     if (D_8022D150[slot] == 0) {
         return -1;
     }
-    squad = &g_func_001957D0_source_records[D_801976DC];
+    squad = &g_squad_records[g_battle_side0_source];
     encoded = squad->members[slot];
     if (encoded < 100) {
         member = 0;

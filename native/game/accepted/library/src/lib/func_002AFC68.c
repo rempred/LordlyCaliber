@@ -5,7 +5,7 @@
 typedef struct { s32 matrix[16]; float x, y, rx, ry, z, scale; } LayerTransform;
 typedef struct { s32 fields[4]; s16 kind, index; } DrawEntry;
 typedef struct DrawObject { void (*draw)(struct DrawObject *object); } DrawObject;
-extern u8 *D_8022A974, *D_801CE8BC;
+extern u8 *g_cutscene_scene_manager, *g_battle_scene_context;
 extern DispatchView D_8022A778;
 extern float D_801D06FC;
 extern u8 D_8022AA90[], D_8022AAE0[];
@@ -14,8 +14,8 @@ extern void guTranslate(void *matrix, float x, float y, float z);
 extern void guScale(void *matrix, float x, float y, float z);
 extern void func_0029B87C(u8 *actor);
 
-#define ACTOR(i) (((DispatchActor **)(D_8022A974 + 0x18))[i])
-#define ENTRY(i) (((DrawEntry *)(D_8022A974 + 0x328))[i])
+#define ACTOR(i) (((DispatchActor **)(g_cutscene_scene_manager + 0x18))[i])
+#define ENTRY(i) (((DrawEntry *)(g_cutscene_scene_manager + 0x328))[i])
 #define FINISH_DRAW() { COMBAT_DRAW_PAIR(0xE7000000, 0); COMBAT_DRAW_PAIR(0xD8380002, 64); }
 
 void func_002AFC68(u8 layer, s32 count)
@@ -39,10 +39,10 @@ void func_002AFC68(u8 layer, s32 count)
     for (index = 0; index < count; index++) {
         DrawEntry *entry = &ENTRY(index);
         if (entry->kind == 0) {
-            DrawObject *object = ((DrawObject **)(D_801CE8BC + 0x52C0))[entry->index];
-            if (D_8022A974[0x1CB0] == layer) {
+            DrawObject *object = ((DrawObject **)(g_battle_scene_context + 0x52C0))[entry->index];
+            if (g_cutscene_scene_manager[0x1CB0] == layer) {
                 if (previous != 0) {
-                    LayerTransform *record = *(LayerTransform **)(D_8022A974 + 0x1CA0);
+                    LayerTransform *record = *(LayerTransform **)(g_cutscene_scene_manager + 0x1CA0);
                     float scale;
                     previous = 1;
                     dispatch_emit_view(&D_8022A778);

@@ -1,6 +1,6 @@
 #include "game/battle_roster_types.h"
 
-extern unsigned char *D_801CE8BC;
+extern unsigned char *g_battle_scene_context;
 
 /* Look up one of the 20 scene roster slots with a nonzero primary class word. */
 void *battle_roster_lookup_actor(unsigned int actor_index)
@@ -12,7 +12,7 @@ void *battle_roster_lookup_actor(unsigned int actor_index)
         goto fail;
     }
 
-    scene_bytes = D_801CE8BC;
+    scene_bytes = g_battle_scene_context;
     roster_byte_offset = actor_index * 0xF8;
     if (((BattleRosterRecord *)(scene_bytes + roster_byte_offset + 0x1C4))->primary_class_id.word == 0) {
         goto fail;

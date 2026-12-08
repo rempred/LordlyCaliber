@@ -21,17 +21,17 @@ typedef struct {
     Proximity *pairs[28];
     Motion *motions[28];
 } Scene;
-extern Scene *D_8022A974;
+extern Scene *g_cutscene_scene_manager;
 extern int __builtin_abs(int value);
 s16 func_002A0E2C(SceneActor *actor)
 {
     s16 i;
     for (i = 0; (unsigned short)i < 28; i++) {
-        SceneActor *other = D_8022A974->actors[i];
+        SceneActor *other = g_cutscene_scene_manager->actors[i];
         if (!other) continue;
         if (other == actor) continue;
         if (other->unitIndex == actor->unitIndex) continue;
-        if (D_8022A974->pairs[i]) continue;
+        if (g_cutscene_scene_manager->pairs[i]) continue;
         {
             float dx = other->x - actor->x;
             float dz = other->z - actor->z;

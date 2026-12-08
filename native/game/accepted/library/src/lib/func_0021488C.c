@@ -1,11 +1,11 @@
 #include "common/types.h"
 
-void *func_0002dfb8(void *buffer, u32 key);
+void *resource_dma_read(void *buffer, u32 key);
 void *resource_free(void *pointer);
 
 void func_0021488C(u8 class_id, u8 *first, u8 *second, u8 *third)
 {
-    u8 *resource = func_0002dfb8(0, 0x31D32C);
+    u8 *resource = resource_dma_read(0, 0x31D32C);
     u8 *table = resource + ((s32 *)resource)[1];
     int offset;
 

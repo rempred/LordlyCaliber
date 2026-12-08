@@ -55,9 +55,9 @@ void func_001541C0(s32 x, s32 y, u8 record_pool, s32 member_index)
         CharacterRecord *record;
 
         if (record_pool == 0) {
-            record = &D_80193BC0[(u8)bounded_index].record;
+            record = &g_player_character_records[(u8)bounded_index].record;
         } else {
-            record = &D_80195560[(u8)bounded_index];
+            record = &g_scenario_character_records[(u8)bounded_index];
         }
         DRAW_EQUIPPED_STAT(strength, 0, 0)
         DRAW_EQUIPPED_STAT(vitality, 1, 8)

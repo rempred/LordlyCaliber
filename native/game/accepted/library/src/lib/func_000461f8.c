@@ -1,6 +1,6 @@
 typedef signed short s16;
 typedef signed int s32;
-s32 func_00045df4(s16 flag);
+s32 event_flag_test(s16 flag);
 s32 func_000461f8(s32 flag) {
-    return func_00045df4(flag);
+    return event_flag_test(flag);
 }

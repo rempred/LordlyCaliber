@@ -1,19 +1,17 @@
-typedef unsigned char u8;
-typedef signed int s32;
-extern u8 *D_80196AF8;
+#include "game/army_org.h"
+
 s32 func_000ab040(s32 k) {
-    s32 o = k * 54 + 0x117C;
-    u8 *p = D_80196AF8 + o;
+    ArmyOrgSquad *p = &ARMY_ORG_WORKSPACE->squads[k];
     s32 r;
-    if ((p[0xE] & p[0xF] & p[0x10]) == 0xF) {
-        if ((p[0x11] & p[0x12] & p[0x13]) == 0xF) {
-            r = (p[0x17] | p[0x18] | p[0x19] | p[0x1A] | p[0x1B] | p[0x1C]) != 0;
+    if ((p->reserved_0E[0] & p->reserved_0E[1] & p->reserved_0E[2]) == 0xF) {
+        if ((p->reserved_0E[3] & p->reserved_0E[4] & p->reserved_0E[5]) == 0xF) {
+            r = (p->reserved_0E[9] | p->reserved_0E[10] | p->reserved_0E[11] | p->reserved_0E[12] | p->reserved_0E[13] | p->reserved_0E[14]) != 0;
         } else {
             r = 3;
         }
     } else {
         r = 4;
-        if ((p[0x11] & p[0x12] & p[0x13]) == 0xF) {
+        if ((p->reserved_0E[3] & p->reserved_0E[4] & p->reserved_0E[5]) == 0xF) {
             r = 2;
         }
     }

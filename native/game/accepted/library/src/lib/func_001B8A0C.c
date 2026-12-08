@@ -5,10 +5,10 @@ extern u8 D_80187C59[][72];
 extern u8 *D_8021C9E0, *D_8021C9E4;
 void *resource_alloc(u32);
 void *resource_free(void *);
-u32 func_0002def4(u32);
-void *func_0002dfb8(void *, u32);
-void *func_0002e138(u32);
-int func_000454e0(int);
+u32 resource_read_header_size(u32);
+void *resource_dma_read(void *, u32);
+void *resource_load_decompressed(u32);
+int equipment_get_element(int);
 void bzero(void *, s32);
 
 static inline u16 model_selector(s32 primary, s32 secondary, s32 variant, s32 side)
@@ -35,23 +35,23 @@ SprRec *func_001B8A0C(SprRec *model, s32 primary, s32 secondary, s32 variant, s3
     model->id = model_selector(primary, secondary, variant, side) & 0xFFF;
     if (!model->id)
         return 0;
-    handles = resource_alloc(func_0002def4(0x3B6CD0));
-    func_0002dfb8(handles, 0x3B6CD0);
+    handles = resource_alloc(resource_read_header_size(0x3B6CD0));
+    resource_dma_read(handles, 0x3B6CD0);
     model->chunk = handles[model->id - 1];
-    model->chunks = resource_alloc(func_0002def4(model->chunk));
+    model->chunks = resource_alloc(resource_read_header_size(model->chunk));
     if (!model->chunks) {
         resource_free(handles);
         return 0;
     }
-    func_0002dfb8(model->chunks, model->chunk);
+    resource_dma_read(model->chunks, model->chunk);
     resource_free(handles);
-    model->res44 = func_0002e138(model->chunks[0]);
-    model->res40 = func_0002e138(model->chunks[1]);
-    layout = func_0002e138(model->chunks[2]);
-    model->res50 = func_0002e138(model->chunks[3]);
+    model->res44 = resource_load_decompressed(model->chunks[0]);
+    model->res40 = resource_load_decompressed(model->chunks[1]);
+    layout = resource_load_decompressed(model->chunks[2]);
+    model->res50 = resource_load_decompressed(model->chunks[3]);
     model->kind = model_kind(primary, secondary, variant, side);
     model->byte10 = ((u8 *)D_8021C9E4)[palette];
-    model->byte14 = (u8)func_000454e0((u16)palette);
+    model->byte14 = (u8)equipment_get_element((u16)palette);
     model->count = layout[0];
     model->hdr1C = layout[1];
     model->hdr20 = layout[2];

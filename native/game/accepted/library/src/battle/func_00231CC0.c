@@ -9,7 +9,7 @@ typedef struct ResolutionContext {
     int action_index;
 } ResolutionContext;
 
-extern ResolutionContext *D_801CE8C0;
+extern ResolutionContext *g_battle_command_stream;
 extern void func_00023780(void *base, u32 bytes);
 extern void *battle_roster_lookup_actor(unsigned int index);
 
@@ -21,7 +21,7 @@ static inline int object_qualified(BattleRosterRecord *actor)
         return 0;
     if (actor->actions_used >= actor->action_limit)
         return 0;
-    return actor->actions_used == D_801CE8C0->action_index;
+    return actor->actions_used == g_battle_command_stream->action_index;
 }
 
 /* Group eligible actors by formation row and prioritize groups by agility. */
@@ -46,7 +46,7 @@ void func_00231CC0(BattleResolutionRecord *records)
     for (i = 0; i < 20; ++i) {
         actor = battle_roster_lookup_actor(i);
         if (actor == 0 || battle_actor_is_absent_or_has_flag_0(actor) ||
-            actor->actions_used != D_801CE8C0->action_index ||
+            actor->actions_used != g_battle_command_stream->action_index ||
             actor->actions_used >= actor->action_limit)
             continue;
 

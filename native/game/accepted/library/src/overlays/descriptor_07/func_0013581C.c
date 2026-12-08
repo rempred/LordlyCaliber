@@ -17,7 +17,7 @@ extern int D_801F3678, D_801F3684, D_801F0B9C, D_801F0D7C;
 extern u8 D_801F3A48;
 
 void *resource_alloc(u32 bytes);
-void *func_0002e138(u32 key);
+void *resource_load_decompressed(u32 key);
 u32 func_00022e60(void);
 
 static inline unsigned half_rgb(unsigned color)
@@ -63,11 +63,11 @@ void func_0013581C(void)
     u16 *source;
 
     D_801ED5C0 = resource_alloc(sizeof(SquadScreen));
-    D_801ED5C0->texture = func_0002e138(0x01DBB2AC);
-    D_801ED5C0->icons = func_0002e138(0x01DB47A0);
-    D_801ED5C0->alternate = func_0002e138(0x01DC3320);
-    D_801ED5C0->texture_address = func_0002e138(0x01DB3672);
-    D_801ED5C0->value_texture_address = func_0002e138(0x01DC3064);
+    D_801ED5C0->texture = resource_load_decompressed(0x01DBB2AC);
+    D_801ED5C0->icons = resource_load_decompressed(0x01DB47A0);
+    D_801ED5C0->alternate = resource_load_decompressed(0x01DC3320);
+    D_801ED5C0->texture_address = resource_load_decompressed(0x01DB3672);
+    D_801ED5C0->value_texture_address = resource_load_decompressed(0x01DC3064);
     for (i = 0; i < 24; i++) {
         D_801ED5C0->first_y[i] = D_801F0B98 + 92;
         D_801ED5C0->second_y[i] = D_801F0B7C + 92;

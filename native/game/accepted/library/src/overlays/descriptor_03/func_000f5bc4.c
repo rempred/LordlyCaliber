@@ -12,11 +12,11 @@ typedef struct {
     u16 flags;
     u8 unk02[0x22];
 } Rec24;
-extern Rec24 D_801951CC[];
+extern Rec24 g_stage_site_records[];
 void func_000f5bc4(s32 i) {
     u8 *tex;
     s32 id;
-    s32 f = D_801951CC[i - 1].flags & 6;
+    s32 f = g_stage_site_records[i - 1].flags & 6;
     id = 0xAC;
     if (f == 2) {
         id = 0xAA;

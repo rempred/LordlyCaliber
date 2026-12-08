@@ -54,9 +54,18 @@ function main(args) {
   let verifiedAt = null, snapshot;
   if (decomp) {
     const registry = read(path.join(decomp, 'config/matching-c-targets.json'));
-    for (const entry of registry.targets) sources.set(key(entry.symbol), entry.source);
+    const ownerAliases = new Map();
+    for (const entry of registry.targets) {
+      sources.set(key(entry.symbol), entry.source);
+      if (entry.ownerSymbol && key(entry.ownerSymbol) !== key(entry.symbol)) {
+        sources.set(key(entry.ownerSymbol), entry.source);
+        ownerAliases.set(key(entry.ownerSymbol), key(entry.symbol));
+      }
+    }
     snapshot = readAcceptedEvidence(decomp, stateFile);
     for (const target of snapshot.targets) evidence.set(key(target.symbol), target);
+    for (const [alias, canonical] of ownerAliases)
+      if (!evidence.has(alias) && evidence.has(canonical)) evidence.set(alias, evidence.get(canonical));
     // Some accepted owners contain several functions. Use their recorded body
     // names, not guessed addresses or merely registered compilation groups.
     for (const target of [...evidence.values()])

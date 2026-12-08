@@ -12,9 +12,9 @@ extern u8 *D_801ED5B8, *D_801ED5BC;
 extern u8 D_801F39B0[], D_801F3A10[], D_80212768[], D_8021B4D6, D_8021B4F0[], D_8021B4A8[], D_801F3A48;
 extern u8 D_80191010[], D_80187C59[][72], D_8018ECE4[][6], D_80212518[], D_80212410[], D_80213648[];
 extern s32 D_8021B508;
-extern u16 D_80190EBC[];
+extern u16 g_player_soldier_hp_table[];
 extern int func_00043e18(int primary, int secondary), func_0005c110(int flag);
-extern u8 func_00043d1c(int primary, int secondary);
+extern u8 class_get_unit_size(int primary, int secondary);
 extern void func_0019E164(s32, s32, s32, s32, s32, s32);
 extern void func_0019FD64(s32, s32, s32, s32);
 
@@ -168,14 +168,14 @@ void func_001A0264(Panel *panel, s32 page)
                 LOAD_SPECIAL_SPRITE();
                 func_0019E164(x + 7, y - 11, x + 23, y + 13, 0, 0);
             } else {
-                u8 hp_low = (u8)D_80193BC0[member].hp;
-                u8 variant = D_80193BC0[member].status_flags & 4;
-                primary = D_80193BC0[member].primary_class_id;
-                secondary = D_80193BC0[member].secondary_class_id;
+                u8 hp_low = (u8)g_player_character_records[member].hp;
+                u8 variant = g_player_character_records[member].status_flags & 4;
+                primary = g_player_character_records[member].primary_class_id;
+                secondary = g_player_character_records[member].secondary_class_id;
                 sheet_class = primary;
                 primary_arg = (u8)primary;
                 secondary_arg = (u8)secondary;
-                size = func_00043d1c(primary_arg, secondary_arg);
+                size = class_get_unit_size(primary_arg, secondary_arg);
                 icon = func_00043e18(primary_arg, secondary_arg);
                 COMBAT_DRAW_PAIR(0xE7000000, 0);
                 switch (size) {
@@ -218,12 +218,12 @@ void func_001A0264(Panel *panel, s32 page)
             LOAD_METER();
             visible = 1;
             if (member >= 100) {
-                current = D_80190EBC[member];
+                current = g_player_soldier_hp_table[member];
                 maximum = D_80190F82.pool.maximum;
                 visible = current != 0;
             } else {
-                current = D_80193BC0[member].hp;
-                maximum = D_80193BC0[member].max_hp;
+                current = g_player_character_records[member].hp;
+                maximum = g_player_character_records[member].max_hp;
             }
             if (visible) {
                 func_0019FD64(x + 7, y + 8, current, maximum);

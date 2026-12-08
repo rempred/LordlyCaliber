@@ -72,7 +72,7 @@ void func_001F32C0(int unused)
                 set_selector((Func001F0E64Record *)(child + 0x44), 0);
         }
         actor->actions_used = 0;
-        actor->action_limit = (u8)func_00044238(actor->primary_class_id.bytes.low,
+        actor->action_limit = (u8)class_get_row_attack_count(actor->primary_class_id.bytes.low,
             actor->secondary_class_id.bytes.low, func_0020D434(actor->formation_row));
     }
     for (index = 0; index < 20; index++)

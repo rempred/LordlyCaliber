@@ -18,9 +18,9 @@ typedef struct {
     u8 *p34;
     void *p38;
 } Rec2A;
-extern Rec2A *D_802395B0;
+extern Rec2A *g_cutscene_pose_dir;
 u8 func_002A26D8(s32 id, s32 k) {
-    Rec2A *r = D_802395B0;
+    Rec2A *r = g_cutscene_pose_dir;
     s32 i;
     for (i = 40; i-- != 0; r++) {
         if (r->id == id) {

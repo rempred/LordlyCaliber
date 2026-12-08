@@ -1,13 +1,13 @@
 #include "game/scenario_19c760.h"
 #include "game/scenario_item_views.h"
+#include "game/map_unit.h"
 #include "game/unit_record_lookup.h"
 
-extern u32 *D_801F0CB0[];
 extern u8 D_801969BA[][11];
 
 int func_001A11F8(int unit_index, int other_index)
 {
-    u8 *members = D_801969BA[func_0012E968(D_801F0CB0[unit_index])];
+    u8 *members = D_801969BA[func_0012E968(g_map_unit_ptrs[unit_index])];
     u8 *slots = D_801971F2[unit_index].members;
     u8 large_count = 0, member_count = 0;
     int slot;

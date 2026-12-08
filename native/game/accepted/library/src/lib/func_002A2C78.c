@@ -19,12 +19,12 @@ typedef struct {
     u8 *p34;
     void *p38;
 } Rec2A;
-extern Rec2A *D_802395B0;
-extern u8 *D_8022A974;
+extern Rec2A *g_cutscene_pose_dir;
+extern u8 *g_cutscene_scene_manager;
 void bzero(void *p, s32 n);
 void *func_000016C4(void *p);
 void func_002A2C78(void) {
-    s16 side = (*(s16 *)((u8 *)((*(u8 * *)((u8 *)(D_8022A974) + (0x1A48)))) + (4)));
+    s16 side = (*(s16 *)((u8 *)((*(u8 * *)((u8 *)(g_cutscene_scene_manager) + (0x1A48)))) + (4)));
     u8 *u;
     Rec2A *r;
     s32 id;
@@ -34,16 +34,16 @@ void func_002A2C78(void) {
     if (side == -1) {
         return;
     }
-    u = (*(u8 * *)((u8 *)(D_8022A974) + (0x18 + side * 4)));
+    u = (*(u8 * *)((u8 *)(g_cutscene_scene_manager) + (0x18 + side * 4)));
     if (u == ((void *)0)) {
         return;
     }
     id = (*(s32 *)((u8 *)(u) + (0xE8)));
     kind = u[0x146];
-    if (D_802395B0 == ((void *)0)) {
+    if (g_cutscene_pose_dir == ((void *)0)) {
         return;
     }
-    r = D_802395B0;
+    r = g_cutscene_pose_dir;
     for (i = 0; i < 40; r++, i++) {
         if (r->id == id && r->kind == kind) {
             for (k = 0; k < r->n; k++) {

@@ -49,7 +49,7 @@ double sin(double angle);
 void *resource_free(void *resource);
 void *resource_alloc(unsigned int bytes);
 void memset_00023780(void *destination, int bytes);
-extern void *D_801CE8BC;
+extern void *g_battle_scene_context;
 /* Bounded views into the existing assembly-owned data_00228d90 and
  * float_00228f94 bytes. The first view crosses their labels; none emits data. */
 extern float D_801E5CC0[5];
@@ -107,22 +107,22 @@ void func_0021D7F0(TerminalMotionState *state, int x, int z)
     state->startX = (float)state->currentX;
     state->startZ = (float)state->currentZ;
 
-    if (func_00043ad8(state->actor->primary_class_id.word & 0xFF,
+    if (class_get_movement_type(state->actor->primary_class_id.word & 0xFF,
                      state->actor->secondary_class_id.word & 0xFF) == 1) {
         duration = func_00222190(state->actor,
             state->currentX, state->currentZ, x, z);
         /* Combining this increment with the call adds a saved GPR in GCC. */
         duration++;
-        slot = ((TerminalProfileContext *)D_801CE8BC)->nextProfile % 10;
+        slot = ((TerminalProfileContext *)g_battle_scene_context)->nextProfile % 10;
         count = 0;
-        if (((TerminalProfileContext *)D_801CE8BC)->profiles[slot] != 0) {
-            resource_free((unsigned char *)((TerminalProfileContext *)D_801CE8BC)->profiles[slot]);
+        if (((TerminalProfileContext *)g_battle_scene_context)->profiles[slot] != 0) {
+            resource_free((unsigned char *)((TerminalProfileContext *)g_battle_scene_context)->profiles[slot]);
         }
         allocation = resource_alloc(0x84);
-        ((TerminalProfileContext *)D_801CE8BC)->profiles[slot] = allocation;
+        ((TerminalProfileContext *)g_battle_scene_context)->profiles[slot] = allocation;
         memset_00023780(allocation, 0x84);
-        ((TerminalProfileContext *)D_801CE8BC)->nextProfile++;
-        state->profile = ((TerminalProfileContext *)D_801CE8BC)->profiles[slot];
+        ((TerminalProfileContext *)g_battle_scene_context)->nextProfile++;
+        state->profile = ((TerminalProfileContext *)g_battle_scene_context)->profiles[slot];
 
         selector = state->actor->secondary_class_id.word;
         /* Preserve the retail predicate groups with the pinned compiler. */

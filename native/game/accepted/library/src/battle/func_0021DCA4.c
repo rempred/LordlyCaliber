@@ -48,7 +48,7 @@ double sin(double angle);
 void *resource_free(void *resource);
 void *resource_alloc(unsigned int bytes);
 void memset_00023780(void *destination, int bytes);
-extern void *D_801CE8BC;
+extern void *g_battle_scene_context;
 typedef struct TerminalTriple { float values[3]; } TerminalTriple;
 extern TerminalTriple D_801E6C30;
 extern TerminalTriple D_801E6C3C;
@@ -109,15 +109,15 @@ void func_0021DCA4(TerminalMotionState *state, BattleRosterRecord *target)
 
         duration = queryResult / 2;
         duration++;
-        slot = ((TerminalProfileContext *)D_801CE8BC)->nextProfile % 10;
-        if (((TerminalProfileContext *)D_801CE8BC)->profiles[slot] != 0) {
-            resource_free((unsigned char *)((TerminalProfileContext *)D_801CE8BC)->profiles[slot]);
+        slot = ((TerminalProfileContext *)g_battle_scene_context)->nextProfile % 10;
+        if (((TerminalProfileContext *)g_battle_scene_context)->profiles[slot] != 0) {
+            resource_free((unsigned char *)((TerminalProfileContext *)g_battle_scene_context)->profiles[slot]);
         }
         allocation = resource_alloc(0x84);
-        ((TerminalProfileContext *)D_801CE8BC)->profiles[slot] = allocation;
+        ((TerminalProfileContext *)g_battle_scene_context)->profiles[slot] = allocation;
         memset_00023780(allocation, 0x84);
-        ((TerminalProfileContext *)D_801CE8BC)->nextProfile++;
-        state->profile = ((TerminalProfileContext *)D_801CE8BC)->profiles[slot];
+        ((TerminalProfileContext *)g_battle_scene_context)->nextProfile++;
+        state->profile = ((TerminalProfileContext *)g_battle_scene_context)->profiles[slot];
         memcpy(first.values, state->profile->first, 0xC);
         memcpy(second.values, state->profile->second, 0xC);
         for (i = 0; i < 3u; i++) {

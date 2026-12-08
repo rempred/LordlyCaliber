@@ -43,7 +43,7 @@ void func_001942F0(Panel *panel, s32 page)
             func_00050604();
             func_00152448((u32)D_80211530);
         }
-        func_0004ef34(D_80193BC0[D_801971F2[D_8021B314[entry]].members[0]].name,
+        func_0004ef34(g_player_character_records[D_801971F2[D_8021B314[entry]].members[0]].name,
                       x + 14, row_top(y, 34, row) + 4);
         func_00050614();
         if (D_8021B318[0] == entry) {

@@ -1,11 +1,10 @@
-typedef unsigned char u8;
-typedef signed int s32;
-extern u8 *D_80196AF8;
-extern u8 D_80193AB0[];
+#include "game/army_org.h"
+#include "game/army_records.h"
+
 u8 func_000bac98(u8 id) {
     s32 i;
-    for (i = 0; i < (*(s32 *)((u8 *)(D_80196AF8) + (0x5DC))); i++) {
-        if (D_80193AB0[i] == id) {
+    for (i = 0; i < ARMY_ORG_WORKSPACE->legion_count; i++) {
+        if (g_army_legion_order[i] == id) {
             return i;
         }
     }

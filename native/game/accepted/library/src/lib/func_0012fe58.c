@@ -1,20 +1,20 @@
 #include "game/unit_cleanup.h"
 
 #include "common/types.h"
-typedef struct Q7Unit Q7Unit;
+#include "game/army_records.h"
+#include "game/map_unit.h"
 #define FIELD(p, type, offset) (*(type *)((u32)(p) + (offset)))
-extern u16 D_80196A2C;
-extern u8 D_80193BC0[], D_80195560[];
-extern u8 D_801971F0[], D_801971F2[], D_801969B8[];
+extern u16 g_stage_clock_hour;
+extern u8 g_player_character_records[], g_scenario_character_records[];
+extern u8 D_801971F2[];
 extern u8 D_80193BD8[], D_80195578[];
-extern Q7Unit *D_801F0CB0[];
 extern int func_00129068(u8 *);
 extern u8 func_001291B4(u8 *);
-extern void func_801F6C48(Q7Unit *);
+extern void func_801F6C48(MapUnit *);
 
-static __inline__ s32 value_present(Q7Unit *unit)
+static __inline__ s32 value_present(MapUnit *unit)
 {
-    u32 source_index = FIELD(unit, u8, 4);
+    u32 source_index = unit->squad_index;
     s32 value = D_801971F2[source_index * 25];
     s32 result = 0;
     if ((value == 0) | (value >= 100))
@@ -26,11 +26,11 @@ static __inline__ s32 value_present(Q7Unit *unit)
     return result;
 }
 
-static __inline__ s32 flag_present(Q7Unit *unit)
+static __inline__ s32 flag_present(MapUnit *unit)
 {
-    u32 source_index = FIELD(unit, u8, 4);
+    u32 source_index = unit->squad_index;
     /* Keep this query independent through the existing base-plus-two view. */
-    s32 value = D_801971F0[source_index * 25 + 2];
+    s32 value = g_squad_records[source_index].members[0];
     s32 result = 0;
     if ((value == 0) | (value >= 100))
         return 0;
@@ -49,8 +49,10 @@ void func_0012FE58(s32 mode)
     u8 old_values[2];
     u8 new_values[2];
     s32 entry, side, index, slot, group_index;
-    u8 *character_bytes, *source, *cursor, *group;
-    Q7Unit *unit;
+    u8 *character_bytes;
+    SquadRecord *source, *cursor;
+    LegionRecord *group;
+    MapUnit *unit;
     /* Real scalar phases keep the first reset sentinel and later record
      * address in one saved register; a pointer-copy alias loses that allocation. */
     u32 word_work;
@@ -66,7 +68,7 @@ void func_0012FE58(s32 mode)
             new_values[0] = 0x5F;
             old_values[1] = 0x2C;
             new_values[1] = 0x2B;
-        } else if ((u32)(D_80196A2C - 6) < 12) {
+        } else if ((u32)(g_stage_clock_hour - 6) < 12) {
             old_values[0] = 0x60;
             new_values[0] = 0x5F;
             old_values[1] = 0x2B;
@@ -87,7 +89,7 @@ void func_0012FE58(s32 mode)
     entry = 1;
     word_work = (u32)-1;
     for (; entry < 100; ++entry) {
-        character_bytes = D_80193BC0 + entry * 56;
+        character_bytes = g_player_character_records + entry * 56;
         for (side = 0; side < 2; ++side) {
             if (!character_bytes[0x11])
                 continue;
@@ -97,11 +99,11 @@ void func_0012FE58(s32 mode)
             if (side == 0)
                 character_bytes[0x11] = new_values[0];
             index = 0;
-            cursor = D_801971F0;
-            for (; index < 30; ++index, cursor += 25) {
+            cursor = g_squad_records;
+            for (; index < 30; ++index, cursor++) {
                 source = cursor;
                 slot = 0;
-                if (source[1]) {
+                if (source->flags) {
                     for (; slot < 5; ++slot) {
                         if (FIELD(source, u8, slot + 2) == entry)
                             break;
@@ -112,16 +114,16 @@ void func_0012FE58(s32 mode)
             }
             if (index == 30)
                 continue;
-            unit = D_801F0CB0[index];
-            source[0x18] = func_00129068(source);
+            unit = g_map_unit_ptrs[index];
+            source->field_18 = func_00129068((u8 *)source);
             if (mode < 3)
-                FIELD(unit, u32, 0x70) = source[0x18];
+                unit->unit_kind = source->field_18;
             group_index = 0;
-            { u8 *group_cursor = D_801969B8;
-            for (; group_index < 10; ++group_index, group_cursor += 11) {
+            { LegionRecord *group_cursor = g_legion_records;
+            for (; group_index < 10; ++group_index, group_cursor++) {
                 group = group_cursor;
                 slot = 0;
-                if (group[1]) {
+                if (group->flags) {
                     for (; slot < 5; ++slot) {
                         if (FIELD(group, u8, slot + 2) == index)
                             break;
@@ -132,14 +134,14 @@ void func_0012FE58(s32 mode)
             }
             }
             if (group_index != 10)
-                group[9] = func_001291B4(group);
+                group->move_type = func_001291B4((u8 *)group);
             if (mode == 3)
                 continue;
-            if (!(source[1] & 4))
+            if (!(source->flags & 4))
                 continue;
             {
             s32 side_active = side != 0;
-            u32 flags = FIELD(unit, u32, 0);
+            u32 flags = unit->flags;
             if (!(flags & 0x40)) {
                 /* An explicit result preserves the bitwise test before inversion. */
                 s32 active = (side_active != 0) & (mode != 0);
@@ -151,63 +153,63 @@ void func_0012FE58(s32 mode)
                 if (flags & 0x80) {
 reset_primary:
                     func_0010746C(unit);
-                    FIELD(unit, u32, 0x24) = 0;
-                    FIELD(unit, u8, 0x92) = 0;
-                    FIELD(unit, u8, 0x91) = 0;
-                    FIELD(unit, s32, 0x80) = word_work;
-                    FIELD(unit, s32, 0x84) = word_work;
-                    FIELD(unit, u32, 0) &= ~0x2000U;
+                    unit->word_24 = 0;
+                    unit->bytes_90[2] = 0;
+                    unit->bytes_90[1] = 0;
+                    unit->words_7c[1] = word_work;
+                    unit->words_7c[2] = word_work;
+                    unit->flags &= ~0x2000U;
                     if (mode < 2)
-                        FIELD(unit, u32, 0x78) |= 0x80000;
-                    if (FIELD(unit, u32, 0) & 0x1000) {
-                        FIELD(unit, u32, 0) &= ~0x1000U;
+                        unit->word_78 |= 0x80000;
+                    if (unit->flags & 0x1000) {
+                        unit->flags &= ~0x1000U;
                         FIELD(unit, u32, 0xAC) = 0;
                         FIELD(unit, u32, 0xB0) = 0;
-                        FIELD(unit, u8, 0xB4) = 0;
+                        unit->bytes_b4[0] = 0;
                     }
                 } else {
                     u32 sentinel = 0xFF;
                     for (; member_index < 5; ++member_index) {
                         u32 source_index = FIELD(group, u8, member_index + 2);
                         if (source_index != sentinel) {
-                            Q7Unit *member = D_801F0CB0[source_index];
+                            MapUnit *member = g_map_unit_ptrs[source_index];
                             func_0010746C(member);
-                            FIELD(member, u32, 0x24) = 0;
-                            FIELD(member, u8, 0x92) = 0;
-                            FIELD(member, u8, 0x91) = 0;
-                            FIELD(member, s32, 0x80) = word_work;
-                            FIELD(member, s32, 0x84) = word_work;
-                            if (FIELD(member, u32, 0) & 0x1000) {
-                                FIELD(member, u32, 0) &= ~0x1000U;
+                            member->word_24 = 0;
+                            member->bytes_90[2] = 0;
+                            member->bytes_90[1] = 0;
+                            member->words_7c[1] = word_work;
+                            member->words_7c[2] = word_work;
+                            if (member->flags & 0x1000) {
+                                member->flags &= ~0x1000U;
                                 FIELD(member, u32, 0xB0) = 0;
-                                FIELD(member, u8, 0xB4) = 0;
+                                member->bytes_b4[0] = 0;
                             }
                         }
                     }
                     if (mode < 2)
-                        FIELD(unit, u32, 0x78) |= 0x80000;
+                        unit->word_78 |= 0x80000;
                 }
                 goto after_primary;
             }
 secondary_mode:
             if ((side_active != 0) & (mode == 0)) {
-                FIELD(unit, u32, 0x78) |= 0x02000000;
+                unit->word_78 |= 0x02000000;
             }
 after_primary:;
             }
             if (mode < 2) {
-                if (FIELD(unit, u32, 0) & 0x10) {
+                if (unit->flags & 0x10) {
                     func_801F6C48(unit);
-                    if ((!(FIELD(unit, u32, 0) & 0x40)) & (mode == 0)) {
+                    if ((!(unit->flags & 0x40)) & (mode == 0)) {
                         if (!value_present(unit) || flag_present(unit)) {
                             func_0010746C(unit);
-                            FIELD(unit, u8, 0x92) = 0;
-                            FIELD(unit, u8, 0x91) = 0;
-                            FIELD(unit, s32, 0x80) = word_work;
-                            FIELD(unit, s32, 0x84) = word_work;
-                            FIELD(unit, u32, 0) &= ~0x800000U;
-                            FIELD(unit, u32, 0) &= ~0x2000U;
-                            FIELD(unit, u32, 0) |= 0x02000000;
+                            unit->bytes_90[2] = 0;
+                            unit->bytes_90[1] = 0;
+                            unit->words_7c[1] = word_work;
+                            unit->words_7c[2] = word_work;
+                            unit->flags &= ~0x800000U;
+                            unit->flags &= ~0x2000U;
+                            unit->flags |= 0x02000000;
                         }
                     }
                 }
@@ -218,7 +220,7 @@ after_primary:;
         return;
     /* Apply the corresponding class updates to the 0x34-byte table. */
     for (entry = 1; entry < 100; ++entry) {
-        word_work = (u32)(D_80195560 + entry * 52);
+        word_work = (u32)(g_scenario_character_records + entry * 52);
         for (side = 0; side < 2; ++side) {
             if (!FIELD(word_work, u8, 0x11))
                 continue;
@@ -230,9 +232,9 @@ after_primary:;
             index = 30;
             /* Indexed source form retains the observed base-plus-750 setup. */
             for (; index < 50; ++index) {
-                source = D_801971F0 + index * 25;
+                source = &g_squad_records[index];
                 slot = 0;
-                if (source[1]) {
+                if (source->flags) {
                     for (; slot < 5; ++slot) {
                         if (FIELD(source, u8, slot + 2) == entry)
                             break;
@@ -243,15 +245,15 @@ after_primary:;
             }
             if (index == 50)
                 continue;
-            unit = D_801F0CB0[index];
-            source[0x18] = func_00129068(source);
-            FIELD(unit, u32, 0x70) = source[0x18];
+            unit = g_map_unit_ptrs[index];
+            source->field_18 = func_00129068((u8 *)source);
+            unit->unit_kind = source->field_18;
             group_index = 0;
-            { u8 *group_cursor = D_801969B8;
-            for (; group_index < 10; ++group_index, group_cursor += 11) {
+            { LegionRecord *group_cursor = g_legion_records;
+            for (; group_index < 10; ++group_index, group_cursor++) {
                 group = group_cursor;
                 slot = 0;
-                if (group[1]) {
+                if (group->flags) {
                     for (; slot < 5; ++slot) {
                         if (FIELD(group, u8, slot + 2) == index)
                             break;
@@ -262,11 +264,11 @@ after_primary:;
             }
             }
             if (group_index != 10)
-                group[9] = func_001291B4(group);
-            if (!(source[1] & 4))
+                group->move_type = func_001291B4((u8 *)group);
+            if (!(source->flags & 4))
                 continue;
             if (mode < 2) {
-                if (FIELD(unit, u32, 0) & 0x10)
+                if (unit->flags & 0x10)
                     func_801F6C48(unit);
             }
         }

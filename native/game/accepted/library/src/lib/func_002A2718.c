@@ -20,8 +20,8 @@ typedef struct {
     u8 *p34;
     void *p38;
 } Rec2A;
-extern Rec2A *D_802395B0;
-extern u8 *D_8022A974;
+extern Rec2A *g_cutscene_pose_dir;
+extern u8 *g_cutscene_scene_manager;
 void *func_00001330(u32 size);
 void *func_000016C4(void *p);
 u32 D_8009DAF4(u32 id);
@@ -44,7 +44,7 @@ void *func_002A2718(s32 id, u32 *idx, u8 *outPal, s32 side, u8 kind) {
     s32 flag;
     u32 size;
     for (i = 0; i < 40; i++) {
-        r = &D_802395B0[i];
+        r = &g_cutscene_pose_dir[i];
         if (r->id != id || r->kind != kind) {
             continue;
         }
@@ -57,12 +57,12 @@ void *func_002A2718(s32 id, u32 *idx, u8 *outPal, s32 side, u8 kind) {
             if (*(u16 *)img == 0x5554) {
                 flag = 0;
                 pal = (u8 *)r->p38 + (r->p34[n] << 9);
-                if ((*(u8 * *)((u8 *)(D_8022A974) + (0x1A48))) != ((void *)0) &&
-                    (*(s16 *)((u8 *)((*(u8 * *)((u8 *)(D_8022A974) + (0x1A48)))) + (4))) != side) {
+                if ((*(u8 * *)((u8 *)(g_cutscene_scene_manager) + (0x1A48))) != ((void *)0) &&
+                    (*(s16 *)((u8 *)((*(u8 * *)((u8 *)(g_cutscene_scene_manager) + (0x1A48)))) + (4))) != side) {
                     flag = D_801C2304() & 1;
                 }
-                if ((*(u8 * *)((u8 *)(D_8022A974) + (0x1CA4))) != ((void *)0)) {
-                    flag &= -(*(*(u8 * *)((u8 *)(D_8022A974) + (0x1CA4))) != 3);
+                if ((*(u8 * *)((u8 *)(g_cutscene_scene_manager) + (0x1CA4))) != ((void *)0)) {
+                    flag &= -(*(*(u8 * *)((u8 *)(g_cutscene_scene_manager) + (0x1CA4))) != 3);
                 }
                 res = D_801C15E0(img, kind < img[2] ? kind : 0, pal, r->p24 + n, flag);
                 func_000016C4(img);

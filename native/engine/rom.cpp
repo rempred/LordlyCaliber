@@ -6,6 +6,7 @@
 #include <bit>
 #include <cstring>
 #include <limits>
+#include <mutex>
 #include <vector>
 
 namespace lordly {
@@ -298,6 +299,8 @@ int Rom::revision() const {
     return u8(bytes_, 0x3f);
 }
 const QByteArray &Rom::sha256Hex() const {
+    static std::mutex hashMutex;
+    std::lock_guard<std::mutex> lock(hashMutex);
     if (sha256_.isEmpty())
         sha256_ = sha256(bytes_);
     return sha256_;

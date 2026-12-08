@@ -1,3 +1,4 @@
+#include "game/battle_clash.h"
 #include "game/battle_panel_draw.h"
 #include "game/combat_draw_commands.h"
 #include "game/image_1f_view.h"
@@ -11,9 +12,8 @@ typedef struct {
 
 extern void *D_801D0748[];
 extern CombatDrawCommand D_801CEC98[];
-extern u8 *D_801CE8BC;
+extern u8 *g_battle_scene_context;
 extern s16 D_801D0760;
-extern u8 D_801976D8;
 extern const double D_801D02C0;
 
 void *func_001F0A9C(s32);
@@ -24,8 +24,8 @@ s32 func_0020BF6C(void);
 void func_00209F74(s32, s32, s32, s32, s32);
 
 #define PAIR COMBAT_DRAW_PAIR
-#define FIELD32(offset) (*(u32 *)(D_801CE8BC + (offset)))
-#define PROGRESS ((BattleProgress *)D_801CE8BC)
+#define FIELD32(offset) (*(u32 *)(g_battle_scene_context + (offset)))
+#define PROGRESS ((BattleProgress *)g_battle_scene_context)
 #define PAL(image) ((u8 *)(image) + (func_00201E08((image)->unk0[3], (image)->w, (image)->h) + 8))
 #define LOAD_PAL(address, count) { \
     PAIR(0xFD100000, (u32)(address)); \
@@ -109,14 +109,14 @@ void func_002006E8(s32 left, s32 top, s32 panel_x, s32 panel_y)
     PAIR(0xFC119623, 0xFF2FFFFF);
     PAIR(0xE200001C, 0x00504240);
     LOAD_PAL(PAL(image), 0x0703C000);
-    if (D_801CE8BC[0x608C]) {
+    if (g_battle_scene_context[0x608C]) {
         PAIR(0xFA000000, 0xFFFFFFFF);
-        if (D_801CE8BC[0x608B] == 0)
+        if (g_battle_scene_context[0x608B] == 0)
             func_001F8DDC(image, 0, 8, image->w, 8, (320 - image->w) / 2, 220 - left);
-        else if (D_801CE8BC[0x608B] == 1)
+        else if (g_battle_scene_context[0x608B] == 1)
             func_001F8DDC(image, 0, 16, image->w, 8, (320 - image->w) / 2, 220 - left);
     }
-    if (D_801976D8 & 0x20) {
+    if (g_battle_clash_descriptor.flags & 0x20) {
         PAIR(0xFA000000, 0xFFFFFF00 | alpha);
         func_001F8DDC(image, 0, 0, image->w, 8, (320 - image->w) / 2, 230 - left);
     }

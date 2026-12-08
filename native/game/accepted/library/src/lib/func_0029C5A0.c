@@ -21,7 +21,7 @@ typedef struct {
     u8 unk1A4C[0x168];
     void *p1BB4[20];
 } Battle29;
-extern Battle29 *D_8022A974;
+extern Battle29 *g_cutscene_scene_manager;
 void func_0029C5A0(s32 i, s32 v) {
     s32 end;
     u8 *u;
@@ -32,7 +32,7 @@ void func_0029C5A0(s32 i, s32 v) {
         end = i + 1;
     }
     for (; i < end; i++) {
-        u = (*(u8 * *)((u8 *)(D_8022A974) + (0x18 + i * 4)));
+        u = (*(u8 * *)((u8 *)(g_cutscene_scene_manager) + (0x18 + i * 4)));
         if (u != ((void *)0)) {
             if (v != -1) {
                 (*(f32 *)((u8 *)(u) + (0x120))) = v;

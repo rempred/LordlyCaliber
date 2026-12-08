@@ -8,7 +8,7 @@ typedef struct {
 #define CHANNEL_BUFFER(channel) (((SoundBuffer *)(channel).unk40)->buffer)
 
 extern MusConfig D_8010A710;
-extern SoundChannel D_800EB0B0, D_800EB100, D_800EB150, D_800EB240, D_800EB290;
+extern SoundChannel g_bgm_sound_channel, D_800EB100, D_800EB150, D_800EB240, D_800EB290;
 extern u8 D_800EBB00[], D_80118760[], D_002BF250[];
 extern u8 *D_8016AF70, *D_80104700, *D_8016AF74;
 extern s32 D_80164760;
@@ -20,8 +20,8 @@ void func_00011440(void (*callback)(s16, s32));
 void func_0003f27c(void)
 {
     u8 *buffer;
-    CHANNEL_BUFFER(D_800EB0B0) = D_800EBB00;
-    buffer = CHANNEL_BUFFER(D_800EB0B0) + 0xA800;
+    CHANNEL_BUFFER(g_bgm_sound_channel) = D_800EBB00;
+    buffer = CHANNEL_BUFFER(g_bgm_sound_channel) + 0xA800;
     D_8016AF70 = buffer;
     D_80104700 = buffer;
     CHANNEL_BUFFER(D_800EB100) = buffer;

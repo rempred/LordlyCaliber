@@ -10,7 +10,7 @@ typedef unsigned int u32;
 typedef signed int s32;
 
 extern u8 D_801971F2[][25];
-extern u8 func_00043100(int primary_class, int alternate_class);
+extern u8 class_get_item_capacity(int primary_class, int alternate_class);
 
 /* Sum the member class values using the squad's persistent roster. */
 u32 func_0014F300(s32 source_word)
@@ -31,10 +31,10 @@ u32 func_0014F300(s32 source_word)
              * merges both source call sites into one emitted call. */
             if (uses_army_roster) {
                 u8 *row = (u8 *)0x80190000 + member_index * 56;
-                total += func_00043100(row[0x3BD1], row[0x3BD2]);
+                total += class_get_item_capacity(row[0x3BD1], row[0x3BD2]);
             } else {
                 u8 *row = lc_enemy_characters[member_index];
-                total += func_00043100(row[0x11], row[0x12]);
+                total += class_get_item_capacity(row[0x11], row[0x12]);
             }
         } else {
             if (!below_limit)

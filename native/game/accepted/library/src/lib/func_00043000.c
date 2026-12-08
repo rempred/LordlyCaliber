@@ -3,7 +3,7 @@ typedef unsigned char u8;
 typedef struct { u8 bytes[52]; } Record52;
 typedef struct BitRecordSet BitRecordSet;
 
-extern Record52 g_func_0019554C_records_52[];
+extern Record52 g_scenario_character_records[];
 extern BitRecordSet D_80187618;
 extern void boot_bitstream_descriptor_encode(u8 *buffer, BitRecordSet *set);
 extern void *func_00001330(unsigned int size);
@@ -19,12 +19,12 @@ void func_00043000(void *save_buffer)
     saved_names = func_00001330(100 * sizeof(*saved_names));
     for (record_index = 0; record_index < 100; record_index++) {
         saved_names[record_index] = func_00001330(16);
-        func_00023460(&g_func_0019554C_records_52[record_index], saved_names[record_index], 16);
-        func_00050918(saved_names[record_index], g_func_0019554C_records_52[record_index].bytes);
+        func_00023460(&g_scenario_character_records[record_index], saved_names[record_index], 16);
+        func_00050918(saved_names[record_index], g_scenario_character_records[record_index].bytes);
     }
     boot_bitstream_descriptor_encode(save_buffer, &D_80187618);
     for (record_index = 0; record_index < 100; record_index++) {
-        func_00023460(saved_names[record_index], &g_func_0019554C_records_52[record_index], 16);
+        func_00023460(saved_names[record_index], &g_scenario_character_records[record_index], 16);
         func_000016C4(saved_names[record_index]);
     }
     func_000016C4(saved_names);

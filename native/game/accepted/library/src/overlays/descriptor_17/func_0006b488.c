@@ -30,13 +30,13 @@ extern u8 D_801936B2, D_801936B3, D_801936B4, D_801936B5, D_801936B6;
 extern u8 D_80196AEC, D_8022A820, D_8022A821, D_801969B4, D_80197AFC;
 extern u8 D_801951A0, D_80196A9A, D_80197AE6, D_8019C8E8;
 extern SavedSelection D_800E9C08, D_801976F8;
-extern SoundChannel D_800EB0B0;
+extern SoundChannel g_bgm_sound_channel;
 
 void bzero(void *destination, unsigned int size);
 u16 func_0004f3c8(s8 *text);
 Panel *func_0005219c(Panel *panel, s16 x0, s16 y0, s16 x1, s16 y1);
 void func_00052284(Panel *panel);
-void func_00045d78(s32 flag, s32 value);
+void event_flag_set(s32 flag, s32 value);
 void func_000466f4(void);
 s32 func_0004813c(s32 value);
 void func_00048268(void);
@@ -147,7 +147,7 @@ void func_0006b488(void)
         D_8019C918++;
         break;
     case 1:
-        D_800EA604(&D_800EB0B0, 3);
+        D_800EA604(&g_bgm_sound_channel, 3);
         D_8022A820 = 2;
         D_8019C91A = 20;
         D_8019C918++;
@@ -184,7 +184,7 @@ void func_0006b488(void)
         D_8019C918++;
         break;
     case 7:
-        D_800EA604(&D_800EB0B0, 3);
+        D_800EA604(&g_bgm_sound_channel, 3);
         func_0006b11c();
         D_8019C918++;
         break;
@@ -343,16 +343,16 @@ void func_0006b488(void)
     case 20:
         D_8019C920 = 2;
         D_8019C91C = 6;
-        func_00045d78(11, 1);
-        D_800EA7E4(&D_800EB0B0, 4);
+        event_flag_set(11, 1);
+        D_800EA7E4(&g_bgm_sound_channel, 4);
         D_8019C918++;
         break;
     case 21:
-        D_800EA604(&D_800EB0B0, 6);
+        D_800EA604(&g_bgm_sound_channel, 6);
         D_8019C918 = 39;
         break;
     case 22:
-        D_800EA884(&D_800EB0B0, 64);
+        D_800EA884(&g_bgm_sound_channel, 64);
         D_8019C918++;
         /* fall through */
     case 23: {
@@ -427,7 +427,7 @@ void func_0006b488(void)
         }
         break;
     case 30:
-        D_800EA884(&D_800EB0B0, 128);
+        D_800EA884(&g_bgm_sound_channel, 128);
         D_8019C91A = 2;
         D_8019C918 = 17;
         break;
@@ -461,7 +461,7 @@ void func_0006b488(void)
         case 1:
             func_0006df34();
             D_80196A9A = 52;
-            func_00045d78(3, 1);
+            event_flag_set(3, 1);
             D_8019C918 = 34;
             break;
         }
@@ -496,12 +496,12 @@ void func_0006b488(void)
     }
     case 37:
         D_8019C91C = 2;
-        D_800EA7E4(&D_800EB0B0, 4);
-        func_00045d78(11, 1);
-        func_00045d78(5, 1);
-        func_00045d78(6, 1);
-        func_00045d78(7, 1);
-        func_00045d78(8, 1);
+        D_800EA7E4(&g_bgm_sound_channel, 4);
+        event_flag_set(11, 1);
+        event_flag_set(5, 1);
+        event_flag_set(6, 1);
+        event_flag_set(7, 1);
+        event_flag_set(8, 1);
         D_80186FF0 = 0;
         func_00048268();
         func_00048294();
@@ -538,7 +538,7 @@ void func_0006b488(void)
         D_8019C918++;
         break;
     case 42:
-        D_800EA7E4(&D_800EB0B0, 4);
+        D_800EA7E4(&g_bgm_sound_channel, 4);
         func_00049510();
         D_800E9C08 = D_801976F8;
         D_8022A820 = 1;

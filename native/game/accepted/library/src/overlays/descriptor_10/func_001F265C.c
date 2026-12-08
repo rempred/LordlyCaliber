@@ -6,11 +6,11 @@ typedef struct {
     signed char *name;
     u8 kind, element, effect1[4], effect2[4];
 } AttackData;
-extern AttackData D_8018AA7C[];
+extern AttackData g_attack_table[];
 extern CombatDrawCommand D_80186BD0[];
 extern u8 *D_801D0830;
 int func_0002C9E0(const char *, const char *);
-u8 func_00044370(int, int, int, int, u16);
+u8 attack_get_effective_element(int, int, int, int, u16);
 int func_00201B18(u32);
 u8 *func_001F0C24(u32);
 void *func_001F0A9C(int);
@@ -27,10 +27,10 @@ void func_001F265C(Panel *panel, int slot)
     u8 palette;
     Size1F *frame;
     for (attack = 1; attack < 159; attack++) {
-        if (func_0002C9E0((const char *)D_8018AA7C[attack].name,
+        if (func_0002C9E0((const char *)g_attack_table[attack].name,
                           (const char *)panel->content->rows[0]) == 0) break;
     }
-    palette = attack < 159 ? func_00044370((u8)attack, 0, 0, 0, 0) : 8;
+    palette = attack < 159 ? attack_get_effective_element((u8)attack, 0, 0, 0, 0) : 8;
     do {
         /* This switch scope preserves KMC's allocation of the palette and attack index. */
         switch (palette) {

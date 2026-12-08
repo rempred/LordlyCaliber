@@ -1,13 +1,6 @@
 #include "common/types.h"
+#include "game/map_unit.h"
 #include "game/unit_record_lookup.h"
-
-typedef struct {
-    u32 flags;
-    u8 pad04[0x1C];
-    u8 field20;
-    u8 pad21[0x53];
-    s32 site;
-} MapUnit;
 
 extern void func_800900C0(void *, s32);
 extern void func_80090010(void *, s32);
@@ -18,7 +11,6 @@ extern u8 D_00171EA0[], D_00177ED0[];
 extern u8 D_801F365D, D_80210219, D_801969BA[];
 extern s32 D_801F3658;
 extern s32 D_801F0DE0;
-extern MapUnit *D_801F0CB0[];
 extern void func_0013109C(s32);
 
 void func_0010B8E0(void)
@@ -36,11 +28,11 @@ void func_0010B8E0(void)
         selected = D_801F3658;
         D_801F0DE0 = 0x26;
     } while (0);
-    unit = D_801F0CB0[selected];
+    unit = g_map_unit_ptrs[selected];
     if (!(unit->flags & 0x40))
-        site = unit->site;
+        site = unit->location;
     else
-        site = D_801F0CB0[D_801969BA[func_0012E968(unit) * 11]]->site;
+        site = g_map_unit_ptrs[D_801969BA[func_0012E968(unit) * 11]]->location;
     func_0013109C((u16)site);
     D_80210219 = (D_80210219 & 0xF0) | 2;
     D_80210219 = (D_80210219 & 0x0F) | 0x20;

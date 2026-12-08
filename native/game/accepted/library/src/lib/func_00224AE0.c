@@ -1,20 +1,19 @@
-#include "common/types.h"
+#include "game/battle_clash.h"
 #include "game/battle_roster_types.h"
 
-extern u8 D_801976DC[];
-u8 *func_002247CC(s32 side);
-static __inline__ u8 *func_00224790(s32 side) {
-    u8 *descriptor = D_801976DC + 12;
+u8 *battle_find_side_legion_desc(s32 side);
+static __inline__ u8 *battle_get_active_side_legion_desc(s32 side) {
+    BattleSideSource *descriptor = &g_battle_side0_source + 1;
     if (!side) {
-        descriptor -= 12;
+        descriptor--;
     }
-    if (descriptor[1] & 1) {
-        return func_002247CC(side);
+    if (descriptor->flags & 1) {
+        return battle_find_side_legion_desc(side);
     }
     return ((void *)0);
 }
 static __inline__ u8 func_00224860(s32 side) {
-    u8 *legion = func_00224790(side);
+    u8 *legion = battle_get_active_side_legion_desc(side);
     if (legion) {
         return legion[8];
     }

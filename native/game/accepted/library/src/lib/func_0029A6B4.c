@@ -21,7 +21,7 @@ typedef struct {
     u8 unk1A4C[0x168];
     void *p1BB4[20];
 } Battle29;
-extern Battle29 *D_8022A974;
+extern Battle29 *g_cutscene_scene_manager;
 void *func_000016C4(void *p);
 typedef struct {
     s16 period;
@@ -35,15 +35,15 @@ void func_0029A6B4(void) {
     Drift29 *d;
     u8 *u;
     for (i = 0; i < 0x1C; i++) {
-        d = (*(Drift29 * *)((u8 *)(D_8022A974) + (0x1A50 + i * 4)));
+        d = (*(Drift29 * *)((u8 *)(g_cutscene_scene_manager) + (0x1A50 + i * 4)));
         if (d == ((void *)0)) {
             continue;
         }
         if (++d->count == d->total) {
             func_000016C4(d);
-            (*(Drift29 * *)((u8 *)(D_8022A974) + (0x1A50 + i * 4))) = ((void *)0);
+            (*(Drift29 * *)((u8 *)(g_cutscene_scene_manager) + (0x1A50 + i * 4))) = ((void *)0);
         } else {
-            u = (*(u8 * *)((u8 *)(D_8022A974) + (0x18 + i * 4)));
+            u = (*(u8 * *)((u8 *)(g_cutscene_scene_manager) + (0x18 + i * 4)));
             if (d->period == -1 || d->period - 1 == d->count % d->period) {
                 (*(f32 *)((u8 *)(u) + (0x120))) += d->delta;
                 if (!(u[0x145] & 4)) {

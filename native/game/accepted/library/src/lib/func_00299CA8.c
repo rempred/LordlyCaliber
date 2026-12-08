@@ -5,7 +5,7 @@ extern void func_00052284(struct Panel *);
 
 void func_00299CA8(u8 slot, s32 mode)
 {
-    PanelSlot *record = D_8022A974->slots[slot];
+    PanelSlot *record = g_cutscene_scene_manager->slots[slot];
     if (record != 0) {
         Panel *panel = record->panel;
         if (func_002836C8(slot) >= -4) {

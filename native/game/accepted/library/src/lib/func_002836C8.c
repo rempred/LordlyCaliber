@@ -3,7 +3,7 @@
 
 s32 func_002836C8(s32 slot)
 {
-    PanelSlot *record = D_8022A974->slots[slot];
+    PanelSlot *record = g_cutscene_scene_manager->slots[slot];
     Panel *panel;
     u8 found = 0;
 

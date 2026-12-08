@@ -28,7 +28,7 @@ typedef struct {
     ProjectionTransform *transforms[20];
 } ProjectionScene;
 
-#define SCENE ((ProjectionScene *)D_8022A974)
+#define SCENE ((ProjectionScene *)g_cutscene_scene_manager)
 void guScale(void *, float, float, float);
 void guTranslate(void *, float, float, float);
 void guRotate(void *, float, float, float, float);
@@ -55,7 +55,7 @@ void func_002AEB48(void)
     float view_angle = func_002AE654(scales, positions, &camera);
     u32 i;
     for (i = 0; i < 28; i++) {
-        ProjectedActor *actor = (ProjectedActor *)D_8022A974->actors[i];
+        ProjectedActor *actor = (ProjectedActor *)g_cutscene_scene_manager->actors[i];
         if (actor) {
             s32 slot = actor->transform_index;
             ProjectionTransform *transform;

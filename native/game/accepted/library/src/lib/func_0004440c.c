@@ -13,10 +13,10 @@ typedef s8 M2C_UNK8;
 typedef s16 M2C_UNK16;
 typedef s32 M2C_UNK32;
 typedef s64 M2C_UNK64;
-s32 func_00044130(s32, s32, M2C_UNK);
-int func_000454e0(s32);
-s32 func_00045934(s32, s32, s32, s32);
-s32 func_00045a50(u16, u16, u16, u16);
+s32 class_get_row_attack_id(s32, s32, M2C_UNK);
+int equipment_get_element(s32);
+s32 equipment_find_weapon(s32, s32, s32, s32);
+s32 equipment_find_spellbook(u16, u16, u16, u16);
 
 u8 func_0004440c(u8 *arg0, s32 arg1, s32 arg2, s32 arg3, u8 arg4, u16 arg5, u16 arg6, u16 arg7, u16 arg8) {
     u8 temp_a0_204;
@@ -140,13 +140,13 @@ u8 func_0004440c(u8 *arg0, s32 arg1, s32 arg2, s32 arg3, u8 arg4, u16 arg5, u16 
         temp_s4_177 = var_t0_13 & 0xFFFF;
         temp_s3_179 = var_t1_14 & 0xFFFF;
         temp_s2_181 = arg8 & 0xFFFF;
-        var_s1_184 = func_00045a50(temp_s5_175, temp_s4_177, temp_s3_179, temp_s2_181);
-        if ((var_s1_184 & 0xFFFF) || (var_s1_184 = func_00045934(temp_s5_175, temp_s4_177, temp_s3_179, temp_s2_181), var_v1_195 = arg3 - 0x2D, ((var_s1_184 & 0xFFFF) != 0))) {
-            local_result = func_000454e0(var_s1_184 & 0xFFFF);
+        var_s1_184 = equipment_find_spellbook(temp_s5_175, temp_s4_177, temp_s3_179, temp_s2_181);
+        if ((var_s1_184 & 0xFFFF) || (var_s1_184 = equipment_find_weapon(temp_s5_175, temp_s4_177, temp_s3_179, temp_s2_181), var_v1_195 = arg3 - 0x2D, ((var_s1_184 & 0xFFFF) != 0))) {
+            local_result = equipment_get_element(var_s1_184 & 0xFFFF);
             var_v1_195 = arg3 - 0x2D;
         }
         if ((((((u8) var_v1_195 < 2U) | ((temp_a0_204 = (u8) arg3), (temp_a0_204 == 0x2F))) != 0) || (temp_a0_204 == 0x30)) && (((var_s1_184 & 0xFFFF) == 0) || (((local_result == 0) | ((u8) local_result >= 8U)) != 0))) {
-            arg3 = func_00044130(saved_arg1 & 0xFF, saved_arg2 & 0xFF, 0);
+            arg3 = class_get_row_attack_id(saved_arg1 & 0xFF, saved_arg2 & 0xFF, 0);
             if (arg0 != 0) {
                 *arg0 = arg3;
             }

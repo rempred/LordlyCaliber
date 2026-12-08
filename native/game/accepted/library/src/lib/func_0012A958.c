@@ -1,21 +1,16 @@
+#include "game/army_records.h"
+#include "game/map_unit.h"
 #include "game/unit_record_lookup.h"
 
 #include "game/unit_cleanup.h"
 
-typedef unsigned char u8;
-typedef unsigned short u16;
-typedef unsigned int u32;
-typedef signed int s32;
 typedef float f32;
 typedef struct RuntimeUnit RuntimeUnit;
 
 #define FIELD(object, type, offset) (*(type *)((u8 *)(object) + (offset)))
 
-extern u8 D_801971F0[][25];
-extern u8 D_801969B8[][11];
-extern u8 D_80193AC0[];
-extern u16 D_8019532C[], D_80190EBC[];
-extern RuntimeUnit *D_801F0CB0[];
+extern u8 g_item_inventory[];
+extern u16 D_8019532C[], g_player_soldier_hp_table[];
 extern u32 func_0014F300(s32 source_word);
 extern s32 func_0012E9F4(void *unit);
 extern int func_00129068(u8 *record);
@@ -25,7 +20,7 @@ extern void func_00128E80(void);
 void func_0012A958(RuntimeUnit *unit)
 {
     u8 values[5];
-    u8 *source_record;
+    SquadRecord *source_record;
     s32 slot;
     /* The member cleanup and item comparison reuse a word in disjoint phases.
      * Separate locals rotate the pinned compiler's first-loop temporaries. */
@@ -33,10 +28,10 @@ void func_0012A958(RuntimeUnit *unit)
 
     if ((FIELD(unit, u32, 0) & 0x00020000) != 0)
         FIELD(unit, u32, 0) &= ~0x00020000U;
-    source_record = D_801971F0[FIELD(unit, u8, 4)];
-    source_record[1] &= ~4;
+    source_record = &g_squad_records[FIELD(unit, u8, 4)];
+    source_record->flags &= ~4;
     for (slot = 0; slot < 5; ++slot) {
-        u8 *entry = source_record + slot;
+        u8 *entry = (u8 *)source_record + slot;
         value = entry[2];
         if (value == 0)
             continue;
@@ -45,7 +40,7 @@ void func_0012A958(RuntimeUnit *unit)
             if (FIELD(unit, u8, 4) >= 30)
                 D_8019532C[value] = 0;
             else
-                D_80190EBC[value] = 0;
+                g_player_soldier_hp_table[value] = 0;
         } else {
             if (FIELD(unit, u8, 4) >= 30) {
                 u8 *class_row = (u8 *)0x80190000 + value * 52;
@@ -59,7 +54,7 @@ void func_0012A958(RuntimeUnit *unit)
     if (FIELD(unit, u8, 4) < 30) {
         s32 count = (u16)func_0014F300(FIELD(unit, u8, 4));
         for (slot = 0; slot < count; ++slot) {
-            u8 *carried = source_record + slot;
+            u8 *carried = (u8 *)source_record + slot;
             s32 item = carried[13];
             if (item != 0) {
                 u8 *inventory, *end;
@@ -67,7 +62,7 @@ void func_0012A958(RuntimeUnit *unit)
                 /* Keep the copied byte value before the pointer setup, then
                  * the offset before the end: this preserves the retail schedule. */
                 value = item;
-                inventory = D_80193AC0 + 2;
+                inventory = g_item_inventory + 2;
                 offset = 0;
                 end = inventory + 160;
                 do {
@@ -80,7 +75,7 @@ void func_0012A958(RuntimeUnit *unit)
                     offset += 4;
                 } while ((s32)inventory < (s32)end);
                 {
-                    u8 *clear_entry = source_record + slot;
+                    u8 *clear_entry = (u8 *)source_record + slot;
                     clear_entry[13] = 0;
                 }
             }
@@ -89,48 +84,48 @@ void func_0012A958(RuntimeUnit *unit)
     if ((FIELD(unit, u32, 0) & 0x40) != 0) {
         s32 row_index = func_0012E968(unit);
         s32 selector = func_0012E9F4(unit);
-        u8 *row = D_801969B8[row_index];
+        LegionRecord *row = &g_legion_records[row_index];
         if ((FIELD(unit, u32, 0) & 0x80) != 0) {
-            row[1] &= ~5;
-            D_801971F0[FIELD(unit, u8, 4)][1] &= ~2;
+            row->flags &= ~5;
+            g_squad_records[FIELD(unit, u8, 4)].flags &= ~2;
             for (slot = 0; slot < 5; ++slot) {
                 s32 source = *(u8 *)((u32)row + slot + 2);
-                RuntimeUnit *other;
+                MapUnit *other;
                 if (source == 0xFF)
                     continue;
-                other = D_801F0CB0[source];
-                FIELD(other, u32, 0) &= ~0x80U;
-                FIELD(other, u32, 0) &= ~0x40U;
-                FIELD(other, u32, 0) &= ~0x4000U;
-                FIELD(other, u32, 0) &= ~0x8000U;
-                FIELD(other, u32, 0) &= ~0x10000U;
-                if ((FIELD(other, u32, 0) & 8) == 0) {
+                other = g_map_unit_ptrs[source];
+                other->flags &= ~0x80U;
+                other->flags &= ~0x40U;
+                other->flags &= ~0x4000U;
+                other->flags &= ~0x8000U;
+                other->flags &= ~0x10000U;
+                if ((other->flags & 8) == 0) {
                     if (slot != 0)
-                        FIELD(other, u32, 0) |= 0x20000000;
+                        other->flags |= 0x20000000;
                 } else {
                     func_0010746C(other);
-                    FIELD(other, u32, 0) |= 0x00800000;
-                    FIELD(other, f32, 0x4C) = FIELD(other, f32, 8);
-                    FIELD(other, f32, 0x50) = FIELD(other, f32, 0xC);
-                    FIELD(other, f32, 0x54) = FIELD(other, f32, 0x10);
-                    FIELD(other, s32, 0x64) = FIELD(other, s32, 0x14);
+                    other->flags |= 0x00800000;
+                    other->dest_pos[0] = other->pos[0];
+                    other->dest_pos[1] = other->pos[1];
+                    other->dest_pos[2] = other->pos[2];
+                    other->home_tile = other->map_cell;
                 }
             }
         } else {
             switch (selector) {
             case 1:
-                row[3] = row[5];
-                row[5] = 0xFF;
+                row->squads[1] = row->squads[3];
+                row->squads[3] = 0xFF;
                 break;
             case 2:
-                row[4] = row[6];
-                row[6] = 0xFF;
+                row->squads[2] = row->squads[4];
+                row->squads[4] = 0xFF;
                 break;
             case 3:
-                row[5] = 0xFF;
+                row->squads[3] = 0xFF;
                 break;
             case 4:
-                row[6] = 0xFF;
+                row->squads[4] = 0xFF;
                 break;
             }
             FIELD(unit, u32, 0) &= ~0x40U;
@@ -144,10 +139,10 @@ void func_0012A958(RuntimeUnit *unit)
                 if (source == 0xFF)
                     values[slot] = 0;
                 else
-                    values[slot] = func_00129068(D_801971F0[source]);
+                    values[slot] = func_00129068((u8 *)&g_squad_records[source]);
             }
-            row[9] = func_00040f88(values[0], values[1], values[2], values[3], values[4]);
-            row[10] = 11 - func_0012E8EC(D_801F0CB0[row[2]]);
+            row->move_type = func_00040f88(values[0], values[1], values[2], values[3], values[4]);
+            row->field_0A = 11 - func_0012E8EC(g_map_unit_ptrs[row->squads[0]]);
         }
     } else {
         FIELD(unit, u8, 0x91) = 0;

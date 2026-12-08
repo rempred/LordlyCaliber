@@ -53,7 +53,7 @@ void func_001A1440(void)
         group = slot_group(slot);
         member = D_8021B4A8[slot];
         size = D_8021B4C0[slot];
-        if (((member != 0) & (member < 100)) && (D_80193BC0[member].status_flags & 2)) {
+        if (((member != 0) & (member < 100)) && (g_player_character_records[member].status_flags & 2)) {
             if (crosses || D_8021B4D6 >= 18)
                 flags |= 8;
         }
@@ -63,7 +63,7 @@ void func_001A1440(void)
                 if (need_check && (u8)func_001A11F8(selected_group, group) != 1 && member < 100)
                     flags |= 32;
             } else if (((selected_member != 0) & (selected_member < 100)) &&
-                       (D_80193BC0[selected_member].status_flags & 2)) {
+                       (g_player_character_records[selected_member].status_flags & 2)) {
                 need_check = crosses | (slot >= 18);
                 if (need_check)
                     flags |= 8;

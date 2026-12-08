@@ -15,7 +15,7 @@ extern Slot1CE *D_801B80C0;
 extern u16 D_800E8700;
 extern u16 D_800E8100;
 extern SoundChannel g_func_0015DF10_match;
-extern u8 D_800EB0B0[];
+extern u8 g_bgm_sound_channel[];
 extern s32 D_800E9C0A;
 extern void *D_801B80D8[];
 extern u32 D_801BA53C;
@@ -69,7 +69,7 @@ void func_001D1DAC(void) {
         }
     } else if (D_800E8100 & 0x9000) {
         D_800EA604(&g_func_0015DF10_match, 0);
-        D_800EA7E4((SoundChannel *)D_800EB0B0, 0x1E);
+        D_800EA7E4((SoundChannel *)g_bgm_sound_channel, 0x1E);
         for (i = 0; i < 3; i++) {
             if ((*flags >> i) & 1) {
                 break;

@@ -21,9 +21,9 @@ extern inline s32 func_0022257C(void *record, s32 a, s32 *out) {
 s32 D_801D9F8C(s32, s32, void *, s32, s32);
 s32 D_801C8E9C(u8 *u);
 s32 D_801D9F8C(s32, s32, void *, s32, s32);
-extern u8 *D_801CE8BC;
+extern u8 *g_battle_scene_context;
 s32 D_801D9F8C(s32, s32, void *, s32, s32);
-extern u8 *D_801CE8BC;
+extern u8 *g_battle_scene_context;
 void D_801D9FF0(s32 a, s32 b, u8 *c, s32 d, s32 e, s32 f, s32 g);
 void func_002244A8(u8 *m, s32 a, s32 pos, s32 c, s32 e) {
     u8 *busy[6];
@@ -36,7 +36,7 @@ void func_002244A8(u8 *m, s32 a, s32 pos, s32 c, s32 e) {
         n = 0;
         ((Msg21 *)m)->w94 = pos;
         for (i = 0; i < 20; i++) {
-            u = D_801CE8BC + 0x1C4 + i * 0xF8;
+            u = g_battle_scene_context + 0x1C4 + i * 0xF8;
             if ((*(s32 *)((u8 *)(u) + (0x40))) & 0x2000) {
                 busy[n++] = u;
             }
@@ -54,7 +54,7 @@ void func_002244A8(u8 *m, s32 a, s32 pos, s32 c, s32 e) {
         line = pos + (func_0022257C((Blob50 *)((*(u8 * *)((u8 *)(m) + (0))) + 0x44), 0x11, 0) + a);
         D_801D9F60(0xD, line, (s32)m, 0xFF);
         line += func_0022257C((Blob50 *)((*(u8 * *)((u8 *)(m) + (0))) + 0x44), 0x12, 0);
-        base = D_801CE8BC;
+        base = g_battle_scene_context;
         for (i = 0; i < 20; i++) {
             u = base + 0x1C4 + i * 0xF8;
             if ((*(s32 *)((u8 *)(u) + (0x48))) == 0 && (*(s32 *)((u8 *)(u) + (0x4C))) == 0) {

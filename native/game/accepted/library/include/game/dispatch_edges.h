@@ -24,6 +24,6 @@ typedef struct {
 } DispatchEdgeScene;
 
 extern DispatchEdges *D_8022A970;
-extern DispatchEdgeScene *D_8022A974;
+extern DispatchEdgeScene *g_cutscene_scene_manager;
 
 #endif

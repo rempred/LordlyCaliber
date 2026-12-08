@@ -29,7 +29,7 @@ typedef struct DrawObject {
     short field4E, field50, field52, field54;
 } DrawObject;
 extern void func_00022e90(float [4][4], float, float, float);
-extern u8 func_00043d1c(int, int);
+extern u8 class_get_unit_size(int, int);
 extern void func_0025FD90(short, short *, short *);
 extern int func_00205230(int, int);
 extern u8 *D_801D06F4;
@@ -233,7 +233,7 @@ int func_001F6098(DrawObject *object, DrawImage *secondary, int mode, int amount
                 u0 = 0;
                 u1 = decoded.record.field_0C - 1;
             }
-            if (func_00043d1c(BYTE(actor, 0x4B), BYTE(actor, 0x4F)) == 2) {
+            if (class_get_unit_size(BYTE(actor, 0x4B), BYTE(actor, 0x4F)) == 2) {
                 decoded.record.field_18 *= *(double *)0x801CFE10;
                 decoded.record.field_1C *= *(double *)0x801CFE10;
             }

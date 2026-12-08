@@ -1,7 +1,4 @@
-typedef unsigned char u8;
-typedef unsigned short u16;
-typedef signed int s32;
-extern u8 *D_801F0CB0[];
+#include "game/map_unit.h"
 typedef struct {
     u8 unk00[0x11];
     u8 cls;
@@ -31,13 +28,12 @@ extern Player132 D_80193BC0_copy[];
 extern Character D_80195560_copy[];
 extern s32 D_801EB2E0;
 extern u8 D_801F0C3C[];
-extern s32 D_801F367C;
 void func_00133490(u8 *u, s32 r);
 s32 func_00133700(u8 *u);
 s32 func_00133944(void *u);
 void func_00133234(void) {
     s32 i;
-    u8 *u;
+    MapUnit *u;
     s32 r;
     for (i = D_801EB2E0; i < D_801EB2E0 + 10; i++) {
         if (i >= 200) {
@@ -73,18 +69,18 @@ void func_00133234(void) {
     if (D_801EB2E0 >= 200) {
         D_801EB2E0 = 0;
     }
-    for (i = 0; i < D_801F367C; i++) {
-        u = D_801F0CB0[i];
-        if ((*(s32 *)((u8 *)(u) + (0))) & 0x10) {
-            if (!((*(s32 *)((u8 *)(u) + (0))) & 0x1000)) {
-                r = func_00133944(u);
+    for (i = 0; i < g_map_unit_active_count; i++) {
+        u = g_map_unit_ptrs[i];
+        if (u->flags & MAP_UNIT_FLAG_WAKEABLE) {
+            if (!(u->flags & MAP_UNIT_FLAG_NO_DORMANT)) {
+                r = func_00133944((u8 *)u);
                 if (r == -1) {
-                    r = func_00133700(u);
+                    r = func_00133700((u8 *)u);
                     if (r == -1) {
                         continue;
                     }
                 }
-                func_00133490(u, r);
+                func_00133490((u8 *)u, r);
             }
         }
     }

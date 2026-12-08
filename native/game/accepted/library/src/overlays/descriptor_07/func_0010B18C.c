@@ -1,13 +1,6 @@
 #include "common/types.h"
+#include "game/map_unit.h"
 #include "game/unit_record_lookup.h"
-
-typedef struct {
-    u32 flags;
-    u8 pad04[0x1C];
-    u8 field20;
-    u8 pad21[0x53];
-    s32 site;
-} MapUnit;
 
 extern void func_800900C0(void *, s32);
 extern void func_80090010(void *, s32);
@@ -17,7 +10,6 @@ extern u8 b040_icache_start[], b040_icache_end[], b040_dcache_start[], b040_dcac
 extern u8 D_00165FC0[], D_00171EA0[];
 extern u8 D_801F365D, D_80210219, D_801969BA[];
 extern s32 D_801F3658, D_801F0DE0;
-extern MapUnit *D_801F0CB0[];
 extern s32 D_801F1074, D_801F0DE8, D_801F0BAC;
 extern u8 D_801F3680, D_801F3674;
 extern s16 D_801F36D0;
@@ -26,15 +18,15 @@ extern void func_0015DF10(u32);
 
 void func_0010B18C(void)
 {
-    MapUnit *unit = D_801F0CB0[D_801F3658];
+    MapUnit *unit = g_map_unit_ptrs[D_801F3658];
     if (unit->flags & 0x40) {
         s32 member;
         D_801F1074 = D_801F3658;
         member = func_0012E950(D_801969BA[func_0012E968(unit) * 11]);
-        unit = D_801F0CB0[member];
+        unit = g_map_unit_ptrs[member];
         D_801F3658 = member;
     }
-    if (!unit->field20) {
+    if (!unit->field_20) {
         if (unit->flags & 0x40)
             D_801F3658 = D_801F1074;
         D_801F0DE0 = 9;

@@ -36,8 +36,8 @@ typedef struct BodyResident {
     BodyUnit units[0];
 } BodyResident;
 
-extern BodyScene *D_8022A974;
-extern BodyResident *D_801CE8BC;
+extern BodyScene *g_cutscene_scene_manager;
+extern BodyResident *g_battle_scene_context;
 extern void *resource_alloc(u32 bytes);
 extern s32 func_0020C120(void *unit);
 extern s32 func_002A9364(s32 slot, s32 sourceArt, s32 ownerContext, s32 animation,
@@ -55,12 +55,12 @@ void func_002ACFD8(s32 mode)
     s32 animation;
 
     /* KMC schedules this global load into the two-word entry preamble. */
-    states = D_8022A974->states;
+    states = g_cutscene_scene_manager->states;
     if (states == 0) {
         u8 n;
 
         states = resource_alloc(0x1D);
-        D_8022A974->states = states;
+        g_cutscene_scene_manager->states = states;
         for (n = 0; n < 0x1C; n++) {
             states[n] = 4;
         }
@@ -69,14 +69,14 @@ void func_002ACFD8(s32 mode)
     filter = mode % 3;
 
     for (i = 0; i < 0x1C; i++) {
-        actor = D_8022A974->actors[i];
+        actor = g_cutscene_scene_manager->actors[i];
         if (actor == 0) {
             continue;
         }
         if (actor->unitIndex == 0xFF) {
             continue;
         }
-        unit = &D_801CE8BC->units[actor->unitIndex];
+        unit = &g_battle_scene_context->units[actor->unitIndex];
         isLeader = battle_actor_is_side_one(unit) != 0;
         if (mode < 3) {
             if (isLeader == 0) {

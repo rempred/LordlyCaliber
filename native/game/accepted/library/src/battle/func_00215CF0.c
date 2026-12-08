@@ -1,3 +1,4 @@
+#include "game/battle_clash.h"
 #include "game/battle_scene_steps.h"
 #include "common/bcopy.h"
 
@@ -12,7 +13,7 @@ typedef s8 M2C_UNK8;
 typedef s16 M2C_UNK16;
 typedef s32 M2C_UNK32;
 typedef s64 M2C_UNK64;
-s32 func_00045df4(s16);
+s32 event_flag_test(s16);
 void func_00054e24(s32, u16, s16, s16, s16, s16, s16, s16, s16, s16);
 extern Panel *func_00055114(s32, u16, s32, s32, s16, s16, s16, s16, s16, s16, s16, s16);
 struct Opt1F;
@@ -36,9 +37,8 @@ extern u16 D_800E8700;
 extern u8 D_800E9C12;
 extern u8 D_800EB1F0[];
 extern u8 D_801936E0;
-extern u8 D_801976DC;
-extern u8 *D_801CE8BC;
-extern u8 *D_801CE8C0;
+extern u8 *g_battle_scene_context;
+extern u8 *g_battle_command_stream;
 extern s32 D_801CE8C4;
 extern u8 D_801CE902[];
 extern s16 D_801CE904[];
@@ -105,7 +105,7 @@ void func_00215CF0(void) {
     void *var_a0_247;
     void *var_v1_251;
 
-    temp_a2_8 = D_801CE8BC;
+    temp_a2_8 = g_battle_scene_context;
     temp_a1_14 = temp_a2_8 + (*(u8 *)((s8 *)(temp_a2_8) + (0x6072)));
     temp_v1_15 = (*(u8 *)((s8 *)(temp_a1_14) + (0x606E)));
     if (temp_v1_15 >= 2U) {
@@ -114,18 +114,18 @@ void func_00215CF0(void) {
     if (temp_v1_15 != 0) {
         goto block_10;
     }
-        if ((D_800E8100 & 0x8010) && (D_801976DC < 0x1EU)) {
+        if ((D_800E8100 & 0x8010) && (g_battle_side0_source.squad_index < 0x1EU)) {
             (*(u8 *)((s8 *)(temp_a1_14) + (0x606E))) = 1U;
-            (*(u8 *)((s8 *)(D_801CE8BC) + (0x608B))) = 0U;
+            (*(u8 *)((s8 *)(g_battle_scene_context) + (0x608B))) = 0U;
             goto block_10;
         }
         if (!(D_800E8100 & 0x2020)) {
             D_801CE8C4 = 1;
             return;
         }
-        temp_v0_47 = D_801CE8BC;
+        temp_v0_47 = g_battle_scene_context;
         (*(s8 *)((s8 *)((temp_v0_47 + (*(u8 *)((s8 *)(temp_v0_47) + (0x6072))))) + (0x606E))) = 1;
-        (*(u8 *)((s8 *)(D_801CE8BC) + (0x608B))) = 1U;
+        (*(u8 *)((s8 *)(g_battle_scene_context) + (0x608B))) = 1U;
 block_10:
         func_002159D0();
         return;
@@ -135,8 +135,8 @@ state_2:
         }
         if (D_801CE8C4 == 0) {
             func_0021AE6C(1.0f, 0);
-            (*(s8 *)((s8 *)(D_801CE8BC) + (0x608C))) = 0;
-            temp_a2_76 = D_801CE8BC;
+            (*(s8 *)((s8 *)(g_battle_scene_context) + (0x608C))) = 0;
+            temp_a2_76 = g_battle_scene_context;
             temp_v1_77 = (*(u8 *)((s8 *)(temp_a2_76) + (0x608B)));
             if (temp_v1_77 == 0) {
                 temp_v1_81 = temp_a2_76 + (*(u8 *)((s8 *)(temp_a2_76) + (0x6072)));
@@ -155,7 +155,7 @@ state_3:
         temp_a0_122 = D_800E8100;
         if (temp_a0_122 & 0x4000) {
             (*(u8 *)((s8 *)(temp_a1_14) + (0x606E))) = 0U;
-            (*(u8 *)((s8 *)(D_801CE8BC) + (0x6072))) = 0U;
+            (*(u8 *)((s8 *)(g_battle_scene_context) + (0x6072))) = 0U;
             D_801CE8C4 = 1;
             func_00208DC8(D_800EB1F0, 1);
             var_a0_resource = 0x6094;
@@ -190,10 +190,10 @@ block_25:
             temp_s0_172 = (*(u8 *)((s8 *)(temp_a2_8) + (0x6073)));
             if (temp_s0_172 == 0) {
                 if (func_0020BF6C() != 0) {
-                    (*(s8 *)((s8 *)(D_801CE8BC) + (0x606E))) = 0;
-                    (*(u8 *)((s8 *)(D_801CE8BC) + (0x6072))) = 0U;
+                    (*(s8 *)((s8 *)(g_battle_scene_context) + (0x606E))) = 0;
+                    (*(u8 *)((s8 *)(g_battle_scene_context) + (0x6072))) = 0U;
                     func_00208DC8(D_800EB1F0, 0);
-                    temp_v1_189 = D_801CE8BC;
+                    temp_v1_189 = g_battle_scene_context;
                     (*(u32 *)((s8 *)(temp_v1_189) + (0x1B0)))--;
                     if ((f64) (*(f32 *)((s8 *)(temp_v1_189) + (0x1AC))) == D_801E66A8) {
                         (*(f32 *)((s8 *)(temp_v1_189) + (0x1AC))) = 0.0f;
@@ -201,13 +201,13 @@ block_25:
                     func_0020BD5C(6);
                     return;
                 }
-                if ((*(u32 *)((s8 *)(D_801CE8BC) + (0x1B0))) != 0) {
+                if ((*(u32 *)((s8 *)(g_battle_scene_context) + (0x1B0))) != 0) {
                     if (func_00055234(0xA) == 0) {
-                        temp_v0_217 = D_801CE8BC;
+                        temp_v0_217 = g_battle_scene_context;
                         temp_v0_236 = (*(u8 *)((s8 *)(temp_v0_217) + (0x6073))) * 0x12;
                         var_a3_state3 = 0x6D;
                         func_00055114(0x20000, 0xA, (*(s8 *)((s8 *)(temp_v0_217) + (0x1C3))), -2, temp_v0_236 + 0x85, var_a3_state3, temp_v0_236 + 0x97, 0x83, 0x72, 0x55, 0xCE, 0x9B);
-                        var_v1_251 = D_801CE8BC;
+                        var_v1_251 = g_battle_scene_context;
                         var_v0_253 = (*(u8 *)((s8 *)(var_v1_251) + (0x6072)));
                         var_a0_247 = D_800EB1F0;
                         var_a1_247 = 0;
@@ -227,36 +227,36 @@ block_25:
                             var_a0_271 = 0x31033;
                             var_a1_272 = 0xB;
                             var_a3_274 = 0x6D;
-                            var_a2_287 = ((*(u8 *)((s8 *)(D_801CE8BC) + (0x6073))) * 0x12) + 0x85;
+                            var_a2_287 = ((*(u8 *)((s8 *)(g_battle_scene_context) + (0x6073))) * 0x12) + 0x85;
                             func_00054e24(var_a0_271, var_a1_272, var_a2_287, var_a3_274, var_a2_287 + 0x12, 0x83, 0x1E, 0x1E, 0x122, 0x46);
                             goto block_after_93;
                         }
                     } else {
-                        (*(s8 *)((s8 *)(D_801CE8BC) + (0x606E))) = 0;
-                        (*(u8 *)((s8 *)(D_801CE8BC) + (0x6072))) = 0U;
+                        (*(s8 *)((s8 *)(g_battle_scene_context) + (0x606E))) = 0;
+                        (*(u8 *)((s8 *)(g_battle_scene_context) + (0x6072))) = 0U;
                         func_00208DC8(D_800EB1F0, 0);
-                        temp_v1_302 = D_801CE8BC;
+                        temp_v1_302 = g_battle_scene_context;
                         (*(u32 *)((s8 *)(temp_v1_302) + (0x1B0))) -= 2;
                         if ((f64) (*(f32 *)((s8 *)(temp_v1_302) + (0x1AC))) == D_801E66B0) {
                             (*(f32 *)((s8 *)(temp_v1_302) + (0x1AC))) = 0.0f;
                         }
-                        (*(s8 *)((s8 *)(D_801CE8BC) + (0x6087))) = 1;
+                        (*(s8 *)((s8 *)(g_battle_scene_context) + (0x6087))) = 1;
                         D_801CE8C4 = (s32) temp_s0_172;
                         temp_s0_325 = func_80070F30(0x6094);
                         /* KMC workaround: this word-array clear and direct owner
                          * argument restore retail instruction order at this site.
                          * The allocator still precedes the owner read.
                          */
-                        ((s32 *)D_801CE8C0)[0x205] = 0;
-                        func_00023460(D_801CE8BC, temp_s0_325, 0x6094);
-                        temp_s1_335 = (*(u8 *)((s8 *)(D_801CE8C0) + (0x82E)));
+                        ((s32 *)g_battle_command_stream)[0x205] = 0;
+                        func_00023460(g_battle_scene_context, temp_s0_325, 0x6094);
+                        temp_s1_335 = (*(u8 *)((s8 *)(g_battle_command_stream) + (0x82E)));
                         func_801EFAAC();
-                        (*(u8 *)((s8 *)(D_801CE8C0) + (0x82E))) = temp_s1_335;
-                        func_00023460(temp_s0_325 + 0x1C4, D_801CE8BC + 0x1C4, 0x1360);
-                        func_00023460(temp_s0_325 + 0x1524, D_801CE8BC + 0x1524, 0x3C00);
-                        func_00023460(temp_s0_325 + 0x5124, D_801CE8BC + 0x5124, 0x19C);
-                        func_00023460(temp_s0_325 + 0x52C0, D_801CE8BC + 0x52C0, 0x400);
-                        (*(s32 *)((s8 *)(D_801CE8BC) + (0x56C0))) = (s32) (*(s32 *)((s8 *)(temp_s0_325) + (0x56C0)));
+                        (*(u8 *)((s8 *)(g_battle_command_stream) + (0x82E))) = temp_s1_335;
+                        func_00023460(temp_s0_325 + 0x1C4, g_battle_scene_context + 0x1C4, 0x1360);
+                        func_00023460(temp_s0_325 + 0x1524, g_battle_scene_context + 0x1524, 0x3C00);
+                        func_00023460(temp_s0_325 + 0x5124, g_battle_scene_context + 0x5124, 0x19C);
+                        func_00023460(temp_s0_325 + 0x52C0, g_battle_scene_context + 0x52C0, 0x400);
+                        (*(s32 *)((s8 *)(g_battle_scene_context) + (0x56C0))) = (s32) (*(s32 *)((s8 *)(temp_s0_325) + (0x56C0)));
                         func_800712C4(temp_s0_325);
                         battle_roster_write_back_members();
                         func_0020BD5C(1);
@@ -274,13 +274,13 @@ block_48:
                 func_00208DC8(D_800EB1F0, 7);
                 return;
 block_49:
-                (*(s8 *)((s8 *)(D_801CE8BC) + (0x57DC))) = var_s0_379;
+                (*(s8 *)((s8 *)(g_battle_scene_context) + (0x57DC))) = var_s0_379;
                 goto block_53;
 block_50:
                 var_s1_755 = 0;
-                (*(s8 *)((s8 *)(D_801CE8BC) + (0x57DC))) = 0;
+                (*(s8 *)((s8 *)(g_battle_scene_context) + (0x57DC))) = 0;
 loop_51:
-                if (func_00045df4(*(s16 *)((u8 *)D_801CE904 + var_s1_755)) != 0) {
+                if (event_flag_test(*(s16 *)((u8 *)D_801CE904 + var_s1_755)) != 0) {
                     goto block_49;
                 }
                 var_s0_379 += 1;
@@ -289,7 +289,7 @@ loop_51:
                     goto loop_51;
                 }
 block_53:
-                temp_a2_410 = D_801CE8BC;
+                temp_a2_410 = g_battle_scene_context;
                 (*(s32 *)((s8 *)(temp_a2_410) + (0x57D8))) = 0xFF;
                 temp_v0_417 = (*(u8 *)((s8 *)(temp_a2_410) + (0x6072))) + 1;
                 (*(u8 *)((s8 *)(temp_a2_410) + (0x6072))) = temp_v0_417;
@@ -308,7 +308,7 @@ block_54:
             return;
         }
         var_a3_state3 = 0x6D;
-        temp_v1_435 = (*(u8 *)((s8 *)(D_801CE8BC) + (0x6073)));
+        temp_v1_435 = (*(u8 *)((s8 *)(g_battle_scene_context) + (0x6073)));
         var_a2_287 = (temp_v1_435 * 0x12) + 0x85;
         if (temp_v1_435 != 0) {
             goto block_58;
@@ -317,7 +317,7 @@ block_54:
             goto block_59;
         }
 block_58:
-        var_a0_271 = ((*(u8 *)((s8 *)(D_801CE8BC) + (0x6073))) + 0x32) | 0x31000;
+        var_a0_271 = ((*(u8 *)((s8 *)(g_battle_scene_context) + (0x6073))) + 0x32) | 0x31000;
         goto block_60;
 block_59:
         var_a0_271 = 0x31035;
@@ -337,16 +337,16 @@ state_4:
         }
         if (temp_a0_477 < 4U) {
             (*(u32 *)((s8 *)(temp_a2_8) + (0x1C0))) = temp_a0_477;
-            temp_v1_493 = D_801976DC * 0x19;
+            temp_v1_493 = g_battle_side0_source.squad_index * 0x19;
             if (D_80197207[temp_v1_493] != temp_a0_477) {
                 D_80197207[temp_v1_493] = (s8) temp_a0_477;
-                temp_v1_503 = D_801CE8BC;
+                temp_v1_503 = g_battle_scene_context;
                 (*(u32 *)((s8 *)(temp_v1_503) + (0x1B0)))--;
                 if ((f64) (*(f32 *)((s8 *)(temp_v1_503) + (0x1AC))) == D_801E66B8) {
                     (*(f32 *)((s8 *)(temp_v1_503) + (0x1AC))) = 0.0f;
                 }
             }
-            temp_v0_517 = D_801CE8BC;
+            temp_v0_517 = g_battle_scene_context;
             (*(s8 *)((s8 *)((temp_v0_517 + (*(u8 *)((s8 *)(temp_v0_517) + (0x6072))))) + (0x606E))) = 0xA;
             return;
         }
@@ -361,7 +361,7 @@ state_4:
                 func_00054e24(var_a0_271, var_a1_272, var_a2_287, var_a3_274, 0xC8, var_a3_274, 0x1E, 0x1E, 0x122, 0x46);
                 goto block_after_93;
             }
-            temp_v1_dec4 = D_801CE8BC;
+            temp_v1_dec4 = g_battle_scene_context;
             (*(s8 *)((s8 *)(temp_v1_dec4) + (0x6072))) = (*(u8 *)((s8 *)(temp_v1_dec4) + (0x6072))) - 1;
             return;
         }
@@ -376,7 +376,7 @@ state_5:
         if (func_00055234(0x10B) != 0) {
             return;
         }
-        temp_v1_dec5 = D_801CE8BC;
+        temp_v1_dec5 = g_battle_scene_context;
         (*(s8 *)((s8 *)(temp_v1_dec5) + (0x6072))) = (*(u8 *)((s8 *)(temp_v1_dec5) + (0x6072))) - 1;
         return;
 state_6:
@@ -386,7 +386,7 @@ state_6:
         if (func_00055234(0x100A) != 0) {
             return;
         }
-        temp_v1_dec6 = D_801CE8BC;
+        temp_v1_dec6 = g_battle_scene_context;
         (*(s8 *)((s8 *)(temp_v1_dec6) + (0x6072))) = (*(u8 *)((s8 *)(temp_v1_dec6) + (0x6072))) - 1;
         return;
 state_7:
@@ -396,13 +396,13 @@ state_7:
         temp_v1_596 = D_800E8100;
         if (temp_v1_596 & 0x8000) {
             if (func_001F21A4((u8) (*(s8 *)((s8 *)(temp_a2_8) + (0x57DC)))) != 0) {
-                temp_v1_606 = D_801CE8BC;
+                temp_v1_606 = g_battle_scene_context;
                 (*(s32 *)((s8 *)(temp_v1_606) + (0x57D8))) = 0;
                 (*(s16 *)((s8 *)(temp_v1_606) + (0x6076))) = (s16) ((u8) (*(s8 *)((s8 *)(temp_v1_606) + (0x57DC))) | 0x8000);
                 func_00208DC8(D_800EB1F0, 0);
-                temp_v0_615 = D_801CE8BC;
+                temp_v0_615 = g_battle_scene_context;
                 (*(u8 *)((s8 *)(temp_v0_615) + (0x6072))) = 0U;
-                temp_v1_618 = D_801CE8BC;
+                temp_v1_618 = g_battle_scene_context;
                 (*(u32 *)((s8 *)(temp_v0_615) + (0x1B0))) = 0U;
                 (*(f32 *)((s8 *)(temp_v0_615) + (0x1AC))) = 0.0f;
                 (*(s8 *)((s8 *)((temp_v1_618 + (*(u8 *)((s8 *)(temp_v1_618) + (0x6072))))) + (0x606E))) = 0;
@@ -413,12 +413,12 @@ state_7:
             if (func_00055234(0x10B) == 0) {
                 func_00054e24(0x46077, 0xB, 0x96, 0x28, 0xAA, 0x3C, 0x1E, 0x1E, 0x122, 0x46);
                 temp_s0_653 = func_00055234(0x10B);
-                func_000238B0((char *)sp30, D_801E6694, func_000453e0((u8) (*(s8 *)((s8 *)(D_801CE8BC) + (0x57DC))) + 0x27));
+                func_000238B0((char *)sp30, D_801E6694, item_get_name((u8) (*(s8 *)((s8 *)(g_battle_scene_context) + (0x57DC))) + 0x27));
                 func_0002C950(temp_s0_653->content->text, sp30);
                 temp_v0_664 = temp_s0_653->content;
                 temp_v0_664->rows[0] = temp_v0_664->text;
                 temp_s0_653->content->field5F5 = 1;
-                var_v1_251 = D_801CE8BC;
+                var_v1_251 = g_battle_scene_context;
                 var_v0_253 = (*(u8 *)((s8 *)(var_v1_251) + (0x6072)));
                 var_a0_247 = D_800EB1F0;
                 var_a1_247 = 9;
@@ -431,7 +431,7 @@ state_7:
             }
             (*(s32 *)((s8 *)(temp_a2_8) + (0x57D8))) = 0;
             func_00208DC8(D_800EB1F0, 1);
-            temp_v1_684 = D_801CE8BC;
+            temp_v1_684 = g_battle_scene_context;
             (*(s16 *)((s8 *)(temp_v1_684) + (0x6076))) = 0;
             (*(s8 *)((s8 *)(temp_v1_684) + (0x6072))) = (*(u8 *)((s8 *)(temp_v1_684) + (0x6072))) - 1;
             return;
@@ -445,10 +445,10 @@ block_90:
             var_a1_272 = 0xC;
             var_a2_287 = 0x96;
             var_a3_274 = 0x28;
-            var_a0_271 = D_801CE902[(u8) (*(s8 *)(D_801CE8BC + 0x57DC)) * 6] | 0x3F000;
+            var_a0_271 = D_801CE902[(u8) (*(s8 *)(g_battle_scene_context + 0x57DC)) * 6] | 0x3F000;
             func_00054e24(var_a0_271, var_a1_272, var_a2_287, var_a3_274, 0xAA, 0x3C, 0x1E, 0x1E, 0x122, 0x46);
 block_after_93:
-            var_v1_251 = D_801CE8BC;
+            var_v1_251 = g_battle_scene_context;
             var_a0_247 = D_800EB1F0;
             var_a1_247 = 0;
             var_v0_253 = (*(u8 *)((s8 *)(var_v1_251) + (0x6072)));
@@ -465,7 +465,7 @@ block_96:
             if (!(D_800E8700 & 0xC00)) {
                 return;
             }
-            var_s0_752 = (u8) (*(s8 *)((s8 *)(D_801CE8BC) + (0x57DC)));
+            var_s0_752 = (u8) (*(s8 *)((s8 *)(g_battle_scene_context) + (0x57DC)));
             var_s1_755 = var_s0_752 * 6;
 loop_98:
             temp_v1_758 = D_800E8700;
@@ -498,18 +498,18 @@ block_107:
             var_s1_755 = 0;
             var_s0_752 = 0;
 block_108:
-            if (func_00045df4(*(s16 *)((u8 *)D_801CE904 + var_s1_755)) != 0) {
+            if (event_flag_test(*(s16 *)((u8 *)D_801CE904 + var_s1_755)) != 0) {
                 goto block_110;
             }
-            if ((u8) (*(s8 *)(D_801CE8BC + 0x57DC)) != var_s0_752) {
+            if ((u8) (*(s8 *)(g_battle_scene_context + 0x57DC)) != var_s0_752) {
                 goto loop_98;
             }
 block_110:
-            if ((u8) (*(s8 *)((s8 *)(D_801CE8BC) + (0x57DC))) == var_s0_752) {
+            if ((u8) (*(s8 *)((s8 *)(g_battle_scene_context) + (0x57DC))) == var_s0_752) {
                 return;
             }
             func_00208DC8(D_800EB1F0, 2);
-            (*(s8 *)((s8 *)(D_801CE8BC) + (0x57DC))) = (s8) var_s0_752;
+            (*(s8 *)((s8 *)(g_battle_scene_context) + (0x57DC))) = (s8) var_s0_752;
             return;
         }
         return;
@@ -534,36 +534,36 @@ state_11:
         if (func_00055234(0x100A) != 0) {
             goto state_11_tail;
         }
-        temp_v1_827 = D_801CE8BC;
+        temp_v1_827 = g_battle_scene_context;
         (*(u8 *)((s8 *)(temp_v1_827) + (0x6072))) = (u8) ((*(u8 *)((s8 *)(temp_v1_827) + (0x6072))) - 1);
 block_120:
-        (*(u8 *)((s8 *)(D_801CE8BC) + (0x6072))) = 0U;
-        temp_v0_836 = D_801CE8BC;
+        (*(u8 *)((s8 *)(g_battle_scene_context) + (0x6072))) = 0U;
+        temp_v0_836 = g_battle_scene_context;
         (*(s8 *)((s8 *)((temp_v0_836 + (*(u8 *)((s8 *)(temp_v0_836) + (0x6072))))) + (0x606E))) = 0;
         var_a0_resource = 0x6094;
         D_801CE8C4 = 1;
 block_122:
         temp_s0_850 = func_80070F30(var_a0_resource);
-        temp_a1_853 = D_801CE8BC;
+        temp_a1_853 = g_battle_scene_context;
         /* KMC scheduling workaround: identical operations in both arms.
          * The test disappears; no meaning is assigned to this owner bit.
          */
         if ((u32)temp_a1_853 & 1) {
-            (*(s32 *)((s8 *)(D_801CE8C0) + (0x814))) = 0;
+            (*(s32 *)((s8 *)(g_battle_command_stream) + (0x814))) = 0;
             func_00023460(temp_a1_853, temp_s0_850, 0x6094);
-            temp_s1_860 = (*(u8 *)((s8 *)(D_801CE8C0) + (0x82E)));
+            temp_s1_860 = (*(u8 *)((s8 *)(g_battle_command_stream) + (0x82E)));
         } else {
-            (*(s32 *)((s8 *)(D_801CE8C0) + (0x814))) = 0;
+            (*(s32 *)((s8 *)(g_battle_command_stream) + (0x814))) = 0;
             func_00023460(temp_a1_853, temp_s0_850, 0x6094);
-            temp_s1_860 = (*(u8 *)((s8 *)(D_801CE8C0) + (0x82E)));
+            temp_s1_860 = (*(u8 *)((s8 *)(g_battle_command_stream) + (0x82E)));
         }
         func_801EFAAC();
-        (*(u8 *)((s8 *)(D_801CE8C0) + (0x82E))) = temp_s1_860;
-        func_00023460(temp_s0_850 + 0x1C4, D_801CE8BC + 0x1C4, 0x1360);
-        func_00023460(temp_s0_850 + 0x1524, D_801CE8BC + 0x1524, 0x3C00);
-        func_00023460(temp_s0_850 + 0x5124, D_801CE8BC + 0x5124, 0x19C);
-        func_00023460(temp_s0_850 + 0x52C0, D_801CE8BC + 0x52C0, 0x400);
-        (*(s32 *)((s8 *)(D_801CE8BC) + (0x56C0))) = (s32) (*(s32 *)((s8 *)(temp_s0_850) + (0x56C0)));
+        (*(u8 *)((s8 *)(g_battle_command_stream) + (0x82E))) = temp_s1_860;
+        func_00023460(temp_s0_850 + 0x1C4, g_battle_scene_context + 0x1C4, 0x1360);
+        func_00023460(temp_s0_850 + 0x1524, g_battle_scene_context + 0x1524, 0x3C00);
+        func_00023460(temp_s0_850 + 0x5124, g_battle_scene_context + 0x5124, 0x19C);
+        func_00023460(temp_s0_850 + 0x52C0, g_battle_scene_context + 0x52C0, 0x400);
+        (*(s32 *)((s8 *)(g_battle_scene_context) + (0x56C0))) = (s32) (*(s32 *)((s8 *)(temp_s0_850) + (0x56C0)));
         func_800712C4(temp_s0_850);
 block_123:
         battle_roster_write_back_members();

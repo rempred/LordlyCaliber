@@ -1,20 +1,20 @@
+#include "game/battle_clash.h"
 #include "game/character_record.h"
 
 int func_0020BF7C(void);
 int func_0020BF8C(void);
-extern u8 D_801976E8[];
 #define STAGE (*(u8 *)0x801936A7)
 #define SQUAD_LEADER(i) (((u8 *)0x801971F2)[(i) * 25])
 #define CLASS(i) (((CharacterRecord *)0x80195560)[i].primary_class_id)
 
 int func_00213B50(void)
 {
-    int class_id = CLASS(SQUAD_LEADER(D_801976E8[0]));
+    int class_id = CLASS(SQUAD_LEADER(g_battle_side1_source.squad_index));
     if (func_0020BF7C() || func_0020BF8C())
         return 0;
     if (class_id == 0x87)
         return 1;
-    if (D_801976E8[0] == 31) {
+    if (g_battle_side1_source.squad_index == 31) {
         switch (STAGE) {
         case 0x27:
         case 0x2D:

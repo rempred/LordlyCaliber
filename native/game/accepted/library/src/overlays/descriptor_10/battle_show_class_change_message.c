@@ -1,8 +1,8 @@
+#include "game/battle_clash.h"
 #include "game/battle_record_flag.h"
 #include "game/battle_roster_record.h"
 
 #include "game/class_field_lookups.h"
-extern u8 D_801976DC;
 typedef struct {
     u8 record_bytes[0x38];
 } ArmyRosterNameRow;
@@ -11,7 +11,6 @@ typedef struct {
 } ScenarioRosterNameRow;
 extern ArmyRosterNameRow D_80193BC0_copy[];
 extern ScenarioRosterNameRow D_80195560_copy[];
-extern u8 D_801976E8;
 extern const char D_801CE890[];
 int func_000238B0(char *buf, const char *fmt, ...);
 void func_001F2E48(signed char *s, s32 side);
@@ -21,10 +20,10 @@ void battle_show_class_change_message(BattleRosterRecord *actor, BattleRosterRec
     u8 *character_name;
     s32 uses_army_roster;
     if (battle_actor_is_side_zero(actor)) {
-        s32 squad_source_index = D_801976DC;
+        s32 squad_source_index = g_battle_side0_source.squad_index;
         uses_army_roster = squad_source_index < 30;
     } else {
-        s32 squad_source_index = D_801976E8;
+        s32 squad_source_index = g_battle_side1_source.squad_index;
         uses_army_roster = squad_source_index < 30;
     }
     if (uses_army_roster) {

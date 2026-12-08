@@ -1,8 +1,5 @@
-typedef unsigned char u8;
-typedef unsigned int u32;
-typedef struct { u8 bytes[25]; } Record25;
+#include "game/army_records.h"
 
-extern Record25 g_func_001957D0_source_records[];
 extern int func_00129068(u8 *record);
 extern int func_00040f88(u8, u8, u8, u8, u8);
 
@@ -18,7 +15,7 @@ u8 func_001291B4(u8 *record)
         if (value == 0xFF)
             values[i] = 0;
         else
-            values[i] = func_00129068(g_func_001957D0_source_records[value].bytes);
+            values[i] = func_00129068((u8 *)&g_squad_records[value]);
     }
     return func_00040f88(values[0], values[1], values[2], values[3], values[4]);
 }

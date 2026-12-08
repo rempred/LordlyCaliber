@@ -54,7 +54,7 @@ for(const name of ['func_0021D7F0','func_0021E50C'])for(const [cls,expected]of (
  m.load(0x801d0840,candidate.subarray(0x213b10,0x24bca0));
  const spline=owners.find(s=>s.name==='func_0026C9CC');for(const p of spline.parts)m.load(p.address,candidate.subarray(p.start,p.start+p.size));
  const state=unit,actor=unit+0x1000,context=unit+0x2000;let allocation=unit+0x3000,count=null;
- m.w32(state+0x40,actor);m.w32(actor+0x48,cls);m.w32(actor+0x4c,cls);m.w32(b.D_801CE8BC,context);
+ m.w32(state+0x40,actor);m.w32(actor+0x48,cls);m.w32(actor+0x4c,cls);m.w32(b.g_cutscene_scene_manager??b.D_801CE8BC,context);
  m.w16(state+0x2c,10);m.set('a0',state);m.set('a1',0);m.set('a2',10);
  for(const key of ['func_00201670','func_002016F4'])if(b[key])m.trap(b[key],c=>c.setSingle(0,1));
  for(const key of ['func_00222190','func_00222344'])if(b[key])m.trap(b[key],c=>c.set('v0',60));

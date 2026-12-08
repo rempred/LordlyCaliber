@@ -28,16 +28,16 @@ typedef struct {
     u8 unk1A4C[0x168];
     void *p1BB4[20];
 } Battle29;
-extern Battle29 *D_8022A974;
+extern Battle29 *g_cutscene_scene_manager;
 s32 func_002A13EC(s32 a, s32 b, s32 c, s32 d);
 void *func_0002CD70(void *p, s32 c, u32 n);
 s32 func_0029A7C4(u8 i, s32 kind, s32 sub, s32 mode, s32 x, s32 y, s32 layer, s32 time, s32 flags) {
     u8 *e;
-    if ((*(u8 * *)((u8 *)(D_8022A974) + (0x1AC0 + i * 4))) != ((void *)0)) {
-        func_000016C4((*(u8 * *)((u8 *)(D_8022A974) + (0x1AC0 + i * 4))));
+    if ((*(u8 * *)((u8 *)(g_cutscene_scene_manager) + (0x1AC0 + i * 4))) != ((void *)0)) {
+        func_000016C4((*(u8 * *)((u8 *)(g_cutscene_scene_manager) + (0x1AC0 + i * 4))));
     }
     e = func_00001330(0x50);
-    (*(u8 * *)((u8 *)(D_8022A974) + (0x1AC0 + i * 4))) = e;
+    (*(u8 * *)((u8 *)(g_cutscene_scene_manager) + (0x1AC0 + i * 4))) = e;
     e[0x4A] = layer;
     (*(s32 *)((u8 *)(e) + (0x2C))) = i;
     if (kind != -1) {

@@ -11,9 +11,9 @@ s32 func_0020BFE4(void);
 s32 battle_actor_is_side_zero(void *);
 void *battle_roster_lookup_actor(unsigned int index);
 
-extern u8 *D_801CE8BC;
+extern u8 *g_battle_scene_context;
 extern s32 D_801CE8C4;
-extern u16 D_80190EBC[];
+extern u16 g_player_soldier_hp_table[];
 extern u16 D_8019532C[];
 
 void func_0021B0A0(void)
@@ -38,7 +38,7 @@ void func_0021B0A0(void)
     u16 *scenario_special_member_hp;
 
     actor_index = 0;
-    army_special_member_hp = D_80190EBC;
+    army_special_member_hp = g_player_soldier_hp_table;
     scenario_special_member_hp = D_8019532C;
     do {
         actor = battle_roster_lookup_actor(actor_index);
@@ -74,7 +74,7 @@ void func_0021B0A0(void)
         actor_index += 1;
     } while (actor_index < 0x14);
 
-    temp_a0_89 = D_801CE8BC;
+    temp_a0_89 = g_battle_scene_context;
     temp_v0_90 = *(u8 *)((s8 *)temp_a0_89 + 0x5744);
     if (temp_v0_90 != 0) {
         *(u8 *)((s8 *)temp_a0_89 + 0x5744) = temp_v0_90 - 1;
@@ -82,11 +82,11 @@ void func_0021B0A0(void)
         temp_a0_96 = *(Panel **)((s8 *)temp_a0_89 + 0x5748);
         if (temp_a0_96 != 0) {
             func_000521fc(temp_a0_96);
-            *(s32 *)((s8 *)D_801CE8BC + 0x5748) = 0;
+            *(s32 *)((s8 *)g_battle_scene_context + 0x5748) = 0;
         }
     }
 
-    temp_a0_106 = D_801CE8BC;
+    temp_a0_106 = g_battle_scene_context;
     temp_v0_107 = *(u8 *)((s8 *)temp_a0_106 + 0x5745);
     if (temp_v0_107 != 0) {
         *(u8 *)((s8 *)temp_a0_106 + 0x5745) = temp_v0_107 - 1;
@@ -94,11 +94,11 @@ void func_0021B0A0(void)
         temp_a0_113 = *(Panel **)((s8 *)temp_a0_106 + 0x574C);
         if (temp_a0_113 != 0) {
             func_000521fc(temp_a0_113);
-            *(s32 *)((s8 *)D_801CE8BC + 0x574C) = 0;
+            *(s32 *)((s8 *)g_battle_scene_context + 0x574C) = 0;
         }
     }
 
-    temp_a0_123 = D_801CE8BC;
+    temp_a0_123 = g_battle_scene_context;
     temp_v0_124 = *(u8 *)((s8 *)temp_a0_123 + 0x57D0);
     if (temp_v0_124 != 0) {
         *(u8 *)((s8 *)temp_a0_123 + 0x57D0) = temp_v0_124 - 1;
@@ -106,7 +106,7 @@ void func_0021B0A0(void)
         temp_a0_130 = *(Panel **)((s8 *)temp_a0_123 + 0x57D4);
         if (temp_a0_130 != 0) {
             func_000521fc(temp_a0_130);
-            *(s32 *)((s8 *)D_801CE8BC + 0x57D4) = 0;
+            *(s32 *)((s8 *)g_battle_scene_context + 0x57D4) = 0;
         }
     }
 

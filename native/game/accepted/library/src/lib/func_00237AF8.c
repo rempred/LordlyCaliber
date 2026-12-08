@@ -32,7 +32,7 @@ typedef struct {
     u8 count;
 } Stock22;
 extern ClassChange22 D_801F6A78[5];
-extern Stock22 D_80196B00[];
+extern Stock22 g_equipment_inventory[];
 extern u8 D_801936E0;
 unsigned int D_8016DFDC(int, int);
 unsigned int D_8016E030(int, int);
@@ -94,7 +94,7 @@ s32 func_00237AF8(BattleUnit *u, s32 k) {
                     eq[i] == u->equipment_slot_3) {
                     continue;
                 }
-                if (D_80196B00[s].count <= D_80196B00[s].equipped) {
+                if (g_equipment_inventory[s].count <= g_equipment_inventory[s].equipped) {
                     return 0;
                 }
             }

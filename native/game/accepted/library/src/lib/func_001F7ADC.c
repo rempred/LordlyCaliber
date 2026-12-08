@@ -20,7 +20,7 @@ typedef struct DrawPose {
 extern void func_00022e90(float [4][4], float, float, float);
 extern void func_00023018(void *, float, float, float);
 extern float func_0002d3b0(float);
-extern u8 func_00043d1c(int, int);
+extern u8 class_get_unit_size(int, int);
 extern u32 func_00201E38(int, u32);
 extern u32 func_00201E9C(int, u32);
 extern int func_00205484(int, int, int, int, int, u32, CombatPoseIndexedRecord *);
@@ -139,7 +139,7 @@ int func_001F7ADC(void *object, float referenceX, float scaleInput,
             left = decoded.record.field_04;
             top = -decoded.record.field_08;
             right = decoded.record.field_0C + left;
-            if (func_00043d1c(actor->primary_class_id.bytes.low, actor->secondary_class_id.bytes.low) == 2) {
+            if (class_get_unit_size(actor->primary_class_id.bytes.low, actor->secondary_class_id.bytes.low) == 2) {
                 decoded.record.field_18 *= *(double *)0x801D00C8;
                 decoded.record.field_1C *= *(double *)0x801D00C8;
             }

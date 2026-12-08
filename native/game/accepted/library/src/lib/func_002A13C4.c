@@ -29,10 +29,10 @@ typedef struct {
     BUnit *units[0x38];
     BObj *objs[1];
 } Battle;
-extern Battle *D_8022A974;
+extern Battle *g_cutscene_scene_manager;
 s32 func_002A13C4(s32 i) {
-    if (D_8022A974->objs[i] == ((void *)0)) {
+    if (g_cutscene_scene_manager->objs[i] == ((void *)0)) {
         return 0;
     }
-    return D_8022A974->objs[i]->hC;
+    return g_cutscene_scene_manager->objs[i]->hC;
 }

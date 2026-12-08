@@ -776,7 +776,9 @@ class AgentCliTests : public QObject {
                     QJsonObject{{"op", "assembly"}, {"offset", "0x002152FC"}, {"count", 4}},
                     QJsonObject{{"op", "xrefs"}, {"address", "0x801969b8"}, {"size", 110}, {"limit", 5}},
                     QJsonObject{{"op", "symbol"}, {"address", "0x801f0310"}},
-                    QJsonObject{{"op", "files"}, {"query", "func_002152fc"}}},
+                    QJsonObject{{"op", "files"}, {"query", "battle_set_result_phase"}},
+                    QJsonObject{{"op", "read"}, {"symbol", "battle_count_legion_support_soldiers"}, {"startLine", 1}, {"endLine", 25}},
+                    QJsonObject{{"op", "symbol"}, {"name", "battle_set_result_phase"}}},
                 libRoot, tools, readEdited);
             QVERIFY(!readEdited);
             QCOMPARE(discovery[0].toObject()["name"].toString(), QString("func_002152FC"));
@@ -788,8 +790,14 @@ class AgentCliTests : public QObject {
             QCOMPARE(discovery[4].toArray()[0].toObject()["address"].toInteger(),
                      discovery[5].toArray()[0].toObject()["address"].toInteger());
             QVERIFY(discovery[6].toObject()["incomingDataAccesses"].toObject()["total"].toInt() > 0);
-            QCOMPARE(discovery[7].toObject()["canonicalName"].toString(), QString("func_002335E0"));
+            QCOMPARE(discovery[7].toObject()["canonicalName"].toString(),
+                     QString("battle_count_legion_support_soldiers"));
             QVERIFY(!discovery[8].toArray().isEmpty());
+            QCOMPARE(discovery[9].toObject()["sourceKind"].toString(), QString("c"));
+            QCOMPARE(discovery[10].toObject()["canonicalName"].toString(),
+                     QString("battle_set_result_phase"));
+            QCOMPARE(discovery[10].toObject()["region"].toObject()["name"].toString(),
+                     QString("func_002152FC"));
 
             // Hex-string patch.put normalizes integers so changes & agent.edits never show ROM 0x0.
             const auto hexPut = runAgentCommands(

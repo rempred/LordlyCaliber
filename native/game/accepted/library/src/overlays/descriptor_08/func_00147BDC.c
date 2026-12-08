@@ -1,16 +1,12 @@
-typedef unsigned char u8;
-typedef unsigned short u16;
-typedef signed int s32;
-typedef unsigned int u32;
+#include "game/map_unit.h"
+
 void *func_000016C4(void *ptr);
 typedef struct {
     u32 flags;
     u8 unk04[0x6C];
     s32 unk70;
-} MapUnit;
+} Ovl08UnitArg;
 extern u8 *D_801FDA3C;
-extern s32 D_801F367C;
-extern MapUnit *D_801F0CB0[];
 typedef struct {
     s32 id;
     u16 flags;
@@ -19,11 +15,11 @@ typedef struct {
 } MapEntry;
 extern u16 D_801FDA32;
 extern MapEntry **D_801FDA34;
-extern inline s32 func_001461D4(MapUnit *u) {
-    s32 n = D_801F367C;
+extern inline s32 func_001461D4(Ovl08UnitArg *u) {
+    s32 n = g_map_unit_active_count;
     s32 i;
     for (i = 0; i < n; i++) {
-        if (D_801F0CB0[i] == u) {
+        if (g_map_unit_ptrs[i] == (MapUnit *)u) {
             return i;
         }
     }

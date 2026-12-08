@@ -1,8 +1,6 @@
 #include "common/types.h"
-#include "game/runtime_unit_source.h"
+#include "game/map_unit.h"
 
-extern s32 D_801F367C;
-extern RuntimeUnitSource *D_801F0CB0[];
 struct RuntimeUnit;
 void func_801F69FC(struct RuntimeUnit *unit);
 s32 func_801DD244(void);
@@ -24,9 +22,9 @@ s32 func_0010D1E8(void)
     /* The retail frame reserves 16 additional bytes without reading them. */
     u8 frame_padding[16];
 
-    for (index = 0; index < D_801F367C; index++) {
-        RuntimeUnitSource *unit = D_801F0CB0[index];
-        if ((unit->flags & 1) && unit->source_index < 30) {
+    for (index = 0; index < g_map_unit_active_count; index++) {
+        MapUnit *unit = g_map_unit_ptrs[index];
+        if ((unit->flags & 1) && unit->squad_index < 30) {
             if ((unit->flags & 0x30) == 0x30) {
                 count++;
             }

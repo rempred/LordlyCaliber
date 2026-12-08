@@ -1,10 +1,10 @@
 #include "game/sound_loader_calls.h"
-extern SoundChannel D_800EB0B0[];
+extern SoundChannel g_bgm_sound_channel[];
 s32 func_00011f08(s32 h);
 s32 func_00011e54(s32 h, s32 a);
 void func_0003f974(SoundChannel *ch) {
     if (!func_00011f08(ch->handle)) {
-        D_800EB0B0[0].unk38 = 0;
+        g_bgm_sound_channel[0].unk38 = 0;
         func_0003fa18(ch);
         return;
     }

@@ -10,7 +10,7 @@ typedef struct {
 } Selection;
 extern Selection *D_8021EF00;
 extern u8 D_800E7AB8;
-extern void *D_800E7A90;
+extern void *g_scenario_resource_containers;
 extern s16 D_800E7AD2;
 extern s16 D_800E7A36, D_800E7A38, D_800E7A3A, D_800E7A3C;
 extern u8 D_800E7A32[];
@@ -32,7 +32,7 @@ void func_0016D6A4(s32 slot)
     D_800E7A33 |= 1;
     *flags |= 9;
     D_8021EF00->choice = D_800E7AB8;
-    D_8021EF00->value = D_800E7A90;
+    D_8021EF00->value = g_scenario_resource_containers;
     D_8021EF00->tick = 0;
     D_8021EF00->field65 = 13;
     D_8021EF00->field66 = 0;

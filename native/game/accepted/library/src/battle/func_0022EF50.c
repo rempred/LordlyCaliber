@@ -6,10 +6,10 @@ typedef unsigned short u16;
 typedef signed int s32;
 typedef unsigned int u32;
 
-s32 func_00044130(s32, s32, s32);
-s32 func_00044358(s32);
+s32 class_get_row_attack_id(s32, s32, s32);
+s32 attack_get_category(s32);
 u8 func_0004440c(u8 *, s32, s32, s32, u8, u16, u16, u16, u16);
-s32 func_000454e0(s32);
+s32 equipment_get_element(s32);
 s32 func_0020144C(u8);
 u16 func_0020C448(void *);
 void *battle_roster_lookup_actor(u32);
@@ -33,16 +33,16 @@ void func_0022EF50(void *record)
     u8 special_selection;
     u8 chosen_code;
     u8 table_code;
-    initial_selection = func_00044130(
+    initial_selection = class_get_row_attack_id(
         actor->primary_class_id.bytes.low, actor->secondary_class_id.bytes.low,
         func_0020D434(actor->formation_row) & 0xFF);
     selected_code = initial_selection;
-    kind = func_00044358(initial_selection & 0xFF);
+    kind = attack_get_category(initial_selection & 0xFF);
     if (actor->secondary_class_id.word == 0xA4) {
-        special_selection = func_00044130(
+        special_selection = class_get_row_attack_id(
             actor->primary_class_id.bytes.low, 0xA4U, (*(u8 *)0x801CE8F8 % 3) & 0xFF);
         selected_code = special_selection;
-        kind = func_00044358(special_selection & 0xFF);
+        kind = attack_get_category(special_selection & 0xFF);
     }
     kind_range = kind - 3;
     if ((((u32) (kind_range & 0xFF) < 2U) | ((kind & 0xFF) == 5)) == 0) {
@@ -55,15 +55,15 @@ void func_0022EF50(void *record)
         selected_code = 0x39;
         if (other_record != 0) {
             *(s32 *)((u8 *)record + 0x7C) = 0x39;
-            score_39 = func_00237750(record, other_record, 0, 0, 2);
+            score_39 = battle_resolve_single_attack_amount(record, other_record, 0, 0, 2);
             *(s32 *)((u8 *)record + 0x7C) = 0x41;
-            score_41 = func_00237750(record, other_record, 0, 0, 2);
+            score_41 = battle_resolve_single_attack_amount(record, other_record, 0, 0, 2);
             *(s32 *)((u8 *)record + 0x7C) = 0x49;
-            score_49 = func_00237750(record, other_record, 0, 0, 2);
+            score_49 = battle_resolve_single_attack_amount(record, other_record, 0, 0, 2);
             *(s32 *)((u8 *)record + 0x7C) = 0x51;
-            score_51 = func_00237750(record, other_record, 0, 0, 2);
+            score_51 = battle_resolve_single_attack_amount(record, other_record, 0, 0, 2);
             *(s32 *)((u8 *)record + 0x7C) = 0x5D;
-            score_5d = func_00237750(record, other_record, 0, 0, 2);
+            score_5d = battle_resolve_single_attack_amount(record, other_record, 0, 0, 2);
             if ((score_39 >= score_41) & (score_39 >= score_49)) {
                 if ((score_39 >= score_51) & (score_39 >= score_5d)) {
                     selected_code = 0x39;
@@ -94,7 +94,7 @@ chosen:
     } else {
         initial_code &= 0xFF;
         if (initial_code == 0x91) {
-            table_index = func_000454e0(func_0020C448(record) & 0xFFFF) & 0xFF;
+            table_index = equipment_get_element(func_0020C448(record) & 0xFFFF) & 0xFF;
             switch (table_index) {
             case 1:
                 table_code = 0x93;

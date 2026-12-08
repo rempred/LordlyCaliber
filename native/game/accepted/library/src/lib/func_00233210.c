@@ -1,8 +1,5 @@
-typedef signed char s8;
-typedef unsigned char u8;
-typedef unsigned short u16;
-typedef signed int s32;
-typedef unsigned int u32;
+#include "game/battle_clash.h"
+
 typedef struct BattleObj {
     u8 unk00[0x18];
     s32 unk18;
@@ -15,9 +12,8 @@ typedef struct {
     u8 unk000[0x1C4];
     BattleUnit units[20];
 } BattleState;
-extern u8 D_801976DC[];
 s32 D_801C8B68(BattleUnit *u);
-extern BattleState *D_801CE8BC;
+extern BattleState *g_battle_scene_context;
 s32 D_801C8AEC(void);
 s32 D_801C8AFC(void);
 s32 D_801C8C74(BattleUnit *u);
@@ -37,7 +33,7 @@ s32 func_00233210(BattleUnit *a, BattleUnit *b) {
         D_801C8C74(a) != 0 || D_801C8C74(b) != 0) {
         return 0;
     }
-    if ((u8)*D_801976DC >= 30) {
+    if (g_battle_side0_source.squad_index >= 30) {
         return 0;
     }
     da = a->alignment - b->alignment;
@@ -54,7 +50,7 @@ s32 func_00233210(BattleUnit *a, BattleUnit *b) {
             break;
         }
     }
-    da += dl + D_801F6A00[(*(s32 *)((u8 *)(D_801CE8BC) + (0x1C0)))];
+    da += dl + D_801F6A00[(*(s32 *)((u8 *)(g_battle_scene_context) + (0x1C0)))];
     if (da > 5) {
         da = 5;
     }

@@ -1,14 +1,10 @@
+#include "game/map_unit.h"
 #include "game/ovl18_map_lookup.h"
-typedef unsigned char u8;
-typedef unsigned int u32;
-typedef signed int s32;
 typedef float f32;
 typedef double f64;
 typedef struct RuntimeUnit RuntimeUnit;
 
 #define UNIT_FIELD(type, offset) (*(type *)((u8 *)unit + (offset)))
-#define RECORD_FIELD(record, type, offset) (*(type *)((u8 *)(record) + (offset)))
-extern RuntimeUnit *D_801F0CB0[];
 extern f32 D_801F3A38;
 extern f64 D_801EE808;
 extern f64 D_801EE810;
@@ -28,12 +24,12 @@ f32 func_00128050(RuntimeUnit *unit)
             f64 half = D_801EE808;
 
             for (index = 0; UNIT_FIELD(s32 *, 0xA8)[index] != -1; index++) {
-                RuntimeUnit *target = D_801F0CB0[UNIT_FIELD(s32 *, 0xA8)[index]];
+                MapUnit *target = g_map_unit_ptrs[UNIT_FIELD(s32 *, 0xA8)[index]];
 
-                if ((RECORD_FIELD(target, u32, 0x00) & 0x11) == 0x11 &&
+                if ((target->flags & 0x11) == 0x11 &&
                     func_00147D44((s32)target) >= 200) {
-                    f32 dx = RECORD_FIELD(target, f32, 0x08) - UNIT_FIELD(f32, 0x08);
-                    f32 dz = -(RECORD_FIELD(target, f32, 0x10) - UNIT_FIELD(f32, 0x10));
+                    f32 dx = target->pos[0] - UNIT_FIELD(f32, 0x08);
+                    f32 dz = -(target->pos[2] - UNIT_FIELD(f32, 0x10));
                     f32 radius;
                     f32 angle;
 

@@ -2,10 +2,10 @@
 
 extern void *D_8018FC14;
 extern u8 D_8022A997;
-extern u8 *D_8022A974;
+extern u8 *g_cutscene_scene_manager;
 
-unsigned int func_0002def4(unsigned int resource);
-void *func_0002dfb8(void *destination, unsigned int resource);
+unsigned int resource_read_header_size(unsigned int resource);
+void *resource_dma_read(void *destination, unsigned int resource);
 void *resource_free(void *pointer);
 void *func_002B0BDC(s32 resource);
 
@@ -16,15 +16,15 @@ s16 func_002B0D30(s32 selector, s32 count_override)
     s32 *group;
     s16 member_index;
 
-    group_table = resource_alloc_tree_scan(func_0002def4(0x016B3D18));
-    func_0002dfb8(group_table, 0x016B3D18);
+    group_table = resource_alloc_tree_scan(resource_read_header_size(0x016B3D18));
+    resource_dma_read(group_table, 0x016B3D18);
 
     selector *= 4;
     selector += (s32)group_table;
-    packed_size = (s32)func_0002def4(*(s32 *)selector);
+    packed_size = (s32)resource_read_header_size(*(s32 *)selector);
     group = resource_alloc_tree_scan(packed_size);
     packed_size /= 4;
-    func_0002dfb8(group, *(s32 *)selector);
+    resource_dma_read(group, *(s32 *)selector);
     resource_free(group_table);
 
     if (count_override != 0) {
@@ -40,11 +40,11 @@ s16 func_002B0D30(s32 selector, s32 count_override)
             preloaded = D_8018FC14;
             if ((preloaded != 0) & (member_index == 0)) {
                 slot = (void **)((member_index * 4) +
-                                  (s32)D_8022A974);
+                                  (s32)g_cutscene_scene_manager);
                 D_8018FC14 = 0;
                 *(void **)((u8 *)slot + 0x1C04) = preloaded;
             } else {
-                *(void **)(D_8022A974 + 0x1C04 + (member_index * 4)) =
+                *(void **)(g_cutscene_scene_manager + 0x1C04 + (member_index * 4)) =
                     func_002B0BDC(group[member_index]);
             }
             member_index++;

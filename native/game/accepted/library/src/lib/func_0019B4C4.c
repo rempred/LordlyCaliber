@@ -6,8 +6,8 @@ typedef struct {
     u8 field03;
 } ShopEntry;
 
-extern ShopEntry D_80193AC0[];
-extern ShopEntry D_80196B00[];
+extern ShopEntry g_item_inventory[];
+extern ShopEntry g_equipment_inventory[];
 extern s32 func_8016B738(s32 item);
 extern s32 func_8016B6FC(s32 item);
 
@@ -24,27 +24,27 @@ void func_0019B4C4(u16 item, u32 amount, u8 mode)
         slot = func_8016B738(item);
         if (slot == 0x1FF) {
             for (index = 0; index < 40; index++) {
-                if (D_80193AC0[index].item == 0) {
-                    D_80193AC0[index].item = item;
-                    D_80193AC0[index].field03 += new_slot_amount;
+                if (g_item_inventory[index].item == 0) {
+                    g_item_inventory[index].item = item;
+                    g_item_inventory[index].field03 += new_slot_amount;
                     break;
                 }
             }
         } else {
-            D_80193AC0[slot].field03 += amount;
+            g_item_inventory[slot].field03 += amount;
         }
     } else {
         slot = func_8016B6FC(item);
         if (slot == 0x1FF) {
             for (index = 0; index < 278; index++) {
-                if (D_80196B00[index].item == 0) {
-                    D_80196B00[index].item = item;
-                    D_80196B00[index].field03 += new_slot_amount;
+                if (g_equipment_inventory[index].item == 0) {
+                    g_equipment_inventory[index].item = item;
+                    g_equipment_inventory[index].field03 += new_slot_amount;
                     break;
                 }
             }
         } else {
-            D_80196B00[slot].field03 += amount;
+            g_equipment_inventory[slot].field03 += amount;
         }
     }
 }

@@ -1,10 +1,8 @@
+#include "game/army_records.h"
+#include "game/map_unit.h"
 #include "game/unit_record_lookup.h"
 
 #include "game/unit_cleanup.h"
-
-typedef unsigned char u8;
-typedef unsigned int u32;
-typedef signed int s32;
 
 typedef struct DeploymentUnit {
     u32 flags;
@@ -18,12 +16,9 @@ typedef struct DeploymentUnit {
     u8 field91;
     u8 field92;
 } RuntimeUnit;
-typedef struct { u8 bytes[11]; } DeploymentRow11;
 
-extern DeploymentRow11 D_801969B8[];
 extern u8 D_801969BA[][11];
 extern u8 D_801971F1[][25];
-extern RuntimeUnit *D_801F0CB0[];
 extern u8 func_001291B4(u8 *row);
 
 static inline s32 row_index_for_unit(RuntimeUnit *unit)
@@ -31,8 +26,8 @@ static inline s32 row_index_for_unit(RuntimeUnit *unit)
     u32 source_index = unit->source_index;
     s32 row_index;
     for (row_index = 0; row_index < 10; row_index++) {
-        DeploymentRow11 *row = &D_801969B8[row_index];
-        u32 flags = row->bytes[1];
+        LegionRecord *row = &g_legion_records[row_index];
+        u32 flags = row->flags;
         s32 slot;
         if (!(flags & 1)) {
             continue;
@@ -45,7 +40,7 @@ static inline s32 row_index_for_unit(RuntimeUnit *unit)
             continue;
         }
         for (slot = 0; slot < 5; slot++) {
-            if (row->bytes[slot + 2] == source_index) {
+            if (row->squads[slot] == source_index) {
                 return row_index;
             }
         }
@@ -58,8 +53,8 @@ static inline s32 slot_index_for_unit(RuntimeUnit *unit)
     u32 source_index = unit->source_index;
     s32 row_index;
     for (row_index = 0; row_index < 10; row_index++) {
-        DeploymentRow11 *row = &D_801969B8[row_index];
-        u32 flags = row->bytes[1];
+        LegionRecord *row = &g_legion_records[row_index];
+        u32 flags = row->flags;
         s32 slot;
         if (!(flags & 1)) {
             continue;
@@ -72,7 +67,7 @@ static inline s32 slot_index_for_unit(RuntimeUnit *unit)
             continue;
         }
         for (slot = 0; slot < 5; slot++) {
-            if (row->bytes[slot + 2] == source_index) {
+            if (row->squads[slot] == source_index) {
                 return slot;
             }
         }
@@ -84,22 +79,22 @@ void func_0012F140(RuntimeUnit *unit)
 {
     if (unit->flags & 0x40) {
         s32 row_index = row_index_for_unit(unit);
-        DeploymentRow11 *row;
+        LegionRecord *row;
         s32 slot;
         slot_index_for_unit(unit);
-        row = &D_801969B8[row_index];
+        row = &g_legion_records[row_index];
         if (unit->flags & 0x80) {
-            row->bytes[1] &= ~1;
+            row->flags &= ~1;
             D_801971F1[unit->source_index][0] &= ~2;
             for (slot = 0; slot < 5; slot++) {
-                u32 source_index = row->bytes[slot + 2];
+                u32 source_index = row->squads[slot];
                 if (source_index != 0xFF) {
-                    RuntimeUnit *member = D_801F0CB0[source_index];
+                    MapUnit *member = g_map_unit_ptrs[source_index];
                     func_0010746C(member);
-                    member->field92 = 0;
-                    member->field91 = 0;
-                    member->field84 = -1;
-                    member->field80 = -1;
+                    member->bytes_90[2] = 0;
+                    member->bytes_90[1] = 0;
+                    member->words_7c[2] = -1;
+                    member->words_7c[1] = -1;
                     member->flags &= ~0x80;
                     member->flags &= ~0x40;
                     member->flags &= ~0x4000;
@@ -132,29 +127,29 @@ void func_0012F140(RuntimeUnit *unit)
                 unit->flags |= 0x02000000;
             }
             for (slot = 0; slot < 5; slot++) {
-                if (row->bytes[slot + 2] == unit->source_index) {
+                if (row->squads[slot] == unit->source_index) {
                     s32 shift_slot;
                     for (shift_slot = slot; shift_slot < 5; shift_slot++) {
                         if (shift_slot == 4) {
-                            row->bytes[6] = 0xFF;
+                            row->squads[4] = 0xFF;
                         } else {
-                            row->bytes[shift_slot + 2] = row->bytes[shift_slot + 3];
+                            row->squads[shift_slot] = row->squads[shift_slot + 1];
                         }
                     }
                     break;
                 }
             }
         }
-        row->bytes[9] = func_001291B4(row->bytes);
+        row->move_type = func_001291B4((u8 *)row);
         {
-            s32 new_row_index = func_0012E968(D_801F0CB0[row->bytes[2]]);
+            s32 new_row_index = func_0012E968(g_map_unit_ptrs[row->squads[0]]);
             s32 count = 0;
             const u8 *cursor = D_801969BA[new_row_index];
             const u8 *end = cursor + 5;
             do {
                 count += *cursor++ != 0xFF;
             } while ((s32)cursor < (s32)end);
-            row->bytes[10] = 11 - count;
+            row->field_0A = 11 - count;
         }
     }
 }

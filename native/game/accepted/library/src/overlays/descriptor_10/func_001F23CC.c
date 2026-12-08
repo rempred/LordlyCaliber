@@ -3,14 +3,14 @@
 typedef struct { u8 field00[4]; s16 flag; } PanelOption;
 extern PanelOption D_801CE900[];
 extern u8 D_801939CC;
-int func_00045df4(s16 flag);
+int event_flag_test(s16 flag);
 void func_001F22A8(Panel *panel, s32 selection);
 void *resource_alloc(u32 bytes);
 void memset_00023780(void *memory, s32 size);
 
 static inline PanelOption *enabled_option(s32 index)
 {
-    if (func_00045df4(D_801CE900[index].flag) && ((D_801939CC >> index) & 1))
+    if (event_flag_test(D_801CE900[index].flag) && ((D_801939CC >> index) & 1))
         return &D_801CE900[index];
     return 0;
 }

@@ -4,7 +4,7 @@ typedef unsigned char u8;
 typedef signed int s32;
 typedef float f32;
 void *func_000016C4(void *p);
-extern void *D_801CE8BC;
+extern void *g_battle_scene_context;
 extern u8 *D_8022C5C0;
 extern u8 D_8022C5C4;
 extern u8 D_801976DA;
@@ -23,7 +23,7 @@ void D_801C234C(void);
 void func_0027CDE0(void);
 void func_0027FCF0(void);
 void func_0027B450(void) {
-    if (D_801CE8BC != ((void *)0)) {
+    if (g_battle_scene_context != ((void *)0)) {
         D_801BE894();
         func_0027FCF0();
         func_0027CDE0();
@@ -48,7 +48,7 @@ void func_0027B450(void) {
         D_801C1D98();
         D_801C1A9C();
         D_801C234C();
-        func_000016C4(D_801CE8BC);
-        D_801CE8BC = ((void *)0);
+        func_000016C4(g_battle_scene_context);
+        g_battle_scene_context = ((void *)0);
     }
 }

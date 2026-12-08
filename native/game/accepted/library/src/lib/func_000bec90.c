@@ -20,7 +20,7 @@ s32 func_000bec90(s32 character_index_word, s32 target_equipment_word)
     if (target_equipment_word != 0) {
         slot = 0;
         character_index = character_index_word & 0xFF;
-        character = &D_80193BC0[character_index].record;
+        character = &g_player_character_records[character_index].record;
         slot_character = character;
         target_equipment = target_equipment_word;
         check = D_801EF288;

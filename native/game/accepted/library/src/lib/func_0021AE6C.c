@@ -4,8 +4,8 @@ typedef struct {
     unsigned int phase;
     unsigned int countdown[3];
 } BattleProgress;
-extern unsigned char *D_801CE8BC;
-#define PROGRESS ((BattleProgress *)D_801CE8BC)
+extern unsigned char *g_battle_scene_context;
+#define PROGRESS ((BattleProgress *)g_battle_scene_context)
 extern int func_0020BF7C(void);
 extern int func_0020BF8C(void);
 

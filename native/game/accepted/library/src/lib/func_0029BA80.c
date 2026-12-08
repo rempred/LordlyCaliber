@@ -25,7 +25,7 @@ typedef struct {
     u8 unk1A4C[0x168];
     void *p1BB4[20];
 } Battle29;
-extern Battle29 *D_8022A974;
+extern Battle29 *g_cutscene_scene_manager;
 void func_0029BA80(s32 i, s32 r, s32 g, s32 b, s32 a0, s32 a1, s32 a2, s32 dur, s32 time) {
     s16 j;
     s16 end;
@@ -37,12 +37,12 @@ void func_0029BA80(s32 i, s32 r, s32 g, s32 b, s32 a0, s32 a1, s32 a2, s32 dur, 
         end = i + 1;
     }
     for (; j < end; j++) {
-        if ((*(u8 * *)((u8 *)(D_8022A974) + (0x248 + j * 4))) != ((void *)0)) {
-            func_000016C4((*(u8 * *)((u8 *)(D_8022A974) + (0x248 + j * 4))));
+        if ((*(u8 * *)((u8 *)(g_cutscene_scene_manager) + (0x248 + j * 4))) != ((void *)0)) {
+            func_000016C4((*(u8 * *)((u8 *)(g_cutscene_scene_manager) + (0x248 + j * 4))));
         }
-        if (i != -1 || (*(u8 * *)((u8 *)(D_8022A974) + (0x18 + j * 4))) != ((void *)0)) {
+        if (i != -1 || (*(u8 * *)((u8 *)(g_cutscene_scene_manager) + (0x18 + j * 4))) != ((void *)0)) {
             rec = func_00001330(0xC);
-            (*(u8 * *)((u8 *)(D_8022A974) + (0x248 + j * 4))) = rec;
+            (*(u8 * *)((u8 *)(g_cutscene_scene_manager) + (0x248 + j * 4))) = rec;
             rec[0] = r;
             rec[1] = g;
             rec[2] = b;

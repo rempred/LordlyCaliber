@@ -1,6 +1,5 @@
-typedef unsigned char u8;
-typedef unsigned short u16;
-typedef signed int s32;
+#include "game/army_org.h"
+
 typedef struct {
     u8 unk00[0x11];
     u8 cls;
@@ -27,10 +26,10 @@ typedef struct {
     u8 pad[4];
 } PlayerChar;
 extern PlayerChar D_80193BC0_copy[];
-extern u8 *D_80196AF8;
 extern u8 D_80193BD1[][0x38];
 unsigned char D_8016DEC4(int, int);
-extern inline int func_000bba9c(void *record) {
+
+static inline int is_character_available(void *record) {
     Character *c = record;
     u8 r = 1;
     if (c->cls == 0 || (c->status & 4) || c->hp == 0) {
@@ -38,23 +37,24 @@ extern inline int func_000bba9c(void *record) {
     }
     return r;
 }
+
 u16 func_000bcc28(void) {
     s32 i;
     u16 n;
     for (i = 0, n = 0; i < 30; i++) {
-        u8 *g = D_80196AF8 + (0x117C + i * 0x36);
+        ArmyOrgSquad *g = (ArmyOrgSquad *)(g_army_org_workspace + (ARMY_ORG_OFFSETOF(ArmyOrgWorkspace, squads) + i * sizeof(ArmyOrgSquad)));
         u8 l;
-        if (g[3] == 0xFF) {
+        if (g->leader == 0xFF) {
             continue;
         }
-        l = (g + g[3])[4];
-        if (g[1] & 0x18) {
+        l = g->members[g->leader];
+        if (g->flags & 0x18) {
             continue;
         }
         if (D_8016DEC4(D_80193BD1[l][0], D_80193BD1[l][1]) != 2) {
             continue;
         }
-        if (func_000bba9c(&D_80193BC0_copy[(g + g[3])[4]].c) != 0) {
+        if (is_character_available(&D_80193BC0_copy[g->members[g->leader]].c) != 0) {
             n++;
         }
     }

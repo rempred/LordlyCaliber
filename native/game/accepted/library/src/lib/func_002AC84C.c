@@ -4,8 +4,8 @@
 
 typedef unsigned char u8;
 typedef signed int s32;
-extern u8 *D_8022A974;
-extern u8 *D_801CE8BC;
+extern u8 *g_cutscene_scene_manager;
+extern u8 *g_battle_scene_context;
 void func_002AC84C(s32 requested_body_slot, s32 class_word) {
     u8 slot = requested_body_slot;
     u8 class_byte = class_word;
@@ -19,7 +19,7 @@ void func_002AC84C(s32 requested_body_slot, s32 class_word) {
     actor_index = 0;
     roster_offset = 0x1C4;
     do {
-        primary_class_id = ((BattleRosterRecord *)(D_801CE8BC + roster_offset))->primary_class_id.word;
+        primary_class_id = ((BattleRosterRecord *)(g_battle_scene_context + roster_offset))->primary_class_id.word;
         if (primary_class_id != 0 && D_8016FF5C(primary_class_id, class_byte)) {
             break;
         }
@@ -27,7 +27,7 @@ void func_002AC84C(s32 requested_body_slot, s32 class_word) {
         roster_offset += 0xF8;
     } while (actor_index < 20);
     if (actor_index < 20) {
-        scene_bytes = D_8022A974;
+        scene_bytes = g_cutscene_scene_manager;
         for (body_slot = 0; body_slot < 28; body_slot++) {
             if ((*(u8 * *)((u8 *)(scene_bytes + body_slot * 4) + (0x18))) != ((void *)0) && (*(u8 * *)((u8 *)(scene_bytes + body_slot * 4) + (0x18)))[0x147] == actor_index) {
                 matching_body = (*(u8 * *)((u8 *)(scene_bytes + (u8)body_slot * 4) + (0x18)));

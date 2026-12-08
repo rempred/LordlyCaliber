@@ -33,7 +33,7 @@ typedef struct DrawObject {
     short field4E, field50, field52, field54;
 } DrawObject;
 extern void func_00022e90(float [4][4], float, float, float);
-extern u8 func_00043d1c(int, int);
+extern u8 class_get_unit_size(int, int);
 extern void func_0025FD90(short, short *, short *);
 extern int func_00205230(int, int);
 extern u8 *D_801D06F4;
@@ -78,7 +78,7 @@ extern int func_00201D8C(u32);
 extern int func_00201E08(int, int, int);
 extern void *func_00206888(int, CombatPoseIndexedRecord *, u32, u8 *);
 extern void *func_00206340(int, int, CombatPoseIndexedRecord *, int, int, int, u8 *);
-extern void *D_801CE8BC;
+extern void *g_battle_scene_context;
 extern CombatDrawCommand D_801CEA38[], D_801CEA48[], D_801CEA58[], D_801CEA68[];
 extern CombatDrawCommand D_801CEA78[], D_801CEA88[], D_801CEA98[];
 #define WIDTH(p) func_00201E9C((p)->format, (p)->width)
@@ -166,7 +166,7 @@ int func_001F3C00(void *input, int setup, int mode,
     blend.red = blend.green = blend.blue = 0.0f;
     PAIR(0xE200001C, 0x0C184240);
     if (optional) {
-        int counter = WORD(D_801CE8BC, 0x6080);
+        int counter = WORD(g_battle_scene_context, 0x6080);
         int width = WIDTH(optional);
         int end = WIDTH(optional) - 1;
         int maskWidth = func_00201D8C(optional->width);
@@ -299,7 +299,7 @@ int func_001F3C00(void *input, int setup, int mode,
         flags = BYTE(object, 0x15) ^ (decoded.record.field_14 & 3);
         if (flags & 1) { u0 = decoded.record.field_0C - 1; u1 = 0; }
         else { u0 = 0; u1 = decoded.record.field_0C - 1; }
-        if (func_00043d1c(actor->primary_class_id.bytes.low, actor->secondary_class_id.bytes.low) == 2) {
+        if (class_get_unit_size(actor->primary_class_id.bytes.low, actor->secondary_class_id.bytes.low) == 2) {
             decoded.record.field_18 *= *(double *)0x801CFE00;
             decoded.record.field_1C *= *(double *)0x801CFE00;
         }

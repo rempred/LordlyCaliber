@@ -1,10 +1,10 @@
 {
   "generator": "native/tools/generate-consumable-c.cjs",
   "source": "consumables/effects.c",
-  "sourceSha256": "5884499572e349b3576f241b15d2e790f2336987283344cd3694371e76c52057",
+  "sourceSha256": "ebe7c304aec5bf28424b8dee71e76986327b001a84608c7574f40ab81e83c3d8",
   "original": {
     "source": "game/accepted/library/src/lib/func_00041098.c",
-    "sourceSha256": "1C53A1B598CC99DE7B61595BBB4FF19EBFAEF721B1EC7358DC1025006E2B62FB",
+    "sourceSha256": "989A3ECEE0EB462D7F92678214EC3E641CA381D815935E1BA17E0876215E39E9",
     "start": 266392,
     "size": 1380
   },
@@ -13,8 +13,8 @@
   "padToOwner": true,
   "sha256": "6ee881489421af44cb9c666156eb314dca083ae3edf3ed9e1865e08aa7d107b3",
   "symbols": {
-    "D_80193BC0": 2149137344,
-    "D_80190EBC": 2149125820,
+    "g_player_character_records": 2149137344,
+    "g_player_soldier_hp_table": 2149125820,
     "D_80190F82": 2149126018,
     "D_80191010": 2149126160,
     "rand": 2148124620,
@@ -35,7 +35,7 @@
     {
       "name": "game/scenario_item_views.h",
       "source": "accepted/library/include/game/scenario_item_views.h",
-      "sha256": "c2b5f62e80f8fb9cd7f6cf35621bc23d751153436c04b8d66c76b97ee4848331"
+      "sha256": "217e75a5332399e47890bcd14778f25fe3007b9b0e121a1051a872d3eff94149"
     }
   ],
   "metadata": {
