@@ -1,5 +1,6 @@
 #pragma once
 #include "engine/rom.h"
+#include <QCoreApplication>
 #include <QDir>
 #include <QDirIterator>
 #include <QFile>
