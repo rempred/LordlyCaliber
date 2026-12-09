@@ -208,6 +208,12 @@ ShopEditor::ShopEditor(Project *project, QUndoStack *undo, std::function<void()>
     inventories->addWidget(makeInventory(true));
     inventories->addWidget(makeInventory(false));
     detail->addLayout(inventories, 1);
+    priceWarning_ = new QLabel;
+    priceWarning_->setObjectName("shopZeroPriceWarning");
+    priceWarning_->setWordWrap(true);
+    priceWarning_->setStyleSheet("color: #c62828; font-weight: 600;");
+    priceWarning_->hide();
+    detail->addWidget(priceWarning_);
     auto sample = new QGroupBox("Purchase preview");
     auto sampleForm = new QVBoxLayout(sample);
     auto inputs = new QHBoxLayout;
@@ -329,7 +335,8 @@ void ShopEditor::updatePurchase() {
     purchase_->setText(QString("%1 · %2 Goth each%3 · %4")
         .arg(itemName(previewEquipment_, id)).arg(price)
         .arg(dated ? " (set by game date)" : "")
-        .arg(limit ? QString("Can buy %1").arg(*limit) : QString("Quantity undefined at a zero price")));
+        .arg(limit ? QString("Can buy %1").arg(*limit)
+                   : QString("Warning: 0 Goth price crashes the game in shops (divide by zero). Set a positive price before exporting.")));
 }
 QString ShopEditor::itemName(bool equipment, int id) const {
     if (equipment)
@@ -482,6 +489,30 @@ void ShopEditor::refresh() {
     }
     if (!(previewEquipment_ ? equipment_ : consumables_).list->currentItem())
         previewEquipment_ = equipment_.list->currentItem() != nullptr;
+    if (priceWarning_) {
+        QStringList zeroPriced;
+        const auto &stock = project_->shops()->stock(id);
+        for (const auto item : stock.equipment) {
+            if (item == 250 || item >= project_->records(Table::Items).size()) continue;
+            if (u16(project_->record(Table::Items, item).bytes, 8) == 0)
+                zeroPriced << QString("%1 (Item %2)").arg(itemName(true, item)).arg(item);
+        }
+        for (const auto item : stock.consumables) {
+            if (item >= project_->records(Table::Consumables).size()) continue;
+            if (u16(project_->record(Table::Consumables, item).bytes, 6) == 0)
+                zeroPriced << QString("%1 (Consumable %2)").arg(itemName(false, item)).arg(item);
+        }
+        if (zeroPriced.isEmpty()) {
+            priceWarning_->clear();
+            priceWarning_->hide();
+        } else {
+            priceWarning_->setText(
+                QString("Warning: Zero-price stock crashes the game in shops (divide by zero): %1. "
+                        "Set a positive price before exporting.")
+                    .arg(zeroPriced.join(", ")));
+            priceWarning_->show();
+        }
+    }
     updatePurchase();
     notice_->clear();
 }

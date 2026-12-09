@@ -374,9 +374,9 @@ QJsonObject AnimationRoutes::json() const {
             {"pending", pending},
             {"equipmentVariants", QString::fromLatin1(equipmentVariants_.toHex())}};
 }
-void AnimationRoutes::apply(const QJsonObject &object) {
+void AnimationRoutes::apply(const QJsonObject &object, bool allowSourceMismatch) {
     if (object["version"].toInt() != 1 ||
-        object["sourceSha256"].toString().toLatin1() != sha256(source_) ||
+        (!allowSourceMismatch && object["sourceSha256"].toString().toLatin1() != sha256(source_)) ||
         !object["rows"].isObject())
         throw Error("Saved class-animation routes do not match their current ROM");
     auto next = *this;

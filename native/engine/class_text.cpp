@@ -1,4 +1,5 @@
 #include "engine/class_text.h"
+#include "engine/action_text.h"
 #include "engine/location_text.h"
 #include "engine/weapon_types.h"
 #include "engine/class_data.h"
@@ -79,6 +80,7 @@ static void verifyOwners(const Rom &rom, quint32 key, bool items) {
         const auto start = owner["start"].toInt();
         auto bytes = rom.bytes().mid(start, owner["size"].toInt());
         bytes = LocationTextPlacement::canonicalReferences(rom, bytes, start);
+        bytes = ActionTextPlacement::canonicalReferences(rom, bytes, start);
         bytes = canonicalWeaponTypeText(rom, bytes, start);
         if (classes)
             bytes = classes->canonicalReferences(bytes, start);
@@ -194,8 +196,26 @@ QByteArray linkClassText(const Rom &rom, const QByteArray &compiled, int count, 
         throw Error("Relocated description readback failed");
     return image;
 }
+QByteArray ClassTextPlacement::canonicalDescriptorReferences(const Rom &rom, QByteArray bytes,
+                                                             qsizetype start) {
+    if (rom.revision() != 0)
+        return bytes;
+    for (const bool isItems : {false, true}) {
+        const auto descOffset = isItems ? itemDescriptorOffset : descriptorOffset;
+        const auto header = rom.bytes().mid(descOffset, descriptorSize);
+        if (!header.startsWith("LC05TEXT"))
+            continue;
+        for (const auto &value : owners("owners", isItems)) {
+            const auto owner = value.toObject();
+            if (owner["start"].toInt() == start && owner["size"].toInt() == bytes.size())
+                bytes = relocate(owner, bytes, u32(header, 12) - keyBase, descOffset - keyBase);
+        }
+    }
+    return bytes;
+}
 QByteArray ClassTextPlacement::canonicalAll(const Rom &rom, QByteArray bytes, qsizetype start) {
     bytes = LocationTextPlacement::canonicalReferences(rom, bytes, start);
+    bytes = ActionTextPlacement::canonicalReferences(rom, bytes, start);
     for (const bool items : {false, true}) {
         const auto p = read(rom, items);
         if (p)

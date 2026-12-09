@@ -12,6 +12,7 @@ struct ClassTextPlacement {
     static constexpr quint32 itemDescriptorOffset = 0x2374310;
     static std::optional<ClassTextPlacement> read(const Rom &rom, bool items = false);
     static QByteArray canonicalAll(const Rom &, QByteArray owner, qsizetype start);
+    static QByteArray canonicalDescriptorReferences(const Rom &, QByteArray owner, qsizetype start);
     QByteArray canonicalReferences(const QByteArray &owner, qsizetype start) const;
 };
 // Compiled authored text is moved only when it outgrows the retail resource or

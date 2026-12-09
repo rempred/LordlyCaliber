@@ -86,6 +86,18 @@ function claims(){
   .match(/directoryWord\s*=\s*(0x[\da-f]+)/i);
  if(!locationText)throw Error('Location description directory declaration changed');
  add('location-descriptions','help resource directory',parseInt(locationText[1],16),4);
+ const actionTextH=fs.readFileSync(path.resolve(root,'../engine/action_text.h'),'utf8');
+ const actionDir=actionTextH.match(/directoryWord\s*=\s*(0x[\da-f]+)/i);
+ const actionFunc=actionTextH.match(/funcOwnerOffset\s*=\s*(0x[\da-f]+)/i);
+ const actionPairs=fs.readFileSync(path.resolve(root,'../engine/action_text.cpp'),'utf8')
+  .match(/funcPairs\{\{([^;]+)\}\}/);
+ if(!actionDir||!actionFunc||!actionPairs)throw Error('Action description relocation declarations changed');
+ add('action-descriptions','help resource directory',parseInt(actionDir[1],16),4);
+ const actionFuncBase=parseInt(actionFunc[1],16);
+ for(const pair of actionPairs[1].matchAll(/\{\s*(\d+)\s*,\s*(\d+)\s*\}/g)){
+  add('action-descriptions','55b28',actionFuncBase+Number(pair[1]),4);
+  add('action-descriptions','55b28',actionFuncBase+Number(pair[2]),4);
+ }
  const fieldSource=fs.readFileSync(path.resolve(root,'../engine/battlefield_clone.cpp'),'utf8');
  const modelLoads=fieldSource.match(/modelLoads\[\]\s*\{([^}]+)\}/);
  const rootUses=fieldSource.match(/resourceUses\[\]\s*\{([\s\S]+?)\};/);

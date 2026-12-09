@@ -1,4 +1,5 @@
 #include "engine/text.h"
+#include "engine/action_text.h"
 #include "engine/class_text.h"
 #include "engine/location_text.h"
 #include <QRegularExpression>
@@ -109,6 +110,7 @@ QMap<QString, TextBank> TextBank::load(const Rom &rom) {
     QMap<QString, TextBank> result;
     const auto classText = rom.revision() == 0 ? ClassTextPlacement::read(rom) : std::nullopt;
     const auto itemText = rom.revision() == 0 ? ClassTextPlacement::read(rom, true) : std::nullopt;
+    const auto actionText = rom.revision() == 0 ? ActionTextPlacement::read(rom) : std::nullopt;
     const auto locationText = LocationTextPlacement::read(rom);
     auto gap = rom.revision() == 0 ? 0x20248c2 : 0x2024516;
     for (const auto &spec : specs) {
@@ -121,6 +123,11 @@ QMap<QString, TextBank> TextBank::load(const Rom &rom) {
             bank.resource = Resource::load(rom, locationText->offset, locationText->allocation);
             bank.spec.capacity = int(locationText->allocation) - 8;
             bank.spec.allocation = int(locationText->allocation);
+        } else if (spec.id == "actions" && actionText) {
+            bank.resource = Resource::load(rom, actionText->offset, actionText->allocation);
+            bank.spec.count = int(actionText->count);
+            bank.spec.capacity = int(actionText->allocation) - 8;
+            bank.spec.allocation = int(actionText->allocation);
         } else if (placement) {
             bank.resource = Resource::load(rom, placement->offset, placement->allocation);
             bank.spec.count = int(placement->count);

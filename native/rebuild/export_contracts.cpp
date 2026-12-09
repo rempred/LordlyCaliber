@@ -43,12 +43,12 @@ const QJsonObject &catalog() {
 // existing internal checks; separate top-level writers get separate plan steps.
 const QMap<QString, QStringList> groups{
     {"class-runtime", {"classes/relocations.json", "items/relocations.json", "classes/save-owners.json",
-        "classes/text-owners.json", "items/text-owners.json", "combat-affinity", "consumable-trees",
+        "classes/text-owners.json", "items/text-owners.json", "action-descriptions", "combat-affinity", "consumable-trees",
         "custom-story-flags"}},
     {"custom-encounters", {"encounters/custom-owners/catalog.json"}},
     {"save-runtime", {"classes/save-owners.json"}},
     {"consumable-trees", {"consumable-trees"}},
-    {"descriptions", {"classes/text-owners.json", "items/text-owners.json", "location-descriptions"}},
+    {"descriptions", {"classes/text-owners.json", "items/text-owners.json", "location-descriptions", "action-descriptions"}},
     {"experience", {"tools/experience.json"}},
     {"shops", {"shops/owners.json"}},
     {"animation-overrides", {"art/animation-overrides.json"}},

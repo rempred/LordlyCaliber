@@ -1958,6 +1958,37 @@ class AgentCliTests : public QObject {
             QFAIL(e.what());
         }
     }
+    void customAttackHelpTextCli() {
+        const QString romFile = testRomPath();
+        if (romFile.isEmpty()) QSKIP("Master ROM not found");
+        try {
+            const auto rom = Rom::open(romFile);
+            auto p = Project::fromRom(rom);
+            const QString libRoot = QDir(LORDLY_SOURCE_DIR).filePath("game/accepted/library");
+            const QString tools = qEnvironmentVariable("LORDLY_N64_TOOLCHAIN");
+            bool edited = false;
+            const auto res = runAgentCommands(
+                p,
+                QJsonArray{
+                    QJsonObject{{"op", "create"},
+                                {"table", "attacks"},
+                                {"name", "Starfall"},
+                                {"template", 5}},
+                    QJsonObject{{"op", "text.set"},
+                                {"attackId", 159},
+                                {"text", "Calls down radiant starlight."}},
+                    QJsonObject{{"op", "text"}, {"attackId", 159}},
+                    QJsonObject{{"op", "text"}, {"bank", "actions"}, {"id", 159}}},
+                libRoot, tools, edited);
+            QVERIFY(edited);
+            QCOMPARE(res.size(), 4);
+            QCOMPARE(res[0].toInt(), 159);
+            QCOMPARE(res[2].toString(), QString("Calls down radiant starlight."));
+            QCOMPARE(res[3].toString(), QString("Calls down radiant starlight."));
+        } catch (const std::exception &e) {
+            QFAIL(e.what());
+        }
+    }
 };
 
 QTEST_MAIN(AgentCliTests)

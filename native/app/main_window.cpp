@@ -1131,6 +1131,9 @@ QWidget *MainWindow::createRecordWorkspace(Table table) {
     }
     auto editors = std::make_shared<QVector<ValueEditor *>>();
     QLabel *datedPriceNote = nullptr;
+    QLabel *zeroPriceNote = nullptr;
+    QLabel *equipTypeImpactNote = nullptr;
+    QLabel *multiWeaponNote = nullptr;
     QComboBox *equipmentLocks = nullptr;
     int equipmentLocksField = -1;
     QMap<QString, QFormLayout *> groups;
@@ -1204,11 +1207,35 @@ QWidget *MainWindow::createRecordWorkspace(Table table) {
         editor->setEnabled(false);
         editors->push_back(editor);
         groups[f.group]->addRow(f.label, editor);
+        if (table == Table::Items && f.key == "equipType") {
+            auto info = new QLabel;
+            equipTypeImpactNote = info;
+            info->setObjectName("itemEquipTypeImpactNote");
+            info->setWordWrap(true);
+            info->hide();
+            groups[f.group]->addRow(info);
+        }
         if (table == Table::Items && f.key == "price") {
             auto info = new QLabel("Annihilation’s shop price depends on the campaign date. Check it in Shops → Purchase preview.");
             datedPriceNote = info;
             info->setObjectName("datedShopPriceNote");
             info->setWordWrap(true);
+            groups[f.group]->addRow(info);
+            auto zero = new QLabel("Warning: 0 Goth items crash the game if stocked in a shop (divide by zero).");
+            zeroPriceNote = zero;
+            zero->setObjectName("zeroShopPriceWarning");
+            zero->setWordWrap(true);
+            zero->setStyleSheet("color: #c62828; font-weight: 600;");
+            zero->hide();
+            groups[f.group]->addRow(zero);
+        }
+        if (table == Table::Classes && f.key == "equipment3") {
+            auto info = new QLabel;
+            multiWeaponNote = info;
+            info->setObjectName("classMultiWeaponNote");
+            info->setWordWrap(true);
+            info->setStyleSheet("color: #b45309; font-weight: 600;");
+            info->hide();
             groups[f.group]->addRow(info);
         }
         if (table == Table::Items && f.key == "grade") {
@@ -1336,10 +1363,98 @@ QWidget *MainWindow::createRecordWorkspace(Table table) {
         scroll->setWidget(promotion);
         addInspectorPage(scroll, "Promotion");
     }
-    auto refresh = [this, table, selected, editors, datedPriceNote, promotion, effects, model, addClass, newClass,
+    auto refresh = [this, table, selected, editors, datedPriceNote, zeroPriceNote, equipTypeImpactNote, multiWeaponNote,
+                    promotion, effects, model, addClass, newClass,
                     addItem, newItem, renameClass, renameItem, renameConsumable, description, actionDescriptions, actionId, setup,
                     weaponStatus, weaponStatusHelp, equipmentLocks, equipmentLocksField, leaderAffinity, uniqueName, choosePersonalName, deleteRecord, editIcon] {
         if (datedPriceNote) datedPriceNote->setVisible(*selected == 250);
+        if (zeroPriceNote) {
+            const bool showZero = *selected >= 1 && *selected != 250 &&
+                                  *selected < project_->records(Table::Items).size() &&
+                                  u16(project_->record(Table::Items, *selected).bytes, 8) == 0;
+            zeroPriceNote->setVisible(showZero);
+        }
+        if (equipTypeImpactNote) {
+            if (*selected >= 1 && *selected < project_->records(Table::Items).size()) {
+                QStringList users;
+                for (const auto &cls : project_->records(Table::Classes)) {
+                    if (cls.id <= 0 || project_->contentDeleted("classes", cls.id)) continue;
+                    bool matched = false;
+                    for (int slot = 0; slot < 4; ++slot)
+                        if (u16(cls.bytes, 46 + slot * 2) == quint16(*selected)) matched = true;
+                    if (matched) users << cls.name.simplified();
+                }
+                if (users.isEmpty()) {
+                    equipTypeImpactNote->clear();
+                    equipTypeImpactNote->hide();
+                } else {
+                    const int total = int(users.size());
+                    const QString summary = total > 6
+                        ? users.mid(0, 6).join(", ") + QString(", and %1 more").arg(total - 6)
+                        : users.join(", ");
+                    const auto &rec = project_->record(Table::Items, *selected);
+                    const int origType = u8(rec.original, ItemData::equipmentTypeOffset);
+                    const int curType = u8(rec.bytes, ItemData::equipmentTypeOffset);
+                    const auto typeNames = project_->catalog()["EQUIP_TYPES"].toObject();
+                    auto typeName = [&](int t) {
+                        const auto n = typeNames[QString::number(t)].toString();
+                        return n.isEmpty() ? QString("Type %1").arg(t) : n;
+                    };
+                    if (curType != origType) {
+                        equipTypeImpactNote->setStyleSheet("color: #c62828; font-weight: 600;");
+                        equipTypeImpactNote->setText(
+                            QString("Warning: Equipment type changed from %1 to %2. This changes "
+                                    "the allowed gear category for %3 class(es) that equip this "
+                                    "item by default: %4.")
+                                .arg(typeName(origType), typeName(curType))
+                                .arg(total)
+                                .arg(summary));
+                    } else {
+                        equipTypeImpactNote->setStyleSheet("");
+                        equipTypeImpactNote->setText(
+                            QString("Default gear for %1 class(es) (%2). Changing Equipment type "
+                                    "changes what those classes can equip in that slot.")
+                                .arg(total)
+                                .arg(summary));
+                    }
+                    equipTypeImpactNote->show();
+                }
+            } else {
+                equipTypeImpactNote->clear();
+                equipTypeImpactNote->hide();
+            }
+        }
+        if (multiWeaponNote) {
+            if (*selected >= 1 && *selected < project_->records(Table::Classes).size()) {
+                static const char *const slotLabels[] = {"Weapon", "Body", "Off-hand", "Head"};
+                const auto &cls = project_->record(Table::Classes, *selected).bytes;
+                const auto &items = project_->records(Table::Items);
+                QStringList weaponSlots;
+                for (int slot = 0; slot < 4; ++slot) {
+                    const int itemId = u16(cls, 46 + slot * 2);
+                    if (itemId >= 1 && itemId < items.size() &&
+                        WeaponStatus::isWeapon(items[itemId].bytes)) {
+                        weaponSlots << QString("%1 (%2)")
+                                           .arg(slotLabels[slot], items[itemId].name.simplified());
+                    }
+                }
+                if (weaponSlots.size() >= 2) {
+                    multiWeaponNote->setText(
+                        QString("Note: Multiple weapon slots equipped (%1). In battle, OB64 uses "
+                                "only the first weapon slot (%2) for attack element and "
+                                "status-on-hit effects; later weapon slots still grant stats and "
+                                "resistances, but their element and status-on-hit will not apply.")
+                            .arg(weaponSlots.join(", "), weaponSlots.first()));
+                    multiWeaponNote->show();
+                } else {
+                    multiWeaponNote->clear();
+                    multiWeaponNote->hide();
+                }
+            } else {
+                multiWeaponNote->clear();
+                multiWeaponNote->hide();
+            }
+        }
         if (deleteRecord) deleteRecord->setEnabled(*selected >= (table==Table::Classes?165:278) && !project_->contentDeleted(tableKey(table),*selected));
         if (newItem)
             newItem->setEnabled(project_->nextContentId("items",model->rowCount()) < ItemData::maximumCount);

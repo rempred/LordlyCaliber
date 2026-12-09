@@ -169,6 +169,8 @@ void Project::deleteCustomContent(const QString &kind,int id) {
             next.attacks_->rename(id,"Unused",false);auto cleared=next.attacks_->entry(5);
             cleared.nameGroup=next.attacks_->entry(id).nameGroup;cleared.name="Unused";cleared.dynamicName=false;
             next.attacks_->set(id,cleared);
+            if(next.texts_.contains("actions") && id>=0 && id<next.texts_["actions"].entries.size())
+                next.texts_["actions"].entries[id].bytes={};
         } else if(kind=="shops") next.shops_->setStock(id,{});
         else if(kind=="pools") {
             for(int pool=1;pool<=Encounters::poolCount;++pool)next.encounters_->setPair(pool,id,0,0,next.records(Table::Classes).size());
@@ -180,14 +182,21 @@ void Project::deleteCustomContent(const QString &kind,int id) {
     *this=std::move(next);
 }
 int Project::createAttack(const QString &name,int source) {
-    auto next=*this;next.loadAttacks();const int id=next.nextContentId("attacks",next.attacks_->entries().size());
+    auto next=*this;next.loadAttacks();next.loadTexts();
+    const int id=next.nextContentId("attacks",next.attacks_->entries().size());
     if(id==next.attacks_->entries().size())next.attacks_->duplicate(source,name);
     else {
         next.attacks_->rename(id,name,false);auto value=next.attacks_->entry(source);
         value.name=next.attacks_->entry(id).name;value.nameGroup=next.attacks_->entry(id).nameGroup;value.dynamicName=false;
         next.attacks_->set(id,value);next.markContentDeleted("attacks",id,false);
     }
-    next.setAttacks(next.attacks_->json());*this=std::move(next);return id;
+    next.setAttacks(next.attacks_->json());
+    if(next.rom().revision()==0 && next.texts_.contains("actions")) {
+        auto &entries=next.texts_["actions"].entries;
+        if(source>=0 && source<entries.size() && id>=0 && id<entries.size())
+            entries[id].bytes=entries[source].bytes;
+    }
+    *this=std::move(next);return id;
 }
 int Project::createShop() {
     loadShops();const int id=nextContentId("shops",shops_->size());

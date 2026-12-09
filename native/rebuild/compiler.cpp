@@ -22,6 +22,7 @@
 #include "rebuild/pose_runtime.h"
 #include "rebuild/body_visual_policy.h"
 #include "engine/body_visual_policy.h"
+#include "engine/action_text.h"
 #include "engine/class_text.h"
 #include "engine/location_text.h"
 #include "engine/scenario_battlefields.h"
@@ -1429,6 +1430,44 @@ BuildResult rebuild(const Project &input, const QString &toolsRoot, const QStrin
             }
         }
     }
+    if (p.rom().revision() == 0) {
+        bool zeroPriceEdited = false;
+        for (const auto &row : p.records(Table::Items))
+            if (row.id > 0 && row.id != 250 && row.bytes != row.original &&
+                u16(row.bytes, 8) == 0)
+                zeroPriceEdited = true;
+        for (const auto &row : p.records(Table::Consumables))
+            if (row.id > 0 && row.bytes != row.original && u16(row.bytes, 6) == 0)
+                zeroPriceEdited = true;
+        if (p.shops() || zeroPriceEdited) {
+            const auto shops = p.shops() ? *p.shops() : Shops::load(p.rom());
+            for (int shopId = 1; shopId < shops.size(); ++shopId) {
+                if (p.contentDeleted("shops", shopId)) continue;
+                const auto &stock = shops.stock(shopId);
+                for (const auto itemId : stock.equipment) {
+                    if (itemId == 250 || itemId >= p.records(Table::Items).size()) continue;
+                    if (u16(p.record(Table::Items, itemId).bytes, 8) == 0)
+                        throw Error(QString("Shop %1 stocks %2 (Item %3) with a 0 Goth price, "
+                                            "which crashes the game in shops. Set a positive "
+                                            "price in Items or remove it from the shop.")
+                                        .arg(shopId)
+                                        .arg(p.record(Table::Items, itemId).name.simplified())
+                                        .arg(itemId));
+                }
+                for (const auto itemId : stock.consumables) {
+                    if (itemId >= p.records(Table::Consumables).size()) continue;
+                    if (u16(p.record(Table::Consumables, itemId).bytes, 6) == 0)
+                        throw Error(QString("Shop %1 stocks %2 (Consumable %3) with a 0 Goth "
+                                            "price, which crashes the game in shops. Set a "
+                                            "positive price in Consumables or remove it from "
+                                            "the shop.")
+                                        .arg(shopId)
+                                        .arg(p.record(Table::Consumables, itemId).name.simplified())
+                                        .arg(itemId));
+                }
+            }
+        }
+    }
     const auto priorClassPlacement = ClassPlacement::read(p.rom());
     if (p.rom().bytes().mid(AnimationSequences::descriptorOffset, 8) == "LC05ASEQ" ||
         p.rom().bytes().mid(BodyVisualPolicyImage::descriptorOffset, 8) == "LC05VPOL")
@@ -1558,6 +1597,9 @@ BuildResult rebuild(const Project &input, const QString &toolsRoot, const QStrin
                                  p.classNamesModified() || p.personalNamesModified() ||
                                  (p.nameTables() && p.nameTables()->expandedRandom()) || expandedClasses || customSquads ||
                                  avatarEdits || armyRoutes || expandedArmies || relocateAttacks;
+    if (relocateAttacks && !p.rom().revision() && p.attacks() &&
+        p.attacks()->entries().size() > ActionTextPlacement::retailCount)
+        p.loadTexts();
     // Retained sections must become actual native owners before they can enter an export.
     const auto pending = p.pendingLegacySections();
     if (!pending.isEmpty())
@@ -1609,6 +1651,11 @@ BuildResult rebuild(const Project &input, const QString &toolsRoot, const QStrin
                         encodeLzss(compiled).size() > bank.resource.capacity)) {
                 image = linkClassText(Rom::fromBytes(image), compiled,
                                              int(bank.entries.size()), true);
+            } else if (bank.spec.id == "actions" && !p.rom().revision() &&
+                       (ActionTextPlacement::read(p.rom()) ||
+                        bank.entries.size() != ActionTextPlacement::retailCount ||
+                        encodeLzss(compiled).size() > bank.resource.capacity)) {
+                image = linkActionText(Rom::fromBytes(image), compiled, int(bank.entries.size()));
             } else if (bank.spec.id == "locations" && !p.rom().revision() &&
                        (LocationTextPlacement::read(p.rom()) ||
                         encodeLzss(compiled).size() > bank.resource.capacity)) {

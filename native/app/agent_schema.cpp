@@ -956,7 +956,7 @@ QJsonObject agentSchema(const QString &operation) {
          {"query", text()}},
         {}, either({text(), list(text()), list(object())}), {},
         "Without arguments lists bank names. Pass bank alone (with optional query/page) to list "
-        "entries in that bank, or pass classId / locationNode (1..40) / attackId (1..158).");
+        "entries in that bank, or pass classId / locationNode (1..40) / attackId (1..254).");
     add("text.set",
         {{"bank", text()},
          {"id", intOrHex()},
@@ -966,7 +966,7 @@ QJsonObject agentSchema(const QString &operation) {
          {"text", text()},
          {"rawBankIndex", type("boolean")}},
         {"text"}, text(), {{"classId", 1}, {"text", "Updated class description"}},
-        "Pass classId, locationNode (1..40), attackId (1..158), or bank + id.");
+        "Pass classId, locationNode (1..40), attackId (1..254), or bank + id.");
     add("icon", {{"table", options({"items", "consumables"})}, {"id", intOrHex()}},
         {"table", "id"}, pngBinary(), {{"table", "items"}, {"id", 1}});
     add("use.animation", {{"id", intOrHex()}}, {"id"}, list(pngBinary()), {{"id", 1}});

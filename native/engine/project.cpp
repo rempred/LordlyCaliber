@@ -363,6 +363,16 @@ void Project::loadAttacks() {
         setAttacks(attacks_->json());
     }
 }
+void Project::syncActionDescriptions() {
+    if (rom_.revision() != 0 || !attacks_ || !texts_.contains("actions"))
+        return;
+    auto &bank = texts_["actions"];
+    const int target = qMax(bank.spec.count, int(attacks_->entries().size()));
+    while (bank.entries.size() < target)
+        bank.entries.push_back({{}, {}});
+    while (bank.entries.size() > target)
+        bank.entries.removeLast();
+}
 void Project::setAttacks(const QJsonObject &value) {
     auto next = attacks_ ? *attacks_ : AttackData::load(rom_);
     next.apply(value);
@@ -373,6 +383,7 @@ void Project::setAttacks(const QJsonObject &value) {
         if (!contentDeleted("attacks",id)) names[QString::number(id)] = AttackData::displayName(next.entry(id));
     catalog_["ACTION_NAMES"] = names;
     attacks_ = std::move(next);
+    syncActionDescriptions();
 }
 void Project::replaceBytes(Table t, int row, const QByteArray &bytes) {
     if (bytes.size() != record(t, row).bytes.size())
@@ -644,7 +655,8 @@ int Project::createItem(const QString &name) {
     ItemAsset asset{QByteArray(32, 0), encodeItemName(name)};
     // An uneventful accessory: no inherited stats, effects, description or artwork.
     put8(asset.record, 4, 25);
-    put8(asset.record, 6, 1); // Zero prevents selection in the game's Equip menu.
+    put8(asset.record, 6, 1);    // Zero prevents selection in the game's Equip menu.
+    put16(asset.record, 8, 100); // Zero triggers divide-by-zero if stocked in a shop.
     const int id = next.appendItemAsset(asset, {});
     if (next.icons_->equipmentCount()+1==id) next.icons_->appendEquipment(1);
     QImage blank(16, 16, QImage::Format_RGBA8888);
@@ -887,6 +899,7 @@ void Project::copyClassVisuals(int sourceId, int targetId) {
 void Project::loadTexts() {
     if (texts_.isEmpty())
         texts_ = TextBank::load(rom_);
+    syncActionDescriptions();
 }
 void Project::loadPromotion() {
     if (!promotion_)
@@ -2094,12 +2107,26 @@ void Project::applyManifest(const QJsonObject &object, SourcePolicy sourcePolicy
         if(!object["armyArtwork"].isObject())throw Error("Invalid saved Army artwork");
         candidate.setArmyArtwork(object["armyArtwork"].toObject());
     } else candidate.importLegacyArmyArtwork(candidate.legacy_);
+    const bool crossRomImport = sourcePolicy == SourcePolicy::ImportIntoCurrentRom;
     if (object.contains("combatArtwork")) {
         if (!object["combatArtwork"].isObject()) throw Error("Invalid saved combat artwork");
-        candidate.setCombatArtwork(object["combatArtwork"].toObject());
+        if (crossRomImport) {
+            try {
+                candidate.setCombatArtwork(object["combatArtwork"].toObject());
+            } catch (const Error &e) {
+                candidate.combat_.reset();
+                candidate.retained_.remove("combatArtwork");
+                candidate.importWarnings_
+                    << QString("Skipped saved combat artwork because it did not match this ROM "
+                               "(%1). All other project edits were imported.")
+                           .arg(QString::fromUtf8(e.what()));
+            }
+        } else {
+            candidate.setCombatArtwork(object["combatArtwork"].toObject());
+        }
     } else
         candidate.importLegacyCombatArtwork(candidate.legacy_);
-    if(object.contains("animationSequences")) {
+    if (!crossRomImport && object.contains("animationSequences")) {
         if(!object["animationSequences"].isObject())throw Error("Invalid saved private animation sequences");
         candidate.loadAnimationSequences();candidate.animationSequences_->apply(object["animationSequences"].toObject());
         candidate.legacyAnimationSequencesImported_ = true;
@@ -2107,7 +2134,42 @@ void Project::applyManifest(const QJsonObject &object, SourcePolicy sourcePolicy
     if (object.contains("animationRoutes")) {
         if (!object["animationRoutes"].isObject())
             throw Error("Invalid saved animation routes");
-        candidate.setAnimationRoutes(object["animationRoutes"].toObject());
+        if (crossRomImport) {
+            try {
+                candidate.loadAnimationRoutes();
+                auto next = *candidate.animationRoutes_;
+                next.apply(object["animationRoutes"].toObject(), true);
+                const auto count = candidate.records(Table::Classes).size();
+                for (auto it = next.edits().cbegin(); it != next.edits().cend(); ++it)
+                    if (it.key() >= count)
+                        throw Error("Animation assignment selects a class outside this project");
+                for (int id : next.pending())
+                    if (id >= count)
+                        throw Error("Pending animation class is outside this project");
+                for (int id = candidate.originalClasses_
+                                  ? int(candidate.originalClasses_->entries().size())
+                                  : count;
+                     id < count; ++id)
+                    if (!next.pending().contains(id))
+                        next.entry(id);
+                candidate.animationRoutes_ = std::move(next);
+            } catch (const Error &e) {
+                candidate.animationRoutes_.reset();
+                candidate.retained_.remove("animationRoutes");
+                if (candidate.originalItems_ && !candidate.addedItems_.isEmpty()) {
+                    candidate.loadAnimationRoutes();
+                    const int base = int(candidate.originalItems_->entries().size());
+                    for (int i = 0; i < candidate.addedItems_.size(); ++i)
+                        candidate.animationRoutes_->newEquipment(base + i);
+                }
+                candidate.importWarnings_
+                    << QString("Skipped saved class-animation routes because they did not match "
+                               "this ROM (%1). All other project edits were imported.")
+                           .arg(QString::fromUtf8(e.what()));
+            }
+        } else {
+            candidate.setAnimationRoutes(object["animationRoutes"].toObject());
+        }
     } else if (!candidate.addedClasses_.isEmpty()) {
         candidate.loadAnimationRoutes();
         for (int added = 0; added < candidate.addedClasses_.size(); ++added) {
@@ -2135,10 +2197,48 @@ void Project::applyManifest(const QJsonObject &object, SourcePolicy sourcePolicy
             }
         }
     }
-    if(candidate.animationSequences_){candidate.loadAnimationRoutes();candidate.animationSequences_->validate(*candidate.animationRoutes_,candidate.records(Table::Classes).size());}
-    if(object.contains("animationOverrides")) {
-        if(!object["animationOverrides"].isObject())throw Error("Invalid saved animation overrides");
-        candidate.setAnimationOverrides(object["animationOverrides"].toObject());
+    if (crossRomImport && object.contains("animationSequences")) {
+        if (!object["animationSequences"].isObject())
+            throw Error("Invalid saved private animation sequences");
+        try {
+            candidate.loadAnimationSequences();
+            candidate.loadAnimationRoutes();
+            auto next = *candidate.animationSequences_;
+            next.apply(object["animationSequences"].toObject());
+            next.validate(*candidate.animationRoutes_, candidate.records(Table::Classes).size());
+            candidate.animationSequences_ = std::move(next);
+            candidate.legacyAnimationSequencesImported_ = true;
+        } catch (const Error &e) {
+            candidate.animationSequences_ = AnimationSequences::load(candidate.rom_);
+            candidate.legacyAnimationSequencesImported_ = false;
+            candidate.retained_.remove("animationSequences");
+            candidate.importWarnings_
+                << QString("Skipped saved private animation sequences because they referenced "
+                           "modified animation handles from a different source ROM (%1). All "
+                           "other project edits were imported.")
+                       .arg(QString::fromUtf8(e.what()));
+        }
+    } else if (candidate.animationSequences_) {
+        candidate.loadAnimationRoutes();
+        candidate.animationSequences_->validate(*candidate.animationRoutes_,
+                                                candidate.records(Table::Classes).size());
+    }
+    if (object.contains("animationOverrides")) {
+        if (!object["animationOverrides"].isObject()) throw Error("Invalid saved animation overrides");
+        if (crossRomImport) {
+            try {
+                candidate.setAnimationOverrides(object["animationOverrides"].toObject());
+            } catch (const Error &e) {
+                candidate.animationOverrides_.reset();
+                candidate.retained_.remove("animationOverrides");
+                candidate.importWarnings_
+                    << QString("Skipped saved animation overrides because they did not match this "
+                               "ROM (%1). All other project edits were imported.")
+                           .arg(QString::fromUtf8(e.what()));
+            }
+        } else {
+            candidate.setAnimationOverrides(object["animationOverrides"].toObject());
+        }
     } else candidate.importLegacyAnimationOverrides(candidate.legacy_);
     if (!object.contains("animationSequences")) candidate.importLegacyAnimationSequences(candidate.legacy_);
     candidate.validateAnimationAssignments();

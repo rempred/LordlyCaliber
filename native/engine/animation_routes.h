@@ -57,7 +57,7 @@ class AnimationRoutes {
         return edits_;
     }
     QJsonObject json() const;
-    void apply(const QJsonObject &);
+    void apply(const QJsonObject &, bool allowSourceMismatch = false);
     QByteArray decodedResource() const;
     const QByteArray &privatePoses() const { return privatePoses_; }
     void setPrivatePoses(const QByteArray &);

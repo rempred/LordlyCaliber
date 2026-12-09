@@ -329,6 +329,7 @@ class Project {
     std::optional<SceneEvents> sceneEvents_;
     std::optional<ItemData> originalItems_;
     std::optional<AttackData> attacks_;
+    void syncActionDescriptions();
     WeaponTypes weaponTypes_;
     MovementTypes movementTypes_;
     QVector<ItemAsset> addedItems_;

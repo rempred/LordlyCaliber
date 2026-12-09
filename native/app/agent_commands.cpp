@@ -1175,6 +1175,8 @@ QJsonValue execute(Project &p, const QJsonObject &o, const QDir &root, const QSt
                 bank = "locations";
                 id = loc - 1;
             } else {
+                if (p.runtimeRom().revision() == 0)
+                    p.loadAttacks();
                 const int maxAtk = p.attacks() ? int(p.attacks()->entries().size()) - 1
                                                : int(p.textBanks()["actions"].entries.size()) - 1;
                 const int atk = agentBoundedInt(o["attackId"], "attackId", 1, qMax(1, maxAtk));
@@ -1205,16 +1207,12 @@ QJsonValue execute(Project &p, const QJsonObject &o, const QDir &root, const QSt
                 id = rawId;
             }
         }
+        if (bank == "actions" && p.runtimeRom().revision() == 0)
+            p.loadAttacks();
         if (!p.textBanks().contains(bank))
             throw Error("Unknown text bank: " + bank + ". Valid banks: " +
                         (p.textBanks().keys() + QStringList{"classDescriptions"}).join(", "));
         if (id < 0 || id >= p.textBanks()[bank].entries.size()) {
-            if (bank == "actions" && id >= p.textBanks()[bank].entries.size())
-                throw Error(QString("Attack description %1 is outside the retail \"actions\" text bank "
-                                    "(valid 0..%2; custom attacks >= 159 do not yet have separate "
-                                    "entries in \"actions\" — set their name/banner via attack.set)")
-                                .arg(id)
-                                .arg(p.textBanks()[bank].entries.size() - 1));
             throw Error(QString("Unknown text entry %1 in bank \"%2\" (valid 0..%3)")
                             .arg(id)
                             .arg(bank)

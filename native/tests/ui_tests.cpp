@@ -13434,6 +13434,7 @@ QVERIFY(editor.grab().save("campaign-world-map.png"));
         auto expected = QByteArray(32, 0);
         put8(expected, 4, 25);
         put8(expected, 6, 1);
+        put16(expected, 8, 100);
         QCOMPARE(project.record(Table::Items, 278).bytes, expected);
         const auto blankIcon = project.iconArtwork()->image(278);
         for (int y = 0; y < 16; ++y)
@@ -15316,6 +15317,110 @@ QVERIFY(editor.grab().save("campaign-world-map.png"));
         const QString exportProjPath = qEnvironmentVariable("LORDLY_SAVE_TEST_PROJECT");
         if (!exportProjPath.isEmpty())
             QVERIFY(window.saveProjectTo(exportProjPath, false));
+    }
+    void editorGuardrailsAndCustomAttackDescriptions() {
+        const auto path = qEnvironmentVariable("LORDLY_TEST_ROM");
+        if (path.isEmpty()) QSKIP("Private ROM not supplied");
+        MainWindow window;
+        window.resize(1360, 880);
+        window.show();
+        window.loadRom(path);
+        QTRY_VERIFY_WITH_TIMEOUT(window.findChild<QLabel *>("itemEquipTypeImpactNote"), 30000);
+
+        auto *itemsPage = window.findChild<QWidget *>("itemsWorkspace");
+        auto *classesPage = window.findChild<QWidget *>("classesWorkspace");
+        QVERIFY(itemsPage && classesPage);
+
+        // 1. Items tab: select Item 1 (Short Sword), verify default-gear note, escalate on equipType
+        // change, and verify zeroShopPriceWarning on price = 0.
+        window.navigateTo({"items", 1, -1, "section:Identity"});
+        QCoreApplication::processEvents();
+        auto *itemGrid = itemsPage->findChild<QTableView *>("itemsTable");
+        QVERIFY(itemGrid && itemGrid->model());
+        auto *impactNote = itemsPage->findChild<QLabel *>("itemEquipTypeImpactNote");
+        auto *zeroWarn = itemsPage->findChild<QLabel *>("zeroShopPriceWarning");
+        QVERIFY(impactNote && zeroWarn);
+        QVERIFY(impactNote->isVisible());
+        QVERIFY2(impactNote->text().contains("Default gear for") &&
+                     impactNote->text().contains("Fighter"),
+                 qPrintable(impactNote->text()));
+        QVERIFY(!zeroWarn->isVisible());
+
+        // Change Item 1 equipType to 6 and price to 0 via the underlying model.
+        auto *itemProxy = qobject_cast<QAbstractProxyModel *>(itemGrid->model());
+        auto *itemModel = itemProxy ? itemProxy->sourceModel() : itemGrid->model();
+        int equipTypeCol = -1, priceCol = -1;
+        for (int c = 0; c < itemModel->columnCount(); ++c) {
+            const auto hdr = itemModel->headerData(c, Qt::Horizontal).toString();
+            if (hdr == "Equipment type") equipTypeCol = c;
+            if (hdr == "Price") priceCol = c;
+        }
+        QVERIFY(equipTypeCol >= 0 && priceCol >= 0);
+        QVERIFY(itemModel->setData(itemModel->index(1, equipTypeCol), 6, Qt::EditRole));
+        QVERIFY(itemModel->setData(itemModel->index(1, priceCol), 0, Qt::EditRole));
+        QCoreApplication::processEvents();
+        QVERIFY2(impactNote->text().contains("Warning: Equipment type changed"),
+                 qPrintable(impactNote->text()));
+        QVERIFY(zeroWarn->isVisible());
+
+        // 2. Shops tab: Shop 1 stocks Item 1 (now 0 Goth) -> shopZeroPriceWarning must appear.
+        window.navigateTo({"shops", 1});
+        QCoreApplication::processEvents();
+        auto *shopWarn = window.findChild<QLabel *>("shopZeroPriceWarning");
+        QVERIFY(shopWarn);
+        QVERIFY2(shopWarn->isVisible() && shopWarn->text().contains("Item 1"),
+                 qPrintable(shopWarn->text()));
+
+        // Restore Item 1 price and equipType before checking Classes multi-weapon guardrail.
+        QVERIFY(itemModel->setData(itemModel->index(1, equipTypeCol), 1, Qt::EditRole));
+        QVERIFY(itemModel->setData(itemModel->index(1, priceCol), 100, Qt::EditRole));
+        QCoreApplication::processEvents();
+        QVERIFY(!shopWarn->isVisible());
+        window.navigateTo({"items", 1, -1, "section:Identity"});
+        QCoreApplication::processEvents();
+        QVERIFY(!zeroWarn->isVisible());
+
+        // 3. Classes tab: equip a weapon in both Weapon (slot 0) and Off-hand (slot 2).
+        window.navigateTo({"classes", 5, -1, "section:Equipment"}); // Knight
+        QCoreApplication::processEvents();
+        auto *classGrid = classesPage->findChild<QTableView *>("classesTable");
+        QVERIFY(classGrid && classGrid->model());
+        auto *multiWarn = classesPage->findChild<QLabel *>("classMultiWeaponNote");
+        QVERIFY(multiWarn);
+        QVERIFY(!multiWarn->isVisible());
+        auto *classProxy = qobject_cast<QAbstractProxyModel *>(classGrid->model());
+        auto *classModel = classProxy ? classProxy->sourceModel() : classGrid->model();
+        int offhandCol = -1;
+        for (int c = 0; c < classModel->columnCount(); ++c)
+            if (classModel->headerData(c, Qt::Horizontal).toString() == "Off-hand") offhandCol = c;
+        QVERIFY(offhandCol >= 0);
+        QVERIFY(classModel->setData(classModel->index(5, offhandCol), 1, Qt::EditRole));
+        QCoreApplication::processEvents();
+        QVERIFY2(multiWarn->isVisible() &&
+                     multiWarn->text().contains("Multiple weapon slots equipped"),
+                 qPrintable(multiWarn->text()));
+
+        // 4. Attacks tab: create custom attack 159 and verify DescriptionPanel is enabled.
+        window.navigateTo({"attacks", 5});
+        QCoreApplication::processEvents();
+        auto *attacks = window.findChild<AttackEditor *>();
+        QVERIFY(attacks);
+        auto *createAtk = attacks->findChild<QPushButton *>("createAttack");
+        QVERIFY(createAtk && createAtk->isEnabled());
+        QTimer::singleShot(0, [] {
+            if (auto *dlg = qobject_cast<QDialog *>(QApplication::activeModalWidget())) {
+                if (auto *edit = dlg->findChild<QLineEdit *>()) edit->setText("Starfall UI");
+                if (auto *box = dlg->findChild<QDialogButtonBox *>())
+                    if (auto *ok = box->button(QDialogButtonBox::Ok)) ok->click();
+            }
+        });
+        createAtk->click();
+        QCoreApplication::processEvents();
+        window.navigateTo({"attacks", 159});
+        QCoreApplication::processEvents();
+        auto *editDesc = attacks->findChild<QPushButton *>("editRecordDescription");
+        QVERIFY2(editDesc && editDesc->isEnabled(),
+                 "Description edit button must be enabled for custom attack 159");
     }
 };
 QTEST_MAIN(UiTests)

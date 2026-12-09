@@ -1,3 +1,4 @@
+#include "engine/action_text.h"
 #include "engine/archive.h"
 #include "engine/class_data.h"
 #include "engine/capacity_placement.h"
@@ -6584,6 +6585,198 @@ unsigned char result[] = { LC_TWICE(21), sizeof(void *), sizeof(long), sizeof("/
 
             // Decoded size limit guard rejects oversized archives before allocating.
             QVERIFY_THROWS_EXCEPTION(Error, unpackProjectArchive(zipBytes, 1024));
+        } catch (const std::exception &e) {
+            QFAIL(e.what());
+        }
+    }
+    void zeroPriceShopGuardrails() {
+        const auto path = qEnvironmentVariable("LORDLY_TEST_ROM");
+        if (path.isEmpty()) QSKIP("Private ROM not supplied");
+        try {
+            const auto source = Rom::open(path);
+            auto project = Project::fromRom(source);
+            const int id = project.createItem("Safe blank");
+            QCOMPARE(id, 278);
+            QCOMPARE(int(u16(project.record(Table::Items, id).bytes, 8)), 100);
+
+            // Setting price to 0 and stocking in Shop 1 must fail ROM export.
+            auto zeroItem = project.record(Table::Items, id).bytes;
+            put16(zeroItem, 8, 0);
+            project.replaceBytes(Table::Items, id, zeroItem);
+            project.loadShops();
+            auto shops = *project.shops();
+            auto stock = shops.stock(1);
+            stock.equipment.push_back(quint16(id));
+            shops.setStock(1, stock);
+            project.setShops(shops.json());
+
+            QTemporaryDir build;
+            const auto tools = qEnvironmentVariable("LORDLY_N64_TOOLCHAIN");
+            bool threw = false;
+            try {
+                rebuild(project, tools, build.path());
+            } catch (const Error &e) {
+                const auto msg = QString::fromUtf8(e.what());
+                QVERIFY2(msg.contains("Shop 1") && msg.contains("278") && msg.contains("0 Goth"),
+                         qPrintable(msg));
+                threw = true;
+            }
+            QVERIFY2(threw, "Expected zero-price custom shop item to fail export");
+
+            // Restoring a positive price allows export, even when dated Item 250 has stored price 0.
+            put16(zeroItem, 8, 50);
+            project.replaceBytes(Table::Items, id, zeroItem);
+            auto annih = project.record(Table::Items, 250).bytes;
+            put16(annih, 8, 0);
+            project.replaceBytes(Table::Items, 250, annih);
+            stock.equipment.push_back(250);
+            shops.setStock(1, stock);
+            project.setShops(shops.json());
+            const auto built = rebuild(project, tools, build.path());
+            QVERIFY(!built.image.isEmpty());
+
+            // Editing a retail shop-stocked item to price 0 without touching Shops must also fail.
+            auto retailZero = Project::fromRom(source);
+            const auto retailShops = Shops::load(source);
+            const quint16 retailItem = retailShops.stock(1).equipment.first();
+            auto rBytes = retailZero.record(Table::Items, retailItem).bytes;
+            put16(rBytes, 8, 0);
+            retailZero.replaceBytes(Table::Items, retailItem, rBytes);
+            QVERIFY_THROWS_EXCEPTION(Error, rebuild(retailZero, tools, build.path()));
+        } catch (const std::exception &e) {
+            QFAIL(e.what());
+        }
+    }
+    void actionDescriptionRelocationAndCustomAttacks() {
+        const auto path = qEnvironmentVariable("LORDLY_TEST_ROM");
+        if (path.isEmpty()) QSKIP("Private ROM not supplied");
+        try {
+            const auto source = Rom::open(path);
+            auto project = Project::fromRom(source);
+            project.loadTexts();
+            project.loadAttacks();
+            const int atk159 = project.createAttack("Solar Lance", 5);
+            const int atk160 = project.createAttack("Lunar Arc", 5);
+            QCOMPARE(atk159, 159);
+            QCOMPARE(atk160, 160);
+            QCOMPARE(project.textBanks()["actions"].entries.size(), 161);
+            QCOMPARE(project.textBanks()["actions"].text(atk159),
+                     project.textBanks()["actions"].text(5));
+
+            project.setText("actions", atk159, "Strikes one foe with solar light.");
+            project.setText("actions", atk160, "Sweeps a row with lunar energy.");
+            project.setText("actions", 5, "Refined retail physical strike.");
+
+            // Co-relocate all four shared-owner text banks together (classes, items, locations, actions).
+            project.createClass("Action text Knight");
+            project.createItem("Action text Blade");
+            project.setText("locations", 5, "Updated location text for shared directory check.");
+
+            // Save and reload project archive to confirm custom action descriptions persist.
+            QTemporaryDir temp;
+            project.saveArchive(temp.filePath("proj.lcproject"));
+            auto loaded = Project::fromRom(source);
+            loaded.applyManifest(Project::readProject(temp.filePath("proj.lcproject")));
+            loaded.loadTexts();
+            QCOMPARE(loaded.textBanks()["actions"].entries.size(), 161);
+            QCOMPARE(loaded.textBanks()["actions"].text(atk159),
+                     QString("Strikes one foe with solar light."));
+            QCOMPARE(loaded.textBanks()["actions"].text(atk160),
+                     QString("Sweeps a row with lunar energy."));
+
+            // Export ROM and verify ActionTextPlacement, canonicalization, and tamper detection.
+            const auto tools = qEnvironmentVariable("LORDLY_N64_TOOLCHAIN");
+            const auto built = rebuild(loaded, tools, temp.path());
+            const auto exportedRom = Rom::fromBytes(built.image);
+            const auto placement = ActionTextPlacement::read(exportedRom);
+            QVERIFY(placement.has_value());
+            QCOMPARE(int(placement->count), 161);
+            QCOMPARE(ClassTextPlacement::canonicalAll(exportedRom,
+                                                      built.image.mid(0x66d4c, 84), 0x66d4c),
+                     source.bytes().mid(0x66d4c, 84));
+            auto canonical55 = ClassTextPlacement::canonicalAll(
+                exportedRom, built.image.mid(0x55b28, 2444), 0x55b28);
+            if (const auto cp = ClassPlacement::read(exportedRom))
+                canonical55 = cp->canonicalReferences(canonical55, 0x55b28);
+            QCOMPARE(canonical55, source.bytes().mid(0x55b28, 2444));
+            for (const quint32 at : {ActionTextPlacement::directoryWord, quint32(0x55f60),
+                                     ActionTextPlacement::descriptorOffset + 12,
+                                     placement->offset + 12}) {
+                auto damaged = built.image;
+                damaged[at] = char(u8(damaged, at) ^ 1);
+                QVERIFY_THROWS_EXCEPTION(Error, TextBank::load(Rom::fromBytes(damaged)));
+            }
+
+            // Reopen exported ROM, edit custom attack 159 description again, and re-export cleanly.
+            auto reopened = Project::fromRom(exportedRom);
+            reopened.loadTexts();
+            reopened.loadAttacks();
+            QCOMPARE(reopened.textBanks()["actions"].entries.size(), 161);
+            QCOMPARE(reopened.textBanks()["actions"].text(atk159),
+                     QString("Strikes one foe with solar light."));
+            QCOMPARE(reopened.textBanks()["actions"].text(atk160),
+                     QString("Sweeps a row with lunar energy."));
+            reopened.setText("actions", atk159, "Upgraded solar lance help text.");
+            const auto rebuilt2 = rebuild(reopened, tools, temp.path());
+            auto reopened2 = Project::fromRom(Rom::fromBytes(rebuilt2.image));
+            reopened2.loadTexts();
+            QCOMPARE(reopened2.textBanks()["actions"].text(atk159),
+                     QString("Upgraded solar lance help text."));
+            QCOMPARE(reopened2.textBanks()["actions"].text(atk160),
+                     QString("Sweeps a row with lunar energy."));
+        } catch (const std::exception &e) {
+            QFAIL(e.what());
+        }
+    }
+    void crossRomImportAnimationResilience() {
+        const auto path = qEnvironmentVariable("LORDLY_TEST_ROM");
+        if (path.isEmpty()) QSKIP("Private ROM not supplied");
+        try {
+            const auto source = Rom::open(path);
+            auto project = Project::fromRom(source);
+            const int customItem = project.createItem("Cross-ROM Arrow");
+            const int customAtk = project.createAttack("Cross-ROM Shot", 5);
+            project.setText("actions", customAtk, "Imported custom shot.");
+            project.setClassNameBytes(2, encodeClassName("Imported Soldier"));
+            auto manifest = project.manifest();
+
+            // Simulate a project saved against a modified/exported ROM whose animation routes
+            // hash and private animation sequence baseline handles differ from clean retail.
+            manifest["sourceSha256"] = QString(64, 'a');
+            auto ar = manifest["animationRoutes"].toObject();
+            ar["sourceSha256"] = QString(64, 'b');
+            manifest["animationRoutes"] = ar;
+            project.loadAnimationSequences();
+            QJsonObject badSeqGroup{
+                {"classId", 36},
+                {"bodyFlags", 0},
+                {"baselineHandle", 9999},
+                {"reservedAttackStart", 0},
+                {"descriptor", QJsonObject{}},
+                {"attackBaselines", QJsonObject{}},
+                {"pairedPoses", QJsonArray{}}};
+            manifest["animationSequences"] = QJsonObject{
+                {"version", 1},
+                {"groups", QJsonArray{badSeqGroup}}};
+
+            // RequireMatch must still reject strictly.
+            auto strict = Project::fromRom(source);
+            QVERIFY_THROWS_EXCEPTION(Error,
+                                     strict.applyManifest(manifest, Project::SourcePolicy::RequireMatch));
+
+            // ImportIntoCurrentRom must succeed, preserve edits, and report clear warnings.
+            auto imported = Project::fromRom(source);
+            imported.applyManifest(manifest, Project::SourcePolicy::ImportIntoCurrentRom);
+            QCOMPARE(imported.records(Table::Items).size(), customItem + 1);
+            QCOMPARE(imported.record(Table::Classes, 2).name.simplified(),
+                     QString("Imported Soldier"));
+            imported.loadTexts();
+            QCOMPARE(imported.textBanks()["actions"].text(customAtk),
+                     QString("Imported custom shot."));
+            QVERIFY2(!imported.importWarnings().isEmpty(),
+                     "Expected import warning for skipped incompatible animationSequences");
+            QVERIFY(imported.importWarnings().join('\n').contains("private animation sequences"));
+            QVERIFY(!imported.manifest().contains("animationSequences"));
         } catch (const std::exception &e) {
             QFAIL(e.what());
         }
