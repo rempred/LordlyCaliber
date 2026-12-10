@@ -305,7 +305,21 @@ int main(int argc, char **argv) {
             }
             return appDir;
         }();
+        const QString libraryVersionWarning = [&]() -> QString {
+            QFile buildInfo(root.filePath("build-info.json"));
+            if (!buildInfo.open(QIODevice::ReadOnly))
+                return {};
+            const auto doc = QJsonDocument::fromJson(buildInfo.readAll());
+            const QString libVersion = doc.object().value("version").toString().trimmed();
+            if (libVersion.isEmpty() || libVersion == QStringLiteral(LORDLY_VERSION))
+                return {};
+            return QString("Library folder version (%1) does not match LordlyCaliber-cli (%2). "
+                           "Run the CLI from the matching release folder.")
+                .arg(libVersion, QStringLiteral(LORDLY_VERSION));
+        }();
         if (parser.isSet("extract-sources")) {
+            if (!libraryVersionWarning.isEmpty())
+                QTextStream(stderr) << "Warning: " << libraryVersionWarning << '\n';
             const auto result = lordly::extractRomSources(lordly::Rom::open(parser.value("rom")),
                                                          root, parser.value("extract-sources"));
             QTextStream(stdout) << QJsonDocument(result).toJson();
@@ -317,6 +331,8 @@ int main(int argc, char **argv) {
             !parser.isSet("guide") && !parser.isSet("systems") && !parser.isSet("system"))
             throw lordly::Error("--toc and --section require --guide, --systems, or --system TOPIC.");
         if (parser.isSet("guide") || parser.isSet("systems") || parser.isSet("system")) {
+            if (!libraryVersionWarning.isEmpty())
+                QTextStream(stderr) << "Warning: " << libraryVersionWarning << '\n';
             const QString refDir =
                 QFileInfo::exists(root.filePath("reference")) ? "reference" : "docs";
             QString filename = parser.isSet("systems") ? "game-systems.md" : "agent-cli.md";
@@ -398,6 +414,8 @@ int main(int argc, char **argv) {
         auto openedRom = lordly::Rom::open(parser.value("rom"));
         const bool vanillaRom = openedRom.isVanillaRetail();
         QStringList cliWarnings;
+        if (!libraryVersionWarning.isEmpty())
+            cliWarnings << libraryVersionWarning;
         if (!vanillaRom) {
             cliWarnings << "Non-vanilla input ROM detected: opening a clean retail ROM plus a "
                            ".lcproject file is the supported authoring workflow. Pre-existing ROM "
@@ -445,8 +463,11 @@ int main(int argc, char **argv) {
                 project.applyManifest(manifest);
             else
                 project.importLegacy(manifest);
+            cliWarnings << project.importWarnings();
         }
         if (workspace) {
+            for (const auto &w : cliWarnings)
+                QTextStream(stderr) << "Warning: " << w << '\n';
             if (!project.rom().revision()) {
                 project.loadScenarios();
                 project.loadWorld();
@@ -554,6 +575,7 @@ int main(int argc, char **argv) {
                                     "the requested edits");
         }
         QJsonObject report{
+            {"version", QStringLiteral(LORDLY_VERSION)},
             {"onboarding", lordly::agentOnboarding()},
             {"title", project.rom().title()},
             {"revision", project.rom().revision()},

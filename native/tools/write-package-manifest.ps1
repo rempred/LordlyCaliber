@@ -12,8 +12,10 @@ if ($env:GITHUB_ACTIONS -eq 'true' -and
     throw 'GitHub release packages require an unchanged checkout of the triggering Main commit.'
 }
 $dependencies = Get-Content -LiteralPath (Join-Path $sourceRoot 'dependencies.json') -Raw | ConvertFrom-Json
+$packageVersion = (Get-Item -LiteralPath (Join-Path $Package 'LordlyCaliber.exe')).VersionInfo.ProductVersion
 $metadata = [ordered]@{
     schemaVersion = 1
+    version = $packageVersion
     sourceCommit = $commit
     sourceHasChanges = [bool]$sourceChanges
     repository = if ($env:GITHUB_ACTIONS -eq 'true') { $env:GITHUB_REPOSITORY } else { 'rempred/LordlyCaliber' }

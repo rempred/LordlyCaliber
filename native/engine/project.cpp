@@ -24,6 +24,7 @@
 #include <QRegularExpression>
 #include <QSaveFile>
 #include <QSet>
+#include <QVersionNumber>
 #include <QtConcurrent>
 #include <QtZlib/zlib.h>
 #include <cmath>
@@ -1618,6 +1619,7 @@ QJsonObject Project::manifest() const {
     auto result = retained_;
     result["format"] = "LordlyCaliberProject";
     result["version"] = 1;
+    result["editorVersion"] = QStringLiteral(LORDLY_VERSION);
     result["sourceSha256"] = QString::fromLatin1(runtimeRom().sha256Hex());
     result["sourcePath"] = rom_.sourcePath();
     QJsonObject edits;
@@ -1859,8 +1861,24 @@ void Project::applyManifest(const QJsonObject &object, SourcePolicy sourcePolicy
     if (object.contains("agentActivity"))
         validateAgentActivity(object["agentActivity"]);
     if (object.contains("codePatches")) validateUserPatches(object["codePatches"]);
-    if (object.value("format") != "LordlyCaliberProject" || object.value("version").toInt() != 1)
+    const QString savedEditorVersion = object.value("editorVersion").toString().trimmed();
+    if (object.value("format") != "LordlyCaliberProject")
         throw Error("Unsupported native project format");
+    const int formatVersion = object.value("version").toInt();
+    if (formatVersion != 1) {
+        if (formatVersion > 1) {
+            const QString savedBy =
+                savedEditorVersion.isEmpty()
+                    ? QString()
+                    : QString(" (saved by Lordly Caliber %1)").arg(savedEditorVersion);
+            throw Error(
+                QString("This project uses format version %1%2, which is newer than this build (%3). "
+                        "Update Lordly Caliber to open it.")
+                    .arg(formatVersion)
+                    .arg(savedBy, QStringLiteral(LORDLY_VERSION)));
+        }
+        throw Error("Unsupported native project format");
+    }
     const auto sourceHash = object.value("sourceSha256").toString().toLatin1().toLower();
     if (sourceHash.size() != 64 || QByteArray::fromHex(sourceHash).toHex() != sourceHash)
         throw Error("Invalid project source ROM fingerprint");
@@ -1871,6 +1889,18 @@ void Project::applyManifest(const QJsonObject &object, SourcePolicy sourcePolicy
     if (!object.value("records").isObject())
         throw Error("Project records must be an object");
     auto candidate = Project::fromRom(runtimeRom(), catalog_);
+    if (!savedEditorVersion.isEmpty()) {
+        const auto savedVer = QVersionNumber::fromString(savedEditorVersion);
+        const auto currentVer = QVersionNumber::fromString(QStringLiteral(LORDLY_VERSION));
+        if (!savedVer.isNull() && !currentVer.isNull() &&
+            QVersionNumber::compare(savedVer, currentVer) > 0) {
+            candidate.importWarnings_
+                << QString("This project was saved by Lordly Caliber %1, which is newer than this "
+                           "build (%2). Update to the latest release to avoid missing features or "
+                           "incompatibilities.")
+                       .arg(savedEditorVersion, QStringLiteral(LORDLY_VERSION));
+        }
+    }
     if (object.contains("scenarioBattlefields")) {
         if (!object["scenarioBattlefields"].isArray()) throw Error("Invalid custom battlefield directory");
         candidate.setScenarioBattlefields(object["scenarioBattlefields"].toArray());

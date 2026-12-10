@@ -2017,6 +2017,7 @@ QString agentOnboarding() {
 
 QJsonObject agentCapabilityReport() {
     return {{"protocol", 1},
+            {"version", QStringLiteral(LORDLY_VERSION)},
             {"onboarding", agentOnboarding()},
             {"operations", agentCapabilities()},
             {"page", "Pass page with start and limit to page an array result"},

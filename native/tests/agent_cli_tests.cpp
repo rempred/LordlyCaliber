@@ -2105,6 +2105,124 @@ class AgentCliTests : public QObject {
             QVERIFY2(foundGuide, qPrintable(QJsonDocument(res[0].toObject()).toJson()));
         }
     }
+    void versionStampsAndMismatchWarnings() {
+        const QString currentVersion = QStringLiteral(LORDLY_VERSION);
+        QCOMPARE(agentCapabilityReport()["version"].toString(), currentVersion);
+
+        const QString cliExe =
+            QDir(QCoreApplication::applicationDirPath()).filePath("LordlyCaliber-cli.exe");
+        const QString romFile = testRomPath();
+
+        // 1. Library build-info.json version mismatch emits warning on stderr for --guide
+        if (QFileInfo::exists(cliExe)) {
+            QTemporaryDir libDir;
+            QVERIFY(libDir.isValid());
+            QVERIFY(QDir(libDir.path()).mkpath("reference"));
+            QFile guideCopy(QDir(libDir.path()).filePath("reference/agent-cli.md"));
+            QVERIFY(guideCopy.open(QIODevice::WriteOnly));
+            guideCopy.write("# Test Guide\n");
+            guideCopy.close();
+
+            QFile buildInfo(QDir(libDir.path()).filePath("build-info.json"));
+            QVERIFY(buildInfo.open(QIODevice::WriteOnly));
+            buildInfo.write(R"({"schemaVersion":1,"version":"9.9.9"})");
+            buildInfo.close();
+
+            QProcess proc;
+            proc.start(cliExe, {"--library", libDir.path(), "--guide"});
+            QVERIFY(proc.waitForFinished(30000));
+            QCOMPARE(proc.exitCode(), 0);
+            const QString out = QString::fromUtf8(proc.readAllStandardOutput());
+            const QString err = QString::fromUtf8(proc.readAllStandardError());
+            QVERIFY(out.contains("# Test Guide"));
+            QVERIFY2(err.contains("9.9.9") && err.contains(currentVersion), qPrintable(err));
+        }
+
+        if (romFile.isEmpty())
+            return;
+
+        // 2. Project manifest stamps editorVersion, newer editorVersion warns, newer format errors
+        const auto rom = Rom::open(romFile);
+        auto project = Project::fromRom(rom, loadCatalog());
+        const QJsonObject saved = project.manifest();
+        QCOMPARE(saved["editorVersion"].toString(), currentVersion);
+
+        // Same / older / omitted editorVersion produces no version warning.
+        for (const QJsonValue &ver : {QJsonValue(currentVersion), QJsonValue("0.5.0"), QJsonValue()}) {
+            auto m = saved;
+            if (ver.isUndefined())
+                m.remove("editorVersion");
+            else
+                m["editorVersion"] = ver;
+            auto loaded = Project::fromRom(rom, loadCatalog());
+            loaded.applyManifest(m);
+            QVERIFY2(loaded.importWarnings().isEmpty(),
+                     qPrintable(loaded.importWarnings().join("\n")));
+        }
+
+        // Newer editorVersion succeeds with an explicit warning.
+        {
+            auto m = saved;
+            m["editorVersion"] = "9.9.9";
+            auto loaded = Project::fromRom(rom, loadCatalog());
+            loaded.applyManifest(m);
+            QCOMPARE(loaded.importWarnings().size(), 1);
+            QVERIFY2(loaded.importWarnings().first().contains("9.9.9") &&
+                         loaded.importWarnings().first().contains(currentVersion),
+                     qPrintable(loaded.importWarnings().first()));
+        }
+
+        // Future format version (> 1) fails with an update error mentioning editorVersion.
+        {
+            auto m = saved;
+            m["version"] = 2;
+            m["editorVersion"] = "9.9.9";
+            auto loaded = Project::fromRom(rom, loadCatalog());
+            bool threw = false;
+            try {
+                loaded.applyManifest(m);
+            } catch (const Error &e) {
+                threw = true;
+                const QString msg = QString::fromUtf8(e.what());
+                QVERIFY2(msg.contains("format version 2") && msg.contains("9.9.9") &&
+                             msg.contains("Update Lordly Caliber"),
+                         qPrintable(msg));
+            }
+            QVERIFY(threw);
+        }
+
+        // 3. CLI report surfaces version + both project newer-editorVersion and library mismatch warnings
+        if (QFileInfo::exists(cliExe)) {
+            QTemporaryDir tmp;
+            QVERIFY(tmp.isValid());
+            auto m = saved;
+            m["editorVersion"] = "9.9.9";
+            const QString projFile = QDir(tmp.path()).filePath("future.json");
+            QFile pf(projFile);
+            QVERIFY(pf.open(QIODevice::WriteOnly));
+            pf.write(QJsonDocument(m).toJson());
+            pf.close();
+
+            QFile bi(QDir(tmp.path()).filePath("build-info.json"));
+            QVERIFY(bi.open(QIODevice::WriteOnly));
+            bi.write(R"({"schemaVersion":1,"version":"8.8.8"})");
+            bi.close();
+
+            QProcess proc;
+            proc.start(cliExe, {"--rom", romFile, "--project", projFile, "--library", tmp.path()});
+            QVERIFY(proc.waitForFinished(60000));
+            QCOMPARE(proc.exitCode(), 0);
+            const auto report = QJsonDocument::fromJson(proc.readAllStandardOutput()).object();
+            QCOMPARE(report["version"].toString(), currentVersion);
+            const auto warnings = report["warnings"].toArray();
+            QStringList joined;
+            for (const auto &v : warnings)
+                joined << v.toString();
+            const QString all = joined.join("\n");
+            QVERIFY2(all.contains("9.9.9"), qPrintable(all));
+            QVERIFY2(all.contains("8.8.8"), qPrintable(all));
+        }
+    }
 };
 
 QTEST_MAIN(AgentCliTests)

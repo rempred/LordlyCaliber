@@ -946,7 +946,10 @@ int runAgentWorkspace(QApplication &app, Project project, const QString &input,
     window.installProject(std::move(project));
     window.show();
     Workspace workspace(window, script.fileName(), resolvedTools);
-    send({{"ready", true}, {"protocol", 1}, {"onboarding", agentOnboarding()}});
+    send({{"ready", true},
+          {"protocol", 1},
+          {"version", QStringLiteral(LORDLY_VERSION)},
+          {"onboarding", agentOnboarding()}});
     QSemaphore replied;
     bool failed = false;
     // The reader waits for one reply at a time. Qt remains on its owning thread,

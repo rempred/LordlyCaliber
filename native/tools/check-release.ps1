@@ -29,7 +29,8 @@ $checkRoot = Join-Path $sourceRoot ('.local/release-check-' + [guid]::NewGuid().
 $package = Join-Path $checkRoot $packageName
 $metadata = Get-Content -LiteralPath (Join-Path $package 'build-info.json') -Raw | ConvertFrom-Json
 if ($metadata.sourceCommit -cne $ExpectedCommit) { throw 'Release source commit mismatch.' }
-if ($metadata.schemaVersion -ne 1 -or $metadata.sourceHasChanges -isnot [bool]) { throw 'Invalid release metadata.' }
+if ($metadata.schemaVersion -ne 1 -or $metadata.sourceHasChanges -isnot [bool] -or
+    [string]::IsNullOrWhiteSpace($metadata.version)) { throw 'Invalid release metadata.' }
 if ($RequireClean -and $metadata.sourceHasChanges) { throw 'Release was made from modified source.' }
 $files = @(Get-ChildItem -LiteralPath $package -File -Recurse)
 $recorded = @{}
