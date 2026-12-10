@@ -48,9 +48,10 @@ add_custom_command(OUTPUT "${export_owner_catalog}"
   COMMENT "Preparing native export ownership catalog" VERBATIM)
 set_source_files_properties("${export_owner_catalog}" PROPERTIES GENERATED TRUE)
 set(search_corpus_file "${CMAKE_CURRENT_BINARY_DIR}/search-corpus.json")
+file(GLOB search_corpus_docs CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/docs/*.md")
 add_custom_command(OUTPUT "${search_corpus_file}"
   COMMAND "${NODE_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tools/generate-search-corpus.cjs" "${CMAKE_CURRENT_SOURCE_DIR}" "${search_corpus_file}"
-  DEPENDS tools/generate-search-corpus.cjs docs/agent-cli.md
+  DEPENDS tools/generate-search-corpus.cjs ${search_corpus_docs}
   COMMENT "Preparing pre-packed agent search corpus" VERBATIM)
 add_custom_target(lordly_search_corpus ALL DEPENDS "${search_corpus_file}")
 # Bundled via lordly_generated_blobs below so lordly_engine compiles without waiting on generated blobs.

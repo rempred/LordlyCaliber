@@ -55,5 +55,6 @@ In Army Management / Shop `Buy Standard Equipment`, `func_000bf5dc` lists discov
 | `weapon-types.c` | `game/items/weapon-types.c` | in-place | in-place | Category grouping & price sort (`lc_sort_shop`) |
 
 ### Verification & Edge Cases
+- **Zero-Price Shop Divide-by-Zero Crash (`0x80218B7C`)**: Stocking any `price == 0` item in a shop causes a divide-by-zero exception (`BREAK 0x01C00` at `RAM 0x80218B7C` inside `func_0019B26C`) when the buy panel divides war funds by item price. Only dated Item `250` (Tempest, priced dynamically by `func_0019BD14`) is exempt. New items default to `price: 100`, and export blocks any `price == 0` item stocked in a shop.
 - **`50` Equipment / `D_8021A010` Ceiling**: `D_8021A010` allocates `50 × 4` bytes (`0xC8`). Never assign more than **50** equipment items to a single shop (`shop.set` enforces bounds; raw binary edits exceeding 50 overflow into `D_8021A0D8`!).
 - **High Equipment IDs (`0xE1..0x115`) in `shopcsv.bin`**: All IDs in `shopcsv.bin` belong to the `items` (equipment) namespace (`e.g., 0xF5 = Book of Flame`), never consumables; per-shop consumables are stored via the editor's `game/shops/stock.c` adaptation.

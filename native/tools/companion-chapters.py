@@ -34,6 +34,16 @@ REQUIRED_SLUGS = {
     "wild-monsters",
 }
 
+REQUIRED_DOMAIN_AND_WORKFLOW_DOCS = {
+    "agent-workflows.md",
+    "audio-and-sound.md",
+    "campaign-world-map.md",
+    "combat-animations-and-art.md",
+    "names-and-text.md",
+    "rom-and-overlays.md",
+    "saves-and-playtesting.md",
+}
+
 FORBIDDEN_SCRAPER_PATTERNS = [
     "Show original code, bytes, and field layout",
     "Editor-Old/docs/player-wiki.html",
@@ -150,6 +160,34 @@ def main() -> None:
     if missing:
         errors.append(f"Missing required mechanics chapters: {missing}")
 
+    validated_domain_docs = 0
+    for doc_name in sorted(REQUIRED_DOMAIN_AND_WORKFLOW_DOCS):
+        path = DOCS / doc_name
+        if not path.exists():
+            errors.append(f"Missing required domain/workflow guide: {doc_name}")
+            continue
+        validated_domain_docs += 1
+        if doc_name not in index_links:
+            errors.append(f"{doc_name}: not linked in game-systems.md")
+        text = path.read_text(encoding="utf-8")
+        prose = strip_fenced_code(text)
+        lines = prose.splitlines()
+        if "[Game systems index](game-systems.md)" not in prose:
+            errors.append(f"{doc_name}: missing '[Game systems index](game-systems.md)' backlink")
+        h1s = [ln for ln in lines if ln.startswith("# ")]
+        if len(h1s) != 1:
+            errors.append(f"{doc_name}: expected exactly 1 H1 heading, found {len(h1s)}")
+        if not any(re.match(r"^## Modder reference\b", ln) for ln in lines):
+            errors.append(f"{doc_name}: missing '## Modder reference' section")
+        for forbidden in FORBIDDEN_SCRAPER_PATTERNS:
+            if forbidden in text:
+                errors.append(f"{doc_name}: contains legacy scraper string {forbidden!r}")
+        validate_links_and_paths(path, text, errors)
+        if known_owners:
+            for sym in re.findall(r"`((?:battle|character)_[a-z0-9_]+)`", prose):
+                if sym not in known_owners:
+                    errors.append(f"{doc_name}: unknown canonical C symbol {sym!r}")
+
     status_doc = DOCS / "mechanics-status-effects.md"
     if status_doc.exists():
         status_lines = strip_fenced_code(status_doc.read_text(encoding="utf-8")).splitlines()
@@ -166,8 +204,8 @@ def main() -> None:
         raise SystemExit("CLI mechanics reference check failed:\n- " + "\n- ".join(errors))
 
     print(
-        f"{len(found_slugs)} CLI mechanics chapters and game-systems.md verified "
-        f"({len(known_owners)} indexed ROM/C owner symbols)."
+        f"{len(found_slugs)} CLI mechanics chapters, {validated_domain_docs} domain/workflow guides, "
+        f"and game-systems.md verified ({len(known_owners)} indexed ROM/C owner symbols)."
     )
 
 

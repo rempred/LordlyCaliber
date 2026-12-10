@@ -1,0 +1,68 @@
+[Game systems index](game-systems.md)
+
+# Agent Modding Workflows & Pitfalls
+
+Concise end-to-end recipes and real-world operational traps for `LordlyCaliber-cli`. Use `--schema-op OP` to inspect exact JSON parameters for any operation mentioned below.
+
+## Recipe 1: Custom Class, Item, and Attack Pipeline
+
+Build and verify custom gameplay content in one clean sequence:
+
+1. **Create records from working templates:**
+   - `{"op": "create", "table": "items", "name": "Solar Lance", "template": 1}` (new items default to `price: 100`; always keep a positive `price > 0` if sold in a shop).
+   - `{"op": "create", "kind": "attacks", "name": "Solar Pierce", "template": 5}` (allocates attack ID `159..254`).
+   - `{"op": "create", "table": "classes", "name": "Sun Lancer", "template": 6}` (defaults `"promotable": false`).
+2. **Author stats, attacks, and help text:**
+   - Configure attack math/visuals with `attack.set` (`id`, `element`, `powerPercent`, `targetPattern`, `strikeCount`, `status`).
+   - Set custom attack help text with `{"op": "text.set", "attackId": 159, "text": "Radiant thrust against one foe."}` (export relocates the `actions` bank automatically via `LCACTX01`).
+   - Set custom class descriptions with `{"op": "text.set", "classId": 165, "text": "..."}` (never write raw `bank: "classes"` indices `165..224`).
+   - Assign default gear (`equipment0`..`equipment3`) and row attacks (`attack0`..`attack2`, `attackCount0`..`attackCount2`) with `set` on `classes`.
+   - If the class should be manually promotable, set its family/gates via `promotion.set`.
+3. **Wire into the world, validate, export, and seed a playtest save:**
+   - Stock new items in a shop via `shop.set` (`equipment`, `consumables`) or give them to an enemy squad via `scenario.set`.
+   - Run `{"op": "issues"}` and fix any warnings, then export with `--save-project MyMod.lcproject --output TestROM\OgreBattle64.v64`.
+   - Stage a ready-to-play `.sra` battery save using `save.edit` (`newArmy: true`, `createSquad`, `setTableValue` on `equipment`) + `playtest.seed` (`mission` or `choice`, `outputSave`), then cold-boot the exported ROM.
+
+## Recipe 2: Cutscene Authoring and Visual Verification
+
+1. **Clone or create a cutscene:** `create` (`kind: "scenes"`, cloning a retail scene or starting blank) and inspect with `{"op": "scene", "selector": ..., "includeActions": true}`.
+2. **Respect cloned retail `Wait` barriers:** Retail scenes often contain control windows or branch-local `Wait` barriers that block high-level `removeAction` or `insertAction` before the barrier. Clear unwanted retail steps bottom-up with `scene.set` `removeCommand` while preserving the `Wait` barrier, then `insertAction` after it. See `--system scene-authoring --toc`.
+3. **Author dialogue text cleanly:** Use `dialogues` -> `dialogue` -> `dialogue.set`. Keep speaker names, portraits, and `@p` (press-A page prompt) markers intact. See `--system dialogue-runtime --toc`.
+4. **Verify headlessly with `scene.check`:**
+   - Run `{"op": "scene.check", "selector": ..., "autoConfirmDialogue": true, "useLaunchPlan": true}`.
+   - Inspect both `status` and `stopCategory`: `scene.check` distinguishes script bugs from unsupported renderer/battle opcodes or fade queries (`0x7f`) cleanly. Use explicit Create Actor (`kind: 20`) when you want headless actor verification without battle-roster materialization (`0xAB`).
+5. **Visually capture in `--workspace` Stage preview:**
+   - Open `["Story and Cutscenes", "Cutscenes", "Stage"]` (check `cutsceneModifiedOnly` if needed) and select the scene in `cutsceneScenes` by text or row index.
+   - Seek directly with `{"op": "set", "name": "scenePosition", "value": 120}` (synchronous), batch-step with `{"op": "activate", "name": "sceneStep", "count": 30}`, advance `@p` dialogue prompts with `{"op": "pointer", "name": "sceneCanvas", "action": "click", "x": 160, "y": 120}`, and grab screenshots with `{"op": "image", "name": "sceneCanvas", "file": "shot.png"}`.
+
+## Recipe 3: Scenario Events and Squad Wiring
+
+1. **Check the `event.set` wrapper shape:** Pass `"trees": {"row": 4, "trees": [...]}` (the `row` lives inside `trees`, not at the top level), and always include an explicit `"else": []` array on every `"if"` node. See `--system scenario-events --section "CLI"`.
+2. **Adding custom enemy squads and recruit templates:**
+   - Add new `enemydat` template rows (`556+`) with `scenario.set` `addSquadTemplateRow`; `event.set` `recruit` accepts both retail and newly added custom template IDs.
+   - In `scenario.set` `squad` / `addSquad`, use `"allied": true` for allied squads (omitting it defaults to enemy).
+3. **Validate squad pathing before export:** Run `{"op": "route.check", "scenario": <key>, "squad": <row>}` or `{"op": "route.check", "classes": [34, 1, 1, 1, 1]}`.
+
+## Recipe 4: C/ASM Code Patch and Verification
+
+1. **Research before writing code:** Run `search` -> `symbol` -> `xrefs` -> `read` (`symbol`) -> `extension.options` (`newStorage: true`, `details: true`) to decide between an in-place C/ASM owner (`4 MiB` safe) and an `allocation: "expansionPak"` module (`0x80500000..0x807DFFFF`). See `--system extension-selection`.
+2. **Preflight and install:**
+   - Check fit and emitted disassembly with `patch.check`, then persist with `patch.put`.
+   - If a patch uses `"after": "<builtin-module>"` (such as `"class-runtime"`), verify that its target byte span does not collide with the builtin module's relocation span, or narrow the hook window outside the conflict.
+3. **Unit-test with `routine.check`:**
+   - Pass `"useProjectBuild": true`, `"entry": {"symbol": "..."}`, and `"placements": [...]` (include `"expansionPak"` if calling into `0x80500000+`).
+   - **`v0` is a built-in observation:** Do NOT declare `{"name": "v0", "register": "v0"}` inside `observe`. When your candidate intentionally returns a different `v0`, list `"v0"` directly in `allowDifferences`, `expectOriginal`, and `expectCandidate`. See `--system routine-check`.
+4. **Cold-boot verification:** Export to a separate ROM path and confirm behavior through a natural boot or seeded `.sra` save (never rely on a savestate that restores old RAM over your code patch).
+
+## Common Pitfalls Quick Reference
+
+- **PowerShell quote stripping:** Never pass inline JSON like `--commands "[{...}]"` in Windows PowerShell; write a `.json` file and pass `--commands path\to\commands.json` or use `reference/lordly_client.py`.
+- **Zero-price shop crash (`0x80218B7C`):** Stocking any `price == 0` item in a shop (other than dated Item `250`, Tempest) triggers a divide-by-zero crash in `func_0019B26C`. Export blocks this automatically.
+- **Shared default-item `equipType` edits:** Changing `equipType` on a retail item changes it for every class using that item as a default (`equipment0`..`equipment3`). Create a new item instead if only one class needs a different weapon/armor type.
+- **Multi-weapon first-slot precedence:** On classes that equip weapons in two slots, slot 0 (`equipment0`) determines the attack's element and `statusOnHit`; the second weapon still adds stats and resistances.
+- **Never edit an exported ROM:** Always reopen the clean retail US Rev 0 ROM plus your `.lcproject` bundle for further changes.
+
+## Modder reference
+
+- **Related guides:** `--guide` (`agent-cli.md`), `--system game-code`, `--system extension-selection`, `--system routine-check`, `--system scene-authoring`, `--system scenario-events`, `--system saves-and-playtesting`.
+- **Client helper:** `reference/lordly_client.py` (in release ZIP) or `docs/lordly_client.py` (in source).

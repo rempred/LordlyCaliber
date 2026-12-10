@@ -69,4 +69,6 @@ Technical reference for the 278-entry equipment table (`0x00062310`), 4-slot equ
 
 ### Verification & Edge Cases
 - **`statusOnHit` vs `b23Raw` Bit Sharing**: `items.statusOnHit` and `b23Raw` share byte `B23`! Setting `b23Raw` directly overwrites `statusOnHit` bits (`0x02, 0x04, 0x08, 0x20, 0x40, 0x80`), and remember `func_0022A964` tests `0x0E` (Sleep/Para/Petrify) before `0x20/0x40/0x80`.
+- **Multi-Weapon First-Slot Precedence**: On classes that equip weapons in two slots, `equipment_find_weapon` scans slots `0..3` in order and returns the **first** weapon slot (`equipment0`). That first weapon sets the attack's weapon element and `statusOnHit`; the second weapon still contributes its stat and resistance bonuses.
+- **Shared Default-Item `equipType` Side Effects**: Changing `equipType` on a retail item changes it for **every** class that references that item in `equipment0..equipment3`. Create a new item (`create` `table: "items"`) if only one class needs a different weapon or armor category.
 - **Enemy Cohort Equipment Constructor (`func_00195410`)**: `ESET` / `enemydat` templates supply at most **2** equipment override IDs per cohort; `func_00195410` installs each into its compatible slot (`0..3`), leaving remaining slots at `0x0000` (class defaults).

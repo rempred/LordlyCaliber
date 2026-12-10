@@ -2005,8 +2005,8 @@ QJsonObject agentCapabilities() {
 
 QString agentOnboarding() {
     return QStringLiteral(
-        "Read --guide for CLI commands, structured domain operations, and combat motion IDs.\n"
-        "Find game rules with --systems, then read a chapter with --system TOPIC.\n"
+        "Read --guide for CLI rules and routing, or --system workflows for step-by-step recipes.\n"
+        "Find game rules and domain guides with --systems, then read with --system TOPIC [--toc | --section HEADING].\n"
         "Trace functions and globals with search, symbol, and xrefs, or extract annotated "
         "assembly and matching C with --rom ROM --extract-sources NEW_FOLDER (US Rev 0).\n"
         "Mutations require --save-project, --output, or --build-plan.\n"
@@ -2020,8 +2020,8 @@ QJsonObject agentCapabilityReport() {
             {"onboarding", agentOnboarding()},
             {"operations", agentCapabilities()},
             {"page", "Pass page with start and limit to page an array result"},
-            {"guide", "--guide"},
-            {"gameSystems", "--systems or --system TOPIC (no ROM needed)"},
+            {"guide", "--guide [--toc | --section HEADING]"},
+            {"gameSystems", "--systems or --system TOPIC [--toc | --section HEADING] (no ROM needed)"},
             {"sourceWorkspace",
              "--rom ROM --extract-sources NEW_FOLDER (annotated assembly, callees.tsv, matching C, "
              "ROM and asset indexes)"},

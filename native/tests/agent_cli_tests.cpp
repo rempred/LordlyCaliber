@@ -1989,6 +1989,122 @@ class AgentCliTests : public QObject {
             QFAIL(e.what());
         }
     }
+    void docsLibraryAndSectionSlicing() {
+        const QString cliExe =
+            QDir(QCoreApplication::applicationDirPath()).filePath("LordlyCaliber-cli.exe");
+        if (!QFileInfo::exists(cliExe))
+            QSKIP("LordlyCaliber-cli.exe not in test binary directory");
+        const QString libDir = QStringLiteral(LORDLY_SOURCE_DIR);
+        struct CliRun {
+            bool finished = false;
+            int code = 0;
+            QString out, err;
+        };
+        auto runCli = [&](const QStringList &args) {
+            QProcess proc;
+            QStringList fullArgs{"--library", libDir};
+            fullArgs << args;
+            proc.start(cliExe, fullArgs);
+            const bool finished = proc.waitForFinished(30000);
+            return CliRun{finished, proc.exitCode(), QString::fromUtf8(proc.readAllStandardOutput()),
+                          QString::fromUtf8(proc.readAllStandardError())};
+        };
+
+        // 1. Tier 1 routers (--guide and --systems)
+        {
+            auto r = runCli({"--guide"});
+            QVERIFY(r.finished);
+            QCOMPARE(r.code, 0);
+            QVERIFY2(r.out.contains("Pre-export and playtest checklist"), qPrintable(r.err));
+            QVERIFY(r.out.contains("--system TOPIC"));
+        }
+        {
+            auto r = runCli({"--systems"});
+            QVERIFY(r.finished);
+            QCOMPARE(r.code, 0);
+            QVERIFY2(r.out.contains("saves-and-playtesting.md"), qPrintable(r.err));
+            QVERIFY(r.out.contains("agent-workflows.md"));
+        }
+
+        // 2. Universal --system lookup across agent-*, new domain guides, and mechanics-*
+        for (const QString &topic :
+             {"workflows", "game-code", "saves-and-playtesting", "combat-animations-and-art",
+              "campaign-world-map", "rom-and-overlays", "names-and-text", "audio-and-sound",
+              "status-effects", "scene-authoring"}) {
+            auto r = runCli({"--system", topic});
+            QVERIFY(r.finished);
+            QVERIFY2(r.code == 0, qPrintable(topic + ": " + r.err));
+            QVERIFY2(r.out.contains("# "), qPrintable(topic));
+        }
+
+        // 3. --toc returns compact heading index with line ranges
+        {
+            auto full = runCli({"--system", "scene-authoring"});
+            QVERIFY(full.finished);
+            QCOMPARE(full.code, 0);
+            auto toc = runCli({"--system", "scene-authoring", "--toc"});
+            QVERIFY(toc.finished);
+            QCOMPARE(toc.code, 0);
+            QVERIFY2(toc.out.contains("[L"), qPrintable(toc.out + "\n" + toc.err));
+            QVERIFY(toc.out.size() < full.out.size() / 4);
+        }
+
+        // 4. --section slices only the matching section(s)
+        {
+            auto sec = runCli({"--system", "workflows", "--section", "Cutscene Authoring"});
+            QVERIFY(sec.finished);
+            QCOMPARE(sec.code, 0);
+            QVERIFY2(sec.out.contains("Recipe 2: Cutscene Authoring"),
+                     qPrintable(sec.out + "\n" + sec.err));
+            QVERIFY(!sec.out.contains("Recipe 4: C/ASM Code Patch"));
+        }
+
+        // 5. Invalid slugs, missing topics, bad sections, and conflicting flags fail cleanly
+        {
+            auto r = runCli({"--system", "../bad"});
+            QVERIFY(r.finished);
+            QVERIFY(r.code != 0);
+            QVERIFY(r.err.contains("--systems"));
+        }
+        {
+            auto r = runCli({"--system", "nonexistent-topic"});
+            QVERIFY(r.finished);
+            QVERIFY(r.code != 0);
+            QVERIFY(r.err.contains("No packaged guide"));
+        }
+        {
+            auto r = runCli({"--system", "workflows", "--section", "NoSuchSectionHeading123"});
+            QVERIFY(r.finished);
+            QVERIFY(r.code != 0);
+            QVERIFY(r.err.contains("Available sections:"));
+        }
+        {
+            auto r = runCli({"--guide", "--toc", "--section", "Quick"});
+            QVERIFY(r.finished);
+            QVERIFY(r.code != 0);
+            QVERIFY(r.err.contains("not both"));
+        }
+
+        // 6. Search corpus indexes newly added domain guides
+        const QString romFile = testRomPath();
+        if (!romFile.isEmpty()) {
+            const auto rom = Rom::open(romFile);
+            auto p = Project::fromRom(rom);
+            bool edited = false;
+            const auto res = runAgentCommands(
+                p, QJsonArray{QJsonObject{{"op", "search"}, {"query", "playtest.seed"}, {"limit", 10}}},
+                libDir, testToolsPath(), edited);
+            QVERIFY(!edited);
+            QCOMPARE(res.size(), 1);
+            const auto items = res[0].toObject()["items"].toArray();
+            bool foundGuide = false;
+            for (const auto &v : items) {
+                if (v.toObject()["path"].toString().contains("saves-and-playtesting.md"))
+                    foundGuide = true;
+            }
+            QVERIFY2(foundGuide, qPrintable(QJsonDocument(res[0].toObject()).toJson()));
+        }
+    }
 };
 
 QTEST_MAIN(AgentCliTests)

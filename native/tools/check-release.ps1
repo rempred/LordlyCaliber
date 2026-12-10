@@ -55,10 +55,10 @@ $required = @('LordlyCaliber.exe', 'LordlyCaliber-cli.exe', 'qt.conf', 'Qt6Core.
     'platforms/qwindows.dll', 'imageformats/qgif.dll', 'imageformats/qjpeg.dll', 'imageformats/qsvg.dll',
     'iconengines/qsvgicon.dll', 'styles/qmodernwindowsstyle.dll', 'README.md', 'THIRD-PARTY.md', 'VERIFY-BUILD.md',
     'licenses/LordlyCaliber.txt', 'game/README.md', 'dependencies.json', 'build-info.json',
-    'reference/agent-cli.md', 'reference/agent-game-code.md', 'reference/agent-patch-example.py',
-    'reference/agent-research-workbook.md', 'reference/agent-routine-check.md',
-    'reference/agent-extension-selection.md', 'reference/lordly_client.py',
-    'reference/game-systems.md', 'reference/players-companion.html',
+    'reference/agent-cli.md', 'reference/agent-workflows.md', 'reference/agent-game-code.md',
+    'reference/agent-patch-example.py', 'reference/agent-research-workbook.md',
+    'reference/agent-routine-check.md', 'reference/agent-extension-selection.md',
+    'reference/lordly_client.py', 'reference/game-systems.md', 'reference/players-companion.html',
     'dependency-sources/toolchain.json', 'dependency-sources/toolchain-distribution.json',
     'dependency-sources/toolchain-source/README.md', 'dependency-sources/dependency-sources.json')
 foreach ($name in $required) {

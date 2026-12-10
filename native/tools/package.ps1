@@ -89,10 +89,10 @@ if ($Live) {
     }
 }
 $reference = New-Item -ItemType Directory -Path (Join-Path $Destination 'reference') -Force
-foreach ($name in @('agent-cli.md','agent-game-code.md','agent-patch-example.py','agent-research-workbook.md','agent-routine-check.md','agent-extension-selection.md','lordly_client.py','features.md','architecture.md','export-contracts.md','decomp-intake.md','source-selection-audit.md','source-selection-migration.md','accepted-c-20261120.tsv','accepted-c-20261121.tsv')) {
+foreach ($name in @('agent-cli.md','agent-workflows.md','agent-game-code.md','agent-patch-example.py','agent-research-workbook.md','agent-routine-check.md','agent-extension-selection.md','lordly_client.py','features.md','architecture.md','export-contracts.md','decomp-intake.md','source-selection-audit.md','source-selection-migration.md','accepted-c-20261120.tsv','accepted-c-20261121.tsv')) {
     Copy-Item -LiteralPath (Join-Path $sourceRoot "docs/$name") -Destination $reference
 }
-foreach ($name in @('battlefield-maps','class-category-icons','dialogue-runtime','scenario-events','scenario-resources','scene-authoring','terrain-route-preview','world-resources')) {
+foreach ($name in @('audio-and-sound','battlefield-maps','campaign-world-map','class-category-icons','combat-animations-and-art','dialogue-runtime','names-and-text','rom-and-overlays','saves-and-playtesting','scenario-events','scenario-resources','scene-authoring','terrain-route-preview','world-resources')) {
     Copy-Item -LiteralPath (Join-Path $sourceRoot "docs/$name.md") -Destination $reference
 }
 Copy-Item -LiteralPath (Join-Path $sourceRoot 'docs/game-systems.md') -Destination $reference
