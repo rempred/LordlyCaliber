@@ -11,6 +11,7 @@
 #include "engine/class_data.h"
 #include "engine/combat_artwork.h"
 #include "engine/consumable_effects.h"
+#include "engine/day_night_transforms.h"
 #include "engine/dialogues.h"
 #include "engine/encounters.h"
 #include "engine/icon_artwork.h"
@@ -158,6 +159,11 @@ class Project {
         return promotion_;
     }
     void setPromotion(const QJsonObject &value);
+    const DayNightTransforms &dayNightTransforms() const {
+        return dayNightTransforms_;
+    }
+    void setDayNightTransforms(const QJsonObject &value);
+    void setDayNightTransforms(const DayNightTransforms &value);
     void loadShops();
     const std::optional<Shops> &shops() const {
         return shops_;
@@ -305,6 +311,7 @@ class Project {
     QStringList importWarnings_;
     QMap<QString, TextBank> texts_;
     std::optional<Promotion> promotion_;
+    DayNightTransforms dayNightTransforms_;
     std::optional<Shops> shops_;
     std::optional<ConsumableEffects> consumableEffects_;
     std::optional<ToolSettings> tools_;

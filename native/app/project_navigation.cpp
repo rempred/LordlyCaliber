@@ -464,6 +464,8 @@ void MainWindow::navigateTo(const EditLocation &location) {
                 {"Sprite library", "spriteAssets"},
                 {"Class families", "promotionEditor"},
                 {"Promotions", "promotionEditor"},
+                {"Day / Night Transforms", "dayNightEditor"},
+                {"dayNightTransforms", "dayNightEditor"},
                 {"Neutral encounters", "encounterEditor"},
                 {"Consumable effects", "consumableEffectEditor"},
                 {"Animation assignments", "combatAnimationEditor"},

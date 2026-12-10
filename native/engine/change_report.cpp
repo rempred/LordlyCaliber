@@ -280,6 +280,31 @@ ChangeReport Project::changeReport(const Project *reference) const {
                  movementTypes_.json(), "Movement types");
         add("Movement", "Types, speeds and terrain costs", lines, {"tools"});
     }
+    if (!rom_.revision()) {
+        const auto &before = reference ? reference->dayNightTransforms_ : DayNightTransforms{};
+        if (dayNightTransforms_.rules() != before.rules()) {
+            QStringList lines;
+            auto describeClass = [&](int id) {
+                return id >= 0 && id < records(Table::Classes).size()
+                           ? QString("%1 (ID %2)").arg(record(Table::Classes, id).name.simplified()).arg(id)
+                           : QString("Class %1").arg(id);
+            };
+            for (const auto &r : dayNightTransforms_.rules()) {
+                QStringList flags;
+                flags << (r.worldMapNightForm ? "World Map: night form" : "World Map: day form");
+                if (r.daytimeSleep)
+                    flags << "daytime sleep (Vampire)";
+                if (r.swapPortrait)
+                    flags << "swap generic portrait";
+                lines << QString("%1 <-> %2 (%3)")
+                             .arg(describeClass(r.dayClass), describeClass(r.nightClass),
+                                  flags.join(", "));
+            }
+            if (lines.isEmpty())
+                lines << "All day/night transformations cleared.";
+            add("Classes", "Day / Night Transforms", lines, {"dayNightTransforms"});
+        }
+    }
     auto locationNames = campaignMap_;
     for (const auto &bank : texts_) {
         for (int id = 0; id < bank.entries.size(); ++id) {

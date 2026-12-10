@@ -84,12 +84,24 @@ Runs at scenario completion (`state 0x1B`, except internal key `0x36`). Scans pl
    - Rolls **`(rand() % 10) < 3`** (`~30%`), then checks **Mastaba's Barrier** (`carried item 0x1E` / `30` in `0x8021C9C0` — note 32-bit shift bug aliases IDs `1..31` with `33..63` and `64..67` with `96..99`!). Grants 1 **Old Clothing (`0xCD`)** and heals `HP = maxHP`; unequipped grade-0 (`B2 == 0`) old gear is destroyed.
 3. **Existing Undead Full Heal (`func_001B75DC`)**: Restores `currentHP = maxHP` on roster slots `1..94` with `secondary_class in 0x2D..0x30`.
 
+## 5. Day / Night Stage Transformations (`func_0012FE58` & `func_0007e2e4`)
+
+On stage maps, `func_00105498` triggers `func_0012FE58(mode)` at **6:00 AM** (`mode = 1`, day form) and **6:00 PM** (`mode = 0`, night form). Stage load calls `func_0012FE58(2)` (syncs to `(g_stage_clock_hour - 6) < 12`), and stage exit (`func_00102fa0`) calls `func_0012FE58(3)` to restore World Map forms. World Map post-stage cleanup (`func_0007e2e4`, `z64 0x0007E2E4`) acts as a safety revert.
+
+- **Retail rules (`2` pairs):**
+  - **Biske (`0x5F` Lycanthrope <-> `0x60` Werewolf):** Day form `0x5F`, night form `0x60`, reverts to day form `0x5F` on stage exit, updates both `primary_class_id` (`+0x11`) and `secondary_class_id` (`+0x12`).
+  - **Vampire (`0x2C` Coffin <-> `0x2B` Vampire):** Day form `0x2C` (stops squad/legion movement and sets `word_78 |= 0x80000`), night form `0x2B` (sets `word_78 |= 0x02000000`), keeps `primary_class_id` unchanged, reverts to night form `0x2B` on stage exit and World Map.
+- **Custom rules (`up to 16 pairs`, including Generic Lycanthrope `0x03 <-> 0x2A` and custom classes `165..254`):**
+  - Compiled in-place into `func_0012FE58` (`game/classes/day-night-transforms.c`) and `func_0007e2e4` (`game/classes/world-day-night-cleanup.c`), with automatic `army-capacity` symbol/bound composition and zero byte changes when left at retail defaults.
+  - When `swapPortrait` is enabled, `primary_class_id` (`+0x11`) is updated only if `primary_class_id == old_class`, so generic classes swap portraits while unique/named characters keep their portraits.
+
 ## Modder reference
 
 ### Structured CLI & Editor Operations
-- **Read / edit automatic evolution, attack-conversion, and Angel Knight tables**:
-  - `{"op": "promotions", "includeAutomatic": true}`
+- **Read / edit automatic evolution, attack-conversion, Angel Knight, and day/night rules**:
+  - `{"op": "promotions", "includeAutomatic": true, "includeDayNight": true}`
   - `{"op": "promotion.set", "automatic": {"angel": "...", "attacks": "...", "evolution": "..."}}` (`angel`: 8-byte gate block; `attacks`: `5 × 5`-byte rows; `evolution`: `16 × 11`-byte rows).
+  - `{"op": "promotion.set", "addGenericLycanthrope": true}` or `{"op": "promotion.set", "dayNight": [{"dayClass": 95, "nightClass": 96, "daytimeSleep": false, "swapPortrait": true, "worldMapNightForm": false}, ...]}` (also available via `domain` / `domain.set` `"dayNightTransforms"`).
 - **Default gear & innate elements gating evolutions**: `{"op": "set", "table": "classes", "ids": [36, 37], "values": {"equipment0": 45, "equipment1": 168, "equipment2": 142}}`.
 
 ### Pure-C Functions, Adaptations & Native Owners
@@ -104,6 +116,8 @@ Runs at scenario completion (`state 0x1B`, except internal key `0x36`). Scans pl
 | `battle_roster_change_actor_secondary_class` / `func_0023431C` | `game/accepted/library/src/lib/battle_roster_change_actor_secondary_class.c`, `func_0023431C.c` | `0x0023422C`, `0x0023431C` | `0x801F0F5C`, `0x801F104C` | Magic and physical mid-battle transformation writers |
 | `func_001B6538` / `func_001B7414` | *(ASM only)* | `0x001B6538`, `0x001B7414` | overlay | Scenario-end Angel Knight & Zombie selector and Mastaba's Barrier builder |
 | `func_001B75DC` | `game/accepted/library/src/lib/func_001B75DC.c` | `0x001B75DC` | overlay | Scenario-end undead HP restoration (`slots 1..94`) |
+| `func_0012FE58` | `game/accepted/library/src/lib/func_0012fe58.c`, `game/classes/day-night-transforms.c` | `0x0012FE58` | `0x801DB718` | Stage day/night/exit class transforms (`mode 0..3`, up to 16 pairs) |
+| `func_0007e2e4` | `game/accepted/library/src/lib/func_0007e2e4.c`, `game/classes/world-day-night-cleanup.c` | `0x0007E2E4` | `0x8019F354` | World Map post-stage cleanup & class revert |
 
 ### Verification & Edge Cases
 - **Level-Up Clears `Power Up` Before Phase-7 Evolution**: If a Dragon/Monster hits `100` XP in the battle, `battle_update_post_battle_rewards` reloads persistent stats via `func_0021C074`, wiping temporary `Power Up` boosts before `func_00219730` runs.

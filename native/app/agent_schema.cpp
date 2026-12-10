@@ -398,7 +398,8 @@ QJsonObject agentSchema(const QString &operation) {
          {"query", text()},
          {"includeDeleted", type("boolean")},
          {"includeFamilies", type("boolean")},
-         {"includeAutomatic", type("boolean")}},
+         {"includeAutomatic", type("boolean")},
+         {"includeDayNight", type("boolean")}},
         {}, object(), {{"ids", QJsonArray{6}}});
     const auto gatesSchema = strictShape({{"str", intOrHex()},
                                           {"vit", intOrHex()},
@@ -421,6 +422,12 @@ QJsonObject agentSchema(const QString &operation) {
                                            {"equipment", list(intOrHex())}},
                                           {"classId", "cell"});
 
+    const auto dayNightRuleSchema = strictShape({{"dayClass", intOrHex()},
+                                                 {"nightClass", intOrHex()},
+                                                 {"daytimeSleep", type("boolean")},
+                                                 {"swapPortrait", type("boolean")},
+                                                 {"worldMapNightForm", type("boolean")}},
+                                                {"dayClass", "nightClass"});
     add("promotion.set",
         {{"classId", intOrHex()},
          {"familyId", intOrHex()},
@@ -430,9 +437,12 @@ QJsonObject agentSchema(const QString &operation) {
          {"equipmentSetListed", type("boolean")},
          {"createFamily", createFamilySchema},
          {"familyLinks", familyLinksSchema},
-         {"automatic", object()}},
+         {"automatic", object()},
+         {"dayNight", either({list(dayNightRuleSchema), object()})},
+         {"addGenericLycanthrope", type("boolean")},
+         {"restoreDayNight", type("boolean")}},
         {}, object(), {{"classId", 6}, {"gates", QJsonObject{{"str", 45}}}},
-        "familyLinks.links takes existing promotion family IDs (1..15 retail, 16+ from createFamily), not class IDs.");
+        "familyLinks.links takes existing promotion family IDs (1..15 retail, 16+ from createFamily), not class IDs. dayNight accepts up to 16 day/night class pairs (addGenericLycanthrope: true enables retail's unused 3 <-> 42 Lycanthrope/Werewolf pair).");
     add("consumables.effects",
         {{"ids", list(intOrHex())}, {"includeCatalog", type("boolean")}}, {},
         either({list(object()), object()}), {{"ids", QJsonArray{1}}});

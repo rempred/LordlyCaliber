@@ -1468,6 +1468,13 @@ void Project::setPromotion(const QJsonObject &value) {
     loadPromotion();
     promotion_->apply(value);
 }
+void Project::setDayNightTransforms(const QJsonObject &value) {
+    dayNightTransforms_ = DayNightTransforms::fromJson(value, int(records(Table::Classes).size()));
+}
+void Project::setDayNightTransforms(const DayNightTransforms &value) {
+    value.validate(int(records(Table::Classes).size()));
+    dayNightTransforms_ = value;
+}
 void Project::setText(const QString &kind, int id, const QString &text) {
     loadTexts();
     if (!texts_.contains(kind))
@@ -1730,6 +1737,10 @@ QJsonObject Project::manifest() const {
         result["promotion"] = promotion_->json();
     else
         result.remove("promotion");
+    if (dayNightTransforms_.modified())
+        result["dayNightTransforms"] = dayNightTransforms_.json();
+    else
+        result.remove("dayNightTransforms");
     if (!legacy_.isEmpty()) {
         auto legacy = legacy_;
         auto patches = legacy["patches"].toObject();
@@ -2387,6 +2398,11 @@ void Project::applyManifest(const QJsonObject &object, SourcePolicy sourcePolicy
         if (!object["promotion"].isObject())
             throw Error("Invalid saved promotion data");
         candidate.setPromotion(object["promotion"].toObject());
+    }
+    if (object.contains("dayNightTransforms")) {
+        if (!object["dayNightTransforms"].isObject())
+            throw Error("Invalid saved day/night transform data");
+        candidate.setDayNightTransforms(object["dayNightTransforms"].toObject());
     }
     if (!candidate.addedClasses_.isEmpty() &&
         (!object.contains("promotion") ||

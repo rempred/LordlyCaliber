@@ -35,6 +35,7 @@
 #include "engine/shop_runtime.h"
 #include "rebuild/class_runtime.h"
 #include "rebuild/capacity_runtime.h"
+#include "rebuild/day_night_runtime.h"
 #include "rebuild/chaos_counter.h"
 #include "rebuild/display_tools.h"
 #include "rebuild/high_attack.h"
@@ -235,7 +236,8 @@ QByteArray Compiler::compileAtLayout(const QByteArray &source, const QString &di
     };
     const bool wordAligned = !fixedLayout.isEmpty() || name.startsWith("lc_user_") ||
                              name == "experience_owner" || name == "lc_pak_import" ||
-                             name == "lc_pak_export";
+                             name == "lc_pak_export" || name == "day_night_transforms" ||
+                             name == "world_day_night_cleanup";
     const auto recipe = QJsonDocument(QJsonObject{
         {"name", name}, {"cc1", command(flags)}, {"as", command(assemble)},
         {"ld", command(link)}, {"objcopy", command(extract)},
@@ -2403,7 +2405,21 @@ BuildResult rebuild(const Project &input, const QString &toolsRoot, const QStrin
     }, exportOwners("mission-tables"));
     exportPlan.add("army-capacity", {"mission-tables", "body-visual-policy", "scenarios", "shops"}, [&](QByteArray &image) {
         if(capacityRuntime) {
-            image=installCapacityRuntime(Rom::fromBytes(image),*capacityRuntime,
+            auto runtime = *capacityRuntime;
+            if (p.dayNightTransforms().modified()) {
+                // day-night-transforms replaces func_0012FE58 and func_0007e2e4 directly
+                // against the expanded CapacityPlacement symbols; omit overlapping capacity
+                // instruction patches so CapacityPlacement::read stays authentic.
+                auto dropOwner = [&](quint32 base, quint32 size) {
+                    for (auto at = base; at < base + size; at += 4) {
+                        runtime.expected.remove(at);
+                        runtime.words.remove(at);
+                    }
+                };
+                dropOwner(DayNightTransforms::ownerOffset, DayNightTransforms::ownerSize);
+                dropOwner(DayNightTransforms::worldCleanupOffset, DayNightTransforms::worldCleanupSize);
+            }
+            image=installCapacityRuntime(Rom::fromBytes(image),runtime,
                                                CapacityPlacement::read(p.runtimeRom()));
             result.report<<"Compiled 30 enemy/allied squad slots and a separate temporary encounter slot; retained the 99-character player roster, all 30 organized player squads and 32 KB battery saves.";
         }
@@ -2446,12 +2462,22 @@ BuildResult rebuild(const Project &input, const QString &toolsRoot, const QStrin
                                  .arg(coverage.codeRegions).arg(coverage.dataRegions).arg(coverage.retainedRegions);
         }
     }, exportOwners("accepted-baseline"));
+    exportPlan.add("day-night-transforms", {"army-capacity", "class-runtime", "accepted-baseline"}, [&](QByteArray &image) {
+        if (p.rom().revision() == 0 && p.dayNightTransforms().modified()) {
+            const quint32 capacityBase = capacityRuntime ? capacityRuntime->base : 0u;
+            const auto built = buildDayNightRuntime(p.dayNightTransforms(), capacityBase, compiler, directory);
+            image.replace(DayNightTransforms::ownerOffset, DayNightTransforms::ownerSize, built.stageOwner);
+            image.replace(DayNightTransforms::worldCleanupOffset, DayNightTransforms::worldCleanupSize, built.worldCleanupOwner);
+            result.report << QString("Compiled %1 day/night class transformation rule(s) into stage and world-map cleanup")
+                                 .arg(p.dayNightTransforms().rules().size());
+        }
+    }, exportOwners("day-night-transforms"));
     exportPlan.add("world-map", {"accepted-baseline"}, [&](QByteArray &image) {
         if (p.campaignMap()) {
             image = p.campaignMap()->rebuild(image);
         }
     }, exportOwners("world-map"));
-    exportPlan.add("world-map-runtime", {"world-map", "events"}, [&](QByteArray &image) {
+    exportPlan.add("world-map-runtime", {"world-map", "events", "day-night-transforms"}, [&](QByteArray &image) {
         if(!p.rom().revision())image = rebuildCampaignRuntime(p,image,compiler,directory);
     }, exportOwners("world-map-runtime"));
     exportPlan.add("event-gates", {"class-runtime", "world-map-runtime"}, [&](QByteArray &image) {

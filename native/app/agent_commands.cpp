@@ -175,7 +175,10 @@ const QMap<QString, Domain> domains = {
      {[](Project &p) { return p.movementTypes().json(); }, &Project::setMovementTypes}},
     {"weaponTypes", {[](Project &p) { return p.weaponTypes().names(); }, &Project::setWeaponTypes}},
     {"personalNames",
-     {[](Project &p) { return p.personalNames().json(); }, &Project::setPersonalNames}}};
+     {[](Project &p) { return p.personalNames().json(); }, &Project::setPersonalNames}},
+    {"dayNightTransforms",
+     {[](Project &p) { return p.dayNightTransforms().json(); },
+      static_cast<void (Project::*)(const QJsonObject &)>(&Project::setDayNightTransforms)}}};
 
 const QMap<QString, QString> operations = {
     {"capabilities", "structured command and workspace discovery, identical to --capabilities"},

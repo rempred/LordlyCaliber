@@ -9,6 +9,7 @@
 #include "engine/scene_actions.h"
 #include "engine/user_extension.h"
 #include "rebuild/compiler.h"
+#include "rebuild/day_night_runtime.h"
 #include <QBuffer>
 #include <QDir>
 #include <QElapsedTimer>
@@ -2221,6 +2222,273 @@ class AgentCliTests : public QObject {
             const QString all = joined.join("\n");
             QVERIFY2(all.contains("9.9.9"), qPrintable(all));
             QVERIFY2(all.contains("8.8.8"), qPrintable(all));
+        }
+    }
+    void dayNightTransformsEndToEnd() {
+        try {
+        // 1. Model validation & defaults
+        {
+            DayNightTransforms dn;
+            QVERIFY(!dn.modified());
+            QCOMPARE(dn.rules().size(), 2);
+            QCOMPARE(dn.rules()[0].dayClass, 95);
+            QCOMPARE(dn.rules()[0].nightClass, 96);
+            QCOMPARE(dn.rules()[1].dayClass, 44);
+            QCOMPARE(dn.rules()[1].nightClass, 43);
+            QVERIFY(dn.rules()[1].daytimeSleep);
+            QVERIFY(dn.rules()[1].worldMapNightForm);
+
+            auto expectFail = [](const QVector<DayNightRule> &bad) {
+                DayNightTransforms t;
+                bool threw = false;
+                try {
+                    t.setRules(bad, 165);
+                } catch (const Error &) {
+                    threw = true;
+                }
+                QVERIFY(threw);
+            };
+            expectFail({{3, 3, false, true, false}});
+            expectFail({{3, 42, false, true, false}, {42, 43, false, true, false}});
+            expectFail({{0, 42, false, true, false}});
+            expectFail({{3, 165, false, true, false}});
+            QVector<DayNightRule> tooMany;
+            for (int i = 0; i < DayNightTransforms::maxRules + 1; ++i)
+                tooMany.append({1 + i * 2, 2 + i * 2, false, true, false});
+            expectFail(tooMany);
+        }
+
+        const QString romFile = testRomPath();
+        const QString tools = testToolsPath();
+        if (romFile.isEmpty() || tools.isEmpty())
+            QSKIP("Master ROM or N64 toolchain not available");
+
+        const auto rom = Rom::open(romFile);
+        const QString libDir = QStringLiteral(LORDLY_SOURCE_DIR);
+
+        // 2. Max 16-rule compile/fit check for both retail and expanded army-capacity modes
+        {
+            QVector<DayNightRule> maxRules;
+            maxRules.append(DayNightTransforms::retailDefaults());
+            maxRules.append(DayNightTransforms::genericLycanthropePreset());
+            int nextCls = 5;
+            while (maxRules.size() < DayNightTransforms::maxRules) {
+                if (nextCls == 42 || nextCls == 43 || nextCls == 44 || nextCls == 95 || nextCls == 96) {
+                    ++nextCls;
+                    continue;
+                }
+                const int d = nextCls++;
+                while (nextCls == 42 || nextCls == 43 || nextCls == 44 || nextCls == 95 || nextCls == 96)
+                    ++nextCls;
+                const int n = nextCls++;
+                maxRules.append({d, n, (maxRules.size() % 3 == 0), true, (maxRules.size() % 2 == 0)});
+            }
+            DayNightTransforms fullModel;
+            fullModel.setRules(maxRules, 165);
+            Compiler compiler(tools);
+            compiler.authenticate();
+            QTemporaryDir dir;
+            QVERIFY(dir.isValid());
+            const auto retailBuilt = buildDayNightRuntime(fullModel, 0u, compiler, dir.path());
+            QCOMPARE(retailBuilt.stageOwner.size(), int(DayNightTransforms::ownerSize));
+            QCOMPARE(retailBuilt.worldCleanupOwner.size(), int(DayNightTransforms::worldCleanupSize));
+            const auto capBuilt = buildDayNightRuntime(fullModel, 0x80500000u, compiler, dir.path());
+            QCOMPARE(capBuilt.stageOwner.size(), int(DayNightTransforms::ownerSize));
+            QCOMPARE(capBuilt.worldCleanupOwner.size(), int(DayNightTransforms::worldCleanupSize));
+        }
+
+        // 3. CLI promotions / promotion.set / domain / uses + manifest round-trip
+        auto p = Project::fromRom(rom, loadCatalog());
+        QVERIFY(!p.manifest().contains("dayNightTransforms"));
+        bool edited = false;
+        const auto cliRes = runAgentCommands(
+            p,
+            QJsonArray{
+                QJsonObject{{"op", "promotions"}, {"ids", QJsonArray{3}}, {"includeDayNight", true}},
+                QJsonObject{{"op", "promotion.set"}, {"addGenericLycanthrope", true}},
+                QJsonObject{{"op", "domain"}, {"name", "dayNightTransforms"}},
+                QJsonObject{{"op", "uses"}, {"kind", "classes"}, {"id", 42}},
+            },
+            libDir, tools, edited);
+        QVERIFY(edited);
+        QCOMPARE(cliRes[0].toObject()["dayNight"].toArray().size(), 2);
+        QCOMPARE(cliRes[1].toObject()["dayNight"].toArray().size(), 3);
+        QCOMPARE(cliRes[2].toObject()["rules"].toArray().size(), 3);
+        QVERIFY(p.manifest().contains("dayNightTransforms"));
+        bool foundDayNightUse = false;
+        for (const auto &v : cliRes[3].toArray()) {
+            if (v.toObject()["subject"].toString().contains("Day / Night Transforms"))
+                foundDayNightUse = true;
+        }
+        QVERIFY(foundDayNightUse);
+
+        // 4. MIPS CPU routine.check on compiled func_0012FE58 across modes 0, 1, and 3 (at night!)
+        {
+            const QJsonArray stubs{
+                QJsonObject{{"address", "0x801D4928"}, {"name", "func_00129068"}, {"registers", QJsonObject{{"v0", 2}}}},
+                QJsonObject{{"address", "0x801D4A74"}, {"name", "func_001291B4"}, {"registers", QJsonObject{{"v0", 2}}}},
+                QJsonObject{{"address", "0x801B2D2C"}, {"name", "func_0010746C"}, {"registers", QJsonObject{{"v0", 0}}}},
+                QJsonObject{{"address", "0x801F6C48"}, {"name", "func_801F6C48"}, {"registers", QJsonObject{{"v0", 0}}}},
+            };
+            auto buildMemory = [](quint16 hour, quint8 e1Pri, quint8 e1Sec, quint8 e2Pri, quint8 e2Sec,
+                                  quint8 e3Pri, quint8 e3Sec, quint8 e4Pri, quint8 e4Sec) {
+                QByteArray playerChars(100 * 56, 0);
+                playerChars[1 * 56 + 0x11] = char(e1Pri);
+                playerChars[1 * 56 + 0x12] = char(e1Sec);
+                playerChars[2 * 56 + 0x11] = char(e2Pri);
+                playerChars[2 * 56 + 0x12] = char(e2Sec);
+                playerChars[3 * 56 + 0x11] = char(e3Pri);
+                playerChars[3 * 56 + 0x12] = char(e3Sec);
+                playerChars[4 * 56 + 0x11] = char(e4Pri);
+                playerChars[4 * 56 + 0x12] = char(e4Sec);
+                QByteArray scenarioChars(100 * 52, 0);
+                QByteArray clock(2, 0);
+                put16(clock, 0, hour);
+                QByteArray legions(10 * 11, 0);
+                QByteArray squads(50 * 25, 0);
+                squads[1] = char(5); // squad 0 flags: active + deployed
+                squads[2] = char(4); // squad 0 member 0 = entry 4 (Vampire/Coffin)
+                QByteArray unitPtrs(50 * 4, 0);
+                put32(unitPtrs, 0, 0x80520000u);
+                QByteArray mapUnit(0xC0, 0);
+                return QJsonArray{
+                    QJsonObject{{"address", "0x80193BC0"}, {"hex", QString::fromLatin1(playerChars.toHex())}, {"writable", true}},
+                    QJsonObject{{"address", "0x80195560"}, {"hex", QString::fromLatin1(scenarioChars.toHex())}, {"writable", true}},
+                    QJsonObject{{"address", "0x80196A2C"}, {"hex", QString::fromLatin1(clock.toHex())}, {"writable", true}},
+                    QJsonObject{{"address", "0x801969B8"}, {"hex", QString::fromLatin1(legions.toHex())}, {"writable", true}},
+                    QJsonObject{{"address", "0x801971F0"}, {"hex", QString::fromLatin1(squads.toHex())}, {"writable", true}},
+                    QJsonObject{{"address", "0x801F0CB0"}, {"hex", QString::fromLatin1(unitPtrs.toHex())}, {"writable", true}},
+                    QJsonObject{{"address", "0x80520000"}, {"hex", QString::fromLatin1(mapUnit.toHex())}, {"writable", true}},
+                };
+            };
+            const QJsonArray observe{
+                QJsonObject{{"name", "e1_pri"}, {"address", "0x80193C09"}, {"type", "u8"}},
+                QJsonObject{{"name", "e1_sec"}, {"address", "0x80193C0A"}, {"type", "u8"}},
+                QJsonObject{{"name", "e2_pri"}, {"address", "0x80193C41"}, {"type", "u8"}},
+                QJsonObject{{"name", "e2_sec"}, {"address", "0x80193C42"}, {"type", "u8"}},
+                QJsonObject{{"name", "e3_pri"}, {"address", "0x80193C79"}, {"type", "u8"}},
+                QJsonObject{{"name", "e3_sec"}, {"address", "0x80193C7A"}, {"type", "u8"}},
+                QJsonObject{{"name", "e4_pri"}, {"address", "0x80193CB1"}, {"type", "u8"}},
+                QJsonObject{{"name", "e4_sec"}, {"address", "0x80193CB2"}, {"type", "u8"}},
+                QJsonObject{{"name", "unit_w78"}, {"address", "0x80520078"}, {"type", "u32"}},
+            };
+            const QJsonArray memDiffs{
+                QJsonObject{{"address", "0x80193C09"}, {"size", 2}},
+                QJsonObject{{"address", "0x80193C42"}, {"size", 1}},
+            };
+            const QJsonObject checkCmd{
+                {"op", "routine.check"},
+                {"useProjectBuild", true},
+                {"entry", QJsonObject{{"symbol", "func_0012FE58"}}},
+                {"stubs", stubs},
+                {"budget", 200000},
+                {"cases",
+                 QJsonArray{
+                     QJsonObject{
+                         {"name", "dusk_mode0"},
+                         {"registers", QJsonObject{{"a0", 0}}},
+                         {"memory", buildMemory(18, 3, 3, 0x51, 3, 95, 95, 43, 44)},
+                         {"observe", observe},
+                         {"allowStubDifferences", true},
+                         {"allowMemoryDifferences", memDiffs},
+                         {"allowDifferences", QJsonArray{"e1_pri", "e1_sec", "e2_sec"}},
+                         {"expectOriginal",
+                          QJsonObject{{"e1_pri", 3}, {"e1_sec", 3}, {"e2_pri", 0x51}, {"e2_sec", 3},
+                                      {"e3_pri", 96}, {"e3_sec", 96}, {"e4_pri", 43}, {"e4_sec", 43},
+                                      {"unit_w78", 0x02000000}}},
+                         {"expectCandidate",
+                          QJsonObject{{"e1_pri", 42}, {"e1_sec", 42}, {"e2_pri", 0x51}, {"e2_sec", 42},
+                                      {"e3_pri", 96}, {"e3_sec", 96}, {"e4_pri", 43}, {"e4_sec", 43},
+                                      {"unit_w78", 0x02000000}}},
+                     },
+                     QJsonObject{
+                         {"name", "dawn_mode1"},
+                         {"registers", QJsonObject{{"a0", 1}}},
+                         {"memory", buildMemory(6, 42, 42, 0x51, 42, 96, 96, 43, 43)},
+                         {"observe", observe},
+                         {"allowStubDifferences", true},
+                         {"allowMemoryDifferences", memDiffs},
+                         {"allowDifferences", QJsonArray{"e1_pri", "e1_sec", "e2_sec"}},
+                         {"expectOriginal",
+                          QJsonObject{{"e1_pri", 42}, {"e1_sec", 42}, {"e2_pri", 0x51}, {"e2_sec", 42},
+                                      {"e3_pri", 95}, {"e3_sec", 95}, {"e4_pri", 43}, {"e4_sec", 44},
+                                      {"unit_w78", 0x80000}}},
+                         {"expectCandidate",
+                          QJsonObject{{"e1_pri", 3}, {"e1_sec", 3}, {"e2_pri", 0x51}, {"e2_sec", 3},
+                                      {"e3_pri", 95}, {"e3_sec", 95}, {"e4_pri", 43}, {"e4_sec", 44},
+                                      {"unit_w78", 0x80000}}},
+                     },
+                     QJsonObject{
+                         {"name", "stage_start_mode2_at_night"},
+                         {"registers", QJsonObject{{"a0", 2}}},
+                         {"memory", buildMemory(20, 3, 3, 0x51, 3, 95, 95, 43, 44)},
+                         {"observe", observe},
+                         {"allowStubDifferences", true},
+                         {"allowMemoryDifferences", memDiffs},
+                         {"allowDifferences", QJsonArray{"e1_pri", "e1_sec", "e2_sec"}},
+                         {"expectOriginal",
+                          QJsonObject{{"e1_pri", 3}, {"e1_sec", 3}, {"e2_pri", 0x51}, {"e2_sec", 3},
+                                      {"e3_pri", 96}, {"e3_sec", 96}, {"e4_pri", 43}, {"e4_sec", 43},
+                                      {"unit_w78", 0}}},
+                         {"expectCandidate",
+                          QJsonObject{{"e1_pri", 42}, {"e1_sec", 42}, {"e2_pri", 0x51}, {"e2_sec", 42},
+                                      {"e3_pri", 96}, {"e3_sec", 96}, {"e4_pri", 43}, {"e4_sec", 43},
+                                      {"unit_w78", 0}}},
+                     },
+                     QJsonObject{
+                         {"name", "stage_exit_mode3_at_night"},
+                         {"registers", QJsonObject{{"a0", 3}}},
+                         {"memory", buildMemory(22, 42, 42, 0x51, 42, 96, 96, 43, 44)},
+                         {"observe", observe},
+                         {"allowStubDifferences", true},
+                         {"allowMemoryDifferences", memDiffs},
+                         {"allowDifferences", QJsonArray{"e1_pri", "e1_sec", "e2_sec"}},
+                         {"expectOriginal",
+                          QJsonObject{{"e1_pri", 42}, {"e1_sec", 42}, {"e2_pri", 0x51}, {"e2_sec", 42},
+                                      {"e3_pri", 95}, {"e3_sec", 95}, {"e4_pri", 43}, {"e4_sec", 43}}},
+                         {"expectCandidate",
+                          QJsonObject{{"e1_pri", 3}, {"e1_sec", 3}, {"e2_pri", 0x51}, {"e2_sec", 3},
+                                      {"e3_pri", 95}, {"e3_sec", 95}, {"e4_pri", 43}, {"e4_sec", 43}}},
+                     },
+                 }},
+            };
+            bool checkEdited = false;
+            const auto checkRes =
+                runAgentCommands(p, QJsonArray{checkCmd}, libDir, tools, checkEdited);
+            QVERIFY(!checkEdited);
+            const auto checkObj = checkRes[0].toObject();
+            QVERIFY2(checkObj["passed"].toBool(),
+                     qPrintable(QJsonDocument(checkObj).toJson()));
+        }
+
+        // 5. Combined export with army-capacity (expanded enemy squads) succeeds cleanly
+        {
+            p.loadScenarios();
+            bool scenEdited = false;
+            QJsonArray addCmds;
+            for (int i = 0; i < 16; ++i) {
+                addCmds.append(QJsonObject{
+                    {"op", "scenario.set"},
+                    {"key", 1},
+                    {"addSquad",
+                     QJsonObject{{"members", QJsonArray{QJsonObject{{"classId", 3}, {"cell", 4}}}},
+                                 {"x", 100 + i * 8},
+                                 {"z", 100}}}});
+            }
+            runAgentCommands(p, addCmds, libDir, tools, scenEdited);
+            QVERIFY(scenEdited);
+            QTemporaryDir buildDir;
+            QVERIFY(buildDir.isValid());
+            const auto built = rebuild(p, tools, buildDir.path());
+            QVERIFY(!built.image.isEmpty());
+            const QString joinedReport = built.report.join("\n");
+            QVERIFY2(joinedReport.contains("day/night class transformation"),
+                     qPrintable(joinedReport));
+            QVERIFY2(joinedReport.contains("30 enemy/allied squad slots"),
+                     qPrintable(joinedReport));
+        }
+        } catch (const std::exception &e) {
+            QFAIL(e.what());
         }
     }
 };

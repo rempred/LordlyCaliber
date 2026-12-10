@@ -67,6 +67,7 @@ const QMap<QString, QStringList> groups{
     {"battlefield-loaders", {"scenario-battlefields"}},
     {"events", {"event-directory"}},
     {"cursor-boundaries", {"cursor-boundary"}},
+    {"day-night-transforms", {"day-night-transforms"}},
     {"movement", {"movement"}}
 };
 // Only explicitly named, ordered pairs use catalogued composition ranges. The
@@ -256,6 +257,7 @@ void configureExportComposition(ExportPlan &plan) {
         composeCatalog(plan, "attack-references", earlier);
     for (const auto &earlier : {"class-runtime", "army-capacity", "mission-tables", "game-rules"})
         composeCatalog(plan, "movement", earlier);
+    composeCatalog(plan, "day-night-transforms", "army-capacity");
     for (const auto &earlier : {"game-rules", "mission-tables", "army-capacity"})
         composeCatalog(plan, "mission-runtime", earlier);
     // Marker-aware equipment construction is compiled into the later full C

@@ -14,6 +14,7 @@
 #include "app/combat_animation_editor.h"
 #include "app/consumable_editor.h"
 #include "app/cutscene_editor.h"
+#include "app/day_night_editor.h"
 #include "app/dialogue_inspector.h"
 #include "app/dialogue_preview.h"
 #include "app/effect_composer.h"
@@ -15421,6 +15422,40 @@ QVERIFY(editor.grab().save("campaign-world-map.png"));
         auto *editDesc = attacks->findChild<QPushButton *>("editRecordDescription");
         QVERIFY2(editDesc && editDesc->isEnabled(),
                  "Description edit button must be enabled for custom attack 159");
+    }
+    void dayNightTransformsUiTab() {
+        const auto path = qEnvironmentVariable("LORDLY_TEST_ROM");
+        if (path.isEmpty())
+            QSKIP("Private ROM not supplied");
+        MainWindow window;
+        window.resize(1360, 880);
+        window.show();
+        window.loadRom(path);
+        QTRY_VERIFY_WITH_TIMEOUT(window.findChild<QWidget *>("dayNightEditor"), 30000);
+        window.navigateTo({"dayNightTransforms"});
+        QCoreApplication::processEvents();
+        auto *editor = window.findChild<QWidget *>("dayNightEditor");
+        QVERIFY(editor);
+        auto *table = editor->findChild<QTableWidget *>("dayNightTable");
+        auto *lycanBtn = editor->findChild<QPushButton *>("dayNightLycanthropeButton");
+        auto *restoreBtn = editor->findChild<QPushButton *>("dayNightRestoreButton");
+        QVERIFY(table && lycanBtn && restoreBtn);
+        QCOMPARE(table->rowCount(), 2);
+        QVERIFY(lycanBtn->isEnabled());
+        QVERIFY(!restoreBtn->isEnabled());
+
+        lycanBtn->click();
+        QCoreApplication::processEvents();
+        QCOMPARE(table->rowCount(), 3);
+        QVERIFY(!lycanBtn->isEnabled());
+        QVERIFY(restoreBtn->isEnabled());
+
+        restoreBtn->click();
+        QCoreApplication::processEvents();
+        QCOMPARE(table->rowCount(), 2);
+        QVERIFY(lycanBtn->isEnabled());
+        QVERIFY(!restoreBtn->isEnabled());
+        QThreadPool::globalInstance()->waitForDone();
     }
 };
 QTEST_MAIN(UiTests)

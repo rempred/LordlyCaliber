@@ -148,6 +148,14 @@ function claims(){
  if(!eventRefs)throw Error('Extended event directory references changed');
  for(const at of eventRefs[1].matchAll(/0x[\da-f]+/gi))
   add('event-directory','native event directory reference',parseInt(at[0],16),4);
+ const dayNightH=fs.readFileSync(path.resolve(root,'../engine/day_night_transforms.h'),'utf8');
+ const dnStageOff=dayNightH.match(/ownerOffset\s*=\s*(0x[\da-f]+)/i);
+ const dnStageSz=dayNightH.match(/ownerSize\s*=\s*(\d+)/i);
+ const dnWorldOff=dayNightH.match(/worldCleanupOffset\s*=\s*(0x[\da-f]+)/i);
+ const dnWorldSz=dayNightH.match(/worldCleanupSize\s*=\s*(\d+)/i);
+ if(!dnStageOff||!dnStageSz||!dnWorldOff||!dnWorldSz)throw Error('Day/night transform owner declarations changed');
+ add('day-night-transforms','stage day/night transform owner',parseInt(dnStageOff[1],16),Number(dnStageSz[1]));
+ add('day-night-transforms','world map day/night cleanup owner',parseInt(dnWorldOff[1],16),Number(dnWorldSz[1]));
  return result;
 }
 const family=name=>/^(capacity|scenarios\/capacity)/.test(name)?'capacity':name;

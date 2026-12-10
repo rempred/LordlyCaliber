@@ -1843,6 +1843,46 @@
       ]
     ]
   },
+  "capacity-extra + day-night-transforms": {
+    "reason": "Day/night transforms compile func_0012FE58 with LC_EXPANDED_CAPACITY=1 checking lc_enemy_types[entry] == 1 directly in C when army-capacity is active.",
+    "ranges": [
+      ["1303f4", "130400"]
+    ]
+  },
+  "capacity-predicates + day-night-transforms": {
+    "reason": "Day/night transforms compile value_present and flag_present with LC_EXPANDED_CAPACITY=1 checking lc_enemy_types[value] == 2 directly in C when army-capacity is active.",
+    "ranges": [
+      ["130264", "13026c"],
+      ["1302f0", "1302f8"]
+    ]
+  },
+  "capacity-references + day-night-transforms": {
+    "reason": "Day/night transforms compile complete accepted C replacements for func_0012FE58 and func_0007e2e4 after army-capacity, binding the relocated squad, unit-pointer, and scenario-character linker symbols directly from CapacityPlacement.",
+    "ranges": [
+      ["07e32c", "07e334"],
+      ["12ff88", "12ff90"],
+      ["12ffec", "12fff4"],
+      ["13016c", "130174"],
+      ["130254", "130258"],
+      ["13025c", "130260"],
+      ["1302b4", "1302b8"],
+      ["1302bc", "1302c0"],
+      ["1302e0", "1302e4"],
+      ["1302e8", "1302ec"],
+      ["130340", "130344"],
+      ["130348", "13034c"],
+      ["1303dc", "1303e4"],
+      ["13042c", "130434"],
+      ["130498", "13049c"],
+      ["1304a0", "1304a4"]
+    ]
+  },
+  "day-night-transforms + scenarios/capacity-bounds.json": {
+    "reason": "Day/night transforms compile func_0012FE58 with LC_SCENARIO_CHAR_COUNT=256 and LC_ENEMY_SQUAD_END=61 directly when army-capacity is active.",
+    "ranges": [
+      ["130574", "130578"]
+    ]
+  },
   "movement + tools/game-rules.json": {
     "reason": "Movement cycle C delegates increments and recovery to the original Tools-configured helpers and reads their period values. movement-cycles-mips compares 7056 original/exported fatigue and rest cases, including changed global rates.",
     "ranges": [

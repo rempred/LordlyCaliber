@@ -109,6 +109,15 @@ QVector<ProjectReference> projectReferences(Project p) {
                 row.name + " / " + field.label, {"classes", row.id, -1, field.key}, value != before);
         }
     }
+    if (p.rom().revision() == 0 && p.dayNightTransforms().modified()) {
+        const auto &rules = p.dayNightTransforms().rules();
+        for (int i = 0; i < rules.size(); ++i) {
+            const auto &r = rules[i];
+            const auto label = QString("Day / Night Transforms / Rule %1").arg(i + 1);
+            add("classes", r.dayClass, label + " (Day Class)", {"dayNightTransforms", i}, true);
+            add("classes", r.nightClass, label + " (Night Class)", {"dayNightTransforms", i}, true);
+        }
+    }
     if (p.shops()) for (int shop = 1; shop < p.shops()->size(); ++shop) {
         if(p.contentDeleted("shops",shop))continue;
         const auto &stock = p.shops()->stock(shop), &original = p.shops()->originalStock(shop);

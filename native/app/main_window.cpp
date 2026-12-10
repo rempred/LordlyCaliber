@@ -1,6 +1,7 @@
 #include "app/attack_caption_editor.h"
 #include "app/main_window.h"
 #include "app/movement_types_editor.h"
+#include "app/day_night_editor.h"
 #include "app/names_text_editor.h"
 #include "app/story_flags_editor.h"
 #include "app/rom_build_dialog.h"
@@ -449,7 +450,7 @@ void MainWindow::installProject(Project project) {
         agentBaseline_ = std::make_unique<Project>(*project_);
     const bool rev0 = project_->rom().revision() == 0;
 
-    // 1. Classes (+ Movement Types)
+    // 1. Classes (+ Movement Types + Day / Night Transforms)
     if (rev0) {
         auto classesWorkspace = new QTabWidget;
         classesWorkspace->setObjectName("classesWorkspace");
@@ -457,6 +458,9 @@ void MainWindow::installProject(Project project) {
         classesWorkspace->addTab(
             new MovementTypesEditor(project_.get(), undo_, [this] { updateStatus(); }),
             "Movement Types");
+        classesWorkspace->addTab(
+            new DayNightEditor(project_.get(), undo_, [this] { updateStatus(); }),
+            "Day / Night Transforms");
         workspaces_->addTab(classesWorkspace, "Classes");
     } else {
         addRecordWorkspace(Table::Classes, "Classes");

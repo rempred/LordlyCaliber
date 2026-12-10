@@ -272,6 +272,8 @@ bool tryStructuredCombatOp(Project &p, const QJsonObject &o, QJsonValue &out, bo
         }
         if (o["includeAutomatic"].toBool(true))
             res["automatic"] = promo.json()["automatic"];
+        if (o["includeDayNight"].toBool(o["includeAutomatic"].toBool(true)))
+            res["dayNight"] = p.dayNightTransforms().json()["rules"];
         out = res;
         return true;
     }
@@ -342,9 +344,36 @@ bool tryStructuredCombatOp(Project &p, const QJsonObject &o, QJsonValue &out, bo
             full["automatic"] = o["automatic"];
             promo.apply(full);
         }
+        if (o["restoreDayNight"].toBool(false)) {
+            DayNightTransforms retail;
+            p.setDayNightTransforms(retail);
+        }
+        if (o.contains("dayNight")) {
+            if (o["dayNight"].isArray()) {
+                p.setDayNightTransforms(
+                    QJsonObject{{"schemaVersion", 1}, {"rules", o["dayNight"].toArray()}});
+            } else if (o["dayNight"].isObject()) {
+                p.setDayNightTransforms(o["dayNight"].toObject());
+            } else {
+                throw Error("dayNight must be an array of rules or a dayNightTransforms object");
+            }
+        }
+        if (o["addGenericLycanthrope"].toBool(false)) {
+            auto rules = p.dayNightTransforms().rules();
+            const auto preset = DayNightTransforms::genericLycanthropePreset();
+            if (!p.dayNightTransforms().hasRulePair(preset.dayClass, preset.nightClass)) {
+                rules.append(preset);
+                DayNightTransforms next;
+                next.setRules(rules, int(p.records(Table::Classes).size()));
+                p.setDayNightTransforms(next);
+            }
+        }
         p.setPromotion(promo.json());
         edited = true;
         QJsonObject res{{"updated", true}};
+        if (o.contains("dayNight") || o["addGenericLycanthrope"].toBool(false) ||
+            o["restoreDayNight"].toBool(false))
+            res["dayNight"] = p.dayNightTransforms().json()["rules"];
         if (createdFamilyId >= 0)
             res["createdFamilyId"] = createdFamilyId;
         if (updatedClass >= 0) {
