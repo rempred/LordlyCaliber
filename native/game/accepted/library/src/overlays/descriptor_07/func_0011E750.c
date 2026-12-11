@@ -20,7 +20,7 @@ typedef struct {
 } UnitDialogFields;
 #define DIALOG_FIELDS(unit) ((UnitDialogFields *)(unit))
 #define FLAGS(u) ((u)->flags)
-#define LINKS(u) ((u)->flags78)
+#define LINKS(u) ((u)->word_78)
 extern u8 D_801969BA[][11];
 extern void *D_8018F500, *D_8018F504, *D_8018F508;
 extern void *D_8018F58C;
@@ -31,8 +31,9 @@ extern u8 D_801F365D, D_8019EE40, D_801F0E07, D_80210219;
 extern u16 *D_801AB850, D_801E7D62;
 extern s32 func_0012E950(s32), func_0005c110(s32), func_000f7e5c(s32, u8), func_00131660(void);
 extern void func_0010D2B0(void);
+struct Q7Unit;
 extern void func_0011D5EC(s32), func_0011D8D4(s32), func_0015DF10(u32), func_0005c090(s32, s32),
-    func_0013A3D8(Q7Unit *, s32);
+    func_0013A3D8(struct Q7Unit *, s32);
 
 typedef struct {
     s32 value;
@@ -55,7 +56,7 @@ typedef struct {
 #define MENU_UNIT() g_map_unit_ptrs[D_801F3658]
 #define RESTORE_MENU() \
     { \
-        Q7Unit *selected; \
+        MapUnit *selected; \
         *dialog_active = 0; \
         D_801F0DE0[0] = 4; \
         selected = MENU_UNIT(); \
@@ -87,7 +88,7 @@ s32 func_0011E750(void)
     s8 *dialog_active = &D_801F0E11;
     u8 response;
     s32 menu_choice;
-    Q7Unit *unit, **units;
+    MapUnit *unit, **units;
 
     float position[8];
 
@@ -168,7 +169,7 @@ s32 func_0011E750(void)
         switch (D_801F3680) {
         case 1:
             if (DIALOG_FINISHED) {
-                Q7Unit *unit;
+                MapUnit *unit;
                 unit = g_map_unit_ptrs[D_801F0E00];
                 *dialog_active = 0;
                 D_801F0DE0[0] = 0;
@@ -179,15 +180,15 @@ s32 func_0011E750(void)
                 ((DialogStateWord *)&D_801F0DFC)->value = 0;
                 if (response == 1 && D_8019EE40 == 0) {
                     D_801F3658 = D_801F0E00;
-                    func_0010D484(unit->x, unit->y, unit->z, D_8018F58C, 1);
+                    func_0010D484(unit->pos[0], unit->pos[1], unit->pos[2], D_8018F58C, 1);
                 } else if (response == 3 || (response == 1 && D_8019EE40 == 1))
                     D_801F365D &= ~1;
                 if (unit->location != -1 && !(DIALOG_FIELDS(unit)->state_bits & 0xFFFF00)) {
                     FLAGS(unit) |= 0x800000;
-                    DIALOG_FIELDS(unit)->saved_x = unit->x;
-                    DIALOG_FIELDS(unit)->saved_y = unit->y;
-                    DIALOG_FIELDS(unit)->saved_z = unit->z;
-                    DIALOG_FIELDS(unit)->saved_cell = unit->cell;
+                    unit->dest_pos[0] = unit->pos[0];
+                    unit->dest_pos[1] = unit->pos[1];
+                    unit->dest_pos[2] = unit->pos[2];
+                    unit->home_tile = unit->map_cell;
                 }
             }
             break;
@@ -240,8 +241,8 @@ s32 func_0011E750(void)
             break;
         case 7:
             if (DIALOG_FINISHED) {
-                Q7Unit *unit;
-                Q7Unit **units;
+                MapUnit *unit;
+                MapUnit **units;
                 if (response == 1 && D_8019EE40 == 0) {
                     func_0015DF10(0x17c);
                     D_801F0DE0[0] = 0;
@@ -259,7 +260,7 @@ s32 func_0011E750(void)
                         for (slot_index = 0; slot_index < 5; slot_index++) {
                             s32 member_index = g_legion_records[group].squads[slot_index];
                             if (member_index != 255) {
-                                Q7Unit **slot = &g_map_unit_ptrs[member_index];
+                                MapUnit **slot = &g_map_unit_ptrs[member_index];
                                 if (LINKS(*slot) & 16) {
                                     LINKS(g_map_unit_ptrs[DIALOG_FIELDS(*slot)->linked_index]) &= ~16;
                                     LINKS(*slot) &= ~16;
@@ -277,7 +278,7 @@ s32 func_0011E750(void)
                     D_801F0FE1[0] = func_0012F530(unit);
                     if (!(FLAGS(unit) & 0x40)) {
                         if (FLAGS(unit) & 2) {
-                            if (unit->point_count)
+                            if (unit->field_20)
                                 D_801F0FE0 = 4;
                             else
                                 D_801F0FE0 = 3;
@@ -286,7 +287,7 @@ s32 func_0011E750(void)
                     } else {
                         unit = units[D_801969BA[func_0012E968(unit)][0]];
                         if (FLAGS(unit) & 2) {
-                            if (unit->point_count)
+                            if (unit->field_20)
                                 D_801F0FE0 = 3;
                             else
                                 D_801F0FE0 = 2;
@@ -308,8 +309,8 @@ s32 func_0011E750(void)
             break;
         case 9:
             if (DIALOG_FINISHED) {
-                Q7Unit *unit;
-                Q7Unit **units;
+                MapUnit *unit;
+                MapUnit **units;
                 unit = MENU_UNIT();
                 units = g_map_unit_ptrs;
                 *dialog_active = 0;
@@ -323,8 +324,8 @@ s32 func_0011E750(void)
             break;
         case 10:
             if (DIALOG_FINISHED) {
-                Q7Unit *unit;
-                Q7Unit **units;
+                MapUnit *unit;
+                MapUnit **units;
                 unit = MENU_UNIT();
                 units = g_map_unit_ptrs;
                 *dialog_active = 0;
@@ -390,14 +391,14 @@ s32 func_0011E750(void)
                 D_801F3658 = -1;
                 *dialog_active = 0;
                 D_801F365D &= ~1;
-                func_0013A3D8(unit, D_801F0E07);
+                func_0013A3D8((struct Q7Unit *)unit, D_801F0E07);
                 D_801F0DE0[0] = 0;
                 func_001072B8(unit);
-                unit->field90 = 0;
-                unit->field92 = 0;
-                unit->field91 = 0;
-                unit->field84 = -1;
-                unit->field80 = -1;
+                unit->bytes_90[0] = 0;
+                unit->bytes_90[2] = 0;
+                unit->bytes_90[1] = 0;
+                unit->words_7c[2] = -1;
+                unit->words_7c[1] = -1;
                 FLAGS(unit) &= ~0x800000;
             }
             break;

@@ -24,9 +24,9 @@ Technical reference for `shopcsv.bin` (archive `#751`), stronghold shop assignme
   tempestPrice = min(60000, 30000 + elapsedDays * 20)     # 30,000 Goth on Day 1 -> 60,000 cap at 1,500+ days
   ```
 
-## Standard-Equipment Bulk Buying (`func_000bf5dc`)
+## Standard-Equipment Bulk Buying (`army_org_build_purchasable_class_list`)
 
-In Army Management / Shop `Buy Standard Equipment`, `func_000bf5dc` lists discovered classes whose class-line entry (`0x000DBD2C + 2 * classId`) has **bit 7 (`0x80`, `promotions.equipmentSetListed`)** set, allowing players to buy a class's 4 default items in one transaction (independent of `shopcsv.bin`).
+In Army Management / Shop `Buy Standard Equipment`, `army_org_build_purchasable_class_list` lists discovered classes whose class-line entry (`0x000DBD2C + 2 * classId`) has **bit 7 (`0x80`, `promotions.equipmentSetListed`)** set, allowing players to buy a class's 4 default items in one transaction (independent of `shopcsv.bin`).
 
 ## Modder reference
 

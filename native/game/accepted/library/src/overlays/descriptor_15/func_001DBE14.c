@@ -7,7 +7,7 @@ extern s32 *D_801BA55C;
 extern s32 D_801BA6EC;
 void func_001DB690(Panel *panel, s32 index);
 void func_001DAECC(Panel *panel, s32 index);
-void func_001DB800(void);
+s32 func_001DB800(void);
 extern void *D_801BA550;
 extern u8 *D_801BA554;
 extern s32 *D_801BA558;

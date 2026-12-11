@@ -26,9 +26,9 @@ s32 func_0005148c(void *record);
 void func_001AE13C(Panel *panel, s32 pass);
 void func_00052284(Panel *panel);
 void func_00128E80(void);
-int func_00129068(u8 *source_record);
-u8 func_001291B4(u8 *record);
-void func_00131B50(u16 item_id);
+int stage_squad_get_movement_type(u8 *source_record);
+u8 stage_legion_get_movement_type(u8 *record);
+void inventory_add_and_equip_equipment(u16 item_id);
 u32 func_0014F300(s32 source_word);
 u8 func_8016C048(void);
 
@@ -39,10 +39,10 @@ static __inline__ void draw_marker_rectangle(CombatDrawCommand *draw, s32 x, s32
 {
     u32 packed_right_x = DRAW_X(x + 22);
     u32 packed_left_x = DRAW_X(x + 6);
-    D_800E9BA0 = draw + 1;
+    g_display_list_cursor = draw + 1;
     draw[0].first = 0xE7000000u;
     draw[0].second = 0;
-    D_800E9BA0 = draw + 2;
+    g_display_list_cursor = draw + 2;
     y -= D_8021E1E0;
     draw[1].first = packed_right_x | ((0xE4000000u | DRAW_Y(y + 10)) & 0xFF000FFFu);
     draw[1].second = packed_left_x | DRAW_Y(y - 6);
@@ -187,7 +187,7 @@ void func_001AE25C(void)
             } else {
                 D_8021E1E0 = 8;
             }
-            draw_marker_rectangle(D_800E9BA0, D_8021E374, D_8021E378);
+            draw_marker_rectangle(g_display_list_cursor, D_8021E374, D_8021E378);
             COMBAT_DRAW_PAIR(0xE1000000, 0);
             COMBAT_DRAW_PAIR(0xF1000000, 0x04000400);
             COMBAT_DRAW_PAIR(0xE7000000, 0);
@@ -245,7 +245,7 @@ void func_001AE25C(void)
                 CharacterRecord56 *destination;
                 CharacterRecord *record;
                 u32 class_id;
-                DisplayUnit *unit;
+                MapUnit *unit;
 
                 for (slot = 0; slot < equipped_items;) {
                     ++slot;
@@ -260,27 +260,27 @@ void func_001AE25C(void)
                     g_scenario_character_records[member_id].status_flags &= 0x7F;
                     member_base -= 2;
                     D_801971F2[D_8021E384].movement_type =
-                        func_00129068((u8 *)(sizeof(DisplayGroupRecord) * D_8021E384 + member_base));
+                        stage_squad_get_movement_type((u8 *)(sizeof(DisplayGroupRecord) * D_8021E384 + member_base));
                 }
                 {
                     u8 unit_group_index = D_8021E384;
                     unit = g_map_unit_ptrs[unit_group_index];
-                    unit->field_70 = D_801971F2[unit_group_index].movement_type;
+                    unit->unit_kind = D_801971F2[unit_group_index].movement_type;
                 }
                 if (unit->flags & 0x40) {
                     LegionRecord *record = &g_legion_records[func_0012E968(unit)];
-                    record->move_type = func_001291B4((u8 *)record);
+                    record->move_type = stage_legion_get_movement_type((u8 *)record);
                     record->field_0A = 11 - func_0012E8EC(g_map_unit_ptrs[record->squads[0]]);
                 }
                 class_id = g_scenario_character_records[member_id].primary_class_id;
-                func_00131B50(g_class_records[class_id].default_equipment_slot_0);
-                func_00131B50(g_class_records[class_id].default_equipment_slot_1);
-                func_00131B50(g_class_records[class_id].default_equipment_slot_2);
-                func_00131B50(g_class_records[class_id].default_equipment_slot_3);
-                func_00131B50(g_scenario_character_records[member_id].equipment_slot_0);
-                func_00131B50(g_scenario_character_records[member_id].equipment_slot_1);
-                func_00131B50(g_scenario_character_records[member_id].equipment_slot_2);
-                func_00131B50(g_scenario_character_records[member_id].equipment_slot_3);
+                inventory_add_and_equip_equipment(g_class_records[class_id].default_equipment_slot_0);
+                inventory_add_and_equip_equipment(g_class_records[class_id].default_equipment_slot_1);
+                inventory_add_and_equip_equipment(g_class_records[class_id].default_equipment_slot_2);
+                inventory_add_and_equip_equipment(g_class_records[class_id].default_equipment_slot_3);
+                inventory_add_and_equip_equipment(g_scenario_character_records[member_id].equipment_slot_0);
+                inventory_add_and_equip_equipment(g_scenario_character_records[member_id].equipment_slot_1);
+                inventory_add_and_equip_equipment(g_scenario_character_records[member_id].equipment_slot_2);
+                inventory_add_and_equip_equipment(g_scenario_character_records[member_id].equipment_slot_3);
                 destination_status = func_8016C048();
                 record = &g_scenario_character_records[member_id];
                 destination = &g_player_character_records[D_8021E386];

@@ -17,12 +17,12 @@ void func_0015E670(struct Panel *panel, s32 k) {
         s32 x = (*(s32 *)((u8 *)(o) + (0x2C)));
         s32 y = (*(s32 *)((u8 *)(o) + (0x30)));
         u8 b = o[0x22];
-        CombatDrawCommand *g = D_800E9BA0;
+        CombatDrawCommand *g = g_display_list_cursor;
         s32 dy;
         s32 c;
         g->first = 0xE7000000;
         g->second = 0;
-        D_800E9BA0 = g + 1;
+        g_display_list_cursor = g + 1;
         dy = (b & 1) * 14 + 4;
         D_8017C4B4(e[0xC]);
         D_80179034(D_80214A58, x + 0x15, y + 2);

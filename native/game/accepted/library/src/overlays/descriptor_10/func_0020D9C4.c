@@ -1,6 +1,5 @@
 #include "game/battle_callbacks.h"
-
-extern void *g_battle_scene_context;
+#include "game/battle_scene.h"
 
 int func_0020D9C4(void *descriptor)
 {

@@ -1,12 +1,6 @@
 #include "game/resource_dispatcher.h"
-#include "common/types.h"
+#include "game/cutscene_scene.h"
 
-typedef struct {
-    u8 pad_0000[0x1CB1];
-    u8 alternate_scheduler;
-} Func002A0680Scene;
-
-extern Func002A0680Scene *g_cutscene_scene_manager;
 extern u8 D_8018FC19;
 extern s8 D_801CFC70;
 
@@ -23,19 +17,19 @@ void func_002AB53C(void);
 void func_0029A6B4(void);
 void func_002A0EF0(void);
 void func_0029C790(void);
-void func_002A0804(void);
+void cutscene_actor_update_all(void);
 void func_002071F4(void);
-void func_002A9258(void);
+void cutscene_camera_update_transform(void);
 void func_002AD224(void);
 void func_002A0390(void);
-void func_002a3e10(void);
+void cutscene_actor_update_paths(void);
 int func_002a3fa0(void);
 void func_0004ed30(void);
 
 void func_002A0680(void)
 {
     int mode;
-    if (g_cutscene_scene_manager->alternate_scheduler != 0) {
+    if (g_cutscene_scene_manager->field_1CB1 != 0) {
         func_00283664();
         func_00284288();
         return;
@@ -60,19 +54,19 @@ void func_002A0680(void)
     func_0029A6B4();
     func_002A0EF0();
     func_0029C790();
-    func_002A0804();
+    cutscene_actor_update_all();
 
     mode = D_8018FC19;
     if (mode == 2) {
         func_002ADAB4();
         func_002071F4();
-        func_002A9258();
+        cutscene_camera_update_transform();
         func_002AD224();
     }
 
     func_00284288();
     func_002A0390();
-    func_002a3e10();
+    cutscene_actor_update_paths();
     func_002a3fa0();
 
     if (D_801CFC70 == 0) {

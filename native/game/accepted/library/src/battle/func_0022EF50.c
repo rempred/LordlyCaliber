@@ -8,12 +8,12 @@ typedef unsigned int u32;
 
 s32 class_get_row_attack_id(s32, s32, s32);
 s32 attack_get_category(s32);
-u8 func_0004440c(u8 *, s32, s32, s32, u8, u16, u16, u16, u16);
+u8 attack_resolve_effective_category(u8 *, s32, s32, s32, u8, u16, u16, u16, u16);
 s32 equipment_get_element(s32);
 s32 func_0020144C(u8);
-u16 func_0020C448(void *);
+u16 battle_actor_find_weapon(void *);
 void *battle_roster_lookup_actor(u32);
-u8 func_0020D434(s32);
+u8 battle_formation_row_to_rank(s32);
 void func_0022EF50(void *record)
 {
     BattleRosterRecord *actor = record;
@@ -35,7 +35,7 @@ void func_0022EF50(void *record)
     u8 table_code;
     initial_selection = class_get_row_attack_id(
         actor->primary_class_id.bytes.low, actor->secondary_class_id.bytes.low,
-        func_0020D434(actor->formation_row) & 0xFF);
+        battle_formation_row_to_rank(actor->formation_row) & 0xFF);
     selected_code = initial_selection;
     kind = attack_get_category(initial_selection & 0xFF);
     if (actor->secondary_class_id.word == 0xA4) {
@@ -94,7 +94,7 @@ chosen:
     } else {
         initial_code &= 0xFF;
         if (initial_code == 0x91) {
-            table_index = equipment_get_element(func_0020C448(record) & 0xFFFF) & 0xFF;
+            table_index = equipment_get_element(battle_actor_find_weapon(record) & 0xFFFF) & 0xFF;
             switch (table_index) {
             case 1:
                 table_code = 0x93;
@@ -122,7 +122,7 @@ chosen:
             selected_code = table_code;
             selected_kind = 4;
         } else {
-            selected_kind = func_0004440c(
+            selected_kind = attack_resolve_effective_category(
                 &selected_code, actor->primary_class_id.bytes.low,
                 actor->secondary_class_id.bytes.low, initial_code,
                 (s32)actor->element,

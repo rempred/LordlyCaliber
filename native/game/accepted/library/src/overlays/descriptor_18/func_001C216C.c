@@ -43,7 +43,7 @@ void *func_001C216C(s32 index, void *text, s32 x, s32 y, u8 flags) {
         mode = 3;
         kind = index | 0x5400;
     }
-    panel = func_00051f74(kind, mode, callback, 0, 0, 0, 0);
+    panel = panel_create(kind, mode, callback, 0, 0, 0, 0);
     slot->panel = panel;
     panel->field26 = 0;
     return slot;

@@ -24,6 +24,8 @@ extern u8 D_801936E0;
 extern u8 D_80196AEC;
 void *func_00001330(unsigned int size);
 void bzero(void *p, s32 size);
+void func_001C156C(void);
+void func_001C2064(void);
 extern s32 D_8022A210;
 extern s32 D_8022A230;
 void bzero(void *p, s32 n);
@@ -60,7 +62,7 @@ void D_8009DA50(u32 rom_address, u8 *destination, u32 bytes);
 void func_001BDD70(void);
 void func_001BDE70(void);
 void func_001C2A6C(void);
-extern inline void func_001BA074(u16 id, u8 v) {
+static inline void func_001BA074(u16 id, u8 v) {
     s32 i;
     for (i = 0; i < 8; i++) {
         if (D_8022A1F0[i].used == 0) {
@@ -75,7 +77,7 @@ extern inline void func_001BA074(u16 id, u8 v) {
     D_8022A1F0[i].id = id;
     D_8022A1F0[i].used = 1;
 }
-extern inline void func_001BA37C(void) {
+static inline void func_001BA37C(void) {
     if (D_8022A248 != ((void *)0) && D_8022A24C != 0) {
         bzero(D_8022A248, D_8022A24C);
     }

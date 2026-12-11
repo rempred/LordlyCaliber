@@ -8,7 +8,7 @@ typedef struct {
 } KeyFA5;
 extern KeyFA5 D_801B40F4[];
 extern KeyFA5 D_801B4144[];
-extern inline f32 KeyLerpFA5(KeyFA5 *k, s32 n, s32 t) {
+static inline f32 KeyLerpFA5(KeyFA5 *k, s32 n, s32 t) {
     s32 i;
     for (i = 0; i < n; i++) {
         if (k[i].t <= t && t < k[i + 1].t) {

@@ -1,10 +1,10 @@
 #include "game/battle_clash.h"
 #include "game/ovl00_image.h"
+#include "game/stage_site.h"
 
 extern u8 D_801936A7, D_8018F481;
 extern s8 D_8019A278[];
 extern u8 D_8019A210[][4];
-extern u16 g_stage_site_records[][18];
 s32 rand(void);
 
 s32 func_000670dc(u32 selector)
@@ -53,7 +53,7 @@ s32 func_000670dc(u32 selector)
         }
         return 0x1E;
     }
-    flags = g_stage_site_records[selector & 0x7F][0];
+    flags = g_stage_site_records[selector & 0x7F].flags;
     if (flags & 0x80) return 0x18;
     if (flags & 0x20) return 0x15;
     if (flags & 0x40) return 0x16;

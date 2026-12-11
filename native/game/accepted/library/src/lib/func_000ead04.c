@@ -8,7 +8,7 @@ typedef struct {
     u32 w1;
 } Gfx;
 
-extern Gfx *D_800E9BA0;  /* current display-list write head */
+extern Gfx *g_display_list_cursor;  /* current display-list write head */
 extern void *D_8019E1AC; /* lazily allocated 0x780-byte clear texture and palette */
 extern u8 D_8018F480;
 
@@ -46,19 +46,19 @@ void func_000ead04(s32 identity, s32 variant)
         texture = palette = D_8019E1AC;
     }
 
-    gfx = D_800E9BA0++; gfx->w0 = 0xFD500000; gfx->w1 = (u32)texture;
-    gfx = D_800E9BA0++; gfx->w0 = 0xF5500000; gfx->w1 = 0x07000000;
-    gfx = D_800E9BA0++; gfx->w0 = 0xE6000000; gfx->w1 = 0;
-    gfx = D_800E9BA0++; gfx->w0 = 0xF3000000; gfx->w1 = 0x073BF19A;
-    gfx = D_800E9BA0++; gfx->w0 = 0xE7000000; gfx->w1 = 0;
-    gfx = D_800E9BA0++; gfx->w0 = 0xF5480A00; gfx->w1 = 0;
-    gfx = D_800E9BA0++; gfx->w0 = 0xF2000000; gfx->w1 = 0x0009C0BC;
-    gfx = D_800E9BA0++; gfx->w0 = 0xFD100000; gfx->w1 = (u32)palette;
-    gfx = D_800E9BA0++; gfx->w0 = 0xE8000000; gfx->w1 = 0;
-    gfx = D_800E9BA0++; gfx->w0 = 0xF5000100; gfx->w1 = 0x07000000;
-    gfx = D_800E9BA0++; gfx->w0 = 0xE6000000; gfx->w1 = 0;
-    gfx = D_800E9BA0++; gfx->w0 = 0xF0000000; gfx->w1 = 0x073FC000;
-    gfx = D_800E9BA0++; gfx->w0 = 0xE7000000; gfx->w1 = 0;
+    gfx = g_display_list_cursor++; gfx->w0 = 0xFD500000; gfx->w1 = (u32)texture;
+    gfx = g_display_list_cursor++; gfx->w0 = 0xF5500000; gfx->w1 = 0x07000000;
+    gfx = g_display_list_cursor++; gfx->w0 = 0xE6000000; gfx->w1 = 0;
+    gfx = g_display_list_cursor++; gfx->w0 = 0xF3000000; gfx->w1 = 0x073BF19A;
+    gfx = g_display_list_cursor++; gfx->w0 = 0xE7000000; gfx->w1 = 0;
+    gfx = g_display_list_cursor++; gfx->w0 = 0xF5480A00; gfx->w1 = 0;
+    gfx = g_display_list_cursor++; gfx->w0 = 0xF2000000; gfx->w1 = 0x0009C0BC;
+    gfx = g_display_list_cursor++; gfx->w0 = 0xFD100000; gfx->w1 = (u32)palette;
+    gfx = g_display_list_cursor++; gfx->w0 = 0xE8000000; gfx->w1 = 0;
+    gfx = g_display_list_cursor++; gfx->w0 = 0xF5000100; gfx->w1 = 0x07000000;
+    gfx = g_display_list_cursor++; gfx->w0 = 0xE6000000; gfx->w1 = 0;
+    gfx = g_display_list_cursor++; gfx->w0 = 0xF0000000; gfx->w1 = 0x073FC000;
+    gfx = g_display_list_cursor++; gfx->w0 = 0xE7000000; gfx->w1 = 0;
     D_8018F480 = 2;
-    gfx = D_800E9BA0++; gfx->w0 = 0xE3001001; gfx->w1 = 0x8000;
+    gfx = g_display_list_cursor++; gfx->w0 = 0xE3001001; gfx->w1 = 0x8000;
 }

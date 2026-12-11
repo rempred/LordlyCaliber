@@ -23,7 +23,7 @@ void func_0010B8E0(void)
     func_8009DA50((u32)D_00171EA0, s102_a_dma_destination, (u32)D_00177ED0 - (u32)D_00171EA0);
     if (s102_a_bss_start != s102_a_bss_end)
         func_80093380(s102_a_bss_start, s102_a_bss_end - s102_a_bss_start);
-    /* Sample the selected index as the overlay mode changes. */
+    /* KMC barrier: preserves mode store scheduling ahead of unit lookup. */
     do {
         selected = D_801F3658;
         D_801F0DE0 = 0x26;

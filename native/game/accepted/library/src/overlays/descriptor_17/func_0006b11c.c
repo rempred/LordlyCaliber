@@ -20,13 +20,13 @@ u16 func_0004f3c8(s8 *text);
 ScriptRes *func_001BF274(u32 id);
 void func_001BF540(u8 *record, s32 text);
 
-extern inline void set_item_text(s32 item)
+static inline void set_item_text(s32 item)
 {
     u8 *text = D_8019C8E0 + ((s32 *)D_8019C8E0)[item];
     func_001BF540((u8 *)func_001BF274(0), (s32)text);
 }
 
-extern inline s32 widest_item(void)
+static inline s32 widest_item(void)
 {
     s32 i;
     s32 max_width = 0;
@@ -74,7 +74,7 @@ void func_0006b11c(void)
             list_top += 164 - list_bottom;
             list_bottom = list_top + visible * 20 + 4;
         }
-        (D_8019C8F0.panel = func_00051f74(0x401, 8, func_00069900, 76, list_top, list_right, list_bottom))->field4C = left;
+        (D_8019C8F0.panel = panel_create(0x401, 8, func_00069900, 76, list_top, list_right, list_bottom))->field4C = left;
         ((volatile Panel *)D_8019C8F0.panel)->field50 = top;
         ((volatile Panel *)D_8019C8F0.panel)->field54 = right;
         ((volatile Panel *)D_8019C8F0.panel)->field58 = bottom;

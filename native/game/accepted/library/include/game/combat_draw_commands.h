@@ -7,7 +7,7 @@ typedef struct CombatDrawCommand {
     CombatDrawWord second;
 } CombatDrawCommand;
 
-extern CombatDrawCommand *D_800E9BA0;
+extern CombatDrawCommand *g_display_list_cursor;
 
 #define COMBAT_DRAW_FIELD(value, shift, width) \
     (((CombatDrawWord)(value) & ((1u << (width)) - 1)) << (shift))
@@ -16,7 +16,7 @@ extern CombatDrawCommand *D_800E9BA0;
  * this compiler retains loop notes for do/while wrappers, changing scheduling.
  */
 #define COMBAT_DRAW_PAIR(a, b) { \
-    CombatDrawCommand *command = D_800E9BA0++; \
+    CombatDrawCommand *command = g_display_list_cursor++; \
     command->first = (a); \
     command->second = (b); \
 }

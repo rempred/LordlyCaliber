@@ -1,14 +1,12 @@
-#include "common/types.h"
+#include "game/battle_scene.h"
 #include "game/combat_draw_commands.h"
 #include "game/image_1f_view.h"
 
-extern u8 *g_battle_scene_context;
 extern void *func_001F0A9C(s32);
 extern s32 func_0020BFE4(void);
 extern s32 func_00201E08(s32, s32, s32);
-#define FRAME (*(s32 *)(g_battle_scene_context + 0x6048))
-typedef struct { u8 pad[0x6068]; u16 side; } SideState;
-#define SIDE (((SideState *)g_battle_scene_context)->side)
+#define FRAME (g_battle_scene_context->phase_timer)
+#define SIDE (g_battle_scene_context->result_code)
 extern u8 D_801E5AC0[];
 #define SETUP_DISPLAY_LIST (D_801E5AC0 + 0xA0)
 extern s32 func_00210464(s32, s32);

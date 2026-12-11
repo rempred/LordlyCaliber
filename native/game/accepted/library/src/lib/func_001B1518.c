@@ -10,15 +10,15 @@ extern ScenarioItemEffect D_80214ECE[];
 #define CLIP4(v) (((u32)(v) * 4) & (u32)(~(s32)(s16)((u32)(v) * 4) >> 31) & 0xFFC)
 
 #define START_LABEL_RECT(commands, texture, wrapped_x, x, y) { \
-    D_800E9BA0 = (commands) + 1; \
+    g_display_list_cursor = (commands) + 1; \
     (commands)[0].first = 0xE7000000; \
     (commands)[0].second = 0; \
-    D_800E9BA0 = (commands) + 2; \
+    g_display_list_cursor = (commands) + 2; \
     (commands)[1].first = (CLIP4(x + 16) << 12) | ((CLIP4(y + 7) | 0xE4000000) & 0xFF000FFFU); \
     wrapped_x = (s16)((u32)x << 2); \
     (commands)[1].second = (CLIP4(x) << 12) | CLIP4(y); \
     texture = (commands) + 2; \
-    D_800E9BA0 = (commands) + 3; \
+    g_display_list_cursor = (commands) + 3; \
     texture->first = 0xE1000000; \
 }
 
@@ -89,7 +89,7 @@ void func_001B1518(void)
                 func_001520E0(D_80214EAC + 32, D_80214A6C + 0x800, 16, 77, 1);
                 {
                     u32 texture_s, texture_t;
-                    CombatDrawCommand *g = D_800E9BA0;
+                    CombatDrawCommand *g = g_display_list_cursor;
                     CombatDrawCommand *texture;
                     s32 wrapped_x, scaled;
                     u32 origin;
@@ -124,7 +124,7 @@ void func_001B1518(void)
                 {
                     u32 texture_s, texture_t;
                     s32 label_y, shifted_y;
-                    CombatDrawCommand *g = D_800E9BA0;
+                    CombatDrawCommand *g = g_display_list_cursor;
                     CombatDrawCommand *texture;
                     s32 wrapped_x, scaled;
                     u32 origin;

@@ -16,14 +16,14 @@ typedef struct {
     s16 state;
     u8 unk22[0x62];
 } Fx224;
-extern u16 D_801D0714;
-extern Fx224 *D_801D081C;
+extern u16 g_battle_effect_free_head;
+extern Fx224 *g_battle_effect_pool;
 Fx224 *func_0022653C(void) {
     Fx224 *o = ((void *)0);
-    if (D_801D0714 != 0xFFFF) {
-        o = &D_801D081C[D_801D0714];
+    if (g_battle_effect_free_head != 0xFFFF) {
+        o = &g_battle_effect_pool[g_battle_effect_free_head];
         o->kind = 0;
-        D_801D0714 = o->link;
+        g_battle_effect_free_head = o->link;
     }
     return o;
 }

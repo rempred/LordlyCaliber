@@ -16,7 +16,7 @@ void func_0014D050(Ovl08Sprite *sprite)
     y = 120.0f - (sprite->transform->y + (sprite->offset + 32.0f) * sprite->transform->scale_y);
     {
 
-        texture.cursor = &D_800E9BA0;
+        texture.cursor = &g_display_list_cursor;
         texture.image = D_801F39A0 + 0x200;
         texture.format = 2;
         texture.size = 1;
@@ -34,7 +34,7 @@ void func_0014D050(Ovl08Sprite *sprite)
     COMBAT_DRAW_PAIR(0xFA000000, 0xFFFFFFFF);
     COMBAT_DRAW_PAIR(0xE7000000, 0);
     {
-        CombatDrawCommand *rect = D_800E9BA0++;
+        CombatDrawCommand *rect = g_display_list_cursor++;
         u32 right = RECT_COORD(x + 18) << 12;
         u32 bottom = RECT_COORD(y + 14) | 0xE4000000;
         u32 left, top;
@@ -43,7 +43,7 @@ void func_0014D050(Ovl08Sprite *sprite)
         top = RECT_COORD(y - 2);
         rect->second = left | top;
     }
-    origin = D_800E9BA0++;
+    origin = g_display_list_cursor++;
     origin->first = 0xE1000000;
     left = (x + 2) * 4;
     if (left < 0) {

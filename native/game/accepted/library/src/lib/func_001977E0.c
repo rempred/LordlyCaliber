@@ -98,7 +98,7 @@ extern u8 D_80219F04;
 extern u32 D_80219F08;
 extern ShopWidget *D_80219F30;
 
-extern u32 D_80196A6C;
+extern u32 g_player_goth;
 extern u8 D_8019EE40;
 extern s32 D_801F3658;
 extern u8 D_801F365B;
@@ -336,7 +336,7 @@ u8 func_001977E0(void)
                 D_80219F00.field_02 = func_0019B26C(D_80219F00.selected_id, 1);
             }
             price_to_check = D_80219F00.price;
-            if (D_80196A6C < price_to_check) {
+            if (g_player_goth < price_to_check) {
                 D_80219F00.prompt_code = 0x4D;
                 D_80219F00.prompt_variant = 1;
                 D_80219F00.arg_10 = 0;
@@ -437,11 +437,11 @@ u8 func_001977E0(void)
         u8 quantity = D_8021A123 & 0x7F;
         u8 remaining;
         if (quantity >= 11) {
-            u32 *funds = &D_80196A6C;
+            u32 *funds = &g_player_goth;
             *funds -= D_80219F00.price * 10;
             remaining = quantity - 10;
         } else {
-            u32 *funds = &D_80196A6C;
+            u32 *funds = &g_player_goth;
             *funds -= D_80219F00.price;
             remaining = quantity - 1;
         }

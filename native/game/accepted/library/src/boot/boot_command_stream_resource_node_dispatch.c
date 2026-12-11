@@ -4,6 +4,7 @@
 extern ResourceNode28 *g_command_resource_root;
 extern ResourceNode28 **func_0000A160(ResourceNode28 **slot, u32 key);
 extern void *func_000016C4(void *pointer);
+extern void *__builtin_next_arg(u32);
 
 #define NEXT_WORD(cursor) \
     ((cursor) = (char *)(((u32)(cursor) + 3) & ~3U) + 4, *(u32 *)((cursor) - 4))
@@ -84,6 +85,3 @@ void boot_command_stream_resource_node_dispatch(u32 resourceKey, ...)
         break;
     }
 }
-
-
-

@@ -2,7 +2,7 @@
 #include "game/map_unit.h"
 
 extern u32 func_0014F300(s32 source_word);
-extern void func_00131388(void *record);
+extern void stage_squad_compact_items(void *record);
 extern void func_00131050(void);
 extern void func_00147FB8(int unused_first, int source_word);
 extern void func_0015DF10(u32 value);
@@ -46,7 +46,7 @@ s32 func_00123E38(s32 source_word, s32 member)
                     u8 *clear_entry = (u8 *)record + index;
                     clear_entry[13] = 0;
                 }
-                func_00131388(record);
+                stage_squad_compact_items(record);
                 if ((g_map_unit_ptrs[source_word]->flags & 0x20) != 0) {
                     func_00131050();
                     func_00147FB8(6, source_word);

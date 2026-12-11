@@ -1,7 +1,7 @@
 #include "game/army_org.h"
 
 u8 func_000c1578(u16 l, u16 k);
-u8 func_000c2f68(void);
+u8 army_org_validate_member_move(void);
 void func_000c8490(void) {
     u8 *s = g_army_org_workspace;
     u8 r;
@@ -10,7 +10,7 @@ void func_000c8490(void) {
     } else if (g_army_org_workspace[0x9A] != 1) {
         r = 0;
     } else {
-        r = func_000c2f68() != 0;
+        r = army_org_validate_member_move() != 0;
     }
     g_army_org_workspace[0x10B8] = r;
 }

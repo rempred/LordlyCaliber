@@ -6,11 +6,11 @@
 
 extern int D_801C8D84(BattleRosterRecord *actor);
 extern u8 D_8016F598(int equipment_id);
-extern int func_002347B8(BattleRosterRecord *target);
+extern int battle_compute_leader_class_bonus(BattleRosterRecord *target);
 
 extern u8 D_801976D9;
-extern s8 D_801F6910[7][27];
-extern s8 D_801F6A14[][5];
+extern s8 g_battle_terrain_movement_modifiers[7][27];
+extern s8 g_battle_element_affinity_table[][5];
 extern const double D_801F6DD8;
 extern const double D_801F6DE0;
 extern u8 D_801976DD;
@@ -51,7 +51,7 @@ static inline float battle_element_adjustment(u32 element, BattleRosterRecord *u
     if (element == 6) {
         return (50 - unit->alignment) * D_801F6DE0;
     }
-    return D_801F6A14[element][unit->element];
+    return g_battle_element_affinity_table[element][unit->element];
 }
 
 static inline int battle_equipment_adjustment(BattleRosterRecord *defender, BattleRosterRecord *attacker)
@@ -116,11 +116,11 @@ float battle_compute_target_defense_modifier(BattleRosterRecord *actor, BattleRo
     }
     mode %= 27;
 
-    adjustment = D_801F6910[movement_index][mode];
+    adjustment = g_battle_terrain_movement_modifiers[movement_index][mode];
     adjustment += battle_mode_adjustment(target);
     adjustment += battle_element_adjustment(element, target);
     adjustment += battle_equipment_adjustment(target, actor);
-    adjustment += func_002347B8(target);
+    adjustment += battle_compute_leader_class_bonus(target);
 
     if (target == (void *)0 || target->fatigue < 70) {
         fatigue_penalty = 0;

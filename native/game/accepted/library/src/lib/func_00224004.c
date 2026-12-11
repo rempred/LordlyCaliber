@@ -1,8 +1,6 @@
+#include "game/battle_scene.h"
 #include "game/combat_selector.h"
 #include "game/combat_evaluator.h"
-typedef unsigned char u8;
-typedef unsigned short u16;
-typedef signed int s32;
 void D_801D9F60(s32 a, s32 b, void *c, s32 d);
 void func_00224004(u8 *m, s32 a, s32 pos, s32 c, s32 d, u8 f, s32 g, s32 h, s32 k);
 typedef struct {
@@ -15,13 +13,12 @@ void D_801D9FF0(s32 a, s32 b, void *c, s32 d, s32 e, s32 f, s32 g);
 s32 D_801C8C74(void *u);
 s32 D_801CA29C(void *u);
 s32 D_801C9FB4(s32 a, s32 b);
-extern inline s32 func_0022257C(void *record, s32 a, s32 *c) {
+static inline s32 func_0022257C(void *record, s32 a, s32 *c) {
     union { Blob50 copy; Func001F0E64Record selector; Func001F197CState evaluator; } local;
     local.copy = *(Blob50 *)record;
     D_801AD9D4(&local.selector, a);
     return D_801AE4EC(*(void **)(*(u8 **)((u8 *)record + 0x4C) + 0x40), &local.evaluator, c);
 }
-extern u8 *g_battle_command_stream;
 void func_00223B78(u8 *m, s32 pos, s32 hit, u8 extra);
 void func_00223D9C(u8 *m, s32 pos, u8 kind);
 void func_00224004(u8 *m, s32 a, s32 pos, s32 c, s32 d, u8 f, s32 g, s32 h, s32 k) {
@@ -36,14 +33,14 @@ void func_00224004(u8 *m, s32 a, s32 pos, s32 c, s32 d, u8 f, s32 g, s32 h, s32 
         } else {
             D_801D9FF0(k ? 0x32 : 0xC, pos, m, 0xFF, c >> 8, c & 0xFF, d);
             if (h) {
-                D_801D9FF0(0x17, pos, 0, 0x5D, d, g_battle_command_stream[0x821], D_801CA29C(m));
+                D_801D9FF0(0x17, pos, 0, 0x5D, d, g_battle_command_stream->field_821, D_801CA29C(m));
             }
         }
     } else {
         n = 6;
         D_801D9FF0(k ? 0x32 : 0xC, pos, m, 0xFF, c >> 8, c & 0xFF, d);
         if (h) {
-            D_801D9FF0(0x17, pos, 0, 0x5D, d, g_battle_command_stream[0x821], D_801CA29C(m));
+            D_801D9FF0(0x17, pos, 0, 0x5D, d, g_battle_command_stream->field_821, D_801CA29C(m));
         }
     }
     if (D_801C8C74(m)) {

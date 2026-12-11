@@ -52,7 +52,7 @@ void func_0023F638(u8 class_id)
 {
     BootContext *context = D_801EFE48;
     BootMessage *message;
-    void *resource = func_00045ae0(class_id, 0, &context->pixels);
+    void *resource = class_load_sprite(class_id, 0, &context->pixels);
 
     context->class_id = class_id;
     context->resource = resource;

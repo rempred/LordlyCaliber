@@ -25,7 +25,7 @@ static __inline__ ScriptResource *find_panel(Panel *panel) {
 #define PICTURE_RECT(x0, y0, x1, y1, s, t) { \
     COMBAT_DRAW_PAIR(COMBAT_DRAW_FIELD(0xe7, 24, 8), 0); \
     { \
-        CombatDrawCommand *rectangle = D_800E9BA0++; \
+        CombatDrawCommand *rectangle = g_display_list_cursor++; \
         rectangle->first = COMBAT_DRAW_FIELD(0xe4, 24, 8) | COMBAT_DRAW_FIELD(PANEL_POSITIVE(PANEL_QUARTER(x1)), 12, 12) | \
                            COMBAT_DRAW_FIELD(PANEL_POSITIVE(PANEL_QUARTER(y1)), 0, 12); \
         rectangle->second = COMBAT_DRAW_FIELD(0, 24, 3) | COMBAT_DRAW_FIELD(PANEL_POSITIVE(PANEL_QUARTER(x0)), 12, 12) | \
@@ -58,7 +58,7 @@ void func_001C061C(Panel *panel, s32 index) {
         s32 x, y;
         s32 frame;
         COMBAT_DRAW_PAIR(0xE3001001, 0x8000);
-        list = D_8018FDC0;
+        list = g_panel_list;
         COMBAT_DRAW_PAIR(0xFD100000, (u32)(((PanelTextures *)list)->palette + 0xA0));
         COMBAT_DRAW_PAIR(0xE8000000, 0);
         COMBAT_DRAW_PAIR(0xF5000100, 0x07000000);

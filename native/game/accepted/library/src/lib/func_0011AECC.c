@@ -18,6 +18,7 @@ extern void func_0011A540(f32 *first, f32 *second, f32 *third, s32 count);
 extern void func_0011A9B8(f32 value, f32 *firstOut, f32 *secondOut, f32 *third,
     f32 *first, f32 *second, f32 *fourth, f32 *fifth, s32 count);
 extern f32 func_0002CB80(f32 first, f32 second);
+extern f64 __builtin_fsqrt(f64 value);
 
 void func_0011AECC(RuntimeUnit *unit)
 {

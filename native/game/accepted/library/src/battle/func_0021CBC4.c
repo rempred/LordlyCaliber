@@ -1,13 +1,9 @@
 #include "common/syncprintf.h"
-typedef signed char s8;
-typedef unsigned char u8;
-typedef signed int s32;
-typedef unsigned int u32;
+#include "game/battle_scene.h"
 
 extern s32 battle_roster_find_actor_index(void *);
 extern void func_001CD01C(void *, void *, s32);
 extern u32 func_801D96A0(u32);
-extern u8 * volatile g_battle_command_stream;
 extern u8 D_801E6AE0[];
 extern u8 D_801E6B08[];
 
@@ -25,235 +21,198 @@ void func_0021CBC4(
     s32 arg8)
 {
     volatile u8 stack_pad[8];
-    s32 *var_a0_178;
-    s32 *var_a0_194;
-    s32 *var_a0_218;
-    s32 *var_a0_38;
-    s32 temp_s0_149;
-    s32 temp_s0_154;
-    s32 temp_s0_171;
-    s32 temp_s0_262;
-    s32 temp_s0_264;
-    s32 temp_s0_266;
-    s32 temp_s0_268;
-    s32 temp_s0_272;
-    s32 temp_s0_293;
-    s32 temp_s0_295;
-    s32 temp_s0_297;
-    s32 temp_s0_299;
-    s32 temp_s0_304;
-    s32 temp_s0_310;
-    s32 temp_s0_323;
-    s32 temp_s0_325;
-    s32 temp_s0_327;
-    s32 temp_s0_332;
-    s32 temp_s0_345;
-    s32 temp_s0_347;
-    s32 temp_s0_349;
-    s32 temp_s0_363;
-    s32 temp_s0_365;
-    s32 temp_s0_377;
-    s32 temp_v0_226;
-    s32 var_a1_201;
-    s32 var_a1_221;
-    s32 var_a1_48;
-    s32 var_a3_246;
-    s32 var_s0_181;
-    s32 var_s0_195;
-    s32 var_s3_34;
-    u8 var_s6_96;
+    s32 *list_a_ptr;
+    s32 *list_b_ptr;
+    s32 *list_c_ptr;
+    s32 *scan_ptr;
+    s32 list_val;
+    s32 list_b_count;
+    s32 arg5_count;
+    s32 zero_fill_rem;
+    u8 fits_single_delay;
     s32 pad_kind;
     s32 pad_marker;
-    s32 var_v0_184;
-    s32 var_v0_204;
-    u8 *temp_a0_376;
-    u8 *var_v0_251;
-    u8 *var_v1_183;
-    u8 *var_v1_203;
-    u8 *var_v1_222;
-    u8 *var_v1_240;
-    s32 var_s4_13;
-    s32 var_v0_count;
-    s32 var_v0_242;
-    u32 var_s0_73;
-    u8 *temp_v1_378;
-    u8 temp_v1_76;
-    u32 var_s3_29;
-    u8 *temp_a1_137;
-    u8 *temp_s1_23;
-    u8 *temp_s2_118;
-    u8 *temp_v1_125;
-    u8 *temp_v1_409;
-    u8 *var_a1_132;
-    u8 *var_v0_74;
+    u8 *list_c_out;
+    u8 *tail_byte_ptr;
+    s32 delay_rem;
+    s32 tail_byte_val;
+    u32 write_offset;
+    u8 existing_delay;
+    u32 cmd_size;
+    u8 *stream_entries;
+    u8 *insert_pos;
+    BattleCommandStream *stream_ctx;
+    u8 *next_entry_ptr;
+    u8 *pad_write_ptr;
+    u8 *entry_ptr;
 
-    var_s4_13 = arg1;
-    temp_s1_23 = g_battle_command_stream + 0x10;
+    delay_rem = arg1;
+    stream_entries = g_battle_command_stream->commands;
     if (arg0 == 0x16) {
         goto type_16_size;
     }
-    var_s3_29 = arg3;
+    cmd_size = arg3;
     if (arg0 == 0x38) {
         goto size_done;
     }
     goto regular_size;
 
 type_16_size:
-    var_s3_29 = 5;
-    var_a0_38 = (s32 *)arg4 + 1;
+    cmd_size = 5;
+    scan_ptr = (s32 *)arg4 + 1;
     if (*(s32 *)arg4 != -1) {
         do {
-            var_s3_29 += 1;
-        } while (*var_a0_38++ != -1);
+            cmd_size += 1;
+        } while (*scan_ptr++ != -1);
     }
-    var_s3_29 += 1;
-    var_a1_48 = 0;
-    var_a0_38 = (s32 *)arg5 + 1;
+    cmd_size += 1;
+    arg5_count = 0;
+    scan_ptr = (s32 *)arg5 + 1;
     if (*(s32 *)arg5 != -1) {
         do {
-            var_a1_48 += 1;
-        } while (*var_a0_38++ != -1);
+            arg5_count += 1;
+        } while (*scan_ptr++ != -1);
     }
-    var_a1_48 += 1;
-    var_s3_29 += var_a1_48 * 2;
+    arg5_count += 1;
+    cmd_size += arg5_count * 2;
     goto size_done;
 
 regular_size:
-    var_s3_29 = *(u8 *)(arg0 + 0x801E5C70);
+    cmd_size = *(u8 *)(arg0 + 0x801E5C70);
 
 size_done:
-    var_s0_73 = 0;
-    if (*(u32 *)(g_battle_command_stream + 0x814) != 0) {
+    write_offset = 0;
+    if ((u32)g_battle_command_stream->length == 0) {
+        goto set_to_end;
+    }
 loop_13:
-        var_v0_74 = (u8 *)((s32)var_s0_73 - -(u32)temp_s1_23);
-        temp_v1_76 = *(u8 *)(var_v0_74 + 2);
-        if (var_s4_13 < (s32)temp_v1_76) {
-            goto check_cursor;
-        }
-        var_s4_13 -= temp_v1_76;
-        var_s0_73 = func_801D96A0(var_s0_73);
-        if (var_s0_73 < *(u32 *)(g_battle_command_stream + 0x814)) {
-            goto loop_13;
-        }
+    entry_ptr = (u8 *)((s32)write_offset - -(u32)stream_entries);
+    existing_delay = *(u8 *)(entry_ptr + 2);
+    if (delay_rem < (s32)existing_delay) {
+        goto check_cursor;
+    }
+    delay_rem -= existing_delay;
+    write_offset = func_801D96A0(write_offset);
+    if (write_offset < (u32)g_battle_command_stream->length) {
+        goto loop_13;
+    }
 check_cursor:
-        if (var_s0_73 >= *(u32 *)(g_battle_command_stream + 0x814)) {
-            var_s0_73 = *(volatile u32 *)(g_battle_command_stream + 0x814);
-        }
-    } else {
-        var_s0_73 = *(volatile u32 *)(g_battle_command_stream + 0x814);
+    if (write_offset >= (u32)g_battle_command_stream->length) {
+set_to_end:
+        write_offset = g_battle_command_stream->length;
     }
-    var_s6_96 = var_s4_13 < 0xFF;
-    if (var_s6_96 == 0) {
-        var_s3_29 += (var_s4_13 / 255) * 3;
+    fits_single_delay = delay_rem < 0xFF;
+    if (fits_single_delay == 0) {
+        cmd_size += (delay_rem / 255) * 3;
     }
-    temp_s2_118 = temp_s1_23 + var_s0_73;
+    insert_pos = stream_entries + write_offset;
     func_001CD01C(
-        temp_s2_118 + var_s3_29,
-        temp_s2_118,
-        *(u32 *)(g_battle_command_stream + 0x814) - var_s0_73);
-    temp_v1_125 = g_battle_command_stream;
-    *(u32 *)(temp_v1_125 + 0x814) += var_s3_29;
-    if (var_s6_96 == 0) {
+        insert_pos + cmd_size,
+        insert_pos,
+        (u32)g_battle_command_stream->length - write_offset);
+    stream_ctx = g_battle_command_stream;
+    stream_ctx->length += cmd_size;
+    if (fits_single_delay == 0) {
         pad_kind = 0x1E;
         pad_marker = 0xFF;
-        var_a1_132 = temp_s2_118;
+        pad_write_ptr = insert_pos;
         do {
-            *(u8 *)var_a1_132 = pad_kind;
-            var_a1_132 += 1;
-            var_s0_73 += 3;
-            var_s4_13 -= 0xFF;
-            *(u8 *)var_a1_132 = *(u8 *)(g_battle_command_stream + 0x818);
-            var_a1_132 += 1;
-            *(u8 *)var_a1_132 = pad_marker;
-            var_a1_132 += 1;
-        } while (var_s4_13 >= 0xFF);
+            *(u8 *)pad_write_ptr = pad_kind;
+            pad_write_ptr += 1;
+            write_offset += 3;
+            delay_rem -= 0xFF;
+            *(u8 *)pad_write_ptr = g_battle_command_stream->wait;
+            pad_write_ptr += 1;
+            *(u8 *)pad_write_ptr = pad_marker;
+            pad_write_ptr += 1;
+        } while (delay_rem >= 0xFF);
     }
-    temp_s1_23[var_s0_73++] = arg0;
-    temp_s1_23[var_s0_73++] = *(u8 *)(g_battle_command_stream + 0x818);
-    temp_s1_23[var_s0_73++] = var_s4_13;
+    stream_entries[write_offset++] = arg0;
+    stream_entries[write_offset++] = g_battle_command_stream->wait;
+    stream_entries[write_offset++] = delay_rem;
     switch (arg0) {
     case 0x16:
-        temp_s1_23[var_s0_73++] = var_s3_29 - 4;
-        temp_s1_23[var_s0_73++] = arg3;
-        var_a0_178 = (s32 *)arg4;
+        stream_entries[write_offset++] = cmd_size - 4;
+        stream_entries[write_offset++] = arg3;
+        list_a_ptr = (s32 *)arg4;
         if (*(s32 *)arg4 != -1) {
             do {
-                temp_s1_23[var_s0_73++] = *var_a0_178;
-                var_a0_178 += 1;
-            } while (*var_a0_178 != -1);
+                stream_entries[write_offset++] = *list_a_ptr;
+                list_a_ptr += 1;
+            } while (*list_a_ptr != -1);
         }
-        temp_s1_23[var_s0_73++] = 0xFF;
-        var_a0_194 = (s32 *)arg5;
-        var_a1_201 = 0;
-        if (*var_a0_194 != -1) {
+        stream_entries[write_offset++] = 0xFF;
+        list_b_ptr = (s32 *)arg5;
+        list_b_count = 0;
+        if (*list_b_ptr != -1) {
             do {
-                temp_v0_226 = *var_a0_194;
-                var_a0_194 += 1;
-                temp_s1_23[var_s0_73++] = temp_v0_226;
-                var_a1_201 += 1;
-            } while (*var_a0_194 != -1);
+                list_val = *list_b_ptr;
+                list_b_ptr += 1;
+                stream_entries[write_offset++] = list_val;
+                list_b_count += 1;
+            } while (*list_b_ptr != -1);
         }
-        temp_s1_23[var_s0_73++] = 0xFF;
-        var_a0_218 = (s32 *)arg6;
-        if (var_a1_201-- != 0) {
-            var_v1_222 = (u8 *)((s32)var_s0_73 - -(u32)temp_s1_23);
+        stream_entries[write_offset++] = 0xFF;
+        list_c_ptr = (s32 *)arg6;
+        if (list_b_count-- != 0) {
+            list_c_out = (u8 *)((s32)write_offset - -(u32)stream_entries);
             do {
-                if (var_a0_218 != 0) {
-                    temp_v0_226 = *var_a0_218;
-                    var_a0_218 += 1;
-                    var_s0_73 += 1;
-                    *var_v1_222 = temp_v0_226;
-                    var_v1_222 += 1;
+                if (list_c_ptr != 0) {
+                    list_val = *list_c_ptr;
+                    list_c_ptr += 1;
+                    write_offset += 1;
+                    *list_c_out = list_val;
+                    list_c_out += 1;
                 } else {
-                    *var_v1_222 = 0;
-                    var_v1_222 += 1;
-                    var_s0_73 += 1;
+                    *list_c_out = 0;
+                    list_c_out += 1;
+                    write_offset += 1;
                 }
-            } while (var_a1_201-- != 0);
+            } while (list_b_count-- != 0);
         }
-        var_v1_240 = temp_s1_23 + var_s0_73;
-        var_v0_242 = 0xFF;
+        tail_byte_ptr = stream_entries + write_offset;
+        tail_byte_val = 0xFF;
         goto block_51;
     case 0x38:
-        temp_s1_23[var_s0_73++] = arg3;
-        var_a3_246 = arg3 - 5;
-        if (var_a3_246 != -1) {
+        stream_entries[write_offset++] = arg3;
+        zero_fill_rem = arg3 - 5;
+        if (zero_fill_rem != -1) {
             do {
-                temp_s1_23[var_s0_73++] = 0;
-                var_a3_246 -= 1;
-            } while (var_a3_246 != -1);
+                stream_entries[write_offset++] = 0;
+                zero_fill_rem -= 1;
+            } while (zero_fill_rem != -1);
         }
         goto block_54;
     case 0x17:
-        temp_s1_23[var_s0_73++] = arg3;
-        temp_s1_23[var_s0_73++] = (u8)arg4;
-        temp_s1_23[var_s0_73++] = (u8)arg5;
-        temp_s1_23[var_s0_73++] = 0xFF;
-        temp_s1_23[var_s0_73++] = (u8)arg6;
-        temp_s1_23[var_s0_73++] = 0xFF;
+        stream_entries[write_offset++] = arg3;
+        stream_entries[write_offset++] = (u8)arg4;
+        stream_entries[write_offset++] = (u8)arg5;
+        stream_entries[write_offset++] = 0xFF;
+        stream_entries[write_offset++] = (u8)arg6;
+        stream_entries[write_offset++] = 0xFF;
         goto block_54;
     case 0x20:
-        temp_s1_23[var_s0_73++] = arg3;
+        stream_entries[write_offset++] = arg3;
         goto block_54;
     case 0x1F:
-        temp_s1_23[var_s0_73++] = battle_roster_find_actor_index(arg2);
-        temp_s1_23[var_s0_73++] = arg3;
-        temp_s1_23[var_s0_73++] = (u8)arg4;
-        temp_s1_23[var_s0_73++] = (u8)arg5;
-        temp_s1_23[var_s0_73++] = (u8)arg6;
-        temp_s1_23[var_s0_73++] = arg7;
-        temp_s1_23[var_s0_73++] = arg8;
+        stream_entries[write_offset++] = battle_roster_find_actor_index(arg2);
+        stream_entries[write_offset++] = arg3;
+        stream_entries[write_offset++] = (u8)arg4;
+        stream_entries[write_offset++] = (u8)arg5;
+        stream_entries[write_offset++] = (u8)arg6;
+        stream_entries[write_offset++] = arg7;
+        stream_entries[write_offset++] = arg8;
         goto block_54;
     case 0xB:
     case 0xC:
     case 0x10:
     case 0x32:
     case 0x3B:
-        temp_s1_23[var_s0_73++] = battle_roster_find_actor_index(arg2);
-        temp_s1_23[var_s0_73++] = arg3;
-        temp_s1_23[var_s0_73++] = (u8)arg4;
-        temp_s1_23[var_s0_73++] = (u8)arg5;
-        temp_s1_23[var_s0_73++] = (u8)arg6;
+        stream_entries[write_offset++] = battle_roster_find_actor_index(arg2);
+        stream_entries[write_offset++] = arg3;
+        stream_entries[write_offset++] = (u8)arg4;
+        stream_entries[write_offset++] = (u8)arg5;
+        stream_entries[write_offset++] = (u8)arg6;
         goto block_54;
     case 0x2:
     case 0x3:
@@ -265,10 +224,10 @@ check_cursor:
     case 0x1A:
     case 0x21:
     case 0x36:
-        temp_s1_23[var_s0_73++] = battle_roster_find_actor_index(arg2);
-        temp_s1_23[var_s0_73++] = arg3;
-        temp_s1_23[var_s0_73++] = (u8)arg4;
-        temp_s1_23[var_s0_73++] = (u8)arg5;
+        stream_entries[write_offset++] = battle_roster_find_actor_index(arg2);
+        stream_entries[write_offset++] = arg3;
+        stream_entries[write_offset++] = (u8)arg4;
+        stream_entries[write_offset++] = (u8)arg5;
         goto block_54;
     case 0x5:
     case 0x8:
@@ -277,9 +236,9 @@ check_cursor:
     case 0x1D:
     case 0x34:
     case 0x39:
-        temp_s1_23[var_s0_73++] = battle_roster_find_actor_index(arg2);
-        temp_s1_23[var_s0_73++] = arg3;
-        temp_s1_23[var_s0_73++] = (u8)arg4;
+        stream_entries[write_offset++] = battle_roster_find_actor_index(arg2);
+        stream_entries[write_offset++] = arg3;
+        stream_entries[write_offset++] = (u8)arg4;
         goto block_54;
     case 0x1:
     case 0xD:
@@ -311,24 +270,24 @@ check_cursor:
     case 0x3D:
     case 0x3E:
     case 0x3F:
-        temp_s1_23[var_s0_73++] = battle_roster_find_actor_index(arg2);
-        temp_s1_23[var_s0_73++] = arg3;
+        stream_entries[write_offset++] = battle_roster_find_actor_index(arg2);
+        stream_entries[write_offset++] = arg3;
         goto block_54;
     case 0x1C:
     case 0x22:
     case 0x2C:
     case 0x33:
     case 0x37:
-        var_v0_242 = battle_roster_find_actor_index(arg2);
-        var_v1_240 = temp_s1_23 + var_s0_73;
+        tail_byte_val = battle_roster_find_actor_index(arg2);
+        tail_byte_ptr = stream_entries + write_offset;
         goto block_51;
     case 0x1E:
     case 0x40:
     case 0x41:
         goto block_54;
 block_51:
-        *var_v1_240 = var_v0_242;
-        var_s0_73 += 1;
+        *tail_byte_ptr = tail_byte_val;
+        write_offset += 1;
         goto block_54;
     default:
         func_00093540((const char *)D_801E6AE0, arg0);
@@ -337,14 +296,14 @@ loop_53:
     }
 
 block_54:
-    if (var_s0_73 < *(u32 *)(g_battle_command_stream + 0x814)) {
-        var_v0_74 = (u8 *)(var_s0_73 + (u32)temp_s1_23);
-        if (*(volatile u8 *)(var_v0_74 + 2) < var_s4_13) {
+    if (write_offset < (u32)g_battle_command_stream->length) {
+        entry_ptr = (u8 *)(write_offset + (u32)stream_entries);
+        if (*(volatile u8 *)(entry_ptr + 2) < delay_rem) {
             func_00093540((const char *)D_801E6B08);
 loop_57:
             goto loop_57;
         }
-        temp_v1_409 = (u8 *)((s32)var_s0_73 - -(u32)temp_s1_23);
-        temp_v1_409[2] -= var_s4_13;
+        next_entry_ptr = (u8 *)((s32)write_offset - -(u32)stream_entries);
+        next_entry_ptr[2] -= delay_rem;
     }
 }

@@ -96,7 +96,9 @@ async function build(native, tools, output, sourceFilter) {
       if (!cached || cached.start !== part.start || cached.address !== part.address || cached.code !== part.code || cached.size !== part.size || typeof cached.hex !== 'string')
         return null;
       const bytes = Buffer.from(cached.hex, 'hex');
-      if (bytes.length !== part.size || digest(bytes) !== part.sha256) return null;
+      const pad = part.trailingZeroPadding || 0;
+      const hashed = pad ? Buffer.concat([bytes, Buffer.alloc(pad)]) : bytes;
+      if (bytes.length !== part.size || digest(hashed) !== part.sha256) return null;
       result.push({start: part.start, address: part.address, code: part.code, size: part.size, bytes});
     }
     return result;
@@ -160,10 +162,17 @@ async function build(native, tools, output, sourceFilter) {
         const produced = [];
         for (const part of g.parts) {
           const section = linked[part.section];
-          assert.ok(section && part.offset >= 0 && part.size > 0 && part.offset + part.size <= section.size);
+          const pad = part.trailingZeroPadding || 0;
+          const totalSize = part.size + pad;
+          assert.ok(section && part.offset >= 0 && part.size > 0 && part.offset + totalSize <= section.size);
           if (part.code) assert.equal(section.address + part.offset, part.address);
-          const bytes = Buffer.from(section.bytes.subarray(part.offset, part.offset + part.size));
-          assert.equal(digest(bytes), part.sha256, 'Compiled C differs at ROM ' + part.start.toString(16));
+          const rawBytes = Buffer.from(section.bytes.subarray(part.offset, part.offset + totalSize));
+          assert.equal(digest(rawBytes), part.sha256, 'Compiled C differs at ROM ' + part.start.toString(16));
+          if (pad) {
+            assert.ok(rawBytes.subarray(part.size).equals(Buffer.alloc(pad)),
+              'Non-zero discarded literal padding at ROM ' + part.start.toString(16));
+          }
+          const bytes = pad ? Buffer.from(rawBytes.subarray(0, part.size)) : rawBytes;
           produced.push({start: part.start, address: part.address, code: part.code, size: part.size, bytes});
         }
         for (const name of ['.data','.bss','.rdata','.lit4','.lit8',...('.rodata' in g.sections ? [] : ['.rodata'])])

@@ -618,6 +618,9 @@ lordly_embed_engine_files(game/promotion/category-tabs.c)
 
 
 lordly_embed_engine_files(game/accepted/library/src/lib/func_000c37ec.c
+  game/accepted/library/src/lib/func_000c3900.c
+  game/accepted/library/src/lib/func_000cc828.c
+  game/accepted/library/src/lib/func_000cd3e8.c
   game/accepted/library/src/lib/sptask.c
   game/tools/chaos-call.json game/tools/chaos-task.c
   game/encounters/persuasion-lookup.c
@@ -638,22 +641,22 @@ lordly_embed_engine_files(game/accepted/library/src/lib/func_000c37ec.c
   game/accepted/library/src/lib/func_0013c060.c
   game/accepted/library/src/lib/func_00153898.c
   game/accepted/library/src/lib/func_00214750.c
-  game/accepted/library/src/lib/func_0021495C.c
-  game/accepted/library/src/lib/func_00214BDC.c
+  game/accepted/library/src/lib/battle_roll_persuasion_outcome.c
+  game/accepted/library/src/lib/battle_actor_can_trigger_persuasion.c
   game/accepted/library/src/lib/func_002190AC.c
   game/accepted/library/src/lib/func_0021D784.c
   game/accepted/library/src/lib/func_0021D7A8.c
-  game/accepted/library/src/lib/func_00233210.c
-  game/accepted/library/src/lib/func_002347B8.c
+  game/accepted/library/src/lib/battle_compute_alignment_delta.c
+  game/accepted/library/src/lib/battle_compute_leader_class_bonus.c
   game/accepted/library/src/lib/battle_compute_attack_amount.c
   game/accepted/library/src/lib/func_0023B048.c
   game/accepted/library/src/overlays/descriptor_07/func_0010D1E8.c
   game/accepted/library/src/overlays/descriptor_07/func_0010D2B0.c
   game/accepted/library/src/overlays/descriptor_07/func_00120080.c
-  game/accepted/library/src/overlays/descriptor_07/func_00127C50.c
-  game/accepted/library/src/overlays/descriptor_07/func_00133700.c
-  game/accepted/library/src/overlays/descriptor_07/func_00133944.c
-  game/accepted/library/src/overlays/descriptor_07/func_00133BE0.c
+  game/accepted/library/src/overlays/descriptor_07/stage_site_calc_bonus_soldiers.c
+  game/accepted/library/src/overlays/descriptor_07/stage_unit_tick_rest_recovery.c
+  game/accepted/library/src/overlays/descriptor_07/stage_unit_tick_fatigue.c
+  game/accepted/library/src/overlays/descriptor_07/stage_unit_recover_fatigue_and_hp.c
   game/accepted/library/src/overlays/descriptor_10/func_001F265C.c
   game/accepted/owners.json)
 

@@ -1,6 +1,6 @@
 #include "game/ovl16_list.h"
 
-extern s32 D_80196A6C[];
+extern s32 g_player_goth[];
 extern u8 *D_8022D100;
 extern u8 *D_8022D104;
 extern u8 *D_8022D120;
@@ -13,7 +13,7 @@ void func_0027EC18(Obj27 *object)
     s32 x;
     s32 y;
 
-    funds = D_80196A6C[0];
+    funds = g_player_goth[0];
     OVL16_GFX(0xDE000000, (u32)D_8022CAB8);
     panel = object->w20;
     x = panel->field2C;

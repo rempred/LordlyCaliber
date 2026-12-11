@@ -95,7 +95,7 @@ void func_00147FF4(Ovl08Camera *camera)
     s32 i, j, target, unit_count;
     float heading;
     Ovl08Marker *marker;
-    DisplayUnit **units = g_map_unit_ptrs;
+    MapUnit **units = g_map_unit_ptrs;
     unit_count = g_map_unit_active_count;
     for (i = 0; i < unit_count; i++) {
         if (!(D_801FDA3C[i].flags & 1) && (units[i]->flags & 1)) {
@@ -104,7 +104,7 @@ void func_00147FF4(Ovl08Camera *camera)
             D_801FDA30 = 1;
         }
         if (D_801FDA3C[i].flags & 2) {
-            DisplayUnit *unit = units[i];
+            MapUnit *unit = units[i];
             Rec149 *effect;
             Ovl08UnitRequest *request;
             for (j = 0; j < D_801FDA32; j++) {
@@ -153,7 +153,7 @@ void func_00147FF4(Ovl08Camera *camera)
             }
         }
         if (D_801F3658 != -1) {
-            DisplayUnit *selected_unit = g_map_unit_ptrs[D_801F3658];
+            MapUnit *selected_unit = g_map_unit_ptrs[D_801F3658];
             {
                 for (index = 0; index < D_801FDA32; index++) {
                     marker = D_801FDA34[index];

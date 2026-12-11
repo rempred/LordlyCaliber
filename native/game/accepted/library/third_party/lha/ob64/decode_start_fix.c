@@ -9,8 +9,7 @@
 #include "shuf.h"
 
 static __inline__ void
-ready_made(method)
-	int             method;
+ready_made(int method)
 {
 	int             i, j;
 	unsigned int    code, weight;
@@ -33,7 +32,7 @@ ready_made(method)
 }
 
 void
-decode_start_fix(/*void*/)
+decode_start_fix(void)
 {
 	n_max = 314;
 	maxmatch = 60;

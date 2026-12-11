@@ -15,7 +15,7 @@ static __inline__ void draw_digit(s32 digit_x, s32 y, s32 digit)
     COMBAT_DRAW_PAIR(0xE4000000 | (EDGE(digit_x + 6) << 12) | EDGE(y + 7),
                      (EDGE(digit_x) << 12) | EDGE(y));
     {
-        CombatDrawCommand *cmd = D_800E9BA0++;
+        CombatDrawCommand *cmd = g_display_list_cursor++;
         cmd->first = 0xE1000000;
         t = ((digit & 3) << 8) | 32;
         s = (digit / 4) * 256 + 0x520;

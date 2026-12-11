@@ -46,7 +46,7 @@ m.trap(0x802150bc,c=>{
  m.w8(row+17,m.r8(spec+offset));m.w8(row+18,m.r8(spec+offset));m.w16(row+24,125);made++;
 });
 // Use the source-built map-object constructor through its normal entry.
-for(const name of ['func_0012967C','func_00129068','func_00128E80']) {
+for(const name of ['map_unit_init_from_squad','stage_squad_get_movement_type','func_00128E80']) {
  const o=owners.find(o=>o.adaptedSource.endsWith('/'+name+'.c'));
  m.traps.delete(o.address);m.w32(o.address,(0x08000000|((e[name]>>>2)&0x3ffffff))>>>0);m.w32(o.address+4,0);
 }

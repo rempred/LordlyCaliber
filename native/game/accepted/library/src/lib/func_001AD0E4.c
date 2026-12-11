@@ -1,6 +1,6 @@
 #include "game/scenario_item_views.h"
 typedef struct { u32 w0, w1; } ItemGfx;
-extern u32 D_800E9BA0;
+extern u32 g_display_list_cursor;
 extern s32 D_801F3658;
 extern u8 D_80210258[], D_80210298[], D_80210DA8[], D_80213648[];
 extern u8 D_8021DF80[], D_8021DF94[], D_8021DFA0[], D_8021DFBC[];
@@ -16,7 +16,7 @@ extern void func_80200F70(void *, void *, s32, s32, s32);
 extern void func_80179034(void *, s32, s32);
 extern u16 func_80201A44(u8, s32, u8);
 #define CLIP4(v) (((u32)(v) << 2) & (u32)(~(s32)(s16)((u32)(v) << 2) >> 31) & 0xFFC)
-#define COMMAND(a,b) { ItemGfx *g = (ItemGfx *)D_800E9BA0; D_800E9BA0 = (u32)(g+1); g->w0=(u32)(a); g->w1=(u32)(b); }
+#define COMMAND(a,b) { ItemGfx *g = (ItemGfx *)g_display_list_cursor; g_display_list_cursor = (u32)(g+1); g->w0=(u32)(a); g->w1=(u32)(b); }
 
 void func_001AD0E4(u16 item, s32 x, s32 y)
 {
@@ -107,14 +107,14 @@ void func_001AD0E4(u16 item, s32 x, s32 y)
 
         do {
             s32 row = 0x56 + i * 10;
-            ItemGfx *g = (ItemGfx *)D_800E9BA0;
+            ItemGfx *g = (ItemGfx *)g_display_list_cursor;
             ItemGfx *texture;
             u32 texture_word, texture_y, texture_y_field;
             s32 wrapped_x, scaled_x;
-            D_800E9BA0 = (u32)(g + 1);
+            g_display_list_cursor = (u32)(g + 1);
             g[0].w0 = 0xE7000000;
             g[0].w1 = 0;
-            D_800E9BA0 = (u32)(g + 2);
+            g_display_list_cursor = (u32)(g + 2);
             /* Keep the command-byte and lower-coordinate field mask: this
              * compiler otherwise reassociates the ORs and hoists the opcode. */
             g[1].w0 = (CLIP4(x + 0x1B) << 12) | ((CLIP4(y + row + 8) | 0xE4000000) & 0xFF000FFFU);
@@ -122,7 +122,7 @@ void func_001AD0E4(u16 item, s32 x, s32 y)
             g[1].w1 = (CLIP4(x + 6) << 12) | CLIP4(y + row);
             scaled_x = (s32)((u32)wrapped_x << 10);
             texture = g + 2;
-            D_800E9BA0 = (u32)(g + 3);
+            g_display_list_cursor = (u32)(g + 3);
             texture->w0 = 0xE1000000;
             texture_y = (u32)i << 8;
             if (wrapped_x < 0) {

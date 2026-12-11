@@ -1,35 +1,10 @@
-typedef unsigned char u8;
-typedef signed short s16;
-typedef unsigned short u16;
-typedef signed int s32;
-typedef unsigned int u32;
-typedef struct {
-    void *data;
-    s16 h4;
-} Grid29;
-typedef struct {
-    u8 from[3];
-    u8 to[3];
-    s16 h6;
-    s16 h8;
-    s16 hA;
-} Pair29;
-typedef struct {
-    u8 unk0000[0x168];
-    void *p168[0x38];
-    Pair29 *p248[0x5BF];
-    void *p1944[0x1C];
-    u8 unk19B4[0x94];
-    Grid29 *grid;
-    u8 unk1A4C[0x168];
-    void *p1BB4[20];
-} Battle29;
-extern Battle29 *g_cutscene_scene_manager;
+#include "game/cutscene_scene.h"
+
 s32 D_801BEA0C(s32 fmt, s32 w);
 u16 D_801BEB28(u16 c);
 u32 D_801BEA70(u32 c);
 extern u8 D_8018FC19;
-extern inline void SepiaImg29(void *pix, s32 fmt, s32 h, s32 w) {
+static inline void SepiaImg29(void *pix, s32 fmt, s32 h, s32 w) {
     s32 n;
     s32 i;
     n = D_801BEA0C(fmt, w);
@@ -46,7 +21,7 @@ extern inline void SepiaImg29(void *pix, s32 fmt, s32 h, s32 w) {
         }
     }
 }
-extern inline void SepiaBank29(u8 *bank) {
+static inline void SepiaBank29(u8 *bank) {
     u8 *e = bank + 8;
     s32 k;
     for (k = 0; k < bank[3]; k++) {
@@ -55,7 +30,7 @@ extern inline void SepiaBank29(u8 *bank) {
         e = (*(u8 * *)((u8 *)(hdr) + (0xC)));
     }
 }
-extern inline void SepiaOne29(u8 *img) {
+static inline void SepiaOne29(u8 *img) {
     u8 *hdr = img;
     img += 8;
     SepiaImg29(img, hdr[3], (*(u16 *)((u8 *)(hdr) + (6))), (*(u16 *)((u8 *)(hdr) + (4))));
@@ -78,14 +53,14 @@ void func_0029AF24(void) {
         }
     } else {
         for (k = 0; k < 20; k++) {
-            if ((*(u8 * *)((u8 *)(g_cutscene_scene_manager) + (0x1C04 + (k) * 4))) != ((void *)0)) {
-                if ((*(u8 * *)((u8 *)(g_cutscene_scene_manager) + (0x1C04 + (k) * 4)))[0] == 0x36 && (*(u8 * *)((u8 *)(g_cutscene_scene_manager) + (0x1C04 + (k) * 4)))[1] == 0x34) {
-                    SepiaOne29((*(u8 * *)((u8 *)(g_cutscene_scene_manager) + (0x1C04 + (k) * 4))));
+            if (((u8 *)g_cutscene_scene_manager->field_1C04[k]) != ((void *)0)) {
+                if (((u8 *)g_cutscene_scene_manager->field_1C04[k])[0] == 0x36 && ((u8 *)g_cutscene_scene_manager->field_1C04[k])[1] == 0x34) {
+                    SepiaOne29((u8 *)g_cutscene_scene_manager->field_1C04[k]);
                 }
-                if ((*(u8 * *)((u8 *)(g_cutscene_scene_manager) + (0x1C04 + (k) * 4)))[0] == 0x37 && (*(u8 * *)((u8 *)(g_cutscene_scene_manager) + (0x1C04 + (k) * 4)))[1] == 0x34) {
-                    SepiaOne29((*(u8 * *)((u8 *)(g_cutscene_scene_manager) + (0x1C04 + (k) * 4))));
+                if (((u8 *)g_cutscene_scene_manager->field_1C04[k])[0] == 0x37 && ((u8 *)g_cutscene_scene_manager->field_1C04[k])[1] == 0x34) {
+                    SepiaOne29((u8 *)g_cutscene_scene_manager->field_1C04[k]);
                 } else {
-                    SepiaBank29((*(u8 * *)((u8 *)(g_cutscene_scene_manager) + (0x1C04 + (k) * 4))));
+                    SepiaBank29((u8 *)g_cutscene_scene_manager->field_1C04[k]);
                 }
             }
         }

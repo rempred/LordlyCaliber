@@ -2,7 +2,7 @@
 #include "game/ovl00_image_layout.h"
 
 void *resource_alloc_mode1_wrapper(u32 size);
-void memcpy_aligned(void *destination, void *source, s32 size);
+#include "game/boot_memory_copy.h"
 void *resource_free(void *allocation);
 
 static inline u32 part_size(u8 format, ImagePart *part)

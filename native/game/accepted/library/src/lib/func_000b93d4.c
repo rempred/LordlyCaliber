@@ -1,3 +1,4 @@
+#include "game/army_org_window_calls.h"
 #include "game/army_org.h"
 
 typedef struct {
@@ -26,9 +27,8 @@ typedef struct {
     AnimSlot slots[10];
     u16 count;
 } AnimState;
-s32 func_000b94b0(u16 kind, u8 b, void (*fn)(), s16 x, s16 y, s16 w, s16 h);
 
-s32 func_000b93d4(u16 kind, u8 b, void (*fn)(), s16 x, s16 y, s16 w, s16 h, s16 x2, s16 y2, s16 w2, s16 h2) {
+s32 func_000b93d4(u16 kind, u8 b, ArmyOrgWindowCallback fn, s16 x, s16 y, s16 w, s16 h, s16 x2, s16 y2, s16 w2, s16 h2) {
     s32 i = func_000b94b0(kind, b, fn, x, y, w, h);
     AnimSlot *e = &((AnimState *)g_army_org_workspace)->slots[i];
     e->type = 1;

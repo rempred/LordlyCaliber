@@ -21,6 +21,6 @@ P04PresentationObject *func_0024DF7C(u8 index, P04PresentationSpec *spec, void *
 {
     P04Vec3 vector;
 
-    func_0024BF04(index, &vector, spec->value_02 & 0xF0);
+    func_0024BF04(index, (struct P01Vec3 *)&vector, spec->value_02 & 0xF0);
     return func_0024DD7C(&vector, spec, argument);
 }

@@ -5,7 +5,7 @@
 #include "game/battle_roster_replacement.h"
 #include "common/bcopy.h"
 #include "game/battle_predicates.h"
-#include "game/battle_roster_record.h"
+#include "game/battle_scene.h"
 #include "game/battle_record_flag.h"
 #include "game/battle_panel_record.h"
 
@@ -42,13 +42,6 @@ typedef union TerminalCommandPose {
     struct { Func001F197CState state; u8 tail48[8]; } calculation;
     u32 words[20];
 } TerminalCommandPose;
-
-/* Address view for every possible u8 index at offset606E. The256-byte
- * window expresses the address range, not an established logical table size. */
-typedef struct TerminalExitByteView {
-    u8 prefix[0x606E];
-    u8 window606E[256];
-} TerminalExitByteView;
 
 typedef struct TerminalCommandPayload { u8 bytes[8]; } TerminalCommandPayload;
 typedef struct TerminalCommandRecord TerminalCommandRecord;
@@ -89,25 +82,11 @@ struct TerminalCommandRecord {
     u8 byteD0, byteD1, bytesD2[12], bytesDE[12], bytesEA[12], member_index, byteF7;
 };
 
-typedef struct TerminalCommandStream {
-    u32 word00, word04, word08;
-    u8 gap0C[0x804];
-    u32 cursor, length;
-    u8 gap818;
-    u8 byte819;
-    u8 gap81A[6];
-    u8 byte820, byte821, byte822, byte823, byte824;
-    u8 gap825[7];
-    u8 byte82C, byte82D, byte82E;
-} TerminalCommandStream;
-
 typedef struct TerminalCommandVector { float x, y, z; } TerminalCommandVector;
 typedef struct TerminalMotionState TerminalMotionState;
 typedef struct TerminalMotionActor TerminalMotionActor;
 typedef struct TerminalCopyState TerminalCopyState;
 
-extern TerminalCommandStream *g_battle_command_stream;
-extern u8 *g_battle_scene_context;
 extern int D_801CE8C4;
 extern u8 *D_801D0738;
 extern u8 D_8021FEE0[];
@@ -136,17 +115,17 @@ extern void func_001FF868(s16, s16, s16, s16, u8);
 extern u8 func_002014C4(unsigned int), func_00201584(int, int);
 extern u8 func_00201838(int, int), func_002018A0(int, int);
 extern void func_00208DC8(void *, int), func_0020BD5C(int);
-extern int func_0020BF34(int), func_0020BF50(int);
+extern int battle_formation_column_to_world_z(int), battle_formation_row_to_world_x(int);
 extern int func_0020BF7C(void), func_0020BF8C(void), func_0020BFE4(void);
 extern int battle_actor_is_side_one(void *), battle_actor_is_side_zero(void *);
 extern void *battle_roster_lookup_actor(u32);
 extern void func_0020C4B8(int, int, int, int *, int *);
-extern u8 func_0020D434(int);
+extern u8 battle_formation_row_to_rank(int);
 extern int func_0020D444(int, int), func_0020D4C8(void *, int);
 extern int battle_roster_find_actor_index(void *), func_0020F80C(void);
 extern void func_0020FA04(void *, int), func_002158E4(void);
-extern void func_0021C074(void *), battle_actor_write_back_record(void *);
-extern u32 func_0021C970(u32);
+extern void battle_actor_sync_from_player_record(void *), battle_actor_write_back_record(void *);
+extern u32 battle_command_next_offset(u32);
 extern void func_0021D784(void *), func_0021D7A8(void *), func_0021D7CC(void *);
 extern void func_0021D7F0(TerminalMotionState *, int, int);
 extern void func_0021DCA4(TerminalMotionState *, BattleRosterRecord *);
@@ -170,8 +149,8 @@ extern void func_0025FD90(s16, s16 *, s16 *);
     (child)->half32 = D_801D0738[(selector) * 3 + 2]
 #define ACCOUNT_VALUE() \
     if (battle_actor_is_side_zero(record) != 0) func_0021AE6C(0.0f, value); \
-    if (battle_actor_is_side_zero(record) != 0) WORD_AT(g_battle_scene_context, 0x6060) += value; \
-    else WORD_AT(g_battle_scene_context, 0x6064) += value
+    if (battle_actor_is_side_zero(record) != 0) g_battle_scene_context->side0_score += value; \
+    else g_battle_scene_context->side1_score += value
 #define CLEAR_PAIRS() \
     SELECTED_CHILDREN() { \
         func_001F0F90(record->primary_children[i]); \
@@ -214,7 +193,7 @@ void func_0021EBBC(void)
     int secondOutputX, secondOutputY;
     int exitFlag;
     TerminalCommandRecord *record;
-    TerminalCommandStream *waitStream;
+    BattleCommandStream *waitStream;
     u8 *command;
     int raw;
     u32 waitLimit;
@@ -225,8 +204,8 @@ void func_0021EBBC(void)
         command = (u8 *)g_battle_command_stream + (g_battle_command_stream->cursor + 0x10u);
         waitLimit = command[1];
         raw = command[0];
-        if (((u8 *)g_battle_command_stream + g_battle_command_stream->cursor)[0x12] == g_battle_command_stream->word04) {
-        g_battle_command_stream->word04 = 0;
+        if (((u8 *)g_battle_command_stream + g_battle_command_stream->cursor)[0x12] == g_battle_command_stream->elapsed) {
+        g_battle_command_stream->elapsed = 0;
         switch (raw) {
         case 0x41: /* 21EC4C */
             D_801CE8C4 = 0;
@@ -245,14 +224,14 @@ void func_0021EBBC(void)
             while (*firstEnd != 255) firstEnd++;
             secondEnd = firstEnd + 1;
             while (*secondEnd != 255) secondEnd++;
-            g_battle_command_stream->byte821 = command[5];
-            g_battle_command_stream->byte822 = 1;
-            g_battle_command_stream->byte820 = command[4];
-            source = battle_roster_lookup_actor(g_battle_command_stream->byte821);
+            g_battle_command_stream->field_821 = command[5];
+            g_battle_command_stream->field_822 = 1;
+            g_battle_command_stream->mode = command[4];
+            source = battle_roster_lookup_actor(g_battle_command_stream->field_821);
             memcpy(command + 5, source->bytesD2, 12);
             memcpy(firstEnd + 1, source->bytesDE, 12);
             memcpy(secondEnd + 1, source->bytesEA, 12);
-            if ((u32)(g_battle_command_stream->byte820 - 0x2F) < 4u) {
+            if ((u32)(g_battle_command_stream->mode - 0x2F) < 4u) {
                 int count = 1;
                 u32 sourceIndex;
                 for (sourceIndex = 0; sourceIndex < 20u; sourceIndex++) {
@@ -275,26 +254,26 @@ void func_0021EBBC(void)
                 source->bytesDE[1] = 255;
             }
             func_0025FC94(command[4], source->bytesD2, source->bytesDE, source->bytesEA);
-            g_battle_command_stream->byte824 = 0;
+            g_battle_command_stream->remaining = 0;
             firstEnd++;
             for (;;) {
                 if (*firstEnd != 255) {
-                    if (*firstEnd < 20) g_battle_command_stream->byte824++;
+                    if (*firstEnd < 20) g_battle_command_stream->remaining++;
                     firstEnd++;
                 } else {
                     break;
                 }
             }
-            switch (g_battle_command_stream->byte820) {
+            switch (g_battle_command_stream->mode) {
             case 0x61:
             case 0x66:
             case 0x6B:
-                g_battle_command_stream->byte824++;
+                g_battle_command_stream->remaining++;
                 break;
             default:
                 break;
             }
-            g_battle_command_stream->byte823++;
+            g_battle_command_stream->group++;
             for (i = 0; i < 20u; i++) {
                     TerminalCommandRecord *other;
                 other = battle_roster_lookup_actor(i);
@@ -309,7 +288,7 @@ void func_0021EBBC(void)
                     other = battle_roster_lookup_actor(i);
                     if (battle_actor_is_side_zero(other) != 0) {
                         int skipMode;
-                        mode = g_battle_command_stream->byte820;
+                        mode = g_battle_command_stream->mode;
                         skipMode = ((mode == 7) | (mode == 15)) ||
                             ((mode == 23) | (mode == 31)) ||
                             ((mode == 38) | (mode == 46));
@@ -344,11 +323,11 @@ void func_0021EBBC(void)
                             child->payload.bytes[2] = 255;
                         } else {
                             int payloadOffset;
-                            payloadOffset = g_battle_command_stream->byte820 * 3;
+                            payloadOffset = g_battle_command_stream->mode * 3;
                             child->payload.bytes[2] = D_8021FEE0[payloadOffset];
-                            payloadOffset = g_battle_command_stream->byte820 * 3;
+                            payloadOffset = g_battle_command_stream->mode * 3;
                             child->payload.bytes[3] = D_8021FEE0[payloadOffset + 1];
-                            payloadOffset = g_battle_command_stream->byte820 * 3;
+                            payloadOffset = g_battle_command_stream->mode * 3;
                             child->payload.bytes[4] = D_8021FEE0[payloadOffset + 2];
                         }
                         payload->bytes[0] = 0;
@@ -368,7 +347,7 @@ void func_0021EBBC(void)
             goto advance_command;
         }
         case 0x20: /* 21F1C4 */
-            if (g_battle_command_stream->byte822 != 0) goto exit_checks;
+            if (g_battle_command_stream->field_822 != 0) goto exit_checks;
             goto advance_command;
         case 0x1E:
         case 0x38:
@@ -391,7 +370,7 @@ void func_0021EBBC(void)
             record->actions_used = (u32)record->actions_used + 1u;
             waitStream = g_battle_command_stream;
 wait_command:
-            if (waitStream->byte819 < waitLimit) waitStream->byte819 = waitLimit;
+            if (waitStream->wait_limit < waitLimit) waitStream->wait_limit = waitLimit;
             break;
         case 1: { /* 21F280: all three slots, no mask/null guard */
             u32 index;
@@ -413,8 +392,8 @@ wait_command:
                 firstVector.x = child->currentX; firstVector.y = 0.0f;
                 firstVector.z = child->currentZ;
                 adjustment = (int)sourceAdjustment + (int)targetAdjustment;
-                secondVector.x = func_0020BF50(target->formation_row); secondVector.y = 0.0f;
-                secondVector.z = func_0020BF34(target->formation_column);
+                secondVector.x = battle_formation_row_to_world_x(target->formation_row); secondVector.y = 0.0f;
+                secondVector.z = battle_formation_column_to_world_z(target->formation_column);
                 distance = vec3_distance(&firstVector, &secondVector);
                 currentX = child->currentX;
                 shortened = distance - (float)adjustment;
@@ -450,15 +429,13 @@ wait_command:
                 if (deltaX <= 0) deltaX = (u32)child->owner->world_x - target->world_x;
                 deltaZ = (u32)target->world_z - child->owner->world_z;
                 if (deltaZ <= 0) deltaZ = (u32)child->owner->world_z - target->world_z;
-                x = func_0020BF50(battle_actor_is_side_zero(child->owner) ? 5 : 3);
+                x = battle_formation_row_to_world_x(battle_actor_is_side_zero(child->owner) ? 5 : 3);
                 if ((int)((u32)x - child->owner->world_x) > 0) {
                     travel = (u32)x - child->owner->world_x;
                 } else {
                     travel = (u32)child->owner->world_x - x;
                 }
-                /* This single-pass C loop retains KMC's loop notes around
-                 * the quotient. They keep the following loads after the divide
-                 * and preserve the retail allocation without extra operations. */
+                /* KMC barrier: preserves quotient scheduling and following load allocation. */
                 do {
                     z = (int)((u32)deltaZ * travel) / deltaX;
                 } while (0);
@@ -483,7 +460,7 @@ wait_command:
             if (func_0020BFE4() == 0) {
                 memcpy(record, &firstCopy, 248);
                 func_0022EF50(&firstCopy);
-                func_002267A8(record, 14, (int)firstCopy.action_id);
+                battle_effect_spawn(record, 14, (int)firstCopy.action_id);
             }
             break;
         case 7: /* 21F6AC */
@@ -492,7 +469,7 @@ wait_command:
             if (func_0020BFE4() == 0) {
                 memcpy(record, &secondCopy, 248);
                 func_0022EF50(&secondCopy);
-                func_002267A8(record, 14, (int)secondCopy.action_id);
+                battle_effect_spawn(record, 14, (int)secondCopy.action_id);
             }
             break;
         case 0x21: { /* 21F734 */
@@ -530,7 +507,7 @@ wait_command:
             if (record->byteA8 != 0)
                 SELECTED_CHILDREN() func_001F0E64(POSE(record->primary_children[i]), record->byteA8);
             if (func_0020BFE4() == 0)
-                func_002267A8(record, 14, func_002014C4(record->byteA7) & 255);
+                battle_effect_spawn(record, 14, func_002014C4(record->byteA7) & 255);
             effect = attack_get_name(func_002014C4(record->byteA7) & 255);
             side = battle_actor_is_side_zero(record);
             func_001F2BC0(effect, side);
@@ -549,7 +526,7 @@ wait_command:
                 COPY_TRIPLE(child, record->byteA8);
             }
             if (value != 65535) {
-                func_002267A8(record, 1, value);
+                battle_effect_spawn(record, 1, value);
                 if (value >= record->hp) { value = record->hp; record->hp = 0; }
                 else record->hp -= value;
                 ACCOUNT_VALUE();
@@ -579,7 +556,7 @@ wait_command:
                 record->word9C = y;
             }
             if (value != 65535) {
-                func_002267A8(record, 1, value);
+                battle_effect_spawn(record, 1, value);
                 if (value >= record->hp) { value = record->hp; record->hp = 0; }
                 else record->hp -= value;
                 ACCOUNT_VALUE();
@@ -604,7 +581,7 @@ wait_command:
                 u32 absent = (func_00201584(record->primary_class_id.word, record->secondary_class_id.word) & 255) == 0;
                 func_001F0E64(POSE(child), ((0u - absent) & 23) | 21);
             }
-            func_002267A8(record, 3, 0);
+            battle_effect_spawn(record, 3, 0);
             break;
         case 15: /* 21FDF8 */
             SELECTED_CHILDREN() {
@@ -621,7 +598,7 @@ wait_command:
                 func_001F0E64(POSE(child), 25);
                 COPY_TRIPLE(child, record->byteA8);
             }
-            func_002267A8(record, 7, value);
+            battle_effect_spawn(record, 7, value);
             if (value >= record->hp) { value = record->hp; record->hp = 0; }
             else record->hp -= value;
             ACCOUNT_VALUE();
@@ -634,7 +611,7 @@ wait_command:
                 func_001F0E64(POSE(child), 25);
                 COPY_TRIPLE(child, record->byteA6);
             }
-            func_002267A8(record, 13, 0);
+            battle_effect_spawn(record, 13, 0);
             break;
         case 18: /* 220044 */
             SELECTED_CHILDREN() func_001F0E64(POSE(record->primary_children[i]), 26);
@@ -668,7 +645,7 @@ wait_command:
                         func_001F0E64(POSE(child), (u32)selector + 2);
                 }
             }
-            if (raw == 0x30) func_002267A8(record, 18, 0);
+            if (raw == 0x30) battle_effect_spawn(record, 18, 0);
             break;
         }
         case 20:
@@ -686,10 +663,10 @@ wait_command:
                 if (counterValue >= 10000) counterValue = 9999;
                 *counter = counterValue;
             } else {
-                u8 *state = g_battle_scene_context;
-                int counterIndex = BYTE_AT(state, 0x608D);
-                BYTE_AT(state, 0x608D) = counterIndex + 1;
-                BYTE_AT(state, 0x608E + counterIndex) = record->level;
+                BattleSceneContext *state = g_battle_scene_context;
+                int counterIndex = state->field_608D;
+                state->field_608D = counterIndex + 1;
+                ((u8 *)state)[0x608E + counterIndex] = record->level;
             }
             switch (record->primary_class_id.word) {
             case 0x58: event = 0xA4; break;
@@ -734,7 +711,7 @@ after_record_dispatch:
             int value = (record->byteA6 << 8) + record->byteA7;
             SELECTED_CHILDREN() record->primary_children[i]->word00 = (void *)func_001F7370;
             record->hp += func_0020D4C8(record, value);
-            func_002267A8(record, 2, value);
+            battle_effect_spawn(record, 2, value);
             break;
         }
         case 0x19: /* 2204B4 */
@@ -749,7 +726,7 @@ after_record_dispatch:
             }
             record->battle_flags |= 8;
             record->word74 = 0x1A;
-            func_002267A8(record, 6, 0);
+            battle_effect_spawn(record, 6, 0);
             if (battle_actor_has_flag_1(record) == 0) func_0020FA04(record, 9);
             break;
         case 0x1B: { /* 2205E8 */
@@ -758,7 +735,7 @@ after_record_dispatch:
             clearedFlags = record->battle_flags & ~8u;
             record->word74 = 1;
             record->battle_flags = clearedFlags;
-            func_002267A8(record, 11, 0);
+            battle_effect_spawn(record, 11, 0);
             update_extras(record);
             break;
         }
@@ -769,7 +746,7 @@ after_record_dispatch:
                 func_001F0E64(POSE(child), 38);
             }
             record->battle_flags |= 2; record->word74 = 0x23;
-            func_002267A8(record, 4, 0);
+            battle_effect_spawn(record, 4, 0);
             update_extras(record);
             break;
         case 0x24: /* 2206DC */
@@ -780,7 +757,7 @@ after_record_dispatch:
                 child->pose.view.record.field_08 = 3;
             }
             record->battle_flags &= ~2u; record->word74 = 0x24;
-            func_002267A8(record, 11, 0);
+            battle_effect_spawn(record, 11, 0);
             break;
         case 0x25: /* 220768 */
             SELECTED_CHILDREN() {
@@ -788,7 +765,7 @@ after_record_dispatch:
                     func_001F0E64(POSE(record->primary_children[i]), 34);
             }
             record->battle_flags |= 4; record->word74 = 0x25;
-            func_002267A8(record, 5, 0);
+            battle_effect_spawn(record, 5, 0);
             if (battle_actor_has_flag_1(record) == 0 && battle_actor_has_flag_3(record) == 0)
                 func_0020FA04(record, 5);
             break;
@@ -798,30 +775,30 @@ after_record_dispatch:
             clearedFlags = record->battle_flags & ~4u;
             record->word74 = 1;
             record->battle_flags = clearedFlags;
-            func_002267A8(record, 11, 0);
+            battle_effect_spawn(record, 11, 0);
             update_extras(record);
             break;
         }
         case 0x27: /* 220898 */
             record->battle_flags |= 16;
             func_0021D7CC(record);
-            func_002267A8(record, 8, 0);
+            battle_effect_spawn(record, 8, 0);
             if (battle_actor_has_flag_1(record) == 0 && battle_actor_has_flag_3(record) == 0 && battle_actor_has_flag_2(record) == 0)
                 func_0020FA04(record, 1);
             break;
         case 0x28: /* 2208FC */
             record->battle_flags &= ~16u;
             func_0021D7CC(record);
-            func_002267A8(record, 11, 0);
+            battle_effect_spawn(record, 11, 0);
             update_extras(record);
             break;
         case 0x29: /* 22092C */
             func_0021D784(record);
-            func_002267A8(record, 9, 0);
+            battle_effect_spawn(record, 9, 0);
             break;
         case 0x2A: /* 220940 */
             func_0021D7A8(record);
-            func_002267A8(record, 10, 0);
+            battle_effect_spawn(record, 10, 0);
             break;
         case 0x2B: /* 220960 */
             record->battle_flags &= ~0x3Eu;
@@ -835,15 +812,15 @@ after_record_dispatch:
             record->experience += record->byteA5;
             break;
         case 0x36: /* 220A08 */
-            func_002267A8(record, record->byteA5, (record->byteA6 << 8) | record->byteA7);
+            battle_effect_spawn(record, record->byteA5, (record->byteA6 << 8) | record->byteA7);
             break;
         case 0x37: /* 220A2C */
-            func_002267A8(record, 12, 0);
+            battle_effect_spawn(record, 12, 0);
             record->experience = 0;
             battle_actor_write_back_record(record);
             /* Write back the battle state before leveling the persistent character. */
             character_apply_level_up(&g_player_character_records[record->member_index].record);
-            func_0021C074(record);
+            battle_actor_sync_from_player_record(record);
             break;
         case 0x2E: /* 220A78 */
             SELECTED_CHILDREN() {
@@ -864,7 +841,7 @@ after_record_dispatch:
             secondOutputX = (u32)secondOutputX - 160;
             secondOutputY = (u32)secondOutputY - 120;
             func_001FF868((s16)(0u - secondOutputX), (s16)(0u - secondOutputY), 128, 128, 2);
-            g_battle_command_stream->byte82D = 24;
+            g_battle_command_stream->field_82D = 24;
             break;
         case 0x34: { /* 220B9C */
             int finalComponent;
@@ -873,7 +850,7 @@ after_record_dispatch:
             finalComponent = D_801D0738[record->byteA6 * 3 + 2];
             D_801CEAA9 = 128;
             D_801CEAAE = finalComponent;
-            g_battle_command_stream->byte82C = 4;
+            g_battle_command_stream->field_82C = 4;
             break;
         }
         case 0x1F: { /* 220C18 */
@@ -923,9 +900,9 @@ after_record_dispatch:
             record->primary_children[0] = 0; record->secondary_children[0] = 0;
             if (record->extra18 != 0) record->extra18->word18 = 0;
             if (record->extra1C != 0) record->extra1C->word18 = 0;
-            memcpy(g_battle_scene_context + 0x1C4 + sourceIndex * 248,
-                   g_battle_scene_context + 0x1C4 + destinationIndex * 248, 248);
-            func_80093380(g_battle_scene_context + 0x1C4 + sourceIndex * 248, 248);
+            memcpy(&g_battle_scene_context->roster[sourceIndex],
+                   &g_battle_scene_context->roster[destinationIndex], 248);
+            func_80093380(&g_battle_scene_context->roster[sourceIndex], 248);
             {
                 TerminalCommandChild *second = record->secondary_children[0];
                 TerminalCommandChild *first = record->primary_children[0];
@@ -959,10 +936,10 @@ after_record_dispatch:
         }
         case 0x3B: /* 220FB0: crosses original physical-part boundary */
             if (record == 0) {
-                if (g_battle_command_stream->byte819 < waitLimit) g_battle_command_stream->byte819 = waitLimit;
-                record = (TerminalCommandRecord *)(g_battle_scene_context + 0x1C4 + command[3] * 248);
+                if (g_battle_command_stream->wait_limit < waitLimit) g_battle_command_stream->wait_limit = waitLimit;
+                record = (TerminalCommandRecord *)(&g_battle_scene_context->roster[command[3]]);
                 func_00224D18(record, command + 3);
-                g_battle_command_stream->byte82E |= record->byteA7 ? 2 : 1;
+                g_battle_command_stream->resolution_byte |= record->byteA7 ? 2 : 1;
                 for (i = 0; i < 3u; i++) {
                     /* Original tests bit 1 for every slot, not bit i. */
                     if (((record->byteA5 >> 1) & 1) != 0 && record->primary_children[i] != 0) {
@@ -980,7 +957,7 @@ after_record_dispatch:
             break;
         case 0x3C: { /* 22108C */
             float x, z;
-            x = func_0020BF50((battle_actor_is_side_zero(record) == 0) << 3);
+            x = battle_formation_row_to_world_x((battle_actor_is_side_zero(record) == 0) << 3);
             z = record->world_z;
             SELECTED_CHILDREN() func_0021E2C4((TerminalMotionState *)record->primary_children[i], x, z, 15);
             record->byteA6 = 0; record->word74 = 0x3C;
@@ -993,7 +970,7 @@ after_record_dispatch:
                 other = battle_roster_lookup_actor(i);
                 if (other != 0 && (other->battle_flags & 0x800)) other->battle_flags &= ~0x800u;
             }
-            func_80093380(g_battle_scene_context + 0x1C4 + command[3] * 248, 248);
+            func_80093380(&g_battle_scene_context->roster[command[3]], 248);
             break;
         }
         case 0x3E: /* 2211D8 */
@@ -1005,44 +982,44 @@ after_record_dispatch:
         goto advance_command;
 advance_command:
         {
-            u32 next = func_0021C970(g_battle_command_stream->cursor);
+            u32 next = battle_command_next_offset(g_battle_command_stream->cursor);
             g_battle_command_stream->cursor = next;
         }
         } else {
             break;
         }
     }
-    g_battle_command_stream->word04++;
-    g_battle_command_stream->word08++;
+    g_battle_command_stream->elapsed++;
+    g_battle_command_stream->time++;
 exit_checks:
     if (exitFlag != 0) {
         int index;
-        if (BYTE_AT(g_battle_scene_context, 0x6044) == 1 &&
-            ((TerminalExitByteView *)g_battle_scene_context)->window606E[BYTE_AT(g_battle_scene_context, 0x6072)] == 2) return;
+        if (g_battle_scene_context->result_phase == 1 &&
+            g_battle_scene_context->field_606E[g_battle_scene_context->field_6072] == 2) return;
         func_00048294();
         i = func_0004813C(16);
         func_000466f4();
         if ((func_0020BF7C() != 0 || func_0020BF8C() != 0) &&
-            func_0020F80C() == 0 && i == 0 && BYTE_AT(g_battle_scene_context, 0x6087) == 0) {
+            func_0020F80C() == 0 && i == 0 && g_battle_scene_context->forced_result_mode == 0) {
             for (index = 0; index < 20; index++) {
                 TerminalCommandRecord *other = battle_roster_lookup_actor(index);
                 if (battle_actor_is_absent_or_has_flag_0(other) == 0) {
                     int third;
                     other->actions_used = 0;
-                    third = func_0020D434(other->formation_row) & 255;
+                    third = battle_formation_row_to_rank(other->formation_row) & 255;
                     other->action_limit = class_get_row_attack_count(other->primary_class_id.bytes.low, other->secondary_class_id.bytes.low, third) & 255;
                 }
             }
             D_801CE8C4 = 1;
             func_002158E4();
-            if (BYTE_AT(g_battle_scene_context, 0x6044) == 1 &&
-                ((TerminalExitByteView *)g_battle_scene_context)->window606E[BYTE_AT(g_battle_scene_context, 0x6072)] == 9) {
+            if (g_battle_scene_context->result_phase == 1 &&
+                g_battle_scene_context->field_606E[g_battle_scene_context->field_6072] == 9) {
                 D_801CE8C4 = 0;
-                ((TerminalExitByteView *)g_battle_scene_context)->window606E[BYTE_AT(g_battle_scene_context, 0x6072)] = 2;
+                g_battle_scene_context->field_606E[g_battle_scene_context->field_6072] = 2;
             }
-        } else if (BYTE_AT(g_battle_scene_context, 0x6044) == 1 &&
-                   ((TerminalExitByteView *)g_battle_scene_context)->window606E[BYTE_AT(g_battle_scene_context, 0x6072)] < 2) {
-            if (BYTE_AT(g_battle_scene_context, 0x6088) != 0) {
+        } else if (g_battle_scene_context->result_phase == 1 &&
+                   g_battle_scene_context->field_606E[g_battle_scene_context->field_6072] < 2) {
+            if (g_battle_scene_context->field_6088 != 0) {
                 func_0020BD5C(11);
             } else {
                 func_0020BD5C(9);

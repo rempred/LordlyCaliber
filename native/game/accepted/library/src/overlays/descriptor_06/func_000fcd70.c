@@ -13,7 +13,7 @@ typedef struct {
     u8 r, g, b, alpha;
 } Vertex;
 typedef struct { void *reserved[4]; Vertex *vertices; } FrameBuffers;
-extern FrameBuffers *D_800E9BE0;
+extern FrameBuffers *g_active_frame_buffers;
 extern u16 D_800E79E0;
 extern u8 D_801B4890[];
 
@@ -87,12 +87,12 @@ void func_000fcd70(Texture *texture, s32 flip_x, s32 flip_y)
                 x0 = texture->width / 2 - left;
                 x1 = texture->width / 2 - right;
             }
-            vertex = D_800E9BE0->vertices + D_800E79E0;
+            vertex = g_active_frame_buffers->vertices + D_800E79E0;
             VERTEX(x0, y0, 0, tex_top, 255, 0, 0);
             VERTEX(x0, y1, 0, tex_bottom, 0, 255, 0);
             VERTEX(x1, y1, (right - left) * 64, tex_bottom, 0, 0, 255);
             VERTEX(x1, y0, (right - left) * 64, tex_top, 255, 255, 255);
-            COMBAT_DRAW_PAIR(0x01004008, (u32)(D_800E9BE0->vertices + D_800E79E0));
+            COMBAT_DRAW_PAIR(0x01004008, (u32)(g_active_frame_buffers->vertices + D_800E79E0));
             D_800E79E0 += 4;
             COMBAT_DRAW_PAIR(0x06000204, 0x00000406);
         }

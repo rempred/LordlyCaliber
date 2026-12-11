@@ -2,7 +2,7 @@
 #include "game/battle_roster_record.h"
 
 extern int battle_roster_find_actor_index(void *actor);
-extern BattleRosterRecord *func_00233B6C(BattleRosterRecord *, BattleRosterRecord **, int, unsigned char);
+extern BattleRosterRecord *battle_select_highest_threat_candidate(BattleRosterRecord *, BattleRosterRecord **, int, unsigned char);
 
 static inline BattleRosterRecord *choose_candidate(BattleRosterRecord *actor,
                                                    BattleRosterRecord **rows,
@@ -15,7 +15,7 @@ static inline BattleRosterRecord *choose_candidate(BattleRosterRecord *actor,
     case 0:
     case 1:
     case 3:
-        return func_00233B6C(actor, rows, count, mode);
+        return battle_select_highest_threat_candidate(actor, rows, count, mode);
     /* KMC places this return before the flag scan in the inlined selector. */
     found:
         return *slot;
@@ -26,7 +26,7 @@ static inline BattleRosterRecord *choose_candidate(BattleRosterRecord *actor,
                 goto found;
             }
         }
-        return func_00233B6C(actor, rows, count, mode);
+        return battle_select_highest_threat_candidate(actor, rows, count, mode);
     }
     return 0;
 }

@@ -1,6 +1,6 @@
 #include "game/army_org.h"
 
-extern s32 func_000bd154(s32);
+extern s32 army_org_get_squad_movement_type(s32);
 void func_000b3210(s32 sq);
 
 static inline void ClearMemberFlag4(u16 sq) {
@@ -37,6 +37,6 @@ void func_000b7b5c(s32 sq, s32 a, s32 b) {
         s->leader = a;
     }
     ClearMemberFlag4(sq);
-    s->field_1D = func_000bd154((u16)sq);
+    s->field_1D = army_org_get_squad_movement_type((u16)sq);
     func_000b3210((u16)sq);
 }

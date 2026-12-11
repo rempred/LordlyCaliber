@@ -19,7 +19,7 @@ void D_800800C0(f32 *out, f32 *a, f32 *b);
 f32 *D_80080020(f32 *v, f32 x, f32 y, f32 z);
 f32 D_8009CE20(f32 x);
 #include "game/camera_f63_view.h"
-extern inline void func_000f7480(CamF63 *c, f32 x, f32 y, f32 w, f32 h, f32 *dir) {
+static inline void func_000f7480(CamF63 *c, f32 x, f32 y, f32 w, f32 h, f32 *dir) {
     f32 fwd[3];
     f32 up[3];
     f32 right[3];

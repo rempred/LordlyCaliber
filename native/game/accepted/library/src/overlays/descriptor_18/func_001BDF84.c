@@ -14,7 +14,7 @@ void func_001BDF84(s16 left, s16 top, s16 right, s16 bottom) {
     if (bottom < 0) bottom = 0;
     else if (bottom > 240) bottom = 240;
     COMBAT_DRAW_PAIR(0xE7000000, 0);
-    scissor = D_800E9BA0++;
+    scissor = g_display_list_cursor++;
     scissor->first = 0xED000000 | SUBPIXEL(left < 0 ? 0 : left) << 12 |
                      SUBPIXEL(top < 0 ? 0 : top);
     scissor->second = (right == 320 ? 0x4FC000 : SUBPIXEL(right) << 12) |

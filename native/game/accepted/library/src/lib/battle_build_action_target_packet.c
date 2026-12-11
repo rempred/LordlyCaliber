@@ -15,7 +15,7 @@ extern void func_00023780(void *destination, unsigned int size);
 extern int D_801BDFBC(u8 action);
 extern int D_801BE0C0(int action_value);
 extern void *battle_roster_lookup_actor(unsigned int actor_index);
-extern int func_00238798(BattleRosterRecord *actor);
+extern int battle_actor_has_clear_front_lane(BattleRosterRecord *actor);
 extern int D_801C8F24(void *actor);
 extern int D_801C8ED4(int action_value);
 extern int battle_roster_find_actor_index(void *actor);
@@ -23,8 +23,8 @@ extern int D_801C8BC0(u8 actor_index, u8 target_index);
 extern int D_801CA038(void *actor, int cap);
 extern int rand(void);
 extern int D_801CA384(void *actor);
-extern BattleRosterRecord *func_00233B6C(BattleRosterRecord *actor, BattleRosterRecord **candidates, int count, u8 mode);
-extern int func_0023887C(int target_index, int pattern, int side_flag, int action_value);
+extern BattleRosterRecord *battle_select_highest_threat_candidate(BattleRosterRecord *actor, BattleRosterRecord **candidates, int count, u8 mode);
+extern int battle_choose_best_pattern_target(int target_index, int pattern, int side_flag, int action_value);
 
 #define ACTOR_TARGET_INDEX(actor) (*(int *)(actor)->target_actor_index_bytes)
 
@@ -39,7 +39,7 @@ static inline BattleRosterRecord *choose_priority_target(BattleRosterRecord *act
     case 0:
     case 1:
     case 3:
-        return func_00233B6C(actor, candidates, count, mode);
+        return battle_select_highest_threat_candidate(actor, candidates, count, mode);
     found_priority:
         return *cursor;
     case 2:
@@ -49,7 +49,7 @@ static inline BattleRosterRecord *choose_priority_target(BattleRosterRecord *act
                 goto found_priority;
             }
         }
-        return func_00233B6C(actor, candidates, count, mode);
+        return battle_select_highest_threat_candidate(actor, candidates, count, mode);
     }
     return 0;
 }
@@ -158,7 +158,7 @@ void battle_build_action_target_packet(BattleDispatchDescriptor *packet, u8 acti
                 battle_actor_is_side_zero(actor) == battle_actor_is_side_zero(candidate)) {
                 continue;
             }
-            if (actor->formation_column == candidate->formation_column && !func_00238798(candidate)) {
+            if (actor->formation_column == candidate->formation_column && !battle_actor_has_clear_front_lane(candidate)) {
                 continue;
             }
             packet->ids[packet->count] = i;
@@ -198,13 +198,13 @@ void battle_build_action_target_packet(BattleDispatchDescriptor *packet, u8 acti
             }
         }
         ACTOR_TARGET_INDEX(actor) = best_index;
-        ACTOR_TARGET_INDEX(actor) = func_0023887C(
+        ACTOR_TARGET_INDEX(actor) = battle_choose_best_pattern_target(
             ACTOR_TARGET_INDEX(actor), pattern, !battle_actor_is_side_zero(actor), action_value);
     } else if ((u8)(pattern - 5) < 2) {
         ACTOR_TARGET_INDEX(actor) = battle_actor_is_side_zero(actor) ? 24 : 42;
     } else {
         select_standard_target(actor, packet);
-        ACTOR_TARGET_INDEX(actor) = func_0023887C(
+        ACTOR_TARGET_INDEX(actor) = battle_choose_best_pattern_target(
             ACTOR_TARGET_INDEX(actor), pattern, battle_actor_is_side_zero(actor), action_value);
     }
 

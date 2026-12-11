@@ -8,8 +8,8 @@ void func_0020CA68(u8 *, int, int, int, int);
 int func_0020C120(void *);
 int battle_roster_find_actor_index(void *);
 s32 func_002015C8(s32, s32, s32, s32);
-s32 func_0020BF34(s32);
-s32 func_0020BF50(s32);
+s32 battle_formation_column_to_world_z(s32);
+s32 battle_formation_row_to_world_x(s32);
 int rand(void);
 extern int D_801CEDFC[][2];
 
@@ -23,8 +23,8 @@ void func_002418A8(BattleRosterRecord *actor, u8 mode)
     case 0:
         actor->formation_row = 1;
         actor->formation_column = -1;
-        actor->world_x = func_0020BF50(actor->formation_row);
-        actor->world_z = func_0020BF34(actor->formation_column);
+        actor->world_x = battle_formation_row_to_world_x(actor->formation_row);
+        actor->world_z = battle_formation_column_to_world_z(actor->formation_column);
         actor->battle_flags |= 0x100;
         break;
     case 1:

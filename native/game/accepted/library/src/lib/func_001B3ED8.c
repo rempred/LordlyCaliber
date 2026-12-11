@@ -8,7 +8,7 @@ typedef struct {
     void *field00, *field04;
     u8 (*matrices)[64];
 } DrawFrame;
-extern DrawFrame *D_800E9BE0;
+extern DrawFrame *g_active_frame_buffers;
 extern u16 D_800C4BE4;
 extern u8 D_8021C230[], D_8021C518[], D_8021C568[], D_8021C698[];
 extern u8 D_8021C298[][80], D_8021C790[][12];
@@ -24,8 +24,8 @@ void func_001B45CC(u8 *);
 s32 rand(void);
 
 #define PAIR COMBAT_DRAW_PAIR
-#define MATRIX D_800E9BE0->matrices[D_800C4BE4]
-#define USE_MATRIX(op) PAIR(op, (u32)D_800E9BE0->matrices[D_800C4BE4++] - 0x80000000U)
+#define MATRIX g_active_frame_buffers->matrices[D_800C4BE4]
+#define USE_MATRIX(op) PAIR(op, (u32)g_active_frame_buffers->matrices[D_800C4BE4++] - 0x80000000U)
 
 void func_001B3ED8(void)
 {

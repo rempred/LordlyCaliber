@@ -1,6 +1,6 @@
 #include "common/types.h"
 
-extern void *func_00283808(s32);
+extern void *cutscene_find_character_by_class(s32);
 extern u8 rodata_0029a070[];
 
 u8 *func_00296CE0(s16 subject)
@@ -13,12 +13,12 @@ u8 *func_00296CE0(s16 subject)
     if (subject == 0xDD) {
         subject = 0x63;
     }
-    name = func_00283808(subject);
+    name = cutscene_find_character_by_class(subject);
     if (subject == 0x51) {
         if (name == 0) {
-            name = func_00283808(0x52);
+            name = cutscene_find_character_by_class(0x52);
             if (name == 0) {
-                name = func_00283808(0x53);
+                name = cutscene_find_character_by_class(0x53);
             }
         }
     }

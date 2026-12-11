@@ -4,7 +4,7 @@
 
 void func_000523b4(s32 alpha);
 
-extern u32 D_80196A6C;
+extern u32 g_player_goth;
 
 void func_0007f8bc(Panel *panel, s32 index)
 {
@@ -16,7 +16,7 @@ void func_0007f8bc(Panel *panel, s32 index)
         COMBAT_DRAW_PAIR(0xE3001001, 0x8000);
         COMBAT_DRAW_PAIR(0xD7000002, 0x80008000);
         func_0007e4f0((u8 *)D_80197AF8->buffer10 + 0x2A0, (u8 *)D_80197AF8->buffer0C + 0x948, 64, 64, 0);
-        func_0008265c(x + 8, y + 8, D_80196A6C, 7);
+        func_0008265c(x + 8, y + 8, g_player_goth, 7);
         COMBAT_DRAW_PAIR(0xFD100000, (u32)((u8 *)D_80197AF8->buffer10 + 0x320));
         COMBAT_DRAW_PAIR(0xE8000000, 0);
         COMBAT_DRAW_PAIR(0xF5000100, 0x07000000);

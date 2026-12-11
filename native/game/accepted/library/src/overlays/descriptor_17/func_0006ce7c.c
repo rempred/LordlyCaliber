@@ -14,7 +14,7 @@ void *resource_alloc(u32 size);
 u32 func_8007A7E0(const u8 *source);
 u32 boot_lzss_decompress(u8 *destination, const u8 *source);
 
-extern inline void copy_archive_template(ResourceArchiveTemplate *destination)
+static inline void copy_archive_template(ResourceArchiveTemplate *destination)
 {
     *destination = D_8019C86C;
 }

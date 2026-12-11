@@ -14,8 +14,8 @@ typedef struct {
 } UnitFlagBits;
 
 extern u8 D_801971F1[][25];
-extern int func_00129068(u8 *record);
-extern s32 func_00040f88(u8, u8, u8, u8, u8);
+extern int stage_squad_get_movement_type(u8 *record);
+extern s32 army_resolve_squad_movement_type(u8, u8, u8, u8, u8);
 
 void func_00129268(void)
 {
@@ -49,10 +49,10 @@ void func_00129268(void)
                 if (member_id == 0xFF) {
                     values[slot] = 0;
                 } else {
-                    values[slot] = func_00129068((u8 *)&g_squad_records[member_id]);
+                    values[slot] = stage_squad_get_movement_type((u8 *)&g_squad_records[member_id]);
                 }
             }
-            row->move_type = func_00040f88(values[0], values[1], values[2],
+            row->move_type = army_resolve_squad_movement_type(values[0], values[1], values[2],
                                            values[3], values[4]);
 
             if (!(row->flags & 0x80)) {

@@ -1,6 +1,5 @@
-typedef unsigned char u8;
-typedef signed short s16;
-typedef signed int s32;
+#include "game/cutscene_scene.h"
+
 typedef float f32;
 typedef struct {
     u8 unk000[0xE8];
@@ -20,19 +19,8 @@ typedef struct {
     u8 b145;
     u8 b146;
 } BUnit;
-typedef struct {
-    u8 unk0[0xC];
-    s16 hC;
-    u8 bE;
-} BObj;
-typedef struct {
-    u8 unk00[0x18];
-    BUnit *units[0x38];
-    BObj *objs[1];
-} Battle;
-extern Battle *g_cutscene_scene_manager;
 void func_0029DEC8(s32 i, f32 v, s32 flag) {
-    BUnit *u = g_cutscene_scene_manager->units[i];
+    BUnit *u = (BUnit *)g_cutscene_scene_manager->actors[i];
     u->field128 = v;
     u->b145 |= 2;
     if (flag) {

@@ -22,7 +22,7 @@ typedef struct {
 } State1F8;
 extern State1F8 D_801D0770;
 void bzero(void *p, s32 n);
-extern inline void func_001FB14C(u8 *p) {
+static inline void func_001FB14C(u8 *p) {
     if (p != ((void *)0)) {
         if (p[0] == 'B' && p[1] == '5') {
             u8 *bank = p;

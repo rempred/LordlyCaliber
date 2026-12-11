@@ -6,12 +6,12 @@
 extern u8 D_801C9FA4(int formation_row);
 extern int D_801C8D84(BattleRosterRecord *target);
 extern int D_8016F580(int equipment_id);
-extern int func_002347B8(BattleRosterRecord *actor);
+extern int battle_compute_leader_class_bonus(BattleRosterRecord *actor);
 
 extern u8 D_801976D9;
-extern s8 D_801F6910[7][27];
-extern s8 D_801F6A14[][5];
-extern s8 D_801F6A30[][3];
+extern s8 g_battle_terrain_movement_modifiers[7][27];
+extern s8 g_battle_element_affinity_table[][5];
+extern s8 g_battle_attack_row_modifiers[][3];
 extern const double D_801F6D90;
 extern const double D_801F6D98;
 
@@ -50,7 +50,7 @@ static inline float battle_element_adjustment(u32 element, BattleRosterRecord *a
     if (element == 6) {
         return (50 - actor->alignment) * D_801F6D98;
     }
-    return D_801F6A14[element][actor->element];
+    return g_battle_element_affinity_table[element][actor->element];
 }
 
 static inline int battle_equipment_adjustment(BattleRosterRecord *actor, BattleRosterRecord *target)
@@ -92,12 +92,12 @@ float battle_compute_physical_attack_modifier(BattleRosterRecord *actor, BattleR
     }
     mode %= 27;
 
-    adjustment = D_801F6910[movement_index][mode];
+    adjustment = g_battle_terrain_movement_modifiers[movement_index][mode];
     adjustment += battle_element_adjustment(element, actor);
     formation = D_801C9FA4(actor->formation_row);
-    adjustment += D_801F6A30[(u8)attack_get_category((u8)actor->action_id)][formation];
+    adjustment += g_battle_attack_row_modifiers[(u8)attack_get_category((u8)actor->action_id)][formation];
     adjustment += battle_equipment_adjustment(actor, target);
-    adjustment += func_002347B8(actor);
+    adjustment += battle_compute_leader_class_bonus(actor);
 
     if (actor == (void *)0 || actor->fatigue < 70) {
         fatigue_penalty = 0;

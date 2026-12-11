@@ -24,7 +24,7 @@ void func_00297644(Panel *panel, s32 index)
         if (func_00042c30() == 1) {
             u32 color = 0xC8C8C800;
             u32 combine = 0xFC11FE23;
-            CombatDrawCommand *command = D_800E9BA0;
+            CombatDrawCommand *command = g_display_list_cursor;
             u8 alpha;
 
             gTitleCardDisplayListCursor = command + 1;

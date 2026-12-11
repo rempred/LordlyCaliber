@@ -1,8 +1,5 @@
-typedef unsigned char u8;
-typedef signed short s16;
-typedef unsigned short u16;
-typedef signed int s32;
-typedef unsigned int u32;
+#include "game/cutscene_scene.h"
+
 typedef struct {
     s32 id;
     s32 chunk;
@@ -21,7 +18,6 @@ typedef struct {
     void *p38;
 } Rec2A;
 extern Rec2A *g_cutscene_pose_dir;
-extern u8 *g_cutscene_scene_manager;
 void *func_00001330(u32 size);
 void *func_000016C4(void *p);
 u32 D_8009DAF4(u32 id);
@@ -32,7 +28,7 @@ u32 func_0000A510(u8 *dst, const u8 *src);
 s32 D_801C2304(void);
 void *D_801C15E0(u8 *img, u32 pal, u8 *palData, u8 *out, s32 flag);
 u32 D_801BE9A8(s32 siz, u32 w);
-void memcpy_aligned(u8 *dst, u8 *src, u32 n);
+#include "game/boot_memory_copy.h"
 void *func_002A2718(s32 id, u32 *idx, u8 *outPal, s32 side, u8 kind) {
     u32 n = *idx;
     u32 i;
@@ -57,12 +53,12 @@ void *func_002A2718(s32 id, u32 *idx, u8 *outPal, s32 side, u8 kind) {
             if (*(u16 *)img == 0x5554) {
                 flag = 0;
                 pal = (u8 *)r->p38 + (r->p34[n] << 9);
-                if ((*(u8 * *)((u8 *)(g_cutscene_scene_manager) + (0x1A48))) != ((void *)0) &&
-                    (*(s16 *)((u8 *)((*(u8 * *)((u8 *)(g_cutscene_scene_manager) + (0x1A48)))) + (4))) != side) {
+                if (g_cutscene_scene_manager->grid != ((void *)0) &&
+                    (*(s16 *)((u8 *)(g_cutscene_scene_manager->grid) + (4))) != side) {
                     flag = D_801C2304() & 1;
                 }
-                if ((*(u8 * *)((u8 *)(g_cutscene_scene_manager) + (0x1CA4))) != ((void *)0)) {
-                    flag &= -(*(*(u8 * *)((u8 *)(g_cutscene_scene_manager) + (0x1CA4))) != 3);
+                if (g_cutscene_scene_manager->field_1CA4 != ((void *)0)) {
+                    flag &= -(*(u8 *)(g_cutscene_scene_manager->field_1CA4) != 3);
                 }
                 res = D_801C15E0(img, kind < img[2] ? kind : 0, pal, r->p24 + n, flag);
                 func_000016C4(img);

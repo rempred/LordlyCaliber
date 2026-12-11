@@ -1,4 +1,5 @@
 #include "common/types.h"
+#include "game/cutscene_scene.h"
 
 typedef struct {
     s32 offset_x[20], offset_y[20], x[20], y[20], angle[20], scale[20];
@@ -24,18 +25,11 @@ typedef struct {
     float x, y, offset_x, offset_y, angle, scale;
 } SceneTransform;
 
-typedef struct {
-    u8 prefix[0x1BB0];
-    SceneAnimation *animation;
-    u8 fields1BB4[0xA0];
-    SceneTransform *transforms[20];
-} AnimationScene;
-extern AnimationScene *g_cutscene_scene_manager;
 void *resource_free(void *);
 
 s32 func_002B118C(void)
 {
-    SceneAnimation *animation = g_cutscene_scene_manager->animation;
+    SceneAnimation *animation = (SceneAnimation *)g_cutscene_scene_manager->field_1B38[30];
     s32 index = animation->index, last = animation->last;
     SceneKeyframe *current = &animation->frames[animation->sequence.values.frame_ids[index]];
     /* Retail reads one word ahead even at the last keyframe. At index 19
@@ -47,7 +41,7 @@ s32 func_002B118C(void)
     s32 i, duration;
 
     for (i = 0; i < 20; i++) {
-        SceneTransform *transform = g_cutscene_scene_manager->transforms[i];
+        SceneTransform *transform = (SceneTransform *)(&g_cutscene_scene_manager->field_1C54)[i];
         transform->offset_x = current->offset_x[i] / 1000.0f;
         transform->offset_y = current->offset_y[i] / 1000.0f;
         transform->x = current->x[i] / 1000.0f;
@@ -58,7 +52,7 @@ s32 func_002B118C(void)
     if (last == index) {
         resource_free(animation->allocation);
         resource_free(animation);
-        g_cutscene_scene_manager->animation = 0;
+        g_cutscene_scene_manager->field_1B38[30] = 0;
         return -1;
     }
 

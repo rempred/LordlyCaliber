@@ -1,18 +1,6 @@
-typedef unsigned char u8;
-typedef unsigned short u16;
-typedef signed int s32;
-typedef unsigned int u32;
+#include "game/battle_scene.h"
+
 typedef float f32;
-typedef struct {
-    u8 unk0000[0x1C0];
-    s32 strategy;
-    u8 unk01C4[0x5020];
-    s32 listB[0x36];
-    s32 nB;
-    s32 listA[0x100];
-    s32 nA;
-} Ctx1F;
-extern Ctx1F *g_battle_scene_context;
 extern f32 D_801D0700;
 extern f32 D_801D0704;
 extern f32 D_801D0710;
@@ -55,7 +43,7 @@ extern f32 D_801D0794;
 void func_001F3790(void) {
     u32 i;
     for (i = 0; i < 0x100; i++) {
-        u8 *o = (u8 *)g_battle_scene_context->listA[i];
+        u8 *o = ((u8 **)g_battle_scene_context->field_52C0)[i];
         if (o != ((void *)0)) {
             if ((*(Draw1F *)((u8 *)(o) + (0))) != ((void *)0)) {
                 if (o[0x14] == 3) {

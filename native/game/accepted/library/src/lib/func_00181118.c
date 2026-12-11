@@ -21,7 +21,7 @@ void func_00181118(void)
     s32 side;
     s32 image_size = 0x400;
     for (side = 0; side < 2; side++) {
-        DisplayUnit *unit;
+        MapUnit *unit;
         u8 primary, fallback, alternate;
         s32 mode, offset, selected, index;
         s32 palette_variant;
@@ -34,12 +34,13 @@ void func_00181118(void)
             member = D_801971F2[g_battle_side0_source.squad_index].members[0];
             primary = g_player_character_records[member].record.primary_class_id;
             fallback = g_player_character_records[member].record.secondary_class_id;
-            mode = unit->field_70 == 1 && !(unit->flags & 0x40);
+            mode = unit->unit_kind == 1 && !(unit->flags & 0x40);
             palette_variant = 0;
             {
                 s16 direction;
                 u8 first = func_00181454(D_801976E0);
                 u8 second = func_00181454(D_801976EC);
+                /* KMC barrier: preserves saved-register allocation for image_size and direction. */
                 do { direction = D_8021AB9C[first]; } while (0);
                 direction_index = (s8)(direction - 1);
                 D_8021E121 = (u8)(direction_index + 1);
@@ -52,10 +53,11 @@ void func_00181118(void)
             member = D_801971F2[g_battle_side1_source.squad_index].members[0];
             primary = g_scenario_character_records[member].primary_class_id;
             fallback = g_scenario_character_records[member].secondary_class_id;
-            mode = unit->field_70 == 1 && !(unit->flags & 0x40);
+            mode = unit->unit_kind == 1 && !(unit->flags & 0x40);
             palette_variant = 1;
             offset = D_8021E122 == 1 || D_8021E122 == 2 ? 4 : 10;
             if (primary == 0x87) {
+                /* KMC barrier: preserves saved-register allocation for image_size. */
                 do { image_size = 0x780; } while (0);
                 palette_variant = 0;
                 offset = 1;

@@ -1,11 +1,11 @@
 typedef signed int s32;
-extern void *D_8022A958;
-extern void *D_8022A95C;
+extern void *g_cutscene_script_stream;
+extern void *g_cutscene_saved_script_stream;
 s32 func_00283DF0(void)
 {
-  if (D_8022A95C != ((void *) 0))
+  if (g_cutscene_saved_script_stream != ((void *) 0))
   {
-    if (D_8022A95C)
+    if (g_cutscene_saved_script_stream)
     {
       return 1;
     }
@@ -14,5 +14,5 @@ s32 func_00283DF0(void)
       return 1;
     }
   }
-  return D_8022A958 == ((void *) 0);
+  return g_cutscene_script_stream == ((void *) 0);
 }

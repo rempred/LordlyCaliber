@@ -30,5 +30,5 @@ void func_00281BD8(s32 slot)
     D_800E7A33 = flags33 | 1;
     bzero(D_800E91D0, 0x5C);
     D_8022A99A = 3;
-    func_0028adf4();
+    cutscene_panel_scene_init();
 }

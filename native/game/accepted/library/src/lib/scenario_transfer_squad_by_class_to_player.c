@@ -6,7 +6,7 @@
 extern SquadRecord D_801974DE[];
 extern EquipmentSelector table_0024b844[];
 extern void bzero(void *destination, s32 size);
-extern void memcpy_aligned(void *destination, const void *source, s32 size);
+#include "game/boot_memory_copy.h"
 extern u8 func_8016BFC0(void);
 extern u8 func_8016C048(void);
 extern void func_8016C150(u8 index);

@@ -143,7 +143,7 @@ void func_00104E34(void) {
     if (D_80214A68) func_0017FF4C();
     func_00136C38(D_801F3618, D_801F3660);
     if (D_801F0DE0[0] == 12) func_0015D964();
-    func_00111464();
+    stage_map_draw_clock_hud();
     func_00131CC4();
     if (D_801EB2AC) func_001B044C();
     if (D_801EB290) func_001AE25C();

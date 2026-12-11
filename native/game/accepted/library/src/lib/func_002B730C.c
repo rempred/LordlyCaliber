@@ -2,7 +2,7 @@ typedef unsigned char u8;
 typedef signed short s16;
 typedef signed int s32;
 typedef float f32;
-extern inline s16 Nearest2B6(f32 x, f32 y, f32 *ax, f32 *ay, s16 n) {
+static inline s16 Nearest2B6(f32 x, f32 y, f32 *ax, f32 *ay, s16 n) {
     f32 dx = x - ax[0];
     f32 dy = y - ay[0];
     f32 best = dx * dx + dy * dy;

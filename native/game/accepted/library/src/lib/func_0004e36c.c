@@ -1,13 +1,13 @@
 #include "game/resource_arena.h"
 
-extern void *D_8018FC10;
+extern void *g_cutscene_fade_state;
 extern u8 D_8018FC30[];
 extern u8 D_80243DB0[];
 void func_0004ebcc(s32 flags);
 void func_00001314(void);
 void D_8009DAEC(void);
 void *func_0004e36c(void) {
-    D_8018FC10 = ((void *)0);
+    g_cutscene_fade_state = ((void *)0);
     func_0004ebcc(1);
     func_00001314();
     resource_arena_init(D_80243DB0, 0x80400000U - (u32)D_80243DB0);

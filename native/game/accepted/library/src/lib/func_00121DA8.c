@@ -11,7 +11,7 @@ typedef struct { u8 bytes[18]; } WakeRecord18;
 
 extern u8 D_801971F1[][25];
 extern WakeRecord18 D_801F0E76[];
-extern void func_00121F38(RuntimeUnit *unit, WakeRecord18 *record);
+extern void eset_apply_section2_node(RuntimeUnit *unit, WakeRecord18 *record);
 
 void func_00121DA8(RuntimeUnit *unit)
 {
@@ -67,7 +67,7 @@ void func_00121DA8(RuntimeUnit *unit)
             UNIT_FIELD(u32, 0x00) = stop_flags;
             break;
         default:
-            func_00121F38(unit, &D_801F0E76[UNIT_FIELD(u8, 0xBA)]);
+            eset_apply_section2_node(unit, &D_801F0E76[UNIT_FIELD(u8, 0xBA)]);
             break;
         }
     }

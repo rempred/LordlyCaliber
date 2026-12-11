@@ -12,7 +12,7 @@ typedef struct {
 
 
 extern NodeMatrixState *D_801ABA58;
-extern DynE *D_800E9BE0;
+extern DynE *g_active_frame_buffers;
 extern void *resource_alloc(u32 bytes);
 extern float __builtin_sqrtf(float value);
 extern void func_000287c0(void *matrix, float x, float y, float z,
@@ -31,7 +31,7 @@ Tree0E *func_000f03e8(Tree0E *root, u16 kind, u32 value, u16 order,
                        &origin[0], &origin[1], &origin[2]);
     } else {
         node->frame = 1;
-        func_000287c0(&D_800E9BE0->mtx[D_801ABA58->matrixIndices[matrix]], 0, 0, 0,
+        func_000287c0(&g_active_frame_buffers->mtx[D_801ABA58->matrixIndices[matrix]], 0, 0, 0,
                       &origin[0], &origin[1], &origin[2]);
     }
     x = view->eye[0] - origin[0];

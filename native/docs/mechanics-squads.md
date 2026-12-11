@@ -52,28 +52,28 @@ Player Legions and enemy route-groups share the 10-entry descriptor table at RAM
 | `+2..+6` | Up to 5 squad indices (`0xFF` empty) | `+2` is the **Command (lead) squad** (`saved squad +1` also gets `0x02`); `+3..+6` are up to 4 follower squads. |
 | `+7` | Init state | `0` on creation. |
 | `+8` | Formation pattern | `1`..`8` (player default `1`; dormant enemy camps often `5`). |
-| `+9` | Aggregate movement type | Derived across all member squads via `func_000BD26C` -> `func_00040f88`. |
+| `+9` | Aggregate movement type | Derived across all member squads via `func_000BD26C` -> `army_resolve_squad_movement_type`. |
 | `+10` | `11 - squadCount` | Packed in 3 bits (`& 7`) in battery saves. |
 
 ### Exact Retail Legion Mechanics & Limits
 1. **Commander Requirement (`func_000bcc28` / `func_000be820`)**: Lead squad `+2` must have a living, unpetrified leader with `leadership == 2`.
 2. **Soldier-Supported Follower Capacity (`army_org_count_squad_soldier_slots`, z64 `0x000BBB34..0x000BBB9C`)**: Counts occupied Soldier group slots (`memberId >= 100`) in the **command squad (`+2`)**! `maxSquadsInLegion = 1 + commandSquadSoldierGroups` (`0` Soldiers = lone command squad only; `4` Soldier groups around the Centurion = full `1 + 4 = 5` squads). Removing a Soldier group when followers exceed remaining capacity is refused until a follower detaches.
 3. **Soldier Graduation Suppression**: In `battle_set_result_phase`, the lead squad (`record[+2]`) of any active Legion at `0x801969B8` never gains Soldier graduation progress (`+0x37`), preserving the Soldier groups that support follower squads! Follower squads (`+3..+6`) still graduate Soldiers normally.
-4. **Stage-Map Active Legion Gate & Charge Support Attack (`stage_check_active_legion_support` -> `battle_get_active_side_legion_desc` -> `battle_count_legion_support_soldiers` / `func_002317C8`)**:
+4. **Stage-Map Active Legion Gate & Charge Support Attack (`stage_check_active_legion_support` -> `battle_get_active_side_legion_desc` -> `battle_count_legion_support_soldiers` / `battle_schedule_legion_support_attack`)**:
    - Followers project rotating formation offsets (`deltaX`, `deltaZ` scaled by `0.8`) around the anchor squad (`+2`) and march at the Legion's slowest priority movement type (`+9`).
    - On stage clash (`stage_prepare_battle_clash`), `stage_check_active_legion_support` sets `g_battle_side0_source.flags |= 0x01` (side 0) / `g_battle_side1_source.flags |= 0x01` (side 1) iff the unit is in a Legion (`0x0040`), the Commander is alive (`!(flags & 0xC000)`), the unit is not garrisoned (`!(flags & 0x1000)`), `pattern != 0` (not Dispersed), and Euclidean stage distance `<= 1.04f` (`D_801F6CD0`).
-   - When a **subordinate squad (`legion[2] != group_index`)** fights with `flags & 0x01`, `battle_count_legion_support_soldiers` counts standing Soldiers (`0..12` across `1..4` teams) in the **Commander's anchor squad (`legion[2]`)**, `func_0023370C` breaks two-sided Charge ties by higher Commander `INT` (`+0x20`), and `func_002317C8` (called by `func_00232D7C` after Round 1 and Round 2, gated once per encounter by `g_battle_command_stream->field82E` bits `0x01`/`0x02`) spawns `1..4` temporary Soldier teams (`0x3B` spawn -> `0x3C` move -> hits scaled by `(((enemies + 5) / (2 * enemies)) * soldiers) / 12.0f * battle_resolve_single_attack_amount(...)` -> `0x3D` despawn; `func_0021D430` preserves `field82E` across Interrupt Commands). Retail applies **no** Legion modifier to Unity (`func_0022F580`) or XP (`func_002190AC`).
+   - When a **subordinate squad (`legion[2] != group_index`)** fights with `flags & 0x01`, `battle_count_legion_support_soldiers` counts standing Soldiers (`0..12` across `1..4` teams) in the **Commander's anchor squad (`legion[2]`)**, `battle_choose_legion_support_first_side` breaks two-sided Charge ties by higher Commander `INT` (`+0x20`), and `battle_schedule_legion_support_attack` (called by `battle_build_command_stream` after Round 1 and Round 2, gated once per encounter by `g_battle_command_stream->field82E` bits `0x01`/`0x02`) spawns `1..4` temporary Soldier teams (`0x3B` spawn -> `0x3C` move -> hits scaled by `(((enemies + 5) / (2 * enemies)) * soldiers) / 12.0f * battle_resolve_single_attack_amount(...)` -> `0x3D` despawn; `func_0021D430` preserves `field82E` across Interrupt Commands). Retail applies **no** Legion modifier to Unity (`func_0022F580`) or XP (`func_002190AC`).
 
-## Movement Types & Priority Reducer (`func_00040f88`)
+## Movement Types & Priority Reducer (`army_resolve_squad_movement_type`)
 
-Per-member movement (`class_get_movement_type`) reads `class B32` (`classes.moveType`, via `B57` rule; Soldiers read character `0`). Squad movement (`func_000bd154` Army / `func_00129068` Scenario) and Legion movement (`func_000bd26c`) pass up to 5 movement types into `func_00040f88`, which returns the **first present type** in `D_80186FBC` (z64 `0x0005CEBC`):
+Per-member movement (`class_get_movement_type`) reads `class B32` (`classes.moveType`, via `B57` rule; Soldiers read character `0`). Squad movement (`army_org_get_squad_movement_type` Army / `stage_squad_get_movement_type` Scenario) and Legion movement (`func_000bd26c`) pass up to 5 movement types into `army_resolve_squad_movement_type`, which returns the **first present type** in `D_80186FBC` (z64 `0x0005CEBC`):
 
 ```text
 Priority order (first match wins):  7 (Immobile) -> 2 (Plain) -> 6 (Marsh) -> 3 (Forest) -> 5 (Snow) -> 4 (Mountain) -> 1 (Sky)
 ```
 
 - **One non-Sky member grounds a Sky squad**: `Sky` (`1`) is last in priority, so a squad only flies if *every* member is `Sky` (`1`).
-- **Daytime Vampire Coffin (`func_0012FE58`)**: Swaps secondary class `0x2B <-> 0x2C` (`0x5F <-> 0x60` Biske) at `06:00`/`18:00` and recomputes `squad +0x18` via `func_00129068`. Because Coffin (`0x2C`) has `moveType == 7` (`Immobile`), any squad containing a daytime Vampire becomes `Immobile` (`7`)—halting map movement and winning `Immobile` battle tiebreaks!
+- **Daytime Vampire Coffin (`stage_update_day_night_class_forms`)**: Swaps secondary class `0x2B <-> 0x2C` (`0x5F <-> 0x60` Biske) at `06:00`/`18:00` and recomputes `squad +0x18` via `stage_squad_get_movement_type`. Because Coffin (`0x2C`) has `moveType == 7` (`Immobile`), any squad containing a daytime Vampire becomes `Immobile` (`7`)—halting map movement and winning `Immobile` battle tiebreaks!
 
 ## Enemy Deployments (`ESET`), Nodes, Dormancy, and Aggro
 
@@ -81,7 +81,7 @@ Each scenario selects one of 63 `ESET` archives (`752..814`):
 - **Header (`16B`)**: `+0x04` Section 2 offset, `+0x06` Section 3 offset, `+0x08` enemy `baseLevel`, `+0x0E` Section 1 squad count (`<= 20`, `sourceId` `0x1E..0x31`).
 - **Section 1 (`18B` per squad)**: `+0` `sourceId`, `+1..2` 1-based `enemydat` template ID, `+3..4` placement, `+6` initial Section 2 `startNode`, `+8` 1-based tactic (`1..4`), `+10..12` drop flag & ID, `+13..15` supply presets, `+16..17` route-group link & pattern (`0x801969B8`).
 - **Section 2 (`18B` movement nodes at `0x801F0EBE`, IDs `0x04..0x13`)**:
-  - `Kind 0` (Direct order): Sets movement mode (`+0x91`: `0` Direct, `1` Hit & Run, `2` Evasion) and wait/aggro mode (`+0x92`: `0` Guard/no proximity scan, `1` Initiate proximity aggro via `func_00121F38`, `2` Retreat).
+  - `Kind 0` (Direct order): Sets movement mode (`+0x91`: `0` Direct, `1` Hit & Run, `2` Evasion) and wait/aggro mode (`+0x92`: `0` Guard/no proximity scan, `1` Initiate proximity aggro via `eset_apply_section2_node`, `2` Retreat).
   - `Kind 1` (Waypoint): Sets fixed waypoint (`+0x28..+0x30`); proximity aggro (`+0x4C..+0x54`) can temporarily divert an `Initiate` squad.
   - `Kind 2` (Dormant gate): Clears active flag `0x01` on load; wakes via `func_00121DA8` when its Section 3 condition (`10B` rows at `0x801F0E19`: rectangle, site flag, unit count, event bit) resolves a valid `nextNode`.
 
@@ -101,9 +101,9 @@ Each scenario selects one of 63 `ESET` archives (`752..814`):
 | `class_get_unit_size` | `game/accepted/library/src/lib/class_get_unit_size.c` | `0x00043D1C` | `0x8016DE1C` | Class `unitSize` getter (`0`/`1` Regular, `2` Large) |
 | `func_000c2530` | `game/accepted/library/src/lib/func_000c2530.c` | `0x000C2530` | `0x801D5AD0` | 8-neighbor Large-unit adjacency validator |
 | `func_000bcc28` / `func_000be820` | `game/accepted/library/src/lib/func_000bcc28.c`, `func_000be820.c` | `0x000BCC28`, `0x000BE820` | `0x801D01C8`, `0x801D1DC0` | Legion commander (`leadership == 2`) count & predicate |
-| `func_00040f88` | `game/accepted/library/src/lib/func_00040f88.c` | `0x00040F88` | `0x8016B088` | 7-entry movement-type priority reducer (`D_80186FBC`) |
-| `func_000bd154` / `func_000bd26c` | `game/accepted/library/src/lib/func_000bd154.c`, `func_000bd26c.c` | `0x000BD154`, `0x000BD26C` | `0x801D06F4`, `0x801D080C` | Army squad and Legion movement finalizers |
-| `func_00129068` / `func_0012D170` | `game/accepted/library/src/lib/func_00129068.c`, `func_0012D170.c` | `0x00129068`, `0x0012D170` | `0x801D4928`, `0x801D8A30` | Scenario squad movement recompute & per-tick march updater |
+| `army_resolve_squad_movement_type` | `game/accepted/library/src/lib/army_resolve_squad_movement_type.c` | `0x00040F88` | `0x8016B088` | 7-entry movement-type priority reducer (`D_80186FBC`) |
+| `army_org_get_squad_movement_type` / `func_000bd26c` | `game/accepted/library/src/lib/army_org_get_squad_movement_type.c`, `func_000bd26c.c` | `0x000BD154`, `0x000BD26C` | `0x801D06F4`, `0x801D080C` | Army squad and Legion movement finalizers |
+| `stage_squad_get_movement_type` / `func_0012D170` | `game/accepted/library/src/lib/stage_squad_get_movement_type.c`, `func_0012D170.c` | `0x00129068`, `0x0012D170` | `0x801D4928`, `0x801D8A30` | Scenario squad movement recompute & per-tick march updater |
 | `movement/*.c` | `game/movement/policy.c`, `cycles.c`, `save-cache.c` | relocated | relocated | Editor movement-type speed/cost/priority & save-cache rebuild |
 | `scenarios/capacity/*` | `game/scenarios/enemy-capacity.c`, `capacity/*.c` | relocated | relocated | 20-squad deployment expansion & expanded suspend/quick saves |
 

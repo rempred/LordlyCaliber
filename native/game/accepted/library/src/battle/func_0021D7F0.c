@@ -1,6 +1,6 @@
 #include "common/bcopy.h"
 #include "game/effect_math_e04.h"
-#include "game/battle_roster_record.h"
+#include "game/battle_scene.h"
 #include "game/class_field_lookups.h"
 
 /* Each observed profile has at most seven entries in the 0x84 allocation. */
@@ -15,12 +15,6 @@ typedef struct TerminalProfile {
     float output[7];
     unsigned char gap78[0xC];
 } TerminalProfile;
-
-typedef struct TerminalProfileContext {
-    unsigned char prefix[0x180];
-    TerminalProfile *profiles[10];
-    unsigned char nextProfile;
-} TerminalProfileContext;
 
 typedef struct TerminalMotionState {
     unsigned char prefix[0x1C];
@@ -49,7 +43,6 @@ double sin(double angle);
 void *resource_free(void *resource);
 void *resource_alloc(unsigned int bytes);
 void memset_00023780(void *destination, int bytes);
-extern void *g_battle_scene_context;
 /* Bounded views into the existing assembly-owned data_00228d90 and
  * float_00228f94 bytes. The first view crosses their labels; none emits data. */
 extern float D_801E5CC0[5];
@@ -60,6 +53,9 @@ extern float D_801E5D20[7];
 extern float D_801E5D3C[7];
 extern float D_801E5D58[3];
 extern float D_801E5D64[3];
+
+#define SCENE_PROFILES ((TerminalProfile **)&g_battle_scene_context->field_00CC[0xB4])
+#define SCENE_NEXT_PROFILE (g_battle_scene_context->field_00CC[0xDC])
 
 void func_0021D7F0(TerminalMotionState *state, int x, int z)
 {
@@ -113,16 +109,16 @@ void func_0021D7F0(TerminalMotionState *state, int x, int z)
             state->currentX, state->currentZ, x, z);
         /* Combining this increment with the call adds a saved GPR in GCC. */
         duration++;
-        slot = ((TerminalProfileContext *)g_battle_scene_context)->nextProfile % 10;
+        slot = SCENE_NEXT_PROFILE % 10;
         count = 0;
-        if (((TerminalProfileContext *)g_battle_scene_context)->profiles[slot] != 0) {
-            resource_free((unsigned char *)((TerminalProfileContext *)g_battle_scene_context)->profiles[slot]);
+        if (SCENE_PROFILES[slot] != 0) {
+            resource_free((unsigned char *)SCENE_PROFILES[slot]);
         }
         allocation = resource_alloc(0x84);
-        ((TerminalProfileContext *)g_battle_scene_context)->profiles[slot] = allocation;
+        SCENE_PROFILES[slot] = allocation;
         memset_00023780(allocation, 0x84);
-        ((TerminalProfileContext *)g_battle_scene_context)->nextProfile++;
-        state->profile = ((TerminalProfileContext *)g_battle_scene_context)->profiles[slot];
+        SCENE_NEXT_PROFILE++;
+        state->profile = SCENE_PROFILES[slot];
 
         selector = state->actor->secondary_class_id.word;
         /* Preserve the retail predicate groups with the pinned compiler. */
@@ -159,4 +155,3 @@ void func_0021D7F0(TerminalMotionState *state, int x, int z)
                      state->profile->second, state->profile->output);
     }
 }
-

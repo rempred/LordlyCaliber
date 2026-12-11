@@ -55,7 +55,7 @@ static inline void project_center(u32 i, ProjectionMatrix *composed)
     ScreenPoint center;
     ProjectedActor *destination = (ProjectedActor *)g_cutscene_scene_manager->actors[i];
     guMtxL2F(matrix, composed);
-    func_0029CBDC(&center.x, &origin, matrix,
+    cutscene_camera_project_point(&center.x, &origin, matrix,
                   (SceneVec3f *)D_8022A778.at, (SceneVec3f *)D_8022A778.eye,
                   (SceneVec3f *)D_8022A778.up, D_8022A778.fov);
     destination->screen.x = center.x;
@@ -89,9 +89,9 @@ float func_002AE654(ScreenPoint *scales, ScreenPoint *positions, ProjectionMatri
             project_center(i, &composed);
             positions[i].x = actor->screen.x;
             positions[i].y = actor->screen.y;
-            func_002A1484(&horizontal, &sample.x, &composed, &D_8022A778);
+            cutscene_camera_project_point_fixed(&horizontal, &sample.x, &composed, &D_8022A778);
             scales[i].x = __builtin_fabsf(sample.x - actor->screen.x) / horizontal.x;
-            func_002A1484(&vertical, &sample.x, &composed, &D_8022A778);
+            cutscene_camera_project_point_fixed(&vertical, &sample.x, &composed, &D_8022A778);
             scales[i].y = __builtin_fabsf(sample.y - actor->screen.y) / vertical.y;
         }
     }

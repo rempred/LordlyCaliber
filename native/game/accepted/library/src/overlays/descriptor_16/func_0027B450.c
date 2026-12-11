@@ -1,10 +1,8 @@
+#include "game/battle_scene.h"
 #include "game/boot_command_stream.h"
 
-typedef unsigned char u8;
-typedef signed int s32;
 typedef float f32;
 void *func_000016C4(void *p);
-extern void *g_battle_scene_context;
 extern u8 *D_8022C5C0;
 extern u8 D_8022C5C4;
 extern u8 D_801976DA;

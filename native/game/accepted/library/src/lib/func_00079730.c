@@ -16,7 +16,7 @@ u32 resource_read_header_size(u32 resource);
 void *resource_dma_read(void *destination, u32 resource);
 void func_00048294(void);
 void func_0007e148(void);
-void func_00045f30(void);
+void army_clear_scenario_records(void);
 void func_00051cc0(void);
 void func_000837f0(void);
 void func_000225d0(void *matrix, float, float, float, float, float, float, float);
@@ -122,7 +122,7 @@ void func_00079730(void)
         D_80196A9A = 0xA4;
         reset++;
     } else if (D_80196A9A & 0x80) {
-        func_00045f30();
+        army_clear_scenario_records();
     }
     mode = &D_80196A9A;
     FIELD(u8, 0xE6) = 0;

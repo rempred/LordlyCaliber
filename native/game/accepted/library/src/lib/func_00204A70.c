@@ -33,6 +33,7 @@ static __inline__ u8 *secondary_data(Header *header)
                 format = 2;
                 if (header->flags & 4) format = 1;
             }
+            /* KMC barrier: preserves secondary_data return codegen. */
             do {
                 return (u8 *)record + ((s32)func_00201E38(format, width) * height + 8);
             } while (0);
@@ -50,6 +51,7 @@ static __inline__ u8 *secondary_data_direct(Header *header)
     s32 height;
     u8 flags;
     s32 format;
+    /* KMC barrier: preserves temporary lifetime for record lookup. */
     do {
         record = func_00203414(header, 0);
     } while (0);
@@ -65,15 +67,14 @@ static __inline__ u8 *secondary_data_direct(Header *header)
                 format = 2;
                 if (header->flags & 4) format = 1;
             }
+            /* KMC barrier: 6-deep loop weight preserves global register allocation. */
             do {
                 do {
                     do {
                         do {
                             do {
                                 do {
-                                    do {
-                                        return (u8 *)record + ((s32)func_00201E38(format, width) * height + 8);
-                                    } while (0);
+                                    return (u8 *)record + ((s32)func_00201E38(format, width) * height + 8);
                                 } while (0);
                             } while (0);
                         } while (0);
@@ -139,6 +140,7 @@ void *func_00204A70(void *input, u32 argument1, u16 *table, u8 *valueOut, u32 op
     secondary->magic1 = 0x34;
     secondary->field_02 = 4;
     secondaryFlags = source->flags;
+    /* KMC barrier: preserves header store scheduling. */
     do {
         secondary->width = width;
     } while (0);
@@ -175,6 +177,7 @@ void *func_00204A70(void *input, u32 argument1, u16 *table, u8 *valueOut, u32 op
     } else {
         primary = primary_data(source);
         auxiliary = secondary_data_direct(source);
+        /* KMC barrier: 8-deep loop weight preserves global register allocation over the unrolled loop. */
         do {
             do {
                 do {

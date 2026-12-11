@@ -1,15 +1,12 @@
-typedef unsigned char u8;
-typedef unsigned int u32;
-
-extern u8 * volatile g_battle_command_stream;
+#include "game/battle_scene.h"
 
 void func_0021D374(u32 offset)
 {
-    u8 *context;
-    u8 *final_context;
+    BattleCommandStream *context;
+    BattleCommandStream *final_context;
     u8 *final_record;
-    u8 *initial_context;
-    u8 *regular_context;
+    BattleCommandStream *initial_context;
+    BattleCommandStream *regular_context;
     u8 *regular_record;
     u8 *record;
     u32 adjustment;
@@ -18,7 +15,7 @@ void func_0021D374(u32 offset)
     u32 type;
 
     initial_context = g_battle_command_stream;
-    record = initial_context + offset;
+    record = (u8 *)initial_context + offset;
     type = record[0x10];
     adjustment = record[0x11];
     if (type == 0x16) {
@@ -39,28 +36,28 @@ type_38:
 
 regular:
     regular_context = g_battle_command_stream;
-    regular_record = regular_context + offset;
+    regular_record = (u8 *)regular_context + offset;
     size = ((u8 *)0x801E5C70)[regular_record[0x10]];
 
 shift:
     context = g_battle_command_stream;
     cursor = offset;
-    if (offset < *(u32 *)(context + 0x814) - size) {
+    if (offset < (u32)context->length - size) {
         do {
             u8 *destination;
             u8 *source;
             u32 source_offset;
 
             source_offset = cursor + size;
-            source = context + source_offset;
-            destination = context + cursor;
+            source = (u8 *)context + source_offset;
+            destination = (u8 *)context + cursor;
             destination[0x10] = source[0x10];
             context = g_battle_command_stream;
             cursor++;
-        } while (cursor < *(u32 *)(context + 0x814) - size);
+        } while (cursor < (u32)context->length - size);
     }
     final_context = g_battle_command_stream;
-    *(u32 *)(final_context + 0x814) -= size;
-    final_record = final_context + offset;
+    final_context->length -= size;
+    final_record = (u8 *)final_context + offset;
     final_record[0x11] += adjustment;
 }

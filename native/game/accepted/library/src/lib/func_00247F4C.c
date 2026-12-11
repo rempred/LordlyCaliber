@@ -8,7 +8,7 @@ void D_801C1D90(void);
 void D_801C1A94(void);
 void D_801C2310(void);
 void func_0024AE88(void);
-extern inline void func_0024782C(s32 arg) {
+static inline void func_0024782C(s32 arg) {
     u32 *idx;
     D_801C1D90();
     D_801C1A94();

@@ -5,7 +5,7 @@ extern float __builtin_sqrtf(float x);
 void *resource_alloc(u32 bytes);
 void *resource_free(void *pointer);
 void memset_00023780(void *dest, s32 bytes);
-void memcpy_aligned(void *dest, void *src, s32 bytes);
+#include "game/boot_memory_copy.h"
 float func_0002d3e0(float y, float x);
 float func_00020bf0(float angle);
 float sinf(float angle);

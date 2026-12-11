@@ -2,8 +2,8 @@
 
 extern u16 D_800E8100, D_800E8700;
 void func_000bc684(void);
-void func_000bf5dc(void);
-void func_000c54c0(s32 sound);
+void army_org_build_purchasable_class_list(void);
+void army_org_play_sound_effect(s32 sound);
 
 enum {
     MENU_FLAGS_OFFSET = 0x130,
@@ -28,7 +28,7 @@ s32 func_000c91a0(void)
     } else if (buttons & 0x8000) {
         action = 1;
     } else if (buttons & 0x4000) {
-        func_000c54c0(1);
+        army_org_play_sound_effect(1);
         action = 2;
     } else {
         buttons = D_800E8700;
@@ -55,7 +55,7 @@ s32 func_000c91a0(void)
                 MENU_U16(changed, SELECTED_CLASS_OFFSET) = *(u16 *)((u32)changed + offset + CLASS_LIST_OFFSET) & 0x7F;
             }
             func_000bc684();
-            if (MENU_U16(g_army_org_workspace, MENU_FLAGS_OFFSET) & 0x200) func_000bf5dc();
+            if (MENU_U16(g_army_org_workspace, MENU_FLAGS_OFFSET) & 0x200) army_org_build_purchasable_class_list();
         }
     }
     return action;

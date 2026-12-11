@@ -1,16 +1,17 @@
+#include "game/cutscene_scene.h"
 #include "game/loader_scene.h"
 #include "common/types.h"
 #include "game/combat_draw_commands.h"
 #include "game/scenario_panel_rect.h"
 #define PAIR COMBAT_DRAW_PAIR
 typedef struct SceneTransition Transition;
-extern u8 *g_cutscene_scene_manager, D_8022AA40[];
+extern u8 D_8022AA40[];
 extern u32 (*D_801969B0)[16];
 void guMtxIdent(void *matrix);
 
 s32 func_002a4044(void)
 {
-    Transition *found = *(Transition **)(g_cutscene_scene_manager + 0x1CA4);
+    Transition *found = (Transition *)g_cutscene_scene_manager->field_1CA4;
     Transition *transition;
     s16 strip;
     if (found) {

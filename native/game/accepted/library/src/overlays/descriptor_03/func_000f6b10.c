@@ -3,7 +3,7 @@ typedef float f32;
 void func_000f6b10(void *camera, f32 *point, f32 *x, f32 *y);
 void D_8007FFD0(f32 *v);
 f32 *D_8007FEE0(f32 *out, f32 *a, f32 *b);
-extern inline f32 AbsF63(f32 v) {
+static inline f32 AbsF63(f32 v) {
     return v < 0.0f ? -v : v;
 }
 f32 *D_80080080(f32 *out, f32 *a, f32 s);

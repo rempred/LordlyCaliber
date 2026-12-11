@@ -1,11 +1,10 @@
+#include "game/army_org_window_calls.h"
 #include "game/army_org.h"
 
 u8 *D_801CC410(s32 id);
-s32 func_000b93d4(u16 kind, u8 b, void (*fn)(), s16 x, s16 y, s16 w, s16 h, s16 x2, s16 y2, s16 w2, s16 h2);
 void *func_000016C4(void *p);
 s32 D_801CC3B8(s32 id);
-void D_801C0798(s16 a, s32 b);
-void D_801A43F4();
+void D_801C0798(s32 a, s32 b);
 void func_000b4b08(s32 a) {
     u8 *w = D_801CC410(5);
     u8 *x = w;
@@ -14,5 +13,5 @@ void func_000b4b08(s32 a) {
     } else {
         func_000016C4((*(void * *)((u8 *)(x) + (0xF4))));
     }
-    D_801C0798(D_801CC3B8(5), a);
+    D_801C0798((s16)D_801CC3B8(5), a);
 }

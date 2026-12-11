@@ -5,7 +5,7 @@ typedef struct {
     u32 first;
     u32 second;
 } PanelCommand;
-extern PanelCommand *D_800E9BA0;
+extern PanelCommand *g_display_list_cursor;
 extern void func_00054164(void *, u8, u8, s32, s32, s32);
 
 typedef struct {
@@ -13,8 +13,8 @@ typedef struct {
     u8 *image;
     u8 *palette;
 } PanelSheet;
-#define SHEET ((PanelSheet *)D_8018FDC0)
-#define PAIR(a,b) { PanelCommand *cmd = D_800E9BA0++; cmd->first = (a); cmd->second = (b); }
+#define SHEET ((PanelSheet *)g_panel_list)
+#define PAIR(a,b) { PanelCommand *cmd = g_display_list_cursor++; cmd->first = (a); cmd->second = (b); }
 
 #define SYNC() PAIR(0xE7000000, 0)
 #define POS(n) ((u32)(((s16)((n)*4) > 0) ? (s16)((n)*4) : 0) & 0xfff)
@@ -51,14 +51,14 @@ void func_002A5CFC(Panel *panel, s32 index)
     if (!alpha) return;
     content = panel->content;
     func_000523b4(alpha);
-    func_002A54A8((u16 *)g_cutscene_scene_manager->slots[6]->field04, panel);
+    func_002A54A8((u16 *)g_cutscene_scene_manager->panel_slots[6]->field04, panel);
     switch (content->field5F0) {
     case 0:
         if (content->field5F2 + content->field5F4 < content->field5F5) {
             s32 frame;
             s32 rightEdge, bottomEdge;
             if (!panel->link04) {
-                frame = (D_8018FDC0->fieldD0 >> 2) & 3;
+                frame = (g_panel_list->fieldD0 >> 2) & 3;
             } else {
                 frame = 0;
             }

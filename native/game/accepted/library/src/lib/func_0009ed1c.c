@@ -1,3 +1,4 @@
+#include "game/army_org_draw_calls.h"
 #include "game/army_org.h"
 #include "game/combat_draw_commands.h"
 
@@ -41,7 +42,7 @@ extern u8 D_060047F0[];
 void func_0004ef34(void *text, s32 x, s32 y);
 void func_00087200(s32 x, s32 y, s32 id);
 void func_00087b30(void *palette, void *image, u16 width, u16 height, u16 mode);
-void func_00088304(s32 x, s32 y, u16 value, s32 format);
+
 
 void func_0009ed1c(void *unused, u8 *screen, s32 slot)
 {
@@ -77,9 +78,9 @@ void func_0009ed1c(void *unused, u8 *screen, s32 slot)
     COMBAT_DRAW_PAIR(0xF2000000, 0x000FC0FC);
     COMBAT_DRAW_PAIR(0xDE000000, (u32)D_060047F0);
     func_00087b30(D_06000180, SCREEN_RES->image58, 80, 17, 2);
-    func_00088304(x + 0x65, y + 7, SCREEN_RES->first_value, -2);
+    func_00088304(x + 0x65, y + 7, (unsigned short)(SCREEN_RES->first_value), -2);
     func_00087200(x + 0x75, y + 7, 0x19);
-    func_00088304(x + 0x7E, y + 7, SCREEN_RES->second_value, -2);
+    func_00088304(x + 0x7E, y + 7, (unsigned short)(SCREEN_RES->second_value), -2);
     func_00087b30(SCREEN_RES->palette + 0x300,
                   SCREEN_RES->image + 0x27E8, 16, 8, 4);
 
@@ -89,7 +90,7 @@ void func_0009ed1c(void *unused, u8 *screen, s32 slot)
     func_00087b30(SCREEN_RES->image64,
                   SCREEN_RES->image64 + 0x2E0, 48, 32, 2);
     COMBAT_DRAW_PAIR(0xE7000000, 0);
-    command = D_800E9BA0++;
+    command = g_display_list_cursor++;
     command->first = 0xED000000 |
         (window->x < 0 ? 0 :
          COMBAT_DRAW_FIELD((s32)(window->x * 4.0f), 12, 12));

@@ -7,7 +7,7 @@ typedef struct {
     u16 flags;
 } AnimReq;
 extern u8 *(*D_8020974C[])(u16 id, s32 a, s32 x, s32 b, s32 y);
-extern inline void func_0024CD84(struct Cd84Header *object, u32 flags) {
+static inline void func_0024CD84_inline(struct Cd84Header *object, u32 flags) {
     u16 f = flags;
     s16 v;
     (*(u16 *)((u8 *)object + (0xA))) |= f & 0xD000;
@@ -22,6 +22,6 @@ extern inline void func_0024CD84(struct Cd84Header *object, u32 flags) {
 }
 u8 *func_0024D0D8(AnimReq *r, s32 x) {
     u8 *o = D_8020974C[r->kind & 3](r->id, 8, x, 8, x);
-    func_0024CD84((struct Cd84Header *)o, r->flags);
+    func_0024CD84_inline((struct Cd84Header *)o, r->flags);
     return o + 0x1C;
 }

@@ -52,8 +52,13 @@ function generate(root, native, stateFile, evidence = readAcceptedEvidence(root,
     const literal = proof.textContract.retainedLiteralBinding;
     if (literal) {
       bind(literal.contract.compilerSection, literal.base);
+      const trim = literal.contract.discardedTrailingZeroPadding
+        ? (literal.contract.trailingZeroPaddingBytes || 0) : 0;
+      const romSize = literal.contract.bytes - trim;
+      assert.ok(romSize > 0, t.symbol + ': retained literal size');
       group.parts.push({section: literal.contract.compilerSection, offset: 0,
-        start: literal.contract.romStart, address: literal.base, size: literal.contract.bytes,
+        start: literal.contract.romStart, address: literal.base, size: romSize,
+        ...(trim ? {trailingZeroPadding: trim} : {}),
         sha256: literal.contract.expectedPayloadSha256, code: 0});
     }
     const mixed = proof.objectEvidence.mixedReadonly?.binding;
@@ -125,12 +130,13 @@ function generate(root, native, stateFile, evidence = readAcceptedEvidence(root,
 function exportOwners(native, evidence, baseline) {
   const names = ['func_0022EDD4','func_0022EC08','func_0022A964','func_000c37ec',
     'func_0013C060','func_00101DDC','func_000E5968','func_00215CF0','func_002159D0',
-    'func_0010DDB4','func_0021EBBC','battle_recruit_side_one_member','battle_update_persuasion_sequence','func_00133700',
-    'func_00233210','func_00133BE0','battle_actor_apply_stat_modifier','func_002347B8',
-    'func_0023B048','func_0021495C','func_00214BDC','func_00214750',
-    'func_00133944','func_00127C50','func_002190AC','func_0010D1E8',
+    'func_0010DDB4','func_0021EBBC','battle_recruit_side_one_member','battle_update_persuasion_sequence','stage_unit_tick_rest_recovery',
+    'battle_compute_alignment_delta','stage_unit_recover_fatigue_and_hp','battle_actor_apply_stat_modifier','battle_compute_leader_class_bonus',
+    'func_0023B048','battle_roll_persuasion_outcome','battle_actor_can_trigger_persuasion','func_00214750',
+    'stage_unit_tick_fatigue','stage_site_calc_bonus_soldiers','func_002190AC','func_0010D1E8',
     'func_0010D2B0','func_00120080','battle_compute_attack_amount','func_0021D784',
-    'func_0021D7A8','func_00074a9c','func_00074f90','func_00153898','func_001F265C'];
+    'func_0021D7A8','func_00074a9c','func_00074f90','func_00153898','func_001F265C',
+    'func_000cc828','func_000cd3e8','func_000c3900'];
   const owners = names.map(symbol => {
     const target = evidence.targets.find(t => t.symbol === symbol);
     const group = baseline.sources.find(g => g.targets.includes(symbol));

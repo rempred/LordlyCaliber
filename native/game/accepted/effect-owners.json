@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "generator": "native/tools/generate-effect-owners.cjs",
-  "fingerprint": "31773BFFC59ED7EDDCD46C02B6C4B1571525B08CB3E13BDB9BCEE028BDE9D108",
-  "revision": "c36988e81a3f9f9d2e5ce8ab19392a8222a8054b",
+  "fingerprint": "FF65E7D25DFB8B9FCDB3EB2F00BDBFEEE2AE4144FCFAFF36A8CBDC1B54358BF0",
+  "revision": "565cdf829c224fc16e57a53e683b06695713a261",
   "scope": {
     "inventorySha256": "AFD1CE586CBEC30D1DA458E8B291F63912980AC7715833EDB839E435D38BC70B",
     "targets": 529,
@@ -54,7 +54,7 @@
         {
           "name": "game/character_record.h",
           "file": "game/accepted/library/include/game/character_record.h",
-          "sha256": "C114A9E393C379EDE480E2ACC8EA311A99623D0779A811DF9CCA5DD5BEC90B9E"
+          "sha256": "ADC114AC92EA41DCE06527A021EF1A70F6238D842DA1057D7F5543A3C6C1C56D"
         }
       ],
       "tables": []
@@ -130,7 +130,7 @@
         {
           "name": "game/character_record.h",
           "file": "game/accepted/library/include/game/character_record.h",
-          "sha256": "C114A9E393C379EDE480E2ACC8EA311A99623D0779A811DF9CCA5DD5BEC90B9E"
+          "sha256": "ADC114AC92EA41DCE06527A021EF1A70F6238D842DA1057D7F5543A3C6C1C56D"
         }
       ],
       "tables": []
@@ -392,7 +392,7 @@
     {
       "symbol": "func_0021D7F0",
       "source": "game/accepted/library/src/battle/func_0021D7F0.c",
-      "sourceSha256": "B3EF2DC4B6486880A578E4B601341DFFB969BFB6292FC99A65DBC4613CCFB751",
+      "sourceSha256": "915187E12469A37DDFB4C1CEE797D12C7511EF45280D712532A127686F1E98B8",
       "address": 2149426464,
       "start": 2217968,
       "size": 1204,
@@ -447,6 +447,11 @@
           "sha256": "FB035E8F1DB37D824FD8CB45C4408A029A063CB20C91596E89D391B8D5B64660"
         },
         {
+          "name": "game/battle_scene.h",
+          "file": "game/accepted/library/include/game/battle_scene.h",
+          "sha256": "77DD599739BD9E68214A890AF243FC7E445F9F76870B7B96D2809C32F2A367D7"
+        },
+        {
           "name": "game/class_field_lookups.h",
           "file": "game/accepted/library/include/game/class_field_lookups.h",
           "sha256": "FCE9822AA7FB2CD9C00B2D45CF17C50DE31A7627DE526EAB68DD9FA0929770FD"
@@ -462,7 +467,7 @@
     {
       "symbol": "func_0021DCA4",
       "source": "game/accepted/library/src/battle/func_0021DCA4.c",
-      "sourceSha256": "CE537B9AC9067318B26EB5265C65175CA3149E062B60A03D34EDE85B46903D00",
+      "sourceSha256": "CBE2892E8EDF7414E14B98AA94C026473CDA541247AFE9C0E0EDE6FE922F4539",
       "address": 2149427668,
       "start": 2219172,
       "size": 972,
@@ -495,6 +500,11 @@
           "sha256": "5F864CB010957C852B089D22F978F59808B77FD6CA9F80EAF3E0E2B4715DB159"
         },
         {
+          "name": "common/types.h",
+          "file": "game/accepted/library/include/common/types.h",
+          "sha256": "943133AAE4A5A2DF5FC41F480D969DF1DAD701C2C238B70E2DB42E168C922AB7"
+        },
+        {
           "name": "game/battle_roster_record.h",
           "file": "game/accepted/library/include/game/battle_roster_record.h",
           "sha256": "C368E6A45A72BC311E3693555FD5FEBF10BF76A3903547F9192E94C45D2601A3"
@@ -503,6 +513,11 @@
           "name": "game/battle_roster_types.h",
           "file": "game/accepted/library/include/game/battle_roster_types.h",
           "sha256": "FB035E8F1DB37D824FD8CB45C4408A029A063CB20C91596E89D391B8D5B64660"
+        },
+        {
+          "name": "game/battle_scene.h",
+          "file": "game/accepted/library/include/game/battle_scene.h",
+          "sha256": "77DD599739BD9E68214A890AF243FC7E445F9F76870B7B96D2809C32F2A367D7"
         },
         {
           "name": "game/effect_math_e04.h",
@@ -515,7 +530,7 @@
     {
       "symbol": "func_0021E50C",
       "source": "game/accepted/library/src/battle/func_0021E50C.c",
-      "sourceSha256": "842B7AB06A7558803EEFE39AE70F837AE856AB574E0F7B5D292FB923812ABFEB",
+      "sourceSha256": "CD7DF53B73285DC8047BE6758A1D7A57F35585A70DD2F723992FF61C9433F31D",
       "address": 2149429820,
       "start": 2221324,
       "size": 1168,
@@ -568,6 +583,11 @@
           "name": "game/battle_roster_types.h",
           "file": "game/accepted/library/include/game/battle_roster_types.h",
           "sha256": "FB035E8F1DB37D824FD8CB45C4408A029A063CB20C91596E89D391B8D5B64660"
+        },
+        {
+          "name": "game/battle_scene.h",
+          "file": "game/accepted/library/include/game/battle_scene.h",
+          "sha256": "77DD599739BD9E68214A890AF243FC7E445F9F76870B7B96D2809C32F2A367D7"
         },
         {
           "name": "game/class_field_lookups.h",
@@ -693,7 +713,7 @@
     {
       "symbol": "func_0024BE1C",
       "source": "game/accepted/library/src/lib/func_0024BE1C.c",
-      "sourceSha256": "D2E2B0284D0F72B76D4524882BA000749EF4DAF91755EF2DF24E5F1DB8E79906",
+      "sourceSha256": "51272B434DE59B26DFC37C77E3FDE630828506E8E1CEBFFC799F3CEE1B20EC9A",
       "address": 2149544540,
       "start": 2407964,
       "size": 64,
@@ -705,7 +725,7 @@
         }
       ],
       "bindings": {
-        "func_0020BF50": 2149354176
+        "battle_formation_row_to_world_x": 2149354176
       },
       "headers": [
         {
@@ -719,7 +739,7 @@
     {
       "symbol": "func_0024BE5C",
       "source": "game/accepted/library/src/lib/func_0024BE5C.c",
-      "sourceSha256": "DC19F0AEC4078F01728AF283C0364735AE63727FA1A09769E98321D089868361",
+      "sourceSha256": "27E1A9A4094D1883DC9BB60F898F594E626A4533F88789D4421F8CAF4F8907EC",
       "address": 2149544604,
       "start": 2408028,
       "size": 68,
@@ -731,7 +751,7 @@
         }
       ],
       "bindings": {
-        "func_0020BF34": 2149354148
+        "battle_formation_column_to_world_z": 2149354148
       },
       "headers": [
         {
@@ -1123,7 +1143,7 @@
     {
       "symbol": "func_0024C964",
       "source": "game/accepted/library/src/lib/func_0024C964.c",
-      "sourceSha256": "FCBBADD8311F345CF7151166FD23C7E4F7200E56C49A7060785A0D248391EC53",
+      "sourceSha256": "8FE768F13E5F865E873F0F5D7E9CEFA120D23361C80537E0BF413013D86AA42C",
       "address": 2149547428,
       "start": 2410852,
       "size": 612,
@@ -1677,7 +1697,7 @@
     {
       "symbol": "func_0024DA90",
       "source": "game/accepted/library/src/lib/func_0024DA90.c",
-      "sourceSha256": "987EA3A2D2DBC05DCE445B8E517C55C9F1759C863300DA1612F49B2A34DFDB11",
+      "sourceSha256": "2C804E0AA87871E4B4970F03F6E127BFE7935C16B12DE2DA1BC90EB2C9C61A3F",
       "address": 2149551824,
       "start": 2415248,
       "size": 84,
@@ -1865,7 +1885,7 @@
     {
       "symbol": "func_0024DF7C",
       "source": "game/accepted/library/src/lib/func_0024DF7C.c",
-      "sourceSha256": "2F9F3A64CCFB018441F744F132D8622123798D23A22CC2FDB33B88254C2ABBCE",
+      "sourceSha256": "C40C552E3A6464D535A668000CA870226E9ACA012D6118AF69B6C20442040528",
       "address": 2149553084,
       "start": 2416508,
       "size": 80,
@@ -2340,7 +2360,7 @@
     {
       "symbol": "func_0024EE08",
       "source": "game/accepted/library/src/lib/func_0024EE08.c",
-      "sourceSha256": "11BA8367126BB9B9474B70C5CDB594FB4F5821BF7A88F3223E21FF1ADD053118",
+      "sourceSha256": "658E348602E1A5DF3076C45B554D779E5E02CBE6A0E9F695777AAC1D133D9E85",
       "address": 2149556808,
       "start": 2420232,
       "size": 364,
@@ -2390,7 +2410,7 @@
     {
       "symbol": "func_0024EF74",
       "source": "game/accepted/library/src/lib/func_0024EF74.c",
-      "sourceSha256": "5280504C78655257C5798B60A0667E07C48E1D1A63E95B3EB09672EDCCA7FBEC",
+      "sourceSha256": "C280D4BF6B4E871F3D606454DC95E23EEC4068CCBC35E34FCB2859452C39C007",
       "address": 2149557172,
       "start": 2420596,
       "size": 512,
@@ -2685,7 +2705,7 @@
     {
       "symbol": "func_0024FA70",
       "source": "game/accepted/library/src/lib/func_0024FA70.c",
-      "sourceSha256": "D8256FDE06C1BDF790C021B0C3DB8219C12F4A521421219621B085EBF2A391DC",
+      "sourceSha256": "B905123E331284988F01126B3FDE3E6918231ABC97B157ED64CA91FF3D9FD5FF",
       "address": 2149559984,
       "start": 2423408,
       "size": 412,
@@ -2738,7 +2758,7 @@
     {
       "symbol": "func_0024FC0C",
       "source": "game/accepted/library/src/lib/func_0024FC0C.c",
-      "sourceSha256": "2678BFFA4276A7F74809A884C6581A5DA14FFE32088E2A57CDE0DFE89902F50E",
+      "sourceSha256": "4CA7BFECF470E55DD2FBF5D388D935D46ED1623B74941A652FA8CD1A4B1BC3AA",
       "address": 2149560396,
       "start": 2423820,
       "size": 516,
@@ -2962,7 +2982,7 @@
     {
       "symbol": "func_002502DC",
       "source": "game/accepted/library/src/lib/func_002502DC.c",
-      "sourceSha256": "091B7A7C2E892E4DB91B095C1D888CF55B371BD3C4B305868B5D402F2F3A4D6E",
+      "sourceSha256": "BA58756BA9EB6244B205AC254EB3DE178DF94384F44F9157DBF242706171D1B8",
       "address": 2149562140,
       "start": 2425564,
       "size": 488,
@@ -3013,7 +3033,7 @@
     {
       "symbol": "func_002504C4",
       "source": "game/accepted/library/src/lib/func_002504C4.c",
-      "sourceSha256": "5EA8837C82B1D6C7439187EFC286A766654E023C582D12D4AC743F66FF1B67C4",
+      "sourceSha256": "460EE02ADD79E6BC17D507A3EE988E186D1A6D08ACA22DCA218DEE6A1E9FFF12",
       "address": 2149562628,
       "start": 2426052,
       "size": 552,
@@ -3067,7 +3087,7 @@
     {
       "symbol": "func_002506EC",
       "source": "game/accepted/library/src/lib/func_002506EC.c",
-      "sourceSha256": "DA519D0C451052C01D5700FC3346AA2303B20F1BE049D28ABE37B70E77CF97C8",
+      "sourceSha256": "55544468CC92EACD9720355449177B590FEAF3CBA8452148E23CBF7CC5CE7163",
       "address": 2149563180,
       "start": 2426604,
       "size": 428,
@@ -3121,7 +3141,7 @@
     {
       "symbol": "func_00250898",
       "source": "game/accepted/library/src/lib/func_00250898.c",
-      "sourceSha256": "103F22C920F30C7775770811713851E7C84FC54BC9DB5431131E0656E1B7F5AF",
+      "sourceSha256": "53539730108E6CE796B6495981849D08635F64D590C672D8EFA4344B064E5A5A",
       "address": 2149563608,
       "start": 2427032,
       "size": 452,
@@ -3176,7 +3196,7 @@
     {
       "symbol": "func_00250A5C",
       "source": "game/accepted/library/src/lib/func_00250A5C.c",
-      "sourceSha256": "614228E8AAA578DE4CEB4313DDB3970A9741420018D4A57BC93A8BD101D4AC6F",
+      "sourceSha256": "18527B1F86A5B15B452242DD3BCB937BCA06DB59D122FB552DC3EFC4B248EEB6",
       "address": 2149564060,
       "start": 2427484,
       "size": 456,
@@ -3230,7 +3250,7 @@
     {
       "symbol": "func_00250C24",
       "source": "game/accepted/library/src/lib/func_00250C24.c",
-      "sourceSha256": "6F06F9CA379781197E57C190AE60FF3C2AC65040DB4F9E9F674B8DD8C7B9A25A",
+      "sourceSha256": "BE0256265892ED01105D7862D3422EA0F06090BDF42D3A9369E8C2A740CE1C41",
       "address": 2149564516,
       "start": 2427940,
       "size": 888,
@@ -3899,7 +3919,7 @@
     {
       "symbol": "func_00252548",
       "source": "game/accepted/library/src/lib/func_00252548.c",
-      "sourceSha256": "8C5DEE5585E20B5634CE329F9ACEE715CC13A44B12A376BE56648501DD43348C",
+      "sourceSha256": "E20A63030890B2DB9CBBFC624D7D86C620AD0132FE301715911E112EDCA91325",
       "address": 2149570952,
       "start": 2434376,
       "size": 388,
@@ -3949,7 +3969,7 @@
     {
       "symbol": "func_002526CC",
       "source": "game/accepted/library/src/lib/func_002526CC.c",
-      "sourceSha256": "0682A6AF04ADD5247E4EE4189A26BC6229864D154CF9CD4EC30265BBEE8A2182",
+      "sourceSha256": "CC63BD115D5C023B984C94DE0C5479DDFED58A03D01795A419E59B3D7F5D54BB",
       "address": 2149571340,
       "start": 2434764,
       "size": 492,
@@ -4003,7 +4023,7 @@
     {
       "symbol": "func_002528B8",
       "source": "game/accepted/library/src/lib/func_002528B8.c",
-      "sourceSha256": "3DB64F127DF731A11FD9FB960BB5E19FE64850469C9E42846E81009977485AC0",
+      "sourceSha256": "21FFCD8DC04E05C53F4D1DA22DECB03D07E43D73A90067D3A2B175B3E27811EB",
       "address": 2149571832,
       "start": 2435256,
       "size": 484,
@@ -4115,7 +4135,7 @@
     {
       "symbol": "func_00252D64",
       "source": "game/accepted/library/src/lib/func_00252D64.c",
-      "sourceSha256": "9DAA3017B703290A7C691A1E50AFBCA322BD29120402A34BA09CDFD50911E55F",
+      "sourceSha256": "505CFF3653A27378016F35B05FBA980CCF597DBAC35912C6E7C7DCEC7B1227E9",
       "address": 2149573028,
       "start": 2436452,
       "size": 364,
@@ -4165,7 +4185,7 @@
     {
       "symbol": "func_00252ED0",
       "source": "game/accepted/library/src/lib/func_00252ED0.c",
-      "sourceSha256": "F06DDF0ABBB68A2A4DA0BF98426F71D0300822B705B8644419203B7E053193EE",
+      "sourceSha256": "5146F32A058C2B5E1AF4C9260871BCB160BD06E998EE43F24F5DC00C059B6314",
       "address": 2149573392,
       "start": 2436816,
       "size": 500,
@@ -4216,7 +4236,7 @@
     {
       "symbol": "func_002530C4",
       "source": "game/accepted/library/src/lib/func_002530C4.c",
-      "sourceSha256": "1A241B9B60557447B642D5A0F5D5F2C1E2DAC3F93E049602E66D3C532E61B187",
+      "sourceSha256": "73000DA336DF0B16915500A03A39BFDFA85E93FBC9300F6000F7B1729BCD0DB3",
       "address": 2149573892,
       "start": 2437316,
       "size": 484,
@@ -4267,7 +4287,7 @@
     {
       "symbol": "func_002532A8",
       "source": "game/accepted/library/src/lib/func_002532A8.c",
-      "sourceSha256": "E24D1742232F5DA9F5E246A903ED755C1D73128C76B6FD2AFEA223CCA05E5720",
+      "sourceSha256": "3C84C1326F0658AE0EE50D0B45DADCCE33B820B914C4B117F88EFDF1588A3838",
       "address": 2149574376,
       "start": 2437800,
       "size": 872,
@@ -4332,7 +4352,7 @@
     {
       "symbol": "func_00253610",
       "source": "game/accepted/library/src/lib/func_00253610.c",
-      "sourceSha256": "D2AFE636D2E9B216C9C141E05E58BD0280A493C0C8114690A3FA23E9CE416CC1",
+      "sourceSha256": "3FCD9D8F6781B9E49A5B37D3286B2B9DAE5A7A31592A2D1C897AC18DB84BE6C0",
       "address": 2149575248,
       "start": 2438672,
       "size": 296,
@@ -4378,7 +4398,7 @@
     {
       "symbol": "func_00253738",
       "source": "game/accepted/library/src/lib/func_00253738.c",
-      "sourceSha256": "3F7757E84F96E12C177C67FEA57DB091FD3A6A471AC47574185B934B1AE83DFE",
+      "sourceSha256": "B5BDEED9ADD484A4687EB334E3630E02286B384E3D0C74D2241D2650D9DA448E",
       "address": 2149575544,
       "start": 2438968,
       "size": 496,
@@ -4430,7 +4450,7 @@
     {
       "symbol": "func_00253928",
       "source": "game/accepted/library/src/lib/func_00253928.c",
-      "sourceSha256": "2CB8A1A224155B98627D68CB222FD88862CF031B1EB11BE626A033E846A8B1F6",
+      "sourceSha256": "BA366D080C78374B227240770F045E17E5939709EB4772C18AF3D9A8A908EF69",
       "address": 2149576040,
       "start": 2439464,
       "size": 396,
@@ -4484,7 +4504,7 @@
     {
       "symbol": "func_00253AB4",
       "source": "game/accepted/library/src/lib/func_00253AB4.c",
-      "sourceSha256": "997B695B9094E0A1AD5468C0AEA1DC509EBE261C68DEE5BA5BA298B7D9262E61",
+      "sourceSha256": "3C25199C24E9BFB8F56AF5B51F29E02E5E4D0EB68A48FE35A64C6DDFFB2A3EB8",
       "address": 2149576436,
       "start": 2439860,
       "size": 612,
@@ -4538,7 +4558,7 @@
     {
       "symbol": "func_00253D18",
       "source": "game/accepted/library/src/lib/func_00253D18.c",
-      "sourceSha256": "1E7A3BF9F9CFEF1A78AE1C6EAF7D735640822E31BE1615CB6C8F30A0B5011623",
+      "sourceSha256": "1874CECD867F8142EAC05DFD65A86E333F5D468AC464AFEF034FF46471772C23",
       "address": 2149577048,
       "start": 2440472,
       "size": 788,
@@ -4593,7 +4613,7 @@
     {
       "symbol": "func_0025402C",
       "source": "game/accepted/library/src/lib/func_0025402C.c",
-      "sourceSha256": "DC4329D4BF65FAEA370A4009F493EAB7083A4565451D70A13AE5E411D9A619CF",
+      "sourceSha256": "833C28C6B2A923B8C9EF4DA6ED08017581534CB1C8406572F2194F8D802F4132",
       "address": 2149577836,
       "start": 2441260,
       "size": 500,
@@ -4699,7 +4719,7 @@
     {
       "symbol": "func_00254718",
       "source": "game/accepted/library/src/lib/func_00254718.c",
-      "sourceSha256": "4671C23FE7AE97D5FC5F42F4A1D015FEB4A2262C967F93D4F5D59DCB85306942",
+      "sourceSha256": "23E9A54BD9C3F5E8F746927E7D43D2D36200B951EEEA5F8ADDC3C134C10D67BE",
       "address": 2149579608,
       "start": 2443032,
       "size": 404,
@@ -4751,7 +4771,7 @@
     {
       "symbol": "func_002548AC",
       "source": "game/accepted/library/src/lib/func_002548AC.c",
-      "sourceSha256": "FDFE3361F70778337D02541723F273EFB56CFFEF82AE03A4446AB19BCBA5C9E2",
+      "sourceSha256": "18AF19803398069D0EEDCE6B236B54D05386BA55182B9D0FA1A898CC7C7194C8",
       "address": 2149580012,
       "start": 2443436,
       "size": 428,
@@ -4906,7 +4926,7 @@
     {
       "symbol": "func_00254D50",
       "source": "game/accepted/library/src/lib/func_00254D50.c",
-      "sourceSha256": "B1D5EDDC4526AEEF3446C122482A733206B7A838D70D5663543809CA9D89B5CE",
+      "sourceSha256": "2F03D6E570FC57E438A85E2B680A611ACDF769D21F118D8FA346BE9B851AEF66",
       "address": 2149581200,
       "start": 2444624,
       "size": 484,
@@ -5009,7 +5029,7 @@
     {
       "symbol": "func_002550A4",
       "source": "game/accepted/library/src/lib/func_002550A4.c",
-      "sourceSha256": "635A25D4EFE04DB7872A5E821BED8D629327F41584805D564235BF97D13BF336",
+      "sourceSha256": "841163792A187A552707B1EF60DACEB81A9ED2C9F599CD9D7C36373AC6CBEE74",
       "address": 2149582052,
       "start": 2445476,
       "size": 672,
@@ -5116,7 +5136,7 @@
     {
       "symbol": "func_00255540",
       "source": "game/accepted/library/src/lib/func_00255540.c",
-      "sourceSha256": "4E17EA908DFDB3B24811043ABD2AD2A9D9E6331EE8F6CDC65CC5661E81CB3C4B",
+      "sourceSha256": "850362F11962DF58F66CD16AA474FE1CD465B6AA4297F0A5ECEB2545F474B133",
       "address": 2149583232,
       "start": 2446656,
       "size": 644,
@@ -5170,7 +5190,7 @@
     {
       "symbol": "func_002557C4",
       "source": "game/accepted/library/src/lib/func_002557C4.c",
-      "sourceSha256": "D98F04DB3CCF905EF9851150DB5DAF53543AFB758DAAD55A3A5AAEC10ED5FB53",
+      "sourceSha256": "DF952E4525E000C52AD39B1690702F731BD14850CE423B1BE4306172B2D5D6FC",
       "address": 2149583876,
       "start": 2447300,
       "size": 540,
@@ -5450,7 +5470,7 @@
     {
       "symbol": "func_00256128",
       "source": "game/accepted/library/src/lib/func_00256128.c",
-      "sourceSha256": "427243C1AFF24E1F7B5BD2EA5B290BAC9C760F60677748020F8793362FC2C0F7",
+      "sourceSha256": "F4307F58EA09D51AF18F0E1A49E7F5BC2ADA4203EB0D8410D798CB5368DA9E53",
       "address": 2149586280,
       "start": 2449704,
       "size": 484,
@@ -6055,7 +6075,7 @@
     {
       "symbol": "func_0025786C",
       "source": "game/accepted/library/src/lib/func_0025786C.c",
-      "sourceSha256": "965491F6B356AAE2B075E588A97F80915BB930BB670F43F610D4A2CE3F20F042",
+      "sourceSha256": "034ACF4CE02461EA693CD6377E1A4B843A7297D3E76B54B9B9CB3637DB1CE396",
       "address": 2149592236,
       "start": 2455660,
       "size": 728,
@@ -8816,7 +8836,7 @@
     {
       "symbol": "func_0025CDB4",
       "source": "game/accepted/library/src/lib/func_0025CDB4.c",
-      "sourceSha256": "96CB23DE3720E66A43C273662D1D2A9DB3AF903B6DA4B8A8F9B2C8B63CD98903",
+      "sourceSha256": "D295443748E31AF54F9574C58715C91682A39E8E9DA546D8590AE8258F086B93",
       "address": 2149614068,
       "start": 2477492,
       "size": 1504,
@@ -10164,7 +10184,7 @@
         {
           "name": "game/loader_scene.h",
           "file": "game/accepted/library/include/game/loader_scene.h",
-          "sha256": "BBC979C017F8E2940F3AEFCF558374B289E0A3FADB443069EB5B1635F0B1E2AC"
+          "sha256": "595974B6D0000BE114488C1199E1881F103C225A6351D4060B5CCD0FCCCFAF12"
         }
       ],
       "tables": []
@@ -12109,7 +12129,7 @@
     {
       "symbol": "func_002628E4",
       "source": "game/accepted/library/src/lib/func_002628E4.c",
-      "sourceSha256": "F02D5420A8AB5702ED20F7C9A559FDC2C9FB8E3C932DB7ABA3E962C65C05D582",
+      "sourceSha256": "B2FB32ED7EC65C7A5387E115CE3C2191C8A618494936FB9A46DF7B9F37EC7C39",
       "address": 2149637428,
       "start": 2500836,
       "size": 44,
@@ -12355,7 +12375,7 @@
     {
       "symbol": "func_00262C64",
       "source": "game/accepted/library/src/lib/func_00262C64.c",
-      "sourceSha256": "6B4C3B4386C3631BA495A79041F3302CAF601FCF42ABC66E8AE80EEF2A9F8CB7",
+      "sourceSha256": "A5BAC5AB67F5901119609F2EA82EE6A9B40AB24CACE4DEA5262CAAE1944ACBB9",
       "address": 2149638324,
       "start": 2501732,
       "size": 28,
@@ -12561,7 +12581,7 @@
     {
       "symbol": "func_00262F50",
       "source": "game/accepted/library/src/overlays/descriptor_12/func_00262F50.c",
-      "sourceSha256": "574093F6EBE44FC1E81E8BF8C738163A9BF1AB3C0BF14E158C5BF4C2981B382C",
+      "sourceSha256": "FE44B35587A63751E67185F5D1198BCC8ED50C649A847510034F1E06F1DA503C",
       "address": 2149639072,
       "start": 2502480,
       "size": 256,
@@ -12573,7 +12593,7 @@
         }
       ],
       "bindings": {
-        "D_800E9BA0": 2148440992,
+        "g_display_list_cursor": 2148440992,
         "D_801969B0": 2149149104,
         "func_000225d0": 2148082128,
         "guMtxIdent": 2148108256,
@@ -12588,7 +12608,7 @@
         {
           "name": "game/combat_draw_commands.h",
           "file": "game/accepted/library/include/game/combat_draw_commands.h",
-          "sha256": "0B78FA9F31CD5980AA803E52E85CDC3A767896D2F943593036CCC2C9E357A31B"
+          "sha256": "77275D5DD6A2AB53645654E6B341C961F0687042056551E078BE91A5C254B1C9"
         },
         {
           "name": "game/effect_runtime_e03_internal.h",
@@ -13022,7 +13042,7 @@
         {
           "name": "game/combat_draw_commands.h",
           "file": "game/accepted/library/include/game/combat_draw_commands.h",
-          "sha256": "0B78FA9F31CD5980AA803E52E85CDC3A767896D2F943593036CCC2C9E357A31B"
+          "sha256": "77275D5DD6A2AB53645654E6B341C961F0687042056551E078BE91A5C254B1C9"
         },
         {
           "name": "game/combat_draw.h",
@@ -13045,7 +13065,7 @@
     {
       "symbol": "func_002639E0",
       "source": "game/accepted/library/src/overlays/descriptor_12/func_002639E0.c",
-      "sourceSha256": "BD159B0B85B05BFC611795AD03C1CC705E5C8D573B4E07A38A4B8997BC7C66E3",
+      "sourceSha256": "C02AD55B17A59E4E0BB0C3D072550DD5D71EB824774225BA6705D8078DC99C31",
       "address": 2149641776,
       "start": 2505184,
       "size": 272,
@@ -13057,7 +13077,7 @@
         }
       ],
       "bindings": {
-        "D_800E9BA0": 2148440992,
+        "g_display_list_cursor": 2148440992,
         "D_80220250": 2149712464,
         "D_802202D0": 2149712592
       },
@@ -13080,7 +13100,7 @@
         {
           "name": "game/combat_draw_commands.h",
           "file": "game/accepted/library/include/game/combat_draw_commands.h",
-          "sha256": "0B78FA9F31CD5980AA803E52E85CDC3A767896D2F943593036CCC2C9E357A31B"
+          "sha256": "77275D5DD6A2AB53645654E6B341C961F0687042056551E078BE91A5C254B1C9"
         },
         {
           "name": "game/combat_draw.h",
@@ -13115,7 +13135,7 @@
         }
       ],
       "bindings": {
-        "D_800E9BA0": 2148440992,
+        "g_display_list_cursor": 2148440992,
         "func_800988A0": 2148108448,
         "D_801969B0": 2149149104
       },
@@ -13138,7 +13158,7 @@
         {
           "name": "game/combat_draw_commands.h",
           "file": "game/accepted/library/include/game/combat_draw_commands.h",
-          "sha256": "0B78FA9F31CD5980AA803E52E85CDC3A767896D2F943593036CCC2C9E357A31B"
+          "sha256": "77275D5DD6A2AB53645654E6B341C961F0687042056551E078BE91A5C254B1C9"
         },
         {
           "name": "game/combat_draw.h",
@@ -13161,7 +13181,7 @@
     {
       "symbol": "func_00263CE4",
       "source": "game/accepted/library/src/overlays/descriptor_12/func_00263CE4.c",
-      "sourceSha256": "E6419C7A61155FA34A9CA43C4BDE587ABB6836E97D06D87C45E2AF73BF90349A",
+      "sourceSha256": "BA7CC1604A400D4763136BD8F31EA416FFBB8CE42D0DE4A7E041CC8E729898EC",
       "address": 2149642548,
       "start": 2505956,
       "size": 300,
@@ -13173,7 +13193,7 @@
         }
       ],
       "bindings": {
-        "D_800E9BA0": 2148440992,
+        "g_display_list_cursor": 2148440992,
         "D_80220250": 2149712464,
         "D_802202D0": 2149712592,
         "func_00263AF0": 2149642048
@@ -13197,7 +13217,7 @@
         {
           "name": "game/combat_draw_commands.h",
           "file": "game/accepted/library/include/game/combat_draw_commands.h",
-          "sha256": "0B78FA9F31CD5980AA803E52E85CDC3A767896D2F943593036CCC2C9E357A31B"
+          "sha256": "77275D5DD6A2AB53645654E6B341C961F0687042056551E078BE91A5C254B1C9"
         },
         {
           "name": "game/combat_draw.h",
@@ -13220,7 +13240,7 @@
     {
       "symbol": "func_00263E10",
       "source": "game/accepted/library/src/overlays/descriptor_12/func_00263E10.c",
-      "sourceSha256": "76FF0172E8EF4BAEAA839E98B5A31DD6805D15A36C74E96A99A117460C85D85C",
+      "sourceSha256": "65AB7580BDFCC335F3828EDF42631DC05B763420D45DB03C0EAC3EDABBE891D9",
       "address": 2149642848,
       "start": 2506256,
       "size": 304,
@@ -13232,7 +13252,7 @@
         }
       ],
       "bindings": {
-        "D_800E9BA0": 2148440992,
+        "g_display_list_cursor": 2148440992,
         "D_80220250": 2149712464,
         "D_802202D0": 2149712592,
         "func_00263AF0": 2149642048
@@ -13256,7 +13276,7 @@
         {
           "name": "game/combat_draw_commands.h",
           "file": "game/accepted/library/include/game/combat_draw_commands.h",
-          "sha256": "0B78FA9F31CD5980AA803E52E85CDC3A767896D2F943593036CCC2C9E357A31B"
+          "sha256": "77275D5DD6A2AB53645654E6B341C961F0687042056551E078BE91A5C254B1C9"
         },
         {
           "name": "game/combat_draw.h",
@@ -13292,7 +13312,7 @@
       ],
       "bindings": {
         "func_002639E0": 2149641776,
-        "D_800E9BA0": 2148440992,
+        "g_display_list_cursor": 2148440992,
         "func_800988A0": 2148108448,
         "D_801969B0": 2149149104
       },
@@ -13315,7 +13335,7 @@
         {
           "name": "game/combat_draw_commands.h",
           "file": "game/accepted/library/include/game/combat_draw_commands.h",
-          "sha256": "0B78FA9F31CD5980AA803E52E85CDC3A767896D2F943593036CCC2C9E357A31B"
+          "sha256": "77275D5DD6A2AB53645654E6B341C961F0687042056551E078BE91A5C254B1C9"
         },
         {
           "name": "game/combat_draw.h",
@@ -13351,7 +13371,7 @@
       ],
       "bindings": {
         "func_002639E0": 2149641776,
-        "D_800E9BA0": 2148440992,
+        "g_display_list_cursor": 2148440992,
         "func_800988A0": 2148108448,
         "D_801969B0": 2149149104
       },
@@ -13374,7 +13394,7 @@
         {
           "name": "game/combat_draw_commands.h",
           "file": "game/accepted/library/include/game/combat_draw_commands.h",
-          "sha256": "0B78FA9F31CD5980AA803E52E85CDC3A767896D2F943593036CCC2C9E357A31B"
+          "sha256": "77275D5DD6A2AB53645654E6B341C961F0687042056551E078BE91A5C254B1C9"
         },
         {
           "name": "game/combat_draw.h",
@@ -13410,7 +13430,7 @@
       ],
       "bindings": {
         "func_002639E0": 2149641776,
-        "D_800E9BA0": 2148440992,
+        "g_display_list_cursor": 2148440992,
         "func_800988A0": 2148108448,
         "D_801969B0": 2149149104
       },
@@ -13433,7 +13453,7 @@
         {
           "name": "game/combat_draw_commands.h",
           "file": "game/accepted/library/include/game/combat_draw_commands.h",
-          "sha256": "0B78FA9F31CD5980AA803E52E85CDC3A767896D2F943593036CCC2C9E357A31B"
+          "sha256": "77275D5DD6A2AB53645654E6B341C961F0687042056551E078BE91A5C254B1C9"
         },
         {
           "name": "game/combat_draw.h",
@@ -13468,7 +13488,7 @@
         }
       ],
       "bindings": {
-        "D_800E9BA0": 2148440992,
+        "g_display_list_cursor": 2148440992,
         "func_800988A0": 2148108448,
         "D_801969B0": 2149149104
       },
@@ -13491,7 +13511,7 @@
         {
           "name": "game/combat_draw_commands.h",
           "file": "game/accepted/library/include/game/combat_draw_commands.h",
-          "sha256": "0B78FA9F31CD5980AA803E52E85CDC3A767896D2F943593036CCC2C9E357A31B"
+          "sha256": "77275D5DD6A2AB53645654E6B341C961F0687042056551E078BE91A5C254B1C9"
         },
         {
           "name": "game/combat_draw.h",
@@ -13548,7 +13568,7 @@
         {
           "name": "game/combat_draw_commands.h",
           "file": "game/accepted/library/include/game/combat_draw_commands.h",
-          "sha256": "0B78FA9F31CD5980AA803E52E85CDC3A767896D2F943593036CCC2C9E357A31B"
+          "sha256": "77275D5DD6A2AB53645654E6B341C961F0687042056551E078BE91A5C254B1C9"
         },
         {
           "name": "game/combat_draw.h",
@@ -13584,7 +13604,7 @@
       ],
       "bindings": {
         "func_002639E0": 2149641776,
-        "D_800E9BA0": 2148440992,
+        "g_display_list_cursor": 2148440992,
         "func_00264770": 2149645248
       },
       "headers": [
@@ -13606,7 +13626,7 @@
         {
           "name": "game/combat_draw_commands.h",
           "file": "game/accepted/library/include/game/combat_draw_commands.h",
-          "sha256": "0B78FA9F31CD5980AA803E52E85CDC3A767896D2F943593036CCC2C9E357A31B"
+          "sha256": "77275D5DD6A2AB53645654E6B341C961F0687042056551E078BE91A5C254B1C9"
         },
         {
           "name": "game/combat_draw.h",
@@ -13641,7 +13661,7 @@
         }
       ],
       "bindings": {
-        "D_800E9BA0": 2148440992,
+        "g_display_list_cursor": 2148440992,
         "func_800988A0": 2148108448,
         "D_801969B0": 2149149104
       },
@@ -13664,7 +13684,7 @@
         {
           "name": "game/combat_draw_commands.h",
           "file": "game/accepted/library/include/game/combat_draw_commands.h",
-          "sha256": "0B78FA9F31CD5980AA803E52E85CDC3A767896D2F943593036CCC2C9E357A31B"
+          "sha256": "77275D5DD6A2AB53645654E6B341C961F0687042056551E078BE91A5C254B1C9"
         },
         {
           "name": "game/combat_draw.h",
@@ -13721,7 +13741,7 @@
         {
           "name": "game/combat_draw_commands.h",
           "file": "game/accepted/library/include/game/combat_draw_commands.h",
-          "sha256": "0B78FA9F31CD5980AA803E52E85CDC3A767896D2F943593036CCC2C9E357A31B"
+          "sha256": "77275D5DD6A2AB53645654E6B341C961F0687042056551E078BE91A5C254B1C9"
         },
         {
           "name": "game/combat_draw.h",
@@ -13757,7 +13777,7 @@
       ],
       "bindings": {
         "func_002639E0": 2149641776,
-        "D_800E9BA0": 2148440992,
+        "g_display_list_cursor": 2148440992,
         "func_00264bb0": 2149646336
       },
       "headers": [
@@ -13779,7 +13799,7 @@
         {
           "name": "game/combat_draw_commands.h",
           "file": "game/accepted/library/include/game/combat_draw_commands.h",
-          "sha256": "0B78FA9F31CD5980AA803E52E85CDC3A767896D2F943593036CCC2C9E357A31B"
+          "sha256": "77275D5DD6A2AB53645654E6B341C961F0687042056551E078BE91A5C254B1C9"
         },
         {
           "name": "game/combat_draw.h",
@@ -13833,7 +13853,7 @@
         {
           "name": "game/combat_draw_commands.h",
           "file": "game/accepted/library/include/game/combat_draw_commands.h",
-          "sha256": "0B78FA9F31CD5980AA803E52E85CDC3A767896D2F943593036CCC2C9E357A31B"
+          "sha256": "77275D5DD6A2AB53645654E6B341C961F0687042056551E078BE91A5C254B1C9"
         },
         {
           "name": "game/combat_draw.h",
@@ -13869,7 +13889,7 @@
       ],
       "bindings": {
         "D_80220324": 2149712676,
-        "D_800E9BA0": 2148440992,
+        "g_display_list_cursor": 2148440992,
         "D_80220320": 2149712672
       },
       "headers": [
@@ -13891,7 +13911,7 @@
         {
           "name": "game/combat_draw_commands.h",
           "file": "game/accepted/library/include/game/combat_draw_commands.h",
-          "sha256": "0B78FA9F31CD5980AA803E52E85CDC3A767896D2F943593036CCC2C9E357A31B"
+          "sha256": "77275D5DD6A2AB53645654E6B341C961F0687042056551E078BE91A5C254B1C9"
         },
         {
           "name": "game/combat_draw.h",
@@ -13927,7 +13947,7 @@
       ],
       "bindings": {
         "D_80197178": 2149151096,
-        "D_800E9BA0": 2148440992,
+        "g_display_list_cursor": 2148440992,
         "func_00265014": 2149647460
       },
       "headers": [
@@ -13949,7 +13969,7 @@
         {
           "name": "game/combat_draw_commands.h",
           "file": "game/accepted/library/include/game/combat_draw_commands.h",
-          "sha256": "0B78FA9F31CD5980AA803E52E85CDC3A767896D2F943593036CCC2C9E357A31B"
+          "sha256": "77275D5DD6A2AB53645654E6B341C961F0687042056551E078BE91A5C254B1C9"
         },
         {
           "name": "game/combat_draw.h",
@@ -13985,7 +14005,7 @@
       ],
       "bindings": {
         "D_80197178": 2149151096,
-        "D_800E9BA0": 2148440992,
+        "g_display_list_cursor": 2148440992,
         "func_00265014": 2149647460
       },
       "headers": [
@@ -14007,7 +14027,7 @@
         {
           "name": "game/combat_draw_commands.h",
           "file": "game/accepted/library/include/game/combat_draw_commands.h",
-          "sha256": "0B78FA9F31CD5980AA803E52E85CDC3A767896D2F943593036CCC2C9E357A31B"
+          "sha256": "77275D5DD6A2AB53645654E6B341C961F0687042056551E078BE91A5C254B1C9"
         },
         {
           "name": "game/combat_draw.h",
@@ -14066,7 +14086,7 @@
         {
           "name": "game/combat_draw_commands.h",
           "file": "game/accepted/library/include/game/combat_draw_commands.h",
-          "sha256": "0B78FA9F31CD5980AA803E52E85CDC3A767896D2F943593036CCC2C9E357A31B"
+          "sha256": "77275D5DD6A2AB53645654E6B341C961F0687042056551E078BE91A5C254B1C9"
         },
         {
           "name": "game/combat_draw.h",
@@ -14104,7 +14124,7 @@
         "D_802203F8": 2149712888,
         "func_800988A0": 2148108448,
         "D_801969B0": 2149149104,
-        "D_800E9BA0": 2148440992,
+        "g_display_list_cursor": 2148440992,
         "D_80220350": 2149712720,
         "D_80220E70": 2149715568,
         "func_002657d0": 2149649440,
@@ -14129,7 +14149,7 @@
         {
           "name": "game/combat_draw_commands.h",
           "file": "game/accepted/library/include/game/combat_draw_commands.h",
-          "sha256": "0B78FA9F31CD5980AA803E52E85CDC3A767896D2F943593036CCC2C9E357A31B"
+          "sha256": "77275D5DD6A2AB53645654E6B341C961F0687042056551E078BE91A5C254B1C9"
         },
         {
           "name": "game/combat_draw.h",
@@ -14185,7 +14205,7 @@
         {
           "name": "game/combat_draw_commands.h",
           "file": "game/accepted/library/include/game/combat_draw_commands.h",
-          "sha256": "0B78FA9F31CD5980AA803E52E85CDC3A767896D2F943593036CCC2C9E357A31B"
+          "sha256": "77275D5DD6A2AB53645654E6B341C961F0687042056551E078BE91A5C254B1C9"
         },
         {
           "name": "game/combat_draw.h",
@@ -14241,7 +14261,7 @@
         {
           "name": "game/combat_draw_commands.h",
           "file": "game/accepted/library/include/game/combat_draw_commands.h",
-          "sha256": "0B78FA9F31CD5980AA803E52E85CDC3A767896D2F943593036CCC2C9E357A31B"
+          "sha256": "77275D5DD6A2AB53645654E6B341C961F0687042056551E078BE91A5C254B1C9"
         },
         {
           "name": "game/combat_draw.h",
@@ -14306,7 +14326,7 @@
         {
           "name": "game/combat_draw_commands.h",
           "file": "game/accepted/library/include/game/combat_draw_commands.h",
-          "sha256": "0B78FA9F31CD5980AA803E52E85CDC3A767896D2F943593036CCC2C9E357A31B"
+          "sha256": "77275D5DD6A2AB53645654E6B341C961F0687042056551E078BE91A5C254B1C9"
         },
         {
           "name": "game/combat_draw.h",
@@ -14347,7 +14367,7 @@
       ],
       "bindings": {
         "D_80220400": 2149712896,
-        "D_800E9BA0": 2148440992,
+        "g_display_list_cursor": 2148440992,
         "D_802203A0": 2149712800,
         "D_80220350": 2149712720,
         "D_801D06FC": 2149385980,
@@ -14380,7 +14400,7 @@
         {
           "name": "game/combat_draw_commands.h",
           "file": "game/accepted/library/include/game/combat_draw_commands.h",
-          "sha256": "0B78FA9F31CD5980AA803E52E85CDC3A767896D2F943593036CCC2C9E357A31B"
+          "sha256": "77275D5DD6A2AB53645654E6B341C961F0687042056551E078BE91A5C254B1C9"
         },
         {
           "name": "game/combat_draw.h",
@@ -14436,7 +14456,7 @@
         {
           "name": "game/combat_draw_commands.h",
           "file": "game/accepted/library/include/game/combat_draw_commands.h",
-          "sha256": "0B78FA9F31CD5980AA803E52E85CDC3A767896D2F943593036CCC2C9E357A31B"
+          "sha256": "77275D5DD6A2AB53645654E6B341C961F0687042056551E078BE91A5C254B1C9"
         },
         {
           "name": "game/combat_draw.h",
@@ -14459,7 +14479,7 @@
     {
       "symbol": "func_002664b0",
       "source": "game/accepted/library/src/overlays/descriptor_12/func_002664b0.c",
-      "sourceSha256": "F450124441BA3AE1957F05AB08B4B98A8A1F88206B31879022BC3F9AB5C43CCC",
+      "sourceSha256": "72A1D97C6AE718A86A8EC11ED3ABA266E32F7F86949FED09220540D57DC8D40E",
       "address": 2149652736,
       "start": 2516144,
       "size": 784,
@@ -14477,7 +14497,7 @@
       ],
       "bindings": {
         "D_80197178": 2149151096,
-        "D_800E9BA0": 2148440992
+        "g_display_list_cursor": 2148440992
       },
       "headers": [
         {
@@ -14498,7 +14518,7 @@
         {
           "name": "game/combat_draw_commands.h",
           "file": "game/accepted/library/include/game/combat_draw_commands.h",
-          "sha256": "0B78FA9F31CD5980AA803E52E85CDC3A767896D2F943593036CCC2C9E357A31B"
+          "sha256": "77275D5DD6A2AB53645654E6B341C961F0687042056551E078BE91A5C254B1C9"
         },
         {
           "name": "game/combat_draw.h",
@@ -14533,7 +14553,7 @@
         }
       ],
       "bindings": {
-        "D_800E9BA0": 2148440992,
+        "g_display_list_cursor": 2148440992,
         "D_801969B0": 2149149104,
         "D_80220410": 2149712912,
         "func_800988A0": 2148108448,
@@ -14561,7 +14581,7 @@
         {
           "name": "game/combat_draw_commands.h",
           "file": "game/accepted/library/include/game/combat_draw_commands.h",
-          "sha256": "0B78FA9F31CD5980AA803E52E85CDC3A767896D2F943593036CCC2C9E357A31B"
+          "sha256": "77275D5DD6A2AB53645654E6B341C961F0687042056551E078BE91A5C254B1C9"
         },
         {
           "name": "game/combat_draw.h",
@@ -14617,7 +14637,7 @@
         {
           "name": "game/combat_draw_commands.h",
           "file": "game/accepted/library/include/game/combat_draw_commands.h",
-          "sha256": "0B78FA9F31CD5980AA803E52E85CDC3A767896D2F943593036CCC2C9E357A31B"
+          "sha256": "77275D5DD6A2AB53645654E6B341C961F0687042056551E078BE91A5C254B1C9"
         },
         {
           "name": "game/combat_draw.h",
@@ -14673,7 +14693,7 @@
         {
           "name": "game/combat_draw_commands.h",
           "file": "game/accepted/library/include/game/combat_draw_commands.h",
-          "sha256": "0B78FA9F31CD5980AA803E52E85CDC3A767896D2F943593036CCC2C9E357A31B"
+          "sha256": "77275D5DD6A2AB53645654E6B341C961F0687042056551E078BE91A5C254B1C9"
         },
         {
           "name": "game/combat_draw.h",
@@ -14708,7 +14728,7 @@
         }
       ],
       "bindings": {
-        "D_800E9BA0": 2148440992,
+        "g_display_list_cursor": 2148440992,
         "D_80220410": 2149712912,
         "D_801D06FC": 2149385980,
         "func_80098B60": 2148109152,
@@ -14742,7 +14762,7 @@
         {
           "name": "game/combat_draw_commands.h",
           "file": "game/accepted/library/include/game/combat_draw_commands.h",
-          "sha256": "0B78FA9F31CD5980AA803E52E85CDC3A767896D2F943593036CCC2C9E357A31B"
+          "sha256": "77275D5DD6A2AB53645654E6B341C961F0687042056551E078BE91A5C254B1C9"
         },
         {
           "name": "game/combat_draw.h",
@@ -14798,7 +14818,7 @@
         {
           "name": "game/combat_draw_commands.h",
           "file": "game/accepted/library/include/game/combat_draw_commands.h",
-          "sha256": "0B78FA9F31CD5980AA803E52E85CDC3A767896D2F943593036CCC2C9E357A31B"
+          "sha256": "77275D5DD6A2AB53645654E6B341C961F0687042056551E078BE91A5C254B1C9"
         },
         {
           "name": "game/combat_draw.h",
@@ -14833,7 +14853,7 @@
         }
       ],
       "bindings": {
-        "D_800E9BA0": 2148440992,
+        "g_display_list_cursor": 2148440992,
         "D_801969B0": 2149149104,
         "D_80220470": 2149713008,
         "func_800988A0": 2148108448,
@@ -14860,7 +14880,7 @@
         {
           "name": "game/combat_draw_commands.h",
           "file": "game/accepted/library/include/game/combat_draw_commands.h",
-          "sha256": "0B78FA9F31CD5980AA803E52E85CDC3A767896D2F943593036CCC2C9E357A31B"
+          "sha256": "77275D5DD6A2AB53645654E6B341C961F0687042056551E078BE91A5C254B1C9"
         },
         {
           "name": "game/combat_draw.h",
@@ -14916,7 +14936,7 @@
         {
           "name": "game/combat_draw_commands.h",
           "file": "game/accepted/library/include/game/combat_draw_commands.h",
-          "sha256": "0B78FA9F31CD5980AA803E52E85CDC3A767896D2F943593036CCC2C9E357A31B"
+          "sha256": "77275D5DD6A2AB53645654E6B341C961F0687042056551E078BE91A5C254B1C9"
         },
         {
           "name": "game/combat_draw.h",
@@ -14951,7 +14971,7 @@
         }
       ],
       "bindings": {
-        "D_800E9BA0": 2148440992,
+        "g_display_list_cursor": 2148440992,
         "D_801969B0": 2149149104,
         "D_802204C0": 2149713088,
         "func_800988A0": 2148108448
@@ -14975,7 +14995,7 @@
         {
           "name": "game/combat_draw_commands.h",
           "file": "game/accepted/library/include/game/combat_draw_commands.h",
-          "sha256": "0B78FA9F31CD5980AA803E52E85CDC3A767896D2F943593036CCC2C9E357A31B"
+          "sha256": "77275D5DD6A2AB53645654E6B341C961F0687042056551E078BE91A5C254B1C9"
         },
         {
           "name": "game/combat_draw.h",
@@ -15010,7 +15030,7 @@
         }
       ],
       "bindings": {
-        "D_800E9BA0": 2148440992,
+        "g_display_list_cursor": 2148440992,
         "D_801969B0": 2149149104,
         "D_80220520": 2149713184,
         "func_800988A0": 2148108448,
@@ -15036,7 +15056,7 @@
         {
           "name": "game/combat_draw_commands.h",
           "file": "game/accepted/library/include/game/combat_draw_commands.h",
-          "sha256": "0B78FA9F31CD5980AA803E52E85CDC3A767896D2F943593036CCC2C9E357A31B"
+          "sha256": "77275D5DD6A2AB53645654E6B341C961F0687042056551E078BE91A5C254B1C9"
         },
         {
           "name": "game/combat_draw.h",
@@ -15092,7 +15112,7 @@
         {
           "name": "game/combat_draw_commands.h",
           "file": "game/accepted/library/include/game/combat_draw_commands.h",
-          "sha256": "0B78FA9F31CD5980AA803E52E85CDC3A767896D2F943593036CCC2C9E357A31B"
+          "sha256": "77275D5DD6A2AB53645654E6B341C961F0687042056551E078BE91A5C254B1C9"
         },
         {
           "name": "game/combat_draw.h",
@@ -15129,7 +15149,7 @@
       "bindings": {
         "func_800988A0": 2148108448,
         "D_801969B0": 2149149104,
-        "D_800E9BA0": 2148440992
+        "g_display_list_cursor": 2148440992
       },
       "headers": [
         {
@@ -15150,7 +15170,7 @@
         {
           "name": "game/combat_draw_commands.h",
           "file": "game/accepted/library/include/game/combat_draw_commands.h",
-          "sha256": "0B78FA9F31CD5980AA803E52E85CDC3A767896D2F943593036CCC2C9E357A31B"
+          "sha256": "77275D5DD6A2AB53645654E6B341C961F0687042056551E078BE91A5C254B1C9"
         },
         {
           "name": "game/combat_draw.h",
@@ -15185,7 +15205,7 @@
         }
       ],
       "bindings": {
-        "D_800E9BA0": 2148440992,
+        "g_display_list_cursor": 2148440992,
         "D_802205B0": 2149713328,
         "func_002673F0": 2149656640
       },
@@ -15208,7 +15228,7 @@
         {
           "name": "game/combat_draw_commands.h",
           "file": "game/accepted/library/include/game/combat_draw_commands.h",
-          "sha256": "0B78FA9F31CD5980AA803E52E85CDC3A767896D2F943593036CCC2C9E357A31B"
+          "sha256": "77275D5DD6A2AB53645654E6B341C961F0687042056551E078BE91A5C254B1C9"
         },
         {
           "name": "game/combat_draw.h",
@@ -15243,7 +15263,7 @@
         }
       ],
       "bindings": {
-        "D_800E9BA0": 2148440992,
+        "g_display_list_cursor": 2148440992,
         "D_802205D0": 2149713360,
         "func_002673F0": 2149656640
       },
@@ -15266,7 +15286,7 @@
         {
           "name": "game/combat_draw_commands.h",
           "file": "game/accepted/library/include/game/combat_draw_commands.h",
-          "sha256": "0B78FA9F31CD5980AA803E52E85CDC3A767896D2F943593036CCC2C9E357A31B"
+          "sha256": "77275D5DD6A2AB53645654E6B341C961F0687042056551E078BE91A5C254B1C9"
         },
         {
           "name": "game/combat_draw.h",
@@ -15301,7 +15321,7 @@
         }
       ],
       "bindings": {
-        "D_800E9BA0": 2148440992,
+        "g_display_list_cursor": 2148440992,
         "D_802205F0": 2149713392,
         "func_002673F0": 2149656640
       },
@@ -15324,7 +15344,7 @@
         {
           "name": "game/combat_draw_commands.h",
           "file": "game/accepted/library/include/game/combat_draw_commands.h",
-          "sha256": "0B78FA9F31CD5980AA803E52E85CDC3A767896D2F943593036CCC2C9E357A31B"
+          "sha256": "77275D5DD6A2AB53645654E6B341C961F0687042056551E078BE91A5C254B1C9"
         },
         {
           "name": "game/combat_draw.h",
@@ -22772,7 +22792,7 @@
         }
       ],
       "bindings": {
-        "D_800E9BA0": 2148440992
+        "g_display_list_cursor": 2148440992
       },
       "headers": [
         {
@@ -22783,7 +22803,7 @@
         {
           "name": "game/combat_draw_commands.h",
           "file": "game/accepted/library/include/game/combat_draw_commands.h",
-          "sha256": "0B78FA9F31CD5980AA803E52E85CDC3A767896D2F943593036CCC2C9E357A31B"
+          "sha256": "77275D5DD6A2AB53645654E6B341C961F0687042056551E078BE91A5C254B1C9"
         },
         {
           "name": "game/combat_draw.h",
@@ -23132,7 +23152,7 @@
         "guTranslateF": 2148109568,
         "D_801969B0": 2149149104,
         "guMtxF2L": 2148108448,
-        "D_800E9BA0": 2148440992,
+        "g_display_list_cursor": 2148440992,
         "D_80225620": 2149733920,
         "func_00275850": 2149716160,
         "func_00275AF8": 2149716840
@@ -23146,7 +23166,7 @@
         {
           "name": "game/combat_draw_commands.h",
           "file": "game/accepted/library/include/game/combat_draw_commands.h",
-          "sha256": "0B78FA9F31CD5980AA803E52E85CDC3A767896D2F943593036CCC2C9E357A31B"
+          "sha256": "77275D5DD6A2AB53645654E6B341C961F0687042056551E078BE91A5C254B1C9"
         },
         {
           "name": "game/combat_draw.h",
@@ -23194,7 +23214,7 @@
     {
       "symbol": "func_00275FF0",
       "source": "game/accepted/library/src/overlays/descriptor_13/func_00275FF0.c",
-      "sourceSha256": "A4844A1F9C48097EC9DFA9F9C191B7D3C107830FFBACF607D0A67E06565EC1FB",
+      "sourceSha256": "92D40C776D9359731ED70146B2C1834290940E3D4C33ACE9F7F66BEAB469FFED",
       "address": 2149718112,
       "start": 2580464,
       "size": 768,

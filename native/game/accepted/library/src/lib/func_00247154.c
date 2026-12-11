@@ -26,10 +26,10 @@ void func_00247154(u8 *a, s16 ox, s16 oy) {
         sz = D_801BE9A8(img[3], (*(u16 *)((u8 *)(img) + (4))));
         if ((*(u16 *)((u8 *)(img) + (2))) == 2) {
             u8 *pal = img + (sz * (*(u16 *)((u8 *)(img) + (6))) + 8);
-            { CombatDrawCommand *_g = D_800E9BA0++; _g->first = (0xFC2197FF); _g->second = (0xFFFFFE38); };
+            { CombatDrawCommand *_g = g_display_list_cursor++; _g->first = (0xFC2197FF); _g->second = (0xFFFFFE38); };
             func_0024660C(img, pal, 0, 0, pose.indexed.record.field_0C, pose.indexed.record.field_10, ox + pose.indexed.record.field_04, oy + pose.indexed.record.field_08);
         } else {
-            { CombatDrawCommand *_g = D_800E9BA0++; _g->first = (0xFC1197FF); _g->second = (0xFFFFFE38); };
+            { CombatDrawCommand *_g = g_display_list_cursor++; _g->first = (0xFC1197FF); _g->second = (0xFFFFFE38); };
             func_00246270(img2, 0, 0, pose.indexed.record.field_0C, pose.indexed.record.field_10, ox + pose.indexed.record.field_04, oy + pose.indexed.record.field_08);
         }
     }

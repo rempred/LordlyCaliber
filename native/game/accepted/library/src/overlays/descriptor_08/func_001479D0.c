@@ -1,10 +1,10 @@
 #include "game/ovl08_marker.h"
 
-static __inline__ s32 unit_index(DisplayUnit *unit)
+static __inline__ s32 unit_index(MapUnit *unit)
 {
     s32 i;
     s32 count = g_map_unit_active_count;
-    DisplayUnit **units = g_map_unit_ptrs;
+    MapUnit **units = g_map_unit_ptrs;
     for (i = 0; i < (s32)count; i++) {
         if (units[i] == unit)
             return i;
@@ -13,7 +13,7 @@ static __inline__ s32 unit_index(DisplayUnit *unit)
     }
 }
 
-void func_001479D0(DisplayUnit *unit)
+void func_001479D0(MapUnit *unit)
 {
     Ovl08Marker *marker = resource_alloc(0xDC);
     s32 slot, i, palette, direction;
@@ -26,7 +26,7 @@ void func_001479D0(DisplayUnit *unit)
     mode = 0;
     palette = !(unit->flags & 8);
     direction = func_00145EB0(*(float *)((u8 *)unit + 0x18));
-    if (unit->field_70 == 1) {
+    if (unit->unit_kind == 1) {
         u32 bits = unit->flags & 0x40;
         mode = bits == 0;
     }

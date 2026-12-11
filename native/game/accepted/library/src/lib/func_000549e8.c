@@ -5,7 +5,7 @@ typedef struct {
     u32 w1;
 } Gfx;
 extern Gfx *gTitleCardDisplayListCursor;
-extern u8 D_80187020;
+extern u8 g_high_res_mode;
 void func_000549e8(Node *n, s32 k);
 extern u8 D_8018FE10[];
 extern u8 D_8018FE14[];
@@ -47,8 +47,8 @@ void func_000549e8(Node *n, s32 k) {
         gTitleCardDisplayListCursor->w0 = 0xFC119623;
         gTitleCardDisplayListCursor->w1 = 0xFF2FFFFF;
         gTitleCardDisplayListCursor++;
-        D_8018FE18[D_80187020](D_8018FE10, x + 0x15, y + 2);
-        D_8018FE18[D_80187020](D_8018FE14, x + 0x15, y + 0xE);
+        D_8018FE18[g_high_res_mode](D_8018FE10, x + 0x15, y + 2);
+        D_8018FE18[g_high_res_mode](D_8018FE14, x + 0x15, y + 0xE);
         func_000577a0(x + 1, y + dy);
     }
 }

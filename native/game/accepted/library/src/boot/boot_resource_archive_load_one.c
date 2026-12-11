@@ -7,7 +7,7 @@ typedef union ResourceArchiveInputOrCount {
 
 extern void func_0000B33C(u32 acquire);
 extern void func_0000C204(void); /* Existing binding is RAM8007C204. */
-extern void func_0000BBC0(u32 key); /* Existing binding is RAM8007BBC0. */
+extern void func_0000BBC0(const u8 *message); /* Existing binding is RAM8007BBC0. */
 extern const u8 g_boot_resource_lzss_error_anchor[];
 
 u32 func_0000B29C(ResourceArchiveInput *input)
@@ -24,7 +24,7 @@ u32 func_0000B29C(ResourceArchiveInput *input)
                          g_boot_resource_lzss_error_anchor - 0x1F58,
                          state.input->buffer, (s32)state.input->size);
     if (record == 0) {
-        func_0000BBC0(state.input->field_00);
+        func_0000BBC0((const u8 *)state.input->field_00);
     }
     state.count = 0;
 

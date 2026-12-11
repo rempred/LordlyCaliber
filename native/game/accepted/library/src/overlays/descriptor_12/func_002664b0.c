@@ -79,7 +79,7 @@ void func_002664b0(E05Point6U16 *first, E05Point6U16 *points, s32 count, s32 pla
         i = count;
         if (count >= 30) i = 30;
         /* Keep the command load ahead of the explicit next-count phase. */
-        command = D_800E9BA0++;
+        command = g_display_list_cursor++;
         nextCount = count + 1;
         count = nextCount - i;
         index = i;

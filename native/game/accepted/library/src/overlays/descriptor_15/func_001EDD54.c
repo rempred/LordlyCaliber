@@ -17,7 +17,7 @@ extern Seq1ED *D_801BA6D0;
 s32 func_001EDD54(s32 type, u16 w, u16 h, u8 *data, u8 a, u8 b);
 void bzero(void *p, s32 n);
 void func_001ED888(NUScTask *task);
-extern inline void func_001EDCB8(u8 *o) {
+static inline void func_001EDCB8(u8 *o) {
     func_00019e10();
     o[0] = 0;
     o[1] = 1;

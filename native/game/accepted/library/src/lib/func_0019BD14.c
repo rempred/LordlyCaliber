@@ -6,15 +6,15 @@ typedef struct {
     u8 day;
 } Date420;
 
-extern u16 D_80196A30;
+extern u16 g_calendar_date;
 extern u8 D_80196A32;
 extern u8 D_80196A33;
-/* The accepted shop-overlay call target maps to func_000424bc at this live address. */
+/* The accepted shop-overlay call target maps to calendar_increment_day at this live address. */
 extern s32 func_8016C5BC(Date420 *date);
 
 u32 func_0019BD14(void)
 {
-    s32 year = D_80196A30;
+    s32 year = g_calendar_date;
     s32 month = D_80196A32;
     s32 day = D_80196A33;
     s32 elapsed = 0;

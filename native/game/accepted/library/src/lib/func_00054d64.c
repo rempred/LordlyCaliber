@@ -2,7 +2,7 @@
 void func_000566f4(Panel *n, u32 a);
 void func_00052484(Panel *panel, s32 index);
 void func_00054d64(s32 a, u16 kind, s16 x, s16 y, s16 w, s16 h) {
-    Panel *n = func_00051f74(kind | 0x100, 0, func_00052484, x, y, w, h);
+    Panel *n = panel_create(kind | 0x100, 0, func_00052484, x, y, w, h);
     (*(s16 *)((u8 *)(n) + (0x28))) = 1;
     (*(s16 *)((u8 *)(n) + (0x18))) = 0;
     (*(s32 *)((u8 *)(n) + (0x3C))) = x;

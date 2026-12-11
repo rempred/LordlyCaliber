@@ -10,6 +10,6 @@ typedef struct {
 } ScenarioPanelResources;
 extern ScenarioPanelResources D_8021C990_resources;
 
-extern void *D_8021C9F0[2];
-extern u16 *D_8021C9F8[2];
+extern void *g_scenario_end_transform_portraits[2];
+extern u16 *g_scenario_end_transform_palettes[2];
 #endif

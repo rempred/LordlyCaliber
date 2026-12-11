@@ -43,7 +43,7 @@ static __inline__ void draw_indicator(MapIndicator *sprite)
     COMBAT_DRAW_PAIR(0xE7000000, 0);
     if (!func_00145E04((s32)(D_801F0B54 + 64))) {
         Ovl08Texture texture;
-        texture.cursor = &D_800E9BA0;
+        texture.cursor = &g_display_list_cursor;
         texture.image = D_801F0B54 + 64;
         texture.format = 2;
         texture.size = 1;
@@ -68,7 +68,7 @@ static __inline__ void draw_indicator(MapIndicator *sprite)
     }
     COMBAT_DRAW_PAIR(0xE7000000, 0);
     {
-        CombatDrawCommand *rect = D_800E9BA0++;
+        CombatDrawCommand *rect = g_display_list_cursor++;
         u32 right = RECT_COORD(x + 9) << 12;
         u32 bottom = RECT_COORD(y + 12) | 0xE4000000;
         u32 left, top;
@@ -78,7 +78,7 @@ static __inline__ void draw_indicator(MapIndicator *sprite)
         rect->second = left | top;
     }
     {
-        CombatDrawCommand *origin = D_800E9BA0++;
+        CombatDrawCommand *origin = g_display_list_cursor++;
         s16 left;
         s32 top;
         u32 texture_s;
@@ -101,7 +101,7 @@ static __inline__ void draw_indicator(MapIndicator *sprite)
     COMBAT_DRAW_PAIR(0xE7000000, 0);
     COMBAT_DRAW_PAIR(0xE7000000, 0);
     {
-        CombatDrawCommand *rect = D_800E9BA0++;
+        CombatDrawCommand *rect = g_display_list_cursor++;
         u32 right = RECT_COORD(x + 4) << 12;
         u32 bottom = RECT_COORD(y + 1) | 0xE4000000;
         u32 left, top;
@@ -111,7 +111,7 @@ static __inline__ void draw_indicator(MapIndicator *sprite)
         rect->second = left | top;
     }
     {
-        CombatDrawCommand *origin = D_800E9BA0++;
+        CombatDrawCommand *origin = g_display_list_cursor++;
         s16 left;
         s32 top;
         u32 texture_s;

@@ -50,7 +50,7 @@ static inline int special_squad(u8 squad)
     return 0;
 }
 
-s32 func_000bfeec(u8 squad, u8 checks, u8 mode)
+s32 func_000bfeec(u8 squad, u16 checks, u8 mode)
 {
     s32 result = -1;
     ArmyOrgSquad *row = squad_row(squad);

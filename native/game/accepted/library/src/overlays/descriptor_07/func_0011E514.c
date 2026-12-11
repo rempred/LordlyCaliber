@@ -16,8 +16,8 @@ extern void func_80214F80(void);
 s32 func_0011E514(void)
 {
     MapUnit *unit;
-    void *first, *second, *third;
     u8 *state = &D_801F0E10;
+    void *first, *second, *third;
     s32 result;
     stage_prepare_battle_clash(D_801F0E00, D_801F0E04);
     unit = g_map_unit_ptrs[D_801F0E00];
@@ -33,9 +33,7 @@ s32 func_0011E514(void)
         result = 0;
         if (func_000ec9ec(0) & 1) {
             result = 1;
-            do {
-                *state = 0;
-            } while (0);
+            *state = 0;
             if (func_0004813c(8)) {
                 D_80186FF0 = 1;
                 D_801F0DE0 = 0;

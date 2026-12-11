@@ -22,9 +22,9 @@ void func_001C55E8(void)
     } else {
         D_802305C4 = 0;
         D_802305C6.index = 0;
-        panel = func_00055234(0x5600);
+        panel = panel_find_by_id(0x5600);
         if (panel) {
-            func_000521fc(panel);
+            panel_destroy(panel);
         }
         func_001C4298();
     }

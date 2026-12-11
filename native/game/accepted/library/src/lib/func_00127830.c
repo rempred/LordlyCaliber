@@ -62,26 +62,17 @@ void func_00127830(s32 refresh)
     }
 
     if (!refresh) {
-        /* Single-pass scopes retain KMC's loop-note allocation and scheduling
-         * context without adding native instructions. */
-        do {
-            special = D_801E7E15[D_8018F481 * 12];
-            descriptor_resource = boot_command_stream_dispatch(0x021AF9F8, 2, -3, special);
-            index = 0;
-            destination = D_801951B0;
-        } while (0);
+        special = D_801E7E15[D_8018F481 * 12];
+        descriptor_resource = boot_command_stream_dispatch(0x021AF9F8, 2, -3, special);
+        index = 0;
+        destination = D_801951B0;
         records = boot_command_stream_dispatch(0x021AF9F8, 2, -3, 0);
         descriptor_resource++;
 
         if (D_801F1070 > 0) {
-            do {
-                flags = (u16 *)(D_801951B0 + 28);
-            } while (0);
+            flags = (u16 *)(D_801951B0 + 28);
             descriptor = descriptor_resource;
-            /* Keep this one-time tail setup before the backward-jump label.
-             * KMC then leaves the packed-byte cursor intact. Starting the
-             * scope after the label instead pins the first byte load ahead
-             * of the copy arguments. The tail cursor is biased to offset0x20. */
+            /* KMC barrier: preserves tail cursor and record_loop register scheduling. */
             do {
                 tail = D_801951B0 + 32;
 record_loop:
@@ -147,7 +138,7 @@ site_loop:
                     scan = buffer_start;
                     do {
                         if ((*units)->location == index) {
-                            /* Preserve the retail counter/cursor allocation. */
+                            /* KMC barrier: preserves counter/cursor register allocation. */
                             do {
                                 *scan++ = unit_index;
                                 count++;
@@ -185,8 +176,7 @@ site_loop:
                     } while (count);
                     goto site_next;
                 }
-                /* Both paths share advance. This single-pass cleanup scope
-                 * retains KMC's allocation weights for the backward loop. */
+                /* KMC barrier: preserves site_loop register allocation weights. */
                 do {
                     FIELD((void *)(0x80190000U + offset), u8, 0x51C5) = 0;
                     FIELD((void *)(0x80190000U + offset), u8 *volatile, 0x51C8) = 0;

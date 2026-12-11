@@ -17,7 +17,7 @@ static inline void show_org_message(s32 a) {
     func_000b48f0(a, f, 1);
 }
 
-u8 func_000bc258();
+u16 func_000bc258(void);
 extern s32 D_801939DC;
 
 void func_000b67ac(void) {

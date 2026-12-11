@@ -1,13 +1,13 @@
-void func_0005a030(void *arg0) {
-    float temp_f0_12;
+void func_0005a030(void *state) {
+    unsigned char *base = (unsigned char *)state;
+    float duration = (float)*(unsigned short *)(base + 0x1E);
 
-    temp_f0_12 = (float) (*(unsigned short *)((signed char *)(arg0) + (0x1E)));
-    (*(float *)((signed char *)(arg0) + (0x5C))) = (float) (*(int *)((signed char *)(arg0) + (0x2C)));
-    (*(float *)((signed char *)(arg0) + (0x60))) = (float) (*(int *)((signed char *)(arg0) + (0x30)));
-    (*(float *)((signed char *)(arg0) + (0x64))) = (float) (*(int *)((signed char *)(arg0) + (0x34)));
-    (*(float *)((signed char *)(arg0) + (0x68))) = (float) (*(int *)((signed char *)(arg0) + (0x38)));
-    (*(float *)((signed char *)(arg0) + (0x6C))) = (float) ((float) ((*(int *)((signed char *)(arg0) + (0x3C))) - (*(int *)((signed char *)(arg0) + (0x2C)))) / temp_f0_12);
-    (*(float *)((signed char *)(arg0) + (0x70))) = (float) ((float) ((*(int *)((signed char *)(arg0) + (0x40))) - (*(int *)((signed char *)(arg0) + (0x30)))) / temp_f0_12);
-    (*(float *)((signed char *)(arg0) + (0x74))) = (float) ((float) ((*(int *)((signed char *)(arg0) + (0x44))) - (*(int *)((signed char *)(arg0) + (0x34)))) / temp_f0_12);
-    (*(float *)((signed char *)(arg0) + (0x78))) = (float) ((float) ((*(int *)((signed char *)(arg0) + (0x48))) - (*(int *)((signed char *)(arg0) + (0x38)))) / temp_f0_12);
+    *(float *)(base + 0x5C) = (float)*(int *)(base + 0x2C);
+    *(float *)(base + 0x60) = (float)*(int *)(base + 0x30);
+    *(float *)(base + 0x64) = (float)*(int *)(base + 0x34);
+    *(float *)(base + 0x68) = (float)*(int *)(base + 0x38);
+    *(float *)(base + 0x6C) = (float)(*(int *)(base + 0x3C) - *(int *)(base + 0x2C)) / duration;
+    *(float *)(base + 0x70) = (float)(*(int *)(base + 0x40) - *(int *)(base + 0x30)) / duration;
+    *(float *)(base + 0x74) = (float)(*(int *)(base + 0x44) - *(int *)(base + 0x34)) / duration;
+    *(float *)(base + 0x78) = (float)(*(int *)(base + 0x48) - *(int *)(base + 0x38)) / duration;
 }

@@ -1,6 +1,6 @@
 #include "common/types.h"
 
-extern void memcpy_aligned(void *dst, void *src, s32 bytes);
+#include "game/boot_memory_copy.h"
 
 void func_002B21B4(s16 left, s16 top, s16 right, s16 bottom, s16 *pixels, s16 *destination)
 {

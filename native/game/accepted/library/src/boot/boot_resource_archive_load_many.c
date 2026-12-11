@@ -2,7 +2,7 @@
 
 extern void func_0000B33C(u32 acquire);
 extern void func_0000C204(void); /* RAM8007C204, not symbol-text arithmetic. */
-extern void func_0000BBC0(u32 key); /* RAM8007BBC0. */
+extern void func_0000BBC0(const u8 *message); /* RAM8007BBC0. */
 extern s32 func_0000F47C(const u8 *name, const u8 *record_name);
 extern void func_0000BC8C(ArcFile *context, u8 *record);
 extern void func_0000BF90(const u8 *name, const u8 *message);
@@ -33,7 +33,7 @@ void boot_resource_archive_load_many(ResourceArchiveInput *input,
                            g_boot_resource_lzss_error_anchor - 0x1F58,
                            input->buffer, (s32)input->size);
     if (handle == 0) {
-        func_0000BBC0(input->field_00);
+        func_0000BBC0((const u8 *)input->field_00);
     }
     /* This order schedules index initialization into the retail null-test delay slot. */
     record_index = 0;

@@ -6,11 +6,11 @@ typedef struct {
     u8 *palette;
 } PanelTextures;
 
-extern u8 D_80187020;
+extern u8 g_high_res_mode;
 void func_00051a50(void *image, u16 width, u16 height, s32 cms, s32 cmt,
                    s32 mask_s, s32 mask_t);
 
-#define TEXTURES ((PanelTextures *)((u8 *)D_8018FDC0 + 0xC8))
+#define TEXTURES ((PanelTextures *)((u8 *)g_panel_list + 0xC8))
 #define EMIT COMBAT_DRAW_PAIR
 #define SYNC() EMIT(0xE7000000, 0)
 
@@ -51,9 +51,9 @@ void func_00058478(u16 selector, s32 left, s32 top, s32 right, s32 bottom)
     u8 *palette;
     s32 style;
     s32 step_shift = 10;
-    s32 coord_shift = (D_80187020 ? 3 : 0) | 2;
+    s32 coord_shift = (g_high_res_mode ? 3 : 0) | 2;
 
-    if (D_80187020) {
+    if (g_high_res_mode) {
         step_shift = 9;
     }
     if (selector & 0xFF00) {

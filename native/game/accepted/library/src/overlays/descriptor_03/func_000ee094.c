@@ -22,7 +22,7 @@ extern s32 D_8018F560, D_8018F568, D_8018F54C;
 extern u8 D_8018F564, D_8018F565, D_8018F56C, D_8018F56D, D_8018F53F;
 extern u8 D_800E7AB8, D_800E7ABA, D_800E7ABB;
 extern u16 g_stage_clock_hour;
-extern u8 D_80196A2E, D_80196A2F;
+extern u8 g_stage_clock_minute, D_80196A2F;
 extern u32 D_8018F818[][3];
 extern u16 D_800E82C8[][0x54];
 extern u8 D_8018F550, D_8018F551, D_8018F552;
@@ -56,7 +56,7 @@ void func_000ee094(int slot)
     if (D_8018F564) D_8018F560++;
     if (D_8018F56C) D_8018F568++;
     if (!(D_800E7ABB & 1)) {
-        D_801ABA58->dayAngle = (g_stage_clock_hour * 60 + D_80196A2E) / 1440.0f * 360.0f + 270.0f;
+        D_801ABA58->dayAngle = (g_stage_clock_hour * 60 + g_stage_clock_minute) / 1440.0f * 360.0f + 270.0f;
         if (D_801ABA58->dayAngle > 360.0f) D_801ABA58->dayAngle -= 360.0f;
         if (D_801ABA58->dayAngle >= 270.0f && D_801ABA58->dayAngle < 272.0f)
             D_8018F53F = (RANDOM_WORD() >> 8) & 3;
@@ -67,7 +67,7 @@ void func_000ee094(int slot)
         D_801ABA58->dayAngle = 75.0f;
         D_8018F53F = 0;
     }
-    D_801ABA58->time = g_stage_clock_hour * 3600 + D_80196A2E * 60 + D_80196A2F;
+    D_801ABA58->time = g_stage_clock_hour * 3600 + g_stage_clock_minute * 60 + D_80196A2F;
     if (D_801ABA58->paused == 255 || D_801ABA58->time == D_801ABA58->previousTime) D_801ABA58->paused = 1;
     else D_801ABA58->paused = 0;
     D_801ABA58->previousTime = D_801ABA58->time;

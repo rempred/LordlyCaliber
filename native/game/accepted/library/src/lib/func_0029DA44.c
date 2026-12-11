@@ -1,50 +1,8 @@
 #include "game/ovl14_scene.h"
 #include "game/boot_command_stream.h"
-typedef unsigned char u8;
-typedef signed short s16;
-typedef signed int s32;
-typedef float f32;
+#include "game/cutscene_scene.h"
+
 void *func_000016C4(void *ptr);
-typedef struct {
-    u8 unk000[0xE8];
-    s32 wE8;
-    s32 wEC;
-    s32 wF0;
-    s32 wF4;
-    s32 wF8;
-    u8 unk0FC[0x20];
-    f32 f11C;
-    f32 f120;
-    f32 f124;
-    s32 w128;
-    f32 f12C;
-    f32 f130;
-    s16 h134;
-    s16 h136;
-    u8 unk138[2];
-    s16 h13A;
-    u8 unk13C;
-    u8 b13D;
-    u8 unk13E[7];
-    u8 b145;
-    u8 b146;
-    u8 b147;
-    u8 unk148;
-    u8 b149;
-} BUnit;
-typedef struct {
-    f32 f0;
-    u8 unk4[4];
-    f32 f8;
-    s16 hC;
-    u8 bE;
-} BObj;
-typedef struct {
-    u8 unk00[0x18];
-    BUnit *units[0x38];
-    BObj *objs[1];
-} Battle;
-extern Battle *g_cutscene_scene_manager;
 extern u8 D_8018FC19;
 extern s16 *D_8022A97C;
 void func_0029D8BC(void);
@@ -73,7 +31,7 @@ s32 D_802276EC(void);
 void D_8022767C(void);
 extern void *D_80238A90;
 extern u8 D_8022A980;
-extern u8 *D_8018FDC0;
+extern u8 *g_panel_list;
 extern s16 D_8018F1A0;
 void func_0029DA44(int unused) {
     D_8017BED4();
@@ -85,9 +43,9 @@ void func_0029DA44(int unused) {
     func_000016C4(D_80238A90);
     D_80238A90 = ((void *)0);
     if (D_8018FC19 != 2) {
-        if ((*(void * *)((u8 *)(g_cutscene_scene_manager) + (0x1BB0))) != ((void *)0)) {
-            func_000016C4((*(void * *)((u8 *)((*(void * *)((u8 *)(g_cutscene_scene_manager) + (0x1BB0)))) + (4))));
-            func_000016C4((*(void * *)((u8 *)(g_cutscene_scene_manager) + (0x1BB0))));
+        if (g_cutscene_scene_manager->field_1B38[30] != ((void *)0)) {
+            func_000016C4((*(void * *)((u8 *)(g_cutscene_scene_manager->field_1B38[30]) + (4))));
+            func_000016C4(g_cutscene_scene_manager->field_1B38[30]);
         }
     }
     func_000016C4(D_8022A97C);
@@ -121,7 +79,7 @@ void func_0029DA44(int unused) {
     D_8022767C();
     func_000016C4(g_cutscene_scene_manager);
     g_cutscene_scene_manager = ((void *)0);
-    D_8018FDC0[0xD2] = 0;
+    g_panel_list[0xD2] = 0;
     D_8018F1A0 = 0;
 }
 extern u8 D_8018FC19;

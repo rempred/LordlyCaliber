@@ -10,7 +10,7 @@ extern void *D_800C4BB8;
 extern void *D_800A8204[3];
 s32 func_00068c88(s32 type, u16 w, u16 h, u8 *data, u8 a, u8 b);
 void bzero(void *p, s32 n);
-extern inline void func_00068bec(u8 *o) {
+static inline void func_00068bec(u8 *o) {
     func_00019e10();
     o[0] = 0;
     o[1] = 1;

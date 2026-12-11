@@ -1,8 +1,11 @@
 typedef unsigned char u8;
 typedef signed int s32;
 
-s32 func_000ba8a8(s32 arg0, s32 outer_index, u8 *entry, s32 result)
+s32 func_000ba8a8(s32 arg0)
 {
+    s32 outer_index;
+    u8 *entry;
+    s32 result;
     s32 offset;
     s32 inner_index;
     s32 sentinel;

@@ -1,67 +1,56 @@
+#include "common/types.h"
 #include "game/battle_predicates.h"
+#include "game/battle_scene.h"
 #include "game/combat_selector.h"
 #include "game/battle_record_flag.h"
 
-typedef signed char s8;
-typedef unsigned char u8;
-typedef signed short s16;
-typedef unsigned short u16;
-typedef signed int s32;
-typedef unsigned int u32;
-typedef signed long long s64;
-typedef unsigned long long u64;
 typedef float f32;
-typedef double f64;
-typedef s32 M2C_UNK;
-typedef s8 M2C_UNK8;
-typedef s16 M2C_UNK16;
-typedef s32 M2C_UNK32;
-typedef s64 M2C_UNK64;
-f32 func_001FF7EC(s16, s16);                                    
-f32 func_002016F4(s32, s32);                                    
-void func_0020BD5C(s32 selector);                                 
+
+f32 func_001FF7EC(s16, s16);
+f32 func_002016F4(s32, s32);
+void func_0020BD5C(s32 selector);
 void *battle_roster_lookup_actor(unsigned int index);
 void func_0021824C(s32 *, s32 *, s32 *, s32 *);
-extern void *g_battle_scene_context;
+
 extern u8 D_801CEAAB;
 
 void func_00218B58(void)
 {
-    s32 sp10;
-    s32 sp14;
-    s32 sp18;
-    s32 sp1C;
-    M2C_UNK var_a1_89;
-    s32 temp_a0_22;
+    s32 side0_outcome;
+    s32 side1_outcome;
+    s32 fade_active;
+    s32 secondary_flag;
+    s32 anim_id;
+    s32 frame_count;
     s32 first_one;
     s32 later_one;
     s32 later_two;
-    s32 var_s1_131;
-    s32 var_s3_221;
-    s32 var_s2_24;
-    s32 var_v1_72;
+    s32 all_offscreen;
+    s32 loop_counter;
+    s32 actor_index;
+    s32 side_outcome;
     BattleRosterRecord *checked_actor;
     BattleRosterRecord *actor;
     s8 *raised_child_slot;
     s8 *child_slot;
-    void *temp_a0_352;
-    Func001F0E64Record *temp_a0_91;
+    void *child_pos_ptr;
+    Func001F0E64Record *child_anim_record;
     void *primary_child;
-    void *temp_v1_288;
-    void *temp_v1_296;
-    void *temp_v1_305;
-    void *temp_v1_313;
-    void *temp_v1_371;
+    void *child_s0_fwd;
+    void *child_s0_back;
+    void *child_s1_fwd;
+    void *child_s1_back;
+    BattleSceneContext *scene_ctx;
 
-    func_0021824C(&sp10, &sp14, &sp18, &sp1C);
-    temp_a0_22 = (*(s32 *)((s8 *)g_battle_scene_context + (0x6048)));
-    var_s2_24 = 0;
-    if (temp_a0_22 != 0) {
+    func_0021824C(&side0_outcome, &side1_outcome, &fade_active, &secondary_flag);
+    frame_count = g_battle_scene_context->phase_timer;
+    actor_index = 0;
+    if (frame_count != 0) {
         goto block_28;
     }
     first_one = 1;
 loop_2:
-    actor = battle_roster_lookup_actor(var_s2_24);
+    actor = battle_roster_lookup_actor(actor_index);
     if (battle_actor_is_absent_or_has_flag_0(actor) != 0) {
         goto block_26;
     }
@@ -69,35 +58,35 @@ loop_2:
         goto block_26;
     }
     if ((actor->hp) != 0) {
-        child_slot = (s8 *) actor;
+        child_slot = (s8 *)actor;
         goto block_10;
     }
-    if ((*(u8 *)((s8 *)g_battle_scene_context + (0x6087))) != first_one) {
+    if (g_battle_scene_context->forced_result_mode != first_one) {
         goto block_7;
     }
     if (battle_actor_is_side_zero(actor) != 0) {
-        child_slot = (s8 *) actor;
+        child_slot = (s8 *)actor;
         goto block_10;
     }
 block_7:
-    if ((*(u8 *)((s8 *)g_battle_scene_context + (0x6087))) != 2) {
+    if (g_battle_scene_context->forced_result_mode != 2) {
         goto block_26;
     }
     if (battle_actor_is_side_one(actor) == 0) {
         goto block_26;
     }
-    child_slot = (s8 *) actor;
+    child_slot = (s8 *)actor;
 block_10:
-    var_s3_221 = (s32) (child_slot + 0xC);
+    loop_counter = (s32)(child_slot + 0xC);
 loop_11:
-    if (*(void **) child_slot == 0) {
+    if (*(void **)child_slot == 0) {
         goto block_25;
     }
     if (battle_actor_is_side_zero(actor) == 0) {
         goto block_16;
     }
-    var_v1_72 = sp10;
-    if ((u32) (var_v1_72 - 1) < 2U) {
+    side_outcome = side0_outcome;
+    if ((u32)(side_outcome - 1) < 2U) {
         goto block_22;
     }
 block_16:
@@ -106,61 +95,61 @@ block_16:
     }
     goto block_25;
 block_18:
-    var_v1_72 = sp14;
-    if ((u32) (var_v1_72 - 1) >= 2U) {
+    side_outcome = side1_outcome;
+    if ((u32)(side_outcome - 1) >= 2U) {
         goto block_25;
     }
 block_22:
-    var_a1_89 = 5;
-    temp_a0_91 = (Func001F0E64Record *)((s8 *) (*(void **) child_slot) + 0x44);
-    if (var_v1_72 != first_one) {
+    anim_id = 5;
+    child_anim_record = (Func001F0E64Record *)((s8 *)(*(void **)child_slot) + 0x44);
+    if (side_outcome != first_one) {
         goto block_24;
     }
-    var_a1_89 = 0xB;
+    anim_id = 0xB;
 block_24:
-    func_001F0E64(temp_a0_91, var_a1_89);
+    func_001F0E64(child_anim_record, anim_id);
 block_25:
     child_slot += 4;
-    if ((u32) child_slot < (u32) var_s3_221) {
+    if ((u32)child_slot < (u32)loop_counter) {
         goto loop_11;
     }
 block_26:
-    var_s2_24 += 1;
-    if (var_s2_24 >= 0x14) {
+    actor_index += 1;
+    if (actor_index >= 0x14) {
         goto block_82;
     }
     goto loop_2;
 block_28:
-    if (sp18 == 0) {
+    if (fade_active == 0) {
         goto block_35;
     }
     if (D_801CEAAB == 0xFF) {
         goto block_52;
     }
-    var_s3_221 = temp_a0_22 - 0x10;
-    temp_a0_22 = var_s3_221 * 4;
-    temp_a0_22 &= (s32) ~temp_a0_22 >> 0x1F;
-    if (temp_a0_22 < 0x100) {
+    loop_counter = frame_count - 0x10;
+    frame_count = loop_counter * 4;
+    frame_count &= (s32)~frame_count >> 0x1F;
+    if (frame_count < 0x100) {
         goto block_32;
     }
-    temp_a0_22 = 0xFF;
+    frame_count = 0xFF;
     goto block_34;
 block_32:
 block_34:
-    D_801CEAAB = (u8) temp_a0_22;
+    D_801CEAAB = (u8)frame_count;
     goto block_53;
 block_35:
-    var_s1_131 = 1;
-    if (sp10 != 0) {
+    all_offscreen = 1;
+    if (side0_outcome != 0) {
         goto block_37;
     }
-    if (sp14 == 0) {
+    if (side1_outcome == 0) {
         goto block_52;
     }
 block_37:
-    var_s3_221 = 0;
+    loop_counter = 0;
 loop_38:
-    checked_actor = battle_roster_lookup_actor(var_s3_221);
+    checked_actor = battle_roster_lookup_actor(loop_counter);
     if (battle_actor_is_absent_or_has_flag_0(checked_actor) != 0) {
         goto block_50;
     }
@@ -170,14 +159,14 @@ loop_38:
     if ((checked_actor->hp) != 0) {
         goto block_45;
     }
-    if ((*(u8 *)((s8 *)g_battle_scene_context + (0x6087))) != 1) {
+    if (g_battle_scene_context->forced_result_mode != 1) {
         goto block_43;
     }
     if (battle_actor_is_side_zero(checked_actor) != 0) {
         goto block_45;
     }
 block_43:
-    if ((*(u8 *)((s8 *)g_battle_scene_context + (0x6087))) != 2) {
+    if (g_battle_scene_context->forced_result_mode != 2) {
         goto block_50;
     }
     if (battle_actor_is_side_one(checked_actor) == 0) {
@@ -187,42 +176,42 @@ block_45:
     if (battle_actor_is_side_zero(checked_actor) == 0) {
         goto block_47;
     }
-    if (((sp10 == 0) | (sp10 == 3)) != 0) {
+    if (((side0_outcome == 0) | (side0_outcome == 3)) != 0) {
         goto block_50;
     }
 block_47:
     if (battle_actor_is_side_one(checked_actor) == 0) {
         goto block_49;
     }
-    if (((sp14 == 0) | (sp14 == 3)) != 0) {
+    if (((side1_outcome == 0) | (side1_outcome == 3)) != 0) {
         goto block_50;
     }
 block_49:
-    var_s1_131 &= 0 - ((u32) (((*(u16 *)((s8 *)(checked_actor->primary_children[0]) + (0x1C))) + 0x18F) & 0xFFFF) >= 0x2BBU);
+    all_offscreen &= 0 - ((u32)(((*(u16 *)((s8 *)(checked_actor->primary_children[0]) + (0x1C))) + 0x18F) & 0xFFFF) >= 0x2BBU);
 block_50:
-    var_s3_221 += 1;
-    if (var_s3_221 < 0x14) {
+    loop_counter += 1;
+    if (loop_counter < 0x14) {
         goto loop_38;
     }
-    if (var_s1_131 == 0) {
+    if (all_offscreen == 0) {
         goto block_53;
     }
 block_52:
     func_0020BD5C(0xA);
     return;
 block_53:
-    var_s3_221 = 0;
-    if (sp10 != 0) {
+    loop_counter = 0;
+    if (side0_outcome != 0) {
         goto block_55;
     }
-    if (sp14 == 0) {
+    if (side1_outcome == 0) {
         goto block_82;
     }
 block_55:
     later_one = 1;
     later_two = 2;
 loop_56:
-    actor = battle_roster_lookup_actor(var_s3_221);
+    actor = battle_roster_lookup_actor(loop_counter);
     if (battle_actor_is_absent_or_has_flag_0(actor) != 0) {
         goto block_81;
     }
@@ -235,22 +224,22 @@ loop_56:
     if ((actor->hp) != 0) {
         goto block_64;
     }
-    if ((*(u8 *)((s8 *)g_battle_scene_context + (0x6087))) != later_one) {
+    if (g_battle_scene_context->forced_result_mode != later_one) {
         goto block_62;
     }
     if (battle_actor_is_side_zero(actor) != 0) {
         goto block_64;
     }
 block_62:
-    if ((*(u8 *)((s8 *)g_battle_scene_context + (0x6087))) != later_two) {
+    if (g_battle_scene_context->forced_result_mode != later_two) {
         goto block_81;
     }
     if (battle_actor_is_side_one(actor) == 0) {
         goto block_81;
     }
 block_64:
-    var_s2_24 = (s32) (func_002016F4((actor->primary_class_id.word), (actor->secondary_class_id.word)) / 2.0f);
-    raised_child_slot = (s8 *) actor;
+    actor_index = (s32)(func_002016F4((actor->primary_class_id.word), (actor->secondary_class_id.word)) / 2.0f);
+    raised_child_slot = (s8 *)actor;
 loop_65:
     if ((*(void **)((s8 *)(raised_child_slot) + (0))) == 0) {
         goto block_80;
@@ -258,66 +247,66 @@ loop_65:
     if (battle_actor_is_side_zero(actor) == 0) {
         goto block_71;
     }
-    if (sp10 != later_one) {
+    if (side0_outcome != later_one) {
         goto block_69;
     }
-    temp_v1_288 = (*(void **)((s8 *)(raised_child_slot) + (0)));
-    (*(u16 *)((s8 *)(temp_v1_288) + (0x1C))) = (u16) ((*(u16 *)((s8 *)(temp_v1_288) + (0x1C))) + var_s2_24);
+    child_s0_fwd = (*(void **)((s8 *)(raised_child_slot) + (0)));
+    (*(u16 *)((s8 *)(child_s0_fwd) + (0x1C))) = (u16)((*(u16 *)((s8 *)(child_s0_fwd) + (0x1C))) + actor_index);
 block_69:
-    if (sp10 != later_two) {
+    if (side0_outcome != later_two) {
         goto block_79;
     }
-    temp_v1_296 = (*(void **)((s8 *)(raised_child_slot) + (0)));
-    (*(u16 *)((s8 *)(temp_v1_296) + (0x1C))) = (u16) ((*(u16 *)((s8 *)(temp_v1_296) + (0x1C))) - var_s2_24);
+    child_s0_back = (*(void **)((s8 *)(raised_child_slot) + (0)));
+    (*(u16 *)((s8 *)(child_s0_back) + (0x1C))) = (u16)((*(u16 *)((s8 *)(child_s0_back) + (0x1C))) - actor_index);
     goto block_79;
 block_71:
-    if (sp14 != later_one) {
+    if (side1_outcome != later_one) {
         goto block_73;
     }
-    temp_v1_305 = (*(void **)((s8 *)(raised_child_slot) + (0)));
-    (*(u16 *)((s8 *)(temp_v1_305) + (0x1C))) = (u16) ((*(u16 *)((s8 *)(temp_v1_305) + (0x1C))) - var_s2_24);
+    child_s1_fwd = (*(void **)((s8 *)(raised_child_slot) + (0)));
+    (*(u16 *)((s8 *)(child_s1_fwd) + (0x1C))) = (u16)((*(u16 *)((s8 *)(child_s1_fwd) + (0x1C))) - actor_index);
 block_73:
-    if (sp14 != later_two) {
+    if (side1_outcome != later_two) {
         goto block_75;
     }
-    temp_v1_313 = (*(void **)((s8 *)(raised_child_slot) + (0)));
-    (*(u16 *)((s8 *)(temp_v1_313) + (0x1C))) = (u16) ((*(u16 *)((s8 *)(temp_v1_313) + (0x1C))) + var_s2_24);
+    child_s1_back = (*(void **)((s8 *)(raised_child_slot) + (0)));
+    (*(u16 *)((s8 *)(child_s1_back) + (0x1C))) = (u16)((*(u16 *)((s8 *)(child_s1_back) + (0x1C))) + actor_index);
 block_75:
-    if (sp18 == 0) {
+    if (fade_active == 0) {
         goto block_79;
     }
-    if (sp1C != 0) {
+    if (secondary_flag != 0) {
         goto block_79;
     }
-    if (sp14 == 0) {
+    if (side1_outcome == 0) {
         goto block_79;
     }
-    var_v1_72 = *(u8 *)((s8 *)(actor) + (0xAB));
-    var_v1_72 -= 4;
-    if (var_v1_72 < 0) {
-        var_v1_72 = 0;
+    side_outcome = *(u8 *)((s8 *)(actor) + (0xAB));
+    side_outcome -= 4;
+    if (side_outcome < 0) {
+        side_outcome = 0;
     }
-    (*(u8 *)((s8 *)(actor) + (0xAC))) = (u8) var_v1_72;
-    (*(u8 *)((s8 *)(actor) + (0xAB))) = (u8) var_v1_72;
+    (*(u8 *)((s8 *)(actor) + (0xAC))) = (u8)side_outcome;
+    (*(u8 *)((s8 *)(actor) + (0xAB))) = (u8)side_outcome;
 block_79:
     primary_child = (*(void **)((s8 *)(raised_child_slot) + (0)));
-    (*(u16 *)((s8 *)((*(void **)((s8 *)(raised_child_slot) + (0)))) + (0x1E))) = (u16) (s32) func_001FF7EC((s16) (*(u16 *)((s8 *)(primary_child) + (0x1C))), (*(s16 *)((s8 *)(primary_child) + (0x20))));
-    (*(u16 *)((s8 *)((*(void **)((s8 *)(raised_child_slot) + (0xC)))) + (0x1C))) = (u16) (*(u16 *)((s8 *)((*(void **)((s8 *)(raised_child_slot) + (0)))) + (0x1C)));
-    (*(u16 *)((s8 *)((*(void **)((s8 *)(raised_child_slot) + (0xC)))) + (0x1E))) = (u16) (*(u16 *)((s8 *)((*(void **)((s8 *)(raised_child_slot) + (0)))) + (0x1E)));
-    temp_a0_352 = (*(void **)((s8 *)(raised_child_slot) + (0)));
-    (*(s32 *)((s8 *)(temp_a0_352) + (4))) = (s32) ((s16) (*(u16 *)((s8 *)(temp_a0_352) + (0x1C))) * 0x1E);
+    (*(u16 *)((s8 *)((*(void **)((s8 *)(raised_child_slot) + (0)))) + (0x1E))) = (u16)(s32)func_001FF7EC((s16)(*(u16 *)((s8 *)(primary_child) + (0x1C))), (*(s16 *)((s8 *)(primary_child) + (0x20))));
+    (*(u16 *)((s8 *)((*(void **)((s8 *)(raised_child_slot) + (0xC)))) + (0x1C))) = (u16)(*(u16 *)((s8 *)((*(void **)((s8 *)(raised_child_slot) + (0)))) + (0x1C)));
+    (*(u16 *)((s8 *)((*(void **)((s8 *)(raised_child_slot) + (0xC)))) + (0x1E))) = (u16)(*(u16 *)((s8 *)((*(void **)((s8 *)(raised_child_slot) + (0)))) + (0x1E)));
+    child_pos_ptr = (*(void **)((s8 *)(raised_child_slot) + (0)));
+    (*(s32 *)((s8 *)(child_pos_ptr) + (4))) = (s32)((s16)(*(u16 *)((s8 *)(child_pos_ptr) + (0x1C))) * 0x1E);
 block_80:
     raised_child_slot += 4;
-    if ((u32) raised_child_slot < (u32) ((s8 *) actor + 0xC)) {
+    if ((u32)raised_child_slot < (u32)((s8 *)actor + 0xC)) {
         goto loop_65;
     }
 block_81:
-    var_s3_221 += 1;
-    if (var_s3_221 < 0x14) {
+    loop_counter += 1;
+    if (loop_counter < 0x14) {
         goto loop_56;
     }
 block_82:
-    temp_v1_371 = g_battle_scene_context;
-    (*(s32 *)((s8 *)(temp_v1_371) + (0x6048))) = (s32) ((*(s32 *)((s8 *)(temp_v1_371) + (0x6048))) + 1);
+    scene_ctx = g_battle_scene_context;
+    scene_ctx->phase_timer = scene_ctx->phase_timer + 1;
     return;
 }

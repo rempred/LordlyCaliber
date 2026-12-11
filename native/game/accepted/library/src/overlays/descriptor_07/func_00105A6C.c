@@ -2,7 +2,7 @@
 extern u8 D_800E9C13, D_8018F481, D_80196A2D;
 extern u8 D_801F105A[], D_80196A34[];
 extern s32 func_801DD244(void);
-extern void func_0004271c(void), func_00131404(void);
+extern void calendar_step_stage_clock(void), func_00131404(void);
 extern void func_0005c090(s32, s32);
 extern s32 func_0005c110(s32);
 
@@ -31,7 +31,7 @@ void func_00105A6C(void)
             u8 old_hour, old_day;
             old_hour = clock[1];
             old_day = clock[7];
-            func_0004271c();
+            calendar_step_stage_clock();
             if (old_hour != clock[1]) {
                 func_00131404();
                 func_0005c090(26, 0);

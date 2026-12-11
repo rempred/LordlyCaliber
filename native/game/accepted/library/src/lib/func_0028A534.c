@@ -2,7 +2,7 @@
 #include "game/combat_draw.h"
 #include "game/combat_draw_commands.h"
 
-/* Volatile access to the shared display-list cursor at D_800E9BA0.
+/* Volatile access to the shared display-list cursor at g_display_list_cursor.
  * It keeps the folded entry's matrix-count and command-pointer loads ordered.
  */
 extern CombatDrawCommand *volatile gTitleCardDisplayListCursor;
@@ -18,7 +18,7 @@ typedef struct CardGraphics {
     CombatDrawVertex *vertices;
 } CardGraphics;
 
-extern CardGraphics *D_800E9BE0;
+extern CardGraphics *g_active_frame_buffers;
 extern volatile u8 D_800A81F0;
 extern volatile u16 D_800C4BE4;
 extern u16 D_800E79E0;
@@ -36,7 +36,7 @@ void func_0028A534(void)
 {
     {
         /* Preserve the KMC order and allocation of the two pool loads. */
-        volatile CardGraphics *graphics = D_800E9BE0;
+        volatile CardGraphics *graphics = g_active_frame_buffers;
         u8 renderState = D_800A81F0;
         u16 matrixCount = D_800C4BE4;
         CombatDrawCommand *command = gTitleCardDisplayListCursor;
@@ -74,7 +74,7 @@ void func_0028A534(void)
     }
 
     {
-        CardGraphics *graphics = D_800E9BE0;
+        CardGraphics *graphics = g_active_frame_buffers;
         u16 matrixCount = D_800C4BE4;
         u16 vertexCount;
 

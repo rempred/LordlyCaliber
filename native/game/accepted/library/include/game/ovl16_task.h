@@ -43,5 +43,5 @@ s32 func_0027B8C0(u16 message, Task27 *task);
 Task27 *func_0027CEDC(s32 (*callback)(u16, Task27 *));
 void func_0027CF50(Task27 *task);
 s16 func_0027CFD4(Find27 *find);
-s32 func_002804D4(Ovl16Scroll *scroll);
+s32 func_8022BD50(Ovl16Scroll *scroll);
 #endif

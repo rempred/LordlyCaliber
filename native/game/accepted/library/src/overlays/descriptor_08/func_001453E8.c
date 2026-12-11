@@ -20,6 +20,7 @@ static __inline__ void set_frame_storage(ResourceFrames *frames, s32 frame_count
     row = frames;
     offset = sizeof(*frames);
 frame:
+    /* KMC barrier: preserves frames register allocation and prevents loop hoisting. */
     do {
         u8 *indices;
         u16 *colors = (u16 *)((u8 *)frames + offset);

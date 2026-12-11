@@ -1,21 +1,8 @@
 #include "common/bcopy.h"
+#include "game/battle_scene.h"
 #include "game/panel_constructor.h"
 
-
-
-
-
 void *func_00001330(unsigned int);
-typedef struct {
-    u8 unk0000[0x1C0];
-    s32 strategy;
-    u8 unk01C4[0x5020];
-    s32 listB[0x36];
-    s32 nB;
-    s32 listA[0x100];
-    s32 nA;
-} Ctx1F;
-extern Ctx1F *g_battle_scene_context;
 void func_001F2E48(signed char *s, s32 side);
 void D_8017C2FC(Panel *);
 signed char *func_0002C950(signed char *dst, signed char *src);
@@ -28,12 +15,12 @@ void func_001F2E48(signed char *s, s32 side) {
     s32 y = 20;
     signed char *buf;
     u8 *w;
-    Ctx1F *c;
+    BattleSceneContext *c;
     if (side != 0) {
         y = 200;
     }
-    if ((*(void * *)((u8 *)(g_battle_scene_context) + (0x57D4))) != ((void *)0)) {
-        D_8017C2FC((*(void * *)((u8 *)(g_battle_scene_context) + (0x57D4))));
+    if (g_battle_scene_context->message_panel != ((void *)0)) {
+        D_8017C2FC(g_battle_scene_context->message_panel);
     }
     func_0002C950((signed char *)g_battle_scene_context + 0x5750, s);
     buf = (signed char *)g_battle_scene_context + 0x5750;
@@ -54,7 +41,7 @@ void func_001F2E48(signed char *s, s32 side) {
     (*(u8 * *)((u8 *)(w) + (0xD0)))[0x5F7] = 0;
     c = g_battle_scene_context;
     (*(s16 *)((u8 *)(w) + (0x18))) = 0xFF;
-    (*(u8 * *)((u8 *)(c) + (0x57D4))) = w;
+    c->message_panel = w;
     (*(u8 *)((u8 *)(c) + (0x57D0))) = 30;
 }
 void D_8017C2FC(Panel *);

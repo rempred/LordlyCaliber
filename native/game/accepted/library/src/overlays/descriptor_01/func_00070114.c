@@ -2,7 +2,7 @@
 void *func_00001330(unsigned int);
 void *func_000016C4(void *ptr);
 void bzero(void *, s32);
-extern inline void FreeModel6E(Model6E *m) {
+static inline void FreeModel6E(Model6E *m) {
     u32 i;
     for (i = 0; i < m->count; i++) {
         func_000016C4(m->parts[i]);

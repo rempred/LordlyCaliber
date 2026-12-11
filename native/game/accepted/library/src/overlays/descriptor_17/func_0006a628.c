@@ -28,7 +28,7 @@ void func_000577a0(s32 x, s32 y);
     CombatDrawCommand *offset; \
     SYNC(); \
     EMIT((SCREEN(right) << 12) | ((0xE4000000 | SCREEN(bottom)) & 0xFF000FFFu), (SCREEN(left) << 12) | SCREEN(top)); \
-    offset = D_800E9BA0++; \
+    offset = g_display_list_cursor++; \
     offset->first = 0xE1000000; \
     offset->second = ((u32)((s16)QUARTER(left) < 0 ? -TEX_MIN(left) : 0) << 16) | (u16)(QUARTER(top) < 0 ? -TEX_MIN(top) : 0); \
     EMIT(0xF1000000, 0x04000400); \
@@ -45,7 +45,7 @@ void func_000577a0(s32 x, s32 y);
     packed_x &= ~(s32)quarter_x >> 31; \
     packed_x &= 0xffc; \
     EMIT((SCREEN(right) << 12) | ((0xE4000000 | SCREEN(bottom)) & 0xFF000FFFu), (((u32)(u16)packed_x) << 12) | SCREEN(top)); \
-    offset = D_800E9BA0++; \
+    offset = g_display_list_cursor++; \
     offset->first = 0xE1000000; \
     offset->second = ((u32)(quarter_x < 0 ? -(quarter_x * 8 < 0 ? quarter_x * 8 : 0) : 0) << 16) | (u16)((s16)(top) < 0 ? -TEX_MIN(top) : 0); \
     EMIT(0xF1000000, 0x04000400); \
@@ -57,7 +57,7 @@ typedef struct {
     s32 left, top, right, bottom;
 } MenuPanelBounds;
 
-extern inline s32 nonnegative_edge(s32 value)
+static inline s32 nonnegative_edge(s32 value)
 {
     return value & (~(s32)(s16)value >> 31);
 }
@@ -115,10 +115,10 @@ void func_0006a628(Panel *panel, s32 index)
             u32 first_word;
             s16 clip_left;
             {
-                CombatDrawCommand *call = D_800E9BA0;
+                CombatDrawCommand *call = g_display_list_cursor;
                 call->first = 0xDE000000;
                 call->second = (u32)D_8019C1F0;
-                D_800E9BA0 = call + 1;
+                g_display_list_cursor = call + 1;
             }
             if (*flags & 2) {
                 D_8019C914 -= 26;
@@ -133,7 +133,7 @@ void func_0006a628(Panel *panel, s32 index)
                 }
             }
             {
-                CombatDrawCommand *color = D_800E9BA0++;
+                CombatDrawCommand *color = g_display_list_cursor++;
                 u32 opacity;
                 ((volatile CombatDrawCommand *)color)->first = 0xFA000000;
                 opacity = D_8019C915;
@@ -146,7 +146,7 @@ void func_0006a628(Panel *panel, s32 index)
             clip_left = left;
             bottom = ((MenuPanelBounds *)panel)->bottom + 3;
             SYNC();
-            scissor = D_800E9BA0++;
+            scissor = g_display_list_cursor++;
             first_word = 0xED000000 | ((s16)left >= 0 ? SCISSOR_COORD(left) << 12 : 0);
             scissor->first = first_word;
             if ((s16)top >= 0) {

@@ -1,11 +1,10 @@
+#include "game/battle_scene.h"
 #include "game/scene_projection.h"
 #include "game/battle_scene_units.h"
 #include "game/formation_panel.h"
 
 extern u8 D_80196AED;
 extern s32 D_801CEAB0;
-extern void *g_battle_scene_context;
-extern void *g_battle_command_stream;
 extern u8 D_801976DA;
 extern u8 D_801976D9;
 extern u8 g_battle_side0_source;
@@ -20,7 +19,7 @@ s32 func_0020BF8C(void);
 void func_00201BAC(void);
 void *func_80070F30(u32 size);
 void func_80093380(void *pointer, s32 size);
-void func_80080998(void *destination, void *source, s32 size);
+#include "game/boot_memory_copy.h"
 void func_00205220(void);
 void func_00204F24(void);
 void func_002057A0(void);
@@ -40,8 +39,8 @@ void func_001F309C(void)
     s32 character_byte_offset;
     s32 index;
     u16 *halfword_cursor;
-    u8 *owner;
-    s32 *state;
+    BattleSceneContext *owner;
+    BattleCommandStream *state;
 
     D_801CEAB0 = D_80196AED;
     if (func_0020BF7C() != 0) {
@@ -54,10 +53,10 @@ void func_001F309C(void)
     }
 
     func_00201BAC();
-    g_battle_scene_context = func_80070F30(0x6094);
-    func_80093380(g_battle_scene_context, 0x6094);
-    g_battle_command_stream = (u8 *)g_battle_scene_context + 0x57E0;
-    *(u8 *)((u8 *)g_battle_scene_context + 0x6084) = 1;
+    g_battle_scene_context = func_80070F30(sizeof(*g_battle_scene_context));
+    func_80093380(g_battle_scene_context, sizeof(*g_battle_scene_context));
+    g_battle_command_stream = (BattleCommandStream *)g_battle_scene_context->field_57E0;
+    g_battle_scene_context->field_6084 = 1;
 
     if ((func_0020BF7C() != 0) || (func_0020BF8C() != 0)) {
         snapshot = func_80070F30(0x298);
@@ -76,7 +75,7 @@ void func_001F309C(void)
             character_byte_offset += 0x38;
             halfword_cursor++;
         } while (index < 100);
-        *(void **)((u8 *)g_battle_scene_context + 0x607C) = snapshot;
+        g_battle_scene_context->field_607C = (s32)snapshot;
     }
 
     func_00205220();
@@ -88,19 +87,19 @@ void func_001F309C(void)
     func_001FB32C();
 
     owner = g_battle_scene_context;
-    *(s32 *)(owner + 0x1C0) = D_80197207[g_battle_side0_source * 25];
+    *(s32 *)&owner->field_01B4[0xC] = D_80197207[g_battle_side0_source * 25];
     func_001F1F20();
 
     state = g_battle_command_stream;
-    state[0] = 0;
-    state[1] = 0;
-    state[2] = 0;
+    state->word_00 = 0;
+    state->elapsed = 0;
+    state->time = 0;
     battle_roster_build_scene_actors(0);
     func_00200480();
     func_0025FBE0();
     func_0020F0BC();
     func_00201108();
-    func_00209774(0, (u8 *)g_battle_command_stream + 0x82F, g_battle_side0_source);
-    func_00209774(1, (u8 *)g_battle_command_stream + 0x848, g_battle_side1_source);
+    func_00209774(0, &g_battle_command_stream->field_82F, g_battle_side0_source);
+    func_00209774(1, g_battle_command_stream->field_848, g_battle_side1_source);
     func_0020BD5C(2);
 }

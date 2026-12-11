@@ -1,7 +1,7 @@
 typedef unsigned short u16;
 typedef signed int s32;
 typedef unsigned int u32;
-void func_000c54c0(s32 k);
+void army_org_play_sound_effect(s32 k);
 s32 func_000b246c(void);
 typedef struct {
     u16 min;
@@ -13,7 +13,7 @@ typedef struct {
     s32 step[6];
 } Steps5FC;
 extern Steps5FC D_801EFF6C;
-void func_000c54c0(s32 se);
+void army_org_play_sound_effect(s32 se);
 void func_000c905c(Spin5FC *c) {
     Steps5FC t = D_801EFF6C;
     s32 step = t.step[c->speed];
@@ -44,6 +44,6 @@ void func_000c905c(Spin5FC *c) {
         c->pos = v;
     }
     if (old != c->pos) {
-        func_000c54c0(2);
+        army_org_play_sound_effect(2);
     }
 }

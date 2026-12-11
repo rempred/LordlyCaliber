@@ -6,7 +6,7 @@ void *func_00001330(unsigned int size);
 void *func_000016C4(void *ptr);
 extern ResourceArchiveTemplate D_801B99A0;
 u32 func_0000A510(u8 *dst, const u8 *src);
-extern inline void ArcInit1CE(ResourceArchiveTemplate *a) {
+static inline void ArcInit1CE(ResourceArchiveTemplate *a) {
     *a = D_801B99A0;
 }
 void *func_001CED40(s32 id, s32 k) {

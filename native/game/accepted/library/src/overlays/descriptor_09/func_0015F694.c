@@ -27,39 +27,39 @@ void func_0015F694(s32 x, s32 y) {
         b = 7 - c;
     }
     {
-        CombatDrawCommand *g = D_800E9BA0++;
+        CombatDrawCommand *g = g_display_list_cursor++;
         g->first = 0xE7000000;
         g->second = 0;
     }
     {
-        CombatDrawCommand *g = D_800E9BA0++;
+        CombatDrawCommand *g = g_display_list_cursor++;
         g->first = 0xFA000000;
         g->second = -1;
     }
     {
-        CombatDrawCommand *g = D_800E9BA0++;
+        CombatDrawCommand *g = g_display_list_cursor++;
         g->first = 0xDE000000;
         g->second = (u32)D_80213648;
     }
     {
-        CombatDrawCommand *g = D_800E9BA0++;
+        CombatDrawCommand *g = g_display_list_cursor++;
         g->first = 0xE3000C00;
         g->second = 0;
     }
     {
-        CombatDrawCommand *g = D_800E9BA0++;
+        CombatDrawCommand *g = g_display_list_cursor++;
         g->first = 0xE200001C;
         g->second = 0x504240;
     }
     {
-        CombatDrawCommand *g = D_800E9BA0++;
+        CombatDrawCommand *g = g_display_list_cursor++;
         g->first = 0xFC119623;
         g->second = 0xFF2FFFFF;
     }
     func_001520E0(D_80212518, D_80212410, 16, 32, 2);
     func_00151F40(x, y + b + 8, 0x3F);
     {
-        CombatDrawCommand *g = D_800E9BA0++;
+        CombatDrawCommand *g = g_display_list_cursor++;
         g->first = 0xE7000000;
         g->second = 0;
     }

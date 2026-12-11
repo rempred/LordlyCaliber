@@ -46,7 +46,7 @@ typedef struct {
     f32 unk40;
     u8 unk44[0x10];
 } FadeCtx;
-extern FbSet *D_800E9BE0;
+extern FbSet *g_active_frame_buffers;
 extern Gfx *gTitleCardDisplayListCursor;
 extern u16 gCardMatrixCount;
 extern u8 D_80216C70[];
@@ -76,14 +76,14 @@ void func_001A3D2C(void) {
     { Gfx *_g = gTitleCardDisplayListCursor++; _g->w0 = (0xE7000000); _g->w1 = (0); };
     { Gfx *_g = gTitleCardDisplayListCursor++; _g->w0 = (0xF5680800); _g->w1 = (0x00014050); };
     { Gfx *_g = gTitleCardDisplayListCursor++; _g->w0 = (0xF2000000); _g->w1 = (0x0007C07C); };
-    guMtxIdent(D_800E9BE0->mtx[gCardMatrixCount]);
-    { Gfx *_g = gTitleCardDisplayListCursor++; _g->w0 = (0xDA380003); _g->w1 = ((u32)D_800E9BE0->mtx[gCardMatrixCount++] - 0x80000000); };
+    guMtxIdent(g_active_frame_buffers->mtx[gCardMatrixCount]);
+    { Gfx *_g = gTitleCardDisplayListCursor++; _g->w0 = (0xDA380003); _g->w1 = ((u32)g_active_frame_buffers->mtx[gCardMatrixCount++] - 0x80000000); };
     { Gfx *_g = gTitleCardDisplayListCursor++; _g->w0 = (0x01004008); _g->w1 = ((u32)D_80216CF0); };
     func_00028F60(scale, ctx->unk3C, ctx->unk40, 0.0f);
     guTranslateF(mf, 159.0f, 119.0f, 0.0f);
     guMtxCatF(scale, mf, mf);
-    guMtxF2L(mf, D_800E9BE0->mtx[gCardMatrixCount]);
-    { Gfx *_g = gTitleCardDisplayListCursor++; _g->w0 = (0xDA380003); _g->w1 = ((u32)D_800E9BE0->mtx[gCardMatrixCount++] - 0x80000000); };
+    guMtxF2L(mf, g_active_frame_buffers->mtx[gCardMatrixCount]);
+    { Gfx *_g = gTitleCardDisplayListCursor++; _g->w0 = (0xDA380003); _g->w1 = ((u32)g_active_frame_buffers->mtx[gCardMatrixCount++] - 0x80000000); };
     { Gfx *_g = gTitleCardDisplayListCursor++; _g->w0 = (0x01004010); _g->w1 = ((u32)(D_80216CF0 + 0x40)); };
     { Gfx *_g = gTitleCardDisplayListCursor++; _g->w0 = (0xDE000000); _g->w1 = ((u32)D_80216D70); };
 }

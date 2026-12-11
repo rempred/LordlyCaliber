@@ -9,7 +9,7 @@ extern char D_801CFDFC[];
 extern int D_801CE8C4;
 int rand(void);
 void *battle_roster_lookup_actor(unsigned int);
-u8 func_0020D434(int);
+u8 battle_formation_row_to_rank(int);
 void func_0020FC7C(BattleRosterRecord *);
 void *func_0002CD70(void *, int, unsigned int);
 void memset_00023780(void *, int);
@@ -73,7 +73,7 @@ void func_001F32C0(int unused)
         }
         actor->actions_used = 0;
         actor->action_limit = (u8)class_get_row_attack_count(actor->primary_class_id.bytes.low,
-            actor->secondary_class_id.bytes.low, func_0020D434(actor->formation_row));
+            actor->secondary_class_id.bytes.low, battle_formation_row_to_rank(actor->formation_row));
     }
     for (index = 0; index < 20; index++)
         func_0020FC7C(battle_roster_lookup_actor(index));

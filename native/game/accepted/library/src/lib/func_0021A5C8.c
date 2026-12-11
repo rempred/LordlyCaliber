@@ -1,14 +1,9 @@
 #include "common/bcopy.h"
 #include "game/battle_roster_side_one.h"
-#include "game/battle_roster_types.h"
+#include "game/battle_scene.h"
 #include "game/class_field_lookups.h"
 #include "game/combat_selector.h"
 #include "game/cutscene_panels.h"
-
-typedef struct {
-    u8 pad[0x814];
-    s32 field_814;
-} BattleResolutionView;
 
 typedef struct TerminalBridgeState TerminalBridgeState;
 
@@ -28,39 +23,15 @@ typedef struct BattleChildSlotPair {
     void *secondary;
 } BattleChildSlotPair;
 
-typedef struct BattleSceneSnapshot {
-    u8 prefix[0x1C4];
-    BattleRosterRecord roster[20];
-    u8 field_1524[0x3C00];
-    u8 field_5124[0x19C];
-    u8 field_52C0[0x400];
-    s32 field_56C0;
-    u8 field_56C4[0x110];
-    Panel *message_panel;
-    u8 field_57D8[0x870];
-    s32 phase;
-    u8 field_604C[4];
-    s32 phase_ticks;
-    u8 field_6054[0x20];
-    u8 field_6074;
-    u8 field_6075[0x12];
-    u8 field_6087;
-    u8 field_6088[0x0C];
-} BattleSceneSnapshot;
-
-/* The native scene pointer is reread after calls and indirect writes. */
-extern u8 *g_battle_scene_context;
-extern u8 *g_battle_command_stream;
 extern s32 D_801CE8C4;
 extern char D_801E675C[];
 #define FLEE_FORMAT (D_801E675C + 0x10)
-
 
 extern void func_0021EAF0(TerminalBridgeState *state);
 extern void func_001F2E48(s8 *text, s32 side);
 extern float func_001FF7EC(s16 x, s16 z);
 extern float func_002016F4(s32 source_art, s32 owner_context);
-extern void func_00232D7C(void);
+extern void battle_build_command_stream(void);
 extern void func_0020BD5C(s32 selector);
 extern void battle_roster_write_back_members(void);
 extern void *resource_alloc(u32 bytes);
@@ -68,27 +39,27 @@ extern void *resource_free(void *resource);
 extern s32 sprintf(char *buffer, const char *format, ...);
 extern s32 rand(void);
 
-#define SCENE ((BattleSceneSnapshot *)g_battle_scene_context)
+#define SCENE g_battle_scene_context
 
 void func_0021A5C8(void)
 {
     s8 message[0x80];
     BattleRosterRecord *actor;
-    BattleSceneSnapshot *snapshot;
+    BattleSceneContext *snapshot;
     u8 saved_resolution_byte;
-    s32 phase = SCENE->phase;
+    s32 phase = SCENE->phase_timer;
     switch (phase) {
     case 0: {
         BattleRosterRecord *lead = (BattleRosterRecord *)battle_roster_find_first_side_one();
         sprintf((char *)message, FLEE_FORMAT, class_get_name(lead->primary_class_id.bytes.low,
                                                            lead->secondary_class_id.bytes.low));
         func_001F2E48(message, 0);
-        SCENE->phase_ticks = 60;
-        SCENE->phase++;
+        SCENE->slot_6050.phase_ticks = 60;
+        SCENE->phase_timer++;
         break;
     }
     case 1:
-        if (--SCENE->phase_ticks) {
+        if (--SCENE->slot_6050.phase_ticks) {
             s32 child_index;
             void **child_slot;
             actor = (BattleRosterRecord *)battle_roster_find_first_side_one();
@@ -178,23 +149,24 @@ move_child:
                     goto move_child;
                 }
             }
-            ((u8 *)actor)[0xAB] = ((u8 *)actor)[0xAC] = SCENE->phase_ticks * 255 / 60;
+            ((u8 *)actor)[0xAB] = ((u8 *)actor)[0xAC] = SCENE->slot_6050.phase_ticks * 255 / 60;
             break;
         }
         ((u8 *)battle_roster_find_first_side_one())[0xAB] = 0;
-        SCENE->field_6088[0] = 0;
-        SCENE->field_6087 = 2;
+        SCENE->field_6088 = 0;
+        SCENE->forced_result_mode = 2;
         D_801CE8C4 = phase;
         snapshot = resource_alloc(sizeof(*snapshot));
-        ((BattleResolutionView *)g_battle_command_stream)->field_814 = 0;
+        g_battle_command_stream->length = 0;
         memcpy(SCENE, snapshot, sizeof(*snapshot));
-        saved_resolution_byte = g_battle_command_stream[0x82E];
-        func_00232D7C();
-        g_battle_command_stream[0x82E] = saved_resolution_byte;
+        saved_resolution_byte = g_battle_command_stream->resolution_byte;
+        battle_build_command_stream();
+        g_battle_command_stream->resolution_byte = saved_resolution_byte;
 
         memcpy(snapshot->roster, SCENE->roster, sizeof(snapshot->roster));
         memcpy(snapshot->field_1524, SCENE->field_1524, sizeof(snapshot->field_1524));
-        memcpy(snapshot->field_5124, SCENE->field_5124, sizeof(snapshot->field_5124));
+        memcpy(&snapshot->root_node, &SCENE->root_node,
+               sizeof(snapshot->root_node) + sizeof(snapshot->field_5134));
         memcpy(snapshot->field_52C0, SCENE->field_52C0, sizeof(snapshot->field_52C0));
         SCENE->field_56C0 = snapshot->field_56C0;
         resource_free(snapshot);

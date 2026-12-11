@@ -1,5 +1,6 @@
 #include "game/scenario_19c760.h"
 #include "game/map_unit.h"
+#include "game/stage_site.h"
 extern s32 D_801F3658;
 extern s32 D_801F0DE0;
 extern u8 D_801F0FDF;
@@ -7,10 +8,6 @@ extern u8 D_801F0FE0;
 extern u8 D_801F0FE1;
 extern u8 D_801969BA[];
 extern void *D_8021B444;
-extern struct {
-    u16 flags;
-    u8 rest[0x22];
-} g_stage_site_records[];
 s32 D_801DA228(void *u);
 s32 D_801DADF0(void *u);
 s32 D_801DD244(void);

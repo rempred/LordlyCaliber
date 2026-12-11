@@ -26,7 +26,7 @@ u8 func_000bb9f4(Character *c) {
     s32 bit = 1;
     u8 n;
     for (i = 0, n = 0; i < 4; i++, bit <<= 1) {
-        if ((u16)D_801EF288[i](c->cls, c->baseCls) != 0) {
+        if ((u16)g_army_org_default_equipment_getters[i](c->cls, c->baseCls) != 0) {
             if (!(D_8016D2A8(c->cls, c->baseCls) & bit)) {
                 n++;
             }

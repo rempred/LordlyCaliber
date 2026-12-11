@@ -15,7 +15,7 @@ typedef struct {
     void *p1;
     u8 (*mtx)[0x40];
 } FbSetFA5;
-extern FbSetFA5 *D_800E9BE0;
+extern FbSetFA5 *g_active_frame_buffers;
 extern u16 gCardMatrixCount;
 void guMtxF2L(f32 mf[4][4], void *m);
 void guTranslateF(f32 mf[4][4], f32 x, f32 y, f32 z);
@@ -51,9 +51,9 @@ void func_000FDD24(SpriteFA5 *o) {
             _g->w1 = (u8)o->alpha;
         }
         guTranslateF(mf, o->x, o->y, 0.0f);
-        guMtxF2L(mf, D_800E9BE0->mtx[gCardMatrixCount]);
+        guMtxF2L(mf, g_active_frame_buffers->mtx[gCardMatrixCount]);
         gTitleCardDisplayListCursor->w0 = 0xDA380000;
-        gTitleCardDisplayListCursor->w1 = (u32)D_800E9BE0->mtx[gCardMatrixCount];
+        gTitleCardDisplayListCursor->w1 = (u32)g_active_frame_buffers->mtx[gCardMatrixCount];
         gCardMatrixCount++;
         gTitleCardDisplayListCursor++;
         func_000fcd70(o->model, 0, 0);

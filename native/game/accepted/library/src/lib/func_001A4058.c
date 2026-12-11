@@ -54,13 +54,13 @@ s16 D_801AB0FC(u16 a, s32 b);
 void D_800EA7E4(SoundChannel *ch, s32 v);
 void D_8017BED4(void);
 void D_801C9AA4(void);
-extern inline void func_80214F80_ovl_1A2C20(void) {
+static inline void func_80214F80_ovl_1A2C20(void) {
     D_80216F8C = D_801AB0FC(*D_801AB850, 0x3C);
     g_state_slot_records[D_80216F8C].unk89 = 9;
     D_80216F70 |= 0x20;
     D_800EA7E4((SoundChannel *)g_bgm_sound_channel, 300);
 }
-extern inline void func_8021562C_ovl_1A2C20(void) {
+static inline void func_8021562C_ovl_1A2C20(void) {
     CamSave *cs = &D_80216BE0->cs;
     *cs->cam = *cs->saved;
     func_000016C4((u8 *)cs->saved);

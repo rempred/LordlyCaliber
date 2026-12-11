@@ -26,7 +26,7 @@ extern f32 D_801F0D98[];
 extern f32 D_801F0D9C[];
 extern f32 D_801F0DA0[];
 extern f32 D_801F0DA4[];
-extern void func_00129948(const void *unit);
+extern void map_unit_set_squad_deployed_flag(const void *unit);
 
 /* Complete logical body; original four-byte physical lead stays in ASM. */
 void func_00120BC0(RuntimeUnit *unit, f32 arg1, f32 arg2, f32 arg3, s32 arg4)
@@ -49,7 +49,7 @@ void func_00120BC0(RuntimeUnit *unit, f32 arg1, f32 arg2, f32 arg3, s32 arg4)
     unit->unk_18 = 0.75f;
     unit->unk_1C = 0.75f;
     unit->unk_00 |= 1;
-    func_00129948(unit);
+    map_unit_set_squad_deployed_flag(unit);
     unit->unk_84 = -1;
     unit->unk_80 = -1;
     unit->unk_91 = 0;

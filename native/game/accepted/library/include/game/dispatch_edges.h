@@ -2,6 +2,7 @@
 #define OB64_DISPATCH_EDGES_H
 
 #include "common/types.h"
+#include "game/cutscene_scene.h"
 #include "game/resource_dispatcher.h"
 
 typedef struct {
@@ -18,12 +19,6 @@ typedef struct {
     u8 mask, active;
 } DispatchEdges;
 
-typedef struct {
-    u8 fields00[0x1AC0];
-    DispatchEdgePosition *records[30];
-} DispatchEdgeScene;
-
-extern DispatchEdges *D_8022A970;
-extern DispatchEdgeScene *g_cutscene_scene_manager;
+extern DispatchEdges *g_cutscene_dispatch_state;
 
 #endif

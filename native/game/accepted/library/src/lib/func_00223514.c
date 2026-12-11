@@ -28,7 +28,7 @@ void D_801D9F30(s32 a, s32 b, void *c);
 s32 D_801C8E9C(void *u);
 void D_801D9FF0(s32 a, s32 b, void *c, s32 d, s32 e, s32 f, s32 g);
 void D_801D9F8C(s32 a, s32 b, void *c, s32 d, s32 e);
-extern inline s32 func_002224F4(void) {
+static inline s32 func_002224F4(void) {
     s32 r;
     D_801D90E0();
     D_80172394();
@@ -36,13 +36,13 @@ extern inline s32 func_002224F4(void) {
     D_801707F4();
     return r;
 }
-extern inline s32 func_0022257C(void *record, s32 a, s32 *c) {
+static inline s32 func_0022257C(void *record, s32 a, s32 *c) {
     union { Blob50 copy; Func001F0E64Record selector; Func001F197CState evaluator; } local;
     local.copy = *(Blob50 *)record;
     D_801AD9D4(&local.selector, a);
     return D_801AE4EC(*(void **)(*(u8 **)((u8 *)record + 0x4C) + 0x40), &local.evaluator, c);
 }
-extern inline s32 CanUse222(u8 *u, u32 f) {
+static inline s32 CanUse222(u8 *u, u32 f) {
     s32 r = 0;
     s32 k = D_801C8B08();
     if (f & 0x8000) {

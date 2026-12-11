@@ -39,7 +39,7 @@ u16 func_00152CD8(u8 side, u8 idx, u8 slot);
 typedef struct {
     f32 v[3];
 } Mult151;
-extern inline s16 ItemBonus151(u8 side, u8 idx, u8 k) {
+static inline s16 ItemBonus151(u8 side, u8 idx, u8 k) {
     u8 cls;
     u8 base;
     s16 sum = 0;

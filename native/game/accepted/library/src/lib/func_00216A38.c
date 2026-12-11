@@ -1,4 +1,4 @@
-#include "common/types.h"
+#include "game/battle_scene.h"
 #include "game/combat_draw_commands.h"
 #include "game/image_1f_view.h"
 #include "game/indexed_record_lookup.h"
@@ -15,13 +15,12 @@ extern struct Opt1F *func_001F21A4(s32);
 extern void func_001F913C(Size1F *, s32, s32);
 extern void func_0004ef34(void *, s32, s32);
 extern void func_000577a0(s32, s32);
-extern u8 *g_battle_scene_context;
 extern struct Opt1F D_801CE900[];
 extern u16 D_801939B8[];
 extern u8 D_801939CC, D_801E66C0[], D_801E66C8[];
 #define PAIR COMBAT_DRAW_PAIR
 #define ACTIVE(slot) event_flag_test(D_801CE900[slot].flag)
-#define SELECTED g_battle_scene_context[0x57DC]
+#define SELECTED ((u8)g_battle_scene_context->field_57DC)
 #define XY(x,y) (COMBAT_DRAW_FIELD((x)*4,12,12) | COMBAT_DRAW_FIELD((y)*4,0,12))
 #define RECT(x,y) (0xE4000000 | COMBAT_DRAW_FIELD((x)*4,12,12) | COMBAT_DRAW_FIELD((y)*4,0,12))
 #define PAL(image) ((u8 *)(image) + (func_00201E08((image)->unk0[3], (image)->w, (image)->h) + 8))
@@ -40,7 +39,7 @@ void func_00216A38(void)
     u8 *tiles;
     s32 tile_offset;
 
-    if (!*(s32 *)(g_battle_scene_context + 0x57D8))
+    if (!*(s32 *)g_battle_scene_context->field_57D8)
         return;
     bar = func_001F0A9C(0x3A53A0);
     frame = func_001F0A9C(0x3A3DD8);
@@ -137,7 +136,7 @@ void func_00216A38(void)
             y += 17;
         }
     }
-    if (*(s32 *)(g_battle_scene_context + 0x6080) & 0x20) {
+    if (g_battle_scene_context->field_6080 & 0x20) {
         y = top + 24;
         for (slot = 0; (u32)slot < 6; slot++) {
             if (ACTIVE(slot)) {

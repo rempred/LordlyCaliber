@@ -7,15 +7,15 @@ typedef struct Node {
     u8 unk08[0xE];
     u16 id;
 } Node;
-extern Node *D_8018FDC0;
+extern Node *g_panel_list;
 void func_00051e10(void) {
     Node *n;
     Node *t;
     Node *h;
-    if (D_8018FDC0 == ((void *)0)) {
+    if (g_panel_list == ((void *)0)) {
         return;
     }
-    n = D_8018FDC0->next;
+    n = g_panel_list->next;
     while (n != ((void *)0)) {
         t = n;
         if ((*(void * *)((u8 *)(n) + (0xD0))) != ((void *)0)) {
@@ -24,11 +24,11 @@ void func_00051e10(void) {
         n = n->next;
         func_000016C4(t);
     }
-    func_000016C4((*(void * *)((u8 *)(D_8018FDC0) + (0xCC))));
-    func_000016C4((*(void * *)((u8 *)(D_8018FDC0) + (0xC8))));
-    h = D_8018FDC0;
+    func_000016C4((*(void * *)((u8 *)(g_panel_list) + (0xCC))));
+    func_000016C4((*(void * *)((u8 *)(g_panel_list) + (0xC8))));
+    h = g_panel_list;
     (*(u16 *)((u8 *)(h) + (0))) = 0;
     h->next = ((void *)0);
     func_000016C4(h);
-    D_8018FDC0 = ((void *)0);
+    g_panel_list = ((void *)0);
 }

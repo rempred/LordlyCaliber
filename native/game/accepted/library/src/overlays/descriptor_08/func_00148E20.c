@@ -6,7 +6,7 @@ typedef struct {
     u32 pad[2];
     u8 (*matrices)[64];
 } MarkerMatrixBank;
-extern MarkerMatrixBank *D_800E9BE0;
+extern MarkerMatrixBank *g_active_frame_buffers;
 extern u16 D_800C4BE4, D_800E7A0E;
 extern u8 *g_scenario_resource_containers[], D_800E7AC2, D_801FD0D4[];
 extern CombatDrawCommand D_801FD0E8[];
@@ -19,7 +19,7 @@ extern void func_00145D18(void);
 extern float sinf(float angle), func_00020bf0(float angle);
 extern void guMtxL2F(float matrix[4][4], void *fixed);
 
-static __inline__ s32 marker_for_unit(DisplayUnit *selected_unit)
+static __inline__ s32 marker_for_unit(MapUnit *selected_unit)
 {
     s32 i;
     for (i = 0; i < D_801FDA32; i++) {
@@ -51,7 +51,7 @@ void func_00148E20(u8 mode, Ovl08Camera *camera)
     u8(*pool)[64];
     u16 next_matrix;
     next_matrix = D_800C4BE4;
-    pool = D_800E9BE0->matrices;
+    pool = g_active_frame_buffers->matrices;
     D_801FDA5A = mode;
     COMBAT_DRAW_PAIR(0xDE000000, (u32)D_801FD0E8);
     D_801FDA64 = pool + next_matrix;
@@ -108,7 +108,7 @@ void func_00148E20(u8 mode, Ovl08Camera *camera)
             }
         }
         offset = (marker->flags & 0x8000) ? 0.15f : 0.0f;
-        guMtxL2F(matrix, D_800E9BE0->matrices[D_800E7A0E]);
+        guMtxL2F(matrix, g_active_frame_buffers->matrices[D_800E7A0E]);
         OVL08_PROJECTION(marker)->depth =
             0x3FE0 + (s32)((matrix[0][2] * projected.x + matrix[1][2] * projected.y +
                             matrix[2][2] * (projected.z + offset) + matrix[3][2]) *
@@ -142,7 +142,7 @@ void func_00148E20(u8 mode, Ovl08Camera *camera)
         Ovl08Marker *selected, *marker;
         s32 i;
         s32 n;
-        DisplayUnit *selected_unit = g_map_unit_ptrs[D_801F3658];
+        MapUnit *selected_unit = g_map_unit_ptrs[D_801F3658];
         i = marker_for_unit(selected_unit);
         selected = D_801FDA34[i];
         for (i = 0, n = 0; i < D_801FDA32; i++) {
@@ -160,6 +160,6 @@ void func_00148E20(u8 mode, Ovl08Camera *camera)
     }
     if (count > 0)
         func_00148864(count, visible);
-    D_800C4BE4 += D_801FDA64 - (D_800E9BE0->matrices + D_800C4BE4);
+    D_800C4BE4 += D_801FDA64 - (g_active_frame_buffers->matrices + D_800C4BE4);
     resource_free(visible);
 }

@@ -116,7 +116,7 @@ u8 func_00191E50(void)
         *(Panel **)(u32)&D_8021B2D4 = func_00051eb0(0, 0, func_00192B50, 0x18, 0xD6, 0x20, 0xDE, 0x18, 0xA2, 0xEE, 0xDE);
         D_8021B2D4->field22 = 0;
         D_8021B2D4->flags |= 8;
-        D_8021B2DC = func_00051f74(0, 0, func_001936F4, 0x14, 0xA, 0x12C, 0xE6);
+        D_8021B2DC = panel_create(0, 0, func_001936F4, 0x14, 0xA, 0x12C, 0xE6);
         D_8021B2DC->flags |= 3;
         D_8021B309 = func_0014F300(D_8021B2E0);
         func_00194C50(0, 0);
@@ -264,7 +264,7 @@ u8 func_00191E50(void)
         if (!D_8021B2D0) {
             func_00052284(D_8021B2D4);
             func_00052284(D_8021B2D8);
-            if (D_8021B2DC) func_000521fc(D_8021B2DC);
+            if (D_8021B2DC) panel_destroy(D_8021B2DC);
         } else if (D_8021B2D0 >= 9) {
             func_00194F6C();
             resource_free(D_8021B314);

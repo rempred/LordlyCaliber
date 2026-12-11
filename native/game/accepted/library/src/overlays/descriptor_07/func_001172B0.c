@@ -46,10 +46,10 @@ extern s32 func_0004813C(s32);
 extern s32 func_0005c110(s32);
 extern void func_00118644(u8, s32);
 struct DeploymentUnit;
-extern void func_0012F140(struct DeploymentUnit *);
-extern void func_0012F8C0(struct DeploymentUnit *);
+extern void map_unit_leave_or_disband_legion(struct DeploymentUnit *);
+extern void map_unit_trim_legion_to_soldier_capacity(struct DeploymentUnit *);
 extern s32 func_0012FBB8(s32, s32);
-extern void func_0012FDFC(s32);
+extern void stage_site_penalize_chaos_frame(s32);
 extern void func_00131050(void);
 extern void func_0013A3D8(MapUnit *, s32);
 extern void func_0015DF10(u32);
@@ -133,7 +133,7 @@ void func_001172B0(void)
                     D_801F3680 = -1;
                 }
                 unit->pending &= ~0x8000;
-                func_0012F140((struct DeploymentUnit *)unit);
+                map_unit_leave_or_disband_legion((struct DeploymentUnit *)unit);
             }
             handled = 1;
             break;
@@ -154,7 +154,7 @@ void func_001172B0(void)
                     D_801F3680 = -1;
                 }
                 unit->pending &= ~0x40000;
-                func_0012F8C0((struct DeploymentUnit *)unit);
+                map_unit_trim_legion_to_soldier_capacity((struct DeploymentUnit *)unit);
             }
             handled = 1;
             break;
@@ -561,7 +561,7 @@ void func_001172B0(void)
                 D_801F36D0 = 0x1B;
                 D_801F3674 = 2;
                 D_801F365D |= 1;
-                func_0012FDFC(unit->target);
+                stage_site_penalize_chaos_frame(unit->target);
             }
         }
     }

@@ -11,12 +11,12 @@ typedef struct {
     u8 (*matrices)[64];
 } MapFrame;
 
-extern MapFrame *D_800E9BE0;
+extern MapFrame *g_active_frame_buffers;
 extern u16 gCardMatrixCount;
 extern u8 D_801F0BA0[], D_801F0B00, D_8018F481, D_801E8240[];
-extern Q7Unit *D_801AB850;
+extern MapUnit *D_801AB850;
 extern u16 g_stage_clock_hour, D_801EACB0;
-extern u8 D_80196A2E;
+extern u8 g_stage_clock_minute;
 extern u8 D_801E8134[], D_801EACA0[], D_801EAC60[], D_801E9210[], D_801E9250[];
 extern u8 D_80186BD0[], D_801E91F0[], D_801E9C50[], D_801E9450[], D_801E9FB0[];
 extern u8 D_801EA4F0[], D_801EA6B0[];
@@ -64,7 +64,7 @@ extern void func_00113A90(s32, s32, s32, s32, s32, s32, s32, s32);
         PAIR(0xE200001C, 0x00504240); \
         PAIR(0xFCFF9BFF, 0xFF34FE7F); \
     }
-#define MATRIX(op) PAIR(op, (u32)D_800E9BE0->matrices[gCardMatrixCount++] - 0x80000000)
+#define MATRIX(op) PAIR(op, (u32)g_active_frame_buffers->matrices[gCardMatrixCount++] - 0x80000000)
 #define NONNEGATIVE(v) ((v) > 0 ? (v) : 0)
 #define SCISSOR_MIN(v) ((v) < 0 ? 0 : FIX12(v))
 #define SCISSOR_MAX(v, limit) ((v) == (limit) ? ((limit) - 1) * 4 : FIX12(v))
@@ -95,7 +95,7 @@ void func_00115440(void)
     u8 map_alpha;
     u16 flags;
     u8 outline_alpha, selected_site, unit_alpha;
-    Q7Unit *unit;
+    MapUnit *unit;
     s32 view_left, view_top;
     f32 focus_x, focus_y;
     s32 stage_left, stage_top;
@@ -105,7 +105,7 @@ void func_00115440(void)
 
     D_801F0B00 = 0;
     for (index = 0; index < 4; index++) {
-        offset_row = D_801AB850->source_index + D_8018F481 * 3;
+        offset_row = D_801AB850->squad_index + D_8018F481 * 3;
         offset_index = offset_row * 4 + index;
         target_offset = D_801E8240[offset_index];
         if (D_801F0BA0[index] != target_offset) {
@@ -115,7 +115,7 @@ void func_00115440(void)
     }
 
     /* The palette intensity follows the clock in two twelve-hour ramps. */
-    minutes = g_stage_clock_hour * 60 + D_80196A2E;
+    minutes = g_stage_clock_hour * 60 + g_stage_clock_minute;
     day_fraction = minutes <= 720 ? minutes / 720.0f : (1440 - minutes) / 720.0f;
     if (func_801DD208())
         map_alpha = day_fraction * 100.0f + 120.0f;
@@ -132,9 +132,9 @@ void func_00115440(void)
         else
             D_801EACB0 += 25;
     }
-    func_000225d0(D_800E9BE0->matrices[gCardMatrixCount], -160, 160, -120, 120, 1, 2000, 1);
+    func_000225d0(g_active_frame_buffers->matrices[gCardMatrixCount], -160, 160, -120, 120, 1, 2000, 1);
     MATRIX(0xDA380007);
-    func_000210c0(D_800E9BE0->matrices[gCardMatrixCount], 160, 120, 60, 160, 120, 0, 0, 1, 0);
+    func_000210c0(g_active_frame_buffers->matrices[gCardMatrixCount], 160, 120, 60, 160, 120, 0, 0, 1, 0);
     MATRIX(0xDA380005);
     PAIR(0xDC080008, (u32)D_801EACA0);
     SYNC();
@@ -174,7 +174,7 @@ void func_00115440(void)
         left = 0;
     SYNC();
     {
-        CombatDrawCommand *cmd = D_800E9BA0++;
+        CombatDrawCommand *cmd = g_display_list_cursor++;
         cmd->first = 0xED000000 | (SCISSOR_MIN(NONNEGATIVE(left)) << 12) | SCISSOR_MIN(top);
         cmd->second = (SCISSOR_MAX(NONNEGATIVE(right), 320) << 12) | SCISSOR_MAX(bottom, 240);
     }
@@ -182,7 +182,7 @@ void func_00115440(void)
     for (index = 0; index < 32; index++) {
         TEXTURE(g_scenario_resource_containers.images[g_scenario_resource_containers.index] + index * 2048, 0x073FF040, 0xF5484000, 0x003FC01C);
         guTranslateF(local.matrix, center_x - offset_x, center_y - (index * 3.0f + offset_y), 0);
-        guMtxF2L(local.matrix, D_800E9BE0->matrices[gCardMatrixCount]);
+        guMtxF2L(local.matrix, g_active_frame_buffers->matrices[gCardMatrixCount]);
         MATRIX(0xDA380003);
         PAIR(0x01004008, (u32)D_801EAC60);
         PAIR(0x06000204, 0x406);
@@ -293,8 +293,8 @@ void func_00115440(void)
             unit_x = MAP_X(local.unit_position[0]);
             unit_y = MAP_Y(local.unit_position[2]);
         } else {
-            unit_x = unit->cell % 64;
-            unit_y = unit->cell / 64;
+            unit_x = unit->map_cell % 64;
+            unit_y = unit->map_cell / 64;
         }
         unit_x = unit_x * 1.5f + D_801F0BC4[0] - offset_x;
         unit_y = unit_y * 1.5f + D_801F0BC4[1] + offset_y;

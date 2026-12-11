@@ -1,8 +1,8 @@
 #include "game/army_records.h"
 #include "game/map_unit.h"
 #include "game/runtime_unit_source.h"
+#include "game/stage_site.h"
 
-extern u16 g_stage_site_records[][18];
 extern u8 D_801971F2[][25];
 extern u16 D_80193BD8[][28];
 extern u16 D_80195578[][26];
@@ -86,7 +86,7 @@ s32 func_0012F530(void *unitView)
                 u32 source_index = row->squads[slot];
                 if (source_index != 0xFF) {
                     s32 field74 = g_map_unit_ptrs[source_index]->location;
-                    if (field74 != -1 && (g_stage_site_records[field74][0] & 0x10)) {
+                    if (field74 != -1 && (g_stage_site_records[field74].flags & 0x10)) {
                         break;
                     }
                 }
@@ -116,7 +116,7 @@ s32 func_0012F530(void *unitView)
         } else {
             /* A value-producing expression keeps the retail shared return. */
             result = unit->field74 == -1 ? 1 :
-                !(g_stage_site_records[unit->field74][0] & 0x10) ? 1 :
+                !(g_stage_site_records[unit->field74].flags & 0x10) ? 1 :
                 D_801971F2[unit->source_index][0] == 1 ? 1 : 5;
         }
     }

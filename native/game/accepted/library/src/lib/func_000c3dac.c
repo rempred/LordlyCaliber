@@ -1,7 +1,7 @@
 #include "game/character_record.h"
 
-extern u8 D_801EF3B8[], D_801EF3B0[], D_80196A76[];
-extern u16 D_801EF2CC[];
+extern u8 D_801EF3B8[], D_801EF3B0[], g_unlocked_class_flags[];
+extern u16 g_class_change_table[];
 u8 func_000c3900(u8 character, u8 class_id);
 
 void func_000c3dac(void)
@@ -17,18 +17,18 @@ void func_000c3dac(void)
             selected = row->secondary_class_id;
         if ((primary != 0) & (selected < 81U)) {
             class_id = selected;
-            if (!(D_80196A76[class_id / 8] & D_801EF3B0[class_id % 8]))
-                D_80196A76[class_id / 8] |= D_801EF3B0[class_id % 8];
+            if (!(g_unlocked_class_flags[class_id / 8] & D_801EF3B0[class_id % 8]))
+                g_unlocked_class_flags[class_id / 8] |= D_801EF3B0[class_id % 8];
         }
     }
 
-    entry = D_801EF2CC;
+    entry = g_class_change_table;
     class_id = 0;
     do {
-        if (!(D_80196A76[class_id / 8] & D_801EF3B0[class_id % 8])) {
+        if (!(g_unlocked_class_flags[class_id / 8] & D_801EF3B0[class_id % 8])) {
             for (character = 1; character < 99; character++) {
                 if (func_000c3900(character, class_id))
-                    D_80196A76[class_id / 8] |= D_801EF3B0[class_id % 8];
+                    g_unlocked_class_flags[class_id / 8] |= D_801EF3B0[class_id % 8];
             }
         }
         class_id++;

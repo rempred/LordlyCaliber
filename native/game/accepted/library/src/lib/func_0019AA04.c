@@ -3,7 +3,7 @@
 
 typedef struct { u32 w0, w1; } ShopGfx;
 
-extern u32 *D_800E9BA0;
+extern u32 *g_display_list_cursor;
 extern u8 D_80211558[], D_80213648[], D_80219C14[];
 extern void *D_8021A128;
 extern u8 D_8021A124;
@@ -26,17 +26,17 @@ void func_0019AA04(Panel *window, s32 slot)
     y = window->field30;
     /* Keep opcode initialization within the consumed visible-slot path. */
     sync = 0xE7000000;
-    command = (ShopGfx *)D_800E9BA0;
+    command = (ShopGfx *)g_display_list_cursor;
     command->w0 = sync;
     command->w1 = 0;
     value = *(s16 *)(slot_word + 0x18);
-    D_800E9BA0 = (u32 *)(command + 1);
+    g_display_list_cursor = (u32 *)(command + 1);
     line_y = y + 7;
     func_8017C4B4(value);
 
     {
-        ShopGfx *display_command = (ShopGfx *)D_800E9BA0;
-        D_800E9BA0 = (u32 *)(display_command + 1);
+        ShopGfx *display_command = (ShopGfx *)g_display_list_cursor;
+        g_display_list_cursor = (u32 *)(display_command + 1);
         display_command->w0 = 0xDE000000;
         display_command->w1 = (u32)D_80213648;
     }

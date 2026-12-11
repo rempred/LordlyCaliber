@@ -1,8 +1,8 @@
 typedef unsigned char u8;
 typedef unsigned short u16;
 typedef signed int s32;
-s32 func_000F3704(u16 *grid, s32 x, s32 row);
-extern inline s32 func_000F3704(u16 *grid, s32 x, s32 row) {
+static s32 func_000F3704(u16 *grid, s32 x, s32 row);
+static inline s32 func_000F3704(u16 *grid, s32 x, s32 row) {
     u16 *p = &grid[14] + grid[14 + row];
     u16 w;
     u16 j;

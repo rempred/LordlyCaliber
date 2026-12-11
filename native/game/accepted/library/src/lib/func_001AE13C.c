@@ -19,10 +19,10 @@ void func_001AE13C(struct Panel *panel, s32 k) {
     if (e[0xC] != 0) {
         s32 x = (*(s32 *)((u8 *)(o) + (0x2C)));
         s32 y = (*(s32 *)((u8 *)(o) + (0x30)));
-        CombatDrawCommand *g = D_800E9BA0;
+        CombatDrawCommand *g = g_display_list_cursor;
         g->first = 0xE7000000;
         g->second = 0;
-        D_800E9BA0 = g + 1;
+        g_display_list_cursor = g + 1;
         D_8017C4B4(e[0xC]);
         bzero(buf, 0x20);
         if (D_8021E383 != 0) {

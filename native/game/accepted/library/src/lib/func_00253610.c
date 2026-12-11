@@ -50,7 +50,7 @@ s32 func_00253610(u16 message, P01RootState *state)
         func_00262C64(-1, 0x1002);
         break;
     case 0x1002:
-        func_0025DAB0(state->value_08, p01_data_80209B70);
+        func_0025DAB0(state->value_08, (const Func0025DAB0Input *)p01_data_80209B70);
         func_00262C64(0x13, 0x1003);
         break;
     case 0x1003:

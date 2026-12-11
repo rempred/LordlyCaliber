@@ -22,7 +22,7 @@ typedef struct {
     s16 unk4;
     s16 flags;
 } List27;
-extern inline s16 List27_EntryMark(List27 *l, u8 *e) {
+static inline s16 List27_EntryMark(List27 *l, u8 *e) {
     s16 mark = 0;
     if (e == ((void *)0)) {
         return 0;
@@ -36,7 +36,7 @@ extern inline s16 List27_EntryMark(List27 *l, u8 *e) {
     return mark;
 }
 extern u16 D_800E8100;
-extern s32 D_80196A6C;
+extern s32 g_player_goth;
 s32 func_0027E8B0(void *record) {
     Obj27 *o = record;
     List27 *l = (List27 *)&o->w18;
@@ -46,7 +46,7 @@ s32 func_0027E8B0(void *record) {
     }
     (*(s16 *)((u8 *)(o) + (0x1C))) = 0;
     if (D_800E8100 & 0x8000) {
-        return ((u32)D_80196A6C < func_0027A0BC((*(s16 *)((u8 *)(o) + (0x10))))) ? 3 : 1;
+        return ((u32)g_player_goth < func_0027A0BC((*(s16 *)((u8 *)(o) + (0x10))))) ? 3 : 1;
     }
     if (D_800E8100 & 0x4000) {
         return 2;
@@ -75,4 +75,4 @@ s32 func_0027E8B0(void *record) {
     }
     return 0;
 }
-extern s32 D_80196A6C;
+extern s32 g_player_goth;

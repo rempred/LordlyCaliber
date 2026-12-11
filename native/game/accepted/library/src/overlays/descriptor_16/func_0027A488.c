@@ -1,17 +1,11 @@
 #include "game/battle_record_flag.h"
 #include "game/battle_roster_record.h"
+#include "game/battle_scene.h"
 #include "game/ovl16_members.h"
 
-typedef struct { u8 index, flags; u8 pad[2]; float angle, distance; } Side;
-typedef struct { u8 flags, terrain, hour, pad; Side first, second; } Clash;
-
-extern Clash g_battle_clash_descriptor;
-
 typedef BattleRosterRecord RosterRow;
-typedef struct { u8 prefix[0x1C4]; RosterRow rows[20]; } SceneRoster;
-extern SceneRoster *g_battle_scene_context;
 extern RosterRow *D_8022D130[];
-extern u8 D_801CA534[], g_player_character_records[], g_player_soldier_pool[];
+extern u8 D_801CA534[], g_player_character_records[];
 extern u8 class_get_leadership(int, int);
 extern void memset_00023780(void *, int);
 extern void func_001F0F6C(void *);
@@ -33,7 +27,7 @@ typedef struct {
 } BattleUnit;
 
 extern void func_0020CB64(BattleUnit *, BattleUnit *);
-extern u16 func_0020C448(void *);
+extern u16 battle_actor_find_weapon(void *);
 extern int battle_actor_has_flag_10(void *);
 extern s32 func_002015C8(s32, s32, s32, s32);
 extern void func_00207658(s32 *, s32 *, s32 *, s32 *, s32 *, u32);
@@ -41,7 +35,7 @@ extern void func_002073CC(s32, s32);
 
 static inline s16 member_part(s16 slot)
 {
-    SquadRec *squad = &g_squad_records[g_battle_side0_source];
+    SquadRecord *squad = &g_squad_records[g_battle_side0_source.squad_index];
     u8 id = squad->members[(s16)slot];
     s16 part;
     if (id < 100) part = 0;
@@ -62,7 +56,7 @@ void func_0027A488(void)
     s32 final_actor_index;
     s32 child_index;
     s32 special;
-    SquadRec *squad;
+    SquadRecord *squad;
     RosterRow *actor;
     RosterRow *candidate;
     RosterRow *current;
@@ -76,15 +70,15 @@ void func_0027A488(void)
     s32 resource_flag_b;
     u32 run;
 
-    u8 *scene = (u8 *)g_battle_scene_context;
-    SceneRoster *rosterBase;
-    *(u8 **)(scene + 0x5124) = D_801CA534;
-    *(s32 *)(scene + 0x5128) = -4560;
-    *(s32 *)(scene + 0x512C) = -4560;
-    *(s32 *)(scene + 0x5130) = -4560;
-    func_001F0F6C(scene + 0x5124);
+    BattleSceneContext *scene = g_battle_scene_context;
+    BattleSceneContext *rosterBase;
+    scene->root_node.callback = (int (*)(void *))D_801CA534;
+    scene->root_node.coord_x = -4560;
+    scene->root_node.coord_y = -4560;
+    scene->root_node.coord_z = -4560;
+    func_001F0F6C(&scene->root_node);
     rosterBase = g_battle_scene_context;
-    actor = D_8022D130[actorIndex] = rosterBase->rows;
+    actor = D_8022D130[actorIndex] = rosterBase->roster;
     memset_00023780(actor, sizeof(*actor));
     actor->member_index = 0;
     actor->primary_class_id.word = 77;
@@ -120,25 +114,24 @@ void func_0027A488(void)
     for (member_slot = 0; member_slot < 5; member_slot++, actorIndex++) {
         u8 position;
         s16 part;
-        squad = &g_squad_records[g_battle_side0_source];
+        squad = &g_squad_records[g_battle_side0_source.squad_index];
         if (squad->members[member_slot] == 0) {
             D_8022D150[member_slot] = 0;
             D_8022D130[actorIndex] = 0;
             continue;
         }
-        *(RosterRow *volatile *)&D_8022D130[actorIndex] = &g_battle_scene_context->rows[actorIndex];
+        *(RosterRow *volatile *)&D_8022D130[actorIndex] = &g_battle_scene_context->roster[actorIndex];
         /* The first side's index overlaps the squad selector at 0x801976DC. */
-        /* The first side's index overlaps the squad selector at 0x801976DC. */
-        if (g_battle_clash_descriptor.first.index < 30) {
+        if (g_battle_clash_descriptor.side0.squad_index < 30) {
             part = member_part(member_slot);
             D_8022D150[member_slot] = part == 0 ?
-                g_player_character_records + squad->members[member_slot] * 0x38 : g_player_soldier_pool;
+                g_player_character_records + squad->members[member_slot] * 0x38 : (u8 *)&g_player_soldier_pool;
         }
-        position = squad->unk07[member_slot];
+        position = squad->positions[member_slot];
         if (member_slot == 0) position = 7;
         part = member_part(member_slot);
         if (part == 0) {
-            if (g_battle_side0_source < 30) battle_roster_init_actor_from_army_member(D_8022D130[actorIndex], squad->members[member_slot]);
+            if (g_battle_side0_source.squad_index < 30) battle_roster_init_actor_from_army_member(D_8022D130[actorIndex], squad->members[member_slot]);
             D_8022D130[actorIndex]->battle_flags &= ~0x500;
             D_8022D130[actorIndex]->formation_column = 2 - (u8)(position % 3);
             D_8022D130[actorIndex]->formation_row = 8 - (u8)(position / 3);
@@ -148,7 +141,7 @@ void func_0027A488(void)
                                D_8022D130[actorIndex]->secondary_class_id.bytes.low) == 2) special = 1;
         } else {
             u8 *member;
-            if (g_battle_side0_source < 30) battle_roster_init_actor_from_army_member(D_8022D130[actorIndex], 0);
+            if (g_battle_side0_source.squad_index < 30) battle_roster_init_actor_from_army_member(D_8022D130[actorIndex], 0);
             member = D_8022D150[member_slot];
             D_8022D130[actorIndex]->battle_flags &= ~0x500;
             D_8022D130[actorIndex]->formation_column = 2 - (u8)(position % 3);
@@ -170,7 +163,7 @@ void func_0027A488(void)
     for (actor_or_resource_index = 0; actor_or_resource_index < 6; actor_or_resource_index++) {
         candidate = D_8022D130[actor_or_resource_index];
         if (!candidate) continue;
-        tag = func_0020C448(candidate);
+        tag = battle_actor_find_weapon(candidate);
         resource_flag_b = battle_actor_is_side_one(D_8022D130[actor_or_resource_index]);
         resource_flag_a = battle_actor_has_flag_10(D_8022D130[actor_or_resource_index]);
         for (index = 0; index < count; index++) {

@@ -1,43 +1,18 @@
 #include "game/loader_scene.h"
+#include "game/cutscene_scene.h"
+
 void bzero(void *p, int n);
-typedef unsigned char u8;
-typedef signed short s16;
-typedef unsigned short u16;
-typedef signed int s32;
-typedef unsigned int u32;
 void *func_00001330(unsigned int);
 void *func_000016C4(void *ptr);
-typedef struct {
-    void *data;
-    s16 h4;
-} Grid29;
-typedef struct {
-    u8 from[3];
-    u8 to[3];
-    s16 h6;
-    s16 h8;
-    s16 hA;
-} Pair29;
-typedef struct {
-    u8 unk0000[0x168];
-    void *p168[0x38];
-    Pair29 *p248[0x5BF];
-    void *p1944[0x1C];
-    u8 unk19B4[0x94];
-    Grid29 *grid;
-    u8 unk1A4C[0x168];
-    void *p1BB4[20];
-} Battle29;
-extern Battle29 *g_cutscene_scene_manager;
 s32 func_002A13EC(s32 a, s32 b, s32 c, s32 d);
 void *func_0002CD70(void *p, s32 c, u32 n);
 s32 func_0029A7C4(u8 i, s32 kind, s32 sub, s32 mode, s32 x, s32 y, s32 layer, s32 time, s32 flags) {
     u8 *e;
-    if ((*(u8 * *)((u8 *)(g_cutscene_scene_manager) + (0x1AC0 + i * 4))) != ((void *)0)) {
-        func_000016C4((*(u8 * *)((u8 *)(g_cutscene_scene_manager) + (0x1AC0 + i * 4))));
+    if (g_cutscene_scene_manager->edge_records[i] != ((void *)0)) {
+        func_000016C4(g_cutscene_scene_manager->edge_records[i]);
     }
     e = func_00001330(0x50);
-    (*(u8 * *)((u8 *)(g_cutscene_scene_manager) + (0x1AC0 + i * 4))) = e;
+    g_cutscene_scene_manager->edge_records[i] = e;
     e[0x4A] = layer;
     (*(s32 *)((u8 *)(e) + (0x2C))) = i;
     if (kind != -1) {

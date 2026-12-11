@@ -20,7 +20,7 @@ extern s32 D_8018F1A4;
 void func_0004e834(void)
 {
     s32 state;
-    func_00283350();
+    cutscene_audio_envelope_update();
     if (event_flag_test(0xB3) == 1 && (u8)func_00283DF0() != 1 &&
         (D_800E8100 & 0x1000) && D_8022A998 != 1) {
         func_00286524();

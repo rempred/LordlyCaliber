@@ -19,7 +19,7 @@ typedef struct {
     s32 actsMax;
 } BattleUnit;
 void *battle_roster_lookup_actor(unsigned int index);
-extern inline int battle_actor_is_side_zero(void *record) {
+static inline int battle_actor_is_side_zero_inline(void *record) {
     if (record == ((void *)0)) {
         return 0;
     }
@@ -27,6 +27,6 @@ extern inline int battle_actor_is_side_zero(void *record) {
     return ((((BattleUnit *)record)->flags >> 8) ^ 1) & 1;
 }
 s32 func_0020C050(u8 a, u8 b) {
-    return battle_actor_is_side_zero(battle_roster_lookup_actor(a)) ^ battle_actor_is_side_zero(battle_roster_lookup_actor(b));
+    return battle_actor_is_side_zero_inline(battle_roster_lookup_actor(a)) ^ battle_actor_is_side_zero_inline(battle_roster_lookup_actor(b));
 }
 void *battle_roster_lookup_actor(unsigned int index);

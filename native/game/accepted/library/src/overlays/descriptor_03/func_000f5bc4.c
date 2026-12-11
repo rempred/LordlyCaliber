@@ -1,18 +1,10 @@
 #include "game/boot_command_stream.h"
-typedef unsigned char u8;
-typedef unsigned short u16;
-typedef signed int s32;
-typedef unsigned int u32;
+#include "game/stage_site.h"
 typedef struct {
     u32 w0;
     u32 w1;
 } Gfx;
 extern Gfx *gTitleCardDisplayListCursor;
-typedef struct {
-    u16 flags;
-    u8 unk02[0x22];
-} Rec24;
-extern Rec24 g_stage_site_records[];
 void func_000f5bc4(s32 i) {
     u8 *tex;
     s32 id;

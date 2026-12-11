@@ -1,8 +1,8 @@
 #include "game/map_unit.h"
+#include "game/stage_site.h"
 
 extern u8 D_8018F481;
 extern u8 D_801951B0[];
-extern u16 g_stage_site_records[][18];
 extern u8 D_801E7E13[], D_801E7E14[];
 extern s32 func_0005c110(s32);
 extern s32 event_flag_test(s16);
@@ -75,7 +75,7 @@ void func_0013109C(s32 site)
             /* A register halfword retains the fresh truncation/index sequence.
              * The flags view is the existing 36-byte record alias. */
             register u16 second_site = site;
-            u16 flags2 = g_stage_site_records[second_site][0];
+            u16 flags2 = g_stage_site_records[second_site].flags;
 
             if (flags2 & 0x40) {
                 selection = 1;

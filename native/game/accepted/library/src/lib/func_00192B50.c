@@ -108,13 +108,13 @@ void func_00192B50(Panel *panel, s32 page)
     COMBAT_DRAW_PAIR(0xF2000000, 0x7C07C);
     COMBAT_DRAW_PAIR(0xE7000000, 0);
     {
-        CombatDrawCommand *rect = D_800E9BA0++;
+        CombatDrawCommand *rect = g_display_list_cursor++;
         CombatDrawCommand *origin;
         s16 left;
         rect->first = (0xE4000000 | COMBAT_DRAW_FIELD(CLIP_PIXEL(PORTRAIT_X(panel, info_x) + 25), 12, 12))
                     | COMBAT_DRAW_FIELD(CLIP_PIXEL(panel_y + 60), 0, 12);
         rect->second = XY_WORD(CLIP_PIXEL(PORTRAIT_X(panel, info_x) + 5), CLIP_PIXEL(panel_y + 28));
-        origin = D_800E9BA0++;
+        origin = g_display_list_cursor++;
         origin->first = 0xE1000000;
         left = (PORTRAIT_X(panel, info_x) + 5) * 4;
         origin->second = ((u32)(left < 0 ? -NEGATIVE_PART(left * 24) : 0) << 16)

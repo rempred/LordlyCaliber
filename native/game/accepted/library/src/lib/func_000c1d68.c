@@ -1,12 +1,9 @@
+#include "game/army_org_menu_list.h"
 #include "game/army_org.h"
 #include "game/army_records.h"
 #include "game/character_record.h"
 
-typedef struct {
-    u8 values[6], flags[6], last;
-} MenuList;
 
-extern MenuList D_80193A51[], D_801939E9[];
 extern u8 D_80196AD7[][6], D_80196AA7[][3];
 u8 func_000bac44(u8 squad);
 void bzero(void *dest, s32 size);
@@ -189,15 +186,11 @@ void func_000c1d68(void)
             u8 *dest;
             slot = (s32)row;
             end = (s32)row + 6;
-            dest = (u8 *)(packed_offset + (u32)bytes);
+            dest = (u8 *)(packed_offset++ + (u32)bytes);
         pack_pair: {
             MenuList *entry = (MenuList *)slot;
             u32 low_value;
             int packed_pair, value;
-            /* The single-pass block keeps the output-index advance before the pair loads in KMC. */
-            do {
-                packed_offset++;
-            } while (0);
             value = entry->values[1] << 4;
             packed_pair = entry->flags[0];
             low_value = entry->values[0];
@@ -213,7 +206,7 @@ void func_000c1d68(void)
             slot += 2;
         }
             if (slot < end) {
-                dest = (u8 *)(packed_offset + (u32)bytes);
+                dest = (u8 *)(packed_offset++ + (u32)bytes);
                 goto pack_pair;
             }
             row += sizeof(MenuList);

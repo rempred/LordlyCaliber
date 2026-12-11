@@ -8,7 +8,7 @@ typedef struct {
     void *p1;
     u8 (*mtx)[0x40];
 } FbSetFA5;
-extern FbSetFA5 *D_800E9BE0;
+extern FbSetFA5 *g_active_frame_buffers;
 extern u16 gCardMatrixCount;
 extern u8 *D_801B3E20;
 
@@ -48,8 +48,8 @@ void func_000FE370(SparkFA5 *sprite)
         sprite->timer = D_801B4994[(s16)sprite->frame].duration;
     }
     guTranslateF(matrix, sprite->x + D_801B4994[(s16)sprite->frame].offset, sprite->y, 0.0f);
-    guMtxF2L(matrix, D_800E9BE0->mtx[gCardMatrixCount]);
-    COMBAT_DRAW_PAIR(0xDA380000, (u32)D_800E9BE0->mtx[gCardMatrixCount]);
+    guMtxF2L(matrix, g_active_frame_buffers->mtx[gCardMatrixCount]);
+    COMBAT_DRAW_PAIR(0xDA380000, (u32)g_active_frame_buffers->mtx[gCardMatrixCount]);
     gCardMatrixCount++;
     switch (D_801B4994[(s16)sprite->frame].image) {
     case 0: image = ((void **)D_801B3E20)[0x74]; break;

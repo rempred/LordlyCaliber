@@ -1,14 +1,9 @@
 #include "common/types.h"
+#include "game/cutscene_scene.h"
 #include "game/sound_channel_table.h"
 #include "game/sound_channel.h"
 #include "game/sound_channel_services.h"
 
-typedef struct {
-    u8 pad_0000[0x1CB2];
-    s8 pending_requests[3];
-} CutscenePendingAudio;
-
-extern CutscenePendingAudio *g_cutscene_scene_manager;
 extern s16 D_8022A994;
 
 s32 func_00011f08(s32 handle);
@@ -27,7 +22,7 @@ void cutscene_sound_handle_request(s32 channel_index, s32 command, s32 sound_id)
 
     if (command == 0) {
         if (channel_index < 3 && func_00011f08(D_8022A8A8[channel_index]->handle) != 0) {
-            g_cutscene_scene_manager->pending_requests[channel_index] = sound_id;
+            g_cutscene_scene_manager->field_1CB2[channel_index] = sound_id;
             D_800EA6C8(D_8022A8A8[channel_index]);
             return;
         }

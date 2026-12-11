@@ -32,6 +32,6 @@ extern s32 D_801F3658, D_801F0DE0, D_801FDA38;
 extern u8 D_801FDA30, D_801FDA31;
 extern Ovl08UnitRequest *D_801FDA3C;
 void func_00147720(Ovl08Marker *marker);
-void func_001479D0(DisplayUnit *unit);
+void func_001479D0(MapUnit *unit);
 void func_00148864(s32 count, Ovl08Marker **visible);
 #endif

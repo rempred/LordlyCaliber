@@ -33,7 +33,7 @@ float func_001FF5EC(short x, short z, int first, int second, int limit)
             dx = -value * plane->x / length;
             dz = -value * plane->z / length;
         }
-        /* This final scope preserves KMC's allocation of the projected components. */
+        /* KMC barrier: preserves dy vs dx floating-point register allocation. */
         do {
             if (dy != zero)
                 result = (dx * dx + dz * dz) / dy + dy;

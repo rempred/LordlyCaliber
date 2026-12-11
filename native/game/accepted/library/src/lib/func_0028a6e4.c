@@ -1,11 +1,11 @@
 #include "game/chapter_card.h"
+#include "game/cutscene_scene.h"
 
 extern u16 D_8018F1A0;
-extern void *g_cutscene_scene_manager;
 extern void *resource_free(void *buffer);
 extern void func_002879F8(void);
 extern void func_00289504(void);
-extern void func_00284184(void);
+extern void cutscene_script_free_all(void);
 extern void func_0028364C(void);
 
 void func_0028a6e4(void)
@@ -26,7 +26,7 @@ void func_0028a6e4(void)
         func_00289504();
     }
 
-    func_00284184();
+    cutscene_script_free_all();
     resource_free(g_cutscene_scene_manager);
     g_cutscene_scene_manager = 0;
     func_0028364C();

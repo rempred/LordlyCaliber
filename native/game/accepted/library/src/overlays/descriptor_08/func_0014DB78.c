@@ -19,7 +19,7 @@ void func_0014DB78(Ovl08FadeSprite *sprite)
         COMBAT_DRAW_PAIR(0xE7000000, 0);
         {
             Ovl08Texture texture;
-            texture.cursor = &D_800E9BA0;
+            texture.cursor = &g_display_list_cursor;
             texture.image = D_80214A6C + sprite->frame * 512;
             texture.format = 2;
             texture.size = 0;

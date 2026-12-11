@@ -41,7 +41,7 @@ typedef struct {
 } Mult151;
 extern Mult151 D_80214CC4;
 unsigned char D_8016D2FC(int, int);
-extern inline s16 ItemBonus151(u8 side, u8 idx, u8 k) {
+static inline s16 ItemBonus151(u8 side, u8 idx, u8 k) {
     u8 cls;
     u8 base;
     s16 sum = 0;

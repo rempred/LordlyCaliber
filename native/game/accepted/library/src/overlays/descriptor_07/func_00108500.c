@@ -6,7 +6,7 @@ extern s32 D_801F1070, D_801F3658;
 extern float *D_801F0D28;
 extern float D_801F0DC8[];
 extern s32 func_801DD244(void);
-extern s32 func_00108818(float, float, s32);
+extern s32 stage_map_check_cell_passable(float, float, s32);
 extern void func_000f6b10(void *, float *, float *, float *);
 extern float hypotf(float, float);
 
@@ -38,7 +38,7 @@ s32 func_00108500(float *screen_x, float *screen_y, s32 wide)
                 z = first[2 * i + 1];
                 point[1] = func_000F315C(D_800E7AB9, x, point[2] = z);
             }
-            if (D_801F3658 != -1 && func_00108818(map_point[0], map_point[2], D_801F3658) < 0)
+            if (D_801F3658 != -1 && stage_map_check_cell_passable(map_point[0], map_point[2], D_801F3658) < 0)
                 goto advance;
             func_000f6b10(cameras[*camera_selector], point, &projected_x, &projected_y);
             distance = hypotf(projected_x - *screen_x, projected_y - *screen_y);

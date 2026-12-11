@@ -7,6 +7,7 @@
 #include "game/army_records.h"
 #include "game/combat_draw_commands.h"
 #include "game/display_list_cursor.h"
+#include "game/stage_site.h"
 
 
 
@@ -72,7 +73,7 @@ void func_0004fe04(u8 *);
 void func_000523b4(s32);
 s32 func_0005c110(s32);
 s32 func_0012E968(void *);
-void func_00130D74(u16, s8 *, u8 *);
+void stage_site_get_owner_faction(u16, s8 *, u8 *);
 void func_00151F40(s32, s32, s32);
 void func_001520E0(void *, void *, u16, u16, u16);
 void func_0015239C(u32);
@@ -92,7 +93,6 @@ extern void *D_801F0B58[];
 extern u8 D_80214E74, D_801F0BAB;
 extern u16 D_801F0BAA;
 extern s32 D_80214E70;
-extern u16 g_stage_site_records[][18];
 extern u8 D_80213648[];
 extern u8 D_80213858[];
 extern u8 D_802137D0[];
@@ -130,11 +130,12 @@ static __inline__ u8 build_mode_one_rows(SelectionDisplayRow *rows,
             void *record;
             u8 *status_address;
             row_number = current_row;
-            /* Capture the state and source ordinal before forming either row address. */
+            /* KMC barrier: capture state and source ordinal before forming row addresses. */
             do {
                 source_rows = (SelectionModeOneRow *)((u8 *)D_80213778 + 0x358);
                 source_number = source_index;
             } while (0);
+            /* KMC barrier: keep source and output stride multiplies together. */
             do {
                 source_offset = source_number * sizeof(SelectionModeOneRow);
                 output_offset = row_number * sizeof(SelectionDisplayRow);
@@ -142,6 +143,7 @@ static __inline__ u8 build_mode_one_rows(SelectionDisplayRow *rows,
             record = ((SelectionModeOneRow *)(source_offset + (u8 *)source_rows))->record;
             /* Integer addition keeps the offset first in the target address instruction. */
             output = (SelectionDisplayRow *)(output_offset + (u32)rows);
+            /* KMC barrier: preserve store ordering for source_index and field04. */
             do {
                 source_index += 1;
                 output->field04 = 0;
@@ -149,6 +151,7 @@ static __inline__ u8 build_mode_one_rows(SelectionDisplayRow *rows,
             } while (0);
             output->field06 = 0xFF;
             output->flags = 0;
+            /* KMC barrier: separate status_address base load from preceding row writes. */
             do {
                 status_address = (u8 *)D_80213778;
                 status_address += source_offset;
@@ -230,7 +233,7 @@ static __inline__ void draw_full_highlight_at_row(s32 left_x, s32 row_y,
     }
     COMBAT_DRAW_PAIR(rect_first, rect_second);
     {
-        CombatDrawCommand *rdp_half = D_800E9BA0++;
+        CombatDrawCommand *rdp_half = g_display_list_cursor++;
         rdp_half->first = 0xE1000000;
         /* Each admitted style selects a nine-texel S offset with five fractional bits. */
         texture_s = (s32)(s16)((style - 1) * 0x120);
@@ -274,34 +277,34 @@ void func_00159FD4(Panel *panel, s32 slot) {
     Panel *draw_panel;
     s32 panel_slot;
     s32 saved_panel_y;
-    u8 spDF;
+    u8 header_arrow_flags;
     u8 panel_mode;
     u8 display_row_count;
     SelectionPage *selected_page;
     s32 saved_label_base_y;
     s32 highlight_load_tile_flags;
-    SelectionPage *temp_v1;
+    SelectionPage *page_ptr;
     float fatigue_fraction;
     s16 footer_left_x_quarters;
-    s16 temp_a1_2;
-    s32 temp_a2_2;
-    s16 temp_a2_3;
+    s16 mode_two_first_row;
+    s32 bg_left_quarters;
+    s16 fill_left_quarters;
     s16 preview_first_index;
     s32 preview_mode_index;
-    s32 temp_a0_16;
-    s32 temp_a0_2;
-    s32 temp_a1;
-    s32 temp_a1_6;
-    u8 *temp_a1_9;
+    s32 status_icon_x;
+    s32 mode_three_row_index;
+    s32 mode_two_first_index;
+    s32 mode_two_row_bias;
+    u8 *header_icon_data;
     s32 frame_panel_left;
     s32 units_source_index;
     s32 fatigue_fill_height;
     s32 digit_row_y;
     s32 digit_bottom_y;
-    s32 temp_s0_3;
+    s32 status_label_flags;
     s32 frame_bottom;
-    s32 temp_s0_5;
-    s32 temp_s1;
+    s32 header_arrow_bottom_y;
+    s32 panel_left_x;
     s32 highlight_index;
     s32 row_draw_x;
     u32 label_pipe_sync;
@@ -310,48 +313,48 @@ void func_00159FD4(Panel *panel, s32 slot) {
     s32 panel_left_anchor;
     s32 first_full_style;
     s32 site_marker_style;
-    s32 temp_v0;
+    s32 marker_row_index;
     s32 tens_source_index;
-    s32 temp_v0_15;
+    s32 bg_left_texture_s;
     s32 footer_right_x;
     s32 footer_bottom_y;
     s32 footer_signed_texture_s;
-    s32 temp_v1_23;
-    s32 var_a0_5;
-    s32 var_a1_2;
-    s32 var_a1_3;
-    s32 var_a2_2;
-    s32 var_a2_5;
-    s32 var_a3_3;
-    s32 var_s0_3;
-    s32 var_s0_5;
+    s32 fill_left_texture_s;
+    s32 status_underline_x;
+    s32 status_icon_y;
+    s32 status_underline_y;
+    s32 clamped_row_count;
+    s32 status_underline_right;
+    s32 status_underline_bottom;
+    s32 detail_flag_style;
+    s32 status_label_variant;
     s32 member_index_origin;
     s32 draw_y;
     u8 row_selected;
     s32 digit_selected;
     s32 display_row_index;
     s32 fatigue_tile_y;
-    s32 var_v0_10;
-    s32 var_v0_9;
-    s32 var_v1;
-    s8 temp_a0_15;
-    s8 temp_a0_19;
-    u16 temp_a0_6;
-    u16 temp_v1_16;
-    u8 *var_a0_3;
-    u8 temp_s1_3;
-    u8 temp_v0_2;
+    s32 status_icon_variant;
+    s32 fill_s_word;
+    s32 site_flag_style;
+    s8 status_panel_mode;
+    s8 footer_panel_mode;
+    u16 site_record_flags;
+    u16 detail_record_flags;
+    u8 *plain_label_palette;
+    u8 row_icon_index;
+    u8 plain_source_index;
     u8 preview_source_tag;
     u8 mode_one_first_source;
     u8 selected_row;
     u8 mode_one_selected_status;
-    u8 var_v0;
+    u8 row_status;
 
     s32 initial_fade;
 
     draw_panel = panel;
     panel_slot = slot;
-    spDF = 0;
+    header_arrow_flags = 0;
     {
     draw_work.label_x_offsets = D_80214DB4;
     draw_work.label_widths = D_80214DC4;
@@ -361,56 +364,56 @@ void func_00159FD4(Panel *panel, s32 slot) {
 
     if (FIELD(((u8 *)draw_panel + panel_slot * 2), s16 *, 0x18) != 0) {
         panel_mode = D_80213778->mode;
-        temp_v1 = &D_80213778->pages[panel_mode];
-        selected_page = temp_v1;
+        page_ptr = &D_80213778->pages[panel_mode];
+        selected_page = page_ptr;
         row_selected = 0;
-        var_a2_2 = temp_v1->last_drawn_row + 1;
-        if (var_a2_2 >= 7) {
-            var_a2_2 = 6;
+        clamped_row_count = page_ptr->last_drawn_row + 1;
+        if (clamped_row_count >= 7) {
+            clamped_row_count = 6;
         }
-        display_row_count = (u8) var_a2_2;
-        switch (panel_mode) {                             /* switch 1; irregular */
-        case 0:                                     /* switch 1 */
-            var_v0 = func_001584F0(draw_work.rows, selected_page->indices.bytes.first_index, display_row_count);
+        display_row_count = (u8) clamped_row_count;
+        switch (panel_mode) {
+        case 0:
+            row_status = func_001584F0(draw_work.rows, selected_page->indices.bytes.first_index, display_row_count);
             goto store_row_status;
-        case 1:                                     /* switch 1 */
+        case 1:
             mode_one_first_source = selected_page->indices.bytes.first_index;
             selected_row = selected_page->indices.bytes.selected_index - mode_one_first_source;
             mode_one_selected_status = build_mode_one_rows(draw_work.rows, mode_one_first_source, display_row_count, selected_row);
             D_80214E74 = mode_one_selected_status;
             break;
-        case 2:                                     /* switch 1 */
-            temp_a1 = selected_page->indices.words.first_index;
-            var_v0 = func_001585DC(draw_work.rows, (u8)temp_a1, display_row_count, (u8)(selected_page->indices.bytes.selected_index - temp_a1));
+        case 2:
+            mode_two_first_index = selected_page->indices.words.first_index;
+            row_status = func_001585DC(draw_work.rows, (u8)mode_two_first_index, display_row_count, (u8)(selected_page->indices.bytes.selected_index - mode_two_first_index));
             goto store_row_status;
-        case 3:                                     /* switch 1 */
-            var_v0 = func_001586AC(draw_work.rows, selected_page->indices.bytes.first_index, display_row_count);
+        case 3:
+            row_status = func_001586AC(draw_work.rows, selected_page->indices.bytes.first_index, display_row_count);
 store_row_status:
-            D_80214E74 = var_v0;
+            D_80214E74 = row_status;
             break;
         }
         if ((s8) D_80213778->pad5F6[0] != 1) {
-            spDF = 0x80;
+            header_arrow_flags = 0x80;
         } else if (D_80213778->pad00[0x5C] == D_80213778->pad00[0x5D]) {
-            spDF |= 0x80;
+            header_arrow_flags |= 0x80;
         }
         {
-            temp_s1 = draw_panel->field2C;
+            panel_left_x = draw_panel->field2C;
             saved_panel_y = draw_panel->field30;
             {
-                CombatDrawCommand *_g = D_800E9BA0;
+                CombatDrawCommand *_g = g_display_list_cursor;
                 _g->first = 0xE7000000;
                 _g->second = 0;
                 initial_fade = FIELD(((u8 *)draw_panel + panel_slot * 2), s16 *, 0x18);
-                D_800E9BA0 = _g + 1;
+                g_display_list_cursor = _g + 1;
             }
             display_row_index = 0;
             func_000523b4(initial_fade);
             func_000E4BE0(0x02093576U, 2, 0);
             COMBAT_DRAW_PAIR(0xE7000000, 0);
-            panel_left_anchor = temp_s1 - 0xC;
+            panel_left_anchor = panel_left_x - 0xC;
             draw_y = saved_panel_y + 0xB;
-            row_draw_x = temp_s1 + 0x86;
+            row_draw_x = panel_left_x + 0x86;
             while (display_row_index < (s32)display_row_count) {
                 if ((draw_work.rows[display_row_index].field06 != 0xFF) && (func_0005c110(0x23) == 0) && (D_801F0DE0 != 0xC)) {
                     func_0004cb6c(row_draw_x, draw_y, row_draw_x + 0xF, draw_y + 0xF, 0, 0, 0);
@@ -430,46 +433,46 @@ store_row_status:
         display_row_index = 0;
         while (display_row_index < marker_count) {
             if (draw_work.rows[display_row_index].flags & 1) {
-                switch (panel_mode) {                 /* switch 2; irregular */
+                switch (panel_mode) {
                 case 0: {
                     s32 next_marker_row;
-                    temp_v0 = (s16) selected_page->indices.words.first_index + display_row_index;
-                    if (temp_v0 == selected_page->last_drawn_row) {
+                    marker_row_index = (s16) selected_page->indices.words.first_index + display_row_index;
+                    if (marker_row_index == selected_page->last_drawn_row) {
                         goto select_marker;
                     }
-                    next_marker_row = temp_v0 + 1;
+                    next_marker_row = marker_row_index + 1;
                     marker_row_address = (u8 *)D_80213778;
                     marker_row_address += next_marker_row * (s32)sizeof(SelectionMarkerFlagRow);
 read_marker_flag:
                     if (((SelectionMarkerFlagRow *)(marker_row_address + 0x60))->flags & 1) {
                         row_selected = 0;
-                        temp_v0 = 0;
+                        marker_row_index = 0;
                         break;
                     } else {
                         row_selected = 1;
-                        temp_v0 = 0;
+                        marker_row_index = 0;
                         break;
                     }
                 }
-                case 2:                         /* switch 2 */
-                    temp_a1_2 = (s16) selected_page->indices.words.first_index;
+                case 2:
+                    mode_two_first_row = (s16) selected_page->indices.words.first_index;
                     row_selected = 1;
-                    if ((temp_a1_2 + display_row_index) != selected_page->last_drawn_row) {
+                    if ((mode_two_first_row + display_row_index) != selected_page->last_drawn_row) {
                         marker_row_address = (u8 *)D_80213778;
-                        temp_a1_6 = ((SelectionState *)marker_row_address)->pad5F6[1];
-                        marker_row_address += (temp_a1_6 + temp_a1_2 + display_row_index + 1) * (s32)sizeof(SelectionMarkerFlagRow);
+                        mode_two_row_bias = ((SelectionState *)marker_row_address)->pad5F6[1];
+                        marker_row_address += (mode_two_row_bias + mode_two_first_row + display_row_index + 1) * (s32)sizeof(SelectionMarkerFlagRow);
                         goto read_marker_flag;
                     }
                     break;
-                case 3: {                       /* switch 2 */
+                case 3: {
                     s32 next_marker_row;
                     u8 *mode_three_row_address;
 
-                    temp_a0_2 = (s16) selected_page->indices.words.first_index + display_row_index;
-                    if (temp_a0_2 == selected_page->last_drawn_row) {
+                    mode_three_row_index = (s16) selected_page->indices.words.first_index + display_row_index;
+                    if (mode_three_row_index == selected_page->last_drawn_row) {
                         goto select_marker;
                     }
-                    next_marker_row = temp_a0_2 + 1;
+                    next_marker_row = mode_three_row_index + 1;
                     row_selected = 0;
                     mode_three_row_address = (u8 *)D_80213778;
                     mode_three_row_address += next_marker_row * (s32)sizeof(SelectionModeThreeRow);
@@ -508,7 +511,7 @@ select_marker:
         }
         COMBAT_DRAW_PAIR(0xE7000000, 0);
         {
-            CombatDrawCommand *_g = D_800E9BA0++;
+            CombatDrawCommand *_g = g_display_list_cursor++;
             u32 upper_x = (((panel_left_anchor + 0xA7) * 4) & 0xFFF) << 0xC;
             u32 upper_y = (((draw_y + 0x10) * 4) & 0xFFF) | 0xE4000000;
             _g->first = (s32) (upper_x | upper_y);
@@ -566,13 +569,13 @@ select_marker:
         while (display_row_index < plain_label_rows) {
             SelectionDisplayRow *plain_row = &draw_work.rows[display_row_index];
             if (((selected_page->indices.words.selected_index - (s16) selected_page->indices.words.first_index) != display_row_index) || ((s8) D_80213778->pad5F6[0] != 1)) {
-                temp_v0_2 = ((const volatile SelectionDisplayRow *)plain_row)->source_index;
-                if (temp_v0_2 != 0xFE) {
-                    var_a0_3 = D_80214E34;
-                    if (temp_v0_2 & 0x80) {
-                        var_a0_3 = D_80214E2C;
+                plain_source_index = ((const volatile SelectionDisplayRow *)plain_row)->source_index;
+                if (plain_source_index != 0xFE) {
+                    plain_label_palette = D_80214E34;
+                    if (plain_source_index & 0x80) {
+                        plain_label_palette = D_80214E2C;
                     }
-                    func_0004fe04(var_a0_3);
+                    func_0004fe04(plain_label_palette);
                     row_draw_x = label_left + 0x38;
                     if (!(((const volatile SelectionDisplayRow *)plain_row)->flags & 1)) {
                         row_draw_x = label_left + 0x2E;
@@ -629,7 +632,7 @@ select_marker:
             highlight_source_tag = highlight_source_index & 0xFF;
             if (highlight_source_tag == 0xFF) {
                 s32 label_y;
-                func_00130D74(D_801F0BAA, &site_texture_index, &site_texture_kind);
+                stage_site_get_owner_faction(D_801F0BAA, &site_texture_index, &site_texture_kind);
                 row_draw_x = panel_left_anchor + 0x19;
                 label_y = label_row_y_offset;
                 draw_y = saved_panel_y + label_y;
@@ -653,14 +656,14 @@ select_marker:
                     COMBAT_DRAW_PAIR(label_pipe_sync, 0);
                     COMBAT_DRAW_PAIR(label_other_mode, (u32)member_index_origin);
                 }
-                temp_a0_6 = g_stage_site_records[D_801F0BAB][0];
-                var_v1 = 0;
-                if (temp_a0_6 & 0x100) {
-                    var_v1 = 1;
-                } else if (temp_a0_6 & 0x200) {
-                    var_v1 = 2;
+                site_record_flags = g_stage_site_records[D_801F0BAB].flags;
+                site_flag_style = 0;
+                if (site_record_flags & 0x100) {
+                    site_flag_style = 1;
+                } else if (site_record_flags & 0x200) {
+                    site_flag_style = 2;
                 }
-                first_full_style = var_v1 & 0xFF;
+                first_full_style = site_flag_style & 0xFF;
                 if (first_full_style != 0) {
                     draw_full_highlight_at_row(row_draw_x - 9, draw_y, first_full_style,
                         label_pipe_sync, label_other_mode,
@@ -685,9 +688,9 @@ select_marker:
                         draw_y = base_y + row_y + 1;
                         highlight_index = (s8)highlight_member_index - 1;
                         location_lookup_index = (u16)(highlight_member_index - 1);
-                        func_00130D74(location_lookup_index, &detail_texture_index, &detail_texture_kind);
+                        stage_site_get_owner_faction(location_lookup_index, &detail_texture_index, &detail_texture_kind);
                         mode_one = 0;
-                        var_s0_3 = 0;
+                        detail_flag_style = 0;
                         row_draw_x = panel_left_anchor + 0x18;
                         if (detail_texture_index >= 0) {
                             COMBAT_DRAW_PAIR(label_other_mode, 0);
@@ -702,13 +705,13 @@ select_marker:
                             COMBAT_DRAW_PAIR(label_pipe_sync, 0);
                             COMBAT_DRAW_PAIR(label_other_mode, (u32)member_index_origin);
                         }
-                        temp_v1_16 = g_stage_site_records[(u8)highlight_index][0];
-                        if (temp_v1_16 & 0x100) {
-                            var_s0_3 = 1;
-                        } else if (temp_v1_16 & 0x200) {
-                            var_s0_3 = 2;
+                        detail_record_flags = g_stage_site_records[(u8)highlight_index].flags;
+                        if (detail_record_flags & 0x100) {
+                            detail_flag_style = 1;
+                        } else if (detail_record_flags & 0x200) {
+                            detail_flag_style = 2;
                         }
-                        site_marker_style = var_s0_3 & 0xFF;
+                        site_marker_style = detail_flag_style & 0xFF;
                         row_draw_x -= 9;
                         if (site_marker_style != 0) {
                             draw_y += 3;
@@ -759,8 +762,8 @@ select_marker:
         display_row_index = 0;
         draw_y = saved_panel_y + 0xE;
         while (display_row_index < (s32)display_row_count) {
-                temp_s1_3 = draw_work.rows[display_row_index].field06;
-                if (temp_s1_3 != 0xFF) {
+                row_icon_index = draw_work.rows[display_row_index].field06;
+                if (row_icon_index != 0xFF) {
                     s32 squad_index = 0xC;
 
                     if (D_801F0DE0 != squad_index) {
@@ -879,8 +882,8 @@ select_marker:
                                 p[1].first = (s32)rectangle.upper_word;
                                 rectangle.axis = row_draw_x - 3;
                                 background_left_clip = (u32)rectangle.axis * 4U;
-                                temp_a2_2 = (s16)background_left_clip;
-                                background_left_clip &= (u32)(~temp_a2_2 >> 31);
+                                bg_left_quarters = (s16)background_left_clip;
+                                background_left_clip &= (u32)(~bg_left_quarters >> 31);
                                 background_left_clip &= 0xFFC;
                                 background_left_clip <<= 12;
                                 rectangle.upper_word = (((u32)(draw_y - 3) * 4U) & (u32)(~(s32)(s16)((u32)(draw_y - 3) * 4U) >> 31) & 0xFFF);
@@ -893,9 +896,9 @@ select_marker:
                                 fatigue_fill_height = 0x10 - fatigue_fill_height;
                                 tile_v = ((u32)fatigue_tile_y << 5) & 0xFFFF;
                                 p[1].second = background_lower_word;
-                                if (temp_a2_2 < 0) {
-                                    temp_v0_15 = temp_a2_2 * 8;
-                                    p[2].second = (s32) (((0U - (u32)(temp_v0_15 & (0 - (temp_v0_15 < 1)))) << 16) | tile_v);
+                                if (bg_left_quarters < 0) {
+                                    bg_left_texture_s = bg_left_quarters * 8;
+                                    p[2].second = (s32) (((0U - (u32)(bg_left_texture_s & (0 - (bg_left_texture_s < 1)))) << 16) | tile_v);
                                 } else {
                                     p[2].second = tile_v;
                                 }
@@ -913,6 +916,7 @@ select_marker:
                                     p[1].second = 0;
                                     p[2].first = 0xE7000000;
                                 }
+                                /* KMC barrier: prevent hoisting display list cursor stores above pipe sync. */
                                 do {
                                 } while (0);
                                 ((volatile CombatDrawCommand *)p)[2].second = 0;
@@ -927,8 +931,8 @@ select_marker:
                                 ((volatile CombatDrawCommand *)p)[3].first = (s32)rectangle.upper_word;
                                 rectangle.axis = row_draw_x - 3;
                                 fill_left_clip = (u32)rectangle.axis * 4U;
-                                temp_a2_3 = (s16)fill_left_clip;
-                                fill_left_clip &= (u32)(~(s32)temp_a2_3 >> 31);
+                                fill_left_quarters = (s16)fill_left_clip;
+                                fill_left_clip &= (u32)(~(s32)fill_left_quarters >> 31);
                                 fill_left_clip &= 0xFFC;
                                 fill_left_clip <<= 12;
                                 rectangle.axis = fatigue_fill_height + 0xFFFD;
@@ -940,10 +944,10 @@ select_marker:
                                 p[4].first = 0xE1000000;
                                 fatigue_fill_tile = (((fatigue_fill_height + fatigue_tile_y) << 5) & 0xFFFF);
                                 p[3].second = fill_left_clip;
-                                if (temp_a2_3 < 0) {
-                                    temp_v1_23 = temp_a2_3 * 8;
-                                    var_v0_9 = (0x200U - (u32)(temp_v1_23 & (0 - (temp_v1_23 < 1)))) << 16;
-                                    p[4].second = (s32) (fatigue_fill_tile | var_v0_9);
+                                if (fill_left_quarters < 0) {
+                                    fill_left_texture_s = fill_left_quarters * 8;
+                                    fill_s_word = (0x200U - (u32)(fill_left_texture_s & (0 - (fill_left_texture_s < 1)))) << 16;
+                                    p[4].second = (s32) (fatigue_fill_tile | fill_s_word);
                                 } else {
                                     p[4].second = (s32) (fatigue_fill_tile | 0x02000000);
                                 }
@@ -951,7 +955,7 @@ select_marker:
                             COMBAT_DRAW_PAIR(0xF1000000, 0x04000400);
                             COMBAT_DRAW_PAIR(0xE7000000, 0);
                         } else {
-                            func_0004cb6c(row_draw_x, draw_y, row_draw_x + 9, draw_y + 9, draw_work.row_icon_tiles.value[temp_s1_3], 0, 0);
+                            func_0004cb6c(row_draw_x, draw_y, row_draw_x + 9, draw_y + 9, draw_work.row_icon_tiles.value[row_icon_index], 0, 0);
                         }
                     }
                 }
@@ -1001,7 +1005,7 @@ select_marker:
             COMBAT_DRAW_PAIR(0xF2000000, 0x14C03C);
             COMBAT_DRAW_PAIR(0xE7000000, 0);
             {
-                CombatDrawCommand *_g = D_800E9BA0++;
+                CombatDrawCommand *_g = g_display_list_cursor++;
                 u32 upper_x = ((((u32)row_draw_x + 31U) * 4U) & 0xFFFU) << 12;
                 u32 upper_y = ((((u32)draw_y + 8U) * 4U) & 0xFFFU) | 0xE4000000;
                 _g->first = (s32)(upper_x | upper_y);
@@ -1033,7 +1037,7 @@ select_marker:
             if ((panel_mode == 0) || ((panel_mode == 3) && (D_80214E70 != 0))) {
                 COMBAT_DRAW_PAIR(0xE7000000, 0);
                 {
-                    CombatDrawCommand *_g = D_800E9BA0++;
+                    CombatDrawCommand *_g = g_display_list_cursor++;
                     u32 upper_x = ((((u32)panel_left_anchor + 39U) * 4U) & 0xFFFU) << 12;
                     u32 upper_y = ((((u32)saved_panel_y + 11U) * 4U) & 0xFFFU) | 0xE4000000;
                     _g->first = (s32)(upper_x | upper_y);
@@ -1046,52 +1050,52 @@ select_marker:
         }
         COMBAT_DRAW_PAIR(0xE7000000, 0);
         func_001524F4(draw_panel->field2C - 0x10, FIELD(draw_panel, s32 *, 0x80) - 2, draw_panel->field34, FIELD(draw_panel, s32 *, 0x88) + 8);
-        temp_a0_15 = (s8) D_80213778->mode;
-        if ((temp_a0_15 != 1) && (D_801F0DE0 != 0xC)) {
-            if ((((temp_a0_15 == 0) | (temp_a0_15 == 2)) != 0) || (temp_a0_15 == 3)) {
+        status_panel_mode = (s8) D_80213778->mode;
+        if ((status_panel_mode != 1) && (D_801F0DE0 != 0xC)) {
+            if ((((status_panel_mode == 0) | (status_panel_mode == 2)) != 0) || (status_panel_mode == 3)) {
                 s32 view_active;
                 s32 status_label_y;
                 if (func_0005c110(0x23) != 0) {
                     s32 status_origin_y = saved_panel_y;
-                    temp_a0_16 = panel_left_anchor + 0x8E;
-                    var_a1_2 = status_origin_y + 0x6E;
+                    status_icon_x = panel_left_anchor + 0x8E;
+                    status_icon_y = status_origin_y + 0x6E;
                     row_draw_x = panel_left_anchor + 0x8D;
-                    var_v0_10 = 1;
-                    var_s0_5 = 0;
+                    status_icon_variant = 1;
+                    status_label_variant = 0;
                     status_label_y = status_origin_y + 3;
                 } else {
                     s32 status_origin_y = saved_panel_y;
-                    temp_a0_16 = panel_left_anchor + 0x8E;
-                    var_a1_2 = status_origin_y + 3;
-                    row_draw_x = temp_a0_16;
-                    var_v0_10 = 0;
-                    var_s0_5 = 1;
+                    status_icon_x = panel_left_anchor + 0x8E;
+                    status_icon_y = status_origin_y + 3;
+                    row_draw_x = status_icon_x;
+                    status_icon_variant = 0;
+                    status_label_variant = 1;
                     status_label_y = status_origin_y + 0x6E;
                 }
                 {
-                    s32 column_offset = (var_v0_10 & 0xFF) - 0x18;
-                    s32 row_offset = (var_v0_10 & 0xFF) - 8;
-                    s32 right = temp_a0_16 - column_offset;
-                    s32 bottom = var_a1_2 - row_offset;
-                    func_0004cb6c(temp_a0_16, var_a1_2, right, bottom - 1, 0x20, 0, 0);
+                    s32 column_offset = (status_icon_variant & 0xFF) - 0x18;
+                    s32 row_offset = (status_icon_variant & 0xFF) - 8;
+                    s32 right = status_icon_x - column_offset;
+                    s32 bottom = status_icon_y - row_offset;
+                    func_0004cb6c(status_icon_x, status_icon_y, right, bottom - 1, 0x20, 0, 0);
                 }
                 D_8018F480 = 0;
                 COMBAT_DRAW_PAIR(0xE7000000, 0);
                 func_000E4FE4(0x02093576U, 2, 2, 0xBU, 8);
-                temp_s0_3 = var_s0_5 & 0xFF;
+                status_label_flags = status_label_variant & 0xFF;
                 {
-                    s32 right_inset = temp_s0_3 - 0x1C;
+                    s32 right_inset = status_label_flags - 0x1C;
                     s32 right = row_draw_x - right_inset;
                     func_0004cb6c(row_draw_x, status_label_y, right, status_label_y + 6, 0, 1, 0);
                 }
-                if (temp_s0_3 == 0) {
+                if (status_label_flags == 0) {
                     COMBAT_DRAW_PAIR(0xE7000000, 0);
                     func_000E4FE4(0x02093576U, 2, 2, 0xCU, 8);
-                    var_a0_5 = row_draw_x;
-                    var_a1_3 = status_label_y + 7;
-                    var_a2_5 = var_a0_5 + 0x1C;
-                    var_a3_3 = var_a1_3;
-                    func_0004cb6c(var_a0_5, var_a1_3, var_a2_5, var_a3_3, 0, 0, 0);
+                    status_underline_x = row_draw_x;
+                    status_underline_y = status_label_y + 7;
+                    status_underline_right = status_underline_x + 0x1C;
+                    status_underline_bottom = status_underline_y;
+                    func_0004cb6c(status_underline_x, status_underline_y, status_underline_right, status_underline_bottom, 0, 0, 0);
                 }
             } else {
                 func_0004cb6c(panel_left_anchor + 0x8E, saved_panel_y + 3, panel_left_anchor + 0xA6, saved_panel_y + 0xA, 0x20, 0, 0);
@@ -1143,7 +1147,7 @@ select_marker:
                             COMBAT_DRAW_PAIR(0xF2000000, 0x14C03C);
                             COMBAT_DRAW_PAIR(0xE7000000, 0);
                             {
-                                CombatDrawCommand *_g = D_800E9BA0++;
+                                CombatDrawCommand *_g = g_display_list_cursor++;
                                 u32 upper_x = ((((u32)row_draw_x + 0x1FU) * 4) & 0xFFFU) << 12;
                                 u32 upper_y = ((((u32)draw_y + 8U) * 4) & 0xFFFU) | 0xE4000000;
                                 _g->first = (s32)(upper_x | upper_y);
@@ -1231,24 +1235,24 @@ select_marker:
         }
         func_001524F4(draw_panel->field2C - 0x10, FIELD(draw_panel, s32 *, 0x80) - 2, draw_panel->field34 + 8, FIELD(draw_panel, s32 *, 0x88) + 8);
         if ((s8) D_80213778->pad5F6[0] == 1) {
-            if (!(spDF & 0x80)) {
+            if (!(header_arrow_flags & 0x80)) {
                 if (!(D_80213778->flag5F3 & 0x80)) {
                     row_draw_x = panel_left_anchor + 0x28;
                     draw_y = saved_panel_y - 1;
                     func_000E4FE4(0x02093576U, 2, 2, 9U, 8);
-                    temp_s0_5 = saved_panel_y + 6;
-                    func_0004cb6c(row_draw_x, draw_y, panel_left_anchor + 0x2F, temp_s0_5, 0, 0, 0);
-                    func_0004cb6c(panel_left_anchor + 0x83, draw_y, panel_left_anchor + 0x89, temp_s0_5, 8, 0, 0);
+                    header_arrow_bottom_y = saved_panel_y + 6;
+                    func_0004cb6c(row_draw_x, draw_y, panel_left_anchor + 0x2F, header_arrow_bottom_y, 0, 0, 0);
+                    func_0004cb6c(panel_left_anchor + 0x83, draw_y, panel_left_anchor + 0x89, header_arrow_bottom_y, 8, 0, 0);
                 }
-                temp_a1_9 = FIELD(D_80213778, u8 **, 0x63C);
+                header_icon_data = FIELD(D_80213778, u8 **, 0x63C);
                 row_draw_x = panel_left_anchor + 0x2F;
                 draw_y = saved_panel_y - 1;
-                func_001520E0(temp_a1_9 + 0x20, temp_a1_9 + 0x2E0, 0x30, 8, 2);
+                func_001520E0(header_icon_data + 0x20, header_icon_data + 0x2E0, 0x30, 8, 2);
                 func_00151F40(row_draw_x, draw_y, 0x60);
                 func_00151F40(panel_left_anchor + 0x72, draw_y, 0x61);
             }
-            temp_a0_19 = (s8) D_80213778->mode;
-            if ((((temp_a0_19 == 0) | (temp_a0_19 == 2)) != 0) || ((temp_a0_19 == 3) && (D_801F0DE0 != 0xC))) {
+            footer_panel_mode = (s8) D_80213778->mode;
+            if ((((footer_panel_mode == 0) | (footer_panel_mode == 2)) != 0) || ((footer_panel_mode == 3) && (D_801F0DE0 != 0xC))) {
                 row_draw_x = panel_left_anchor + 0x83;
                 if (!(D_80213778->flag5F3 & 0x80)) {
                     draw_y = saved_panel_y + 0x6E;
@@ -1281,7 +1285,7 @@ select_marker:
                     rect_second = (u32) ((((row_draw_x * 4) & ((s32) ~footer_left_x_quarters >> 0x1F) & 0xFFC) << 0xC) | ((draw_y * 4) & ((s32) ~(s16) (draw_y * 4) >> 0x1F) & 0xFFC));
                     COMBAT_DRAW_PAIR(rect_first, rect_second);
                     {
-                        CombatDrawCommand *rdp_foot_half = D_800E9BA0++;
+                        CombatDrawCommand *rdp_foot_half = g_display_list_cursor++;
                         rdp_foot_half->first = 0xE1000000;
                         if (footer_left_x_quarters < 0) {
                             footer_signed_texture_s = footer_left_x_quarters * 8;

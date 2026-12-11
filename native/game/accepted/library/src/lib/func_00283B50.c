@@ -1,8 +1,7 @@
 void func_00283B50(void) {
-    void *temp_v1_8;
+    unsigned char *state = *(unsigned char **)0x8022A974;
 
-    temp_v1_8 = *(void **)0x8022A974;
-    if ((*(unsigned char *)((signed char *)(temp_v1_8) + (0x1CB1))) != 0) {
-        (*(unsigned char *)((signed char *)(temp_v1_8) + (0x1CB1))) = 0U;
+    if (*(unsigned char *)(state + 0x1CB1) != 0) {
+        *(unsigned char *)(state + 0x1CB1) = 0U;
     }
 }

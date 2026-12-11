@@ -1,10 +1,10 @@
 #include "game/battle_roster_types.h"
 
+#include "game/battle_scene.h"
 #include "game/combat_draw.h"
 #include "game/combat_draw_commands.h"
 #include "game/combat_pose_record.h"
 
-typedef unsigned char u8;
 typedef struct DrawImage {
     u8 field00, field01, field02, format;
     u16 width, height;
@@ -13,11 +13,6 @@ typedef union DrawMatrix {
     u32 words[16];
     double alignment;
 } DrawMatrix;
-typedef struct DrawScene {
-    u8 unknown00[0x6080];
-    int field6080;
-} DrawScene;
-extern DrawScene *g_battle_scene_context;
 /* The decoder bounds the indexed trailing bytes of this interior view. */
 typedef struct DrawPose {
     u8 unknown00[0x12];
@@ -35,7 +30,7 @@ extern void func_00205778(int);
 extern void *func_00206BE0(int, int, CombatPoseIndexedRecord *, int, int, int, u8 *);
 extern int battle_actor_is_side_one(void *);
 extern int battle_actor_has_flag_10(void *);
-extern u16 func_0020C448(void *);
+extern u16 battle_actor_find_weapon(void *);
 extern void guMtxF2L(float [4][4], DrawMatrix *);
 extern void guScale(DrawMatrix *, float, float, float);
 extern DrawMatrix *D_801969B0;
@@ -74,7 +69,7 @@ int func_001F5654(void *object)
     poseId = HALF(object, 0x4E);
     firstId = actor->primary_class_id.word;
     secondId = actor->secondary_class_id.word;
-    variant = func_0020C448(actor);
+    variant = battle_actor_find_weapon(actor);
     factor = BYTE(actor, 0xAB) * HALF(object, 0x34) / 255;
     drawObject = (u8 *)object;
     object = (u8 *)object + 0x44;
@@ -103,8 +98,8 @@ int func_001F5654(void *object)
     PAIR(0xE7000000, 0);
     PAIR(0xF58003F0, 0x01010040);
     PAIR(0xF2000000, 0x0103C03C);
-    PAIR(0xF2000000 | FIELD((0u - (g_battle_scene_context->field6080 & 15)) << 2, 0, 12),
-         0x01040000 | FIELD((0u - ((g_battle_scene_context->field6080 & 15) + 16)) << 2, 0, 12));
+    PAIR(0xF2000000 | FIELD((0u - (g_battle_scene_context->field_6080 & 15)) << 2, 0, 12),
+         0x01040000 | FIELD((0u - ((g_battle_scene_context->field_6080 & 15) + 16)) << 2, 0, 12));
     while (1) {
         bit10 = battle_actor_has_flag_10(actor);
         if (!func_00205484(firstId, secondId, bit10, battle_actor_is_side_one(actor),

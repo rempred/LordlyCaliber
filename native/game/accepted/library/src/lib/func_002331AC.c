@@ -1,7 +1,7 @@
 #include "game/battle_roster_types.h"
 #include "game/battle_record_flag.h"
 
-/* The sort array in func_002317C8 holds pointers to these roster wrappers. */
+/* The sort array in battle_schedule_legion_support_attack holds pointers to these roster wrappers. */
 typedef struct SideObject {
     BattleRosterRecord roster;
 } SideObject;

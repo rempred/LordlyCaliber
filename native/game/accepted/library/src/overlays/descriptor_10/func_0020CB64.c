@@ -13,7 +13,7 @@ typedef struct {
     u8 unk5C[0x14];
     s32 actsMax;
 } BattleUnit;
-u8 func_0020D434(s32 idx);
+u8 battle_formation_row_to_rank(s32 idx);
 void func_0020CB64(BattleUnit *u, BattleUnit *t) {
     u32 f;
     if (t != ((void *)0)) {
@@ -22,11 +22,11 @@ void func_0020CB64(BattleUnit *u, BattleUnit *t) {
                 f = t->flags;
                 if (!(f & 1)) {
                     if (!((f >> 1) & 1)) {
-                        u->actsMax = (u8)D_8016E338((u8)u->unk48, (u8)u->cls, func_0020D434(u->unk58)) + 1;
+                        u->actsMax = (u8)D_8016E338((u8)u->unk48, (u8)u->cls, battle_formation_row_to_rank(u->unk58)) + 1;
                     }
                 }
             }
         }
     }
 }
-u8 func_0020D434(s32 idx);
+u8 battle_formation_row_to_rank(s32 idx);

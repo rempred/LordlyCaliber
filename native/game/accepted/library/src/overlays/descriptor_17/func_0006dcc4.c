@@ -7,7 +7,7 @@ typedef struct { u8 id, count; } StockPreset;
 typedef struct { u16 id; u8 reserved, count; } Stock;
 
 extern s8 D_80196A58[], D_8019C510[];
-extern s32 D_80196A6C;
+extern s32 g_player_goth;
 extern u8 D_80196AE9, g_character_roster_order[];
 extern s8 D_8019C6C4[][2];
 extern u8 D_8019C520[];
@@ -34,7 +34,7 @@ void func_0006dcc4(void)
     func_0002C950(D_80196A58, D_8019C510);
     character_count = 41;
     preset_index = 0;
-    D_80196A6C = 10000;
+    g_player_goth = 10000;
     D_80196AE9 = 0;
     for (i = 0; i < character_count; i++) {
         CharacterRecord56 *entry = &g_player_character_records[i];

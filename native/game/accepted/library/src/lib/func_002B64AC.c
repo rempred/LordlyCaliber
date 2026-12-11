@@ -1,4 +1,5 @@
 #include "common/types.h"
+#include "game/cutscene_scene.h"
 
 typedef struct {
     s32 current, limit;
@@ -8,7 +9,6 @@ typedef struct {
     u8 pad[2];
 } DispatchBounds;
 
-extern u8 *g_cutscene_scene_manager;
 extern u8 D_8022A997;
 extern void *resource_alloc(u32 bytes);
 extern void func_002B3D30(void);
@@ -19,11 +19,11 @@ void func_002B64AC(s32 left, s32 top, s32 right, s32 bottom, s32 field10, s32 fi
                    s32 limit, s32 mode, s32 unused)
 {
     DispatchBounds *bounds;
-    if (*(DispatchBounds **)(g_cutscene_scene_manager + 0x1A44) == 0) {
+    if (g_cutscene_scene_manager->field_1A44 == 0) {
         bounds = resource_alloc(sizeof(*bounds));
-        *(DispatchBounds **)(g_cutscene_scene_manager + 0x1A44) = bounds;
+        g_cutscene_scene_manager->field_1A44 = bounds;
     } else {
-        bounds = *(DispatchBounds **)(g_cutscene_scene_manager + 0x1A44);
+        bounds = (DispatchBounds *)g_cutscene_scene_manager->field_1A44;
     }
     bounds->bounds[0] = left;
     bounds->bounds[1] = top;

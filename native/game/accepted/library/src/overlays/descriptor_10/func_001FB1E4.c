@@ -28,7 +28,7 @@ typedef struct SprPart1F8 {
     u8 unk8[4];
     struct SprPart1F8 *next;
 } SprPart1F8;
-extern inline void Spr1F8_PartsBox(s32 *r) {
+static inline void Spr1F8_PartsBox(s32 *r) {
     u8 *s = (D_801D0770.spr);
     SprPart1F8 *p;
     s32 i;

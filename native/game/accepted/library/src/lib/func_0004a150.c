@@ -6,7 +6,7 @@ typedef struct {
     u8 *palette;
 } PanelTextures;
 
-#define TEXTURES ((PanelTextures *)((u8 *)D_8018FDC0 + 0xC8))
+#define TEXTURES ((PanelTextures *)((u8 *)g_panel_list + 0xC8))
 #define EMIT COMBAT_DRAW_PAIR
 #define SYNC() EMIT(0xE7000000, 0)
 

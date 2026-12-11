@@ -9,15 +9,15 @@ typedef struct {
     u32 w1;
 } Gfx;
 extern Gfx *gTitleCardDisplayListCursor;
-extern u8 *D_8018FC10;
+extern u8 *g_cutscene_fade_state;
 void func_002825BC(int slot);
 extern s16 D_800E7A36;
 extern s16 D_800E7A38;
 extern s16 D_800E7A3A;
 extern s16 D_800E7A3C;
-void func_00008A74(s32 a, s32 b, s32 c, s32 d);
+void func_00008A74(s16 a, s16 b, s16 c, s16 d);
 void func_002825BC(int slot) {
-    u8 *f = D_8018FC10;
+    u8 *f = g_cutscene_fade_state;
     if (f != ((void *)0)) {
         func_00008A74(D_800E7A36, D_800E7A38, D_800E7A3A, D_800E7A3C);
         { Gfx *_g = gTitleCardDisplayListCursor++; _g->w0 = (0xE7000000); _g->w1 = (0); };

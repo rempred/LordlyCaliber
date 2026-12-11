@@ -7,8 +7,8 @@ extern u8 *D_801B989C;
 void func_001EAE50(void);
 u32 func_001CE114(s32, u32, s32);
 extern ResourceArchiveTemplate D_801BA4E0;
-void memcpy_aligned(void *dst, void *src, s32 n);
-extern inline void ArcInit1E9(ResourceArchiveTemplate *a) {
+#include "game/boot_memory_copy.h"
+static inline void ArcInit1E9(ResourceArchiveTemplate *a) {
     *a = D_801BA4E0;
 }
 void func_001EAE50(void) {

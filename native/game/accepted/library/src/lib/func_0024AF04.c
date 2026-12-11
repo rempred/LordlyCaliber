@@ -21,10 +21,10 @@ static inline void open_prompt(s32 key, u16 kind)
 
 s32 func_0024AF04(void)
 {
-    Panel *slots = func_00055234(0x400);
-    Panel *confirmation = func_00055234(0x100);
-    Panel *first = func_00055234(0x101);
-    Panel *second = func_00055234(0x102);
+    Panel *slots = panel_find_by_id(0x400);
+    Panel *confirmation = panel_find_by_id(0x100);
+    Panel *first = panel_find_by_id(0x101);
+    Panel *second = panel_find_by_id(0x102);
     switch (D_801D7D50) {
     case 0:
         open_prompt(0x1000E, 0x101);
@@ -34,9 +34,9 @@ s32 func_0024AF04(void)
     case 1:
         if (D_801D7D54) {
             D_801D7D54--;
-        } else if (D_8018FDC0->fieldD4 != -1) {
+        } else if (g_panel_list->fieldD4 != -1) {
             if (first) func_00052284(first);
-            if (D_8018FDC0->fieldD4 == 0) {
+            if (g_panel_list->fieldD4 == 0) {
                 func_00051eb0(0x400, 0, func_0024A7D8, 160, 20, 160, 20, 48, 80, 272, 172);
                 D_801D7D50 = 11;
             } else {
@@ -49,9 +49,9 @@ s32 func_0024AF04(void)
     case 2:
         if (D_801D7D54) {
             D_801D7D54--;
-        } else if (D_8018FDC0->fieldD4 != -1) {
+        } else if (g_panel_list->fieldD4 != -1) {
             if (second) func_00052284(second);
-            if (D_8018FDC0->fieldD4 == 0) D_801D7D50 = 14;
+            if (g_panel_list->fieldD4 == 0) D_801D7D50 = 14;
             else {
                 open_prompt(0x1000E, 0x101);
                 D_801D7D50 = 1;
@@ -81,8 +81,8 @@ s32 func_0024AF04(void)
         }
         break;
     case 12:
-        if (D_8018FDC0->fieldD4 != -1) {
-            if (D_8018FDC0->fieldD4 == 0) { D_801D7D50 = 13; } else { D_801D7D50 = 11; }
+        if (g_panel_list->fieldD4 != -1) {
+            if (g_panel_list->fieldD4 == 0) { D_801D7D50 = 13; } else { D_801D7D50 = 11; }
         }
         break;
     case 13:

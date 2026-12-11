@@ -1,7 +1,7 @@
 typedef signed short s16;
 typedef signed int s32;
 typedef float f32;
-extern inline f32 SplineFA5(f32 x, f32 *t, f32 *y, f32 *m, s16 n) {
+static inline f32 SplineFA5(f32 x, f32 *t, f32 *y, f32 *m, s16 n) {
     s32 lo = 0;
     s32 hi = n - 1;
     s32 mid;

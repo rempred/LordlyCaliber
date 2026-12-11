@@ -1,6 +1,6 @@
-void func_00046404(int m2c_unused_arg0, int m2c_unused_arg1, int arg2) {
-    int temp_v1_9;
+void func_00046404(int unused0, int unused1, int index) {
+    int offset = index * 0x24;
 
-    temp_v1_9 = arg2 * 0x24;
-    (*(signed short *)((signed char *)((temp_v1_9 + 0x80190000)) + (0x51CC))) = (signed short) ((*(unsigned short *)((signed char *)((temp_v1_9 + 0x80190000)) + (0x51CC))) | 4);
+    *(unsigned short *)((unsigned char *)0x801951CC + offset) =
+        *(unsigned short *)((unsigned char *)0x801951CC + offset) | 4;
 }

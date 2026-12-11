@@ -3,8 +3,8 @@
 
 #include "common/types.h"
 
-s32 func_002A0354(s32 operand);
-void func_002A0374(s32 operand);
-void func_002A0548(s32 operand);
+s32 cutscene_dialogue_query_window(s32 operand);
+void cutscene_dialogue_resume_window(s32 operand);
+void cutscene_dialogue_close_window(s32 operand);
 
 #endif

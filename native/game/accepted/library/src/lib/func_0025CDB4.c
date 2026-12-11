@@ -86,7 +86,7 @@ s32 func_0025CDB4(u16 message, P05StateCDB4 *state)
         if (func_0024BCE8(state->values[0]) != 0) {
             value = 0x2A;
         }
-        func_0024BF04(value, &state->value_04, 0);
+        func_0024BF04(value, (struct P01Vec3 *)&state->value_04, 0);
         for (i = 0; state->values[(s16)i] != 0xFF; i++) {
             u8 current;
 
@@ -94,8 +94,8 @@ s32 func_0025CDB4(u16 message, P05StateCDB4 *state)
             state->entries[(s16)i].value_04 =
                 p05_angleCDB4(value, func_0024C3EC(state->values[(s16)i]));
             current = state->values[(s16)i];
-            func_0024BF04(value, &base, 0);
-            func_0024BF04(current, &work.vector, 0);
+            func_0024BF04(value, (struct P01Vec3 *)&base, 0);
+            func_0024BF04(current, (struct P01Vec3 *)&work.vector, 0);
             work.vector.x -= base.x;
             work.vector.z -= base.z;
             state->entries[(s16)i].value_08 =

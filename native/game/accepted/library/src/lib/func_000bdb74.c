@@ -43,9 +43,9 @@ u16 func_000bdb74(u8 table_mode, u8 character_index, u8 multiplier_index)
     primary_class_id = character->primary_class_id;
     secondary_class_id = character->secondary_class_id;
     dexterity = character->dexterity;
-    vitality = character->vitality + func_000bd60c(
+    vitality = character->vitality + army_org_sum_preview_stat_bonus(
         selected_mode, selected_index, EQUIPMENT_SECOND_STAT_ADJUSTMENT);
-    equipment_adjustment = func_000bd60c(
+    equipment_adjustment = army_org_sum_preview_stat_bonus(
         selected_mode, selected_index, EQUIPMENT_BASE_ADJUSTMENT);
     unscaled = (D_8016D2FC(primary_class_id, secondary_class_id) + equipment_adjustment)
         / 20.0f * (dexterity + 50.0f) / 50.0f * (vitality + 100.0f) / 100.0f;

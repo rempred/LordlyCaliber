@@ -7,10 +7,10 @@ typedef struct {
     u8 *palette;
 } PanelSheet;
 
-extern u8 D_80187020;
+extern u8 g_high_res_mode;
 void func_00051a50(void *, u16, u16, s32, s32, s32, s32);
 
-#define SHEET ((PanelSheet *)D_8018FDC0)
+#define SHEET ((PanelSheet *)g_panel_list)
 #define SYNC() COMBAT_DRAW_PAIR(0xE7000000, 0)
 
 static __inline__ void loadPalette(u8 *palette)
@@ -44,11 +44,11 @@ void func_000535d0(void *window, u8 firstRow, u8 visibleRows, u8 lastRow,
                    s32 x, s32 top, s32 bottom)
 {
     s32 step = 10;
-    s32 shift = (D_80187020 ? 3 : 0) | 2;
+    s32 shift = (g_high_res_mode ? 3 : 0) | 2;
     s32 thumbTop, thumbBottom, trackTop, trackEnd;
     float trackLength, first, span, last;
 
-    if (D_80187020) {
+    if (g_high_res_mode) {
         step = 9;
     }
     trackTop = top + 10;
@@ -68,9 +68,9 @@ void func_000535d0(void *window, u8 firstRow, u8 visibleRows, u8 lastRow,
     SYNC();
     COMBAT_DRAW_PAIR(0xe3001001, 0x8000);
     loadPalette(SHEET->palette + 0xc0);
-    D_800E9BA0->first = 0xd7000002;
-    D_800E9BA0->second = 0x80008000;
-    D_800E9BA0++;
+    g_display_list_cursor->first = 0xd7000002;
+    g_display_list_cursor->second = 0x80008000;
+    g_display_list_cursor++;
     func_00051a50(SHEET->image + 0xd20, 16, 16, 0, 0, 0, 0);
     if (first != 0.0f) {
         DRAW_RECT(x, top, x + 7, top + 7, 0, 0);

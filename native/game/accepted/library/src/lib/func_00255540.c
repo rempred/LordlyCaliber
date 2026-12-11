@@ -70,7 +70,7 @@ s32 func_00255540(u16 message, P04CounterState *state)
         func_00262C64(4, 0x1005);
         break;
     case 0x1005:
-        func_0024C57C(state->value_08, positions, 0);
+        func_0024C57C(state->value_08, (struct P01Vec3 *)positions, 0);
         func_0024D180(&positions[D_80209D2C[state->counter_0A]], D_80209CB6);
         if (state->counter_0A++ == 3) {
             func_0025DAB0(state->value_08, (const struct Func0025DAB0Input *)D_80209D3C);

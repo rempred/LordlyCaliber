@@ -1,8 +1,8 @@
 #include "game/ovl03_terrain_height.h"
 #include "game/stage_map_site.h"
 #include "common/types.h"
+#include "game/stage_site.h"
 extern s32 D_801F1070;
-extern u16 g_stage_site_records[][18];
 extern u8 D_800E7AC5, D_8018F481, D_800E7AB9;
 extern float *D_801F0D28;
 
@@ -16,13 +16,12 @@ void func_0012EA80(s32 site, float *out)
     u32 displacement;
     if (site == -1) {
         for (index = 0; index < D_801F1070; ++index)
-            if (g_stage_site_records[index][0] & 0x10)
+            if (g_stage_site_records[index].flags & 0x10)
                 break;
     } else {
         index = site;
     }
-    /* Keep the descriptor base acquisition after the optional site search. */
-    do { context = &D_800E7AC5; } while (0);
+    context = &D_800E7AC5;
     displacement = -((u32)*context << 2);
     context = (u8 *)((u32)context - displacement);
     coordinates = *(float **)((u32)context - 0x35) + 7;

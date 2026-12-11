@@ -11,7 +11,7 @@ typedef float f32;
 
 extern u16 D_8019532C[];
 extern u32 func_0014F300(s32 source_word);
-extern void func_00131388(void *record);
+extern void stage_squad_compact_items(void *record);
 extern void func_00131050(void);
 extern void func_00147FB8(int unused_first, int source_word);
 extern void func_0015DF10(u32 value);
@@ -53,7 +53,7 @@ s32 func_00124018(s32 source_word, s32 selector, s32 member)
                 if ((u16)next > reference)
                     *(u16 *)(row + 0x18) = reference;
                 entry[13] = 0;
-                func_00131388(record);
+                stage_squad_compact_items(record);
                 break;
             } else if (value == 2) {
                 u8 *row = lc_enemy_characters[member];
@@ -63,12 +63,12 @@ s32 func_00124018(s32 source_word, s32 selector, s32 member)
                 if ((u16)next > reference)
                     *(u16 *)(row + 0x18) = reference;
                 entry[13] = 0;
-                func_00131388(record);
+                stage_squad_compact_items(record);
                 break;
             } else if (value == 3) {
                 s32 slot;
                 entry[13] = 0;
-                func_00131388(record);
+                stage_squad_compact_items(record);
                 for (slot = 0; slot < 5; ++slot) {
                     member = record->members[slot];
                     if (member != 0) {

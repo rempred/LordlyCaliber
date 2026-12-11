@@ -1,11 +1,10 @@
 int func_00100298(void) {
-    int var_a0_11;
-    void *temp_v1_8;
+    unsigned char *state = *(unsigned char **)0x801B3E20;
+    int result = 0;
 
-    temp_v1_8 = *(void **)0x801B3E20;
-    var_a0_11 = 0;
-    if (((*(unsigned short *)((signed char *)(temp_v1_8) + (0x444))) != 0) && ((*(unsigned short *)((signed char *)(temp_v1_8) + (0x460))) != 0)) {
-        var_a0_11 = (*(unsigned short *)((signed char *)(temp_v1_8) + (0x47C))) != 0;
+    if ((*(unsigned short *)(state + 0x444) != 0) &&
+        (*(unsigned short *)(state + 0x460) != 0)) {
+        result = *(unsigned short *)(state + 0x47C) != 0;
     }
-    return var_a0_11;
+    return result;
 }

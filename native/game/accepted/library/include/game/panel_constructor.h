@@ -3,7 +3,7 @@
 
 #include "game/cutscene_panels.h"
 
-Panel *func_00051f74(u16 kind, u8 flags, PanelCallback callback,
+Panel *panel_create(u16 kind, u8 flags, PanelCallback callback,
                      s16 x0, s16 y0, s16 x1, s16 y1);
 Panel *D_8017C074(u16 kind, u8 flags, PanelCallback callback,
                   s16 x0, s16 y0, s16 x1, s16 y1);

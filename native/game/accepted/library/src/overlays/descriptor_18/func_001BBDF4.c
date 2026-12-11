@@ -21,7 +21,7 @@ extern volatile s32 D_8022A250;
 void bzero(void *p, s32 size);
 void bzero(void *p, s32 n);
 extern s32 D_8022A244;
-extern inline void func_80222CE4_clear(void) {
+static inline void func_80222CE4_clear(void) {
     if (D_8022A248 != ((void *)0) && D_8022A24C != 0) {
         bzero(D_8022A248, D_8022A24C);
     }

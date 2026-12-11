@@ -1,24 +1,24 @@
+#include "game/cutscene_scene.h"
 #include "game/resource_dispatcher.h"
 #include "game/resource_dispatcher_types.h"
 #include "game/combat_draw_commands.h"
 
-extern u8 *g_cutscene_scene_manager;
 extern DispatchMatrix *D_801969B0;
 extern float D_801D06FC;
 extern u8 D_8022AB18[];
 extern void guScale(void *, float, float, float);
-extern void memcpy_aligned(void *, const void *, int);
+#include "game/boot_memory_copy.h"
 extern void func_002ADF9C(u8 *actor);
-#define ACTOR(index) (((DispatchActor **)(g_cutscene_scene_manager + 0x18))[index])
+#define ACTOR(index) ((DispatchActor *)g_cutscene_scene_manager->actors[index])
 typedef struct { u8 kind, pad01; u16 elapsed, duration; } ActorFade;
 extern int func_002AA608(u8 *);
 extern void func_00205760(int), func_00205778(int);
 
-#define ACTOR_FADE (*(ActorFade **)(g_cutscene_scene_manager + 0x1CA4))
+#define ACTOR_FADE ((ActorFade *)g_cutscene_scene_manager->field_1CA4)
 
 void func_002ADAF4(void)
 {
-    DispatchCounter *counter = *(DispatchCounter **)(g_cutscene_scene_manager + 0x1CAC);
+    DispatchCounter *counter = (DispatchCounter *)g_cutscene_scene_manager->field_1CAC;
     DispatchActor *actor;
     ActorFade *fade;
     int index, alpha;
@@ -41,7 +41,7 @@ void func_002ADAF4(void)
     COMBAT_DRAW_PAIR(0xF1000000, 0);
     COMBAT_DRAW_PAIR(0xE7000000, 0);
     COMBAT_DRAW_PAIR(0xE7000000, 0);
-    func_002A8F24();
+    cutscene_camera_emit_view();
     for (index = 0; index < 28; index++) {
         actor = ACTOR(index);
         if (actor == 0 || (u8)func_002AA608((u8 *)actor) != 1) continue;

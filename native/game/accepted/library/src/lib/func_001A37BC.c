@@ -46,7 +46,7 @@ typedef struct {
     f32 unk40;
     u8 unk44[0x10];
 } FadeCtx;
-extern FbSet *D_800E9BE0;
+extern FbSet *g_active_frame_buffers;
 extern Gfx *gTitleCardDisplayListCursor;
 extern u16 gCardMatrixCount;
 extern u16 D_800C4C24;
@@ -68,20 +68,20 @@ void func_001A37BC(void) {
     ctx->cs.cam->up[1] = 1.0f;
     ctx->cs.cam->up[2] = 0.0f;
     D_800E7A0E = gCardMatrixCount;
-    func_000225d0(D_800E9BE0->mtx[gCardMatrixCount], -160.0f, 160.0f, -120.0f, 120.0f, 1.0f, 2000.0f, 1.0f);
+    func_000225d0(g_active_frame_buffers->mtx[gCardMatrixCount], -160.0f, 160.0f, -120.0f, 120.0f, 1.0f, 2000.0f, 1.0f);
     {
         Gfx *_g = gTitleCardDisplayListCursor++;
         _g->w0 = 0xDA380007;
-        _g->w1 = (u32)D_800E9BE0->mtx[gCardMatrixCount] - 0x80000000;
+        _g->w1 = (u32)g_active_frame_buffers->mtx[gCardMatrixCount] - 0x80000000;
     }
     D_800C4C24 = ++gCardMatrixCount;
-    func_000210c0(D_800E9BE0->mtx[D_800C4C24], ctx->cs.cam->eye[0], ctx->cs.cam->eye[1], ctx->cs.cam->eye[2],
+    func_000210c0(g_active_frame_buffers->mtx[D_800C4C24], ctx->cs.cam->eye[0], ctx->cs.cam->eye[1], ctx->cs.cam->eye[2],
              ctx->cs.cam->at[0], ctx->cs.cam->at[1], ctx->cs.cam->at[2], ctx->cs.cam->up[0], ctx->cs.cam->up[1],
              ctx->cs.cam->up[2]);
     {
         Gfx *_g = gTitleCardDisplayListCursor++;
         _g->w0 = 0xDA380005;
-        _g->w1 = (u32)D_800E9BE0->mtx[gCardMatrixCount++] - 0x80000000;
+        _g->w1 = (u32)g_active_frame_buffers->mtx[gCardMatrixCount++] - 0x80000000;
     }
     {
         Gfx *_g = gTitleCardDisplayListCursor++;

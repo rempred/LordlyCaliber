@@ -11,9 +11,9 @@ typedef struct BattleObj {
 } BattleObj;
 #include "game/battle_roster_types.h"
 typedef BattleRosterRecord BattleUnit;
-s32 func_002347B8(BattleUnit *actor);
+s32 battle_compute_leader_class_bonus(BattleUnit *actor);
 f32 func_0023559C(BattleUnit *actor) {
-    f32 base = func_002347B8(actor);
+    f32 base = battle_compute_leader_class_bonus(actor);
     s32 b = 0;
     if (actor != ((void *)0)) {
         if (actor->fatigue >= 70) {

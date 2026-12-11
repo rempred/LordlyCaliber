@@ -28,7 +28,7 @@ void func_0007FFAC(void)
             {
                 CombatDrawCommand *command;
                 u32 column, taggedRow;
-                command = D_800E9BA0++;
+                command = g_display_list_cursor++;
                 command->first = TEXCOORD(stripRow) | 0xF4000000;
                 column = 0x4FC000;
                 taggedRow = 0x07000000 | TEXCOORD(stripRow + 5);
@@ -83,7 +83,7 @@ void func_0007FFAC(void)
     COMBAT_DRAW_PAIR(0xE7000000, 0);
     {
         CombatDrawCommand *texture;
-        texture = D_800E9BA0++;
+        texture = g_display_list_cursor++;
         x = D_80197AF8->x;
         y = D_80197AF8->y;
         texture->first = 0xD7000002;
@@ -100,7 +100,7 @@ void func_0007FFAC(void)
         {
             CombatDrawCommand *command;
             u32 leftY, rightY;
-            command = D_800E9BA0++;
+            command = g_display_list_cursor++;
             leftY = TEXCOORD(y);
             command->first = 0xF4000000 | firstColumn | leftY;
             rightY = TEXCOORD(y + 7);
@@ -178,7 +178,7 @@ void func_0007FFAC(void)
         screenLeft = (u32)(originX + 14) << 14;
         {
             CombatDrawCommand *cmd;
-            cmd = D_800E9BA0++;
+            cmd = g_display_list_cursor++;
             cmd->first = 0xF2000000 | TEXCOORD(row);
             cmd->second = TEXCOORD(row + 5) | 0x47C000;
         }
@@ -186,7 +186,7 @@ void func_0007FFAC(void)
         {
             CombatDrawCommand *cmd;
             u32 word;
-            cmd = D_800E9BA0++;
+            cmd = g_display_list_cursor++;
             word = 0xE4000000 | TEXCOORD(row + 21);
             cmd->first = screenRight | word;
             cmd->second = screenLeft | TEXCOORD(row + 15);

@@ -34,7 +34,7 @@ typedef struct DialogueState {
 extern DialogueState *D_8019E194;
 #define DIALOGUE D_8019E194
 typedef struct { u32 w0, w1; } Gfx;
-extern Gfx *D_800E9BA0;
+extern Gfx *g_display_list_cursor;
 extern Gfx D_801869C8[];
 extern struct { s16 left, top, right, bottom; } D_800E7A36;
 extern u16 D_800E7A30;
@@ -43,7 +43,7 @@ extern struct { u8 unknown[6]; u8 style; } D_8019E198;
 extern u8 D_8019E19A;
 #define CONTROL D_800E7AC1
 #define FLAGS D_800E7ABA
-#define EMIT(a,b) { Gfx *command = D_800E9BA0++; command->w0 = (a); command->w1 = (b); }
+#define EMIT(a,b) { Gfx *command = g_display_list_cursor++; command->w0 = (a); command->w1 = (b); }
 /* Coordinate expressions retain separate reads of the shared dialogue object. */
 #define TEXT_X(x) (!(CONTROL & 4) ? \
     (DIALOGUE->style < 2 ? \
@@ -88,7 +88,7 @@ extern void func_0004c848(s32,s32,s32,s32,s32,s32,s32,s32,s32);
 extern void func_000ead04(s32,s32);
 extern void func_0004f1e8(void);
 extern void func_0004ef34(void *text, s32 x, s32 y);
-extern void func_00008A74(s32,s32,s32,s32);
+extern void func_00008A74(s16, s16, s16, s16);
 extern void func_000e4930(void);
 
 /* Draw the current dialogue record through every retail rendering phase.

@@ -27,7 +27,7 @@ void func_00287AA4(void)
      * pipe-sync constant into the preceding call's delay slot. The volatile
      * alias preserves each advance of the display-list cursor.
      */
-    command = D_800E9BA0;
+    command = g_display_list_cursor;
     gTitleCardDisplayListCursor = command + 1;
     command[0].first = 0xDE000000;
     command[0].second = (u32)D_8022AA40;

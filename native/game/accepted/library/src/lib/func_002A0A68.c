@@ -17,7 +17,7 @@ s16 func_002A0A68(BodyActor *actor, float current_x, float current_z, float targ
     tolerance = D_80239308;
     if (current_double < target_double + tolerance &&
         target_double - tolerance < current_double) {
-        /* Keep the coordinate store ahead of the reached flag in KMC. */
+        /* KMC barrier: preserves coordinate store scheduling ahead of tolerance reload. */
         do {
             actor->x = target_x;
         } while (0);

@@ -24,6 +24,7 @@ static __inline__ u8 *secondary_data(Header *header, u32 index)
     if (record == 0) return 0;
     flags = record->flags;
     width = header->width;
+    /* KMC barrier: preserves saved-register allocation for inlined secondary_data. */
     do {
         height = header->height;
     } while (0);
@@ -35,6 +36,7 @@ static __inline__ u8 *secondary_data(Header *header, u32 index)
                 format = 2;
                 if (header->flags & 4) format = 1;
             }
+            /* KMC barrier: preserves saved-register allocation for inlined secondary_data. */
             do {
                 return (u8 *)record + ((s32)func_00201E38(format, width) * height + 8);
             } while (0);
@@ -57,6 +59,7 @@ static __inline__ u32 subtract_prefix_nibbles(u8 previous, u8 delta)
 {
     u32 high;
     u32 low;
+    /* KMC barrier: preserves nibble mask scheduling in subtract_prefix_nibbles. */
     do {
         high = previous & 0xF0;
     } while (0);
@@ -204,10 +207,7 @@ Header *func_00203664(Header *header, u32 index)
                             }
                         }
                         if (size & 2) {
-                            u32 highMask;
-                            do {
-                                highMask = ~0x0F;
-                            } while (0);
+                            u32 highMask = ~0x0F;
                             {
                                 u8 deltaValue = *deltaAlpha++;
                                 u8 previousValue = *previousAlpha++;
@@ -274,6 +274,7 @@ Header *func_00203664(Header *header, u32 index)
                             }
                         }
                         while (size) {
+                            /* KMC barrier: preserves alpha loop register allocation. */
                             do {
                                 {
                                     u8 deltaValue = *deltaAlpha++;
@@ -318,6 +319,7 @@ Header *func_00203664(Header *header, u32 index)
             u8 *outputAlpha = secondary_data(result, 0);
             if (resultRecord->flags & 1) {
                 if (resultRecord->flags & 8) {
+                    /* KMC barrier: preserves saved-register allocation across memcpy branch. */
                     do {
                         memcpy(deltaData, outputData, func_00201E38(2, width) * height);
                     } while (0);

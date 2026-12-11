@@ -2,12 +2,12 @@
 
 typedef struct { u32 first, second; } PanelCommand;
 typedef struct { u8 pad[0xC8]; u8 *image, *palette; } PanelSheet;
-extern PanelCommand *D_800E9BA0;
+extern PanelCommand *g_display_list_cursor;
 extern void func_00051a50(void *image, u16 width, u16 height, s32 cms, s32 cmt, s32 masks, s32 maskt);
 
-#define PAIR(a,b) { PanelCommand *cmd = D_800E9BA0++; cmd->first = (a); cmd->second = (b); }
+#define PAIR(a,b) { PanelCommand *cmd = g_display_list_cursor++; cmd->first = (a); cmd->second = (b); }
 #define SYNC() PAIR(0xE7000000, 0)
-#define SHEET ((PanelSheet *)D_8018FDC0)
+#define SHEET ((PanelSheet *)g_panel_list)
 #define MAX_ZERO(x) ((x) > 0 ? (x) : 0)
 #define MIN_ZERO(x) ((x) < 0 ? (x) : 0)
 #define POS(n) ((u32)MAX_ZERO((s16)((u32)(n) << shift)) & 0xfff)
@@ -41,9 +41,9 @@ void func_00057b2c(s32 left, s32 y, s32 right, s32 selected, s32 count)
     SYNC();
     loadPalette(SHEET->palette + 0x1E0);
     PAIR(0xE3001001,0x8000);
-    D_800E9BA0->first = 0xD7000002;
-    D_800E9BA0->second = 0x80008000;
-    D_800E9BA0++;
+    g_display_list_cursor->first = 0xD7000002;
+    g_display_list_cursor->second = 0x80008000;
+    g_display_list_cursor++;
     func_00051a50(SHEET->image + 0x14A0, 16, 12, 2, 0, 4, 0);
     RECT(left, y + 4, right - 1, y + 9, 12 * 32);
     RECT(right - 2, y + 4, right, y + 9, 9 * 32);

@@ -17,7 +17,7 @@ void func_001D4F44(void);
 #include "game/boot_mode_message_fields.h"
 void bzero(void *p, s32 n);
 void func_001D4F44(void);
-extern inline void func_001D7210(void) {
+static inline void func_001D7210(void) {
     func_001D5AA8(D_801B8368, D_801B8368, D_801B8370, D_801B8378,
                              D_801B8380, 2);
 }

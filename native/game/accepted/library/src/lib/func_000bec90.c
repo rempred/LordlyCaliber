@@ -23,7 +23,7 @@ s32 func_000bec90(s32 character_index_word, s32 target_equipment_word)
         character = &g_player_character_records[character_index].record;
         slot_character = character;
         target_equipment = target_equipment_word;
-        check = D_801EF288;
+        check = g_army_org_default_equipment_getters;
 loop:
         switch_value = (slot + 1) & 0xFF;
         switch (switch_value) {

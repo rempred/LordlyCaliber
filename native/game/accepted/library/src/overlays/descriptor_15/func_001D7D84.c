@@ -23,22 +23,22 @@ void func_001D7D84(void) {
              D_801B81C0, D_801B81C4, D_801B81C8, 0.0f, 1.0f, 0.0f);
     guScale(D_801969B0 + 2, 0.1f, 0.1f, 0.1f);
     {
-        CombatDrawCommand *_g = D_800E9BA0++;
+        CombatDrawCommand *_g = g_display_list_cursor++;
         _g->first = 0xDB0E0000;
         _g->second = perspNorm;
     }
     {
-        CombatDrawCommand *_g = D_800E9BA0++;
+        CombatDrawCommand *_g = g_display_list_cursor++;
         _g->first = 0xDA380007;
         _g->second = (u32)D_801969B0++;
     }
     {
-        CombatDrawCommand *_g = D_800E9BA0++;
+        CombatDrawCommand *_g = g_display_list_cursor++;
         _g->first = 0xDA380005;
         _g->second = (u32)D_801969B0++;
     }
     {
-        CombatDrawCommand *_g = D_800E9BA0++;
+        CombatDrawCommand *_g = g_display_list_cursor++;
         _g->first = 0xDA380003;
         _g->second = (u32)D_801969B0++;
     }

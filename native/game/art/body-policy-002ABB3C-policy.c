@@ -2,15 +2,10 @@
 extern unsigned int lc_visual_policy(int);
 #include "game/battle_record_flag.h"
 #include "game/battle_roster_record.h"
+#include "game/battle_scene.h"
 #include "game/class_comparison.h"
+#include "game/cutscene_scene.h"
 
-typedef signed char s8;
-typedef unsigned char u8;
-typedef signed short s16;
-typedef signed int s32;
-
-extern char *g_battle_scene_context;  /* deployed-unit service table; units at +0x1C4, stride 0xF8 */
-extern u8 *g_cutscene_scene_manager;    /* Director scene block; actor pointers at +0x18 */
 extern s8 D_8022AC80;     /* Director scene mode */
 extern s16 D_8022A994;    /* current scenario id */
 
@@ -58,7 +53,7 @@ s32 func_002ABB3C(s32 bit8_class_filter, s32 other_class_filter, s32 flagC)
     isNine = mode == -9;
     seen_leader = 0;
     for (actor_index = 0; actor_index < 20; actor_index++) {
-        actor = (BattleRosterRecord *)(g_battle_scene_context + 0x1C4 + actor_index * 0xF8);
+        actor = &g_battle_scene_context->roster[actor_index];
         if (actor->primary_class_id.word == 0) {
             continue;
         }
@@ -116,11 +111,11 @@ s32 func_002ABB3C(s32 bit8_class_filter, s32 other_class_filter, s32 flagC)
              * failure edge to default placement. */
             s32 allow = 0;
             if (battle_actor_has_flag_1(actor) && (!battle_actor_is_side_one(actor) || !battle_actor_has_flag_9(actor))) {
-                scene_body = *(u8 **)(g_cutscene_scene_manager + slots.read[child_index] * 4 + 0x18);
+                scene_body = (u8 *)g_cutscene_scene_manager->actors[slots.read[child_index]];
                 func_002A9364(slots.read[child_index], -1, -1, *(s16 *)(scene_body + 0x138) + 0x1C, -1, -1, 0, 1);
                 func_0029E70C(scene_body);
             } else if ((isNine || isSix) && (allow = ((flip == 1) & (flagC == 0))) != 0) {
-                scene_body = *(u8 **)(g_cutscene_scene_manager + slots.read[child_index] * 4 + 0x18);
+                scene_body = (u8 *)g_cutscene_scene_manager->actors[slots.read[child_index]];
                 func_002A9364(slots.read[child_index], -1, -1, *(s16 *)(scene_body + 0x138) + 0x1A, -1, -1, 0, 1);
                 func_0029E70C(scene_body);
             } else {

@@ -15,7 +15,7 @@ typedef struct {
 } MapEntry;
 extern u16 D_801FDA32;
 extern MapEntry **D_801FDA34;
-extern inline s32 func_001461D4(Ovl08UnitArg *u) {
+static inline s32 func_001461D4(Ovl08UnitArg *u) {
     s32 n = g_map_unit_active_count;
     s32 i;
     for (i = 0; i < n; i++) {

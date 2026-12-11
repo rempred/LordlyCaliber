@@ -14,10 +14,10 @@ typedef struct EquipmentAdjustmentTables {
 } EquipmentAdjustmentTables;
 
 extern EquipmentAdjustmentTables table_000dbcd0;
-extern EquipmentSelector D_801EF288[];
+extern EquipmentSelector g_army_org_default_equipment_getters[];
 
-u16 func_000bb47c(s32 table_mode, s32 character_index, s32 slot);
-s16 func_000bd60c(s32 table_mode, s32 character_index, s32 stat_index);
-s16 func_000bd8c4(s32 table_mode, s32 character_index, s32 stat_index);
+u16 army_org_get_character_equipment(s32 table_mode, s32 character_index, s32 slot);
+s16 army_org_sum_preview_stat_bonus(s32 table_mode, s32 character_index, s32 stat_index);
+s16 army_org_sum_preview_resistance_bonus(s32 table_mode, s32 character_index, s32 stat_index);
 
 #endif

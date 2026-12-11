@@ -1,8 +1,5 @@
 #include "game/stage_map_site.h"
-typedef unsigned char u8;
-typedef unsigned short u16;
-typedef unsigned int u32;
-typedef signed int s32;
+#include "game/stage_site.h"
 typedef float f32;
 typedef double f64;
 typedef struct RuntimeUnit RuntimeUnit;
@@ -10,7 +7,6 @@ typedef struct { f32 x, y, z; } Vec3f;
 #define FIELD(object, type, offset) (*(type *)((u8 *)(object) + (offset)))
 extern s32 D_801F1070;
 extern u8 D_8018F481;
-extern u8 g_stage_site_records[];
 extern f32 D_801F3A38;
 extern f64 D_801EEA38;
 static s32 func_00131984(void);
@@ -23,10 +19,9 @@ void func_00131828(RuntimeUnit *unit)
         if (index < D_801F1070) {
             f64 scale = D_801EEA38;
             u32 clearMask = ~1U;
-            s32 recordOffset = 0;
             do {
                 if (!func_00131984() &&
-                    !(FIELD(g_stage_site_records + recordOffset, u16, 0) & 2)) {
+                    !(g_stage_site_records[index].flags & 2)) {
                     f32 point[3];
                     f32 dx, dz;
                     f64 range;
@@ -42,7 +37,6 @@ void func_00131828(RuntimeUnit *unit)
                     }
                 }
                 index++;
-                recordOffset += 36;
             } while (index < D_801F1070);
         }
     }

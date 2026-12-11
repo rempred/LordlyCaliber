@@ -4,7 +4,7 @@ extern u8 *D_8022D104;
 extern u8 *D_8022D100;
 extern u8 *D_8022D120;
 extern u8 D_8022C9D8[];
-extern s32 D_80196A6C;
+extern s32 g_player_goth;
 void func_0027EEE0(Obj27 *object)
 {
     Panel *panel = object->win;
@@ -30,7 +30,7 @@ void func_0027EEE0(Obj27 *object)
             func_0027D050(D_8022D104 + 0x320, D_8022D100 + 0x2828, 48, 32, 2);
             func_0027D30C(right - 26, baseY + offset + 1, 12);
             cost = func_0027A0BC(slot);
-            palette = ((u32)D_80196A6C < cost);
+            palette = ((u32)g_player_goth < cost);
             func_0027D050(palette * 64 + D_8022C9D8, D_8022D120, 80, 17, 2);
             func_0027D68C(right - 80, baseY + offset, cost, -7);
             if (class_get_unit_size(entry->primary_class_id.bytes.low, entry->secondary_class_id.bytes.low) == 2) {

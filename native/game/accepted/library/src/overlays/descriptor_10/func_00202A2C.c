@@ -2,7 +2,7 @@ typedef unsigned char u8;
 typedef unsigned short u16;
 typedef signed int s32;
 typedef unsigned int u32;
-extern inline s32 RowBytes201(s32 fmt, u32 w) {
+static inline s32 RowBytes201(s32 fmt, u32 w) {
     if (fmt == 3) {
         return ((u32)(w + 3) >> 2) * 16;
     }

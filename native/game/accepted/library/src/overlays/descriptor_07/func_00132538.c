@@ -44,9 +44,9 @@ void func_00132538(Panel *panel, s32 slot) {
         return;
     panel_x = panel->field2C;
     panel_y = panel->field30;
-    D_800E9BA0->first = 0xE7000000;
-    D_800E9BA0->second = 0;
-    D_800E9BA0++;
+    g_display_list_cursor->first = 0xE7000000;
+    g_display_list_cursor->second = 0;
+    g_display_list_cursor++;
     func_000523b4(((Panel *)((u32)panel + slot * 2))->field18);
     x = panel_x + 6;
     y = panel_y + 11;

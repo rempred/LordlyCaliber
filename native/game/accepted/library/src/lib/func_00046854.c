@@ -33,7 +33,7 @@ extern s32 D_80197B14;
 extern u8 D_801936AA;
 extern u8 D_80196AE9;
 extern u8 D_80197B20[];
-extern u32 D_80196A6C;
+extern u32 g_player_goth;
 extern struct EventTimedRecord D_80197810[];
 
 extern void func_00023780(void *, u32);
@@ -42,7 +42,7 @@ extern void memmove_0002cc00(void *, const void *, u32);
 extern void func_8016FE78(s32, s32);
 extern u8 func_0004890C(u8);
 extern void func_00048928(s32 mode, s32 kind, s32 value, u8 extra);
-extern void func_00048fbc(u8, u8, u8);
+extern void character_promote_matching_class(u8, u8, u8);
 extern void func_000490ec(void);
 extern void func_000491e0(s16);
 extern s32 func_000492a0(s32);
@@ -290,7 +290,7 @@ s32 func_00046854(s32 program)
             }
             goto next_instruction;
         case 0x22:
-            func_00048fbc((u8) frame.instruction.operand, frame.words[0] & 0xFF, frame.words[0] >> 8);
+            character_promote_matching_class((u8) frame.instruction.operand, frame.words[0] & 0xFF, frame.words[0] >> 8);
             goto next_instruction;
         case 0x28:
             func_000493d4(&frame.words[6], &frame.words[7], ((u8 *)&frame.words[5])[1]);
@@ -313,7 +313,7 @@ s32 func_00046854(s32 program)
             }
             goto next_instruction;
         case 0x2E: {
-            u32 *value = &D_80196A6C;
+            u32 *value = &g_player_goth;
             s16 decrement = ((u8)frame.instruction.operand << 8) + ((u8 *)&frame.words[0])[1];
             *value -= decrement;
             goto next_instruction;

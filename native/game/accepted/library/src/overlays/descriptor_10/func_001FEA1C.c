@@ -39,7 +39,7 @@ void func_001F91E8(ImgRef1F8 *pp);
 void func_001F9E00(void *a, void *b, u8 *img, u8 c, s32 d, s32 e);
 void func_001FA240(void *a, void *b, u8 *img);
 void func_001FA240(void *a, void *b, u8 *img);
-extern inline void func_001FAD18(ImgRef1F8 *pp) {
+static inline void func_001FAD18(ImgRef1F8 *pp) {
     u8 *img = pp->img;
     s32 pad[2];
     if (((ImgHdr1F8 *)img)->magic == 0x4235) {

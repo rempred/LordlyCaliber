@@ -19,7 +19,7 @@ void func_000E4DC8(u32 resource, s32 group, s32 index)
             span <<= 1;
         }
     }
-    do {
+    {
         u32 limit = height;
         mask_t = 0;
         span = 1;
@@ -27,7 +27,7 @@ void func_000E4DC8(u32 resource, s32 group, s32 index)
             mask_t++;
             span <<= 1;
         }
-    } while (0);
+    }
     func_000E5170(image->texel_size, image->pixels, D_8019E1B0[image->format],
                   width, height, mask_s, mask_t, 1, 1);
     func_000E5780((u8 *)image);

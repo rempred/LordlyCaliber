@@ -13,13 +13,13 @@ extern Opt1F D_801CE900[];
 extern u8 D_801939CC;
 void func_00208DC8(void *ch, s32 id);
 int D_8016FEF4(signed short);
-extern inline Opt1F *func_001F21A4(s32 i) {
+static inline Opt1F *func_001F21A4(s32 i) {
     if (D_8016FEF4(D_801CE900[i].flag) && ((D_801939CC >> i) & 1)) {
         return &D_801CE900[i];
     }
     return ((void *)0);
 }
-extern inline s32 func_001F2214(void) {
+static inline s32 func_001F2214(void) {
     s32 n = 0;
     u32 i;
     for (i = 0; i < 6; i++) {

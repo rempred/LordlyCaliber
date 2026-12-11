@@ -39,12 +39,12 @@ void boot_display_list_finalize_flip(void);
 void boot_state_slot_render_callback_walk(void);
 void D_80180BDC(void);
 void boot_table_mask_reconcile(void);
-void D_8007FD10(void);
+float D_8007FD10(void);
 void func_000071C8(void);
 void boot_state_slot_callback_dispatch(void);
 int D_8017F490(void);
 void D_801841F4(void);
-extern FbSet *D_800E9BE0;
+extern FbSet *g_active_frame_buffers;
 extern Gfx *gTitleCardDisplayListCursor;
 extern u8 D_801869C8[];
 extern u8 D_800AEF99;
@@ -88,7 +88,7 @@ void boot_state_service_loop(s32 retrace) {
             gTitleCardDisplayListCursor->w1 = (u32)D_801869C8;
             gTitleCardDisplayListCursor++;
             if (D_800E8294->draw != ((void *)0)) {
-                D_800E8294->draw(D_800E9BE0);
+                D_800E8294->draw(g_active_frame_buffers);
             }
             boot_state_slot_render_callback_walk();
             g = gTitleCardDisplayListCursor;

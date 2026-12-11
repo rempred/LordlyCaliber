@@ -1,8 +1,4 @@
-typedef unsigned char u8;
-typedef signed int s32;
-typedef unsigned int u32;
-
-extern void *g_battle_scene_context;
+#include "game/battle_scene.h"
 
 void *func_800712C4(void *pointer);
 void func_80093380(void *pointer, s32 size);

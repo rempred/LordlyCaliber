@@ -3,7 +3,7 @@ typedef Panel Node;
 
 void func_000549e8(Node *n, s32 k);
 static inline Node *Box514(u16 kind, PanelCallback fn, s16 x, s16 y, s16 w, s16 h, s16 x2, s16 y2, s16 w2, s16 h2) {
-    Node *n = func_00051f74(kind, 0, fn, x, y, w, h);
+    Node *n = panel_create(kind, 0, fn, x, y, w, h);
     (*(s16 *)((u8 *)(n) + (0x18))) = 0;
     (*(s32 *)((u8 *)(n) + (0x3C))) = x2;
     (*(s32 *)((u8 *)(n) + (0x40))) = y2;

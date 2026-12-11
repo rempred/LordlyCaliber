@@ -12,7 +12,7 @@ void func_0029A59C(int slot, int mode, int height, int duration);
 void func_0029BDF8(int slot);
 int func_0029C92C(int index);
 int func_002a3efc(int index);
-void func_002A1690(int slot, int value);
+void cutscene_actor_set_scale(int slot, int value);
 struct BodyActor {
     unsigned char pad000[0xE4];
     int slot;
@@ -58,7 +58,7 @@ void func_002A0088(int id, int value, int x, int y, int flag, int slot, unsigned
 void func_0029D2B4(void);
 struct PanelChoices { unsigned short ids[14], counts[14]; };
 void func_002A4B44(struct PanelChoices *choices);
-void func_00048700(unsigned short id, int amount, int unused);
+void inventory_add_equipment(unsigned short id, int amount, int unused);
 struct PanelContent *func_002A4F78(struct Panel *, int);
 void func_002A51F0(struct Panel *, int);
 void func_002A52B0(struct Panel *, int);

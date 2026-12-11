@@ -10,7 +10,7 @@ s32 battle_actor_is_absent_or_has_flag_0(void *record);
 void *battle_roster_lookup_actor(unsigned int index);
 s32 func_0020D444(s32, s32);
 s32 func_002224F4(void);
-void func_0022A414(void *record);
+void battle_actor_shift_back_row(void *record);
 
 void func_0022A7B8(void *record, s32 unused1, s32 field94, s32 amount, s32 unused4, s32 adjust)
 {
@@ -63,7 +63,7 @@ void func_0022A7B8(void *record, s32 unused1, s32 field94, s32 amount, s32 unuse
 store_remaining:
         ((BattleRosterRecord *)record)->hp = updated;
         if (adjust != 0) {
-            func_0022A414(record);
+            battle_actor_shift_back_row(record);
         }
         ((BattleRosterRecord *)record)->scheduled_time = field94;
         return;

@@ -1,3 +1,4 @@
+#include "game/cutscene_scene.h"
 #include "game/dispatch_ribbon.h"
 
 extern void *resource_alloc_tree_scan(u32 bytes);
@@ -6,7 +7,6 @@ extern void *resource_dma_read(void *buffer, u32 key);
 extern u32 resource_read_header_size(u32 key);
 extern u32 func_0000ABE0(const u8 *buffer);
 extern u32 boot_lzss_decompress(u8 *destination, const u8 *source);
-extern u8 *g_cutscene_scene_manager;
 typedef struct { s32 slot, x, y; } DispatchPoint;
 
 static __inline__ s32 read_point_table(s32 group, s32 entry, DispatchPoint **output)
@@ -47,7 +47,7 @@ s32 func_002B58E0(float **point_x, float **point_y, s32 group, s32 entry)
             outputs.x[index] = points[index].x;
             outputs.y[index] = points[index].y;
         } else {
-            u8 *record = ((u8 **)(g_cutscene_scene_manager + 0x1AC0))[points[index].slot];
+            u8 *record = (u8 *)g_cutscene_scene_manager->edge_records[points[index].slot];
             if (record) {
                 outputs.x[index] = *(s32 *)(record + 0x24);
                 outputs.y[index] = *(s32 *)(record + 0x28);

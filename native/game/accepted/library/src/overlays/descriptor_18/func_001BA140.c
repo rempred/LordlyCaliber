@@ -8,7 +8,7 @@ extern void *resource_free(void *);
 
 static __inline__ void detach(Panel *panel) {
     Panel *previous = panel->link00;
-    if (!previous) previous = (Panel *)D_8018FDC0;
+    if (!previous) previous = (Panel *)g_panel_list;
     previous->link04 = panel->link04;
     if (panel->link04) panel->link04->link00 = panel->link00;
     panel->link04 = 0;
@@ -29,12 +29,12 @@ static __inline__ void append_sorted(Entry **entries, s32 count) {
             }
         }
     }
-    tail = D_8018FDC0->link04;
+    tail = g_panel_list->link04;
     if (tail) {
         while (tail->link04) tail = tail->link04;
         next = 0;
     } else {
-        D_8018FDC0->link04 = entries[0]->panel;
+        g_panel_list->link04 = entries[0]->panel;
         tail = entries[0]->panel;
         next = 1;
     }
@@ -49,7 +49,7 @@ static __inline__ s32 collect(Entry *pool, Entry **entries) {
     s32 count = 0, slot;
     for (slot = 0; slot < 8; slot++) {
         if (D_8022A1F0[slot].used) {
-            Panel *panel = func_00055234(D_8022A1F0[slot].id);
+            Panel *panel = panel_find_by_id(D_8022A1F0[slot].id);
             if (panel) {
                 detach(panel);
                 pool[count].order = D_8022A1F0[slot].order;

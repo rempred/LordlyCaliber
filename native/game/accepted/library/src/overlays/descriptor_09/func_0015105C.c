@@ -12,10 +12,10 @@ void func_0015105C(Panel *panel, s32 slot)
     if (PANEL_ALPHA(panel, slot)) {
         s32 x = panel->field2C, y = panel->field30;
         s32 group = func_0012E968(g_map_unit_ptrs[D_80214E90]);
-        CombatDrawCommand *command = D_800E9BA0;
+        CombatDrawCommand *command = g_display_list_cursor;
         command->first = 0xE7000000;
         command->second = 0;
-        D_800E9BA0 = command + 1;
+        g_display_list_cursor = command + 1;
         func_000523b4(PANEL_ALPHA(panel, slot));
         func_0015394C();
         func_00151F40(x + 4, y + 4, 8);

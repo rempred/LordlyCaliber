@@ -165,18 +165,3 @@ s32 func_00011bf0(s32 number, s32 volume, s32 pan, s32 restartflag, s32 priority
     D_800B1828 = ((void *)0);
     return ret;
 }
-extern inline s32 func_00013e74(MusChannel *cp, MusFxBank *bank, s32 number, s32 volume, s32 pan, s32 priority) {
-    func_80083738(cp);
-    cp->unkA6 = number;
-    cp->unk78 = bank;
-    cp->unk9E = volume;
-    cp->unkB0 = pan;
-    cp->handle = D_800B1820++;
-    cp->unk48 = priority;
-    if (bank->ptrbank != ((void *)0)) {
-        cp->unk7C = (s32)bank->ptrbank;
-    }
-    cp->unk04 = (s32)(cp->pbase = (u8 *)bank->entries[number].ptr);
-    return cp->handle;
-}
-s32 func_00013f24(MusFxBank *bank, s32 number, s32 volume, s32 pan, s32 priority);

@@ -26,7 +26,7 @@ extern u32 func_00201E9C(int, u32);
 extern int func_00205484(int, int, int, int, int, u32, CombatPoseIndexedRecord *);
 extern int battle_actor_is_side_one(void *);
 extern int battle_actor_has_flag_10(void *);
-extern u16 func_0020C448(void *);
+extern u16 battle_actor_find_weapon(void *);
 extern void guMtxF2L(float [4][4], DrawMatrix *);
 extern void guScale(DrawMatrix *, float, float, float);
 extern DrawMatrix *D_801969B0;
@@ -66,7 +66,7 @@ int func_001F7ADC(void *object, float referenceX, float scaleInput,
     poseId = HALF(object, 0x4E);
     firstId = actor->primary_class_id.word;
     secondId = actor->secondary_class_id.word;
-    variant = func_0020C448(actor);
+    variant = battle_actor_find_weapon(actor);
     pose = (DrawPose *)((u8 *)object + 0x44);
     factor = (short)(factorInput * HALF(object, 0x34) / 255);
     factor = factor * BYTE(actor, 0xAC) / 255;
@@ -209,7 +209,7 @@ int func_001F7ADC(void *object, float referenceX, float scaleInput,
                     PAIR(0xF5180000 | FIELD((WIDTH() * 2 + 7) >> 3, 9, 9), 0x07000000);
                     PAIR(0xE6000000, 0);
                     {
-                        CombatDrawCommand *command = D_800E9BA0++;
+                        CombatDrawCommand *command = g_display_list_cursor++;
                         u32 width;
                         command->first = 0xF4000000 | rowField;
                         width = FIELD((WIDTH() - 1) * 4, 12, 12);
@@ -221,17 +221,17 @@ int func_001F7ADC(void *object, float referenceX, float scaleInput,
                             command->second = width;
                         }
                     }
-                    renderCommand = D_800E9BA0++;
+                    renderCommand = g_display_list_cursor++;
                     renderCommand->first = 0xE7000000;
                     renderCommand->second = 0;
-                    ++D_800E9BA0;
+                    ++g_display_list_cursor;
                     renderWord = WIDTH();
                     renderWord *= 2;
                     renderWord = line_field(renderWord);
-                    sizeCommand = D_800E9BA0;
+                    sizeCommand = g_display_list_cursor;
                     renderCommand[1].first = renderWord | 0xF5180000;
                     renderCommand[1].second = 0;
-                    D_800E9BA0 = sizeCommand + 1;
+                    g_display_list_cursor = sizeCommand + 1;
                     SIZE_ROW(sizeCommand, rowField);
                     sizeCommand->second = FIELD((WIDTH() - 1) * 4, 12, 12) | endField;
                     goto strip_triangles;
@@ -245,11 +245,11 @@ int func_001F7ADC(void *object, float referenceX, float scaleInput,
                     PAIR(0xFD880000 | FIELD(WIDTH() - 1, 0, 12), (u32)((u8 *)header + 8));
                     rowField &= 0xFFF;
                     PAIR(0xF5880000 | line_field(WIDTH()), 0x07000000);
-                    loadCommand = D_800E9BA0;
-                    D_800E9BA0 = loadCommand + 1;
+                    loadCommand = g_display_list_cursor;
+                    g_display_list_cursor = loadCommand + 1;
                     loadCommand->first = 0xE6000000;
                     loadCommand->second = 0;
-                    D_800E9BA0 = loadCommand + 2;
+                    g_display_list_cursor = loadCommand + 2;
                     {
                         CombatDrawCommand *command = loadCommand + 1;
                         u32 width;
@@ -263,16 +263,16 @@ int func_001F7ADC(void *object, float referenceX, float scaleInput,
                             command->second = width;
                         }
                     }
-                    renderCommand = D_800E9BA0++;
+                    renderCommand = g_display_list_cursor++;
                     renderCommand->first = 0xE7000000;
                     renderCommand->second = 0;
-                    ++D_800E9BA0;
+                    ++g_display_list_cursor;
                     renderWord = WIDTH();
                     renderWord = line_field(renderWord);
-                    loadCommand = D_800E9BA0;
+                    loadCommand = g_display_list_cursor;
                     renderCommand[1].first = renderWord | 0xF5880000;
                     renderCommand[1].second = 0;
-                    D_800E9BA0 = loadCommand + 1;
+                    g_display_list_cursor = loadCommand + 1;
                     SIZE_ROW(loadCommand, rowField);
                     loadCommand->second = FIELD((WIDTH() - 1) * 4, 12, 12) | endField;
                     goto strip_triangles;
@@ -286,7 +286,7 @@ int func_001F7ADC(void *object, float referenceX, float scaleInput,
                     PAIR(0xF5880000 | FIELD(((WIDTH() >> 1) + 7) >> 3, 9, 9), 0x07000000);
                     PAIR(0xE6000000, 0);
                     {
-                        CombatDrawCommand *command = D_800E9BA0++;
+                        CombatDrawCommand *command = g_display_list_cursor++;
                         u32 width;
                         command->first = 0xF4000000 | rowField;
                         width = FIELD((WIDTH() - 1) * 2, 12, 12);
@@ -298,17 +298,17 @@ int func_001F7ADC(void *object, float referenceX, float scaleInput,
                             command->second = width;
                         }
                     }
-                    renderCommand = D_800E9BA0++;
+                    renderCommand = g_display_list_cursor++;
                     renderCommand->first = 0xE7000000;
                     renderCommand->second = 0;
-                    ++D_800E9BA0;
+                    ++g_display_list_cursor;
                     renderWord = WIDTH();
                     renderWord >>= 1;
                     renderWord = line_field(renderWord);
-                    sizeCommand = D_800E9BA0;
+                    sizeCommand = g_display_list_cursor;
                     renderCommand[1].first = renderWord | 0xF5800000;
                     renderCommand[1].second = 0;
-                    D_800E9BA0 = sizeCommand + 1;
+                    g_display_list_cursor = sizeCommand + 1;
                     SIZE_ROW(sizeCommand, rowField);
                     sizeCommand->second = FIELD((WIDTH() - 1) * 4, 12, 12) | endField;
                     goto strip_triangles;

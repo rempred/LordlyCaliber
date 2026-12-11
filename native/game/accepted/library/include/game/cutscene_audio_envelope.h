@@ -11,9 +11,9 @@ typedef struct CutsceneAudioEnvelope {
 } CutsceneAudioEnvelope;
 
 /* The pointer occupies the word at table_00286878 + 0x1C. */
-extern CutsceneAudioEnvelope *D_8022A8C4;
+extern CutsceneAudioEnvelope *g_cutscene_audio_envelope;
 
-void func_00283224(s32 route, s32 gainIndex, s32 step, s32 duration);
-void func_00283350(void);
+void cutscene_audio_envelope_start(s32 route, s32 gainIndex, s32 step, s32 duration);
+void cutscene_audio_envelope_update(void);
 
 #endif

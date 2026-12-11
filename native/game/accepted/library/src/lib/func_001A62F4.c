@@ -65,9 +65,9 @@ void func_001A62F4(Panel *panel, s32 page)
     } else {
         DRAW_EMPTY_PANEL(panel, page, x, y);
     }
-    D_800E9BA0->first = 0xDE000000;
-    D_800E9BA0->second = (u32)D_801EB1D0;
-    D_800E9BA0++;
+    g_display_list_cursor->first = 0xDE000000;
+    g_display_list_cursor->second = (u32)D_801EB1D0;
+    g_display_list_cursor++;
     if (panel == D_80219678[1] && D_80219664 != -1 && D_8021965D != 0) {
         if (D_80219670[D_8021965D] != 0xFF) {
             if (D_80219644 != 0xFF) {

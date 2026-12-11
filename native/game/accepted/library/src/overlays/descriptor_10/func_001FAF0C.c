@@ -9,7 +9,7 @@ typedef struct ImageRecord {
 u32 func_00201E38(int format, u32 width);
 void *resource_alloc(u32 bytes);
 void *resource_free(void *data);
-void memcpy_aligned(void *destination, void *source, int length);
+#include "game/boot_memory_copy.h"
 
 /* Keep the width loads in each format branch for the retail call schedule. */
 #define MEASURE_RECORD(out, type, item) { \

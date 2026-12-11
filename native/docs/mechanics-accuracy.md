@@ -2,7 +2,7 @@
 
 # Accuracy and evasion
 
-Technical reference for hit/evasion score computation (`func_002361EC` / `func_002363FC`), final hit-threshold calculation (`func_002365BC`), guaranteed-hit states, shield/parry `GUARD!` vs `MISS!` presentation, and special-attack accuracy bypasses in *Ogre Battle 64* (US Rev 0).
+Technical reference for hit/evasion score computation (`func_002361EC` / `battle_compute_evasion_power`), final hit-threshold calculation (`battle_compute_hit_chance`), guaranteed-hit states, shield/parry `GUARD!` vs `MISS!` presentation, and special-attack accuracy bypasses in *Ogre Battle 64* (US Rev 0).
 
 ## Hit Check Pipeline
 
@@ -13,7 +13,7 @@ Ordinary physical strikes, projectile attacks, Soldier multi-group Charge (`func
 3. **Final Hit Threshold (`H = func_002365BC(attacker, target, num, den)`) & Roll (`(R % 100) < H`)**
 
 ```c
-/* Accepted pure C: func_002361EC.c (divides by 55.0f) & func_002363FC.c (divides by 50.0f) */
+/* Accepted pure C: func_002361EC.c (divides by 55.0f) & battle_compute_evasion_power.c (divides by 50.0f) */
 s32 num = (s32)((float)(atkDex + equipDex + 50)
               * ((float)(atkAgi + equipAgi + 100) / 55.0f)
               * ((atkContext - atkFatiguePenalty + 100.0f) / 100.0f));
@@ -25,7 +25,7 @@ s32 den = (s32)((float)(defAgi + equipAgi + 50)
 
 Notice the intentional divisor asymmetry (`55.0f` for Accuracy vs `50.0f` for Evasion): at identical `AGI == DEX == 100` and neutral conditions, `num = 545` while `den = 600` (`545 / 600 = 90.8%`).
 
-## Final Hit Threshold (`func_002365BC`)
+## Final Hit Threshold (`battle_compute_hit_chance`)
 
 Accepted pure-C `func_002365BC(a, b, num, den)` (z64 `0x002365BC`, Battle RAM `0x801F32EC`):
 
@@ -52,9 +52,9 @@ p = clamp(p, 0, 100);
 
 | Modifier | Hit / Evasion Impact | Notes |
 |---|---|---|
-| **Terrain (`func_002347B8`)** | `-5` to `+3` (`z64 0x00239BE0`) | Ground units read `7 × 27` combat terrain table; `Sky` (`moveType == 1`) always gets `0`. |
+| **Terrain (`battle_compute_leader_class_bonus`)** | `-5` to `+3` (`z64 0x00239BE0`) | Ground units read `7 × 27` combat terrain table; `Sky` (`moveType == 1`) always gets `0`. |
 | **Fatigue (`actor +0x3E`)** | `0` (`<70`), `-5` (`70..79`), `-18` (`80..89`), `-40` (`>=90`) | Subtracted from condition percentage. Soldiers zero battle Fatigue on actor import. |
-| **Leader Monster Affinity** | `+10` or `+15` (`func_00235610` / `func_002347B8`) | Applied when squad's own leader is alive, unpetrified, and matches monster group (`rules.set` `leaderAffinity`). |
+| **Leader Monster Affinity** | `+10` or `+15` (`battle_compute_evasion_modifier` / `battle_compute_leader_class_bonus`) | Applied when squad's own leader is alive, unpetrified, and matches monster group (`rules.set` `leaderAffinity`). |
 | **Poison / Power Up / Down** | `-10%` / `±10%` per stack on baseline `DEX`, `AGI`, and `Luck` | Rebuilt into actor `+0x2C`, `+0x2E`, `+0x30` by `battle_actor_apply_stat_modifier`. |
 
 ## `GUARD!` vs `MISS!` Presentation (`func_00201584`)
@@ -78,13 +78,13 @@ p = clamp(p, 0, 100);
 | Symbol | Pure-C / Adaptation File | z64 ROM | Runtime RAM | Role |
 |---|---|---:|---:|---|
 | `func_002361EC` | `game/accepted/library/src/lib/func_002361EC.c` | `0x002361EC` | `0x801F2F1C` | Attacker Accuracy score (`DEX` primary, `AGI / 55.0f`, terrain, Fatigue) |
-| `func_002363FC` | `game/accepted/library/src/lib/func_002363FC.c` | `0x002363FC` | `0x801F312C` | Target Evasion score (`AGI` primary, `DEX / 50.0f`, `func_00235610`) |
-| `func_002365BC` | `game/accepted/library/src/lib/func_002365BC.c` | `0x002365BC` | `0x801F32EC` | Final hit threshold `H` (status/Soldier `100%`, Luck ratio, `+10` player bonus, `0..100`) |
-| `func_00235610` / `func_002347B8` | `game/accepted/library/src/lib/func_00235610.c`, `func_002347B8.c` | `0x00235610`, `0x002347B8` | `0x801F2340`, `0x801F14E8` | Evasion/Accuracy terrain, leader affinity, and Fatigue helpers |
+| `battle_compute_evasion_power` | `game/accepted/library/src/lib/battle_compute_evasion_power.c` | `0x002363FC` | `0x801F312C` | Target Evasion score (`AGI` primary, `DEX / 50.0f`, `battle_compute_evasion_modifier`) |
+| `battle_compute_hit_chance` | `game/accepted/library/src/lib/battle_compute_hit_chance.c` | `0x002365BC` | `0x801F32EC` | Final hit threshold `H` (status/Soldier `100%`, Luck ratio, `+10` player bonus, `0..100`) |
+| `battle_compute_evasion_modifier` / `battle_compute_leader_class_bonus` | `game/accepted/library/src/lib/battle_compute_evasion_modifier.c`, `battle_compute_leader_class_bonus.c` | `0x00235610`, `0x002347B8` | `0x801F2340`, `0x801F14E8` | Evasion/Accuracy terrain, leader affinity, and Fatigue helpers |
 | `func_00201584` | `game/accepted/library/src/lib/func_00201584.c` | `0x00201584` | `0x801BE114` | Class `GUARD!` (`1`) vs `MISS!` (`0`) animation selector |
 | `func_0022BFF8` / `func_0022D14C` | `game/accepted/library/src/battle/func_0022BFF8.c`, `func_0022D14C.c` | `0x0022BFF8`, `0x0022D14C` | `0x801E8D28`, `0x801E9E7C` | Ranged physical and magic/status hit-roll executors |
 | `lc_leader_affinity` | `game/tools/leader-affinity.c` | relocated | relocated | Editable leader-to-monster-group bonus lookup |
 
 ### Verification & Edge Cases
-- **Asymmetric Player `+10%` Hit Bonus**: When testing identical classes against each other in `routine.check` or live battles, remember `func_002365BC` adds `+10` to `p` only when the attacker is on `side 0` (player side)!
+- **Asymmetric Player `+10%` Hit Bonus**: When testing identical classes against each other in `routine.check` or live battles, remember `battle_compute_hit_chance` adds `+10` to `p` only when the attacker is on `side 0` (player side)!
 - **Shield Item vs `GUARD!` Pose**: `func_00201584` checks class animation capability (`primary`/`secondary` class), whereas Gaze of Terror (`func_0020C3B4`) scans actual equipped items for `equipType` `14` or `15`.

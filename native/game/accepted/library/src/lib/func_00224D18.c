@@ -5,7 +5,7 @@
 extern void func_00224AE0(BattleRosterRecord *actor);
 
 extern int battle_actor_has_flag_10(void *);
-extern u16 func_0020C448(void *);
+extern u16 battle_actor_find_weapon(void *);
 extern void func_00207658(int *, int *, int *, int *, int *, u32);
 extern void func_001F0F6C(void *);
 extern void func_001F102C(void *);
@@ -45,7 +45,7 @@ void *func_00224D18(void *record, u8 *command)
     side = battle_actor_is_side_one(actor);
     flag = battle_actor_has_flag_10(actor);
     secondary = secondary_class;
-    variant = func_0020C448(actor);
+    variant = battle_actor_find_weapon(actor);
     func_00207658(&primary, &secondary, &side, &flag, &variant, 1);
     for (i = 0; (u32)i < 3; i++) {
         if (((((u8 *)actor)[0xA5] >> 1) & 1) && actor->primary_children[i]) {

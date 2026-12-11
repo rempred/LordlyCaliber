@@ -34,7 +34,7 @@ void func_000F1A40(void)
     {
         CombatDrawCommand *packet;
         u32 level;
-        packet = D_800E9BA0++;
+        packet = g_display_list_cursor++;
         packet->first = 0xF8000000;
         level = D_8018F530;
         packet->second = (u32)CLAMP_CHANNEL((red * level) >> 16) << 24

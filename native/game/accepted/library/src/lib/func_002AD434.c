@@ -1,13 +1,7 @@
 #include "game/battle_clash.h"
 #include "game/battle_record_flag.h"
-
-typedef struct BodyUnit {
-    u8 pad00[0x48];
-    s32 sourceArt;
-    u8 pad4C[0xAA];
-    u8 memberIndex;
-    u8 padF7;
-} BodyUnit;
+#include "game/battle_scene.h"
+#include "game/cutscene_scene.h"
 
 typedef struct BodyActor {
     u8 pad000[0xE4];
@@ -18,19 +12,7 @@ typedef struct BodyActor {
     u8 unitIndex;
 } BodyActor;
 
-typedef struct BodyScene {
-    u8 pad00[0x18];
-    BodyActor *actors[28];
-} BodyScene;
-
-typedef struct BodyResident {
-    u8 pad000[0x1C4];
-    BodyUnit units[20];
-} BodyResident;
-
 extern u8 D_801971F2[][25];
-extern BodyScene *g_cutscene_scene_manager;
-extern BodyResident *g_battle_scene_context;
 
 void func_002AD434(s32 destination, s32 memberPosition)
 {
@@ -40,9 +22,9 @@ void func_002AD434(s32 destination, s32 memberPosition)
     s32 rosterOffset;
     u8 *members;
     s32 wantedMember;
-    BodyUnit *unit;
+    BattleRosterRecord *unit;
     u8 j;
-    BodyScene *scene;
+    CutsceneSceneManager *scene;
     BodyActor *moving;
     BodyActor *displaced;
 
@@ -56,27 +38,27 @@ void func_002AD434(s32 destination, s32 memberPosition)
     wantedMember = members[memberPosition];
 
     for (; i < 20; i++) {
-        unit = &g_battle_scene_context->units[i];
+        unit = &g_battle_scene_context->roster[i];
         if (battle_actor_is_side_one(unit) == 0) {
             continue;
         }
-        if (unit->memberIndex != wantedMember) {
+        if (unit->member_index != wantedMember) {
             continue;
         }
-        if (unit->sourceArt == 0) {
+        if (unit->primary_class_id.word == 0) {
             continue;
         }
 
         scene = g_cutscene_scene_manager;
         for (j = 0; j < 0x1C; j++) {
-            moving = scene->actors[j];
+            moving = (BodyActor *)scene->actors[j];
             if (moving == 0) {
                 continue;
             }
             if (moving->unitIndex != i) {
                 continue;
             }
-            displaced = scene->actors[destinationSlot];
+            displaced = (BodyActor *)scene->actors[destinationSlot];
             scene->actors[j] = displaced;
             scene->actors[destinationSlot] = moving;
             moving->slot = destinationSlot;

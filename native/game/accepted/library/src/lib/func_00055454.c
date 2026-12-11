@@ -11,7 +11,7 @@ static __inline__ Panel *last_panel_of_kind(u16 kind)
     Panel *panel;
     Panel *found;
 
-    panel = D_8018FDC0->link04;
+    panel = g_panel_list->link04;
     found = 0;
     if (panel) {
         do {
@@ -36,10 +36,10 @@ s32 func_00055454(Panel *panel)
     /* The retail stack frame reserves sixteen bytes below the saved registers. */
     u32 frame_slots[4];
 
-    if (!panel || !D_8018FDC0 || !D_8018FDC0->link04) {
+    if (!panel || !g_panel_list || !g_panel_list->link04) {
         goto missing;
     }
-    if (D_8018FDC0->fieldD2) {
+    if (g_panel_list->fieldD2) {
         return -1;
     }
     if (panel->field16 & 4) {
@@ -64,7 +64,7 @@ dispatch:
     switch (content->field5F0) {
     case 0:
         if ((panel->flags & 4) && content->field5FC < content->field5F4) {
-            if (D_8018FDC0->fieldD0 % content->field5FE == 0) {
+            if (g_panel_list->fieldD0 % content->field5FE == 0) {
                 content->field5FD++;
             }
             if (content->field5FD >= content->field5F3) {
@@ -118,7 +118,7 @@ dispatch:
         if (D_800C4B28 & 0x10) {
             content->field5F0 = 1;
         } else if (content->field5F1 < content->field5F2) {
-            if (D_8018FDC0->fieldD0 & 1) {
+            if (g_panel_list->fieldD0 & 1) {
                 func_0003fb94(&D_800EB1F0, 2);
                 content->field5F1++;
             }
@@ -184,5 +184,5 @@ dispatch:
         }
         break;
     }
-    return D_8018FDC0->fieldD4 = result;
+    return g_panel_list->fieldD4 = result;
 }

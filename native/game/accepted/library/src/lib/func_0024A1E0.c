@@ -9,7 +9,7 @@ typedef struct {
 
 extern Loader244Request D_8018F320;
 extern u16 D_800C4C26, D_8018F1A2;
-extern void memcpy_aligned(void *destination, const void *source, s32 size);
+#include "game/boot_memory_copy.h"
 extern s32 func_00249A14(s32 index, s32 option, u8 apply);
 extern u16 scenario_transfer_squad_by_class_to_player(u16 classId);
 extern void inventory_recount_equipped(void);

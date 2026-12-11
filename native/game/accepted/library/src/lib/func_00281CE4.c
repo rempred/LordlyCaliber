@@ -32,29 +32,29 @@ void func_00281CE4(s32 slot)
      * clip reads. The clip writes retain the volatile cursor advances.
      */
     if (func_00042c30() == 0) {
-        CombatDrawCommand *viewport = D_800E9BA0;
-        D_800E9BA0 = viewport + 1;
+        CombatDrawCommand *viewport = g_display_list_cursor;
+        g_display_list_cursor = viewport + 1;
         viewport->first = 0xDC080008;
         viewport->second = (u32)data_002867A0;
     } else {
-        CombatDrawCommand *viewport = D_800E9BA0;
-        D_800E9BA0 = viewport + 1;
+        CombatDrawCommand *viewport = g_display_list_cursor;
+        g_display_list_cursor = viewport + 1;
         viewport->first = 0xDC080008;
         viewport->second = (u32)(data_002867A0 + 0x10);
     }
 
     if (func_00042c30() == 0) {
-        CombatDrawCommand *command = D_800E9BA0;
+        CombatDrawCommand *command = g_display_list_cursor;
 
         SCENE_CLIP_END(command, 0x004FC3BC);
     } else {
-        CombatDrawCommand *command = D_800E9BA0;
+        CombatDrawCommand *command = g_display_list_cursor;
 
         SCENE_CLIP_END(command, 0x00A00780);
     }
 
     SCENE_PIPE_SYNC();
-    func_0028af64();
+    cutscene_panel_scene_draw();
     if ((u8)(func_002836BC() ^ 0xD7) == 0) {
         u8 *flags = &D_800E7A32;
 
@@ -63,11 +63,11 @@ void func_00281CE4(s32 slot)
     SCENE_PIPE_SYNC();
 
     if (func_00042c30() == 0) {
-        CombatDrawCommand *command = D_800E9BA0;
+        CombatDrawCommand *command = g_display_list_cursor;
 
         SCENE_CLIP_END(command, 0x004FC3BC);
     } else {
-        CombatDrawCommand *command = D_800E9BA0;
+        CombatDrawCommand *command = g_display_list_cursor;
 
         SCENE_CLIP_END(command, 0x00A00780);
     }

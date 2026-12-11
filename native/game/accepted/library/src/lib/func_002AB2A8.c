@@ -1,8 +1,8 @@
+#include "game/cutscene_scene.h"
 #include "game/resource_dispatcher.h"
 #include "game/resource_dispatcher_types.h"
 
-extern unsigned char *g_cutscene_scene_manager;
-#define TRANSFORM (*(DispatchTransform **)(g_cutscene_scene_manager + 0x19F0))
+#define TRANSFORM ((DispatchTransform *)g_cutscene_scene_manager->transform)
 extern unsigned char D_8022A980;
 extern const double D_8023EC50;
 

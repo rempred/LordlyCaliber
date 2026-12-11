@@ -9,14 +9,14 @@ extern u16 D_8021E37C;
 extern s32 D_801F3658, D_801F0DE0;
 extern u8 D_801F0FE1, D_801F0FDF, D_801F0FE0;
 extern u32 func_001A9290(s32 mode, s32 group, u16 *item, u8 *target);
-extern void func_00131388(void *record);
+extern void stage_squad_compact_items(void *record);
 extern s32 func_001B0B0C(s32 group);
 
 void func_001B0F78(void)
 {
     if (D_8021E1E9 == 0) {
         if (func_001A9290(0, D_801F3658, &D_8021E37C, &D_8021E37E) == 0) {
-            func_00131388(&g_squad_records[D_801F3658]);
+            stage_squad_compact_items(&g_squad_records[D_801F3658]);
             if (D_8021E37C == 0) {
                 MapUnit **unit_slot;
                 D_801F0DE0 = 4;

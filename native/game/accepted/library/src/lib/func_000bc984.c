@@ -60,7 +60,7 @@ s32 func_000bc984(void)
                     *flags |= 0x80;
                     continue;
                 }
-                /* The single-pass block preserves KMC loop weighting for the counter. */
+                /* KMC barrier: preserves loop-depth register weighting for count. */
                 do {
                     *flags &= 0x7F;
                     count++;

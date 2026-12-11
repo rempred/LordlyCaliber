@@ -154,17 +154,17 @@ for(const handle of [1,99,100,127,128,219,220,254])for(const kind of [1,2]){
  if(kind===1)m.w8(ch+51,6);else m.w8(symbols.lc_enemy_soldier_state+handle,4);
  assert.equal(call(adapters.func_0012F010,35),1);adapterChecks++;
  // Live/dead scans must visit the selected payload, including Soldier handles<100.
- m.w8(binding.func_0012ECDC.D_8018F481,1);
- assert.equal(call(adapters.func_0012ECDC,35),1);adapterChecks++;
+ m.w8(binding.stage_squad_has_living_member.D_8018F481,1);
+ assert.equal(call(adapters.stage_squad_has_living_member,35),1);adapterChecks++;
  if(kind===1)m.w16(ch+24,0);else m.w16(symbols.lc_enemy_soldier_hp+handle*2,0);
- assert.equal(call(adapters.func_0012ECDC,35),0);adapterChecks++;guards();
+ assert.equal(call(adapters.stage_squad_has_living_member,35),0);adapterChecks++;guards();
 }
 // Shared movement classifier: an ordinary high handle uses its class movement;
 // a low Soldier handle uses the Soldier movement value2.
 for(const kind of [1,2]){
  const {row,character:ch}=setupMember(220,kind);m.w8(ch+18,9);m.w8(0x80187c14+9*72+44,17);m.w8(0x8018f481,1);
- m.trap(binding.func_00129068.func_00040f88,c=>{assert.equal(c.get('a0'),kind===1?17:2);assert.equal(c.get('a1'),0);c.set('v0',c.get('a0'));});
- assert.equal(call(adapters.func_00129068,row),kind===1?17:2);adapterChecks++;
+ m.trap(binding.stage_squad_get_movement_type.army_resolve_squad_movement_type,c=>{assert.equal(c.get('a0'),kind===1?17:2);assert.equal(c.get('a1'),0);c.set('v0',c.get('a0'));});
+ assert.equal(call(adapters.stage_squad_get_movement_type,row),kind===1?17:2);adapterChecks++;
 }
 // Healing tests the separate Soldier maximum-HP scalar, including handle99.
 {
@@ -189,7 +189,7 @@ for(const side of [0,1])for(const handle of [99,100,128,254])for(const kind of [
 // record0's Soldier template and leave the complete player roster untouched.
 for(const handle of [1,99,100,127,128,219,220,254])for(const kind of [1,2]){
  const {row,unit}=setupMember(handle,kind,59);m.w32(unit,0xffffffff);
- call(adapters.func_0012A828,59);
+ call(adapters.stage_clear_scenario_squad,59);
  assert.equal(m.r8(symbols.lc_enemy_types+handle),0);
  assert.deepEqual(read(symbols.lc_enemy_characters+handle*52,52),Buffer.alloc(52));
  assert.equal(m.r16(symbols.lc_enemy_soldier_hp+handle*2),0);
@@ -201,7 +201,7 @@ for(const handle of [1,99,100,127,128,219,220,254])for(const kind of [1,2]){
  m.load(symbols.lc_enemy_characters,template0);m.load(symbols.lc_capacity_sources,players);
  m.load(specAt,template(false));for(let source=30;source<60;source++)assert.equal(call('lc_enemy_construct',specAt,source),1);
  m.load(mapBase,Buffer.alloc(61*192));for(let i=0;i<61;i++)m.w32(pointerBase+i*4,mapBase+i*192);
- m.w32(binding.func_0012A050.g_map_unit_active_count??binding.func_0012A050.D_801F367C,61);call(adapters.func_0012A050);
+ m.w32(binding.stage_cleanup_runtime_units_and_enemies.g_map_unit_active_count??binding.stage_cleanup_runtime_units_and_enemies.D_801F367C,61);call(adapters.stage_cleanup_runtime_units_and_enemies);
  assert.deepEqual(read(symbols.lc_enemy_characters,52),template0);
  assert.deepEqual(read(symbols.lc_enemy_characters+52,255*52),Buffer.alloc(255*52));
  assert.deepEqual(read(symbols.lc_enemy_types,256),Buffer.alloc(256));

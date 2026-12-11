@@ -1,8 +1,8 @@
 #include "game/army_org.h"
 
-void func_000c54c0(s32 k);
+void army_org_play_sound_effect(s32 k);
 s32 func_000b246c(void);
-void func_000c54c0(s32 se);
+void army_org_play_sound_effect(s32 se);
 void func_000c890c(s32 l);
 void func_000c8afc(s32 selection) {
     u16 old = (*(u16 *)((u8 *)(g_army_org_workspace) + (0x19A)));
@@ -31,7 +31,7 @@ void func_000c8afc(s32 selection) {
                 break;
         }
         if (old != (*(u16 *)((u8 *)(g_army_org_workspace) + (0x19A)))) {
-            func_000c54c0(2);
+            army_org_play_sound_effect(2);
         }
     }
     func_000c890c(selection);

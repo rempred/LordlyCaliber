@@ -1,9 +1,9 @@
-int func_0023B680(int arg0) {
-    int var_a1_13;
+int func_0023B680(int value) {
+    int match = 0;
 
-    var_a1_13 = 0;
-    if (((((unsigned int) (arg0 - 0x20) < 2U) | (arg0 == 0x22)) != 0) || (((arg0 == 0x23) | (arg0 == 0x67)) != 0)) {
-        var_a1_13 = 1;
+    if (((((unsigned int)(value - 0x20) < 2U) | (value == 0x22)) != 0) ||
+        (((value == 0x23) | (value == 0x67)) != 0)) {
+        match = 1;
     }
-    return var_a1_13;
+    return match;
 }

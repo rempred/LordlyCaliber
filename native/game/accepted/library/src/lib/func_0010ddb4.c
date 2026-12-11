@@ -12,11 +12,6 @@ typedef signed long long s64;
 typedef unsigned long long u64;
 typedef float f32;
 typedef double f64;
-typedef s32 M2C_UNK;
-typedef s8 M2C_UNK8;
-typedef s16 M2C_UNK16;
-typedef s32 M2C_UNK32;
-typedef s64 M2C_UNK64;
 extern u32 func_00022e60(void);
 void func_0002de50(u32 rom_address, u8 *destination, u32 bytes);
 void func_0005c090(s32, s32);
@@ -26,10 +21,10 @@ struct RuntimeUnit;
 void func_00109C3C(struct RuntimeUnit *);
 f32 func_00118500(void *, void *);
 void func_0011BB4C(void);
-void func_00129948(const void *unit);
+void map_unit_set_squad_deployed_flag(const void *unit);
 struct DeploymentUnit;
-void func_0012F140(struct DeploymentUnit *);
-void func_0012F8C0(struct DeploymentUnit *);
+void map_unit_leave_or_disband_legion(struct DeploymentUnit *);
+void map_unit_trim_legion_to_soldier_capacity(struct DeploymentUnit *);
 s32 func_0012FBB8(s32, s32);
 extern void func_00130E60(u16, u8);
 extern void func_00131050(void);
@@ -176,9 +171,6 @@ typedef struct Func0010DDB4Transform {
     f32 field_28;
 } Func0010DDB4Transform;
 
-
-
-
 /* Both real BSS paths return the word address consumed by the halfword read.
  * Taking this handle directly, without first assigning the caller's pointer,
  * keeps its two return copies through both CSE passes. They coalesce into s0
@@ -214,12 +206,12 @@ s32 func_0010DDB4(Func0010DDB4Transform *arg0) {
     s32 case17_selector_or_flags;
     s32 case17_index_or_flags;
     s32 case17_state_or_value;
-    register f32 temp_f10_92;
-    f32 temp_f2_683;
-    register f32 temp_f4_73;
+    register f32 delta_y;
+    f32 map_z_min;
+    register f32 delta_x;
     register f32 initial_zero;
-    f32 temp_f0_1329;
-    register f32 var_f12_0;
+    f32 unit_distance;
+    register f32 delta_z;
     register f32 normalized_x;
     register f32 normalized_z;
     register f32 child_normalized_x;
@@ -235,19 +227,19 @@ s32 func_0010DDB4(Func0010DDB4Transform *arg0) {
     f32 clamp_work;
     register f32 transformed_x;
     register f32 transformed_z;
-    register f32 var_f2_275;
-    register f32 var_f2_321;
-    register f32 var_f2_367;
-    register s32 **var_s1_641;
+    register f32 clamp_target_x;
+    register f32 clamp_target_y;
+    register f32 clamp_target_z;
+    register s32 **unit_ptr_cursor;
     register s32 cleanup_mask;
     register u8 *child_loop_end;
-    s32 temp_a2_661;
-    s32 temp_v0_1157;
-    s32 temp_v1_1299;
-    s32 temp_v1_1563;
-    s32 temp_v1_1641;
-    s32 temp_v1_500;
-    s32 temp_v1_985;
+    s32 spawn_unit_index;
+    s32 case17_unit_index;
+    s32 secondary_unit_flags;
+    s32 current_unit_flags;
+    s32 case1e_unit_flags;
+    s32 case02_target_index;
+    s32 case11_site_offset;
     register s32 primary_object_flags;
     s32 primary_loaded_header;
     s32 primary_first_masked_header;
@@ -265,19 +257,19 @@ s32 func_0010DDB4(Func0010DDB4Transform *arg0) {
     register s32 selected_record_index;
     register s32 **selected_record_slot;
     s32 *state_base_s1;
-    s32 var_a0_615;
-    register s32 var_s2_638;
+    s32 class_slot_index;
+    register s32 cleanup_unit_index;
     register void **record_table_s4;
-    register s32 var_s5_11;
-    register s32 var_v1_2224;
-    s32 var_v1_23;
-    register s32 var_v0_1810;
-    register s32 var_v0_1818;
-    register s32 var_v0_468;
-    u16 var_v0_1730;
-    register s32 var_v0_1977;
-    u32 temp_v1_420;
-    register u8 *var_s1_745;
+    register s32 dispatch_result;
+    register s32 next_map_state;
+    s32 settled_axis_count;
+    register s32 dialog_state_or_timer;
+    register s32 fallback_state_or_timer;
+    register s32 unit_submode;
+    u16 dialog_message_id;
+    register s32 case25_dialog_id;
+    u32 dispatch_action;
+    register u8 *child_member_cursor;
     register s32 final_record_index_v0;
     s32 case2d_slot_address;
     void *final_record;
@@ -333,23 +325,23 @@ s32 func_0010DDB4(Func0010DDB4Transform *arg0) {
     register u8 case27_global_v0;
     register s32 case27_flags_v1;
     register s32 class_search_v1;
-    u8 temp_a1_571;
-    u8 temp_v1_752;
-    register s32 var_a1_2356;
-    register s32 var_s1_1877;
-    register u8 var_v0_477;
-    register u8 var_v0_619;
-    register u8 var_v1_548;
+    u8 unit_class_id;
+    u8 child_unit_index;
+    register s32 event_bit_byte_index;
+    register s32 case22_unit_id;
+    register u8 set_flag_byte;
+    register u8 cleared_flag_byte;
+    register u8 active_flag_byte;
     /* Actual address then 0/2 flag, with their disjoint working lifetimes. */
     register u32 case0f_secondary_word;
     s32 case0f_helper_word;
-    register void *temp_s2_734;
-    void *temp_v0_411;
-    void *var_a0_1646;
-    void *var_a0_821;
+    register void *stage_bounds_cursor;
+    void *projected_target;
+    void *case1e_lookup_unit;
+    void *leader_unit_arg;
 
-    var_s5_11 = 0;
-    var_v1_23 = 0;
+    dispatch_result = 0;
+    settled_axis_count = 0;
     if (D_801F0ADC != 0.0f) {
         goto block_7;
     }
@@ -369,19 +361,19 @@ s32 func_0010DDB4(Func0010DDB4Transform *arg0) {
     if (D_801F366C != D_801F0AF0) {
         goto block_7;
     }
-    var_s5_11 = 1;
+    dispatch_result = 1;
     *state_x = D_801F0AE8;
     D_801F3668 = D_801F0AEC;
     D_801F366C = D_801F0AF0;
 block_7:
-    if (var_s5_11 != 0) {
+    if (dispatch_result != 0) {
         goto block_56;
     }
     /* Preserve the original motion deltas before advancing the three fields. */
     initial_zero = 0.0f;
-    temp_f4_73 = arg0->field_20 - arg0->field_14;
-    temp_f10_92 = arg0->field_24 - arg0->field_18;
-    var_f12_0 = arg0->field_28 - arg0->field_1C;
+    delta_x = arg0->field_20 - arg0->field_14;
+    delta_y = arg0->field_24 - arg0->field_18;
+    delta_z = arg0->field_28 - arg0->field_1C;
     arg0->field_20 += D_801F0ADC;
     arg0->field_24 += D_801F0AE0;
     arg0->field_28 += D_801F0AE4;
@@ -397,10 +389,10 @@ block_7:
     D_801F3664 = D_801F0AE8;
     D_801F3668 = D_801F0AEC;
     D_801F366C = D_801F0AF0;
-    var_v1_23 += 3;
+    settled_axis_count += 3;
     goto block_33;
 block_12:
-    
+
     state_x = &D_801F3664;
     axis_value = *state_x;
     axis_delta = D_801F0D8C;
@@ -410,19 +402,19 @@ block_12:
     if (axis_delta != axis_zero) {
         goto block_14;
     }
-    var_v1_23 += 1;
+    settled_axis_count += 1;
     D_801F0D8C = axis_zero;
     *state_x = D_801F0AE8;
     goto block_19;
 block_14:
     if (axis_zero < axis_delta) {
         if (D_801F0AE8 <= axis_value) {
-            var_v1_23 += 1;
+            settled_axis_count += 1;
             *state_x = D_801F0AE8;
             D_801F0D8C = axis_zero;
         }
     } else if (axis_value < D_801F0AE8) {
-        var_v1_23 += 1;
+        settled_axis_count += 1;
         *state_x = D_801F0AE8;
         D_801F0D8C = axis_zero;
     }
@@ -436,19 +428,19 @@ block_19:
     if (axis_delta != axis_zero) {
         goto block_21;
     }
-    var_v1_23 += 1;
+    settled_axis_count += 1;
     D_801F3604 = axis_zero;
     *state_x = D_801F0AEC;
     goto block_26;
 block_21:
     if (axis_zero <= axis_delta) {
         if (D_801F0AEC <= axis_value) {
-            var_v1_23 += 1;
+            settled_axis_count += 1;
             *state_x = D_801F0AEC;
             D_801F3604 = axis_zero;
         }
     } else if (axis_value < D_801F0AEC) {
-        var_v1_23 += 1;
+        settled_axis_count += 1;
         *state_x = D_801F0AEC;
         D_801F3604 = axis_zero;
     }
@@ -462,100 +454,96 @@ block_26:
     if (axis_delta != axis_zero) {
         goto block_28;
     }
-    var_v1_23 += 1;
+    settled_axis_count += 1;
     D_801F0B80 = axis_zero;
     *state_x = D_801F0AF0;
     goto block_33;
 block_28:
     if (axis_zero <= axis_delta) {
         if (D_801F0AF0 <= axis_value) {
-            var_v1_23 += 1;
+            settled_axis_count += 1;
             *state_x = D_801F0AF0;
             D_801F0B80 = axis_zero;
         }
     } else if (axis_value < D_801F0AF0) {
-        var_v1_23 += 1;
+        settled_axis_count += 1;
         *state_x = D_801F0AF0;
         D_801F0B80 = axis_zero;
     }
 block_33:
     clamp_work = D_801F0ADC;
-    var_f2_275 = 0.0f;
-    if (clamp_work == var_f2_275) {
-        var_v1_23 += 1;
+    clamp_target_x = 0.0f;
+    if (clamp_work == clamp_target_x) {
+        settled_axis_count += 1;
         arg0->field_20 = D_801F0AD0;
-    } else if (((var_f2_275 < clamp_work) &&
-                (clamp_work = arg0->field_20, var_f2_275 = D_801F0AD0,
-                 var_f2_275 <= clamp_work)) ||
+    } else if (((clamp_target_x < clamp_work) &&
+                (clamp_work = arg0->field_20, clamp_target_x = D_801F0AD0,
+                 clamp_target_x <= clamp_work)) ||
                ((D_801F0ADC < 0.0f) &&
-                (clamp_work = arg0->field_20, var_f2_275 = D_801F0AD0,
-                 clamp_work <= var_f2_275))) {
-        arg0->field_20 = var_f2_275;
-        var_v1_23 += 1;
+                (clamp_work = arg0->field_20, clamp_target_x = D_801F0AD0,
+                 clamp_work <= clamp_target_x))) {
+        arg0->field_20 = clamp_target_x;
+        settled_axis_count += 1;
     }
 block_40:
     clamp_work = D_801F0AE0;
-    var_f2_321 = 0.0f;
-    if (clamp_work == var_f2_321) {
-        var_v1_23 += 1;
+    clamp_target_y = 0.0f;
+    if (clamp_work == clamp_target_y) {
+        settled_axis_count += 1;
         arg0->field_24 = D_801F0AD4;
-    } else if (((var_f2_321 < clamp_work) &&
-                (clamp_work = arg0->field_24, var_f2_321 = D_801F0AD4,
-                 var_f2_321 <= clamp_work)) ||
+    } else if (((clamp_target_y < clamp_work) &&
+                (clamp_work = arg0->field_24, clamp_target_y = D_801F0AD4,
+                 clamp_target_y <= clamp_work)) ||
                ((D_801F0AE0 < 0.0f) &&
-                (clamp_work = arg0->field_24, var_f2_321 = D_801F0AD4,
-                 clamp_work <= var_f2_321))) {
-        arg0->field_24 = var_f2_321;
-        var_v1_23 += 1;
+                (clamp_work = arg0->field_24, clamp_target_y = D_801F0AD4,
+                 clamp_work <= clamp_target_y))) {
+        arg0->field_24 = clamp_target_y;
+        settled_axis_count += 1;
     }
 block_47:
     clamp_work = D_801F0AE4;
-    var_f2_367 = 0.0f;
-    if (clamp_work == var_f2_367) {
-        var_v1_23 += 1;
+    clamp_target_z = 0.0f;
+    if (clamp_work == clamp_target_z) {
+        settled_axis_count += 1;
         arg0->field_28 = D_801F0AD8;
-    } else if (((var_f2_367 < clamp_work) &&
-                (clamp_work = arg0->field_28, var_f2_367 = D_801F0AD8,
-                 var_f2_367 <= clamp_work)) ||
+    } else if (((clamp_target_z < clamp_work) &&
+                (clamp_work = arg0->field_28, clamp_target_z = D_801F0AD8,
+                 clamp_target_z <= clamp_work)) ||
                ((D_801F0AE4 < 0.0f) &&
-                (clamp_work = arg0->field_28, var_f2_367 = D_801F0AD8,
-                 clamp_work <= var_f2_367))) {
-        arg0->field_28 = var_f2_367;
-        var_v1_23 += 1;
+                (clamp_work = arg0->field_28, clamp_target_z = D_801F0AD8,
+                 clamp_work <= clamp_target_z))) {
+        arg0->field_28 = clamp_target_z;
+        settled_axis_count += 1;
     }
 block_54:
-    arg0->field_14 = arg0->field_20 - temp_f4_73;
-    (arg0->field_18) = (f32) ((arg0->field_24) - temp_f10_92);
-    (arg0->field_1C) = (f32) ((arg0->field_28) - var_f12_0);
-    if (var_v1_23 != 6) {
+    arg0->field_14 = arg0->field_20 - delta_x;
+    (arg0->field_18) = (f32) ((arg0->field_24) - delta_y);
+    (arg0->field_1C) = (f32) ((arg0->field_28) - delta_z);
+    if (settled_axis_count != 6) {
         goto block_56;
     }
-    var_s5_11 = 1;
+    dispatch_result = 1;
 block_56:
     func_000f6b10(arg0, &D_801F3664, &projected_position[0], &projected_position[1]);
-    temp_v0_411 = D_801AB850;
-    
+    projected_target = D_801AB850;
+
     transformed_x = projected_position[0];
     transformed_z = projected_position[1];
-    
-    (*(f32 *)((s8 *)(temp_v0_411) + (8))) = transformed_x;
-    
-    (*(f32 *)((s8 *)(temp_v0_411) + (0xC))) = transformed_z;
-    if (var_s5_11 != 1) {
+
+    (*(f32 *)((s8 *)(projected_target) + (8))) = transformed_x;
+
+    (*(f32 *)((s8 *)(projected_target) + (0xC))) = transformed_z;
+    if (dispatch_result != 1) {
         goto block_227;
     }
-    
-    
-    
-    
-    
-    temp_v1_420 = D_801F0CA4;
+
+    dispatch_action = D_801F0CA4;
     D_801F3610 = 0;
     D_801F3600 = 0;
-    if (temp_v1_420 >= 0x34U) {
+    if (dispatch_action >= 0x34U) {
         goto block_227;
     }
-    switch (temp_v1_420) {
+    switch (dispatch_action) {
     case 0x00: goto dispatch_case_00_2f;
     case 0x2f: goto dispatch_case_00_2f;
     case 0x01: goto dispatch_case_01;
@@ -624,18 +612,18 @@ dispatch_case_00_2f:
     D_801F0FE0 = 0;
     goto block_64;
 block_61:
-    
-    var_v0_468 = *g_map_unit_ptrs[D_801F3658] & 0x40;
-    if (var_v0_468 != 0) {
-        var_v0_468 = 2;
+
+    unit_submode = *g_map_unit_ptrs[D_801F3658] & 0x40;
+    if (unit_submode != 0) {
+        unit_submode = 2;
         goto block_63;
     }
-    var_v0_468 = 3;
+    unit_submode = 3;
 block_63:
-    
-    D_801F0FE0 = var_v0_468;
+
+    D_801F0FE0 = unit_submode;
 block_64:
-    var_v0_477 = D_801F365D | 1;
+    set_flag_byte = D_801F365D | 1;
     goto block_212;
 dispatch_case_01:
     selected_record_index = D_801F3658;
@@ -643,34 +631,34 @@ dispatch_case_01:
     D_801F0DE0 = state_four;
     selected_record_slot = &g_map_unit_ptrs[selected_record_index];
     D_801F0FE1 = func_0012F530(*selected_record_slot);
-    var_v1_548 = D_801F365D;
+    active_flag_byte = D_801F365D;
     D_801F0FDF = 0;
     D_801F0FE0 = 0;
     goto block_117;
 dispatch_case_02:
-    temp_v1_500 = D_801F3A30;
-    if (temp_v1_500 < 0x64) {
+    case02_target_index = D_801F3A30;
+    if (case02_target_index < 0x64) {
         goto block_70;
     }
     /* This reused object address performs byte arithmetic only; both actual accesses below retain volatile word/halfword lvalues. */
-    current_object = prepare_case02_overlay(&D_801F0BA8, temp_v1_500 - 0x64);
+    current_object = prepare_case02_overlay(&D_801F0BA8, case02_target_index - 0x64);
     func_0013109C(*(volatile u16 *)((u8 *)current_object + 2));
     D_801F0DF0 = 0;
     D_801F0DE0 = 0xA;
-    var_v1_548 = D_801F365D;
+    active_flag_byte = D_801F365D;
     goto block_117_flags;
 block_70:
-    current_object = g_map_unit_ptrs[temp_v1_500];
+    current_object = g_map_unit_ptrs[case02_target_index];
     state_base_s1 = &D_801F0DE0;
-    D_801F3658 = temp_v1_500;
+    D_801F3658 = case02_target_index;
     *state_base_s1 = 4;
     D_801F0FE1 = func_0012F530(current_object);
     D_801F0FE0 = 0;
     D_801F0FDF = 0;
     D_801F0DEC = 0;
     D_801F0DF0 = 0;
-    temp_a1_571 = (*(u8 *)((s8 *)(current_object) + (4)));
-    if (temp_a1_571 < 0x1EU) {
+    unit_class_id = (*(u8 *)((s8 *)(current_object) + (4)));
+    if (unit_class_id < 0x1EU) {
         goto block_74;
     }
     os_inval_icache(overlay_188b60_icache_text_start, overlay_188b60_icache_data_start - overlay_188b60_icache_text_start);
@@ -683,39 +671,39 @@ block_70:
     memset_00023780(overlay_188b60_bss_start, overlay_188b60_bss_end - overlay_188b60_bss_start);
 block_73:
     func_00131050();
-    var_v0_477 = D_801F365D;
-    
+    set_flag_byte = D_801F365D;
+
     state_value = 0x14;
     *state_base_s1 = state_value;
     goto block_210_flags_or;
 block_74:
-    var_a0_615 = 0;
+    class_slot_index = 0;
     if (((*(s32 *)((s8 *)(current_object) + (0))) & 0xC0) != 0x40) {
         goto block_76;
     }
-    var_v0_619 = D_801F365D & 0xFE;
+    cleared_flag_byte = D_801F365D & 0xFE;
     goto block_224;
 block_76:
-    class_search_v1 = temp_a1_571;
+    class_search_v1 = unit_class_id;
 loop_77:
-    if (D_801F1039[var_a0_615] == class_search_v1) {
+    if (D_801F1039[class_slot_index] == class_search_v1) {
         goto block_79;
     }
-    var_a0_615 += 1;
-    if (var_a0_615 < 8) {
+    class_slot_index += 1;
+    if (class_slot_index < 8) {
         goto loop_77;
     }
 block_79:
-    if (var_a0_615 == 8) {
+    if (class_slot_index == 8) {
         goto block_227;
     }
     goto block_115;
 dispatch_case_15:
-    var_s2_638 = 0;
+    cleanup_unit_index = 0;
     cleanup_mask = -2;
-    var_s1_641 = g_map_unit_ptrs;
+    unit_ptr_cursor = g_map_unit_ptrs;
     do {
-    current_object = *var_s1_641;
+    current_object = *unit_ptr_cursor;
     object_header_word = *current_object;
     if (object_header_word & 0x10) {
         goto block_84;
@@ -723,17 +711,17 @@ dispatch_case_15:
     *current_object = object_header_word & cleanup_mask;
     func_00147BDC(current_object);
 block_84:
-    var_s2_638 += 1;
-    var_s1_641 += 1;
-    } while (var_s2_638 < 0x32);
+    cleanup_unit_index += 1;
+    unit_ptr_cursor += 1;
+    } while (cleanup_unit_index < 0x32);
     func_0015DF10(0x17C);
     /* Qualify the integer read; the later shifted base accesses separate float objects. */
-    temp_s2_734 = (void *)&D_801F0E00;
-    temp_a2_661 = *(volatile s32 *)temp_s2_734;
-    current_object = g_map_unit_ptrs[temp_a2_661];
+    stage_bounds_cursor = (void *)&D_801F0E00;
+    spawn_unit_index = *(volatile s32 *)stage_bounds_cursor;
+    current_object = g_map_unit_ptrs[spawn_unit_index];
     initial_object_flags_v1 = *(s32 *)((s8 *)current_object + 0);
     initial_object_mask_v0 = 0x80000;
-    D_801F3658 = temp_a2_661;
+    D_801F3658 = spawn_unit_index;
     initial_object_flags_v1 |= initial_object_mask_v0;
     *(s32 *)((s8 *)current_object + 0) = initial_object_flags_v1;
     func_0012EA80(-1, &output_position[0]);
@@ -741,21 +729,21 @@ block_84:
     (*(f32 *)((s8 *)(current_object) + (0xC))) = output_position[1];
     (*(f32 *)((s8 *)(current_object) + (0x10))) = output_position[2];
     normalized_z = output_position[2];
-    temp_f2_683 = D_801F0D9C;
-    normalized_z -= temp_f2_683;
+    map_z_min = D_801F0D9C;
+    normalized_z -= map_z_min;
     object_scale = 64.0f;
     normalized_z *= object_scale;
-    normalized_z /= D_801F0DA4 - temp_f2_683;
+    normalized_z /= D_801F0DA4 - map_z_min;
     normalization_work = D_801F0D98;
     normalized_x = output_position[0];
     normalized_x -= normalization_work;
     normalized_x *= object_scale;
     normalized_x /= D_801F0DA0 - normalization_work;
     object_height = 0.75f;
-    
+
     primary_loaded_header = *(s32 *)((s8 *)current_object + 0);
     primary_object_arg = current_object;
-    
+
     /* Distinct results expose the existing mask chain's scheduling priorities.
      * Coalescing these phases early moves the 0.75 load past the header setup;
      * the compiler's later allocation coalesces them into the retail v0. */
@@ -767,48 +755,48 @@ block_84:
     (*(f32 *)((s8 *)(current_object) + (0x1C))) = object_height;
     (*(s32 *)((s8 *)(current_object) + (0))) = primary_object_flags;
     (*(s32 *)((s8 *)(current_object) + (0x14))) = ((s32) normalized_z << 6) + (s32) normalized_x;
-    func_00129948(primary_object_arg);
-    var_s1_641 = g_map_unit_ptrs;
+    map_unit_set_squad_deployed_flag(primary_object_arg);
+    unit_ptr_cursor = g_map_unit_ptrs;
     if (!(*(s32 *)((s8 *)current_object + 0) & 0x40)) {
         goto block_90;
     }
     child_record_index = func_0012E968(current_object);
-    record_table_s4 = (void **)var_s1_641;
-    temp_s2_734 = (s8 *)temp_s2_734 - 0x64;
-    
+    record_table_s4 = (void **)unit_ptr_cursor;
+    stage_bounds_cursor = (s8 *)stage_bounds_cursor - 0x64;
+
     child_record_offset = child_record_index * 0xB;
     child_record_byte = D_801969B9[child_record_offset];
     child_record_list = D_801969BA + child_record_offset;
-    var_s1_745 = child_record_list + 1;
+    child_member_cursor = child_record_list + 1;
     child_loop_end = child_record_list + 5;
     child_record_index = child_record_byte | 4;
     D_801969B9[child_record_offset] = child_record_index;
 loop_87:
-    temp_v1_752 = *var_s1_745;
-    if (temp_v1_752 == 0xFF) {
+    child_unit_index = *child_member_cursor;
+    if (child_unit_index == 0xFF) {
         goto block_89;
     }
-    current_object = record_table_s4[temp_v1_752];
+    current_object = record_table_s4[child_unit_index];
     (*(f32 *)((s8 *)(current_object) + (8))) = output_position[0];
     (*(f32 *)((s8 *)(current_object) + (0xC))) = output_position[1];
     (*(f32 *)((s8 *)(current_object) + (0x10))) = output_position[2];
     normalization_work = output_position[2];
-    child_z_base = *(f32 *)temp_s2_734;
+    child_z_base = *(f32 *)stage_bounds_cursor;
     normalization_work -= child_z_base;
     normalization_work *= object_scale;
-    normalization_work /= (*(f32 *)((s8 *)temp_s2_734 + 8)) - child_z_base;
-    child_x_base = (*(f32 *)((s8 *)(temp_s2_734) + (-4)));
+    normalization_work /= (*(f32 *)((s8 *)stage_bounds_cursor + 8)) - child_z_base;
+    child_x_base = (*(f32 *)((s8 *)(stage_bounds_cursor) + (-4)));
     child_normalized_x = output_position[0];
     child_normalized_x -= child_x_base;
     child_normalized_x *= object_scale;
-    child_normalized_x /= (*(f32 *)((s8 *)temp_s2_734 + 4)) - child_x_base;
+    child_normalized_x /= (*(f32 *)((s8 *)stage_bounds_cursor + 4)) - child_x_base;
     object_header_word = *(s32 *)((s8 *)current_object + 0);
-    
+
     child_flag_mask = ~4;
     child_object_arg = current_object;
-    
+
     object_header_word &= child_flag_mask;
-    
+
     child_flag_mask = ~0x200;
     object_header_word &= child_flag_mask;
     object_header_word |= 0x21;
@@ -817,10 +805,10 @@ loop_87:
     (*(f32 *)((s8 *)(current_object) + (0x1C))) = object_height;
     (*(s32 *)((s8 *)(current_object) + (0))) = object_header_word;
     (*(s32 *)((s8 *)(current_object) + (0x14))) = ((s32) normalization_work << 6) + (s32) child_normalized_x;
-    func_00129948(child_object_arg);
+    map_unit_set_squad_deployed_flag(child_object_arg);
 block_89:
-    var_s1_745 += 1;
-    if ((s32) var_s1_745 < (s32) child_loop_end) {
+    child_member_cursor += 1;
+    if ((s32) child_member_cursor < (s32) child_loop_end) {
         goto loop_87;
     }
 block_90:
@@ -832,14 +820,14 @@ block_90:
     if ((*(s32 *)((s8 *)(current_object) + (0))) & 0x40) {
         goto block_92;
     }
-    var_a0_821 = current_object;
+    leader_unit_arg = current_object;
     goto block_93;
 block_92:
-    var_a0_821 = g_map_unit_ptrs[D_801969BA[func_0012E968(current_object) * 0xB]];
+    leader_unit_arg = g_map_unit_ptrs[D_801969BA[func_0012E968(current_object) * 0xB]];
 block_93:
-    func_00109C3C((struct RuntimeUnit *)var_a0_821);
+    func_00109C3C((struct RuntimeUnit *)leader_unit_arg);
     D_801F0DE0 = 4;
-    
+
     D_801F0FE1 = func_0012F530(current_object);
     D_801F0FE0 = 0;
     D_801F0FDF = 0;
@@ -868,7 +856,7 @@ dispatch_case_11:
     D_801F0DFC = 0;
     case11_result_v0 = func_0012E7E8(current_object);
     case11_record_index_a0 = D_801F0E04;
-    
+
     D_8018F500 = case11_result_v0;
     case11_offset_v1 = case11_record_index_a0 * 0x24;
     /* The same actual record byte address is consumed directly by its
@@ -887,7 +875,7 @@ dispatch_case_11:
     } else {
         D_801F36D0 = 0x29;
     }
-    
+
     case11_record_index_a0 = D_801F0E00;
     case11_record_index_a1 = D_801F0E04;
     case11_integer_word = func_0012FBB8(case11_record_index_a0, case11_record_index_a1);
@@ -901,17 +889,17 @@ block_100:
     func_000ec838(0, (D_801F36D0 + func_801DCF90(current_object)) & 0xFFFF, 0xA0, 0x78, 0xA0, 0x32, (s32) (*(u8 *)((s8 *)((((*(u8 *)((s8 *)((((*(u8 *)((s8 *)(current_object) + (4))) * 0x19) + 0x80190000)) + (0x71F2))) * 0x38) + 0x80190000)) + (0x3BD1))), 0, 0);
     case11_record_index_a0 = ((Func0010DDB4LateIndexWord *)&D_801F0E04)->value;
     D_801F0DE0 = 0x2D;
-    temp_v1_985 = case11_record_index_a0 * 0x24;
-    (*(s16 *)((s8 *)((temp_v1_985 + 0x80190000)) + (0x51CC))) = (s16) ((*(u16 *)((s8 *)((temp_v1_985 + 0x80190000)) + (0x51CC))) & 0xFFFB);
+    case11_site_offset = case11_record_index_a0 * 0x24;
+    (*(s16 *)((s8 *)((case11_site_offset + 0x80190000)) + (0x51CC))) = (s16) ((*(u16 *)((s8 *)((case11_site_offset + 0x80190000)) + (0x51CC))) & 0xFFFB);
     case11_index_v1 = D_801F0E04;
-    
+
     case11_offset_v0 = case11_index_v1 * 0x24;
-    
+
     case11_index_v1 = *(u16 *)((s8 *)((case11_offset_v0 + 0x80190000)) + (0x51CC));
     /* Reuse the completed record-index lifetime for the real byte-reset
      * value; the two halfword updates still use their existing working local. */
     case11_record_index_a0 = -1;
-    
+
     D_801F3680 = case11_record_index_a0;
     case11_index_v1 |= 2;
     (*(s16 *)((s8 *)((case11_offset_v0 + 0x80190000)) + (0x51CC))) = (s16) case11_index_v1;
@@ -936,13 +924,13 @@ block_103:
     func_00131050();
     func_000ec838(0, (D_801F36D0 + func_801DCF90(current_object)) & 0xFFFF, 0xA0, 0x78, 0xA0, 0x32, (s32) (*(u8 *)((s8 *)((((*(u8 *)((s8 *)((((*(u8 *)((s8 *)(current_object) + (4))) * 0x19) + 0x80190000)) + (0x71F2))) * 0x38) + 0x80190000)) + (0x3BD1))), 0, 0);
     shared_message_state_v0 = 0x2D;
-    
+
     D_801F0DE0 = shared_message_state_v0;
     shared_message_state_v0 = -1;
-    
+
     D_801F3680 = shared_message_state_v0;
     D_801F0DFC = 0;
-    
+
     goto function_return;
 dispatch_case_13:
     case13_index = D_801F0E00;
@@ -969,14 +957,14 @@ dispatch_case_16:
     memset_00023780(overlay_a_bss_start, overlay_a_bss_end - overlay_a_bss_start);
 block_107:
     func_0013109C(*(u16 *)0x801F0E02);
-    var_v1_2224 = 0xA;
-    D_801F0DE0 = var_v1_2224;
-    var_v0_477 = D_801F365D | 1;
+    next_map_state = 0xA;
+    D_801F0DE0 = next_map_state;
+    set_flag_byte = D_801F365D | 1;
     goto block_212;
 dispatch_case_17:
-    temp_v0_1157 = (D_801F0E00);
-    current_object = g_map_unit_ptrs[temp_v0_1157];
-    D_801F3658 = temp_v0_1157;
+    case17_unit_index = (D_801F0E00);
+    current_object = g_map_unit_ptrs[case17_unit_index];
+    D_801F3658 = case17_unit_index;
     case17_selector_or_flags = (*(u8 *)((s8 *)(current_object) + (4)));
     case17_index_or_flags = 0;
     if (case17_selector_or_flags < 0x1EU) {
@@ -996,7 +984,7 @@ block_111:
     D_801F0DE0 = state_value;
     case17_index_or_flags |= 1;
     D_801F365D = (u8) case17_index_or_flags;
-    
+
     goto function_return;
 loop_112:
     if (D_801F1039[case17_index_or_flags] == case17_selector_or_flags) {
@@ -1022,34 +1010,34 @@ block_115:
     D_801F3674 = case17_state_or_value;
     case17_selector_or_flags |= 1;
     D_801F365D = (u8) case17_selector_or_flags;
-    
+
     func_0015DF10(9);
     goto function_return;
 block_116:
     case17_state_or_value = 4;
     D_801F0DE0 = case17_state_or_value;
-    
+
     D_801F0FE1 = func_0012F530(current_object);
     D_801F0FE0 = 0;
     D_801F0FDF = 0;
-    var_v1_548 = D_801F365D;
+    active_flag_byte = D_801F365D;
 block_117:
-    
+
     D_801F0DEC = 0;
     D_801F0DF0 = 0;
-    
+
 block_117_flags:
-    var_v1_548 |= 1;
-    D_801F365D = var_v1_548;
+    active_flag_byte |= 1;
+    D_801F365D = active_flag_byte;
     goto function_return;
 dispatch_case_18:
     func_0015DF10(2);
     func_0011BB4C();
     goto function_return;
 dispatch_case_19:
-    var_v1_2224 = 1;
-    D_801F0DE0 = var_v1_2224;
-    var_v0_619 = D_801F365D & 0xFE;
+    next_map_state = 1;
+    D_801F0DE0 = next_map_state;
+    cleared_flag_byte = D_801F365D & 0xFE;
     goto block_224;
 dispatch_case_0f:
     case0f_secondary_word = (u32)g_map_unit_ptrs[D_801F0E04];
@@ -1059,11 +1047,11 @@ dispatch_case_0f:
     (*(s8 *)((s8 *)(case0f_secondary_word) + (0xB8))) = 0x30;
     (*(s8 *)((s8 *)(case0f_secondary_word) + (0xB9))) = 2;
 block_123:
-    temp_v1_1299 = (*(s32 *)((s8 *)(case0f_secondary_word) + (0)));
-    if (!(temp_v1_1299 & 0x1000)) {
+    secondary_unit_flags = (*(s32 *)((s8 *)(case0f_secondary_word) + (0)));
+    if (!(secondary_unit_flags & 0x1000)) {
         goto block_125;
     }
-    (*(s32 *)((s8 *)(case0f_secondary_word) + (0))) = (s32) (temp_v1_1299 & ~0x1000);
+    (*(s32 *)((s8 *)(case0f_secondary_word) + (0))) = (s32) (secondary_unit_flags & ~0x1000);
     (*(s32 *)((s8 *)(case0f_secondary_word) + (0xAC))) = 0;
     (*(s32 *)((s8 *)(case0f_secondary_word) + (0xB0))) = 0;
     (*(s8 *)((s8 *)(case0f_secondary_word) + (0xB4))) = 0;
@@ -1084,10 +1072,10 @@ block_128:
     D_801F36D0 = 5U;
     goto block_137;
 block_129:
-    temp_f0_1329 = func_00118500(current_object, (void *)case0f_secondary_word);
+    unit_distance = func_00118500(current_object, (void *)case0f_secondary_word);
     case0f_secondary_word = 0;
-    if ((D_801EE2E0 <= (f64) temp_f0_1329) &&
-        ((f64) temp_f0_1329 < D_801EE2E8)) {
+    if ((D_801EE2E0 <= (f64) unit_distance) &&
+        ((f64) unit_distance < D_801EE2E8)) {
         case0f_secondary_word = 2;
         goto block_132;
     }
@@ -1113,14 +1101,14 @@ block_132:
 dispatch_case_2e:
 block_137:
     case2e_record_index_v0 = D_801F0E00;
-    
+
     case2e_state_v1 = 0x11;
-    
+
     D_801F0DE0 = case2e_state_v1;
-    
+
     case2e_flags_v1 = D_801F365D;
     case2e_mode_a0 = D_801F0CA4;
-    
+
     /* The same four-byte entry, represented by its actual byte address;
      * inspect whether the state store retains its retail order here. */
     current_object = *(s32 **)((s32)g_map_unit_ptrs + case2e_record_index_v0 * 4);
@@ -1132,7 +1120,7 @@ block_137:
     D_8018F500 = func_0012E7E8(current_object);
     case2e_index_v1 = D_801F0E04;
     case2e_index_v1 -= 0x100;
-    
+
     D_8018F504 = (s32) (*(s32 *)((s8 *)(((case2e_index_v1 * 0x48) + 0x80180000)) + (0x7C14)));
     if (*(u8 *)0x800E9C16 != 2) {
         goto block_142;
@@ -1174,11 +1162,11 @@ block_148:
     (*(s8 *)((s8 *)(current_object) + (0xB8))) = 0x30;
     (*(s8 *)((s8 *)(current_object) + (0xB9))) = 2;
 block_150:
-    temp_v1_1563 = (*(s32 *)((s8 *)(current_object) + (0)));
-    if (!(temp_v1_1563 & 0x1000)) {
+    current_unit_flags = (*(s32 *)((s8 *)(current_object) + (0)));
+    if (!(current_unit_flags & 0x1000)) {
         goto block_152;
     }
-    (*(s32 *)((s8 *)(current_object) + (0))) = (s32) (temp_v1_1563 & ~0x1000);
+    (*(s32 *)((s8 *)(current_object) + (0))) = (s32) (current_unit_flags & ~0x1000);
     (*(s32 *)((s8 *)(current_object) + (0xAC))) = 0;
     (*(s32 *)((s8 *)(current_object) + (0xB0))) = 0;
     (*(s8 *)((s8 *)(current_object) + (0xB4))) = 0;
@@ -1193,7 +1181,7 @@ dispatch_case_1a:
     D_801F0DFC = 0;
     D_8018F500 = func_0012E7E8(current_object);
     D_801F0DE0 = 0x2D;
-    
+
     D_801F36D0 = 0x8D;
     goto shared_timer_stored;
 dispatch_case_1b:
@@ -1202,7 +1190,7 @@ dispatch_case_1b:
     D_801F0DFC = 0;
     D_8018F500 = func_0012E7E8(current_object);
     D_801F0DE0 = 0x2D;
-    
+
     D_801F36D0 = 0xA6;
     goto shared_timer_stored;
 dispatch_case_1e:
@@ -1210,28 +1198,28 @@ dispatch_case_1e:
     (*(s32 *)((s8 *)(current_object) + (0x78))) = (s32) ((*(s32 *)((s8 *)(current_object) + (0x78))) & ~0x2000);
     D_801F0DFC = 0;
     func_00131050();
-    temp_v1_1641 = (*(s32 *)((s8 *)(current_object) + (0)));
-    
+    case1e_unit_flags = (*(s32 *)((s8 *)(current_object) + (0)));
+
     case1e_table_s1 = g_map_unit_ptrs;
-    
-    var_a0_1646 = current_object;
-    if (temp_v1_1641 & 0x40) {
+
+    case1e_lookup_unit = current_object;
+    if (case1e_unit_flags & 0x40) {
         goto block_157;
     }
-    (*(s32 *)((s8 *)(current_object) + (0))) = (s32) (temp_v1_1641 | 0x20000);
+    (*(s32 *)((s8 *)(current_object) + (0))) = (s32) (case1e_unit_flags | 0x20000);
     goto block_162;
 block_157:
     case1e_record_index = func_0012E968(current_object);
     case1e_v1 = case1e_record_index * 0xB;
-    
+
     case1e_v0 = (s32)g_legion_records;
-    
+
     case1e_list_a1 = (u8 *)(case1e_v1 + case1e_v0);
     case1e_loop_a0 = 0;
     case1e_ff_t0 = 0xFF;
     case1e_table_a3 = case1e_table_s1;
     case1e_mask_a2 = 0x20000;
-    
+
 loop_158:
     /* One real address computation per iteration, including entry and
      * backedges; do not peel the zero-counter first iteration in source. */
@@ -1249,9 +1237,9 @@ block_160:
     if (case1e_loop_a0 < 5) {
         goto loop_158;
     }
-    var_a0_1646 = g_map_unit_ptrs[*(u8 *)(case1e_list_a1 + 2)];
+    case1e_lookup_unit = g_map_unit_ptrs[*(u8 *)(case1e_list_a1 + 2)];
 block_162:
-    D_8018F500 = func_0012E7E8(var_a0_1646);
+    D_8018F500 = func_0012E7E8(case1e_lookup_unit);
     if (func_0012DA10(current_object) == 0) {
         goto block_167;
     }
@@ -1269,16 +1257,16 @@ block_166:
     goto block_199;
 block_167:
     D_801F0DE0 = 9;
-    var_v0_1730 = 0x11;
+    dialog_message_id = 0x11;
     goto block_192;
 dispatch_case_1f:
     case1f_index_v0 = D_801F0E00;
-    
+
     /* Actual existing pointer-table byte offset; end the unscaled value
      * lifetime before loading the object, then reuse it for the flag. */
     case1f_index_v0 <<= 2;
     current_object = *(s32 **)((s32)g_map_unit_ptrs + case1f_index_v0);
-    
+
     /* The first index's lifetime ends at the lookup. Reuse that real
      * working value for the flag update before the second index read. */
     case1f_index_v0 = *(s32 *)((s8 *)current_object + 0x78);
@@ -1286,9 +1274,9 @@ dispatch_case_1f:
     case1f_index_v0 &= case1f_mask_work;
     *(s32 *)((s8 *)current_object + 0x78) = case1f_index_v0;
     case1f_index_v0 = D_801F0E00;
-    
+
     D_801F0DFC = 0;
-    
+
     D_8018F500 = func_0012E7E8(*(s32 **)(0x801F0CB0 + (case1f_index_v0 * 4)));
     func_00131050();
     /* Reuse the finished mask lifetime for the existing header clear. */
@@ -1306,42 +1294,42 @@ dispatch_case_1f:
     goto block_199;
 block_171:
     D_801F0DE0 = 9;
-    var_v0_1730 = 0x12;
+    dialog_message_id = 0x12;
     goto block_192;
 dispatch_case_21:
     current_object = g_map_unit_ptrs[D_801F0E00];
     D_801F0DFC = 0;
     D_8018F500 = func_0012E7E8(current_object);
     D_801F3658 = (s32) (D_801F0E00);
-    var_v0_1810 = func_0012DA10(current_object);
-    if (var_v0_1810 == 0) {
-        var_v0_1818 = 9;
+    dialog_state_or_timer = func_0012DA10(current_object);
+    if (dialog_state_or_timer == 0) {
+        fallback_state_or_timer = 9;
         goto block_176;
     }
 block_174:
-    var_v0_1810 = 0x2D;
-    D_801F0DE0 = var_v0_1810;
-    var_v0_1810 = 0x10A;
-    D_801F36D0 = var_v0_1810;
-    var_v0_1810 = 5;
+    dialog_state_or_timer = 0x2D;
+    D_801F0DE0 = dialog_state_or_timer;
+    dialog_state_or_timer = 0x10A;
+    D_801F36D0 = dialog_state_or_timer;
+    dialog_state_or_timer = 5;
     goto block_198;
 block_176:
-    D_801F0DE0 = var_v0_1818;
-    var_v0_1818 = 0x1A;
-    D_801F36D0 = var_v0_1818;
-    var_v0_1818 = 5;
+    D_801F0DE0 = fallback_state_or_timer;
+    fallback_state_or_timer = 0x1A;
+    D_801F36D0 = fallback_state_or_timer;
+    fallback_state_or_timer = 5;
     goto block_193;
 dispatch_case_20:
     D_801F0DE0 = 0x15;
-    
+
     goto function_return;
 dispatch_case_22:
     case22_index_v0 = D_801F0E00;
-    
+
     current_object = g_map_unit_ptrs[case22_index_v0];
-    
+
     case22_mask_v1 = 0xFFFF0000;
-    
+
     case22_flags_v0 = (*(s32 *)((s8 *)(current_object) + (0x78)));
     case22_mask_v1 |= 0x7FFF;
     case22_table_s1 = g_map_unit_ptrs;
@@ -1349,80 +1337,80 @@ dispatch_case_22:
     (*(s32 *)((s8 *)(current_object) + (0x78))) = case22_flags_v0;
     case22_state_v0 = 0x2D;
     D_801F0DFC = 0;
-    
+
     D_801F0DE0 = case22_state_v0;
     case22_object_flags_v1 = (*(s32 *)((s8 *)(current_object) + (0)));
     case22_minus_one_v0 = -1;
-    
+
     D_801F3680 = case22_minus_one_v0;
-    
+
     case22_object_flags_v1 &= 0x80;
     if (!case22_object_flags_v1) {
         goto block_180;
     }
     D_801F36D0 = 0xF1;
     D_8018F500 = func_0012E7E8(case22_table_s1[D_801969BA[func_0012E968(current_object) * 0xB]]);
-    var_s1_1877 = (*(u8 *)((s8 *)(((func_0012E968(current_object) * 0xB) + 0x80190000)) + (0x69BA)));
+    case22_unit_id = (*(u8 *)((s8 *)(((func_0012E968(current_object) * 0xB) + 0x80190000)) + (0x69BA)));
     goto block_181;
 block_180:
     D_801F36D0 = 0x155;
     D_8018F500 = func_0012E7E8(current_object);
-    var_s1_1877 = (*(u8 *)((s8 *)(current_object) + (4)));
+    case22_unit_id = (*(u8 *)((s8 *)(current_object) + (4)));
 block_181:
     func_00131050();
-    func_000ec838(0, (D_801F36D0 + func_801DCF90(current_object)) & 0xFFFF, 0xA0, 0x78, 0xA0, 0x32, (s32) (*(u8 *)((s8 *)((((*(u8 *)((s8 *)(((var_s1_1877 * 0x19) + 0x80190000)) + (0x71F2))) * 0x38) + 0x80190000)) + (0x3BD1))), 0, 0);
-    func_0012F140((struct DeploymentUnit *)current_object);
+    func_000ec838(0, (D_801F36D0 + func_801DCF90(current_object)) & 0xFFFF, 0xA0, 0x78, 0xA0, 0x32, (s32) (*(u8 *)((s8 *)((((*(u8 *)((s8 *)(((case22_unit_id * 0x19) + 0x80190000)) + (0x71F2))) * 0x38) + 0x80190000)) + (0x3BD1))), 0, 0);
+    map_unit_leave_or_disband_legion((struct DeploymentUnit *)current_object);
     goto function_return;
 dispatch_case_23:
     case23_index_v0 = D_801F0E00;
     case23_mask_a1 = 0xFFFDFFFF;
-    
+
     current_object = g_map_unit_ptrs[case23_index_v0];
-    
+
     case23_loaded_flag_byte = D_801F365D;
     case23_flags_a0 = (*(s32 *)((s8 *)(current_object) + (0x78)));
     case23_minus_one_v0 = -1;
-    
+
     /* Separate the actual loaded byte from the masked working result.
      * Both feed the same original byte store; no additional read. */
     case23_global_v1 = case23_loaded_flag_byte & 0xFE;
     D_801F3658 = case23_minus_one_v0;
     D_801F365D = case23_global_v1;
-    
+
     case23_flags_a0 &= case23_mask_a1;
     (*(s32 *)((s8 *)(current_object) + (0x78))) = case23_flags_a0;
     D_801F0DFC = 0;
     D_801F0DE0 = 0;
-    
-    var_s5_11 = 0x23;
+
+    dispatch_result = 0x23;
     goto block_226;
 dispatch_case_25:
     current_object = g_map_unit_ptrs[D_801F0E00];
-    
+
     case25_mask_v1 = 0xFFFB0000;
-    
+
     case25_flags_v0 = (*(s32 *)((s8 *)(current_object) + (0x78)));
     case25_mask_v1 |= 0xFFFF;
-    
+
     case25_flags_v0 &= case25_mask_v1;
     (*(s32 *)((s8 *)(current_object) + (0x78))) = case25_flags_v0;
     D_801F0DFC = 0;
     D_8018F500 = func_0012E7E8(current_object);
     D_801F0DE0 = 0x2D;
     D_801F3680 = -1;
-    var_v0_1977 = func_0012DA9C(current_object);
-    if (var_v0_1977 != 0) {
+    case25_dialog_id = func_0012DA9C(current_object);
+    if (case25_dialog_id != 0) {
         goto case25_nonzero;
     }
-    var_v0_1977 = 0x123;
+    case25_dialog_id = 0x123;
     goto block_185;
 case25_nonzero:
-    var_v0_1977 = 0x187;
+    case25_dialog_id = 0x187;
 block_185:
-    D_801F36D0 = var_v0_1977;
+    D_801F36D0 = case25_dialog_id;
     func_00131050();
     func_000ec838(0, (D_801F36D0 + func_801DCF90(current_object)) & 0xFFFF, 0xA0, 0x78, 0xA0, 0x32, (s32) (*(u8 *)((s8 *)((((*(u8 *)((s8 *)((((*(u8 *)((s8 *)(current_object) + (4))) * 0x19) + 0x80190000)) + (0x71F2))) * 0x38) + 0x80190000)) + (0x3BD1))), 0, 0);
-    func_0012F8C0((struct DeploymentUnit *)current_object);
+    map_unit_trim_legion_to_soldier_capacity((struct DeploymentUnit *)current_object);
     goto function_return;
 dispatch_case_26:
     current_object = g_map_unit_ptrs[D_801F0E00];
@@ -1442,14 +1430,14 @@ block_189:
     goto shared_timer_stored;
 block_191:
     D_801F0DE0 = 9;
-    var_v0_1730 = 0x21;
+    dialog_message_id = 0x21;
 block_192:
-    D_801F36D0 = var_v0_1730;
-    var_v0_1818 = -1;
+    D_801F36D0 = dialog_message_id;
+    fallback_state_or_timer = -1;
 block_193:
-    D_801F3680 = var_v0_1818;
-    var_v0_1818 = 2;
-    D_801F3674 = var_v0_1818;
+    D_801F3680 = fallback_state_or_timer;
+    fallback_state_or_timer = 2;
+    D_801F3674 = fallback_state_or_timer;
     goto function_return;
 dispatch_case_32:
     current_object = g_map_unit_ptrs[D_801F0E00];
@@ -1465,9 +1453,9 @@ dispatch_case_32:
     D_801F0DE0 = 0x2D;
     D_801F36D0 = 0x24F;
 shared_timer_stored:
-    var_v0_1810 = -1;
+    dialog_state_or_timer = -1;
 block_198:
-    D_801F3680 = var_v0_1810;
+    D_801F3680 = dialog_state_or_timer;
 block_199:
     func_00131050();
     func_000ec838(0, (D_801F36D0 + func_801DCF90(current_object)) & 0xFFFF, 0xA0, 0x78, 0xA0, 0x32, (s32) (*(u8 *)((s8 *)((((*(u8 *)((s8 *)((((*(u8 *)((s8 *)(current_object) + (4))) * 0x19) + 0x80190000)) + (0x71F2))) * 0x38) + 0x80190000)) + (0x3BD1))), 0, 0);
@@ -1475,7 +1463,7 @@ block_199:
 block_200:
     D_801F0DE0 = 9;
     case32_flags_v1 = (*(s32 *)((s8 *)(current_object) + (0)));
-    
+
     D_801F36D0 = 0x79U;
     D_801F3680 = -1;
     D_801F3674 = 2;
@@ -1487,18 +1475,18 @@ dispatch_case_27:
     func_0015DF10(0x17C);
     case27_index_v0 = D_801F0E00;
     case27_mask_a1 = 0xFFEF0000;
-    
+
     current_object = g_map_unit_ptrs[case27_index_v0];
-    
+
     case27_mask_a1 |= 0xFFFF;
     /* The existing byte read follows pure local mask completion; keep the
      * actual byte working value for its existing in-place AND and store. */
     case27_global_v0 = D_801F365D;
     case27_flags_v1 = (*(s32 *)((s8 *)(current_object) + (0x78)));
-    
+
     case27_global_v0 &= 0xFE;
     D_801F365D = case27_global_v0;
-    
+
     case27_flags_v1 &= case27_mask_a1;
     (*(s32 *)((s8 *)(current_object) + (0x78))) = case27_flags_v1;
     D_801F0DFC = 0;
@@ -1519,8 +1507,8 @@ dispatch_case_29:
     }
     memset_00023780(overlay_b_bss_start, overlay_b_bss_end - overlay_b_bss_start);
 block_205:
-    var_v0_477 = D_801F365D;
-    var_v1_2224 = 0x1C;
+    set_flag_byte = D_801F365D;
+    next_map_state = 0x1C;
     goto block_210;
 dispatch_case_2a: {
     register s32 case2a_mode_v1;
@@ -1532,7 +1520,7 @@ dispatch_case_2a: {
 
     case2a_mode_v1 = D_8018F481;
     case2a_expected_v0 = 0xD;
-    
+
     if (case2a_mode_v1 == case2a_expected_v0) {
         func_0005c090(0xE, 1);
     } else {
@@ -1542,38 +1530,38 @@ dispatch_case_2a: {
     case2a_flags_v1 = *case2a_flags_a2;
     case2a_arg_a0 = &g_func_0015DF10_match;
     case2a_call_a1 = 0x28A;
-    
+
     *(s8 *)0x8018F56C = 1;
     *(s8 *)0x8018F56D = 1;
     *(s32 *)0x8018F568 = 0;
     D_801F0DE0 = 0x1D;
-    
+
     case2a_flags_v1 |= 6;
     *case2a_flags_a2 = case2a_flags_v1;
     func_800EA604(case2a_arg_a0, case2a_call_a1);
     goto function_return;
 }
 dispatch_case_2c:
-    var_v0_477 = D_801F365D;
-    var_v1_2224 = 0x1F;
+    set_flag_byte = D_801F365D;
+    next_map_state = 0x1F;
 block_210:
-    D_801F0DE0 = var_v1_2224;
-    var_v1_2224 = -1;
-    D_801F0DE8 = var_v1_2224;
-    
+    D_801F0DE0 = next_map_state;
+    next_map_state = -1;
+    D_801F0DE8 = next_map_state;
+
 block_210_flags_or:
-    var_v0_477 |= 1;
+    set_flag_byte |= 1;
 block_212:
-    D_801F365D = var_v0_477;
-    
+    D_801F365D = set_flag_byte;
+
     goto function_return;
 dispatch_case_2d:
     final_record_index_v0 = D_801F0E00;
-    
+
     final_v1 = D_801F365D;
-    
+
     final_a0 = D_800E9C16;
-    
+
     /* Keep the complete slot address separate from its scaled index and the
      * loaded object. Its eliminated address retains a death USE and frame home;
      * collapsing the source phases shrinks the retail frame by eight bytes. */
@@ -1605,11 +1593,11 @@ dispatch_case_2d:
     (D_801F0E00) = (s32) (*(u8 *)((s8 *)(current_object) + (4)));
     final_record = func_0012E7E8(current_object);
     final_v1 = D_801F0E04;
-    
+
     final_a0 = D_801F365D;
-    
+
     ((Func0010DDB4ExistingPointerWord *)&D_8018F500)->value = final_record;
-    
+
     /* Unsigned inverse-offset subtraction preserves the 32-bit address.
      * Both CSE passes retain MINUS; combine then cancels the negation into
      * base-first PLUS. A direct addition reverses the retail ADDU operands. */
@@ -1618,7 +1606,7 @@ dispatch_case_2d:
     final_v1 = (u32)state_base_s1 - (u32)final_v1;
     final_v1 = ((u16 *)final_v1)[0x102];
     D_801F36D0 = 0x1A0U;
-    
+
     final_a0 |= 4;
     D_801F365D = (u8) final_a0;
     D_801F36A2 = (u16) final_v1;
@@ -1628,34 +1616,34 @@ block_218:
 block_219:
     func_00130E60(D_801F0FE4[D_801F0E04], 0);
     final_a0 = D_801F1024[D_801F0E04];
-    var_a1_2356 = final_a0;
+    event_bit_byte_index = final_a0;
     if (final_a0 >= 0) {
         goto block_221;
     }
-    var_a1_2356 = final_a0 + 7;
+    event_bit_byte_index = final_a0 + 7;
 block_221:
-    var_a1_2356 >>= 3;
-    final_v1 = var_a1_2356 * 8;
+    event_bit_byte_index >>= 3;
+    final_v1 = event_bit_byte_index * 8;
     final_v1 = final_a0 - final_v1;
-    final_a0 = D_80196A38[var_a1_2356];
+    final_a0 = D_80196A38[event_bit_byte_index];
     final_result_v0 = 1;
     final_result_v0 <<= final_v1;
     final_a0 |= final_result_v0;
-    D_80196A38[var_a1_2356] = (u8) final_a0;
+    D_80196A38[event_bit_byte_index] = (u8) final_a0;
     goto function_return;
 dispatch_case_30:
     D_801F0DE0 = 0x2C;
     D_801F3658 = -1;
     D_801F0DE8 = 0;
     D_801F0DFC = 0;
-    var_v0_619 = D_801F365D & 0xFE;
+    cleared_flag_byte = D_801F365D & 0xFE;
     goto block_224;
 dispatch_case_31:
     D_801F0DE0 = 0;
     D_801F0DE8 = 0;
-    var_v0_619 = D_801F365D & 0xFE;
+    cleared_flag_byte = D_801F365D & 0xFE;
 block_224:
-    D_801F365D = var_v0_619;
+    D_801F365D = cleared_flag_byte;
     goto function_return;
 dispatch_case_33:
     D_801F0DE0 = 0x31;
@@ -1664,6 +1652,6 @@ block_226:
 dispatch_default:
 block_227:
     function_return:
-    return var_s5_11;
+    return dispatch_result;
 }
 

@@ -5,7 +5,7 @@
 
 extern u8 D_80190F81;
 
-s32 func_00040f88(u8 first, u8 second, u8 third, u8 fourth, u8 fifth);
+s32 army_resolve_squad_movement_type(u8 first, u8 second, u8 third, u8 fourth, u8 fifth);
 
 void func_0006d7d8(MemberPlacement (*placements)[5], s32 count)
 {
@@ -35,6 +35,6 @@ void func_0006d7d8(MemberPlacement (*placements)[5], s32 count)
             }
         }
         g_squad_records[unit_index].field_18 =
-            func_00040f88(movement[0], movement[1], movement[2], movement[3], movement[4]);
+            army_resolve_squad_movement_type(movement[0], movement[1], movement[2], movement[3], movement[4]);
     }
 }

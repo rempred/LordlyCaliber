@@ -10,7 +10,7 @@ typedef struct {
 
 extern MenuEntry D_801EF728[];
 extern EquipmentSelector g_func_000c4a40_callbacks[];
-void func_000c54c0(s32 request);
+void army_org_play_sound_effect(s32 request);
 void func_000c4e5c(u8 *menu, s16 *list, s16 x, s16 y);
 u8 func_000bbad0(void);
 u8 class_get_leadership(s32 primary, s32 secondary);
@@ -29,7 +29,7 @@ void func_000c4a40(void *object, s32 request)
 
     menu = object;
     selection = request;
-    func_000c54c0(0x2E1);
+    army_org_play_sound_effect(0x2E1);
     *(s16 *)(g_army_org_workspace + 0x90) = selection;
     func_000c4e5c(menu, D_801EF728[selection].list,
                   D_801EF728[selection].x, D_801EF728[selection].y);

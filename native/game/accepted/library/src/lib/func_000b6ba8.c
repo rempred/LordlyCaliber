@@ -1,11 +1,10 @@
+#include "game/army_org_window_calls.h"
 #include "game/army_org.h"
 
 void *func_000016C4(void *ptr);
 u8 *D_801CC410(s32 id);
-s32 func_000b93d4(u16 kind, u8 b, void (*fn)(), s16 x, s16 y, s16 w, s16 h, s16 x2, s16 y2, s16 w2, s16 h2);
 s32 D_801CC3B8(s32 id);
-void D_801C0798(s16 a, s32 b);
-void D_801A43F4();
+void D_801C0798(s32 a, s32 b);
 
 static inline void open_desc_window(s32 a) {
     u8 *w = D_801CC410(5);
@@ -15,7 +14,7 @@ static inline void open_desc_window(s32 a) {
     } else {
         func_000016C4((*(void * *)((u8 *)(x) + (0xF4))));
     }
-    D_801C0798(D_801CC3B8(5), a);
+    D_801C0798((s16)D_801CC3B8(5), a);
 }
 
 typedef struct {
@@ -24,8 +23,8 @@ typedef struct {
     u8 count;
 } StockB48;
 extern StockB48 g_item_inventory[];
-void D_801A7940();
-void D_801A87F8();
+void D_801A7940(s32 unused, s32 window_address, u8 page);
+void D_801A87F8(s32 unused, s32 window_address, u8 page);
 extern StockB48 g_equipment_inventory[];
 
 void func_000b6ba8(void) {

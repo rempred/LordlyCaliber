@@ -1,7 +1,5 @@
-typedef unsigned char u8;
-typedef signed short s16;
-typedef signed int s32;
-typedef unsigned int u32;
+#include "game/cutscene_scene.h"
+
 typedef struct {
     s32 id;
     s32 chunk;
@@ -20,11 +18,10 @@ typedef struct {
     void *p38;
 } Rec2A;
 extern Rec2A *g_cutscene_pose_dir;
-extern u8 *g_cutscene_scene_manager;
 void bzero(void *p, s32 n);
 void *func_000016C4(void *p);
 void func_002A2C78(void) {
-    s16 side = (*(s16 *)((u8 *)((*(u8 * *)((u8 *)(g_cutscene_scene_manager) + (0x1A48)))) + (4)));
+    s16 side = (*(s16 *)((u8 *)(g_cutscene_scene_manager->grid) + (4)));
     u8 *u;
     Rec2A *r;
     s32 id;
@@ -34,7 +31,7 @@ void func_002A2C78(void) {
     if (side == -1) {
         return;
     }
-    u = (*(u8 * *)((u8 *)(g_cutscene_scene_manager) + (0x18 + side * 4)));
+    u = (u8 *)g_cutscene_scene_manager->actors[side];
     if (u == ((void *)0)) {
         return;
     }

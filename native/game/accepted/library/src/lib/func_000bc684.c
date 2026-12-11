@@ -6,7 +6,7 @@ typedef unsigned int u32;
 typedef u32 (*EquipmentFunction)(s32, s32);
 
 extern int func_0016B6FC(int);
-extern EquipmentFunction D_801EF288[];
+extern EquipmentFunction g_army_org_default_equipment_getters[];
 
 void func_000bc684(void)
 {
@@ -16,7 +16,7 @@ void func_000bc684(void)
     int value;
 
     index = 0;
-    functions = D_801EF288;
+    functions = g_army_org_default_equipment_getters;
     classIndex = (*(u8 **)0x80196AF8)[0x5E9];
     do {
         value = (*functions)(classIndex, classIndex) & 0xFFFF;

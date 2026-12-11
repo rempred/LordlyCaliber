@@ -1201,6 +1201,17 @@ static void rebuildPromotion(const Project &p, const Compiler &compiler, const Q
                     if (patch.size() != 4) throw Error("Family comparison exceeds one instruction");
                     built.replace(it.key() - start, 4, patch);
                 }
+                if (owner.contains("keySite")) {
+                    const quint32 keySite = quint32(owner["keySite"].toInt());
+                    if (keySite < quint32(start) || keySite + 8 > quint32(start + size))
+                        throw Error("Invalid promotion keySite offset");
+                    const auto keyPatch = compiler.assembleOwner(
+                        "lui $a0, 0x0223\nori $a0, $a0, 0xbd80\n", directory,
+                        owner["name"].toString() + "_key_site", keySite + 0x801135a0u);
+                    if (keyPatch.size() != 8)
+                        throw Error("Promotion key patch exceeds two instructions");
+                    built.replace(int(keySite) - start, 8, keyPatch);
+                }
             } else
                 for (int offset = 0; offset < size; offset += 4) {
                     auto site = start + offset;

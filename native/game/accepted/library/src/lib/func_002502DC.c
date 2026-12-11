@@ -51,7 +51,7 @@ s32 func_002502DC(u16 message, P03LoopState *state)
         func_00262C64(-1, 0x1001);
         break;
     case 0x1001:
-        func_0025DAB0(state->first, p03_data_802098AC);
+        func_0025DAB0(state->first, (const Func0025DAB0Input *)p03_data_802098AC);
         func_00262830(0x1002);
         /* fall through */
     case 0x1002:
@@ -64,7 +64,7 @@ s32 func_002502DC(u16 message, P03LoopState *state)
         }
         state->index++;
         if (state->values[state->index] == 0xFF) {
-            func_0025DAB0(value, p03_data_802098B4);
+            func_0025DAB0(value, (const Func0025DAB0Input *)p03_data_802098B4);
             func_00262C64(0x2A, 0x1003);
         } else {
             func_00262C64(0xF, 0x1002);

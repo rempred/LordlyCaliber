@@ -11,7 +11,7 @@ extern Seq20F *D_801D06E0;
 void func_00019e10(void);
 void func_00210970(s8 mode, void *data_ptr, s16 w, s16 h);
 void func_00211074(u8 last);
-void memcpy_aligned(void *dst, void *src, s32 n);
+#include "game/boot_memory_copy.h"
 void func_00211258(void) {
     u8 *src;
     s32 row;

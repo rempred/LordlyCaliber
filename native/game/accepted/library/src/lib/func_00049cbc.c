@@ -25,7 +25,7 @@ typedef struct {
     u8 padC[0x4];
     Vtx49 *vtx;
 } FbSet49;
-extern FbSet49 *D_800E9BE0;
+extern FbSet49 *g_active_frame_buffers;
 extern u16 D_800E79E0;
 typedef struct {
     u8 pad0[0xC8];
@@ -43,7 +43,7 @@ void func_00049cbc(s32 id, s16 x0, s16 y0, s16 x1, s16 y1) {
     {
         Gfx49 *g = gTitleCardDisplayListCursor++;
         g->w0 = 0xFD500000;
-        g->w1 = (u32)((Ctx49 *)D_8018FDC0)->img;
+        g->w1 = (u32)((Ctx49 *)g_panel_list)->img;
     }
     {
         Gfx49 *g = gTitleCardDisplayListCursor++;
@@ -78,7 +78,7 @@ void func_00049cbc(s32 id, s16 x0, s16 y0, s16 x1, s16 y1) {
     {
         Gfx49 *g = gTitleCardDisplayListCursor++;
         g->w0 = 0xFD100000;
-        g->w1 = (u32)((Ctx49 *)D_8018FDC0)->tlut;
+        g->w1 = (u32)((Ctx49 *)g_panel_list)->tlut;
     }
     {
         Gfx49 *g = gTitleCardDisplayListCursor++;
@@ -108,23 +108,23 @@ void func_00049cbc(s32 id, s16 x0, s16 y0, s16 x1, s16 y1) {
     {
         Gfx49 *g = gTitleCardDisplayListCursor++;
         g->w0 = 0xDA380007;
-        g->w1 = (u32)D_8018FDC0 + 0x80000008;
+        g->w1 = (u32)g_panel_list + 0x80000008;
     }
     {
         Gfx49 *g = gTitleCardDisplayListCursor++;
         g->w0 = 0xDA380005;
-        g->w1 = (u32)D_8018FDC0 + 0x80000048;
+        g->w1 = (u32)g_panel_list + 0x80000048;
     }
     {
         Gfx49 *g = gTitleCardDisplayListCursor++;
         g->w0 = 0xDA380003;
-        g->w1 = (u32)D_8018FDC0 + 0x80000088;
+        g->w1 = (u32)g_panel_list + 0x80000088;
     }
-    func_0004a038(D_800E9BE0->vtx + D_800E79E0, x0, y0, x1, y1);
+    func_0004a038(g_active_frame_buffers->vtx + D_800E79E0, x0, y0, x1, y1);
     {
         Gfx49 *g = gTitleCardDisplayListCursor++;
         g->w0 = 0x01004008;
-        g->w1 = (u32)(D_800E9BE0->vtx + D_800E79E0);
+        g->w1 = (u32)(g_active_frame_buffers->vtx + D_800E79E0);
         D_800E79E0 += 4;
     }
     {

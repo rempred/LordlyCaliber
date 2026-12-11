@@ -1,13 +1,13 @@
 #include "game/chapter_card.h"
+#include "game/cutscene_scene.h"
 
 extern u16 D_8018F1A0;
-extern void *g_cutscene_scene_manager;
 extern s32 D_8022A990;
 extern s16 D_8022A994;
 
 extern void *func_00070F30(u32 size);
 extern void bzero(void *buffer, s32 size);
-extern void func_00283FA8(s32 scenario, s32 mode);
+extern void cutscene_script_load(s32 scenario, s32 mode);
 extern s32 func_00284288(void);
 extern void func_002878F4(void);
 extern void func_002893E4(void);
@@ -28,7 +28,7 @@ void func_0028A310(void)
 
     g_cutscene_scene_manager = func_00070F30(0x1CB8);
     bzero(g_cutscene_scene_manager, 0x1CB8);
-    func_00283FA8(D_8022A994, 0);
+    cutscene_script_load(D_8022A994, 0);
     firstSecondary = 0;
     D_8022A990 = 0;
     func_00284288();

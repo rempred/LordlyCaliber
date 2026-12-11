@@ -1,7 +1,7 @@
 #include "game/loader_scene.h"
 #include "game/panel_constructor.h"
 extern u16 D_8019715E;
-extern u8 *D_8022A970;
+extern u8 *g_cutscene_dispatch_state;
 void *resource_alloc(u32 size);
 void bzero(void *memory, s32 size);
 void *resource_load_decompressed(u32 key);
@@ -53,21 +53,21 @@ void func_002A6150(s32 slot_index, s32 preset)
     PanelSlot *slot;
     Panel *panel = 0;
     if (preset == 3) {
-        slot = g_cutscene_scene_manager->slots[slot_index];
+        slot = g_cutscene_scene_manager->panel_slots[slot_index];
         if (slot) {
             Panel *node;
             u8 found = 0;
             Panel *wanted = slot->panel;
-            for (node = D_8018FDC0->link04; node; node = node->link04) {
+            for (node = g_panel_list->link04; node; node = node->link04) {
                 if (node == wanted) { found = 1; break; }
             }
-            if (found) func_000521fc(slot->panel);
+            if (found) panel_destroy(slot->panel);
         }
     }
-    func_00283748(slot_index);
+    cutscene_panel_free_slot(slot_index);
     {
         PanelSlot *allocated = resource_alloc(sizeof(*slot));
-        g_cutscene_scene_manager->slots[slot_index] = allocated;
+        g_cutscene_scene_manager->panel_slots[slot_index] = allocated;
         slot = allocated;
     }
     bzero(slot, sizeof(*slot));
@@ -103,7 +103,7 @@ void func_002A6150(s32 slot_index, s32 preset)
     case 33: {
         s32 sub = 1;
         s32 height = 34;
-        if (*(s16 *)(D_8022A970+0x834) >= 281 || *(s16 *)(D_8022A970+0x836) >= 191) {
+        if (*(s16 *)(g_cutscene_dispatch_state+0x834) >= 281 || *(s16 *)(g_cutscene_dispatch_state+0x836) >= 191) {
             sub = 0; height = 51;
         }
         panel = func_00051eb0(0x100, 0,func_00052484, 160, 120, 160, 120, 39, 80, 281,height+84);

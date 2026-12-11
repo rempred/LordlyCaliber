@@ -4,8 +4,8 @@ typedef signed int s32;
 void bzero(void *p, s32 n);
 /* The clock starts with its 16-bit hour field. */
 extern u16 D_80196A2C_hours;
-extern u8 D_80196A2E, D_80196A2F;
-extern u8 D_80196A30[];
+extern u8 g_stage_clock_minute, D_80196A2F;
+extern u8 g_calendar_date[];
 extern u8 D_80196A28[];
 extern u8 D_80196A32;
 extern u8 D_80196A33;
@@ -21,17 +21,17 @@ extern u8 D_801936AD;
 extern u8 D_80196AA4;
 extern u8 D_80197810[];
 void *func_0002CD70(void *destination, int value, unsigned int count);
-void func_00042a08(void *p);
+void calendar_reset_play_time(void *p);
 void event_flag_set(int flag, int value);
 
 void func_000428fc(void) {
-    func_00042a08(D_80196A28);
-    *(u16 *)D_80196A30 = 0xFB;
+    calendar_reset_play_time(D_80196A28);
+    *(u16 *)g_calendar_date = 0xFB;
     D_80196A36 = 0;
     D_80196A32 = 4;
     D_80196A33 = 1;
     D_80196A2C_hours = 6;
-    D_80196A2E = 0;
+    g_stage_clock_minute = 0;
     D_80196A2F = 0;
     bzero(&D_80193678, 0x3A);
     D_801936AA = 7;

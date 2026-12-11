@@ -4,7 +4,7 @@
 typedef struct { u32 w0, w1; } ShopGfx;
 typedef struct { s16 field00, field02, field04, field06, field08; } ShopRow;
 typedef s8 (*ShopCallback)(u32 item);
-extern u32 *D_800E9BA0;
+extern u32 *g_display_list_cursor;
 extern ShopRow *D_80219F40;
 extern u8 D_8021A121, D_8021A122;
 extern u32 D_8021A0D8[], D_8021A010[];
@@ -35,14 +35,14 @@ extern void func_80200DD0(s32 x, s32 y, s32 size);
 #define ROW() (&D_80219F40[D_8021A121])
 #define LOW_WORD(a,i) (*(u16 *)((u8 *)&(a)[i] + 2))
 #define COMMAND(a,b) { \
-    ShopGfx *g = (ShopGfx *)D_800E9BA0; \
-    D_800E9BA0 = (u32 *)(g + 1); \
+    ShopGfx *g = (ShopGfx *)g_display_list_cursor; \
+    g_display_list_cursor = (u32 *)(g + 1); \
     g->w0 = (u32)(a); g->w1 = (u32)(b); \
 }
 #define COMMAND_WORK_PHASE(opcode,data,work) { \
-    ShopGfx *local_tail = (ShopGfx *)D_800E9BA0; \
+    ShopGfx *local_tail = (ShopGfx *)g_display_list_cursor; \
     (work) = (u32)(local_tail + 1); \
-    D_800E9BA0 = (u32 *)(work); \
+    g_display_list_cursor = (u32 *)(work); \
     (work) = (u32)(opcode); \
     local_tail->w0 = (work); local_tail->w1 = (u32)(data); \
 }
@@ -51,7 +51,7 @@ extern void func_80200DD0(s32 x, s32 y, s32 size);
 /* Each use expands ordinary C for one observed three-command rectangle.
  * Coordinates retain the signed-halfword clipping seen in the original. */
 #define RECT_GRID_FIELDS(lx,ly,tx,ty,sync,word0,base_x,base_y,grid_row) { \
-    ShopGfx *g = (ShopGfx *)D_800E9BA0; \
+    ShopGfx *g = (ShopGfx *)g_display_list_cursor; \
     ShopGfx *texture = g + 2; \
     u32 *texture_word_address; \
     s32 wrapped_x, origin_y, row_offset_x, row_offset_y; \
@@ -64,12 +64,12 @@ extern void func_80200DD0(s32 x, s32 y, s32 size);
     upper_y_word = CLIP4((ly) + 8); \
     upper_y_word |= 0xE4000000; \
     (word0) |= upper_y_word; \
-    D_800E9BA0 = (u32 *)(g + 1); \
+    g_display_list_cursor = (u32 *)(g + 1); \
     g[1].w0 = (word0); \
-    D_800E9BA0 = (u32 *)(g + 2); \
+    g_display_list_cursor = (u32 *)(g + 2); \
     wrapped_x = (s16)((u32)(lx) << 2); \
     g[1].w1 = (CLIP4(lx) << 12) | CLIP4(ly); \
-    D_800E9BA0 = (u32 *)(g + 3); \
+    g_display_list_cursor = (u32 *)(g + 3); \
     g[0].w0 = (sync); g[0].w1 = 0; \
     texture->w0 = 0xE1000000; \
     texture_y = (u32)(ty); \
@@ -94,12 +94,12 @@ extern void func_80200DD0(s32 x, s32 y, s32 size);
     u32 upper_geometry_word, lower_geometry_word; \
     u32 texture_y_field, lower_y_word; \
     u32 *texture_word_address; \
-    head_word = (u32)D_800E9BA0; \
+    head_word = (u32)g_display_list_cursor; \
     presence_or_scan_draw_word = (u32)(((ShopGfx *)head_word) + 1); \
     texture = ((ShopGfx *)head_word) + 2; \
-    D_800E9BA0 = (u32 *)presence_or_scan_draw_word; \
+    g_display_list_cursor = (u32 *)presence_or_scan_draw_word; \
     ((ShopGfx *)head_word)[0].w0 = (sync); ((ShopGfx *)head_word)[0].w1 = 0; \
-    D_800E9BA0 = (u32 *)texture; \
+    g_display_list_cursor = (u32 *)texture; \
     presence_or_scan_draw_word = (base_x) + 68; \
     upper_geometry_word = presence_or_scan_draw_word << 2; \
     presence_or_scan_draw_word <<= 18; \
@@ -134,7 +134,7 @@ extern void func_80200DD0(s32 x, s32 y, s32 size);
     lower_geometry_word |= lower_y_word; \
     ((ShopGfx *)head_word)[1].w1 = lower_geometry_word; \
     presence_or_scan_draw_word = (u32)(((ShopGfx *)head_word) + 3); \
-    D_800E9BA0 = (u32 *)presence_or_scan_draw_word; \
+    g_display_list_cursor = (u32 *)presence_or_scan_draw_word; \
     presence_or_scan_draw_word = 0xE1000000; \
     ((ShopGfx *)head_word)[2].w0 = presence_or_scan_draw_word; \
     head_word = (u32)(ty); \
@@ -165,13 +165,13 @@ extern void func_80200DD0(s32 x, s32 y, s32 size);
 #define RECT_PATCH_PHASES(lx,ly,base_x,ry,tx,sync,upper_x,word0,word1,work_y,base_y,step) { \
     s32 wrapped_x; \
     u32 geometry_word; \
-    head_word = (u32)D_800E9BA0; \
+    head_word = (u32)g_display_list_cursor; \
     (ly) = (u32)((base_y) + (step)); \
     presence_or_scan_draw_word = (u32)(((ShopGfx *)head_word) + 1); \
     texture = ((ShopGfx *)head_word) + 2; \
-    D_800E9BA0 = (u32 *)presence_or_scan_draw_word; \
+    g_display_list_cursor = (u32 *)presence_or_scan_draw_word; \
     ((ShopGfx *)head_word)[0].w0 = (sync); ((ShopGfx *)head_word)[0].w1 = 0; \
-    D_800E9BA0 = (u32 *)texture; \
+    g_display_list_cursor = (u32 *)texture; \
     presence_or_scan_draw_word = (ly) + 8; \
     upper_y_word = presence_or_scan_draw_word << 2; \
     presence_or_scan_draw_word <<= 18; \
@@ -204,7 +204,7 @@ extern void func_80200DD0(s32 x, s32 y, s32 size);
     geometry_word |= presence_or_scan_draw_word; \
     ((ShopGfx *)head_word)[1].w1 = geometry_word; \
     presence_or_scan_draw_word = (u32)(((ShopGfx *)head_word) + 3); \
-    D_800E9BA0 = (u32 *)presence_or_scan_draw_word; \
+    g_display_list_cursor = (u32 *)presence_or_scan_draw_word; \
     presence_or_scan_draw_word = 0xE1000000; \
     texture->w0 = presence_or_scan_draw_word; \
     (ly) = (u32)(tx); \
@@ -247,11 +247,11 @@ void func_001994B4(Panel *panel, s32 slot)
     y = *(s32 *)(window + 0x30);
     {
         u32 sync = 0xE7000000;
-        ShopGfx *g = (ShopGfx *)D_800E9BA0;
+        ShopGfx *g = (ShopGfx *)g_display_list_cursor;
         s32 value;
         g->w0 = sync; g->w1 = 0;
         value = *(s16 *)(slot_word + 0x18);
-        D_800E9BA0 = (u32 *)(g + 1);
+        g_display_list_cursor = (u32 *)(g + 1);
         func_8017C4B4(value);
     }
     cached_loop_sync = 0xE7000000;

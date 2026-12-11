@@ -4,9 +4,9 @@
 extern u8 D_80187C59[][0x48];
 extern s32 func_00145210(s32 index, s32 mode);
 
-s32 func_001460B8(DisplayUnit *unit, s32 mode)
+s32 func_001460B8(MapUnit *unit, s32 mode)
 {
-    u8 group = unit->field_04[0];
+    u8 group = unit->squad_index;
     u8 member = D_801971F2[group].members[0];
     u8 primary, fallback, alternate;
     s32 selected;

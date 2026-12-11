@@ -9,7 +9,7 @@ extern u16 D_800E8100;
 extern u16 D_800E8700;
 extern SoundChannel D_800EB1F0;
 
-extern Panel *func_000552c0(void);
+extern Panel *panel_list_get_tail(void);
 extern void func_00052284(struct Panel *);
 extern void func_00286544(void);
 extern void func_800EA604(SoundChannel *, s32);
@@ -17,7 +17,7 @@ extern void func_800EA604(SoundChannel *, s32);
 s32 func_002993EC(void)
 {
     /* The independent list head has a halfword counter at +0xD0. */
-    PanelList *head = D_8018FDC0;
+    PanelList *head = g_panel_list;
     Panel *panel;
     PanelContent *content;
     s32 result = -1;
@@ -28,7 +28,7 @@ s32 func_002993EC(void)
     if (head->link04 == 0) {
         return -1;
     }
-    panel = func_000552c0();
+    panel = panel_list_get_tail();
     if (panel == 0) {
         return -1;
     }
@@ -47,7 +47,7 @@ contentReady:
             goto done;
         }
         if ((panel->flags & 4) && content->field5FC < content->field5F4) {
-            if (D_8018FDC0->fieldD0 % content->field5FE == 0) {
+            if (g_panel_list->fieldD0 % content->field5FE == 0) {
                 content->field5FD++;
             }
             if (content->field5FD >= content->field5F3) {
@@ -71,7 +71,7 @@ contentReady:
                 func_800EA604(&D_800EB1F0, 1);
                 content->field5F0 = 3;
                 result = -2;
-            } else if ((buttons & 0x2020) && D_8023DE34->field64 == 1) {
+            } else if ((buttons & 0x2020) && g_cutscene_panel_params->field64 == 1) {
                 func_00286544();
             }
         }
@@ -117,7 +117,7 @@ contentReady:
         if (content->field5F1 >= content->field5F2) {
             goto resetState;
         }
-        if (D_8018FDC0->fieldD0 & 1) {
+        if (g_panel_list->fieldD0 & 1) {
             func_800EA604(&D_800EB1F0, 2);
             content->field5F1++;
         }

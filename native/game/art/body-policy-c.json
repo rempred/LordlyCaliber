@@ -46,7 +46,7 @@
         {
           "name": "game/combat_types.h",
           "source": "accepted/library/include/game/combat_types.h",
-          "sha256": "dd2b627c22f084db4f668d27e8de3c3f3d8fdfc352f690034fe3e1a5655959d6"
+          "sha256": "2862c72c162485dbb2fddf88e2d053f005e4d37151da6800d20c0bd8e856ca8f"
         },
         {
           "name": "bcopy.h",
@@ -66,7 +66,7 @@
         {
           "name": "combat_types.h",
           "source": "accepted/library/include/game/combat_types.h",
-          "sha256": "dd2b627c22f084db4f668d27e8de3c3f3d8fdfc352f690034fe3e1a5655959d6"
+          "sha256": "2862c72c162485dbb2fddf88e2d053f005e4d37151da6800d20c0bd8e856ca8f"
         }
       ],
       "symbols": {
@@ -122,7 +122,7 @@
         {
           "name": "game/combat_types.h",
           "source": "accepted/library/include/game/combat_types.h",
-          "sha256": "dd2b627c22f084db4f668d27e8de3c3f3d8fdfc352f690034fe3e1a5655959d6"
+          "sha256": "2862c72c162485dbb2fddf88e2d053f005e4d37151da6800d20c0bd8e856ca8f"
         },
         {
           "name": "combat_pose_lookup.h",
@@ -142,7 +142,7 @@
         {
           "name": "combat_types.h",
           "source": "accepted/library/include/game/combat_types.h",
-          "sha256": "dd2b627c22f084db4f668d27e8de3c3f3d8fdfc352f690034fe3e1a5655959d6"
+          "sha256": "2862c72c162485dbb2fddf88e2d053f005e4d37151da6800d20c0bd8e856ca8f"
         }
       ],
       "symbols": {
@@ -191,7 +191,7 @@
         {
           "name": "game/combat_types.h",
           "source": "accepted/library/include/game/combat_types.h",
-          "sha256": "dd2b627c22f084db4f668d27e8de3c3f3d8fdfc352f690034fe3e1a5655959d6"
+          "sha256": "2862c72c162485dbb2fddf88e2d053f005e4d37151da6800d20c0bd8e856ca8f"
         },
         {
           "name": "combat_pose_lookup.h",
@@ -206,7 +206,7 @@
         {
           "name": "combat_types.h",
           "source": "accepted/library/include/game/combat_types.h",
-          "sha256": "dd2b627c22f084db4f668d27e8de3c3f3d8fdfc352f690034fe3e1a5655959d6"
+          "sha256": "2862c72c162485dbb2fddf88e2d053f005e4d37151da6800d20c0bd8e856ca8f"
         }
       ],
       "symbols": {
@@ -233,10 +233,15 @@
       "size": 812,
       "address": 2149826736,
       "source": "accepted/library/src/lib/func_002AB810.c",
-      "sourceSha256": "0f6fbf16adb24abaa6035df10d64b74cefd4aa2f74db110128ef6937a44555bf",
+      "sourceSha256": "87bf65556644070cd22d6d98bbc0934d28f7e0e43d1f91e46237107d11e9f5a5",
       "sha256": "a7f63418950ee849795e64ef0347e01efc79301b8e3e9da77c1d0c82cc69be31",
       "padToOwner": true,
       "headers": [
+        {
+          "name": "common/types.h",
+          "source": "accepted/library/include/common/types.h",
+          "sha256": "943133aae4a5a2df5fc41f480d969df1dad701c2c238b70e2db42e168c922ab7"
+        },
         {
           "name": "game/battle_record_flag.h",
           "source": "accepted/library/include/game/battle_record_flag.h",
@@ -253,6 +258,16 @@
           "sha256": "fb035e8f1db37d824fd8cb45c4408a029a063cb20c91596e89d391b8d5b64660"
         },
         {
+          "name": "game/cutscene_scene.h",
+          "source": "accepted/library/include/game/cutscene_scene.h",
+          "sha256": "0bbe17f70afe976da5e89de17e91e4f8b618efdff6fa590f23275dc7064590ad"
+        },
+        {
+          "name": "types.h",
+          "source": "accepted/library/include/common/types.h",
+          "sha256": "943133aae4a5a2df5fc41f480d969df1dad701c2c238b70e2db42e168c922ab7"
+        },
+        {
           "name": "battle_record_flag.h",
           "source": "accepted/library/include/game/battle_record_flag.h",
           "sha256": "12e380fb4ce6616bbe4920155074f91af029d5df3415010389df5634b950640f"
@@ -266,6 +281,11 @@
           "name": "battle_roster_types.h",
           "source": "accepted/library/include/game/battle_roster_types.h",
           "sha256": "fb035e8f1db37d824fd8cb45c4408a029a063cb20c91596e89d391b8d5b64660"
+        },
+        {
+          "name": "cutscene_scene.h",
+          "source": "accepted/library/include/game/cutscene_scene.h",
+          "sha256": "0bbe17f70afe976da5e89de17e91e4f8b618efdff6fa590f23275dc7064590ad"
         }
       ],
       "symbols": {
@@ -287,10 +307,15 @@
       "size": 1176,
       "address": 2149823744,
       "source": "accepted/library/src/lib/func_002AAC60.c",
-      "sourceSha256": "a786a8034abf60b6713af8150047bbce0d9091010f8dd98b1606c891e046b4c0",
+      "sourceSha256": "345aed4613d3e4444f93e9136bb2206ca2d09c1009703c608add02d695f381f6",
       "sha256": "efa5492bfa568946dc485cd49e96fd6bfb58911d9a7e5fc5e3fe37fdbcd29fdf",
       "padToOwner": true,
       "headers": [
+        {
+          "name": "common/types.h",
+          "source": "accepted/library/include/common/types.h",
+          "sha256": "943133aae4a5a2df5fc41f480d969df1dad701c2c238b70e2db42e168c922ab7"
+        },
         {
           "name": "game/battle_record_flag.h",
           "source": "accepted/library/include/game/battle_record_flag.h",
@@ -307,9 +332,24 @@
           "sha256": "fb035e8f1db37d824fd8cb45c4408a029a063cb20c91596e89d391b8d5b64660"
         },
         {
+          "name": "game/battle_scene.h",
+          "source": "accepted/library/include/game/battle_scene.h",
+          "sha256": "77dd599739bd9e68214a890af243fc7e445f9f76870b7b96d2809c32f2a367d7"
+        },
+        {
+          "name": "game/cutscene_scene.h",
+          "source": "accepted/library/include/game/cutscene_scene.h",
+          "sha256": "0bbe17f70afe976da5e89de17e91e4f8b618efdff6fa590f23275dc7064590ad"
+        },
+        {
           "name": "game/loader_scene.h",
           "source": "accepted/library/include/game/loader_scene.h",
-          "sha256": "bbc979c017f8e2940f3aefcf558374b289e0a3fadb443069eb5b1635f0b1e2ac"
+          "sha256": "595974b6d0000be114488c1199e1881f103c225a6351d4060b5ccd0fcccfaf12"
+        },
+        {
+          "name": "types.h",
+          "source": "accepted/library/include/common/types.h",
+          "sha256": "943133aae4a5a2df5fc41f480d969df1dad701c2c238b70e2db42e168c922ab7"
         },
         {
           "name": "battle_record_flag.h",
@@ -327,9 +367,19 @@
           "sha256": "fb035e8f1db37d824fd8cb45c4408a029a063cb20c91596e89d391b8d5b64660"
         },
         {
+          "name": "battle_scene.h",
+          "source": "accepted/library/include/game/battle_scene.h",
+          "sha256": "77dd599739bd9e68214a890af243fc7e445f9f76870b7b96d2809c32f2a367d7"
+        },
+        {
+          "name": "cutscene_scene.h",
+          "source": "accepted/library/include/game/cutscene_scene.h",
+          "sha256": "0bbe17f70afe976da5e89de17e91e4f8b618efdff6fa590f23275dc7064590ad"
+        },
+        {
           "name": "loader_scene.h",
           "source": "accepted/library/include/game/loader_scene.h",
-          "sha256": "bbc979c017f8e2940f3aefcf558374b289e0a3fadb443069eb5b1635f0b1e2ac"
+          "sha256": "595974b6d0000be114488c1199e1881f103c225a6351d4060b5ccd0fcccfaf12"
         }
       ],
       "symbols": {
@@ -359,10 +409,15 @@
       "size": 1064,
       "address": 2149827548,
       "source": "accepted/library/src/lib/func_002ABB3C.c",
-      "sourceSha256": "bb20cad1b944abe371347a3984a9a7f63e1eb3f7bc6368351e850c8b71ba2288",
+      "sourceSha256": "4d14af8a6469743ba5bde62ea33312ab5050c5a5d6f4b39184b456b2e7d6e8c0",
       "sha256": "c929df3aaf03d0de0969c4ec5acbbcbb3307e6c35fab22597f40097cfe1b4604",
       "padToOwner": true,
       "headers": [
+        {
+          "name": "common/types.h",
+          "source": "accepted/library/include/common/types.h",
+          "sha256": "943133aae4a5a2df5fc41f480d969df1dad701c2c238b70e2db42e168c922ab7"
+        },
         {
           "name": "game/battle_record_flag.h",
           "source": "accepted/library/include/game/battle_record_flag.h",
@@ -379,9 +434,24 @@
           "sha256": "fb035e8f1db37d824fd8cb45c4408a029a063cb20c91596e89d391b8d5b64660"
         },
         {
+          "name": "game/battle_scene.h",
+          "source": "accepted/library/include/game/battle_scene.h",
+          "sha256": "77dd599739bd9e68214a890af243fc7e445f9f76870b7b96d2809c32f2a367d7"
+        },
+        {
           "name": "game/class_comparison.h",
           "source": "accepted/library/include/game/class_comparison.h",
           "sha256": "51d1c1e3707feef6a3b8fe56a34b3562f68c7c40532bb8f59d6564848deccedd"
+        },
+        {
+          "name": "game/cutscene_scene.h",
+          "source": "accepted/library/include/game/cutscene_scene.h",
+          "sha256": "0bbe17f70afe976da5e89de17e91e4f8b618efdff6fa590f23275dc7064590ad"
+        },
+        {
+          "name": "types.h",
+          "source": "accepted/library/include/common/types.h",
+          "sha256": "943133aae4a5a2df5fc41f480d969df1dad701c2c238b70e2db42e168c922ab7"
         },
         {
           "name": "battle_record_flag.h",
@@ -399,9 +469,19 @@
           "sha256": "fb035e8f1db37d824fd8cb45c4408a029a063cb20c91596e89d391b8d5b64660"
         },
         {
+          "name": "battle_scene.h",
+          "source": "accepted/library/include/game/battle_scene.h",
+          "sha256": "77dd599739bd9e68214a890af243fc7e445f9f76870b7b96d2809c32f2a367d7"
+        },
+        {
           "name": "class_comparison.h",
           "source": "accepted/library/include/game/class_comparison.h",
           "sha256": "51d1c1e3707feef6a3b8fe56a34b3562f68c7c40532bb8f59d6564848deccedd"
+        },
+        {
+          "name": "cutscene_scene.h",
+          "source": "accepted/library/include/game/cutscene_scene.h",
+          "sha256": "0bbe17f70afe976da5e89de17e91e4f8b618efdff6fa590f23275dc7064590ad"
         }
       ],
       "symbols": {
@@ -459,7 +539,7 @@
         {
           "name": "game/combat_types.h",
           "source": "accepted/library/include/game/combat_types.h",
-          "sha256": "dd2b627c22f084db4f668d27e8de3c3f3d8fdfc352f690034fe3e1a5655959d6"
+          "sha256": "2862c72c162485dbb2fddf88e2d053f005e4d37151da6800d20c0bd8e856ca8f"
         },
         {
           "name": "bcopy.h",
@@ -479,7 +559,7 @@
         {
           "name": "combat_types.h",
           "source": "accepted/library/include/game/combat_types.h",
-          "sha256": "dd2b627c22f084db4f668d27e8de3c3f3d8fdfc352f690034fe3e1a5655959d6"
+          "sha256": "2862c72c162485dbb2fddf88e2d053f005e4d37151da6800d20c0bd8e856ca8f"
         }
       ],
       "symbols": {
@@ -544,7 +624,7 @@
         {
           "name": "game/combat_types.h",
           "source": "accepted/library/include/game/combat_types.h",
-          "sha256": "dd2b627c22f084db4f668d27e8de3c3f3d8fdfc352f690034fe3e1a5655959d6"
+          "sha256": "2862c72c162485dbb2fddf88e2d053f005e4d37151da6800d20c0bd8e856ca8f"
         },
         {
           "name": "bcopy.h",
@@ -564,7 +644,7 @@
         {
           "name": "combat_types.h",
           "source": "accepted/library/include/game/combat_types.h",
-          "sha256": "dd2b627c22f084db4f668d27e8de3c3f3d8fdfc352f690034fe3e1a5655959d6"
+          "sha256": "2862c72c162485dbb2fddf88e2d053f005e4d37151da6800d20c0bd8e856ca8f"
         }
       ],
       "symbols": {
@@ -629,7 +709,7 @@
         {
           "name": "game/combat_types.h",
           "source": "accepted/library/include/game/combat_types.h",
-          "sha256": "dd2b627c22f084db4f668d27e8de3c3f3d8fdfc352f690034fe3e1a5655959d6"
+          "sha256": "2862c72c162485dbb2fddf88e2d053f005e4d37151da6800d20c0bd8e856ca8f"
         },
         {
           "name": "bcopy.h",
@@ -649,7 +729,7 @@
         {
           "name": "combat_types.h",
           "source": "accepted/library/include/game/combat_types.h",
-          "sha256": "dd2b627c22f084db4f668d27e8de3c3f3d8fdfc352f690034fe3e1a5655959d6"
+          "sha256": "2862c72c162485dbb2fddf88e2d053f005e4d37151da6800d20c0bd8e856ca8f"
         }
       ],
       "symbols": {
@@ -706,7 +786,7 @@
         {
           "name": "game/combat_types.h",
           "source": "accepted/library/include/game/combat_types.h",
-          "sha256": "dd2b627c22f084db4f668d27e8de3c3f3d8fdfc352f690034fe3e1a5655959d6"
+          "sha256": "2862c72c162485dbb2fddf88e2d053f005e4d37151da6800d20c0bd8e856ca8f"
         },
         {
           "name": "bcopy.h",
@@ -726,7 +806,7 @@
         {
           "name": "combat_types.h",
           "source": "accepted/library/include/game/combat_types.h",
-          "sha256": "dd2b627c22f084db4f668d27e8de3c3f3d8fdfc352f690034fe3e1a5655959d6"
+          "sha256": "2862c72c162485dbb2fddf88e2d053f005e4d37151da6800d20c0bd8e856ca8f"
         }
       ],
       "symbols": {
@@ -783,7 +863,7 @@
         {
           "name": "game/combat_types.h",
           "source": "accepted/library/include/game/combat_types.h",
-          "sha256": "dd2b627c22f084db4f668d27e8de3c3f3d8fdfc352f690034fe3e1a5655959d6"
+          "sha256": "2862c72c162485dbb2fddf88e2d053f005e4d37151da6800d20c0bd8e856ca8f"
         },
         {
           "name": "combat_pose_lookup.h",
@@ -803,7 +883,7 @@
         {
           "name": "combat_types.h",
           "source": "accepted/library/include/game/combat_types.h",
-          "sha256": "dd2b627c22f084db4f668d27e8de3c3f3d8fdfc352f690034fe3e1a5655959d6"
+          "sha256": "2862c72c162485dbb2fddf88e2d053f005e4d37151da6800d20c0bd8e856ca8f"
         }
       ],
       "symbols": {
@@ -853,7 +933,7 @@
         {
           "name": "game/combat_types.h",
           "source": "accepted/library/include/game/combat_types.h",
-          "sha256": "dd2b627c22f084db4f668d27e8de3c3f3d8fdfc352f690034fe3e1a5655959d6"
+          "sha256": "2862c72c162485dbb2fddf88e2d053f005e4d37151da6800d20c0bd8e856ca8f"
         },
         {
           "name": "combat_pose_lookup.h",
@@ -868,7 +948,7 @@
         {
           "name": "combat_types.h",
           "source": "accepted/library/include/game/combat_types.h",
-          "sha256": "dd2b627c22f084db4f668d27e8de3c3f3d8fdfc352f690034fe3e1a5655959d6"
+          "sha256": "2862c72c162485dbb2fddf88e2d053f005e4d37151da6800d20c0bd8e856ca8f"
         }
       ],
       "symbols": {
@@ -890,16 +970,21 @@
       "size": 812,
       "address": 2149826736,
       "source": "art/body-policy-002AB810-policy.c",
-      "sourceSha256": "b6432d9c213d293c75eec68180efe840f4171548dee0c3c50a161c571d4d9d2f",
+      "sourceSha256": "2f1558c5a9b5af3396ea560bb85edbe8aa1b82178833eae1a66ec1f2790409b1",
       "sha256": "f6be442f14104f83c3546cb358c19c845430d92272f5830b0a2dfd04c38d5f38",
       "padToOwner": true,
       "original": {
         "source": "accepted/library/src/lib/func_002AB810.c",
-        "sourceSha256": "0f6fbf16adb24abaa6035df10d64b74cefd4aa2f74db110128ef6937a44555bf",
+        "sourceSha256": "87bf65556644070cd22d6d98bbc0934d28f7e0e43d1f91e46237107d11e9f5a5",
         "size": 812,
         "sha256": "a7f63418950ee849795e64ef0347e01efc79301b8e3e9da77c1d0c82cc69be31"
       },
       "headers": [
+        {
+          "name": "common/types.h",
+          "source": "accepted/library/include/common/types.h",
+          "sha256": "943133aae4a5a2df5fc41f480d969df1dad701c2c238b70e2db42e168c922ab7"
+        },
         {
           "name": "game/battle_record_flag.h",
           "source": "accepted/library/include/game/battle_record_flag.h",
@@ -916,6 +1001,16 @@
           "sha256": "fb035e8f1db37d824fd8cb45c4408a029a063cb20c91596e89d391b8d5b64660"
         },
         {
+          "name": "game/cutscene_scene.h",
+          "source": "accepted/library/include/game/cutscene_scene.h",
+          "sha256": "0bbe17f70afe976da5e89de17e91e4f8b618efdff6fa590f23275dc7064590ad"
+        },
+        {
+          "name": "types.h",
+          "source": "accepted/library/include/common/types.h",
+          "sha256": "943133aae4a5a2df5fc41f480d969df1dad701c2c238b70e2db42e168c922ab7"
+        },
+        {
           "name": "battle_record_flag.h",
           "source": "accepted/library/include/game/battle_record_flag.h",
           "sha256": "12e380fb4ce6616bbe4920155074f91af029d5df3415010389df5634b950640f"
@@ -929,6 +1024,11 @@
           "name": "battle_roster_types.h",
           "source": "accepted/library/include/game/battle_roster_types.h",
           "sha256": "fb035e8f1db37d824fd8cb45c4408a029a063cb20c91596e89d391b8d5b64660"
+        },
+        {
+          "name": "cutscene_scene.h",
+          "source": "accepted/library/include/game/cutscene_scene.h",
+          "sha256": "0bbe17f70afe976da5e89de17e91e4f8b618efdff6fa590f23275dc7064590ad"
         }
       ],
       "symbols": {
@@ -953,16 +1053,21 @@
       "size": 1176,
       "address": 2149823744,
       "source": "art/body-policy-002AAC60-policy.c",
-      "sourceSha256": "accd584e8a9182d2320b4cc8ed19a8c3f7e97bec4addefe69761e4b9f7e5d445",
+      "sourceSha256": "9a43908efa0d0d8db01398dad779ed35448a05cd1739b839f1834af36328bb03",
       "sha256": "c039e745f1d30efbab71c899c1c8e784c8a8e60b4390bdf9bbbb8d16a93451c5",
       "padToOwner": true,
       "original": {
         "source": "accepted/library/src/lib/func_002AAC60.c",
-        "sourceSha256": "a786a8034abf60b6713af8150047bbce0d9091010f8dd98b1606c891e046b4c0",
+        "sourceSha256": "345aed4613d3e4444f93e9136bb2206ca2d09c1009703c608add02d695f381f6",
         "size": 1176,
         "sha256": "efa5492bfa568946dc485cd49e96fd6bfb58911d9a7e5fc5e3fe37fdbcd29fdf"
       },
       "headers": [
+        {
+          "name": "common/types.h",
+          "source": "accepted/library/include/common/types.h",
+          "sha256": "943133aae4a5a2df5fc41f480d969df1dad701c2c238b70e2db42e168c922ab7"
+        },
         {
           "name": "game/battle_record_flag.h",
           "source": "accepted/library/include/game/battle_record_flag.h",
@@ -979,9 +1084,24 @@
           "sha256": "fb035e8f1db37d824fd8cb45c4408a029a063cb20c91596e89d391b8d5b64660"
         },
         {
+          "name": "game/battle_scene.h",
+          "source": "accepted/library/include/game/battle_scene.h",
+          "sha256": "77dd599739bd9e68214a890af243fc7e445f9f76870b7b96d2809c32f2a367d7"
+        },
+        {
+          "name": "game/cutscene_scene.h",
+          "source": "accepted/library/include/game/cutscene_scene.h",
+          "sha256": "0bbe17f70afe976da5e89de17e91e4f8b618efdff6fa590f23275dc7064590ad"
+        },
+        {
           "name": "game/loader_scene.h",
           "source": "accepted/library/include/game/loader_scene.h",
-          "sha256": "bbc979c017f8e2940f3aefcf558374b289e0a3fadb443069eb5b1635f0b1e2ac"
+          "sha256": "595974b6d0000be114488c1199e1881f103c225a6351d4060b5ccd0fcccfaf12"
+        },
+        {
+          "name": "types.h",
+          "source": "accepted/library/include/common/types.h",
+          "sha256": "943133aae4a5a2df5fc41f480d969df1dad701c2c238b70e2db42e168c922ab7"
         },
         {
           "name": "battle_record_flag.h",
@@ -999,9 +1119,19 @@
           "sha256": "fb035e8f1db37d824fd8cb45c4408a029a063cb20c91596e89d391b8d5b64660"
         },
         {
+          "name": "battle_scene.h",
+          "source": "accepted/library/include/game/battle_scene.h",
+          "sha256": "77dd599739bd9e68214a890af243fc7e445f9f76870b7b96d2809c32f2a367d7"
+        },
+        {
+          "name": "cutscene_scene.h",
+          "source": "accepted/library/include/game/cutscene_scene.h",
+          "sha256": "0bbe17f70afe976da5e89de17e91e4f8b618efdff6fa590f23275dc7064590ad"
+        },
+        {
           "name": "loader_scene.h",
           "source": "accepted/library/include/game/loader_scene.h",
-          "sha256": "bbc979c017f8e2940f3aefcf558374b289e0a3fadb443069eb5b1635f0b1e2ac"
+          "sha256": "595974b6d0000be114488c1199e1881f103c225a6351d4060b5ccd0fcccfaf12"
         }
       ],
       "symbols": {
@@ -1034,16 +1164,21 @@
       "size": 1064,
       "address": 2149827548,
       "source": "art/body-policy-002ABB3C-policy.c",
-      "sourceSha256": "67766965cd6a34d26234cf3d0556b907032ab8563e291fa6f12e650162b55c9b",
+      "sourceSha256": "f91abaa35ea296872db59fa9d454b8d4fd299cdf5ff2c9337b7e118ef37694d5",
       "sha256": "af4187141737041659a9e61a603a9288dfcf1608bd9ae7373aa1efcd88148b95",
       "padToOwner": true,
       "original": {
         "source": "accepted/library/src/lib/func_002ABB3C.c",
-        "sourceSha256": "bb20cad1b944abe371347a3984a9a7f63e1eb3f7bc6368351e850c8b71ba2288",
+        "sourceSha256": "4d14af8a6469743ba5bde62ea33312ab5050c5a5d6f4b39184b456b2e7d6e8c0",
         "size": 1064,
         "sha256": "c929df3aaf03d0de0969c4ec5acbbcbb3307e6c35fab22597f40097cfe1b4604"
       },
       "headers": [
+        {
+          "name": "common/types.h",
+          "source": "accepted/library/include/common/types.h",
+          "sha256": "943133aae4a5a2df5fc41f480d969df1dad701c2c238b70e2db42e168c922ab7"
+        },
         {
           "name": "game/battle_record_flag.h",
           "source": "accepted/library/include/game/battle_record_flag.h",
@@ -1060,9 +1195,24 @@
           "sha256": "fb035e8f1db37d824fd8cb45c4408a029a063cb20c91596e89d391b8d5b64660"
         },
         {
+          "name": "game/battle_scene.h",
+          "source": "accepted/library/include/game/battle_scene.h",
+          "sha256": "77dd599739bd9e68214a890af243fc7e445f9f76870b7b96d2809c32f2a367d7"
+        },
+        {
           "name": "game/class_comparison.h",
           "source": "accepted/library/include/game/class_comparison.h",
           "sha256": "51d1c1e3707feef6a3b8fe56a34b3562f68c7c40532bb8f59d6564848deccedd"
+        },
+        {
+          "name": "game/cutscene_scene.h",
+          "source": "accepted/library/include/game/cutscene_scene.h",
+          "sha256": "0bbe17f70afe976da5e89de17e91e4f8b618efdff6fa590f23275dc7064590ad"
+        },
+        {
+          "name": "types.h",
+          "source": "accepted/library/include/common/types.h",
+          "sha256": "943133aae4a5a2df5fc41f480d969df1dad701c2c238b70e2db42e168c922ab7"
         },
         {
           "name": "battle_record_flag.h",
@@ -1080,9 +1230,19 @@
           "sha256": "fb035e8f1db37d824fd8cb45c4408a029a063cb20c91596e89d391b8d5b64660"
         },
         {
+          "name": "battle_scene.h",
+          "source": "accepted/library/include/game/battle_scene.h",
+          "sha256": "77dd599739bd9e68214a890af243fc7e445f9f76870b7b96d2809c32f2a367d7"
+        },
+        {
           "name": "class_comparison.h",
           "source": "accepted/library/include/game/class_comparison.h",
           "sha256": "51d1c1e3707feef6a3b8fe56a34b3562f68c7c40532bb8f59d6564848deccedd"
+        },
+        {
+          "name": "cutscene_scene.h",
+          "source": "accepted/library/include/game/cutscene_scene.h",
+          "sha256": "0bbe17f70afe976da5e89de17e91e4f8b618efdff6fa590f23275dc7064590ad"
         }
       ],
       "symbols": {

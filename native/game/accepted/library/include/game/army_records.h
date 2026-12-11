@@ -3,6 +3,9 @@
 
 #include "common/types.h"
 
+#define SQUAD_RECORD_COUNT      30
+#define SQUAD_MEMBER_SLOT_COUNT 5
+
 typedef struct SquadRecord {
     u8 number;
     u8 flags;

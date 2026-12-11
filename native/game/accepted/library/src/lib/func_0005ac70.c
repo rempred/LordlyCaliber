@@ -15,7 +15,7 @@ extern u8 D_80190F81, D_80193C09, D_80193C0A, D_80193C2C, D_80197711;
 extern u8 g_equipment_inventory[], g_character_roster_order[];
 extern u16 D_80196A9C[4], D_80196A9E, D_80196AA0, D_80196AA2, D_80196A70, D_80190F82;
 extern u8 *D_80193A8C;
-extern u32 D_80196A6C;
+extern u32 g_player_goth;
 extern void func_80093380(void *destination, u32 bytes);
 extern void *__builtin_memcpy(void *, const void *, u32);
 
@@ -30,7 +30,7 @@ void func_0005ac70(void)
     D_80193A8C = 0;
     func_80093380(D_80196A58, 0x94);
     __builtin_memcpy(D_80196A58, D_80190EFC, 13);
-    D_80196A6C = 1000;
+    g_player_goth = 1000;
     D_80196A9C[0] = 0xa4;
     D_80196A9E = 0x46;
     D_80196AA0 = 0xbc;

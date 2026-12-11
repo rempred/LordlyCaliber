@@ -7,7 +7,7 @@ char *class_get_middle_row_attack_name(int primary_class_id, int secondary_class
     CharacterClassRecord *classes = (CharacterClassRecord *)0x80187C14;
     u8 attack_id;
 
-    /* Preserve the retail prologue sw $ra scheduling before index masking. */
+    /* KMC barrier: preserves prologue sw $ra scheduling before index masking. */
     do {
         attack_id = classes[secondary_class_id & 0xFF].middle_row_attack_id;
     } while (0);

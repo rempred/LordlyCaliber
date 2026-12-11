@@ -1,10 +1,8 @@
-typedef unsigned char u8;
-typedef signed int s32;
-typedef unsigned int u32;
+#include "game/battle_scene.h"
+
 typedef float f32;
 void *func_000016C4(void *ptr);
 void bzero(void *p, s32 n);
-extern u8 *g_battle_scene_context;
 extern f32 D_801CE8EC;
 extern f32 D_801CE8F0;
 extern f32 D_801CE8F4;

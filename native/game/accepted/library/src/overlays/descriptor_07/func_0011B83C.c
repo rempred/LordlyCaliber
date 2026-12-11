@@ -77,7 +77,7 @@ void func_0011B83C(void)
         {
             s32 index = D_801F3658;
             D_801F0DE0 = 4;
-            /* Keep the state store ahead of the indexed lookup in KMC. */
+            /* KMC barrier: preserves state store scheduling ahead of unit lookup. */
             do {} while (0);
             D_801F0FE1 = func_0012F530(g_map_unit_ptrs[index]);
         }

@@ -27,13 +27,13 @@ EDITS = {
         ('source_index < 50', 'source_index < LC_TOTAL_SOURCES', 1),
         ('if (member_index != 0 && (member_index = g_squad_records[source_index].members[member_slot]) < 100)\n                        (*(u8 *)',
          'if (member_index != 0 && !lc_enemy_is_soldier(member_index))\n                        (*(u8 *)', 1)],
-    'func_0012A828': [('''                if (member_index >= 100) {
+    'stage_clear_scenario_squad': [('''                if (member_index >= 100) {
                     D_8019532C[member_index] = 0;
                     D_80195480[member_index] = 0;
                 } else {
                     func_80093380(&g_scenario_character_records[member_index], 52);
                 }''', '                lc_enemy_release(member_index);', 1)],
-    'func_0012A050': [('''    index = 1;
+    'stage_cleanup_runtime_units_and_enemies': [('''    index = 1;
     /* An integer base preserves the shared address before both byte offsets.
        Pointer CSE instead folds the base into a cursor and drops a retail instruction. */
     /* The character cursor starts at slot 1 and the flag cursor at its +0x33 status byte. */
@@ -59,24 +59,24 @@ EDITS = {
         ('(u8 *)0x80187C44', 'D_80187C44', 1),
         ('(u8 *)0x80187C46', 'D_80187C46', 1),
         ('(u8 *)0x80187C48', 'D_80187C48', 1),
-        ('memset_00023780(((u32)g_scenario_character_records), 0x1450);', 'lc_enemy_reset();', 1),
-        ('memset_00023780(((u32)g_squad_records + 0x2EE), 0x1F4);',
-         'memset_00023780(((u32)g_squad_records + 0x2EE), LC_ENEMY_SAVE_SOURCES * 25);', 1),
-        ('memset_00023780(((u32)D_801F2700), 0xF00);',
-         'memset_00023780(((u32)D_801F2700), LC_ENEMY_SAVE_SOURCES * 192);', 1),
-        ('memset_00023780(((u32)D_801F0D28), 0x50);',
-         'memset_00023780(((u32)D_801F0D28), LC_ENEMY_SAVE_SOURCES * 4);', 1),
+        ('memset_00023780((void *)((u32)g_scenario_character_records), 0x1450);', 'lc_enemy_reset();', 1),
+        ('memset_00023780((void *)((u32)g_squad_records + 0x2EE), 0x1F4);',
+         'memset_00023780((void *)((u32)g_squad_records + 0x2EE), LC_ENEMY_SAVE_SOURCES * 25);', 1),
+        ('memset_00023780((void *)((u32)D_801F2700), 0xF00);',
+         'memset_00023780((void *)((u32)D_801F2700), LC_ENEMY_SAVE_SOURCES * 192);', 1),
+        ('memset_00023780((void *)((u32)D_801F0D28), 0x50);',
+         'memset_00023780((void *)((u32)D_801F0D28), LC_ENEMY_SAVE_SOURCES * 4);', 1),
         ('index < 0x32', 'index < LC_TOTAL_SOURCES', 1)],
-    'func_00129068': [('member_or_class_id >= 100', 'lc_member_is_soldier(source_record[0] - 1, member_or_class_id)', 1)],
-    'func_0012967C': [('member_index >= 100', 'lc_member_is_soldier(squad_source_index, member_index)', 1)],
-    'func_0012A958': [('value >= 100', 'lc_member_is_soldier(FIELD(unit, u8, 4), value)', 1)],
+    'stage_squad_get_movement_type': [('member_or_class_id >= 100', 'lc_member_is_soldier(source_record[0] - 1, member_or_class_id)', 1)],
+    'map_unit_init_from_squad': [('member_index >= 100', 'lc_member_is_soldier(squad_source_index, member_index)', 1)],
+    'map_unit_defeat_and_cleanup': [('value >= 100', 'lc_member_is_soldier(FIELD(unit, u8, 4), value)', 1)],
     'func_0012E7E8': [('member_index >= 100', 'lc_member_is_soldier(unit->source_index, member_index)', 1)],
     'func_0012DA10': [('member_index >= 100', 'lc_member_is_soldier(source_index, member_index)', 1)],
     'func_0012F530': [('member >= 100', 'lc_member_is_soldier(source_index, member)', 2)],
     'func_001305B4': [('value >= 100', 'lc_member_is_soldier(id, value)', 2)],
-    'func_0012ECDC': [('member_index >= 100', 'lc_member_is_soldier(squad_source_index, member_index)', 3)],
+    'stage_squad_has_living_member': [('member_index >= 100', 'lc_member_is_soldier(squad_source_index, member_index)', 3)],
     'func_0012F010': [('member_index >= 100', 'lc_member_is_soldier(squad_source_index, member_index)', 1)],
-    'func_0012F8C0': [('member_id >= 100', 'lc_member_is_soldier(unit->source_index, member_id)', 1)],
+    'map_unit_trim_legion_to_soldier_capacity': [('member_id >= 100', 'lc_member_is_soldier(unit->source_index, member_id)', 1)],
     'func_0014F300': [('member_index < 100', '!lc_member_is_soldier(squad_source_index, member_index)', 1)],
     'func_00123E38': [('member < 100', '!lc_enemy_is_soldier(member)', 2),
                      ('*(u16 *)(row + member * 2 + 0x532C)', 'lc_enemy_soldier_hp[member]', 1),
@@ -84,7 +84,7 @@ EDITS = {
     'func_00124018': [('member < 100', '!lc_enemy_is_soldier(member)', 2),
                      ('D_8019532C[99]', 'lc_enemy_soldier_max_hp', 1)],
     'func_00124328': [('member < 100', '!lc_enemy_is_soldier(member)', 2)],
-    'func_00123458': [('member_index >= 100', 'lc_enemy_is_soldier(member_index)', 1)],
+    'eset_evaluate_section3_condition': [('member_index >= 100', 'lc_enemy_is_soldier(member_index)', 1)],
     'func_0021B0A0': [('scenario_member_index < 0x64U', '!lc_enemy_is_soldier(scenario_member_index)', 1),
                      ('((scenario_member_index * 0x34) + 0x80190000) + 0x5578',
                       '(lc_enemy_characters[scenario_member_index] + 0x18)', 1)],
@@ -162,11 +162,11 @@ void func_0023B048(void)
 # These owners express enemy record pointers through a shared numeric high half.
 # Replace only their enemy row expression and its verified enemy field offsets;
 # player and other shared-global arithmetic stays intact.
-ROWS = {'func_0012A958': ('value', 1), 'func_0014F300': ('member_index', 1),
+ROWS = {'map_unit_defeat_and_cleanup': ('value', 1), 'func_0014F300': ('member_index', 1),
         'func_00123E38': ('member', 2), 'func_00124018': ('member', 4),
         'func_00124328': ('member', 2), 'squad_supply_end': ('member', 4)}
 FIELD_COUNTS = {
-    'func_0012A958': {'0x5578': 1},
+    'map_unit_defeat_and_cleanup': {'0x5578': 1},
     'func_0014F300': {'0x5571': 1, '0x5572': 1},
     'func_00123E38': {'0x5578': 1, '0x5593': 2},
     'func_00124018': {'0x5578': 10, '0x5576': 4},

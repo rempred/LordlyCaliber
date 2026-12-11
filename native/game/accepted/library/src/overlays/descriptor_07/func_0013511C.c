@@ -3,7 +3,7 @@ extern s32 D_801F0B40;
 void func_0013511C(Dialog134 *d);
 s32 D_8017B550(u8 c);
 u8 D_801793E4(u8 c, s32 a);
-extern inline s32 TextLen134(u8 *s, s32 *w) {
+static inline s32 TextLen134(u8 *s, s32 *w) {
     s32 n = 0;
     while (*s != 0) {
         s32 c = D_801793E4(*s, 0);

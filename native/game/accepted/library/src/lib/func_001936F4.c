@@ -4,7 +4,7 @@
 #include "game/army_records.h"
 
 extern s32 D_80214F4C, D_8021B2E8, D_8021B2E4, D_8021B300[2];
-extern u8 D_8021B1FC, D_8021B309, D_8021B2E0, D_801F365B, D_8021B308, D_80187020;
+extern u8 D_8021B1FC, D_8021B309, D_8021B2E0, D_801F365B, D_8021B308, g_high_res_mode;
 extern u8 *D_801F3614;
 extern float D_8021B2F0, D_8021B2F4, D_8021B2F8, D_8021B2FC;
 extern s32 func_00194858(s32 frame, u8 reverse), func_0019498C(s32 frame, u8 reverse);
@@ -65,10 +65,10 @@ static __inline__ void draw_cursor(s32 x, s32 y, s32 bounce, u8 facing, s32 scre
     CursorImages *images;
 
     step_shift = 10;
-    if (D_80187020) step_shift = 9;
+    if (g_high_res_mode) step_shift = 9;
     offset = bounce + 3;
     COMBAT_DRAW_PAIR(0xE7000000, 0);
-    images = (CursorImages *)D_8018FDC0;
+    images = (CursorImages *)g_panel_list;
     COMBAT_DRAW_PAIR(0xFA000000, 0xFFFFFFFF);
     COMBAT_DRAW_PAIR(0xFD100000, (u32)(images->palette + 0x80));
     COMBAT_DRAW_PAIR(0xE8000000, 0);
@@ -87,7 +87,7 @@ static __inline__ void draw_cursor(s32 x, s32 y, s32 bounce, u8 facing, s32 scre
     COMBAT_DRAW_PAIR(0xF2000000, 0x3C02C);
     COMBAT_DRAW_PAIR(0xE7000000, 0);
     {
-        CombatDrawCommand *rect = D_800E9BA0++;
+        CombatDrawCommand *rect = g_display_list_cursor++;
         CombatDrawCommand *origin;
         u32 high, low;
         high = (0xE4000000 | COMBAT_DRAW_FIELD(SCREEN_PIXEL(x + offset + 16), 12, 12))
@@ -95,7 +95,7 @@ static __inline__ void draw_cursor(s32 x, s32 y, s32 bounce, u8 facing, s32 scre
         low = XY_WORD(SCREEN_PIXEL(x + offset), SCREEN_PIXEL(y));
         rect->first = high;
         rect->second = low;
-        origin = D_800E9BA0++;
+        origin = g_display_list_cursor++;
         origin->first = 0xE1000000;
         origin->second = COMBAT_DRAW_FIELD(((16 - facing * 16) << 5)
                             - CLIPPED_S(x + offset, screen_shift, 1u << step_shift), 16, 16)
@@ -208,7 +208,7 @@ no_grid_slot:
                 facing = lower_half;
                 if (D_8021B308 == 255) facing = visible_facing(lower_half, D_8021B1FC);
             }
-            screen_shift = (D_80187020 ? 3 : 0) | 2;
+            screen_shift = (g_high_res_mode ? 3 : 0) | 2;
             draw_cursor(x, y, cursor_inset, facing, screen_shift);
         }
     }

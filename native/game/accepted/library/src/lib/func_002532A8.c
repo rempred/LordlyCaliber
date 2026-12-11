@@ -77,7 +77,7 @@ s32 func_002532A8(u16 message, P01TrailState *state)
     case 0x1000:
         func_0024DA10(0x21, p01_data_80209AFC);
         func_0024E9BC(0, state->context[0], 0x6F);
-        func_0025DAB0(0x21, p01_data_80209B68);
+        func_0025DAB0(0x21, (const Func0025DAB0Input *)p01_data_80209B68);
         func_00262C64(0x1E, 0x1001);
         break;
     case 0x1001:

@@ -807,7 +807,7 @@ class EngineTests : public QObject {
             Compiler compiler(tools); compiler.authenticate(); QTemporaryDir work;
             QFile file(":/game/accepted/owners.json"); QVERIFY(file.open(QIODevice::ReadOnly));
             const auto owners = QJsonDocument::fromJson(file.readAll()).object()["owners"].toArray();
-            QCOMPARE(owners.size(), 35);
+            QCOMPARE(owners.size(), 38);
             for (const auto &value : owners) {
                 const auto owner = value.toObject();
                 const auto start = quint32(owner["start"].toInteger());

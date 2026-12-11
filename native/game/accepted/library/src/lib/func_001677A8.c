@@ -36,9 +36,9 @@ void func_001677A8(struct Panel *panel, s32 k) {
     x = w->x;
     y = w->y;
     d = w->rec;
-    { CombatDrawCommand *_g = D_800E9BA0++; _g->first = (0xE7000000); _g->second = (0); };
+    { CombatDrawCommand *_g = g_display_list_cursor++; _g->first = (0xE7000000); _g->second = (0); };
     D_8017C4B4(w->alpha[k]);
-    { CombatDrawCommand *_g = D_800E9BA0++; _g->first = (0xDE000000); _g->second = ((u32)D_80213648); };
+    { CombatDrawCommand *_g = g_display_list_cursor++; _g->first = (0xDE000000); _g->second = ((u32)D_80213648); };
     D_8018F480 = 0;
     f = d->flags & 0xF0;
     if (f == 0) {
@@ -48,20 +48,20 @@ void func_001677A8(struct Panel *panel, s32 k) {
     } else {
         s = (f == 0x20) ? 24 : 0;
     }
-    { CombatDrawCommand *_g = D_800E9BA0++; _g->first = (0xE3001001); _g->second = (0); };
-    { CombatDrawCommand *_g = D_800E9BA0++; _g->first = (0xFD100000); _g->second = ((u32)D_8021EB50); };
-    { CombatDrawCommand *_g = D_800E9BA0++; _g->first = (0xF5100000); _g->second = (0x7000000); };
-    { CombatDrawCommand *_g = D_800E9BA0++; _g->first = (0xE6000000); _g->second = (0); };
-    { CombatDrawCommand *_g = D_800E9BA0++; _g->first = (0xF3000000); _g->second = (0x70FF200); };
-    { CombatDrawCommand *_g = D_800E9BA0++; _g->first = (0xE7000000); _g->second = (0); };
-    { CombatDrawCommand *_g = D_800E9BA0++; _g->first = (0xF5100800); _g->second = (0); };
-    { CombatDrawCommand *_g = D_800E9BA0++; _g->first = (0xF2000000); _g->second = (0x3C03C); };
+    { CombatDrawCommand *_g = g_display_list_cursor++; _g->first = (0xE3001001); _g->second = (0); };
+    { CombatDrawCommand *_g = g_display_list_cursor++; _g->first = (0xFD100000); _g->second = ((u32)D_8021EB50); };
+    { CombatDrawCommand *_g = g_display_list_cursor++; _g->first = (0xF5100000); _g->second = (0x7000000); };
+    { CombatDrawCommand *_g = g_display_list_cursor++; _g->first = (0xE6000000); _g->second = (0); };
+    { CombatDrawCommand *_g = g_display_list_cursor++; _g->first = (0xF3000000); _g->second = (0x70FF200); };
+    { CombatDrawCommand *_g = g_display_list_cursor++; _g->first = (0xE7000000); _g->second = (0); };
+    { CombatDrawCommand *_g = g_display_list_cursor++; _g->first = (0xF5100800); _g->second = (0); };
+    { CombatDrawCommand *_g = g_display_list_cursor++; _g->first = (0xF2000000); _g->second = (0x3C03C); };
     D_80176C6C(x + 1, y + 1, x + 16, y + 16, 0, 0, 0);
-    { CombatDrawCommand *_g = D_800E9BA0++; _g->first = (0xE7000000); _g->second = (0); };
-    { CombatDrawCommand *_g = D_800E9BA0++; _g->first = (0xE3001001); _g->second = (0x8000); };
+    { CombatDrawCommand *_g = g_display_list_cursor++; _g->first = (0xE7000000); _g->second = (0); };
+    { CombatDrawCommand *_g = g_display_list_cursor++; _g->first = (0xE3001001); _g->second = (0x8000); };
     D_80197E60(0x218E9B4, 4, 1);
     D_80176C6C(x + 4, y + 4, x + 15, y + 15, s, 0, 0);
-    { CombatDrawCommand *_g = D_800E9BA0++; _g->first = (0xE7000000); _g->second = (0); };
+    { CombatDrawCommand *_g = g_display_list_cursor++; _g->first = (0xE7000000); _g->second = (0); };
     f = d->flags & 0xF;
     if (f == 0) {
         s = 0;
@@ -72,6 +72,6 @@ void func_001677A8(struct Panel *panel, s32 k) {
     }
     D_80197E60(0x218E9B4, 0, 0x23);
     D_80176C6C(x + 9, y + 1, x + 16, y + 8, 0, s, 0);
-    { CombatDrawCommand *_g = D_800E9BA0++; _g->first = (0xE7000000); _g->second = (0); };
+    { CombatDrawCommand *_g = g_display_list_cursor++; _g->first = (0xE7000000); _g->second = (0); };
     D_80179034(d->name, x + 0x14, y + 1);
 }

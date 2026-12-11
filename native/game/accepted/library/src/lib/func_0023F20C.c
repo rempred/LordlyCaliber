@@ -1,6 +1,5 @@
 void func_0023F20C(void) {
-    void *temp_v1_8;
+    unsigned char *state = *(unsigned char **)0x801EFE48;
 
-    temp_v1_8 = *(void **)0x801EFE48;
-    (*(unsigned short *)((signed char *)(temp_v1_8) + (0x650))) = (unsigned short) ((*(unsigned short *)((signed char *)(temp_v1_8) + (0x650))) | 0x10);
+    *(unsigned short *)(state + 0x650) |= 0x10;
 }

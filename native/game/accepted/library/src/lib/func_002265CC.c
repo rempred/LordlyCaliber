@@ -16,20 +16,20 @@ typedef struct {
     s16 state;
     u8 unk22[0x62];
 } Fx224;
-extern u16 D_801D0724;
-extern u16 D_801D0818;
-extern Fx224 *D_801D081C;
+extern u16 g_battle_effect_active_head;
+extern u16 g_battle_effect_active_tail;
+extern Fx224 *g_battle_effect_pool;
 void func_002265CC(Fx224 *o) {
-    u16 idx = o - D_801D081C;
+    u16 idx = o - g_battle_effect_pool;
     u16 prev;
-    if (D_801D0724 != 0xFFFF) {
-        Fx224 *q = D_801D081C + D_801D0724;
+    if (g_battle_effect_active_head != 0xFFFF) {
+        Fx224 *q = g_battle_effect_pool + g_battle_effect_active_head;
         q->prev = idx;
     }
-    prev = D_801D0724;
-    D_801D0724 = idx;
+    prev = g_battle_effect_active_head;
+    g_battle_effect_active_head = idx;
     o->next = prev;
-    if (D_801D0818 == 0xFFFF) {
-        D_801D0818 = idx;
+    if (g_battle_effect_active_tail == 0xFFFF) {
+        g_battle_effect_active_tail = idx;
     }
 }

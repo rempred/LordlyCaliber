@@ -51,13 +51,13 @@ void func_0019173C(Panel *panel, s32 page)
     DRAW_LABEL(2, 36);
     DRAW_LABEL(3, 51);
     {
-        CombatDrawCommand *sync = D_800E9BA0;
+        CombatDrawCommand *sync = g_display_list_cursor;
         label_y = y + 6;
         sync->first = 0xE7000000;
         sync->second = 0;
-        D_800E9BA0 = sync + 1;
+        g_display_list_cursor = sync + 1;
         left_edge = ((ClipBounds *)panel)->left;
-        scissor = D_800E9BA0++;
+        scissor = g_display_list_cursor++;
         left_edge -= 10;
     }
     scissor->first = 0xED000000 | ((left_edge >= 0 ? RECT_COORD(left_edge) : 0) << 12)

@@ -33,7 +33,7 @@ typedef struct {
 } MapAnimation;
 
 typedef struct {
-    DisplayUnit *unit;
+    MapUnit *unit;
     u16 flags;
     u8 state, step;
     u8 red, green, blue, alpha, field_0c, pad_0d[3];

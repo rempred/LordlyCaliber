@@ -9,7 +9,7 @@ extern void func_00019e10(void);
 extern void func_0001aaa0(void);
 extern void func_0001aac0(void);
 extern void func_0001b070(NUContPakFile *);
-extern void func_00051dd4(void);
+extern void panel_destroy_all(void);
 extern s16 func_00071d14(void);
 extern void func_000740e4(u16);
 extern void func_00074110(void);
@@ -77,19 +77,19 @@ s32 func_0007315c(void)
     }
     switch (MENU->phase) {
     case 0x0:
-        func_00051f74(0x400U, 0U, func_00076cdc, 0x1E, 0x22, 0x122, 0x94);
-        func_00051f74(3U, 0U, func_00076c2c, 0x5C, 0xE, 0xE4, 0x1C);
-        MENU->panel460 = func_00051f74(0x401U, 0U, func_00077770, 0x60, 0x98, 0xE0, 0xDE);
-        MENU->panel464 = func_00051f74(0x402U, 0U, func_00077974, 0x28, 0x98, 0x96, 0xDE);
-        MENU->panel468 = func_00051f74(0x403U, 0U, func_00077b70, 0xAA, 0x98, 0x118, 0xDE);
-        MENU->panel46C = func_00051f74(3U, 0U, func_00077d78, 0x1E, 0xA0, 0x122, 0xC0);
-        MENU->panel470 = func_00051f74(3U, 0U, func_00077ef0, 0x1E, 0x88, 0x122, 0xC8);
+        panel_create(0x400U, 0U, func_00076cdc, 0x1E, 0x22, 0x122, 0x94);
+        panel_create(3U, 0U, func_00076c2c, 0x5C, 0xE, 0xE4, 0x1C);
+        MENU->panel460 = panel_create(0x401U, 0U, func_00077770, 0x60, 0x98, 0xE0, 0xDE);
+        MENU->panel464 = panel_create(0x402U, 0U, func_00077974, 0x28, 0x98, 0x96, 0xDE);
+        MENU->panel468 = panel_create(0x403U, 0U, func_00077b70, 0xAA, 0x98, 0x118, 0xDE);
+        MENU->panel46C = panel_create(3U, 0U, func_00077d78, 0x1E, 0xA0, 0x122, 0xC0);
+        MENU->panel470 = panel_create(3U, 0U, func_00077ef0, 0x1E, 0x88, 0x122, 0xC8);
         func_00074738(MENU->panel464);
         func_00074738(MENU->panel468);
         func_00074728(MENU->panel460);
         func_00074738(MENU->panel46C);
         func_00074738(MENU->panel470);
-        func_00051f74(5U, 3U, func_000775b8, 0, 0, 0x13F, 0xEF);
+        panel_create(5U, 3U, func_000775b8, 0, 0, 0x13F, 0xEF);
         MENU->flags = 1;
         MENU->phase = 1;
         break;
@@ -596,7 +596,7 @@ s32 func_0007315c(void)
     case 0x64:
         if (MENU->alpha >= 0xFF) {
             completed = 1;
-            func_00051dd4();
+            panel_destroy_all();
             MENU->phase = -1;
             func_00019e10();
             resource_free(MENU->resource);
@@ -610,13 +610,13 @@ s32 func_0007315c(void)
         func_000740e4(0x58U);
         break;
     case 0x51:
-        if (func_00055234(0x101U) == 0) {
+        if (panel_find_by_id(0x101U) == 0) {
             func_00074110();
         }
         break;
     case 0x57:
         active_panels = 0;
-        panel = func_00055234(0x106U);
+        panel = panel_find_by_id(0x106U);
         if (panel != 0) {
             active_panels = (u16)panel->field28 != 0;
         }
@@ -626,15 +626,15 @@ s32 func_0007315c(void)
         break;
     case 0x58:
         active_panels = 0;
-        panel = func_00055234(0x101U);
+        panel = panel_find_by_id(0x101U);
         if (panel != 0) {
             active_panels = (u16)panel->field28 != 0;
         }
-        panel = func_00055234(0x2000U);
+        panel = panel_find_by_id(0x2000U);
         if (panel != 0) {
             active_panels += (u16)panel->field28 != 0;
         }
-        panel = func_00055234(0x2001U);
+        panel = panel_find_by_id(0x2001U);
         if (panel != 0) {
             active_panels += (u16)panel->field28 != 0;
         }

@@ -1,8 +1,8 @@
 #include "game/army_org.h"
 
 s32 func_000bd26c(s32 row);
-void func_000bafa0(void);
-void func_000bb0cc(void);
+void army_org_compact_squad_order(void);
+void army_org_compact_legion_order(void);
 void func_000badd4(void);
 u16 func_000bacec(void);
 
@@ -30,8 +30,8 @@ void func_000b7360(void) {
         }
         row->field_0A = func_000bd26c((u16)i);
     }
-    func_000bafa0();
-    func_000bb0cc();
+    army_org_compact_squad_order();
+    army_org_compact_legion_order();
     func_000badd4();
     func_000bacec();
 }

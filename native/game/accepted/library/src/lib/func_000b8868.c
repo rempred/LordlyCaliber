@@ -1,7 +1,6 @@
+#include "game/army_org_window_calls.h"
 #include "game/army_org.h"
 
-void D_801AA2B8();
-s32 func_000b93d4(u16 kind, u8 b, void (*fn)(), s16 x, s16 y, s16 w, s16 h, s16 x2, s16 y2, s16 w2, s16 h2);
 void func_000b8868(u8 *o) {
     s32 x = (*(s32 *)((u8 *)(o) + (0x24)));
     s32 y = (*(s32 *)((u8 *)(o) + (0x28)));

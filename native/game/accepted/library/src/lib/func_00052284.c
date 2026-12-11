@@ -1,5 +1,5 @@
 #include "game/cutscene_panels.h"
-extern u8 D_80187020;
+extern u8 g_high_res_mode;
 typedef Panel Win514;
 void func_00052284(Win514 *w) {
     s32 cx;
@@ -9,8 +9,8 @@ void func_00052284(Win514 *w) {
     s32 d1;
     s32 lo;
     s32 hi;
-    cx = D_80187020 ? 320 : 160;
-    cy = D_80187020 ? 240 : 120;
+    cx = g_high_res_mode ? 320 : 160;
+    cy = g_high_res_mode ? 240 : 120;
     if (w->field2C == w->field4C && w->field30 == w->field50 && w->field34 == w->field54 && w->field38 == w->field58) {
         c = cx;
         lo = w->field2C;

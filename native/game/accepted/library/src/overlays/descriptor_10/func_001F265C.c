@@ -31,8 +31,8 @@ void func_001F265C(Panel *panel, int slot)
                           (const char *)panel->content->rows[0]) == 0) break;
     }
     palette = attack < 159 ? attack_get_effective_element((u8)attack, 0, 0, 0, 0) : 8;
+    /* KMC barrier: preserves palette vs attack register allocation. */
     do {
-        /* This switch scope preserves KMC's allocation of the palette and attack index. */
         switch (palette) {
         case 0: case 1: case 2: case 3:
         case 4: case 5: case 6: case 7:

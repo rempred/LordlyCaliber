@@ -1,6 +1,7 @@
 #include "game/cold_boot_task.h"
 #include "game/battle_callbacks.h"
 #include "game/battle_roster_record.h"
+#include "game/battle_scene.h"
 #include "game/combat_selector.h"
 
 typedef struct {
@@ -11,7 +12,7 @@ typedef struct {
     u8 action, classId, pose, delay;
 } PoseEntry;
 extern PoseEntry D_801EFCD0[];
-extern u8 *g_battle_scene_context, *D_801F0564, *D_801F0568;
+extern u8 *D_801F0564, *D_801F0568;
 extern int D_801F0400;
 
 float func_00201670(int, int);
@@ -334,7 +335,7 @@ int func_0023C114(int command, Task23 *task)
         if (BYTE(pair->actor, 0xD0))
             task->state = 0x10F;
         if (WAIT(pair->target) && WAIT(pair->target) == BYTE(pair->target, 0xA7)) {
-            FIELD(g_battle_scene_context, short, 0x6068) = 1;
+            g_battle_scene_context->result_code = 1;
             BYTE(pair->actor, 0xA5) = 0;
             BYTE(pair->target, 0xA5) = 0;
             BYTE(pair->target, 0xA7) = 0;
@@ -342,7 +343,7 @@ int func_0023C114(int command, Task23 *task)
         }
         break;
     case 0x10E:
-        FIELD(g_battle_scene_context, short, 0x6068) = 0;
+        g_battle_scene_context->result_code = 0;
         BYTE(pair->actor, 0xA5) = 1;
         BYTE(pair->target, 0xA5) = 1;
         WAIT(pair->target) = 0;

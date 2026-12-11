@@ -4,41 +4,38 @@
  */
 #include "enemy-capacity.h"
 extern unsigned short lc_enemy_soldier_max_hp;
+#include "game/battle_scene.h"
 #include "game/battle_scene_steps.h"
 #include "game/cutscene_panels.h"
 #include "game/battle_predicates.h"
-typedef signed long long s64;
-typedef unsigned long long u64;
+#include "game/battle_record_flag.h"
+
 typedef float f32;
-typedef double f64;
-typedef s32 M2C_UNK;
 
 s32 func_0020BFE4(void);
-s32 battle_actor_is_side_zero(void *);
 void *battle_roster_lookup_actor(unsigned int index);
 
-extern u8 *g_battle_scene_context;
 extern s32 D_801CE8C4;
 extern u16 g_player_soldier_hp_table[];
 extern u16 D_8019532C[];
 
 void func_0021B0A0(void)
 {
-    f32 var_f12_147;
-    Panel *temp_a0_113;
-    Panel *temp_a0_130;
-    Panel *temp_a0_96;
+    f32 camera_step;
+    Panel *panel_b;
+    Panel *panel_c;
+    Panel *panel_a;
     s32 squad_source_index;
     s32 actor_index;
     s32 uses_army_roster;
     u8 army_member_index;
     u8 scenario_member_index;
-    u8 temp_v0_107;
-    u8 temp_v0_124;
-    u8 temp_v0_90;
-    void *temp_a0_106;
-    void *temp_a0_123;
-    void *temp_a0_89;
+    u8 timer_b;
+    u8 timer_c;
+    u8 timer_a;
+    BattleSceneContext *scene_ctx_b;
+    BattleSceneContext *scene_ctx_c;
+    BattleSceneContext *scene_ctx_a;
     BattleRosterRecord *actor;
     u16 *army_special_member_hp;
     u16 *scenario_special_member_hp;
@@ -80,50 +77,50 @@ void func_0021B0A0(void)
         actor_index += 1;
     } while (actor_index < 0x14);
 
-    temp_a0_89 = g_battle_scene_context;
-    temp_v0_90 = *(u8 *)((s8 *)temp_a0_89 + 0x5744);
-    if (temp_v0_90 != 0) {
-        *(u8 *)((s8 *)temp_a0_89 + 0x5744) = temp_v0_90 - 1;
+    scene_ctx_a = g_battle_scene_context;
+    timer_a = scene_ctx_a->field_56C4[0x80];
+    if (timer_a != 0) {
+        scene_ctx_a->field_56C4[0x80] = timer_a - 1;
     } else {
-        temp_a0_96 = *(Panel **)((s8 *)temp_a0_89 + 0x5748);
-        if (temp_a0_96 != 0) {
-            func_000521fc(temp_a0_96);
-            *(s32 *)((s8 *)g_battle_scene_context + 0x5748) = 0;
+        panel_a = *(Panel **)&scene_ctx_a->field_56C4[0x84];
+        if (panel_a != 0) {
+            panel_destroy(panel_a);
+            *(s32 *)&g_battle_scene_context->field_56C4[0x84] = 0;
         }
     }
 
-    temp_a0_106 = g_battle_scene_context;
-    temp_v0_107 = *(u8 *)((s8 *)temp_a0_106 + 0x5745);
-    if (temp_v0_107 != 0) {
-        *(u8 *)((s8 *)temp_a0_106 + 0x5745) = temp_v0_107 - 1;
+    scene_ctx_b = g_battle_scene_context;
+    timer_b = scene_ctx_b->field_56C4[0x81];
+    if (timer_b != 0) {
+        scene_ctx_b->field_56C4[0x81] = timer_b - 1;
     } else {
-        temp_a0_113 = *(Panel **)((s8 *)temp_a0_106 + 0x574C);
-        if (temp_a0_113 != 0) {
-            func_000521fc(temp_a0_113);
-            *(s32 *)((s8 *)g_battle_scene_context + 0x574C) = 0;
+        panel_b = *(Panel **)&scene_ctx_b->field_56C4[0x88];
+        if (panel_b != 0) {
+            panel_destroy(panel_b);
+            *(s32 *)&g_battle_scene_context->field_56C4[0x88] = 0;
         }
     }
 
-    temp_a0_123 = g_battle_scene_context;
-    temp_v0_124 = *(u8 *)((s8 *)temp_a0_123 + 0x57D0);
-    if (temp_v0_124 != 0) {
-        *(u8 *)((s8 *)temp_a0_123 + 0x57D0) = temp_v0_124 - 1;
+    scene_ctx_c = g_battle_scene_context;
+    timer_c = scene_ctx_c->field_56C4[0x10C];
+    if (timer_c != 0) {
+        scene_ctx_c->field_56C4[0x10C] = timer_c - 1;
     } else {
-        temp_a0_130 = *(Panel **)((s8 *)temp_a0_123 + 0x57D4);
-        if (temp_a0_130 != 0) {
-            func_000521fc(temp_a0_130);
-            *(s32 *)((s8 *)g_battle_scene_context + 0x57D4) = 0;
+        panel_c = (Panel *)scene_ctx_c->message_panel;
+        if (panel_c != 0) {
+            panel_destroy(panel_c);
+            g_battle_scene_context->message_panel = 0;
         }
     }
 
     if (D_801CE8C4 != 0) {
         if (func_0020BFE4() != 0) {
-            var_f12_147 = 1.0f;
+            camera_step = 1.0f;
         } else {
-            var_f12_147 = 1.6f;
+            camera_step = 1.6f;
         }
     } else {
-        var_f12_147 = 0.0f;
+        camera_step = 0.0f;
     }
-    func_0021AE6C(var_f12_147, 0);
+    func_0021AE6C(camera_step, 0);
 }

@@ -1,7 +1,7 @@
 #include "game/battle_roster_record.h"
 
-int func_0020BF50(int value);
-int func_0020BF34(int value);
+int battle_formation_row_to_world_x(int value);
+int battle_formation_column_to_world_z(int value);
 unsigned char func_00201838(int sourceArt, int ownerContext);
 unsigned char func_002018A0(int sourceArt, int ownerContext);
 float vec3_distance(const float origin[3], const float destination[3]);
@@ -18,8 +18,8 @@ int func_0022222C(BattleRosterRecord *actor, BattleRosterRecord *target, int x, 
     int adjustment;
     float distance;
 
-    target_x = func_0020BF50(target->formation_row);
-    target_z = func_0020BF34(target->formation_column);
+    target_x = battle_formation_row_to_world_x(target->formation_row);
+    target_z = battle_formation_column_to_world_z(target->formation_column);
     sourceAdjustment = func_00201838(actor->primary_class_id.word, actor->secondary_class_id.word);
     targetAdjustment = func_002018A0(target->primary_class_id.word, target->secondary_class_id.word);
     adjustment = (int)sourceAdjustment + (int)targetAdjustment;

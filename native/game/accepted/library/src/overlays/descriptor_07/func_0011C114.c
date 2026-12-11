@@ -204,7 +204,7 @@ append_other:
         picked = D_80213782;
         clear_mask = ~0x200u;
         flags = FIELD(unit, u32, 0) | 4;
-        /* Keep the camera read between the two flag operations. */
+        /* KMC barrier: preserves camera load scheduling between flag ops. */
         do {
             camera = D_8018F58C;
         } while (0);

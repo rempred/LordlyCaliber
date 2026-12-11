@@ -2,26 +2,10 @@
 #include "game/army_records.h"
 #include "game/battle_clash.h"
 #include "game/battle_record_flag.h"
-#include "game/battle_roster_record.h"
+#include "game/battle_scene.h"
 #include "game/character_record.h"
 #include "game/class_field_lookups.h"
 #include "game/equipment_data.h"
-
-typedef struct BattleSceneNode {
-    int (*callback)(void *);
-    int coord_x;
-    int coord_y;
-    int coord_z;
-} BattleSceneNode;
-
-typedef struct BattleSceneContext {
-    u8 prefix[0x1C4];
-    BattleRosterRecord roster[20];
-    u8 field_1524[0x3C00];
-    BattleSceneNode root_node;
-    u8 field_5134[0xF50];
-    u8 field_6084;
-} BattleSceneContext;
 
 /* Direct-address resident views (preserve zero symbol relocations). */
 #define BATTLE_CLASH_DESCRIPTOR ((BattleClashDescriptor *)0x801976D8U)
@@ -32,8 +16,6 @@ typedef struct BattleSceneContext {
 #define SIDE1_REMAP_BANDS ((const double *)0x801D05E0U)
 #define SIDE0_REMAP_BANDS ((const double *)0x801D0610U)
 
-extern BattleSceneContext *g_battle_scene_context;
-
 extern int func_0020D9C4(void *);
 extern void func_00023780(void *destination, u32 size);
 extern void func_001F0F6C(void *node);
@@ -43,11 +25,11 @@ extern u8 class_get_leadership(int primary_class, int secondary_class);
 extern int func_002015C8(int primary_class, int secondary_class, int flag10, int flag8);
 extern void func_00207658(int *sources, int *contexts, int *flag8s, int *flag10s, int *variants, u32 count);
 extern void func_002073CC(int kind, int param);
-extern u8 func_0020D434(int formation_row);
+extern u8 battle_formation_row_to_rank(int formation_row);
 extern void func_0020FC7C(BattleRosterRecord *actor);
-extern int func_0021062C(int primary_class, int secondary_class, int mode);
-extern void func_0021088C(void);
-extern void func_00210930(void);
+extern int battle_class_has_status_immunity(int primary_class, int secondary_class, int mode);
+extern void battle_load_lookup_tables(void);
+extern void battle_free_lookup_tables(void);
 
 static inline void init_actor_from_player_character(BattleRosterRecord *actor,
                                                     CharacterRecord56 *character,
@@ -165,7 +147,7 @@ static inline void apply_peer_attack_bonus(BattleRosterRecord *actor, int invers
     actor->action_limit =
         (u8)class_get_row_attack_count(actor->primary_class_id.bytes.low,
                                        actor->secondary_class_id.bytes.low,
-                                       func_0020D434(actor->formation_row) & 0xFF) + 1;
+                                       battle_formation_row_to_rank(actor->formation_row) & 0xFF) + 1;
 }
 
 /* Queue submission consumes the pointer slots, not their target objects. */
@@ -544,7 +526,7 @@ void battle_roster_build_scene_actors(int selector)
         }
 
         func_002073CC(5, 0);
-        func_0021088C();
+        battle_load_lookup_tables();
 
         {
             int policy_offset;
@@ -555,7 +537,7 @@ void battle_roster_build_scene_actors(int selector)
             do {
                 policy_actor = scene_actor(member_index_or_count, policy_offset);
                 if (policy_actor && !((policy_actor->battle_flags >> 1) & 1) &&
-                    !func_0021062C(policy_actor->primary_class_id.word, policy_actor->secondary_class_id.word, 4)) {
+                    !battle_class_has_status_immunity(policy_actor->primary_class_id.word, policy_actor->secondary_class_id.word, 4)) {
                     int side = battle_actor_is_side_zero(policy_actor);
                     BattleSideSource *side_setup = &g_battle_side1_source;
 
@@ -572,7 +554,7 @@ void battle_roster_build_scene_actors(int selector)
             } while ((int)member_index_or_count < 20);
         }
 
-        func_00210930();
+        battle_free_lookup_tables();
 
         {
             int update_offset;

@@ -24,7 +24,7 @@ extern u8 class_get_item_capacity(s32, s32);
 extern s32 class_get_row_attack_id(s32, s32, s32), class_get_row_attack_count(s32, s32, s32);
 extern char *attack_get_name(s32 attack);
 extern s32 attack_get_category(s32 attack);
-extern u8 func_0004440c(u8 *attacks, s32 primary, s32 secondary, s32 attack, u8 element,
+extern u8 attack_resolve_effective_category(u8 *attacks, s32 primary, s32 secondary, s32 attack, u8 element,
                          u16 stat0, u16 stat1, u16 stat2, u16 stat3);
 extern void func_00153A14(s32 x, s32 y, u16 value, u16 maximum);
 extern void func_00153ADC(s32 x, s32 y, s32 element);
@@ -55,13 +55,13 @@ static __inline__ void draw_attack_bar(Panel *panel, s32 page, s32 x, s32 y, s32
     s32 alpha;
     s16 left, top;
     s32 ds, dt;
-    CombatDrawCommand *sync = D_800E9BA0;
+    CombatDrawCommand *sync = g_display_list_cursor;
     CombatDrawCommand *primitive, *color_command;
     s32 rgba;
     sync->first = 0xE7000000;
-    D_800E9BA0 = sync + 1;
+    g_display_list_cursor = sync + 1;
     sync->second = 0;
-    primitive = D_800E9BA0++;
+    primitive = g_display_list_cursor++;
     primitive->first = 0xFA000000;
     alpha = PANEL_ALPHA(panel, page);
     color_command = primitive;
@@ -83,7 +83,7 @@ static __inline__ void draw_attack_bar(Panel *panel, s32 page, s32 x, s32 y, s32
     COMBAT_DRAW_PAIR(0xE7000000, 0);
     COMBAT_DRAW_PAIR((0xE4000000 | COMBAT_DRAW_FIELD(CLIP_PIXEL(x + 129), 12, 12)) | COMBAT_DRAW_FIELD(CLIP_PIXEL(y + 40), 0, 12), XY_WORD(CLIP_PIXEL(x + 25), CLIP_PIXEL(y + 26)));
     {
-        CombatDrawCommand *origin = D_800E9BA0++;
+        CombatDrawCommand *origin = g_display_list_cursor++;
         u32 s_word;
         origin->first = 0xE1000000;
         left = (x + 25) * 4;
@@ -227,7 +227,7 @@ attack_bar:
             func_0018F100(x + 2, y + 26, x + 25, y + 42, 0, slot);
             action_value = class_get_row_attack_id(D_80193BD1[member][0], D_80193BD2[member][0], formation_row);
             action_id = action_value;
-            func_0004440c(&action_id, D_80193BD1[member][0], D_80193BD2[member][0], action_id, D_80193BDA[member][0],
+            attack_resolve_effective_category(&action_id, D_80193BD1[member][0], D_80193BD2[member][0], action_id, D_80193BDA[member][0],
                           D_80193BEA[member][0], D_80193BEC[member][0],
                           D_80193BEE[member][0], D_80193BF0[member][0]);
             slot = (u8)attack_get_category(action_id);
@@ -249,12 +249,12 @@ attack_bar:
         s32 left, edge;
         CombatDrawCommand *scissor;
         {
-            CombatDrawCommand *sync = D_800E9BA0;
+            CombatDrawCommand *sync = g_display_list_cursor;
             sync->first = 0xE7000000;
             sync->second = 0;
-            D_800E9BA0 = sync + 1;
+            g_display_list_cursor = sync + 1;
             edge = ((ClipBounds *)panel)->left;
-            scissor = D_800E9BA0++;
+            scissor = g_display_list_cursor++;
             left = edge - 32;
         }
         scissor->first = 0xED000000 | ((left >= 0 ? RECT_COORD(left) : 0) << 12)

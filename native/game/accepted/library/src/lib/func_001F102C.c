@@ -1,9 +1,7 @@
 void func_001F102C(void *record) {
-    int temp_v1_9;
-    void *temp_v0_8;
+    unsigned char *state = *(unsigned char **)0x801CE8BC;
+    int count = *(int *)(state + 0x52BC);
 
-    temp_v0_8 = *(void **)0x801CE8BC;
-    temp_v1_9 = (*(int *)((signed char *)(temp_v0_8) + (0x52BC)));
-    (*(int *)((signed char *)(temp_v0_8) + (0x52BC))) = (int) (temp_v1_9 + 1);
-    (*(void **)((signed char *)(((temp_v1_9 * 4) + temp_v0_8)) + (0x51E4))) = record;
+    *(int *)(state + 0x52BC) = count + 1;
+    ((void **)(state + 0x51E4))[count] = record;
 }

@@ -84,7 +84,7 @@ static __inline__ void ovl08_palette16(void *palette)
 
 static __inline__ void ovl08_prepare_image(Ovl08Texture *texture, Ovl08Image *image, u8 mask)
 {
-    texture->cursor = &D_800E9BA0;
+    texture->cursor = &g_display_list_cursor;
     texture->image = image->pixels;
     texture->format = image->format;
     texture->size = image->size;

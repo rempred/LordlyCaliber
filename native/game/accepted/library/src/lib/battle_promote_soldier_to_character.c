@@ -2,6 +2,7 @@
 #include "game/battle_clash.h"
 #include "game/battle_predicates.h"
 #include "game/battle_record_flag.h"
+#include "game/battle_scene.h"
 #include "game/character_record.h"
 #include "game/record_name_selection.h"
 
@@ -22,14 +23,6 @@ typedef struct BattleChildSprite {
     u16 field_34;
 } BattleChildSprite;
 
-typedef struct BattleSceneContext {
-    u8 pad_0000[0x1C4];
-    BattleRosterRecord roster[20];
-    u8 pad_1524[0x6050 - 0x1524];
-    BattleRosterRecord *promoted_soldier;
-    BattleRosterRecord *promoted_replacement;
-} BattleSceneContext;
-
 enum {
     BATTLE_ROSTER_CAPACITY = 20,
     CHARACTER_TABLE_CAPACITY = 100,
@@ -47,7 +40,6 @@ enum {
 #define PLAYER_SOLDIER_STATE_DIRECT ((u8 *)0x80191010U)
 
 extern u8 g_player_soldier_hp_table[];
-extern u8 *g_battle_scene_context;
 
 void *battle_roster_lookup_actor(unsigned index);
 void memset_00023780(void *destination, int count);
@@ -172,7 +164,7 @@ void battle_promote_soldier_to_character(void)
     for (index = 0; (int)index < BATTLE_ROSTER_CAPACITY; index++) {
         unsigned squad_slot;
 
-        replacement = &((BattleSceneContext *)g_battle_scene_context)->roster[index];
+        replacement = &g_battle_scene_context->roster[index];
         if (replacement->primary_class_id.word) {
             continue;
         }
@@ -190,8 +182,8 @@ void battle_promote_soldier_to_character(void)
             ((BattleChildSprite *)replacement->secondary_children[0])->field_34 = 0;
         ((u16 *)g_player_soldier_hp_table)[soldier->member_index] = soldier->hp =
             func_0020D490(soldier->max_hp, func_0020D444(soldier->hp, soldier->max_hp) - 1);
-        *battle_scene_actor_slot(&((BattleSceneContext *)g_battle_scene_context)->promoted_soldier) = soldier;
-        *battle_scene_actor_slot(&((BattleSceneContext *)g_battle_scene_context)->promoted_replacement) = replacement;
+        *battle_scene_actor_slot(&g_battle_scene_context->slot_6050.promoted_soldier) = soldier;
+        *battle_scene_actor_slot(&g_battle_scene_context->promoted_replacement) = replacement;
 
         squad = &g_squad_records[g_battle_side0_source.squad_index];
         for (squad_slot = 0; squad_slot < SQUAD_MEMBER_COUNT; squad_slot++) {

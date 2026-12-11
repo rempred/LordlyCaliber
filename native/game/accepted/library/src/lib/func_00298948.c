@@ -112,7 +112,7 @@ s32 func_00298948(Panel *panel)
         if ((s8)nextSelection != (u8)previous) {
             func_800EA604(&D_800EB1F0, 2);
         }
-        parameters = D_8023DE34;
+        parameters = g_cutscene_panel_params;
         selectionValue = (s8)panel->field22;
         if (parameters->field18 == selectionValue) {
             return status;

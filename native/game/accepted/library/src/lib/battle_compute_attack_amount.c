@@ -8,7 +8,7 @@ typedef struct BattleActionEntry {
 } BattleActionEntry;
 
 extern const BattleActionEntry g_battle_action_table[];
-extern s8 D_801F6A14[][5];
+extern s8 g_battle_element_affinity_table[][5];
 
 extern int battle_compute_physical_defense_power(BattleRosterRecord *actor, BattleRosterRecord *target);
 extern int battle_compute_magic_defense_power(BattleRosterRecord *actor, BattleRosterRecord *target);
@@ -87,7 +87,7 @@ static inline float battle_element_adjustment(u32 element, BattleRosterRecord *t
     if (element == 6) {
         return (50 - target->alignment) * 0.1;
     }
-    return D_801F6A14[element][target->element];
+    return g_battle_element_affinity_table[element][target->element];
 }
 
 #define LOWER_BOUND(value, minimum) ((value) > (minimum) ? (value) : (minimum))

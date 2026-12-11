@@ -8,19 +8,15 @@ typedef signed long long s64;
 typedef unsigned long long u64;
 typedef float f32;
 typedef double f64;
-typedef s32 M2C_UNK;
-typedef s8 M2C_UNK8;
-typedef s16 M2C_UNK16;
-typedef s32 M2C_UNK32;
-typedef s64 M2C_UNK64;
-void func_0002de50(u32 rom_address, u8 *destination, u32 bytes);                   
+
+void func_0002de50(u32 rom_address, u8 *destination, u32 bytes);
 void func_002836B0(signed char);
 s32 func_00283E14(s32);
-int func_80076F5C(unsigned short, void *, short, short, unsigned short, unsigned short, unsigned short);
+int func_80076F5C(unsigned short, void *, short, short, short, short, unsigned short);
 void func_8024026C(void);
-M2C_UNK memset_00023780(M2C_UNK, s32);                          
-M2C_UNK os_inval_dcache(M2C_UNK, s32);                          
-M2C_UNK os_inval_icache(M2C_UNK, s32);                          
+void memset_00023780(void *, s32);
+void os_inval_dcache(void *, s32);
+void os_inval_icache(void *, s32);
 
 extern u8 overlay_286bd0_icache_text_start[];
 extern u8 overlay_286bd0_icache_data_start[];
@@ -66,40 +62,39 @@ extern u8 resource_8022643C[];
 extern u8 D_800E7A33;
 
 void func_002827EC(s32 arg0, s32 arg1) {
-    M2C_UNK var_a1_106;
-    s32 var_s0_9;
-    s32 var_v1_10;
-    u8 *temp_t0;
-    u32 temp_v1_flag;
+    s32 scene_id;
+    s32 resolved_scene_id;
+    u8 *flags_ptr;
+    u32 flags_val;
 
-    var_s0_9 = arg0;
-    var_v1_10 = 0;
+    scene_id = arg0;
+    resolved_scene_id = 0;
     if (arg1 == -1) {
         goto block_2;
     }
     *(s16 *)0x8022A994 = arg1;
 block_2:
-    if (var_s0_9 >= -2) {
+    if (scene_id >= -2) {
         goto block_4;
     }
-    var_v1_10 = func_00283E14(*(s16 *)0x8022A994);
+    resolved_scene_id = func_00283E14(*(s16 *)0x8022A994);
 block_4:
-    if (var_v1_10 == 0) {
+    if (resolved_scene_id == 0) {
         goto block_6;
     }
-    var_s0_9 = var_v1_10;
+    scene_id = resolved_scene_id;
     goto block_8;
 block_6:
 block_8:
-    if (var_s0_9 == -2) {
+    if (scene_id == -2) {
         goto block_10;
     }
-    *(s8 *)0x8022AC80 = var_s0_9;
+    *(s8 *)0x8022AC80 = scene_id;
 block_10:
-    if ((u32) (var_s0_9 + 0xA) >= 9U) {
+    if ((u32) (scene_id + 0xA) >= 9U) {
         goto block_44;
     }
-    switch (var_s0_9) {
+    switch (scene_id) {
     case -9:
         os_inval_icache(overlay_29a4c0_icache_text_start, overlay_29a4c0_icache_data_start - overlay_29a4c0_icache_text_start);
         os_inval_dcache(overlay_29a4c0_dcache_data_start, overlay_29a4c0_dcache_bss_start - overlay_29a4c0_dcache_data_start);
@@ -204,9 +199,9 @@ resource_nonzero:
         func_80076F5C(0xC000, resource_802260F0, 0, 0, 0x13F, 0xEF, 0x12C);
         break;
     case -2:
-        temp_t0 = &D_800E7A33;
-        temp_v1_flag = *temp_t0;
-        *temp_t0 = temp_v1_flag | 8;
+        flags_ptr = &D_800E7A33;
+        flags_val = *flags_ptr;
+        *flags_ptr = flags_val | 8;
         func_80076F5C(0xC000, resource_8022643C, 0, 0, 0x13F, 0xEF, 0xFFFF);
         break;
     }

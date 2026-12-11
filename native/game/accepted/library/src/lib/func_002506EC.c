@@ -64,8 +64,8 @@ s32 func_002506EC(u16 message, P01RootState *state)
         func_0024DA10(state->value_08, p01_data_802098D8);
         func_0024E9BC(0, state->context[0], 0x4A);
         func_0025CAF0(state->value_08, 0xA, 5);
-        func_0025DAB0(state->value_08, p01_data_80209920);
-        func_0025DAB0(state->value_08, p01_data_80209928);
+        func_0025DAB0(state->value_08, (const Func0025DAB0Input *)p01_data_80209920);
+        func_0025DAB0(state->value_08, (const Func0025DAB0Input *)p01_data_80209928);
         func_00262C64(0x30, 0x1003);
         break;
     case 0x1003:

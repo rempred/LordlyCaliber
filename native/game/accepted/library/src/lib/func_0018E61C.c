@@ -54,6 +54,7 @@ void func_0018E61C(Panel *panel, s32 slot)
         row = 0;
         if (row < count) {
             active_panel = ((Panel *)((u32)(slot * 2) + (u32)panel));
+            /* KMC barrier: preserves callee-saved allocation for scroll and count. */
             do { scroll = &D_8021B5E8; } while (0);
             cursor_y = 37;
             for (; row < count; row++) {

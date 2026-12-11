@@ -64,7 +64,7 @@ s32 func_00181520(void);
 void D_801DFF50(void);
 void D_801DFF80(void);
 void D_8017BED4(void);
-extern inline void func_80217474_ovl_17F9C0(s32 arg) {
+static inline void func_80217474_ovl_17F9C0(s32 arg) {
     D_8021AF00 = func_00001330(sizeof(Ovl17F9C0Ctx));
     D_8021AF00->arg = arg;
     D_8021AF00->saved = func_00001330(sizeof(Camera));
@@ -72,14 +72,14 @@ extern inline void func_80217474_ovl_17F9C0(s32 arg) {
     D_8021AF00->timer = 0;
     D_8021AF00->alpha = 0xFF;
 }
-extern inline void func_8021751C_ovl_17F9C0(void) {
+static inline void func_8021751C_ovl_17F9C0(void) {
     *D_8018F58C = *D_8021AF00->saved;
     func_000016C4(D_8021AF00->saved);
     func_000016C4(D_8021AF00);
     D_8021AF00 = ((void *)0);
     D_8021AF04 = 0;
 }
-extern inline void func_802175B0_ovl_17F9C0(void) {
+static inline void func_802175B0_ovl_17F9C0(void) {
     Ovl17F9C0Ctx *ctx = D_8021AF00;
     if (ctx->timer == 0) {
         D_800EA604(&g_func_0015DF10_default, 0x288);

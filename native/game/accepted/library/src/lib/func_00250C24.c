@@ -56,14 +56,14 @@ s32 func_00250C24(u16 message, P04RootState *state)
         P04Vec3 positions[4];
         s16 positionIndex;
 
-        func_0024C57C(state->value_08, positions, 0);
+        func_0024C57C(state->value_08, (struct P01Vec3 *)positions, 0);
         func_0024D180(&positions[0], D_802098F0 + 12);
         func_0024D180(&positions[1], D_802098F0);
         func_0024D180(&positions[2], D_802098F0 + 6);
         func_0024D180(&positions[3], D_802098F0 + 18);
         func_0025CAF0(state->value_08, 0xF, 0);
         for (positionIndex = 0; positionIndex < 4; positionIndex++) {
-            s16 value = func_0024C2F8(&positions[positionIndex]);
+            s16 value = func_0024C2F8((struct P01Vec3 *)&positions[positionIndex]);
 
             if (value != -1) {
                 s16 index;
@@ -80,10 +80,10 @@ s32 func_00250C24(u16 message, P04RootState *state)
         P04Vec3 positions[4];
         s16 positionIndex;
 
-        func_0024C57C(state->value_08, positions, 1);
+        func_0024C57C(state->value_08, (struct P01Vec3 *)positions, 1);
         func_0024DA50(state->value_08, D_8020990E);
         for (positionIndex = 0; positionIndex < 4; positionIndex++) {
-            s16 value = func_0024C2F8(&positions[positionIndex]);
+            s16 value = func_0024C2F8((struct P01Vec3 *)&positions[positionIndex]);
 
             if (value != -1) {
                 s16 index;

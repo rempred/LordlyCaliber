@@ -6,11 +6,9 @@ void *func_000016C4(void *ptr);
 void bzero(void *p, s32 n);
 u8 *D_80227A18(s32 id, s32 n);
 void bzero(void *p, s32 n);
-void memcpy_aligned(void *dst, void *src, s32 n);
-void memcpy_aligned(void *dst, void *src, s32 n);
+#include "game/boot_memory_copy.h"
 void bzero(void *p, s32 n);
-u8 func_00295E20(s32 a, u8 *p, s32 b);
-s32 func_0028abfc();
+s32 func_0028abfc(s32 id);
 PanelContent *func_0029636C(Panel *o, s32 mode) {
     u8 buf[0x500];
     u8 *bp;
@@ -33,7 +31,7 @@ PanelContent *func_0029636C(Panel *o, s32 mode) {
     t[0x5F0] = 0;
     t[0x5FE] = 2;
     {
-        u8 *d = (u8 *)D_8023DE30;
+        u8 *d = (u8 *)g_cutscene_panel_position_state;
         (*(s32 *)((u8 *)(t) + (0x600))) = mode;
         e = ((u8 **)d)[d[0x23D]];
     }

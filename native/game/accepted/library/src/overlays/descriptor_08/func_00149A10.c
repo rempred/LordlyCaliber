@@ -4,7 +4,7 @@ void func_00149A10(Ovl08Marker *m) {
     s32 r;
     if (m->step == 0) {
         r = 0;
-        if (m->unit->field_70 == 1) {
+        if (m->unit->unit_kind == 1) {
             u32 t = m->unit->flags & 0x40;
             r = t == 0;
         }

@@ -26,39 +26,39 @@ void func_001EC184(void) {
     if (!(d[0x13B] & 1)) {
         return;
     }
-    g = D_800E9BA0++;
+    g = g_display_list_cursor++;
     g->first = 0xDE000000;
     g->second = (u32)D_801B98B8;
-    g = D_800E9BA0++;
+    g = g_display_list_cursor++;
     g->first = 0xFD100000;
     g->second = (u32)(img + (func_001CE114(0, ((ImgHdr1E9 *)img)->w, ((ImgHdr1E9 *)img)->h) + 8));
     {
-        CombatDrawCommand *_g = D_800E9BA0++;
+        CombatDrawCommand *_g = g_display_list_cursor++;
         _g->first = 0xE8000000;
         _g->second = 0;
     }
     {
-        CombatDrawCommand *_g = D_800E9BA0++;
+        CombatDrawCommand *_g = g_display_list_cursor++;
         _g->first = 0xF5000100;
         _g->second = 0x7000000;
     }
     {
-        CombatDrawCommand *_g = D_800E9BA0++;
+        CombatDrawCommand *_g = g_display_list_cursor++;
         _g->first = 0xE6000000;
         _g->second = 0;
     }
     {
-        CombatDrawCommand *_g = D_800E9BA0++;
+        CombatDrawCommand *_g = g_display_list_cursor++;
         _g->first = 0xF0000000;
         _g->second = 0x703C000;
     }
     {
-        CombatDrawCommand *_g = D_800E9BA0++;
+        CombatDrawCommand *_g = g_display_list_cursor++;
         _g->first = 0xE7000000;
         _g->second = 0;
     }
     {
-        CombatDrawCommand *_g = D_800E9BA0++;
+        CombatDrawCommand *_g = g_display_list_cursor++;
         _g->first = 0xFB000000;
         _g->second = d[0x139] | 0xEFEFEF00;
     }

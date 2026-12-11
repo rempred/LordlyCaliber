@@ -11,7 +11,7 @@ typedef struct {
 extern Seq1ED *D_801BA6D0;
 void func_001ED1D0(s8 mode, void *data_ptr, s16 w, s16 h);
 void func_001ED8D4(u8 last);
-void memcpy_aligned(void *dst, void *src, s32 n);
+#include "game/boot_memory_copy.h"
 void func_001EDAB8(void) {
     u8 *src;
     s32 row;

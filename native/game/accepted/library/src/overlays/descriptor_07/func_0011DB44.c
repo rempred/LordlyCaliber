@@ -13,7 +13,7 @@ typedef struct {
 extern MapBounds D_801F0D98;
 extern void *D_8018F58C;
 int func_0012E950(int);
-int func_00108818(float, float, int);
+int stage_map_check_cell_passable(float, float, int);
 int func_801DD280(u32);
 
 typedef struct { s32 slot; } MapSelection;
@@ -86,7 +86,7 @@ void func_0011DB44(s32 *pending)
         return;
     }
     unit = g_map_unit_ptrs[D_801F3658];
-    if (func_00108818(x, z, D_801F3658) >= 0 && unit->field_20 < 3 &&
+    if (stage_map_check_cell_passable(x, z, D_801F3658) >= 0 && unit->field_20 < 3 &&
         (unit->flags & 0x204) != 4) {
         PROJECT(64.0f);
         indices = D_800E7AC2;

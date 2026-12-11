@@ -31,7 +31,7 @@ void func_000F2478(DynE *pool, float x, float z)
     {
         CombatDrawCommand *packet;
         u32 level;
-        packet = D_800E9BA0++;
+        packet = g_display_list_cursor++;
         packet->first = 0xFA000000;
         level = D_8018F530;
         packet->second = (u32)CLAMP_CHANNEL((level * 185) >> 16) << 24

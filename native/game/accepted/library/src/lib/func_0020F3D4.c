@@ -1,10 +1,9 @@
-#include "game/battle_roster_types.h"
+#include "game/battle_scene.h"
 
 typedef struct {
     int words[20];
 } Func0020F3D4Block;
 
-extern unsigned char *g_battle_scene_context;
 extern void func_001F114C(void *actor);
 
 void func_0020F3D4(void)
@@ -13,7 +12,7 @@ void func_0020F3D4(void)
     unsigned int actor_index;
     unsigned int clearIndex;
     unsigned char *actor;
-    unsigned char *scene_bytes;
+    BattleSceneContext *scene_bytes;
     unsigned char *clear_primary_child;
     unsigned char *child;
     unsigned char *secondary_child;
@@ -105,5 +104,5 @@ void func_0020F3D4(void)
     } while ((int)actor_index < 20);
 
     scene_bytes = g_battle_scene_context;
-    (*(int *)(scene_bytes + 0x6080))++;
+    scene_bytes->field_6080++;
 }

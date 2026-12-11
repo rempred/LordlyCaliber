@@ -7,14 +7,14 @@
 typedef BattleRosterRecord BattleUnit;
 #include "game/battle_callbacks.h"
 extern BattleCallbacks *D_801D0810;
-u8 func_0020D434(s32 idx);
+u8 battle_formation_row_to_rank(s32 idx);
 int D_8016E230(int,int,int);
 int D_8016E458(int);
 unsigned char D_8016E470(int,int,int,int,unsigned short);
 unsigned char D_8016E50C(unsigned char *,int,int,int,unsigned char,unsigned short,unsigned short,unsigned short,unsigned short);
 int D_8016F5E0(int);
-u16 func_0020C448(void *u);
-u8 func_0020D434(s32 idx);
+u16 battle_actor_find_weapon(void *u);
+u8 battle_formation_row_to_rank(s32 idx);
 s32 func_0020BDFC(BattleUnit *u) {
     u8 a;
     u8 k;
@@ -25,14 +25,14 @@ s32 func_0020BDFC(BattleUnit *u) {
     if (u->primary_class_id.word == 0x101) {
         return u->element;
     }
-    a = (unsigned char)D_8016E230((unsigned char)(u->primary_class_id.word),(unsigned char)(u->secondary_class_id.word),(unsigned char)(func_0020D434(u->formation_row)));
+    a = (unsigned char)D_8016E230((unsigned char)(u->primary_class_id.word),(unsigned char)(u->secondary_class_id.word),(unsigned char)(battle_formation_row_to_rank(u->formation_row)));
     k = (unsigned char)D_8016E458((unsigned char)(a));
     if ((u8)(k - 3) < 2 || k == 5) {
         if ((u8)(a - 0x31) < 2) {
             return u->element;
         }
         if (a == 0x91) {
-            t = (unsigned char)D_8016F5E0((unsigned short)(func_0020C448(u)));
+            t = (unsigned char)D_8016F5E0((unsigned short)(battle_actor_find_weapon(u)));
             if (t >= 15) {
                 return u->element;
             }

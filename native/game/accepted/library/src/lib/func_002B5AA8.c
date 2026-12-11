@@ -1,6 +1,6 @@
+#include "game/cutscene_scene.h"
 #include "game/dispatch_ribbon.h"
 
-extern u8 *g_cutscene_scene_manager;
 extern RibbonTipSizes D_80243D00;
 extern void *resource_alloc_tree_scan(u32 bytes);
 extern void *resource_alloc(u32 bytes);
@@ -16,8 +16,8 @@ void func_002B5AA8(s32 slot, s32 group, s32 entry, s32 percent, s32 selected,
     s32 count, limit;
     points.x = resource_alloc_tree_scan(80);
     points.y = resource_alloc_tree_scan(80);
-    if (((DispatchRibbon **)(g_cutscene_scene_manager + 0x19F4))[slot]) {
-        ribbon = ((DispatchRibbon **)(g_cutscene_scene_manager + 0x19F4))[slot];
+    if ((&g_cutscene_scene_manager->scores)[slot]) {
+        ribbon = (DispatchRibbon *)(&g_cutscene_scene_manager->scores)[slot];
         func_00019e10();
         resource_free(ribbon->vertices[0]);
         resource_free(ribbon->vertices[1]);
@@ -25,7 +25,7 @@ void func_002B5AA8(s32 slot, s32 group, s32 entry, s32 percent, s32 selected,
         resource_free(ribbon);
     }
     ribbon = resource_alloc(sizeof(*ribbon));
-    ((DispatchRibbon **)(g_cutscene_scene_manager + 0x19F4))[slot] = ribbon;
+    (&g_cutscene_scene_manager->scores)[slot] = ribbon;
     memset_00023780(ribbon, sizeof(*ribbon));
     count = func_002B58E0(&points.x, &points.y, group, entry);
     ribbon->first_x = points.x[0]; ribbon->first_y = points.y[0];

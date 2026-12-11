@@ -65,7 +65,7 @@ s32 func_0025786C(u16 message, P04Pointers0CState *state)
             offset.y = 5.0f;
             offset.z = -15.0f;
         }
-        func_0024C0DC(state->context[0], &position, offset.x, offset.y, offset.z);
+        func_0024C0DC(state->context[0], (struct P01Vec3 *)&position, offset.x, offset.y, offset.z);
         func_0024D41C(&position, D_80209E84);
         func_0024E9BC(0, state->context[0], 0x98);
         func_00262C64(0x13, 0x1001);

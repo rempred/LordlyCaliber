@@ -1,6 +1,6 @@
 #include "game/battle_roster_types.h"
 
-extern signed char D_801F6A14[][5];
+extern signed char g_battle_element_affinity_table[][5];
 extern const double D_801F6D10;
 extern const double D_801F6D18;
 
@@ -32,5 +32,5 @@ float func_00234544(unsigned int element, BattleRosterRecord *actor)
     if (element == 6) {
         return (50 - actor->alignment) * D_801F6D18;
     }
-    return D_801F6A14[element][actor->element];
+    return g_battle_element_affinity_table[element][actor->element];
 }

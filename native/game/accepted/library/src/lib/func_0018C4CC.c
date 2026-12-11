@@ -18,7 +18,7 @@ extern void func_0018D0E0(void);
 extern void func_0018DB64(void);
 extern void func_00052284(Panel *panel);
 extern void func_0015DF10(u32 value);
-extern u8 func_001291B4(u8 *record);
+extern u8 stage_legion_get_movement_type(u8 *record);
 
 static __inline__ void show_slot_message(u8 message)
 {
@@ -40,7 +40,7 @@ void func_0018C4CC(void)
 {
     /* Unreferenced local space below the saved registers in the retail frame. */
     u8 frame_padding[16];
-    DisplayUnit *unit;
+    MapUnit *unit;
     s32 index, previous;
     s8 remaining;
     LegionRecord *record;
@@ -84,7 +84,7 @@ void func_0018C4CC(void)
                 if (D_8021B4E1 == 1) {
                     func_0018CB54();
                     record = &g_legion_records[func_0012E968(unit)];
-                    record->move_type = func_001291B4((u8 *)record);
+                    record->move_type = stage_legion_get_movement_type((u8 *)record);
                     D_8021B5A8 = -1;
                     D_8021B4E1 = 0;
                 }

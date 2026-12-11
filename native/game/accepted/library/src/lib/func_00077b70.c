@@ -49,17 +49,17 @@ void func_00077b70(struct Panel *o, s32 k) {
         }
         func_00078038(D_8019780C + 0x27E, x + 4, y + 0x13, slot);
         {
-            CombatDrawCommand *_g = D_800E9BA0++;
+            CombatDrawCommand *_g = g_display_list_cursor++;
             _g->first = 0xE7000000;
             _g->second = 0;
         }
         {
-            CombatDrawCommand *_g = D_800E9BA0++;
+            CombatDrawCommand *_g = g_display_list_cursor++;
             _g->first = 0xED000000;
             _g->second = 0x4FC3BC;
         }
         {
-            CombatDrawCommand *_g = D_800E9BA0++;
+            CombatDrawCommand *_g = g_display_list_cursor++;
             _g->first = 0xE7000000;
             _g->second = 0;
         }

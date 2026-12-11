@@ -52,7 +52,7 @@ s32 func_00250A5C(u16 message, P04RootState *state)
         func_00262C64(0xB, 0x1002);
         break;
     case 0x1002:
-        func_0024C57C(state->value_08, positions, 0);
+        func_0024C57C(state->value_08, (struct P01Vec3 *)positions, 0);
         func_0024D180(&positions[0], D_802098F0 + 12);
         func_0024D180(&positions[1], D_802098F0);
         func_0024D180(&positions[2], D_802098F0 + 6);

@@ -1,3 +1,4 @@
+#include "game/cutscene_scene.h"
 #include "game/loader_scene.h"
 #include "common/types.h"
 void *resource_dma_read(void *out, u32 key);
@@ -29,7 +30,6 @@ static __inline__ void load_coordinates(s32 resource_index)
         }
     }
 }
-extern u8 *g_cutscene_scene_manager;
 void *resource_alloc(u32 bytes);
 void func_002a3630(float *, float *, float *, s16, s16, float *, float *, float *);
 typedef struct {
@@ -46,17 +46,17 @@ void func_002a3bc0(s32 resource, s32 slot, s32 path_index, s32 samples)
     load_coordinates(resource);
     {
     SamplePath *previous;
-    previous = ((SamplePath **)(g_cutscene_scene_manager + 0x2B8))[slot];
+    previous = (SamplePath *)(&g_cutscene_scene_manager->field_0248[0x1C])[slot];
     if (previous) {
         resource_free(previous->out_x);
         resource_free(previous->out_y);
         resource_free(previous->out_z);
-        resource_free(((SamplePath **)(g_cutscene_scene_manager + 0x2B8))[slot]);
-        ((SamplePath **)(g_cutscene_scene_manager + 0x2B8))[slot] = 0;
+        resource_free((&g_cutscene_scene_manager->field_0248[0x1C])[slot]);
+        (&g_cutscene_scene_manager->field_0248[0x1C])[slot] = 0;
     }
     }
     path = resource_alloc(sizeof(*path));
-    ((SamplePath **)(g_cutscene_scene_manager + 0x2B8))[slot] = path;
+    (&g_cutscene_scene_manager->field_0248[0x1C])[slot] = path;
     path->out_x = resource_alloc(samples * sizeof(float));
     path->out_y = resource_alloc(samples * sizeof(float));
     path->out_z = resource_alloc(samples * sizeof(float));

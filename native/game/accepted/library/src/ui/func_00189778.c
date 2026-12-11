@@ -53,7 +53,7 @@ extern s32 class_get_row_attack_id(s32, s32, s32);
 extern s32 class_get_row_attack_count(s32, s32, s32);
 extern char * attack_get_name(s32);
 extern s32 attack_get_category(s32);
-extern u8 func_0004440c(u8 *, s32, s32, s32, u8, u16, u16, u16, u16);
+extern u8 attack_resolve_effective_category(u8 *, s32, s32, s32, u8, u16, u16, u16, u16);
 extern void func_0004ef34(void *, s32, s32);
 extern void func_000523b4(s32);
 extern Panel * func_00055308(void);
@@ -765,11 +765,11 @@ select_member_display_name:
         if (record_pool == 0) {
             army_action = class_get_row_attack_id(g_player_character_records[fallback_index].record.primary_class_id, g_player_character_records[fallback_index].record.secondary_class_id, position_kind);
             action_id = army_action;
-            func_0004440c(&action_id, g_player_character_records[fallback_index].record.primary_class_id, g_player_character_records[fallback_index].record.secondary_class_id, army_action & 0xFF, g_player_character_records[fallback_index].record.element, g_player_character_records[fallback_index].record.equipment_slot_0, g_player_character_records[fallback_index].record.equipment_slot_1, g_player_character_records[fallback_index].record.equipment_slot_2, g_player_character_records[fallback_index].record.equipment_slot_3);
+            attack_resolve_effective_category(&action_id, g_player_character_records[fallback_index].record.primary_class_id, g_player_character_records[fallback_index].record.secondary_class_id, army_action & 0xFF, g_player_character_records[fallback_index].record.element, g_player_character_records[fallback_index].record.equipment_slot_0, g_player_character_records[fallback_index].record.equipment_slot_1, g_player_character_records[fallback_index].record.equipment_slot_2, g_player_character_records[fallback_index].record.equipment_slot_3);
         } else {
             scenario_action = class_get_row_attack_id(g_scenario_character_records[scenario_index].primary_class_id, g_scenario_character_records[scenario_index].secondary_class_id, position_kind);
             action_id = scenario_action;
-            func_0004440c(&action_id, g_scenario_character_records[scenario_index].primary_class_id, g_scenario_character_records[scenario_index].secondary_class_id, scenario_action & 0xFF, g_scenario_character_records[scenario_index].element, g_scenario_character_records[scenario_index].equipment_slot_0, g_scenario_character_records[scenario_index].equipment_slot_1, g_scenario_character_records[scenario_index].equipment_slot_2, g_scenario_character_records[scenario_index].equipment_slot_3);
+            attack_resolve_effective_category(&action_id, g_scenario_character_records[scenario_index].primary_class_id, g_scenario_character_records[scenario_index].secondary_class_id, scenario_action & 0xFF, g_scenario_character_records[scenario_index].element, g_scenario_character_records[scenario_index].equipment_slot_0, g_scenario_character_records[scenario_index].equipment_slot_1, g_scenario_character_records[scenario_index].equipment_slot_2, g_scenario_character_records[scenario_index].equipment_slot_3);
         }
         D_801F36BC = action_id | (position_kind << 8);
         decoded_action_kind = attack_get_category(action_id);
@@ -792,55 +792,55 @@ select_member_display_name:
         icon_palette_base = (s32)D_801F36C0;
         fade_color_command->second = icon_fade_color;
         {
-            CombatDrawCommand *command = D_800E9BA0++;
+            CombatDrawCommand *command = g_display_list_cursor++;
 
             command->first = 0xE200001C;
             command->second = 0x504240;
         }
         {
-            CombatDrawCommand *command = D_800E9BA0++;
+            CombatDrawCommand *command = g_display_list_cursor++;
 
             command->first = 0xFC119623;
             command->second = 0xFF2FFFFF;
         }
         {
-            CombatDrawCommand *command = D_800E9BA0++;
+            CombatDrawCommand *command = g_display_list_cursor++;
 
             command->first = 0xFD500000;
             command->second = (s32) (D_801F0B90 + 0x5B48);
         }
         {
-            CombatDrawCommand *command = D_800E9BA0++;
+            CombatDrawCommand *command = g_display_list_cursor++;
 
             command->first = 0xF5500000;
             command->second = 0x07000240;
         }
         {
-            CombatDrawCommand *command = D_800E9BA0++;
+            CombatDrawCommand *command = g_display_list_cursor++;
 
             command->first = 0xE6000000;
             command->second = 0;
         }
         {
-            CombatDrawCommand *command = D_800E9BA0++;
+            CombatDrawCommand *command = g_display_list_cursor++;
 
             command->first = 0xF3000000;
             command->second = 0x0703F800;
         }
         {
-            CombatDrawCommand *command = D_800E9BA0++;
+            CombatDrawCommand *command = g_display_list_cursor++;
 
             command->first = 0xE7000000;
             command->second = 0;
         }
         {
-            CombatDrawCommand *command = D_800E9BA0++;
+            CombatDrawCommand *command = g_display_list_cursor++;
 
             command->first = 0xF5400200;
             command->second = 0x240;
         }
         {
-            CombatDrawCommand *command = D_800E9BA0++;
+            CombatDrawCommand *command = g_display_list_cursor++;
 
             command->first = 0xF2000000;
             command->second = 0x3C03C;

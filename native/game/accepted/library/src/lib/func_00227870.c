@@ -74,7 +74,7 @@ void func_00227870(u8 *data, s32 x, s32 y)
         s32 bottom;
         s32 left;
         s32 top;
-        CombatDrawCommand *command = D_800E9BA0++;
+        CombatDrawCommand *command = g_display_list_cursor++;
         right = (s8)*(volatile u8 *)&RECTANGLE_AT(data)->right;
         bottom = (s8)*(const volatile u8 *)&RECTANGLE_AT(data)->bottom;
         command->first = 0xE4000000 | FIELD(PIXEL(right + x), 12, 12) |

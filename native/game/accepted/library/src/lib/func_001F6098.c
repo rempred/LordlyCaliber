@@ -42,7 +42,7 @@ extern void func_00205778(int);
 extern void *func_00206BE0(int, int, CombatPoseIndexedRecord *, int, int, int, u8 *);
 extern int battle_actor_is_side_one(void *);
 extern int battle_actor_has_flag_10(void *);
-extern u16 func_0020C448(void *);
+extern u16 battle_actor_find_weapon(void *);
 extern void guMtxF2L(float [4][4], DrawMatrix *);
 extern void guScale(DrawMatrix *, float, float, float);
 extern DrawMatrix *D_801969B0;
@@ -123,7 +123,7 @@ int func_001F6098(DrawObject *object, DrawImage *secondary, int mode, int amount
     firstId = WORD(actor, 0x48);
     secondId = WORD(actor, 0x4C);
     pose = (DrawPose *)((u8 *)object + 0x44);
-    variant = func_0020C448(actor);
+    variant = battle_actor_find_weapon(actor);
     factor = BYTE(actor, 0xAB) * object->field34 / 255;
     if (factor == 0) {
         return 0;

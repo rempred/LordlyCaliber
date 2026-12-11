@@ -67,8 +67,8 @@ s32 func_00252ED0(u16 message, P01ExtendedRootState *state)
         ((P01ResponseObject *)func_0024DA10(state->value_08, p01_data_80209AB0 + 6))->value_0C = -400;
         func_0024DA10(state->value_08, p01_data_80209AB0 + 24);
         func_0024E9BC(0, state->context[0], 0x67);
-        func_0025CB60(state->value_04 + 1, 0xA, 5);
-        func_0025DAB0(state->value_08, p01_data_80209AE4);
+        func_0025CB60((u32)(state->value_04 + 1), 0xA, 5);
+        func_0025DAB0(state->value_08, (const Func0025DAB0Input *)p01_data_80209AE4);
         func_00262C64(0x2D, 0x1004);
         break;
     case 0x1004:

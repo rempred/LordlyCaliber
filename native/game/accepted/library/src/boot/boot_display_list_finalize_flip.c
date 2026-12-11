@@ -11,7 +11,7 @@ typedef struct {
 } FbSet;
 void boot_display_list_finalize_flip(void);
 extern u8 D_800A81F0;
-extern FbSet *D_800E9BE0;
+extern FbSet *g_active_frame_buffers;
 extern u8 D_800C4808;
 void func_00019c04(void *start, u32 size, u32 ucode, u32 flag);
 void boot_display_list_counter_step(void);
@@ -37,7 +37,7 @@ void boot_display_list_finalize_flip(void) {
     g = gTitleCardDisplayListCursor++;
     g->w0 = 0xDF000000;
     g->w1 = 0;
-    func_00019c04(D_800E9BE0->gfx, (gTitleCardDisplayListCursor - D_800E9BE0->gfx) * sizeof(Gfx), D_800C4808, 1);
+    func_00019c04(g_active_frame_buffers->gfx, (gTitleCardDisplayListCursor - g_active_frame_buffers->gfx) * sizeof(Gfx), D_800C4808, 1);
     g_resource_state_byte_3 = 0;
     D_800A81F0 ^= 1;
 }

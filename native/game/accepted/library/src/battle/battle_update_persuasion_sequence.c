@@ -1,7 +1,7 @@
 #include "common/bcopy.h"
 #include "game/battle_recruitment.h"
 #include "game/battle_roster_side_one.h"
-#include "game/battle_roster_types.h"
+#include "game/battle_scene.h"
 #include "game/class_field_lookups.h"
 #include "game/combat_selector.h"
 #include "game/cutscene_panels.h"
@@ -17,45 +17,15 @@ typedef struct PersuasionChild {
     Func001F0E64Record pose;
 } PersuasionChild;
 
-typedef struct PersuasionScene {
-    u8 prefix[0x1C4];
-    BattleRosterRecord roster[20];
-    u8 field_1524[0x3C00];
-    u8 field_5124[0x19C];
-    u8 field_52C0[0x400];
-    s32 field_56C0;
-    u8 field_56C4[0x110];
-    Panel *message_panel;
-    u8 field_57D8[0x870];
-    s32 persuasion_state;
-    u8 field_604C[4];
-    s32 phase_ticks;
-    u8 field_6054[0x20];
-    u8 field_6074;
-    u8 field_6075[0x12];
-    u8 field_6087;
-    u8 field_6088[0x0C];
-} PersuasionScene;
-
-typedef struct PersuasionCommandStream {
-    u8 field_00[0x814];
-    s32 cursor;
-    u8 field_818[0x16];
-    u8 resolution_byte;
-} PersuasionCommandStream;
-
-/* The native scene pointer is reread after calls and indirect writes. */
-extern PersuasionScene *g_battle_scene_context;
-extern PersuasionCommandStream *g_battle_command_stream;
 extern s32 D_801CE8C4;
 extern const char rodata_002299c8[];
 
-extern s32 func_0021495C(void);
+extern s32 battle_roll_persuasion_outcome(void);
 extern void func_0021EAF0(TerminalBridgeState *state);
 extern void func_001F2E48(s8 *text, s32 side);
 extern float func_001FF7EC(s16 x, s16 z);
 extern float func_002016F4(s32 source_art, s32 owner_context);
-extern void func_00232D7C(void);
+extern void battle_build_command_stream(void);
 extern void func_0020BD5C(s32 selector);
 extern void battle_roster_write_back_members(void);
 extern void *resource_alloc(u32 bytes);
@@ -157,20 +127,21 @@ static inline void advance_persuasion_actor_children(BattleRosterRecord *actor)
 
 static inline void finish_persuasion_sequence(void)
 {
-    PersuasionScene *snapshot;
+    BattleSceneContext *snapshot;
     u8 saved_resolution_byte;
 
     D_801CE8C4 = 1;
     snapshot = resource_alloc(sizeof(*snapshot));
-    g_battle_command_stream->cursor = 0;
+    g_battle_command_stream->length = 0;
     bcopy(g_battle_scene_context, snapshot, sizeof(*snapshot));
     saved_resolution_byte = g_battle_command_stream->resolution_byte;
-    func_00232D7C();
+    battle_build_command_stream();
     g_battle_command_stream->resolution_byte = saved_resolution_byte;
 
     bcopy(snapshot->roster, g_battle_scene_context->roster, sizeof(snapshot->roster));
     bcopy(snapshot->field_1524, g_battle_scene_context->field_1524, sizeof(snapshot->field_1524));
-    bcopy(snapshot->field_5124, g_battle_scene_context->field_5124, sizeof(snapshot->field_5124));
+    bcopy(&snapshot->root_node, &g_battle_scene_context->root_node,
+          sizeof(snapshot->root_node) + sizeof(snapshot->field_5134));
     bcopy(snapshot->field_52C0, g_battle_scene_context->field_52C0, sizeof(snapshot->field_52C0));
     g_battle_scene_context->field_56C0 = snapshot->field_56C0;
     resource_free(snapshot);
@@ -182,32 +153,32 @@ static inline void finish_persuasion_sequence(void)
 void battle_update_persuasion_sequence(void)
 {
     s8 message[0x80];
-    PersuasionScene *scene;
+    BattleSceneContext *scene;
     s32 ticks;
 
-    switch (g_battle_scene_context->persuasion_state) {
+    switch (g_battle_scene_context->phase_timer) {
     case 0: {
-        s32 result = func_0021495C();
+        s32 result = battle_roll_persuasion_outcome();
 
         if (result == 0) {
-            g_battle_scene_context->persuasion_state = 1;
+            g_battle_scene_context->phase_timer = 1;
         } else if (result == 1) {
             func_0020BD5C(11);
             return;
         } else if (result == 2) {
             g_battle_scene_context->field_6074 = 1;
-            g_battle_scene_context->persuasion_state = 3;
+            g_battle_scene_context->phase_timer = 3;
         } else {
-            g_battle_scene_context->persuasion_state = 2;
+            g_battle_scene_context->phase_timer = 2;
         }
-        g_battle_scene_context->phase_ticks = 0;
+        g_battle_scene_context->slot_6050.phase_ticks = 0;
         return;
     }
 
     case 1: {
         BattleRosterRecord *actor = (BattleRosterRecord *)battle_roster_find_first_side_one();
 
-        ticks = g_battle_scene_context->phase_ticks;
+        ticks = g_battle_scene_context->slot_6050.phase_ticks;
         if (ticks == 0) {
             const u8 *actor_name = class_get_name(actor->primary_class_id.bytes.low,
                                                   actor->secondary_class_id.bytes.low);
@@ -217,13 +188,13 @@ void battle_update_persuasion_sequence(void)
             advance_persuasion_actor_children(actor);
         } else if (ticks != PERSUASION_CONFIRM_TICK) {
             battle_recruit_side_one_member();
-            g_battle_scene_context->field_6087 = 3;
+            g_battle_scene_context->forced_result_mode = 3;
             finish_persuasion_sequence();
             return;
         } else {
             func_001F0E64(&((PersuasionChild *)actor->primary_children[0])->pose, 6);
         }
-        g_battle_scene_context->phase_ticks++;
+        g_battle_scene_context->slot_6050.phase_ticks++;
         return;
     }
 
@@ -231,7 +202,7 @@ void battle_update_persuasion_sequence(void)
         BattleRosterRecord *actor = (BattleRosterRecord *)battle_roster_find_first_side_one();
 
         scene = g_battle_scene_context;
-        ticks = scene->phase_ticks;
+        ticks = scene->slot_6050.phase_ticks;
         if (ticks == 0) {
             const u8 *actor_name = class_get_name(actor->primary_class_id.bytes.low,
                                                   actor->secondary_class_id.bytes.low);
@@ -240,12 +211,12 @@ void battle_update_persuasion_sequence(void)
         } else if (ticks >= 30) {
             Panel *panel = scene->message_panel;
             if (panel != 0) {
-                func_000521fc(panel);
+                panel_destroy(panel);
                 g_battle_scene_context->message_panel = 0;
             }
-            g_battle_scene_context->persuasion_state = 10;
+            g_battle_scene_context->phase_timer = 10;
         }
-        g_battle_scene_context->phase_ticks++;
+        g_battle_scene_context->slot_6050.phase_ticks++;
         return;
     }
 
@@ -253,16 +224,16 @@ void battle_update_persuasion_sequence(void)
         BattleRosterRecord *actor = (BattleRosterRecord *)battle_roster_find_first_side_one();
 
         scene = g_battle_scene_context;
-        ticks = scene->phase_ticks;
+        ticks = scene->slot_6050.phase_ticks;
         if (ticks == 0) {
             const u8 *actor_name = class_get_name(actor->primary_class_id.bytes.low,
                                                   actor->secondary_class_id.bytes.low);
             sprintf((char *)message, rodata_002299c8 + NOT_PERSUADED_FORMAT_OFFSET, (const char *)actor_name);
             func_001F2E48(message, 0);
         } else if (ticks >= 20) {
-            scene->persuasion_state = 10;
+            scene->phase_timer = 10;
         }
-        g_battle_scene_context->phase_ticks++;
+        g_battle_scene_context->slot_6050.phase_ticks++;
         return;
     }
 

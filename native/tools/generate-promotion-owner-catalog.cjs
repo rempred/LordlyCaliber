@@ -23,7 +23,7 @@ const catalog = {
     cSource: owner.start === 0xbf248 ? 'family-menu.c' : owner.start === 0xbbd50 ? 'family-lookup.c' : undefined,
     cSourceSha256: owner.start === 0xbf248 ? 'ec2b6c857dcbc793d9f5187c2b8f1ac06280c391ace34a3c786e6b8dc0417f42' :
       owner.start === 0xbbd50 ? '5c85d7a56086b19d324785c3a387595589aaafb7c2e3612ce6acac68e4d258b5' : undefined,
-    cSourceClass: owner.start === 0xbbd50 ? 'HYBRID_C' : undefined,
+    cSourceClass: undefined,
     directGateSha256: data.promotion.loaders.find(loader => loader.start === owner.start)?.relocatedSha256.toLowerCase(),
     keySite: data.promotion.loaders.find(loader => loader.start === owner.start)?.keySite
   }))
@@ -167,5 +167,6 @@ for (const [start, sites] of [
   const owner = [...catalog.owners, ...catalog.expandedOwners].find(entry=>entry.start===start);
   owner.expandedDataReferences = sites.map(site=>({group:'aliases',high:site-start,low:site+8-start,addend:0}));
 }
-catalog.owners.find(owner=>owner.start===0xc37ec).acceptedC=true;
+for (const start of [0xc37ec, 0xc3900, 0xcc828, 0xcd3e8])
+  catalog.owners.find(owner=>owner.start===start).acceptedC=true;
 fs.writeFileSync(path.join(root, 'native/game/promotion/owners.json'), JSON.stringify(catalog, null, 2) + '\n');

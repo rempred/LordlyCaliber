@@ -47,8 +47,8 @@ typedef struct BattleUnit {
 } BattleUnit;
 u8 D_801C9FA4(s32 formation_group);
 s32 D_8016E458(s32 formation_group);
-extern s8 D_801F6A30[][3];
+extern s8 g_battle_attack_row_modifiers[][3];
 s8 func_00234614(BattleUnit *actor) {
     u8 formation_group = D_801C9FA4(actor->unk58);
-    return D_801F6A30[(u8)D_8016E458(((u8 *)actor)[0x7F])][formation_group];
+    return g_battle_attack_row_modifiers[(u8)D_8016E458(((u8 *)actor)[0x7F])][formation_group];
 }

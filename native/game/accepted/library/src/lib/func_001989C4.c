@@ -10,7 +10,7 @@ typedef struct {
     u16 field00, field02, field04, field06, field08;
 } ShopRow;
 
-extern u32 *volatile D_800E9BA0;
+extern u32 *volatile g_display_list_cursor;
 extern ShopRow *D_80219F40;
 extern u8 D_8021A121, D_8021A122;
 extern u8 D_80219D24, D_80219D25, D_80219D26;
@@ -46,8 +46,8 @@ extern void func_801818A0(s32 x, s32 y);
 #define ROW() ((ShopRow *)((u32)D_8021A121 * sizeof(ShopRow) + (u32)D_80219F40))
 #define ROW_BYTE(p, off) (((u8 *)(p))[off])
 #define COMMAND(a, b) { \
-    ShopGfx *g = (ShopGfx *)D_800E9BA0; \
-    D_800E9BA0 = (u32 *)(g + 1); \
+    ShopGfx *g = (ShopGfx *)g_display_list_cursor; \
+    g_display_list_cursor = (u32 *)(g + 1); \
     g->w0 = (u32)(a); g->w1 = (u32)(b); \
 }
 /* Preserve the original signed-halfword clipping masks. */
@@ -81,11 +81,11 @@ void func_001989C4(Panel *panel, s32 slot)
     }
     y_base = W32(0x30);
     {
-        ShopGfx *g = (ShopGfx *)D_800E9BA0;
+        ShopGfx *g = (ShopGfx *)g_display_list_cursor;
         g->w0 = 0xE7000000;
         g->w1 = 0;
         setup_mode = W16(0x28);
-        D_800E9BA0 = (u32 *)(g + 1);
+        g_display_list_cursor = (u32 *)(g + 1);
     }
     if (setup_mode != 3) {
         func_8017C4B4(VISIBLE());
@@ -130,9 +130,9 @@ void func_001989C4(Panel *panel, s32 slot)
             /* Capture the head before materializing the consumed sync word.
              * The explicit row consumers retain the neighboring local lifetimes. */
             u32 sync_opcode;
-            ShopGfx *g = (ShopGfx *)D_800E9BA0;
+            ShopGfx *g = (ShopGfx *)g_display_list_cursor;
             sync_opcode = 0xE7000000;
-            D_800E9BA0 = (u32 *)(g + 1);
+            g_display_list_cursor = (u32 *)(g + 1);
             g->w0 = sync_opcode;
             g->w1 = 0;
         }
@@ -230,28 +230,28 @@ void func_001989C4(Panel *panel, s32 slot)
     {
         u32 load_block = 0x0730F093;
         u32 tile = 0xF5481C00;
-        ShopGfx *commands = (ShopGfx *)D_800E9BA0;
+        ShopGfx *commands = (ShopGfx *)g_display_list_cursor;
         u32 size = 0x001BC034;
         s32 last = D_8021A122;
-        D_800E9BA0 = (u32 *)(commands + 1);
+        g_display_list_cursor = (u32 *)(commands + 1);
         commands[0].w0 = 0xFD500000;
         commands[0].w1 = (u32)D_802115A0;
-        D_800E9BA0 = (u32 *)(commands + 2);
+        g_display_list_cursor = (u32 *)(commands + 2);
         commands[1].w0 = 0xF5500000;
         commands[1].w1 = 0x07000000;
-        D_800E9BA0 = (u32 *)(commands + 3);
+        g_display_list_cursor = (u32 *)(commands + 3);
         commands[2].w0 = 0xE6000000;
         commands[2].w1 = 0;
-        D_800E9BA0 = (u32 *)(commands + 4);
+        g_display_list_cursor = (u32 *)(commands + 4);
         commands[3].w0 = 0xF3000000;
         commands[3].w1 = load_block;
-        D_800E9BA0 = (u32 *)(commands + 5);
+        g_display_list_cursor = (u32 *)(commands + 5);
         commands[4].w0 = 0xE7000000;
         commands[4].w1 = 0;
-        D_800E9BA0 = (u32 *)(commands + 6);
+        g_display_list_cursor = (u32 *)(commands + 6);
         commands[5].w0 = tile;
         commands[5].w1 = 0;
-        D_800E9BA0 = (u32 *)(commands + 7);
+        g_display_list_cursor = (u32 *)(commands + 7);
         commands[6].w0 = 0xF2000000;
         commands[6].w1 = size;
         if (row <= last) {
@@ -266,7 +266,7 @@ void func_001989C4(Panel *panel, s32 slot)
             upper_y = CLIP4(y_base + 19) | 0xE4000000;
             do {
                 u32 lower_y = CLIP4(y_base + 5);
-                ShopGfx *g = (ShopGfx *)D_800E9BA0;
+                ShopGfx *g = (ShopGfx *)g_display_list_cursor;
                 ShopGfx *texture_command;
                 u32 shade = ((0u - ((u32)item_index == (u32)row)) & 0xFF) | 0x60;
                 s32 step = row * 15 + 4;
@@ -276,17 +276,17 @@ void func_001989C4(Panel *panel, s32 slot)
                 wrapped_y = (s16)((u32)(y_base + 5) << 2);
                 scaled_y = (u32)wrapped_y << 10;
                 clip_limit = last;
-                D_800E9BA0 = (u32 *)(g + 1);
+                g_display_list_cursor = (u32 *)(g + 1);
                 g[0].w0 = 0xFA000000;
                 g[0].w1 = (shade << 24) | (shade << 16) | (shade << 8) | slot_window[0x19];
-                D_800E9BA0 = (u32 *)(g + 2);
+                g_display_list_cursor = (u32 *)(g + 2);
                 g[1].w0 = clip_sync;
                 g[1].w1 = 0;
-                D_800E9BA0 = (u32 *)(g + 3);
+                g_display_list_cursor = (u32 *)(g + 3);
                 g[2].w0 = (CLIP4(left + 14) << 12) | upper_y;
                 g[2].w1 = (CLIP4(left) << 12) | lower_y;
                 texture_command = g + 3;
-                D_800E9BA0 = (u32 *)(g + 4);
+                g_display_list_cursor = (u32 *)(g + 4);
                 texture_command->w0 = 0xE1000000;
                 texture_word = (u32)(s32)D_8021A11A[row] << 9;
                 if (wrapped_x < 0) {
@@ -307,11 +307,11 @@ void func_001989C4(Panel *panel, s32 slot)
                     texture_command->w1 = texture_word | (u16)scaled;
                 }
                 {
-                    ShopGfx *tail = (ShopGfx *)D_800E9BA0;
-                    D_800E9BA0 = (u32 *)(tail + 1);
+                    ShopGfx *tail = (ShopGfx *)g_display_list_cursor;
+                    g_display_list_cursor = (u32 *)(tail + 1);
                     tail[0].w0 = 0xF1000000;
                     tail[0].w1 = 0x04000400;
-                    D_800E9BA0 = (u32 *)(tail + 2);
+                    g_display_list_cursor = (u32 *)(tail + 2);
                     tail[1].w0 = clip_sync;
                     tail[1].w1 = 0;
                 }
@@ -323,11 +323,11 @@ void func_001989C4(Panel *panel, s32 slot)
     func_80201384(W32(0x2C), W32(0x30) - 8, W32(0x34) + 8, W32(0x38));
     {
         u32 mode_word = 0xE3001201;
-        ShopGfx *tail = (ShopGfx *)D_800E9BA0;
-        D_800E9BA0 = (u32 *)(tail + 1);
+        ShopGfx *tail = (ShopGfx *)g_display_list_cursor;
+        g_display_list_cursor = (u32 *)(tail + 1);
         tail[0].w0 = 0xDE000000;
         tail[0].w1 = (u32)D_80213648;
-        D_800E9BA0 = (u32 *)(tail + 2);
+        g_display_list_cursor = (u32 *)(tail + 2);
         tail[1].w0 = mode_word;
         tail[1].w1 = 0;
     }

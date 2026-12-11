@@ -6,7 +6,7 @@
       "size": 4580,
       "address": 2149666688,
       "source": "shops/func_001977E0.c",
-      "sourceSha256": "d82d9a2c47fc9bb30f18bad99221e17874779453f893c9c260d7e449b95c19ec",
+      "sourceSha256": "0e881d4b4a0d69a7b6dbf44f6306ac9e87d1f0a4bfa68a34a5790bc3dd17cca5",
       "sha256": "16c4698be6c1266df2d89a7ed46d020739d665cc84e39864fa3fcef71b7ece21",
       "cSourceSha256": "16c4698be6c1266df2d89a7ed46d020739d665cc84e39864fa3fcef71b7ece21",
       "padToOwner": true,
@@ -19,7 +19,7 @@
         {
           "name": "game/army_records.h",
           "source": "accepted/library/include/game/army_records.h",
-          "sha256": "fa8a46675aa8b88dd4eab1c09a4479472be95a9d85b5308318ca823da6d0160b"
+          "sha256": "a8ed68f41e871042c5b1193bcfe30fd5a15a4c0182c86224acd6c5eb3d874ad6"
         },
         {
           "name": "game/combat_draw.h",
@@ -29,7 +29,12 @@
         {
           "name": "game/cutscene_panels.h",
           "source": "accepted/library/include/game/cutscene_panels.h",
-          "sha256": "aaebee7b6cab02da00acc79492766af3f738e54bd8b478f7d7ce2829aa02711f"
+          "sha256": "da9b50f4ccb962c444805b499d3079feeeed596cb765cd911b1c8cb136b8e492"
+        },
+        {
+          "name": "game/cutscene_scene.h",
+          "source": "accepted/library/include/game/cutscene_scene.h",
+          "sha256": "0bbe17f70afe976da5e89de17e91e4f8b618efdff6fa590f23275dc7064590ad"
         },
         {
           "name": "game/dialog134.h",
@@ -49,7 +54,7 @@
         {
           "name": "game/panel_constructor.h",
           "source": "accepted/library/include/game/panel_constructor.h",
-          "sha256": "79600d3d443805a63e4bd3b54c7a89bd6ebbe0d4300c636812c3a5a0366d17b6"
+          "sha256": "439710f184c5a1d2b6146a9a3073478e977cb47e03621b347d875181732b180e"
         },
         {
           "name": "game/sound_channel.h",
@@ -107,7 +112,7 @@
         "D_8018C414": 2149106708,
         "D_80219F0C": 2149687052,
         "func_0019B26C": 2149681676,
-        "D_80196A6C": 2149149292,
+        "g_player_goth": 2149149292,
         "D_80219F02": 2149687042,
         "D_800C4C4C": 2148289612,
         "func_0015EF40": 2149637584,
@@ -166,7 +171,7 @@
       "size": 2800,
       "address": 2149671268,
       "source": "shops/func_001989C4.c",
-      "sourceSha256": "b135f85a8db7363b3381a020615d7ed085b0324c33369da7cbff156aea04f73f",
+      "sourceSha256": "750659104ce97fbaf52957aab8e90563229f5b941f493f42133d0c25dee88d04",
       "sha256": "27a40b404160c387e5997d190bfa0a821caf448cdc6dae9f8e113a7e3a1a8925",
       "cSourceSha256": "27a40b404160c387e5997d190bfa0a821caf448cdc6dae9f8e113a7e3a1a8925",
       "padToOwner": true,
@@ -184,7 +189,12 @@
         {
           "name": "game/cutscene_panels.h",
           "source": "accepted/library/include/game/cutscene_panels.h",
-          "sha256": "aaebee7b6cab02da00acc79492766af3f738e54bd8b478f7d7ce2829aa02711f"
+          "sha256": "da9b50f4ccb962c444805b499d3079feeeed596cb765cd911b1c8cb136b8e492"
+        },
+        {
+          "name": "game/cutscene_scene.h",
+          "source": "accepted/library/include/game/cutscene_scene.h",
+          "sha256": "0bbe17f70afe976da5e89de17e91e4f8b618efdff6fa590f23275dc7064590ad"
         },
         {
           "name": "game/indexed_record_lookup.h",
@@ -211,7 +221,7 @@
         "D_80214F4C": 2149666636,
         "D_80219D25": 2149686565,
         "D_80219D26": 2149686566,
-        "D_800E9BA0": 2148440992,
+        "g_display_list_cursor": 2148440992,
         "func_8017C4B4": 2149041332,
         "func_80201384": 2149585796,
         "D_8021A121": 2149687585,
@@ -271,7 +281,7 @@
       "size": 3320,
       "address": 2149674068,
       "source": "shops/func_001994B4.c",
-      "sourceSha256": "b97b84cdbb6f66c561f1ba73bb44ffcd90c7b556a4fb59cb46e6778b60b59518",
+      "sourceSha256": "c52d1984982abdbbcf9465056c032bfc0ccb6e2d68418a96a9dc27c00f4bd94b",
       "sha256": "d127a36fdd49fd995ff6bf5869adc0a40e0a62aa4756c7bbd6a37d7e65cda699",
       "cSourceSha256": "d127a36fdd49fd995ff6bf5869adc0a40e0a62aa4756c7bbd6a37d7e65cda699",
       "padToOwner": true,
@@ -289,11 +299,16 @@
         {
           "name": "game/cutscene_panels.h",
           "source": "accepted/library/include/game/cutscene_panels.h",
-          "sha256": "aaebee7b6cab02da00acc79492766af3f738e54bd8b478f7d7ce2829aa02711f"
+          "sha256": "da9b50f4ccb962c444805b499d3079feeeed596cb765cd911b1c8cb136b8e492"
+        },
+        {
+          "name": "game/cutscene_scene.h",
+          "source": "accepted/library/include/game/cutscene_scene.h",
+          "sha256": "0bbe17f70afe976da5e89de17e91e4f8b618efdff6fa590f23275dc7064590ad"
         }
       ],
       "symbols": {
-        "D_800E9BA0": 2148440992,
+        "g_display_list_cursor": 2148440992,
         "func_8017C4B4": 2149041332,
         "D_8021A121": 2149687585,
         "D_8021A122": 2149687586,
@@ -361,7 +376,7 @@
       "size": 1904,
       "address": 2149677620,
       "source": "shops/func_0019A294.c",
-      "sourceSha256": "4ba3d3b78f6b6720aa59bc58d0bb42f227547a7f2672297fef302be51ee9215d",
+      "sourceSha256": "3f42622e89eadd178307ebd3d1a072afb70c7c064ce404a88f8531644de9496f",
       "sha256": "03dc44e6a63142737fe0433ca6fbee786b2a7511b0d5fa6ab965061479015f62",
       "cSourceSha256": "03dc44e6a63142737fe0433ca6fbee786b2a7511b0d5fa6ab965061479015f62",
       "padToOwner": true,
@@ -379,7 +394,12 @@
         {
           "name": "game/cutscene_panels.h",
           "source": "accepted/library/include/game/cutscene_panels.h",
-          "sha256": "aaebee7b6cab02da00acc79492766af3f738e54bd8b478f7d7ce2829aa02711f"
+          "sha256": "da9b50f4ccb962c444805b499d3079feeeed596cb765cd911b1c8cb136b8e492"
+        },
+        {
+          "name": "game/cutscene_scene.h",
+          "source": "accepted/library/include/game/cutscene_scene.h",
+          "sha256": "0bbe17f70afe976da5e89de17e91e4f8b618efdff6fa590f23275dc7064590ad"
         },
         {
           "name": "game/ovl09_draw.h",
@@ -393,7 +413,7 @@
         }
       ],
       "symbols": {
-        "D_800E9BA0": 2148440992,
+        "g_display_list_cursor": 2148440992,
         "func_8017C4B4": 2149041332,
         "D_8021A121": 2149687585,
         "D_8021A122": 2149687586,
@@ -413,7 +433,7 @@
         "D_8021A123": 2149687587,
         "func_802027DC": 2149591004,
         "func_802004C4": 2149582020,
-        "D_80196A6C": 2149149292,
+        "g_player_goth": 2149149292,
         "D_80210258": 2149646936,
         "D_802102B8": 2149647032,
         "func_802012D8": 2149585624,

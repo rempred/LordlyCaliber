@@ -39,7 +39,7 @@ typedef struct {
 } CurSceneFA;
 extern CurSceneFA D_800E7A30;
 void func_000fafac(int slot);
-void func_00008A74(s32 x, s32 y, s32 x2, s32 y2);
+void func_00008A74(s16 x, s16 y, s16 x2, s16 y2);
 extern void boot_display_list_color_rect_packet_emit(u16, s16, s16, s16, s16);
 void D_801768D4(s32 w, s32 h, s32 x, s32 y, s32 x2, s32 y2);
 void D_80197B70(void);

@@ -12,7 +12,7 @@ typedef struct FlaggedSlot {
 extern volatile u16 g_state_slot_status;
 extern volatile FlaggedSlot g_state_slot_records[];
 extern void func_00008380(void);
-extern void func_00008388(unsigned int slot);
+extern void func_00008388(s32 slot);
 
 void func_00007688(void)
 {

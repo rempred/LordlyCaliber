@@ -41,7 +41,7 @@ Computed by `battle_compute_physical_attack_modifier` (physical `ctxA`), `battle
 
 | Factor | Physical `ctxA` (`battle_compute_physical_attack_modifier`) | Magic `ctxA` (`battle_compute_magic_attack_modifier`) | Defense `ctxD` (`battle_compute_target_defense_modifier`) | Details & Data Source |
 |---|---:|---:|---:|---|
-| **Terrain & Move Type** | `-5..+3` | `-5..+3` | `-5..+3` | `7 × 27` matrix at `z64 0x00239BE0` (`func_002347B8`); `Sky` (`1`) gets `0`. |
+| **Terrain & Move Type** | `-5..+3` | `-5..+3` | `-5..+3` | `7 × 27` matrix at `z64 0x00239BE0` (`battle_compute_leader_class_bonus`); `Sky` (`1`) gets `0`. |
 | **Formation Row (`D0`)** | `+5, 0, -5` | `+5, 0, -5` | `0` | Table `z64 0x00239D00` by action `D0`: melee/breath `+5` Front / `-5` Rear; bows/spells `+5` Rear / `-5` Front; Middle `0`. |
 | **Character Element (`1..4`)** | `±4` | `±4` | `±4` | `D_801F6A14[atkElem][unit->element]` (`+4` match, `-4` opposed). Editable via `gameRules.elementAffinity`. |
 | **Virtue (`5`) / Bane (`6`) Align** | `-5..+5` | `-5..+5` | `-5..+5` | `(Alignment - 50) * 0.1` for Virtue; `(50 - Alignment) * 0.1` for Bane. |

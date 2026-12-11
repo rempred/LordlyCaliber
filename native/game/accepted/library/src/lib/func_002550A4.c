@@ -72,8 +72,8 @@ s32 func_002550A4(u16 message, P04CounterState *state)
         P04Vec3 positions[4];
         s16 value;
 
-        func_0024C57C(state->value_08, positions, 0);
-        value = func_0024C2F8(&positions[D_80209D04[state->counter_0A]]);
+        func_0024C57C(state->value_08, (struct P01Vec3 *)positions, 0);
+        value = func_0024C2F8((struct P01Vec3 *)&positions[D_80209D04[state->counter_0A]]);
         if (value != -1) {
             s16 index;
 

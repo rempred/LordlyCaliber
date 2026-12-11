@@ -59,6 +59,8 @@ extern u64 D_800C6D70[];
 extern u32 D_800A9E70;
 extern volatile u32 D_800E79A4;
 extern u8 D_801B9998[];
+extern u32 osSetIntMask(u32 mask);
+extern void osWritebackDCacheAll(void);
 void func_001ED348(void *data_ptr, u32 data_size, s32 unused, u32 flags) {
     NUScTask *t = (NUScTask *)D_801BA6D0;
     u32 mask;

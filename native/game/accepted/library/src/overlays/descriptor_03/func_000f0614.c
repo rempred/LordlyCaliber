@@ -36,7 +36,7 @@ typedef struct {
     void *p1;
     u8 (*mtx)[0x40];
 } FbSet0E;
-extern FbSet0E *D_800E9BE0;
+extern FbSet0E *g_active_frame_buffers;
 extern u16 gCardMatrixCount;
 void guMtxF2L(void *mf, void *m);
 void func_000f0614(DrawNode0E *n, u16 k) {
@@ -53,12 +53,12 @@ void func_000f0614(DrawNode0E *n, u16 k) {
         } else {
             func_000f0614((DrawNode0E *)n->link.left, k);
             if (n->frame == 0) {
-                guMtxF2L((*(u8 * *)((u8 *)(D_801ABA58) + (0xC0))) + (n->m << 6), D_800E9BE0->mtx[gCardMatrixCount]);
+                guMtxF2L((*(u8 * *)((u8 *)(D_801ABA58) + (0xC0))) + (n->m << 6), g_active_frame_buffers->mtx[gCardMatrixCount]);
                 gTitleCardDisplayListCursor->w0 = 0xDA380003;
-                gTitleCardDisplayListCursor++->w1 = (u32)D_800E9BE0->mtx[gCardMatrixCount++] - 0x80000000;
+                gTitleCardDisplayListCursor++->w1 = (u32)g_active_frame_buffers->mtx[gCardMatrixCount++] - 0x80000000;
             } else {
                 gTitleCardDisplayListCursor->w0 = 0xDA380003;
-                gTitleCardDisplayListCursor->w1 = (u32)D_800E9BE0->mtx[(*(u16 * *)((u8 *)(D_801ABA58) + (0x124)))[n->m]] - 0x80000000;
+                gTitleCardDisplayListCursor->w1 = (u32)g_active_frame_buffers->mtx[(*(u16 * *)((u8 *)(D_801ABA58) + (0x124)))[n->m]] - 0x80000000;
                 gTitleCardDisplayListCursor++;
             }
             gTitleCardDisplayListCursor->w0 = 0xDE000000;

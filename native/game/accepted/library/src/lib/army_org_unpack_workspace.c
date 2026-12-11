@@ -1,14 +1,10 @@
+#include "game/army_org_menu_list.h"
 #include "game/army_org.h"
 #include "game/army_records.h"
 #include "game/character_equipment_preview.h"
 #include "game/character_record.h"
 #include "game/member_sprite_count.h"
 
-typedef struct MenuList {
-    u8 values[6];
-    u8 flags[6];
-    u8 last;
-} MenuList;
 
 enum {
     SAVED_FLAG_ACTIVE_MASK = 0x81,
@@ -18,15 +14,13 @@ enum {
     MENU_LIST_SENTINEL = 15
 };
 
-extern MenuList D_80193A51[];
-extern MenuList D_801939E9[];
 extern u8 D_80196AD7[];
 extern u8 D_80196AA7[];
 extern u16 g_player_soldier_hp_table[];
 extern u8 D_80191010[];
 
 u8 class_get_unit_size(int primary, int secondary);
-u16 func_000bcdd8(u8 squad);
+u16 army_org_get_squad_item_capacity(u8 squad);
 void func_000c43d8(u8 squad);
 
 static inline void unpack_order(void)
@@ -168,7 +162,7 @@ void army_org_unpack_workspace(void)
                 squad->item_count++;
             }
         }
-        squad->item_count = func_000bcdd8((u8)selected);
+        squad->item_count = army_org_get_squad_item_capacity((u8)selected);
         squad->number = saved->number;
         squad->field_1D = saved->field_18;
         squad->field_1E = saved->field_17;

@@ -99,7 +99,7 @@ s32 func_00253D18(u16 message, P01RepeatedRootState *state)
         if (state->counter_0A++ < 3) {
             func_00262C64(8, 0x1003);
         } else {
-            func_0025DAB0(state->value_08, p01_data_80209B94);
+            func_0025DAB0(state->value_08, (const Func0025DAB0Input *)p01_data_80209B94);
             func_00262C64(0x1A, 0x1004);
         }
         break;

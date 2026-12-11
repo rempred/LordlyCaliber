@@ -12,10 +12,10 @@ void func_001ACAB0(u8 *o, s32 k) {
         s32 x = (*(s32 *)((u8 *)(o) + (0x2C)));
         s32 y = (*(s32 *)((u8 *)(o) + (0x30)));
         u8 *w = (*(u8 * *)((u8 *)(o) + (0xD0)));
-        CombatDrawCommand *g = D_800E9BA0;
+        CombatDrawCommand *g = g_display_list_cursor;
         g->first = 0xE7000000;
         g->second = 0;
-        D_800E9BA0 = g + 1;
+        g_display_list_cursor = g + 1;
         D_8017C4B4(e[0xC]);
         for (i = 0; i < w[0x5F4]; i++) {
             s32 j = w[0x5F1] + i;

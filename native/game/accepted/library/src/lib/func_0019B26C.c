@@ -1,6 +1,6 @@
 #include "game/shop_price_interface.h"
 
-extern u32 D_80196A6C;
+extern u32 g_player_goth;
 /* Price halfwords in the two tables have 12-byte and 32-byte row strides. */
 extern u16 D_8018E6D2[];
 extern u16 D_8018C414[];
@@ -18,7 +18,7 @@ u8 func_0019B26C(u16 item_id, u8 kind)
     if (kind == 0) {
         s32 price;
         s32 count;
-        quantity = D_80196A6C / D_8018E6D2[item_id * 6];
+        quantity = g_player_goth / D_8018E6D2[item_id * 6];
         slot = func_8016B738(item_id);
         if (slot == 0x1FF) {
             if (quantity >= 100) {
@@ -45,7 +45,7 @@ u8 func_0019B26C(u16 item_id, u8 kind)
         } else {
             price = D_8018C414[item_id * 16];
         }
-        quantity = D_80196A6C / (u32)price;
+        quantity = g_player_goth / (u32)price;
         slot = func_0016B6FC(item_id);
         if (slot == 0x1FF) {
             if (quantity >= 100) {

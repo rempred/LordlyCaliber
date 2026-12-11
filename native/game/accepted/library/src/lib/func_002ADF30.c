@@ -1,5 +1,5 @@
+#include "game/battle_scene.h"
 #include "game/resource_dispatcher.h"
-extern unsigned char *g_battle_scene_context;
 extern void *resource_free(void *);
 extern void func_00201D24(void);
 extern void func_001FF108(void);

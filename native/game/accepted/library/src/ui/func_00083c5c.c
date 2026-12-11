@@ -17,7 +17,7 @@ int func_00043e18(int primary_class_id, int secondary_class_id);
 
 /* Emit screen bounds and the texture origin correction for negative coordinates. */
 #define FORMATION_RECTANGLE(left, top, right, bottom) { \
-    CombatDrawCommand *rectangle = D_800E9BA0++; \
+    CombatDrawCommand *rectangle = g_display_list_cursor++; \
     CombatDrawCommand *texture_origin; \
     s32 clipped_x = (s16)((u32)(left) << 2); \
     s32 scaled_top; \
@@ -25,7 +25,7 @@ int func_00043e18(int primary_class_id, int secondary_class_id);
     rectangle->first = (FORMATION_CLIP4(right) << 12) | \
         ((FORMATION_CLIP4(bottom) | 0xE4000000u) & 0xFF000FFFu); \
     rectangle->second = (FORMATION_CLIP4(left) << 12) | FORMATION_CLIP4(top); \
-    texture_origin = D_800E9BA0++; \
+    texture_origin = g_display_list_cursor++; \
     texture_origin->first = 0xE1000000u; \
     if (clipped_x < 0) { \
         s32 scaled = clipped_x * 8; \
@@ -85,7 +85,7 @@ void func_00083c5c(s32 x, s32 y)
     u32 alternate;
     CombatDrawCommand *initial_command;
 
-    initial_command = D_800E9BA0++;
+    initial_command = g_display_list_cursor++;
     display = D_801A7960;
     initial_command->first = 0xDE000000u;
     initial_command->second = (u32)D_801A79E8;
@@ -122,7 +122,7 @@ void func_00083c5c(s32 x, s32 y)
 cell_palette:
             column_quotient = index / 3;
             layer = index / 9;
-            palette_command = D_800E9BA0++;
+            palette_command = g_display_list_cursor++;
             palette_command->first = 0xFD100000u;
             palette_offset = (index & 1) * palette_colors;
             COMBAT_DRAW_PAIR(0xE8000000u, 0)
@@ -193,14 +193,14 @@ cell_palette:
             if (member_id >= 100) {
                 u8 sprite = func_00040FF4(D_801A8228, member_id);
                 if (sprite != 0) {
-                    CombatDrawCommand *sync = D_800E9BA0++;
+                    CombatDrawCommand *sync = g_display_list_cursor++;
                     FormationDisplayState *sprite_display = D_801A7960;
                     CombatDrawCommand *palette_command;
                     u32 palette;
 
                     sync->first = 0xE7000000u;
                     sync->second = 0;
-                    palette_command = D_800E9BA0++;
+                    palette_command = g_display_list_cursor++;
                     palette_command->first = 0xFD100000u;
                     palette = sprite_display->member_image_14;
                     tile_index = sprite - 1;
@@ -251,7 +251,7 @@ palette_mode_2:
                     } else {
                         image = D_801A7960->member_image_14;
                     }
-                    palette_command = D_800E9BA0++;
+                    palette_command = g_display_list_cursor++;
                     palette_command->first = 0xFD100000u;
                     palette = image;
                     goto *&&palette_mode_3;
@@ -273,14 +273,14 @@ palette_mode_3:
                     break;
                 }
                 case 2: {
-                    CombatDrawCommand *sync = D_800E9BA0++;
+                    CombatDrawCommand *sync = g_display_list_cursor++;
                     FormationDisplayState *sprite_display = D_801A7960;
                     CombatDrawCommand *palette_command;
                     u32 palette;
 
                     sync->first = 0xE7000000u;
                     sync->second = 0;
-                    palette_command = D_800E9BA0++;
+                    palette_command = g_display_list_cursor++;
                     palette_command->first = 0xFD100000u;
                     palette = sprite_display->member_image_18;
                     goto *&&palette_mode_4;

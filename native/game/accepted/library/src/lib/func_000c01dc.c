@@ -89,7 +89,7 @@ static inline u8 usable_equipment(CharacterRecord *c)
     u8 count;
 
     for (slot = 0, count = 0; slot < 4; slot++, mask <<= 1) {
-        if ((u16)D_801EF288[slot](c->primary_class_id, c->secondary_class_id) &&
+        if ((u16)g_army_org_default_equipment_getters[slot](c->primary_class_id, c->secondary_class_id) &&
             !(func_000431a8(c->primary_class_id, c->secondary_class_id) & mask)) {
             count++;
         }
@@ -199,6 +199,7 @@ s32 func_000c01dc(u8 member, u16 checks, u8 mode)
             break;
         case 9: {
             u16 choice;
+            /* KMC barrier: preserves register allocation and zero-extension elision for secondary. */
             do { secondary = effective_secondary(primary, secondary); } while (0);
 
             choice = *(u16 *)(g_army_org_workspace + 0x5E8);

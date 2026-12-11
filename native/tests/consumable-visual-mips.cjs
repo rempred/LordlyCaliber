@@ -71,7 +71,7 @@ for (const group of [false, true]) {
   m.w16(inventory, id); m.w8(inventory + 3, 5); m.w16(character + 0x16, 500); m.w16(character + 0x18, 100);
   const owners = JSON.parse(fs.readFileSync(require('path').join(__dirname, '../game/consumables/tree-owners.json'))).owners;
   const owner = owners.find(o => /000c9850/i.test(o.name));
-  for (const name of ['func_000bc7e4', 'func_000bc828', 'func_000c54c0']) m.trap(owner.bindings[name], () => {});
+  for (const name of ['func_000bc7e4', 'func_000bc828', 'army_org_play_sound_effect']) m.trap(owner.bindings[name], () => {});
   m.call(0x801dcdf0); expected(m, id);
   assert.equal(m.r16(ui + 0x122), 5); if (!group) assert.equal(m.r32(ui + 0x24fc), 300);
   assert.equal(m.r16(character + 0x18), 100, 'visual selection does not prematurely apply healing');

@@ -24,7 +24,7 @@ typedef struct {
     void *p1;
     u8 (*mtx)[0x40];
 } FbSetFA5;
-extern FbSetFA5 *D_800E9BE0;
+extern FbSetFA5 *g_active_frame_buffers;
 extern u16 gCardMatrixCount;
 typedef struct {
     u16 state;
@@ -86,23 +86,23 @@ void func_000FE5FC(Widget3390 *w) {
     { Gfx *_g = gTitleCardDisplayListCursor++; _g->w0 = (0xED000048); _g->w1 = (0x004FC308); };
     { Gfx *_g = gTitleCardDisplayListCursor++; _g->w0 = (0xE7000000); _g->w1 = (0); };
     { Gfx *_g = gTitleCardDisplayListCursor++; _g->w0 = (0xE7000000); _g->w1 = (0); };
-    func_000225d0(D_800E9BE0->mtx[gCardMatrixCount], -160.0f, 160.0f, -120.0f, 120.0f, -1000.0f, 1000.0f, 1.0f);
+    func_000225d0(g_active_frame_buffers->mtx[gCardMatrixCount], -160.0f, 160.0f, -120.0f, 120.0f, -1000.0f, 1000.0f, 1.0f);
     {
         Gfx *_g = gTitleCardDisplayListCursor++;
         _g->w0 = 0xDA380007;
-        _g->w1 = (u32)D_800E9BE0->mtx[gCardMatrixCount];
+        _g->w1 = (u32)g_active_frame_buffers->mtx[gCardMatrixCount];
         gCardMatrixCount++;
     }
     { Gfx *_g = gTitleCardDisplayListCursor++; _g->w0 = (0xDE000000); _g->w1 = ((u32)D_801B4828); };
     func_000fd300((CursorFA5 *)(p + 0x1E4));
-    mp = (MtxFA5 *)D_800E9BE0->mtx[gCardMatrixCount];
+    mp = (MtxFA5 *)g_active_frame_buffers->mtx[gCardMatrixCount];
     for (k = 0; k < 3; k++) {
         if ((*(u8 * *)((u8 *)(p) + (0x524 + k * 4))) != ((void *)0)) {
             func_000ffdfc((*(Ribbon **)((u8 *)(p) + (0x524 + k * 4))), &gTitleCardDisplayListCursor, &mp, (*(s32 *)((u8 *)(p) + (0x198))));
         }
     }
     (*(s32 *)((u8 *)(p) + (0x198))) ^= 1;
-    gCardMatrixCount += mp - (MtxFA5 *)D_800E9BE0->mtx[gCardMatrixCount];
+    gCardMatrixCount += mp - (MtxFA5 *)g_active_frame_buffers->mtx[gCardMatrixCount];
     { Gfx *_g = gTitleCardDisplayListCursor++; _g->w0 = (0xDE000000); _g->w1 = ((u32)D_801B4828); };
     for (i = 0; i < 5; i++) {
         func_000FD9F8((TweenFA5 *)(p + 0x258 + i * 0x4C));

@@ -1,40 +1,41 @@
+#include "game/battle_scene.h"
+
 typedef struct {
-    unsigned char pad[0x1AC];
-    float progress;
-    unsigned int phase;
-    unsigned int countdown[3];
-} BattleProgress;
-extern unsigned char *g_battle_scene_context;
-#define PROGRESS ((BattleProgress *)g_battle_scene_context)
+    u32 countdown[3];
+} BattleProgressCountdown;
+
+#define PROGRESS_VALUE (g_battle_scene_context->field_01AC)
+#define PROGRESS_PHASE (g_battle_scene_context->field_01B0)
+#define PROGRESS_COUNTDOWN (((BattleProgressCountdown *)g_battle_scene_context->field_01B4)->countdown)
 extern int func_0020BF7C(void);
 extern int func_0020BF8C(void);
 
 void func_0021AE6C(float step, unsigned int extra)
 {
-    if (PROGRESS->countdown[0]) PROGRESS->countdown[0]--;
-    if (PROGRESS->countdown[1]) PROGRESS->countdown[1]--;
-    if (PROGRESS->countdown[2]) PROGRESS->countdown[2]--;
+    if (PROGRESS_COUNTDOWN[0]) PROGRESS_COUNTDOWN[0]--;
+    if (PROGRESS_COUNTDOWN[1]) PROGRESS_COUNTDOWN[1]--;
+    if (PROGRESS_COUNTDOWN[2]) PROGRESS_COUNTDOWN[2]--;
 
-    switch (PROGRESS->phase) {
-    case 0: PROGRESS->progress += step * 260.0 / 30.0; break;
-    case 1: PROGRESS->progress += step * 260.0 / 600.0; break;
-    case 2: PROGRESS->progress += step * 260.0 / 1200.0; break;
+    switch ((u32)PROGRESS_PHASE) {
+    case 0: PROGRESS_VALUE += step * 260.0 / 30.0; break;
+    case 1: PROGRESS_VALUE += step * 260.0 / 600.0; break;
+    case 2: PROGRESS_VALUE += step * 260.0 / 1200.0; break;
     }
-    PROGRESS->progress += extra * 260.0 / 150.0;
-    while (PROGRESS->progress >= 260.0) {
-        PROGRESS->progress -= 260.0;
-        PROGRESS->phase++;
-        switch (PROGRESS->phase) {
-        case 1: PROGRESS->countdown[0] = 20; break;
-        case 2: PROGRESS->countdown[1] = 20; break;
-        case 3: PROGRESS->countdown[2] = 20; break;
+    PROGRESS_VALUE += extra * 260.0 / 150.0;
+    while (PROGRESS_VALUE >= 260.0) {
+        PROGRESS_VALUE -= 260.0;
+        PROGRESS_PHASE++;
+        switch ((u32)PROGRESS_PHASE) {
+        case 1: PROGRESS_COUNTDOWN[0] = 20; break;
+        case 2: PROGRESS_COUNTDOWN[1] = 20; break;
+        case 3: PROGRESS_COUNTDOWN[2] = 20; break;
         default:
-            PROGRESS->progress = 0;
-            PROGRESS->phase = 3;
+            PROGRESS_VALUE = 0;
+            PROGRESS_PHASE = 3;
         }
     }
-    if ((func_0020BF7C() || func_0020BF8C()) && PROGRESS->phase >= 2) {
-        PROGRESS->phase = 2;
-        PROGRESS->progress = 260.0f;
+    if ((func_0020BF7C() || func_0020BF8C()) && (u32)PROGRESS_PHASE >= 2) {
+        PROGRESS_PHASE = 2;
+        PROGRESS_VALUE = 260.0f;
     }
 }

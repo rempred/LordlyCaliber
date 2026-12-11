@@ -5,7 +5,7 @@
 typedef float f32;
 typedef struct RuntimeUnit RuntimeUnit;
 #define FIELD(object, type, offset) (*(type *)((u8 *)(object) + (offset)))
-extern s32 func_0012E9F4(void *unit);
+extern s32 map_unit_find_legion_slot(void *unit);
 extern s32 func_0012E950(s32 index);
 
 /* Keep the original eleven-byte group stride and unchecked row/member
@@ -19,7 +19,7 @@ f32 func_00126770(RuntimeUnit *first, RuntimeUnit *unit)
 {
     f32 base, leaderHeading, difference, result, normalizationFloor;
     s32 row = func_0012E968(first);
-    s32 member = func_0012E9F4(first);
+    s32 member = map_unit_find_legion_slot(first);
     LegionRecord *group = &g_legion_records[row];
     MapUnit *leader = g_map_unit_ptrs[func_0012E950(group->squads[0])];
     if (leader->flags & 0xC000)

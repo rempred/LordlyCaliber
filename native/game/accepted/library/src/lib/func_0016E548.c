@@ -6,7 +6,7 @@
 extern u8 *D_8021EF00;
 extern u16 D_800C4BE4;
 extern u8 D_8021F108[];
-extern struct MatrixBuffers { u8 pad0[8]; u8 (*matrices)[64]; } *D_800E9BE0;
+extern struct MatrixBuffers { u8 pad0[8]; u8 (*matrices)[64]; } *g_active_frame_buffers;
 void guTranslateF(float matrix[4][4], float x, float y, float z);
 void guMtxCatF(float first[4][4], float second[4][4], float result[4][4]);
 void guMtxF2L(float matrix[4][4], void *fixed);
@@ -38,7 +38,7 @@ void func_0016E548(float matrix[4][4], float x, float z, float angle)
     guMtxCatF(translation, matrix, matrix);
     func_00028900(rotation, spin, 0.0f, 0.0f, 1.0f);
     guMtxCatF(rotation, matrix, matrix);
-    guMtxF2L(matrix, D_800E9BE0->matrices[D_800C4BE4]);
-    COMBAT_DRAW_PAIR(0xDA380003, (u32)D_800E9BE0->matrices[D_800C4BE4++] - 0x80000000);
+    guMtxF2L(matrix, g_active_frame_buffers->matrices[D_800C4BE4]);
+    COMBAT_DRAW_PAIR(0xDA380003, (u32)g_active_frame_buffers->matrices[D_800C4BE4++] - 0x80000000);
     COMBAT_DRAW_PAIR(0xDE000000, (u32)D_8021F108);
 }

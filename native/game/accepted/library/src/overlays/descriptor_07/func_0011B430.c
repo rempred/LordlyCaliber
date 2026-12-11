@@ -12,7 +12,7 @@ extern s32 *D_801F0BB0[];
 extern float D_801F0BB4[3];
 extern SiteRecord D_801951B0[];
 extern u8 D_801F0FE0;
-extern void func_001172B0(void), func_00131050(void), func_00133234(void);
+extern void func_001172B0(void), func_00131050(void), stage_update_units_fatigue_and_recovery(void);
 extern void func_0015DF10(u32), func_00105CC0(s32);
 extern s32 func_00156F38(void *, s32 *, s32), func_00156E90(u8);
 
@@ -83,8 +83,8 @@ void func_0011B430(void)
         index = 0;
         if (steps != 0) {
             do {
-                if (!D_801F105A) func_00133234();
-                else if (!index) func_00133234();
+                if (!D_801F105A) stage_update_units_fatigue_and_recovery();
+                else if (!index) stage_update_units_fatigue_and_recovery();
                 func_00105CC0(D_800E7AB9);
             } while (++index < steps);
         }

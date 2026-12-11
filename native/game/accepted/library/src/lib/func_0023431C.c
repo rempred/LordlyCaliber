@@ -1,5 +1,6 @@
 #include "game/battle_record_flag.h"
 #include "game/battle_roster_record.h"
+#include "game/battle_scene.h"
 #include "game/class_field_lookups.h"
 
 typedef struct BattleChild {
@@ -9,11 +10,10 @@ typedef struct BattleChild {
     s32 resource_44;
 } BattleChild;
 
-extern u8 *g_battle_scene_context;
 extern s32 func_0022257C(void *resource, s32 command, s32 *out);
 extern void func_0021D25C(s32, s32, void *, s32, s32);
 extern void func_0021D230(s32, s32, void *, s32);
-extern u8 func_0020D434(s32);
+extern u8 battle_formation_row_to_rank(s32);
 extern s32 battle_actor_has_flag_10(void *);
 extern s32 func_002015C8(s32, s32, s32, s32);
 extern void func_002248B0(u8 *, s32);
@@ -34,7 +34,7 @@ static inline void change_secondary_class(BattleRosterRecord *actor, int new_cla
     actor->equipment_slot_3 = D_8016E084(actor->primary_class_id.bytes.low, (u8)new_class);
     actor->action_limit = (u8)D_8016E338(actor->primary_class_id.bytes.low,
                                           actor->secondary_class_id.bytes.low,
-                                          func_0020D434(actor->formation_row));
+                                          battle_formation_row_to_rank(actor->formation_row));
     resource_flag = battle_actor_is_side_one(actor);
     resource_key = func_002015C8(actor->primary_class_id.word, new_class,
                               resource_flag, battle_actor_has_flag_10(actor));
@@ -53,8 +53,7 @@ void func_0023431C(BattleRosterRecord *actor, int time, int new_class)
     time += func_0022257C(resource, 0x11, 0);
     time += func_0022257C(resource, 0x12, 0);
     for (slot = 0; slot < 20; ++slot) {
-        int offset = slot * sizeof(BattleRosterRecord) + 0x1C4;
-        BattleRosterRecord *row = (BattleRosterRecord *)(g_battle_scene_context + offset);
+        BattleRosterRecord *row = &g_battle_scene_context->roster[slot];
         if (row->primary_class_id.word == 0) {
             break;
         }

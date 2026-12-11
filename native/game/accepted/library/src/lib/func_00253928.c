@@ -48,7 +48,7 @@ s32 func_00253928(u16 message, P01BytePairState *state)
         }
         func_0024DC20(value, (struct Dc20InputRecord *)(p01_data_80209B38), 3);
         func_0024E9BC(0, state->value_00, 0x73);
-        func_0025DAB0(state->value_01, p01_data_80209B80);
+        func_0025DAB0(state->value_01, (const Func0025DAB0Input *)p01_data_80209B80);
         func_00262C64(0xE, 0x1001);
         break;
     case 0x1001:

@@ -1,12 +1,7 @@
-typedef unsigned char u8;
-typedef signed short s16;
-typedef unsigned short u16;
-typedef signed int s32;
-typedef unsigned int u32;
+#include "game/battle_scene.h"
 typedef struct {
     u8 b[8];
 } Col222;
-extern u8 *g_battle_command_stream;
 u8 **D_801C8FE8(s32 i);
 s32 D_801C8E30(u8 **u);
 void D_8020B1E0(u8 mode, s16 *in, u16 *out);
@@ -20,10 +15,10 @@ void func_00222CA8(s16 id) {
     u8 *o;
     u16 out[4];
     s16 in[12];
-    if (g_battle_command_stream == ((void *)0) || g_battle_command_stream[0x822] == 0) {
+    if (g_battle_command_stream == ((void *)0) || g_battle_command_stream->field_822 == 0) {
         return;
     }
-    if (g_battle_command_stream[0x821] != id) {
+    if (g_battle_command_stream->field_821 != id) {
         return;
     }
     for (i = 0; i < 20; i++) {
@@ -59,5 +54,5 @@ void func_00222CA8(s16 id) {
             *(Col222 *)(u[7] + 0x36) = *(Col222 *)(u[0] + 0x36);
         }
     }
-    g_battle_command_stream[0x822] = 0;
+    g_battle_command_stream->field_822 = 0;
 }

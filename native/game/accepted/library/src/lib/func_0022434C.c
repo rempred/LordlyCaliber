@@ -1,5 +1,5 @@
-typedef unsigned char u8;
-typedef signed int s32;
+#include "game/battle_scene.h"
+
 typedef struct {
     u8 unk00[0x40];
     s32 flags;
@@ -10,23 +10,22 @@ void D_801D9F60(s32 a, s32 b, s32 c, s32 d);
 void func_00224004(u8 *m, s32 a, s32 pos, s32 c, s32 d, u8 f, s32 g, s32 h, s32 k);
 void D_801D9F8C(s32 a, s32 b, s32 c, s32 d, s32 e);
 void func_00224004(u8 *m, s32 a, s32 pos, s32 c, s32 d, u8 f, s32 g, s32 h, s32 k);
-extern u8 *g_battle_scene_context;
 void func_0022434C(u8 *m, s32 a, s32 pos, s32 c, s32 d, s32 e) {
-    u8 *busy[6];
+    BattleRosterRecord *busy[6];
     s32 n = 0;
     s32 i;
-    u8 *u;
+    BattleRosterRecord *u;
     s32 line;
-    u8 *base;
+    BattleSceneContext *base;
     ((Msg21 *)m)->w94 = pos;
     for (i = 0; i < 20; i++) {
-        u = g_battle_scene_context + 0x1C4 + i * 0xF8;
-        if ((*(s32 *)((u8 *)(u) + (0x40))) & 0x2000) {
+        u = &g_battle_scene_context->roster[i];
+        if (u->battle_flags & 0x2000) {
             busy[n++] = u;
         }
     }
     for (i = 0; i < n; i++) {
-        s32 t = ((Msg21 *)busy[i])->w94;
+        s32 t = busy[i]->scheduled_time;
         if (((Msg21 *)m)->w94 < t) {
             ((Msg21 *)m)->w94 = t;
         }
@@ -39,9 +38,9 @@ void func_0022434C(u8 *m, s32 a, s32 pos, s32 c, s32 d, s32 e) {
     i = 0;
     base = g_battle_scene_context;
     for (; i < 20; i++) {
-        u = base + 0x1C4 + i * 0xF8;
-        if ((*(s32 *)((u8 *)(u) + (0x48))) == 0 && (*(s32 *)((u8 *)(u) + (0x4C))) == 0) {
-            (*(s32 *)((u8 *)(u) + (0x4C))) = 1;
+        u = &base->roster[i];
+        if (u->primary_class_id.word == 0 && u->secondary_class_id.word == 0) {
+            u->secondary_class_id.word = 1;
             break;
         }
     }

@@ -11,17 +11,18 @@
 */
 #include "game/cutscene_audio_envelope.h"
 #include "game/cutscene_dialogue_handlers.h"
+#include "game/cutscene_scene.h"
 
 typedef float f32;
-void func_00019e10();
-void func_00019fc0();
+void func_00019e10(void);
+void func_00019fc0(void);
 void func_0001a050(void);
 void chaos_frame_adjust(s8);
 s32 event_flag_test(s16);
-void func_000466f4();
+void func_000466f4(void);
 s32 func_00048024(void);
-void func_00048294();
-void func_0004ecfc();
+void func_00048294(void);
+void func_0004ecfc(void);
 s32 func_0026285C(void *, u16);
 void cutscene_sound_handle_request(s32, s32, s32);
 void func_002831E0(s32, s32);
@@ -30,15 +31,15 @@ void func_00283564(s32, s32, s32, s32);
 void func_00283654(void);
 s32 func_00283694(void);
 void func_002836A4(void);
-s32 func_002836C8(s32);
+s32 cutscene_panel_get_status(s32);
 void func_00283740(void);
-void func_00283748(s32);
-void func_002838AC(s32, s32, s32, s32, s32, s32);
-void func_002839A8();
-s32 func_002839C4(void);
+void cutscene_panel_free_slot(s32);
+void cutscene_fade_start(s32, s32, s32, s32, s32, s32);
+void cutscene_fade_stop(void);
+s32 cutscene_fade_get_remaining(void);
 void func_00283B30(void);
 s32 func_00283E14(s32);
-void func_00283FA8(s32, s32);
+void cutscene_script_load(s32, s32);
 s32 func_002861C8(s32 *nesting, s32 cursor, s32 *stream, s32 value, s32 skip, s32 scan_mode);
 s32 func_002864F8(s32);
 void func_0029A4C0(s32 *);
@@ -53,42 +54,42 @@ s32 func_0029C19C(void);
 void func_0029C5A0(s32, s32);
 void func_0029D790(s32, s32, s32, s32, f32, f32, f32, u8, u8);
 void func_0029DEC8(s32, f32, s32);
-s32 func_0029DF04(s32);
+s32 cutscene_actor_get_pose_opcode(s32);
 s32 func_0029FF74(s32);
 void func_002A053C(s32);
 u8 func_002A05DC(s32);
-void func_002A05EC(s32);
+void cutscene_actor_free(s32);
 s32 func_002A08C0(s32, s32, s32, s32, f32, f32, f32, s32, s32);
 void cutscene_start_actor_motion(s32, f32, f32, f32, f32, s32, s32);
-s32 func_002A13C4(s32);
+s32 cutscene_actor_get_motion_remaining(s32);
 void func_002A1610(s32, f32, f32, f32);
-void func_002A175C(s32, s32);
-void func_002A2C78();
+void cutscene_actor_set_alpha(s32, s32);
+void func_002A2C78(void);
 void *func_002A7010(s32, f32, f32, f32);
 s32 func_8022A428(s32, s32 *);
 void func_00289D04(void);
-void func_00289D24();
-s32 func_00289E88();
-void func_0028b088();
-void func_0028B218();
-void func_0028B264();
+void func_00289D24(void);
+s32 func_00289E88(void);
+void func_0028b088(void);
+void func_0028B218(void);
+void func_0028B264(void);
 void func_0028B348(void);
 void func_0028F918(u8);
 void func_002907E8(s32);
 s32 func_002907F8(void);
 void func_00290810(s32);
 void func_00290C50(s32, s32, s32, s32, s32, s32);
-s32 func_002910DC();
-void func_002AE4DC();
+s32 func_002910DC(void);
+void func_002AE4DC(void);
 void func_002A91E4(f32, f32, f32, f32, s32);
-s32 func_002A92C8();
+s32 cutscene_camera_get_transform_remaining(void);
 s32 func_002A9364(s32, s32, s32, s32, s32, s32, u8, u8);
 s32 func_002A98C4(s32);
 void func_002AF3EC(s32, s32);
 void func_002AF5C4(void);
 void func_002AAC60(s32);
 s32 func_002AB4DC(void);
-void func_00297CC8(s32, s32);
+void cutscene_panel_open(s32, s32);
 void func_002AB508(s32);
 s32 func_002B1014(void);
 s32 func_002ABB3C(s32, s32, s32);
@@ -106,7 +107,7 @@ s32 func_002AD420(void);
 void func_002AD434(s32, s32);
 void func_00299CA8(u8, s32);
 void func_002AD6D0(s32, s32, s32, s32, s32, s32);
-s32 func_002ADA20();
+s32 func_002ADA20(void);
 void func_002B3798(u8, u8, u8);
 s32 func_002B38A0(void);
 void func_002B4104(void);
@@ -136,19 +137,18 @@ extern f32 D_801D0768;
 extern s32 D_801D07D0;
 extern s32 D_801D07D8;
 extern f32 D_801D0814;
-extern s32 D_8022A950;
+extern s32 g_cutscene_script_cursor;
 extern s32 D_8022A954;
-extern s32 * D_8022A958;
-extern s32 * D_8022A95C;
+extern s32 * g_cutscene_script_stream;
+extern s32 * g_cutscene_saved_script_stream;
 extern s8 D_8022A960;
-extern void * D_8022A970;
-extern void * g_cutscene_scene_manager;
+extern void * g_cutscene_dispatch_state;
 extern s32 D_8022A990;
 extern s16 D_8022A994;
 extern s8 D_8022A998;
 extern u8 D_8022A99A;
 extern s8 D_8022AC80;
-extern void * D_8023DE34;
+extern void * g_cutscene_panel_params;
 
 s32 func_00284288(void) {
     u16 code_choices[2];
@@ -240,10 +240,10 @@ s32 func_00284288(void) {
     void *args_7;
     void *args_14;
     void *args_1e;
-    stream = D_8022A958;
+    stream = g_cutscene_script_stream;
     stream_selector = 0xFF;
     scan_mode = 0;
-    cursor = D_8022A950;
+    cursor = g_cutscene_script_cursor;
     stop_requested = 0;
     state_scan_mode = 0;
     nesting = 0;
@@ -285,12 +285,12 @@ s32 func_00284288(void) {
         case 0x5:
             args_5 = (*(s32 *)((s8 *)(((s32 *)(cursor * 4 + (s32)stream))) + (4)));
             cursor += 1;
-            func_002A0548(args_5);
+            cutscene_dialogue_close_window(args_5);
             break;
         case 0x6:
             args_6 = (*(s32 *)((s8 *)(((s32 *)(cursor * 4 + (s32)stream))) + (4)));
             cursor += 1;
-            func_002A0374(args_6);
+            cutscene_dialogue_resume_window(args_6);
             break;
         case 0x7:
             args_7 = (s32 *)(cursor * 4 + (s32)stream);
@@ -322,22 +322,22 @@ s32 func_00284288(void) {
             break;
         case 0xF:
             scan_mode = 1;
-            command_result = func_0029DF04(*(s32 *)((s8 *)(((s32 *)(cursor * 4 + (s32)stream))) + (0xC)));
+            command_result = cutscene_actor_get_pose_opcode(*(s32 *)((s8 *)(((s32 *)(cursor * 4 + (s32)stream))) + (0xC)));
             break;
         case 0x10:
             scan_mode = 1;
-            command_result = func_002A0354(*(s32 *)((u8 *)command_address + 0xC));
+            command_result = cutscene_dialogue_query_window(*(s32 *)((u8 *)command_address + 0xC));
             break;
         case 0x11:
             scan_mode = 1;
-            command_result = func_002A13C4(*(s32 *)((s8 *)(((s32 *)(cursor * 4 + (s32)stream))) + (0xC)));
+            command_result = cutscene_actor_get_motion_remaining(*(s32 *)((s8 *)(((s32 *)(cursor * 4 + (s32)stream))) + (0xC)));
             break;
         case 0x12:
             break;
         case 0x13:
             args_13 = (*(s32 *)((s8 *)(((s32 *)(cursor * 4 + (s32)stream))) + (4)));
             cursor += 1;
-            func_002A05EC(args_13);
+            cutscene_actor_free(args_13);
             break;
         case 0x14:
             args_14 = (s32 *)(cursor * 4 + (s32)stream);
@@ -374,7 +374,7 @@ s32 func_00284288(void) {
         case 0x1B:
             args_1b = (s32 *)(cursor * 4 + (s32)stream);
             cursor += 6;
-            func_002838AC(
+            cutscene_fade_start(
                 *(s32 *)((u8 *)args_1b + 4),
                 *(s32 *)((u8 *)args_1b + 8),
                 *(s32 *)((u8 *)args_1b + 0xC),
@@ -391,7 +391,7 @@ s32 func_00284288(void) {
             break;
         case 0x1D:
             cursor += 2;
-            func_002A1690(*(s32 *)((u8 *)command_address + 4), *(s32 *)((u8 *)command_address + 8));
+            cutscene_actor_set_scale(*(s32 *)((u8 *)command_address + 4), *(s32 *)((u8 *)command_address + 8));
             break;
         case 0x1E:
             args_1e = (s32 *)(cursor * 4 + (s32)stream);
@@ -491,7 +491,7 @@ s32 func_00284288(void) {
             if (D_8018FC19 != 2) {
                 break;
             }
-            command_result = func_002A92C8();
+            command_result = cutscene_camera_get_transform_remaining();
             scan_mode = 0;
             break;
         case 0x30:
@@ -628,7 +628,7 @@ s32 func_00284288(void) {
         case 0x48:
             args_48 = (s32 *)(cursor * 4 + (s32)stream);
             cursor += 2;
-            func_002A175C(*(s32 *)((u8 *)args_48 + 4), *(s32 *)((u8 *)args_48 + 8));
+            cutscene_actor_set_alpha(*(s32 *)((u8 *)args_48 + 4), *(s32 *)((u8 *)args_48 + 8));
             break;
         case 0x49:
             args_49 = (s32 *)(cursor * 4 + (s32)stream);
@@ -703,7 +703,7 @@ s32 func_00284288(void) {
             break;
         case 0x59:
             args_59 = (*(s32 *)((s8 *)(((s32 *)(cursor * 4 + (s32)stream))) + (4)));
-            D_8022A950 = func_8022A428(args_59, stream);
+            g_cutscene_script_cursor = func_8022A428(args_59, stream);
             return 0;
         case 0x5C:
             cursor += 1;
@@ -763,7 +763,7 @@ s32 func_00284288(void) {
             break;
         case_62_join_341:
             cursor += 2;
-            func_00297CC8(*(s32 *)((u8 *)args_62 + 4), value_62);
+            cutscene_panel_open(*(s32 *)((u8 *)args_62 + 4), value_62);
             break;
         case 0x63:
             args_63 = (s32 *)(cursor * 4 + (s32)stream);
@@ -808,17 +808,17 @@ s32 func_00284288(void) {
         case 0x6A:
             scan_mode = 1;
             func_00283740();
-            command_result = func_002836C8(*(s32 *)((s8 *)(((s32 *)(cursor * 4 + (s32)stream))) + (0xC)));
+            command_result = cutscene_panel_get_status(*(s32 *)((s8 *)(((s32 *)(cursor * 4 + (s32)stream))) + (0xC)));
             break;
         case 0x6B:
             args_6b = (*(s32 *)((s8 *)(((s32 *)(cursor * 4 + (s32)stream))) + (4)));
             cursor += 1;
-            func_00283748(args_6b);
+            cutscene_panel_free_slot(args_6b);
             break;
         case 0x6C:
             args_6c = (*(s32 *)((s8 *)(((s32 *)(cursor * 4 + (s32)stream))) + (4)));
             cursor += 1;
-            func_002B4990(args_6c);
+            cutscene_edges_init(args_6c);
             break;
         case 0x6D:
             func_002B4B88();
@@ -883,21 +883,21 @@ s32 func_00284288(void) {
             break;
         case 0x7C:
             cursor += 1;
-            *(s8 *)((u8 *)g_cutscene_scene_manager + 0x1CB0) = (s8) *(s32 *)((u8 *)command_address + 4);
+            g_cutscene_scene_manager->layer_1CB0 = (s8) *(s32 *)((u8 *)command_address + 4);
             break;
         case 0x7D:
-            func_002839A8();
+            cutscene_fade_stop();
             D_8022A998 = 1;
             return 0;
         case 0x7E:
-            func_002839A8();
+            cutscene_fade_stop();
             break;
         case 0x7F:
-            command_result = func_002839C4();
+            command_result = cutscene_fade_get_remaining();
             scan_mode = 0;
             break;
         case 0x80:
-            { void *record = *(void **)((u8 *)g_cutscene_scene_manager + 0x1A48);
+            { void *record = g_cutscene_scene_manager->grid;
                 u8 value = *(u8 *)(cursor * 4 + (s32)stream + 7);
                 cursor++;
                 *(s16 *)((u8 *)record + 4) = value;
@@ -920,7 +920,7 @@ s32 func_00284288(void) {
             break;
         case 0x86:
             func_0028B348();
-            *(s8 *)((u8 *)D_8023DE34 + 0x66) = 0;
+            *(s8 *)((u8 *)g_cutscene_panel_params + 0x66) = 0;
             break;
         case 0x87:
             command_result = func_002907F8();
@@ -1037,7 +1037,7 @@ s32 func_00284288(void) {
         case 0xAA:
             code_choices[0] = 0x1009;
             code_choices[1] = 0x1005;
-            value_aa = *(s32 *)((u8 *)g_cutscene_scene_manager + 0);
+            value_aa = (s32)g_cutscene_scene_manager->field_0000;
             if (value_aa != 0) {
                 func_0026285C((void *)value_aa, code_choices[*(s32 *)((s8 *)(command_address) + (4))]);
             }
@@ -1068,7 +1068,7 @@ s32 func_00284288(void) {
             scan_mode = 0;
             break;
         case 0xB2:
-            value_b2 = D_8022A970;
+            value_b2 = g_cutscene_dispatch_state;
             if (value_b2 == 0) {
                 goto case_b2_join_415;
             }
@@ -1077,7 +1077,7 @@ s32 func_00284288(void) {
         case_b2_join_415:
             break;
         case 0xB3:
-            value_b3 = D_8022A970;
+            value_b3 = g_cutscene_dispatch_state;
             if (value_b3 == 0) {
                 goto case_b3_join_419;
             }
@@ -1088,7 +1088,7 @@ s32 func_00284288(void) {
         case 0xB4:
             args_b4 = (s32 *)(cursor * 4 + (s32)stream);
             cursor += 4;
-            func_00283224(
+            cutscene_audio_envelope_start(
                 *(s32 *)((u8 *)args_b4 + 4),
                 *(s32 *)((u8 *)args_b4 + 8),
                 *(s32 *)((u8 *)args_b4 + 0xC),
@@ -1112,12 +1112,12 @@ s32 func_00284288(void) {
             break;
         case 0xB7:
             func_0028b088();
-            *(s8 *)((u8 *)D_8023DE34 + 0x66) = 2;
+            *(s8 *)((u8 *)g_cutscene_panel_params + 0x66) = 2;
             break;
         case 0xB8:
             func_0028B218();
         case_b8_join_429:
-            *(s8 *)((u8 *)D_8023DE34 + 0x66) = 1;
+            *(s8 *)((u8 *)g_cutscene_panel_params + 0x66) = 1;
             break;
         case 0xBB:
             { s32 next_id;
@@ -1128,9 +1128,9 @@ s32 func_00284288(void) {
                 D_8022A994 = value_bb;
                 D_8022AC80 = func_00283E14(value_bb);
                 next_id = (s32) D_8022A994;
-                resource_free(D_8022A958);
-                D_8022A958 = 0;
-                func_00283FA8(next_id, 0);
+                resource_free(g_cutscene_script_stream);
+                g_cutscene_script_stream = 0;
+                cutscene_script_load(next_id, 0);
                 return 0;
             }
         case 0xBC:
@@ -1217,7 +1217,7 @@ s32 func_00284288(void) {
             if (stop_requested != 1) {
                 goto case_80000000_join_459;
             }
-            D_8022A950 = (s32) (cursor + 1);
+            g_cutscene_script_cursor = (s32) (cursor + 1);
         case_80000000_join_459:
             if (next_stream_selector == 0xFE) {
                 goto case_80000000_join_462;
@@ -1225,23 +1225,23 @@ s32 func_00284288(void) {
             if (next_stream_selector == 0xFF) {
                 goto case_80000000_join_463;
             }
-            func_00283FA8(next_stream_selector, 1);
+            cutscene_script_load(next_stream_selector, 1);
             cursor = -1;
-            stream = D_8022A958;
+            stream = g_cutscene_script_stream;
             stream_selector = 0xFF;
             continue;
         case_80000000_join_462:
-            resource_free(D_8022A958);
+            resource_free(g_cutscene_script_stream);
             { s32 previous_cursor = D_8022A954;
-                previous_stream = D_8022A95C;
-                D_8022A958 = 0;
-                D_8022A950 = 0;
-                D_8022A95C = 0;
-                D_8022A950 = previous_cursor;
-                D_8022A958 = previous_stream;
+                previous_stream = g_cutscene_saved_script_stream;
+                g_cutscene_script_stream = 0;
+                g_cutscene_script_cursor = 0;
+                g_cutscene_saved_script_stream = 0;
+                g_cutscene_script_cursor = previous_cursor;
+                g_cutscene_script_stream = previous_stream;
             }
         case_80000000_join_463:
-            value_80000000 = D_8022A970;
+            value_80000000 = g_cutscene_dispatch_state;
             if (value_80000000 == 0) {
                 return 0;
             }
@@ -1249,7 +1249,7 @@ s32 func_00284288(void) {
                 return 0;
             }
             *(u8 *)((u8 *)value_80000000 + 0x840) = 0U;
-            D_8022A950 = func_8022A428(0x3039, stream);
+            g_cutscene_script_cursor = func_8022A428(0x3039, stream);
             return 0;
         case 0x80000001:
             return -1;
@@ -1258,9 +1258,9 @@ s32 func_00284288(void) {
             break;
         case 0x80000003:
             { s32 next_id = *(s32 *)((u8 *)command_address + 4);
-                resource_free(D_8022A958);
-                D_8022A958 = 0;
-                func_00283FA8(next_id, 0);
+                resource_free(g_cutscene_script_stream);
+                g_cutscene_script_stream = 0;
+                cutscene_script_load(next_id, 0);
                 return 0;
             }
         case 0x80000004:
@@ -1307,7 +1307,7 @@ s32 func_00284288(void) {
                 (f32) *(s32 *)((u8 *)args_80000009 + 0xC) / 1000.0f,
                 (f32) *(s32 *)((u8 *)args_80000009 + 0x10) / 1000.0f);
             D_801CFC70 = 2;
-            *(void **)((u8 *)g_cutscene_scene_manager + 0) = value_80000009;
+            g_cutscene_scene_manager->field_0000 = (u32)value_80000009;
             break;
         case 0x8000000A:
             if (D_801CFC70 != -1) {

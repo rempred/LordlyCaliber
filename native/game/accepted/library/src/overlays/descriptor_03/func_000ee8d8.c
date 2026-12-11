@@ -30,7 +30,7 @@ typedef struct {
     float opacity;
 } SceneDraw;
 extern SceneDraw *D_801ABA58;
-extern DynE *D_800E9BE0;
+extern DynE *g_active_frame_buffers;
 #include "game/ovl04_window_records.h"
 extern Scene D_800E7A30;
 extern u8 D_800E7AB8[], D_800E7ABB, D_800C4808;
@@ -50,7 +50,7 @@ extern void *resource_alloc(u32 size);
 extern void *resource_free(void *ptr);
 extern void boot_display_list_color_rect_packet_emit(u16, s16, s16, s16, s16);
 extern void boot_display_list_transform_record_emit(Camera *);
-extern void func_00008A74(s32, s32, s32, s32);
+extern void func_00008A74(s16, s16, s16, s16);
 extern float sinf(float);
 extern void func_000224a0(float m[4][4], float, float, float, float, float, float, float);
 extern void func_00022e90(float m[4][4], float, float, float);
@@ -69,7 +69,7 @@ extern void func_000F0F64(u8, u8, u8, u8, u8, u16, u16, u16, u16);
 #define FLAGS (D_8018F818[*D_800E7AB8][0])
 #define SYNC() COMBAT_DRAW_PAIR(0xE7000000, 0)
 #define PHYSICAL(p) ((u32)(p) - 0x80000000U)
-#define POOL_MATRIX(i) (&D_800E9BE0->mtx[(i)])
+#define POOL_MATRIX(i) (&g_active_frame_buffers->mtx[(i)])
 #define LIGHTS() { \
     COMBAT_DRAW_PAIR(0xDB020000, 24); \
     COMBAT_DRAW_PAIR(0xDC08060A, (u32)(D_801ABA40 + 8)); \
@@ -171,11 +171,11 @@ void func_000ee8d8(int slot)
         COMBAT_DRAW_PAIR(0xFB000000, (u32)D_801ABA58->environment[0] << 24 |
             D_801ABA58->environment[1] << 16 | D_801ABA58->environment[2] << 8 | D_801ABA58->environment[3]);
     }
-    if (FLAGS & 0x4000) func_000F1D54(D_800E9BE0);
-    if (FLAGS & 0x2000) func_000F1EE4(D_800E9BE0);
+    if (FLAGS & 0x4000) func_000F1D54(g_active_frame_buffers);
+    if (FLAGS & 0x2000) func_000F1EE4(g_active_frame_buffers);
     if ((FLAGS & 0x8000) && D_801ABA58->fogVisible && !(D_8018F53F & 1) &&
         ((FLAGS & 0x4000) || (FLAGS & 0x2000)) && !(D_800E7ABB & 1))
-        func_000F2478(D_800E9BE0, D_801ABA58->fogX, D_801ABA58->fogZ);
+        func_000F2478(g_active_frame_buffers, D_801ABA58->fogX, D_801ABA58->fogZ);
     if (FLAGS & 0x20000) func_000f6340();
     if (FLAGS & 0x10000) {
         LIGHTS();

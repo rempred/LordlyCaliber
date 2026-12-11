@@ -23,7 +23,7 @@ typedef struct {
 } Slot1CE;
 extern Slot1CE *D_801B80C0;
 s32 D_80170794(s32 flag);
-void func_001D30B8(void) {
+void func_001D30B8(s32 opacity) {
     SizeCE *s = D_801B80C0[12].data;
     SizeCE *t;
     { Gfx *_g = (Gfx *)(gTitleCardDisplayListCursor++); _g->w0 = (((unsigned int)(((unsigned int)(0xE3) & ((0x01 << (8)) - 1)) << (24))) | ((unsigned int)(((unsigned int)(32 - (14) - (2)) & ((0x01 << (8)) - 1)) << (8))) | ((unsigned int)(((unsigned int)((2) - 1) & ((0x01 << (8)) - 1)) << (0)))); _g->w1 = (unsigned int)((2 << 14)); };

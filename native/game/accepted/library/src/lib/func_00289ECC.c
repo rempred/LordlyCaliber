@@ -1,6 +1,6 @@
 #include "game/chapter_card.h"
 
-extern void func_80080998(void *destination, void *source, s32 size);
+#include "game/boot_memory_copy.h"
 extern s32 func_0002CBCC(void);
 
 static inline u8 revealActive(void)

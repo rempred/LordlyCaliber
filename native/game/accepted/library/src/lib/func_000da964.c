@@ -3,8 +3,8 @@
 void func_000c43d8(u8 squad);
 s32 func_000bd26c(s32 legion);
 s32 func_000bd318(s32 legion);
-void func_000bb0cc(void);
-void func_000bafa0(void);
+void army_org_compact_legion_order(void);
+void army_org_compact_squad_order(void);
 void func_000badd4(void);
 u16 func_000bacec(void);
 
@@ -25,8 +25,8 @@ void func_000da964(u16 legion)
     }
     row->field_0A = func_000bd26c(legion);
     row->field_0B = func_000bd318(legion);
-    func_000bafa0();
-    func_000bb0cc();
+    army_org_compact_squad_order();
+    army_org_compact_legion_order();
     func_000badd4();
     func_000bacec();
 }

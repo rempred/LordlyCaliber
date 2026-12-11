@@ -21,7 +21,7 @@ extern void *D_800A8204[3];
 void func_0001b650(void *src, void *dst);
 void func_0001b3a0(void (*)(struct NUScTask_s *));
 void func_00243228(struct NUScTask_s *);
-extern inline void BgFramePair(u8 *o) {
+static inline void BgFramePair(u8 *o) {
     func_00019e10();
     o[0] = 0;
     o[1] = 1;

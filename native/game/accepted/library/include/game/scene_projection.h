@@ -15,8 +15,8 @@ int func_00201B38(int index);
 void func_00210200(float *output, float *point, float matrix[4][4],
                    float *target, float *eye, float *up, float angle);
 
-void func_0029CBDC(float *screen, SceneVec3f *point, float model[4][4],
+void cutscene_camera_project_point(float *screen, SceneVec3f *point, float model[4][4],
                    SceneVec3f *at, SceneVec3f *eye, SceneVec3f *up, float angle);
-void func_002A1484(SceneVec3f *point, float *screen, void *fixedModel, CamF63 *camera);
+void cutscene_camera_project_point_fixed(SceneVec3f *point, float *screen, void *fixedModel, CamF63 *camera);
 
 #endif

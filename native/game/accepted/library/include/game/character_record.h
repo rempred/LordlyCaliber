@@ -3,6 +3,24 @@
 
 #include "common/types.h"
 
+#define PLAYER_CHARACTER_TABLE_COUNT         100
+#define PLAYER_CHARACTER_UNDEAD_REVIVE_LIMIT 0x5F
+
+#define CLASS_ID_NONE         0x00
+#define CLASS_ID_ANGEL_KNIGHT 0x24
+#define CLASS_ID_ZOMBIE_MALE  0x2D
+#define CLASS_ID_UNDEAD_FIRST 0x2D /* Male/Female Zombie, Skeleton, Ghost */
+#define CLASS_ID_UNDEAD_END   0x31
+
+#define CHARACTER_STATUS_SQUAD_LEADER 0x02
+#define CHARACTER_STATUS_PETRIFIED    0x04
+
+/* ROM 0x3188AE: 1-based class bitfield table (low nibble: status immunities;
+ * upper bits: post-battle Angel Knight / Zombie transformation eligibility). */
+#define CLASS_FLAGS_RESOURCE_OFFSET          0x3188AE
+#define CLASS_FLAG_TRANSFORM_ELIGIBLE        0x10
+#define CLASS_FLAG_TRANSFORM_REPLACE_PRIMARY 0x20
+
 /* The common character row. Some tables append four bytes after this prefix. */
 typedef struct CharacterRecord {
     u8 name[0x11];

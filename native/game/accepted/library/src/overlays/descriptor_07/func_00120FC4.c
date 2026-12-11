@@ -7,7 +7,7 @@ extern f32 D_801F0D9C;
 extern volatile f32 D_801F0D98;
 extern volatile f32 D_801F0DA0;
 extern volatile f32 D_801F0DA4;
-extern inline s32 CellP120(f32 x, f32 z) {
+static inline s32 CellP120(f32 x, f32 z) {
     f32 z0 = *(volatile f32 *)&D_801F0D9C;
     f32 x0;
     z -= z0;

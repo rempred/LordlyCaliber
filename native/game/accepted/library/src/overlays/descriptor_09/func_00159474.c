@@ -41,7 +41,7 @@ extern s8 D_801F1039[];
 
 /* Build the compact selection entries for the ordered unit indices. */
 u8 func_00159474(SortRec *previous_entries, s32 primary_pool_count,
-                 CompactSelectionEntry *entries, DisplayUnit **units)
+                 CompactSelectionEntry *entries, MapUnit **units)
 {
     s32 *ordered_units = ((s32 **)g_scenario_resource_containers)[1];
     void *extra_record = ((void **)g_scenario_resource_containers)[0];
@@ -49,7 +49,7 @@ u8 func_00159474(SortRec *previous_entries, s32 primary_pool_count,
     u8 source_id = 0;
     s8 list_index;
     s8 entry_index;
-    DisplayUnit *priority_unit;
+    MapUnit *priority_unit;
 
     list_index = 0;
     entry_index = 0;
@@ -57,14 +57,14 @@ u8 func_00159474(SortRec *previous_entries, s32 primary_pool_count,
         u8 unit_index = LIST_UNIT_INDEX(ordered_units, list_index);
         s8 member_slot = 0;
         /* Keep the unit slot stride first in KMC's address add. */
-        DisplayUnit **initial_slot = (DisplayUnit **)((u32)unit_index * (u32)sizeof(*units) + (u32)units);
-        u8 group_id = (*initial_slot)->field_04[0];
-        DisplayUnit **unit_slot = initial_slot;
+        MapUnit **initial_slot = (MapUnit **)((u32)unit_index * (u32)sizeof(*units) + (u32)units);
+        u8 group_id = (*initial_slot)->squad_index;
+        MapUnit **unit_slot = initial_slot;
         const u8 *group_members_base = (const u8 *)D_801971F2;
         u32 group_offset = (u32)group_id * sizeof(DisplayGroupRecord);
         const DisplayGroupRecord *group = (const DisplayGroupRecord *)(group_members_base + group_offset);
         s8 pinned_slot;
-        DisplayUnit *unit;
+        MapUnit *unit;
         /* Keep the indexed record offset first in both alternate-pool address adds. */
         void *record_data = g_scenario_character_records;
 
@@ -85,7 +85,7 @@ u8 func_00159474(SortRec *previous_entries, s32 primary_pool_count,
                     {
                         u32 group_source;
 
-                        /* KMC schedules the byte read and kind store before the ID mask. */
+                        /* KMC barrier: preserves byte load and kind store scheduling. */
                         do {
                             group_source = ((const u8 *)g_squad_records)[group_offset];
                             entry->record_kind = 0;

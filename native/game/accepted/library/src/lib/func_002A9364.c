@@ -1,4 +1,6 @@
+#include "game/battle_scene.h"
 #include "game/class_field_lookups.h"
+#include "game/cutscene_scene.h"
 typedef float f32;
 
 enum {
@@ -38,28 +40,6 @@ typedef struct Actor {
     u8 sourceIndex;
 } Actor;
 
-typedef struct Scene {
-    u8 pad_00[0x18];
-    Actor *actors[SCENE_SLOT_COUNT];
-} Scene;
-
-typedef struct BodyUnit {
-    u8 pad_00[0x36];
-    u16 equipment[4];
-    u8 pad_3E[0xA];
-    s32 classId;
-    s32 variant;
-    u8 pad_50[0xA8];
-} BodyUnit;
-
-typedef struct Resident {
-    u8 pad_000[0x1C4];
-    /* This view supplies the row stride. The observed index is a full byte. */
-    BodyUnit units[0];
-} Resident;
-
-extern Scene *g_cutscene_scene_manager;
-extern Resident *g_battle_scene_context;
 extern s32 D_801CE8FC;
 extern int func_0029EAFC(struct SceneActor *, u8, u8);
 extern s32 func_0020C120(void *unit);
@@ -71,7 +51,7 @@ extern void func_8022E9E8(Actor *actor);
 
 static __inline__ u8 classify_body(Actor *actor, Actor *parent, s32 checkParent)
 {
-    BodyUnit *unit;
+    BattleRosterRecord *unit;
     s32 kind;
     u8 unitIndex;
 
@@ -80,8 +60,8 @@ static __inline__ u8 classify_body(Actor *actor, Actor *parent, s32 checkParent)
         if (checkParent && unitIndex != parent->unitIndex) {
             return 0;
         }
-        unit = &g_battle_scene_context->units[unitIndex];
-        if (unit->classId != 0) {
+        unit = &g_battle_scene_context->roster[unitIndex];
+        if (unit->primary_class_id.word != 0) {
             kind = func_0020C120(unit);
             if (kind == 1) {
                 if (actor->sourceIndex == kind) {
@@ -103,7 +83,7 @@ static __inline__ u8 find_unused_index(void)
 
     for (row = 0; row < SCENE_SLOT_COUNT; row++) {
         for (scan = 0; scan < SCENE_SLOT_COUNT; scan++) {
-            other = g_cutscene_scene_manager->actors[scan];
+            other = (Actor *)g_cutscene_scene_manager->actors[scan];
             if (other != 0 && other->unitIndex == row) {
                 break;
             }
@@ -125,7 +105,7 @@ s32 func_002A9364(s32 slot, s32 requestedClass, s32 requestedVariant,
     s32 field146;
     s32 equipment;
     Actor *actor;
-    BodyUnit *unit;
+    BattleRosterRecord *unit;
     s32 animation;
     u8 kind;
     s16 i;
@@ -141,7 +121,7 @@ s32 func_002A9364(s32 slot, s32 requestedClass, s32 requestedVariant,
     if (slot == -1) {
         goto done;
     }
-    actor = g_cutscene_scene_manager->actors[slot];
+    actor = (Actor *)g_cutscene_scene_manager->actors[slot];
     if (actor == 0) {
         return slot;
     }
@@ -202,16 +182,16 @@ s32 func_002A9364(s32 slot, s32 requestedClass, s32 requestedVariant,
     if (keepUnit == 0 && actor->unitIndex == UNASSIGNED_ROW) {
         actor->unitIndex = find_unused_index();
         actor->field_148 = 1;
-        unit = &g_battle_scene_context->units[actor->unitIndex];
-        unit->equipment[0] = class_get_default_equipment_slot_0((u8)classId, (u8)variant);
-        unit->equipment[1] = class_get_default_equipment_slot_1((u8)classId, (u8)variant);
-        unit->equipment[2] = class_get_default_equipment_slot_2((u8)classId, (u8)variant);
-        unit->equipment[3] = class_get_default_equipment_slot_3((u8)classId, (u8)variant);
+        unit = &g_battle_scene_context->roster[actor->unitIndex];
+        unit->equipment_slot_0 = class_get_default_equipment_slot_0((u8)classId, (u8)variant);
+        unit->equipment_slot_1 = class_get_default_equipment_slot_1((u8)classId, (u8)variant);
+        unit->equipment_slot_2 = class_get_default_equipment_slot_2((u8)classId, (u8)variant);
+        unit->equipment_slot_3 = class_get_default_equipment_slot_3((u8)classId, (u8)variant);
     } else {
-        unit = &g_battle_scene_context->units[actor->unitIndex];
+        unit = &g_battle_scene_context->roster[actor->unitIndex];
     }
-    equipment = (u16)equipment_find_weapon(unit->equipment[0], unit->equipment[1],
-                                   unit->equipment[2], unit->equipment[3]);
+    equipment = (u16)equipment_find_weapon(unit->equipment_slot_0, unit->equipment_slot_1,
+                                   unit->equipment_slot_2, unit->equipment_slot_3);
     func_00207658(&classId, &variant, &field13A, &field146, &equipment, 1);
     func_8022E9E8(actor);
 
@@ -219,7 +199,7 @@ s32 func_002A9364(s32 slot, s32 requestedClass, s32 requestedVariant,
     if (kind == 1) {
         i = 0;
         do {
-            other = g_cutscene_scene_manager->actors[i];
+            other = (Actor *)g_cutscene_scene_manager->actors[i];
             kind = classify_body(other, actor, 1);
             if (kind == 2) {
                 /* Each linked slot resolves its own inherited inputs. */
@@ -232,4 +212,3 @@ s32 func_002A9364(s32 slot, s32 requestedClass, s32 requestedVariant,
 done:
     return slot;
 }
-

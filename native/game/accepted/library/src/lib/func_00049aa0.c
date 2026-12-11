@@ -1,11 +1,11 @@
-extern void *D_8018FDC0;
+extern void *g_panel_list;
 void func_00051e10(void);
 void *func_00049aa0(void *list) {
-    void *old = D_8018FDC0;
+    void *old = g_panel_list;
     void *r;
-    D_8018FDC0 = list;
+    g_panel_list = list;
     func_00051e10();
-    r = D_8018FDC0;
-    D_8018FDC0 = old;
+    r = g_panel_list;
+    g_panel_list = old;
     return r;
 }

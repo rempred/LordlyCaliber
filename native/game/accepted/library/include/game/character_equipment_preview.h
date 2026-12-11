@@ -20,8 +20,17 @@ enum {
     PREVIEW_FLAG_CLASS_EQUIPMENT = 0x80
 };
 
+#define EQUIPMENT_INVENTORY_CAPACITY    0x116
+#define EQUIPMENT_INVENTORY_CHECK_LIMIT 0x117
+#define EQUIPMENT_INVENTORY_NOT_FOUND   0x1FF
+#define EQUIPMENT_INVENTORY_MAX_STACK   99
+#define EQUIPMENT_INVENTORY_STACK_LIMIT 100
+
 extern u8 *g_army_org_workspace;
 extern InventoryEntry g_equipment_inventory[];
+
+s32 inventory_find_equipment_index(s32 equipment_id);
+void inventory_add_and_equip_equipment(u16 equipment_id);
 
 static inline u16 get_slot_equipment(s32 selected_mode, s32 army_offset, s32 scenario_offset,
                                      u32 army_base, u32 equipment_selector_base, s32 slot_word)

@@ -66,7 +66,7 @@ s32 func_00275FF0(u16 message, P06State75FF0 *state)
         state->value_20[1].value_00 = 1;
         state->value_20[1].value_02 = 14;
         state->value_20[1].value_04 = 48;
-        state->value_1B = func_00279D58((struct P06Vec79A90 *)(first), (struct P06Vec79A90 *)(second), state->value_20);
+        state->value_1B = func_00279D58((struct P06Vec79A90 *)(first), (struct P06Vec79A90 *)(second), (u8 *)(state->value_20));
         func_00275E3C(state->value_1C);
         func_00275D8C(state->value_1C, (s32)state->value_20);
         func_00275DA0(state->value_1C, state->value_06);

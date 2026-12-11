@@ -10,7 +10,7 @@ extern Unk6 D_800AEE78[4];
 void bzero(void *p, s32 n);
 extern u16 D_800C4BF0;
 extern u8 D_800AEF9A;
-static void func_00002C4C(void);
+static void func_00002C4C(unsigned int message);
 void boot_flag_table_reset(void) {
     s32 i, j;
     for (i = 0; i < 4; i++) {
@@ -20,7 +20,7 @@ void boot_flag_table_reset(void) {
     }
     bzero(D_800AEE78, 0x18);
 }
-static void func_00002C4C(void) {
+static void func_00002C4C(unsigned int message) {
     u8 f = D_800AEF9A;
     if ((f & 1) && !(f & 4)) {
         if (f & 2) {

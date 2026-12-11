@@ -8,7 +8,7 @@ assert.equal(require('node:crypto').createHash('sha256').update(rom).digest('hex
  '571e83396bc81e70da4c0a20313d82dbd7dfe685f2c37418c8e27f927e2cc67a');
 const m=new Mips();m.load(0x8016af80,rom.subarray(0x40e80,0x66e10));
 // Placement from accepted C6BEC's qualified ROM owner, not the boot mapping.
-const owner=require('../game/accepted/rom-owners.json').sources.find(s=>s.name==='func_000c6bec');
+const owner=require('../game/accepted/rom-owners.json').sources.find(s=>s.parts.some(p=>p.code&&p.start===0xc6bec));
 const delta=owner.address-owner.parts[0].start;
 assert.equal(delta,0x801135a0);
 m.load(0xc77a8+delta,rom.subarray(0xc77a8,0xc77cc));

@@ -8,7 +8,7 @@ extern double D_801EE8A0;
 extern double D_801EE8A8;
 extern double D_801EE8B0;
 extern int func_0012E950(int);
-extern int func_0012E9F4(void *);
+extern int map_unit_find_legion_slot(void *);
 extern float func_00020bf0(float), sinf(float), hypotf(float, float);
 
 static inline float unit_distance_xz(MapUnit *first, MapUnit *second)
@@ -31,7 +31,7 @@ int stage_check_active_legion_support(MapUnit *unit, float *separation)
         return 0;
     }
     legion = &g_legion_records[func_0012E968(unit)];
-    slot = func_0012E9F4(unit);
+    slot = map_unit_find_legion_slot(unit);
     for (i = 0; i < 5; i++) {
         u8 squad = legion->squads[i];
 

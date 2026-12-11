@@ -4,13 +4,13 @@
 #include "game/character_record.h"
 #include "game/record_name_selection.h"
 
-s32 func_00040f88(u8 first, u8 second, u8 third, u8 fourth, u8 fifth);
+s32 army_resolve_squad_movement_type(u8 first, u8 second, u8 third, u8 fourth, u8 fifth);
 
 typedef struct { u8 id, count; } StockPreset;
 typedef struct { u16 id; u8 reserved, count; } Stock;
 
 extern s8 D_80196A58[], D_8019C510[];
-extern s32 D_80196A6C;
+extern s32 g_player_goth;
 extern u8 D_80196AE9, g_character_roster_order[];
 extern s8 D_8019C624[][2];
 extern u8 D_8019C520[];
@@ -36,7 +36,7 @@ void func_0006d96c(void)
     func_0002C950(D_80196A58, D_8019C510);
     character_count = 35;
     preset_index = 0;
-    D_80196A6C = 10000;
+    g_player_goth = 10000;
     D_80196AE9 = 1;
     for (i = 0; i < character_count; i++) {
         CharacterRecord56 *entry = &g_player_character_records[i];
@@ -112,7 +112,7 @@ void func_0006d96c(void)
                 }
                 g_legion_records[group].squads[slot] = unit_or_size;
             }
-            g_legion_records[group].move_type = func_00040f88(movement[0], movement[1], movement[2], movement[3], movement[4]);
+            g_legion_records[group].move_type = army_resolve_squad_movement_type(movement[0], movement[1], movement[2], movement[3], movement[4]);
             {
                 u32 pos;
                 unit_or_size = 11;

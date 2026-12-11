@@ -1,5 +1,5 @@
 #include "game/battle_panel_record.h"
-#include "game/battle_roster_record.h"
+#include "game/battle_scene.h"
 
 #include "game/battle_resolution_record.h"
 
@@ -34,14 +34,6 @@ typedef struct A9CObject {
     int scheduled_time;
 } A9CObject;
 
-typedef struct A9CContext {
-    int field00;
-    u8 unknown04[0x814];
-    u8 field818;
-    u8 unknown819[0xF];
-    int field828;
-} A9CContext;
-
 typedef struct A9CStateBlock { int words[4]; } A9CStateBlock;
 
 /* Preserve the observed output/state adjacency, including evaluator writes
@@ -60,7 +52,6 @@ typedef union A9CWork {
     } fields;
 } A9CWork;
 
-extern A9CContext *g_battle_command_stream;
 /* The ten accessed words span both existing original data owners. */
 extern const float D_801F68D0[];
 extern void func_00023780(void *, u32);
@@ -68,11 +59,11 @@ extern unsigned int func_00022e60(void);
 extern int rand(void);
 extern int equipment_get_element(int);
 extern void *battle_roster_lookup_actor(unsigned int index);
-extern int func_0022F2BC(void *, int *);
+extern int battle_actor_resolve_turn(void *, int *);
 extern int func_0020F8DC(void);
 extern void func_0022EF50(void *);
 extern int func_0020BFE4(void);
-extern u16 func_0020C448(void *);
+extern u16 battle_actor_find_weapon(void *);
 extern u8 func_00201584(int, int);
 extern int func_00201798(int, int, int, int);
 extern void func_0021D200(int, int, void *);
@@ -81,11 +72,11 @@ extern void func_0021D25C(int, int, void *, int, int);
 extern void func_0021D28C(int, int, void *, int, int, int);
 extern void func_0021D2C0(int, int, void *, int, int, int, int);
 extern int battle_roster_find_actor_index(void *);
-int func_002363FC(BattleRosterRecord *);
-int func_002365BC(BattleRosterRecord *, BattleRosterRecord *, int, int);
+int battle_compute_evasion_power(BattleRosterRecord *);
+int battle_compute_hit_chance(BattleRosterRecord *, BattleRosterRecord *, int, int);
 int battle_compute_physical_attack_power(BattleRosterRecord *, BattleRosterRecord *);
-extern int func_0022A4E0(void *);
-extern void func_0022ADFC(void *, int, int, int, int, u8, int, int);
+extern int battle_actor_can_shift_back_row(void *);
+extern void battle_actor_schedule_damage(void *, int, int, int, int, u8, int, int);
 
 int func_00230A9C(BattleResolutionRecord *input, int *outTime)
 {
@@ -161,7 +152,7 @@ int func_00230A9C(BattleResolutionRecord *input, int *outTime)
             continue;
         if (battle_actor_has_flag_2(input->actors[i]) != 0)
             continue;
-        if (((A9CObject *)input->actors[i])->actions_used != g_battle_command_stream->field00)
+        if (((A9CObject *)input->actors[i])->actions_used != (int)g_battle_command_stream->word_00)
             continue;
         if (((A9CObject *)input->actors[i])->actions_used >= ((A9CObject *)input->actors[i])->action_limit)
             continue;
@@ -202,7 +193,7 @@ int func_00230A9C(BattleResolutionRecord *input, int *outTime)
         selectedCount = 2;
         target = pendingTarget;
         if (excluded != 0) {
-            func_0022F2BC(excluded, outTime);
+            battle_actor_resolve_turn(excluded, outTime);
             if (func_0020F8DC() != 0)
                 return 1;
         }
@@ -238,7 +229,7 @@ int func_00230A9C(BattleResolutionRecord *input, int *outTime)
         if (scheduled[i] < deficitObjectTime && base < deficitObjectTime - scheduled[i])
             base = deficitObjectTime - scheduled[i];
     }
-    g_battle_command_stream->field818++;
+    g_battle_command_stream->wait++;
     if (selectedCount != 0) {
         i = 0;
         do {
@@ -248,10 +239,10 @@ int func_00230A9C(BattleResolutionRecord *input, int *outTime)
             if (publicationTime < scheduled[i])
                 publicationTime = scheduled[i];
             object->scheduled_time = publicationTime;
-            if ((u32)g_battle_command_stream->field828 < (u32)publicationTime)
+            if ((u32)*(int *)&g_battle_command_stream->field_825[3] < (u32)publicationTime)
                 publication = publicationTime;
             else
-                publication = g_battle_command_stream->field828;
+                publication = *(int *)&g_battle_command_stream->field_825[3];
             object->scheduled_time = publication;
             func_0021D200(0x1C, publication, object);
             object->actions_used++;
@@ -259,7 +250,7 @@ int func_00230A9C(BattleResolutionRecord *input, int *outTime)
             ++i;
         } while (i < selectedCount);
     }
-    narrowed = equipment_get_element((u16)func_0020C448(selected[0]));
+    narrowed = equipment_get_element((u16)battle_actor_find_weapon(selected[0]));
     for (i = 0; i < selectedCount; ++i)
         func_0021D230(0x3E, scheduled[i], selected[i], (u8)narrowed);
 
@@ -282,9 +273,9 @@ int func_00230A9C(BattleResolutionRecord *input, int *outTime)
     }
 
     firstOperand = func_002361EC((BattleRosterRecord *)selected[0]);
-    threshold = func_002363FC((BattleRosterRecord *)target);
+    threshold = battle_compute_evasion_power((BattleRosterRecord *)target);
     /* The cutoff is consumed before this word becomes the decision. */
-    decision = func_002365BC((BattleRosterRecord *)selected[0], (BattleRosterRecord *)target,  firstOperand,  threshold);
+    decision = battle_compute_hit_chance((BattleRosterRecord *)selected[0], (BattleRosterRecord *)target,  firstOperand,  threshold);
     first = rand();
     second = rand();
     third = rand();
@@ -363,8 +354,8 @@ int func_00230A9C(BattleResolutionRecord *input, int *outTime)
             for (j = 0; j < 3; ++j) {
                 if (selected[i]->primary_children[j] != 0) {
                     innerOperand = func_002361EC((BattleRosterRecord *)selected[0]);
-                    threshold = func_002363FC((BattleRosterRecord *)target);
-                    innerResult = func_002365BC((BattleRosterRecord *)selected[0], (BattleRosterRecord *)target, 
+                    threshold = battle_compute_evasion_power((BattleRosterRecord *)target);
+                    innerResult = battle_compute_hit_chance((BattleRosterRecord *)selected[0], (BattleRosterRecord *)target, 
                                               innerOperand,  threshold);
                     randomWord = (int)func_00022e60();
                     randomWord %= 100;
@@ -378,10 +369,10 @@ int func_00230A9C(BattleResolutionRecord *input, int *outTime)
          * The guard's original source-level purpose is unknown. */
         result = battle_compute_attack_amount((BattleRosterRecord *)selected[0], (BattleRosterRecord *)target, rounded, 0, 0, 0);
         if (auxiliaryGuard != 0)
-            auxiliary = func_0022A4E0(target);
+            auxiliary = battle_actor_can_shift_back_row(target);
         else
             auxiliary = 0;
-        func_0022ADFC(target, 0, scheduled[0] + values[0] + work.words[0],
+        battle_actor_schedule_damage(target, 0, scheduled[0] + values[0] + work.words[0],
                      result, 0, 0, 1, auxiliary);
         if (endTime < target->scheduled_time)
             endTime = target->scheduled_time;

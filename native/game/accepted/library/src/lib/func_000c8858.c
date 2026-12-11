@@ -1,7 +1,8 @@
 #include "game/army_org.h"
 
 u8 func_000c7d6c(u8 l);
-void func_000c8858(u8 l) {
+void func_000c8858(u16 squad) {
+    u8 l = (u8)squad;
     u8 *s = g_army_org_workspace;
     if (s[0x9A] == 1) {
         s[0xA2] = 0;

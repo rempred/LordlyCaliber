@@ -16,11 +16,11 @@ typedef struct {
     s16 state;
     u8 unk22[0x62];
 } Fx224;
-extern u16 D_801D0724;
-extern Fx224 *D_801D081C;
+extern u16 g_battle_effect_active_head;
+extern Fx224 *g_battle_effect_pool;
 extern s32 D_801E5FF0[];
 void func_00226718(Fx224 *a) {
-    s32 i = D_801D0724;
+    s32 i = g_battle_effect_active_head;
     Fx224 *o;
     a->y = 0;
     a->floor = 0;
@@ -29,7 +29,7 @@ void func_00226718(Fx224 *a) {
         return;
     }
     do {
-        o = &D_801D081C[i];
+        o = &g_battle_effect_pool[i];
         if (o != a && o->group == a->group) {
             o->floor -= D_801E5FF0[a->kind];
             o->speed = 1;

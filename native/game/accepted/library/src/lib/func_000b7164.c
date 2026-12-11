@@ -1,6 +1,6 @@
 #include "game/army_org.h"
 
-void func_000bb0cc(void);
+void army_org_compact_legion_order(void);
 void func_000badd4(void);
 
 void func_000b7164(u16 r) {
@@ -33,6 +33,6 @@ void func_000b7164(u16 r) {
     row->number = 0;
     row->flags = 0;
     ARMY_ORG_WORKSPACE->legion_count--;
-    func_000bb0cc();
+    army_org_compact_legion_order();
     func_000badd4();
 }

@@ -11,7 +11,7 @@ struct ShopCategoryRow;
 extern void func_0015EF40(struct ShopCategoryRow *);
 extern void func_0015DF10(u32);
 extern void func_00052284(Panel *);
-extern void func_00131388(void *);
+extern void stage_squad_compact_items(void *);
 extern u8 class_get_unit_size(int, int);
 extern void memset_00023780(void *, int);
 extern u32 func_0014F300(s32);
@@ -352,8 +352,8 @@ u8 func_0019C760(void *entries)
             resource_free(D_8021B4DC);
             D_8021B39F = 0;
             resource_free(D_8021B444);
-            func_00131388(&g_squad_records[D_801F3658]);
-            func_00131388(&g_squad_records[D_8021B45C]);
+            stage_squad_compact_items(&g_squad_records[D_801F3658]);
+            stage_squad_compact_items(&g_squad_records[D_8021B45C]);
         }
         D_8021B440++;
         break;

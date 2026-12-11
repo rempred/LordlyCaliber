@@ -14,7 +14,7 @@ extern u16 D_80195214;
 extern u16 D_80195238;
 extern u16 D_801952A4;
 extern char D_801EE638[];
-extern s32 func_00123458(s32 row, MapUnit *unit);
+extern s32 eset_evaluate_section3_condition(s32 row, MapUnit *unit);
 extern void func_0005c090(s32 index, s32 value);
 extern s32 func_0005c110(s32 index);
 
@@ -28,7 +28,7 @@ static inline s32 return_qualified_fallback(u8 mode_two, s32 ready, s32 fallback
 
 static inline s32 eval_and_return_fallback(s32 condition, MapUnit *unit, u8 mode_two, s32 ready, s32 fallback)
 {
-    if (!func_00123458(condition, unit)) {
+    if (!eset_evaluate_section3_condition(condition, unit)) {
         return 0;
     }
     return return_qualified_fallback(mode_two, ready, fallback);
@@ -94,7 +94,7 @@ s32 eset_resolve_section2_gate(MapUnit *unit)
     kind = D_801F0E1A[record_value.descriptor[0] - 1][0];
 
     if (kind == 14) {
-        if (!func_00123458(record_value.descriptor[0], unit)) {
+        if (!eset_evaluate_section3_condition(record_value.descriptor[0], unit)) {
             return 0;
         }
         if (D_801951F0 & 2) {
@@ -164,7 +164,7 @@ s32 eset_resolve_section2_gate(MapUnit *unit)
         return fallback & -(D_801F0FDE < 15);
     }
 
-    accumulated = func_00123458(record_value.descriptor[0], unit);
+    accumulated = eset_evaluate_section3_condition(record_value.descriptor[0], unit);
     if (record_value.descriptor[3] == 0) {
         condition = record_value.descriptor[2];
         if (condition != 0) {
@@ -178,12 +178,12 @@ s32 eset_resolve_section2_gate(MapUnit *unit)
 return_row_six:
                 return record_value.descriptor[6];
             } else if (record_value.descriptor[1] == 2) {
-                if (accumulated && func_00123458(condition, unit)) {
+                if (accumulated && eset_evaluate_section3_condition(condition, unit)) {
                     return return_qualified_fallback(mode_two, ready, fallback);
                 }
                 return 0;
             } else if (record_value.descriptor[1] == 3) {
-                if (accumulated || func_00123458(condition, unit)) {
+                if (accumulated || eset_evaluate_section3_condition(condition, unit)) {
                     return return_qualified_fallback(mode_two, ready, fallback);
                 }
                 return 0;
@@ -194,9 +194,9 @@ return_row_six:
         }
     } else {
         if (record_value.descriptor[1] == 2) {
-            accumulated &= func_00123458(record_value.descriptor[2], unit);
+            accumulated &= eset_evaluate_section3_condition(record_value.descriptor[2], unit);
         } else if (record_value.descriptor[1] == 3) {
-            accumulated |= func_00123458(record_value.descriptor[2], unit);
+            accumulated |= eset_evaluate_section3_condition(record_value.descriptor[2], unit);
         }
         if (record_value.descriptor[5] == 0) {
             condition = record_value.descriptor[4];
@@ -204,12 +204,12 @@ return_row_six:
                 u8 operation = record_value.descriptor[3];
 
                 if (operation == 2) {
-                    if (accumulated && func_00123458(condition, unit)) {
+                    if (accumulated && eset_evaluate_section3_condition(condition, unit)) {
                         return return_qualified_fallback(mode_two, ready, fallback);
                     }
                     return 0;
                 } else if (operation == 3) {
-                    if (accumulated || func_00123458(condition, unit)) {
+                    if (accumulated || eset_evaluate_section3_condition(condition, unit)) {
                         return return_qualified_fallback(mode_two, ready, fallback);
                     }
                     return 0;
@@ -221,21 +221,21 @@ return_row_six:
             }
         } else {
             if (record_value.descriptor[3] == 2) {
-                accumulated &= func_00123458(record_value.descriptor[4], unit);
+                accumulated &= eset_evaluate_section3_condition(record_value.descriptor[4], unit);
             } else if (record_value.descriptor[3] == 3) {
-                accumulated |= func_00123458(record_value.descriptor[4], unit);
+                accumulated |= eset_evaluate_section3_condition(record_value.descriptor[4], unit);
             }
             condition = record_value.descriptor[6];
             if (condition != 0) {
                 u8 operation = record_value.descriptor[5];
 
                 if (operation == 2) {
-                    if (accumulated && func_00123458(condition, unit)) {
+                    if (accumulated && eset_evaluate_section3_condition(condition, unit)) {
                         return return_qualified_fallback(mode_two, ready, fallback);
                     }
                     return 0;
                 } else if (operation == 3) {
-                    if (accumulated || func_00123458(condition, unit)) {
+                    if (accumulated || eset_evaluate_section3_condition(condition, unit)) {
                         return return_qualified_fallback(mode_two, ready, fallback);
                     }
                     return 0;

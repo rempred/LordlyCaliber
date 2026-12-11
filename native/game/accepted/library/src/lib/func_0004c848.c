@@ -67,10 +67,10 @@ void func_0004c848(s32 x0, s32 y0, s32 x1, s32 y1, s32 s0, s32 t0, s32 s1, s32 t
         if ((left < 1280) & (top < 960)) {
             clipped_right = right;
             /* The sync and rectangle share a packet base. */
-            rectangle = D_800E9BA0;
-            D_800E9BA0 = rectangle + 1;
+            rectangle = g_display_list_cursor;
+            g_display_list_cursor = rectangle + 1;
             rectangle[0].first = 0xE7000000;
-            D_800E9BA0 = rectangle + 2;
+            g_display_list_cursor = rectangle + 2;
             rectangle[0].second = 0;
             if (clipped_right > 1280) clipped_right = 1280;
             high_x = (clipped_right & 0xFFF) << 12;

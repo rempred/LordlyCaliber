@@ -1,22 +1,16 @@
-typedef unsigned char u8;
-typedef signed int s32;
-typedef struct {
-    u8 unk0000[0x1C0];
-    s32 strategy;
-    u8 unk01C4[0x5020];
-    void *listB[0x36];
-    s32 nB;
-    s32 listA[0x100];
-    s32 nA;
-} Ctx1F;
-extern Ctx1F *g_battle_scene_context;
+#include "common/bcopy.h"
+#include "game/battle_scene.h"
+
+#define LIST_B ((void **)((u8 *)g_battle_scene_context + 0x51E4))
+#define COUNT_B (*(s32 *)((u8 *)g_battle_scene_context + 0x52BC))
+
 void func_001F1050(void *v) {
     s32 i;
-    for (i = 0; i < g_battle_scene_context->nB; i++) {
-        if (g_battle_scene_context->listB[i] == v) {
-            bcopy(&g_battle_scene_context->listB[i + 1], &g_battle_scene_context->listB[i], (g_battle_scene_context->nB - i - 1) * 4);
-            g_battle_scene_context->nB--;
-            g_battle_scene_context->listB[g_battle_scene_context->nB] = 0;
+    for (i = 0; i < COUNT_B; i++) {
+        if (LIST_B[i] == v) {
+            bcopy(&LIST_B[i + 1], &LIST_B[i], (COUNT_B - i - 1) * 4);
+            COUNT_B--;
+            LIST_B[COUNT_B] = 0;
             return;
         }
     }

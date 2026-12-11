@@ -11,7 +11,7 @@ typedef struct {
     u8 data[0x84];
 } Rec149;
 extern s16 D_801FDA40;
-extern inline Rec149 *func_0014A880(s32 key, u8 kind) {
+static inline Rec149 *func_0014A880(s32 key, u8 kind) {
     s32 i;
     Rec149 *r = ((void *)0);
     Rec149 *e;

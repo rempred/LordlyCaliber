@@ -15,12 +15,12 @@ void func_0029739C(struct Panel *panel, s32 k) {
         s32 i;
         D_8017C4B4(e[0xC]);
         {
-            CombatDrawCommand *_g = D_800E9BA0++;
+            CombatDrawCommand *_g = g_display_list_cursor++;
             _g->first = 0xFA000000;
             _g->second = ((u8 *)e)[0x19] | 0xC8C8C800;
         }
         {
-            CombatDrawCommand *_g = D_800E9BA0++;
+            CombatDrawCommand *_g = g_display_list_cursor++;
             _g->first = 0xFC11FE23;
             _g->second = 0xFFFFF3F9;
         }

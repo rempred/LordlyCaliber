@@ -1,8 +1,8 @@
+#include "game/cutscene_scene.h"
 #include "game/resource_arena.h"
 
 extern void *D_8018FC14;
 extern u8 D_8022A997;
-extern u8 *g_cutscene_scene_manager;
 
 unsigned int resource_read_header_size(unsigned int resource);
 void *resource_dma_read(void *destination, unsigned int resource);
@@ -35,16 +35,16 @@ s16 func_002B0D30(s32 selector, s32 count_override)
     if (packed_size > 0) {
         do {
             void *preloaded;
-            void **slot;
+            CutsceneSceneManager *slot_scene;
 
             preloaded = D_8018FC14;
             if ((preloaded != 0) & (member_index == 0)) {
-                slot = (void **)((member_index * 4) +
-                                  (s32)g_cutscene_scene_manager);
+                slot_scene = (CutsceneSceneManager *)((member_index * 4) +
+                                                      (s32)g_cutscene_scene_manager);
                 D_8018FC14 = 0;
-                *(void **)((u8 *)slot + 0x1C04) = preloaded;
+                slot_scene->field_1C04[0] = preloaded;
             } else {
-                *(void **)(g_cutscene_scene_manager + 0x1C04 + (member_index * 4)) =
+                g_cutscene_scene_manager->field_1C04[member_index] =
                     func_002B0BDC(group[member_index]);
             }
             member_index++;

@@ -21,7 +21,7 @@ typedef struct {
     u16 year;
     u8 month, day;
 } Date420;
-extern Date420 D_80196A30;
+extern Date420 g_calendar_date;
 s32 func_8016C5BC(Date420 *date);
 s32 func_8016FEF4(s16);
 void func_801707F4(void);
@@ -83,7 +83,7 @@ extern u8 D_8018F481;
 extern u8 D_80193670;
 extern u8 D_80193671[];
 extern s32 D_801939DC[];
-extern u32 D_80196A6C[];
+extern u32 g_player_goth[];
 extern s8 D_80196AA5;
 extern const SpriteCommand D_8019A544[];
 extern const SpriteCommand D_8019A554[];
@@ -674,7 +674,7 @@ s32 func_00079e7c(void)
             }
             return result;
         readSavePrompt:
-            savePromptResult = (s32)D_8018FDC0->fieldD4;
+            savePromptResult = (s32)g_panel_list->fieldD4;
             if (savePromptResult == -1) {
                 goto finishFrame;
             }
@@ -876,7 +876,7 @@ s32 func_00079e7c(void)
                     if (D_80197AF8->fieldE3 != 6) {
                         goto returnResult;
                     }
-                    func_8016C5BC(&D_80196A30);
+                    func_8016C5BC(&g_calendar_date);
                     func_80171FE0(0x43, 3);
                     if (D_80197AF8->pathX[D_80197AF8->fieldE4 + 1] != 0) {
                         goto previousPathStage;
@@ -1238,7 +1238,7 @@ s32 func_00079e7c(void)
             phaseMap->radiusScale++;
             goto finishFrame;
         readSquadPrompt:
-            squadPromptResult = (s32)D_8018FDC0->fieldD4;
+            squadPromptResult = (s32)g_panel_list->fieldD4;
             if (squadPromptResult == -1) {
                 goto finishFrame;
             }
@@ -1256,7 +1256,7 @@ s32 func_00079e7c(void)
             goto finishFrame;
         checkPurchase:
             offerIndex = D_80197AF8->field31A;
-            if ((u32)D_80197AF8->squads[offerIndex].value <= (u32)D_80196A6C[0]) {
+            if ((u32)D_80197AF8->squads[offerIndex].value <= (u32)g_player_goth[0]) {
                 goto readOffer;
             }
             func_0007d2f8(0x4604E, 0U);
@@ -1302,7 +1302,7 @@ s32 func_00079e7c(void)
             g_battle_clash_descriptor.flags |= 0x80;
         applyOffer:
             D_80193670 = (u8)(itemIndex >> 8);
-            D_80196A6C[0] -= D_80197AF8->squads[D_80197AF8->field31A].value;
+            g_player_goth[0] -= D_80197AF8->squads[D_80197AF8->field31A].value;
             D_80196AA6 = (D_80196AA6 + 1) % 5;
             D_80193671[0] = itemIndex;
             D_80193672 = D_801A7AE0[offerRegion][itemSlot].field3;
@@ -1439,7 +1439,7 @@ s32 func_00079e7c(void)
             D_80197AF8->radiusScale -= 1;
             goto finishFrame;
         case 0x28:
-            pathPromptResult = (s32)D_8018FDC0->fieldD4;
+            pathPromptResult = (s32)g_panel_list->fieldD4;
             if (pathPromptResult == -1) {
                 goto finishFrame;
             }
@@ -1483,7 +1483,7 @@ s32 func_00079e7c(void)
             D_80197AF8->phase = D_80197AF8->history[panelDepth].phase;
             goto returnResult;
         case 0x4E:
-            panelAnswer = (s32)D_8018FDC0->fieldD4;
+            panelAnswer = (s32)g_panel_list->fieldD4;
             if (panelAnswer == -1) {
                 goto finishFrame;
             }

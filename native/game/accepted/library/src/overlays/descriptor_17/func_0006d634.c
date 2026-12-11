@@ -11,7 +11,7 @@ typedef struct {
 } Char6D3;
 extern Char6D3 D_80193BC0_copy[];
 int D_8016B6FC(int);
-extern inline u16 FreeStock6D3(void) {
+static inline u16 FreeStock6D3(void) {
     s32 i;
     for (i = 0; i < 0x116; i++) {
         if (g_equipment_inventory[i].id == 0) {

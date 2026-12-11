@@ -38,7 +38,7 @@ void func_0001a4f0(u32 addr, void *buf, u32 size, s32 write);
 u16 D_80075AC4(u8 *p, u16 len);
 u16 D_80075B60(u8 *p, u16 len);
 extern signed char D_801A2464[];
-extern inline s32 PakChanged712(void) {
+static inline s32 PakChanged712(void) {
     u8 states[16][0x20];
     s32 i;
     s32 v;

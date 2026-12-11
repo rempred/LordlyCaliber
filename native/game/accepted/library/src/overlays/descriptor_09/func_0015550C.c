@@ -45,7 +45,7 @@ void func_0015550C(s32 slot)
     case 0:
         if (!STATE->step) {
             func_00155CC8();
-            STATE->panel = func_00051f74(4, 0, func_00155DAC, 16, 94, 304, 178);
+            STATE->panel = panel_create(4, 0, func_00155DAC, 16, 94, 304, 178);
             STATE->panel->flags |= 3;
             STATE->step++;
             STATE->opacity += 64;
@@ -95,7 +95,7 @@ void func_0015550C(s32 slot)
             D_80214EB9 = STATE->current;
             D_80214EB8 = STATE->position;
         }
-        func_000521fc(STATE->panel);
+        panel_destroy(STATE->panel);
         func_00155CF0();
         D_800E7A32[0] |= 2;
         return;

@@ -1,11 +1,11 @@
 #include "game/army_records.h"
 #include "game/map_unit.h"
-s32 func_00129068(u8 *sq);
+s32 stage_squad_get_movement_type(u8 *sq);
 int D_8016B088(unsigned char, unsigned char, unsigned char, unsigned char, unsigned char);
-s32 func_00129068(u8 *sq);
+s32 stage_squad_get_movement_type(u8 *sq);
 void D_801B2D2C(u32 *o);
 s32 func_0012E968(void *u);
-s32 func_0012E9F4(void *unit);
+s32 map_unit_find_legion_slot(void *unit);
 s32 func_0012E8EC(void *u);
 void func_0012A574(u32 *u) {
     u8 cls[5];
@@ -17,7 +17,7 @@ void func_0012A574(u32 *u) {
         return;
     }
     lg = func_0012E968(u);
-    pos = func_0012E9F4(u);
+    pos = map_unit_find_legion_slot(u);
     l = &g_legion_records[lg];
     if (*u & 0x80) {
         l->flags &= ~5;
@@ -62,7 +62,7 @@ void func_0012A574(u32 *u) {
             if (((u8 *)l + i)[2] == 0xFF) {
                 cls[i] = 0;
             } else {
-                cls[i] = func_00129068((u8 *)&g_squad_records[((u8 *)l + i)[2]]);
+                cls[i] = stage_squad_get_movement_type((u8 *)&g_squad_records[((u8 *)l + i)[2]]);
             }
         }
         l->move_type = (unsigned char)D_8016B088((unsigned char)(cls[0]),(unsigned char)(cls[1]),(unsigned char)(cls[2]),(unsigned char)(cls[3]),(unsigned char)(cls[4]));

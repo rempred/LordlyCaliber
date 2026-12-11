@@ -4,7 +4,7 @@ typedef struct { s32 used; u8 b[0x58]; } ScriptRes;
 extern ScriptRes D_8022A4E0[];
 extern u8 *D_8022A650;
 void *func_000016C4(void *p);
-extern inline void ScriptResFree(s32 i) {
+static inline void ScriptResFree(s32 i) {
     ScriptRes *e;
     if (i >= 4) {
         for (;;);

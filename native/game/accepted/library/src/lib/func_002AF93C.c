@@ -1,11 +1,11 @@
 #include "common/types.h"
+#include "game/cutscene_scene.h"
 
 typedef struct DispatchLink {
     u8 prefix[12];
     struct DispatchLink *next;
 } DispatchLink;
 
-extern u8 *g_cutscene_scene_manager;
 extern void *resource_free(void *pointer);
 
 static __inline__ void release_record(u8 *record)
@@ -33,10 +33,10 @@ void func_002AF93C(void)
 {
     u32 slot;
     for (slot = 0; slot < 20; slot++) {
-        u8 *record = ((u8 **)(g_cutscene_scene_manager + 0x1C04))[slot];
+        u8 *record = (u8 *)g_cutscene_scene_manager->field_1C04[slot];
         if (record) {
             if (record[0] != '7' || record[1] != '4') {
-                release_record(((u8 **)(g_cutscene_scene_manager + 0x1C04))[slot]);
+                release_record((u8 *)g_cutscene_scene_manager->field_1C04[slot]);
             }
         }
     }

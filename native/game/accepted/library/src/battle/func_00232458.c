@@ -1,13 +1,8 @@
 #include "game/loader_scene.h"
 #include "game/battle_predicates.h"
 #include "game/battle_record_flag.h"
-#include "game/battle_roster_record.h"
+#include "game/battle_scene.h"
 #include "game/battle_dispatch_descriptor.h"
-
-typedef unsigned char u8;
-typedef unsigned short u16;
-typedef signed short s16;
-typedef unsigned int u32;
 
 typedef struct DispatchObject {
     u8 unknown00[0x20];
@@ -27,15 +22,6 @@ typedef struct DispatchObject {
     u8 unknown98[0x60];
 } DispatchObject;
 
-typedef struct DispatchContext {
-    u8 unknown00[0x818];
-    u8 field818;
-    u8 unknown819[0xA];
-    u8 field823;
-    u8 unknown824[4];
-    int field828;
-} DispatchContext;
-
 /* Observed byte/list offsets: A8, B0, B8 and E8; gap bytes are unconsumed. */
 typedef struct DispatchLists {
     u8 modifier;
@@ -45,19 +31,17 @@ typedef struct DispatchLists {
     int flags[12];
 } DispatchLists;
 
-extern u8 *g_battle_scene_context;
-extern DispatchContext *g_battle_command_stream;
 typedef struct InputRecord { u8 bytes[16]; } InputRecord;
 extern const InputRecord g_battle_action_table[];
 extern void func_00023780(void *, u32);
 extern int rand(void);
-extern int func_0023887C(int, int, int, int);
+extern int battle_choose_best_pattern_target(int, int, int, int);
 extern void func_0021D1CC(int, int);
 extern void *battle_roster_lookup_actor(unsigned int index);
-int func_002363FC(BattleRosterRecord *);
-int func_002365BC(BattleRosterRecord *, BattleRosterRecord *, int, int);
+int battle_compute_evasion_power(BattleRosterRecord *);
+int battle_compute_hit_chance(BattleRosterRecord *, BattleRosterRecord *, int, int);
 extern void func_0022A7B8(void *, int, int, int, int, int);
-int func_00237AF8(BattleRosterRecord *, int);
+int battle_find_triggered_class_change(BattleRosterRecord *, int);
 extern void func_0021D334(int, int, void *, int, int, int, int, int, int);
 extern void func_0022B06C(void *, u8 *);
 extern int battle_roster_find_actor_index(void *);
@@ -112,7 +96,7 @@ int func_00232458(u8 *input, int *outTime)
     descriptor.header[7] = g_battle_action_table[input[2]].bytes[9];
     descriptor.header[8] = 10;
     i = 0;
-    global = g_battle_scene_context;
+    global = (u8 *)g_battle_scene_context;
     offset = 0x1C4;
     for (; i < 20; ++i, offset += 0xF8) {
         temporary_actor = (BattleRosterRecord *)(global + offset);
@@ -129,7 +113,7 @@ int func_00232458(u8 *input, int *outTime)
     side = battle_actor_is_side_zero(temporary_actor);
     /* The real fourth producer argument and later scan limit have disjoint uses. */
     producerInputOrRepeatLimit = input[1];
-    producer = func_0023887C(identifierOrNumerator, descriptor.header[8], side, producerInputOrRepeatLimit);
+    producer = battle_choose_best_pattern_target(identifierOrNumerator, descriptor.header[8], side, producerInputOrRepeatLimit);
     /* Hard mode10 selects six producer iterations; later deletion only shrinks it. */
     battle_expand_target_pattern(&descriptor, descriptor.header[8], producer);
     if (descriptor.count == 0) {
@@ -139,9 +123,9 @@ int func_00232458(u8 *input, int *outTime)
     battle_evaluate_combined_attack_amounts(&descriptor, temporary_actor, temporary_actor, temporary_actor);
     narrowed = (s16)func_0025FD00((u16)input[1]);
     time = 1;
-    g_battle_command_stream->field818++;
+    g_battle_command_stream->wait++;
     func_0021D1CC(0x40, 0);
-    g_battle_command_stream->field823++;
+    g_battle_command_stream->group++;
     maximum = 0;
     for (i = 0; i < descriptor.count; ++i) {
         special = 0;
@@ -166,9 +150,9 @@ int func_00232458(u8 *input, int *outTime)
             --descriptor.count;
             continue;
         }
-        threshold = func_002363FC((BattleRosterRecord *)actor);
+        threshold = battle_compute_evasion_power((BattleRosterRecord *)actor);
         valueAddress = (u8 *)(i * 2 + (int)&descriptor);
-        threshold = func_002365BC((BattleRosterRecord *)temporary_actor, (BattleRosterRecord *)actor,  ((u16 *)valueAddress)[28],  threshold);
+        threshold = battle_compute_hit_chance((BattleRosterRecord *)temporary_actor, (BattleRosterRecord *)actor,  ((u16 *)valueAddress)[28],  threshold);
         mainFirst = rand();
         mainSecond = rand();
         third = rand();
@@ -248,17 +232,17 @@ int func_00232458(u8 *input, int *outTime)
                 }
                 repeatPredicate = repeated ^ 1;
                 if (repeatPredicate == 0)
-                    special = func_00237AF8((BattleRosterRecord *)actor,  mode);
+                    special = battle_find_triggered_class_change((BattleRosterRecord *)actor,  mode);
             }
             if (special != 0 && battle_actor_is_absent_or_has_flag_0(actor) == 0 && battle_actor_has_flag_1(actor) == 0) {
                 func_0021D334(0x1F, time, actor, 13, value >> 8, value & 0xFF,
-                             narrowed, g_battle_command_stream->field823, (u8)special);
+                             narrowed, g_battle_command_stream->group, (u8)special);
                 battle_roster_change_actor_secondary_class(actor, special);
             } else {
                 if (secondary != 0)
                     func_0022B06C(actor, &lists.modifier);
                 func_0021D334(0x1F, time, actor, 0, value >> 8, value & 0xFF,
-                             narrowed, g_battle_command_stream->field823, lists.modifier);
+                             narrowed, g_battle_command_stream->group, lists.modifier);
                 actor->scheduled_time = time;
             }
         } else {
@@ -268,7 +252,7 @@ int func_00232458(u8 *input, int *outTime)
             if (value >= 10000)
                 value = 9999;
             func_0021D334(0x1F, time, actor, 1, value >> 8, value & 0xFF,
-                         narrowed, g_battle_command_stream->field823, 0);
+                         narrowed, g_battle_command_stream->group, 0);
             func_0022A7B8(actor, 0, time, value, narrowed, 0);
             actor->scheduled_time = time;
         }
@@ -301,8 +285,8 @@ int func_00232458(u8 *input, int *outTime)
     if (maximum < time)
         maximum = time;
     *outTime += 0x200;
-    g_battle_command_stream->field828 = *outTime;
-    func_0021D230(0x20, *outTime, 0, g_battle_command_stream->field823);
+    *(int *)&g_battle_command_stream->field_825[3] = *outTime;
+    func_0021D230(0x20, *outTime, 0, g_battle_command_stream->group);
     func_00023780(temporary_actor, 0xF8);
     return 1;
 }

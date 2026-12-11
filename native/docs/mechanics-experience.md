@@ -72,7 +72,7 @@ award        = 0 if (coreXP + baselineXP) == 0 else clamp(coreXP + baselineXP, 1
 | Symbol | Pure-C / Adaptation File | z64 ROM | Runtime RAM | Role |
 |---|---|---:|---:|---|
 | `func_002190AC` | *(ASM only)* | `0x002190AC` | `0x801D5DDC` | Battle XP award calculator (`levelTerm^2 / share`, Size `0.8/1.0/1.5`, Manual, `ceil_f32`) |
-| `battle_update_post_battle_rewards` | *(ASM only)* | `0x00219470` | `0x801D61A0` | Phase-5 XP adder, `>= 100` zero-reset, `character_apply_level_up` & `func_0021C074` caller |
+| `battle_update_post_battle_rewards` | *(ASM only)* | `0x00219470` | `0x801D61A0` | Phase-5 XP adder, `>= 100` zero-reset, `character_apply_level_up` & `battle_actor_sync_from_player_record` caller |
 | `class_get_unit_size` | `game/accepted/library/src/lib/class_get_unit_size.c` | `0x00043D1C` | `0x8016DE1C` | Resolves defeated enemy `unitSize` (`0`, `1`, `2`) |
 | `func_0020F9AC` | `game/accepted/library/src/overlays/descriptor_10/func_0020F9AC.c` | `0x0020F9AC` | `0x801CC51C` | Scans squad's 10 carried-item bytes (`+0x0D..+0x16`) for Manual of Warfare (`29`) |
 | `character_apply_level_up` | `game/accepted/library/src/lib/character_apply_level_up.c` | `0x00044AA4` | `0x8016EBA4` | Increments level and applies permanent stat/equipment growth |

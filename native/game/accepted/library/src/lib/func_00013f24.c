@@ -122,11 +122,11 @@ typedef struct {
 } MusFxBank;
 extern s32 D_800B1804;
 s32 func_00013f24(MusFxBank *bank, s32 number, s32 volume, s32 pan, s32 priority);
-s32 func_00013e74(MusChannel *cp, MusFxBank *bank, s32 number, s32 volume, s32 pan, s32 priority);
+static s32 func_00013e74(MusChannel *cp, MusFxBank *bank, s32 number, s32 volume, s32 pan, s32 priority);
 extern MusChannel *D_800B1810;
 void func_00013b38(MusChannel *cp);
 extern s32 D_800B1820;
-extern inline s32 func_00013e74(MusChannel *cp, MusFxBank *bank, s32 number, s32 volume, s32 pan, s32 priority) {
+static inline s32 func_00013e74(MusChannel *cp, MusFxBank *bank, s32 number, s32 volume, s32 pan, s32 priority) {
     func_00013b38(cp);
     cp->unkA6 = number;
     cp->unk78 = bank;

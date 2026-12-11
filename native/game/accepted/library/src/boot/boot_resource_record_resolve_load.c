@@ -5,7 +5,7 @@ extern u8 *func_0000F450(u8 *scratch, const u8 *path);
 extern u32 func_0000BE98(void *context, void *output, u32 size, u32 record_value,
                        void *scratch_or_zero, u32 match_count_or_flag);
 extern int func_00092F50(const u8 *record_suffix, const void *directory_entry, u32 limit);
-extern void func_0000BF90(const u8 *message, void *scratch);
+extern void func_0000BF90(const u8 *name, const u8 *message);
 extern void func_0000BFC0(const u8 *message);
 
 extern const u8 g_resource_template[];

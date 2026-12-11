@@ -81,12 +81,12 @@ static __inline__ void removePanel(Panel *n) {
     if (next != 0) {
         next->link00 = prev;
     }
-    if (D_8018FDC0->link04 == n) {
-        D_8018FDC0->link04 = next;
+    if (g_panel_list->link04 == n) {
+        g_panel_list->link04 = next;
     } else {
         prev->link04 = n->link04;
     }
-    D_8018FDC0->count--;
+    g_panel_list->count--;
     if (removed != 0) {
         resource_free(removed);
     }
@@ -95,10 +95,10 @@ static __inline__ void removePanel(Panel *n) {
 void func_0005a0f4(void)
 {
     Panel *panel, *next;
-    if (!D_8018FDC0 || D_8018FDC0->fieldD2) {
+    if (!g_panel_list || g_panel_list->fieldD2) {
         return;
     }
-    panel = D_8018FDC0->link04;
+    panel = g_panel_list->link04;
     while (panel) {
         next = panel->link04;
         switch ((u16)panel->field28) {
@@ -275,5 +275,5 @@ void func_0005a0f4(void)
         }
         panel = next;
     }
-    D_8018FDC0->fieldD0++;
+    g_panel_list->fieldD0++;
 }

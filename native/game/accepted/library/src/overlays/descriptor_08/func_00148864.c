@@ -39,7 +39,7 @@ void func_00148864(s32 count, Ovl08Marker **visible)
         if (D_801F3658 != -1) {
             Ovl08SceneUnit *selected = (Ovl08SceneUnit *)g_map_unit_ptrs[D_801F3658];
             if (selected->target != -1 && (selected->flags & 0x204) == 4) {
-                DisplayUnit *unit = g_map_unit_ptrs[selected->target];
+                MapUnit *unit = g_map_unit_ptrs[selected->target];
                 for (i = 0; i < count; i++) {
                     if (visible[i]->unit == unit) {
                         marker = visible[i];
@@ -52,7 +52,7 @@ void func_00148864(s32 count, Ovl08Marker **visible)
                     visible[i] = marker;
             }
             if (D_801F3658 != -1) {
-                DisplayUnit *unit = g_map_unit_ptrs[D_801F3658];
+                MapUnit *unit = g_map_unit_ptrs[D_801F3658];
                 for (i = 0; i < count; i++) {
                     if (visible[i]->unit == unit) {
                         marker = visible[i];
@@ -116,7 +116,7 @@ void func_00148864(s32 count, Ovl08Marker **visible)
         u32 j;
         Ovl08Marker *marker;
         Ovl08Marker **batch;
-        DisplayUnit *unit;
+        MapUnit *unit;
         i = (D_801FDA32 + 1) * sizeof(*visible);
         batch = resource_alloc(i);
         memset_00023780(batch, i);

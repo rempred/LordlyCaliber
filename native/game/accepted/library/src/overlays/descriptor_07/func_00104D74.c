@@ -21,7 +21,7 @@ void func_00104D74(void) {
             break;
     }
     if (D_801F0DE0 == 0x13) {
-        CombatDrawCommand *g = D_800E9BA0++;
+        CombatDrawCommand *g = g_display_list_cursor++;
         g->first = 0xE7000000;
         g->second = 0;
         D_80217640();

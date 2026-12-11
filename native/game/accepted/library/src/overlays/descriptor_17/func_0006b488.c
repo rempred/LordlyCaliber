@@ -22,7 +22,7 @@ extern ChoicePair D_8019C3A4[];
 extern ChoiceText D_8019C3BC[];
 extern ChoiceMode D_8019C3EC[];
 extern u8 *D_8019C8E0;
-extern s32 D_8019C8E4, D_8019C91C, D_8019C920, D_80186FF0, D_80196A6C;
+extern s32 D_8019C8E4, D_8019C91C, D_8019C920, D_80186FF0, g_player_goth;
 extern u16 D_8019C918, D_800E8100;
 extern u16 D_8019C91A;
 extern s16 D_8019C924;
@@ -43,7 +43,7 @@ void func_00048268(void);
 void func_00048294(void);
 void func_00049510(void);
 void func_00049574(u8 mode);
-void func_00051dd4(void);
+void panel_destroy_all(void);
 void func_001BA074(u16 id, u8 value);
 ScriptRes *func_001BF274(u32 id);
 int func_001BF530(void *state);
@@ -54,13 +54,13 @@ void func_001C1024(u32 id, s32 value);
 void D_800EA7E4(SoundChannel *channel, s32 value);
 void D_800EA884(SoundChannel *channel, s32 value);
 
-extern inline void set_menu_text(u32 resource, s32 item)
+static inline void set_menu_text(u32 resource, s32 item)
 {
     u8 *text = D_8019C8E0 + ((s32 *)D_8019C8E0)[item];
     func_001BF540((u8 *)func_001BF274(resource), (s32)text);
 }
 
-extern inline void script_flags(s32 enabled)
+static inline void script_flags(s32 enabled)
 {
     u8 *script = (u8 *)func_001BF274(0);
     if (enabled) {
@@ -70,7 +70,7 @@ extern inline void script_flags(s32 enabled)
     }
 }
 
-extern inline s32 move_script_up(void)
+static inline s32 move_script_up(void)
 {
     Panel *panel = (Panel *)func_001BF274(0)->used;
     s32 done = 0;
@@ -85,7 +85,7 @@ extern inline s32 move_script_up(void)
     return done;
 }
 
-extern inline s32 widest_item(void)
+static inline s32 widest_item(void)
 {
     s32 i;
     s32 max_width = 0;
@@ -98,7 +98,7 @@ extern inline s32 widest_item(void)
     return max_width;
 }
 
-extern inline void open_list(s32 *items, s32 count, s32 visible, s32 fixed_list)
+static inline void open_list(s32 *items, s32 count, s32 visible, s32 fixed_list)
 {
     Panel *parent = D_8019C900.list.panel;
     s16 x = fixed_list ? ((volatile Panel *)parent)->field2C : parent->field2C;
@@ -124,7 +124,7 @@ extern inline void open_list(s32 *items, s32 count, s32 visible, s32 fixed_list)
                                      76, list_top, list_right, list_bottom);
 }
 
-extern inline s32 poll_list(s32 group)
+static inline s32 poll_list(s32 group)
 {
     s32 result = func_0006a258();
     s8 selected = D_8019C8F0.selected;
@@ -135,7 +135,7 @@ extern inline s32 poll_list(s32 group)
     return result;
 }
 
-extern inline s32 resume_state(u8 group)
+static inline s32 resume_state(u8 group)
 {
     return D_8019C384[group];
 }
@@ -335,7 +335,7 @@ void func_0006b488(void)
         break;
     }
     case 19:
-        if (func_00055234(0x401) == 0) {
+        if (panel_find_by_id(0x401) == 0) {
             D_8019C918 = 11;
             D_8019C904 = D_8019C900.list.flags | 2;
         }
@@ -415,7 +415,7 @@ void func_0006b488(void)
             }
         }
         if (done) {
-            func_000521fc((Panel *)func_001BF274(1)->used);
+            panel_destroy((Panel *)func_001BF274(1)->used);
             func_001C0F10(1);
             D_8019C918++;
         }
@@ -489,7 +489,7 @@ void func_0006b488(void)
             D_801951A0 = D_8019C3EC[row].second;
             D_80196A9A = D_8019C3EC[row].mode;
             D_8019C920 = 1;
-            D_80196A6C = 10000;
+            g_player_goth = 10000;
             D_8019C918 = 37;
         }
         break;
@@ -532,7 +532,7 @@ void func_0006b488(void)
     }
     case 40:
         D_8019C8E8 = 1;
-        func_00051dd4();
+        panel_destroy_all();
         func_00049574(D_8019C920);
         D_800C4C26 = D_8019C91C;
         D_8019C918++;
@@ -547,7 +547,7 @@ void func_0006b488(void)
         break;
     case 43:
         D_8019C8E8 = 1;
-        func_00051dd4();
+        panel_destroy_all();
         D_800C4C26 = 0xFFFE;
         D_8019C918++;
         break;

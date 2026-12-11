@@ -2,8 +2,7 @@
 void bzero(void *p, s32 n);
 typedef PanelSlot PtrTbl28;
 void bzero(void *p, s32 n);
-void memcpy_aligned(void *dst, void *src, s32 n);
-void memcpy_aligned(void *dst, void *src, s32 n);
+#include "game/boot_memory_copy.h"
 void bzero(void *p, s32 n);
 void func_00294B8C(PanelContent *o, u16 idx, PtrTbl28 *t) {
     u8 *src = ((u8 **)t->field04)[idx];

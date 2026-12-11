@@ -9,8 +9,7 @@
 #include "shuf.h"
 
 static __inline__ void
-ready_made(method)
-	int             method;
+ready_made(int method)
 {
 	int             i, j;
 	unsigned int    code, weight;
@@ -33,7 +32,7 @@ ready_made(method)
 }
 
 static __inline__ void
-read_tree_p(/*void*/)
+read_tree_p(void)
 {				/* read tree from file */
 	int             i, c;
 
@@ -52,7 +51,7 @@ read_tree_p(/*void*/)
 }
 
 unsigned short
-decode_c_st0(/*void*/)
+decode_c_st0(void)
 {
 	int             i, j;
 	/* OB64 has distinct entry gate and st0 count: preserve ROM, not upstream. */

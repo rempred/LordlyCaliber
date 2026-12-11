@@ -22,7 +22,7 @@ extern u16 D_80187C48[][36];
 extern void *resource_dma_read(void *destination, u32 key);
 extern u32 resource_read_header_size(u32 key);
 extern void *resource_free(void *resource);
-extern void memcpy_aligned(void *destination, const void *source, s32 size);
+#include "game/boot_memory_copy.h"
 extern void memset_00023780(void *destination, s32 size);
 extern u8 equipment_get_category(s32 selector);
 extern u32 func_00249290(u16 class_id, u16 *equipment_overrides, s8 level_offset, u8 apply_extra_setup);

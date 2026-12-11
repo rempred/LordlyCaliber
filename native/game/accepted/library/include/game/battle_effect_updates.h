@@ -2,9 +2,9 @@
 #define OB64_GAME_BATTLE_EFFECT_UPDATES_H
 
 typedef void (*BattleEffectUpdate)(unsigned short command, void *effect, void *animation);
-extern BattleEffectUpdate D_801E64C8[];
-void func_002267A8(void *record, int kind, int value);
-void func_00226AFC(void);
+extern BattleEffectUpdate g_battle_effect_update_table[];
+void battle_effect_spawn(void *record, int kind, int value);
+void battle_effect_update_all(void);
 void func_00226D18(unsigned char *rectangles, int x, int y);
 
 void func_00224F30(unsigned short command, void *effect, void *animation);

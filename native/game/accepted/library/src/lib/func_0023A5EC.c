@@ -21,7 +21,7 @@ extern u8 D_801974DE[];
 extern void *resource_dma_read(void *destination, u32 key);
 extern u32 resource_read_header_size(u32 key);
 extern void *resource_free(void *resource);
-extern void memcpy_aligned(void *destination, const void *source, s32 count);
+#include "game/boot_memory_copy.h"
 extern void memset_00023780(void *destination, s32 count);
 extern void func_00048294(void);
 extern s32 func_0004813C(s32 value);

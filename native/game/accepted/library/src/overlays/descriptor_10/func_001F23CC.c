@@ -24,8 +24,7 @@ Panel *func_001F23CC(int kind, int x0, int y0, int x1, int y1)
 
     for (index = 0; index < 6; index++)
         count += enabled_option(index) != 0;
-    /* The separate left edge preserves the constructor argument schedule. */
-    do { left = 99; } while (0);
+    left = 99;
     panel = func_00051eb0(kind | 0x1000, 8, func_001F22A8, x0, y0, x1, y1,
                           left, (240 - count * 14) / 2, 220, (240 - count * 14) / 2 + count * 14 + 10);
     panel->content = resource_alloc(sizeof(PanelContent));

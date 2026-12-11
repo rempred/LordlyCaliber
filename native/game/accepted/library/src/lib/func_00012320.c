@@ -7,7 +7,7 @@ typedef struct {
 extern s32 D_800B1830;
 extern s32 D_800B1834;
 s32 func_00012614(MusCommand *cmd);
-extern inline s32 func_000122f0(s32 type) {
+static inline s32 func_000122f0(s32 type) {
     MusCommand cmd;
     cmd.type = 2;
     cmd.value = type;

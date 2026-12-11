@@ -1,10 +1,10 @@
 #include "game/loader_scene.h"
-#include "common/types.h"
+#include "game/cutscene_scene.h"
 
 extern u8 *D_80197AF0;
 void func_00019e10(void);
 void *func_000255a0(void);
-void memcpy_aligned(void *dst, const void *src, s32 count);
+#include "game/boot_memory_copy.h"
 
 static __inline__ void *copy_framebuffer(void)
 {
@@ -22,7 +22,6 @@ static __inline__ void *copy_framebuffer(void)
     return D_80197AF0;
 }
 
-extern u8 *g_cutscene_scene_manager;
 void *resource_alloc(u32 bytes);
 void bzero(void *dst, s32 size);
 void func_0029AF24(void);
@@ -44,8 +43,8 @@ static __inline__ void clear_scene(void) {
         func_001FB32C();
     } else {
         for (i = 0; i < 20; i++) {
-            func_002AF884(((u8 **)((u8 *)g_cutscene_scene_manager + 0x1C04))[i]);
-            ((s32 *)((u8 *)g_cutscene_scene_manager + 0x1C04))[i] = 0;
+            func_002AF884((u8 *)g_cutscene_scene_manager->field_1C04[i]);
+            g_cutscene_scene_manager->field_1C04[i] = 0;
         }
         func_002B0D30(D_8022A960, 0);
     }
@@ -57,7 +56,7 @@ typedef struct SceneTransition SceneTransition;
 void func_002A44EC(u8 mode, u16 duration)
 {
     SceneTransition *transition = resource_alloc(sizeof(*transition));
-    *(SceneTransition **)(g_cutscene_scene_manager + 0x1CA4) = transition;
+    g_cutscene_scene_manager->field_1CA4 = transition;
     bzero(transition, sizeof(*transition));
     transition->mode = mode;
     transition->image = copy_framebuffer();

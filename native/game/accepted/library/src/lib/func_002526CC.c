@@ -72,8 +72,8 @@ s32 func_002526CC(u16 message, P01ExtendedRootState *state)
     case 0x1003:
         func_0024C57C(state->value_08, positions, 0);
         func_0024DFCC(positions, p01_data_80209A62, 4);
-        func_0025CB60(state->value_04 + 1, 5, 2);
-        func_0025DAB0(state->value_08, p01_data_80209A8C);
+        func_0025CB60((u32)(state->value_04 + 1), 5, 2);
+        func_0025DAB0(state->value_08, (const Func0025DAB0Input *)p01_data_80209A8C);
         func_00262C64(0x13, 0x1004);
         break;
     case 0x1004:

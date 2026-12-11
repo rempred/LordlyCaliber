@@ -25,8 +25,8 @@ Technical reference for character innate Element (`+0x1A`), action/weapon/spellb
 - **Creation (`character_init_stats_to_level`)**: Reads class `B58` (`statOff+58`) via the `B57` class-copy rule. If `B58 == 0xFF`, assigns `(func_0002CBCC() % 4) + 1` (`1..4`); otherwise copies `B58` verbatim. Never changed by promotion or evolution.
 - **Three Runtime Consumers**:
   1. **5×5 Element Matchup (`D_801F6A14`)** in offense context (`battle_compute_physical_attack_modifier` / `battle_compute_magic_attack_modifier`), defense context (`battle_compute_target_defense_modifier`), and elemental resistance (`battle_compute_attack_amount`).
-  2. **Plain Spellbook (`0x00F3`) Element Conversion (`func_0004440C`)**: Adds `actor->element` (`1..4`) to `0x00F3` -> `0x00F4..0x00F7` (`Book of Wind..Water`); `0` falls back to front-row action (`B43`).
-  3. **Young Dragon Evolution (`func_00219730`)**: Rows `2..5` match `actor->element` (`1..4`) for Thunder/Red/Earth/Blue Dragon.
+  2. **Plain Spellbook (`0x00F3`) Element Conversion (`attack_resolve_effective_category`)**: Adds `actor->element` (`1..4`) to `0x00F3` -> `0x00F4..0x00F7` (`Book of Wind..Water`); `0` falls back to front-row action (`B43`).
+  3. **Young Dragon Evolution (`battle_find_post_battle_class_change`)**: Rows `2..5` match `actor->element` (`1..4`) for Thunder/Red/Earth/Blue Dragon.
 
 ## 5×5 Elemental Matchup Matrix (`D_801F6A14`, `z64 0x00239CE4`)
 
@@ -86,7 +86,7 @@ damageKept = (100.0f - resistance) / 100.0f;
 | Symbol | Pure-C / Adaptation File | z64 ROM | Runtime RAM | Role |
 |---|---|---:|---:|---|
 | `character_init_stats_to_level` | `game/accepted/library/src/lib/character_init_stats_to_level.c` | `0x0004501C` | `0x8016F11C` | Initializes character `+0x1A` from class `B58` (`0xFF` -> `1..4` random) |
-| `func_0022EF50` / `func_0004440C` | `game/accepted/library/src/battle/func_0022EF50.c`, `src/lib/func_0004440C.c` | `0x0022EF50`, `0x0004440C` | `0x801EBC80`, `0x8016E50C` | Template spell & Plain Spellbook (`0xF3 + elem`) element resolution |
+| `func_0022EF50` / `attack_resolve_effective_category` | `game/accepted/library/src/battle/func_0022EF50.c`, `src/lib/attack_resolve_effective_category.c` | `0x0022EF50`, `0x0004440C` | `0x801EBC80`, `0x8016E50C` | Template spell & Plain Spellbook (`0xF3 + elem`) element resolution |
 | `func_00234A88` | `game/accepted/library/src/lib/func_00234A88.c` | `0x00234A88` | `0x801F17B8` | `±2%` weapon-spell synergy (`z64 0x00239D14`) |
 | `battle_compute_magic_attack_modifier` | `game/accepted/library/src/lib/battle_compute_magic_attack_modifier.c` | `0x002351D4` | `0x801F1F04` | Offense context `D_801F6A14` lookup |
 | `battle_compute_attack_amount` | `game/accepted/library/src/lib/battle_compute_attack_amount.c` | `0x0023697C` | `0x801F36AC` | Resistance lookup (`0..6`, dual mapping `9..14`, `0` Drakonite) & `(100 - res)/100` cut |

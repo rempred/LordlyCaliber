@@ -1,8 +1,8 @@
 #include "game/effect_math_e04.h"
 
-extern int func_0020BF50(int);
+extern int battle_formation_row_to_world_x(int);
 
 int func_0024BE1C(unsigned char value)
 {
-    return func_0020BF50((value - 20) / 3);
+    return battle_formation_row_to_world_x((value - 20) / 3);
 }

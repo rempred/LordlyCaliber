@@ -14,7 +14,7 @@ void func_000577a0(s32 x, s32 y);
 #define EMIT COMBAT_DRAW_PAIR
 #define SYNC() EMIT(0xE7000000, 0)
 #define WORDS(width, shift) (((u32)(width) + (1u << (shift)) - 1u) >> (shift))
-extern inline u32 texture_row_pixels(TitleImageHeader *image)
+static inline u32 texture_row_pixels(TitleImageHeader *image)
 {
     u32 width = image->width;
     if (image->field03 == 3) return WORDS(width, 2) * 4;
@@ -23,7 +23,7 @@ extern inline u32 texture_row_pixels(TitleImageHeader *image)
     return WORDS(width, 4) * 16;
 }
 
-extern inline u32 texture_row_bytes(TitleImageHeader *image)
+static inline u32 texture_row_bytes(TitleImageHeader *image)
 {
     u32 width = image->width;
     if (image->field03 == 3) return WORDS(width, 2) * 16;
@@ -38,7 +38,7 @@ extern inline u32 texture_row_bytes(TitleImageHeader *image)
 #define SCREEN(pixel) ((u32)QUARTER(pixel) & (u32)(~(s32)(s16)QUARTER(pixel) >> 31) & 0xFFCu)
 #define MIN_OFFSET(pixel) ((s16)QUARTER(pixel) * 8 < 0 ? (s16)QUARTER(pixel) * 8 : 0)
 
-extern inline s8 menu_first_row(void)
+static inline s8 menu_first_row(void)
 {
     return D_8019C8FD;
 }

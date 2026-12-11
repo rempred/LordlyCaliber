@@ -74,8 +74,8 @@ s32 func_00253AB4(u16 message, P01ExtendedRootState *state)
         for (index = 1; state->value_04[index] != 0xFF; index++) {
             func_0024DA10(state->value_04[index], p01_data_80209B50);
         }
-        func_0025CB60(state->value_04 + 1, 8, 2);
-        func_0025DAB0(state->value_08, p01_data_80209B8C);
+        func_0025CB60((u32)(state->value_04 + 1), 8, 2);
+        func_0025DAB0(state->value_08, (const Func0025DAB0Input *)p01_data_80209B8C);
         func_00262C64(0x1A, 0x1004);
         break;
     }

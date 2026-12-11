@@ -1,6 +1,5 @@
-void func_002628E4(int arg0) {
-    void *temp_a1_8;
+void func_002628E4(int value) {
+    unsigned char *state = *(unsigned char **)0x80220FE8;
 
-    temp_a1_8 = *(void **)0x80220FE8;
-    (*(int (**)(int, void *))((signed char *)(temp_a1_8) + (4)))(arg0 & 0xFFFF, temp_a1_8 + 0x24);
+    (*(int (**)(int, void *))(state + 4))(value & 0xFFFF, state + 0x24);
 }

@@ -1,3 +1,4 @@
+#include "game/cutscene_scene.h"
 #include "game/resource_dispatcher.h"
 #include "common/types.h"
 
@@ -6,7 +7,6 @@ typedef struct DispatchLink {
     struct DispatchLink *next;
 } DispatchLink;
 
-extern u8 *g_cutscene_scene_manager;
 extern void *resource_free(void *pointer);
 
 extern void *resource_dma_read(void *buffer, u32 key);
@@ -14,7 +14,7 @@ extern void *func_002B0BDC(s32 id);
 
 void func_002B0E8C(s32 slot, s32 index, s32 group)
 {
-    u8 *record = ((u8 **)(g_cutscene_scene_manager + 0x1C04))[slot];
+    u8 *record = (u8 *)g_cutscene_scene_manager->field_1C04[slot];
     DispatchLink *node = (DispatchLink *)(record + 8);
     u32 *keys = 0;
 
@@ -35,7 +35,7 @@ void func_002B0E8C(s32 slot, s32 index, s32 group)
         resource_free(record);
     }
     if (index == -1) {
-        ((u8 **)(g_cutscene_scene_manager + 0x1C04))[slot] = 0;
+        g_cutscene_scene_manager->field_1C04[slot] = 0;
         resource_free(keys);
     } else {
         u32 *directory = resource_dma_read(0, 0x016B3D18);
@@ -44,6 +44,6 @@ void func_002B0E8C(s32 slot, s32 index, s32 group)
         resource_free(directory);
         key = keys[index];
         resource_free(keys);
-        ((u8 **)(g_cutscene_scene_manager + 0x1C04))[slot] = func_002B0BDC(key);
+        g_cutscene_scene_manager->field_1C04[slot] = func_002B0BDC(key);
     }
 }

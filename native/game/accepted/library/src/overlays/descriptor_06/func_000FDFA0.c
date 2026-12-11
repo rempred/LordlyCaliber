@@ -7,7 +7,7 @@ typedef struct {
     void *reserved[2];
     u8 (*mtx)[0x40];
 } MatrixBuffers;
-extern MatrixBuffers *D_800E9BE0;
+extern MatrixBuffers *g_active_frame_buffers;
 extern u16 gCardMatrixCount;
 extern u8 *D_801B3E20;
 
@@ -43,8 +43,8 @@ void func_000FDFA0(void *record)
     COMBAT_DRAW_PAIR(0xFCFF97FF, 0xFF2CFE7F);
     COMBAT_DRAW_PAIR(0xFA000000, sprite->alpha);
     guTranslateF(matrix, sprite->x, sprite->y, 0.0f);
-    guMtxF2L(matrix, D_800E9BE0->mtx[gCardMatrixCount]);
-    COMBAT_DRAW_PAIR(0xDA380000, (u32)D_800E9BE0->mtx[gCardMatrixCount]);
+    guMtxF2L(matrix, g_active_frame_buffers->mtx[gCardMatrixCount]);
+    COMBAT_DRAW_PAIR(0xDA380000, (u32)g_active_frame_buffers->mtx[gCardMatrixCount]);
     gCardMatrixCount++;
     image = 0;
     if (--sprite->timer == 0) {

@@ -9,7 +9,7 @@ typedef union {
     s32 m[4][4];
     s64 force_structure_alignment;
 } Mtx;
-extern void *D_8018FDC0;
+extern void *g_panel_list;
 extern s32 D_801939C8;
 extern s32 D_80197AF4;
 extern f32 D_80196AF4;
@@ -34,7 +34,7 @@ typedef struct {
     u8 padC[0x4];
     Vtx49 *vtx;
 } FbSet49;
-extern FbSet49 *D_800E9BE0;
+extern FbSet49 *g_active_frame_buffers;
 extern u16 D_800E79E0;
 extern u8 D_8018FA70[];
 void D_80197B70(void);
@@ -60,19 +60,19 @@ void func_0004ce90(s32 x0, s32 y0, s32 x1, s32 y1, s32 s0, s32 t0, s32 unused, u
     {
         Gfx49 *g = gTitleCardDisplayListCursor++;
         g->w0 = 0xDA380007;
-        g->w1 = (u32)D_8018FDC0 + 0x80000008;
+        g->w1 = (u32)g_panel_list + 0x80000008;
     }
     {
         Gfx49 *g = gTitleCardDisplayListCursor++;
         g->w0 = 0xDA380005;
-        g->w1 = (u32)D_8018FDC0 + 0x80000048;
+        g->w1 = (u32)g_panel_list + 0x80000048;
     }
     {
         Gfx49 *g = gTitleCardDisplayListCursor++;
         g->w0 = 0xDA380003;
-        g->w1 = (u32)D_8018FDC0 + 0x80000088;
+        g->w1 = (u32)g_panel_list + 0x80000088;
     }
-    v = D_800E9BE0->vtx + D_800E79E0;
+    v = g_active_frame_buffers->vtx + D_800E79E0;
     right = 0xA0 - ((s32)(sx * (x1 + 1)) + ox);
     top = 0x78 - ((s32)(sy * y0) + oy);
     sl = s0 * 64;
@@ -124,7 +124,7 @@ void func_0004ce90(s32 x0, s32 y0, s32 x1, s32 y1, s32 s0, s32 t0, s32 unused, u
     {
         Gfx49 *g = gTitleCardDisplayListCursor++;
         g->w0 = 0x01004008;
-        g->w1 = (u32)(D_800E9BE0->vtx + D_800E79E0);
+        g->w1 = (u32)(g_active_frame_buffers->vtx + D_800E79E0);
         D_800E79E0 += 4;
     }
     {

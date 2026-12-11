@@ -1,4 +1,5 @@
 #include "common/types.h"
+#include "game/cutscene_scene.h"
 
 typedef struct {
     u8 reserved_000[0x11C];
@@ -18,13 +19,6 @@ typedef struct {
     u8 reserved_0F;
 } ActorMotion;
 
-typedef struct {
-    u8 reserved_000[0x18];
-    MotionActor *actors[56];
-    ActorMotion *motions[56];
-} CutsceneSceneManager;
-
-extern CutsceneSceneManager *g_cutscene_scene_manager;
 extern u8 D_8018FC19;
 extern const double D_80239318;
 extern const double D_80239320;
@@ -49,7 +43,7 @@ void cutscene_start_actor_motion(s32 slot, float start_x, float start_z, float t
     ActorMotion *motion;
     s16 reached;
 
-    actor = g_cutscene_scene_manager->actors[slot];
+    actor = (MotionActor *)g_cutscene_scene_manager->actors[slot];
     if (actor == 0) {
         return;
     }
@@ -92,7 +86,7 @@ void cutscene_start_actor_motion(s32 slot, float start_x, float start_z, float t
         tolerance = D_80239318;
         if (current_double < target_double + tolerance &&
             target_double - tolerance < current_double) {
-            /* KMC schedules the tolerance load ahead of the store without a loop barrier. */
+            /* KMC barrier: prevents tolerance load hoisting ahead of actor->x store. */
             do {
                 actor->x = target_x;
             } while (0);
@@ -111,7 +105,7 @@ void cutscene_start_actor_motion(s32 slot, float start_x, float start_z, float t
     if ((s16)reached == 3) {
         return;
     }
-    motion = g_cutscene_scene_manager->motions[slot];
+    motion = (ActorMotion *)g_cutscene_scene_manager->motions[slot];
     if (motion == 0) {
         motion = resource_alloc(sizeof(ActorMotion));
         g_cutscene_scene_manager->motions[slot] = motion;

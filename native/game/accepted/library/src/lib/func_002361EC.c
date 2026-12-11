@@ -2,7 +2,7 @@
 
 extern signed char equipment_get_dexterity_bonus(unsigned short);
 extern signed char equipment_get_agility_bonus(unsigned short);
-extern int func_002347B8(BattleRosterRecord *);
+extern int battle_compute_leader_class_bonus(BattleRosterRecord *);
 
 static inline signed char item_bonus(unsigned short item, signed char (*lookup)(unsigned short))
 {
@@ -30,7 +30,7 @@ int func_002361EC(BattleRosterRecord *actor)
     int penalty;
 
     power *= (float)(actor->agility + equipment_bonus(actor, equipment_get_agility_bonus) + 100) / 55.0f;
-    adjustment = func_002347B8(actor);
+    adjustment = battle_compute_leader_class_bonus(actor);
     if (!actor || actor->fatigue < 70)
         penalty = 0;
     else if (actor->fatigue < 80)

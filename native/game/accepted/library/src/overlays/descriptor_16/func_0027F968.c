@@ -8,7 +8,7 @@ extern s16 D_8022CB28;
 extern s16 D_8022CB2A;
 extern u16 D_800E79B0;
 void D_8017C384(struct Panel *);
-extern inline s16 ShopYesNo27(void) {
+static inline s16 ShopYesNo27(void) {
     if (D_800E79B0 & 0x8000) {
         return D_8022CB2A;
     }

@@ -46,7 +46,7 @@ typedef struct {
     f32 unk40;
     u8 unk44[0x10];
 } FadeCtx;
-extern FbSet *D_800E9BE0;
+extern FbSet *g_active_frame_buffers;
 extern Gfx *gTitleCardDisplayListCursor;
 extern u16 gCardMatrixCount;
 extern u8 D_80216BF0[];
@@ -78,8 +78,8 @@ void func_001A39D0(void) {
     func_00028F60(scale, ctx->scaleX, ctx->scaleY, 0.0f);
     guTranslateF(mf, 160.0f, 120.0f, 0.0f);
     guMtxCatF(scale, mf, mf);
-    guMtxF2L(mf, D_800E9BE0->mtx[gCardMatrixCount]);
-    { Gfx *_g = gTitleCardDisplayListCursor++; _g->w0 = (0xDA380003); _g->w1 = ((u32)D_800E9BE0->mtx[gCardMatrixCount++] - 0x80000000); };
+    guMtxF2L(mf, g_active_frame_buffers->mtx[gCardMatrixCount]);
+    { Gfx *_g = gTitleCardDisplayListCursor++; _g->w0 = (0xDA380003); _g->w1 = ((u32)g_active_frame_buffers->mtx[gCardMatrixCount++] - 0x80000000); };
     for (i = 0; i < 4; i++) {
         { Gfx *_g = gTitleCardDisplayListCursor++; _g->w0 = (0xFD480087); _g->w1 = ((u32)tex->image + 0x200); };
         { Gfx *_g = gTitleCardDisplayListCursor++; _g->w0 = (0xF5480A00); _g->w1 = (0x07000000); };

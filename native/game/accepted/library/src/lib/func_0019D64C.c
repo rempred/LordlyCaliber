@@ -16,7 +16,7 @@ extern u32 func_0014F300(s32 index);
     {                                                                                                        \
         COMBAT_DRAW_PAIR(0xE7000000, 0);                                                                     \
         {                                                                                                    \
-            CombatDrawCommand *rectangle = D_800E9BA0++;                                                     \
+            CombatDrawCommand *rectangle = g_display_list_cursor++;                                                     \
             rectangle->first = (0xE4000000 | COMBAT_DRAW_FIELD(CLIP_PIXEL(x1), 12, 12)) |                    \
                                COMBAT_DRAW_FIELD(CLIP_PIXEL(y1), 0, 12);                                     \
             rectangle->second = XY_WORD(CLIP_PIXEL(x0), CLIP_PIXEL(y0));                                     \

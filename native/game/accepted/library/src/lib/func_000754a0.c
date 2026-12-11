@@ -9,7 +9,7 @@ typedef struct {
     u8 pad[0x10];
     u8 *vertices;
 } VertexBuffer;
-extern VertexBuffer *D_800E9BE0;
+extern VertexBuffer *g_active_frame_buffers;
 extern u16 D_800E79E0;
 extern const u8 D_801A1930[];
 
@@ -22,9 +22,9 @@ void func_000754a0(s32 source)
         texture = *(u32 *)(D_8019780C + 0x1C);
     }
 
-    COMBAT_DRAW_PAIR(0xDA380007, (u32)D_8018FDC0 + 0x80000008);
-    COMBAT_DRAW_PAIR(0xDA380005, (u32)D_8018FDC0 + 0x80000048);
-    COMBAT_DRAW_PAIR(0xDA380003, (u32)D_8018FDC0 + 0x80000088);
+    COMBAT_DRAW_PAIR(0xDA380007, (u32)g_panel_list + 0x80000008);
+    COMBAT_DRAW_PAIR(0xDA380005, (u32)g_panel_list + 0x80000048);
+    COMBAT_DRAW_PAIR(0xDA380003, (u32)g_panel_list + 0x80000088);
     COMBAT_DRAW_PAIR(0xE7000000, 0);
     COMBAT_DRAW_PAIR(0xE7000000, 0);
     COMBAT_DRAW_PAIR(0xE3000A01, 0);
@@ -49,8 +49,8 @@ void func_000754a0(s32 source)
     COMBAT_DRAW_PAIR(0xE7000000, 0);
     COMBAT_DRAW_PAIR(0xF5400800, 0x18060);
     COMBAT_DRAW_PAIR(0xF2000000, 0xFC0FC);
-    bcopy(D_801A1930, D_800E9BE0->vertices + D_800E79E0 * 16, 64);
-    COMBAT_DRAW_PAIR(0x01004008, (u32)(D_800E9BE0->vertices + D_800E79E0 * 16));
+    bcopy(D_801A1930, g_active_frame_buffers->vertices + D_800E79E0 * 16, 64);
+    COMBAT_DRAW_PAIR(0x01004008, (u32)(g_active_frame_buffers->vertices + D_800E79E0 * 16));
     COMBAT_DRAW_PAIR(0x06000204, 0x406);
     COMBAT_DRAW_PAIR(0xE7000000, 0);
     D_800E79E0 += 4;

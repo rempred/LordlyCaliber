@@ -21,7 +21,7 @@ typedef struct {
 extern Rec2A *g_cutscene_pose_dir;
 void bzero(void *p, s32 n);
 void *func_000016C4(void *p);
-extern inline void Rec2AFree(s32 id, s32 kind) {
+static inline void Rec2AFree(s32 id, s32 kind) {
     Rec2A *r;
     u32 i;
     u32 k;

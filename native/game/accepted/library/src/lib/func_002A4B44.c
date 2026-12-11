@@ -1,19 +1,19 @@
 #include "game/loader_scene.h"
-#include "common/types.h"
+#include "game/cutscene_scene.h"
 typedef struct { s16 score; u16 id; } Rank;
 typedef struct { u16 id[4]; } Order;
 typedef struct PanelChoices Choices;
 extern Order D_802393C8;
 extern u16 D_802390E6[];
-extern u8 *g_cutscene_scene_manager, D_801936A6, D_80239084[], D_802390E4[];
-void memcpy_aligned(void *dst, const void *src, s32 size);
+extern u8 D_801936A6, D_80239084[], D_802390E4[];
+#include "game/boot_memory_copy.h"
 void *resource_free(void *pointer);
 
 void func_002A4B44(Choices *choices)
 {
     Rank ranked[4], swap;
     Order order = D_802393C8;
-    u8 *scores = *(u8 **)(g_cutscene_scene_manager + 0x19F4);
+    u8 *scores = (u8 *)g_cutscene_scene_manager->scores;
     s16 round, i;
     for (round = 0; round < 4; round++) {
         ranked[3].score = scores[0];
@@ -66,8 +66,8 @@ void func_002A4B44(Choices *choices)
         }
     }
     for (i = 0; i < 14; i++) {
-        if (choices->ids[i] != 0xFFFF) func_00048700(choices->ids[i], (u8)(choices->counts[i] + 1), 0);
+        if (choices->ids[i] != 0xFFFF) inventory_add_equipment(choices->ids[i], (u8)(choices->counts[i] + 1), 0);
     }
-    resource_free(*(void **)(g_cutscene_scene_manager + 0x19F4));
-    *(void **)(g_cutscene_scene_manager + 0x19F4) = 0;
+    resource_free(g_cutscene_scene_manager->scores);
+    g_cutscene_scene_manager->scores = 0;
 }

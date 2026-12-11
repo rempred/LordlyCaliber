@@ -1,3 +1,4 @@
+#include "game/army_org_draw_calls.h"
 #include "game/army_org.h"
 #include "game/display_list_cursor.h"
 #include "game/character_record.h"
@@ -13,13 +14,12 @@ typedef struct StatPanelResources {
 /* The RSP consumes this display-list address in segment 6. */
 extern const CombatDrawCommand D_060047A0[];
 
-extern void func_00087b30(s32 palette, s32 image, s32 width, s32 height, s32 mode);
 extern void func_00087200(s32 x, s32 y, s32 label);
 extern void func_000881dc(s32 adjustment_delta);
-extern void func_000885a8(s32 x, s32 y, s32 value, s32 digits);
+
 extern s32 func_00090e40(s32 value, s32 limit);
-extern s16 func_000bd60c(s32 table_mode, s32 character_index, s32 stat_index);
-extern s16 func_000bd4f4(s32 table_mode, s32 character_index, s32 stat_index);
+extern s16 army_org_sum_preview_stat_bonus(s32 table_mode, s32 character_index, s32 stat_index);
+extern s16 army_org_sum_class_equipment_stat_bonus(s32 table_mode, s32 character_index, s32 stat_index);
 
 /* Draw the six character stats and optionally mark equipment adjustment changes. */
 void func_0008e728(s32 x, s32 y, u8 table_mode, s32 character_index)
@@ -37,7 +37,7 @@ void func_0008e728(s32 x, s32 y, u8 table_mode, s32 character_index)
     CharacterRecord *record;
     s32 comparison_x;
 
-    func_00087b30(setup_resources->palette + 0x3A0, setup_resources->image + 0x2F48, 32, 48, 2);
+    func_00087b30((void *)(setup_resources->palette + 0x3A0), (void *)(setup_resources->image + 0x2F48), 32, 48, 2);
     func_00087200(x, y - 1, 14);
 
     load_block = 0x073FF200;
@@ -92,23 +92,23 @@ void func_0008e728(s32 x, s32 y, u8 table_mode, s32 character_index)
 
         /* Keep the byte-to-word index conversion local to this draw path for KMC. */
         selected_index = (u8)selected_index;
-        value = func_00090e40(record->strength + func_000bd60c((u8)table_mode, selected_index, 0), 999);
+        value = func_00090e40(record->strength + army_org_sum_preview_stat_bonus((u8)table_mode, selected_index, 0), 999);
         plain_x = x + 24;
         func_000885a8(plain_x, y, value, -3);
 
-        value = func_00090e40(record->vitality + func_000bd60c((u8)table_mode, selected_index, 1), 999);
+        value = func_00090e40(record->vitality + army_org_sum_preview_stat_bonus((u8)table_mode, selected_index, 1), 999);
         func_000885a8(plain_x, y + 8, value, -3);
 
-        value = func_00090e40(record->intelligence + func_000bd60c((u8)table_mode, selected_index, 2), 999);
+        value = func_00090e40(record->intelligence + army_org_sum_preview_stat_bonus((u8)table_mode, selected_index, 2), 999);
         func_000885a8(plain_x, y + 16, value, -3);
 
-        value = func_00090e40(record->mentality + func_000bd60c((u8)table_mode, selected_index, 3), 999);
+        value = func_00090e40(record->mentality + army_org_sum_preview_stat_bonus((u8)table_mode, selected_index, 3), 999);
         func_000885a8(plain_x, y + 24, value, -3);
 
-        value = func_00090e40(record->agility + func_000bd60c((u8)table_mode, selected_index, 4), 999);
+        value = func_00090e40(record->agility + army_org_sum_preview_stat_bonus((u8)table_mode, selected_index, 4), 999);
         func_000885a8(plain_x, y + 32, value, -3);
 
-        value = func_00090e40(record->dexterity + func_000bd60c((u8)table_mode, selected_index, 5), 999);
+        value = func_00090e40(record->dexterity + army_org_sum_preview_stat_bonus((u8)table_mode, selected_index, 5), 999);
         func_000885a8(plain_x, y + 40, value, -3);
     } else {
         s16 adjustment;
@@ -116,34 +116,34 @@ void func_0008e728(s32 x, s32 y, u8 table_mode, s32 character_index)
 
         /* Keep the byte-to-word index conversion local to this draw path for KMC. */
         selected_index = (u8)selected_index;
-        adjustment = func_000bd60c((u8)table_mode, selected_index, 0);
-        func_000881dc(func_000bd4f4((u8)table_mode, selected_index, 0) - adjustment);
+        adjustment = army_org_sum_preview_stat_bonus((u8)table_mode, selected_index, 0);
+        func_000881dc(army_org_sum_class_equipment_stat_bonus((u8)table_mode, selected_index, 0) - adjustment);
         value = func_00090e40(record->strength + adjustment, 999);
         comparison_x = x + 24;
         func_000885a8(comparison_x, y, value, -3);
 
-        adjustment = func_000bd60c((u8)table_mode, selected_index, 1);
-        func_000881dc(func_000bd4f4((u8)table_mode, selected_index, 1) - adjustment);
+        adjustment = army_org_sum_preview_stat_bonus((u8)table_mode, selected_index, 1);
+        func_000881dc(army_org_sum_class_equipment_stat_bonus((u8)table_mode, selected_index, 1) - adjustment);
         value = func_00090e40(record->vitality + adjustment, 999);
         func_000885a8(comparison_x, y + 8, value, -3);
 
-        adjustment = func_000bd60c((u8)table_mode, selected_index, 2);
-        func_000881dc(func_000bd4f4((u8)table_mode, selected_index, 2) - adjustment);
+        adjustment = army_org_sum_preview_stat_bonus((u8)table_mode, selected_index, 2);
+        func_000881dc(army_org_sum_class_equipment_stat_bonus((u8)table_mode, selected_index, 2) - adjustment);
         value = func_00090e40(record->intelligence + adjustment, 999);
         func_000885a8(comparison_x, y + 16, value, -3);
 
-        adjustment = func_000bd60c((u8)table_mode, selected_index, 3);
-        func_000881dc(func_000bd4f4((u8)table_mode, selected_index, 3) - adjustment);
+        adjustment = army_org_sum_preview_stat_bonus((u8)table_mode, selected_index, 3);
+        func_000881dc(army_org_sum_class_equipment_stat_bonus((u8)table_mode, selected_index, 3) - adjustment);
         value = func_00090e40(record->mentality + adjustment, 999);
         func_000885a8(comparison_x, y + 24, value, -3);
 
-        adjustment = func_000bd60c((u8)table_mode, selected_index, 4);
-        func_000881dc(func_000bd4f4((u8)table_mode, selected_index, 4) - adjustment);
+        adjustment = army_org_sum_preview_stat_bonus((u8)table_mode, selected_index, 4);
+        func_000881dc(army_org_sum_class_equipment_stat_bonus((u8)table_mode, selected_index, 4) - adjustment);
         value = func_00090e40(record->agility + adjustment, 999);
         func_000885a8(comparison_x, y + 32, value, -3);
 
-        adjustment = func_000bd60c((u8)table_mode, selected_index, 5);
-        func_000881dc(func_000bd4f4((u8)table_mode, selected_index, 5) - adjustment);
+        adjustment = army_org_sum_preview_stat_bonus((u8)table_mode, selected_index, 5);
+        func_000881dc(army_org_sum_class_equipment_stat_bonus((u8)table_mode, selected_index, 5) - adjustment);
         value = func_00090e40(record->dexterity + adjustment, 999);
         func_000885a8(comparison_x, y + 40, value, -3);
     }

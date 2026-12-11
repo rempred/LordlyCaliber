@@ -1,28 +1,5 @@
-typedef unsigned char u8;
-typedef signed short s16;
-typedef unsigned int u32;
-typedef struct {
-    void *data;
-    s16 h4;
-} Grid29;
-typedef struct {
-    u8 from[3];
-    u8 to[3];
-    s16 h6;
-    s16 h8;
-    s16 hA;
-} Pair29;
-typedef struct {
-    u8 unk0000[0x168];
-    void *p168[0x38];
-    Pair29 *p248[0x5BF];
-    void *p1944[0x1C];
-    u8 unk19B4[0x94];
-    Grid29 *grid;
-    u8 unk1A4C[0x168];
-    void *p1BB4[20];
-} Battle29;
-extern Battle29 *g_cutscene_scene_manager;
+#include "game/cutscene_scene.h"
+
 typedef struct {
     u32 w0;
     u32 w1;
@@ -36,7 +13,7 @@ typedef struct {
     u8 c[3];
 } Tint29;
 void func_0029B87C(u8 *u) {
-    Tint29 *p = g_cutscene_scene_manager->p1944[u[0xE7]];
+    Tint29 *p = (Tint29 *)g_cutscene_scene_manager->field_1944[u[0xE7]];
     if (p != ((void *)0)) {
         Tint29 *t = p;
         { Gfx29 *_g = gTitleCardDisplayListCursor++; _g->w0 = (0xE7000000); _g->w1 = (0); };

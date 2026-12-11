@@ -3,7 +3,7 @@
 #include "game/boot_archive_record.h"
 
 void *resource_alloc_mode1_wrapper(u32 size);
-void memcpy_aligned(void *destination, void *source, s32 size);
+#include "game/boot_memory_copy.h"
 void *resource_free(void *allocation);
 
 extern ResourceArchiveTemplate D_8019A63C;

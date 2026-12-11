@@ -11,11 +11,11 @@ void func_000b6eac(u8 *squad);
 void func_000b6fe8(u16 squad);
 void func_000b7164(u16 row);
 void func_000b726c(u16 row, u16 column);
-s32 func_000ba918(s32 squad);
+s32 army_org_find_squad_legion(s32 squad);
 void func_000badd4(void);
 u16 func_000bacec(void);
-void func_000bcee4(s32 squad);
-s32 func_000bd154(s32 squad);
+void army_org_update_squad_item_capacity(s32 squad);
+s32 army_org_get_squad_movement_type(s32 squad);
 s32 func_000bd26c(s32 row);
 s32 func_000bd318(s32 row);
 
@@ -67,14 +67,14 @@ void func_000b7c7c(u16 squad, u16 slot, u16 replacement)
     if (MENU_MODE == 0) {
         u8 clear_row = 1;
         if (row->flags & 8) {
-            u8 index = func_000ba918((u8)squad);
+            u8 index = army_org_find_squad_legion((u8)squad);
             ArmyOrgLegion *assignment = &ARMY_ORG_WORKSPACE->legions[index];
             u16 column = MENU_COLUMN;
             if (column == 0) {
                 if (row->members[row->leader] == old_member) {
                     func_000b7164(index);
                 } else if ((old_member != 0xFF) & (old_member >= 100)) {
-                    u8 other = func_000ba918(MENU_SELECTED_SQUAD);
+                    u8 other = army_org_find_squad_legion(MENU_SELECTED_SQUAD);
                     func_000b6eac((u8 *)&ARMY_ORG_WORKSPACE->legions[other]);
                 }
             } else {
@@ -124,8 +124,8 @@ remove_from_squad:
         }
     }
     if (!leader_removed) {
-        func_000bcee4(squad);
-        row->field_1D = func_000bd154(squad);
+        army_org_update_squad_item_capacity(squad);
+        row->field_1D = army_org_get_squad_movement_type(squad);
         func_000b3210(squad);
     }
 }

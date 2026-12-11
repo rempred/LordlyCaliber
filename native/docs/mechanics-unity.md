@@ -4,9 +4,9 @@
 
 Technical reference for squad Unity storage/lifecycle, 2- and 3-caster Combined Spell synthesis (`func_0022F580`), prefix-trie recipe resolution, and Soldier multi-group physical Charge (`func_00230A9C`) in *Ogre Battle 64* (US Rev 0).
 
-## Two Distinct Multi-Actor Systems (`func_00232D7C`)
+## Two Distinct Multi-Actor Systems (`battle_build_command_stream`)
 
-For each 3-actor column bucket built by `func_00231CC0` (`positions 0..2`, `3/6`, `4/7`, `5/8`), `func_00232D7C` tries two group resolvers in order:
+For each 3-actor column bucket built by `battle_build_row_action_order` (`positions 0..2`, `3/6`, `4/7`, `5/8`), `battle_build_command_stream` tries two group resolvers in order:
 
 1. **Physical Soldier Multi-Group Charge (`func_00230A9C`)**: Tested **first**. Requires `2` or `3` Soldier groups (`secondary_class == 1`). **Does NOT read or roll against squad Unity.**
 2. **Combined Spell Resolver (`func_0022F580`)**: Tested **only if `func_00230A9C` returns `0`**. Gates on squad Unity (`saved +0x0C`), then resolves 2- or 3-caster spell combinations through three ROM tries.

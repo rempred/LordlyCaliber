@@ -5,7 +5,7 @@ extern u8 *D_8019A660;
 void func_00019e10(void);
 s32 func_00068fb0(void);
 s32 func_00068c88(s32 type, u16 w, u16 h, u8 *data, u8 a, u8 b);
-void memcpy_aligned(void *dst, void *src, s32 n);
+#include "game/boot_memory_copy.h"
 void func_000689ec(void);
 void func_0001b3a0(void (*func)(NUScTask *));
 s32 func_00068c88(s32 type, u16 w, u16 h, u8 *data, u8 a, u8 b);

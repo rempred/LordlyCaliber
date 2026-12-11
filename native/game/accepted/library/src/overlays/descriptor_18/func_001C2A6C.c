@@ -35,7 +35,7 @@ void func_001C2A6C(void) {
     set_bounds(0, 0, 0, 0);
     *(u16 *)&D_8022A71E = 160;
     D_8022A824 = 4;
-    func_00051f74(0x5500, 0x13, func_001C27C0, 0, 0, 0, 0);
+    panel_create(0x5500, 0x13, func_001C27C0, 0, 0, 0, 0);
 }
 
 static void func_001C2B30(void) {

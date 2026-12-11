@@ -35,11 +35,12 @@ void func_0018C2E0(s32 *list)
     D_8021B5EC = -1;
     D_8021B5E8 = 0;
     D_8021B5E6 = 0;
-    D_8021B5B4 = func_0012E968(*(DisplayUnit **)((u32)g_map_unit_ptrs + D_801F3658 * 4));
+    D_8021B5B4 = func_0012E968(*(MapUnit **)((u32)g_map_unit_ptrs + D_801F3658 * 4));
     memset_00023780(D_8021B598, 5);
     for (index = 0; index < 5; index++) {
         D_8021B598[index] = D_801969BA[D_8021B5B4][index];
     }
+    /* KMC barrier: prevents D_8021B5B4 load and call args hoisting ahead of store. */
     do {
         D_8021B59E = 0;
     } while (0);

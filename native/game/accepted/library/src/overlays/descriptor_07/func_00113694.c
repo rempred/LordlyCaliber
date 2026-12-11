@@ -34,7 +34,7 @@ void func_00113694(void)
             --D_801AB850->level;
     }
     D_801F0D90 = D_801AB850->level;
-    /* Keep the level store before the angle load in KMC. */
+    /* KMC barrier: preserves level store scheduling ahead of angle load. */
     do {} while (0);
     D_801F0D94 = D_801AB850->angle;
     switch (D_801AB850->level) {

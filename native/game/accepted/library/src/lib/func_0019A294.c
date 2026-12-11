@@ -4,14 +4,14 @@
 
 typedef struct { u32 w0, w1; } ShopGfx;
 typedef struct { s16 field00, field02, field04, field06, field08; } ShopRow;
-extern u32 *D_800E9BA0;
+extern u32 *g_display_list_cursor;
 extern ShopRow *D_80219F40;
 extern u8 D_8021A121, D_8021A122, D_8021A123, D_80219D24;
 extern u32 D_8021A0D8[], D_8021A010[];
 extern u16 D_8018E6D2[][6], D_8018C414[][16];
 extern u8 D_80193AC2[][4];
 extern u8 D_80196B02[];
-extern u32 D_80196A6C;
+extern u32 g_player_goth;
 extern s32 D_80214F4C;
 extern u8 D_80211558[], D_80213648[], D_80210258[], D_802102B8[];
 extern u8 D_80212318[], D_80211DD0[];
@@ -33,8 +33,8 @@ extern void func_801818A0(s32 x, s32 y);
 #define W32(off) (*(s32 *)((u8 *)window + (off)))
 #define ROW() (&D_80219F40[D_8021A121])
 #define COMMAND(a,b) { \
-    ShopGfx *g = (ShopGfx *)D_800E9BA0; \
-    D_800E9BA0 = (u32 *)(g + 1); \
+    ShopGfx *g = (ShopGfx *)g_display_list_cursor; \
+    g_display_list_cursor = (u32 *)(g + 1); \
     g->w0 = (u32)(a); g->w1 = (u32)(b); \
 }
 #define CLIP4(v) (((u32)(v) << 2) & \
@@ -52,12 +52,12 @@ void func_0019A294(Panel *window, s32 slot)
     y = W32(0x30);
     {
         u32 sync = 0xE7000000;
-        ShopGfx *g = (ShopGfx *)D_800E9BA0;
+        ShopGfx *g = (ShopGfx *)g_display_list_cursor;
         s32 value;
         g->w0 = sync;
         g->w1 = 0;
         value = *(s16 *)(slot_word + 0x18);
-        D_800E9BA0 = (u32 *)(g + 1);
+        g_display_list_cursor = (u32 *)(g + 1);
         func_8017C4B4(value);
     }
     if (D_8021A121 == D_8021A122) {
@@ -93,7 +93,7 @@ void func_0019A294(Panel *window, s32 slot)
     func_802027DC();
     func_802004C4(x + 12, y + 9, quantity ? (D_8021A123 & 0x7F) : 0, 2);
     func_802004C4(x + 38, y + 9, quantity, 2);
-    money = &D_80196A6C;
+    money = &g_player_goth;
     func_802004C4(x + 74, y + 39, *money, 7);
     if (*money < price) {
         func_802012D8(D_802102B8);
@@ -149,20 +149,20 @@ void func_0019A294(Panel *window, s32 slot)
     {
     func_80200F70(D_801F36C0 + 0x300, D_801F0B90 + 0x27E8, 16, 8, 4);
     {
-        ShopGfx *g = (ShopGfx *)D_800E9BA0;
+        ShopGfx *g = (ShopGfx *)g_display_list_cursor;
         ShopGfx *texture_command;
         u32 texture_word;
         s32 wrapped_x;
         s32 width;
         u32 upper_y, scaled_width;
-        D_800E9BA0 = (u32 *)(g + 1);
+        g_display_list_cursor = (u32 *)(g + 1);
         g[0].w0 = 0xE7000000;
         g[0].w1 = 0;
         /* This observed member read and the following real wrapped-x producer
          * retain the original scheduling with the matching compiler. */
         width = window->field34;
         wrapped_x = (s16)((u32)x << 2);
-        D_800E9BA0 = (u32 *)(g + 2);
+        g_display_list_cursor = (u32 *)(g + 2);
         g[1].w1 = (CLIP4(x) << 12) | CLIP4(y + 26);
         scaled_width = (u32)width << 2;
         upper_y = CLIP4(y + 31) | 0xE4000000;
@@ -170,7 +170,7 @@ void func_0019A294(Panel *window, s32 slot)
         scaled_width &= 0xFFC;
         g[1].w0 = (scaled_width << 12) | upper_y;
         texture_command = g + 2;
-        D_800E9BA0 = (u32 *)(g + 3);
+        g_display_list_cursor = (u32 *)(g + 3);
         texture_command->w0 = 0xE1000000;
         if (wrapped_x < 0) {
             s32 scaled = wrapped_x * 8;

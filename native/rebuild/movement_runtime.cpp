@@ -178,18 +178,24 @@ MovementPlacement buildMovementRuntime(const MovementInput &input, quint32 addre
         }
         // A capacity module can export this same function. Its old entry is not
         // an external symbol of the movement replacement being compiled here.
-        for (const auto &part : o["parts"].toArray()) {
-            const auto own =
-                QString("func_%1").arg(part.toObject()["start"].toInteger(), 8, 16, QChar('0'));
+        bool isArmyOrgMovement = false;
+        for (const auto &pv : o["parts"].toArray()) {
+            const auto part = pv.toObject();
+            const auto start = quint32(part["start"].toInteger());
+            if (start == 0x000bd154u)
+                isArmyOrgMovement = true;
+            const auto own = QString("func_%1").arg(start, 8, 16, QChar('0'));
+            const auto entryName = part["entry"].toString();
             for (auto i = bindings.begin(); i != bindings.end();)
                 if (i.key().compare(own, Qt::CaseInsensitive) == 0 ||
-                    i.key().compare(name, Qt::CaseInsensitive) == 0)
+                    i.key().compare(name, Qt::CaseInsensitive) == 0 ||
+                    (!entryName.isEmpty() && i.key().compare(entryName, Qt::CaseInsensitive) == 0))
                     i = bindings.erase(i);
                 else
                     ++i;
         }
         bindings["lc_movement_class_records"] = relocate(0x80187c14);
-        if (name.compare("func_000bd154", Qt::CaseInsensitive) == 0) {
+        if (isArmyOrgMovement) {
             if (!rawMovement)
                 throw Error("Missing raw movement lookup");
             bindings["class_get_movement_type"] = rawMovement;
@@ -206,7 +212,9 @@ MovementPlacement buildMovementRuntime(const MovementInput &input, quint32 addre
                 original = placement->canonicalReferences(original, start);
             if (sha256(original) != part["sha256"].toString().toLatin1())
                 throw Error("Unrecognized movement owner at z64 " + QString::number(start, 16));
-            const auto wanted = QString("func_%1").arg(start, 8, 16, QChar('0'));
+            const auto wanted = part["entry"].toString().isEmpty()
+                                    ? QString("func_%1").arg(start, 8, 16, QChar('0'))
+                                    : part["entry"].toString();
             quint32 entry = 0;
             for (auto i = code.entries.begin(); i != code.entries.end(); ++i)
                 if (i.key().compare(wanted, Qt::CaseInsensitive) == 0)

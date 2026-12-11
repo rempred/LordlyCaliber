@@ -1,7 +1,7 @@
 #include "game/cutscene_panels.h"
 
 typedef struct { u32 w0, w1; } ShopGfx;
-extern u32 *D_800E9BA0;
+extern u32 *g_display_list_cursor;
 extern u16 *D_8021A134;
 extern void *D_8021A130;
 extern s32 D_801F3658;
@@ -17,8 +17,8 @@ extern int func_800934B0(char *buffer, const char *format, ...);
 extern void func_80179034(void *text, s32 x, s32 y);
 
 #define COMMAND(a,b) { \
-    ShopGfx *g = (ShopGfx *)D_800E9BA0; \
-    D_800E9BA0 = (u32 *)(g + 1); \
+    ShopGfx *g = (ShopGfx *)g_display_list_cursor; \
+    g_display_list_cursor = (u32 *)(g + 1); \
     g->w0 = (u32)(a); g->w1 = (u32)(b); \
 }
 
@@ -40,12 +40,12 @@ void func_0019AB44(Panel *window, s32 slot)
      * compiler then preserves the retail saved-register and load order. */
     sync = 0xE7000000;
     {
-        ShopGfx *g = (ShopGfx *)D_800E9BA0;
+        ShopGfx *g = (ShopGfx *)g_display_list_cursor;
         s32 value;
         g->w0 = sync;
         g->w1 = 0;
         value = *(s16 *)(slot_word + 0x18);
-        D_800E9BA0 = (u32 *)(g + 1);
+        g_display_list_cursor = (u32 *)(g + 1);
         inner_x = x + 6;
         func_8017C4B4(value);
     }

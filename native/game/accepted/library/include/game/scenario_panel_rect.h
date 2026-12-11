@@ -16,7 +16,7 @@
 #define PANEL_RECT(x0, y0, x1, y1, s, t) { \
     COMBAT_DRAW_PAIR(COMBAT_DRAW_FIELD(0xe7, 24, 8), 0); \
     { \
-        CombatDrawCommand *rectangle = D_800E9BA0++; \
+        CombatDrawCommand *rectangle = g_display_list_cursor++; \
         rectangle->first = COMBAT_DRAW_FIELD(0xe4, 24, 8) | COMBAT_DRAW_FIELD(PANEL_POSITIVE(PANEL_QUARTER(x1)), 12, 12) | \
                            COMBAT_DRAW_FIELD(PANEL_POSITIVE(PANEL_QUARTER(y1)), 0, 12); \
         rectangle->second = COMBAT_DRAW_FIELD(0, 24, 3) | COMBAT_DRAW_FIELD(PANEL_POSITIVE(PANEL_QUARTER(x0)), 12, 12) | \

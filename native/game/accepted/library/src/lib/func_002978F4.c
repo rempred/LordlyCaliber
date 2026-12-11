@@ -3,8 +3,7 @@
 extern void func_000523b4(int);
 extern void func_0004f2ac(u8 *text, s32 x, s32 y);
 extern void func_000577a0(s32, s32);
-extern Panel *func_000552c0(void);
-extern void func_00291194(s32, Panel *);
+extern Panel *panel_list_get_tail(void);
 
 void func_002978F4(Panel *panel, s32 index)
 {
@@ -38,7 +37,7 @@ void func_002978F4(Panel *panel, s32 index)
             }
         }
         func_000577a0(x, (y + indicatorOffset) + 2);
-        if (panel == func_000552c0()) {
+        if (panel == panel_list_get_tail()) {
             panel->flags |= 8;
         } else {
             panel->flags &= ~8;

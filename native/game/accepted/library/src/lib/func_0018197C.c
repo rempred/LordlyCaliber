@@ -11,7 +11,7 @@ typedef struct {
     u8 (*mtx)[0x40];
 } FbSet181;
 extern Gfx181 *gTitleCardDisplayListCursor;
-extern FbSet181 *D_800E9BE0;
+extern FbSet181 *g_active_frame_buffers;
 extern u16 gCardMatrixCount;
 extern u16 D_800C4C24;
 extern u16 D_800E7A0E;
@@ -29,19 +29,19 @@ void func_0018197C(void) {
     (((f32 *)D_8018F58C->data)[12]) = 1.0f;
     (((f32 *)D_8018F58C->data)[13]) = 0.0f;
     D_800E7A0E = gCardMatrixCount;
-    func_000225d0(D_800E9BE0->mtx[gCardMatrixCount], -160.0f, 160.0f, -120.0f, 120.0f, 1.0f, 2000.0f, 1.0f);
+    func_000225d0(g_active_frame_buffers->mtx[gCardMatrixCount], -160.0f, 160.0f, -120.0f, 120.0f, 1.0f, 2000.0f, 1.0f);
     {
         Gfx181 *_g = gTitleCardDisplayListCursor++;
         _g->w0 = 0xDA380007;
-        _g->w1 = (u32)D_800E9BE0->mtx[gCardMatrixCount] - 0x80000000;
+        _g->w1 = (u32)g_active_frame_buffers->mtx[gCardMatrixCount] - 0x80000000;
     }
     D_800C4C24 = ++gCardMatrixCount;
-    func_000210c0(D_800E9BE0->mtx[D_800C4C24], (((f32 *)D_8018F58C->data)[5]), (((f32 *)D_8018F58C->data)[6]), (((f32 *)D_8018F58C->data)[7]), (((f32 *)D_8018F58C->data)[8]), (((f32 *)D_8018F58C->data)[9]), (((f32 *)D_8018F58C->data)[10]), (((f32 *)D_8018F58C->data)[11]), (((f32 *)D_8018F58C->data)[12]),
+    func_000210c0(g_active_frame_buffers->mtx[D_800C4C24], (((f32 *)D_8018F58C->data)[5]), (((f32 *)D_8018F58C->data)[6]), (((f32 *)D_8018F58C->data)[7]), (((f32 *)D_8018F58C->data)[8]), (((f32 *)D_8018F58C->data)[9]), (((f32 *)D_8018F58C->data)[10]), (((f32 *)D_8018F58C->data)[11]), (((f32 *)D_8018F58C->data)[12]),
              (((f32 *)D_8018F58C->data)[13]));
     {
         Gfx181 *_g = gTitleCardDisplayListCursor++;
         _g->w0 = 0xDA380005;
-        _g->w1 = (u32)D_800E9BE0->mtx[gCardMatrixCount++] - 0x80000000;
+        _g->w1 = (u32)g_active_frame_buffers->mtx[gCardMatrixCount++] - 0x80000000;
     }
     {
         Gfx181 *_g = gTitleCardDisplayListCursor++;

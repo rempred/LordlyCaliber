@@ -10,7 +10,7 @@ typedef struct {
     u16 size;
 } TblHdr;
 extern TblHdr *D_8021C9E8;
-extern inline void FreeTable1B7(u8 *t) {
+static inline void FreeTable1B7(u8 *t) {
     u32 i;
     u32 j;
     if (t != ((void *)0)) {

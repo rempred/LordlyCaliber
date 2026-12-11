@@ -5,7 +5,7 @@ typedef unsigned int u32;
 s32 D_801BEA0C(s32 fmt, s32 w);
 u16 D_801BEB28(u16 c);
 u32 func_801BEA70(u32 c);
-extern inline void SepiaImg29(void *pix, s32 fmt, s32 h, s32 w) {
+static inline void SepiaImg29(void *pix, s32 fmt, s32 h, s32 w) {
     s32 n;
     s32 i;
     n = D_801BEA0C(fmt, w);

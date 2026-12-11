@@ -2,7 +2,7 @@
 
 # Wild monsters and recruiting
 
-Technical reference for neutral walk-step encounter dispatch (`func_0013c060`), global & terrain rate tables (`0x00141E80..0x00142257`), transient materialization (`func_0023B048`), `Talk` persuasion & leader affinity (`battle_update_persuasion_sequence` / `func_00214750` / `func_0021495C`), HP retreat (`func_00214BDC`), and custom neutral squads (`encounters` / `encounter.set`) in *Ogre Battle 64* (US Rev 0).
+Technical reference for neutral walk-step encounter dispatch (`func_0013c060`), global & terrain rate tables (`0x00141E80..0x00142257`), transient materialization (`func_0023B048`), `Talk` persuasion & leader affinity (`battle_update_persuasion_sequence` / `func_00214750` / `battle_roll_persuasion_outcome`), HP retreat (`battle_actor_can_trigger_persuasion`), and custom neutral squads (`encounters` / `encounter.set`) in *Ogre Battle 64* (US Rev 0).
 
 ## Walk-Step Encounter Pipeline (`func_0013c060`)
 
@@ -31,11 +31,11 @@ Accepted pure-C `func_0013c060` (z64 `0x0013C060`, Scenario RAM `0x801E7920`) ru
 
 4. **2-Byte Class Pair Pick**: Reads `[firstClassId, secondClassId]` at `pool` + `terrainSlot * 2`, picks one byte via `RNG % 2`, and spawns if nonzero (marker `46`, `0x100 + classId` -> materialized by `func_0023B048` into transient squad `49..30` at shared scenario neutral level `0x801936AC`).
 
-## `Talk` Persuasion, Leader Affinity, and Temperament (`battle_update_persuasion_sequence` / `func_0021495C` / `func_00214750`)
+## `Talk` Persuasion, Leader Affinity, and Temperament (`battle_update_persuasion_sequence` / `battle_roll_persuasion_outcome` / `func_00214750`)
 
 - **Command Cost (`func_00215CF0`)**: Available in combat slot `0` when `func_0020BF6C() != 0`; costs **`1` bar segment (`260` pts)** and enters combat phase `6` (`battle_update_persuasion_sequence`).
 - **Talker & Target**: Talker is the first living, unpetrified player actor with leader `flag 0x200`; target is the first living, unpetrified, awake, unparalyzed wild monster.
-- **Exact Persuasion Formula (`func_0021495C` & 4-byte class behavior resource `0x0031D32C` / `z64 0x008B15AC`)**:
+- **Exact Persuasion Formula (`battle_roll_persuasion_outcome` & 4-byte class behavior resource `0x0031D32C` / `z64 0x008B15AC`)**:
   ```text
   affinity = func_00214750(talkerClass, targetClass)          # 80 / 60 / 30 / 0
   score    = affinity + abs(row.b1 - (float)hp / maxHP) * 50.0f
@@ -52,7 +52,7 @@ Accepted pure-C `func_0013c060` (z64 `0x0013C060`, Scenario RAM `0x801E7920`) ru
     - `row.b1 == 0` (**Unhurt / Friendly**, e.g., Fairy / specific beasts): `(HP/maxHP) * 50` -> full HP gives **`+50%`**, while damaging the monster **lowers** `score`!
     - `row.b3` (**Patience**, `0..100`): Chance the monster stays in battle instead of ending combat after a failed `Talk` roll.
 
-## Wild Monster HP Retreat (`func_00214BDC`)
+## Wild Monster HP Retreat (`battle_actor_can_trigger_persuasion`)
 
 Checked between rounds (not random!): reads `row.b2` (`classCutoff`) from resource `0x0031D32C` and retreats iff `floor(currentHP * 100 / maxHP) <= classCutoff` (ending combat with no drop).
 
@@ -80,10 +80,10 @@ The editor's `OBNT` v5 extension (`game/encounters/custom.c`, US Rev 0) keys cus
 | `func_0013c060` | `game/accepted/library/src/lib/func_0013c060.c` | `0x0013C060` | `0x801E7920` | Walk-step encounter dispatcher, global & terrain rolls, Decoy Cap `0xF2` |
 | `func_0023B048` | *(ASM / `game/encounters/custom-owners/materializer.s`)* | `0x0023B048` | overlay | Materializes transient neutral squad (`49..30`) at level `0x801936AC` |
 | `battle_update_persuasion_sequence` | `game/accepted/library/src/battle/battle_update_persuasion_sequence.c` | `0x00219A14` | `0x801D6744` | Phase-6 `Talk` owner, recruitment/refusal/flee dispatch |
-| `func_00214750` / `func_0021495C` | *(ASM / `game/encounters/custom-owners/persuasion.s`)* | `0x00214750`, `0x0021495C` | `0x801D1480`, `0x801D168C` | Talker-monster rank affinity (`80/60/30`) & `score` / `patience` rolls |
+| `func_00214750` / `battle_roll_persuasion_outcome` | *(ASM / `game/encounters/custom-owners/persuasion.s`)* | `0x00214750`, `0x0021495C` | `0x801D1480`, `0x801D168C` | Talker-monster rank affinity (`80/60/30`) & `score` / `patience` rolls |
 | `battle_recruit_side_one_member` | `game/accepted/library/src/battle/battle_recruit_side_one_member.c` | `0x002142C4` | `0x801D0FF4` | Copies recruited 52B monster record into player roster `1..99` |
-| `func_00232280` | `game/accepted/library/src/battle/func_00232280.c` | `0x00232280` | `0x801EEFB0` | Refused-`Talk` monster front-move & spent-action (`+0x6C`) reset |
-| `func_00214BDC` | *(ASM / `game/encounters/custom-owners/retreat.s`)* | `0x00214BDC` | `0x801D190C` | Monster HP-cutoff retreat predicate |
+| `battle_prioritize_side_one_row` | `game/accepted/library/src/battle/battle_prioritize_side_one_row.c` | `0x00232280` | `0x801EEFB0` | Refused-`Talk` monster front-move & spent-action (`+0x6C`) reset |
+| `battle_actor_can_trigger_persuasion` | *(ASM / `game/encounters/custom-owners/retreat.s`)* | `0x00214BDC` | `0x801D190C` | Monster HP-cutoff retreat predicate |
 | `func_0021B894` | `game/accepted/library/src/battle/func_0021B894.c` | `0x0021B894` | `0x801D85C4` | Post-battle transient neutral record & scratch-character cleanup |
 | `encounters/custom.c` | `game/encounters/custom.c` | relocated | relocated | Editor custom neutral-squad runtime (`OBNT` v5) |
 

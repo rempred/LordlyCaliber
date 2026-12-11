@@ -24,16 +24,16 @@ void func_000ecd24(s32 x, s32 y) {
     D_801768D4(320, 240, D_800E7A36, D_800E7A38, D_800E7A3A, D_800E7A3C);
     D_8018F480 = 0;
     D_8018F480 = 0;
-    g = D_800E9BA0++;
+    g = g_display_list_cursor++;
     g->first = 0xDE000000;
     g->second = (u32)D_80186BD0;
-    g = D_800E9BA0++;
+    g = g_display_list_cursor++;
     g->first = 0xDE000000;
     g->second = (u32)D_80186BD0;
     D_80197B70();
     D_801B06F4();
     func_000ed0a0();
-    g = D_800E9BA0++;
+    g = g_display_list_cursor++;
     g->first = 0xDE000000;
     g->second = (u32)D_80186D90;
 }

@@ -24,7 +24,7 @@ void func_0001b320(struct NUContPakFile *, void *);
 void func_0001b290(struct NUContPakFile *, int, int, unsigned char *, unsigned int);
 extern u8 D_801A1DB8[];
 extern u8 D_801A1DBC[];
-extern inline s32 IsGameNote712(s32 i, void *a, void *b) {
+static inline s32 IsGameNote712(s32 i, void *a, void *b) {
     s32 o = i * 32 + 0x54;
     s32 r;
     if (memcmp_0002cc90(a, D_8019780C + o + 8, 2) != 0) {

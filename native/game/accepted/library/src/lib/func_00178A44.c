@@ -24,7 +24,7 @@ extern void guTranslateF(FloatMatrix, float, float, float), guScaleF(FloatMatrix
 extern void guMtxF2L(FloatMatrix, void *), guMtxCatF(FloatMatrix, FloatMatrix, FloatMatrix);
 extern void func_0015DF10(u32);
 extern u16 D_800C4BE4, D_800C4C48;
-extern ScenarioFrame *D_800E9BE0;
+extern ScenarioFrame *g_active_frame_buffers;
 extern u8 D_80219EE9, D_8021CADA, D_8021CADB, D_8021CAD9, D_80219EEA, D_80219EF2;
 extern s32 D_80219EE0;
 extern u8 D_80219C48[], D_80219BB8[], D_80219C38[], D_80219CD0[], D_801EB1D0[];
@@ -35,8 +35,8 @@ extern const double D_8021C9E8, D_8021C9F0, D_8021C9F8, D_8021CA00, D_8021CA08, 
 
 #define PAIR COMBAT_DRAW_PAIR
 #define SYNC() PAIR(0xE7000000, 0)
-#define MATRIX D_800E9BE0->matrices[D_800C4BE4]
-#define USE_MATRIX(op) PAIR(op, (u32)D_800E9BE0->matrices[D_800C4BE4++] - 0x80000000u)
+#define MATRIX g_active_frame_buffers->matrices[D_800C4BE4]
+#define USE_MATRIX(op) PAIR(op, (u32)g_active_frame_buffers->matrices[D_800C4BE4++] - 0x80000000u)
 #define SEGMENT() SYNC() PAIR(0xDB060008, (u32)D_80219EE4 - 0x80000000u) SYNC()
 #define RGB(parts, alpha) (((u32)(parts)->red << 24) | ((parts)->green << 16) | ((parts)->blue << 8) | (u8)(u32)(alpha))
 
@@ -137,9 +137,9 @@ void func_00178A44(void) {
     func_000228d0(MATRIX, &normalize, 33, 4.0f / 3.0f, 100, 5000, 1);
     PAIR(0xDB0E0000, normalize)
     USE_MATRIX(0xDA380007)
-    func_00022428(MATRIX, D_800E9BE0->lights[D_800C4C48], 0, 30, 400, 0, 0, 0, 0, 1, 0);
-    PAIR(0xDC08000A, (u32)&D_800E9BE0->lights[D_800C4C48][0])
-    PAIR(0xDC08030A, (u32)&D_800E9BE0->lights[D_800C4C48++][1])
+    func_00022428(MATRIX, g_active_frame_buffers->lights[D_800C4C48], 0, 30, 400, 0, 0, 0, 0, 1, 0);
+    PAIR(0xDC08000A, (u32)&g_active_frame_buffers->lights[D_800C4C48][0])
+    PAIR(0xDC08030A, (u32)&g_active_frame_buffers->lights[D_800C4C48++][1])
     USE_MATRIX(0xDA380005)
     for (; pass < 2; pass++) {
         parts = &D_80219EBC[slot->unit];

@@ -29,8 +29,7 @@ void func_001911E8(void)
         }
         index = D_801F3658;
         D_801F0DE0 = 4;
-        /* The selected-unit table starts 0x130 bytes before the state word.
-         * Group the read and reset to retain the KMC store schedule. */
+        /* KMC barrier: prevents constant load hoisting ahead of store schedule. */
         do {
             unit = *(void **)((u32)&D_801F0DE0 - 0x130 + index * 4);
             D_8021B2A4 = 0;

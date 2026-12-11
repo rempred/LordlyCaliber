@@ -35,7 +35,7 @@ extern u8 D_8022CB84[];
 void D_80184130(void *w);
 void func_002803C0(Panel *panel, int selector);
 Panel *D_8017F334(u16 id);
-extern inline void Win27_MoveTo(Panel *w, s16 *r) {
+static inline void Win27_MoveTo(Panel *w, s16 *r) {
     if (w == ((void *)0) || r == ((void *)0)) {
         return;
     }
@@ -47,13 +47,13 @@ extern inline void Win27_MoveTo(Panel *w, s16 *r) {
     w->field48 = r[3];
     D_80184130(w);
 }
-extern inline void Win27_SetRect4C(Panel *w, Rect27 *r) {
+static inline void Win27_SetRect4C(Panel *w, Rect27 *r) {
     w->field4C = r->x0;
     w->field50 = r->y0;
     w->field54 = r->x1;
     w->field58 = r->y1;
 }
-extern inline void Win27_Close(Panel *w) {
+static inline void Win27_Close(Panel *w) {
     if (w != ((void *)0) && !(w->field28 & 2)) {
         D_8017C384(w);
     }

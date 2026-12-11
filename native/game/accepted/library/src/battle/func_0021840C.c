@@ -1,53 +1,18 @@
-#include "game/battle_roster_types.h"
-
+#include "common/types.h"
+#include "game/battle_scene.h"
 #include "game/battle_record_flag.h"
-
 #include "game/combat_selector.h"
 
-typedef signed char s8;
-typedef unsigned char u8;
-typedef signed short s16;
-typedef unsigned short u16;
-typedef signed int s32;
-typedef unsigned int u32;
-typedef signed long long s64;
-typedef unsigned long long u64;
-typedef float f32;
-typedef double f64;
-typedef s32 M2C_UNK;
-typedef s8 M2C_UNK8;
-typedef s16 M2C_UNK16;
-typedef s32 M2C_UNK32;
-typedef s64 M2C_UNK64;
-typedef union {
-    volatile u32 read;
-    u32 write;
-} BattleFlags;
-typedef struct {
-    u8 pad_0000[0x604C];
-    BattleFlags flags_604C;
-} BattleState;
-struct _m2c_stack_func_0021840C {
-               char pad0[0x10];
-               s32 sp10;                                          
-               s32 sp14;                                          
-               M2C_UNK sp18;                                      
-               char pad18[4];
-               M2C_UNK sp1C;                                      
-               char pad1C[0x34];
-};                                                                   
-
-void func_0020BD5C(s32 selector);                                 
-s32 func_0020BF7C();                                            
-s32 func_0020BF8C();                                            
-s32 func_0020BFE4();                                            
+void func_0020BD5C(s32 selector);
+s32 func_0020BF7C(void);
+s32 func_0020BF8C(void);
+s32 func_0020BFE4(void);
 void *battle_roster_lookup_actor(unsigned int index);
 void func_0021824C(s32 *, s32 *, s32 *, s32 *);
 struct TerminalBridgeState;
 void func_0021EAF0(struct TerminalBridgeState *);
 s32 func_002224F4(void);
 
-extern void *g_battle_scene_context;
 extern u8 D_801CEAAB;
 extern s8 D_801CEAAC;
 extern s8 D_801CEAAD;
@@ -55,170 +20,171 @@ extern s8 D_801CEAAE;
 extern u16 D_801D0758;
 extern volatile u16 D_801D075C;
 
-void func_0021840C(void) {
-    s32 sp10;
-    s32 sp14;
-    M2C_UNK sp18;
-    M2C_UNK sp1C;
-    M2C_UNK var_a0_252;
-    s16 temp_v0_98;
-    s32 var_v0_73;
-    s32 temp_v1_151;
-    s32 var_a0_102;
-    s32 var_s1_224;
-    s32 var_s1_67;
-    s32 var_s3_49;
-    s32 var_s4_19;
+void func_0021840C(void)
+{
+    s32 side0_outcome;
+    s32 side1_outcome;
+    s32 outcome_flag_a;
+    s32 outcome_flag_b;
+    s32 next_step;
+    s16 child_anim_state;
+    s32 child_state;
+    s32 frame_count;
+    s32 is_idle_anim;
+    s32 clear_index;
+    s32 child_idx;
+    s32 actor_idx;
+    s32 hold_frames;
     s32 state_20;
     s32 state_22;
     s32 terminal_state;
     u32 flags_604C;
-    s32 var_v0_117;
-    s32 var_a1_179;
-    u16 temp_v0_250;
-    s8 *temp_s1_93;
-    void **temp_v0_226;
-    void **temp_v0_54;
-    s8 *var_s0_68;
-    s8 *var_s0_92;
-    void *temp_a0_70;
-    BattleState *temp_a2_150;
-    void *temp_v0_95;
-    void *temp_v1_23;
+    s32 elapsed_frames;
+    s32 fade_alpha;
+    u16 result_flags;
+    s8 *child_slots_end;
+    void **clear_actor;
+    void **actor;
+    s8 *child_slot;
+    s8 *anim_slot;
+    void *child_ptr;
+    BattleSceneContext *battle_state;
+    void *anim_child;
+    BattleSceneContext *scene_ctx;
 
     if (func_0020BFE4() != 0) {
-        var_s4_19 = 0x3C;
+        hold_frames = 0x3C;
     } else {
-        var_s4_19 = 0x1E;
+        hold_frames = 0x1E;
     }
-    temp_v1_23 = g_battle_scene_context;
-    if ((*(s32 *)((s8 *)(temp_v1_23) + (0x6048))) == 0) {
+    scene_ctx = g_battle_scene_context;
+    if (scene_ctx->phase_timer == 0) {
         D_801CEAAE = 0;
         D_801CEAAD = 0;
         D_801CEAAC = 0;
         D_801CEAAB = 0;
     }
-    (*(s32 *)((s8 *)(temp_v1_23) + (0x6048))) = (s32) ((*(s32 *)((s8 *)(temp_v1_23) + (0x6048))) + 1);
-    func_0021824C(&sp10, &sp14, &sp18, &sp1C);
-    if ((*(s32 *)((s8 *)g_battle_scene_context + (0x6048))) < 0x4C) {
-        var_s3_49 = 0;
+    scene_ctx->phase_timer = scene_ctx->phase_timer + 1;
+    func_0021824C(&side0_outcome, &side1_outcome, &outcome_flag_a, &outcome_flag_b);
+    if (g_battle_scene_context->phase_timer < 0x4C) {
+        actor_idx = 0;
         state_20 = 0x20;
         state_22 = 0x22;
         terminal_state = 3;
         do {
-            temp_v0_54 = battle_roster_lookup_actor(var_s3_49);
-            if ((battle_actor_is_absent_or_has_flag_0(temp_v0_54) == 0) && (battle_actor_has_flag_1(temp_v0_54) == 0)) {
-                func_0021EAF0((struct TerminalBridgeState *)temp_v0_54);
-                var_s1_67 = 0;
-                var_s0_68 = (s8 *) temp_v0_54;
+            actor = battle_roster_lookup_actor(actor_idx);
+            if ((battle_actor_is_absent_or_has_flag_0(actor) == 0) && (battle_actor_has_flag_1(actor) == 0)) {
+                func_0021EAF0((struct TerminalBridgeState *)actor);
+                child_idx = 0;
+                child_slot = (s8 *)actor;
                 do {
-                    temp_a0_70 = *(void **) var_s0_68;
-                    if (temp_a0_70 != 0) {
-                        var_v0_73 = (*(s16 *)((s8 *)(temp_a0_70) + (0x48)));
-                        if (var_v0_73 == state_20) {
-                            temp_a0_70 += 0x44;
-                            func_001F0E64(temp_a0_70, 0x21);
-                            temp_a0_70 = *(void **) var_s0_68;
-                            var_v0_73 = (*(s16 *)((s8 *) temp_a0_70 + 0x48));
+                    child_ptr = *(void **)child_slot;
+                    if (child_ptr != 0) {
+                        child_state = (*(s16 *)((s8 *)(child_ptr) + (0x48)));
+                        if (child_state == state_20) {
+                            child_ptr += 0x44;
+                            func_001F0E64(child_ptr, 0x21);
+                            child_ptr = *(void **)child_slot;
+                            child_state = (*(s16 *)((s8 *)child_ptr + 0x48));
                         }
-                        if (var_v0_73 == state_22) {
-                            temp_a0_70 += 0x44;
-                            func_001F0E64(temp_a0_70, 0x23);
+                        if (child_state == state_22) {
+                            child_ptr += 0x44;
+                            func_001F0E64(child_ptr, 0x23);
                         }
                     }
-                    var_s1_67 += 1;
-                    var_s0_68 += 4;
-                } while (var_s1_67 < 3);
-                var_s0_92 = (s8 *) temp_v0_54;
-                temp_s1_93 = var_s0_92 + 0xC;
+                    child_idx += 1;
+                    child_slot += 4;
+                } while (child_idx < 3);
+                anim_slot = (s8 *)actor;
+                child_slots_end = anim_slot + 0xC;
                 do {
-                    temp_v0_95 = *(void **) var_s0_92;
-                    if (temp_v0_95 != 0) {
-                        temp_v0_98 = *(s16 *)((s8 *) temp_v0_95 + 0x48);
-                        var_a0_102 = 0;
-                        if (temp_v0_98 < 5) {
-                            var_a0_102 = 1;
+                    anim_child = *(void **)anim_slot;
+                    if (anim_child != 0) {
+                        child_anim_state = *(s16 *)((s8 *)anim_child + 0x48);
+                        is_idle_anim = 0;
+                        if (child_anim_state < 5) {
+                            is_idle_anim = 1;
                         } else {
-                            temp_v0_250 = (u16) (temp_v0_98 - 0x32);
-                            if (temp_v0_250 < 5U) {
-                                var_a0_102 = 1;
+                            result_flags = (u16)(child_anim_state - 0x32);
+                            if (result_flags < 5U) {
+                                is_idle_anim = 1;
                             }
                         }
-                        if (var_a0_102 != 0) {
-                            if (battle_actor_is_side_zero(temp_v0_54) != 0) {
-                                if (sp10 == 0) {
-                                    func_001F0E64((Func001F0E64Record *)((s8 *) (*(void **) var_s0_92) + 0x44), 8);
-                                } else if (sp10 == terminal_state) {
-                                    func_001F0E64((Func001F0E64Record *)((s8 *) (*(void **) var_s0_92) + 0x44), 0x24);
+                        if (is_idle_anim != 0) {
+                            if (battle_actor_is_side_zero(actor) != 0) {
+                                if (side0_outcome == 0) {
+                                    func_001F0E64((Func001F0E64Record *)((s8 *)(*(void **)anim_slot) + 0x44), 8);
+                                } else if (side0_outcome == terminal_state) {
+                                    func_001F0E64((Func001F0E64Record *)((s8 *)(*(void **)anim_slot) + 0x44), 0x24);
                                 }
-                            } else if (sp14 == 0) {
-                                func_001F0E64((Func001F0E64Record *)((s8 *) (*(void **) var_s0_92) + 0x44), 8);
-                            } else if (sp14 == terminal_state) {
-                                func_001F0E64((Func001F0E64Record *)((s8 *) (*(void **) var_s0_92) + 0x44), 0x24);
+                            } else if (side1_outcome == 0) {
+                                func_001F0E64((Func001F0E64Record *)((s8 *)(*(void **)anim_slot) + 0x44), 8);
+                            } else if (side1_outcome == terminal_state) {
+                                func_001F0E64((Func001F0E64Record *)((s8 *)(*(void **)anim_slot) + 0x44), 0x24);
                             }
                         }
                     }
-                    var_s0_92 += 4;
-                } while ((u32) var_s0_92 < (u32) temp_s1_93);
+                    anim_slot += 4;
+                } while ((u32)anim_slot < (u32)child_slots_end);
             }
-            var_s3_49 += 1;
-        } while (var_s3_49 < 0x14);
+            actor_idx += 1;
+        } while (actor_idx < 0x14);
     }
-    temp_a2_150 = g_battle_scene_context;
-    temp_v1_151 = (*(s32 *)((s8 *)(temp_a2_150) + (0x6048)));
-    if (temp_v1_151 < 0x10) {
-        D_801CEAAB = (u8) (temp_v1_151 * 0xC);
+    battle_state = g_battle_scene_context;
+    frame_count = battle_state->phase_timer;
+    if (frame_count < 0x10) {
+        D_801CEAAB = (u8)(frame_count * 0xC);
         return;
     }
-    if (temp_v1_151 < var_s4_19) {
-        (*(s32 *)((s8 *)(temp_a2_150) + (0x604C))) = (s32) ((*(s32 *)((s8 *)(temp_a2_150) + (0x604C))) | 1);
+    if (frame_count < hold_frames) {
+        battle_state->flags_604C = battle_state->flags_604C | 1;
         return;
     }
-    if (temp_v1_151 < (var_s4_19 + 0x10)) {
-        var_v0_117 = temp_v1_151 - var_s4_19;
-        temp_v1_151 = 0x10;
-        temp_v1_151 -= var_v0_117;
-        var_a1_179 = temp_v1_151 * 0xC;
-        var_a1_179 &= (s32) ~var_a1_179 >> 0x1F;
-        if (var_a1_179 >= 0x100) {
-            var_a1_179 = 0xFF;
+    if (frame_count < (hold_frames + 0x10)) {
+        elapsed_frames = frame_count - hold_frames;
+        frame_count = 0x10;
+        frame_count -= elapsed_frames;
+        fade_alpha = frame_count * 0xC;
+        fade_alpha &= (s32)~fade_alpha >> 0x1F;
+        if (fade_alpha >= 0x100) {
+            fade_alpha = 0xFF;
         }
-        temp_a0_70 = &D_801D0758;
-        temp_v1_151 = *(u16 *)temp_a0_70;
-        temp_v1_151 += 0x11;
-        var_v0_117 = *(s32 *)((s8 *)temp_a2_150 + 0x6048) - var_s4_19;
-        temp_v1_151 -= var_v0_117;
-        *(u16 *)temp_a0_70 = (u16) temp_v1_151;
-        temp_v1_151 = *(u16 *)&D_801D075C;
-        temp_v1_151 -= 0x11;
-        var_v0_117 = *(s32 *)((s8 *)temp_a2_150 + 0x6048) - var_s4_19;
-        temp_v1_151 += var_v0_117;
-        D_801D075C = (u16) temp_v1_151;
-        flags_604C = temp_a2_150->flags_604C.read;
-        D_801CEAAB = (u8) var_a1_179;
+        child_ptr = &D_801D0758;
+        frame_count = *(u16 *)child_ptr;
+        frame_count += 0x11;
+        elapsed_frames = battle_state->phase_timer - hold_frames;
+        frame_count -= elapsed_frames;
+        *(u16 *)child_ptr = (u16)frame_count;
+        frame_count = *(u16 *)&D_801D075C;
+        frame_count -= 0x11;
+        elapsed_frames = battle_state->phase_timer - hold_frames;
+        frame_count += elapsed_frames;
+        D_801D075C = (u16)frame_count;
+        flags_604C = ((volatile BattleSceneContext *)battle_state)->flags_604C;
+        D_801CEAAB = (u8)fade_alpha;
         flags_604C &= 0xFFFFFFFEU;
-        temp_a2_150->flags_604C.write = flags_604C;
+        battle_state->flags_604C = flags_604C;
         return;
     }
-    if (((func_0020BF8C() != 0) || (func_0020BF7C() != 0)) && ((*(u8 *)((s8 *)g_battle_scene_context + (0x6087))) == 1)) {
-        var_s1_224 = 0;
+    if (((func_0020BF8C() != 0) || (func_0020BF7C() != 0)) && (g_battle_scene_context->forced_result_mode == 1)) {
+        clear_index = 0;
         do {
-            temp_v0_226 = battle_roster_lookup_actor(var_s1_224);
-            if (temp_v0_226 != 0) {
-                if (battle_actor_is_side_zero(temp_v0_226) != 0) {
-                    ((BattleRosterRecord *)temp_v0_226)->hp = 0;
+            clear_actor = battle_roster_lookup_actor(clear_index);
+            if (clear_actor != 0) {
+                if (battle_actor_is_side_zero(clear_actor) != 0) {
+                    ((BattleRosterRecord *)clear_actor)->hp = 0;
                 }
             }
-            var_s1_224 += 1;
-        } while (var_s1_224 < 0x14);
-        (*(u16 *)((s8 *)g_battle_scene_context + (0x606A))) = func_002224F4();
+            clear_index += 1;
+        } while (clear_index < 0x14);
+        g_battle_scene_context->result_flags = func_002224F4();
     }
-    temp_v0_250 = (*(u16 *)((s8 *)g_battle_scene_context + (0x606A)));
-    var_a0_252 = 4;
-    if (temp_v0_250 != 0) {
-        if (!(temp_v0_250 & 0x800)) {
-            var_a0_252 = 0xA;
+    result_flags = g_battle_scene_context->result_flags;
+    next_step = 4;
+    if (result_flags != 0) {
+        if (!(result_flags & 0x800)) {
+            next_step = 0xA;
         }
     }
-    func_0020BD5C(var_a0_252);
+    func_0020BD5C(next_step);
 }

@@ -9,7 +9,7 @@ extern struct { u8 primary_class_id; u8 pad[55]; } D_80193BD1[];
 extern u8 D_8018F320;
 extern u8 D_8018F321;
 extern s16 D_8018F322;
-void func_00048510(u8 character_index);
+void army_remove_character_from_squads(u8 character_index);
 void func_00048928(s32 mode, s32 kind, s32 val, u8 extra) {
     u8 *state_mode = &D_8018F320;
     u16 character_index;
@@ -17,7 +17,7 @@ void func_00048928(s32 mode, s32 kind, s32 val, u8 extra) {
     if (mode == 1) {
         for (character_index = 0; character_index < 100; character_index++) {
             if (class_ids_are_equivalent(D_80193BD1[character_index].primary_class_id, val) == 1) {
-                func_00048510(character_index);
+                army_remove_character_from_squads(character_index);
                 character_delete_record(0, character_index);
             }
         }

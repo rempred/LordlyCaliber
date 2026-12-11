@@ -5,7 +5,7 @@
 #define DEFAULT_EQUIPMENT_SELECTORS ((EquipmentSelector *)0x80186FD4)
 
 extern u8 g_character_roster_order[];
-extern u8 func_00045514(s32 equipment_id);
+extern u8 equipment_get_rank(s32 equipment_id);
 
 static inline u16 find_inventory_index(InventoryEntry *entries, u16 equipment_id)
 {
@@ -63,7 +63,7 @@ void character_delete_record(u8 roster, u8 member_index)
                 character->primary_class_id, character->secondary_class_id);
             if (equipment_id != 0) {
                 inventory_index = find_inventory_index(inventory, equipment_id);
-                if (func_00045514(equipment_id) == 0) {
+                if (equipment_get_rank(equipment_id) == 0) {
                     inventory[inventory_index].total_count =
                         g_equipment_inventory[inventory_index].total_count - 1;
                 }

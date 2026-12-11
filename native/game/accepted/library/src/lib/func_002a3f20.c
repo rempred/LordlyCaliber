@@ -3,7 +3,7 @@
 extern u8 *D_80197AF0;
 void func_00019e10(void);
 void *func_000255a0(void);
-void memcpy_aligned(void *dst, const void *src, s32 count);
+#include "game/boot_memory_copy.h"
 
 void *func_002a3f20(void)
 {

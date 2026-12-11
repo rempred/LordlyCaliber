@@ -36,8 +36,8 @@ void func_00150550(Panel *panel, s32 panel_slot) {
     s16 split_wrapped_left_x;
     s16 marker_wrapped_left_x;
     s16 fatigue_wrapped_left_x;
-    DisplayUnit **unit_slot;
-    DisplayUnit *unit;
+    MapUnit **unit_slot;
+    MapUnit *unit;
     s32 marker_texture_s;
     s32 fatigue_texture_t;
     s32 split_texture_t;
@@ -98,7 +98,7 @@ void func_00150550(Panel *panel, s32 panel_slot) {
             u32 unit_slot_offset = (u32)squad_index * sizeof(*unit_slot);
 
             unit_slot_offset += unit_slots_address;
-            unit_slot = (DisplayUnit **)unit_slot_offset;
+            unit_slot = (MapUnit **)unit_slot_offset;
         }
         unit = *unit_slot;
         {
@@ -108,6 +108,7 @@ void func_00150550(Panel *panel, s32 panel_slot) {
             initial_sync->first = 0xE7000000;
             initial_sync->second = 0;
             fade_value = fade_base[12];
+            /* KMC barrier: preserves cursor store scheduling before fade call. */
             do {
                 gTitleCardDisplayListCursor = initial_sync + 1;
             } while (0);
@@ -191,7 +192,7 @@ void func_00150550(Panel *panel, s32 panel_slot) {
         gTitleCardDisplayListCursor = fatigue_setup + 14;
         fatigue_setup[13].first = 0xF5480800;
         fatigue_setup[13].second = 0x18060;
-        D_800E9BA0 = fatigue_setup + 15;
+        g_display_list_cursor = fatigue_setup + 15;
         fatigue_setup[14].first = 0xF2000000;
         fatigue_setup[14].second = 0x7C07C;
         if (most_fatigued_index < 100) {
@@ -214,11 +215,11 @@ void func_00150550(Panel *panel, s32 panel_slot) {
 
                 fatigue_unfilled = (selected_fatigue * 16) / 100;
                 fatigue_unfilled = 16 - fatigue_unfilled;
-                sync = D_800E9BA0++;
+                sync = g_display_list_cursor++;
                 sync->first = 0xE7000000;
                 sync->second = 0;
 
-                rectangle = D_800E9BA0++;
+                rectangle = g_display_list_cursor++;
                 right_x = x + 0xAD;
                 lower_right_x = RECT_COORD(right_x) << 12;
                 bottom_y = y + 0x13;
@@ -230,7 +231,7 @@ void func_00150550(Panel *panel, s32 panel_slot) {
                 upper_left_x = RECT_COORD(top_x) << 12;
                 upper_left = upper_left_x | RECT_COORD(y + 3);
                 rectangle->second = upper_left;
-                fatigue_origin = D_800E9BA0++;
+                fatigue_origin = g_display_list_cursor++;
                 fatigue_origin->first = 0xE1000000u;
             }
             fatigue_texture_t = fatigue_texture_row << 5;
@@ -272,17 +273,17 @@ void func_00150550(Panel *panel, s32 panel_slot) {
                 u32 upper_left_x;
                 u32 upper_left;
 
-                step = D_800E9BA0++;
+                step = g_display_list_cursor++;
                 step->first = 0xF1000000;
                 step->second = 0x04000400;
-                first_sync = D_800E9BA0++;
+                first_sync = g_display_list_cursor++;
                 first_sync->first = 0xE7000000;
                 first_sync->second = 0;
-                second_sync = D_800E9BA0++;
+                second_sync = g_display_list_cursor++;
                 second_sync->first = 0xE7000000;
                 second_sync->second = 0;
 
-                rectangle = D_800E9BA0++;
+                rectangle = g_display_list_cursor++;
                 right_x = x + 0xAD;
                 lower_right_x = RECT_COORD(right_x) << 12;
                 bottom_y = y + 0x13;
@@ -297,7 +298,7 @@ void func_00150550(Panel *panel, s32 panel_slot) {
                 top_y += top_y_delta;
                 upper_left = upper_left_x | RECT_COORD(top_y);
                 rectangle->second = upper_left;
-                fatigue_split_origin = D_800E9BA0++;
+                fatigue_split_origin = g_display_list_cursor++;
                 fatigue_split_origin->first = 0xE1000000u;
             }
             split_texture_t = (fatigue_unfilled + fatigue_texture_row) << 5;
@@ -408,10 +409,7 @@ void func_00150550(Panel *panel, s32 panel_slot) {
                 } else if (marker_value <= 3U) {
                     marker_tile = 0;
                 } else if (marker_value < 6U) {
-                    /* The single-iteration scope preserves the tile register allocation. */
-                    do {
-                        marker_tile = 1;
-                    } while (0);
+                    marker_tile = 1;
                 } else {
                     marker_tile = 2;
                 }
@@ -429,21 +427,20 @@ void func_00150550(Panel *panel, s32 panel_slot) {
                     lower_right_x = (marker_fixed_right_x & ((s32)~(marker_wrapped_right_x >> 16) >> 31) & 0xFFF) << 12;
                     rectangle = pipe_sync + 1;
                     prepared_origin = pipe_sync + 2;
-                    D_800E9BA0 = rectangle;
+                    g_display_list_cursor = rectangle;
+                    /* KMC barrier: preserves lower-right coordinate store scheduling. */
                     do {
                         lower_right_y = RECT_COORD(marker_y + 8) | 0xE4000000u;
                         rectangle->first = lower_right_x | lower_right_y;
                     } while (0);
 
+                    marker_wrapped_left_x = (s16)((u32)marker_x << 2);
+                    upper_left_x = (((u32)marker_x << 2) & (u32)((s32)~marker_wrapped_left_x >> 31) & 0xFFC) << 12;
+                    upper_left = upper_left_x | RECT_COORD(marker_y);
+                    after_origin = pipe_sync + 3;
+                    /* KMC barrier: preserves cursor updates and packet write scheduling. */
                     do {
-                        marker_wrapped_left_x = (s16)((u32)marker_x << 2);
-                        upper_left_x = (((u32)marker_x << 2) & (u32)((s32)~marker_wrapped_left_x >> 31) & 0xFFC) << 12;
-                        upper_left = upper_left_x | RECT_COORD(marker_y);
-                        after_origin = pipe_sync + 3;
-                    } while (0);
-                    /* Keep the cursor publications and packet writes in the same compiler scheduling scope. */
-                    do {
-                        D_800E9BA0 = prepared_origin;
+                        g_display_list_cursor = prepared_origin;
                         gTitleCardDisplayListCursor = after_origin;
                         rectangle->second = upper_left;
                         marker_origin = prepared_origin;

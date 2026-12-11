@@ -24,9 +24,9 @@ extern u8 D_801A18C0[], D_80196A72[], D_801939D1, D_801936AB, D_801A1918[];
 extern s8 D_80193A78[], *D_801A1910[];
 extern const TenKeys D_801A1BA0;
 extern const SixKeys D_801A1BAC;
-extern PanelList *D_8018FDC0;
-extern void func_00042168(CalendarDate *);
-extern void func_00051dd4(void);
+extern PanelList *g_panel_list;
+extern void calendar_gregorian_to_game_date(CalendarDate *);
+extern void panel_destroy_all(void);
 extern s16 func_00071d14(void);
 extern void func_00072f10(u16);
 extern void func_00072f3c(void);
@@ -184,9 +184,9 @@ s32 func_00071e00(void)
     }
     switch (MENU->phase) {
     case 0:
-        func_00051f74(0x400, 0, func_000762d8, 30, 80, 290, 224);
-        func_00051f74(3, 0, func_00075f78, 92, 40, 228, 64);
-        func_00051f74(5, 3, func_00075998, 0, 0, 319, 239);
+        panel_create(0x400, 0, func_000762d8, 30, 80, 290, 224);
+        panel_create(3, 0, func_00075f78, 92, 40, 228, 64);
+        panel_create(5, 3, func_00075998, 0, 0, 319, 239);
         MENU->flags = 1;
         MENU->phase++;
         break;
@@ -354,7 +354,7 @@ s32 func_00071e00(void)
             help_id = selected_help_index() | 0x38000;
             func_0003fb94(&D_800EB240, 16);
             func_00054e24(help_id, 1, 152, 172, 168, 188, 36, 160, 284, 200);
-            func_00055234(0x101)->content->field5F4 = 2;
+            panel_find_by_id(0x101)->content->field5F4 = 2;
             func_00072f10(80);
             break;
         case 11:
@@ -384,9 +384,9 @@ s32 func_00071e00(void)
         }
         break;
     case 10:
-        func_00051f74(3, 0, func_00075b50, 104, 100, 208, 132);
-        func_00051f74(3, 0, func_00075b9c, 112, 80, 200, 104);
-        func_00051f74(5, 3, func_00075998, 0, 0, 319, 239);
+        panel_create(3, 0, func_00075b50, 104, 100, 208, 132);
+        panel_create(3, 0, func_00075b9c, 112, 80, 200, 104);
+        panel_create(5, 3, func_00075998, 0, 0, 319, 239);
         MENU->phase++;
         break;
     case 11:
@@ -469,20 +469,20 @@ s32 func_00071e00(void)
             break;
         }
         bcopy(&MENU->date, &MENU->adjusted, 4);
-        func_00042168(&MENU->adjusted);
+        calendar_gregorian_to_game_date(&MENU->adjusted);
         break;
     case 80:
         MENU->phase++;
         func_00072f10(88);
         break;
     case 81:
-        if (!func_00055234(0x101)) {
+        if (!panel_find_by_id(0x101)) {
             func_00072f3c();
         }
         break;
     case 87:
         active_panels = 0;
-        panel = func_00055234(0x106);
+        panel = panel_find_by_id(0x106);
         if (panel) {
             active_panels = ((u16)panel->field28) != 0;
         }
@@ -492,15 +492,15 @@ s32 func_00071e00(void)
         break;
     case 88:
         active_panels = 0;
-        panel = func_00055234(0x101);
+        panel = panel_find_by_id(0x101);
         if (panel) {
             active_panels = ((u16)panel->field28) != 0;
         }
-        panel = func_00055234(0x2000);
+        panel = panel_find_by_id(0x2000);
         if (panel) {
             active_panels += ((u16)panel->field28) != 0;
         }
-        panel = func_00055234(0x2001);
+        panel = panel_find_by_id(0x2001);
         if (panel) {
             active_panels += ((u16)panel->field28) != 0;
         }
@@ -509,7 +509,7 @@ s32 func_00071e00(void)
         }
         break;
     case 89:
-        panel = func_000552c0();
+        panel = panel_list_get_tail();
         if (!panel || *(u16 *)&panel->field28 == 0) {
             func_00072f3c();
         }
@@ -531,8 +531,8 @@ s32 func_00071e00(void)
         }
         break;
     case 91:
-        if ((s32)D_8018FDC0->fieldD4 != -1) {
-            if (D_8018FDC0->fieldD4 == 1) {
+        if ((s32)g_panel_list->fieldD4 != -1) {
+            if (g_panel_list->fieldD4 == 1) {
                 bcopy(MENU->saved_name, MENU->text, MENU->length + 1);
                 func_00072f3c();
             } else {
@@ -542,8 +542,8 @@ s32 func_00071e00(void)
         }
         break;
     case 92:
-        if ((s32)D_8018FDC0->fieldD4 != -1) {
-            if (D_8018FDC0->fieldD4 == 1) {
+        if ((s32)g_panel_list->fieldD4 != -1) {
+            if (g_panel_list->fieldD4 == 1) {
                 bcopy(MENU->saved_name, MENU->text, MENU->length + 1);
                 MENU->row = -1;
                 MENU->column = 5;
@@ -555,8 +555,8 @@ s32 func_00071e00(void)
         }
         break;
     case 93:
-        if ((s32)D_8018FDC0->fieldD4 != -1) {
-            if (D_8018FDC0->fieldD4 == 1) {
+        if ((s32)g_panel_list->fieldD4 != -1) {
+            if (g_panel_list->fieldD4 == 1) {
                 bcopy(MENU->saved_name, MENU->text, MENU->length + 1);
                 MENU->row = -1;
                 MENU->column = 5;
@@ -583,7 +583,7 @@ s32 func_00071e00(void)
         break;
     case 100:
         if (MENU->alpha >= 255) {
-            func_00051dd4();
+            panel_destroy_all();
             MENU->phase = -1;
             result = func_00071744();
         }

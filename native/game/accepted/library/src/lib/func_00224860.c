@@ -1,7 +1,7 @@
 #include "game/battle_clash.h"
 
 u8 *battle_find_side_legion_desc(s32 enemy);
-extern inline u8 *battle_get_active_side_legion_desc(s32 side) {
+static inline u8 *battle_get_active_side_legion_desc(s32 side) {
     BattleSideSource *p = &g_battle_side1_source;
     if (!side) {
         p--;

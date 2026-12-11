@@ -1,9 +1,5 @@
 #include "game/combat_draw_commands.h"
-typedef unsigned char u8;
-typedef signed short s16;
-typedef signed int s32;
-typedef unsigned int u32;
-extern u8 *g_cutscene_scene_manager;
+#include "game/cutscene_scene.h"
 void func_002B5D8C(s32 a, s32 b, s32 c, s32 d, s32 e);
 extern u8 D_8022A9F0[];
 typedef struct {
@@ -26,19 +22,19 @@ typedef struct {
     u8 layer;
 } Fade2B5;
 void func_002B616C(s32 k) {
-    Fade2B5 *f = (*(Fade2B5 * *)((u8 *)(g_cutscene_scene_manager) + (0x1A44)));
+    Fade2B5 *f = (Fade2B5 *)g_cutscene_scene_manager->field_1A44;
     s32 t;
     s32 n;
     if (f == ((void *)0) || k != f->layer) {
         return;
     }
     {
-        CombatDrawCommand *g = D_800E9BA0;
+        CombatDrawCommand *g = g_display_list_cursor;
         g->first = 0xDE000000;
         g->second = (u32)D_8022AB48;
         t = f->t;
         n = f->n;
-        D_800E9BA0 = g + 1;
+        g_display_list_cursor = g + 1;
     }
     if (t < n) {
         func_002B5D8C(f->x0 * (n - t) / n, f->y0 * (n - t) / n,
@@ -49,8 +45,8 @@ void func_002B616C(s32 k) {
         D_8022DC38(D_80197178++, -0x140, 0xF0, f->z);
         D_8022DC38(D_80197178++, 0x140, 0xF0, f->z);
         D_8022DC38(D_80197178++, 0x140, -0xF0, f->z);
-        { CombatDrawCommand *_g = D_800E9BA0++; _g->first = ((unsigned int)(((unsigned int)(0x01) & ((0x01 << (8)) - 1)) << (24))) | ((unsigned int)(((unsigned int)((4)) & ((0x01 << (8)) - 1)) << (12))) | ((unsigned int)(((unsigned int)((0) + (4)) & ((0x01 << (7)) - 1)) << (1))); _g->second = (unsigned int)(v); };
-        { CombatDrawCommand *_g = D_800E9BA0++; _g->first = ((unsigned int)(((unsigned int)(0x06) & ((0x01 << (8)) - 1)) << (24))) | (((unsigned int)(((unsigned int)((0) * 2) & ((0x01 << (8)) - 1)) << (16))) | ((unsigned int)(((unsigned int)((3) * 2) & ((0x01 << (8)) - 1)) << (8))) | ((unsigned int)(((unsigned int)((1) * 2) & ((0x01 << (8)) - 1)) << (0)))); _g->second = (((unsigned int)(((unsigned int)((3) * 2) & ((0x01 << (8)) - 1)) << (16))) | ((unsigned int)(((unsigned int)((2) * 2) & ((0x01 << (8)) - 1)) << (8))) | ((unsigned int)(((unsigned int)((1) * 2) & ((0x01 << (8)) - 1)) << (0)))); };
+        { CombatDrawCommand *_g = g_display_list_cursor++; _g->first = ((unsigned int)(((unsigned int)(0x01) & ((0x01 << (8)) - 1)) << (24))) | ((unsigned int)(((unsigned int)((4)) & ((0x01 << (8)) - 1)) << (12))) | ((unsigned int)(((unsigned int)((0) + (4)) & ((0x01 << (7)) - 1)) << (1))); _g->second = (unsigned int)(v); };
+        { CombatDrawCommand *_g = g_display_list_cursor++; _g->first = ((unsigned int)(((unsigned int)(0x06) & ((0x01 << (8)) - 1)) << (24))) | (((unsigned int)(((unsigned int)((0) * 2) & ((0x01 << (8)) - 1)) << (16))) | ((unsigned int)(((unsigned int)((3) * 2) & ((0x01 << (8)) - 1)) << (8))) | ((unsigned int)(((unsigned int)((1) * 2) & ((0x01 << (8)) - 1)) << (0)))); _g->second = (((unsigned int)(((unsigned int)((3) * 2) & ((0x01 << (8)) - 1)) << (16))) | ((unsigned int)(((unsigned int)((2) * 2) & ((0x01 << (8)) - 1)) << (8))) | ((unsigned int)(((unsigned int)((1) * 2) & ((0x01 << (8)) - 1)) << (0)))); };
     }
-    { CombatDrawCommand *_g = D_800E9BA0++; _g->first = ((unsigned int)(((unsigned int)(0xDE) & ((0x01 << (8)) - 1)) << (24))); _g->second = (unsigned int)(D_8022A9F0); };
+    { CombatDrawCommand *_g = g_display_list_cursor++; _g->first = ((unsigned int)(((unsigned int)(0xDE) & ((0x01 << (8)) - 1)) << (24))); _g->second = (unsigned int)(D_8022A9F0); };
 }

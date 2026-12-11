@@ -1,16 +1,5 @@
-typedef unsigned char u8;
-typedef signed short s16;
-typedef unsigned short u16;
-typedef struct {
-    s16 x;
-    s16 y;
-    s16 z;
-    u16 flag;
-    s16 s;
-    s16 t;
-    u8 rgba[4];
-} VtxB8;
-void func_000b9768(VtxB8 *v, s16 x0, s16 y0, s16 x1, s16 y1) {
+#include "game/army_org_window.h"
+void func_000b9768(ArmyOrgWindowVertex *v, s16 x0, s16 y0, s16 x1, s16 y1) {
     s16 sw = (x1 - x0 > 0 ? x1 - x0 : x0 - x1) - 1;
     s16 sh = (y1 - y0 > 0 ? y1 - y0 : y0 - y1) - 1;
     v[6].x = 160 - x1;

@@ -2,7 +2,8 @@
 
 void func_000b3210(s32 sq);
 
-void func_000b851c(u8 sq) {
+void func_000b851c(u16 squad) {
+    u8 sq = (u8)squad;
     ArmyOrgSquad *q = &ARMY_ORG_WORKSPACE->squads[sq];
     s32 k;
     q->flags = 0;

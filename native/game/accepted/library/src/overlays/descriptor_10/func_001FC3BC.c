@@ -14,7 +14,7 @@ typedef struct {
     u32 w0;
     u32 w1;
 } Gfx1F8;
-extern inline void Mtx1F8_Push(u32 w0) {
+static inline void Mtx1F8_Push(u32 w0) {
     Gfx1F8 *g = gTitleCardDisplayListCursor;
     gTitleCardDisplayListCursor = g + 1;
     g->w0 = w0;

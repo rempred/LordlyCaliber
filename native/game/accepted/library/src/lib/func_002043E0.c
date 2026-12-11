@@ -24,6 +24,7 @@ static __inline__ u8 *secondary_data(Header *header)
     if (record == 0) return 0;
     flags = record->flags;
     width = header->width;
+    /* KMC barrier: preserves saved-register allocation for inlined secondary_data. */
     do {
         height = header->height;
     } while (0);
@@ -35,6 +36,7 @@ static __inline__ u8 *secondary_data(Header *header)
                 format = 2;
                 if (header->flags & 4) format = 1;
             }
+            /* KMC barrier: preserves saved-register allocation for inlined secondary_data. */
             do {
                 return (u8 *)record + ((s32)func_00201E38(format, width) * height + 8);
             } while (0);

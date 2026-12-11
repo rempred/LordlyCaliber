@@ -1,3 +1,4 @@
+#include "game/cutscene_scene.h"
 #include "game/resource_dispatcher.h"
 #include "common/types.h"
 
@@ -9,7 +10,6 @@ extern u32 resource_read_header_size(u32 key);
 extern void *resource_dma_read(void *buffer, u32 key);
 extern u32 func_0000ABE0(const u8 *buffer);
 extern u32 boot_lzss_decompress(u8 *output, const u8 *input);
-extern u8 *g_cutscene_scene_manager;
 
 void func_002B19D8(s32 slot)
 {
@@ -26,8 +26,8 @@ void func_002B19D8(s32 slot)
     header = resource_alloc_tree_scan(func_0000ABE0(packed));
     boot_lzss_decompress((u8 *)header, packed);
     resource_free(packed);
-    *(Mesh **)(g_cutscene_scene_manager + 0x10) = resource_alloc(sizeof(*mesh));
-    mesh = *(Mesh **)(g_cutscene_scene_manager + 0x10);
+    g_cutscene_scene_manager->field_0010 = (u32)resource_alloc(sizeof(*mesh));
+    mesh = (Mesh *)g_cutscene_scene_manager->field_0010;
     mesh->count = header[3];
     mesh->triplets08 = resource_alloc(header[2] * 6);
     coordinates = (s32 *)(header + 4);

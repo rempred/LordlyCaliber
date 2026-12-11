@@ -1,7 +1,7 @@
 #include "game/army_org.h"
 
-extern u16 D_801EF2CC[];
-extern u8 D_80196A76[], D_801EF370[];
+extern u16 g_class_change_table[];
+extern u8 g_unlocked_class_flags[], D_801EF370[];
 void bzero(void *dest, s32 size);
 
 static inline int first_set_bit(u16 bits)
@@ -35,7 +35,7 @@ u16 func_000bc0bc(void)
     int index, category, count;
     u16 *table;
     bzero(seen, 8);
-    table = D_801EF2CC;
+    table = g_class_change_table;
     index = 1;
     count = 0;
     entry = &table[index];
@@ -47,7 +47,7 @@ u16 func_000bc0bc(void)
         category_cursor = (u32)seen;
         end_marker = 0xFFFF;
         do {
-            if (D_80196A76[index / 8] & D_801EF370[index % 8]) {
+            if (g_unlocked_class_flags[index / 8] & D_801EF370[index % 8]) {
                 u16 mask = category_mask((u16 *)rows, index);
                 if (mask != 0) {
                     if (mask == combined_mask) {

@@ -23,11 +23,3 @@ u8 func_0020BFA4(BattleUnit *u) {
     p = battle_actor_is_side_zero(u) ? &g_battle_side0_source : (&g_battle_side0_source + 1);
     return p->flags & 2;
 }
-extern inline int battle_actor_is_side_zero(void *record) {
-    BattleUnit *u = record;
-
-    if (u == ((void *)0)) {
-        return 0;
-    }
-    return ((u->flags >> 8) ^ 1) & 1;
-}

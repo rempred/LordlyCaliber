@@ -1,21 +1,7 @@
-typedef unsigned char u8;
-typedef signed short s16;
-typedef signed int s32;
+#include "game/battle_scene.h"
+#include "game/cutscene_scene.h"
+
 typedef float f32;
-
-/* Partial views of the deployed row, its coordinate sources and scene actor. */
-typedef struct BodySource {
-    u8 pad00[0x28];
-    s16 x, y, z;
-} BodySource;
-
-typedef struct BodyUnit {
-    BodySource *sources[3];
-    u8 pad0C[0x3C];
-    s32 sourceArt;
-    s32 ownerContext;
-    u8 pad50[0xA8];
-} BodyUnit;
 
 typedef struct BodyActor {
     u8 pad000[0xE4];
@@ -30,26 +16,12 @@ typedef struct BodyActor {
     u8 sourceIndex;
 } BodyActor;
 
-typedef struct BodyScene {
-    u8 pad0000[0x18];
-    BodyActor *actors[28];
-    u8 pad0088[0x1C20];
-    u8 *states;
-} BodyScene;
-
-typedef struct BodyResident {
-    u8 pad000[0x1C4];
-    /* The actor supplies the row index. This trailing view supplies its stride. */
-    BodyUnit units[0];
-} BodyResident;
-
-extern BodyScene *g_cutscene_scene_manager;
-extern BodyResident *g_battle_scene_context;
 extern void *resource_free(void *pointer);
 extern s32 func_0020C120(void *unit);
 extern s32 func_002A98C4(s32 slot);
-extern s32 func_002A13C4(s32 slot);
-extern s32 func_002AB0F8(BodyActor *actor, BodyUnit *unit);
+extern s32 cutscene_actor_get_motion_remaining(s32 slot);
+struct BodyUnit;
+extern s32 func_002AB0F8(BodyActor *actor, struct BodyUnit *unit);
 extern s32 func_002A9364(s32 slot, s32 sourceArt, s32 ownerContext, s32 animation,
                         s32 arg5, s32 arg6, u8 keep145, u8 keepUnit);
 
@@ -62,7 +34,7 @@ void func_002AD224(void)
     s32 slot;
     u8 *state;
     BodyActor *actor;
-    BodyUnit *unit;
+    BattleRosterRecord *unit;
     s16 animation;
 
     /* Keep the initial null check separate from the loop's state pointer. */
@@ -79,10 +51,10 @@ void func_002AD224(void)
         if (*state == 4) {
             continue;
         }
-        actor = g_cutscene_scene_manager->actors[slot];
+        actor = (BodyActor *)g_cutscene_scene_manager->actors[slot];
         anyActive = 1;
         animation = 0;
-        unit = &g_battle_scene_context->units[actor->unitIndex];
+        unit = &g_battle_scene_context->roster[actor->unitIndex];
         if (func_0020C120(unit) == 1) {
             animation = actor->sourceIndex == 1 ? 0x32 : 0;
         }
@@ -99,11 +71,11 @@ void func_002AD224(void)
             case 1:
                 if (func_002A98C4(slot) == 0) {
                     *state = 2;
-                    func_002AB0F8(actor, unit);
+                    func_002AB0F8(actor, (struct BodyUnit *)unit);
                 }
                 break;
             case 2:
-                if (func_002A13C4(slot) != 0) {
+                if (cutscene_actor_get_motion_remaining(slot) != 0) {
                     continue;
                 }
                 if (states[0x1C] == 0) {

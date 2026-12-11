@@ -4,6 +4,7 @@ extern ResourceNode28 *g_command_resource_root;
 extern ResourceNode28 *g_node28_current;
 extern void *g_resource_context_output;
 extern void *func_000016C4(void *pointer);
+extern void *__builtin_next_arg(u32);
 
 #define NEXT_WORD(cursor) \
     ((cursor) = (char *)(((u32)(cursor) + 3) & ~3U) + 4, *(u32 *)((cursor) - 4))

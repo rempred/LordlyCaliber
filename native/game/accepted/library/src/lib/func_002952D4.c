@@ -9,7 +9,7 @@ void bzero(void *p, s32 n);
 TimeStamp *func_0028ab74(u8 i);
 void bzero(void *p, s32 n);
 void bzero(void *p, s32 n);
-extern inline s32 GroupFirst(s32 n) {
+static inline s32 GroupFirst(s32 n) {
     s32 k = 0;
     u8 lastB = 0;
     u16 lastH = 0;

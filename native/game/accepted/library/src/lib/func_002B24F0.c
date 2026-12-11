@@ -10,8 +10,8 @@ void func_002B24F0(u32 *pixel, s32 width, s32 height)
         for (x = -half_width; x < width - half_width; x++, pixel++) {
             u32 alpha = *pixel & 255;
             for (inset = 0; inset < 16; inset++) {
-                if (half_height - inset < __builtin_abs(y) ||
-                    half_width - inset < __builtin_abs(x)) {
+                if (half_height - inset < (y >= 0 ? y : -y) ||
+                    half_width - inset < (x >= 0 ? x : -x)) {
                     if (inset * 16U < alpha)
                         alpha = inset * 16;
                     break;

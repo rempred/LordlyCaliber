@@ -1,30 +1,12 @@
+#include "game/battle_scene.h"
 #include "game/loader_scene.h"
-typedef signed char s8;
-typedef unsigned char u8;
-typedef signed short s16;
-typedef unsigned short u16;
-typedef signed int s32;
-typedef unsigned int u32;
+
 typedef float f32;
 
 typedef struct PoseSource {
     u8 pad00[0x44];
     u8 state;
 } PoseSource;
-
-typedef struct PoseRow {
-    PoseSource *sources[3];
-    u8 pad0C[0x3C];
-    s32 sourceArt;
-    s32 ownerContext;
-    u8 pad50[0xA8];
-} PoseRow;
-
-typedef struct PoseResident {
-    u8 pad000[0x1C4];
-    /* Partial view of the row array indexed by the actor's unit byte. */
-    PoseRow rows[0];
-} PoseResident;
 
 typedef struct Vec3f {
     f32 x, y, z;
@@ -56,7 +38,6 @@ typedef struct PoseActor {
     u8 sourceIndex;
 } PoseActor;
 
-extern PoseResident *g_battle_scene_context;
 extern u16 D_801CF3F0[], D_801CF3F2[], D_801CF3F4[];
 extern u16 D_801CEF10[], D_801CEF12[];
 extern u8 g_func_0015DF10_match[], g_func_0015DF10_default[];
@@ -212,10 +193,11 @@ specialArt:
                     }
                     func_00208DC8(recipient, value);
                 } else {
-                    PoseRow *row = &g_battle_scene_context->rows[actor->unitIndex];
-                    PoseSource *source = row->sources[actor->sourceIndex];
+                    BattleRosterRecord *row = &g_battle_scene_context->roster[actor->unitIndex];
+                    PoseSource *source = row->primary_children[actor->sourceIndex];
                     if (source != 0) {
-                        func_0029DF5C(&source->state, row->sourceArt, row->ownerContext,
+                        func_0029DF5C(&source->state, row->primary_class_id.word,
+                                      row->secondary_class_id.word,
                                       operands.first, operands.second, code & 0xFF);
                     }
                 }

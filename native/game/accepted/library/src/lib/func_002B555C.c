@@ -1,11 +1,11 @@
+#include "game/cutscene_scene.h"
 #include "game/dispatch_ribbon.h"
 typedef float f32;
-extern u8 *g_cutscene_scene_manager;
 typedef struct {
     u8 unk0[0xF];
     u8 flag;
 } Rec2B5;
-extern u8 *D_8022A970;
+extern u8 *g_cutscene_dispatch_state;
 extern u8 D_8022A996;
 extern u8 D_8022A9F0[];
 extern u8 D_801969B0[];
@@ -14,7 +14,7 @@ typedef struct {
     f32 a;
     f32 b;
 } Cam2B5;
-extern inline s32 func_002B5230(u8 *o, s32 k) {
+static inline s32 func_002B5230(u8 *o, s32 k) {
     Rec2B5 *e = ((Rec2B5 **)o)[k];
     u8 n = o[0x86];
     Rec2B5 *end;
@@ -32,15 +32,15 @@ extern inline s32 func_002B5230(u8 *o, s32 k) {
 void func_002B555C(void) {
     s32 i;
     for (i = 0; i < 20; i++) {
-        u8 *o = (*(u8 * *)((u8 *)(g_cutscene_scene_manager + i * 4) + (0x19F4)));
+        u8 *o = (u8 *)(&g_cutscene_scene_manager->scores)[i];
         if (o != ((void *)0)) {
-            CombatDrawCommand *g = D_800E9BA0;
+            CombatDrawCommand *g = g_display_list_cursor;
             g->first = 0xDE000000;
             g->second = (u32)D_8022A9F0;
-            D_800E9BA0 = g + 1;
-            func_002B8394((DispatchRibbon *)o, &D_800E9BA0, (RibbonMatrix **)D_801969B0, D_8022A996, ((Cam2B5 *)D_8022A970)->a,
-                                     ((Cam2B5 *)D_8022A970)->b);
-            { CombatDrawCommand *_g = D_800E9BA0++; _g->first = ((unsigned int)(((unsigned int)(0xDE) & ((0x01 << (8)) - 1)) << (24))); _g->second = (unsigned int)(D_8022A9F0); };
+            g_display_list_cursor = g + 1;
+            func_002B8394((DispatchRibbon *)o, &g_display_list_cursor, (RibbonMatrix **)D_801969B0, D_8022A996, ((Cam2B5 *)g_cutscene_dispatch_state)->a,
+                                     ((Cam2B5 *)g_cutscene_dispatch_state)->b);
+            { CombatDrawCommand *_g = g_display_list_cursor++; _g->first = ((unsigned int)(((unsigned int)(0xDE) & ((0x01 << (8)) - 1)) << (24))); _g->second = (unsigned int)(D_8022A9F0); };
             func_002B5230(o, D_8022A996);
         }
     }

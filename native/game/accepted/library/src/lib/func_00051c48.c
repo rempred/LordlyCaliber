@@ -5,9 +5,9 @@ typedef struct {
     u32 w1;
 } Gfx;
 extern Gfx *gTitleCardDisplayListCursor;
-extern u8 D_80187020;
+extern u8 g_high_res_mode;
 void func_00051c48(void) {
-    if (D_80187020) {
+    if (g_high_res_mode) {
         { Gfx *_g = gTitleCardDisplayListCursor++; _g->w0 = (0xE7000000); _g->w1 = (0); };
         { Gfx *_g = gTitleCardDisplayListCursor++; _g->w0 = (0xED000000); _g->w1 = (0xA00780); };
         { Gfx *_g = gTitleCardDisplayListCursor++; _g->w0 = (0xE7000000); _g->w1 = (0); };

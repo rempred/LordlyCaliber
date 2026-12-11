@@ -19,7 +19,7 @@ extern struct {
 extern s32 D_8018F58C;
 extern s32 D_8018F590;
 extern s32 D_801F0DE0;
-void func_00008A74(s32 a, s32 b, s32 c, s32 d);
+void func_00008A74(s16 a, s16 b, s16 c, s16 d);
 void D_801B0634(s32 a);
 void D_801F7C40(s32 a, s32 b);
 void D_802167E8(void);

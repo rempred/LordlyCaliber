@@ -9,7 +9,7 @@ typedef struct {
 void D_801AD9D4(Func001F0E64Record *b, unsigned int a);
 s32 D_801AE4EC(void *a, Func001F197CState *b, s32 *c);
 void D_801D9F8C(s32 a, s32 b, void *c, s32 d, s32 e);
-extern inline s32 func_0022257C(void *record, s32 a, s32 *c) {
+static inline s32 func_0022257C(void *record, s32 a, s32 *c) {
     union { Blob50 copy; Func001F0E64Record selector; Func001F197CState evaluator; } local;
     local.copy = *(Blob50 *)record;
     D_801AD9D4(&local.selector, a);

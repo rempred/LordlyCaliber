@@ -1,3 +1,4 @@
+#include "game/cutscene_scene.h"
 #include "game/resource_dispatcher.h"
 #include "common/types.h"
 
@@ -6,16 +7,15 @@ typedef struct {
     float x, y;
 } DispatchPosition;
 
-extern u8 *D_8022A970;
-extern u8 *g_cutscene_scene_manager;
+extern u8 *g_cutscene_dispatch_state;
 extern u8 *D_800C47F0;
 extern u16 D_800E79B0;
 
-#define POSITION (*(DispatchPosition **)(g_cutscene_scene_manager + 0x1C58))
+#define POSITION ((DispatchPosition *)g_cutscene_scene_manager->field_1C58)
 
 void func_002B4104(void)
 {
-    u8 *state = D_8022A970;
+    u8 *state = g_cutscene_dispatch_state;
     DispatchPosition *position = POSITION;
     u8 *controller = D_800C47F0;
     float dx, dy;
@@ -24,7 +24,7 @@ void func_002B4104(void)
     dx = dy = 0.0f;
     if (state[0x83F] == 1) {
         state[0x83E] = 0xFF;
-        state = D_8022A970;
+        state = g_cutscene_dispatch_state;
         extent = *(s16 *)(state + 0x834);
         if (extent > 280) {
             if (position->x > (extent - 280) / 2) {
@@ -38,7 +38,7 @@ void func_002B4104(void)
             blocked = 3;
             state[0x83E] &= 0x42;
         }
-        state = D_8022A970;
+        state = g_cutscene_dispatch_state;
         extent = *(s16 *)(state + 0x836);
         if (extent > 190) {
             if (position->y > (extent - 190) / 2) {
@@ -64,15 +64,15 @@ void func_002B4104(void)
         if ((D_800E79B0 & 0x400) && !(blocked & 8)) POSITION->y -= 2.0f;
         if ((D_800E79B0 & 0x100) && !(blocked & 1)) POSITION->x += 2.0f;
         if ((D_800E79B0 & 0x200) && !(blocked & 2)) POSITION->x -= 2.0f;
-        if ((D_800E79B0 & 8) && D_8022A970[0x83C] == 3) {
-            D_8022A970[0x83C] = 2;
-            *(s32 *)(D_8022A970 + 0x828) = 0;
-            *(s32 *)(D_8022A970 + 0x830) = 30;
+        if ((D_800E79B0 & 8) && g_cutscene_dispatch_state[0x83C] == 3) {
+            g_cutscene_dispatch_state[0x83C] = 2;
+            *(s32 *)(g_cutscene_dispatch_state + 0x828) = 0;
+            *(s32 *)(g_cutscene_dispatch_state + 0x830) = 30;
         }
-        if ((D_800E79B0 & 4) && D_8022A970[0x83C] == 4) {
-            D_8022A970[0x83C] = 1;
-            *(s32 *)(D_8022A970 + 0x828) = 0;
-            *(s32 *)(D_8022A970 + 0x830) = 30;
+        if ((D_800E79B0 & 4) && g_cutscene_dispatch_state[0x83C] == 4) {
+            g_cutscene_dispatch_state[0x83C] = 1;
+            *(s32 *)(g_cutscene_dispatch_state + 0x828) = 0;
+            *(s32 *)(g_cutscene_dispatch_state + 0x830) = 30;
         }
         func_002B3FE4();
     }

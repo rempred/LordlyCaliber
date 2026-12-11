@@ -43,9 +43,9 @@ u16 func_000be024(u8 table_mode, u8 character_index, u8 multiplier_index)
     primary_class_id = character->primary_class_id;
     secondary_class_id = character->secondary_class_id;
     intelligence = character->intelligence;
-    mentality = character->mentality + func_000bd60c(
+    mentality = character->mentality + army_org_sum_preview_stat_bonus(
         selected_mode, selected_index, EQUIPMENT_SECOND_STAT_ADJUSTMENT);
-    equipment_adjustment = func_000bd60c(
+    equipment_adjustment = army_org_sum_preview_stat_bonus(
         selected_mode, selected_index, EQUIPMENT_BASE_ADJUSTMENT);
     unscaled = (D_8016D350(primary_class_id, secondary_class_id) + equipment_adjustment)
         / 20.0f * (intelligence + 50.0f) / 50.0f * (mentality + 100.0f) / 100.0f;

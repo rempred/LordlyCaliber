@@ -2,10 +2,10 @@ typedef unsigned char u8;
 typedef unsigned short u16;
 typedef signed int s32;
 extern u16 D_800E8100;
-void func_000c54c0(s32 k);
+void army_org_play_sound_effect(s32 k);
 s32 func_000b246c(void);
 s32 func_000b31c0(void);
-void func_000c54c0(s32 se);
+void army_org_play_sound_effect(s32 se);
 s32 func_000c977c(u8 *tbl, u16 *cur, u8 alt) {
     s32 r = 0;
     u16 b = D_800E8100;
@@ -15,7 +15,7 @@ s32 func_000c977c(u8 *tbl, u16 *cur, u8 alt) {
     } else if (b & 0x8000) {
         r = 1;
     } else if (b & 0x4000) {
-        func_000c54c0(1);
+        army_org_play_sound_effect(1);
         r = 2;
     } else {
         s32 d;

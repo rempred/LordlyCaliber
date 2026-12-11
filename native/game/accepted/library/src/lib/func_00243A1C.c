@@ -7,7 +7,7 @@ typedef unsigned int u32;
 void * resource_alloc_mode1_wrapper(u32);
 void *func_000016C4(void *ptr);
 s32 func_002436F4(s32 type, u16 w, u16 h, u8 *data, u8 a, u8 b);
-void memcpy_aligned(void *dst, void *src, s32 n);
+#include "game/boot_memory_copy.h"
 s32 func_00243A1C(void);
 typedef struct {
     u8 unk00[0x7E];

@@ -15,7 +15,7 @@ signed char *func_0002C950(signed char *dst, signed char *src);
 extern signed char D_8023E0A0[];
 int func_000238B0(char *, const char *, ...);
 signed char *func_0002C950(signed char *dst, signed char *src);
-extern inline s16 func_002953E0(s32 line) {
+static inline s16 func_002953E0(s32 line) {
     s32 k = 0;
     u8 lastB = 0;
     u16 lastH = 0;

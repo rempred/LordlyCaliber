@@ -1,13 +1,13 @@
 #include "game/battle_clash.h"
+#include "game/battle_scene.h"
 #include "game/cutscene_panels.h"
 
-extern void *g_battle_scene_context;
 extern u16 D_80193BD8[];
 extern u8 D_80193BF3[];
 
 s32 func_0020BF7C(void);
 s32 func_0020BF8C(void);
-void func_80080998(void *destination, void *source, s32 size);
+#include "game/boot_memory_copy.h"
 void *func_800712C4(void *pointer);
 void func_00201D24(void);
 void func_0025FC48(void);
@@ -31,7 +31,7 @@ void func_001F3540(void)
 
     if (g_battle_scene_context != 0) {
         if ((func_0020BF7C() != 0) || (func_0020BF8C() != 0)) {
-            snapshot = *(u8 **)((u8 *)g_battle_scene_context + 0x607C);
+            snapshot = (u8 *)g_battle_scene_context->field_607C;
             func_80080998(&g_player_soldier_pool, snapshot, 0x16C);
 
             index = 0;
@@ -48,8 +48,8 @@ void func_001F3540(void)
                 character_byte_offset += 0x38;
             } while (index < 100);
 
-            func_800712C4(*(void **)((u8 *)g_battle_scene_context + 0x607C));
-            *(void **)((u8 *)g_battle_scene_context + 0x607C) = 0;
+            func_800712C4((void *)g_battle_scene_context->field_607C);
+            g_battle_scene_context->field_607C = 0;
         }
 
         cleanup_index = 0;
@@ -73,17 +73,17 @@ void func_001F3540(void)
 
         func_80093380(g_battle_scene_context, 0xC0);
 
-        pointer = *(Panel **)((u8 *)g_battle_scene_context + 0x5748);
+        pointer = *(Panel **)&g_battle_scene_context->field_56C4[0x84];
         if (pointer != 0) {
-            func_000521fc(pointer);
+            panel_destroy(pointer);
         }
-        pointer = *(Panel **)((u8 *)g_battle_scene_context + 0x574C);
+        pointer = *(Panel **)&g_battle_scene_context->field_56C4[0x88];
         if (pointer != 0) {
-            func_000521fc(pointer);
+            panel_destroy(pointer);
         }
-        pointer = *(Panel **)((u8 *)g_battle_scene_context + 0x57D4);
+        pointer = (Panel *)g_battle_scene_context->message_panel;
         if (pointer != 0) {
-            func_000521fc(pointer);
+            panel_destroy(pointer);
         }
 
         func_00205228();

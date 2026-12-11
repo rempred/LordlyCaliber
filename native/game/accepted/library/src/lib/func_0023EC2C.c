@@ -46,7 +46,7 @@ typedef struct {
     s16 fade;
 } Ctx23;
 extern Ctx23 *D_801EFE48;
-extern inline s32 fadeOut23(s16 *f, u8 step) {
+static inline s32 fadeOut23(s16 *f, u8 step) {
     if (*f != 0xFF) {
         *f = step + *f;
         if (*f < 0xFF) {
@@ -57,7 +57,7 @@ extern inline s32 fadeOut23(s16 *f, u8 step) {
     }
     return 0;
 }
-extern inline void close23(Ctx23 *s) {
+static inline void close23(Ctx23 *s) {
     if (s->x1 >= s->y1) {
         s->x1 -= 8;
         if (s->x1 <= s->y1) {

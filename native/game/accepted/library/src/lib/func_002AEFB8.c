@@ -6,7 +6,7 @@ typedef struct { short words[8]; } Vertex;
 typedef struct {
     void *pad00[2]; DispatchMatrix *matrices; void *pad0C; Vertex *vertices;
 } FrameBuffers;
-extern FrameBuffers *D_800E9BE0;
+extern FrameBuffers *g_active_frame_buffers;
 extern u16 gCardMatrixCount, D_800E79E0;
 extern Vertex *D_80197178;
 extern u8 D_800A81F0, D_8022A996, D_801CEAA8, D_801CEAA9, D_801CEAAA, D_801CEAAB;
@@ -18,17 +18,17 @@ extern void func_002AEB48(void);
 extern s16 func_0029D634(void);
 extern void func_001F8BDC(u8 value);
 extern void func_0029B660(void), func_002A2AD0(void);
-extern void memcpy_aligned(void *dst, void *src, s32 bytes);
+#include "game/boot_memory_copy.h"
 static inline void begin_buffers(void)
 {
-    D_801969B0 = D_800E9BE0->matrices + gCardMatrixCount;
-    D_80197178 = D_800E9BE0->vertices + D_800E79E0;
+    D_801969B0 = g_active_frame_buffers->matrices + gCardMatrixCount;
+    D_80197178 = g_active_frame_buffers->vertices + D_800E79E0;
 }
 
 static inline void finish_buffers(void)
 {
-    gCardMatrixCount += D_801969B0 - (D_800E9BE0->matrices + gCardMatrixCount);
-    D_800E79E0 += D_80197178 - (D_800E9BE0->vertices + D_800E79E0);
+    gCardMatrixCount += D_801969B0 - (g_active_frame_buffers->matrices + gCardMatrixCount);
+    D_800E79E0 += D_80197178 - (g_active_frame_buffers->vertices + D_800E79E0);
 }
 
 
@@ -53,7 +53,7 @@ void func_002AEFB8(void)
     func_001F8BDC(D_801CEAA9);
     func_001F8BDC(D_801CEAAA);
     func_001F8BDC(D_801CEAAB);
-    func_002B4C14();
+    cutscene_edges_update();
     if (*(void **)((u8 *)g_cutscene_scene_manager + 0x1C54)) {
         memcpy_aligned(D_801969B0, ((void **)((u8 *)g_cutscene_scene_manager + 0x1C54))[D_8022A997], 64);
         COMBAT_DRAW_PAIR(0xE7000000, 0);
@@ -62,11 +62,11 @@ void func_002AEFB8(void)
     }
     func_0029B660();
     func_002a4044();
-    D_8018FDC0->fieldD2 = 0;
+    g_panel_list->fieldD2 = 0;
     finish_buffers();
-    func_00056adc();
+    panel_list_draw();
     begin_buffers();
-    D_8018FDC0->fieldD2 = 1;
+    g_panel_list->fieldD2 = 1;
     func_002A2AD0();
     finish_buffers();
 }

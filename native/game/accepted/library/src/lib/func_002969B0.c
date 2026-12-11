@@ -11,12 +11,11 @@ typedef struct {
     void *sprite;
     void *chunk14;
 } Res28;
-extern Res28 *D_8023DE34;
+extern Res28 *g_cutscene_panel_params;
 void bzero(void *p, s32 n);
-void memcpy_aligned(void *dst, void *src, s32 n);
-void memcpy_aligned(void *dst, void *src, s32 n);
+#include "game/boot_memory_copy.h"
 void bzero(void *p, s32 n);
-u8 func_00295E20(s32 a, u8 *p, s32 b);
+u8 func_00295E20(u8 mode, u8 *data, signed short id);
 struct Panel;
 struct PanelContent;
 
@@ -44,7 +43,7 @@ struct PanelContent *func_002969B0(struct Panel *panel, s32 kind, void *src, uns
             p[0x5F4] = 7;
             break;
     }
-    ((u8 *)D_8023DE34)[0x64] = 0;
+    ((u8 *)g_cutscene_panel_params)[0x64] = 0;
     p[0x5F5] = func_00295E20(0, p, 0);
     return (struct PanelContent *)p;
 }

@@ -16,10 +16,10 @@ typedef struct {
     s16 state;
     u8 unk22[0x62];
 } Fx224;
-extern u16 D_801D0714;
-extern Fx224 *D_801D081C;
+extern u16 g_battle_effect_free_head;
+extern Fx224 *g_battle_effect_pool;
 inline void func_00226580(Fx224 *o) {
     o->kind = 0;
-    o->link = D_801D0714;
-    D_801D0714 = o - D_801D081C;
+    o->link = g_battle_effect_free_head;
+    g_battle_effect_free_head = o - g_battle_effect_pool;
 }

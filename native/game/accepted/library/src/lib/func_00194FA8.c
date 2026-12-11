@@ -1,13 +1,13 @@
 #include "game/army_records.h"
 #include "game/map_unit.h"
 #include "game/scenario_18f100_slots.h"
+#include "game/stage_site.h"
 extern s32 D_801F3658;
 extern s32 D_801F0DE0;
 extern u8 D_801F0FDF;
 extern u8 D_801F0FE0;
 extern u8 D_801F0FE1;
 extern u8 D_801969BA[];
-extern u16 g_stage_site_records[];
 extern u8 D_801971F1[];
 s32 D_801DADF0(void *u);
 s32 D_801DA228(void *u);
@@ -35,7 +35,7 @@ void func_00194FA8(void) {
     }
     bit = 0x200;
     {
-        u16 f = g_stage_site_records[loc * 18];
+        u16 f = g_stage_site_records[loc].flags;
         if (f & 0x100) {
             n++;
         } else {

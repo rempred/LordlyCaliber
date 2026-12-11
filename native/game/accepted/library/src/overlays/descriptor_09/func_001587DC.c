@@ -20,13 +20,13 @@ extern s8 D_801F1039[];
 
 void func_00159A90(SortRec *list, s16 n);
 
-#define UNIT_GROUP(unit) (((u8 *)(unit))[4])
+#define UNIT_GROUP(unit) ((unit)->squad_index)
 #define FIRST_POOL_COUNT (D_80213778[0x5F7])
 #define SECOND_POOL_END (D_80213778[0x5F8])
 #define ENTRY_BYTE(entry, offset) (((u8 *)&(entry).a)[offset])
 
 /* Build and sort the display list of eligible units in both record pools. */
-u8 func_001587DC(DisplayUnit **units, s32 unit_count, SortRec *entries)
+u8 func_001587DC(MapUnit **units, s32 unit_count, SortRec *entries)
 {
     u8 written_slot = 0;
     u8 source_id = 0;
@@ -38,11 +38,11 @@ u8 func_001587DC(DisplayUnit **units, s32 unit_count, SortRec *entries)
     SECOND_POOL_END = 30;
 
     for (; unit_index < unit_count; unit_index++) {
-        DisplayUnit *unit = units[unit_index];
+        MapUnit *unit = units[unit_index];
         u32 flags;
         u8 group_id;
         s8 pinned_slot;
-        DisplayUnit *pinned_unit;
+        MapUnit *pinned_unit;
 
         if ((unit->flags & 0x11) != 0x11) {
             continue;

@@ -1,4 +1,5 @@
 #include "common/types.h"
+#include "game/cutscene_scene.h"
 #include "game/resource_dispatcher.h"
 
 typedef struct {
@@ -20,20 +21,7 @@ typedef struct {
     s32 remaining, index, last;
 } SceneAnimation;
 
-typedef struct {
-    s32 matrix[4][4];
-    float x, y, offset_x, offset_y, angle, scale;
-} SceneTransform;
-
-typedef struct {
-    u8 prefix[0x1BB0];
-    SceneAnimation *animation;
-    u8 fields1BB4[0xA0];
-    SceneTransform *transforms[20];
-} AnimationScene;
-extern AnimationScene *g_cutscene_scene_manager;
 void *resource_free(void *);
-
 
 extern void *resource_alloc(u32 bytes);
 extern void *resource_dma_read(void *buffer, u32 key);
@@ -61,11 +49,11 @@ s32 func_002B1028(s32 resource, s32 sequence, s32 duration)
     s32 *data;
     s32 index;
 
-    if (g_cutscene_scene_manager->animation) {
-        resource_free(g_cutscene_scene_manager->animation->allocation);
-        resource_free(g_cutscene_scene_manager->animation);
+    if (g_cutscene_scene_manager->field_1B38[30]) {
+        resource_free(((SceneAnimation *)g_cutscene_scene_manager->field_1B38[30])->allocation);
+        resource_free(g_cutscene_scene_manager->field_1B38[30]);
     }
-    animation = g_cutscene_scene_manager->animation = resource_alloc(sizeof(*animation));
+    animation = g_cutscene_scene_manager->field_1B38[30] = resource_alloc(sizeof(*animation));
     data = read_animation(resource);
     animation->allocation = data;
     {

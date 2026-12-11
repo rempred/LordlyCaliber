@@ -3,7 +3,7 @@ typedef unsigned char u8;
 typedef unsigned short u16;
 typedef signed int s32;
 typedef unsigned int u32;
-extern inline s32 battle_actor_is_side_one(void *record) {
+static inline s32 battle_actor_is_side_one(void *record) {
     BattleRosterRecord *u = record;
 
     if (u == ((void *)0)) {

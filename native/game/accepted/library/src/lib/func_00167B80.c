@@ -7,11 +7,11 @@ typedef struct Node165 {
     u8 pad[0xE];
     u16 id;
 } Node165;
-extern Node165 *D_8018FDC0;
-extern inline Node165 *Find165(u16 id) {
+extern Node165 *g_panel_list;
+static inline Node165 *Find165(u16 id) {
     Node165 *r = ((void *)0);
     Node165 *p;
-    for (p = D_8018FDC0->next; p != ((void *)0); p = p->next) {
+    for (p = g_panel_list->next; p != ((void *)0); p = p->next) {
         if (p->id == id) {
             r = p;
             break;
@@ -28,8 +28,8 @@ void func_00167B80(u16 id, Node165 *n) {
     if (q == ((void *)0) || q->next == ((void *)0)) {
         return;
     }
-    if (D_8018FDC0->next == q) {
-        D_8018FDC0->next = n;
+    if (g_panel_list->next == q) {
+        g_panel_list->next = n;
     }
     qp = q->prev;
     np = n->prev;

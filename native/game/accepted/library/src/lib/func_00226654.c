@@ -14,27 +14,27 @@ typedef struct {
     s16 state;
     u8 unk22[0x62];
 } Fx224;
-extern u16 D_801D0724;
-extern u16 D_801D0818;
-extern Fx224 *D_801D081C;
+extern u16 g_battle_effect_active_head;
+extern u16 g_battle_effect_active_tail;
+extern Fx224 *g_battle_effect_pool;
 
 static __inline__ void unlink_effect(Fx224 *node)
 {
-    u16 index = node - D_801D081C;
+    u16 index = node - g_battle_effect_pool;
 
     if (node->prev != 0xFFFF) {
-        Fx224 *adjacent = D_801D081C + node->prev;
+        Fx224 *adjacent = g_battle_effect_pool + node->prev;
         adjacent->next = node->next;
     }
     if (node->next != 0xFFFF) {
-        Fx224 *adjacent = D_801D081C + node->next;
+        Fx224 *adjacent = g_battle_effect_pool + node->next;
         adjacent->prev = node->prev;
     }
-    if (D_801D0818 == index) {
-        D_801D0818 = node->prev;
+    if (g_battle_effect_active_tail == index) {
+        g_battle_effect_active_tail = node->prev;
     }
-    if (D_801D0724 == index) {
-        D_801D0724 = node->next;
+    if (g_battle_effect_active_head == index) {
+        g_battle_effect_active_head = node->next;
     }
     node->kind = 0;
 }

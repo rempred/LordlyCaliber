@@ -2,7 +2,7 @@
 
 # Scenario rewards
 
-Technical reference for mission-completion Goth (`func_001390f0` + `func_00127BFC`) and Soldier Reserve (`func_00127C50`) settlement formulas, stronghold flag selection, rounding/wrapping, and `rules.set` divisors in *Ogre Battle 64* (US Rev 0).
+Technical reference for mission-completion Goth (`func_001390f0` + `stage_site_sum_liberated_base`) and Soldier Reserve (`stage_site_calc_bonus_soldiers`) settlement formulas, stronghold flag selection, rounding/wrapping, and `rules.set` divisors in *Ogre Battle 64* (US Rev 0).
 
 ## Stronghold Selection Rule (`siteFlags & 0x0002`)
 
@@ -12,7 +12,7 @@ At mission completion (`func_001390f0`, z64 `0x001390F0`, Scenario RAM `0x801E49
 - Enemy-held (`0x0004` without `0x0002`) and neutral (`0x0000`) sites at mission end contribute `0`.
 - Internal scenario key `54` (`0x36`) runs the calculations into `0x8021C744` / `0x8021C748` for display scratch but bypasses adding to wallet or reserves.
 
-## 1. Goth Settlement Formula (`func_001390f0` & `func_00127BFC`)
+## 1. Goth Settlement Formula (`func_001390f0` & `stage_site_sum_liberated_base`)
 
 Let:
 - `B = u16BE[z64 0x0013C55A + 12 * stagedScenarioKey]` (`baseGoth` from the 65-row scenario metadata table at `0x0013C550`, retail `0..7870`; keys `10, 22, 35, 62` have `B = 0`).
@@ -31,7 +31,7 @@ Goth (0x80196A6C) = min(9999999, oldGoth + calculatedGoth) # 0x0098967F wallet c
 
 - **V-Shaped Asymmetry Around `CF == 50`**: At `CF == 50`, `popBonus == 0` (only base `B` is paid). Below `50`, the tribute divisor is **`25`**, growing **twice as fast** per point of distance from `50` as the high-CF support bonus (divisor **`50`**)!
 
-## 2. Soldier Reserve Settlement Formula (`func_00127C50`)
+## 2. Soldier Reserve Settlement Formula (`stage_site_calc_bonus_soldiers`)
 
 For **each** player-held site (`flags & 0x0002`) individually (rounded per town *before* summing!):
 
@@ -52,9 +52,9 @@ For **each** player-held site (`flags & 0x0002`) individually (rounded per town 
    u8[0x80190F81]     = (u8[0x80190F81] + admitted) & 0xFF           # companion Soldier counter
    ```
 
-## Victory Predicate Ordering (`func_00139C10` & `game/scenarios/mission-victory.c`)
+## Victory Predicate Ordering (`stage_is_boss_defeated` & `game/scenarios/mission-victory.c`)
 
-`func_001390f0` only triggers when the scenario's victory check passes (`ESET` header byte `9`, `1` in all 63 retail files -> `func_00139C10` testing boss slot `0x1E` active bit `0x10` clear, plus `0x1F` on keys `45`/`46`, or captured-site `0x0002` on key `8`). For custom authored scenarios with **zero enemy squads**, the editor installs `game/scenarios/mission-victory.c` so liberating the declared `objective: true` stronghold wins the mission!
+`func_001390f0` only triggers when the scenario's victory check passes (`ESET` header byte `9`, `1` in all 63 retail files -> `stage_is_boss_defeated` testing boss slot `0x1E` active bit `0x10` clear, plus `0x1F` on keys `45`/`46`, or captured-site `0x0002` on key `8`). For custom authored scenarios with **zero enemy squads**, the editor installs `game/scenarios/mission-victory.c` so liberating the declared `objective: true` stronghold wins the mission!
 
 ## Modder reference
 
@@ -76,10 +76,10 @@ For **each** player-held site (`flags & 0x0002`) individually (rounded per town 
 |---|---|---:|---:|---|
 | `func_001390f0` | `game/accepted/library/src/lib/func_001390f0.c` | `0x001390F0` | `0x801E49B0` | Master scenario-clear settlement (Goth, Soldiers, boss drops, `state = 0x1B`) |
 | `goth-settlement.c` | `game/tools/goth-settlement.c` | `0x001390F0` | `0x801E49B0` | Editor C adaptation of `func_001390f0` (`gothLowDivisor`, `gothHighDivisor`, `reserveXp`) |
-| `func_00127BFC` | `game/accepted/library/src/overlays/descriptor_07/func_00127BFC.c` | `0x00127BFC` | `0x801D34BC` | Sums `population (+0x20)` across sites with `flags & 0x0002` |
-| `func_00127C50` | *(ASM / patched by `game-rules.json`)* | `0x00127C50` | `0x801D3510` | Per-site Soldier calculator (`soldierPopulationScale`, `soldierMinimum`) |
-| `func_00139C10` | *(ASM / `game/scenarios/mission-victory.c`)* | `0x00139C10` | `0x801E54D0` | Mission-completion victory gate |
+| `stage_site_sum_liberated_base` | `game/accepted/library/src/overlays/descriptor_07/stage_site_sum_liberated_base.c` | `0x00127BFC` | `0x801D34BC` | Sums `population (+0x20)` across sites with `flags & 0x0002` |
+| `stage_site_calc_bonus_soldiers` | *(ASM / patched by `game-rules.json`)* | `0x00127C50` | `0x801D3510` | Per-site Soldier calculator (`soldierPopulationScale`, `soldierMinimum`) |
+| `stage_is_boss_defeated` | *(ASM / `game/scenarios/mission-victory.c`)* | `0x00139C10` | `0x801E54D0` | Mission-completion victory gate |
 
 ### Verification & Edge Cases
-- **`u8` Modulo-256 Wrap on Soldier Sum**: `func_00127C50` returns `u8`, so if modded `population` or `soldierPopulationScale` pushes a single mission's Soldier sum to `>= 256`, the award wraps (`256 -> 0` Soldiers!). Keep total mission Soldier yield `< 255`.
-- **Starting Allied Strongholds Count**: Because `func_00127BFC` and `func_00127C50` test `flags & 0x0002` at mission clear, strongholds set to `"allied"` in `world.scenario.set` automatically pay Goth population and Soldiers unless captured by the enemy.
+- **`u8` Modulo-256 Wrap on Soldier Sum**: `stage_site_calc_bonus_soldiers` returns `u8`, so if modded `population` or `soldierPopulationScale` pushes a single mission's Soldier sum to `>= 256`, the award wraps (`256 -> 0` Soldiers!). Keep total mission Soldier yield `< 255`.
+- **Starting Allied Strongholds Count**: Because `stage_site_sum_liberated_base` and `stage_site_calc_bonus_soldiers` test `flags & 0x0002` at mission clear, strongholds set to `"allied"` in `world.scenario.set` automatically pay Goth population and Soldiers unless captured by the enemy.

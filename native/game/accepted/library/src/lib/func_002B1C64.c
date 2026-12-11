@@ -1,3 +1,5 @@
+#include "game/cutscene_scene.h"
+
 typedef struct { short x, y, z; } Vertex;
 typedef struct { unsigned short corner[3]; } Triangle;
 typedef struct {
@@ -6,14 +8,13 @@ typedef struct {
     Vertex *vertices;
     float (*planes)[4];
 } Mesh;
-extern unsigned char *g_cutscene_scene_manager;
 extern float __builtin_sqrtf(float);
 
 int func_002B1C64(short x, short z)
 {
     float dx[4], dz[4];
     float best = 999999.0f;
-    Mesh *mesh = *(Mesh **)(g_cutscene_scene_manager + 0x10);
+    Mesh *mesh = (Mesh *)g_cutscene_scene_manager->field_0010;
     unsigned int match = mesh->count;
     unsigned int i, j;
     for (i = 0; i < mesh->count; i++) {

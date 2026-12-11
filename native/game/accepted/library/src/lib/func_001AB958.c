@@ -97,7 +97,7 @@ void func_001AB958(Panel *panel, s32 page)
                         PAIR(sync_opcode, 0);
                         PAIR(0xE200001C, 0x00504240);
                         PAIR(0xE3001001, 0x8000);
-                        color = D_800E9BA0++;
+                        color = g_display_list_cursor++;
                         color->first = 0xFA000000;
                         alpha = alpha_panel->field18;
                         if (alpha <= 128) shade = alpha | ~255; else shade = -128;
@@ -111,20 +111,20 @@ void func_001AB958(Panel *panel, s32 page)
                         PAIR(0xF2000000, 0x3C03C);
                         func_00152448((u32)(D_801F36C0 + 0x8E0));
                         {
-                            CombatDrawCommand *commands = D_800E9BA0;
+                            CombatDrawCommand *commands = g_display_list_cursor;
                             CombatDrawCommand *texture;
                             s32 wrapped_x, scaled;
                             u32 origin;
                             s32 top;
-                            D_800E9BA0 = commands + 1;
+                            g_display_list_cursor = commands + 1;
                             commands[0].first = sync_opcode;
                             commands[0].second = 0;
-                            D_800E9BA0 = commands + 2;
+                            g_display_list_cursor = commands + 2;
                             commands[1].first = (PIXEL(x + 148) << 12) | ((PIXEL(row_y + 32) | 0xE4000000) & 0xFF000FFFU);
                             wrapped_x = (s16)((u32)(x + 20) << 2);
                             commands[1].second = (PIXEL(x + 20) << 12) | PIXEL(row_y + 24);
                             texture = commands + 2;
-                            D_800E9BA0 = commands + 3;
+                            g_display_list_cursor = commands + 3;
                             texture->first = 0xE1000000;
                             if (wrapped_x < 0) {
                                 scaled = wrapped_x;
@@ -206,19 +206,19 @@ void func_001AB958(Panel *panel, s32 page)
     PAIR(0xF5481C00, 0);
     PAIR(0xF2000000, 0x1BC034);
     {
-        CombatDrawCommand *commands = D_800E9BA0;
+        CombatDrawCommand *commands = g_display_list_cursor;
         CombatDrawCommand *texture;
         s32 wrapped_x, scaled;
         u32 origin, vertical;
-        D_800E9BA0 = commands + 1;
+        g_display_list_cursor = commands + 1;
         commands[0].first = 0xE7000000;
         commands[0].second = 0;
-        D_800E9BA0 = commands + 2;
+        g_display_list_cursor = commands + 2;
         commands[1].first = (PIXEL(x + 18) << 12) | ((PIXEL(y + 19) | 0xE4000000) & 0xFF000FFFU);
         wrapped_x = (s16)((u32)(x + 4) << 2);
         commands[1].second = (PIXEL(x + 4) << 12) | PIXEL(y + 5);
         texture = commands + 2;
-        D_800E9BA0 = commands + 3;
+        g_display_list_cursor = commands + 3;
         texture->first = 0xE1000000;
         if (wrapped_x < 0) {
             scaled = wrapped_x * 8;

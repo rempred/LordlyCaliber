@@ -62,7 +62,7 @@ typedef struct {
     s16 x;
     s16 y;
 } Caption23;
-extern inline s32 FontCell23(u8 c) {
+static inline s32 FontCell23(u8 c) {
     if (c >= 'A' && c <= 'Z') {
         return c - 'A';
     }

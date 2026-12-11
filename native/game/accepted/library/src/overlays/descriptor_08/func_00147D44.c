@@ -10,7 +10,7 @@ typedef struct {
 } MapEntry;
 extern u16 D_801FDA32;
 extern MapEntry **D_801FDA34;
-extern inline MapEntry *func_00147B80(s32 id) {
+static inline MapEntry *func_00147B80(s32 id) {
     s32 pad;
     s32 i;
     MapEntry *r = ((void *)0);

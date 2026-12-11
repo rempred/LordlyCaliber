@@ -1,10 +1,9 @@
 #include "game/battle_clash.h"
+#include "game/battle_scene.h"
 
 extern u8 D_8022A981;
 extern u8 D_80196AED;
 extern s32 D_801CEAB0;
-extern void *g_battle_scene_context;
-extern void *g_battle_command_stream;
 extern u16 D_80197B60;
 extern u8 D_8022A7F0;
 extern u16 D_80193BD8[];
@@ -13,7 +12,7 @@ extern u8 D_80193BF3[];
 void func_801BE71C(void);
 void *func_80070F30(u32 size);
 void func_80093380(void *pointer, s32 size);
-void func_80080998(void *destination, void *source, s32 size);
+#include "game/boot_memory_copy.h"
 void func_801C1D90(void);
 void func_801C1A94(void);
 void func_801C2310(void);
@@ -37,9 +36,9 @@ void func_002ABFD4(s32 commandWord)
 
     D_801CEAB0 = D_80196AED;
     func_801BE71C();
-    g_battle_scene_context = func_80070F30(0x6094);
-    func_80093380(g_battle_scene_context, 0x6094);
-    g_battle_command_stream = (u8 *)g_battle_scene_context + 0x57E0;
+    g_battle_scene_context = func_80070F30(sizeof(*g_battle_scene_context));
+    func_80093380(g_battle_scene_context, sizeof(*g_battle_scene_context));
+    g_battle_command_stream = (BattleCommandStream *)g_battle_scene_context->field_57E0;
 
     if ((g_battle_clash_descriptor.flags & 8) || (D_80197B60 != 0)) {
         snapshot = func_80070F30(0x298);
@@ -58,7 +57,7 @@ void func_002ABFD4(s32 commandWord)
             character_byte_offset += 0x38;
             halfword_cursor++;
         } while (index < 100);
-        *(void **)((u8 *)g_battle_scene_context + 0x607C) = snapshot;
+        g_battle_scene_context->field_607C = (s32)snapshot;
     }
 
     func_801C1D90();

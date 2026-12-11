@@ -7,7 +7,7 @@ void func_000523b4(s32 alpha);
 
 typedef struct { s16 x, y; u8 padding[12]; } LoaderVertex;
 typedef struct { u8 padding[16]; LoaderVertex *vertices; } LoaderGraphics;
-extern LoaderGraphics *D_800E9BE0;
+extern LoaderGraphics *g_active_frame_buffers;
 extern u16 D_800E79E0;
 extern u8 D_800E9C0E;
 extern LoaderVertex D_801A6F18[];
@@ -40,7 +40,7 @@ void func_0007ecec(Panel *panel, s32 index)
         D_801A6F18[3].y = D_801A6F18[0].y = 0;
         D_801A6F18[3].x = vertexX - 41;
         COMBAT_DRAW_PAIR(0xFA000000, -1);
-        memcpy(D_801A6F18, D_800E9BE0->vertices + D_800E79E0, 64);
+        memcpy(D_801A6F18, g_active_frame_buffers->vertices + D_800E79E0, 64);
         COMBAT_DRAW_PAIR(0xDE000000, (u32)D_801A7820);
         COMBAT_DRAW_PAIR(0xFD180000, (u32)D_80197AF8->buffer24);
         COMBAT_DRAW_PAIR(0xF5180000, 0x07054150);
@@ -50,7 +50,7 @@ void func_0007ecec(Panel *panel, s32 index)
         COMBAT_DRAW_PAIR(0xF5181000, 0x54150);
         COMBAT_DRAW_PAIR(0xF2000000, 0x7C07C);
         COMBAT_DRAW_PAIR(0xE7000000, 0);
-        COMBAT_DRAW_PAIR(0x01004008, (u32)(D_800E9BE0->vertices + D_800E79E0));
+        COMBAT_DRAW_PAIR(0x01004008, (u32)(g_active_frame_buffers->vertices + D_800E79E0));
         D_800E79E0 += 4;
         COMBAT_DRAW_PAIR(0x06000204, 0x406);
         COMBAT_DRAW_PAIR(0xE7000000, 0);
@@ -103,11 +103,11 @@ void func_0007ecec(Panel *panel, s32 index)
         }
         COMBAT_DRAW_PAIR(0xE7000000, 0);
         digitX = x + offset;
-        command = D_800E9BA0++;
+        command = g_display_list_cursor++;
         command->first = 0xE4000000 | (EDGE(digitX + 16) << 12) | EDGE(digitY + 16);
         command->second = (EDGE(digitX) << 12) | EDGE(digitY);
 
-        command = D_800E9BA0++;
+        command = g_display_list_cursor++;
         command->first = 0xE1000000;
         vertical = texture * 512;
         command->second =

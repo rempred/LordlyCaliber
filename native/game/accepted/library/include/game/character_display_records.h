@@ -2,6 +2,7 @@
 #define OB64_GAME_CHARACTER_DISPLAY_RECORDS_H
 
 #include "common/types.h"
+#include "game/map_unit.h"
 
 typedef struct DisplayGroupRecord {
     u8 members[5];
@@ -13,14 +14,7 @@ typedef struct DisplayGroupRecord {
     u8 field_17[2];
 } DisplayGroupRecord;
 
-typedef struct DisplayUnit {
-    u32 flags;
-    u8 field_04[0x6C];
-    s32 field_70;
-} DisplayUnit;
-
 extern DisplayGroupRecord D_801971F2[];
-extern DisplayUnit *g_map_unit_ptrs[];
 extern void *D_801EB290[7];
 
 #endif

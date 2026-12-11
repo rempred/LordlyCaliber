@@ -14,11 +14,11 @@ typedef unsigned int u32;
 
 /* Each retail copy transfers five 16-byte groups: the full 0x50 bytes. */
 typedef struct { u32 words[20]; } LocalCopy;
-s32 func_00045480(s32);
+s32 equipment_get_inflict_flags(s32);
 s32 equipment_get_element(s32);
 s32 func_00201798(s32, s32, s32, s32);
 s32 func_0020BFE4(void);
-u16 func_0020C448(void *);
+u16 battle_actor_find_weapon(void *);
 void *battle_roster_lookup_actor(unsigned int index);
 s32 battle_roster_find_actor_index(void *);
 void func_0021D200(s32, s32, void *);
@@ -26,12 +26,12 @@ void func_0021D230(s32, s32, void *, s32);
 void func_0021D25C(s32, s32, void *, s32, s32);
 void func_0021D28C(s32, s32, void *, s32, s32, s32);
 void func_0021D2C0(s32, s32, void *, s32, s32, s32, s32);
-s32 func_0022A4E0(void *);
-void func_0022ADFC(void *, s32, s32, s32, s32, u8, s32, s32);
-int func_00233210(BattleRosterRecord *, BattleRosterRecord *);
-int func_002363FC(BattleRosterRecord *);
-int func_002365BC(BattleRosterRecord *, BattleRosterRecord *, int, int);
-int func_00237AF8(BattleRosterRecord *, int);
+s32 battle_actor_can_shift_back_row(void *);
+void battle_actor_schedule_damage(void *, s32, s32, s32, s32, u8, s32, s32);
+int battle_compute_alignment_delta(BattleRosterRecord *, BattleRosterRecord *);
+int battle_compute_evasion_power(BattleRosterRecord *);
+int battle_compute_hit_chance(BattleRosterRecord *, BattleRosterRecord *, int, int);
+int battle_find_triggered_class_change(BattleRosterRecord *, int);
 void memset_00023780(s32 *, s32);
 s32 rand(void);
 
@@ -125,7 +125,7 @@ s32 func_0022C78C(void *record, s32 *out_time) {
     local_field57 = *(u8 *)((u8 *)target + 0x57);
     local_field5B = *(u8 *)((u8 *)target + 0x5B);
     source_value = func_002361EC(record);
-    check_value = func_002365BC(record, target,  source_value,  func_002363FC(target));
+    check_value = battle_compute_hit_chance(record, target,  source_value,  battle_compute_evasion_power(target));
     sample0 = rand();
     sample1 = rand();
     check_value = (u32) ((((sample0 << 0x12) & 0x0C000000) | (sample1 << 0xF) | rand()) % 100) < check_value;
@@ -205,7 +205,7 @@ s32 func_0022C78C(void *record, s32 *out_time) {
         local_duration = 0x14;
         local_buffer[0] = 0xF;
     }
-    field_code = equipment_get_element(func_0020C448(record) & 0xFFFF);
+    field_code = equipment_get_element(battle_actor_find_weapon(record) & 0xFFFF);
     buffer_add = local_buffer[0];
     end_time = time2;
     end_time += local_duration;
@@ -267,14 +267,14 @@ merge_event_end:
             func_0021D25C(0x34, time + offset + local_buffer[0], target, 0xFF, field_code & 0xFF);
             check_value *= 2;
         }
-        selector0 = func_00045480(func_0020C448(record) & 0xFFFF);
+        selector0 = equipment_get_inflict_flags(battle_actor_find_weapon(record) & 0xFFFF);
         if ((field_code & 0xFF) == 2) {
             secondary_selector = 2;
         } else {
             secondary_selector = 0 - ((selector0 & 0xFF) != 8);
         }
         if (secondary_selector != -1) {
-            local_effect = func_00237AF8(target,  secondary_selector);
+            local_effect = battle_find_triggered_class_change(target,  secondary_selector);
         }
         aux_value = 0;
         if (local_effect == 0) {
@@ -282,7 +282,7 @@ merge_event_end:
         }
         action_byte = field_code & 0xFF;
         if (local_hit != 0) {
-            adjust = func_0022A4E0(target);
+            adjust = battle_actor_can_shift_back_row(target);
         } else {
             adjust = 0;
         }
@@ -291,9 +291,9 @@ merge_event_end:
          * register allocation (42 native word differences). */
         allocation_value = check_value | (u32)end_time;
         check_value = allocation_value & check_value;
-        func_0022ADFC(target, 0, time0 + local_buffer[0], check_value, action_byte, aux_value & 0xFF, 1, adjust);
+        battle_actor_schedule_damage(target, 0, time0 + local_buffer[0], check_value, action_byte, aux_value & 0xFF, 1, adjust);
         if ((battle_actor_is_absent_or_has_flag_0(target) != 0) && (battle_actor_is_side_zero(record) != 0) && (battle_actor_secondary_class_is_one(record) == 0)) {
-            increment = func_00233210(record, target);
+            increment = battle_compute_alignment_delta(record, target);
             if (increment != 0) {
                 event_time = time0 + local_duration;
                 ((BattleRosterRecord *)record)->alignment = (((BattleRosterRecord *)record)->alignment + increment);

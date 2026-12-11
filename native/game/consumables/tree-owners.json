@@ -81,7 +81,7 @@
       "name": "func_000c9850",
       "source": "consumables/tree-func_000c9850.c",
       "sourcePath": "src/lib/func_000c9850.c",
-      "sourceSha256": "9914698ae910b97d7259d8d48e06c42ade086d438f165ed9a820e264ea22e2d0",
+      "sourceSha256": "ba8d31bb7cc1091711c5d440a23f8661b8a78b87a03c16a6b4ad286eac8e495a",
       "headers": [
         {
           "path": "include/common/types.h",
@@ -125,7 +125,7 @@
         "func_000b4b08": 2149351592,
         "func_000c8d28": 2149434056,
         "func_00045460": 2148988256,
-        "func_000c54c0": 2149419616,
+        "army_org_play_sound_effect": 2149419616,
         "func_000b6b70": 2149359888,
         "func_000c4650": 2149415920,
         "func_00045440": 2148988224,
@@ -196,7 +196,7 @@
       },
       "sectionAssigned": true,
       "originalSource": "game/accepted/library/src/lib/func_000c9850.c",
-      "originalSourceSha256": "e071daadced863fadeddb1047538e216eeb47febae20c84db47efd97c8e66462"
+      "originalSourceSha256": "e3606bf0e4f5295d24ff45a6814f9c79b81fc3c62cf840bc1aa50a3a643aa4d4"
     },
     {
       "name": "func_001AD8CC",
@@ -272,7 +272,7 @@
       "name": "func_001AD0E4",
       "source": "consumables/tree-func_001ad0e4.c",
       "sourcePath": "src/lib/func_001AD0E4.c",
-      "sourceSha256": "004d84f669833dbd7068e1f970433a83a24bbd1fac6f46298ade538ff46b0e40",
+      "sourceSha256": "a29ba7295859f2a793b0e3b7efd6eff851c88b363a0616ff061d02522cfdff6e",
       "headers": [
         {
           "path": "include/common/types.h",
@@ -310,7 +310,7 @@
         "D_8021DFA0": 2149703584,
         "D_8021DFBC": 2149703612,
         "D_80210DA8": 2149649832,
-        "D_800E9BA0": 2148440992,
+        "g_display_list_cursor": 2148440992,
         "D_80213648": 2149660232,
         "func_80200F70": 2149584752,
         "func_00153898": 2149590824,
@@ -367,7 +367,7 @@
       },
       "sectionAssigned": true,
       "originalSource": "game/accepted/library/src/lib/func_001AD0E4.c",
-      "originalSourceSha256": "992bf57653bb5fd4da68406e5b62eddb1a7bf631e1d583f0be44fb97d848e304"
+      "originalSourceSha256": "799eaa257e686edfc70b5e1d8929b49ecd40750858dab251e78b45ac3764f122"
     },
     {
       "name": "func_001A9290",
@@ -388,7 +388,12 @@
         {
           "path": "include/game/cutscene_panels.h",
           "file": "game/accepted/library/include/game/cutscene_panels.h",
-          "sha256": "AAEBEE7B6CAB02DA00ACC79492766AF3F738E54BD8B478F7D7CE2829AA02711F"
+          "sha256": "DA9B50F4CCB962C444805B499D3079FEEEED596CB765CD911B1C8CB136B8E492"
+        },
+        {
+          "path": "include/game/cutscene_scene.h",
+          "file": "game/accepted/library/include/game/cutscene_scene.h",
+          "sha256": "0BBE17F70AFE976DA5E89DE17E91E4F8B618EFDFF6FA590F23275DC7064590AD"
         },
         {
           "path": "include/game/indexed_record_lookup.h",
@@ -408,7 +413,7 @@
         {
           "path": "include/game/panel_constructor.h",
           "file": "game/accepted/library/include/game/panel_constructor.h",
-          "sha256": "79600D3D443805A63E4BD3B54C7A89BD6EBBE0D4300C636812C3A5A0366D17B6"
+          "sha256": "439710F184C5A1D2B6146A9A3073478E977CB47E03621B347D875181732B180E"
         },
         {
           "path": "include/game/scenario_1a9290.h",

@@ -2,7 +2,7 @@
 void D_8017C4B4(int);
 void D_80179034(void *s, s32 x, s32 y);
 extern u8 D_8022A1D8[];
-extern inline ScriptPanel *Rec698Find(s32 id) {
+static inline ScriptPanel *Rec698Find(s32 id) {
     ScriptPanel *r = ((void *)0);
     s32 i;
     for (i = 0; i < 4; i++) {

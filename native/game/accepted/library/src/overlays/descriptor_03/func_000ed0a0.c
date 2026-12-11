@@ -14,7 +14,7 @@ typedef struct {
 } RingMatrixPool;
 
 extern RingState *D_801AB850;
-extern RingMatrixPool *D_800E9BE0;
+extern RingMatrixPool *g_active_frame_buffers;
 extern u16 gCardMatrixCount;
 extern MtxEB D_801AD350[8], D_801AD310, D_801AD2D0;
 extern CombatDrawCommand D_801AB8B8[], D_801AB918[];
@@ -37,7 +37,7 @@ void func_000ed0a0(void)
         COMBAT_DRAW_PAIR(0xFA000000, 0xFFFFFF00 | D_801AB850->alpha);
         COMBAT_DRAW_PAIR(0xE200001C, 0x004041C8);
     }
-    translation = &D_800E9BE0->matrices[gCardMatrixCount++];
+    translation = &g_active_frame_buffers->matrices[gCardMatrixCount++];
     angle = D_801AB850->displacement * 0.5f;
     angle = angle * angle * 0.6f;
     guTranslate(translation, 0.0f, -12.0f - angle, 0.0f);
@@ -46,8 +46,8 @@ void func_000ed0a0(void)
         while (angle > 360.0f) angle -= 360.0f;
         mode = func_000ed414(mode, angle);
         guRotate(&rotation, angle, 0.0f, 1.0f, 0.0f);
-        func_00028740(&rotation, &D_801AD350[index], &D_800E9BE0->matrices[gCardMatrixCount]);
-        COMBAT_DRAW_PAIR(0xDA380003, MATRIX_ADDRESS(&D_800E9BE0->matrices[gCardMatrixCount++]));
+        func_00028740(&rotation, &D_801AD350[index], &g_active_frame_buffers->matrices[gCardMatrixCount]);
+        COMBAT_DRAW_PAIR(0xDA380003, MATRIX_ADDRESS(&g_active_frame_buffers->matrices[gCardMatrixCount++]));
         COMBAT_DRAW_PAIR(0xDE000000, (u32)D_801AB918);
         angle += 90.0f;
         while (angle > 360.0f) angle -= 360.0f;

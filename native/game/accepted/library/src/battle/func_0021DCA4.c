@@ -1,6 +1,6 @@
 #include "common/bcopy.h"
 #include "game/effect_math_e04.h"
-#include "game/battle_roster_record.h"
+#include "game/battle_scene.h"
 
 /* Each observed profile has at most seven entries in the 0x84 allocation. */
 typedef struct TerminalProfile {
@@ -14,12 +14,6 @@ typedef struct TerminalProfile {
     float output[7];
     unsigned char gap78[0xC];
 } TerminalProfile;
-
-typedef struct TerminalProfileContext {
-    unsigned char prefix[0x180];
-    TerminalProfile *profiles[10];
-    unsigned char nextProfile;
-} TerminalProfileContext;
 
 typedef struct TerminalMotionState {
     unsigned char prefix[0x1C];
@@ -48,10 +42,12 @@ double sin(double angle);
 void *resource_free(void *resource);
 void *resource_alloc(unsigned int bytes);
 void memset_00023780(void *destination, int bytes);
-extern void *g_battle_scene_context;
 typedef struct TerminalTriple { float values[3]; } TerminalTriple;
 extern TerminalTriple D_801E6C30;
 extern TerminalTriple D_801E6C3C;
+
+#define SCENE_PROFILES ((TerminalProfile **)&g_battle_scene_context->field_00CC[0xB4])
+#define SCENE_NEXT_PROFILE (g_battle_scene_context->field_00CC[0xDC])
 
 void func_0021DCA4(TerminalMotionState *state, BattleRosterRecord *target)
 {
@@ -109,15 +105,15 @@ void func_0021DCA4(TerminalMotionState *state, BattleRosterRecord *target)
 
         duration = queryResult / 2;
         duration++;
-        slot = ((TerminalProfileContext *)g_battle_scene_context)->nextProfile % 10;
-        if (((TerminalProfileContext *)g_battle_scene_context)->profiles[slot] != 0) {
-            resource_free((unsigned char *)((TerminalProfileContext *)g_battle_scene_context)->profiles[slot]);
+        slot = SCENE_NEXT_PROFILE % 10;
+        if (SCENE_PROFILES[slot] != 0) {
+            resource_free((unsigned char *)SCENE_PROFILES[slot]);
         }
         allocation = resource_alloc(0x84);
-        ((TerminalProfileContext *)g_battle_scene_context)->profiles[slot] = allocation;
+        SCENE_PROFILES[slot] = allocation;
         memset_00023780(allocation, 0x84);
-        ((TerminalProfileContext *)g_battle_scene_context)->nextProfile++;
-        state->profile = ((TerminalProfileContext *)g_battle_scene_context)->profiles[slot];
+        SCENE_NEXT_PROFILE++;
+        state->profile = SCENE_PROFILES[slot];
         memcpy(first.values, state->profile->first, 0xC);
         memcpy(second.values, state->profile->second, 0xC);
         for (i = 0; i < 3u; i++) {

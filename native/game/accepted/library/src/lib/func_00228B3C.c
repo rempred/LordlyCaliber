@@ -4,7 +4,7 @@ typedef signed int s32;
 typedef unsigned int u32;
 void func_00227870(u8 *p, s32 a, s32 b);
 void func_00228B3C(u8 *p, s32 a, s32 b) {
-    CombatDrawCommand *g = D_800E9BA0++;
+    CombatDrawCommand *g = g_display_list_cursor++;
     u32 i;
     u8 *q;
     g->first = 0xFA000000;

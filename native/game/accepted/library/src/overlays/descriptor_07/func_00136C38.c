@@ -86,6 +86,7 @@ static __inline__ void emit_special_member_palette(SquadScreenState *screen,
     } else if (D_80191010[member_id] & 4) {
         phase.selected = 1;
     }
+    /* KMC barrier: preserves palette packet register and scheduling codegen. */
     do {
         if (phase.selected & 0xFF) {
             phase.packet = gTitleCardDisplayListCursor;
@@ -116,9 +117,7 @@ static __inline__ void emit_special_member_palette(SquadScreenState *screen,
         phase.packet[4].second = 0x073FC000;
         gTitleCardDisplayListCursor = (CombatDrawCommand *)(phase.packet + 6);
         phase.packet[5].second = 0;
-        do {
-            phase.packet[2].second = 0x07000000;
-        } while (0);
+        phase.packet[2].second = 0x07000000;
         phase.packet[3].first = 0xE6000000;
         phase.packet[4].first = palette_load_opcode;
         phase.packet[5].first = 0xE7000000;
@@ -337,6 +336,7 @@ draw_side:
         {
         u32 background_rgba_scales;
         u32 background_cursor_temp;
+        /* KMC barrier: preserves background command register allocation. */
         do {
             background_rgba_command = 0xD7000002;
             background_rgba_scales = 0x80008000;
@@ -781,6 +781,7 @@ record_position_order:
                             special_sprite_state[2].second = 0xFF34FE7F;
                             gTitleCardDisplayListCursor = (CombatDrawCommand *)(special_sprite_state + 4);
                             special_sprite_state[3].first = 0xFB000000;
+                            /* KMC barrier: preserves special sprite alpha load scheduling. */
                             do {
                                 special_sprite_color = (u8) *side_alpha;
                             } while (0);
@@ -838,6 +839,7 @@ record_position_order:
                             current_hp = g_player_character_records[member_id].record.hp;
                             member_palette_bit = g_player_character_records[member_id].record.status_flags & 4;
                         }
+                        /* KMC barrier: preserves status_flags register allocation. */
                         do {
                             status_flags = member_palette_bit & 0xFF;
                         } while (0);
@@ -896,6 +898,7 @@ block_152:
                         unit_palette_commands[2].second = 0xFF34FE7F;
                         gTitleCardDisplayListCursor = (CombatDrawCommand *)(unit_palette_commands + 4);
                         unit_palette_commands[3].first = 0xFB000000;
+                        /* KMC barrier: preserves selection_alpha load scheduling. */
                         do {
                             selection_alpha = (u8) *side_alpha;
                         } while (0);

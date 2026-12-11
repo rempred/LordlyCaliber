@@ -1,8 +1,6 @@
 #include "game/battle_roster_types.h"
+#include "game/battle_scene.h"
 
-typedef unsigned char u8;
-typedef signed int s32;
-extern u8 *g_battle_scene_context;
 s32 D_801C8C90(u8 *actor_bytes);
 s32 func_002A8E44(u8 *body, u8 *other_body)
 {
@@ -20,7 +18,7 @@ s32 func_002A8E44(u8 *body, u8 *other_body)
   {
     return 0;
   }
-  actor = (BattleRosterRecord *)((g_battle_scene_context + 0x1C4) + (body[0x147] * 0xF8));
+  actor = &g_battle_scene_context->roster[body[0x147]];
   if (actor->primary_class_id.word == 0)
   {
     return 0;

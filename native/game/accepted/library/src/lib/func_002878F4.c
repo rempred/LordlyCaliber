@@ -4,7 +4,7 @@ extern void *resource_dma_read(void *buffer, u32 key);
 extern void *resource_load_decompressed(u32 key);
 extern void *resource_free(void *buffer);
 extern void *func_00070F30(u32 size);
-extern void memcpy_aligned(void *destination, const void *source, s32 count);
+#include "game/boot_memory_copy.h"
 
 void func_002878F4(void)
 {

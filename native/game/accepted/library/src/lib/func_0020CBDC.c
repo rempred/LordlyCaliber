@@ -31,7 +31,7 @@ struct SupplementActor {
 };
 struct Func001F0E64Record;
 extern void func_001F0E64(struct Func001F0E64Record *, u32);
-extern unsigned char func_0020D434(int);
+extern unsigned char battle_formation_row_to_rank(int);
 extern float func_001BC35C(short, short);
 extern int func_002015C8(int, int, int, int);
 extern void func_0020C4B8(int, int, int, int *, int *);
@@ -147,7 +147,7 @@ void func_0020CBDC(BattleRosterRecord *record, int mode)
     SupplementChild **cursor, **end;
 
     action_limit = class_get_row_attack_count((unsigned char)primary_class_id, (unsigned char)secondary_class_id,
-                            (unsigned char)func_0020D434(formation_row));
+                            (unsigned char)battle_formation_row_to_rank(formation_row));
     actor->x = (int)(((u32)formation_row - 4u) * 38u);
     actor->action_limit = (unsigned char)action_limit;
     actor->field_AC = 255;

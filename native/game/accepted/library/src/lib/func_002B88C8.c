@@ -1,4 +1,6 @@
 #include "common/types.h"
+#include "game/battle_scene.h"
+#include "game/cutscene_scene.h"
 
 typedef struct BriefingRow {
     void *components[3];
@@ -15,15 +17,6 @@ typedef struct BriefingRow {
     u8 pad5C[0x9C];
 } BriefingRow;
 
-typedef struct BriefingActor BriefingActor;
-
-typedef struct BriefingScene {
-    u8 pad00[0x18];
-    BriefingActor *actors[28];
-} BriefingScene;
-
-extern u8 *g_battle_scene_context;
-extern BriefingScene *g_cutscene_scene_manager;
 extern s32 battle_actor_is_side_one(void *row);
 extern s32 battle_actor_has_flag_9(void *row);
 extern void func_002B867C(BriefingRow *row, s32 rowIndex, s32 mode, s32 field48,
@@ -32,15 +25,15 @@ extern void func_002B867C(BriefingRow *row, s32 rowIndex, s32 mode, s32 field48,
 s32 func_002B88C8(s16 anchor, s16 animation)
 {
     s32 rowIndex = 0;
-    s32 anchorOffset = anchor * (s32)sizeof(BriefingActor *);
+    s32 anchorOffset = anchor * (s32)sizeof(void *);
     u8 anchorByte = (u8)anchor;
 
     do {
-        BriefingRow *row = (BriefingRow *)(g_battle_scene_context + 0x1C4 + rowIndex * (s32)sizeof(BriefingRow));
+        BriefingRow *row = (BriefingRow *)&g_battle_scene_context->roster[rowIndex];
 
         if (row->field48 != 0 && battle_actor_is_side_one(row) == 0 &&
             battle_actor_has_flag_9(row) != 0 &&
-            *(BriefingActor **)((u8 *)g_cutscene_scene_manager->actors + anchorOffset) != 0) {
+            *(void **)((u8 *)g_cutscene_scene_manager->actors + anchorOffset) != 0) {
             func_002B867C(row, rowIndex, row->field58 < 4, row->field48,
                           row->field4C, anchorByte, animation);
             return 0;

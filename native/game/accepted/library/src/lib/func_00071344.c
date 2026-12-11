@@ -23,7 +23,7 @@ extern void *resource_alloc(u32);
 extern void *resource_load_decompressed(u32);
 extern s32 strlen(const s8 *);
 extern s8 *strcpy_0002c950(s8 *, s8 *);
-extern void func_00042168(CalendarDate *);
+extern void calendar_gregorian_to_game_date(CalendarDate *);
 
 typedef struct {
     u8 pad[0x70];
@@ -117,7 +117,7 @@ void func_00071344(void)
         D_801951AC[0xAA] = 7;
         D_801951AC[0xAB] = 25;
         bcopy(D_801951AC + 0xA8, D_801951AC + 0xAC, 4);
-        func_00042168((CalendarDate *)(D_801951AC + 0xAC));
+        calendar_gregorian_to_game_date((CalendarDate *)(D_801951AC + 0xAC));
         D_801951AC[0x75] = 1;
         STATE(s16, 0) = 10;
         break;

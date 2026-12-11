@@ -51,9 +51,9 @@ s32 func_0011C8C8(void)
     s32 command_flags;
     MenuEntry *standard = D_801E89A8;
     s32 *commands = 0;
-    Q7Unit *unit;
+    MapUnit *unit;
     s32 input_index, adjustment, location;
-    Q7Unit *other;
+    MapUnit *other;
     MenuEntry *entries;
     u8 selection;
 
@@ -86,22 +86,22 @@ s32 func_0011C8C8(void)
             if (!(unit->flags & 0x40)) {
                 COPY_ENTRY(D_801E8C78);
                 ENTRY.index = input_index + adjustment;
-                if (((unit->flags & 0x42) == 2 && unit->point_count) ||
+                if (((unit->flags & 0x42) == 2 && unit->field_20) ||
                     ((unit->flags & 0x40) && (MEMBER_UNIT(unit)->flags & 2))) {
                     ++adjustment;
                     COPY_ENTRY(&D_801E8690[commands[input_index]]);
                 }
             } else {
-                Q7Unit *member = MEMBER_UNIT(unit);
+                MapUnit *member = MEMBER_UNIT(unit);
                 if (!(member->flags & 2)) { --adjustment; continue; }
-                if (!member->point_count) { --adjustment; continue; }
+                if (!member->field_20) { --adjustment; continue; }
                 COPY_ENTRY(&D_801E8690[commands[input_index]]);
             }
         } else {
             command_flags = commands[input_index];
             if (command_flags == 11) {
                 int skip;
-                if (!(unit->flags & 0x40)) skip = unit->source_index == 0;
+                if (!(unit->flags & 0x40)) skip = unit->squad_index == 0;
                 else skip = MEMBER_NUMBER(unit) == 0;
                 if (skip) { --adjustment; continue; }
             }
@@ -139,7 +139,7 @@ disabled_entry:
                     command_flags = 0;
                     for (i = 0; i < 30; ++i) {
                         other = g_map_unit_ptrs[i];
-                        if (unit->source_index != i && (other->flags & 1) && (other->flags & 0x12) == 0x10) {
+                        if (unit->squad_index != i && (other->flags & 1) && (other->flags & 0x12) == 0x10) {
                             s32 other_location;
                             if (!(other->flags & 0x40)) other_location = other->location;
                             else other_location = MEMBER_UNIT(other)->location;

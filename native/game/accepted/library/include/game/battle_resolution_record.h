@@ -13,8 +13,8 @@ typedef struct BattleResolutionRecord {
 
 typedef char BattleResolutionRecordSizeCheck[sizeof(BattleResolutionRecord) == 0x24 ? 1 : -1];
 
-void func_00231CC0(BattleResolutionRecord *records);
-void func_00232280(BattleResolutionRecord *records);
+void battle_build_row_action_order(BattleResolutionRecord *records);
+void battle_prioritize_side_one_row(BattleResolutionRecord *records);
 int func_00230A9C(BattleResolutionRecord *record, int *outTime);
 int func_0022F580(BattleResolutionRecord *record, int *outTime);
 

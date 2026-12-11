@@ -13,7 +13,7 @@ extern u16 g_player_soldier_hp_table[];
 extern u8 class_get_item_capacity(int, int);
 extern int class_get_row_attack_id(int, int, int), class_get_row_attack_count(int, int, int), attack_get_category(int);
 extern char *attack_get_name(int);
-extern u8 func_0004440c(u8 *, s32, s32, s32, u8, u16, u16, u16, u16);
+extern u8 attack_resolve_effective_category(u8 *, s32, s32, s32, u8, u16, u16, u16, u16);
 extern void func_00153A14(s32, s32, u16, u16), func_00153ADC(s32, s32, s32);
 extern void func_00154F0C(s32, s32, s32), func_0019DFE8(s32, s32, s32, s32, s32, s32);
 
@@ -196,7 +196,7 @@ void func_0019E2E0(Panel *panel, s32 page)
                 func_0019DFE8(x + 2, y + 26, x + 25, y + 42, 0, display_index);
                 action = class_get_row_attack_id(g_player_character_records[member].record.primary_class_id,
                                        g_player_character_records[member].record.secondary_class_id, row);
-                func_0004440c(
+                attack_resolve_effective_category(
                     &action, g_player_character_records[member].record.primary_class_id,
                     g_player_character_records[member].record.secondary_class_id, action, g_player_character_records[member].record.element,
                     g_player_character_records[member].record.equipment_slot_0, g_player_character_records[member].record.equipment_slot_1,

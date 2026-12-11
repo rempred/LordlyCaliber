@@ -199,6 +199,7 @@ void func_00209F74(s32 first_x, s32 first_y, s32 second_x, s32 second_y, s32 sho
             FIRST_AT(first_strip_commands, 0x0) = 0xD7000002;
             SECOND_AT(first_strip_commands, 0x4) = 0x80008000;
             FIRST_AT(first_strip_commands, 0x8) = 0xFD100000;
+            /* KMC barrier: preserves register/branch codegen. */
             do {
                 grid_palette_address = (u32)formations->grid_texture;
             } while (0);
@@ -213,9 +214,10 @@ void func_00209F74(s32 first_x, s32 first_y, s32 second_x, s32 second_y, s32 sho
             gTitleCardDisplayListCursor = first_strip_commands + 6;
             SECOND_ORDERED_AT(first_strip_commands, 0x24) = 0;
             SECOND_ORDERED_AT(first_strip_commands, 0x2C) = 0x073FC000;
-            D_800E9BA0 = first_strip_commands + 7;
+            g_display_list_cursor = first_strip_commands + 7;
             FIRST_ORDERED_AT(first_strip_commands, 0x30) = 0xE7000000;
             SECOND_ORDERED_AT(first_strip_commands, 0x34) = 0;
+            /* KMC barrier: preserves display-list store scheduling. */
             do {
                 FIRST_AT(first_strip_commands, 0x20) = 0xE6000000;
             } while (0);
@@ -230,7 +232,7 @@ void func_00209F74(s32 first_x, s32 first_y, s32 second_x, s32 second_y, s32 sho
                 grid_y = second_y;
             }
             {
-                CombatDrawCommand *image = D_800E9BA0++;
+                CombatDrawCommand *image = g_display_list_cursor++;
                 image->first = 0xFD500000;
                 grid_pixel_address = (u32)formations->grid_texture;
             }
@@ -252,14 +254,14 @@ void func_00209F74(s32 first_x, s32 first_y, s32 second_x, s32 second_y, s32 sho
                     ((s32) ~(s16)(upper_strip_right * 4) >> 31) & 0xFFC) << 12;
                 upper_strip_bottom = grid_y + 0x15;
                 bottom_field = (upper_strip_bottom * 4 & ((s32) ~(s16)(upper_strip_bottom * 4) >> 31) & 0xFFC) | 0xE4000000U;
-                rectangle = D_800E9BA0++;
+                rectangle = g_display_list_cursor++;
                 rectangle->first = right_field | (bottom_field & 0xFF000FFFU);
 
                 upper_strip_fixed_x = grid_x * 4;
                 top_left = ((grid_x * 4 & ((s32) ~upper_strip_fixed_x >> 31) & 0xFFC) << 12) |
                     (grid_y * 4 & ((s32) ~(s16) (grid_y * 4) >> 31) & 0xFFC);
                 rectangle->second = top_left;
-                first_strip_texture_origin = D_800E9BA0++;
+                first_strip_texture_origin = g_display_list_cursor++;
                 first_strip_texture_origin->first = 0xE1000000;
             }
 
@@ -275,7 +277,7 @@ void func_00209F74(s32 first_x, s32 first_y, s32 second_x, s32 second_y, s32 sho
                 upper_strip_t_offset = (s32)((u32)grid_y << 0x12) >> 0xD;
                 first_strip_texture_origin->second = (s32) (upper_strip_texture_word | ((0 - (upper_strip_t_offset & (0 - (upper_strip_t_offset < 1)))) & 0xFFFF));
             }
-            second_strip_commands = D_800E9BA0;
+            second_strip_commands = g_display_list_cursor;
             middle_formations = D_801CFA70;
             COMBAT_DRAW_PAIR(0xF1000000, 0x04000400);
             grid_y += 0x15;
@@ -283,7 +285,7 @@ void func_00209F74(s32 first_x, s32 first_y, s32 second_x, s32 second_y, s32 sho
             FIRST_AT(second_strip_commands, 0x10) = 0xFD500000;
             middle_pixels = middle_formations->grid_texture;
             {
-                CombatDrawCommand *image = D_800E9BA0++;
+                CombatDrawCommand *image = g_display_list_cursor++;
                 image->second = (u32)(middle_pixels + 0xAE0);
             }
             COMBAT_DRAW_PAIR(0xF5500000, 0x07000000);
@@ -299,16 +301,14 @@ void func_00209F74(s32 first_x, s32 first_y, s32 second_x, s32 second_y, s32 sho
             middle_bottom_field = (middle_strip_bottom * 4 & ((s32) ~(s16)(middle_strip_bottom * 4) >> 31) & 0xFFC) | 0xE4000000U;
             {
                 u32 top_left;
-                CombatDrawCommand *rectangle = D_800E9BA0++;
+                CombatDrawCommand *rectangle = g_display_list_cursor++;
 
                 rectangle->first = middle_right_field | (middle_bottom_field & 0xFF000FFFU);
 
-                do {
-                    middle_strip_fixed_x = grid_x * 4;
-                    top_left = (s32) ((((grid_x * 4) & ((s32) ~middle_strip_fixed_x >> 0x1F) & 0xFFC) << 0xC) | ((grid_y * 4) & ((s32) ~(s16) (grid_y * 4) >> 0x1F) & 0xFFC));
-                } while (0);
-                second_strip_texture_origin = D_800E9BA0++;
+                middle_strip_fixed_x = grid_x * 4;
+                top_left = (s32) ((((grid_x * 4) & ((s32) ~middle_strip_fixed_x >> 0x1F) & 0xFFC) << 0xC) | ((grid_y * 4) & ((s32) ~(s16) (grid_y * 4) >> 0x1F) & 0xFFC));
                 rectangle->second = top_left;
+                second_strip_texture_origin = g_display_list_cursor++;
                 second_strip_texture_origin->first = 0xE1000000;
             }
             if (middle_strip_fixed_x < 0) {
@@ -322,7 +322,7 @@ void func_00209F74(s32 first_x, s32 first_y, s32 second_x, s32 second_y, s32 sho
                 middle_strip_t_offset = (s32)((u32)grid_y << 0x12) >> 0xD;
                 SECOND_AT(second_strip_texture_origin, 0x4) = (s32) (middle_strip_texture_word | ((0 - (middle_strip_t_offset & (0 - (middle_strip_t_offset < 1)))) & 0xFFFF));
             }
-            third_strip_commands = D_800E9BA0;
+            third_strip_commands = g_display_list_cursor;
             lower_formations = D_801CFA70;
             COMBAT_DRAW_PAIR(0xF1000000, 0x04000400);
             grid_y += 0x15;
@@ -330,7 +330,7 @@ void func_00209F74(s32 first_x, s32 first_y, s32 second_x, s32 second_y, s32 sho
             FIRST_AT(third_strip_commands, 0x10) = 0xFD500000;
             lower_pixels = lower_formations->grid_texture;
             {
-                CombatDrawCommand *image = D_800E9BA0++;
+                CombatDrawCommand *image = g_display_list_cursor++;
                 image->second = (u32)(lower_pixels + 0x12C0);
             }
             COMBAT_DRAW_PAIR(0xF5500000, 0x07000000);
@@ -350,15 +350,13 @@ void func_00209F74(s32 first_x, s32 first_y, s32 second_x, s32 second_y, s32 sho
                 rectangle_right = (lower_strip_right * 4 & ((s32) ~(s16) (lower_strip_right * 4) >> 31) & 0xFFC) << 12;
                 lower_strip_bottom = grid_y + 0x15;
                 rectangle_bottom = (lower_strip_bottom * 4 & ((s32) ~(s16)(lower_strip_bottom * 4) >> 31) & 0xFFC) | 0xE4000000U;
-                rectangle = D_800E9BA0++;
+                rectangle = g_display_list_cursor++;
                 rectangle->first = rectangle_right | (rectangle_bottom & 0xFF000FFFU);
 
-                do {
-                    lower_strip_fixed_x = grid_x * 4;
-                    top_left = (s32) ((((grid_x * 4) & ((s32) ~lower_strip_fixed_x >> 0x1F) & 0xFFC) << 0xC) | ((grid_y * 4) & ((s32) ~(s16) (grid_y * 4) >> 0x1F) & 0xFFC));
-                } while (0);
-                third_strip_texture_origin = D_800E9BA0++;
+                lower_strip_fixed_x = grid_x * 4;
+                top_left = (s32) ((((grid_x * 4) & ((s32) ~lower_strip_fixed_x >> 0x1F) & 0xFFC) << 0xC) | ((grid_y * 4) & ((s32) ~(s16) (grid_y * 4) >> 0x1F) & 0xFFC));
                 rectangle->second = top_left;
+                third_strip_texture_origin = g_display_list_cursor++;
                 third_strip_texture_origin->first = 0xE1000000;
             }
             if (lower_strip_fixed_x < 0) {
@@ -373,14 +371,14 @@ void func_00209F74(s32 first_x, s32 first_y, s32 second_x, s32 second_y, s32 sho
                 SECOND_AT(third_strip_texture_origin, 0x4) = (s32) (lower_strip_texture_word | ((0 - (lower_strip_t_offset & (0 - (lower_strip_t_offset < 1)))) & 0xFFFF));
             }
             cell_tile_extent = 0x70000;
-            cell_texture_commands = D_800E9BA0;
+            cell_texture_commands = g_display_list_cursor;
             cell_formations = D_801CFA70;
             COMBAT_DRAW_PAIR(0xF1000000, 0x04000400);
             COMBAT_DRAW_PAIR(0xE7000000, 0);
             FIRST_AT(cell_texture_commands, 0x10) = 0xFD500000;
             cell_texture_address = (u32)cell_formations->cell_texture;
             {
-                CombatDrawCommand *image = D_800E9BA0++;
+                CombatDrawCommand *image = g_display_list_cursor++;
                 image->second = cell_texture_address;
             }
             COMBAT_DRAW_PAIR(0xF5500000, 0x07000000);
@@ -466,15 +464,15 @@ void func_00209F74(s32 first_x, s32 first_y, s32 second_x, s32 second_y, s32 sho
                     icon_layer = icon_formation_slot / 9;
                     icon_column = icon_formation_slot - column_quotient * 3;
                 }
-                /* KMC schedules the row multiply with the column shift in this phase. */
-                do {
-                    s32 x_after_column;
-                    icon_layer_slot = icon_formation_slot - icon_layer * 9;
-                    x_after_column = icon_x - icon_column * 0x13;
+                icon_layer_slot = icon_formation_slot - icon_layer * 9;
+                {
+                    s32 x_after_column = icon_x - icon_column * 0x13;
+                    s32 after_row;
                     icon_row = icon_layer_slot / 3;
+                    after_row = x_after_column + icon_row * 0xA;
                     icon_layer_displacement = icon_layer * 0xA;
-                    icon_x = (x_after_column + icon_row * 0xA) + icon_layer_displacement;
-                } while (0);
+                    icon_x = after_row + icon_layer_displacement;
+                }
                 icon_y = icon_y + (icon_column * 6) + (icon_row * 0xF) + icon_layer_displacement;
                 icon_member_index = icon_member & 0xFF;
                 if (icon_member_index >= 0x64U) {
@@ -517,7 +515,7 @@ void func_00209F74(s32 first_x, s32 first_y, s32 second_x, s32 second_y, s32 sho
                             {
                                 u32 right_field = ((soldier_icon_right * 4) & ((s32) ~(s16)(soldier_icon_right * 4) >> 31) & 0xFFC) << 12;
                                 u32 bottom_field = ((icon_y * 4) & ((s32) ~(s16)(icon_y * 4) >> 31) & 0xFFC) | 0xE4000000U;
-                                rectangle = D_800E9BA0++;
+                                rectangle = g_display_list_cursor++;
                                 rectangle->first = right_field | (bottom_field & 0xFF000FFFU);
                             }
 
@@ -528,7 +526,7 @@ void func_00209F74(s32 first_x, s32 first_y, s32 second_x, s32 second_y, s32 sho
                             soldier_icon_top = icon_y - 0x18;
                             top_left = left_word | ((soldier_icon_top * 4) & ((s32) ~(s16) (soldier_icon_top * 4) >> 0x1F) & 0xFFC);
                             rectangle->second = top_left;
-                            soldier_texture_origin = D_800E9BA0++;
+                            soldier_texture_origin = g_display_list_cursor++;
                             soldier_texture_origin->first = 0xE1000000;
                         }
                         if (soldier_icon_fixed_x < 0) {
@@ -563,12 +561,12 @@ void func_00209F74(s32 first_x, s32 first_y, s32 second_x, s32 second_y, s32 sho
                         class_override_key = primary_class_byte ^ 0x5D;
                     }
                     primary_class = primary_class_byte & 0xFF;
-                    do {
+                    {
                         u32 is_override_class = class_override_key == 0;
 
                         override_class = style;
                         override_class &= is_override_class;
-                    } while (0);
+                    }
                     if (override_class) {
                         member_or_secondary_class = 0x72;
                         primary_class_byte = 0x72;
@@ -585,6 +583,7 @@ void func_00209F74(s32 first_x, s32 first_y, s32 second_x, s32 second_y, s32 sho
                 {
                     u8 icon_variant_byte;
                     CombatDrawCommand *next_icon_command;
+                    /* KMC barrier: prevents display-list cursor load hoisting ahead of table read. */
                     do {
                         icon_variant_byte = D_8018ECE4[secondary_class][0];
                         icon_sync_command = gTitleCardDisplayListCursor;
@@ -627,7 +626,7 @@ void func_00209F74(s32 first_x, s32 first_y, s32 second_x, s32 second_y, s32 sho
                         regular_icon_right = icon_x + 0x10;
                         right_field = ((regular_icon_right * 4) & ((s32) ~(s16)(regular_icon_right * 4) >> 31) & 0xFFC) << 12;
                         bottom_field = ((icon_y * 4) & ((s32) ~(s16)(icon_y * 4) >> 31) & 0xFFC) | 0xE4000000U;
-                        rectangle = D_800E9BA0++;
+                        rectangle = g_display_list_cursor++;
                         rectangle->first = right_field | (bottom_field & 0xFF000FFFU);
                         unwrapped_left = icon_x * 4;
                         wrapped_left = (s32)((u32)icon_x << 18);
@@ -637,7 +636,7 @@ void func_00209F74(s32 first_x, s32 first_y, s32 second_x, s32 second_y, s32 sho
                         top_left = left_word |
                             ((regular_icon_top * 4) & ((s32) ~(s16)(regular_icon_top * 4) >> 31) & 0xFFC);
                         rectangle->second = top_left;
-                        regular_texture_origin = D_800E9BA0++;
+                        regular_texture_origin = g_display_list_cursor++;
                         regular_texture_origin->first = 0xE1000000;
                     }
                     if (regular_icon_fixed_x < 0) {
@@ -691,7 +690,7 @@ void func_00209F74(s32 first_x, s32 first_y, s32 second_x, s32 second_y, s32 sho
                         right_field = (large_icon_right * 4 & ((s32) ~(s16)(large_icon_right * 4) >> 31) & 0xFFC) << 12;
                         fixed_bottom = (s32)((u32)icon_y << 2);
                         bottom_field = (fixed_bottom & ((s32) ~(s16)fixed_bottom >> 31) & 0xFFC) | 0xE4000000;
-                        rectangle = D_800E9BA0++;
+                        rectangle = g_display_list_cursor++;
                         rectangle->first = right_field | bottom_field;
 
                         large_icon_left = icon_x - 8;
@@ -702,7 +701,7 @@ void func_00209F74(s32 first_x, s32 first_y, s32 second_x, s32 second_y, s32 sho
                         large_icon_top = icon_y - 0x1C;
                         top_left = left_word | (large_icon_top * 4 & ((s32) ~(s16)(large_icon_top * 4) >> 31) & 0xFFC);
                         rectangle->second = top_left;
-                        large_texture_origin = D_800E9BA0++;
+                        large_texture_origin = g_display_list_cursor++;
                         large_texture_origin->first = 0xE1000000;
                     }
                     if (large_icon_fixed_x < 0) {
@@ -732,7 +731,7 @@ void func_00209F74(s32 first_x, s32 first_y, s32 second_x, s32 second_y, s32 sho
                 u32 hp_load_bounds;
 
                 hp_load_bounds = 0x073F0000;
-                hp_setup_commands = D_800E9BA0;
+                hp_setup_commands = g_display_list_cursor;
                 hp_setup_formations = D_801CFA70;
                 hp_load_bounds |= 0xF200;
                 FIRST_AT(hp_setup_commands, 0x0) = 0xE7000000;
@@ -764,7 +763,7 @@ void func_00209F74(s32 first_x, s32 first_y, s32 second_x, s32 second_y, s32 sho
                 FIRST_AT(hp_setup_commands, 0x40) = 0xF5500000;
                 SECOND_AT(hp_setup_commands, 0x44) = 0x07000000;
                 FIRST_ORDERED_AT(hp_setup_commands, 0x48) = 0xE6000000;
-                D_800E9BA0 = hp_setup_commands + 10;
+                g_display_list_cursor = hp_setup_commands + 10;
                 SECOND_ORDERED_AT(hp_setup_commands, 0x3C) = hp_texture_address + 0x20;
                 SECOND_ORDERED_AT(hp_setup_commands, 0x4C) = 0;
                 FIRST_ORDERED_AT(hp_setup_commands, 0x50) = 0xF3000000;
@@ -826,15 +825,15 @@ void func_00209F74(s32 first_x, s32 first_y, s32 second_x, s32 second_y, s32 sho
                         hp_layer = hp_formation_slot / 9;
                         hp_column = hp_formation_slot - hp_column_quotient * 3;
                         slots_before_layer = hp_layer * 9;
-                        /* Include the layer remainder in the horizontal phase for the HP pass too. */
-                        do {
-                            s32 x_after_column;
-                            layer_slot = hp_formation_slot - slots_before_layer;
-                            x_after_column = icon_x - hp_column * 0x13;
+                        layer_slot = hp_formation_slot - slots_before_layer;
+                        {
+                            s32 x_after_column = icon_x - hp_column * 0x13;
+                            s32 after_row;
                             hp_row = layer_slot / 3;
+                            after_row = x_after_column + hp_row * 0xA;
                             hp_layer_displacement = hp_layer * 0xA;
-                            hp_x = (x_after_column + hp_row * 0xA) + hp_layer_displacement;
-                        } while (0);
+                            hp_x = after_row + hp_layer_displacement;
+                        }
                         hp_y = hp_origin_y + (hp_column * 6) + (hp_row * 0xF) + hp_layer_displacement;
                         if (slot_index == 0) {
                             lead_hp_x = hp_x + 0xC;
@@ -852,7 +851,7 @@ void func_00209F74(s32 first_x, s32 first_y, s32 second_x, s32 second_y, s32 sho
                 if (squad->member_indices[0] != 0) {
                     CombatDrawCommand *rectangle;
 
-                    lead_marker_commands = D_800E9BA0;
+                    lead_marker_commands = g_display_list_cursor;
                     COMBAT_DRAW_PAIR(0xE7000000, 0);
                     COMBAT_DRAW_PAIR(0xFD100000, (u32)D_801CFB38);
                     COMBAT_DRAW_PAIR(0xE8000000, 0);
@@ -878,12 +877,12 @@ void func_00209F74(s32 first_x, s32 first_y, s32 second_x, s32 second_y, s32 sho
                         right_field = (lead_marker_right * 4 &
                             ((s32) ~(s16)(lead_marker_right * 4) >> 31) & 0xFFC) << 12;
                         lead_marker_bottom = lead_hp_y + 9;
-                        /* Include the left X capture so KMC reloads it before advancing the cursor. */
+                        /* KMC barrier: preserves left-X reload and register allocation before cursor advance. */
                         do {
                             s32 fixed_bottom = lead_marker_bottom * 4;
                             bottom_field = fixed_bottom & ((s32) ~(s16)fixed_bottom >> 31) & 0xFFC;
                             bottom_field |= 0xE4000000;
-                            rectangle = D_800E9BA0;
+                            rectangle = g_display_list_cursor;
                             rectangle->first = right_field | bottom_field;
                             left = lead_hp_x;
                             gTitleCardDisplayListCursor = rectangle + 1;
@@ -895,7 +894,7 @@ void func_00209F74(s32 first_x, s32 first_y, s32 second_x, s32 second_y, s32 sho
                             top_left |= fixed_top & ((s32) ~(s16)fixed_top >> 31) & 0xFFC;
                         }
                         lead_marker_texture_origin = rectangle + 1;
-                        D_800E9BA0 = rectangle + 2;
+                        g_display_list_cursor = rectangle + 2;
                         rectangle->second = top_left;
                         lead_marker_texture_origin->first = 0xE1000000;
                     }

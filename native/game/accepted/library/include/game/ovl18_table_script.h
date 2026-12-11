@@ -2,6 +2,7 @@
 #define OB64_GAME_OVL18_TABLE_SCRIPT_H
 
 #include "common/types.h"
+#include "game/map_unit.h"
 
 typedef struct {
     u8 active;
@@ -37,39 +38,6 @@ typedef struct {
 
 extern ScriptCtx *func_001BAAF0(u8 *base, s32 offset, s32 slot);
 extern void func_001BA3EC(s32 id);
-
-typedef struct {
-    u32 flags;
-    u8 squad;
-    u8 unk05[3];
-    float x;
-    float y;
-    float z;
-    s32 unk14;
-    float heading;
-    u8 unk1C[0x30];
-    float savedX;
-    float savedY;
-    float savedZ;
-    u8 unk58[0xC];
-    s32 unk64;
-    u8 unk68[0xC];
-    s32 loc;
-    u8 unk78[8];
-    s32 unk80;
-    s32 unk84;
-    u8 unk88[9];
-    u8 unk91;
-    u8 unk92;
-    u8 unk93[0xD];
-    struct PathJob *job;
-    u8 unkA4[4];
-    s32 *ids;
-    u8 unkAC[0xE];
-    u8 unkBA;
-} MapUnit;
-
-extern MapUnit *g_map_unit_ptrs[];
 
 static inline s16 table_script_unit_active(MapUnit *unit)
 {

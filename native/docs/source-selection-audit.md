@@ -1,5 +1,14 @@
 # Native export source audit
 
+## December 11 Super-Waves 16-21 intake (`FF65E7D2`)
+
+At Decomp `565cdf82` (verified state `FF65E7D2`: **4,699 `PURE_C`** and **5 `HYBRID_C`** accepted owners, `92.4%` overall), `audit-source-selection.cjs --require-whole-owners` reports **zero whole-owner assembly gaps**, **zero partial instruction adapters inside accepted C**, **63 assembly files**, and **zero unclassified assembly files**.
+
+- **Converted whole-owner promotion patches (`owners.json`: 35 -> 38):** `func_000c3900` (`0x000C3900`), `func_000cc828` (`0x000CC828`), and `func_000cd3e8` (`0x000CD3E8`) now compile from accepted C (`acceptedC: true`) with bounded `keySite` / relocation updates in `rebuild/compiler.cpp` and `rebuild/promotion_runtime.cpp`. `func_000bbd50` also graduated from `HYBRID_C` to `PURE_C`.
+- **Remaining unmatched whole-owner assembly functions (`2`):** `func_000aeb8c` (`0x000AEB8C`) and `func_000cddf0` (`0x000CDDF0`) are not yet matched in Decomp and remain generated instruction assembly in `game/promotion/owners.json`. `func_000a4a00` (`0x000A4A00`) is also unmatched in Decomp and remains a partial C fragment (`class-render-rows.c`) with assembly bridges (`class-render-entry.s`, `class-render-style.s`).
+- **Expanded-class `expandedOwners` (`7` newly matched `PURE_C`):** Seven entries in `game/promotion/owners.json` `expandedOwners` (`0x0009b0f0`, `0x0009bc80`, `0x000bc984`, `0x000bedb8`, `0x000bf458` / `army_org_count_class_change_availability`, `0x000c01dc`, `0x000ae3f0`) are now matched `PURE_C` in Decomp `565cdf82`; they currently remain `.word` + bounded `expandedInstructions` / `expandedDataReferences` on expanded-class exports only.
+- **Extension hooks and editor-authored assembly modules (`37` active `.s` files; `120` extension hook sites inside accepted C):** High Attack split (`4` files), animation overrides and 16-bit pose reader (`9` files), HUD / Chaos Frame / Reserve XP modules (`13` files), and small ABI hooks/trampolines (`11` files) remain intentional extension assembly.
+
 ## December 3 editor priority batch (`7C8EEA5D`)
 
 At Decomp `73590409` (verified state `7C8EEA5D`: **3,475 `PURE_C`** and **35 `HYBRID_C`** accepted owners), `audit-source-selection.cjs --require-whole-owners` reports **zero whole-owner assembly gaps**, **63 assembly files** (`recruit.s` and `talk_results.s` retired), and **zero unclassified assembly files**.

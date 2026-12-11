@@ -55,7 +55,7 @@ static __inline__ void ovl08_sprite_setup(Ovl08Sprite *sprite, CombatDrawCommand
 
 static __inline__ void ovl08_set_sprite_texture(Ovl08Texture *texture)
 {
-    texture->cursor = &D_800E9BA0;
+    texture->cursor = &g_display_list_cursor;
     texture->image = D_801F39A0 + 0x200;
     texture->width = 48;
     texture->height = 16;

@@ -8,7 +8,7 @@ typedef struct {
     u8 seconds;
 } Clock420;
 extern Clock420 g_stage_clock_hour;
-extern u8 D_80196A30[];
+extern u8 g_calendar_date[];
 extern u8 D_80196A28[];
 extern u8 D_80196A32;
 extern u8 D_80196A33;
@@ -24,12 +24,12 @@ extern u8 D_801936AD;
 extern u8 D_80196AA4;
 extern u8 D_80197810[];
 void *func_0002CD70(void *destination, int value, unsigned int count);
-void func_00042a08(void *p);
+void calendar_reset_play_time(void *p);
 void func_00042800(void) {
     u16 *p;
-    func_00042a08(D_80196A28);
+    calendar_reset_play_time(D_80196A28);
     p = &D_80193678;
-    *(u16 *)D_80196A30 = 0xFB;
+    *(u16 *)g_calendar_date = 0xFB;
     D_80196A36 = 0;
     D_80196A32 = 4;
     D_80196A33 = 1;

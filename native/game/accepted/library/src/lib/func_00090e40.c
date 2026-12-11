@@ -1,9 +1,8 @@
-int func_00090e40(int arg0, int arg1) {
-    int var_a0_0;
+int func_00090e40(int value, int limit) {
+    int result = value;
 
-    var_a0_0 = arg0;
-    if (arg1 < var_a0_0) {
-        var_a0_0 = arg1;
+    if (limit < result) {
+        result = limit;
     }
-    return var_a0_0;
+    return result;
 }

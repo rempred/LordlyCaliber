@@ -38,12 +38,12 @@ u16 func_000be494(u8 table_mode, u8 character_index)
     selected_index = character_index;
     primary_class_id = character->primary_class_id;
     secondary_class_id = character->secondary_class_id;
-    mentality = character->mentality + func_000bd60c(
+    mentality = character->mentality + army_org_sum_preview_stat_bonus(
         selected_mode, selected_index, EQUIPMENT_MENTALITY_ADJUSTMENT);
-    intelligence = character->intelligence + func_000bd60c(
+    intelligence = character->intelligence + army_org_sum_preview_stat_bonus(
         selected_mode, selected_index, EQUIPMENT_INTELLIGENCE_ADJUSTMENT);
     class_coefficient = D_8016D3F8(primary_class_id, secondary_class_id);
-    equipment_adjustment = func_000bd8c4(
+    equipment_adjustment = army_org_sum_preview_resistance_bonus(
         selected_mode, selected_index, EQUIPMENT_CLASS_ADJUSTMENT);
 
     preview_value = class_coefficient / 20.0f

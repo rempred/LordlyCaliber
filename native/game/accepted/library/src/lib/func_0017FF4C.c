@@ -17,14 +17,14 @@ extern u16 *D_80214E88[];
 #define TEXTURE_T(top) (0 - (QUARTER_PIXEL(top) < 0 ? CLIPPED_STEP(top) : 0))
 
 #define DRAW_TEXTURE_RECT(left, top, right, bottom, start_s) { \
-    CombatDrawCommand *rectangle = D_800E9BA0++; \
+    CombatDrawCommand *rectangle = g_display_list_cursor++; \
     rectangle->first = COMBAT_DRAW_FIELD(CLIPPED_PIXEL(right), 12, 12) | \
         ((COMBAT_DRAW_FIELD(CLIPPED_PIXEL(bottom), 0, 12) | 0xE4000000) & 0xFF000FFF); \
     rectangle->second = COMBAT_DRAW_FIELD(CLIPPED_PIXEL(left), 12, 12) | \
                         COMBAT_DRAW_FIELD(CLIPPED_PIXEL(top), 0, 12); \
     { \
         CombatDrawCommand *origin = rectangle + 1; \
-        D_800E9BA0 = rectangle + 2; \
+        g_display_list_cursor = rectangle + 2; \
         origin->first = 0xE1000000; \
         origin->second = COMBAT_DRAW_FIELD(TEXTURE_S(left, start_s), 16, 16) | \
                          COMBAT_DRAW_FIELD(TEXTURE_T(top), 0, 16); \
@@ -128,8 +128,8 @@ void func_0017FF4C(void)
         {
             CombatDrawCommand *block;
             tile_words = ((icon_height * 24 + 1) >> 1) - 1;
-            block = D_800E9BA0;
-            D_800E9BA0 = block + 1;
+            block = g_display_list_cursor;
+            g_display_list_cursor = block + 1;
             block->first = 0xF3000000;
             if (tile_words >= 0x800) {
                 tile_words = 0x7FF;

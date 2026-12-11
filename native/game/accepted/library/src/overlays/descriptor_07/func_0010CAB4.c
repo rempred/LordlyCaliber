@@ -51,7 +51,7 @@ void func_0010CAB4(void)
     func_8009DA50((u32)D_00165FC0, b040_dma_destination, (u32)D_00171EA0 - (u32)D_00165FC0);
     if (b040_bss_start != b040_bss_end)
         func_80093380(b040_bss_start, b040_bss_end - b040_bss_start);
-    /* Preserve the mode write before the floating-point direction calculation. */
+    /* KMC barrier: preserves mode store scheduling ahead of angle math. */
     do {
         D_801F0DE0 = 5;
     } while (0);

@@ -23,11 +23,11 @@ void func_0016DACC(int slot) {
     boot_display_list_flagged_rect_packet_emit(D_800E7A36, D_800E7A38, D_800E7A3A, D_800E7A3C);
     D_80179018();
     D_8018F480 = 0;
-    g = D_800E9BA0++;
+    g = g_display_list_cursor++;
     g->first = 0xDE000000;
     g->second = (u32)D_80186BD0;
     func_0016DCE4();
-    g = D_800E9BA0++;
+    g = g_display_list_cursor++;
     g->first = 0xDE000000;
     g->second = (u32)D_80186D90;
 }

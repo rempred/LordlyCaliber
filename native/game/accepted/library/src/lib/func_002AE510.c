@@ -1,5 +1,6 @@
+#include "game/battle_scene.h"
+
 void *func_000016C4(void *ptr);
-extern void *g_battle_scene_context;
 void D_801BE894(void);
 void D_801C1D98(void);
 void D_801C1A9C(void);

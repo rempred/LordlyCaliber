@@ -86,11 +86,11 @@ void func_001BFF9C(ScriptResource *record) {
         record->state++;
         break;
     case 16:
-        if (!func_00055234(record->index | 0x5300)) record->state = 17;
+        if (!panel_find_by_id(record->index | 0x5300)) record->state = 17;
         break;
     case 17:
         if (record->flags & 4) func_00052284(record->panel);
-        else func_000521fc(record->panel);
+        else panel_destroy(record->panel);
         record->state++;
         break;
     case 18: break;

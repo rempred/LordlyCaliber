@@ -14,10 +14,10 @@ typedef struct {
     u8 unk0C[0x78];
 } Node20B;
 extern Node20B *D_801D0708;
-extern s16 D_801D0714;
-extern u16 D_801D0724;
-extern u16 D_801D0818;
-extern Node20B *D_801D081C;
+extern s16 g_battle_effect_free_head;
+extern u16 g_battle_effect_active_head;
+extern u16 g_battle_effect_active_tail;
+extern Node20B *g_battle_effect_pool;
 extern s32 D_801D0834;
 void func_0020F0BC(void) {
     Node20B *n;
@@ -25,7 +25,7 @@ void func_0020F0BC(void) {
     D_801D0834 = 16;
     n = func_00001330(0x8E0);
     D_801D0824 = n;
-    D_801D081C = n;
+    g_battle_effect_pool = n;
     D_801D0708 = n + D_801D0834;
     for (i = 0; i < D_801D0834; i++) {
         n[i].c = 0;
@@ -33,11 +33,11 @@ void func_0020F0BC(void) {
         n[i].a = 0xFFFF;
     }
     for (i = 0; i < D_801D0834 - 1; i++) {
-        D_801D081C[i].next = i + 1;
+        g_battle_effect_pool[i].next = i + 1;
     }
-    D_801D081C[i].next = 0xFFFF;
+    g_battle_effect_pool[i].next = 0xFFFF;
     bzero(D_801D0708, 0xA0);
-    D_801D0714 = 0;
-    D_801D0818 = 0xFFFF;
-    D_801D0724 = 0xFFFF;
+    g_battle_effect_free_head = 0;
+    g_battle_effect_active_tail = 0xFFFF;
+    g_battle_effect_active_head = 0xFFFF;
 }

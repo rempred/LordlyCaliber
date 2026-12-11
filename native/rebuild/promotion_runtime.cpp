@@ -173,6 +173,25 @@ PromotionRuntimeBuild buildPromotionRuntime(const Rom &source, const ClassDataLa
             built.replace(at - start, length, style);
         } else if (owner["acceptedC"].toBool()) {
             built = compiler.compileAcceptedOwner(start, directory, owner["name"].toString() + "_accepted");
+            if (!references.isEmpty()) {
+                ClassRuntimeInventory move;
+                move.classCount = classes.count;
+                move.owners.append(
+                    ClassRuntimeInventory::capture(start, built, references, canonicalBases));
+                built = move.relocate(start, built, canonicalBases, nextBases);
+            }
+            for (const auto &v : owner["expandedInstructions"].toArray()) {
+                const auto field = v.toObject();
+                const auto offset = field["offset"].toInt(-1);
+                if (offset < 0 || quint32(offset) + 4 > size || (offset & 3))
+                    throw Error("Invalid expanded menu instruction placement");
+                const auto patch = assemble(field["assembly"].toString().toLatin1() + '\n',
+                                            "_expanded_" + QString::number(offset),
+                                            start + quint32(offset));
+                if (patch.size() != 4)
+                    throw Error("Expanded menu instruction exceeds one word");
+                built.replace(offset, 4, patch);
+            }
             // The expanded family helper returns behavior separately in v1.
             // Retain that one comparison hook on the freshly compiled C body.
             for (auto it = familyChanges.begin(); it != familyChanges.end(); ++it) {
@@ -180,6 +199,16 @@ PromotionRuntimeBuild buildPromotionRuntime(const Rom &source, const ClassDataLa
                 const auto patch = assemble(it.value(), "_family_compare", it.key());
                 if (patch.size() != 4) throw Error("Family comparison exceeds one instruction");
                 built.replace(it.key() - start, 4, patch);
+            }
+            if (owner.contains("keySite")) {
+                const quint32 keySite = quint32(owner["keySite"].toInt());
+                if (keySite < start || keySite + 8 > start + size)
+                    throw Error("Invalid expanded promotion keySite offset");
+                const auto keyPatch = assemble("lui $a0, 0x0223\nori $a0, $a0, 0xbd80\n",
+                                               "_key_site", keySite);
+                if (keyPatch.size() != 8)
+                    throw Error("Expanded promotion key patch exceeds two instructions");
+                built.replace(keySite - start, 8, keyPatch);
             }
         } else {
             QMap<quint32, QByteArray> changes;

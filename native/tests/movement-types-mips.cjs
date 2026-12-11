@@ -49,7 +49,7 @@ for(const type of[1,9]){const m=machine(candidate),r=source('func_00124520');m.w
 const m=machine(candidate);[8,2,1,0].forEach((v,i)=>m.set('a'+i,v));m.w32(m.get('sp')+16,0);m.call(0x8016b088);assert.equal(m.get('v0'),8);cases++;
 // Battle callers receive the original physical behavior, Army aggregation the custom ID.
 m.set('a0',5);m.set('a1',5);m.call(0x8016dbd8);assert.equal(m.get('v0'),2);cases++;
-const army=source('func_000bd154'),heap=0x80670000;m.load(army.address,candidate.subarray(0xbd154,0xbd268));m.w32(0x80196af8,heap);m.load(heap+0x117c,Buffer.alloc(54,255));m.w8(heap+0x117c+4,1);m.w8(0x80193bc0+56+17,5);m.w8(0x80193bc0+56+18,5);m.set('a0',0);m.call(army.address);assert.equal(m.get('v0'),8);cases++;
+const army=owners.find(s=>s.parts.some(p=>p.code&&p.start===0xbd154)),heap=0x80670000;m.load(army.address,candidate.subarray(0xbd154,0xbd268));m.w32(0x80196af8,heap);m.load(heap+0x117c,Buffer.alloc(54,255));m.w8(heap+0x117c+4,1);m.w8(0x80193bc0+56+17,5);m.w8(0x80193bc0+56+18,5);m.set('a0',0);m.call(army.address);assert.equal(m.get('v0'),8);cases++;
 // The normal save load callback reconstructs the derived 3-bit movement caches.
 const loader=source('func_00042dc4');let decoded=false;
 for(const[key,address]of Object.entries(loader.bindings))if(/^func_|boot_bitstream/.test(key))m.trap(address,c=>c.set('v0',0x80680000));

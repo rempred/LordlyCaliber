@@ -66,10 +66,10 @@ void func_001FDEC8(u8 *unit, u8 *tint)
         BattleSceneUnit *record = (BattleSceneUnit *)unit;
         int x, y;
         float translateX, translateY;
-        cmd = D_800E9BA0;
+        cmd = g_display_list_cursor;
         cmd->first = 0xE7000000;
         cmd->second = 0;
-        D_800E9BA0 = cmd + 1;
+        g_display_list_cursor = cmd + 1;
         x = record->position[0];
         y = record->position[1];
         translateX = x + (short)record->pose.field_0C;

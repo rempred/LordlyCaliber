@@ -9,7 +9,7 @@ extern u8 D_801971F2[];
 extern u8 D_801971FD[];
 extern u8 D_80193AC2[], g_item_inventory[];
 struct DeploymentUnit;
-extern void func_0012F8C0(struct DeploymentUnit *);
+extern void map_unit_trim_legion_to_soldier_capacity(struct DeploymentUnit *);
 extern u32 func_0014F300(s32);
 extern s32 func_8016B738(s32);
 
@@ -62,7 +62,7 @@ void func_001191CC(s32 source_index)
                                 if (!(flags & 0x8000))
                                     FIELD(unit, u32, 0x78) = flags | 0x40000;
                             } else {
-                                func_0012F8C0((struct DeploymentUnit *)unit);
+                                map_unit_trim_legion_to_soldier_capacity((struct DeploymentUnit *)unit);
                             }
                         }
                     }

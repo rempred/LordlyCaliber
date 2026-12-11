@@ -47,7 +47,7 @@ s32 func_0024C964(float *position, u8 index, float heading)
     float first_angle;
     float second_angle;
 
-    func_0024BF04(index, point, 0);
+    func_0024BF04(index, (struct P01Vec3 *)point, 0);
     side = (0.0f < position[0]) ? 1.0f : -1.0f;
     point[2] -= side * 10.0f;
     p05_vector_difference(difference, point, position);

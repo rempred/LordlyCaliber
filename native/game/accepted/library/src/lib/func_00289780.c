@@ -64,6 +64,7 @@ void func_00289780(void)
                 gTitleCardDisplayListCursor = mode + 1;
                 gTitleCardDisplayListCursor = mode + 2;
                 gTitleCardDisplayListCursor = mode + 3;
+                /* KMC barrier: preserves hasRows test scheduling. */
                 do { hasRows = zeroPosition < height; } while (0);
                 row = 0;
                 if (hasRows) {
@@ -102,19 +103,14 @@ void func_00289780(void)
                         imageCmd = gTitleCardDisplayListCursor;
                         imageWidth = image->width;
                         gTitleCardDisplayListCursor = imageCmd + 1;
-                        // Stage the texel coordinate separately from each tile width call.
-                        do {
-                            topTexel = currentRow * 4;
-                        } while (0);
+                        topTexel = currentRow * 4;
                         imageCmd->first = 0xFD880000 | ((func_0028acdc(image->field03, imageWidth) - 1) & 0xFFF);
                         imageCmd->second = (u32)((u8 *)pixels + 8);
 
                         imageCmd = gTitleCardDisplayListCursor;
                         imageWidth = image->width;
                         gTitleCardDisplayListCursor = imageCmd + 1;
-                        do {
-                            topTexel &= 0xFFF;
-                        } while (0);
+                        topTexel &= 0xFFF;
                         imageCmd->first = 0xF5880000 | TILE_LINE(func_0028acdc(image->field03, imageWidth));
                         imageCmd->second = 0x07000000;
 
@@ -125,6 +121,7 @@ void func_00289780(void)
                         load[0].second = 0;
                         load[1].first = 0xF4000000 | topTexel;
                         tileWidth = TILE_WIDTH(image);
+                        /* KMC barrier: preserves tile coordinate register allocation. */
                         do {
                             lastRow = currentRow + rows;
                             tileWidth = TEXEL_COORD(tileWidth - 1) << 12;
@@ -153,6 +150,7 @@ void func_00289780(void)
                             u32 stepCommand;
                             u32 cursorWord;
 
+                            /* KMC barrier: preserves sizeWidth register/scheduling codegen. */
                             do {
                                 sizeWidth = TEXEL_COORD(TILE_WIDTH(image) - 1);
                             } while (0);
@@ -162,16 +160,14 @@ void func_00289780(void)
                             sizeWidth <<= 12;
                             sizeWidth |= bottomTexel;
 
-                            do {
-                                top = y + row;
-                                topField = (u32)top << 2;
-                            } while (0);
+                            top = y + row;
+                            topField = (u32)top << 2;
 
                             size->second = sizeWidth;
 
                             rect[0].first = 0xE7000000;
                             rect[0].second = 0;
-                            // Keep both rectangle words in this scope for KMC scheduling.
+                            /* KMC barrier: preserves rectangle packet register and scheduling codegen. */
                             do {
                                 right = image->width;
                                 cursorWord = (u32)(rect + 1);

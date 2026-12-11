@@ -1,7 +1,7 @@
 typedef unsigned char u8;
 typedef signed short s16;
 typedef signed int s32;
-extern u8 *D_8023DE30;
+extern u8 *g_cutscene_panel_position_state;
 void func_0028DC98(s16 a, s16 b);
 void func_0028DC98(s16 x, s16 y) {
     u8 x0 = 0;
@@ -15,7 +15,7 @@ void func_0028DC98(s16 x, s16 y) {
         y0 = y - 2;
     }
     for (i = 0; i < 10; i++) {
-        u8 *r = (*(u8 **) ((u8 *)(D_8023DE30) + (0x168 + i * 4)));
+        u8 *r = (*(u8 **) ((u8 *)(g_cutscene_panel_position_state) + (0x168 + i * 4)));
         if (r == ((void *)0)) {
             break;
         }

@@ -13,7 +13,7 @@ void guMtxIdent(Mtx1D4 *m);
 void func_001D573C(void) {
     u16 perspNorm;
     {
-        CombatDrawCommand *_g = D_800E9BA0++;
+        CombatDrawCommand *_g = g_display_list_cursor++;
         _g->first = 0xE7000000;
         _g->second = 0;
     }
@@ -21,17 +21,17 @@ void func_001D573C(void) {
     func_000210c0(D_801969B0 + 1, 0.0f, 2750.0f, 6759.0f, 0.0f, 16.3f, 0.0f, 0.0f, 1.0f, 0.0f);
     guMtxIdent(D_801969B0 + 2);
     {
-        CombatDrawCommand *_g = D_800E9BA0++;
+        CombatDrawCommand *_g = g_display_list_cursor++;
         _g->first = 0xDA380007;
         _g->second = (u32)D_801969B0++;
     }
     {
-        CombatDrawCommand *_g = D_800E9BA0++;
+        CombatDrawCommand *_g = g_display_list_cursor++;
         _g->first = 0xDA380005;
         _g->second = (u32)D_801969B0++;
     }
     {
-        CombatDrawCommand *_g = D_800E9BA0++;
+        CombatDrawCommand *_g = g_display_list_cursor++;
         _g->first = 0xDA380003;
         _g->second = (u32)D_801969B0++;
     }

@@ -43,7 +43,8 @@
           "offset": 2760,
           "assembly": "lhu $v0, CATEGORY_CLASSES_OFFSET($v1)"
         }
-      ]
+      ],
+      "acceptedC": true
     },
     {
       "name": "func_000cd3e8",
@@ -59,7 +60,8 @@
           "size": 8,
           "source": "equipment-first-class.s"
         }
-      ]
+      ],
+      "acceptedC": true
     },
     {
       "name": "func_000cddf0",
@@ -91,8 +93,7 @@
       "retailSha256": "0e5d40e094a3b906486091986af2b2549ba585a742eea7ca44414c3999c61a46",
       "familySha256": "096332a632aa8a8c86616894feac4fdba1be5f6703222759de28e675c24a0b2e",
       "cSource": "family-lookup.c",
-      "cSourceSha256": "5c85d7a56086b19d324785c3a387595589aaafb7c2e3612ce6acac68e4d258b5",
-      "cSourceClass": "HYBRID_C"
+      "cSourceSha256": "5c85d7a56086b19d324785c3a387595589aaafb7c2e3612ce6acac68e4d258b5"
     },
     {
       "name": "func_000bf248",
@@ -142,7 +143,8 @@
           "low": 116,
           "addend": 0
         }
-      ]
+      ],
+      "acceptedC": true
     },
     {
       "name": "func_000d0150",

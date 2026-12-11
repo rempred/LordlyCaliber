@@ -36,7 +36,7 @@ void func_0014750C(Ovl08Marker *marker)
     }
     case 4: {
         s32 mode = 0;
-        if (marker->unit->field_70 == 1) {
+        if (marker->unit->unit_kind == 1) {
             u32 bits = marker->unit->flags & 0x40;
             mode = bits == 0;
         }

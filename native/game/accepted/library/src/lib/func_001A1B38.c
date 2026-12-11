@@ -4,8 +4,8 @@
 #include "game/scenario_item_views.h"
 #include "game/unit_record_lookup.h"
 
-extern int func_00129068(u8 *group);
-extern u8 func_001291B4(u8 *record);
+extern int stage_squad_get_movement_type(u8 *group);
+extern u8 stage_legion_get_movement_type(u8 *record);
 extern int D_8021B508, D_801F3658;
 extern u8 D_8021B4D6, D_8021B45C, D_8021B4A8[], D_8021B4C0[];
 
@@ -73,12 +73,12 @@ void func_001A1B38(void)
     for (side = 0; side < 2; side++) {
         if (groups[side] >= 0) {
             MapUnit *unit;
-            g_squad_records[groups[side]].field_18 = func_00129068((u8 *)&g_squad_records[groups[side]]);
+            g_squad_records[groups[side]].field_18 = stage_squad_get_movement_type((u8 *)&g_squad_records[groups[side]]);
             unit = g_map_unit_ptrs[groups[side]];
             unit->unit_kind = g_squad_records[groups[side]].field_18;
             if (unit->flags & 0x40) {
                 LegionRecord *record = &g_legion_records[func_0012E968(unit)];
-                record->move_type = func_001291B4((u8 *)record);
+                record->move_type = stage_legion_get_movement_type((u8 *)record);
             }
         }
     }

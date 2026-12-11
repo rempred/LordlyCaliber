@@ -1,13 +1,9 @@
+#include "game/battle_scene.h"
 #include "game/ovl16_callbacks.h"
 #include "game/scene_projection.h"
 void func_0027CD40(void);
-typedef signed char s8;
-typedef unsigned char u8;
-typedef signed short s16;
-typedef signed int s32;
 typedef float f32;
 void *func_00001330(unsigned int size);
-extern void *g_battle_scene_context;
 extern u8 *D_8022C5C0;
 extern u8 D_8022C5C4;
 extern u8 D_801976DA;
@@ -27,7 +23,6 @@ void D_801C1D90(void);
 void D_801C22D0(s32 n);
 void D_801C2310(void);
 void D_8020B030(void);
-extern void *g_battle_command_stream;
 extern s32 D_801CEAB0;
 typedef struct {
     u8 unk0[8];
@@ -35,18 +30,18 @@ typedef struct {
 } Flags27A;
 void func_0027FC24(void);
 void func_0027B2EC(void) {
-    u8 *buf;
+    BattleSceneContext *buf;
     u8 *state;
     u8 flag;
     u8 *st;
     f32 x, y, z;
     D_801CEAB0 = 0x29;
     D_801BE71C();
-    buf = func_00001330(0x6094);
+    buf = func_00001330(sizeof(*buf));
     g_battle_scene_context = buf;
-    bzero(buf, 0x6094);
-    g_battle_command_stream = (u8 *)g_battle_scene_context + 0x57E0;
-    (*(s8 *)((u8 *)(g_battle_scene_context) + (0x6084))) = 1;
+    bzero(buf, sizeof(*buf));
+    g_battle_command_stream = (BattleCommandStream *)g_battle_scene_context->field_57E0;
+    g_battle_scene_context->field_6084 = 1;
     state = func_00001330(0x48);
     D_8022C5C0 = state;
     bzero(state, 0x48);

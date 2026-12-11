@@ -16,8 +16,7 @@ typedef struct {
 } Sel28;
 extern Sel28 D_8023DF10;
 extern u8 D_80197810[];
-void memcpy_aligned(void *dst, void *src, s32 n);
-void memcpy_aligned(void *dst, void *src, s32 n);
+#include "game/boot_memory_copy.h"
 /* This local short result preserves KMC's branch form when inlined.
  * The externally defined func_0028a9dc has an int result. */
 static inline s16 timestamp_precedes_short(TimeStamp *a, TimeStamp *b) {

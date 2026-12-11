@@ -65,7 +65,7 @@ extern unsigned char D_801969C0[];
 extern unsigned char D_801969C1[];
 extern unsigned char D_801969C2[];
 extern unsigned char g_stage_clock_hour[];
-extern unsigned char D_80196A2E[];
+extern unsigned char g_stage_clock_minute[];
 extern unsigned char D_80196A2F[];
 extern unsigned char D_80196AA4[];
 extern unsigned char g_equipment_inventory[];
@@ -121,7 +121,7 @@ extern unsigned char D_801F1024[];
 extern unsigned char D_801F1035[];
 extern unsigned char D_801F1036[];
 extern unsigned char D_801F1037[];
-extern unsigned char D_801F1080[];
+extern unsigned char g_map_unit_pool[];
 extern unsigned char D_801F2640[];
 extern unsigned char D_801F2700[];
 extern unsigned char D_802172BC[];
@@ -133,23 +133,18 @@ typedef signed long long s64;
 typedef unsigned long long u64;
 typedef float f32;
 typedef double f64;
-typedef s32 M2C_UNK;
 typedef struct RuntimeUnit RuntimeUnit;
-typedef s8 M2C_UNK8;
-typedef s16 M2C_UNK16;
-typedef s32 M2C_UNK32;
-typedef s64 M2C_UNK64;
-s32 func_0005c110(M2C_UNK);
+s32 func_0005c110(s32);
 extern void func_00121DA8(RuntimeUnit *unit);
 void func_00128E80(void);
-u8 func_001291B4(u8 *);
-void func_0012967C(s32);
+u8 stage_legion_get_movement_type(u8 *);
+void map_unit_init_from_squad(s32);
 s32 func_00130794(void);
 extern void func_00130E60(u16, u8);
-void func_00131B50(u16);
+void inventory_add_and_equip_equipment(u16);
 void func_00195D9C(u8, u8, u8, u8);
-M2C_UNK func_801CC480(void *, f32, f32, f32, s32);
-M2C_UNK memset_00023780(M2C_UNK, M2C_UNK);
+void func_801CC480(void *, f32, f32, f32, s32);
+void memset_00023780(void *, s32);
 
 void func_001960A8(void) {
     f32 position[3];
@@ -166,7 +161,7 @@ void func_001960A8(void) {
     void *cursor1;
     s16 offset;
     s32 hi, lo;
-    s32 sp88;
+    s32 saved_legion_members_base;
     s32 flagComparison;
     s32 activeValue;
     u8 headerScenario;
@@ -177,216 +172,178 @@ void func_001960A8(void) {
     void *rowDrops;
     u16 templateId;
     s32 scenarioId;
-    M2C_UNK var_a0_1417;
-    f32 temp_f4_752;
-    f32 temp_f4_762;
-    f32 temp_f4_771;
-    f32 temp_f6_761;
-    f32 temp_f6_808;
-    f32 temp_f8_802;
-    f32 var_a1_788;
-    f32 var_a2_789;
-    f32 var_f0_894;
-    s32 *temp_v1_1061;
-    s32 *temp_v1_1068;
-    s32 *temp_v1_1107;
-    s32 temp_a0_1019;
-    s32 temp_a0_651;
-    s32 temp_a1_964;
-    s32 temp_s0_1234;
-    s32 temp_s1_1240;
-    s32 temp_t2_625;
-    s32 temp_v0_1076;
-    s32 temp_v0_1115;
-    s32 temp_v0_864;
-    s32 temp_v0_883;
-    s32 temp_v1_932;
-    s32 var_a0_1191;
-    s32 var_a2_952;
-    s32 var_s0_1138;
-    s32 var_s0_1183;
+    s32 final_item_id;
+    f32 bounds_min_x;
+    f32 bounds_min_y;
+    f32 row_pos_z;
+    f32 row_pos_x;
+    f32 group_min_y;
+    f32 group_min_x;
+    f32 group_pos_x;
+    f32 group_pos_z;
+    f32 unit_scale;
+    s32 *leader_unit_flags;
+    s32 *leader_unit_state;
+    s32 *member_unit_flags;
+    s32 legion_entry_offset;
+    s32 work_value;
+    s32 is_enemy_unit;
+    s32 char_record_offset;
+    s32 class_equip_offset;
+    s32 active_row_count;
+    s32 leader_squad_offset;
+    s32 member_squad_offset;
+    s32 inactive_squad_offset;
+    s32 drop_entry_offset;
+    s32 item_slot_index;
+    s32 legion_members_base;
+    s32 legion_stride_offset;
+    s32 squad_flag_offset;
     u8 *group_row;
-    s32 var_s1_403;
-    s32 var_s1_565;
-    s32 var_s2_1301;
-    s32 var_s2_609;
-    s32 var_s5_1216;
-    u32 var_s6_610;
-    s32 var_s7_1294;
-    s32 var_v0_997;
-    s32 var_v1_1307;
-    s32 var_v1_169;
+    s32 player_unit_addr;
+    s32 enemy_unit_addr;
+    s32 spawn_copy_index;
+    s32 legion_slot_index;
+    s32 equip_squad_offset;
+    u32 group_slot_or_end;
+    s32 bonus_char_offset;
+    s32 legion_slot_twice;
+    s32 free_char_offset;
+    s32 section3_offset;
     u8 *section3Count;
-    s32 var_v1_241;
-    s32 var_v1_975;
+    s32 section2_offset;
+    s32 legion_scan_offset;
     s32 new_character_index;
-    s32 var_s7_947;
-    s32 var_v0_1010;
-    u16 *temp_a3_70;
-    u16 *var_a2_71;
-    u8 *temp_v0_59;
-    u8 *temp_v0_605;
-    u8 *var_a0_585;
-    u8 *var_s2_1224;
-    u8 *var_s3_1215;
-    s32 var_s4_619;
-    u8 *var_s5_1296;
-    u8 *var_v1_1192;
-    s32 temp_a0_1227;
-    s32 temp_a0_960;
-    s32 temp_s3_1299;
-    s32 temp_t2_236;
-    s32 temp_t2_608;
-    s32 temp_v0_156;
-    s32 temp_v0_162;
-    s32 temp_v0_411;
+    s32 player_legion_count;
+    u16 *resource_table_base;
+    u16 *resource_entry_ptr;
+    u8 *template_stream;
+    u8 *squad_member_ptr;
+    u8 *squad_members_row;
+    s32 entry_cursor_or_index;
+    u8 *bonus_class_ptr;
+    u8 *item_slot_ptr;
+    s32 member_char_id;
+    s32 row_unit_slot;
+    s32 bonus_class_id;
+    s32 raw_row_count;
+    s32 stage_level_byte;
+    s32 section3_count;
+    s32 scenario_flag_val;
     s32 starting_level_52;
     s32 starting_level_56;
-    s32 temp_v0_62;
-    s32 temp_v0_634;
-    s32 temp_v0_990;
-    s32 temp_v1_138;
-    s32 temp_v1_429;
-    u8 temp_v1_587;
-    s32 temp_v1_711;
-    s32 temp_v1_840;
-    s32 temp_v1_880;
-    s32 temp_v1_957;
+    s32 stream_byte_val;
+    s32 row_group_id;
+    s32 legion_scenario_id;
+    s32 header_param_byte;
+    s32 scratch_calc;
+    u8 legion_flags_byte;
+    s32 unit_slot_id;
+    s32 unit_behavior_id;
+    s32 unit_scale_code;
+    s32 legion_group_id;
     s32 secondary_class_id_52;
     s32 secondary_class_id_56;
-    s32 var_s7_620;
-    s32 var_s8_613;
-    void *temp_a1_74;
-    void *temp_a1_79;
-    void *temp_a1_84;
-    void *temp_a1_90;
+    s32 active_group_id;
+    s32 placement_y_or_enemy_count;
     CharacterRecord56 *new_character;
-    void *temp_s0_244;
-    void *temp_s0_249;
-    void *temp_s0_254;
-    void *temp_s0_259;
-    void *temp_s0_264;
-    void *temp_s0_269;
-    void *temp_s0_274;
-    void *temp_s0_279;
-    void *temp_s0_284;
-    void *temp_s0_289;
-    void *temp_s0_294;
-    void *temp_s0_299;
-    void *temp_s0_304;
-    void *temp_s0_309;
-    void *temp_s0_314;
-    void *temp_s0_319;
-    void *temp_s1_172;
-    void *temp_s1_177;
-    void *temp_s1_182;
-    void *temp_s1_187;
-    void *temp_s1_192;
-    void *temp_s1_197;
-    void *temp_s1_202;
-    void *temp_s1_207;
-    void *temp_s2_117;
-    void *temp_s2_121;
-    void *temp_s2_125;
-    void *temp_s2_129;
-    void *temp_v0_24;
-    u32 var_a1_425;
-    void *var_a1_63;
-    void *var_s2_27;
+    void *stage_data_header;
+    void *resource_stream;
+    void *section0_cursor;
 
-    temp_v0_24 = (*(void **)((s8 *)(((*(u8 *)((u32)D_800E7AC6) * 4) + ((u32)D_800E7AC6))) + (-0x36)));
-    offset = (*(s16 *)((s8 *)(temp_v0_24) + (0)));
-    var_s2_27 = 0;
+    stage_data_header = (*(void **)((s8 *)(((*(u8 *)((u32)D_800E7AC6) * 4) + ((u32)D_800E7AC6))) + (-0x36)));
+    offset = (*(s16 *)((s8 *)(stage_data_header) + (0)));
+    section0_cursor = 0;
     if (offset != 0) {
-        var_s2_27 = temp_v0_24 + offset;
+        section0_cursor = stage_data_header + offset;
     }
-    offset = (*(s16 *)((s8 *)(temp_v0_24) + (2)));
+    offset = (*(s16 *)((s8 *)(stage_data_header) + (2)));
     section1 = 0;
     if (offset != 0) {
-        section1 = temp_v0_24 + offset;
+        section1 = stage_data_header + offset;
     }
-    offset = (*(s16 *)((s8 *)(temp_v0_24) + (4)));
+    offset = (*(s16 *)((s8 *)(stage_data_header) + (4)));
     cursor0 = 0;
     if (offset != 0) {
-        cursor0 = temp_v0_24 + offset;
+        cursor0 = stage_data_header + offset;
     }
-    offset = (*(s16 *)((s8 *)(temp_v0_24) + (6)));
+    offset = (*(s16 *)((s8 *)(stage_data_header) + (6)));
     cursor1 = 0;
     if (offset != 0) {
-        cursor1 = temp_v0_24 + offset;
+        cursor1 = stage_data_header + offset;
     }
-    if (var_s2_27 != 0) {
+    if (section0_cursor != 0) {
         headerScenario = *(u8 *)D_8018F481;
-        temp_v1_429 = headerScenario << 1;
-        temp_v1_429 += headerScenario;
-        temp_v1_429 <<= 2;
-        var_a1_63 = boot_command_stream_dispatch(0x021AF9F8, 0, -3, *(u8 *)(D_801E7E16 + temp_v1_429));
+        scratch_calc = headerScenario << 1;
+        scratch_calc += headerScenario;
+        scratch_calc <<= 2;
+        resource_stream = boot_command_stream_dispatch(0x021AF9F8, 0, -3, *(u8 *)(D_801E7E16 + scratch_calc));
         index = 0;
-        temp_v0_62 = *(u8 *)var_a1_63++;
-        *(u8 *)((u32)D_801F0FE2) = temp_v0_62;
-        if (temp_v0_62 != 0) {
+        stream_byte_val = *(u8 *)resource_stream++;
+        *(u8 *)((u32)D_801F0FE2) = stream_byte_val;
+        if (stream_byte_val != 0) {
             resourceOne = 1;
             resourceMask = 0x8000;
-            temp_a3_70 = (u16 *)(D_801F0FE2 + 2);
-            var_a2_71 = temp_a3_70;
+            resource_table_base = (u16 *)(D_801F0FE2 + 2);
+            resource_entry_ptr = resource_table_base;
             do {
-                *(u8 *)(((u32)D_801F1024) + index) = *(u8 *)var_a1_63++;
-                *(u8 *)(((u32)D_801F1004) + index) = *(u8 *)var_a1_63++;
-                *(u8 *)(((u32)D_801F1014) + index) = *(u8 *)var_a1_63++;
-                if (*(u8 *)var_a1_63++ == resourceOne) {
-                    *var_a2_71 = resourceMask;
+                *(u8 *)(((u32)D_801F1024) + index) = *(u8 *)resource_stream++;
+                *(u8 *)(((u32)D_801F1004) + index) = *(u8 *)resource_stream++;
+                *(u8 *)(((u32)D_801F1014) + index) = *(u8 *)resource_stream++;
+                if (*(u8 *)resource_stream++ == resourceOne) {
+                    *resource_entry_ptr = resourceMask;
                 } else {
-                    *var_a2_71 = 0;
+                    *resource_entry_ptr = 0;
                 }
-                hi = *(u8 *)var_a1_63++;
-                lo = *(u8 *)var_a1_63++;
-                *var_a2_71 += (hi << 8) + lo;
+                hi = *(u8 *)resource_stream++;
+                lo = *(u8 *)resource_stream++;
+                *resource_entry_ptr += (hi << 8) + lo;
                 index++;
-                var_a2_71++;
-            } while (index < *((u8 *)temp_a3_70 - 2));
+                resource_entry_ptr++;
+            } while (index < *((u8 *)resource_table_base - 2));
         }
         boot_command_stream_resource_node_dispatch(0x021AF9F8, 0, -0x11);
-        *(u8 *)D_801F1035 = *(u8 *)var_s2_27++;
-        *(u8 *)D_801F1036 = *(u8 *)var_s2_27++;
-        *(u8 *)D_801F1037 = *(u8 *)var_s2_27++;
-        *(s16 *)g_stage_clock_hour = *(u8 *)var_s2_27++;
-        temp_v0_62 = *(u8 *)var_s2_27++;
+        *(u8 *)D_801F1035 = *(u8 *)section0_cursor++;
+        *(u8 *)D_801F1036 = *(u8 *)section0_cursor++;
+        *(u8 *)D_801F1037 = *(u8 *)section0_cursor++;
+        *(s16 *)g_stage_clock_hour = *(u8 *)section0_cursor++;
+        stream_byte_val = *(u8 *)section0_cursor++;
         *(u8 *)D_80196A2F = 0;
-        *(u8 *)D_80196A2E = temp_v0_62;
-        temp_v1_138 = *(u8 *)var_s2_27;
-        *(u8 *)D_801F0E0C = temp_v1_138;
-        *(u8 *)D_801F0E0D = *((u8 *)var_s2_27 + 1);
-        if (temp_v1_138 == 0) {
+        *(u8 *)g_stage_clock_minute = stream_byte_val;
+        header_param_byte = *(u8 *)section0_cursor;
+        *(u8 *)D_801F0E0C = header_param_byte;
+        *(u8 *)D_801F0E0D = *((u8 *)section0_cursor + 1);
+        if (header_param_byte == 0) {
             *(u8 *)0x801F0E0C = 0xFF;
         }
     } else {
         (*(u8 *)((s8 *)((void *)((u32)D_801F1035)) + (0))) = 1U;
     }
-    var_v1_169 = (u32)D_801F1035;
-    temp_v0_156 = *(u8 *)var_v1_169;
-    *(u8 *)((u32)D_80196AA4) = temp_v0_156;
-    *(u8 *)((u32)D_801936AC) = temp_v0_156;
+    section3_offset = (u32)D_801F1035;
+    stage_level_byte = *(u8 *)section3_offset;
+    *(u8 *)((u32)D_80196AA4) = stage_level_byte;
+    *(u8 *)((u32)D_801936AC) = stage_level_byte;
     if (cursor1 != 0) {
-        temp_v0_162 = *(u8 *)cursor1;
+        section3_count = *(u8 *)cursor1;
         cursor1 = cursor1 + 1;
-        *(u8 *)((u32)D_801F0E18) = temp_v0_162;
+        *(u8 *)((u32)D_801F0E18) = section3_count;
         index = 0;
-        if (temp_v0_162 != 0) {
-            section3Count = (u8 *)(var_v1_169 - 0x21D);
-            var_v1_169 = 0;
+        if (section3_count != 0) {
+            section3Count = (u8 *)(section3_offset - 0x21D);
+            section3_offset = 0;
             do {
-                *(u8 *)(((u32)D_801F0E19) + var_v1_169) = *(u8 *)cursor1++;
-                *(u8 *)(((u32)D_801F0E1A) + var_v1_169) = *(u8 *)cursor1++;
-                *(u8 *)(((u32)D_801F0E1B) + var_v1_169) = *(u8 *)cursor1++;
-                *(u8 *)(((u32)D_801F0E1C) + var_v1_169) = *(u8 *)cursor1++;
-                *(u8 *)(((u32)D_801F0E1D) + var_v1_169) = *(u8 *)cursor1++;
-                *(u8 *)(((u32)D_801F0E1E) + var_v1_169) = *(u8 *)cursor1++;
-                *(u8 *)(((u32)D_801F0E1F) + var_v1_169) = *(u8 *)cursor1++;
-                *(u8 *)(((u32)D_801F0E20) + var_v1_169) = *(u8 *)cursor1++;
-                *(u8 *)(((u32)D_801F0E21) + var_v1_169) = *(u8 *)cursor1++;
-                *(u8 *)(((u32)D_801F0E22) + var_v1_169) = *(u8 *)cursor1++;
+                *(u8 *)(((u32)D_801F0E19) + section3_offset) = *(u8 *)cursor1++;
+                *(u8 *)(((u32)D_801F0E1A) + section3_offset) = *(u8 *)cursor1++;
+                *(u8 *)(((u32)D_801F0E1B) + section3_offset) = *(u8 *)cursor1++;
+                *(u8 *)(((u32)D_801F0E1C) + section3_offset) = *(u8 *)cursor1++;
+                *(u8 *)(((u32)D_801F0E1D) + section3_offset) = *(u8 *)cursor1++;
+                *(u8 *)(((u32)D_801F0E1E) + section3_offset) = *(u8 *)cursor1++;
+                *(u8 *)(((u32)D_801F0E1F) + section3_offset) = *(u8 *)cursor1++;
+                *(u8 *)(((u32)D_801F0E20) + section3_offset) = *(u8 *)cursor1++;
+                *(u8 *)(((u32)D_801F0E21) + section3_offset) = *(u8 *)cursor1++;
+                *(u8 *)(((u32)D_801F0E22) + section3_offset) = *(u8 *)cursor1++;
                 index++;
-                var_v1_169 += 10;
+                section3_offset += 10;
             } while (index < *section3Count);
         }
         *(s16 *)((u32)D_801F0EBA) = 0;
@@ -398,96 +355,96 @@ void func_001960A8(void) {
         cursor0 = cursor0 + 1;
         index = 0;
         if (count != 0) {
-            var_v1_241 = 0;
+            section2_offset = 0;
             do {
-                *(u8 *)(((u32)D_801F0EBE) + var_v1_241) = *(u8 *)cursor0++;
-                *(u8 *)(((u32)D_801F0EBF) + var_v1_241) = *(u8 *)cursor0++;
-                *(u8 *)(((u32)D_801F0EC0) + var_v1_241) = *(u8 *)cursor0++;
-                *(u8 *)(((u32)D_801F0EC1) + var_v1_241) = *(u8 *)cursor0++;
-                *(u8 *)(((u32)D_801F0EC2) + var_v1_241) = *(u8 *)cursor0++;
-                *(u8 *)(((u32)D_801F0EC3) + var_v1_241) = *(u8 *)cursor0++;
-                *(u8 *)(((u32)D_801F0EC4) + var_v1_241) = *(u8 *)cursor0++;
-                *(u8 *)(((u32)D_801F0EC5) + var_v1_241) = *(u8 *)cursor0++;
-                *(u8 *)(((u32)D_801F0EC6) + var_v1_241) = *(u8 *)cursor0++;
-                *(u8 *)(((u32)D_801F0EC7) + var_v1_241) = *(u8 *)cursor0++;
-                *(u8 *)(((u32)D_801F0EC8) + var_v1_241) = *(u8 *)cursor0++;
-                *(u8 *)(((u32)D_801F0EC9) + var_v1_241) = *(u8 *)cursor0++;
-                *(u8 *)(((u32)D_801F0ECA) + var_v1_241) = *(u8 *)cursor0++;
-                *(u8 *)(((u32)D_801F0ECB) + var_v1_241) = *(u8 *)cursor0++;
-                *(u8 *)(((u32)D_801F0ECC) + var_v1_241) = *(u8 *)cursor0++;
-                *(u8 *)(((u32)D_801F0ECD) + var_v1_241) = *(u8 *)cursor0++;
-                *(u8 *)(((u32)D_801F0ECE) + var_v1_241) = *(u8 *)cursor0++;
-                *(u8 *)(((u32)D_801F0ECF) + var_v1_241) = *(u8 *)cursor0++;
+                *(u8 *)(((u32)D_801F0EBE) + section2_offset) = *(u8 *)cursor0++;
+                *(u8 *)(((u32)D_801F0EBF) + section2_offset) = *(u8 *)cursor0++;
+                *(u8 *)(((u32)D_801F0EC0) + section2_offset) = *(u8 *)cursor0++;
+                *(u8 *)(((u32)D_801F0EC1) + section2_offset) = *(u8 *)cursor0++;
+                *(u8 *)(((u32)D_801F0EC2) + section2_offset) = *(u8 *)cursor0++;
+                *(u8 *)(((u32)D_801F0EC3) + section2_offset) = *(u8 *)cursor0++;
+                *(u8 *)(((u32)D_801F0EC4) + section2_offset) = *(u8 *)cursor0++;
+                *(u8 *)(((u32)D_801F0EC5) + section2_offset) = *(u8 *)cursor0++;
+                *(u8 *)(((u32)D_801F0EC6) + section2_offset) = *(u8 *)cursor0++;
+                *(u8 *)(((u32)D_801F0EC7) + section2_offset) = *(u8 *)cursor0++;
+                *(u8 *)(((u32)D_801F0EC8) + section2_offset) = *(u8 *)cursor0++;
+                *(u8 *)(((u32)D_801F0EC9) + section2_offset) = *(u8 *)cursor0++;
+                *(u8 *)(((u32)D_801F0ECA) + section2_offset) = *(u8 *)cursor0++;
+                *(u8 *)(((u32)D_801F0ECB) + section2_offset) = *(u8 *)cursor0++;
+                *(u8 *)(((u32)D_801F0ECC) + section2_offset) = *(u8 *)cursor0++;
+                *(u8 *)(((u32)D_801F0ECD) + section2_offset) = *(u8 *)cursor0++;
+                *(u8 *)(((u32)D_801F0ECE) + section2_offset) = *(u8 *)cursor0++;
+                *(u8 *)(((u32)D_801F0ECF) + section2_offset) = *(u8 *)cursor0++;
                 index++;
-                var_v1_241 += 18;
+                section2_offset += 18;
             } while (index < count);
         }
     }
     if (func_00130794() != 0) {
-        memset_00023780(((u32)&g_player_soldier_pool), 0x16C);
-        memset_00023780(((u32)g_player_character_records), 0x15E0);
-        memset_00023780(((u32)g_squad_records), 0x2EE);
-        memset_00023780(((u32)g_legion_records), 0x6E);
-        memset_00023780(((u32)g_character_roster_order), 0x64);
-        memset_00023780(((u32)g_army_squad_order), 0x1E);
-        memset_00023780(((u32)g_army_legion_order), 0xA);
-        memset_00023780(((u32)g_item_inventory), 0xA0);
-        memset_00023780(((u32)g_equipment_inventory), 0x458);
-        memset_00023780(((u32)&g_scenario_soldier_pool), 0x16C);
+        memset_00023780((void *)((u32)&g_player_soldier_pool), 0x16C);
+        memset_00023780((void *)((u32)g_player_character_records), 0x15E0);
+        memset_00023780((void *)((u32)g_squad_records), 0x2EE);
+        memset_00023780((void *)((u32)g_legion_records), 0x6E);
+        memset_00023780((void *)((u32)g_character_roster_order), 0x64);
+        memset_00023780((void *)((u32)g_army_squad_order), 0x1E);
+        memset_00023780((void *)((u32)g_army_legion_order), 0xA);
+        memset_00023780((void *)((u32)g_item_inventory), 0xA0);
+        memset_00023780((void *)((u32)g_equipment_inventory), 0x458);
+        memset_00023780((void *)((u32)&g_scenario_soldier_pool), 0x16C);
         lc_enemy_reset();
-        memset_00023780(((u32)g_squad_records + 0x2EE), LC_ENEMY_SAVE_SOURCES * 25);
-        memset_00023780(((u32)D_801F1080), 0x1680);
-        memset_00023780(((u32)g_map_unit_ptrs), 0x78);
+        memset_00023780((void *)((u32)g_squad_records + 0x2EE), LC_ENEMY_SAVE_SOURCES * 25);
+        memset_00023780((void *)((u32)g_map_unit_pool), 0x1680);
+        memset_00023780((void *)((u32)g_map_unit_ptrs), 0x78);
         index = 0x1D;
         cursor0 = (s32 *)((u32)g_map_unit_ptrs + 0x74);
-        var_s1_403 = ((u32)D_801F1080 + 0x15C0);
+        player_unit_addr = ((u32)g_map_unit_pool + 0x15C0);
         do {
-            *(s32 *)cursor0 = var_s1_403;
+            *(s32 *)cursor0 = player_unit_addr;
             cursor0 -= 4;
             index -= 1;
-            var_s1_403 -= 0xC0;
+            player_unit_addr -= 0xC0;
         } while (index >= 0);
-        temp_v0_411 = *(u8 *)((u32)D_8018F481);
-        temp_v1_429 = (temp_v0_411 == 0x3F) | (temp_v0_411 == 0x41);
-        temp_v0_411 = 1;
-        if (temp_v1_429 == 0) {
-            temp_v0_411 = 2;
+        scenario_flag_val = *(u8 *)((u32)D_8018F481);
+        scratch_calc = (scenario_flag_val == 0x3F) | (scenario_flag_val == 0x41);
+        scenario_flag_val = 1;
+        if (scratch_calc == 0) {
+            scenario_flag_val = 2;
         }
-        *(s8 *)((u32)D_8018A9F2) = temp_v0_411;
+        *(s8 *)((u32)D_8018A9F2) = scenario_flag_val;
     }
-    var_a1_63 = D_80187C64;
-    if (var_a1_63) {
-        temp_v0_62 = *(u16 *)var_a1_63;
+    resource_stream = D_80187C64;
+    if (resource_stream) {
+        stream_byte_val = *(u16 *)resource_stream;
     } else {
-        temp_v0_62 = *(u16 *)var_a1_63;
+        stream_byte_val = *(u16 *)resource_stream;
     }
     healthLevel = (u16 *)D_801F1035;
-    temp_v1_429 = *(u8 *)healthLevel;
-    temp_a0_651 = (s32)D_801953F2;
-    *(u16 *)temp_a0_651 = temp_v0_62;
-    if ((u32)temp_v1_429 >= 2) {
+    scratch_calc = *(u8 *)healthLevel;
+    work_value = (s32)D_801953F2;
+    *(u16 *)work_value = stream_byte_val;
+    if ((u32)scratch_calc >= 2) {
         index = 0;
-        if (temp_v1_429 - 1 > 0) {
-            var_a1_63 = (void *)(s32)*(u8 *)(var_a1_63 + 2);
+        if (scratch_calc - 1 > 0) {
+            resource_stream = (void *)(s32)*(u8 *)(resource_stream + 2);
 health_iteration:
             {
-                healthValue = *(u16 *)temp_a0_651;
+                healthValue = *(u16 *)work_value;
                 index++;
-                temp_v1_429 = *(u8 *)healthLevel;
+                scratch_calc = *(u8 *)healthLevel;
                 healthValue++;
-                temp_v0_62 = (s32)var_a1_63 + healthValue;
-                temp_v1_429--;
-                temp_v1_429 = index < temp_v1_429;
-                *(u16 *)temp_a0_651 = temp_v0_62;
+                stream_byte_val = (s32)resource_stream + healthValue;
+                scratch_calc--;
+                scratch_calc = index < scratch_calc;
+                *(u16 *)work_value = stream_byte_val;
             }
-            if (temp_v1_429) goto health_iteration;
+            if (scratch_calc) goto health_iteration;
         }
     }
     if (func_00130794() != 0) {
         *(u16 *)((u32)D_80190F82) = *(u16 *)((u32)D_801953F2);
     }
     /* Initialize slot zero with the scene's class and level inputs. */
-    memset_00023780(((u32)g_scenario_character_records), 0x34);
+    memset_00023780((void *)((u32)g_scenario_character_records), 0x34);
     secondary_class_id_52 = *(u8 *)((u32)D_80187CA1);
     D_80195560_copy = D_802172D0_copy_a;
     *(s8 *)((u32)D_80195571) = 1;
@@ -503,7 +460,7 @@ health_iteration:
     *(s8 *)((u32)D_80195592) = 0;
     *(s8 *)((u32)D_80195593) = 0;
     if (func_00130794() != 0) {
-        memset_00023780(((u32)g_player_character_records), 0x38);
+        memset_00023780((void *)((u32)g_player_character_records), 0x38);
         secondary_class_id_56 = *(u8 *)((u32)D_80187CA1_second);
         D_80193BC0_copy = D_802172D0_copy_b;
         *(s8 *)((u32)D_80193BD1) = 1;
@@ -513,63 +470,63 @@ health_iteration:
         starting_level_56 = (*(u8 *)((s8 *)((void *)((u32)D_801F1035_second)) + (0)));
         character_init_stats_to_level(&g_player_character_records[0].record, (*(u8 *)((u32)D_80193BD2) = secondary_class_id_56, *(u8 *)((u32)D_80193BD3) = starting_level_56));
     }
-    var_s1_565 = ((u32)D_801F2700);
-    memset_00023780(((u32)D_801F2700), LC_ENEMY_SAVE_SOURCES * 192);
+    enemy_unit_addr = ((u32)D_801F2700);
+    memset_00023780((void *)((u32)D_801F2700), LC_ENEMY_SAVE_SOURCES * 192);
     cursor0 = (s32 *)((u32)D_801F0D28);
-    memset_00023780(((u32)D_801F0D28), LC_ENEMY_SAVE_SOURCES * 4);
+    memset_00023780((void *)((u32)D_801F0D28), LC_ENEMY_SAVE_SOURCES * 4);
     index = 0x1E;
     do {
-        *(s32 *)cursor0 = var_s1_565;
+        *(s32 *)cursor0 = enemy_unit_addr;
         cursor0 += 4;
         index += 1;
-        var_s1_565 += 0xC0;
+        enemy_unit_addr += 0xC0;
     } while (index < LC_TOTAL_SOURCES);
     index = 0;
     flagComparison = 0x81;
-    temp_a0_651 = (s32)D_801969B9;
+    work_value = (s32)D_801969B9;
     do {
-        temp_v1_587 = *(u8 *)temp_a0_651;
+        legion_flags_byte = *(u8 *)work_value;
         index += 1;
-        if ((temp_v1_587 & 0x81) == flagComparison) {
-            *(u8 *)temp_a0_651 = temp_v1_587 & 0xFE;
+        if ((legion_flags_byte & 0x81) == flagComparison) {
+            *(u8 *)work_value = legion_flags_byte & 0xFE;
         }
-        temp_a0_651 += 0xB;
+        work_value += 0xB;
     } while (index < 0xA);
     if (section1 != 0) {
         priorGroup = 0;
         placementX = 0;
-        temp_v0_605 = boot_command_stream_dispatch(0x021AE74C, 0, -3, 0U);
-        temp_t2_608 = *section1;
-        var_s2_609 = 0;
-        var_s6_610 = 0;
-        count = (s32) temp_t2_608;
-        var_s8_613 = 0;
-        templates = temp_v0_605;
+        template_stream = boot_command_stream_dispatch(0x021AE74C, 0, -3, 0U);
+        raw_row_count = *section1;
+        legion_slot_index = 0;
+        group_slot_or_end = 0;
+        count = (s32) raw_row_count;
+        placement_y_or_enemy_count = 0;
+        templates = template_stream;
         section1 += 1;
-        temp_t2_625 = temp_t2_608 & (0 - (func_0005c110(0x11) == 0));
-        var_s4_619 = (s32)section1;
-        var_s7_620 = 0;
+        active_row_count = raw_row_count & (0 - (func_0005c110(0x11) == 0));
+        entry_cursor_or_index = (s32)section1;
+        active_group_id = 0;
         index = 0;
-        count = temp_t2_625;
-        if (temp_t2_625 != 0) {
+        count = active_row_count;
+        if (active_row_count != 0) {
             bounds = (f32 *)D_801F0D98;
             divisor = 256.0f;
             rowDrops = D_8019367C;
-            cursor0 = (void *)(var_s4_619 + 2);
+            cursor0 = (void *)(entry_cursor_or_index + 2);
 first_row:
             {
-                temp_v0_634 = *(u8 *)var_s4_619;
-                if (temp_v0_634 != 0) {
-                    if (var_s7_620 != temp_v0_634) {
+                row_group_id = *(u8 *)entry_cursor_or_index;
+                if (row_group_id != 0) {
+                    if (active_group_id != row_group_id) {
                         placementX = ((u8 *)cursor0)[3];
-                        var_s8_613 = ((u8 *)cursor0)[4];
-                        var_s7_620 = temp_v0_634;
+                        placement_y_or_enemy_count = ((u8 *)cursor0)[4];
+                        active_group_id = row_group_id;
                     }
                 } else {
-                    var_s7_620 = 0;
+                    active_group_id = 0;
                 }
-                temp_a0_651 = ((u8 *)cursor0)[1] << 8;
-                templateId = ((u8 *)cursor0)[2] | temp_a0_651;
+                work_value = ((u8 *)cursor0)[1] << 8;
+                templateId = ((u8 *)cursor0)[2] | work_value;
                 scenarioId = *(u8 *)D_8018F481_check1;
                 if ((scenarioId == 0x15) & (templateId == 0x1D6)) {
                     (*(u8 *)((s8 *)(cursor0) + (0))) |= 0x80;
@@ -588,168 +545,169 @@ first_row:
                 }
                 func_001957D0((const CharacterTemplate *)(templates + (templateId - 1) * 0x23),
                               *(u8 *)cursor0);
-                temp_v1_711 = (*(u8 *)((s8 *)(cursor0) + (0))) & 0x7F;
-                (*(u8 *)((s8 *)(cursor0) + (0))) = temp_v1_711;
-                (*(u8 *)(D_801971FC + ((temp_v1_711 * 0x19)))) = (u8) (*(u8 *)((s8 *)(cursor0) + (9)));
+                unit_slot_id = (*(u8 *)((s8 *)(cursor0) + (0))) & 0x7F;
+                (*(u8 *)((s8 *)(cursor0) + (0))) = unit_slot_id;
+                (*(u8 *)(D_801971FC + ((unit_slot_id * 0x19)))) = (u8) (*(u8 *)((s8 *)(cursor0) + (9)));
                 (*(s8 *)(D_80197207 + (((*(u8 *)((s8 *)(cursor0) + (0))) * 0x19)))) = (s8) ((*(u8 *)((s8 *)(cursor0) + (8))) - 1);
-                func_0012967C((*(u8 *)((s8 *)(cursor0) + (0))));
+                map_unit_init_from_squad((*(u8 *)((s8 *)(cursor0) + (0))));
                 cursor1 = (*(void **)((s8 *)((((*(u8 *)((s8 *)(cursor0) + (0))) * 4) + (u32)g_map_unit_ptrs))));
                 (*(u8 *)((s8 *)(cursor1) + (0xBA))) = (u8) (*(u8 *)((s8 *)(cursor0) + (6)));
                 (*(u8 *)((s8 *)(cursor1) + (0xBB))) = (u8) (*(u8 *)((s8 *)(cursor0) + (7)));
-                if (var_s7_620 == 0) {
+                if (active_group_id == 0) {
                     if ((*(u8 *)((s8 *)(cursor0) + (4))) == 0) {
                         func_0012EA80_row((*(u8 *)((s8 *)(cursor0) + (3))) - 1, position);
                     } else {
                         firstMaxX = ((f32 *)bounds)[2];
-                        temp_f4_752 = ((f32 *)bounds)[0];
-                        firstMaxX -= temp_f4_752;
+                        bounds_min_x = ((f32 *)bounds)[0];
+                        firstMaxX -= bounds_min_x;
                         firstMaxX *= (f32) (*(u8 *)((s8 *)(cursor0) + (3)));
                         firstMaxX /= divisor;
-                        temp_f6_761 = temp_f4_752 + firstMaxX;
+                        row_pos_x = bounds_min_x + firstMaxX;
                         firstMaxY = ((f32 *)bounds)[3];
-                        temp_f4_762 = ((f32 *)bounds)[1];
-                        firstMaxY -= temp_f4_762;
-                        position[0] = temp_f6_761;
+                        bounds_min_y = ((f32 *)bounds)[1];
+                        firstMaxY -= bounds_min_y;
+                        position[0] = row_pos_x;
                         firstMaxY *= (f32) (*(u8 *)((s8 *)(cursor0) + (4)));
                         firstMaxY /= divisor;
-                        temp_f4_771 = temp_f4_762 + firstMaxY;
-                        position[2] = temp_f4_771;
+                        row_pos_z = bounds_min_y + firstMaxY;
+                        position[2] = row_pos_z;
                         if ((*(s32 *)((s8 *)(cursor1) + (0x70))) == 1) {
-                            position[1] = func_000F3428(*(u8 *)((u32)D_800E7AB9), temp_f6_761, temp_f4_771);
+                            position[1] = func_000F3428(*(u8 *)((u32)D_800E7AB9), row_pos_x, row_pos_z);
                         } else {
-                            position[1] = func_000F315C(*(u8 *)((u32)D_800E7AB9), temp_f6_761, temp_f4_771);
+                            position[1] = func_000F315C(*(u8 *)((u32)D_800E7AB9), row_pos_x, row_pos_z);
                         }
                     }
-                } else if (var_s8_613 == 0) {
+                } else if (placement_y_or_enemy_count == 0) {
                     func_0012EA80(placementX - 1, position);
                 } else {
+                    /* KMC barrier: preserve register allocation and float scheduling for group placement. */
                     do {
                         maxX = ((f32 *)bounds)[2];
-                        temp_f8_802 = ((f32 *)bounds)[0];
-                        var_a1_788 = temp_f8_802 + (((maxX - temp_f8_802) * (f32) placementX) / divisor);
-                        temp_f6_808 = ((f32 *)bounds)[1];
+                        group_min_x = ((f32 *)bounds)[0];
+                        group_pos_x = group_min_x + (((maxX - group_min_x) * (f32) placementX) / divisor);
+                        group_min_y = ((f32 *)bounds)[1];
                         maxY = ((f32 *)bounds)[3];
-                        var_a2_789 = temp_f6_808 + (((maxY - temp_f6_808) * (f32) var_s8_613) / divisor);
+                        group_pos_z = group_min_y + (((maxY - group_min_y) * (f32) placement_y_or_enemy_count) / divisor);
                     } while (0);
-                    position[1] = func_000F315C(*(u8 *)((u32)D_800E7AB9), position[0] = var_a1_788, position[2] = var_a2_789);
+                    position[1] = func_000F315C(*(u8 *)((u32)D_800E7AB9), position[0] = group_pos_x, position[2] = group_pos_z);
                 }
                 /* Always zero; these live inputs preserve seven unused KMC spill slots. */
                 func_801CC480(cursor1, position[0], position[1], position[2],
                     (((u32)index << 1) | ((u32)cursor0 << 1) | ((u32)cursor1 << 1) |
-                     ((u32)var_s4_619 << 1) | ((u32)templates << 1) | ((u32)count << 1) |
-                     ((u32)var_s7_620 << 1) | ((u32)bounds << 1)) & 1U);
-                if (((u8) (*(u8 *)((s8 *)(cursor1) + (4))) < 0x1EU) || ((temp_v1_840 = (*(u8 *)((s8 *)(cursor1) + (0xBA))), ((temp_v1_840 < 4U) == 0)) && ((temp_v1_840 >= 0x14U) || ((temp_v1_840 -= 4), (*(u8 *)(D_801F0EBF + (((temp_v1_840 << 3) + temp_v1_840) << 1))) == 2)))) {
+                     ((u32)entry_cursor_or_index << 1) | ((u32)templates << 1) | ((u32)count << 1) |
+                     ((u32)active_group_id << 1) | ((u32)bounds << 1)) & 1U);
+                if (((u8) (*(u8 *)((s8 *)(cursor1) + (4))) < 0x1EU) || ((unit_behavior_id = (*(u8 *)((s8 *)(cursor1) + (0xBA))), ((unit_behavior_id < 4U) == 0)) && ((unit_behavior_id >= 0x14U) || ((unit_behavior_id -= 4), (*(u8 *)(D_801F0EBF + (((unit_behavior_id << 3) + unit_behavior_id) << 1))) == 2)))) {
                     (*(s32 *)((s8 *)(cursor1) + (0))) = (s32) ((*(s32 *)((s8 *)(cursor1) + (0))) & ~1);
-                    temp_v0_864 = (*(u8 *)((s8 *)(cursor0) + (0))) * 0x19;
-                    (*(s8 *)(D_801971F1 + (temp_v0_864))) = (s8) ((*(u8 *)(D_801971F1 + (temp_v0_864))) & 0xFB);
-                } else if (*(u8 *)var_s4_619 == 0) {
+                    inactive_squad_offset = (*(u8 *)((s8 *)(cursor0) + (0))) * 0x19;
+                    (*(s8 *)(D_801971F1 + (inactive_squad_offset))) = (s8) ((*(u8 *)(D_801971F1 + (inactive_squad_offset))) & 0xFB);
+                } else if (*(u8 *)entry_cursor_or_index == 0) {
                     func_00121DA8(cursor1);
                 }
-                temp_v1_880 = (*(u8 *)((s8 *)(cursor0) + (5)));
-                if (temp_v1_880 >= 3U) {
-                    var_f0_894 = ((f32) (temp_v1_880 - 1) * 0.125f) - 0.25f;
+                unit_scale_code = (*(u8 *)((s8 *)(cursor0) + (5)));
+                if (unit_scale_code >= 3U) {
+                    unit_scale = ((f32) (unit_scale_code - 1) * 0.125f) - 0.25f;
                 } else {
-                    var_f0_894 = ((f32) (temp_v1_880 - 1) * 0.125f) + 0.75f;
+                    unit_scale = ((f32) (unit_scale_code - 1) * 0.125f) + 0.75f;
                 }
-                (*(f32 *)((s8 *)(cursor1) + (0x18))) = var_f0_894;
-                (*(f32 *)((s8 *)(cursor1) + (0x1C))) = var_f0_894;
+                (*(f32 *)((s8 *)(cursor1) + (0x18))) = unit_scale;
+                (*(f32 *)((s8 *)(cursor1) + (0x1C))) = unit_scale;
                 func_00195D9C((*(u8 *)((s8 *)(cursor0) + (0))), (*(u8 *)((s8 *)(cursor0) + (0xD))), (*(u8 *)((s8 *)(cursor0) + (0xE))), (*(u8 *)((s8 *)(cursor0) + (0xF))));
                 if ((u8) (*(u8 *)((s8 *)(cursor1) + (4))) >= 0x1EU) {
                     index += 1;
-                    temp_a0_651 = ((u8 *)cursor0)[0xC];
-                    dropValue = temp_a0_651 | (((u8 *)cursor0)[0xB] << 8);
+                    work_value = ((u8 *)cursor0)[0xC];
+                    dropValue = work_value | (((u8 *)cursor0)[0xB] << 8);
                     ((s16 *)rowDrops)[((u8 *)cursor0)[0]] = dropValue;
                     if ((*(u8 *)((s8 *)(cursor0) + (0xA))) != 0) {
-                        temp_v1_932 = (*(u8 *)((s8 *)(cursor0) + (0))) * 2;
-                        (*(u16 *)((s8 *)(temp_v1_932) + (((u32)rowDrops)))) = (u16) ((*(u16 *)((s8 *)(temp_v1_932) + (((u32)rowDrops)))) | 0x8000);
+                        drop_entry_offset = (*(u8 *)((s8 *)(cursor0) + (0))) * 2;
+                        (*(u16 *)((s8 *)(drop_entry_offset) + (((u32)rowDrops)))) = (u16) ((*(u16 *)((s8 *)(drop_entry_offset) + (((u32)rowDrops)))) | 0x8000);
                     }
                 } else {
                     index += 1;
                 }
                 cursor0 += 0x12;
-                var_s4_619 += 0x12;
+                entry_cursor_or_index += 0x12;
             }
             if (index < count) goto first_row;
         }
-        var_s4_619 = (s32)section1;
-        var_s8_613 = 9;
-        var_s7_947 = 0;
+        entry_cursor_or_index = (s32)section1;
+        placement_y_or_enemy_count = 9;
+        player_legion_count = 0;
         index = 0;
         if (count != 0) {
             cursor1 = (void *)0xFF;
-            var_a2_952 = ((u32)D_801969BA);
+            legion_members_base = ((u32)D_801969BA);
             bounds = g_map_unit_ptrs;
-            cursor0 = (void *)(var_s4_619 + 2);
+            cursor0 = (void *)(entry_cursor_or_index + 2);
             do {
-                temp_v1_957 = *(u8 *)var_s4_619;
-                if (temp_v1_957 != 0) {
-                    temp_a0_960 = (*(u8 *)((s8 *)(cursor0) + (0)));
-                    temp_a1_964 = temp_a0_960 >= 0x1EU;
-                    if (temp_v1_957 != priorGroup) {
-                        priorGroup = (s32) temp_v1_957;
-                        var_s6_610 = 0;
-                        if (temp_a1_964 & 0xFF) {
-                            var_s8_613 += 1;
+                legion_group_id = *(u8 *)entry_cursor_or_index;
+                if (legion_group_id != 0) {
+                    row_unit_slot = (*(u8 *)((s8 *)(cursor0) + (0)));
+                    is_enemy_unit = row_unit_slot >= 0x1EU;
+                    if (legion_group_id != priorGroup) {
+                        priorGroup = (s32) legion_group_id;
+                        group_slot_or_end = 0;
+                        if (is_enemy_unit & 0xFF) {
+                            placement_y_or_enemy_count += 1;
                         } else {
-                            var_s7_947 += 1;
+                            player_legion_count += 1;
                         }
-                        temp_a0_651 = 1;
-                        var_v1_975 = 0xB;
+                        work_value = 1;
+                        legion_scan_offset = 0xB;
 loop_105:
-                        if ((*(u8 *)(D_801969B9 + (var_v1_975))) & 1) {
-                            temp_a0_651 += 1;
-                            var_v1_975 += 0xB;
-                            if (temp_a0_651 >= 0xA) {
-                                var_s2_609 = -1;
+                        if ((*(u8 *)(D_801969B9 + (legion_scan_offset))) & 1) {
+                            work_value += 1;
+                            legion_scan_offset += 0xB;
+                            if (work_value >= 0xA) {
+                                legion_slot_index = -1;
                             } else {
                                 goto loop_105;
                             }
                         } else {
-                            var_s2_609 = temp_a0_651;
+                            legion_slot_index = work_value;
                         }
-                        temp_v0_990 = *(u8 *)((u32)D_8018F481);
-                        temp_v1_429 = (temp_v0_990 == 0x40) | (temp_v0_990 == 0x42);
-                        if (temp_v1_429 != 0) {
-                            var_s2_609 &= 0 - (*(u8 *)var_s4_619 != 4);
+                        legion_scenario_id = *(u8 *)((u32)D_8018F481);
+                        scratch_calc = (legion_scenario_id == 0x40) | (legion_scenario_id == 0x42);
+                        if (scratch_calc != 0) {
+                            legion_slot_index &= 0 - (*(u8 *)entry_cursor_or_index != 4);
                         }
-                        var_v0_997 = var_s2_609 * 2;
-                        (*(u8 *)(D_801969B9 + ((((var_v0_997 + var_s2_609) * 4) - var_s2_609)))) = (temp_a1_964 & 0xFF) ? 0x81 : 1;
-                        temp_a0_1019 = var_s2_609 * 0xB;
-                        (*(s8 *)(D_801969BF + (temp_a0_1019))) = 0;
-                        temp_v0_62 = *(u8 *)((s8 *)cursor0 - 1);
-                        (*(u8 *)(D_801969BA + (temp_a0_1019))) = (u32)cursor1;
-                        (*(u8 *)(D_801969BB + (temp_a0_1019))) = (u32)cursor1;
-                        (*(u8 *)(D_801969BC + (temp_a0_1019))) = (u32)cursor1;
-                        (*(u8 *)(D_801969BD + (temp_a0_1019))) = (u32)cursor1;
-                        (*(u8 *)(D_801969BE + (temp_a0_1019))) = (u32)cursor1;
-                        (*(u8 *)(D_801969C0 + (temp_a0_1019))) = temp_v0_62;
-                        *(u8 *)(temp_a0_1019 + var_a2_952 + var_s6_610) = (*(u8 *)((s8 *)(cursor0) + (0)));
-                        var_s6_610 += 1;
-                        if (temp_a1_964 & 0xFF) {
-                            (*(s8 *)((u8 *)g_legion_records + (temp_a0_1019))) = var_s8_613;
+                        legion_slot_twice = legion_slot_index * 2;
+                        (*(u8 *)(D_801969B9 + ((((legion_slot_twice + legion_slot_index) * 4) - legion_slot_index)))) = (is_enemy_unit & 0xFF) ? 0x81 : 1;
+                        legion_entry_offset = legion_slot_index * 0xB;
+                        (*(s8 *)(D_801969BF + (legion_entry_offset))) = 0;
+                        stream_byte_val = *(u8 *)((s8 *)cursor0 - 1);
+                        (*(u8 *)(D_801969BA + (legion_entry_offset))) = (u32)cursor1;
+                        (*(u8 *)(D_801969BB + (legion_entry_offset))) = (u32)cursor1;
+                        (*(u8 *)(D_801969BC + (legion_entry_offset))) = (u32)cursor1;
+                        (*(u8 *)(D_801969BD + (legion_entry_offset))) = (u32)cursor1;
+                        (*(u8 *)(D_801969BE + (legion_entry_offset))) = (u32)cursor1;
+                        (*(u8 *)(D_801969C0 + (legion_entry_offset))) = stream_byte_val;
+                        *(u8 *)(legion_entry_offset + legion_members_base + group_slot_or_end) = (*(u8 *)((s8 *)(cursor0) + (0)));
+                        group_slot_or_end += 1;
+                        if (is_enemy_unit & 0xFF) {
+                            (*(s8 *)((u8 *)g_legion_records + (legion_entry_offset))) = placement_y_or_enemy_count;
                         } else {
-                            (*(s8 *)((u8 *)g_legion_records + (temp_a0_1019))) = var_s7_947;
+                            (*(s8 *)((u8 *)g_legion_records + (legion_entry_offset))) = player_legion_count;
                         }
-                        temp_v1_1061 = (*(s32 **)((s8 *)(((*(u8 *)((s8 *)(cursor0) + (0))) * 4)) + (((u32)bounds))));
-                        *temp_v1_1061 |= 0x40;
-                        temp_v1_1068 = (*(s32 **)((s8 *)(((*(u8 *)((s8 *)(cursor0) + (0))) * 4)) + (((u32)bounds))));
-                        *temp_v1_1068 |= 0x80;
-                        temp_v0_1076 = (*(u8 *)((s8 *)(cursor0) + (0))) * 0x19;
-                        (*(s8 *)(D_801971F1 + (temp_v0_1076))) = (s8) ((*(u8 *)(D_801971F1 + (temp_v0_1076))) | 2);
-                        if (temp_a1_964 & 0xFF) {
-                            sp88 = var_a2_952;
+                        leader_unit_flags = (*(s32 **)((s8 *)(((*(u8 *)((s8 *)(cursor0) + (0))) * 4)) + (((u32)bounds))));
+                        *leader_unit_flags |= 0x40;
+                        leader_unit_state = (*(s32 **)((s8 *)(((*(u8 *)((s8 *)(cursor0) + (0))) * 4)) + (((u32)bounds))));
+                        *leader_unit_state |= 0x80;
+                        leader_squad_offset = (*(u8 *)((s8 *)(cursor0) + (0))) * 0x19;
+                        (*(s8 *)(D_801971F1 + (leader_squad_offset))) = (s8) ((*(u8 *)(D_801971F1 + (leader_squad_offset))) | 2);
+                        if (is_enemy_unit & 0xFF) {
+                            saved_legion_members_base = legion_members_base;
                             func_00121DA8((*(void **)((s8 *)(((*(u8 *)((s8 *)(cursor0) + (0))) * 4)) + (((u32)bounds)))));
                             goto block_118;
                         } else {
                             goto block_118;
                         }
                     } else {
-                        *(u8 *)((var_s2_609 * 0xB) + var_a2_952 + var_s6_610) = temp_a0_960;
-                        temp_v1_1107 = (*(s32 **)((s8 *)(((*(u8 *)((s8 *)(cursor0) + (0))) * 4)) + (((u32)bounds))));
-                        *temp_v1_1107 |= 0x40;
-                        temp_v0_1115 = (*(u8 *)((s8 *)(cursor0) + (0))) * 0x19;
-                        var_s6_610 += 1;
-                        (*(s8 *)(D_801971F1 + (temp_v0_1115))) = (s8) ((*(u8 *)(D_801971F1 + (temp_v0_1115))) & 0xFD);
+                        *(u8 *)((legion_slot_index * 0xB) + legion_members_base + group_slot_or_end) = row_unit_slot;
+                        member_unit_flags = (*(s32 **)((s8 *)(((*(u8 *)((s8 *)(cursor0) + (0))) * 4)) + (((u32)bounds))));
+                        *member_unit_flags |= 0x40;
+                        member_squad_offset = (*(u8 *)((s8 *)(cursor0) + (0))) * 0x19;
+                        group_slot_or_end += 1;
+                        (*(s8 *)(D_801971F1 + (member_squad_offset))) = (s8) ((*(u8 *)(D_801971F1 + (member_squad_offset))) & 0xFD);
                         goto block_118;
                     }
                 } else {
@@ -757,43 +715,43 @@ block_118:
                     index += 1;
                 }
                 cursor0 += 0x12;
-                var_s4_619 += 0x12;
+                entry_cursor_or_index += 0x12;
             } while (index < count);
         }
         index = 0;
-        var_s4_619 = (s32)g_map_unit_ptrs;
+        entry_cursor_or_index = (s32)g_map_unit_ptrs;
         activeValue = 0xB;
         group_row = (u8 *)g_legion_records;
-        var_s0_1138 = 0;
+        legion_stride_offset = 0;
         do {
-            if ((*(u8 *)(D_801969B9 + var_s0_1138)) & 1) {
-                (*(s8 *)(D_801969C1 + (var_s0_1138))) = func_001291B4(group_row);
-                (*(s8 *)(D_801969C2 + (var_s0_1138))) = (s8) (activeValue - func_0012E8EC((*(RuntimeUnit **)((s8 *)(((*(u8 *)(D_801969BA + (var_s0_1138))) * 4)) + (((u32)var_s4_619))))));
+            if ((*(u8 *)(D_801969B9 + legion_stride_offset)) & 1) {
+                (*(s8 *)(D_801969C1 + (legion_stride_offset))) = stage_legion_get_movement_type(group_row);
+                (*(s8 *)(D_801969C2 + (legion_stride_offset))) = (s8) (activeValue - func_0012E8EC((*(RuntimeUnit **)((s8 *)(((*(u8 *)(D_801969BA + (legion_stride_offset))) * 4)) + (((u32)entry_cursor_or_index))))));
             }
             group_row += 0xB;
             index += 1;
-            var_s0_1138 += 0xB;
+            legion_stride_offset += 0xB;
         } while (index < 0xA);
         boot_command_stream_resource_node_dispatch(0x021AE74C, 0, -0x11);
         if (func_00130794() != 0) {
             *(s8 *)((u32)D_80190F81) = 0x1E;
-            var_s4_619 = 0;
+            entry_cursor_or_index = 0;
             activeValue = 0x1C;
             cursor1 = (u8 *)((u32)D_801971FD);
-            var_s0_1183 = 0;
+            squad_flag_offset = 0;
             do {
-                if ((*(u8 *)(D_801971F1 + (var_s0_1183))) & 1) {
-                    var_a0_1191 = 0;
-                    var_v1_1192 = cursor1;
+                if ((*(u8 *)(D_801971F1 + (squad_flag_offset))) & 1) {
+                    item_slot_index = 0;
+                    item_slot_ptr = cursor1;
 loop_130:
-                    var_a0_1191 += 1;
-                    if (*var_v1_1192 == 0) {
-                        *var_v1_1192 = activeValue;
+                    item_slot_index += 1;
+                    if (*item_slot_ptr == 0) {
+                        *item_slot_ptr = activeValue;
                         func_00130E60(0x1C, 1);
                         cursor1 += 0x19;
                     } else {
-                        var_v1_1192 += 1;
-                        if (var_a0_1191 >= 0xA) {
+                        item_slot_ptr += 1;
+                        if (item_slot_index >= 0xA) {
                             goto block_133;
                         }
                         goto loop_130;
@@ -802,58 +760,58 @@ loop_130:
 block_133:
                     cursor1 += 0x19;
                 }
-                var_s4_619 += 1;
-                var_s0_1183 += 0x19;
-            } while (var_s4_619 < 0x1E);
-            var_s4_619 = 0;
-            var_s3_1215 = (u8 *)((u32)D_801971F2);
-            var_s5_1216 = 0;
+                entry_cursor_or_index += 1;
+                squad_flag_offset += 0x19;
+            } while (entry_cursor_or_index < 0x1E);
+            entry_cursor_or_index = 0;
+            squad_members_row = (u8 *)((u32)D_801971F2);
+            equip_squad_offset = 0;
             do {
-                if ((*(u8 *)(D_801971F1 + (var_s5_1216))) & 1) {
-                    var_s2_1224 = var_s3_1215;
-                    var_s6_610 = (u32)(var_s3_1215 + 5);
+                if ((*(u8 *)(D_801971F1 + (equip_squad_offset))) & 1) {
+                    squad_member_ptr = squad_members_row;
+                    group_slot_or_end = (u32)(squad_members_row + 5);
                     do {
-                        temp_a0_1227 = *var_s2_1224;
-                        if ((temp_a0_1227 != 0) & (temp_a0_1227 < 0x64U)) {
-                            temp_s0_1234 = temp_a0_1227 * 0x38;
-                            temp_s1_1240 = (*(u8 *)(D_80193BD1 + (temp_s0_1234))) * 0x48;
-                            func_00131B50((*(u16 *)(D_80187C42 + (temp_s1_1240))));
-                            func_00131B50((*(u16 *)(D_80187C44 + (temp_s1_1240))));
-                            func_00131B50((*(u16 *)(D_80187C46 + (temp_s1_1240))));
-                            func_00131B50((*(u16 *)(D_80187C48 + (temp_s1_1240))));
-                            func_00131B50((*(u16 *)(D_80193BEA + (temp_s0_1234))));
-                            func_00131B50((*(u16 *)(D_80193BEC + (temp_s0_1234))));
-                            func_00131B50((*(u16 *)(D_80193BEE + (temp_s0_1234))));
-                            func_00131B50((*(u16 *)(D_80193BF0 + (temp_s0_1234))));
+                        member_char_id = *squad_member_ptr;
+                        if ((member_char_id != 0) & (member_char_id < 0x64U)) {
+                            char_record_offset = member_char_id * 0x38;
+                            class_equip_offset = (*(u8 *)(D_80193BD1 + (char_record_offset))) * 0x48;
+                            inventory_add_and_equip_equipment((*(u16 *)(D_80187C42 + (class_equip_offset))));
+                            inventory_add_and_equip_equipment((*(u16 *)(D_80187C44 + (class_equip_offset))));
+                            inventory_add_and_equip_equipment((*(u16 *)(D_80187C46 + (class_equip_offset))));
+                            inventory_add_and_equip_equipment((*(u16 *)(D_80187C48 + (class_equip_offset))));
+                            inventory_add_and_equip_equipment((*(u16 *)(D_80193BEA + (char_record_offset))));
+                            inventory_add_and_equip_equipment((*(u16 *)(D_80193BEC + (char_record_offset))));
+                            inventory_add_and_equip_equipment((*(u16 *)(D_80193BEE + (char_record_offset))));
+                            inventory_add_and_equip_equipment((*(u16 *)(D_80193BF0 + (char_record_offset))));
                         }
-                        var_s2_1224 += 1;
-                    } while ((s32)var_s2_1224 < (s32)var_s6_610);
+                        squad_member_ptr += 1;
+                    } while ((s32)squad_member_ptr < (s32)group_slot_or_end);
                 }
-                var_s3_1215 += 0x19;
-                var_s4_619 += 1;
-                var_s5_1216 += 0x19;
-            } while (var_s4_619 < 0x1E);
+                squad_members_row += 0x19;
+                entry_cursor_or_index += 1;
+                equip_squad_offset += 0x19;
+            } while (entry_cursor_or_index < 0x1E);
             if ((*(u8 *)((u32)D_8018F481) == 0x41) && (*(u8 *)((u32)D_802172BC) != 0xFF)) {
-                var_s7_1294 = 0;
-                var_s6_610 = (u32)D_802172BC + 1;
-                var_s5_1296 = (u8 *)((u32)D_802172BC);
+                bonus_char_offset = 0;
+                group_slot_or_end = (u32)D_802172BC + 1;
+                bonus_class_ptr = (u8 *)((u32)D_802172BC);
                 do {
-                    var_s4_619 = *(u8 *)var_s6_610;
-                    temp_s3_1299 = *var_s5_1296;
-                    var_s2_1301 = 0;
-                    if (var_s4_619 != 0) {
+                    entry_cursor_or_index = *(u8 *)group_slot_or_end;
+                    bonus_class_id = *bonus_class_ptr;
+                    spawn_copy_index = 0;
+                    if (entry_cursor_or_index != 0) {
                         do {
                             new_character_index = 1;
                             if (*(u8 *)((u32)D_80193C09) != 0) {
-                                var_v1_1307 = 0x38;
+                                free_char_offset = 0x38;
                                 do {
-                                    var_v1_1307 += 0x38;
+                                    free_char_offset += 0x38;
                                     new_character_index += 1;
-                                } while ((*(u8 *)(D_80193BD1 + (var_v1_1307))) != 0);
+                                } while ((*(u8 *)(D_80193BD1 + (free_char_offset))) != 0);
                             }
                             new_character = &g_player_character_records[new_character_index];
-                            (*(u8 *)((s8 *)(new_character) + (0x11))) = temp_s3_1299;
-                            (*(u8 *)((s8 *)(new_character) + (0x12))) = temp_s3_1299;
+                            (*(u8 *)((s8 *)(new_character) + (0x11))) = bonus_class_id;
+                            (*(u8 *)((s8 *)(new_character) + (0x12))) = bonus_class_id;
                             character_init_stats_to_level(&new_character->record, (*(u8 *)((s8 *)((void *)((u32)D_801F1035)) + (0))));
                             (*(s16 *)((s8 *)(new_character) + (0x30))) = 0;
                             (*(s16 *)((s8 *)(new_character) + (0x2E))) = 0;
@@ -866,17 +824,17 @@ block_133:
                             (*(s8 *)((s8 *)(new_character) + (0x37))) = 0;
                             (*(s8 *)((s8 *)(new_character) + (0x36))) = 0;
                             (*(s8 *)((s8 *)(new_character) + (0x35))) = 0;
-                            var_s2_1301 += 1;
-                            func_00131B50((*(u16 *)(D_80187C42 + (((*(u8 *)((s8 *)(new_character) + (0x11))) * 0x48)))));
-                            func_00131B50((*(u16 *)(D_80187C44 + (((*(u8 *)((s8 *)(new_character) + (0x11))) * 0x48)))));
-                            func_00131B50((*(u16 *)(D_80187C46 + (((*(u8 *)((s8 *)(new_character) + (0x11))) * 0x48)))));
-                            func_00131B50((*(u16 *)(D_80187C48 + (((*(u8 *)((s8 *)(new_character) + (0x11))) * 0x48)))));
-                        } while (var_s2_1301 < (s32) var_s4_619);
+                            spawn_copy_index += 1;
+                            inventory_add_and_equip_equipment((*(u16 *)(D_80187C42 + (((*(u8 *)((s8 *)(new_character) + (0x11))) * 0x48)))));
+                            inventory_add_and_equip_equipment((*(u16 *)(D_80187C44 + (((*(u8 *)((s8 *)(new_character) + (0x11))) * 0x48)))));
+                            inventory_add_and_equip_equipment((*(u16 *)(D_80187C46 + (((*(u8 *)((s8 *)(new_character) + (0x11))) * 0x48)))));
+                            inventory_add_and_equip_equipment((*(u16 *)(D_80187C48 + (((*(u8 *)((s8 *)(new_character) + (0x11))) * 0x48)))));
+                        } while (spawn_copy_index < (s32) entry_cursor_or_index);
                     }
-                    var_s7_1294 += 2;
-                    var_s6_610 += 2;
-                    var_s5_1296 += 2;
-                } while ((*(u8 *)(D_802172BC + (var_s7_1294))) != 0xFF);
+                    bonus_char_offset += 2;
+                    group_slot_or_end += 2;
+                    bonus_class_ptr += 2;
+                } while ((*(u8 *)(D_802172BC + (bonus_char_offset))) != 0xFF);
             }
             if ((u32) (*(u8 *)((u32)D_8018F481) - 0x3F) < 2U) {
                 func_00130E60(1, 0);
@@ -887,7 +845,7 @@ block_133:
                 func_00130E60(8, 0);
                 func_00130E60(8, 0);
                 func_00130E60(0x16, 0);
-                var_a0_1417 = 0x16;
+                final_item_id = 0x16;
             } else {
                 func_00130E60(2, 0);
                 func_00130E60(2, 0);
@@ -920,9 +878,9 @@ block_133:
                 func_00130E60(0x16, 0);
                 func_00130E60(0x16, 0);
                 func_00130E60(0x17, 0);
-                var_a0_1417 = 0x17;
+                final_item_id = 0x17;
             }
-            func_00130E60(var_a0_1417, 0);
+            func_00130E60(final_item_id, 0);
         }
     }
     func_00128E80();

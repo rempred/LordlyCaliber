@@ -6,7 +6,7 @@
 extern int class_get_row_attack_id(int, int, int);
 extern int class_get_row_attack_count(int, int, int);
 extern int attack_get_category(int);
-extern u8 func_0004440c(u8 *, s32, s32, s32, u8, u16, u16, u16, u16);
+extern u8 attack_resolve_effective_category(u8 *, s32, s32, s32, u8, u16, u16, u16, u16);
 extern u16 func_001535A4(u8, u8, u8), func_00152FBC(u8, u8, u8), func_001532B0(u8, u8, u8);
 
 extern u8 D_8018AA83[][16];
@@ -75,7 +75,7 @@ s32 func_001A215C(u8 group_index, u8 direction)
                 }
             }
             action = class_get_row_attack_id(primary, secondary, position);
-            func_0004440c(
+            attack_resolve_effective_category(
                 &action, primary, secondary, action, g_player_character_records[member].record.element,
                 g_player_character_records[member].record.equipment_slot_0, g_player_character_records[member].record.equipment_slot_1,
                 g_player_character_records[member].record.equipment_slot_2, g_player_character_records[member].record.equipment_slot_3);

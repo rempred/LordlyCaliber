@@ -1,6 +1,5 @@
 #include "game/loader_scene.h"
-#include "common/types.h"
-extern u8 *g_cutscene_scene_manager;
+#include "game/cutscene_scene.h"
 void *resource_free(void *pointer);
 void func_0029BDF8(s32 slot)
 {
@@ -13,9 +12,9 @@ void func_0029BDF8(s32 slot)
         end = slot + 1;
     }
     for (index = start; index < end; index++) {
-        u8 *actor = ((u8 **)(g_cutscene_scene_manager + 0x18))[index];
-        resource_free(((void **)(g_cutscene_scene_manager + 0x248))[index]);
-        ((void **)(g_cutscene_scene_manager + 0x248))[index] = 0;
+        u8 *actor = (u8 *)g_cutscene_scene_manager->actors[index];
+        resource_free(g_cutscene_scene_manager->field_0248[index]);
+        g_cutscene_scene_manager->field_0248[index] = 0;
         if (actor) {
             for (component = 0; component < 3; component++)
                 *(actor + component + 0x142) = 0xFF;

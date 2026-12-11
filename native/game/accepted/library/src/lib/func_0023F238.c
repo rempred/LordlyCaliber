@@ -24,7 +24,7 @@ void func_00050604(void);
 void func_0004ef34(void *, s32, s32);
 
 #define COMMAND(first_word, second_word) { \
-    CombatDrawCommand *command = D_800E9BA0++; \
+    CombatDrawCommand *command = g_display_list_cursor++; \
     command->first = (first_word); \
     command->second = (second_word); \
 }

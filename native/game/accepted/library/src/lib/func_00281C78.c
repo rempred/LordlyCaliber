@@ -5,7 +5,7 @@ extern u8 D_800E7A32;
 
 extern void func_00283664(void);
 extern s32 func_00284288(void);
-extern void func_00299740(void);
+extern void cutscene_panel_update_active(void);
 extern void func_0028B788(void);
 extern void func_00290CF8(void);
 
@@ -22,7 +22,7 @@ void func_00281C78(s32 slot)
         *flags = previous | 2;
     }
 
-    func_00299740();
+    cutscene_panel_update_active();
     func_0028B788();
     func_00290CF8();
 }

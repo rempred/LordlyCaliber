@@ -7,8 +7,8 @@ typedef struct {
     u16 total;
 } ListD03;
 extern u16 g_equipment_inventory[][2];
-u16 func_000bb47c(s32, s32, s32);
-u16 func_000bb34c(s32 a, u8 item, u8 c);
+u16 army_org_get_character_equipment(s32, s32, s32);
+u16 army_org_get_default_equipment_slot(s32 a, u8 item, u8 c);
 u16 func_000bc718(u16);
 
 void func_000d1564(u8 item) {
@@ -20,12 +20,12 @@ void func_000d1564(u8 item) {
         (*(s32 *)((u8 *)(g_army_org_workspace) + (0x24FC))) = 0;
         ARMY_ORG_WORKSPACE->field_1DED = 1;
     } else {
-        sel = func_000bb47c(0, item, g_army_org_workspace[0x1E21]);
+        sel = army_org_get_character_equipment(0, item, g_army_org_workspace[0x1E21]);
         if (sel == 0) {
             (*(s32 *)((u8 *)(g_army_org_workspace) + (0x24FC))) = 0;
             ARMY_ORG_WORKSPACE->field_1DED = 1;
         } else {
-            (*(s32 *)((u8 *)(g_army_org_workspace) + (0x24FC))) = func_000bb34c(0, item, g_army_org_workspace[0x1E21]);
+            (*(s32 *)((u8 *)(g_army_org_workspace) + (0x24FC))) = army_org_get_default_equipment_slot(0, item, g_army_org_workspace[0x1E21]);
             ARMY_ORG_WORKSPACE->field_1DED = func_000bc718(sel);
         }
     }

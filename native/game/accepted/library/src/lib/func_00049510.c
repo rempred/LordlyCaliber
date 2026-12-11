@@ -9,6 +9,7 @@ extern u8 D_80197AE6;
 extern s32 D_801971E8;
 extern u8 D_801969B4;
 extern s32 D_80193674;
+extern void bzero(void *, s32);
 void func_00049510(void) {
     D_80196AEC = 0;
     D_801936E0 = 0;

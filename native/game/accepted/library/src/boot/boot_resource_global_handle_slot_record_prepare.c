@@ -41,7 +41,7 @@ extern Scene g_state_slot_records[];
 typedef signed int s32;
 extern u16 D_800E810E;
 extern s32 D_800C4C20;
-extern inline u16 SceneFindFree(void) {
+static inline u16 SceneFindFree(void) {
     u16 i;
     for (i = 0; i < 6; i++) {
         if (!(g_state_slot_records[i].flags & 0x8000)) {
@@ -50,7 +50,7 @@ extern inline u16 SceneFindFree(void) {
     }
     for (;;);
 }
-extern inline u16 SceneFindAfterLast(void) {
+static inline u16 SceneFindAfterLast(void) {
     s16 i;
     for (i = 4; i >= 0; i--) {
         if (g_state_slot_records[i].flags & 0x8000) {

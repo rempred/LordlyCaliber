@@ -4,6 +4,6 @@
 #include "common/types.h"
 
 /* Returns the resource base and writes the byte address after its image data. */
-u8 *func_00291130(u8 **payload_end);
+u8 *cutscene_panel_load_resource(u8 **payload_end);
 
 #endif

@@ -8,7 +8,7 @@ typedef struct {
 } PeerSlot;
 
 extern PeerSlot g_state_slot_records[];
-void func_00008388(unsigned int slot);
+void func_00008388(s32 slot);
 
 void func_00007600(int target)
 {
