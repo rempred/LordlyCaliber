@@ -1,5 +1,7 @@
 #include "app/agent_structured.h"
 #include "engine/event_authoring.h"
+#include "engine/event_lifter.h"
+#include "engine/event_simulator.h"
 #include "engine/new_campaign.h"
 #include "engine/scene_actions.h"
 #include <QFile>
@@ -698,20 +700,77 @@ bool tryStructuredStoryOp(Project &p, const QJsonObject &o, QJsonValue &out, boo
                                          {"missionName", ev.missionName(row)},
                                          {"scenarioKeys", scenKeys},
                                          {"authoringSupported", EventAuthoring::supported(row)},
+                                         {"isWorldMapRow", EventAuthoring::isWorldMapRow(row)},
+                                         {"isCampaignGlobalRow", EventAuthoring::isCampaignGlobalRow(row)},
                                          {"customMissionSlot", SceneEvents::customMissionRow(row)}};
+            if (o.contains("liftEntry")) {
+                const int lGroup = agentBoundedInt(o["liftGroup"], "liftGroup", 0, 5);
+                const int lEntry = agentBoundedInt(o["liftEntry"], "liftEntry", 0, 65534);
+                const auto lifted = EventLifter::lift(ev.program(row), row, lGroup, lEntry);
+                QJsonObject lo{{"ok", lifted.ok}};
+                if (lifted.ok) lo["tree"] = lifted.tree;
+                else {
+                    lo["reason"] = lifted.reason;
+                    QJsonArray uArr;
+                    for (int off : lifted.unsupportedOffsets) uArr.append(off);
+                    lo["unsupportedOffsets"] = uArr;
+                }
+                res["lifted"] = lo;
+            }
         }
         if (o["includeCatalog"].toBool(false)) {
             QJsonObject triggers, conditions, actions;
             const auto trMap = EventAuthoring::triggers();
             for (auto it = trMap.cbegin(); it != trMap.cend(); ++it)
                 triggers[QString::number(it.key())] = it.value();
-            const auto condMap = EventAuthoring::conditions();
-            for (auto it = condMap.cbegin(); it != condMap.cend(); ++it)
-                conditions[it.key()] = it.value();
+            for (const auto &ct : EventAuthoring::conditionTypes())
+                conditions[ct.type] = QJsonObject{{"name", ct.name}, {"group", ct.group}};
             for (const auto &at : EventAuthoring::actionTypes())
                 actions[at.type] = QJsonObject{{"name", at.name}, {"group", at.group}};
             res["catalog"] = QJsonObject{
                 {"triggers", triggers}, {"conditions", conditions}, {"actions", actions}};
+        }
+        out = res;
+        return true;
+    }
+
+    if (op == "event.check") {
+        agentRequireRev0(p, op);
+        p.loadSceneEvents();
+        p.loadScenePrograms();
+        p.loadScenarios();
+        const auto &ev = *p.sceneEvents();
+        const auto &sp = *p.scenePrograms();
+        QJsonObject res;
+        const bool runDiag = o["diagnostics"].toBool(true);
+        if (o.contains("row")) {
+            const int row = agentBoundedInt(o["row"], "row", 0, SceneEvents::rowCapacity - 1);
+            const auto state = o.contains("state") && o["state"].isObject()
+                                   ? EventSimulationState::fromJson(o["state"].toObject())
+                                   : EventSimulationState{};
+            EventSimulationResult sim;
+            if (EventAuthoring::isWorldMapRow(row)) {
+                const int loc = agentBoundedInt(o["location"], "location", 0, 53);
+                sim = EventSimulator::simulateWorldLocation(p.rom(), ev, row, loc, state);
+            } else {
+                const int group = o.contains("group") ? agentBoundedInt(o["group"], "group", 0, 5) : 0;
+                const int entry = o.contains("entry") ? agentBoundedInt(o["entry"], "entry", 0, 65534) : -1;
+                sim = EventSimulator::simulateGroup(p.rom(), ev, row, group, state, entry);
+            }
+            res["simulation"] = sim.toJson();
+        }
+        if (runDiag) {
+            const int onlyRow = o.contains("row") && !o["allRowsDiagnostics"].toBool(false)
+                                    ? agentBoundedInt(o["row"], "row", 0, SceneEvents::rowCapacity - 1)
+                                    : -1;
+            int templateCount = 556;
+            if (p.scenarios() && p.hasClassData()) {
+                templateCount = int(p.scenarios()->plan(p.classData()).enemies.size() / 35);
+            }
+            const auto diags = EventSimulator::diagnostics(p.rom(), ev, sp, templateCount, onlyRow);
+            QJsonArray dArr;
+            for (const auto &d : diags) dArr.append(d.toJson());
+            res["diagnostics"] = dArr;
         }
         out = res;
         return true;
@@ -777,7 +836,7 @@ bool tryStructuredStoryOp(Project &p, const QJsonObject &o, QJsonValue &out, boo
             if (!tg["trigger"].isObject())
                 throw Error("trigger.trigger must be an object");
             ev.setTrigger(agentBoundedInt(tg["row"], "row", 0, SceneEvents::rowCapacity - 1),
-                          agentBoundedInt(tg["entry"], "entry", 0, 255), tg["trigger"].toObject(),
+                          agentBoundedInt(tg["entry"], "entry", 0, 65534), tg["trigger"].toObject(),
                           sp);
         }
         if (o.contains("restoreFlags"))

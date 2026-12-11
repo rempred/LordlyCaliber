@@ -8,15 +8,22 @@ namespace lordly {
 struct EventActionType {
     QString type, name, group;
 };
+struct EventConditionType {
+    QString type, name, group;
+};
 // Compiles structured events into the existing VM. Original code never moves.
 class EventAuthoring {
   public:
     static bool supported(int row);
     static bool newMissionSlot(int row);
+    static bool isWorldMapRow(int row);
+    static bool isCampaignGlobalRow(int row);
     static QJsonArray missionTemplates(int battlefield, int location, int completionFlag,
                                        int openingScene = -1, int victoryScene = -1);
     static QMap<int, QString> triggers();
     static QMap<QString, QString> conditions();
+    static QVector<EventConditionType> conditionTypes();
+    static QVector<EventConditionType> conditionTypesFor(int group);
     static QMap<QString, QString> actions();
     static bool endsHandler(const QString &type);
     static bool fallsThrough(const QJsonArray &nodes);

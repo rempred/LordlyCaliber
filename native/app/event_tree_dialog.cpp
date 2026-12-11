@@ -2,6 +2,7 @@
 #include "app/cutscene_editor.h"
 #include "engine/event_authoring.h"
 #include "engine/event_flow.h"
+#include "engine/event_simulator.h"
 #include "engine/new_campaign.h"
 #include "engine/event_script.h"
 #include "engine/squad_members.h"
@@ -207,10 +208,32 @@ QString chooseAction(QWidget *parent, int eventRow, int triggerGroup) {
 QJsonObject conditionDefault(QString type="flag"){
     if(type=="all"||type=="any")return {{"type",type},{"conditions",QJsonArray{conditionDefault()}}};
     if(type=="not")return {{"type",type},{"condition",conditionDefault()}};
+    if(type=="itemCount")return {{"type",type},{"inventory","consumable"},{"item",1},{"comparison",14},{"value",1}};
+    if(type=="characterInArmy")return {{"type",type},{"character",1},{"requireAlive",true},{"comparison",10},{"value",1}};
+    if(type=="characterAlignment")return {{"type",type},{"character",1},{"comparison",14},{"value",50}};
+    if(type=="worldRoad")return {{"type",type},{"road",1},{"comparison",10},{"value",1}};
+    if(type=="townOwner")return {{"type",type},{"town",1},{"owner","player"},{"comparison",10},{"value",1}};
+    if(type=="calendar")return {{"type",type},{"field","month"},{"comparison",10},{"value",1}};
+    if(type=="goth")return {{"type",type},{"amount",1000},{"comparison",14}};
+    if(type=="random")return {{"type",type},{"chance",50}};
+    if(type=="transientFlag")return {{"type",type},{"flag",0},{"comparison",10},{"value",1}};
     return {{"type",type},{"flag",200},{"value",type=="answer"?255:type=="chaos"?50:1},{"comparison",10}};
 }
 QJsonObject actionDefault(QString type){
     if(type=="if")return {{"type",type},{"condition",conditionDefault()},{"then",QJsonArray{}},{"else",QJsonArray{}}};
+    if(type=="choice")return {{"type",type},{"scene",0},{"branches",QJsonArray{
+        QJsonObject{{"answer",1},{"label","Option 1"},{"nodes",QJsonArray{}}},
+        QJsonObject{{"answer",255},{"label","Option 2"},{"nodes",QJsonArray{}}}}},{"otherwise",QJsonArray{}}};
+    if(type=="giveItem"||type=="takeItem")return {{"type",type},{"inventory","consumable"},{"item",1},{"count",1}};
+    if(type=="chaosDelta")return {{"type",type},{"delta",5}};
+    if(type=="worldRoad")return {{"type",type},{"road",1},{"open",true}};
+    if(type=="worldLocationState")return {{"type",type},{"location",6},{"state",1}};
+    if(type=="townOwner")return {{"type",type},{"town",1},{"owner","player"}};
+    if(type=="sceneSubstitution")return {{"type",type},{"slot","rewardText"},{"index",255},{"value",1}};
+    if(type=="removeCharacter")return {{"type",type},{"character",1},{"side",0}};
+    if(type=="historyEntry")return {{"type",type},{"entry",0}};
+    if(type=="reportSection")return {{"type",type},{"section",0},{"include",true}};
+    if(type=="transientFlag")return {{"type",type},{"flag",0},{"value",1}};
     if(type=="squadState")return {{"type",type},{"squad",1},{"present",true},{"hostile",true}};
     if(type=="startingArmy")return {{"type",type},{"army",0}};
     if(type=="prepareBattlefield")return {{"type",type},{"battlefield",1}};
@@ -219,25 +242,36 @@ QJsonObject actionDefault(QString type){
 }
 QString conditionText(const QJsonObject &n,int row,const SceneEvents *flags=nullptr){const auto type=n["type"].toString();const auto rel=QMap<int,QString>{{10,"="},{11,"≠"},{12,">"},{13,"<"},{14,"≥"},{15,"≤"}}.value(n["comparison"].toInt(10));
     if(type=="flag")return (flags?flags->flagName(n["flag"].toInt(),row):EventScript::flagName(n["flag"].toInt(),row))+" "+rel+" "+(n["value"].toInt()?"ON":"OFF");
+    if(type=="transientFlag")return QString("Transient Flag %1 %2 %3").arg(n["flag"].toInt()).arg(rel,n["value"].toInt(1)?"ON":"OFF");
     if(type=="all"||type=="any"||type=="not")return EventAuthoring::conditions().value(type);
     if(type=="squadState")return "Contacting squad "+rel+" "+QMap<int,QString>{{0,"absent, friendly"},{1,"present, friendly"},{128,"absent, hostile"},{129,"present, hostile"}}.value(n["value"].toInt(1));
+    if(type=="itemCount")return QString("%1 item #%2 count %3 %4").arg(n["inventory"].toString("consumable")).arg(n["item"].toInt()).arg(rel).arg(n["value"].toInt(1));
+    if(type=="characterInArmy")return QString("Character #%1 in army%2 %3 %4").arg(n["character"].toInt()).arg(n["requireAlive"].toBool(true)?" (alive)":"",rel,n["value"].toInt(1)?"Yes":"No");
+    if(type=="characterAlignment")return QString("Character #%1 alignment %2 %3").arg(n["character"].toInt()).arg(rel).arg(n["value"].toInt(50));
+    if(type=="worldRoad")return QString("World road %1 %2 %3").arg(n["road"].toInt()).arg(rel,n["value"].toInt(1)?"Open":"Closed");
+    if(type=="townOwner")return QString("Town %1 owner %2 %3").arg(n["town"].toInt()).arg(n["value"].toInt(1)?"is":"is not",n["owner"].toString("player"));
+    if(type=="calendar")return QString("Calendar %1 %2 %3").arg(n["field"].toString("month"),rel).arg(n["value"].toInt(1));
+    if(type=="goth")return QString("Army Goth %1 %2").arg(n["comparison"].toInt(14)==13?"<":"≥").arg(n["amount"].toInt(n["value"].toInt(1000)));
+    if(type=="random")return n.contains("chance")?QString("Random %1% chance").arg(n["chance"].toInt(50)):QString("Random (0..%1) %2 %3").arg(n["max"].toInt(100)-1).arg(rel).arg(n["value"].toInt(0));
     return EventAuthoring::conditions().value(type)+" "+rel+" "+QString::number(n["value"].toInt());
 }
 class TreeDialog:public QDialog {
   public:
-    Project *project;int row;QJsonObject original;SceneEvents flagState;QJsonObject initialScenePrograms,initialDialogues;QByteArray recruitmentTemplates;QLineEdit *name;QComboBox *trigger,*target,*position,*relative;QWidget *placementWidget=nullptr;QLabel *placementLabel=nullptr;QLabel *placementHint=nullptr;QPushButton *liberationPresetBtn=nullptr;QTreeWidget *tree;QScrollArea *details;QLabel *error;int requestedOpenScene=-1;bool allowOpenInStage=false;int lastCreatedFlag_=-1;
+    Project *project;int row;QJsonObject original;SceneEvents flagState;QJsonObject initialScenePrograms,initialDialogues;QByteArray recruitmentTemplates;QLineEdit *name;QComboBox *trigger,*target,*position,*relative;QWidget *placementWidget=nullptr;QLabel *placementLabel=nullptr;QLabel *placementHint=nullptr;QPushButton *liberationPresetBtn=nullptr;QTreeWidget *tree;QScrollArea *details;QLabel *error;QLabel *sizeBadge=nullptr;int requestedOpenScene=-1;bool allowOpenInStage=false;int lastCreatedFlag_=-1;
     TreeDialog(Project *p,int r,QJsonObject value,QWidget *parent,bool canOpenStage=false):QDialog(parent),project(p),row(r),original(value),flagState(*p->sceneEvents()),allowOpenInStage(canOpenStage){
         p->loadScenePrograms();initialScenePrograms=p->scenePrograms()->json();
         p->loadDialogues();initialDialogues=p->dialogues()->json();
-        setWindowTitle("Edit event logic");resize(1050,740);auto outer=new QVBoxLayout(this);auto when=new QFormLayout;outer->addLayout(when);
+        const auto baseRowBytes=flagState.authoredBase(row);
+        const bool singleGroupRow=(row==1)||(baseRowBytes.size()>=2&&u16(baseRowBytes,0)==2);
+        setWindowTitle("Edit event logic");resize(1080,760);auto outer=new QVBoxLayout(this);auto when=new QFormLayout;outer->addLayout(when);
         name=new QLineEdit(value["name"].toString("New event"));name->setMaxLength(120);name->setObjectName("eventTreeName");when->addRow("Name",name);
-        trigger=new QComboBox;trigger->setObjectName("eventTreeWhen");for(auto [id,label]:EventAuthoring::triggers().asKeyValueRange())if(row!=1||id==0){
+        trigger=new QComboBox;trigger->setObjectName("eventTreeWhen");for(auto [id,label]:EventAuthoring::triggers().asKeyValueRange())if(!singleGroupRow||id==0){
             QString friendly=label;
             if(id==1)friendly+=" (automatic on capture / arrival)";
             else if(id==2)friendly+=" (manual 'Enter' menu command)";
-            trigger->addItem(row==1?QString("New Game"):friendly,id);
+            trigger->addItem(row==1?QString("New Game"):singleGroupRow?QString("Program Entry (Group 0)"):friendly,id);
         }
-        trigger->setCurrentIndex(trigger->findData(row==1?0:value["group"].toInt(3)));when->addRow("Trigger",trigger);target=new QComboBox;target->setObjectName("eventTreeTarget");when->addRow("Target",target);
+        trigger->setCurrentIndex(trigger->findData(singleGroupRow?0:value["group"].toInt(3)));when->addRow("Trigger",trigger);target=new QComboBox;target->setObjectName("eventTreeTarget");when->addRow("Target",target);
         auto refreshTarget=[this](int wanted){target->clear();const int group=trigger->currentData().toInt();for(auto [id,label]:eventTargets(project,row,group).asKeyValueRange())target->addItem(label+(id<0?QString{}:QString(" [%1]").arg(id)),id);
             if(target->findData(wanted)<0)target->addItem(QString("Target ID %1").arg(wanted),wanted);target->setCurrentIndex(target->findData(wanted));target->setEnabled(group>=1&&group<=4);};
         refreshTarget(value["target"].toInt(-1));connect(trigger,&QComboBox::activated,this,[refreshTarget](int){refreshTarget(-1);});
@@ -335,7 +369,14 @@ class TreeDialog:public QDialog {
             if(role=="branch"||(role=="condition"&&parent&&(parent->data(0,Qt::UserRole+1)=="node"||parent->data(0,Qt::UserRole).toJsonObject()["type"]=="not"))){error->setText("Change this condition using its selector.");return;}delete item;});
         auto move=[this](int d){auto item=tree->currentItem();if(!item||item->data(0,Qt::UserRole+1)!="node")return;auto parent=item->parent();if(!parent)parent=tree->invisibleRootItem();const int at=parent->indexOfChild(item),to=at+d;if(to<0||to>=parent->childCount())return;parent->takeChild(at);parent->insertChild(to,item);tree->setCurrentItem(item);};
         connect(up,&QPushButton::clicked,this,[move]{move(-1);});connect(down,&QPushButton::clicked,this,[move]{move(1);});
-        error=new QLabel;error->setWordWrap(true);outer->addWidget(error);auto buttons=new QDialogButtonBox(QDialogButtonBox::Ok|QDialogButtonBox::Cancel);outer->addWidget(buttons);connect(buttons,&QDialogButtonBox::rejected,this,&QDialog::reject);
+        error=new QLabel;error->setWordWrap(true);outer->addWidget(error);
+        auto *footer=new QHBoxLayout;
+        sizeBadge=new QLabel("Ready",this);sizeBadge->setObjectName("eventTreeSizeBadge");sizeBadge->setStyleSheet("QLabel { color:#94a3b8; font-size:11px; }");
+        footer->addWidget(sizeBadge,1);
+        auto *testDraftBtn=new QPushButton("Test draft…",this);testDraftBtn->setObjectName("eventTreeTestDraft");
+        connect(testDraftBtn,&QPushButton::clicked,this,[this]{testDraft();});
+        footer->addWidget(testDraftBtn);
+        auto buttons=new QDialogButtonBox(QDialogButtonBox::Ok|QDialogButtonBox::Cancel);footer->addWidget(buttons);outer->addLayout(footer);connect(buttons,&QDialogButtonBox::rejected,this,&QDialog::reject);
         connect(buttons,&QDialogButtonBox::accepted,this,[this]{try{auto trees=project->sceneEvents()->flagEdits()[QString::number(row)].toObject()["trees"].toArray();const auto value=result();bool found=false;for(int i=0;i<trees.size();++i)if(trees[i].toObject()["id"]==value["id"]){trees[i]=value;found=true;}if(!found)trees<<value;auto events=flagState;events.setTrees(row,trees,*project->scenePrograms());accept();}catch(const std::exception &e){error->setText(QString::fromUtf8(e.what()));}});
         if(tree->topLevelItemCount())tree->setCurrentItem(tree->topLevelItem(0));else showFields();
         auto refresh=new QTimer(this);refresh->setSingleShot(true);
@@ -343,13 +384,63 @@ class TreeDialog:public QDialog {
         connect(tree->model(),&QAbstractItemModel::rowsInserted,this,schedule);
         connect(tree->model(),&QAbstractItemModel::rowsRemoved,this,schedule);
         connect(tree->model(),&QAbstractItemModel::dataChanged,this,schedule);
-        connect(refresh,&QTimer::timeout,this,[this]{rebindBranchWidgets(tree->invisibleRootItem());refreshAnswerLabels(tree->invisibleRootItem());});
+        connect(refresh,&QTimer::timeout,this,[this]{rebindBranchWidgets(tree->invisibleRootItem());refreshAnswerLabels(tree->invisibleRootItem());updateSizeBadge();});
         refreshAnswerLabels(tree->invisibleRootItem());
+        updateSizeBadge();
+    }
+    void updateSizeBadge(){
+        if(!sizeBadge)return;
+        try{
+            const auto draft=result();
+            const auto base=flagState.authoredBase(row);
+            const auto compiled=EventAuthoring::compile(base,row,QJsonArray{draft},{});
+            const int added=compiled.size()-base.size();
+            sizeBadge->setText(QString("Rule bytecode: ~%1 bytes · Row total: %2 / 65,534 bytes").arg(qMax(0,added)).arg(compiled.size()));
+            sizeBadge->setStyleSheet(compiled.size()>56000?"QLabel { color:#fbbf24; font-size:11px; }":"QLabel { color:#94a3b8; font-size:11px; }");
+        }catch(const std::exception &e){
+            sizeBadge->setText(QString("Validation: %1").arg(QString::fromUtf8(e.what())));
+            sizeBadge->setStyleSheet("QLabel { color:#f87171; font-size:11px; }");
+        }
+    }
+    void testDraft(){
+        try{
+            const auto draft=result();
+            const auto base=flagState.authoredBase(row);
+            const auto compiled=EventAuthoring::compile(base,row,QJsonArray{draft},{});
+            const auto entries=EventAuthoring::entries(base,row,QJsonArray{draft},{});
+            const int entry=entries.value(draft["id"].toString(),-1);
+            EventSimulationState st;
+            const int grp=draft["group"].toInt();
+            const int tgt=draft["target"].toInt(-1);
+            if(tgt>=0){if(grp<=2)st.targetTown=tgt;else st.targetSquad=tgt;}
+            const auto sim=EventSimulator::simulateProgram(compiled,row,grp,st,entry,{{entry,draft["id"].toString()}},{{entry,draft["name"].toString()}});
+            QStringList lines;
+            lines<<QString("Status: %1 (%2 steps)").arg(sim.status).arg(sim.totalSteps);
+            for(const auto &sc:sim.scenesPlayed)lines<<QString("Play Cutscene %1").arg(sc.selector);
+            for(auto it=sim.flagChanges.cbegin();it!=sim.flagChanges.cend();++it)lines<<QString("%1 Flag %2").arg(it.value()?"SET":"CLEAR").arg(it.key());
+            for(const auto &ic:sim.itemChanges)lines<<QString("%1 %2 #%3 (count %4)").arg(ic.delta>=0?QString("+%1").arg(ic.delta):QString::number(ic.delta)).arg(ic.inventory).arg(ic.itemId).arg(ic.newCount);
+            for(const auto &rc:sim.recruits)lines<<QString("Recruit template #%1").arg(rc.templateId);
+            if(sim.gothDelta!=0)lines<<QString("Goth %1%2").arg(sim.gothDelta>0?"+":"").arg(sim.gothDelta);
+            if(sim.chaosAfter!=sim.chaosBefore)lines<<QString("Chaos Frame %1 -> %2").arg(sim.chaosBefore).arg(sim.chaosAfter);
+            if(lines.size()==1)lines<<"No side effects triggered under default mock state.";
+            QMessageBox::information(this,"Draft Simulation Result",lines.join("\n"));
+        }catch(const std::exception &e){QMessageBox::warning(this,"Test draft",QString::fromUtf8(e.what()));}
     }
     QJsonObject result()const{auto out=original;if(out["id"].toString().isEmpty())out["id"]=QUuid::createUuid().toString(QUuid::WithoutBraces);out["name"]=name->text().trimmed();out["group"]=trigger->currentData().toInt();out["target"]=target->isEnabled()?target->currentData().toInt():-1;out["after"]=position->currentIndex()==1;if(relative->currentIndex()>0)out["relativeTo"]=QJsonValue::fromVariant(relative->currentData());else out.remove("relativeTo");out["nodes"]=nodes(tree->invisibleRootItem());return out;}
     QJsonArray nodes(QTreeWidgetItem *parent)const{QJsonArray out;for(int i=0;i<parent->childCount();++i)out<<serialize(parent->child(i));return out;}
     QJsonObject serialize(QTreeWidgetItem *item)const{auto n=item->data(0,Qt::UserRole).toJsonObject();const auto type=n["type"].toString();
         if(type=="if"){n["condition"]=serialize(item->child(0));n["then"]=nodes(item->child(1));n["else"]=nodes(item->child(2));}
+        else if(type=="choice"){
+            QJsonArray branches;
+            QJsonArray otherwise;
+            for(int c=0;c<item->childCount();++c){
+                auto *ch=item->child(c);
+                const auto meta=ch->data(0,Qt::UserRole).toJsonObject();
+                if(meta["isOtherwise"].toBool()){otherwise=nodes(ch);}
+                else {QJsonObject b=meta;b["nodes"]=nodes(ch);branches.append(b);}
+            }
+            n["branches"]=branches;n["otherwise"]=otherwise;
+        }
         else if(type=="all"||type=="any")n["conditions"]=nodes(item);else if(type=="not")n["condition"]=serialize(item->child(0));return n;}
     void rebindBranchWidgets(QTreeWidgetItem *parent){
         for(int i=0;i<parent->childCount();++i){
@@ -405,6 +496,25 @@ class TreeDialog:public QDialog {
         item->setFlags(flags);
         title(item);
         const auto type=n["type"].toString();if(type=="if"){append(item,n["condition"].toObject(),"condition");for(const auto &key:{"then","else"}){auto branch=new QTreeWidgetItem(item,{QString(key).toUpper()});branch->setData(0,Qt::UserRole+1,"branch");branch->setFlags((branch->flags()&~Qt::ItemIsDragEnabled)|Qt::ItemIsDropEnabled);attachBranchButtons(branch);for(const auto &v:n[key].toArray())append(branch,v.toObject(),"node");}}
+        else if(type=="choice"){
+            for(const auto &bv:n["branches"].toArray()){
+                const auto b=bv.toObject();
+                const int ans=b["answer"].toInt(1);
+                const QString lbl=b["label"].toString().isEmpty()?QString("CHOICE (answer %1)").arg(ans):QString("%1 (answer %2)").arg(b["label"].toString()).arg(ans);
+                auto *branch=new QTreeWidgetItem(item,{lbl});
+                QJsonObject meta{{"answer",ans}};if(b.contains("label"))meta["label"]=b["label"];
+                branch->setData(0,Qt::UserRole,meta);branch->setData(0,Qt::UserRole+1,"branch");
+                branch->setFlags((branch->flags()&~Qt::ItemIsDragEnabled)|Qt::ItemIsDropEnabled);
+                attachBranchButtons(branch);
+                for(const auto &nv:b["nodes"].toArray())append(branch,nv.toObject(),"node");
+            }
+            auto *other=new QTreeWidgetItem(item,{"OTHERWISE"});
+            other->setData(0,Qt::UserRole,QJsonObject{{"isOtherwise",true}});
+            other->setData(0,Qt::UserRole+1,"branch");
+            other->setFlags((other->flags()&~Qt::ItemIsDragEnabled)|Qt::ItemIsDropEnabled);
+            attachBranchButtons(other);
+            for(const auto &nv:n["otherwise"].toArray())append(other,nv.toObject(),"node");
+        }
         else if(type=="all"||type=="any")for(const auto &v:n["conditions"].toArray())append(item,v.toObject(),"condition");else if(type=="not")append(item,n["condition"].toObject(),"condition");}
     void wrapSelectedInIf(){
         auto *cur=tree->currentItem();
@@ -634,15 +744,119 @@ class TreeDialog:public QDialog {
                 }
             }else form->addRow(label,combo);
             connect(combo,&QComboBox::activated,this,[set,key,combo](int at){set(key,combo->itemData(at).toInt());});return combo;};
-        if(condition){auto kinds=new QComboBox;auto kindsAvailable=EventAuthoring::conditions();const int group=trigger->currentData().toInt();
-            if(group!=1&&group!=2)kindsAvailable.remove("town");if(group!=3&&group!=4)kindsAvailable.remove("squad");if(group<1||group>3)kindsAvailable.remove("squadState");
-            if(!kindsAvailable.contains(type))kindsAvailable[type]=EventAuthoring::conditions().value(type);for(auto [id,text]:kindsAvailable.asKeyValueRange())kinds->addItem(text,id);kinds->setCurrentIndex(kinds->findData(type));form->addRow("Condition",kinds);
+        if(condition){auto kinds=new QComboBox;const int group=trigger->currentData().toInt();
+            bool hasCurrent=false;
+            for(const auto &ct:EventAuthoring::conditionTypesFor(group)){
+                kinds->addItem(QString("%1 · %2").arg(ct.group,ct.name),ct.type);
+                if(ct.type==type)hasCurrent=true;
+            }
+            if(!hasCurrent)kinds->addItem(EventAuthoring::conditions().value(type,type),type);
+            kinds->setCurrentIndex(kinds->findData(type));form->addRow("Condition",kinds);
             connect(kinds,&QComboBox::activated,this,[this,item,kinds](int at){auto parent=item->parent();const int index=parent->indexOfChild(item);const auto value=conditionDefault(kinds->itemData(at).toString());append(parent,value,"condition");auto replacement=parent->takeChild(parent->childCount()-1);parent->insertChild(index,replacement);delete item;tree->setCurrentItem(replacement);replacement->setExpanded(true);});
             if(type=="all"||type=="any"||type=="not")return;
         }else form->addRow(new QLabel(EventAuthoring::actions().value(type,type=="if"?"Choose the condition below this IF.":type)));
+        auto setStr=[this,item](const QString &key,const QString &val){auto obj=item->data(0,Qt::UserRole).toJsonObject();obj[key]=val;item->setData(0,Qt::UserRole,obj);title(item);};
+        auto setBool=[this,item](const QString &key,bool val){auto obj=item->data(0,Qt::UserRole).toJsonObject();obj[key]=val;item->setData(0,Qt::UserRole,obj);title(item);};
+        auto itemMap=[&](const QString &inv){
+            QMap<int,QString> out;
+            for(const auto &r:project->records(inv=="equipment"?Table::Items:Table::Consumables))out[r.id]=r.name;
+            return out;
+        };
+        auto classMap=[&](){
+            QMap<int,QString> out;
+            for(const auto &r:project->records(Table::Classes))if(r.id>0)out[r.id]=r.name;
+            return out;
+        };
         if(type=="flag"){choice("flag","Flag",flagState.flagChoices(row));choice("value","State",{{0,"OFF"},{1,"ON"}},1,false);}
+        else if(type=="transientFlag"){number("flag","Transient flag ID",0,255,0);choice("value","State",{{0,"OFF"},{1,"ON"}},1,false);}
         else if(type=="chaos")number("value","Chaos Frame",0,100,50);
+        else if(type=="chaosDelta")number("delta","Chaos Frame change (-100..+100)",-100,100,5);
         else if(type=="answer"){number("value","Answer ID",0,255,255);form->addRow(new QLabel("Uses the answer from the preceding cutscene. Answer IDs depend on the question."));}
+        else if(type=="itemCount"||type=="giveItem"||type=="takeItem"){
+            auto *invCombo=new QComboBox;invCombo->addItem("Consumable (40 slots)","consumable");invCombo->addItem("Equipment (278 slots)","equipment");
+            const QString curInv=n["inventory"].toString("consumable");
+            invCombo->setCurrentIndex(curInv=="equipment"?1:0);
+            form->addRow("Inventory",invCombo);
+            connect(invCombo,&QComboBox::activated,this,[this,item,invCombo,setStr](int at){
+                setStr("inventory",invCombo->itemData(at).toString());
+                QTimer::singleShot(0,this,[this,item]{if(tree->currentItem()==item)showFields();});
+            });
+            choice("item","Item",itemMap(curInv),1);
+            if(type=="itemCount")number("value","Owned quantity",0,99,1);
+            else number("count","Quantity",1,99,1);
+        }
+        else if(type=="characterInArmy"||type=="characterAlignment"||type=="removeCharacter"){
+            choice("character","Character / identity",classMap(),1);
+            if(type=="characterInArmy"){
+                auto *alive=new QCheckBox("Must be alive & not petrified");alive->setChecked(n["requireAlive"].toBool(true));form->addRow(alive);
+                connect(alive,&QCheckBox::toggled,this,[setBool](bool v){setBool("requireAlive",v);});
+                choice("value","Present",{{0,"No (not in army)"},{1,"Yes (in army)"}},1,false);
+            }else if(type=="characterAlignment"){
+                number("value","Alignment (0..100)",0,100,50);
+            }else{
+                choice("side","Roster side",{{0,"Player army"},{1,"Opposing roster"}},0,false);
+            }
+        }
+        else if(type=="worldRoad"){
+            number("road","World road ID (1..127)",1,127,1);
+            if(condition)choice("value","Road state",{{0,"Closed"},{1,"Open"}},1,false);
+            else{
+                auto *open=new QCheckBox("Open / unlock road");open->setChecked(n["open"].isBool()?n["open"].toBool():n["open"].toInt(1)!=0);form->addRow(open);
+                connect(open,&QCheckBox::toggled,this,[setBool](bool v){setBool("open",v);});
+            }
+        }
+        else if(type=="worldLocationState"){
+            project->loadCampaignMap();QMap<int,QString> places;for(int id=1;id<=40;++id)if(project->campaignMap()->position(id).x())places[id]=project->campaignMap()->name(id);
+            choice("location","World location",places,6);
+            choice("state","Location state",{{0,"Hidden (0)"},{1,"Cleared / normal (1)"},{2,"Active mission (2)"},{3,"Special (3)"}},1,false);
+        }
+        else if(type=="townOwner"){
+            auto townOpts=eventTargets(project,row,2);townOpts.remove(-1);
+            if(townOpts.isEmpty())number("town","Town ID",1,255,1);
+            else choice("town","Town",townOpts,townOpts.firstKey());
+            auto *ownerCombo=new QComboBox;ownerCombo->addItem("Player (liberated)","player");ownerCombo->addItem("Enemy (occupied)","enemy");ownerCombo->addItem("Neutral (unclaimed)","neutral");
+            const QString curOwner=n["owner"].toString("player");
+            ownerCombo->setCurrentIndex(curOwner=="enemy"?1:curOwner=="neutral"?2:0);
+            form->addRow("Owner",ownerCombo);
+            connect(ownerCombo,&QComboBox::activated,this,[ownerCombo,setStr](int at){setStr("owner",ownerCombo->itemData(at).toString());});
+            if(condition)choice("value","Matches owner",{{0,"No"},{1,"Yes"}},1,false);
+        }
+        else if(type=="calendar"){
+            auto *fCombo=new QComboBox;fCombo->addItem("Year","year");fCombo->addItem("Month","month");fCombo->addItem("Day","day");
+            const QString curF=n["field"].toString("month");
+            fCombo->setCurrentIndex(curF=="year"?0:curF=="day"?2:1);
+            form->addRow("Calendar field",fCombo);
+            connect(fCombo,&QComboBox::activated,this,[fCombo,setStr](int at){setStr("field",fCombo->itemData(at).toString());});
+            number("value","Value",0,999,1);
+        }
+        else if(type=="goth"&&condition){
+            number("amount","Required Goth",0,65535,1000);
+            choice("comparison","Test",{{14,"At least (>=)"},{13,"Less than (<)"}},14,false);
+        }
+        else if(type=="random"){
+            number("chance","Trigger chance (%)",1,99,50);
+        }
+        else if(type=="sceneSubstitution"){
+            auto *sCombo=new QComboBox;sCombo->addItem("Reward / text token","rewardText");sCombo->addItem("Primary class portrait","primaryClass");sCombo->addItem("Secondary class sprite","secondaryClass");
+            const QString curS=n["slot"].toString("rewardText");
+            sCombo->setCurrentIndex(curS=="primaryClass"?1:curS=="secondaryClass"?2:0);
+            form->addRow("Substitution slot",sCombo);
+            connect(sCombo,&QComboBox::activated,this,[sCombo,setStr](int at){setStr("slot",sCombo->itemData(at).toString());});
+            number("index","Slot index (255 = reward token)",0,255,255);
+            number("value","Token / ID value",0,65535,0);
+        }
+        else if(type=="historyEntry"){
+            number("entry","History entry ID",0,255,0);
+        }
+        else if(type=="reportSection"){
+            number("section","Report section ID",0,1023,0);
+            auto *inc=new QCheckBox("Include / unlock section");inc->setChecked(n["include"].toBool(true));form->addRow(inc);
+            connect(inc,&QCheckBox::toggled,this,[setBool](bool v){setBool("include",v);});
+        }
+        else if(type=="choice"){
+            choice("scene","Question cutscene",scenes(project));
+            form->addRow(new QLabel("Add actions inside each CHOICE branch on the left."));
+        }
         else if(type=="squad"||type=="town"){auto options=eventTargets(project,row,type=="town"?2:3);options.remove(-1);choice("value",type=="town"?"Town":"Squad",options,1);}
         else if(type=="squadState"&&condition)choice("value","Squad state",{{0,"Absent · friendly"},{1,"Present · friendly"},{128,"Absent · hostile"},{129,"Present · hostile"}},1,false);
         else if(type=="squadState"){
@@ -686,7 +900,13 @@ class TreeDialog:public QDialog {
             }
         }
         else if(type=="recruit") {
-            if(recruitmentTemplates.isEmpty()) recruitmentTemplates=ScenarioResources::load(project->rom()).enemyData();
+            if(recruitmentTemplates.isEmpty()) {
+                project->loadScenarios();
+                if(project->scenarios() && project->hasClassData())
+                    recruitmentTemplates=project->scenarios()->plan(project->classData()).enemies;
+                if(recruitmentTemplates.isEmpty())
+                    recruitmentTemplates=ScenarioResources::load(project->rom()).enemyData();
+            }
             const int selected=n["template"].toInt(527);
             const int selectedClass=selected>=0&&selected*35+35<=recruitmentTemplates.size()?u8(recruitmentTemplates,selected*35):-1;
             QMap<int,QString> classes,variants;
@@ -721,7 +941,7 @@ class TreeDialog:public QDialog {
         else if(type=="goth")number("amount","Goth (negative = take)",-32767,32767,1);
         else if(type=="days")number("amount","Days (negative = earlier)",-32767,32767,1);
         else if(type=="program"){QMap<int,QString> programs;for(int r=1;r<SceneEvents::rowCapacity;++r){const auto name=flagState.missionName(r);if(!EventAuthoring::newMissionSlot(r)||!name.isEmpty())programs[r]=name.isEmpty()?EventScript::rowName(r):name;}choice("program","Event program",programs,4);number("clearFrom","Clear flags from",0,255,200);number("clearTo","Clear flags before",0,255,255);}
-        if(condition && (type!="flag" || n["comparison"].toInt(10)!=10)){auto options=QMap<int,QString>{{10,"Equals"},{11,"Does not equal"},{12,"Greater than"},{13,"Less than"},{14,"At least"},{15,"At most"}};if(type=="flag"||type=="squadState")options={{10,"Is"},{11,"Is not"}};choice("comparison","Test",options,10,false);}
+        if(condition && type!="goth" && type!="random" && (type!="flag" || n["comparison"].toInt(10)!=10)){auto options=QMap<int,QString>{{10,"Equals"},{11,"Does not equal"},{12,"Greater than"},{13,"Less than"},{14,"At least"},{15,"At most"}};if(type=="flag"||type=="squadState"||type=="characterInArmy"||type=="worldRoad"||type=="townOwner"||type=="transientFlag")options={{10,"Is"},{11,"Is not"}};choice("comparison","Test",options,10,false);}
     }
 };
 }
@@ -743,7 +963,31 @@ QString eventTreeSummary(const QJsonObject &n,int row,const SceneEvents *flags,c
         const bool h=n["hostile"].isBool()?n["hostile"].toBool():n["hostile"].toInt(1)!=0;
         return QString("Set %1: %2, %3").arg(sqName,p?"present":"absent",h?"hostile":"friendly");
     }
-    if(type=="recruit")return "Add characters · "+named("recruitment-template",row).value(n["template"].toInt(),QString("Template ID %1").arg(n["template"].toInt()));
+    if(type=="recruit"){
+        const int tpl=n["template"].toInt();
+        QString label=named("recruitment-template",row).value(tpl);
+        if(label.isEmpty()&&project&&project->scenarios()&&project->hasClassData()){
+            const auto ed=project->scenarios()->plan(project->classData()).enemies;
+            if(tpl>=0&&tpl*35+35<=ed.size()){
+                const int cid=u8(ed,tpl*35);
+                if(cid>0&&cid<project->records(Table::Classes).size())
+                    label=QString("%1 (Custom Template %2)").arg(project->record(Table::Classes,cid).name).arg(tpl);
+            }
+        }
+        return "Add characters · "+(label.isEmpty()?QString("Template ID %1").arg(tpl):label);
+    }
+    if(type=="choice")return QString("Dialogue choice · Cutscene %1 (%2 branches)").arg(n["scene"].toInt()).arg(n["branches"].toArray().size());
+    if(type=="giveItem")return QString("Give %1 #%2 x%3").arg(n["inventory"].toString("consumable")).arg(n["item"].toInt()).arg(n["count"].toInt(1));
+    if(type=="takeItem")return QString("Take %1 #%2 x%3").arg(n["inventory"].toString("consumable")).arg(n["item"].toInt()).arg(n["count"].toInt(1));
+    if(type=="chaosDelta")return QString("Adjust Chaos Frame %1%2").arg(n["delta"].toInt()>=0?"+":"").arg(n["delta"].toInt());
+    if(type=="worldRoad")return QString("%1 world road %2").arg(n["open"].toBool(true)?"Open":"Close").arg(n["road"].toInt());
+    if(type=="worldLocationState")return QString("Set world location %1 state to %2").arg(n["location"].toInt()).arg(n["state"].toInt());
+    if(type=="townOwner")return QString("Set town %1 owner to %2").arg(n["town"].toInt()).arg(n["owner"].toString("player"));
+    if(type=="sceneSubstitution")return QString("Set cutscene %1[%2] = %3").arg(n["slot"].toString("rewardText")).arg(n["index"].toInt(255)).arg(n["value"].toInt());
+    if(type=="removeCharacter")return QString("Remove character #%1").arg(n["character"].toInt());
+    if(type=="historyEntry")return QString("Record history entry #%1").arg(n["entry"].toInt());
+    if(type=="reportSection")return QString("%1 report section #%2").arg(n["include"].toBool(true)?"Unlock":"Hide").arg(n["section"].toInt());
+    if(type=="transientFlag")return QString("%1 transient flag %2").arg(n["value"].toInt(1)?"Set":"Clear").arg(n["flag"].toInt());
     if(type=="initializeCampaign")return "Initialize campaign settings";
     if(type=="startingArmy") {
         QString name=QString("Army %1").arg(n["army"].toInt()+1);

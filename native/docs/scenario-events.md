@@ -425,3 +425,25 @@ retains the snapshots and supports byte-stable rebuilding. Instruction-level
 checks exercise mission entry, completion, town actions, loader paths and
 Testing save routes. Full console rendering and the complete battle-results
 screen lifecycle remain gameplay verification limits.
+
+
+## Expanded Structured Event Authoring, Retail Lifting, and `event.check`
+
+Structured authoring (`EventAuthoring`) now supports all mission rows, area investigation rows, custom mission slots, and standard global rows (`1`, `62` Endings, `63..66`, `68`, `69`, `110..114` Chapter Introductions). World Map routing rows (`0`, `70`) continue to use `worldRules` (`CampaignScript`), and Row `67` (`Hugo's Report`) remains shared-routine inspection.
+
+Supported conditions:
+- Story and campaign: `flag`, `transientFlag`, `chaos`, `answer`, `calendar` (`year`, `month`, `day`)
+- Battlefield context: `town` (Groups 1..2), `squad` (Groups 3..4), `squadState` (Groups 1..3)
+- Army and inventory: `itemCount` (`consumable` 40-slot or `equipment` 278-slot), `characterInArmy`, `characterAlignment`, `goth` (`0x2D`)
+- World map: `worldRoad`, `townOwner` (`player`, `enemy`, `neutral`)
+- Logic and chance: `all`, `any`, `not`, `random` (`chance` 1..99 or `max`/`comparison`/`value`)
+
+Supported actions:
+- Dialogue and cutscenes: `scene`, `choice` (`scene` + `branches` + optional `otherwise`), `sceneSubstitution` (`primaryClass`, `secondaryClass`, `rewardText`)
+- Flags and campaign: `flag`, `transientFlag`, `chaos`, `chaosDelta` (`-100..100` clamped to `0..100`), `days`, `historyEntry`, `reportSection`
+- Items and money: `giveItem`, `takeItem` (`consumable` or `equipment`), `goth`
+- Characters and squads: `recruit` (supports custom squad templates `556+`), `removeCharacter`, `squadState`
+- World map and towns: `worldRoad`, `worldLocationState`, `townOwner`
+- Mission flow: `if` (optional `else`), `prepareBattlefield`, `startBattlefield`, `completeMission`, `stop`, `return`, `continue`
+
+Use `event.check` via the CLI (or the Simulator drawer in the GUI) to dry-run any handler, mission group, or world-map location with custom flags, Chaos Frame, Goth, inventory, roster, and dialogue answers, and to check for shadowed world rules, orphaned custom flags, bytecode budget warnings, and dangling scene or template IDs.

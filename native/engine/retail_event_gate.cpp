@@ -33,7 +33,7 @@ void word(QByteArray &bytes,int opcode,int operand=0) {
 }
 }
 bool RetailEventGate::supports(const QByteArray &retail,int row,int at) {
-    if(!EventAuthoring::supported(row)||row<4||at<12||at%2||at+1>=retail.size()||!comparison(u8(retail,at)))return false;
+    if(!EventAuthoring::supported(row)||row<4||row==68||(retail.size()>=2&&u16(retail,0)==2)||at<12||at%2||at+1>=retail.size()||!comparison(u8(retail,at)))return false;
     const auto offsets=EventScript::instructionOffsets(row);
     return offsets.contains(at)&&offsets.contains(at+2)&&
         offsets.contains(at+2+qint8(u8(retail,at+1))*2)&&groupAt(retail,row,at)>=0;

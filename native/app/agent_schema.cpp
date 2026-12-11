@@ -849,9 +849,12 @@ QJsonObject agentSchema(const QString &operation) {
         {{"row", intOrHex()},
          {"allSites", type("boolean")},
          {"query", text()},
-         {"includeCatalog", type("boolean")}},
+         {"includeCatalog", type("boolean")},
+         {"liftGroup", intOrHex()},
+         {"liftEntry", intOrHex()}},
         {}, object(), {{"row", 1}},
-        "When row is provided, sites is filtered to that event row unless allSites is true.");
+        "When row is provided, sites is filtered to that event row unless allSites is true. "
+        "Pass liftGroup and liftEntry with row to attempt lossless lifting of a retail handler to an editable tree.");
     const auto eventTreeSchema = strictShape(
         {{"id", text()},
          {"name", text()},
@@ -894,13 +897,27 @@ QJsonObject agentSchema(const QString &operation) {
                       {"row", "entry", "trigger"})},
          {"restoreFlags", intOrHex()}},
         {}, object(), {{"unlockNodeAfter", QJsonObject{{"row", 1}, {"node", 2}, {"enabled", true}}}},
+        "Supports all mission, area investigation, custom mission, and 6-group/1-group global rows (1..114 except 67 and 70, plus custom slots). "
         "Trees accept either top-level {row, trees: [...]} or nested {trees: {row, trees: [...]}}. "
         "Each tree item uses {id, name, group (0..5), optional target, nodes: [...]}. "
-        "Nodes support {type:'if', condition, then:[...], optional else:[...]}, {type:'flag', flag, value}, "
-        "{type:'scene', scene}, {type:'squadState', squad, present, hostile}, {type:'recruit', template, mode}, "
-        "{type:'goth'|'days', amount}, {type:'chaos', value}, {type:'completeMission', location, nextMission}. "
-        "Conditions support {type:'all'|'any', conditions:[...]}, {type:'not', condition}, "
-        "{type:'flag', flag, value}, {type:'town'|'squad'|'chaos'|'answer'|'squadState', value, comparison:10..15}.");
+        "Nodes support if (optional else), choice ({scene, branches:[{answer, nodes}], optional otherwise}), "
+        "scene, sceneSubstitution, flag, transientFlag, chaos, chaosDelta, days, goth, giveItem/takeItem (consumable/equipment), "
+        "recruit (including custom templates 556+), removeCharacter, squadState, worldRoad, worldLocationState, townOwner, "
+        "historyEntry, reportSection, prepareBattlefield, startBattlefield, completeMission, stop, return, continue. "
+        "Conditions support all, any, not, flag, transientFlag, chaos, answer, calendar, town, squad, squadState, "
+        "itemCount, characterInArmy, characterAlignment, goth, worldRoad, townOwner, random.");
+    add("event.check",
+        {{"row", intOrHex()},
+         {"group", intOrHex()},
+         {"location", intOrHex()},
+         {"entry", intOrHex()},
+         {"state", object()},
+         {"diagnostics", type("boolean")},
+         {"allRowsDiagnostics", type("boolean")}},
+        {}, object(),
+        {{"row", 4}, {"group", 2}, {"state", QJsonObject{{"targetTown", 1}, {"chaos", 60}}}},
+        "Runs the deterministic 256-opcode EventSimulator on a mission group, single handler entry, or World Map location (rows 0/70), "
+        "returning execution trace, cutscenes launched, flag/item/recruit/Goth/Chaos/world changes, and static campaign diagnostics.");
 
     // Artwork & SpriteLibrary PNG import/export
     add("artwork.export",

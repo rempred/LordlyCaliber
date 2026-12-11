@@ -287,6 +287,7 @@ const QMap<QString, QString> operations = {
     {"scene.set", "update cutscene command operands, insert/remove commands or restore a scene"},
     {"events", "inspect story/scenario event sites, bindings, custom flags and authoring catalogs"},
     {"event.set", "bind scenes, manage flags/missions/world rules or compile structured event trees"},
+    {"event.check", "simulate event handlers/groups/world routes headlessly and run campaign flag/flow diagnostics"},
     {"artwork.export",
      "export PNG for portrait, icon, army, categoryIcon, campaignBackground, campaignIcon, "
      "campaignMapPreview or battlefieldPreview"},

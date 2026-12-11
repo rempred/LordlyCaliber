@@ -55,6 +55,7 @@ class EventScript {
     struct GiftEffects {
         QVector<QPair<int,bool>> flags;
         QVector<int> consumableGrants;
+        QVector<int> equipmentGrants;
     };
     static GiftEffects giftEffects(const QByteArray &program, int request);
     static std::optional<quint16> launchReward(const QByteArray &, int entry, int request);

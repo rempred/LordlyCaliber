@@ -699,7 +699,19 @@ class EventFlowTests:public QObject {
         try {auto project=Project::fromRom(Rom::open(path));project.loadSceneEvents();QUndoStack undo;
             ScenarioEventEditor editor(&project,&undo,[]{});editor.resize(1450,950);editor.showAllRows();editor.show();editor.selectEventRow(4,0xa8);QApplication::processEvents();
             auto raw=editor.findChild<QCheckBox *>("scenarioEventRaw");QVERIFY(raw);QVERIFY(!raw->isChecked());
-            auto list=editor.findChild<QListWidget *>("storyEventList");QVERIFY(list&&list->isVisible());QCOMPARE(list->currentItem()->data(Qt::UserRole).toInt(),0xa8);
+            auto board=editor.findChild<QWidget *>("eventTriggerBoard");QVERIFY(board&&board->isVisible());
+            auto list=editor.findChild<QListWidget *>("storyEventList");QVERIFY(list);QCOMPARE(list->currentItem()->data(Qt::UserRole).toInt(),0xa8);
+            auto toggleList=editor.findChild<QPushButton *>("storyToggleBoardList");QVERIFY(toggleList);
+            toggleList->click();QApplication::processEvents();QVERIFY(list->isVisible());
+            toggleList->click();QApplication::processEvents();QVERIFY(board->isVisible());
+            // Verify 3-scope navigator and Simulator drawer work cleanly
+            auto scope=editor.findChild<QTabBar *>("scenarioEventScope");QVERIFY(scope&&scope->count()==3);
+            auto simBtn=editor.findChild<QPushButton *>("storyToggleSimulator");QVERIFY(simBtn);
+            simBtn->click();QApplication::processEvents();
+            auto simPanel=editor.findChild<QWidget *>("eventSimulatorPanel");QVERIFY(simPanel&&simPanel->isVisible());
+            auto runSim=editor.findChild<QPushButton *>("eventSimRun");QVERIFY(runSim);
+            runSim->click();QApplication::processEvents();
+            simBtn->click();QApplication::processEvents();
             auto visibleCombo=[&](const QString &name){for(auto c:editor.findChildren<QComboBox *>(name))if(c->isVisible())return c;return static_cast<QComboBox *>(nullptr);};
             auto town=visibleCombo("storyValue_170_value");QVERIFY(town);QCOMPARE(town->currentData().toInt(),2);
             const int choice=town->findData(3);town->setCurrentIndex(choice);QMetaObject::invokeMethod(town,"activated",Q_ARG(int,choice));

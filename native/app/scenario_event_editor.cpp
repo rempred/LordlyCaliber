@@ -7,6 +7,7 @@
 #include "app/content_refresh.h"
 #include "engine/event_script.h"
 #include "engine/event_authoring.h"
+#include "engine/event_simulator.h"
 #include <QCheckBox>
 #include <QComboBox>
 #include <QCompleter>
@@ -16,6 +17,7 @@
 #include <QInputDialog>
 #include <QLabel>
 #include <QLineEdit>
+#include <QListWidget>
 #include <QMessageBox>
 #include <QPushButton>
 #include <QShowEvent>
@@ -66,12 +68,27 @@ ScenarioEventEditor::ScenarioEventEditor(Project *p, QUndoStack *undo, std::func
     : QWidget(parent), project_(p), undo_(undo), changed_(std::move(changed)) {
     setObjectName("scenarioEvents");
     auto outer=new QVBoxLayout(this);
-    auto mode=new QHBoxLayout;viewChoice_=new QTabBar;viewChoice_->setObjectName("scenarioEventViewChoice");
-    viewChoice_->setExpanding(false);viewChoice_->addTab("Triggers and rules");viewChoice_->addTab("Scenario flowchart");mode->addWidget(viewChoice_);mode->addStretch();
+    auto mode=new QHBoxLayout;
+    scopeTabs_=new QTabBar;scopeTabs_->setObjectName("scenarioEventScope");scopeTabs_->setExpanding(false);
+    scopeTabs_->addTab("World Map Routes");scopeTabs_->addTab("Missions && Areas");scopeTabs_->addTab("Campaign && Chronicle");
+    scopeTabs_->setCurrentIndex(1);
+    mode->addWidget(scopeTabs_);
+    mode->addSpacing(12);
+    viewChoice_=new QTabBar;viewChoice_->setObjectName("scenarioEventViewChoice");
+    viewChoice_->setExpanding(false);viewChoice_->addTab("Trigger Board");viewChoice_->addTab("Scenario flowchart");viewChoice_->addTab("Flags && Checks");mode->addWidget(viewChoice_);mode->addStretch();
     createScenario_=new QPushButton("Create scenario…");createScenario_->setObjectName("storyCreateScenario");mode->addWidget(createScenario_);createScenario_->hide();
     connect(createScenario_,&QPushButton::clicked,this,[this]{if(createScenarioCallback_&&location_>0)createScenarioCallback_(location_);});
     otherPrograms_=new QCheckBox("All event programs");otherPrograms_->setObjectName("scenarioEventOtherPrograms");mode->addWidget(otherPrograms_);
     raw_=new QCheckBox("Raw instructions");raw_->setObjectName("scenarioEventRaw");mode->addWidget(raw_);outer->addLayout(mode);
+    connect(scopeTabs_,&QTabBar::currentChanged,this,[this](int idx){
+        if(loading_)return;
+        const QSignalBlocker b1(otherPrograms_);
+        otherPrograms_->setChecked(false);
+        const QSignalBlocker b2(phases_);
+        if(idx==0)phases_->setCurrentIndex(0);
+        else if(idx==1&&phases_->currentIndex()==0)phases_->setCurrentIndex(1);
+        refresh();
+    });
     auto contextBar=new QHBoxLayout;
     locationLabel_=new QLabel("Map location");contextBar->addWidget(locationLabel_);
     locations_=new QComboBox;locations_->setObjectName("scenarioEventLocation");
@@ -123,8 +140,31 @@ ScenarioEventEditor::ScenarioEventEditor(Project *p, QUndoStack *undo, std::func
     eventsView_->editCutsceneWithRule=[this](int selector,int row,int at,const QString &authoredId){if(editCutsceneWithRule)editCutsceneWithRule(selector,row,at,authoredId);else if(editCutscene)editCutscene(selector,row,at);};
     eventsView_->openEventProgram=[this](int row){selectEventRow(row);};
     eventsView_->openEventInstruction=[this](int row,int at){setRawInstructions(false);selectEventRow(row,at);};
+    eventsView_->simulationFinished=[this](const EventSimulationResult &res){if(chart_)chart_->highlightSimulation(res);};
     auto rawPage=new QWidget;views_->addWidget(rawPage);auto layout = new QVBoxLayout(rawPage);layout->setContentsMargins(0,0,0,0);
     chart_=new ScenarioFlowchart(project_,this);views_->addWidget(chart_);
+    diagPage_=new QWidget;diagPage_->setObjectName("scenarioEventDiagnosticsPage");
+    auto *diagLay=new QVBoxLayout(diagPage_);diagLay->setContentsMargins(6,6,6,6);diagLay->setSpacing(6);
+    auto *diagTop=new QHBoxLayout;
+    diagSummary_=new QLabel("Campaign & row event diagnostics",diagPage_);
+    diagSummary_->setStyleSheet("QLabel { font-weight:700; }");
+    diagTop->addWidget(diagSummary_,1);
+    diagAllCampaign_=new QCheckBox("Scan entire campaign (all rows & custom flags)",diagPage_);
+    diagAllCampaign_->setChecked(true);
+    connect(diagAllCampaign_,&QCheckBox::toggled,this,[this]{showDiagnostics();});
+    diagTop->addWidget(diagAllCampaign_);
+    auto *diagRefresh=new QPushButton("Re-check",diagPage_);
+    connect(diagRefresh,&QPushButton::clicked,this,[this]{showDiagnostics();});
+    diagTop->addWidget(diagRefresh);
+    diagLay->addLayout(diagTop);
+    diagList_=new QListWidget(diagPage_);diagList_->setObjectName("scenarioEventDiagnosticsList");diagList_->setWordWrap(true);
+    connect(diagList_,&QListWidget::itemDoubleClicked,this,[this](QListWidgetItem *item){
+        const int r=item->data(Qt::UserRole).toInt();
+        const int off=item->data(Qt::UserRole+1).toInt();
+        if(r>=0){viewChoice_->setCurrentIndex(0);selectEventRow(r,off);}
+    });
+    diagLay->addWidget(diagList_,1);
+    views_->addWidget(diagPage_);
     chart_->navigate=[this](ChartAddress address){
         viewChoice_->setCurrentIndex(0);
         selectEventRow(address.row,address.offset);
@@ -219,7 +259,7 @@ ScenarioEventEditor::ScenarioEventEditor(Project *p, QUndoStack *undo, std::func
         views_->setCurrentIndex(checked?1:0);
         viewChoice_->setEnabled(!checked);
         if(checked&&eventsView_->selectedOffset()>=0&&rows_->currentIndex()>=0)selectEventRow(rows_->currentData().toInt(),eventsView_->selectedOffset());
-        if(!checked&&rows_->currentIndex()>=0)eventsView_->setRow(rows_->currentData().toInt(),selectedEntry());
+        if(!checked&&rows_->currentIndex()>=0)eventsView_->setRow(rows_->currentData().toInt(),selectedEntry(),location_);
         if(!checked&&steps_->currentItem())eventsView_->selectOffset(steps_->currentItem()->data(0,offsetRole).toInt());});
     auto help = new QLabel("ROM instructions: CHECK tests a flag; SET / CLEAR changes it when this step runs.");
     help->setWordWrap(true); layout->addWidget(help);
@@ -360,10 +400,12 @@ void ScenarioEventEditor::setSingleScenarioMode(bool single) {
         const QSignalBlocker block(otherPrograms_);
         otherPrograms_->setChecked(false);
         otherPrograms_->hide();
+        if (scopeTabs_) scopeTabs_->hide();
         if (programSearch_)
             programSearch_->hide();
     } else {
         otherPrograms_->show();
+        if (scopeTabs_) scopeTabs_->show();
         if (programSearch_)
             programSearch_->show();
     }
@@ -449,7 +491,9 @@ void ScenarioEventEditor::refreshContext(){
         contexts_=std::make_unique<EventContexts>(project_->rom(),*project_->sceneEvents(),project_->storyRoutes().get());
         contextSignature_=signature;contextRom_=rom;
     }
-    if(otherPrograms_->isChecked()){
+    const bool campaignScope = !singleScenarioMode_ && !otherPrograms_->isChecked() && scopeTabs_ && scopeTabs_->currentIndex() == 2;
+    const bool worldScope = !singleScenarioMode_ && !otherPrograms_->isChecked() && scopeTabs_ && scopeTabs_->currentIndex() == 0;
+    if(otherPrograms_->isChecked() || campaignScope){
         locations_->hide();locationLabel_->hide();phases_->hide();return;
     }
     const QSignalBlocker locationBlock(locations_);locations_->clear();
@@ -463,7 +507,7 @@ void ScenarioEventEditor::refreshContext(){
     locations_->setVisible(showPicker);
     locationLabel_->setVisible(!otherPrograms_->isChecked() && (!singleScenarioMode_ || showPicker));
     locationLabel_->setText(showPicker?"Map location":location_>0?project_->campaignMap()->name(location_):"Selected scenario");
-    phases_->setVisible(!otherPrograms_->isChecked());
+    phases_->setVisible(!otherPrograms_->isChecked() && !worldScope);
     if (singleScenarioMode_) {
         otherPrograms_->hide();
         if (programSearch_)
@@ -478,10 +522,38 @@ int ScenarioEventEditor::selectedEntry()const{
 void ScenarioEventEditor::populatePrograms(int preferredRow){
     const QSignalBlocker block(rows_);rows_->clear();
     const bool all=otherPrograms_->isChecked();
+    const bool campaignScope = !singleScenarioMode_ && !all && scopeTabs_ && scopeTabs_->currentIndex() == 2;
+    const bool worldScope = !singleScenarioMode_ && !all && scopeTabs_ && scopeTabs_->currentIndex() == 0;
     if(all){
         for(int row=0;row<SceneEvents::rowCapacity;++row){const auto name=project_->sceneEvents()->missionName(row);
             if(name.isEmpty()&&EventScript::instructionOffsets(row).isEmpty())continue;
             rows_->addItem(name.isEmpty()?EventScript::rowName(row):name,row);rows_->setItemData(rows_->count()-1,-1,Qt::UserRole+1);}
+    }else if(campaignScope){
+        static const QVector<QPair<QString,int>> globals{
+            {"New Game · Opening & Quiz (Row 1)", 1},
+            {"Chapter 1 Introduction (Row 110)", 110},
+            {"Chapter 2 Introduction (Row 111)", 111},
+            {"Chapter 3A Introduction - Ankiseth (Row 112)", 112},
+            {"Chapter 3B Introduction - Baldwin (Row 113)", 113},
+            {"Final Chapter Introduction (Row 114)", 114},
+            {"Endings, Remobilization & Epilogues (Row 62)", 62},
+            {"Tutorial · Infernal Aura (Row 63)", 63},
+            {"Training Initializer (Row 64)", 64},
+            {"Shared Defeat Pre-Rule · Magnus & Deneb (Row 65)", 65},
+            {"Historical Scenes & Birthdays (Row 66)", 66},
+            {"Hugo's Report & People Board (Row 67)", 67},
+            {"Training Grounds (Row 68)", 68},
+            {"Godeslas Volmus Briefing (Row 69)", 69},
+        };
+        for(const auto &g : globals){
+            rows_->addItem(g.first, g.second);
+            rows_->setItemData(rows_->count()-1, -1, Qt::UserRole+1);
+        }
+    }else if(worldScope){
+        rows_->addItem("Story Arrival Routing (Row 0)", 0);
+        rows_->setItemData(rows_->count()-1, -1, Qt::UserRole+1);
+        rows_->addItem("Area Investigation Routing (Row 70)", 70);
+        rows_->setItemData(rows_->count()-1, -1, Qt::UserRole+1);
     }else if(contexts_){
         QVector<EventProgramChoice> choices;
         if(location_>0)choices=contexts_->location(location_).phases[qMax(0,phases_->currentIndex())];
@@ -492,7 +564,7 @@ void ScenarioEventEditor::populatePrograms(int preferredRow){
         for(const auto &choice:choices){rows_->addItem(choice.name,choice.row);rows_->setItemData(rows_->count()-1,choice.entry,Qt::UserRole+1);}
     }
     rows_->setCurrentIndex(qMax(0,rows_->findData(preferredRow)));
-    rows_->setVisible(all||rows_->count()>1);
+    rows_->setVisible(all||campaignScope||worldScope||rows_->count()>1);
     if(!all && !allRows_ && location_>0 && locations_->count()==1) {
         const auto place=project_->campaignMap()->name(location_);
         const auto mission=phases_->currentIndex()==1 && rows_->count()==1?rows_->currentText():QString{};
@@ -503,14 +575,45 @@ void ScenarioEventEditor::setCreateScenario(std::function<void(int)> callback){
     createScenarioCallback_=std::move(callback);updateView();
 }
 void ScenarioEventEditor::updateView(){
-    createScenario_->setVisible(bool(createScenarioCallback_)&&!otherPrograms_->isChecked()&&location_>0);
+    const bool campaignScope = !singleScenarioMode_ && !otherPrograms_->isChecked() && scopeTabs_ && scopeTabs_->currentIndex() == 2;
+    const bool worldScope = !singleScenarioMode_ && !otherPrograms_->isChecked() && scopeTabs_ && scopeTabs_->currentIndex() == 0;
+    createScenario_->setVisible(bool(createScenarioCallback_)&&!otherPrograms_->isChecked()&&!campaignScope&&location_>0);
     const bool chart=viewChoice_->currentIndex()==1;
-    raw_->setVisible(!chart);
-    phases_->setVisible(!chart&&!otherPrograms_->isChecked());
-    rows_->setVisible((!chart||otherPrograms_->isChecked())&&(otherPrograms_->isChecked()||rows_->count()>1));
-    views_->setCurrentIndex(chart?2:raw_->isChecked()?1:0);
-    if(chart)showChart();
+    const bool diag=viewChoice_->currentIndex()==2;
+    raw_->setVisible(!chart&&!diag);
+    phases_->setVisible(!chart&&!diag&&!otherPrograms_->isChecked()&&!campaignScope&&!worldScope);
+    rows_->setVisible((!chart||otherPrograms_->isChecked()||campaignScope||worldScope)&&(otherPrograms_->isChecked()||campaignScope||worldScope||rows_->count()>1));
+    views_->setCurrentIndex(diag?3:chart?2:raw_->isChecked()?1:0);
+    if(diag)showDiagnostics();
+    else if(chart)showChart();
     else if(!loading_)showRow();
+}
+void ScenarioEventEditor::showDiagnostics(){
+    if(!project_->sceneEvents()||!project_->scenePrograms()||!diagList_)return;
+    project_->loadScenarios();
+    int templateCount=556;
+    if(project_->scenarios()&&project_->hasClassData())
+        templateCount=int(project_->scenarios()->plan(project_->classData()).enemies.size()/35);
+    const int onlyRow=diagAllCampaign_->isChecked()?-1:(rows_->currentIndex()>=0?rows_->currentData().toInt():-1);
+    const auto diags=EventSimulator::diagnostics(project_->rom(),*project_->sceneEvents(),*project_->scenePrograms(),templateCount,onlyRow);
+    diagList_->clear();
+    int errors=0,warnings=0;
+    for(const auto &d:diags){
+        if(d.severity=="error")++errors;
+        else if(d.severity=="warning")++warnings;
+        const QString prefix=d.severity=="error"?"[ERROR] ":d.severity=="warning"?"[WARN] ":"[INFO] ";
+        auto *item=new QListWidgetItem(prefix+d.message,diagList_);
+        item->setData(Qt::UserRole,d.row);
+        item->setData(Qt::UserRole+1,d.entry);
+        if(d.severity=="error")item->setForeground(QColor("#b91c1c"));
+        else if(d.severity=="warning")item->setForeground(QColor("#b45309"));
+    }
+    if(diags.isEmpty()){
+        auto *ok=new QListWidgetItem("No issues found. All checked world rules, custom flags, cutscenes, squad templates, and bytecode sizes are valid.",diagList_);
+        ok->setData(Qt::UserRole,-1);
+        ok->setForeground(QColor("#15803d"));
+    }
+    diagSummary_->setText(QString("Diagnostics: %1 error(s), %2 warning(s)").arg(errors).arg(warnings));
 }
 void ScenarioEventEditor::showChart(){
     if(!project_->sceneEvents())return;
@@ -531,7 +634,7 @@ void ScenarioEventEditor::showChart(){
     }catch(const std::exception &e){chart_->setScenario(key,{});QMessageBox::warning(this,"Scenario flowchart",QString::fromUtf8(e.what()));}
 }
 void ScenarioEventEditor::showRow() {
-    if(viewChoice_->currentIndex()==1){updateView();return;}
+    if(viewChoice_->currentIndex()==1||viewChoice_->currentIndex()==2){updateView();return;}
     const QScopedValueRollback<bool> loading(loading_,true);
     const int previous = steps_->currentItem() ? steps_->currentItem()->data(0, offsetRole).toInt() : -1;
     const QSignalBlocker block(steps_);
@@ -543,7 +646,7 @@ void ScenarioEventEditor::showRow() {
         detail_->setText(notice_->text());selectStep();return; }
     try {
         const int row = rows_->currentData().toInt();
-        if(!raw_->isChecked())eventsView_->setRow(row,selectedEntry());
+        if(!raw_->isChecked())eventsView_->setRow(row,selectedEntry(),location_);
         {
             const QSignalBlocker flagBlock(flags_);
             for (int i = 0; i < flags_->count(); ++i) {

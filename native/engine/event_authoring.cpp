@@ -1,4 +1,5 @@
 #include "engine/event_authoring.h"
+#include "engine/event_script.h"
 #include "engine/scene_events.h"
 #include "engine/scenario_resources.h"
 #include <QSet>
@@ -12,11 +13,54 @@ int number(const QJsonObject &o,const QString &key,int low,int high,int fallback
     return n;
 }
 void word(QByteArray &b,int op,int arg=0){b+=char(op);b+=char(arg);}
-void load(QByteArray &b,int reg,int value){word(b,0x68+reg,value);word(b,0x88+reg,(value>>8)&255);}
+void load(QByteArray &b,int reg,int value){word(b,0x68+reg,value&255);word(b,0x88+reg,(value>>8)&255);}
 int jump(QByteArray &b){const int at=b.size();word(b,0x68);word(b,2);return at;}
 void link(QByteArray &b,int at,int target){
     if(target<0||target>65534||target%2)throw Error("Event jump exceeds its native pointer range");
     const auto delta=quint16((target-at-4)/2);b[at+1]=char(delta);b[at+3]=char(delta>>8);
+}
+int shortBranch(QByteArray &b,int op){const int at=b.size();word(b,op,0);return at;}
+void patchShort(QByteArray &b,int at,int target){
+    const int delta=(target-at-2)/2;
+    if(delta<-128||delta>127)throw Error("Internal event branch exceeds short range");
+    b[at+1]=char(qint8(delta));
+}
+bool boolOrInt(const QJsonObject &o,const QString &key,int def){
+    const auto v=o.value(key);
+    if(v.isUndefined())return def!=0;
+    if(v.isBool())return v.toBool();
+    return number(o,key,0,1,def)!=0;
+}
+void emitFindArmyCharacter(QByteArray &b,int character,bool opposing,bool requireAlive,
+                           QVector<int> &notFoundBranches){
+    // Searches slots 0..99 in R2. On match leaves slot in R2 and falls through;
+    // on miss jumps to all patched notFoundBranches.
+    const int identityBase=opposing?0x40:0x18;
+    const int hpBase=opposing?0x38:0x10;
+    const int statusBase=opposing?0x50:0x28;
+    load(b,2,0);
+    load(b,3,100);
+    const int loopTop=b.size();
+    notFoundBranches<<shortBranch(b,0xeb); // R2 >= R3 (100) -> not found
+    word(b,0x60,identityBase|2);           // R0 = primary identity(R2)
+    load(b,1,character);
+    const int mismatch=shortBranch(b,0xb1); // R0 != R1 -> next slot
+    QVector<int> aliveFails;
+    if(requireAlive){
+        word(b,0x60,hpBase|2);             // R0 = HP(R2)
+        aliveFails<<shortBranch(b,0xac);   // R0 == 0 -> next slot
+        word(b,0x60,statusBase|2);         // R0 = status(R2)
+        word(b,0x98,4);                    // R0 &= 4 (Petrification)
+        aliveFails<<shortBranch(b,0xbc);   // R0 != 0 -> next slot
+    }
+    const int foundSkip=shortBranch(b,0x01);
+    const int nextSlot=b.size();
+    patchShort(b,mismatch,nextSlot);
+    for(int at:aliveFails)patchShort(b,at,nextSlot);
+    word(b,0x9a,0x41);                     // R2 += 1
+    const int loopBack=shortBranch(b,0x01);
+    patchShort(b,loopBack,loopTop);
+    patchShort(b,foundSkip,b.size());
 }
 struct Compiler {
     QByteArray bytes;int count=0,group=0;
@@ -62,6 +106,126 @@ struct Compiler {
         else if(type=="squadState") {word(bytes,0x67,0xfe);word(bytes,0x61,0x6f);load(bytes,2,129);word(bytes,0x91,2);load(bytes,2,number(c,"value",0,129,1));
             if(c["value"].toInt(1)!=0&&c["value"].toInt(1)!=1&&c["value"].toInt(1)!=128&&c["value"].toInt(1)!=129)throw Error("Unknown squad state");
             if(relation!=10&&relation!=11)throw Error("Choose is / is not for a squad state");}
+        else if(type=="itemCount") {
+            const int item=number(c,"item",1,511);
+            const QString inv=c["inventory"].toString("consumable");
+            if(inv!="consumable"&&inv!="equipment")throw Error("Inventory must be \"consumable\" or \"equipment\"");
+            const bool equip=(inv=="equipment");
+            load(bytes,7,item);
+            word(bytes,0x79,equip?0x2f:0x0f); // R1 = slot or 511
+            load(bytes,2,511);
+            const int missing=shortBranch(bytes,0xa6); // R1 == 511 -> missing
+            word(bytes,0x79,equip?0x31:0x11); // R1 = owned count
+            const int haveCount=shortBranch(bytes,0x01);
+            patchShort(bytes,missing,bytes.size());
+            word(bytes,0x69,0);               // R1 = 0
+            patchShort(bytes,haveCount,bytes.size());
+            load(bytes,2,number(c,"value",0,99,1));
+        }
+        else if(type=="characterInArmy") {
+            const int character=number(c,"character",1,511);
+            const bool requireAlive=boolOrInt(c,"requireAlive",1);
+            const int want=boolOrInt(c,"value",1)?1:0;
+            if(relation!=10&&relation!=11)throw Error("Choose is / is not for characterInArmy");
+            QVector<int> misses;
+            emitFindArmyCharacter(bytes,character,false,requireAlive,misses);
+            load(bytes,1,1);
+            const int done=shortBranch(bytes,0x01);
+            const int missAt=bytes.size();
+            for(int at:misses)patchShort(bytes,at,missAt);
+            load(bytes,1,0);
+            patchShort(bytes,done,bytes.size());
+            load(bytes,2,want);
+        }
+        else if(type=="characterAlignment") {
+            const int threshold=number(c,"value",0,100,50);
+            if(c.contains("slot")) {
+                load(bytes,2,number(c,"slot",0,99));
+                word(bytes,0x61,0xe2);        // R1 = alignment(R2)
+                load(bytes,2,threshold);
+            } else {
+                const int character=number(c,"character",1,511);
+                QVector<int> misses;
+                emitFindArmyCharacter(bytes,character,false,false,misses);
+                word(bytes,0x61,0xe2);        // R1 = alignment(R2)
+                load(bytes,2,threshold);
+                word(bytes,(relation<<4)|6,2);
+                const int no=jump(bytes),yes=jump(bytes);
+                const int missAt=bytes.size();
+                for(int at:misses)patchShort(bytes,at,missAt);
+                const int missNo=jump(bytes);
+                locate(start,path);
+                return {{yes},{no,missNo}};
+            }
+        }
+        else if(type=="worldRoad") {
+            const int road=number(c,"road",1,127);
+            const bool want=boolOrInt(c,"value",1);
+            if(relation!=10&&relation!=11)throw Error("Choose is / is not for worldRoad");
+            load(bytes,2,road);
+            word(bytes,0x61,0xba);            // R1 = world road bit (0 or nonzero)
+            load(bytes,2,0);
+            const bool wantNonZero=(relation==10)?want:!want;
+            relation=wantNonZero?11:10;
+        }
+        else if(type=="townOwner") {
+            const int town=number(c,"town",1,255);
+            const QString owner=c["owner"].toString("player");
+            if(owner!="player"&&owner!="enemy"&&owner!="neutral")throw Error("Town owner must be \"player\", \"enemy\", or \"neutral\"");
+            const bool want=boolOrInt(c,"value",1);
+            if(relation!=10&&relation!=11)throw Error("Choose is / is not for townOwner");
+            load(bytes,2,town-1);
+            word(bytes,0x61,owner=="player"?0x9a:owner=="enemy"?0xa2:0xaa);
+            load(bytes,2,0);
+            const bool wantNonZero=(relation==10)?want:!want;
+            relation=wantNonZero?11:10;
+        }
+        else if(type=="calendar") {
+            const QString field=c["field"].toString("month");
+            int prop=0xf5;
+            if(field=="year")prop=0xf4;
+            else if(field=="month")prop=0xf5;
+            else if(field=="day")prop=0xf6;
+            else throw Error("Calendar field must be \"year\", \"month\", or \"day\"");
+            word(bytes,0x61,prop);
+            load(bytes,2,number(c,"value",0,65535,1));
+        }
+        else if(type=="goth") {
+            const int amount=c.contains("amount")?number(c,"amount",0,65535):number(c,"value",0,65535);
+            const int cmp=c.contains("comparison")?number(c,"comparison",13,14,14):14;
+            load(bytes,0,amount);
+            word(bytes,0x2d,2);               // branch if g_player_goth < R0
+            const int geJump=jump(bytes);
+            const int ltJump=jump(bytes);
+            locate(start,path);
+            if(cmp==14)return {{geJump},{ltJump}};
+            return {{ltJump},{geJump}};
+        }
+        else if(type=="random") {
+            word(bytes,0x61,0xea);            // R1 = 15-bit PRNG
+            if(c.contains("chance")) {
+                const int chance=number(c,"chance",1,99,50);
+                load(bytes,2,100);
+                word(bytes,0x91,(6<<3)|2);    // R1 %= 100
+                load(bytes,2,chance);
+                relation=13;                  // R1 < chance
+            } else {
+                const int max=number(c,"max",2,32767,100);
+                load(bytes,2,max);
+                word(bytes,0x91,(6<<3)|2);    // R1 %= max
+                load(bytes,2,number(c,"value",0,max-1,0));
+            }
+        }
+        else if(type=="transientFlag") {
+            const int flag=number(c,"flag",0,255);
+            const bool want=boolOrInt(c,"value",1);
+            if(relation!=10&&relation!=11)throw Error("Choose is / is not for transientFlag");
+            load(bytes,2,flag);
+            word(bytes,0x61,0xda);            // R1 = transient flag(R2)
+            load(bytes,2,0);
+            const bool wantNonZero=(relation==10)?want:!want;
+            relation=wantNonZero?11:10;
+        }
         else throw Error("Unknown authored condition: "+type);
         word(bytes,(relation<<4)|6,2);const int no=jump(bytes),yes=jump(bytes);locate(start,path);return {{yes},{no}};
     }
@@ -101,6 +265,209 @@ struct Compiler {
             else if(type=="recruit") {load(bytes,0,number(n,"template",0,16383));word(bytes,0x16,number(n,"mode",0,1,1));word(bytes,0x13,22);}
             else if(type=="goth"||type=="days") {int amount=number(n,"amount",-32767,32767);if(type=="goth")amount=-amount;load(bytes,0,amount&255);word(bytes,type=="goth"?0x2e:0x17,(amount>>8)&255);}
             else if(type=="chaos") {load(bytes,0,number(n,"value",0,100,50));word(bytes,0x70,0xff);}
+            else if(type=="chaosDelta") {
+                const int delta=number(n,"delta",-100,100,0);
+                if(delta!=0) {
+                    word(bytes,0x60,0xff);    // R0 = Chaos Frame
+                    if(delta>0) {
+                        load(bytes,1,delta);
+                        word(bytes,0x90,(2<<3)|1); // R0 += delta
+                        load(bytes,1,100);
+                        const int ok=shortBranch(bytes,0xf1); // R0 <= 100 -> ok
+                        load(bytes,0,100);
+                        patchShort(bytes,ok,bytes.size());
+                    } else {
+                        load(bytes,1,-delta);
+                        const int ok=shortBranch(bytes,0xe1); // R0 >= -delta -> ok
+                        load(bytes,0,0);
+                        const int clamped=shortBranch(bytes,0x01);
+                        patchShort(bytes,ok,bytes.size());
+                        word(bytes,0x90,(3<<3)|1); // R0 -= -delta
+                        patchShort(bytes,clamped,bytes.size());
+                    }
+                    word(bytes,0x70,0xff);
+                }
+            }
+            else if(type=="giveItem") {
+                const int item=number(n,"item",1,511);
+                const QString inv=n["inventory"].toString("consumable");
+                if(inv!="consumable"&&inv!="equipment")throw Error("Inventory must be \"consumable\" or \"equipment\"");
+                const bool equip=(inv=="equipment");
+                const int qty=number(n,"count",1,99,1);
+                const int slotBound=equip?278:40;
+                // Exact retail consumable (40-slot) / equipment (278-slot) award idiom.
+                load(bytes,7,item);
+                word(bytes,0x79,equip?0x2f:0x0f); // R1 = existing slot or 511
+                load(bytes,2,511);
+                const int allocArm=shortBranch(bytes,0xa6); // R1 == 511 -> allocate empty slot
+                // Existing stack arm: R3 = owned + qty, clamped to 99.
+                word(bytes,0x7b,equip?0x31:0x11); // R3 = owned count(R1)
+                load(bytes,0,qty);
+                word(bytes,0x93,(2<<3)|0);        // R3 += qty
+                load(bytes,0,99);
+                const int underCap=shortBranch(bytes,0xe3); // R0(99) >= R3 -> underCap
+                load(bytes,3,99);
+                patchShort(bytes,underCap,bytes.size());
+                word(bytes,0x83,equip?0x31:0x11); // write owned count(R1) = R3
+                const int doneExisting=shortBranch(bytes,0x01);
+                // Empty slot allocation arm: search R1 in 0..slotBound-1.
+                patchShort(bytes,allocArm,bytes.size());
+                load(bytes,1,0);
+                load(bytes,2,slotBound);
+                const int scanLoop=bytes.size();
+                const int scanFull=shortBranch(bytes,0xe6); // R1 >= R2 (slotBound) -> full
+                word(bytes,0x78,equip?0x39:0x19); // R0 = item ID(R1)
+                const int occupied=shortBranch(bytes,0xbc); // R0 != 0 -> next slot
+                word(bytes,0x87,equip?0x39:0x19); // write item ID(R1) = R7
+                load(bytes,6,qty);
+                word(bytes,0x86,equip?0x31:0x11); // write owned count(R1) = qty
+                load(bytes,5,0);
+                word(bytes,0x85,equip?0x41:0x21); // write assigned count(R1) = 0
+                const int doneAlloc=shortBranch(bytes,0x01);
+                patchShort(bytes,occupied,bytes.size());
+                word(bytes,0x99,0x41);            // R1 += 1
+                const int scanBack=shortBranch(bytes,0x01);
+                patchShort(bytes,scanBack,scanLoop);
+                const int endAt=bytes.size();
+                patchShort(bytes,doneExisting,endAt);
+                patchShort(bytes,scanFull,endAt);
+                patchShort(bytes,doneAlloc,endAt);
+            }
+            else if(type=="takeItem") {
+                const int item=number(n,"item",1,511);
+                const QString inv=n["inventory"].toString("consumable");
+                if(inv!="consumable"&&inv!="equipment")throw Error("Inventory must be \"consumable\" or \"equipment\"");
+                const bool equip=(inv=="equipment");
+                const int qty=number(n,"count",1,99,1);
+                load(bytes,7,item);
+                word(bytes,0x79,equip?0x2f:0x0f); // R1 = existing slot or 511
+                load(bytes,2,511);
+                const int missing=shortBranch(bytes,0xa6); // R1 == 511 -> done
+                word(bytes,0x7b,equip?0x31:0x11); // R3 = owned count(R1)
+                word(bytes,0x7a,equip?0x41:0x21); // R2 = assigned count(R1)
+                load(bytes,0,qty);
+                // If R3 <= R0 (owned <= qty), candidate = 0; else candidate = R3 - qty.
+                const int enough=shortBranch(bytes,0xd3); // R0(qty) < R3(owned) -> subtract
+                load(bytes,3,0);
+                const int afterSub=shortBranch(bytes,0x01);
+                patchShort(bytes,enough,bytes.size());
+                word(bytes,0x93,(3<<3)|0);        // R3 -= R0
+                patchShort(bytes,afterSub,bytes.size());
+                // Clamp R3 >= R2 (never go below currently equipped/assigned count).
+                const int aboveAssigned=shortBranch(bytes,0xfb); // R3 >= R2 -> ok
+                word(bytes,0x63,0x02);            // R3 = R2 low byte (assigned <= 99)
+                patchShort(bytes,aboveAssigned,bytes.size());
+                word(bytes,0x83,equip?0x31:0x11); // write owned count(R1) = R3
+                // If R3 == 0, clear slot item ID so inventory slot becomes free.
+                const int keepSlot=shortBranch(bytes,0xbf); // R3 != 0 -> keep slot
+                load(bytes,0,0);
+                word(bytes,0x80,equip?0x39:0x19); // write item ID(R1) = 0
+                patchShort(bytes,keepSlot,bytes.size());
+                patchShort(bytes,missing,bytes.size());
+            }
+            else if(type=="worldRoad") {
+                const int road=number(n,"road",1,127);
+                const bool open=boolOrInt(n,"open",1);
+                load(bytes,0,road);load(bytes,1,open?1:0);word(bytes,0x71,0xb8);
+            }
+            else if(type=="worldLocationState") {
+                const int location=number(n,"location",1,40);
+                const int state=number(n,"state",0,3,1);
+                load(bytes,0,location);load(bytes,1,state);word(bytes,0x71,0xb0);
+                if(n.contains("activeMarker")) {
+                    load(bytes,1,boolOrInt(n,"activeMarker",0)?1:0);
+                    word(bytes,0x81,0x50);
+                }
+            }
+            else if(type=="townOwner") {
+                const int town=number(n,"town",1,255);
+                const QString owner=n["owner"].toString("player");
+                if(owner!="player"&&owner!="enemy"&&owner!="neutral")throw Error("Town owner must be \"player\", \"enemy\", or \"neutral\"");
+                load(bytes,0,0);
+                load(bytes,1,town-1);
+                word(bytes,0x71,0xa8);            // clear bits 2 and 4
+                if(owner=="player")word(bytes,0x71,0x98);
+                else if(owner=="enemy")word(bytes,0x71,0xa0);
+            }
+            else if(type=="sceneSubstitution") {
+                const QString slot=n["slot"].toString("rewardText");
+                int base=0xd0;
+                if(slot=="primaryClass")base=0xc0;
+                else if(slot=="secondaryClass")base=0xc8;
+                else if(slot=="rewardText")base=0xd0;
+                else throw Error("Scene substitution slot must be \"primaryClass\", \"secondaryClass\", or \"rewardText\"");
+                load(bytes,0,number(n,"index",0,255,255));
+                load(bytes,1,number(n,"value",0,65535,0));
+                word(bytes,0x71,base);
+            }
+            else if(type=="removeCharacter") {
+                const int side=number(n,"side",0,1,0);
+                if(n.contains("slot")) {
+                    load(bytes,0,number(n,"slot",0,99));
+                    load(bytes,1,side);
+                    word(bytes,0x81,0x48);        // altSetter 9 (index R0, value R1)
+                } else {
+                    const int character=number(n,"character",1,511);
+                    QVector<int> misses;
+                    emitFindArmyCharacter(bytes,character,side!=0,false,misses);
+                    load(bytes,1,side);
+                    word(bytes,0x81,0x4a);        // altSetter 9 (index R2, value R1)
+                    const int missAt=bytes.size();
+                    for(int at:misses)patchShort(bytes,at,missAt);
+                }
+            }
+            else if(type=="choice") {
+                if(!n["branches"].isArray()||n["branches"].toArray().isEmpty())
+                    throw Error("Choice needs a cutscene and at least one branch");
+                if(n.contains("otherwise")&&!n["otherwise"].isArray())
+                    throw Error("Choice otherwise must be an array");
+                load(bytes,0,number(n,"scene",0,16383));
+                if(sceneRequests)sceneRequests->insert(path,int(bytes.size()));
+                word(bytes,0x10);
+                const auto branches=n["branches"].toArray();
+                QVector<int> endJumps;
+                for(int bIdx=0;bIdx<branches.size();++bIdx) {
+                    if(!branches[bIdx].isObject())throw Error("Invalid choice branch");
+                    const auto br=branches[bIdx].toObject();
+                    if(!br["nodes"].isArray())throw Error("Each choice branch needs a \"nodes\" array");
+                    const int ans=number(br,"answer",0,255,bIdx+1);
+                    load(bytes,2,3);word(bytes,0x61,0x92); // R1 = dialogue answer
+                    load(bytes,2,ans);
+                    word(bytes,0xa6,2);           // if R1 == ans -> taken
+                    const int nextBranch=jump(bytes);
+                    body(br["nodes"].toArray(),depth+1,trackPath?path+QVector<int>{bIdx}:path);
+                    endJumps<<jump(bytes);
+                    link(bytes,nextBranch,bytes.size());
+                }
+                if(n.contains("otherwise"))
+                    body(n["otherwise"].toArray(),depth+1,trackPath?path+QVector<int>{int(branches.size())}:path);
+                for(int at:endJumps)link(bytes,at,bytes.size());
+            }
+            else if(type=="historyEntry") {
+                const int entry=number(n,"entry",0,255);
+                if(n.contains("year")||n.contains("month")||n.contains("day")) {
+                    load(bytes,0,number(n,"year",0,999,251));
+                    load(bytes,1,number(n,"month",1,12,1));
+                    load(bytes,2,number(n,"day",1,31,1));
+                } else {
+                    word(bytes,0x60,0xf4);        // current year -> R0
+                    word(bytes,0x61,0xf5);        // current month -> R1
+                    word(bytes,0x62,0xf6);        // current day -> R2
+                }
+                word(bytes,0x15,entry);
+            }
+            else if(type=="reportSection") {
+                const int section=number(n,"section",0,1023);
+                const bool include=boolOrInt(n,"include",1);
+                load(bytes,0,0);
+                load(bytes,1,section&255);
+                word(bytes,include?0x1c:0x1d,(section>>8)&255);
+            }
+            else if(type=="transientFlag") {
+                load(bytes,0,number(n,"flag",0,255));
+                load(bytes,1,boolOrInt(n,"value",1)?1:0);
+                word(bytes,0x71,0xd8);
+            }
             else if(type=="program") {throw Error("Load event program (opcode 0x12) is only valid in world-map routing; use Arrival or Mission completion rules instead");}
             else if(type=="prepareBattlefield") {
                 if(group!=0)throw Error("Prepare battlefield belongs in Mission entry");
@@ -148,17 +515,29 @@ struct Compiler {
         body(stepNodes);
     }
 };
-QVector<QVector<int>> tables(const QByteArray &source){
-    if(source.size()<12||source.size()%2)throw Error("Invalid event program");QVector<QVector<int>> result(6);
-    for(int group=0;group<6;++group){int at=u16(source,group*2);QSet<int> seen;
-        for(;;at+=2){if(at<12||at+2>source.size()||at%2)throw Error("Unsupported event handler table");const int entry=u16(source,at);if(entry==65535)break;
-            if(entry<12||entry+2>source.size()||entry%2||seen.contains(entry))throw Error("Invalid event handler entry");seen.insert(entry);result[group]<<entry;}}
+int programGroupCount(const QByteArray &source) {
+    return (source.size() >= 2 && u16(source, 0) == 2) ? 1 : 6;
+}
+QVector<QVector<int>> tables(const QByteArray &source, int row = -1){
+    const int groupCount = programGroupCount(source);
+    const int headerBytes = groupCount * 2;
+    if(source.size()<headerBytes||source.size()%2)throw Error("Invalid event program");
+    QVector<QVector<int>> result(6);
+    for(int group=0;group<groupCount;++group){int at=u16(source,group*2);QSet<int> seen;
+        for(;;at+=2){
+            if(at<headerBytes||at+2>source.size()||at%2)throw Error("Unsupported event handler table");
+            // Retail training group 3 omits its trailing 0xFFFF and abuts code at 0x12.
+            if(row == 68 && group == 3 && at == 0x12)break;
+            const int entry=u16(source,at);if(entry==65535)break;
+            if(entry<headerBytes||entry+2>source.size()||entry%2||seen.contains(entry))throw Error("Invalid event handler entry");
+            seen.insert(entry);result[group]<<entry;}}
     return result;
 }
 QByteArray compileAll(const QByteArray &source,int row,const QJsonArray &trees,const QJsonObject &changes,QMap<QString,int> *entries){
     if(trees.isEmpty()&&changes.isEmpty())return source;
     if(!EventAuthoring::supported(row))throw Error("This shared program does not use editable event triggers");
-    auto groups=tables(source);Compiler c;c.bytes=source;QSet<int> changed,disabledEntries;
+    const int groupCount=programGroupCount(source);
+    auto groups=tables(source,row);Compiler c;c.bytes=source;QSet<int> changed,disabledEntries;
     for(auto it=changes.begin();it!=changes.end();++it){bool ok=false;const int entry=it.key().toInt(&ok);const auto change=it.value().toObject();
         if(!ok||QString::number(entry)!=it.key()||!it.value().isObject())throw Error("Invalid trigger edit");
         for(const auto &k:change.keys())if(k!="group"&&k!="guard"&&k!="target"&&k!="disabled")throw Error("Invalid trigger edit");
@@ -166,7 +545,7 @@ QByteArray compileAll(const QByteArray &source,int row,const QJsonArray &trees,c
         const bool disabled=change["disabled"].toBool();
         int old=-1;for(int g=0;g<6;++g)if(groups[g].contains(entry)){if(old>=0)throw Error("Shared handlers cannot change triggers independently");old=g;}
         if(old<0)throw Error("Trigger handler is absent");
-        const int group=change.contains("group")?number(change,"group",0,5):old;
+        const int group=change.contains("group")?number(change,"group",0,groupCount-1):old;
         const int guard=number(change,"guard",-1,65534,-1),target=number(change,"target",-1,255,-1);
         const bool contact=group>=1&&group<=4;
         if(guard>=0){if(guard+8>source.size()||u8(source,guard)!=0x61||(u8(source,guard+1)!=0xf8&&u8(source,guard+1)!=0xfd)||
@@ -187,7 +566,7 @@ QByteArray compileAll(const QByteArray &source,int row,const QJsonArray &trees,c
         if(id.isEmpty()||authoredEntries.contains(id))throw Error("Each event tree requires a unique non-empty string \"id\"");
         if(name.isEmpty()||name.size()>120)throw Error(QString("Event tree \"%1\" requires a non-empty \"name\" (1..120 chars)").arg(id));
         if(!hasNodes)throw Error(QString("Event tree \"%1\" requires a \"nodes\" array of event actions/branches").arg(id));
-        const int group=number(tree,"group",0,5),target=number(tree,"target",-1,255,-1);if(group<=2&&group>=1&&target==0)throw Error("Town IDs start at 1");
+        const int group=number(tree,"group",0,groupCount-1),target=number(tree,"target",-1,255,-1);if(group<=2&&group>=1&&target==0)throw Error("Town IDs start at 1");
         const int entry=c.bytes.size();authoredEntries[id]=entry;authoredGroups[entry]=group;c.count=0;c.group=group;
         c.eventBody(tree,target);
         word(c.bytes,0x2f);changed.insert(group);
@@ -208,7 +587,7 @@ QByteArray compileAll(const QByteArray &source,int row,const QJsonArray &trees,c
         else
             (follows?last:first)[group]<<entry;
     }
-    for(int group=0;group<6;++group){
+    for(int group=0;group<groupCount;++group){
         if(!changed.contains(group))continue;
         int activeRetail=0;
         for(int entry:groups[group])if(!disabledEntries.contains(entry))++activeRetail;
@@ -302,7 +681,9 @@ QByteArray compileAll(const QByteArray &source,int row,const QJsonArray &trees,c
 }
 }
 bool EventAuthoring::newMissionSlot(int row){return SceneEvents::customMissionRow(row);}
-bool EventAuthoring::supported(int row){return newMissionSlot(row)||(row>=1&&row<=109&&row!=62&&row!=66&&row!=67&&row!=68&&row!=70);}
+bool EventAuthoring::isWorldMapRow(int row){return row==0||row==70;}
+bool EventAuthoring::isCampaignGlobalRow(int row){return row==1||(row>=62&&row<=69)||(row>=110&&row<=114);}
+bool EventAuthoring::supported(int row){return newMissionSlot(row)||(row>=1&&row<=114&&row!=67&&row!=70);}
 QByteArray EventAuthoring::compileCondition(const QJsonObject &condition,int group,int origin,
                                           int yesSelector,int noSelector) {
     if(group<0||group>5||origin<0||origin%2||origin>65534||yesSelector<0||yesSelector>255||noSelector<0||noSelector>255)
@@ -341,20 +722,66 @@ QMap<QVector<int>, int> EventAuthoring::sceneRequests(const QJsonObject &tree) {
     return offsets;
 }
 QMap<int,QString> EventAuthoring::triggers(){return {{0,"Mission entry"},{1,"Arrive at town"},{2,"Enter Stronghold"},{3,"Squad encounter"},{4,"Character defeated"},{5,"Mission completion"}};}
-QMap<QString,QString> EventAuthoring::conditions(){return {{"flag","Story flag"},{"chaos","Chaos Frame"},{"answer","Last dialogue answer"},{"squad","Encountered / defeated squad"},{"town","Visited town"},{"squadState","Contacting squad state"},{"all","All conditions (AND)"},{"any","Any condition (OR)"},{"not","Not (invert condition)"}};}
+QVector<EventConditionType> EventAuthoring::conditionTypes() {
+    return {{"flag", "Story flag", "Story and campaign"},
+            {"transientFlag", "Transient gameplay flag", "Story and campaign"},
+            {"chaos", "Chaos Frame", "Story and campaign"},
+            {"answer", "Last dialogue answer", "Story and campaign"},
+            {"calendar", "Calendar date", "Story and campaign"},
+            {"town", "Visited town", "Battlefield context"},
+            {"squad", "Encountered / defeated squad", "Battlefield context"},
+            {"squadState", "Contacting squad state", "Battlefield context"},
+            {"itemCount", "Item count in inventory", "Army and inventory"},
+            {"characterInArmy", "Character in army", "Army and inventory"},
+            {"characterAlignment", "Character alignment", "Army and inventory"},
+            {"goth", "War Funds (Goth)", "Army and inventory"},
+            {"worldRoad", "World road unlocked", "World map"},
+            {"townOwner", "Town ownership", "World map"},
+            {"random", "Random chance", "Logic and chance"},
+            {"all", "All conditions (AND)", "Logic and chance"},
+            {"any", "Any condition (OR)", "Logic and chance"},
+            {"not", "Not (invert condition)", "Logic and chance"}};
+}
+QVector<EventConditionType> EventAuthoring::conditionTypesFor(int group) {
+    QVector<EventConditionType> out;
+    for (const auto &c : conditionTypes()) {
+        if (c.type == "town" && group != 1 && group != 2) continue;
+        if (c.type == "squad" && group != 3 && group != 4) continue;
+        if (c.type == "squadState" && (group < 1 || group > 3)) continue;
+        out << c;
+    }
+    return out;
+}
+QMap<QString,QString> EventAuthoring::conditions(){
+    QMap<QString,QString> out;
+    for (const auto &c : conditionTypes()) out[c.type] = c.name;
+    return out;
+}
 QVector<EventActionType> EventAuthoring::actionTypes() {
-    return {{"recruit", "Add characters", "Characters and squads"},
+    return {{"scene", "Play cutscene", "Dialogue and cutscenes"},
+            {"choice", "Dialogue choice branch", "Dialogue and cutscenes"},
+            {"sceneSubstitution", "Set cutscene portrait / reward text", "Dialogue and cutscenes"},
+            {"flag", "Set / clear story flag", "Flags and event flow"},
+            {"transientFlag", "Set / clear transient flag", "Flags and event flow"},
+            {"chaosDelta", "Adjust Chaos Frame (+/-)", "Time and campaign"},
+            {"chaos", "Set Chaos Frame", "Time and campaign"},
+            {"days", "Advance / rewind calendar", "Time and campaign"},
+            {"worldRoad", "Open / close world road", "World map and towns"},
+            {"worldLocationState", "Set world location state", "World map and towns"},
+            {"townOwner", "Set town ownership", "World map and towns"},
+            {"historyEntry", "Record dated history entry", "Time and campaign"},
+            {"reportSection", "Unlock / hide report section", "Time and campaign"},
+            {"giveItem", "Give item (consumable / equipment)", "Items and money"},
+            {"takeItem", "Take item from inventory", "Items and money"},
+            {"goth", "Give / take Goth", "Items and money"},
+            {"recruit", "Add characters", "Characters and squads"},
+            {"removeCharacter", "Remove character from army", "Characters and squads"},
             {"squadState", "Set squad presence / allegiance", "Characters and squads"},
             {"startingArmy","Use starting army","New campaign"},
             {"beginCampaign","Begin campaign on world map","New campaign"},
             {"prepareBattlefield","Select battlefield","Mission opening and victory"},
             {"startBattlefield","Start battle","Mission opening and victory"},
             {"completeMission","Finish mission and return to world map","Mission opening and victory"},
-            {"scene", "Play cutscene", "Dialogue and cutscenes"},
-            {"goth", "Give / take Goth", "Items and money"},
-            {"days", "Advance / rewind calendar", "Time and campaign"},
-            {"chaos", "Set Chaos Frame", "Time and campaign"},
-            {"flag", "Set / clear story flag", "Flags and event flow"},
             {"program", "Load event program", "Flags and event flow"},
             {"stop", "Restart this trigger from Rule 1", "Flags and event flow"},
             {"return", "Return to gameplay", "Flags and event flow"},
@@ -390,6 +817,14 @@ bool EventAuthoring::fallsThrough(const QJsonArray &nodes) {
         const auto node=value.toObject();const auto type=node["type"].toString();
         if(endsHandler(type))return false;
         if(type=="if" && !fallsThrough(node["then"].toArray()) && !fallsThrough(node["else"].toArray()))return false;
+        if(type=="choice") {
+            bool allExit = node.contains("otherwise") && !fallsThrough(node["otherwise"].toArray());
+            if (allExit) {
+                for (const auto &br : node["branches"].toArray())
+                    if (fallsThrough(br.toObject()["nodes"].toArray())) { allExit = false; break; }
+            }
+            if (allExit) return false;
+        }
     }
     return true;
 }
@@ -398,8 +833,11 @@ QMap<QString,int> EventAuthoring::entries(const QByteArray &s,int row,const QJso
 void EventAuthoring::validateReferences(const QJsonArray &trees,const QSet<int> &scenes,const QSet<int> &flags){
     std::function<void(QJsonValue,int)> walk=[&](QJsonValue value,int depth){if(depth>64)throw Error("Event nesting is too deep");
         if(value.isArray()){for(const auto &v:value.toArray())walk(v,depth+1);}
-        else if(value.isObject()){const auto n=value.toObject();if(n["type"]=="scene"&&!scenes.contains(n["scene"].toInt()))throw Error("Event refers to a missing cutscene");
-            if(n["type"]=="flag"&&!flags.contains(n["flag"].toInt(-1)))throw Error("Event refers to a missing or deleted flag");for(auto i=n.begin();i!=n.end();++i)if(i.value().isArray()||i.value().isObject())walk(i.value(),depth+1);}};
+        else if(value.isObject()){const auto n=value.toObject();
+            const auto t=n["type"].toString();
+            if((t=="scene"||t=="choice")&&!scenes.contains(n["scene"].toInt(-1)))throw Error("Event refers to a missing cutscene");
+            if(t=="flag"&&!flags.contains(n["flag"].toInt(-1)))throw Error("Event refers to a missing or deleted flag");
+            for(auto i=n.begin();i!=n.end();++i)if(i.value().isArray()||i.value().isObject())walk(i.value(),depth+1);}};
     walk(trees,0);
 }
 }

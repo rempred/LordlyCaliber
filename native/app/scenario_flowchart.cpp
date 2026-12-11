@@ -186,6 +186,22 @@ void ScenarioFlowchart::drawGroup(const QVector<int> &list,qreal &y){
     }
     if(col)y+=rowHeight+8;
 }
+void ScenarioFlowchart::highlightSimulation(const EventSimulationResult &result){
+    simRow_=result.row;
+    simOffsets_.clear();
+    simMatchedEntries_.clear();
+    for(const auto &h:result.handlers){
+        if(h.matched)simMatchedEntries_.insert(h.entry);
+        for(int off:h.visitedOffsets)simOffsets_.insert(off);
+    }
+    draw();
+}
+void ScenarioFlowchart::clearSimulationHighlight(){
+    simRow_=-1;
+    simOffsets_.clear();
+    simMatchedEntries_.clear();
+    draw();
+}
 void ScenarioFlowchart::drawEvent(int e,qreal top,qreal &bottom){
     const auto &graph=events_[e];const int count=graph.steps.size();if(!count)return;
     QVector<int> ranks(count),columns(count);
@@ -208,8 +224,11 @@ void ScenarioFlowchart::drawEvent(int e,qreal top,qreal &bottom){
         }
         const bool lit=flag_>=0&&(!EventFlagLinks::programScoped(flag_)||graph.address.row==scope_)&&
             std::any_of(step.flags.cbegin(),step.flags.cend(),[&](const auto &f){return f.id==flag_;});
+        const bool simHit=simRow_>=0&&graph.address.row==simRow_&&step.address.offset>=0&&simOffsets_.contains(step.address.offset);
         const bool selected=selected_==Index{e,s};
-        const QRectF box(0,0,cardWidth,h);auto card=plate(scene_,box,lit||selected?QColor("#f7d89c"):step.decision?QColor("#f6eacb"):QColor("#fffaf0"),lit||selected?burgundy:gold);
+        const QColor fill=simHit?QColor("#c7f5d9"):(lit||selected?QColor("#f7d89c"):step.decision?QColor("#f6eacb"):QColor("#fffaf0"));
+        const QColor stroke=simHit?QColor("#15803d"):(lit||selected?burgundy:gold);
+        const QRectF box(0,0,cardWidth,h);auto card=plate(scene_,box,fill,stroke);
         tag(card,"step",e,s);if(step.address.row<0)card->unsetCursor();
         card->setToolTip((step.address.row<0?QString{}:QString("Double-click to edit this step\n"))+step.detail);
         title->setParentItem(card);title->setPos(10,7);

@@ -400,7 +400,16 @@ void nameBooleanTest(const Expression &left,const Expression &right,StoryField &
         choices("Petrification","Not petrified","Petrified");
 }
 }
-QVector<StoryEvent> EventFlow::read(const Rom &rom,const SceneEvents &events,const ScenePrograms &scenes,int row,bool originalSceneText,bool structural,const CampaignMap *locations,const Dialogues *dialogues) {
+QVector<StoryEvent> EventFlow::read(const Rom &rom,const SceneEvents &events,const ScenePrograms &scenes,int row,bool originalSceneText,bool structural,const CampaignMap *locations,const Dialogues *dialogues,const EventNameContext *customNames) {
+    auto resolveName=[&](const QString &kind,int id,const QString &scope="global")->QString {
+        if(customNames){
+            if(kind=="recruitment-template"&&customNames->templates.contains(id))return customNames->templates.value(id);
+            if(kind=="consumable"&&customNames->consumables.contains(id))return customNames->consumables.value(id);
+            if(kind=="equipment"&&customNames->equipment.contains(id))return customNames->equipment.value(id);
+            if(kind=="identity-class"&&customNames->characters.contains(id))return customNames->characters.value(id);
+        }
+        return reference(kind,id,scope);
+    };
     const auto programName=[&](int id){const auto name=events.missionName(id);return name.isEmpty()?EventScript::rowName(id):name;};
     const bool replaced=events.flagEdits()[QString::number(row)].toObject()["replace"].toBool();
     const auto info=replaced?QJsonObject{}:catalog()["rows"].toObject()[QString::number(row)].toObject();
@@ -606,7 +615,7 @@ QVector<StoryEvent> EventFlow::read(const Rom &rom,const SceneEvents &events,con
                     const int mode=u8(bytes,after+1),kind=mode&63;const bool processed=owns(at,literalWords+2)&&word(after+2)==0x1316;
                     action.kind="action";
                     if(mode&128){action.title="Remove characters with identity · "+reference("identity-class",value);action.fields<<field(at,"value","Identity","identity-class");}
-                    else if(kind<=1){action.title=QString("%1 %2 · %3").arg(processed?"Recruit":"Queue recruitment of",kind==0?"squad":"character",reference("recruitment-template",value));action.fields<<field(at,"value","Recruitment template","recruitment-template");}
+                    else if(kind<=1){action.title=QString("%1 %2 · %3").arg(processed?"Recruit":"Queue recruitment of",kind==0?"squad":"character",resolveName("recruitment-template",value));auto rf=field(at,"value","Recruitment template","recruitment-template");if(customNames&&!customNames->templates.isEmpty()){for(auto it=customNames->templates.cbegin();it!=customNames->templates.cend();++it)rf.choices[it.key()]=it.value();rf.maximum=qMax(rf.maximum,customNames->templates.lastKey());}action.fields<<rf;}
                     else if(kind==2){action.title=(processed?"Recruit opposing squad containing · ":"Queue opposing squad recruitment · ")+reference("identity-class",value);action.fields<<field(at,"value","Identity","identity-class");}
                     else{action.title=QString("Army action ID %1").arg(mode);action.fields<<field(at,"value","Argument");}
                     if(!(mode&128)){

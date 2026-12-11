@@ -206,7 +206,7 @@ target_sources(lordly_engine PRIVATE engine/director.cpp engine/scene_programs.c
 target_sources(lordly_engine PRIVATE engine/event_script.cpp)
 target_sources(lordly_engine PRIVATE engine/event_flow.cpp)
 target_sources(lordly_engine PRIVATE engine/event_reaction.cpp)
-target_sources(lordly_engine PRIVATE engine/event_authoring.cpp)
+target_sources(lordly_engine PRIVATE engine/event_authoring.cpp engine/event_lifter.cpp engine/event_simulator.cpp)
 target_sources(lordly_engine PRIVATE engine/mission_battlefield.cpp engine/scenario_battlefields.cpp engine/battlefield_clone.cpp engine/mission_runtime.cpp rebuild/mission_runtime.cpp engine/retail_event_gate.cpp rebuild/retail_event_gate_runtime.cpp)
 target_sources(lordly_engine PRIVATE engine/mission_tables.cpp)
 qt_add_resources(lordly_engine mission_victory_c PREFIX "/" FILES game/scenarios/mission-victory.c)
@@ -330,7 +330,7 @@ target_sources(lordly_ui PRIVATE app/effect_artwork.cpp app/effect_library_edito
 target_sources(lordly_ui PRIVATE app/scenario_editor.cpp app/scenario_route_editor.cpp app/squad_order_editor.cpp app/squad_route_steps.cpp app/squad_trigger_editor.cpp app/scenario_squad_panel.cpp)
 target_sources(lordly_ui PRIVATE app/campaign_editor.cpp app/campaign_art_editor.cpp app/campaign_setup_dialog.cpp)
 target_sources(lordly_ui PRIVATE app/scenario_event_editor.cpp)
-target_sources(lordly_ui PRIVATE app/event_flow_editor.cpp app/scenario_flowchart_model.cpp app/scenario_flowchart.cpp app/mission_end_flow.cpp)
+target_sources(lordly_ui PRIVATE app/event_flow_editor.cpp app/event_rule_card.cpp app/event_rule_card.h app/event_trigger_board.cpp app/event_trigger_board.h app/world_arrival_board.cpp app/world_arrival_board.h app/event_simulator_panel.cpp app/event_simulator_panel.h app/scenario_flowchart_model.cpp app/scenario_flowchart.cpp app/mission_end_flow.cpp)
 target_sources(lordly_ui PRIVATE app/event_tree_dialog.cpp)
 target_sources(lordly_ui PRIVATE app/event_flag_links.cpp app/story_flags_editor.cpp app/story_flags_editor.h)
 target_sources(lordly_ui PRIVATE app/scenario_world_editor.cpp app/scenario_map_editor.cpp)
@@ -452,6 +452,7 @@ if(BUILD_TESTING)
     tests/entry_conditions_tests.cpp
     tests/event_flag_links_tests.cpp
     tests/event_helper_names_tests.cpp
+    tests/event_simulator_tests.cpp
     tests/event_tests.cpp
     tests/export_plan_tests.cpp
     tests/graphics_math_tests.cpp
@@ -552,6 +553,7 @@ if(BUILD_TESTING)
   add_test(NAME native_backgrounds COMMAND engine_suite_tests background_tests -o background-test-report.txt,txt)
   add_test(NAME native_scene_import COMMAND engine_suite_tests scene_import_tests -o scene-import-test-report.txt,txt)
   add_test(NAME native_event_helper_names COMMAND engine_suite_tests event_helper_names_tests)
+  add_test(NAME native_event_simulator COMMAND engine_suite_tests event_simulator_tests)
   foreach(scenario_suite IN ITEMS mission_battlefield_tests scenario_battlefield_tests battlefield_clone_tests retail_event_gate_tests mission_program_capacity_tests)
     add_test(NAME native_${scenario_suite} COMMAND ui_suite_tests ${scenario_suite})
   endforeach()

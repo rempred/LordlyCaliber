@@ -220,11 +220,15 @@ EventScript::GiftEffects EventScript::giftEffects(const QByteArray &bytes, int r
     if (request < 0 || request % 2 || request + 2 > bytes.size() || u8(bytes,request) != 0x10)
         return result;
     // The retail consumable award increments an existing stack below 99, or
-    // creates a stack in the first empty slot among 40. Match both writers
-    // and all their guards before reporting the award; R7 supplies its ID.
+    // creates a stack in the first empty slot among 40. The retail equipment
+    // award uses the parallel 278-slot table. Match all writers and guards
+    // before reporting either award; R7 supplies the item ID.
     static const auto award = QByteArray::fromHex(
         "780f 69ff 8901 a106 7a10 6b63 eb10 9a41 8210 010d "
         "6a00 6928 f60a 781a bc06 871a 6e01 8612 6d00 8522 0102 9a41 01f4");
+    static const auto equipAward = QByteArray::fromHex(
+        "792f 6aff 8a01 a606 7b31 6863 f311 9b41 8331 010e "
+        "6900 6a16 8a01 e60a 7839 bc06 8739 6e01 8631 6d00 8541 0102 9941 01f3");
     Registers regs{};
     QSet<int> visited;
     for (int at = request + 2; at >= 0 && at + 2 <= bytes.size() && !visited.contains(at);) {
@@ -236,6 +240,12 @@ EventScript::GiftEffects EventScript::giftEffects(const QByteArray &bytes, int r
             result.consumableGrants << regs[7].number;
             regs = {};
             at += int(award.size());
+            continue;
+        }
+        if (op == 0x79 && bytes.sliced(at).startsWith(equipAward) && regs[7].kind == Value::Constant) {
+            result.equipmentGrants << regs[7].number;
+            regs = {};
+            at += int(equipAward.size());
             continue;
         }
         if (op >= 0x70 && op <= 0x77 && (arg & 0xf8) == 0x60) {
@@ -344,6 +354,7 @@ QVector<EventHandler> EventScript::decode(const QByteArray &bytes, int eventRow)
             throw Error("Event row does not use the supported handler layouts");
         bool ended = false;
         for (int at = table; at + 1 < bytes.size(); at += 2) {
+            if (eventRow == 68 && group == 3 && at == 0x12) { ended = true; break; }
             tableWords.insert(at);
             const int entry = u16(bytes, at);
             if (entry == 65535) { ended = true; break; }

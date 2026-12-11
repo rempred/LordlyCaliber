@@ -75,12 +75,18 @@ struct StoryEvent {
     QString authoredId;
     int ruleIndex = -1; // Zero-based position within this trigger's native table.
 };
+struct EventNameContext {
+    QMap<int, QString> templates;
+    QMap<int, QString> consumables;
+    QMap<int, QString> equipment;
+    QMap<int, QString> characters;
+};
 class EventFlow {
   public:
     // Projection of current instructions, never a second saved event model.
     static QVector<StoryEvent> read(const Rom &, const SceneEvents &, const ScenePrograms &, int row,
                                     bool originalSceneText = true,bool structural=true,const CampaignMap *locations=nullptr,
-                                    const Dialogues *dialogues=nullptr);
+                                    const Dialogues *dialogues=nullptr,const EventNameContext *customNames=nullptr);
     static void set(SceneEvents &, const ScenePrograms &, int row, const StoryField &, int value);
     static QVector<PlayerDecision> playerDecisions(const QVector<StoryEvent> &, const QByteArray &program,
         const ScenePrograms &, const Dialogues &, const QJsonObject &gates, int row);

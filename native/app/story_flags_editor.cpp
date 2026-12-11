@@ -457,6 +457,18 @@ void StoryFlagsEditor::inspectSelected() {
             consumers_->addItem("Not checked anywhere yet.");
         else
             consumers_->setCurrentRow(0);
+        const int writeCount = writers.size();
+        int readCount = 0;
+        for (const auto &r : refs)
+            if (r.read) ++readCount;
+        if (writeCount > 0 && readCount == 0)
+            statusLabel_->setText("Warning: This flag is written, but nothing checks it yet.");
+        else if (readCount > 0 && writeCount == 0)
+            statusLabel_->setText("Warning: This flag is checked, but nothing sets or clears it yet.");
+        else if (writeCount > 0 && readCount > 0)
+            statusLabel_->setText(QString("Connected across campaign: %1 writer(s), %2 reader(s).").arg(writeCount).arg(readCount));
+        else
+            statusLabel_->clear();
     } catch (const std::exception &e) {
         statusLabel_->setText(QString::fromUtf8(e.what()));
     }

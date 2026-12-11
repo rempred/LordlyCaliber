@@ -1,10 +1,16 @@
 #include "app/event_flow_editor.h"
+#include "app/event_trigger_board.h"
+#include "app/world_arrival_board.h"
+#include "app/event_simulator_panel.h"
 #include "app/event_tree_dialog.h"
 #include "app/scenario_flowchart_model.h"
 #include "app/event_flag_links.h"
 #include "engine/event_authoring.h"
+#include "engine/event_lifter.h"
 #include "engine/event_tree.h"
 #include "engine/retail_event_gate.h"
+#include "engine/scenario_resources.h"
+#include <QStackedWidget>
 #include <QComboBox>
 #include <QCheckBox>
 #include <QApplication>
@@ -73,8 +79,93 @@ EventFlowEditor::EventFlowEditor(Project *p,QUndoStack *undo,std::function<void(
     });
     auto choices=new QPushButton("Player decisions…");choices->setObjectName("storyPlayerDecisions");leftLayout->addWidget(choices);
     choices->hide();connect(choices,&QPushButton::clicked,this,&EventFlowEditor::showDecisions);
-    search_=new QLineEdit;search_->setObjectName("storyEventSearch");search_->setPlaceholderText("Find a rule, place or character…");leftLayout->addWidget(search_);
-    list_=new QListWidget;list_->setObjectName("storyEventList");list_->setWordWrap(true);list_->setTextElideMode(Qt::ElideNone);leftLayout->addWidget(list_,1);split->addWidget(left);
+    search_=new QLineEdit;search_->setObjectName("storyEventSearch");search_->setPlaceholderText("Find a rule, place or character…");
+    list_=new QListWidget;list_->setObjectName("storyEventList");list_->setWordWrap(true);list_->setTextElideMode(Qt::ElideNone);
+    auto *compactPage=new QWidget;auto *compactLay=new QVBoxLayout(compactPage);compactLay->setContentsMargins(0,0,0,0);compactLay->setSpacing(4);
+    compactLay->addWidget(triggerFilter_);compactLay->addWidget(search_);compactLay->addWidget(list_,1);
+
+    triggerBoard_=new EventTriggerBoard(this);
+    worldBoard_=new WorldArrivalBoard(project_,this);
+
+    auto *modeBar=new QHBoxLayout;modeBar->setContentsMargins(0,0,0,0);modeBar->setSpacing(4);
+    boardModeBtn_=new QPushButton("Compact list",this);boardModeBtn_->setObjectName("storyToggleBoardList");boardModeBtn_->setCheckable(true);
+    modeBar->addWidget(boardModeBtn_);
+    simToggleBtn_=new QPushButton("Simulate…",this);simToggleBtn_->setObjectName("storyToggleSimulator");simToggleBtn_->setCheckable(true);
+    modeBar->addWidget(simToggleBtn_);
+    modeBar->addStretch(1);
+    leftLayout->addLayout(modeBar);
+
+    leftStack_=new QStackedWidget(this);
+    leftStack_->addWidget(triggerBoard_); // 0: 6-swimlane Trigger Board
+    leftStack_->addWidget(worldBoard_);   // 1: World Arrival Priority Stack
+    leftStack_->addWidget(compactPage);   // 2: Compact flat list
+    leftLayout->addWidget(leftStack_,1);
+    split->addWidget(left);
+
+    connect(boardModeBtn_,&QPushButton::toggled,this,[this](bool checked){
+        listMode_=checked;
+        boardModeBtn_->setText(checked?"Trigger board":"Compact list");
+        if(listMode_)leftStack_->setCurrentIndex(2);
+        else leftStack_->setCurrentIndex(EventAuthoring::isWorldMapRow(row_)&&worldLocation_>0?1:0);
+    });
+    connect(triggerBoard_,&EventTriggerBoard::ruleSelected,this,[this](int idx){
+        if(idx>=0&&idx<list_->count())list_->setCurrentRow(idx);
+    });
+    connect(triggerBoard_,&EventTriggerBoard::addRuleRequested,this,[this](int grp){
+        QJsonObject draft{{"name","New rule"},{"group",grp},{"nodes",QJsonArray{}}};
+        editTree({},{},-1,draft);
+    });
+    connect(triggerBoard_,&EventTriggerBoard::editRuleRequested,this,[this](int idx){
+        if(idx>=0&&idx<events_.size()&&!events_[idx].authoredId.isEmpty())
+            editTree(events_[idx].authoredId);
+    });
+    connect(triggerBoard_,&EventTriggerBoard::convertRuleRequested,this,[this](int idx){
+        if(idx>=0&&idx<events_.size())convertRetailRule(events_[idx]);
+    });
+    connect(triggerBoard_,&EventTriggerBoard::toggleDisabledRequested,this,[this](int idx){
+        if(idx>=0&&idx<events_.size())toggleRetailRule(events_[idx]);
+    });
+    connect(triggerBoard_,&EventTriggerBoard::moveRuleRequested,this,[this](int idx,int delta){
+        if(idx>=0&&idx<events_.size())moveCustomRule(events_[idx],delta);
+    });
+    connect(triggerBoard_,&EventTriggerBoard::testRuleRequested,this,[this](int idx){
+        if(idx>=0&&idx<events_.size())
+            openSimulatorFor(events_[idx].group,events_[idx].entry,-1);
+    });
+    connect(triggerBoard_,&EventTriggerBoard::flagClicked,this,[this](int flagId){
+        QDialog dlg(this);
+        dlg.setWindowTitle(QString("Flag %1 References").arg(flagId));
+        dlg.resize(560, 420);
+        auto *lay = new QVBoxLayout(&dlg);
+        auto *w = eventFlagLinks(project_, row_, flagId, [this, &dlg](int r, int off){
+            dlg.accept();
+            if(openEventInstruction)openEventInstruction(r,off);
+        }, &dlg);
+        if(w) lay->addWidget(w, 1);
+        auto *bb = new QDialogButtonBox(QDialogButtonBox::Close, &dlg);
+        connect(bb, &QDialogButtonBox::rejected, &dlg, &QDialog::reject);
+        lay->addWidget(bb);
+        dlg.exec();
+    });
+    connect(triggerBoard_,&EventTriggerBoard::sceneClicked,this,[this](int sel,int off){
+        if(editCutscene)editCutscene(sel,row_,off);
+    });
+    connect(worldBoard_,&WorldArrivalBoard::rulesChanged,this,[this](int loc,const QJsonArray &rules){
+        try{
+            auto next=*project_->sceneEvents();
+            next.setWorldRules(loc,rules);
+            undo_->push(new EventEdit(project_,next.json()));
+            changed_();
+            worldBoard_->setLocation(row_,loc);
+        }catch(const std::exception &e){notice_->setText(QString::fromUtf8(e.what()));}
+    });
+    connect(worldBoard_,&WorldArrivalBoard::openTargetMission,this,[this](int targetRow){
+        if(openEventProgram)openEventProgram(targetRow);
+    });
+    connect(worldBoard_,&WorldArrivalBoard::testLocationRequested,this,[this](int r,int loc){
+        openSimulatorFor(-1,-1,loc);
+        Q_UNUSED(r);
+    });
     auto addRow=new QHBoxLayout;addRow->setContentsMargins(0,0,0,0);addRow->setSpacing(4);
     auto add=new QPushButton("Add rule…");add->setObjectName("storyCreateEvent");add->setEnabled(false);addRow->addWidget(add);connect(add,&QPushButton::clicked,this,[this]{editTree();});
     auto addCutscene=new QPushButton("+ Cutscene rule…");addCutscene->setObjectName("storyQuickCutsceneRule");addCutscene->setEnabled(false);
@@ -100,15 +191,53 @@ EventFlowEditor::EventFlowEditor(Project *p,QUndoStack *undo,std::function<void(
     });
     leftLayout->addLayout(addRow);
     auto flags=new QPushButton("Flags…");flags->setObjectName("storyFlags");leftLayout->addWidget(flags);connect(flags,&QPushButton::clicked,this,[this]{editFlags();});
-    scroll_=new QScrollArea;scroll_->setObjectName("storyEventDetails");scroll_->setWidgetResizable(true);split->addWidget(scroll_);split->setStretchFactor(0,0);split->setStretchFactor(1,1);split->setSizes({310,900});
+    auto *rightSplit=new QSplitter(Qt::Vertical);
+    scroll_=new QScrollArea;scroll_->setObjectName("storyEventDetails");scroll_->setWidgetResizable(true);
+    rightSplit->addWidget(scroll_);
+    simPanel_=new EventSimulatorPanel(project_,this);
+    simPanel_->hide();
+    rightSplit->addWidget(simPanel_);
+    rightSplit->setStretchFactor(0,2);rightSplit->setStretchFactor(1,1);
+    split->addWidget(rightSplit);split->setStretchFactor(0,1);split->setStretchFactor(1,1);split->setSizes({460,680});
+    connect(simToggleBtn_,&QPushButton::toggled,this,[this](bool checked){
+        simPanel_->setVisible(checked);
+        if(checked){
+            int g=0,e=-1;
+            if(list_->currentRow()>=0&&list_->currentRow()<events_.size()){
+                g=events_[list_->currentRow()].group;
+                e=events_[list_->currentRow()].entry;
+            }
+            simPanel_->setContext(row_,g,e,worldLocation_);
+        }else{
+            triggerBoard_->clearSimulation();
+        }
+    });
+    connect(simPanel_,&EventSimulatorPanel::simulationCompleted,this,[this](const EventSimulationResult &res){
+        triggerBoard_->applySimulation(res);
+        if(EventAuthoring::isWorldMapRow(row_)&&worldLocation_>0)worldBoard_->applySimulation(res);
+        if(simulationFinished)simulationFinished(res);
+    });
+    connect(simPanel_,&EventSimulatorPanel::openSceneRequested,this,[this](int sel,int off){
+        if(editCutscene)editCutscene(sel,row_,off);
+    });
     notice_=label({});notice_->setObjectName("storyEventNotice");layout->addWidget(notice_);
     connect(search_,&QLineEdit::textChanged,this,[this]{filter();});
     connect(triggerFilter_,&QComboBox::currentIndexChanged,this,[this]{filter();});
     connect(list_,&QListWidget::currentRowChanged,this,[this]{page_=0;focusOffset_=-1;
         revealedEntry_=list_->currentRow()>=0&&list_->currentRow()<events_.size()?events_[list_->currentRow()].entry:-1;
-        selectedAuthoredId_=list_->currentRow()>=0&&list_->currentRow()<events_.size()?events_[list_->currentRow()].authoredId:QString{};showEvent();});
+        selectedAuthoredId_=list_->currentRow()>=0&&list_->currentRow()<events_.size()?events_[list_->currentRow()].authoredId:QString{};
+        triggerBoard_->selectEventIndex(list_->currentRow());
+        if(simPanel_->isVisible()&&list_->currentRow()>=0&&list_->currentRow()<events_.size())
+            simPanel_->setContext(row_,events_[list_->currentRow()].group,events_[list_->currentRow()].entry,worldLocation_);
+        showEvent();});
 }
-void EventFlowEditor::setRow(int row,int entryFilter) {
+void EventFlowEditor::openSimulatorFor(int group, int entry, int worldLocation) {
+    if(!simToggleBtn_->isChecked())simToggleBtn_->setChecked(true);
+    simPanel_->setContext(row_,group,entry,worldLocation>0?worldLocation:worldLocation_);
+    simPanel_->runSimulation();
+}
+void EventFlowEditor::setRow(int row,int entryFilter,int worldLocation) {
+    worldLocation_=worldLocation;
     const QString previousTrigger=row==row_?triggerFilter_->currentData().toString():QString{};
     const QSignalBlocker blockTrigger(triggerFilter_);
     triggerFilter_->clear();triggerFilter_->addItem("All triggers");
@@ -126,7 +255,24 @@ void EventFlowEditor::setRow(int row,int entryFilter) {
             originalSceneText_=project_->runtimeRom().isVanillaRetail();
             project_->loadCampaignMap();
             project_->loadDialogues();
-            events_=EventFlow::read(project_->rom(),*project_->sceneEvents(),*project_->scenePrograms(),row,originalSceneText_,true,&*project_->campaignMap(),&*project_->dialogues());
+            project_->loadScenarios();
+            EventNameContext nameCtx;
+            QByteArray enemyBytes;
+            if(project_->scenarios() && project_->hasClassData()){
+                enemyBytes = project_->scenarios()->plan(project_->classData()).enemies;
+            }else{
+                enemyBytes = ScenarioResources::load(project_->rom()).enemyData();
+            }
+            const auto &classes = project_->records(Table::Classes);
+            for(int id=0;id*35+35<=enemyBytes.size();++id){
+                const int cid=u8(enemyBytes,id*35);
+                const QString cname=(cid>0&&cid<classes.size())?classes[cid].name:QString("Class %1").arg(cid);
+                nameCtx.templates.insert(id,QString("%1 (Template %2)").arg(cname).arg(id));
+            }
+            for(const auto &r:project_->records(Table::Consumables))nameCtx.consumables.insert(r.id,r.name);
+            for(const auto &r:project_->records(Table::Items))nameCtx.equipment.insert(r.id,r.name);
+            for(const auto &r:classes)nameCtx.characters.insert(r.id,r.name);
+            events_=EventFlow::read(project_->rom(),*project_->sceneEvents(),*project_->scenePrograms(),row,originalSceneText_,true,&*project_->campaignMap(),&*project_->dialogues(),&nameCtx);
             if(std::any_of(events_.cbegin(),events_.cend(),[](const auto &e){
                 return std::any_of(e.actions.cbegin(),e.actions.cend(),[](const auto &a){return a.answerScene>=0;});})){
                 decisions_=EventFlow::playerDecisions(events_,program_,*project_->scenePrograms(),*project_->dialogues(),
@@ -157,7 +303,165 @@ void EventFlowEditor::setRow(int row,int entryFilter) {
         if(!selectedAuthoredId_.isEmpty())for(int n=0;n<events_.size();++n)if(events_[n].authoredId==selectedAuthoredId_){selected=n;revealedEntry_=events_[n].entry;break;}
         const int restore=triggerFilter_->findData(previousTrigger);
         if(restore>0 && entryFilter_<0)triggerFilter_->setCurrentIndex(restore);
-        list_->setCurrentRow(events_.isEmpty()?-1:selected);filter();showEvent();
+        list_->setCurrentRow(events_.isEmpty()?-1:selected);filter();rebuildBoard();showEvent();
+    }catch(const std::exception &e){notice_->setText(QString::fromUtf8(e.what()));}
+}
+void EventFlowEditor::rebuildBoard() {
+    if(EventAuthoring::isWorldMapRow(row_)&&worldLocation_>0){
+        worldBoard_->setLocation(row_,worldLocation_);
+        if(!listMode_)leftStack_->setCurrentIndex(1);
+        return;
+    }
+    if(!listMode_)leftStack_->setCurrentIndex(0);
+    QVector<EventRuleCard::Info> cards;
+    QMap<QString,QJsonObject> authoredById;
+    if(row_>=0){
+        for(const auto &v:project_->sceneEvents()->flagEdits()[QString::number(row_)].toObject()["trees"].toArray()){
+            const auto t=v.toObject();
+            authoredById.insert(t["id"].toString(),t);
+        }
+    }
+    QMap<int,QMap<int,QString>> targetMaps;
+    const bool singleGroup=(program_.size()>=2&&u16(program_,0)==2);
+    for(int n=0;n<events_.size();++n){
+        const auto &ev=events_[n];
+        if(entryFilter_>=0&&ev.entry!=entryFilter_&&ev.entry!=revealedEntry_)continue;
+        EventRuleCard::Info info;
+        info.eventIndex=n;
+        info.entry=ev.entry;
+        info.group=ev.group;
+        info.ruleIndex=ev.ruleIndex;
+        info.authoredId=ev.authoredId;
+        info.isRetail=ev.authoredId.isEmpty();
+        info.disabled=ev.disabled;
+        info.title=ev.title;
+        if(ev.group>=1&&ev.group<=4){
+            if(!targetMaps.contains(ev.group))targetMaps[ev.group]=eventTargets(project_,row_,ev.group);
+            int target=-1;
+            if(!ev.authoredId.isEmpty())target=authoredById.value(ev.authoredId)["target"].toInt(-1);
+            else if(!ev.triggerFields.isEmpty())target=ev.triggerFields.first().value;
+            if(target>=0)info.targetLabel=targetMaps[ev.group].value(target,QString("%1 %2").arg(ev.group<=2?"Town":"Squad").arg(target));
+        }
+        QStringList whenParts,doParts;
+        for(const auto &req:ev.requirements)whenParts<<req.title;
+        for(const auto &act:ev.actions){
+            if(act.kind=="condition")whenParts<<act.title;
+            else if(act.kind=="action"||act.kind=="program")doParts<<act.title;
+            if(act.scene>=0)info.scenes.append({act.scene,act.requestOffset});
+            for(const auto &f:act.fields){
+                if(f.kind=="flag"&&f.value>=0&&f.value<768)
+                    info.flagsWritten.append({f.value,project_->sceneEvents()->flagName(f.value,row_)});
+            }
+            for(const auto &f:act.condition.fields){
+                if(f.kind=="flag"&&f.value>=0&&f.value<768)
+                    info.flagsRead.append({f.value,project_->sceneEvents()->flagName(f.value,row_)});
+            }
+        }
+        if(!ev.authoredId.isEmpty()){
+            const auto tree=authoredById.value(ev.authoredId);
+            std::function<void(const QJsonArray &)> summarizeNodes=[&](const QJsonArray &nodes){
+                for(const auto &nv:nodes){
+                    const auto no=nv.toObject();
+                    const auto t=no["type"].toString();
+                    if(t=="scene"){
+                        const int s=no["scene"].toInt(-1);
+                        doParts<<QString("Play Scene %1").arg(s);
+                        if(s>=0)info.scenes.append({s,-1});
+                    }else if(t=="choice"){
+                        const int s=no["scene"].toInt(-1);
+                        doParts<<QString("Choice Scene %1").arg(s);
+                        if(s>=0)info.scenes.append({s,-1});
+                    }else if(t=="flag"){
+                        const int f=no["flag"].toInt(-1);
+                        doParts<<QString("%1 F%2").arg(no["value"].toInt(1)?"Set":"Clear").arg(f);
+                        if(f>=0)info.flagsWritten.append({f,project_->sceneEvents()->flagName(f,row_)});
+                    }else if(t=="giveItem"){
+                        doParts<<QString("Give %1 #%2 x%3").arg(no["inventory"].toString("consumable")).arg(no["item"].toInt()).arg(no["count"].toInt(1));
+                    }else if(t=="recruit"){
+                        doParts<<QString("Recruit #%1").arg(no["template"].toInt());
+                    }else if(t=="if"){
+                        const auto co=no["condition"].toObject();
+                        if(co["type"]=="flag"){
+                            const int f=co["flag"].toInt(-1);
+                            whenParts<<QString("F%1=%2").arg(f).arg(co["value"].toInt()?"ON":"OFF");
+                            if(f>=0)info.flagsRead.append({f,project_->sceneEvents()->flagName(f,row_)});
+                        }else{
+                            whenParts<<EventAuthoring::conditions().value(co["type"].toString(),co["type"].toString());
+                        }
+                        summarizeNodes(no["then"].toArray());
+                    }else{
+                        doParts<<EventAuthoring::actions().value(t,t);
+                    }
+                }
+            };
+            summarizeNodes(tree["nodes"].toArray());
+        }
+        if(whenParts.size()>3)whenParts=whenParts.mid(0,3)+QStringList{"..."};
+        if(doParts.size()>4)doParts=doParts.mid(0,4)+QStringList{"..."};
+        info.whenSummary=whenParts.join(" & ");
+        info.doSummary=doParts.join(", ");
+        if(info.isRetail&&!info.disabled&&EventAuthoring::supported(row_)&&ev.group>=0&&ev.group<=5){
+            info.liftable=EventLifter::lift(program_,row_,ev.group,ev.entry).ok;
+        }
+        cards<<info;
+    }
+    triggerBoard_->setRules(row_,EventAuthoring::supported(row_),singleGroup,cards);
+    triggerBoard_->selectEventIndex(list_->currentRow());
+}
+void EventFlowEditor::convertRetailRule(const StoryEvent &event){
+    if(!canChangeTrigger(row_,event))return;
+    try{
+        const auto lifted=EventLifter::lift(program_,row_,event.group,event.entry,event.title);
+        if(!lifted.ok){
+            QMessageBox::information(this,"Convert to Editable Rule",
+                QString("This retail rule uses specialized VM logic (%1). Opening Replacement Builder instead.").arg(lifted.reason));
+            replaceRetailRule(event);
+            return;
+        }
+        auto next=*project_->sceneEvents();
+        auto trigger=next.flagEdits()[QString::number(row_)].toObject()["triggers"].toObject()[QString::number(event.entry)].toObject();
+        trigger["disabled"]=true;
+        next.setTrigger(row_,event.entry,trigger,*project_->scenePrograms());
+        auto trees=next.flagEdits()[QString::number(row_)].toObject()["trees"].toArray();
+        QJsonObject tree=lifted.tree;
+        QSet<QString> usedIds;
+        for(const auto &v:trees)usedIds.insert(v.toObject()["id"].toString());
+        QString id=tree["id"].toString();
+        for(int suffix=2;usedIds.contains(id);++suffix)id=QString("%1-%2").arg(tree["id"].toString()).arg(suffix);
+        tree["id"]=id;
+        trees.append(tree);
+        next.setTrees(row_,trees,*project_->scenePrograms());
+        selectedAuthoredId_=id;
+        undo_->push(new EventEdit(project_,next.json()));
+        changed_();
+        selectAuthoredRule(id);
+    }catch(const std::exception &e){notice_->setText(QString::fromUtf8(e.what()));}
+}
+void EventFlowEditor::moveCustomRule(const StoryEvent &event, int delta){
+    if(event.authoredId.isEmpty()||delta==0)return;
+    try{
+        QVector<const StoryEvent *> lane;
+        for(const auto &e:events_)if(e.group==event.group&&!e.disabled)lane<<&e;
+        int idx=-1;
+        for(int i=0;i<lane.size();++i)if(lane[i]->authoredId==event.authoredId){idx=i;break;}
+        const int dst=idx+delta;
+        if(idx<0||dst<0||dst>=lane.size())return;
+        const auto *anchor=lane[dst];
+        auto next=*project_->sceneEvents();
+        auto trees=next.flagEdits()[QString::number(row_)].toObject()["trees"].toArray();
+        for(int i=0;i<trees.size();++i){
+            auto t=trees[i].toObject();
+            if(t["id"].toString()!=event.authoredId)continue;
+            t["relativeTo"]=anchor->authoredId.isEmpty()?QJsonValue(anchor->entry):QJsonValue(anchor->authoredId);
+            t["after"]=(delta>0);
+            trees[i]=t;
+            break;
+        }
+        next.setTrees(row_,trees,*project_->scenePrograms());
+        selectedAuthoredId_=event.authoredId;
+        undo_->push(new EventEdit(project_,next.json()));
+        changed_();
+        selectAuthoredRule(event.authoredId);
     }catch(const std::exception &e){notice_->setText(QString::fromUtf8(e.what()));}
 }
 void EventFlowEditor::updateSharedRuleBar(){
