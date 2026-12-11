@@ -123,6 +123,31 @@ QString SceneBackgroundRenderer::description() const {
             names << QString("%1: %2").arg(i).arg(channels_[i].imageId);
     return names.join(", ");
 }
+void SceneBackgroundRenderer::replaceChannel(const Rom &rom, int slot, int memberIndex,
+                                             int groupSelector, bool sepia) {
+    if (slot < 0 || slot >= 20)
+        throw Error("Background channel slot is outside 0..19");
+    if (slot >= channels_.size())
+        channels_.resize(slot + 1);
+    if (memberIndex == -1) {
+        channels_[slot] = SceneBackgroundChannel{};
+        return;
+    }
+    const auto members = SceneImages::groupMembers(rom, groupSelector);
+    if (memberIndex < 0 || memberIndex >= members.size())
+        throw Error("Background group member index is outside the selected group");
+    const auto &member = members[memberIndex];
+    SceneBackgroundChannel channel;
+    if (member.key) {
+        if (member.images.size() != 1)
+            throw Error("Scene group member requires its native non-image owner");
+        channel = loadChannel(rom, member.images.first(), false);
+        if (sepia)
+            convertToSepia(channel);
+    }
+    channels_[slot] = std::move(channel);
+    checkBudget(channels_);
+}
 void SceneBackgroundRenderer::convertToSepia() {
     for (auto &channel : channels_)
         convertToSepia(channel);

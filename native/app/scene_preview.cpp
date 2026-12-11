@@ -1755,14 +1755,15 @@ bool ScenePreview::referenceCommand(Snapshot &next, quint32 opcode, const QVecto
     }
     if (opcode == 0x5d && args.size() == 3)
         return referenceCommand(next, 0x80000006U, {args[2]});
-    if (opcode == 0x26 && args.size() == 4) {
-        next.sampledPathSlots.insert(int(args[0] & 0xff));
-        ++next.approximatedServiceCount;
-        next.lastApproximatedService = QStringLiteral("actor_sampled_catalog_path");
-        return true;
-    }
-    if (value && opcode == 0x27 && args.size() == 3) {
-        *value = next.sampledPathSlots.contains(int(args[2] & 0xff)) ? 1 : 0;
+    if (opcode == 0x5e && args.size() == 3) {
+        // ROM 2B0E8C (func_002B0E8C): replaces or clears one background channel slot.
+        if (mode_ == 0) {
+            if (!next.backgrounds)
+                next.backgrounds = SceneBackgroundRenderer{};
+            next.backgrounds->replaceChannel(rom_, qint32(args[0]), qint32(args[1]),
+                                             qint32(args[2]), next.playback.effects().sepia());
+            retainBackgrounds(next);
+        }
         return true;
     }
     if (value && opcode == 0x30 && args.size() == 2) {
@@ -1781,8 +1782,9 @@ bool ScenePreview::referenceCommand(Snapshot &next, quint32 opcode, const QVecto
         *value = 0;
         return true;
     }
-    if (opcode == 0xb7 || opcode == 0xb8 || opcode == 0xc3 || opcode == 0x9b || opcode == 0x9c ||
-        opcode == 0xaf || opcode == 0xb0 || opcode == 0x83 || opcode == 0x8b || opcode == 0xae ||
+    if (opcode == 0xb7 || opcode == 0xb8 || opcode == 0xc3 || opcode == 0x9b ||
+        opcode == 0xaf || opcode == 0xb0 || opcode == 0x82 || opcode == 0x83 || opcode == 0x86 ||
+        opcode == 0x88 || opcode == 0x8b || opcode == 0x94 || opcode == 0xae ||
         opcode == 0x80000005U || opcode == 0x5f || opcode == 0x75 || opcode == 0x80000009U ||
         opcode == 0xaa || opcode == 0x8000000aU) {
         return true;

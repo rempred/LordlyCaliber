@@ -5,6 +5,7 @@
 #include "engine/rom.h"
 #include "engine/scene_actors.h"
 #include "engine/scene_actor_renderer.h"
+#include "engine/scene_background_renderer.h"
 #include "engine/scene_selection.h"
 #include "engine/scene_draw_queue.h"
 #include "engine/scene_playback.h"
@@ -3814,6 +3815,89 @@ class SceneRuntimeTests : public QObject {
                 QCOMPARE(context.state.active, 0);
             }
         }
+    }
+    void sampledPathsGroundToggleAndChannelReplace() {
+        const auto romPath = qEnvironmentVariable("LORDLY_TEST_ROM");
+        if (romPath.isEmpty())
+            QSKIP("Set LORDLY_TEST_ROM to verify retail sampled paths and background replacement");
+        const auto rom = Rom::open(romPath);
+        // 1. C-verified grammar: 0x5E is named and zero non-reserved opcodes keep generic operand_N.
+        const auto &grammar = Directors::grammar();
+        QVERIFY(grammar.contains(0x5e));
+        QCOMPARE(grammar.value(0x5e).name, QStringLiteral("scene_background_channel_replace"));
+        QCOMPARE(grammar.value(0x5e).operands,
+                 QStringList({"channel_slot", "member_index", "group_selector"}));
+        QCOMPARE(grammar.value(0x26).operands,
+                 QStringList({"resource_index", "actor_slot", "path_index", "sample_count"}));
+        for (auto it = grammar.cbegin(); it != grammar.cend(); ++it) {
+            if (it->name.contains("reserved"))
+                continue;
+            for (const auto &operand : it->operands)
+                QVERIFY2(!operand.startsWith("operand_"),
+                         qPrintable(QString("Generic operand %1 left on 0x%2 (%3)")
+                                        .arg(operand)
+                                        .arg(it.key(), 0, 16)
+                                        .arg(it->name)));
+        }
+
+        // 2. Linear sampled path (0x26 resource=0, slot=3, path=0, samples=10) + 0x27 + advancePaths.
+        SceneActors actors(rom, 0, 0);
+        int value = -1;
+        QVERIFY(actors.service(0x14, {3, 3, 0, 0, 0, 0, 0, 0, 0}, value));
+        QVERIFY(actors.service(0x14, {5, 3, 0, 0, 0, 0, 0, 0, 0}, value));
+        QVERIFY(actors.service(0x27, {0, 0, 3}, value));
+        QCOMPARE(value, 0);
+        QVERIFY(actors.service(0x26, {0, 3, 0, 10}, value));
+        QVERIFY(actors.service(0x27, {0, 0, 3}, value));
+        QCOMPARE(value, 1);
+        for (int step = 0; step < 10; ++step) {
+            actors.advancePaths();
+            const auto pos = actors.actor(3)->pose().actor().position;
+            QVERIFY(std::isfinite(pos.x) && std::isfinite(pos.y) && std::isfinite(pos.z));
+            if (step == 0)
+                QVERIFY(std::abs(pos.x - 450.01f) < 1e-3f);
+            QVERIFY(actors.service(0x27, {0, 0, 3}, value));
+            QCOMPARE(value, step < 9 ? 1 : 0);
+        }
+
+        // 3. Natural cubic spline path (resource=1, slot=5, path=0, count=3, samples=12).
+        QVERIFY(actors.service(0x26, {1, 5, 0, 12}, value));
+        QVERIFY(actors.service(0x27, {0, 0, 5}, value));
+        QCOMPARE(value, 1);
+        float firstX = 0.0f, lastX = 0.0f;
+        for (int step = 0; step < 12; ++step) {
+            actors.advancePaths();
+            const auto pos = actors.actor(5)->pose().actor().position;
+            QVERIFY(std::isfinite(pos.x) && std::isfinite(pos.y) && std::isfinite(pos.z));
+            if (step == 0)
+                firstX = pos.x;
+            lastX = pos.x;
+            QVERIFY(actors.service(0x27, {0, 0, 5}, value));
+            QCOMPARE(value, step < 11 ? 1 : 0);
+        }
+        QVERIFY(std::abs(firstX - (-279.99f)) < 1e-3f);
+        QVERIFY(lastX > firstX + 50.0f);
+
+        // 4. 0x9C actor ground-height placement toggle (single slot and -1 all occupied slots).
+        QVERIFY(actors.service(0x9c, {3, 1}, value));
+        QCOMPARE(u8(actors.actor(3)->record(), 0x145) & 1, 1);
+        QVERIFY(actors.service(0x9c, {3, 0}, value));
+        QCOMPARE(u8(actors.actor(3)->record(), 0x145) & 1, 0);
+        QVERIFY(actors.service(0x9c, {0xffffffffU, 1}, value));
+        QCOMPARE(u8(actors.actor(3)->record(), 0x145) & 1, 1);
+        QCOMPARE(u8(actors.actor(5)->record(), 0x145) & 1, 1);
+
+        // 5. 0x5E background channel clear and replace (retail Scene 270 group 12 and Scene 456 group 14).
+        auto bg = SceneBackgroundRenderer::group(rom, 12);
+        QVERIFY(bg.channelCount() >= 3);
+        bg.replaceChannel(rom, 2, -1, 12, false);
+        QVERIFY(bg.channel(2).records.isEmpty());
+        bg.replaceChannel(rom, 0, 0, 12, false);
+        QVERIFY(!bg.channel(0).records.isEmpty());
+        auto bg14 = SceneBackgroundRenderer::group(rom, 14);
+        bg14.replaceChannel(rom, 2, 2, 14, false);
+        bg14.replaceChannel(rom, 0, 0, 14, false);
+        QVERIFY(!bg14.channel(0).records.isEmpty());
     }
 };
 QTEST_GUILESS_MAIN(SceneRuntimeTests)

@@ -694,6 +694,9 @@ bool ScenePlayback::update(LordlySceneService service) {
         return true;
     case LORDLY_SCENE_DIRECTOR:
         return updateDirectors();
+    case LORDLY_SCENE_PATHS:
+        actors_.advancePaths();
+        return true;
     default:
         return supplemental_ && *supplemental_ && (*supplemental_)(service);
     }

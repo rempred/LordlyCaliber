@@ -163,4 +163,8 @@ void ActorInstance::resetHeight(qint32 value) {
     put32(record_, 0x128, 0);
     put8(record_, 0x145, (u8(record_, 0x145) & 0xfe) | 4);
 }
+void ActorInstance::setGroundHeightEnabled(qint32 value) {
+    // ROM 2B20C4 (func_002B20C4): replaces bit 0 of actor +0x145 while keeping upper flags.
+    put8(record_, 0x145, quint8((u8(record_, 0x145) & 0xfe) + (value & 0xff)));
+}
 } // namespace lordly

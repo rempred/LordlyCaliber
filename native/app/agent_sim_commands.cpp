@@ -147,6 +147,8 @@ bool trySimCommandOp(Project &p, const QJsonObject &o, QJsonValue &out) {
 
         int updatesRun = 0;
         int commandsExecuted = 0;
+        int previewChaos = 50;
+        int armyCursorLatch = 0;
         QSet<quint32> uniqueOpcodes;
         ScenePlayback::Result lastResult = ScenePlayback::Advanced;
 
@@ -154,7 +156,55 @@ bool trySimCommandOp(Project &p, const QJsonObject &o, QJsonValue &out) {
             playback.advanceFade();
             lastResult = playback.advance(
                 [](LordlySceneService) { return true; },
-                [](quint32, const QVector<quint32> &, int &) { return true; }, 10000, 64,
+                [&](quint32 opcode, const QVector<quint32> &args, int &val) {
+                    if (opcode == 0x8f && args.size() == 3) {
+                        const int flag = (args[2] & 0xffff0000U) == 0x4c430000U
+                                             ? int(args[2] & 65535)
+                                             : int(qint16(args[2] + 0xaa));
+                        val = playback.storyFlag(flag);
+                        return true;
+                    }
+                    if (opcode == 0x8e && args.size() == 2 &&
+                        (args[0] & 0xffff0000U) == 0x4c430000U) {
+                        const int flag = int(args[0] & 65535);
+                        if (flag >= 768 || args[1] > 2)
+                            throw Error("Invalid scene story-flag action");
+                        playback.setStoryFlag(flag, args[1] == 2 ? !playback.storyFlag(flag)
+                                                                 : args[1] == 1);
+                        return true;
+                    }
+                    if (opcode == 0xb6 && args.size() == 1) {
+                        previewChaos =
+                            std::clamp(previewChaos + int(qint8(args[0] & 0xff)), 0, 100);
+                        return true;
+                    }
+                    if (opcode == 0xbc && args.size() == 2) {
+                        val = 1;
+                        return true;
+                    }
+                    if (opcode == 0xbd && args.size() == 2) {
+                        val = 0;
+                        return true;
+                    }
+                    if (opcode == 0xbe && args.size() == 2) {
+                        val = std::clamp(previewChaos / 34, 0, 2);
+                        return true;
+                    }
+                    if (opcode == 0x8c && args.size() == 1) {
+                        armyCursorLatch = int(args[0] & 0xff);
+                        return true;
+                    }
+                    if (opcode == 0x87 && args.size() == 2) {
+                        val = armyCursorLatch == 1 ? 0 : 1;
+                        return true;
+                    }
+                    if (opcode == 0x30 && args.size() == 2) {
+                        val = 1;
+                        return true;
+                    }
+                    return true;
+                },
+                10000, 64,
                 [&](quint32, int, quint32 opcode) {
                     ++commandsExecuted;
                     uniqueOpcodes.insert(opcode);

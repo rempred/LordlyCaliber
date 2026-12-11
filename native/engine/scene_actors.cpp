@@ -10,6 +10,57 @@ namespace {
 float coordinate(quint32 word) {
     return float(qint32(word)) / 1000.f;
 }
+QByteArray cutsceneResource(const Rom &rom, quint32 key) {
+    const quint64 at = 0x594280ULL + key;
+    if (!key || at + 4 > quint64(rom.bytes().size()))
+        throw Error("Cutscene path resource lies outside the ROM");
+    const auto size = u32(rom.bytes(), at);
+    if (size > 0x200000 || at + 4 + size > quint64(rom.bytes().size()))
+        throw Error("Cutscene path resource exceeds its allocation");
+    return rom.bytes().mid(at + 4, size);
+}
+// Exact portable transcription of func_002A1860 (natural cubic spline moments).
+void solveCubicSpline(const QVector<float> &x, const QVector<float> &y, QVector<float> &z) {
+    const int n = x.size();
+    z.fill(0.0f, n);
+    if (n < 3)
+        return;
+    QVector<double> h(n - 1, 0.0), b(n - 1, 0.0);
+    for (int i = 0; i < n - 1; ++i) {
+        h[i] = double(x[i + 1] - x[i]);
+        b[i] = double(y[i + 1] - y[i]) / h[i];
+    }
+    z[1] = float(b[1] - b[0] - h[0] * double(z[0]));
+    b[0] = double(2.0f * (x[2] - x[0]));
+    for (int i = 1; i < n - 2; ++i) {
+        const double t = h[i] / b[i - 1];
+        z[i + 1] = float(b[i + 1] - b[i] - double(z[i]) * t);
+        b[i] = double(2.0f * (x[i + 2] - x[i])) - h[i] * t;
+    }
+    z[n - 2] = float(double(z[n - 2]) - h[n - 2] * double(z[n - 1]));
+    for (int i = n - 2; i > 0; --i)
+        z[i] = float((double(z[i]) - h[i] * double(z[i + 1])) / b[i - 1]);
+}
+// Exact portable transcription of func_002A1AA4 (cubic spline evaluation).
+float evalCubicSpline(float t, const QVector<float> &x, const QVector<float> &y,
+                      const QVector<float> &m) {
+    int lo = 0, hi = x.size() - 1;
+    while (lo < hi) {
+        const int mid = (lo + hi) / 2;
+        if (x[mid] < t)
+            lo = mid + 1;
+        else
+            hi = mid;
+    }
+    if (lo > 0)
+        --lo;
+    const float d = t - x[lo];
+    const float b = m[lo + 1];
+    const float a = m[lo];
+    const float h = x[lo + 1] - x[lo];
+    return (((b - a) * d / h + a * 3.0f) * d + ((y[lo + 1] - y[lo]) / h - (a + a + b) * h)) * d +
+           y[lo];
+}
 } // namespace
 SceneActors::SceneActors(const Rom &rom, int mode, quint8 presentation,
                          ActorInstance::Height height, BodyAnimationData::Pointer data)
@@ -284,6 +335,7 @@ void SceneActors::selectBodyInternal(const LordlyActorBodySelection &s) {
 void SceneActors::vacate(int slot) {
     checkSlot(slot);
     actors_[slot].reset();
+    sampledPaths_[slot] = {};
 }
 void SceneActors::bindMember(int destination, int member) {
     // func_002AD434 narrows the destination before indexing the scene.
@@ -327,6 +379,35 @@ bool SceneActors::service(quint32 opcode, const QVector<quint32> &args, int &val
         checkSlot(first); checkSlot(end - 1);
         for (int slot = first; slot < end; ++slot)
             if (actors_[slot]) actors_[slot]->setYawOffset(coordinate(args[2]));
+        return true;
+    }
+    if (opcode == 0x9c) {
+        // ROM 2B20C4 (func_002B20C4): toggles bit 0 of actor +0x145 (slot -1 = all occupied).
+        if (args.size() != 2)
+            throw Error("Actor ground-height toggle requires two operands");
+        const bool all = args[0] == 0xffffffffU;
+        const int first = all ? 0 : qint32(args[0]);
+        checkSlot(first);
+        const int end = all ? 28 : first + 1;
+        for (int slot = first; slot < end; ++slot)
+            if (actors_[slot])
+                actors_[slot]->setGroundHeightEnabled(qint32(args[1]));
+        return true;
+    }
+    if (opcode == 0x26) {
+        // ROM 2A3BC0 (func_002a3bc0): samples a linear or cubic spline path from 0x019A856A.
+        if (args.size() != 4)
+            throw Error("Actor sampled catalog path requires four operands");
+        startSampledPath(qint32(args[0]), qint32(args[1]), qint32(args[2]), qint32(args[3]));
+        return true;
+    }
+    if (opcode == 0x27) {
+        // ROM 2A3EFC (func_002a3efc): returns 1 while sampled path slot is active, 0 otherwise.
+        if (args.size() != 3)
+            throw Error("Sampled path query requires three operands");
+        const int slot = qint32(args[2]);
+        checkSlot(slot);
+        value = sampledPaths_[slot].active() ? 1 : 0;
         return true;
     }
     if (opcode == 0x9d) {
@@ -741,6 +822,132 @@ void SceneActors::advanceTurns() {
     }
     actors_ = std::move(next);
     turns_ = std::move(turns);
+}
+void SceneActors::loadPathCatalog(int resourceIndex) {
+    if (pathCatalogResource_ && *pathCatalogResource_ == resourceIndex)
+        return;
+    const auto directory = cutsceneResource(rom_, 0x019A856AU);
+    if (resourceIndex < 0 || (resourceIndex + 1) * 4 > directory.size())
+        throw Error("Sampled path resource index is outside directory 0x019A856A");
+    const auto key = u32(directory, resourceIndex * 4);
+    if (!key)
+        throw Error("Sampled path resource entry is empty");
+    const auto packed = cutsceneResource(rom_, key);
+    if (packed.size() < 4)
+        throw Error("Sampled path resource header is truncated");
+    const auto decodedSize = u32(packed, 0);
+    if (decodedSize < 12 || decodedSize > 0x200000 || (decodedSize & 3))
+        throw Error("Sampled path decoded size is invalid");
+    const auto decoded = decodeLzss(packed.mid(4), decodedSize);
+    const int totalWords = decoded.size() / 4;
+    const int pathCount = qint32(u32(decoded, 0));
+    const int coordCount = qint32(u32(decoded, 4));
+    const int dataOffset = qint32(u32(decoded, 8));
+    if (pathCount < 0 || coordCount < 0 || dataOffset < 2 + pathCount * 2 ||
+        dataOffset + coordCount > totalWords)
+        throw Error("Sampled path table bounds are invalid");
+    QVector<QPair<int, int>> entries;
+    entries.reserve(pathCount);
+    for (int i = 0; i < pathCount; ++i) {
+        const int off = qint32(u32(decoded, 8 + i * 8));
+        const int cnt = qint32(u32(decoded, 12 + i * 8));
+        entries.append({off, cnt});
+    }
+    QVector<float> coords;
+    coords.reserve(coordCount);
+    for (int i = 0; i < coordCount; ++i) {
+        const qint32 raw = qint32(u32(decoded, (dataOffset + i) * 4));
+        // Exact func_002a3bc0.c:26 conversion: float(raw / 1000) + 0.01 (double).
+        coords.append(float(double(float(raw / 1000)) + 0.01));
+    }
+    pathCatalogEntries_ = std::move(entries);
+    pathCatalogCoords_ = std::move(coords);
+    pathCatalogDataOffset_ = dataOffset;
+    pathCatalogResource_ = resourceIndex;
+}
+void SceneActors::startSampledPath(int resourceIndex, int slot, int pathIndex, int samples) {
+    checkSlot(slot);
+    if (samples <= 0 || samples > 4096)
+        throw Error("Sampled path duration is outside 1..4096");
+    loadPathCatalog(resourceIndex);
+    if (pathIndex < 0 || pathIndex >= pathCatalogEntries_.size())
+        throw Error("Sampled path index is outside the loaded catalog");
+    const auto [wordOffset, count] = pathCatalogEntries_[pathIndex];
+    const int rel = wordOffset - pathCatalogDataOffset_;
+    if (count < 2 || rel < 0 || rel + count * 3 > pathCatalogCoords_.size())
+        throw Error("Sampled path control points are outside the catalog");
+    QVector<float> px(count), py(count), pz(count);
+    for (int i = 0; i < count; ++i) {
+        px[i] = pathCatalogCoords_[rel + i];
+        py[i] = pathCatalogCoords_[rel + count + i];
+        pz[i] = pathCatalogCoords_[rel + count * 2 + i];
+    }
+    SampledPath path;
+    path.x.resize(samples);
+    path.y.resize(samples);
+    path.z.resize(samples);
+    if (count == 2) {
+        const float sx = (px[1] - px[0]) / float(samples);
+        const float sy = (py[1] - py[0]) / float(samples);
+        const float sz = (pz[1] - pz[0]) / float(samples);
+        path.x[0] = px[0];
+        path.y[0] = py[0];
+        path.z[0] = pz[0];
+        for (int s = 1; s < samples; ++s) {
+            path.x[s] = path.x[s - 1] + sx;
+            path.y[s] = path.y[s - 1] + sy;
+            path.z[s] = path.z[s - 1] + sz;
+        }
+    } else {
+        QVector<float> dist(count, 0.0f);
+        for (int i = 1; i < count; ++i) {
+            const float dx = px[i] - px[i - 1];
+            const float dy = py[i] - py[i - 1];
+            const float dz = pz[i] - pz[i - 1];
+            dist[i] = dist[i - 1] + std::sqrt(dx * dx + dy * dy + dz * dz);
+        }
+        const float total = dist[count - 1];
+        if (total == 0.0f) {
+            path.x.fill(px[0]);
+            path.y.fill(py[0]);
+            path.z.fill(pz[0]);
+        } else {
+            for (int i = 1; i < count; ++i)
+                dist[i] /= total;
+            QVector<float> cx, cy, cz;
+            solveCubicSpline(dist, px, cx);
+            solveCubicSpline(dist, py, cy);
+            solveCubicSpline(dist, pz, cz);
+            for (int s = 0; s < samples; ++s) {
+                const float t = float(1.0 / double(samples) * double(s));
+                path.x[s] = evalCubicSpline(t, dist, px, cx);
+                path.y[s] = evalCubicSpline(t, dist, py, cy);
+                path.z[s] = evalCubicSpline(t, dist, pz, cz);
+            }
+        }
+    }
+    sampledPaths_[slot] = std::move(path);
+}
+bool SceneActors::sampledPathActive(int slot) const {
+    checkSlot(slot);
+    return sampledPaths_[slot].active();
+}
+void SceneActors::advancePaths() {
+    // Exact cutscene_actor_update_paths.c (ROM 2A3E10 / RAM 802345E0).
+    for (int slot = 0; slot < 28; ++slot) {
+        auto &path = sampledPaths_[slot];
+        if (!path.active())
+            continue;
+        const int k = path.index++;
+        if (actors_[slot]) {
+            auto &position = actors_[slot]->pose().actor().position;
+            position.x = path.x[k];
+            position.y = path.y[k];
+            position.z = path.z[k];
+        }
+        if (path.index >= path.x.size())
+            path = {};
+    }
 }
 bool SceneActors::advancePoses(int instructionBudget) {
     if (instructionBudget < 1)

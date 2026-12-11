@@ -25,6 +25,7 @@ class ActorInstance {
     void addHeight(float step);
     void setSecondaryHeight(float value, bool addBase);
     void resetHeight(qint32 value);
+    void setGroundHeightEnabled(qint32 value);
     ActorPosePlayer &pose() {
         return pose_;
     }

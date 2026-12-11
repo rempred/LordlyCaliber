@@ -27,6 +27,8 @@ class SceneBackgroundRenderer {
                                              const SceneCamera &, const QByteArray &parent,
                                              RenderColor primitive = {255, 255, 255, 255});
     QString description() const;
+    // ROM 2B0E8C (opcode 0x5E): replaces or clears one background channel from group table 0x016B3D18.
+    void replaceChannel(const Rom &, int slot, int memberIndex, int groupSelector, bool sepia = false);
     // Mutates only this snapshot's retained images, as the native installer does.
     void convertToSepia();
     static void convertToSepia(SceneBackgroundChannel &);

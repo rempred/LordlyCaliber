@@ -1,8 +1,8 @@
 {
   "generator": "native/tools/generate-director-grammar.cjs",
   "source": "native/game/accepted/library/src/lib/func_00284288.c",
-  "sourceSha256": "5532AE62CB1F5AC364351D22D91B72730FBCFA845E9882FC3C53EA91B3E3CB88",
-  "sourceCommit": "735904094e79e36f376e8128ede7ffd27157dace",
+  "sourceSha256": "04ED7E28E9FAAC9247ED9A6954F1B2271FAEA34D52B1704782147E260FCAD625",
+  "sourceCommit": "565cdf829c224fc16e57a53e683b06695713a261",
   "rows": [
     {
       "opcode": 0,
@@ -55,7 +55,7 @@
       "name": "dialogue_window_close_release",
       "description": "Closes and releases the dialogue window selected by operand 0, then removes its director-owned tracking record.",
       "operands": [
-        "operand_0"
+        "window_slot"
       ],
       "query": null,
       "mode": null
@@ -66,7 +66,7 @@
       "name": "dialogue_window_resume",
       "description": "Resumes the dialogue window selected by operand 0 after its serifu interpreter reaches an `@s` director pause.",
       "operands": [
-        "operand_0"
+        "window_slot"
       ],
       "query": null,
       "mode": null
@@ -77,13 +77,13 @@
       "name": "actor_move",
       "description": "Starts or replaces Actor movement. Coordinates use signed fixed point divided by 1000. The helper creates the per-slot motion object and velocities.",
       "operands": [
-        "operand_0",
-        "operand_1",
-        "operand_2",
-        "operand_3",
-        "operand_4",
-        "operand_5",
-        "operand_6"
+        "actor_slot",
+        "start_x_milliunits",
+        "start_z_milliunits",
+        "target_x_milliunits",
+        "target_z_milliunits",
+        "duration",
+        "speed"
       ],
       "query": null,
       "mode": null
@@ -94,9 +94,9 @@
       "name": "scene_transform_sequence_start",
       "description": "In director mode 0, starts a scene-transform keyframe sequence. Operands select a resource set, sequence group, and ticks per segment. Other modes only consume the command.",
       "operands": [
-        "operand_0",
-        "operand_1",
-        "operand_2"
+        "resource_index",
+        "sequence_index",
+        "duration"
       ],
       "query": null,
       "mode": 0
@@ -264,8 +264,8 @@
       "name": "actor_scene_transform_channel_assign",
       "description": "In director mode 0, assigns one Actor or all Actors to a scene-transform channel. Operand 0 is an Actor selector; operand 1 is the channel index. Other modes only consume the command.",
       "operands": [
-        "operand_0",
-        "operand_1"
+        "actor_slot",
+        "channel_index"
       ],
       "query": null,
       "mode": 0
@@ -367,12 +367,12 @@
       "opcode": 38,
       "words": 5,
       "name": "actor_sampled_catalog_path",
-      "description": "Creates or replaces one sampled three-dimensional Actor path. Its operands select the cached catalog, Actor slot, path descriptor, and sample count.",
+      "description": "Loads sampled coordinate catalog 0x019A856A[resource_index], builds a linear (2-point) or natural cubic spline (3+ points) path for path_index across sample_count frames, and assigns it to actor_slot (func_002a3bc0 / cutscene_actor_update_paths).",
       "operands": [
-        "operand_0",
-        "operand_1",
-        "operand_2",
-        "operand_3"
+        "resource_index",
+        "actor_slot",
+        "path_index",
+        "sample_count"
       ],
       "query": null,
       "mode": null
@@ -381,7 +381,7 @@
       "opcode": 39,
       "words": 4,
       "name": "scene_resource_slot_presence_query",
-      "description": "Scene-resource query. Produces 1 when `scene-root + slot*4 + 0x2B8` is non-null, otherwise 0.",
+      "description": "Returns 1 while the sampled catalog path on actor slot producer_input is active, or 0 once all samples finish and the path slot clears (func_002a3efc).",
       "operands": [
         "compare_mode",
         "target",
@@ -396,14 +396,14 @@
       "name": "actor_material_override_set",
       "description": "Creates or replaces one slot-owned Actor material override. It selects a combiner, sets environment RGB, and overwrites Actor tint RGB on each eligible render.",
       "operands": [
-        "operand_0",
-        "operand_1",
-        "operand_2",
-        "operand_3",
-        "operand_4",
-        "operand_5",
-        "operand_6",
-        "operand_7"
+        "actor_slot",
+        "prim_r",
+        "prim_g",
+        "prim_b",
+        "env_r",
+        "env_g",
+        "env_b",
+        "mode"
       ],
       "query": null,
       "mode": null
@@ -414,7 +414,7 @@
       "name": "actor_material_override_release",
       "description": "Releases one slot-owned Actor material override. It stops future render overrides but does not restore the Actor's last RGB bytes.",
       "operands": [
-        "operand_0"
+        "actor_slot"
       ],
       "query": null,
       "mode": null
@@ -425,12 +425,12 @@
       "name": "actor_body_pose_program_start",
       "description": "In director mode 2, initializes or restarts an Actor body-pose program. It selects Actor art, pose state, resource flags, and owner context. Other modes only consume it.",
       "operands": [
-        "operand_0",
-        "operand_1",
-        "operand_2",
-        "operand_3",
-        "operand_4",
-        "operand_5"
+        "actor_slot",
+        "class_id",
+        "variant",
+        "animation_key",
+        "facing",
+        "equipment_mode"
       ],
       "query": null,
       "mode": 2
@@ -479,7 +479,7 @@
       "opcode": 48,
       "words": 3,
       "name": "combat_presentation_lifecycle_query",
-      "description": "Scene combat-presentation lifecycle query. It returns nonnegative phases from `0x801CFC70` unchanged and maps the negative idle state to 1.",
+      "description": "Queries the combat presentation lifecycle state byte at 0x801CFC70, returning 1 when negative or the signed byte value otherwise (func_0029C19C).",
       "operands": [
         "compare_mode",
         "target"
@@ -545,7 +545,7 @@
       "name": "scene_overlay_lifecycle_switch",
       "description": "Scene-overlay lifecycle switch. Zero requests the cutscene presentation reload. Nonzero clears that request and exits alternate director-only scheduling.",
       "operands": [
-        "operand_0"
+        "lifecycle_mode"
       ],
       "query": null,
       "mode": null
@@ -574,12 +574,12 @@
       "name": "screen_edge_transition_start",
       "description": "Starts a two-edge screen transition. Operands define the initial edges, final edges, duration, and final-state persistence. The scene variant selects title-card reveal or cutscene crop rendering.",
       "operands": [
-        "operand_0",
-        "operand_1",
-        "operand_2",
-        "operand_3",
-        "operand_4",
-        "operand_5"
+        "width_or_a",
+        "height_or_b",
+        "x_or_c",
+        "y_or_d",
+        "param_e",
+        "param_f"
       ],
       "query": null,
       "mode": null
@@ -602,7 +602,7 @@
       "name": "scene_projection_transform_identity_transition",
       "description": "Returns the scene-projection transform to identity. Its operand low halfword supplies an update count; zero derives one from the current transform.",
       "operands": [
-        "operand_0"
+        "duration"
       ],
       "query": null,
       "mode": null
@@ -625,7 +625,7 @@
       "name": "actor_presentation_bootstrap",
       "description": "Starts the primary Actor-presentation bootstrap. Its operand is consumed but ignored. The helper builds missing Actors, starts Actor movements, and owns a 28-slot lifecycle vector.",
       "operands": [
-        "operand_0"
+        "presentation_mode"
       ],
       "query": null,
       "mode": null
@@ -704,15 +704,15 @@
       "name": "animated_path_ribbon_create",
       "description": "Creates or replaces one animated textured path ribbon. It decodes a two-dimensional resource path and builds the ribbon geometry.",
       "operands": [
-        "operand_0",
-        "operand_1",
-        "operand_2",
-        "operand_3",
-        "operand_4",
-        "operand_5",
-        "operand_6",
-        "operand_7",
-        "operand_8"
+        "ribbon_slot",
+        "path_group",
+        "path_entry",
+        "percent",
+        "selected",
+        "tip",
+        "color",
+        "extended",
+        "shade"
       ],
       "query": null,
       "mode": null
@@ -723,9 +723,9 @@
       "name": "animated_path_ribbon_endpoint",
       "description": "Retargets one existing path ribbon's reveal endpoint by path percentage or source control-point milestone. The milestone operand takes precedence.",
       "operands": [
-        "operand_0",
-        "operand_1",
-        "operand_2"
+        "ribbon_slot",
+        "start_limit",
+        "end_limit"
       ],
       "query": null,
       "mode": null
@@ -736,8 +736,8 @@
       "name": "animated_path_ribbon_release",
       "description": "Immediately releases one or all path ribbons, or starts their 30-update fade-and-release sequence.",
       "operands": [
-        "operand_0",
-        "operand_1"
+        "ribbon_slot",
+        "keep_trail"
       ],
       "query": null,
       "mode": null
@@ -761,15 +761,15 @@
       "name": "frozen_frame_iris_transition",
       "description": "Closes or opens a feathered black iris while managing a frozen framebuffer. Eight operands define its aperture, target, alpha, duration, and phase. Operand 8 is ignored.",
       "operands": [
-        "operand_0",
-        "operand_1",
-        "operand_2",
-        "operand_3",
-        "operand_4",
-        "operand_5",
-        "operand_6",
-        "operand_7",
-        "operand_8"
+        "left",
+        "top",
+        "right",
+        "bottom",
+        "target_x",
+        "target_y",
+        "limit",
+        "mode",
+        "unused"
       ],
       "query": null,
       "mode": null
@@ -792,9 +792,9 @@
       "name": "image_transform_echo_start",
       "description": "Starts a timed, three-copy image transform echo. Operands select draw direction, active duration, and the five-tick fade extension.",
       "operands": [
-        "operand_0",
-        "operand_1",
-        "operand_2"
+        "echo_mode",
+        "duration",
+        "value"
       ],
       "query": null,
       "mode": null
@@ -848,7 +848,7 @@
       "name": "scanner_cursor_replace",
       "description": "Searches the stream for label `0x80000005` whose marker ID equals operand 0. It replaces the Director cursor with that label's word index and returns.",
       "operands": [
-        "operand_0"
+        "target_label"
       ],
       "query": null,
       "mode": null
@@ -870,9 +870,9 @@
       "name": "scene_background_group_and_unit_presentation_init",
       "description": "Loads an ordered scene-background group. Operand 2 selects the group; operand 0 optionally overrides its member count; operand 1 is ignored. It then initializes shared unit/body-presentation state.",
       "operands": [
-        "operand_0",
-        "operand_1",
-        "operand_2"
+        "unit_mode",
+        "count_override",
+        "group_selector"
       ],
       "query": null,
       "mode": null
@@ -880,12 +880,12 @@
     {
       "opcode": 94,
       "words": 4,
-      "name": "unresolved_native_command_5e",
-      "description": "Consumes three native operands. The parser width and dispatch are exact; the active callee meaning remains unresolved.",
+      "name": "scene_background_channel_replace",
+      "description": "Replaces or clears background channel slot channel_slot in g_cutscene_scene_manager->field_1C04 from background group directory 0x016B3D18[group_selector][member_index]. Passing member_index = -1 frees and clears the channel (func_002B0E8C).",
       "operands": [
-        "operand_0",
-        "operand_1",
-        "operand_2"
+        "channel_slot",
+        "member_index",
+        "group_selector"
       ],
       "query": null,
       "mode": null
@@ -896,12 +896,12 @@
       "name": "actor_transform_channel_divider_create",
       "description": "Creates or updates the per-tick Actor transform-channel divider. Four coordinates define two X/Z points; two channel indices select its sides.",
       "operands": [
-        "operand_0",
-        "operand_1",
-        "operand_2",
-        "operand_3",
-        "operand_4",
-        "operand_5"
+        "x1",
+        "y1",
+        "x2",
+        "y2",
+        "mode_0",
+        "mode_1"
       ],
       "query": null,
       "mode": null
@@ -912,8 +912,8 @@
       "name": "combat_aux_body_program_reset",
       "description": "Resets one auxiliary combat-presentation body-program controller. Operand 0 selects its 100-byte owner record; operand 1 becomes the signed-halfword program selector.",
       "operands": [
-        "operand_0",
-        "operand_1"
+        "aux_slot",
+        "program_id"
       ],
       "query": null,
       "mode": null
@@ -924,8 +924,8 @@
       "name": "combat_actor_body_program_reset",
       "description": "Resets one combat Actor body-program controller. Operand 0 selects the 248-byte combat roster record; operand 1 becomes the signed-halfword program selector.",
       "operands": [
-        "operand_0",
-        "operand_1"
+        "actor_slot",
+        "program_id"
       ],
       "query": null,
       "mode": null
@@ -936,8 +936,8 @@
       "name": "transient_render_entity_create",
       "description": "Replaces one of 14 transient render-entity slots. Operand 0 selects the slot; operand 1 selects an overlay-compatible preset from 0 through 34.",
       "operands": [
-        "operand_0",
-        "operand_1"
+        "panel_slot",
+        "preset_id"
       ],
       "query": null,
       "mode": null
@@ -948,16 +948,16 @@
       "name": "animated_scene_sprite_create",
       "description": "Creates or reuses one of 30 persistent animated 2D scene sprites. It sets position and selects direct, sampled-path, or resource-path rotation.",
       "operands": [
-        "operand_0",
-        "operand_1",
-        "operand_2",
-        "operand_3",
-        "operand_4",
-        "operand_5",
-        "operand_6",
-        "operand_7",
-        "operand_8",
-        "operand_9"
+        "sprite_slot",
+        "bank",
+        "animation",
+        "loop_flag",
+        "x",
+        "y",
+        "angle",
+        "path_group",
+        "path_entry",
+        "reuse_flag"
       ],
       "query": null,
       "mode": null
@@ -968,10 +968,10 @@
       "name": "animated_scene_sprite_retarget_restart",
       "description": "Restarts or retargets an existing animated 2D scene sprite. It preserves position and rendering controls while resetting animation-program state.",
       "operands": [
-        "operand_0",
-        "operand_1",
-        "operand_2",
-        "operand_3"
+        "sprite_slot",
+        "bank",
+        "animation",
+        "loop_flag"
       ],
       "query": null,
       "mode": null
@@ -995,7 +995,7 @@
       "name": "animated_scene_sprite_release",
       "description": "Releases scene-root `+0x1AC0` animated-sprite records. Operand `-1` selects all 30 entries; other values select one entry.",
       "operands": [
-        "operand_0"
+        "sprite_slot"
       ],
       "query": null,
       "mode": null
@@ -1032,7 +1032,7 @@
       "name": "transient_render_entity_release",
       "description": "Releases one transient render-entity slot and its four owned allocations. Operand `-1` releases all 14 slots.",
       "operands": [
-        "operand_0"
+        "panel_slot"
       ],
       "query": null,
       "mode": null
@@ -1043,7 +1043,7 @@
       "name": "manual_oversized_image_controls_enable",
       "description": "Enables manual oversized-image panning and creates its four animated direction indicators. Operand 0 selects their resource set.",
       "operands": [
-        "operand_0"
+        "control_kind"
       ],
       "query": null,
       "mode": null
@@ -1088,8 +1088,8 @@
       "name": "audio_controller_request",
       "description": "Audio/controller request. Selector 7 targets all seven contexts; fixed classes use the 16-entry request queue.",
       "operands": [
-        "operand_0",
-        "operand_1"
+        "audio_context",
+        "command"
       ],
       "query": null,
       "mode": null
@@ -1100,10 +1100,10 @@
       "name": "audio_context_voice_control",
       "description": "Queues one voice-control request for one audio context or all seven. The last non-`-1` operand selects tempo, pan, or pitch.",
       "operands": [
-        "operand_0",
-        "operand_1",
-        "operand_2",
-        "operand_3"
+        "audio_context",
+        "duration",
+        "pan",
+        "pitch"
       ],
       "query": null,
       "mode": null
@@ -1132,13 +1132,13 @@
       "name": "scripted_oversized_image_pan_zoom",
       "description": "Starts or retargets a timed oversized-image pan. It derives X/Y rates, coordinates the shared zoom controller, and frees its job after the update count.",
       "operands": [
-        "operand_0",
-        "operand_1",
-        "operand_2",
-        "operand_3",
-        "operand_4",
-        "operand_5",
-        "operand_6"
+        "start_x",
+        "start_y",
+        "unused",
+        "target_x",
+        "target_y",
+        "reverse",
+        "duration"
       ],
       "query": null,
       "mode": null
@@ -1175,7 +1175,7 @@
       "name": "default_scene_transform_channel",
       "description": "Selects the default scene-transform channel for unassigned scene records and Actor body-placement offsets. The safe channel domain is 0 through 19.",
       "operands": [
-        "operand_0"
+        "channel_index"
       ],
       "query": null,
       "mode": null
@@ -1216,7 +1216,7 @@
       "name": "actor_sepia_exemption_refresh",
       "description": "Selects one Actor for full-color restoration inside the sepia/vignette effect, then invalidates that Actor's cached images for reconstruction.",
       "operands": [
-        "operand_0"
+        "actor_slot"
       ],
       "query": null,
       "mode": null
@@ -1225,7 +1225,7 @@
       "opcode": 130,
       "words": 1,
       "name": "army_management_board_initialize",
-      "description": "Initializes the Army Management formation board from its preselected layout variant, then marks the director subsystem active.",
+      "description": "Initializes the People / Army Management board state and loads its subject layout and sprites (func_0028B264).",
       "operands": [],
       "query": null,
       "mode": null
@@ -1236,7 +1236,7 @@
       "name": "transient_render_entity_close",
       "description": "In the alternate preset overlay, starts a fade-and-rectangle close for linked render entity slot 0 through 13. The generic updater removes it afterward.",
       "operands": [
-        "operand_0"
+        "panel_slot"
       ],
       "query": null,
       "mode": null
@@ -1263,7 +1263,7 @@
       "opcode": 134,
       "words": 1,
       "name": "army_management_board_destroy",
-      "description": "Destroys the Army Management board, releases its owned resources, restores prior resource context, and clears the director subsystem-active byte.",
+      "description": "Destroys the People / Army Management board state and frees its allocated subjects and panels (func_0028B348).",
       "operands": [],
       "query": null,
       "mode": null
@@ -1272,7 +1272,7 @@
       "opcode": 135,
       "words": 3,
       "name": "army_management_cursor_latch_query",
-      "description": "Army Management cursor-latch query. It returns 0 exactly when the latch byte equals 1, and returns 1 otherwise.",
+      "description": "Returns 1 when the Army Management board cursor latch byte (+0x23C) is not 1, or 0 when latched to 1 (func_002907F8).",
       "operands": [
         "compare_mode",
         "target"
@@ -1284,9 +1284,9 @@
       "opcode": 136,
       "words": 2,
       "name": "army_management_board_suppression_set",
-      "description": "Sets Army Management board suppression. Low byte 1 disables its updater and renderer; every other value enables both.",
+      "description": "Writes the Army Management board suppression byte (+0x23B) (func_002907E8).",
       "operands": [
-        "operand_0"
+        "suppress_board"
       ],
       "query": null,
       "mode": null
@@ -1297,7 +1297,7 @@
       "name": "transient_render_entity_remove_immediate",
       "description": "In the alternate preset overlay, immediately unlinks and frees linked render entity slot 0 through 13. The ownership record remains for `0x6B`.",
       "operands": [
-        "operand_0"
+        "panel_slot"
       ],
       "query": null,
       "mode": null
@@ -1306,9 +1306,9 @@
       "opcode": 140,
       "words": 2,
       "name": "army_management_cursor_latch_set",
-      "description": "Sets the Army Management cursor latch. Values 0, 1, and 2 select unlatched, ready-latched, and tracking-without-readiness states.",
+      "description": "Writes the Army Management board cursor latch byte (+0x23C) (func_00290810).",
       "operands": [
-        "operand_0"
+        "cursor_latch"
       ],
       "query": null,
       "mode": null
@@ -1368,8 +1368,8 @@
       "name": "actor_swap_by_class_family",
       "description": "In director mode 2, finds the first Actor-input row matching operand 1's class family. It swaps that linked Actor into operand 0's scene slot and repairs both Actors' slot fields. Other modes only consume the command.",
       "operands": [
-        "operand_0",
-        "operand_1"
+        "actor_slot",
+        "class_id"
       ],
       "query": null,
       "mode": 2
@@ -1378,9 +1378,9 @@
       "opcode": 148,
       "words": 2,
       "name": "army_management_presentation_mode_set",
-      "description": "In director mode 2, sets Army Management board presentation from operand 0: 0 shows all layers brightly, 1 focuses the selected formation and its members, and every other byte suppresses the controlled board layers.",
+      "description": "Switches the People / Army Management board focus and subject alpha highlighting mode (mode 1 highlights linked subjects/paths; func_0028F918).",
       "operands": [
-        "operand_0"
+        "presentation_mode"
       ],
       "query": null,
       "mode": 2
@@ -1391,8 +1391,8 @@
       "name": "actor_swap_by_battle_grid_cell",
       "description": "In director mode 2, treats operand 1 as a one-based 3-by-9 battle-grid cell, finds the Actor-input row at that cell, and swaps its linked Actor into operand 0's scene slot. Other modes only consume the command.",
       "operands": [
-        "operand_0",
-        "operand_1"
+        "actor_slot",
+        "battle_grid_cell"
       ],
       "query": null,
       "mode": 2
@@ -1403,7 +1403,7 @@
       "name": "deployed_actor_roster_rebuild",
       "description": "In director mode 2, ignores operand 0, removes every deployed-source Actor-input row and its registered auxiliaries, rebuilds the roster from first deployed unit record 30, and makes 30 current. Other modes only consume the command.",
       "operands": [
-        "operand_0"
+        "rebuild_mode"
       ],
       "query": null,
       "mode": 2
@@ -1423,7 +1423,7 @@
       "name": "pending_substream_call_selector",
       "description": "Arms a one-level Director substream call from operand 0's low byte. Parsing continues until `0x80000000`, which saves the return state and loads that continuation stream.",
       "operands": [
-        "operand_0"
+        "substream_selector"
       ],
       "query": null,
       "mode": null
@@ -1441,9 +1441,9 @@
       "opcode": 155,
       "words": 2,
       "name": "cutscene_ground_surface_load",
-      "description": "Loads the cutscene ground-surface mesh. Operand 0 indexes its one-entry resource table, so this ROM requires zero. Flagged mode-0 Actors then derive Y from X/Z.",
+      "description": "Loads LZSS ground mesh 0x01890AFE[ground_mesh_slot] into g_cutscene_scene_manager->field_0010 (func_002B19D8; unused in retail scenes, where the retail plane loop swaps vertex and triangle pointers).",
       "operands": [
-        "operand_0"
+        "ground_mesh_slot"
       ],
       "query": null,
       "mode": null
@@ -1452,10 +1452,10 @@
       "opcode": 156,
       "words": 3,
       "name": "actor_ground_height_placement_toggle",
-      "description": "Disables or enables automatic ground-height placement for one Actor slot. Operand 0 value `-1` selects all 28 slots.",
+      "description": "Sets bit 0 of actor +0x145 to enable or disable ground-height snapping on actor_slot, or on all 28 occupied actors when actor_slot = -1 (func_002B20C4).",
       "operands": [
-        "operand_0",
-        "operand_1"
+        "actor_slot",
+        "enable_ground_height"
       ],
       "query": null,
       "mode": null
@@ -1466,8 +1466,8 @@
       "name": "actor_explicit_height_reset",
       "description": "Selects one Actor or all 28. Operand 1 sets base Y, with `-1` preserving it. It zeroes vertical offset, disables terrain following, and selects base-plus-offset rendering.",
       "operands": [
-        "operand_0",
-        "operand_1"
+        "actor_slot",
+        "height_units"
       ],
       "query": null,
       "mode": null
@@ -1491,7 +1491,7 @@
       "name": "filtered_actor_presentation_start",
       "description": "Starts filtered Actor-presentation movements. Operand 0 selects one of six Actor groups. It shares the `0x3F` lifecycle vector and updater.",
       "operands": [
-        "operand_0"
+        "filter_mode"
       ],
       "query": null,
       "mode": null
@@ -1514,8 +1514,8 @@
       "name": "current_unit_member_actor_bind",
       "description": "Current-unit member Actor slot binder. Operand 1 selects one of the current unit's five members. The linked deployed Actor is swapped into scene slot operand 0.",
       "operands": [
-        "operand_0",
-        "operand_1"
+        "actor_slot",
+        "unit_member_index"
       ],
       "query": null,
       "mode": null
@@ -1526,7 +1526,7 @@
       "name": "actor_rgb_tint_release_restore",
       "description": "Releases one Actor RGB-tint record and restores white tint. Value `-1` walks 30 entries, overlapping the first two adjacent Actor-path pointers.",
       "operands": [
-        "operand_0"
+        "actor_slot"
       ],
       "query": null,
       "mode": null
@@ -1546,7 +1546,7 @@
       "name": "positioned_mode2_controller_signal",
       "description": "Signals the positioned mode-2 controller created by `0x80000009`. Value 0 arms the main finish sequence. Value 1 advances that sequence or signals selector 1's child.",
       "operands": [
-        "operand_0"
+        "signal_selector"
       ],
       "query": null,
       "mode": null
@@ -1629,10 +1629,10 @@
       "name": "audio_gain_envelope_configure",
       "description": "Configures an audio gain envelope. Operands select the table entry, signed half-step, initial level, consumer count, and output group.",
       "operands": [
-        "operand_0",
-        "operand_1",
-        "operand_2",
-        "operand_3"
+        "audio_route",
+        "gain_index",
+        "step",
+        "duration"
       ],
       "query": null,
       "mode": null
@@ -1655,7 +1655,7 @@
       "name": "chaos_frame_adjust_signed_delta",
       "description": "When the alternate presentation context is absent, adds operand 0's signed low byte to Chaos Frame and clamps the result to 0 through 100.",
       "operands": [
-        "operand_0"
+        "signed_delta"
       ],
       "query": null,
       "mode": null
@@ -1802,7 +1802,7 @@
       "name": "top_level_stream_tail_call",
       "description": "Top-level Director tail-call. Operand 0 selects a new top-level stream; the handler replaces both stream levels and resets the cursor.",
       "operands": [
-        "operand_0"
+        "next_scene_selector"
       ],
       "query": null,
       "mode": null
@@ -1824,7 +1824,7 @@
       "name": "director_label_marker",
       "description": "Defines a searchable Director label using operand 0 as its marker ID. Marker `0x70` also advances the preset-4 text-panel handshake.",
       "operands": [
-        "operand_0"
+        "label_id"
       ],
       "query": null,
       "mode": null
@@ -1835,7 +1835,7 @@
       "name": "scene_background_presentation_initialize",
       "description": "Background and presentation initialization. Mode 2 uses a separate battle initializer. Other modes load the selected scene-background group's native member count, then initialize shared unit/body-presentation state.",
       "operands": [
-        "operand_0"
+        "background_selector"
       ],
       "query": null,
       "mode": null
@@ -1857,8 +1857,8 @@
       "name": "captured_frame_scene_transition",
       "description": "Creates a captured-frame scene transition. Selector 2 enters sepia/vignette, selector 3 restores normal presentation, and selector 4 fades the normal Actor pass.",
       "operands": [
-        "operand_0",
-        "operand_1"
+        "transition_mode",
+        "duration"
       ],
       "query": null,
       "mode": null
@@ -1881,13 +1881,13 @@
       "opcode": 2147483658,
       "words": 6,
       "name": "scene_actor_combat_action",
-      "description": "Submits one Combat Action ID for two pairs of scene Actors. Operand 0 is ID 0 through 135; operands 1 through 4 are Actor slots split two per side.",
+      "description": "Binds up to four actor slots (actor_slot_0..3) into battle roster slots and dispatches combat effect effect_command via func_0025FC94 (func_0029BEF4).",
       "operands": [
-        "operand_0",
-        "operand_1",
-        "operand_2",
-        "operand_3",
-        "operand_4"
+        "effect_command",
+        "actor_slot_0",
+        "actor_slot_1",
+        "actor_slot_2",
+        "actor_slot_3"
       ],
       "query": null,
       "mode": null

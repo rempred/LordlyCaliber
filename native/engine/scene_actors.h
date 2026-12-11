@@ -135,6 +135,8 @@ class SceneActors {
     const QByteArray &depthAttachment(int slot) const;
     void advanceHeights();
     void advanceTurns();
+    void advancePaths();
+    bool sampledPathActive(int slot) const;
     const ActorTurnJob &turnJob(int slot) const;
     void supplyTurnJob(int slot, ActorTurnJob job);
     // A false result retains the current slot/invocation for a budget resume.
@@ -164,8 +166,22 @@ class SceneActors {
     LordlyMotionConstants constants_;
     std::array<std::optional<ActorInstance>, 28> actors_;
     std::array<LordlyActorMotion, 28> motions_{};
+    struct SampledPath {
+        QVector<float> x, y, z;
+        int index = 0;
+        bool active() const {
+            return !x.isEmpty() && index < x.size();
+        }
+    };
+    void startSampledPath(int resourceIndex, int slot, int pathIndex, int samples);
+    void loadPathCatalog(int resourceIndex);
     std::array<ActorHeightJob, 28> heights_;
     std::array<ActorTurnJob, 28> turns_;
+    std::array<SampledPath, 28> sampledPaths_;
+    std::optional<int> pathCatalogResource_;
+    QVector<QPair<int, int>> pathCatalogEntries_;
+    QVector<float> pathCatalogCoords_;
+    int pathCatalogDataOffset_ = 0;
     std::array<QByteArray, 28> depths_;
     std::optional<quint32> sceneFlags_;
     int nextPoseSlot_ = 0;

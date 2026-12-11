@@ -117,7 +117,6 @@ class ScenePreview : public QWidget {
         int automaticChoices = 0;
         int previewChaos = 50;
         int armyCursorLatch = 0;
-        QSet<int> sampledPathSlots;
         int approximatedServiceCount = 0;
         QString lastApproximatedService;
     };
