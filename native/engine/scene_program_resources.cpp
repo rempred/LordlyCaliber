@@ -446,7 +446,7 @@ SceneProgramResources::rebuild(const Rom &rom, const QMap<quint32, QByteArray> &
         for (auto it = events->rows.cbegin(); it != events->rows.cend(); ++it) {
             const auto original = SceneEvents::retailRow(rom, it.key());
             if (it.value() != SceneEvents::bindRow(SceneEvents::flagRow(original, it.key(), eventFlags), it.key(), eventBindings))
-                throw Error("Compiled event program differs from its binding plan");
+                throw Error("Compiled event row differs from its binding plan");
             const auto owner = eventWord(it.key());
             const auto key = it.key() < SceneEvents::firstCustomRow || hadExpanded
                                  ? u32(rom.bytes(), owner)

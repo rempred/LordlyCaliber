@@ -3,6 +3,7 @@
 #include "app/view_position.h"
 #include "app/cutscene_editor.h"
 #include "app/scene_action_editor.h"
+#include "engine/event_context.h"
 #include "engine/event_script.h"
 #include <QUndoStack>
 #include "app/actor_pose_editor.h"
@@ -661,8 +662,10 @@ void CutsceneEditor::refreshProvenance() {
                     continue;
                 auto rowLabel = project_->sceneEvents()->missionName(site.row);
                 if (rowLabel.isEmpty())
-                    rowLabel = EventScript::rowName(site.row);
-                launches << QString("Row %1 (%2) · %3").arg(site.row).arg(rowLabel, site.name);
+                    rowLabel = EventContexts::programName(site.row);
+                auto siteName = site.name;
+                siteName.replace("Director resource", "Cutscene resource");
+                launches << QString("Event Row %1 (%2) · %3").arg(site.row).arg(rowLabel, siteName);
                 if (primaryLaunchLocation_.editor.isEmpty())
                     primaryLaunchLocation_ = {"story-event", site.row, site.offset};
             }
@@ -693,8 +696,8 @@ void CutsceneEditor::refreshProvenance() {
                     if (hits) {
                         auto rowLabel = project_->sceneEvents()->missionName(row);
                         if (rowLabel.isEmpty())
-                            rowLabel = EventScript::rowName(row);
-                        launches << QString("Row %1 (%2) · %3")
+                            rowLabel = EventContexts::programName(row);
+                        launches << QString("Event Row %1 (%2) · %3")
                                         .arg(row)
                                         .arg(rowLabel, tree["name"].toString("Authored rule"));
                         if (primaryLaunchLocation_.editor.isEmpty())

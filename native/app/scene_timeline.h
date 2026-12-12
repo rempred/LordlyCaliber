@@ -20,17 +20,25 @@ class SceneTimeline : public QGraphicsView {
     void selectCommand(int);
     void setDialogueLabels(SceneId, const QMap<int, QString> &, const QMap<int, QString> &);
     void setCastNames(SceneId, const QMap<int, QString> &);
+    void zoomIn();
+    void zoomOut();
+    void fitToView();
+    double pixelsPerTick() const { return pixelsPerTick_; }
+    double sceneXForTick(int tick) const;
   signals:
     void commandSelected(int);
     void commandActivated(int);
     void timeSelected(int);
+    void zoomChanged(double);
   protected:
     void drawForeground(QPainter *, const QRectF &) override;
     void mousePressEvent(QMouseEvent *) override;
     void mouseDoubleClickEvent(QMouseEvent *) override;
+    void wheelEvent(QWheelEvent *) override;
   private:
     void rebuild();
     void syncPlayheadVisuals();
+    void setZoom(double next, bool userTriggered);
     SceneId id_;
     DirectorProgram program_;
     QMap<int, int> times_;
@@ -43,7 +51,10 @@ class SceneTimeline : public QGraphicsView {
     QGraphicsRectItem *playheadCap_ = nullptr;
     QGraphicsSimpleTextItem *playheadText_ = nullptr;
     int command_ = -1, tick_ = 0;
-    int sceneHeight_ = 160;
+    int maxEstimatedTick_ = 120;
+    int sceneHeight_ = 140;
+    double pixelsPerTick_ = 1.5;
+    bool userZoomed_ = false;
     bool waitingForInput_ = false;
 };
 }

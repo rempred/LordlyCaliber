@@ -379,11 +379,11 @@ void StoryFlagsEditor::inspectSelected() {
     scopeLabel_->setText(
         isCustom
             ? "Custom persistent story flag (saved in battery/Controller Pak saves; readable across "
-              "all Cutscenes, Mission Event Rows, and World Map Story Branches)."
+              "all Cutscenes, Scenario Event Rows, and World Map Story Branches)."
         : isLocal
-            ? "Event-local retail flag (170–173, 200–254). Cleared automatically when switching "
-              "between mission event programs; use a Custom Flag (256+) for cross-mission state."
-            : "Persistent retail flag (0–255). Shared with original game story scripts; check "
+            ? "Event-local retail flag (170-173, 200-254). Cleared automatically when switching "
+              "between scenario event rows; use a Custom Flag (256+) for cross-scenario state."
+            : "Persistent retail flag (0-255). Shared with original game story scripts; check "
               "producers and consumers below before repurposing.");
     nameFieldLabel_->setText(isCustom ? "Flag name" : "Project note");
     applyNameBtn_->setText(isCustom ? "Rename flag" : "Save note");
@@ -403,10 +403,10 @@ void StoryFlagsEditor::inspectSelected() {
     }
 
     if (isLocal) {
-        producers_->addItem("Event-local flag: open a specific Mission in Event rows to inspect "
-                            "its per-program writers.");
-        consumers_->addItem("Event-local flag: open a specific Mission in Event rows to inspect "
-                            "its per-program readers.");
+        producers_->addItem("Event-local flag: open a specific Scenario in Event rows to inspect "
+                            "its per-row writers.");
+        consumers_->addItem("Event-local flag: open a specific Scenario in Event rows to inspect "
+                            "its per-row readers.");
         return;
     }
 

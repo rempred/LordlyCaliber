@@ -854,7 +854,7 @@ class StoryAuthoringTests : public QObject {
         QVERIFY(eventsView);
         auto *triggerFilter = eventsView->findChild<QComboBox *>("storyTriggerFilter");
         QVERIFY(triggerFilter);
-        const int compIdx = triggerFilter->findText("Mission completion", Qt::MatchContains);
+        const int compIdx = triggerFilter->findText("Scenario completion", Qt::MatchContains);
         QVERIFY(compIdx >= 0);
         triggerFilter->setCurrentIndex(compIdx);
         QCoreApplication::processEvents();
@@ -1305,7 +1305,7 @@ class StoryAuthoringTests : public QObject {
         QCOMPARE(afterSecondRects[firstDlgCmd].width(), heldRects[firstDlgCmd].width());
 
         // Clicking empty space at update 60 on the timeline ruler must snap straight to 60 paused
-        const QPointF sceneAt60(168.0 + 60.0 * 4.0, 12.0);
+        const QPointF sceneAt60(timeline->sceneXForTick(60), 12.0);
         timeline->centerOn(sceneAt60);
         QCoreApplication::processEvents();
         QTest::mouseClick(timeline->viewport(), Qt::LeftButton, Qt::NoModifier,

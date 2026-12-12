@@ -807,8 +807,8 @@ class TreeDialog:public QDialog {
         }
         else if(type=="worldLocationState"){
             project->loadCampaignMap();QMap<int,QString> places;for(int id=1;id<=40;++id)if(project->campaignMap()->position(id).x())places[id]=project->campaignMap()->name(id);
-            choice("location","World location",places,6);
-            choice("state","Location state",{{0,"Hidden (0)"},{1,"Cleared / normal (1)"},{2,"Active mission (2)"},{3,"Special (3)"}},1,false);
+            choice("location","Map location",places,6);
+            choice("state","Location state",{{0,"Hidden (0)"},{1,"Cleared / normal (1)"},{2,"Active scenario (2)"},{3,"Special (3)"}},1,false);
         }
         else if(type=="townOwner"){
             auto townOpts=eventTargets(project,row,2);townOpts.remove(-1);
@@ -940,7 +940,7 @@ class TreeDialog:public QDialog {
         }
         else if(type=="goth")number("amount","Goth (negative = take)",-32767,32767,1);
         else if(type=="days")number("amount","Days (negative = earlier)",-32767,32767,1);
-        else if(type=="program"){QMap<int,QString> programs;for(int r=1;r<SceneEvents::rowCapacity;++r){const auto name=flagState.missionName(r);if(!EventAuthoring::newMissionSlot(r)||!name.isEmpty())programs[r]=name.isEmpty()?EventScript::rowName(r):name;}choice("program","Event program",programs,4);number("clearFrom","Clear flags from",0,255,200);number("clearTo","Clear flags before",0,255,255);}
+        else if(type=="program"){QMap<int,QString> programs;for(int r=1;r<SceneEvents::rowCapacity;++r){const auto name=flagState.missionName(r);if(!EventAuthoring::newMissionSlot(r)||!name.isEmpty())programs[r]=name.isEmpty()?EventScript::rowName(r):name;}choice("program","Event row",programs,4);number("clearFrom","Clear flags from",0,255,200);number("clearTo","Clear flags before",0,255,255);}
         if(condition && type!="goth" && type!="random" && (type!="flag" || n["comparison"].toInt(10)!=10)){auto options=QMap<int,QString>{{10,"Equals"},{11,"Does not equal"},{12,"Greater than"},{13,"Less than"},{14,"At least"},{15,"At most"}};if(type=="flag"||type=="squadState"||type=="characterInArmy"||type=="worldRoad"||type=="townOwner"||type=="transientFlag")options={{10,"Is"},{11,"Is not"}};choice("comparison","Test",options,10,false);}
     }
 };
@@ -981,7 +981,7 @@ QString eventTreeSummary(const QJsonObject &n,int row,const SceneEvents *flags,c
     if(type=="takeItem")return QString("Take %1 #%2 x%3").arg(n["inventory"].toString("consumable")).arg(n["item"].toInt()).arg(n["count"].toInt(1));
     if(type=="chaosDelta")return QString("Adjust Chaos Frame %1%2").arg(n["delta"].toInt()>=0?"+":"").arg(n["delta"].toInt());
     if(type=="worldRoad")return QString("%1 world road %2").arg(n["open"].toBool(true)?"Open":"Close").arg(n["road"].toInt());
-    if(type=="worldLocationState")return QString("Set world location %1 state to %2").arg(n["location"].toInt()).arg(n["state"].toInt());
+    if(type=="worldLocationState")return QString("Set map location %1 state to %2").arg(n["location"].toInt()).arg(n["state"].toInt());
     if(type=="townOwner")return QString("Set town %1 owner to %2").arg(n["town"].toInt()).arg(n["owner"].toString("player"));
     if(type=="sceneSubstitution")return QString("Set cutscene %1[%2] = %3").arg(n["slot"].toString("rewardText")).arg(n["index"].toInt(255)).arg(n["value"].toInt());
     if(type=="removeCharacter")return QString("Remove character #%1").arg(n["character"].toInt());

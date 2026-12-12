@@ -10,8 +10,8 @@ Investigation events by trigger. Click an event to unfold it. Solid arrows
 show execution, including branches and shared destinations. Click a flag to
 highlight its uses and see a list of checks and writes. Dashed lines connect
 visible checks with writes for the selected flag. **Find all campaign uses**
-also searches other event programs and lists automatic clears on program
-changes separately. Reused mission flags keep their program scope.
+also searches other event rows and lists automatic clears on row
+changes separately. Reused scenario flags keep their row scope.
 
 Double-click a step to open its controls in the tree. For an authored event
 this selects the exact nested condition or action in the authoring dialog.
@@ -49,8 +49,8 @@ conditions and individual steps in the regular rule view.
 
 The location view provides Arrival, Mission and Area Investigation. Named
 mission variants come from current routing, including authored arrival rules;
-an explicit All event programs option retains access to shared/global scripts.
-Area Investigation opens its body by default and also exposes Entry conditions.
+an explicit All event rows option retains access to shared/global scripts.
+Area Investigation opens its body by default and also exposes Area Investigation Arrival.
 
 EventFlow tracks current register definitions into named predicates and retains
 exact source fields for editing. EventTree projects their control flow into
@@ -142,7 +142,7 @@ edits. Unrecognized structural changes are not assigned original narrative label
 
 ## Events and Raw instructions
 
-Events is the default view for scenario and Storyline event programs. It lists
+Events is the default view for scenario and Storyline event rows. It lists
 native event handlers and projects current instructions into triggers, conditions
 and actions. Raw instructions opens the same event/instruction and retains the
 previous value editing tools. Leaving Raw applies valid pending flag edits; invalid
@@ -391,7 +391,7 @@ navigation to and from the shared rule. Researched US Rev 0 scene and handler
 titles are qualified per scene and per handler rather than cleared globally when
 unrelated scenes or dialogues are edited. Authored mission/investigation action
 pickers filter by trigger phase and exclude world-only opcode `0x12` (`Load
-event program`) and group-restarting request `1` (`68 01; 11 00`).
+event row`) and group-restarting request `1` (`68 01; 11 00`).
 
 Opening templates select the private battlefield, play loading cutscene 1078,
 optionally play an introduction, and request battle entry. Native settlement
@@ -399,13 +399,13 @@ awards mission rewards, restores existing undead and processes Angel Knight /
 Zombie opportunities before dispatching the mission-completion event. The
 template must not repeat those operations. Victory templates set the custom
 completion flag, clear the mission marker (or retain it for a following mission),
-restore world event program 0 and return to the physical map location. Native
+restore world event row 0 and return to the physical map location. Native
 location aliases remain intact. Request 27 is the save menu, not battle results;
 older generated endings migrate to the corrected completion action. New custom
 arrivals clear no retail temporary flags. Blank and map-only missions require capture of the
 enemy base. Exact copies use their source mission's victory rules.
 
-The compact completion view and Scenario flowchart show the standard native
+The compact completion view and Scenario Flowchart show the standard native
 closing flow separately from editable event instructions. It includes undead HP
 recovery, roster/class eligibility, leader exclusion, Angel Knight spare gear,
 permanent-stat/Alignment/Luck checks, the Zombie roll, Barrier protection, class

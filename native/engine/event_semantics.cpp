@@ -277,7 +277,7 @@ QVector<EventParameter> EventScript::parameters(const QByteArray &bytes, int row
             const auto ref=source[at][4].toObject(); const auto kind=ref["kind"].toString();
             if(!kind.isEmpty()) {
                 f.kind=kind;
-                auto label=kind;label.replace('-',' ');f.label=label+QString(" · R%1").arg(op&7);
+                auto label=kind=="world-location"?QString("map location"):kind;label.replace('-',' ');f.label=label+QString(" · R%1").arg(op&7);
                 f.choices=referenceNames(kind,ref["scope"].toString());
                 if(kind=="flag") {f.maximum=qMin(f.maximum,255);for(int n=0;n<256;++n)f.choices[n]=flagName(n,row);}
                 for(auto it=f.choices.begin();it!=f.choices.end();)if(it.key()<f.minimum||it.key()>f.maximum)it=f.choices.erase(it);else ++it;
@@ -369,7 +369,7 @@ QByteArray EventScript::applyOperands(const QByteArray &bytes,int row,const QJso
         put8(result,at+1,quint8(value));changed.insert(at);
     }
     for(auto it=source.begin();it!=source.end();++it) {
-        const int at=it.key();if(at+1>=result.size())throw Error("Truncated event program");
+        const int at=it.key();if(at+1>=result.size())throw Error("Truncated event row");
         const int op=u8(result,at),arg=u8(result,at+1);
         if(shortBranch(op)&&changed.contains(at)&&!source.contains(at+2+qint8(arg)*2))throw Error("Branch destination must be an instruction");
         if((op==2||op==3)&&at>=2&&u8(result,at-2)==0x68&&(changed.contains(at)||changed.contains(at-2))) {

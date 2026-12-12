@@ -529,7 +529,7 @@ CampaignEditor::CampaignEditor(Project *p, QUndoStack *undo, std::function<void(
     flowLayout->addLayout(flowControls);
     flow_ = new QTreeWidget;
     flow_->setObjectName("storylineFlow");
-    flow_->setHeaderLabels({"World location → event → cutscene", "Condition / connection"});
+    flow_->setHeaderLabels({"Map location → event row → cutscene", "Condition / connection"});
     flow_->header()->setSectionResizeMode(QHeaderView::ResizeToContents);
     flow_->setWordWrap(true);
     flowLayout->addWidget(flow_, 1);

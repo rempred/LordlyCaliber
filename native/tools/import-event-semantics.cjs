@@ -7,6 +7,7 @@ const path = require('node:path');
 const crypto = require('node:crypto');
 const {labelRegisters} = require('./event-register-labels.cjs');
 const {createNameResolver} = require('./event-reference-names.cjs');
+const {applyCanonicalNames} = require('./sync-scenario-names.cjs');
 const parent = path.resolve(process.argv[2] || path.join(__dirname, '../../..'));
 const read = name => JSON.parse(fs.readFileSync(path.join(parent, name), 'utf8'));
 const catalog = read('docs/event-semantics/catalog.json');
@@ -53,7 +54,7 @@ function clean(text, refs = []) {
     .replace(/\bDirector selector\b/g, 'cutscene')
     .replace(/\bDirector\s*(?=\d)/g, 'cutscene ')
     .replace(/\b(into|in|from|result)(R[0-7])\b/g, '$1 $2')
-    .replace(/\b(scenario|squad|template|operand|result|index|with|from|value|argument|bit|class|identity|at|into|the|following)(?=\d|R[0-7]\b)/g, '$1 ')
+    .replace(/\b(entry|event|scenario|squad|template|operand|result|index|with|from|value|argument|bit|class|identity|at|into|the|following)(?=\d|R[0-7]\b)/g, '$1 ')
     .replace(/\btruncated16 bits\b/g, 'truncated to 16 bits')
     .replace(/\b(\d+)(Goth|OFF|ON)\b/g, '$1 $2');
   return [...new Set(text.split('; ').map(x => x.trim()).filter(Boolean))].join('; ');
@@ -154,6 +155,9 @@ const out = {format:'lordly-event-semantics', version:1,
   answers:catalog.entries.filter(e => e.kind === 'dialogue-choice' && e.status === 'verified')
     .flatMap(e => e.evidence.filter(x => x.answers).flatMap(x => x.answers.map(a =>
       [Number(e.scope.replace('selector:','')),a.controlSlot,a.returnValue,a.text])))};
+const labels = JSON.parse(fs.readFileSync(path.resolve(__dirname, '../game/encounters/labels.json'), 'utf8'));
+const entryTitles = JSON.parse(fs.readFileSync(path.resolve(__dirname, '../game/encounters/entry-titles.json'), 'utf8'));
+applyCanonicalNames(out, labels, entryTitles);
 const destination = path.resolve(__dirname, '../game/director/event-semantics.json');
 fs.writeFileSync(destination, JSON.stringify(out) + '\n');
-console.log(`Imported ${Object.keys(rows).length} event programs / ${instructionCount} instructions`);
+console.log(`Imported ${Object.keys(rows).length} event rows / ${instructionCount} instructions`);

@@ -37,7 +37,7 @@ class EventFlagLinksTests:public QObject {
             }
             bool incomingReset=false;
             for(const auto &writer:writers)if(writer.programReset) {
-                QCOMPARE(writer.state,0);QVERIFY(writer.detail.contains("program-reset"));
+                QCOMPARE(writer.state,0);QVERIFY(writer.detail.contains("row-reset"));
                 if(writer.row!=30){QCOMPARE(u8(events.program(writer.row),writer.offset+1),quint8(30));incomingReset=true;}
             }
             QVERIFY(incomingReset);

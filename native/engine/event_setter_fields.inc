@@ -124,30 +124,30 @@ void describeSetter(StoryAction &action,const Expression &value,const Expression
     }
     if(!alternate && bank==22){
         const auto destination=location(index);
-        const QMap<int,QString> states{{0,"Hidden"},{1,"Cleared / normal"},{2,"Open for a mission"}};
+        const QMap<int,QString> states{{0,"Hidden"},{1,"Cleared / normal"},{2,"Open for a scenario"}};
         const auto state=value.kind=="literal"?states.value(value.value&255,QString("native state value %1").arg(value.value&255)):number(value,true);
-        action.title="Set world location · "+destination+" · "+state;
-        selectIndex("World location","world-location",worldLocations(),true);
+        action.title="Set map location · "+destination+" · "+state;
+        selectIndex("Map location","world-location",worldLocations(),true);
         // Native code truncates to a byte, clears two destination bits and ORs
         // the ENTIRE shifted byte. Masking this source to two bits would change
         // existing nonstandard writes and their effects on adjacent entries.
         selectValue("Location state","named-state",states,true);
-        sharedLabel("World location / state");
+        sharedLabel("Map location / state");
         return;
     }
     if((!alternate && bank==23) || (alternate && bank==10)){
         const bool road=!alternate;
         const auto target=road?indexed(index,"world-road","world road",true):location(index);
         const int raw=value.kind=="literal"?value.value&255:-1;
-        action.title=raw==0?(road?"Close world road · ":"Clear active mission marker · ")+target:
-            raw==1?(road?"Open world road · ":"Set active mission marker · ")+target:
-                QString("Write %1 value %2 · %3").arg(road?"world-road":"mission-marker",number(value,true),target);
-        selectIndex(road?"World road":"World location",road?"world-road":"world-location",road?names("world-road"):worldLocations(),true);
+        action.title=raw==0?(road?"Close world road · ":"Clear active scenario marker · ")+target:
+            raw==1?(road?"Open world road · ":"Set active scenario marker · ")+target:
+                QString("Write %1 value %2 · %3").arg(road?"world-road":"scenario-marker",number(value,true),target);
+        selectIndex(road?"World road":"Map location",road?"world-road":"world-location",road?names("world-road"):worldLocations(),true);
         // As above, this consumer does not clamp the supplied byte to one bit.
         // Canonical OFF/ON choices replace the full low byte; preserve a current
         // nonstandard byte as its own choice instead of hiding its extra bits.
-        selectValue(road?"Road state":"Mission marker","named-state",{{0,road?"Closed":"Inactive"},{1,road?"Open":"Active"}},true);
-        sharedLabel(road?"World road / state":"World location / marker state");
+        selectValue(road?"Road state":"Scenario marker","named-state",{{0,road?"Closed":"Inactive"},{1,road?"Open":"Active"}},true);
+        sharedLabel(road?"World road / state":"Map location / marker state");
         return;
     }
     if(!alternate && bank==13){
@@ -296,8 +296,8 @@ void describePropertyWrite(StoryAction &action,StoryField &field,int property,in
     case 0xef: field.label="Last birthday celebration month";action.title="Set last birthday celebration month · "+QString::number(value);break;
     case 0xf0: field.label="Last birthday celebration day";action.title="Set last birthday celebration day · "+QString::number(value);break;
     case 0xf9:
-        field.label="World location / re-entry value";
-        action.title="Set world location / re-entry state · "+QString::number(value);
+        field.label="Map location / re-entry value";
+        action.title="Set map location / re-entry state · "+QString::number(value);
         break;
     case 0xfa: {
         const bool bypass=qint16(value)>0;

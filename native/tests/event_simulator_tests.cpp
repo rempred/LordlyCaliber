@@ -9,6 +9,7 @@
 #include <QDir>
 #include <QFile>
 #include <QJsonArray>
+#include <QJsonDocument>
 #include <QJsonObject>
 #include <QtTest>
 
@@ -378,6 +379,76 @@ class EventSimulatorTests : public QObject {
         const auto json = sim.toJson();
         QCOMPARE(json["row"].toInt(), 4);
         QVERIFY(json["recruits"].isArray());
+    }
+
+    void canonicalScenarioNamesAndCatalogs() {
+        auto readJson = [](const QString &res) -> QJsonObject {
+            QFile f(res);
+            if (!f.open(QIODevice::ReadOnly))
+                return {};
+            return QJsonDocument::fromJson(f.readAll()).object();
+        };
+        const auto srcRoot = QString::fromUtf8(LORDLY_SOURCE_DIR);
+        const auto entryTitles = readJson(srcRoot + "/game/encounters/entry-titles.json")["titles"].toObject();
+        const auto labelsRoot = readJson(":/game/encounters/labels.json");
+        const auto seederRoot = readJson(srcRoot + "/game/seeder/mission-labels.json");
+        QVERIFY(!entryTitles.isEmpty());
+        QVERIFY(!labelsRoot.isEmpty());
+        QVERIFY(!seederRoot.isEmpty());
+        const auto labels = labelsRoot["labels"].toObject();
+        QSet<int> devKeys;
+        for (const auto &v : labelsRoot["devKeys"].toArray())
+            devKeys.insert(v.toInt());
+
+        // 1. Every non-Dev scenario key in labels.json must include its verified US Rev 0 title card.
+        for (auto it = entryTitles.cbegin(); it != entryTitles.cend(); ++it) {
+            const int key = it.key().toInt();
+            if (devKeys.contains(key))
+                continue;
+            const QString card = it.value().toString();
+            const QString lbl = labels[it.key()].toString();
+            QVERIFY2(lbl.contains(card),
+                     qPrintable(QString("Key %1 label '%2' missing verified card '%3'").arg(key).arg(lbl, card)));
+            QVERIFY2(!lbl.contains(QChar(0x2014)), qPrintable(QString("Em-dash found in label %1: %2").arg(key).arg(lbl)));
+        }
+
+        // 2. Event row titles, arrival handlers, and completion flags must match verified ROM names cleanly.
+        QCOMPARE(EventScript::rowName(27), QString("27 · Fair Heights · The Eastern Orthodox Church"));
+        QCOMPARE(EventScript::rowName(26), QString("26 · Gules Hills · Brigade of Radiant Cross"));
+        QCOMPARE(EventScript::rowName(32), QString("32 · Tremos Mountains (North) · No Man's Land (First Route)"));
+        QCOMPARE(EventScript::rowName(35), QString("35 · Tremos Mountains (South) · The Mercenaries"));
+        QCOMPARE(EventScript::rowName(38), QString("38 · Romulus · Betrayal (Xevec)"));
+        QCOMPARE(EventScript::rowName(39), QString("39 · Romulus · Separate Ways (Dio)"));
+        QCOMPARE(EventScript::rowName(91), QString("91 · Area Investigation · Fair Heights · The Eastern Orthodox Church"));
+        QCOMPARE(EventScript::flagName(124), QString("Flag 124 (Fair Heights · The Eastern Orthodox Church completed)"));
+        QCOMPARE(EventScript::flagName(123), QString("Flag 123 (Gules Hills · Brigade of Radiant Cross completed)"));
+
+        const auto sem = readJson(":/game/director/event-semantics.json");
+        const auto rows = sem["rows"].toObject();
+        for (auto it = rows.cbegin(); it != rows.cend(); ++it) {
+            const QString title = it.value().toObject()["title"].toString();
+            QVERIFY2(!title.contains("Area Investigation of:"), qPrintable(title));
+            QVERIFY2(!title.contains("Area investigation:"), qPrintable(title));
+            QVERIFY2(!title.contains("No Mans Land"), qPrintable(title));
+            QVERIFY2(!title.contains("Brigade of the Radiant Cross"), qPrintable(title));
+            QVERIFY2(!title.contains("Visitors from the West"), qPrintable(title));
+            QVERIFY2(!title.contains(QChar(0x2014)), qPrintable(title));
+        }
+        bool sawLoc16Story = false, sawLoc16Inv = false;
+        for (const auto &hv : rows["0"].toObject()["handlers"].toArray()) {
+            const QString ht = hv.toObject()["title"].toString();
+            QVERIFY2(!ht.contains("World story entry"), qPrintable(ht));
+            if (ht == "Story Arrival · Loc 16 (Fair Heights)")
+                sawLoc16Story = true;
+        }
+        for (const auto &hv : rows["70"].toObject()["handlers"].toArray()) {
+            const QString ht = hv.toObject()["title"].toString();
+            QVERIFY2(!ht.contains("World investigation entry"), qPrintable(ht));
+            if (ht == "Area Investigation Arrival · Loc 16 (Fair Heights)")
+                sawLoc16Inv = true;
+        }
+        QVERIFY(sawLoc16Story);
+        QVERIFY(sawLoc16Inv);
     }
 };
 

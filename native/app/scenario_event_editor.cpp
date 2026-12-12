@@ -70,15 +70,15 @@ ScenarioEventEditor::ScenarioEventEditor(Project *p, QUndoStack *undo, std::func
     auto outer=new QVBoxLayout(this);
     auto mode=new QHBoxLayout;
     scopeTabs_=new QTabBar;scopeTabs_->setObjectName("scenarioEventScope");scopeTabs_->setExpanding(false);
-    scopeTabs_->addTab("World Map Routes");scopeTabs_->addTab("Missions && Areas");scopeTabs_->addTab("Campaign && Chronicle");
+    scopeTabs_->addTab("World Map Routes");scopeTabs_->addTab("Scenarios && Areas");scopeTabs_->addTab("Campaign && Chronicle");
     scopeTabs_->setCurrentIndex(1);
     mode->addWidget(scopeTabs_);
     mode->addSpacing(12);
     viewChoice_=new QTabBar;viewChoice_->setObjectName("scenarioEventViewChoice");
-    viewChoice_->setExpanding(false);viewChoice_->addTab("Trigger Board");viewChoice_->addTab("Scenario flowchart");viewChoice_->addTab("Flags && Checks");mode->addWidget(viewChoice_);mode->addStretch();
+    viewChoice_->setExpanding(false);viewChoice_->addTab("Trigger Board");viewChoice_->addTab("Scenario Flowchart");viewChoice_->addTab("Flags && Checks");mode->addWidget(viewChoice_);mode->addStretch();
     createScenario_=new QPushButton("Create scenario…");createScenario_->setObjectName("storyCreateScenario");mode->addWidget(createScenario_);createScenario_->hide();
     connect(createScenario_,&QPushButton::clicked,this,[this]{if(createScenarioCallback_&&location_>0)createScenarioCallback_(location_);});
-    otherPrograms_=new QCheckBox("All event programs");otherPrograms_->setObjectName("scenarioEventOtherPrograms");mode->addWidget(otherPrograms_);
+    otherPrograms_=new QCheckBox("All event rows");otherPrograms_->setObjectName("scenarioEventOtherPrograms");mode->addWidget(otherPrograms_);
     raw_=new QCheckBox("Raw instructions");raw_->setObjectName("scenarioEventRaw");mode->addWidget(raw_);outer->addLayout(mode);
     connect(scopeTabs_,&QTabBar::currentChanged,this,[this](int idx){
         if(loading_)return;
@@ -90,18 +90,18 @@ ScenarioEventEditor::ScenarioEventEditor(Project *p, QUndoStack *undo, std::func
         refresh();
     });
     auto contextBar=new QHBoxLayout;
-    locationLabel_=new QLabel("Map location");contextBar->addWidget(locationLabel_);
+    locationLabel_=new QLabel("Map Location");contextBar->addWidget(locationLabel_);
     locations_=new QComboBox;locations_->setObjectName("scenarioEventLocation");
     locations_->setMinimumContentsLength(18);locations_->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
     contextBar->addWidget(locations_);
     phases_=new QTabBar;phases_->setObjectName("scenarioEventPhase");phases_->setExpanding(false);
-    phases_->addTab("Arrival");phases_->addTab("Mission");phases_->addTab("Area Investigation");contextBar->addWidget(phases_);
+    phases_->addTab("Arrival");phases_->addTab("Scenario");phases_->addTab("Area Investigation");contextBar->addWidget(phases_);
     rows_ = new QComboBox; rows_->setObjectName("scenarioEventRow");
     rows_->setMinimumContentsLength(22);rows_->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
     contextBar->addWidget(rows_,1);
     auto *programSearch = programSearch_ = new QLineEdit;
     programSearch->setObjectName("scenarioEventProgramSearch");
-    programSearch->setPlaceholderText("Jump to mission, location, or row #…");
+    programSearch->setPlaceholderText("Jump to scenario, location, or row #…");
     programSearch->setClearButtonEnabled(true);
     programSearch->setMaximumWidth(250);
     contextBar->addWidget(programSearch);
@@ -623,15 +623,15 @@ void ScenarioEventEditor::showChart(){
     if(key==chartKey_&&!chartDirty_)return;
     QVector<QPair<QString,EventProgramChoice>> choices;
     try{
-        if(single&&row>=0)choices.append({"Event program",{row,-1,EventContexts::programName(row)}});
+        if(single&&row>=0)choices.append({"Event row",{row,-1,EventContexts::programName(row)}});
         else if(contexts_&&location_>0){
             const auto context=contexts_->location(location_);
             for(int phase=0;phase<3;++phase)for(const auto &p:context.phases[phase])
                 choices.append({phases_->tabText(phase),p});
         }else if(contexts_&&scenario_>=0)for(int id:contexts_->scenarioPrograms(scenario_))
-            choices.append({id>=71&&id<=109?"Area Investigation":"Mission",{id,-1,EventContexts::programName(id)}});
+            choices.append({id>=71&&id<=109?"Area Investigation":"Scenario",{id,-1,EventContexts::programName(id)}});
         chart_->setScenario(key,scenarioChart(*project_,choices));chartKey_=key;chartDirty_=false;
-    }catch(const std::exception &e){chart_->setScenario(key,{});QMessageBox::warning(this,"Scenario flowchart",QString::fromUtf8(e.what()));}
+    }catch(const std::exception &e){chart_->setScenario(key,{});QMessageBox::warning(this,"Scenario Flowchart",QString::fromUtf8(e.what()));}
 }
 void ScenarioEventEditor::showRow() {
     if(viewChoice_->currentIndex()==1||viewChoice_->currentIndex()==2){updateView();return;}

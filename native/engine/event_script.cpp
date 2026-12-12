@@ -1,11 +1,14 @@
 #include "engine/event_script.h"
 #include "engine/retail_event_gate.h"
+#include <QFile>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QMap>
 #include <algorithm>
 #include <array>
 namespace lordly {
 QString EventScript::groupName(int group) {
-    return group == 0 ? "Mission entry" : group == 5 ? "Mission completion"
+    return group == 0 ? "Scenario entry" : group == 5 ? "Scenario completion"
                                                     : QString("Event group %1").arg(group);
 }
 namespace {
@@ -59,8 +62,17 @@ QString templateLabel(int id) {
     return QString("recruitment template %1%2").arg(id).arg(name.isEmpty() ? QString{} : " (" + name + ")");
 }
 QString scenarioLabel(int id) {
-    const QString name = id == 7 ? "Gunther Piedmont: A New Beginning" :
-        id == 20 ? "Wentinus: fight Ankiseth" : id == 21 ? "Wentinus: fight Baldwin" : QString{};
+    static const QMap<int, QString> names = [] {
+        QMap<int, QString> map;
+        QFile f(":/game/encounters/labels.json");
+        if (f.open(QIODevice::ReadOnly)) {
+            const auto obj = QJsonDocument::fromJson(f.readAll()).object()["labels"].toObject();
+            for (auto it = obj.cbegin(); it != obj.cend(); ++it)
+                map[it.key().toInt()] = it.value().toString();
+        }
+        return map;
+    }();
+    const QString name = names.value(id);
     return QString("scenario %1%2").arg(id).arg(name.isEmpty() ? QString{} : " (" + name + ")");
 }
 QString valueMeaning(const Value &value, int row) {

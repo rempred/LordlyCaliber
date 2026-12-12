@@ -468,18 +468,18 @@ struct Compiler {
                 load(bytes,1,boolOrInt(n,"value",1)?1:0);
                 word(bytes,0x71,0xd8);
             }
-            else if(type=="program") {throw Error("Load event program (opcode 0x12) is only valid in world-map routing; use Arrival or Mission completion rules instead");}
+            else if(type=="program") {throw Error("Load event row (opcode 0x12) is only valid in world-map routing; use Arrival or Scenario completion rules instead");}
             else if(type=="prepareBattlefield") {
-                if(group!=0)throw Error("Prepare battlefield belongs in Mission entry");
+                if(group!=0)throw Error("Prepare battlefield belongs in Scenario entry");
                 word(bytes,0x68,number(n,"battlefield",1,ScenarioResources::keyCount-1));word(bytes,0x70,0xe9);
                 word(bytes,0x70,0xe7);word(bytes,0x29);
             }
             else if(type=="startBattlefield") {
-                if(group!=0)throw Error("Start battle belongs in Mission entry");
+                if(group!=0)throw Error("Start battle belongs in Scenario entry");
                 word(bytes,0x68,2);word(bytes,0x11);
             }
             else if(type=="completeMission") {
-                if(group!=5)throw Error("Return to the world map belongs in Mission completion");
+                if(group!=5)throw Error("Return to the world map belongs in Scenario completion");
                 const int location=number(n,"location",1,40);
                 if(n.contains("nextMission")&&!n["nextMission"].isBool())throw Error("Invalid following-mission setting");
                 const bool nextMission=n["nextMission"].toBool();
@@ -497,7 +497,7 @@ struct Compiler {
             else if(type=="returnToMap"||type=="battleResults") {
                 // Authenticate earlier exported templates before SceneEvents
                 // migrates their generated victory node to completeMission.
-                if(group!=5)throw Error("Return to the world map belongs in Mission completion");
+                if(group!=5)throw Error("Return to the world map belongs in Scenario completion");
                 word(bytes,0x68,0x80|number(n,"location",1,40));word(bytes,0x70,0xf9);
                 word(bytes,0x29);word(bytes,0x68,type=="battleResults"?27:3);word(bytes,0x11);
             }
@@ -521,7 +521,7 @@ int programGroupCount(const QByteArray &source) {
 QVector<QVector<int>> tables(const QByteArray &source, int row = -1){
     const int groupCount = programGroupCount(source);
     const int headerBytes = groupCount * 2;
-    if(source.size()<headerBytes||source.size()%2)throw Error("Invalid event program");
+    if(source.size()<headerBytes||source.size()%2)throw Error("Invalid event row");
     QVector<QVector<int>> result(6);
     for(int group=0;group<groupCount;++group){int at=u16(source,group*2);QSet<int> seen;
         for(;;at+=2){
@@ -677,7 +677,7 @@ QByteArray compileAll(const QByteArray &source,int row,const QJsonArray &trees,c
         for(int entry:order)word(c.bytes,entry>>8,entry);
         word(c.bytes,255,255);put16(c.bytes,group*2,at);
     }
-    if(c.bytes.size()>65534)throw Error("Event program exceeds its native pointer range");return c.bytes;
+    if(c.bytes.size()>65534)throw Error("Event row exceeds its native pointer range");return c.bytes;
 }
 }
 bool EventAuthoring::newMissionSlot(int row){return SceneEvents::customMissionRow(row);}
@@ -721,7 +721,7 @@ QMap<QVector<int>, int> EventAuthoring::sceneRequests(const QJsonObject &tree) {
     compiler.eventBody(tree, tree["target"].toInt(-1));
     return offsets;
 }
-QMap<int,QString> EventAuthoring::triggers(){return {{0,"Mission entry"},{1,"Arrive at town"},{2,"Enter Stronghold"},{3,"Squad encounter"},{4,"Character defeated"},{5,"Mission completion"}};}
+QMap<int,QString> EventAuthoring::triggers(){return {{0,"Scenario entry"},{1,"Arrive at town"},{2,"Enter Stronghold"},{3,"Squad encounter"},{4,"Character defeated"},{5,"Scenario completion"}};}
 QVector<EventConditionType> EventAuthoring::conditionTypes() {
     return {{"flag", "Story flag", "Story and campaign"},
             {"transientFlag", "Transient gameplay flag", "Story and campaign"},
@@ -767,7 +767,7 @@ QVector<EventActionType> EventAuthoring::actionTypes() {
             {"chaos", "Set Chaos Frame", "Time and campaign"},
             {"days", "Advance / rewind calendar", "Time and campaign"},
             {"worldRoad", "Open / close world road", "World map and towns"},
-            {"worldLocationState", "Set world location state", "World map and towns"},
+            {"worldLocationState", "Set map location state", "World map and towns"},
             {"townOwner", "Set town ownership", "World map and towns"},
             {"historyEntry", "Record dated history entry", "Time and campaign"},
             {"reportSection", "Unlock / hide report section", "Time and campaign"},
@@ -779,10 +779,10 @@ QVector<EventActionType> EventAuthoring::actionTypes() {
             {"squadState", "Set squad presence / allegiance", "Characters and squads"},
             {"startingArmy","Use starting army","New campaign"},
             {"beginCampaign","Begin campaign on world map","New campaign"},
-            {"prepareBattlefield","Select battlefield","Mission opening and victory"},
-            {"startBattlefield","Start battle","Mission opening and victory"},
-            {"completeMission","Finish mission and return to world map","Mission opening and victory"},
-            {"program", "Load event program", "Flags and event flow"},
+            {"prepareBattlefield","Select battlefield","Scenario opening and victory"},
+            {"startBattlefield","Start battle","Scenario opening and victory"},
+            {"completeMission","Finish scenario and return to world map","Scenario opening and victory"},
+            {"program", "Load event row", "Flags and event flow"},
             {"stop", "Restart this trigger from Rule 1", "Flags and event flow"},
             {"return", "Return to gameplay", "Flags and event flow"},
             {"continue", "Continue with other events", "Flags and event flow"}};

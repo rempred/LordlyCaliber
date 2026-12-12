@@ -467,12 +467,12 @@ void EventFlowEditor::moveCustomRule(const StoryEvent &event, int delta){
 void EventFlowEditor::updateSharedRuleBar(){
     const bool isMission=(row_>=4 && row_<=61) || EventAuthoring::newMissionSlot(row_);
     if(row_==65 && returnMissionRow_>=0){
-        sharedRuleLabel_->setText("Shared pre-mission rules (Program 65 · runs before every mission)");
-        sharedRuleButton_->setText("Back to mission");
+        sharedRuleLabel_->setText("Shared pre-scenario rules (Row 65 · runs before every scenario)");
+        sharedRuleButton_->setText("Back to scenario");
         sharedRuleBar_->setVisible(true);
     }else if(isMission){
         const QString trigger=triggerFilter_->currentData().toString();
-        sharedRuleLabel_->setText("Phase 0: Shared defeat rule (Program 65) runs before Mission rules");
+        sharedRuleLabel_->setText("Phase 0: Shared defeat rule (Row 65) runs before Scenario rules");
         sharedRuleButton_->setText("Shared rule…");
         sharedRuleBar_->setVisible(trigger.isEmpty() || trigger=="Character defeated");
     }else{

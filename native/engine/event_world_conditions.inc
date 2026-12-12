@@ -34,7 +34,7 @@ QString worldPropertyName(int property) {
     case 0xf4:return "Current calendar year";
     case 0xf5:return "Current calendar month";
     case 0xf6:return "Current calendar day";
-    case 0xf9:return "World location and re-entry value";
+    case 0xf9:return "Map location and re-entry value";
     default:return {};
     }
 }
@@ -54,7 +54,7 @@ bool worldMaskedProperty(const Expression &e,int property,
 
 QString worldLocationName(int token,bool raw) {
     const int id=raw?(token&127):token;
-    auto text=names("world-location").value(id,QString("World location ID %1").arg(id));
+    auto text=names("world-location").value(id,QString("Map location ID %1").arg(id));
     if(raw)text+=token&128?" · re-entry requested":" · no re-entry request";
     return text;
 }
@@ -85,9 +85,9 @@ bool describeWorldCondition(StoryCondition &c,const Expression &left,
     const Expression *mask=nullptr;
 
     if(worldMaskedProperty(*subject,0xf9,mask) && mask->value==127 && numeric){
-        worldLabelLiteral(c,*mask,"World location mask");
-        worldLabelLiteral(c,*literal,"World location","world-location",names("world-location"));
-        c.title=compared("World location",literal->value<=127?worldLocationName(literal->value,false):number());
+        worldLabelLiteral(c,*mask,"Map location mask");
+        worldLabelLiteral(c,*literal,"Map location","world-location",names("world-location"));
+        c.title=compared("Map location",literal->value<=127?worldLocationName(literal->value,false):number());
         return true;
     }
     if(worldMaskedProperty(*subject,0xf9,mask) && mask->value==128 && numeric){

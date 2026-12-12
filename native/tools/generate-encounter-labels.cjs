@@ -54,10 +54,46 @@ for(const key of devKeys){
 }
 const mapNames={};
 const mapDisplayNames={
-  'VolmusMines(1)':'Volmus Mine', 'VolmusMines(2)':'Volmus Mine',
+  'Argent':'The Tundra of Argent',
+  'BlueBasilica':'The Blue Basilica',
+  'Capitrium':'Capitrium, the Land of Advent',
+  'Celesis':'Celesis, the Eastern Church',
+  'Dardunnelles':'Dardunnelles, the Crossroads',
   'MountKeryoleth(Danika)':'Mount Keryoleth',
+  'Ptia':'Ptia, the Secluded Land',
+  'SoathonHighland':'The Highland of Soathon',
   'TremosMountainsNorth':'Tremos Mountains (North)',
-  'TremosMountainsSouth':'Tremos Mountains (South)'
+  'TremosMountainsSouth':'Tremos Mountains (South)',
+  'Tybell':'Tybell, the Wicked Land',
+  'VolmusMines(1)':'Volmus Mine', 'VolmusMines(2)':'Volmus Mine'
+};
+const branchQualifiers={
+  15:'After Sable',
+  16:'Before Sable',
+  20:'Ankiseth',
+  21:'Baldwin',
+  28:'After Suspicion',
+  29:'Mountain Approach',
+  30:'First Route',
+  34:'Alternate Route',
+  37:'Xevec',
+  38:'Dio',
+  40:'Before Latium',
+  41:'Before Latium',
+  42:'Before Latium / Amazeroth',
+  43:'Before Latium / Reucharle',
+  45:'Ruolanair / Vesalus',
+  46:'Knights of Danika',
+  47:'Procus and Yumil / Map 1',
+  48:'Yumil Only / Map 1',
+  52:'Baldwin',
+  53:'Danika',
+  55:'After Latium / Vapula',
+  56:'After Latium / Mylmurre',
+  57:'After Latium / Carth',
+  58:'After Latium / Silvis',
+  60:'Procus and Yumil / Map 2',
+  61:'Yumil Only / Map 2'
 };
 for(const row of mapCatalog.scenarios){
   const key=row.runtimeKey;
@@ -66,10 +102,9 @@ for(const row of mapCatalog.scenarios){
   if(devKeys.includes(key)||!row.mapName||!titles[key])continue;
   mapNames[key]=mapDisplayNames[row.mapName]||row.mapName.replace(/\(\d+\)$/,'')
     .replace(/([a-z])([A-Z])/g,'$1 $2').replace(/\bOf\b/g,'of');
-  // The separate map label replaces parenthetical visit/location annotations.
-  // Preserve story choices and other meaningful branch descriptions.
-  const branch=(annotations[key]||'').replace(/^\([^)]*\)\s*/,'');
-  labels[key]=`${mapNames[key]} · ${titles[key]}${branch?' '+branch.replace(/^- /,'— '):''}`;
+  const branch=branchQualifiers[key]||'';
+  if(branch)annotations[key]=`(${branch})`;
+  labels[key]=`${mapNames[key]} · ${titles[key]}${branch?` (${branch})`:''}`;
 }
 notes[20]='The Grim Path: decline peace with the Western Division; Ankiseth is the opposing commander.';
 notes[21]='The Grim Path: make peace with the Western Division; Baldwin is the opposing commander.';

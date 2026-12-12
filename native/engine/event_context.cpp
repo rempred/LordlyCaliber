@@ -55,7 +55,7 @@ EventLocationContext EventContexts::location(int id) const {
     const auto &investigation = routes_.scripts[70];
     const int investigationEntry = u16(investigation, id * 2);
     if (hasEvent(70, investigation, investigationEntry))
-        result.phases[2].append({70, investigationEntry, "Entry conditions"});
+        result.phases[2].append({70, investigationEntry, "Area Investigation Arrival"});
     locations_[id] = result;
     return result;
 }

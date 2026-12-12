@@ -575,7 +575,7 @@ class EventFlowTests:public QObject {
             const auto &condition=arrival.actions[0];QCOMPARE(condition.condition.fields.first().value,102);
             QVERIFY(condition.title.endsWith("is OFF"));QCOMPARE(condition.target,0xf4);QCOMPARE(condition.otherwise,0xf2);
             QCOMPARE(arrival.actions[1].target,0xfa);QCOMPARE(arrival.actions[2].fields.first().value,4);
-            QVERIFY(arrival.actions[2].title.startsWith("Load event program"));
+            QVERIFY(arrival.actions[2].title.startsWith("Load event row"));
             QCOMPARE(arrival.actions[3].instructions,QVector<int>{0xfa});QCOMPARE(arrival.actions[3].title,QString("Stay on the world map"));
             const auto investigation=entry(EventFlow::read(project.rom(),*project.sceneEvents(),*project.scenePrograms(),70),0xa8);
             QCOMPARE(investigation.trigger,QString("Choose Area Investigation"));QCOMPARE(investigation.actions.first().fields.first().value,71);
@@ -654,7 +654,7 @@ class EventFlowTests:public QObject {
         QVERIFY(at(read(66),4100).title.contains("0–2"));QVERIFY(at(read(54),868).title.contains("locked"));
         const auto intro=read(1);const auto reveal=at(intro,2318);
         QVERIFY(reveal.title.contains("Tenne"));QVERIFY(reveal.instructions.size()>1);
-        QVERIFY(std::any_of(reveal.fields.cbegin(),reveal.fields.cend(),[](const auto &f){return f.label=="World location"&&f.choices.contains(f.value);}));
+        QVERIFY(std::any_of(reveal.fields.cbegin(),reveal.fields.cend(),[](const auto &f){return f.label=="Map location"&&f.choices.contains(f.value);}));
         const auto gift=at(read(71),258);
         auto fallback=std::find_if(gift.condition.fields.cbegin(),gift.condition.fields.cend(),[](const auto &f){return f.offset==258&&f.value==0;});
         QVERIFY(fallback!=gift.condition.fields.cend());QVERIFY(fallback->label.contains("no inventory entry"));

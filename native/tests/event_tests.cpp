@@ -179,7 +179,7 @@ class EventTests : public QObject {
             const auto wentinus = stepMap(SceneEvents::retailRow(rom, 22), 22);
             bool foundPeace = false;
             for (const auto &step : wentinus)
-                foundPeace |= step.text.contains("scenario 21 (Wentinus: fight Baldwin)");
+                foundPeace |= step.text.contains("scenario 21 (Wentinus · The Grim Path (Baldwin))");
             QVERIFY(foundPeace);
             // Reading annotations is not an edit, and a no-edit byte writer is exact.
             QCOMPARE(EventScript::apply(gunther, {}), gunther);

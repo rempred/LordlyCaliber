@@ -86,7 +86,7 @@ QWidget *eventFlagLinks(Project *project, int row, int flag,
                     const auto action =
                         checks ? (writer.isCutscene ? QString("Waits for flag") : QString("Checks"))
                         : writer.programReset
-                            ? QString("Cleared when the event program changes")
+                            ? QString("Cleared when the event row changes")
                         : writer.state < 0 ? QString("Sets or clears")
                         : writer.state     ? QString("Sets ON")
                                            : QString("Clears OFF");

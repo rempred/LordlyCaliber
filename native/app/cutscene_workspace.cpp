@@ -190,6 +190,21 @@ void CutsceneEditor::createWorkspace(QTabWidget *pages){
     labelFont.setBold(true);
     label->setFont(labelFont);
     sequenceTools->addWidget(label);
+    sequenceTools->addSpacing(8);
+    auto *zoomOutBtn = new QPushButton("−");
+    zoomOutBtn->setObjectName("sceneTimelineZoomOut");
+    zoomOutBtn->setToolTip("Zoom timeline out (Ctrl + Mouse Wheel)");
+    zoomOutBtn->setFixedWidth(26);
+    auto *fitBtn = new QPushButton("Fit");
+    fitBtn->setObjectName("sceneTimelineFit");
+    fitBtn->setToolTip("Fit entire cutscene timeline into view");
+    auto *zoomInBtn = new QPushButton("+");
+    zoomInBtn->setObjectName("sceneTimelineZoomIn");
+    zoomInBtn->setToolTip("Zoom timeline in (Ctrl + Mouse Wheel)");
+    zoomInBtn->setFixedWidth(26);
+    sequenceTools->addWidget(zoomOutBtn);
+    sequenceTools->addWidget(fitBtn);
+    sequenceTools->addWidget(zoomInBtn);
     sequenceTools->addStretch();
     auto edit = new QPushButton("Edit selected step");
     auto findAction = scenePreview_->findChild<QPushButton *>("sceneFindActorAction");
@@ -275,6 +290,9 @@ void CutsceneEditor::createWorkspace(QTabWidget *pages){
         }
     });
     timeline_ = new SceneTimeline;
+    connect(zoomOutBtn, &QPushButton::clicked, timeline_, &SceneTimeline::zoomOut);
+    connect(fitBtn, &QPushButton::clicked, timeline_, &SceneTimeline::fitToView);
+    connect(zoomInBtn, &QPushButton::clicked, timeline_, &SceneTimeline::zoomIn);
     sequenceLayout->addWidget(timeline_, 1);
     split->addWidget(sequence);
     split->setStretchFactor(0, 4);

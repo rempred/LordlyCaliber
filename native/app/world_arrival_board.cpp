@@ -127,7 +127,7 @@ void WorldArrivalBoard::rebuild() {
         destLbl->setStyleSheet("QLabel { font-weight:700; color:#2c1d10; border:none; background:transparent; }");
         hdr->addWidget(destLbl, 1);
 
-        auto *openBtn = new QPushButton("Open Mission →", card);
+        auto *openBtn = new QPushButton("Open Scenario →", card);
         openBtn->setFixedHeight(22);
         connect(openBtn, &QPushButton::clicked, this, [this, targetRow] { emit openTargetMission(targetRow); });
         hdr->addWidget(openBtn);
@@ -226,12 +226,12 @@ void WorldArrivalBoard::editRule(int ruleIndex) {
     for (int r = 1; r < SceneEvents::rowCapacity; ++r) {
         if (r < SceneEvents::retailRowCount || !events.missionName(r).isEmpty()) {
             const auto m = events.missionName(r);
-            targetCombo->addItem(QString("Row %1 · %2").arg(r).arg(m.isEmpty() ? EventScript::rowName(r) : m), r);
+            targetCombo->addItem(m.isEmpty() ? QString("Row %1").arg(EventScript::rowName(r)) : QString("Row %1 · %2").arg(r).arg(m), r);
         }
     }
     const int curIdx = targetCombo->findData(current["event"].toInt(4));
     if (curIdx >= 0) targetCombo->setCurrentIndex(curIdx);
-    form->addRow("Load event program:", targetCombo);
+    form->addRow("Load Event Row:", targetCombo);
 
     auto *useCond = new QCheckBox("Require story flag condition", &dlg);
     const auto existingConds = current["conditions"].toArray();

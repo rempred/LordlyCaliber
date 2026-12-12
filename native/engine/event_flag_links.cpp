@@ -109,11 +109,11 @@ QVector<Root> roots(const QByteArray &bytes,const QByteArray &retail,int row,
                 tables.insert(at);const int entry=u16(bytes,at);
                 if(entry==65535){ended=true;break;}
                 if(entry<groups*2||entry+1>=bytes.size()||entry%2)
-                    throw Error(QString("Event program %1 group %2 table %3 has invalid handler entry %4")
+                    throw Error(QString("Event row %1 group %2 table %3 has invalid handler entry %4")
                         .arg(row).arg(group).arg(address(at),address(entry)));
                 found[entry]={entry,group,{}, {}};
             }
-            if(!ended)throw Error(QString("Event program %1 group %2 has invalid handler table at %3")
+            if(!ended)throw Error(QString("Event row %1 group %2 has invalid handler table at %3")
                 .arg(row).arg(group).arg(address(at)));
         }
     }
@@ -239,7 +239,7 @@ static QVector<EventFlagWriter> scan(const Rom &rom,const SceneEvents &events,
                     EventFlagWriter writer;writer.row=row;writer.offset=shown;writer.entry=root.entry;writer.flag=writtenFlag;writer.state=state;
                     writer.title=root.title;writer.authoredId=root.id;writer.programReset=reset;writer.read=read;
                     writer.location=EditLocation{"story-event",row,shown};
-                    writer.detail=reset?QString("Loading event program %1 clears flags %2 through %3 (upper bound excluded). This is program-reset behavior.").arg(arg).arg(*before[0]&255).arg(*before[0]>>8)
+                    writer.detail=reset?QString("Loading event row %1 clears flags %2 through %3 (upper bound excluded). This is row-reset behavior.").arg(arg).arg(*before[0]&255).arg(*before[0]>>8)
                         :QString("%1 %2 at %3").arg(read?"Read":state==1?"Set":state==0?"Clear":"Conditionally set or clear",events.flagName(writtenFlag,row,qualified?at:-1),address(at));
                     result<<writer;
                 };

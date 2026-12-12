@@ -167,7 +167,7 @@ class EventInstructionMeaning {
         if(lower.contains("temporary") && lower.contains("flag"))return "current transient gameplay flag";
         if(lower.contains("transient") && lower.contains("flag"))return "current transient gameplay flag";
         if(lower.contains("world road"))return "current world road";
-        if(lower.contains("world location") || lower=="map location")return "current world location";
+        if(lower.contains("world location") || lower=="map location")return "current map location";
         if(lower.contains("consumable inventory slot"))return "candidate consumable inventory slot";
         if(lower.contains("equipment inventory slot"))return "candidate equipment inventory slot";
         if(lower.contains("inventory slot"))return "candidate inventory slot";
@@ -205,7 +205,7 @@ class EventInstructionMeaning {
                     else if(bank>=14 && bank<=17)supply(i,"selected Soldier slot");
                     else if(bank==18)supply(i,"selected dialogue-control field");
                     else if(bank>=19 && bank<=21)supply(write?d:i,"selected town");
-                    else if(bank==22)supply(i,"selected world location");
+                    else if(bank==22)supply(i,"selected map location");
                     else if(bank==23)supply(i,"selected world road");
                     else if(bank==24 || bank==25)supply(i,"current scene actor slot");
                     else if(bank==26)supply(i,"selected cutscene text substitution");
@@ -215,7 +215,7 @@ class EventInstructionMeaning {
                     if(bank>=2 && bank<=4)supply(i,"candidate consumable inventory slot");
                     if(bank>=6 && bank<=8)supply(i,"candidate equipment inventory slot");
                     if((write && bank==9) || (!write && bank==11))supply(i,"selected character slot");
-                    if(write && bank==10)supply(i,"selected world location");
+                    if(write && bank==10)supply(i,"selected map location");
                 }
                 if(write){
                     const auto definitions=catalog_["banks"].toObject()[alternate?"altSetters":"setters"].toArray();
@@ -321,7 +321,7 @@ class EventInstructionMeaning {
                         if (bank >= 14 && bank <= 17) return {"Soldier slot", {}};
                         if (bank == 18) return {"dialogue control", {}};
                         if (bank >= 19 && bank <= 21) return write ? OperandRole{} : OperandRole{"town", {}};
-                        if (bank == 22) return {"world location", "world-location"};
+                        if (bank == 22) return {"map location", "world-location"};
                         if (bank == 23) return {"world road", "world-road"};
                         if (bank == 24 || bank == 25) return {"scene actor slot", {}};
                         if (bank == 26) return {"scene translation slot", {}};
@@ -331,7 +331,7 @@ class EventInstructionMeaning {
                         if (!write && bank == 5) return {"equipment", "equipment"};
                         if ((bank >= 2 && bank <= 4) || (bank >= 6 && bank <= 8)) return {"inventory slot", {}};
                         if ((write && bank == 9) || (!write && bank == 11)) return {"character slot", {}};
-                        if (write && bank == 10) return {"world location", "world-location"};
+                        if (write && bank == 10) return {"map location", "world-location"};
                         if (!write && bank == 12) return {"build-stamp mask", {}};
                     }
                 }
@@ -383,7 +383,7 @@ class EventInstructionMeaning {
                     OperandRole{"character identity", "identity-class"} : OperandRole{"recruitment template", "recruitment-template"};
                 break;
             case 0x17: if (reg == 0) return {"calendar day-count byte", {}}; break;
-            case 0x19: if (reg == 0) return {"replacement world location", "world-location"}; break;
+            case 0x19: if (reg == 0) return {"replacement map location", "world-location"}; break;
             case 0x1a: if (reg == 0) return {"horizontal world-map scroll", {}}; break;
             case 0x1b: if (reg == 7) return {"world-map update position", {}}; break;
             case 0x1c: case 0x1d: if (reg == 1) return {"report paragraph section byte", {}}; break;
@@ -514,7 +514,7 @@ class EventInstructionMeaning {
             return {"Permanently remove character " + idx + " from " + side, "Clears the character record and compacts its side's active character list."};
         }
         if (alternate && write && bank == 10)
-            return {"Write mission marker for " + typed(r[i], i, "world-location", "world location") + " = " + low(r[d], d), {}};
+            return {"Write scenario marker for " + typed(r[i], i, "world-location", "map location") + " = " + low(r[d], d), {}};
         const auto name = definition["name"].toString(QString("service %1").arg(bank));
         return {write ? "Set " + name + " at " + idx + " to " + value : "Read " + name + " at " + idx, {}};
     }
@@ -579,7 +579,7 @@ class EventInstructionMeaning {
             }
             return {"Finish or request the next game operation", "The request uses " + low(r[0], 0) + QString(" with high byte %1; exact token 1 finishes this event.").arg(arg)};
         }
-        case 0x12: return {"Load event program · " + reference("event-row", arg, "row"),
+        case 0x12: return {"Load event row · " + reference("event-row", arg, "row"),
                           r[0].literal >= 0 ? QString("Clear flags %1 through %2 (exclusive) before changing programs.").arg(r[0].literal & 255).arg((r[0].literal >> 8) & 255) :
                               "Clear the flag range given by the low/high bytes of " + r0 + " before changing programs."};
         case 0x13: {
@@ -641,7 +641,7 @@ class EventInstructionMeaning {
                     "Skips the native excluded current classes 36, 37, 45, 46, 47 and 48, then refreshes matching characters."};
         }
         case 0x28: return {"Resolve portrait directory for " + low(r[5], 5), "Produces the portrait bank and variant in working values 7 and 8."};
-        case 0x29: return {"Snapshot the current world location", "Uses its low six bits, applying any configured location substitution."};
+        case 0x29: return {"Snapshot the current map location", "Uses its low six bits, applying any configured location substitution."};
         case 0x2d: return {"Check whether army Goth is less than " + r0,
                           QString("If true, continue at step %1; otherwise step %2. The comparison is unsigned.").arg(at + 2 + qint8(arg) * 2).arg(at + 2)};
         case 0x2f: return {"Finish this event", "The event scheduler may continue to another handler."};

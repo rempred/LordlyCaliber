@@ -4,55 +4,55 @@
   "keys": [
     {
       "key": 1,
-      "label": "The Southern Reaches",
+      "label": "Tenne Plains · The Southern Reaches",
       "wikiId": 1,
       "status": "one-to-one"
     },
     {
       "key": 2,
-      "label": "Sparks (Volmus Mine I)",
+      "label": "Volmus Mine · Sparks",
       "wikiId": 2,
       "status": "one-to-one"
     },
     {
       "key": 3,
-      "label": "First Assignment (Crenel Canyon I)",
+      "label": "Crenel Canyon · First Assignment",
       "wikiId": 3,
       "status": "one-to-one"
     },
     {
       "key": 4,
-      "label": "The Path Diverges (Mylesia I)",
+      "label": "Mylesia · The Path Diverges",
       "wikiId": 4,
       "status": "one-to-one"
     },
     {
       "key": 5,
-      "label": "True Intentions",
+      "label": "Zenobian Border · True Intentions",
       "wikiId": 5,
       "status": "one-to-one"
     },
     {
       "key": 6,
-      "label": "The Revolutionary Army (Volmus Mine II)",
+      "label": "Volmus Mine · The Revolutionary Army",
       "wikiId": 6,
       "status": "one-to-one"
     },
     {
       "key": 7,
-      "label": "A New Beginning - flagged key 7",
+      "label": "Gunther Piedmont · A New Beginning",
       "wikiId": 7,
       "status": "branch-unresolved"
     },
     {
       "key": 8,
-      "label": "The Infernal Aura (Dardunnelles, the Crossroads I)",
+      "label": "Dardunnelles, the Crossroads · The Infernal Aura",
       "wikiId": 8,
       "status": "one-to-one"
     },
     {
       "key": 9,
-      "label": "Liberation of Alba",
+      "label": "Alba · Liberation of Alba",
       "wikiId": 9,
       "status": "one-to-one"
     },
@@ -64,67 +64,67 @@
     },
     {
       "key": 11,
-      "label": "Idealism and Realism (Crenel Canyon II)",
+      "label": "Crenel Canyon · Idealism and Realism",
       "wikiId": 10,
       "status": "one-to-one"
     },
     {
       "key": 12,
-      "label": "Warriors of the Fallen Kingdom (Mylesia II)",
+      "label": "Mylesia · Warriors of the Fallen Kingdom",
       "wikiId": 11,
       "status": "one-to-one"
     },
     {
       "key": 13,
-      "label": "The Steadfast",
+      "label": "The Highland of Soathon · The Steadfast",
       "wikiId": 12,
       "status": "one-to-one"
     },
     {
       "key": 14,
-      "label": "City of the Past",
+      "label": "Sable Lowlands · City of the Past",
       "wikiId": 13,
       "status": "one-to-one"
     },
     {
       "key": 15,
-      "label": "Thoughts - Audvera after Sable",
+      "label": "Audvera Heights · Thoughts (After Sable)",
       "wikiId": 14,
       "status": "known-wiki-variant"
     },
     {
       "key": 16,
-      "label": "Thoughts - Audvera before Sable",
+      "label": "Audvera Heights · Thoughts (Before Sable)",
       "wikiId": 14,
       "status": "known-wiki-variant"
     },
     {
       "key": 17,
-      "label": "Uncertainty",
+      "label": "Mount Ithaca · Uncertainty",
       "wikiId": 15,
       "status": "one-to-one"
     },
     {
       "key": 18,
-      "label": "Visitors from the West - flagged key 18",
+      "label": "Azure Plains · Visitors From the West",
       "wikiId": 16,
       "status": "branch-unresolved"
     },
     {
       "key": 19,
-      "label": "A Legendary Land (Mount Keryoleth I) - flagged key 19",
+      "label": "Mount Keryoleth · A Legendary Land",
       "wikiId": 17,
       "status": "branch-unresolved"
     },
     {
       "key": 20,
-      "label": "The Grim Path - decline peace / Ankiseth",
+      "label": "Wentinus · The Grim Path (Ankiseth)",
       "wikiId": 18,
       "status": "known-story-branch"
     },
     {
       "key": 21,
-      "label": "The Grim Path - make peace / Baldwin",
+      "label": "Wentinus · The Grim Path (Baldwin)",
       "wikiId": 18,
       "status": "known-story-branch"
     },
@@ -136,73 +136,73 @@
     },
     {
       "key": 23,
-      "label": "The Setting Sun (Dardunnelles, the Crossroads II) - flagged key 23",
+      "label": "Dardunnelles, the Crossroads · The Setting Sun",
       "wikiId": 19,
       "status": "branch-unresolved"
     },
     {
       "key": 24,
-      "label": "Brigade of the Radiant Cross (Gules Hills I)",
+      "label": "Gules Hills · Brigade of Radiant Cross",
       "wikiId": 20,
       "status": "one-to-one"
     },
     {
       "key": 25,
-      "label": "The Eastern Orthodox Church",
+      "label": "Fair Heights · The Eastern Orthodox Church",
       "wikiId": 21,
       "status": "one-to-one"
     },
     {
       "key": 26,
-      "label": "The Rebel",
+      "label": "Capitrium, the Land of Advent · The Rebel",
       "wikiId": 24,
       "status": "one-to-one"
     },
     {
       "key": 27,
-      "label": "Suspicion",
+      "label": "Vert Plateau · Suspicion",
       "wikiId": 22,
       "status": "one-to-one"
     },
     {
       "key": 28,
-      "label": "The Bearer of Knowledge - runtime key 28 alias",
+      "label": "Celesis, the Eastern Church · The Bearer of Knowledge (After Suspicion)",
       "wikiId": 26,
       "status": "alias-unresolved"
     },
     {
       "key": 29,
-      "label": "The Bearer of Knowledge - runtime key 29 alias",
+      "label": "Celesis, the Eastern Church · The Bearer of Knowledge (Mountain Approach)",
       "wikiId": 26,
       "status": "alias-unresolved"
     },
     {
       "key": 30,
-      "label": "No Man's Land (Tremos Mountains II) - runtime key 30 alias",
+      "label": "Tremos Mountains (North) · No Man's Land (First Route)",
       "wikiId": 25,
       "status": "alias-unresolved"
     },
     {
       "key": 31,
-      "label": "Child of the Covenant (Temple of Berthe I) - flagged key 31",
+      "label": "Temple of Berthe · Child of the Covenant",
       "wikiId": 27,
       "status": "branch-unresolved"
     },
     {
       "key": 32,
-      "label": "Gateway to Another World (Temple of Berthe II)",
+      "label": "Temple of Berthe · Gateway to Another World",
       "wikiId": 28,
       "status": "one-to-one"
     },
     {
       "key": 33,
-      "label": "Mercenaries (Tremos Mountains I)",
+      "label": "Tremos Mountains (South) · The Mercenaries",
       "wikiId": 23,
       "status": "one-to-one"
     },
     {
       "key": 34,
-      "label": "No Man's Land (Tremos Mountains II) - runtime key 34 alias",
+      "label": "Tremos Mountains (North) · No Man's Land (Alternate Route)",
       "wikiId": 25,
       "status": "alias-unresolved"
     },
@@ -214,109 +214,109 @@
     },
     {
       "key": 36,
-      "label": "The March to Latium (Gules Hills II)",
+      "label": "Gules Hills · The March to Latium",
       "wikiId": 29,
       "status": "one-to-one"
     },
     {
       "key": 37,
-      "label": "Betrayal - Xevec branch",
+      "label": "Romulus · Betrayal (Xevec)",
       "wikiId": 30,
       "status": "known-story-branch"
     },
     {
       "key": 38,
-      "label": "Separate Ways - Dio branch",
+      "label": "Romulus · Separate Ways (Dio)",
       "wikiId": 30,
       "status": "known-story-branch"
     },
     {
       "key": 39,
-      "label": "Royal Blood",
+      "label": "Fort Romulus · Royal Blood",
       "wikiId": 31,
       "status": "one-to-one"
     },
     {
       "key": 40,
-      "label": "Insanity - branch key 40",
+      "label": "The Blue Basilica · Insanity (Before Latium)",
       "wikiId": 32,
       "status": "branch-unresolved"
     },
     {
       "key": 41,
-      "label": "Denizens of the Netherworld - runtime key 41 alias",
+      "label": "Barpheth · Denizens of the Netherworld (Before Latium)",
       "wikiId": 34,
       "status": "alias-unresolved"
     },
     {
       "key": 42,
-      "label": "The Disillusioned - after Latium / Carth",
+      "label": "Ptia, the Secluded Land · The Disillusioned (Before Latium / Amazeroth)",
       "wikiId": 33,
       "status": "known-story-branch"
     },
     {
       "key": 43,
-      "label": "Lord of Remus Keep - before Latium / Reucharle",
+      "label": "The Tundra of Argent · The Lord of Remus Keep (Before Latium / Reucharle)",
       "wikiId": 35,
       "status": "known-story-branch"
     },
     {
       "key": 44,
-      "label": "Advocates of the Darkness - flagged key 44",
+      "label": "Tybell, the Wicked Land · Advocates of the Darkness",
       "wikiId": 36,
       "status": "branch-unresolved"
     },
     {
       "key": 45,
-      "label": "March on the Capital - Ruolanair/Vesalus branch",
+      "label": "Latium · March on the Capital (Ruolanair / Vesalus)",
       "wikiId": 37,
       "status": "branch-unresolved"
     },
     {
       "key": 46,
-      "label": "March on the Capital - Knights of Danika branch",
+      "label": "Latium · March on the Capital (Knights of Danika)",
       "wikiId": 37,
       "status": "known-story-branch"
     },
     {
       "key": 47,
-      "label": "Promises - Procus and Yumil / Yumil variant A",
+      "label": "Winnea · Promises (Procus and Yumil / Map 1)",
       "wikiId": 38,
       "status": "known-story-branch"
     },
     {
       "key": 48,
-      "label": "Promises - Yumil only / Yumil variant A",
+      "label": "Winnea · Promises (Yumil Only / Map 1)",
       "wikiId": 38,
       "status": "known-story-branch"
     },
     {
       "key": 49,
-      "label": "The Battle Rages On (Aurua Plains I) - flagged key 49",
+      "label": "Aurua Plains · The Battle Rages On",
       "wikiId": 39,
       "status": "branch-unresolved"
     },
     {
       "key": 50,
-      "label": "Pressure (Wentinus II)",
+      "label": "Wentinus · Pressure",
       "wikiId": 40,
       "status": "one-to-one"
     },
     {
       "key": 51,
-      "label": "Adversaries",
+      "label": "Castle Talpaea · Adversaries",
       "wikiId": 41,
       "status": "one-to-one"
     },
     {
       "key": 52,
-      "label": "The Sleeping Goddess (Mount Keryoleth II) - runtime key 52 alias",
+      "label": "Mount Keryoleth · The Sleeping Goddess (Baldwin)",
       "wikiId": 42,
       "status": "alias-unresolved"
     },
     {
       "key": 53,
-      "label": "The Sleeping Goddess (Mount Keryoleth II) - runtime key 53 alias",
+      "label": "Mount Keryoleth · The Sleeping Goddess (Danika)",
       "wikiId": 42,
       "status": "alias-unresolved"
     },
@@ -328,43 +328,43 @@
     },
     {
       "key": 55,
-      "label": "Insanity - branch key 55",
+      "label": "The Blue Basilica · Insanity (After Latium / Vapula)",
       "wikiId": 32,
       "status": "branch-unresolved"
     },
     {
       "key": 56,
-      "label": "Denizens of the Netherworld - runtime key 56 alias",
+      "label": "Barpheth · Denizens of the Netherworld (After Latium / Mylmurre)",
       "wikiId": 34,
       "status": "alias-unresolved"
     },
     {
       "key": 57,
-      "label": "The Disillusioned - after Latium / Carth alias",
+      "label": "Ptia, the Secluded Land · The Disillusioned (After Latium / Carth)",
       "wikiId": 33,
       "status": "alias-unresolved"
     },
     {
       "key": 58,
-      "label": "Lord of Remus Keep - after Latium / Silvis",
+      "label": "The Tundra of Argent · The Lord of Remus Keep (After Latium / Silvis)",
       "wikiId": 35,
       "status": "weak-branch-candidate"
     },
     {
       "key": 59,
-      "label": "Caliber (Aurua Plains II)",
+      "label": "Aurua Plains · Caliber",
       "wikiId": 43,
       "status": "one-to-one"
     },
     {
       "key": 60,
-      "label": "Promises - Procus and Yumil / Yumil variant B",
+      "label": "Winnea · Promises (Procus and Yumil / Map 2)",
       "wikiId": 38,
       "status": "known-story-branch"
     },
     {
       "key": 61,
-      "label": "Promises - Yumil only / Yumil variant B",
+      "label": "Winnea · Promises (Yumil Only / Map 2)",
       "wikiId": 38,
       "status": "known-story-branch"
     },

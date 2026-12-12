@@ -30,9 +30,9 @@ QString reference(const QString &kind,int id,const QString &scope="global") {
     const auto name=names(kind,scope).value(id);return name.isEmpty()?QString("%1 ID %2").arg(kind).arg(id):name;
 }
 QString trigger(int group) {
-    switch(group){case 0:return "Mission entry";case 1:return "Arrive at town";
+    switch(group){case 0:return "Scenario entry";case 1:return "Arrive at town";
     case 2:return "Enter Stronghold";case 3:return "Squad encounter";case 4:return "Character defeated";
-    case 5:return "Mission completion";default:return "Shared story logic";}
+    case 5:return "Scenario completion";default:return "Shared story logic";}
 }
 bool conditional(int op){return op>=0xa0&&QSet<int>{1,2,3,6,7,11,12,13,14,15}.contains(op&15);}
 bool pureProducer(int op){return (op>=0x60&&op<=0x6f)||(op>=0x78&&op<=0x7f)||(op>=0x88&&op<=0x9f);}
@@ -176,7 +176,7 @@ QString scanIndexName(const Expression &index){
     if(index.kind=="consumable-index")return "Consumable inventory slot";
     if(index.kind=="equipment-index")return "Equipment inventory slot";
     if(index.kind=="temporary-flag-index")return "Temporary flag";
-    if(index.kind=="world-location-index")return "World location";
+    if(index.kind=="world-location-index")return "Map location";
     if(index.kind=="world-road-index")return "World road";
     return {};
 }
@@ -645,10 +645,10 @@ QVector<StoryEvent> EventFlow::read(const Rom &rom,const SceneEvents &events,con
                     f.choices = EventScript::requestChoices(token & 255, u8(bytes,after+1) == 0, restartTrigger);
                     f.mask=255;f.value&=255;f.maximum=255;action.fields<<f;consume(literalWords+1);lastScene=-1;
                 }else if(load&&reg==0&&owns(at,literalWords+1)&&u8(bytes,after)==0x12){
-                    action.kind="program";action.title="Load event program · "+EventScript::rowName(u8(bytes,after+1));
-                    action.fields<<field(after,"operand","Event program");auto first=field(at,"value","Clear flags from");first.mask=255;first.value&=255;first.maximum=255;action.fields<<first;
+                    action.kind="program";action.title="Load event row · "+EventScript::rowName(u8(bytes,after+1));
+                    action.fields<<field(after,"operand","Event row");auto first=field(at,"value","Clear flags from");first.mask=255;first.value&=255;first.maximum=255;action.fields<<first;
                     if(literalWords==2)action.fields<<field(at+2,"value","Clear flags before (exclusive)");
-                    action.detail="The selected flag range is cleared before changing event program.";consume(literalWords+1);lastScene=-1;
+                    action.detail="The selected flag range is cleared before changing event row.";consume(literalWords+1);lastScene=-1;
                 }else if(op==0x16&&arg>=5&&arg<=8){action.kind="action";action.title=QString("Add starting squad %1 from the saved opening choices").arg(arg-4);action.fields<<field(at,"operand","Starting squad operation");consume(1);
                 }else if(op==0x18){action.kind="action";action.title="Request world-map travel destination";auto f=field(at,"operand","Map location","world-location");f.choices[0]="No forced destination";action.fields<<f;action.detail="Used when the world map next processes travel.";consume(1);
                 }else if(op==0x13){
@@ -904,7 +904,7 @@ QVector<StoryEvent> EventFlow::read(const Rom &rom,const SceneEvents &events,con
                     action.title=action.condition.title;action.target=actionAt;action.otherwise=next;event.actions<<action;
                 }
                 StoryAction load;load.kind="program";load.title="Load mission · "+programName(rule["event"].toInt());load.instructions={actionAt,actionAt+2,actionAt+4};
-                auto destination=ruleField(n,-1,actionAt+4,"event","Event program",rule["event"].toInt(),SceneEvents::rowCapacity-1);destination.minimum=1;
+                auto destination=ruleField(n,-1,actionAt+4,"event","Event row",rule["event"].toInt(),SceneEvents::rowCapacity-1);destination.minimum=1;
                 for(int id=1;id<SceneEvents::rowCapacity;++id)if(id<SceneEvents::retailRowCount||!events.missionName(id).isEmpty())destination.choices[id]=programName(id);load.fields<<destination;
                 load.fields<<ruleField(n,-1,actionAt,"clearFrom","Clear flags from",rule["clearFrom"].toInt());
                 load.fields<<ruleField(n,-1,actionAt+2,"clearTo","Clear flags before (exclusive)",rule["clearTo"].toInt());

@@ -137,7 +137,7 @@ void EventSimulatorPanel::setContext(int row, int group, int singleEntry, int wo
     const bool isWorld = EventAuthoring::isWorldMapRow(row);
     modeCombo_->setEnabled(!isWorld && singleEntry >= 0);
     if (isWorld) {
-        targetLabel_->setText("World Location:");
+        targetLabel_->setText("Map Location:");
         targetSpin_->setRange(1, 53);
         if (worldLocation > 0) targetSpin_->setValue(worldLocation);
     } else if (group == 1 || group == 2) {

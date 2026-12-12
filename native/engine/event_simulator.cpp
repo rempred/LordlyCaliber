@@ -962,7 +962,7 @@ QVector<EventDiagnostic> EventSimulator::diagnostics(const Rom &rom, const Scene
                 if (sawUnconditional) {
                     out << EventDiagnostic{
                         "warning", "shadowed-world-rule", 0, -1, loc, -1, {},
-                        QString("World location %1 arrival rule #%2 is unreachable because an earlier rule has no conditions.").arg(loc).arg(i + 1),
+                        QString("Map location %1 arrival rule #%2 is unreachable because an earlier rule has no conditions.").arg(loc).arg(i + 1),
                         EditLocation{"story-branch", loc}};
                 }
                 if (rule["conditions"].toArray().isEmpty()) sawUnconditional = true;

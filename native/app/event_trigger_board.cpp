@@ -20,12 +20,12 @@ struct LaneMeta {
 
 const QVector<LaneMeta> &laneCatalog() {
     static const QVector<LaneMeta> lanes{
-        {0, "0. Mission Entry & Setup", "#2563eb"},
+        {0, "0. Scenario Entry & Setup", "#2563eb"},
         {1, "1. Town Liberation", "#059669"},
         {2, "2. Town Visits & Shops", "#0d9488"},
         {3, "3. Unit Encounters", "#b45309"},
         {4, "4. Unit Defeats", "#b91c1c"},
-        {5, "5. Mission Victory", "#7c3aed"},
+        {5, "5. Scenario Victory", "#7c3aed"},
         {-1, "Shared / System Handlers", "#6b5a45"},
     };
     return lanes;

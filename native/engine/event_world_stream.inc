@@ -73,9 +73,9 @@ WorldStreamGroup groupWorldStream(const QByteArray &bytes,const QSet<int> &offse
     int stop=first;
     while(valid(stop) && u8(bytes,stop)==0x1b){++group.count;stop+=2;}
     const QMap<int,QString> actions{{0,"Hide location"},{1,"Mark location cleared / normal"},
-        {2,"Open location for a mission"},{3,"Open the next connecting road"},
-        {4,"Close the next connecting road"},{5,"Clear active mission marker"},
-        {6,"Set active mission marker"}};
+        {2,"Open location for a scenario"},{3,"Open the next connecting road"},
+        {4,"Close the next connecting road"},{5,"Clear active scenario marker"},
+        {6,"Set active scenario marker"}};
     QMap<int,QString> locations;
     const auto known=names("world-location");
     for(auto it=known.begin();it!=known.end();++it)if(it.key()>=1 && it.key()<=40)locations[it.key()]=it.value();
@@ -96,10 +96,10 @@ WorldStreamGroup groupWorldStream(const QByteArray &bytes,const QSet<int> &offse
                 field.kind="named-state";field.choices=actions;group.fields<<field;
             }else fragment=true;
         }else if(value!=255){
-            const auto name=locations.value(value,QString("World location ID %1 (unclassified)").arg(value));
+            const auto name=locations.value(value,QString("Map location ID %1 (unclassified)").arg(value));
             currentLocation=locations.contains(value) && pc+2<stop && u8(bytes,pc+3)<=6?name:QString{};
             if(!currentLocation.isEmpty()){
-                field.label="World location";field.kind="world-location";field.choices=locations;group.fields<<field;
+                field.label="Map location";field.kind="world-location";field.choices=locations;group.fields<<field;
             }else fragment=true;
             if(!namedLocations.contains(name))namedLocations<<name;
             if(pc+2<stop){
@@ -108,7 +108,7 @@ WorldStreamGroup groupWorldStream(const QByteArray &bytes,const QSet<int> &offse
                 else if(action>6)changes<<QString("Unclassified location update %1 · %2").arg(action).arg(name);
                 if(pc+4<stop && u8(bytes,pc+5)!=255 && action<=6){
                     const int target=u8(bytes,pc+5);
-                    const auto targetName=locations.value(target,QString("World location ID %1 (unclassified)").arg(target));
+                    const auto targetName=locations.value(target,QString("Map location ID %1 (unclassified)").arg(target));
                     changes<<QString("%1 connecting road · %2 → %3")
                         .arg(action==0 || action==4?"Close":"Open",name,targetName);roads=true;
                 }else if((action==3 || action==4) && pc+4<stop && u8(bytes,pc+5)==255)

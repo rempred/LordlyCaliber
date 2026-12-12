@@ -184,7 +184,7 @@ QByteArray SceneEvents::bindRow(const QByteArray &retail, int row,
                                 const QSet<QString> &forceStubs) {
     auto output = retail;
     if (retail.size() % 2)
-        throw Error("Event program must contain complete word instructions");
+        throw Error("Event row must contain complete word instructions");
     for (auto it = bindings.cbegin(); it != bindings.cend(); ++it) {
         const auto &entry = site(it.key());
         if (entry.row != row)
@@ -253,7 +253,7 @@ QMap<QString, int> SceneEvents::discoverRow(const QByteArray &retail, const QByt
             bindings[entry.id] = selector;
     }
     if (bindRow(retail, row, bindings, stubs) != current)
-        throw Error("Event program contains edits outside supported launch bindings");
+        throw Error("Event row contains edits outside supported launch bindings");
     for (auto it = bindings.begin(); it != bindings.end();) {
         if (it.value() == site(it.key()).selector)
             it = bindings.erase(it);
@@ -283,7 +283,7 @@ SceneEvents SceneEvents::load(Rom rom) {
             continue;
         if (placement && placement->eventRows.contains(row))
             continue;
-        if(customMissionRow(row))throw Error("An unrecognized event program already occupies a custom mission slot");
+        if(customMissionRow(row))throw Error("An unrecognized event row already occupies a custom scenario slot");
         const auto found = discoverRow(retailRow(rom, row), readRow(rom, row), row);
         for (auto it = found.cbegin(); it != found.cend(); ++it)
             result.bindings_[it.key()] = it.value();
@@ -490,7 +490,7 @@ int SceneEvents::createMission(int location,int key,const QString &name,int open
     while (row < rowCapacity && flags_.contains(QString::number(row)))
         ++row;
     if (row == rowCapacity)
-        throw Error("All 64 new mission event programs are in use");
+        throw Error("All 64 new scenario event rows are in use");
     auto next=*this;
     const int flag=next.createFlag(name.trimmed()+" completed");
     next.flags_[QString::number(row)]=QJsonObject{{"missionName",name.trimmed()}};

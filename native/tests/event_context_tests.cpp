@@ -56,7 +56,7 @@ class EventContextTests:public QObject {
         ScenarioEventEditor editor(&project,&undo,[]{});editor.showAllRows();editor.selectLocation(6);editor.show();QCoreApplication::processEvents();
         auto phases=editor.findChild<QTabBar *>("scenarioEventPhase");auto rows=editor.findChild<QComboBox *>("scenarioEventRow");
         auto all=editor.findChild<QCheckBox *>("scenarioEventOtherPrograms");QVERIFY(phases&&rows&&all);QVERIFY(!all->isChecked());
-        QCOMPARE(phases->tabText(0),QString("Arrival"));QCOMPARE(phases->tabText(1),QString("Mission"));QCOMPARE(phases->tabText(2),QString("Area Investigation"));
+        QCOMPARE(phases->tabText(0),QString("Arrival"));QCOMPARE(phases->tabText(1),QString("Scenario"));QCOMPARE(phases->tabText(2),QString("Area Investigation"));
         phases->setCurrentIndex(0);QCOMPARE(rows->currentData().toInt(),0);QCOMPARE(rows->currentData(Qt::UserRole+1).toInt(),0xec);
         editor.setRawInstructions(true);editor.setRawInstructions(false);QCOMPARE(rows->currentData(Qt::UserRole+1).toInt(),0xec);
         phases->setCurrentIndex(1);QCOMPARE(rows->currentData().toInt(),4);

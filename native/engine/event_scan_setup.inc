@@ -10,7 +10,7 @@ Role role(const Expression &e){
     if(e.kind=="consumable-index")return {"consumable inventory","Starting consumable inventory slot","inventory slot"};
     if(e.kind=="equipment-index")return {"equipment inventory","Starting equipment inventory slot","inventory slot"};
     if(e.kind=="temporary-flag-index")return {"temporary flag","Starting temporary flag","flag"};
-    if(e.kind=="world-location-index")return {"world location","Starting location counter","location"};
+    if(e.kind=="world-location-index")return {"map location","Starting location counter","location"};
     if(e.kind=="world-road-index")return {"world road","Starting road counter","road"};
     return {};
 }

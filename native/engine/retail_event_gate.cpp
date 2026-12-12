@@ -73,7 +73,7 @@ QByteArray RetailEventGate::compile(const QByteArray &compiled,const QByteArray 
     auto bytes=compiled;
     QVector<Jump> jumps;
     auto addJump=[&](int destination,int mode){
-        if(jumps.size()>=256)throw Error("This event program supports 256 structural branch destinations");
+        if(jumps.size()>=256)throw Error("This event row supports 256 structural branch destinations");
         jumps.append({destination,mode});return jumps.size()-1;
     };
     for(auto it=gates.begin();it!=gates.end();++it) {
@@ -131,7 +131,7 @@ QByteArray RetailEventGate::compile(const QByteArray &compiled,const QByteArray 
         const int table=bytes.size();
         for(int entry:handlers)word(bytes,entry>>8,entry&255);
         word(bytes,255,255);
-        if(bytes.size()>65534)throw Error("The event program exceeds its native cursor range");
+        if(bytes.size()>65534)throw Error("The event row exceeds its native cursor range");
         put16(bytes,0,quint16(table));
     }
     return bytes;

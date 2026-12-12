@@ -170,7 +170,7 @@ QMap<int,Registers> loopRegisterInputs(const QByteArray &bytes,const QSet<int> &
         case 8:e.kind="consumable-index";e.text="Current consumable inventory slot";break;
         case 16:e.kind="equipment-index";e.text="Current equipment inventory slot";break;
         case 32:e.kind="temporary-flag-index";e.text="Current temporary flag";break;
-        case 64:e.kind="world-location-index";e.text="Current world location";break;
+        case 64:e.kind="world-location-index";e.text="Current map location";break;
         case 128:e.kind="world-road-index";e.text="Current world road";break;
         default:e.kind="loop-index";e.text="Current loop index";break;
         }
