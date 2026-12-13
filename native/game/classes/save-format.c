@@ -1,8 +1,7 @@
 #include "save_format.h"
 #include "save_checksums.h"
 #include "save_compression.h"
-typedef unsigned char u8;
-typedef unsigned int u32;
+#include "common/types.h"
 
 static u32 get32(const u8 *p)
 {

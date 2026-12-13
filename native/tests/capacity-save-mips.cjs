@@ -10,24 +10,20 @@ const tools=path.join(native,'.local/n64-toolchain'),pins=JSON.parse(fs.readFile
 const hash=b=>crypto.createHash('sha256').update(b).digest('hex');
 for(const [name,digest] of Object.entries(pins.tools))assert.equal(hash(fs.readFileSync(path.join(tools,name))),digest);
 const fixtureDirectory=process.env.LORDLY_CAPACITY_SAVE_FIXTURES || path.join(root,'tmp/enemy-capacity-20261012/tagged-neutral');
-const work=fs.mkdtempSync(path.join(require('node:os').tmpdir(),'lc-wave32b-capacity-save-'));
+const work=fs.mkdtempSync(path.join(require('node:os').tmpdir(),'lc-wave33-capacity-save-'));
 for(const [folder,names] of Object.entries({classes:['save-format.c','save-runtime.c','save-image.c','save-compression.c','save_format.h','save_checksums.h','save_compression.h'],
  scenarios:['capacity-save.c','capacity-save.h','capacity-tags.c','capacity-quick-save.c','enemy-capacity.h']}))
  for(const name of names)fs.copyFileSync(path.join(native,'game',folder,name),path.join(work,name));
-fs.writeFileSync(path.join(work,'test.c'),['save-format.c','save-compression.c','save-image.c','capacity-save.c','capacity-tags.c','capacity-quick-save.c','save-runtime.c'].map(n=>{
- const text=fs.readFileSync(path.join(work,n),'utf8');
- // Production builds the quick codec separately from the save format module.
- return n==='capacity-quick-save.c' ? '#define u8 QuickU8\n#define u32 QuickU32\n'+text+'\n#undef u32\n#undef u8\n' : text;
-}).join('\n'));
+fs.writeFileSync(path.join(work,'test.c'),['save-format.c','save-compression.c','save-image.c','capacity-save.c','capacity-tags.c','capacity-quick-save.c','save-runtime.c'].map(n=>fs.readFileSync(path.join(work,n),'utf8')).join('\n'));
 const run=(tool,args)=>cp.execFileSync(path.join(tools,tool),args,{cwd:work,encoding:'utf8'});
 run('cpp.exe',['-P','-undef','-nostdinc','-I',path.join(native,'game/accepted/library/include'),'-DLC_SAVE_RUNTIME_FORMAT=3','test.c','test.i']);
 run('cc1.exe',['-quiet','-O2','-meb','-mips3','-mgp32','-mfp32','-G','0','-fno-PIC','-mno-abicalls','-fno-builtin','-funsigned-char','test.i','-o','test.s']);
 run('mips-kmc-elf-as.exe',['-G','0','-mips3','-mabi=32','-force-n64align','-EB','-o','test.o','test.s']);
 const storage={lc_save_cache:0x800a83b8,lc_save_dirty:0x800a83bc,lc_discovery_flags:0x80250000,
- lc_legacy_discovery:0x80196a76,lc_native_save_alloc:0x80070f30,lc_native_sram_io:0x8008a0f0,
- lc_native_main_save:0x8016cf64,lc_native_save_free:0x800712c4,lc_native_save_cleanup:0x80074bf0,
- lc_save_callbacks:0x800a824c,lc_native_options_init:0x8016cd90,lc_native_options_load:0x8016cdcc,
- lc_native_options_save:0x8016cdf4,lc_native_clear:0x80093380,
+ g_unlocked_class_flags:0x80196a76,lc_native_save_alloc:0x80070f30,lc_native_sram_io:0x8008a0f0,
+ save_encode_player_roster:0x8016cf64,lc_native_save_free:0x800712c4,lc_native_save_cleanup:0x80074bf0,
+ lc_save_callbacks:0x800a824c,save_reset_probe_bits:0x8016cd90,save_load_probe_bits:0x8016cdcc,
+ save_store_probe_bits:0x8016cdf4,lc_native_clear:0x80093380,
  lc_enemy_types:0x80320000,lc_enemy_soldier_hp:0x80320200,lc_enemy_soldier_state:0x80320500,
  g_scenario_character_records:0x802a0000,lc_capacity_clear:0x80093380,lc_enemy_characters:0x802a0000,lc_capacity_name_work:0x802c0000,lc_capacity_quick_descriptor:0x802b2000,
  lc_capacity_pack:0x80074494,lc_capacity_unpack:0x800742f4,lc_capacity_name_encode:0x8017aa18,lc_capacity_name_decode:0x8017aaf4};

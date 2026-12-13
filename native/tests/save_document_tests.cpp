@@ -2,6 +2,7 @@
 #include "engine/save_document.h"
 #include "engine/name_tables.h"
 #include "engine/scenario_seeder.h"
+#include "engine/scene_events.h"
 #include "engine/campaign_runtime.h"
 #include "game/classes/save_format.h"
 #include "game/classes/save_compression.h"
@@ -98,10 +99,10 @@ class SaveDocumentTests : public QObject {
         try {
             const auto rom = Rom::open(path);
             const ScenarioSeeder seeder(rom);
-            int authored = 0;
+            int authored = 0, checkedFlags = 0;
             for (int choice = 0; choice < seeder.choices().size(); ++choice) {
                 const auto &route = seeder.choices()[choice].route;
-                if (route.event != 2 && route.event != 3) continue;
+                if (!SceneEvents::customMissionRow(route.event)) continue;
                 const auto bytes = seeder.seed(choice);
                 const auto reopened = SaveDocument::open(rom, bytes);
                 QVERIFY(reopened.battery());
@@ -117,6 +118,7 @@ class SaveDocumentTests : public QObject {
                 const auto at = int(lc_save_record_offset(0, 4));
                 for (auto requirement = route.requirements.cbegin(); requirement != route.requirements.cend(); ++requirement) {
                     if (requirement.key() < 256) continue;
+                    ++checkedFlags;
                     const int bit = requirement.key() - 256;
                     QCOMPARE(bool(u8(packed, at + LC_SAVE_CUSTOM_FLAG_OFFSET + bit / 8) & (1 << (bit % 8))),
                              bool(requirement.value()));
@@ -124,6 +126,7 @@ class SaveDocumentTests : public QObject {
                 ++authored;
             }
             QVERIFY2(authored > 0, "The fixture must expose a newly authored mission");
+            QVERIFY2(checkedFlags > 0, "The authored route must exercise custom flag storage");
         } catch (const std::exception &error) { QFAIL(error.what()); }
     }
     void scenarioSeederCurrentRoads() {

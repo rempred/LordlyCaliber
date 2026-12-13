@@ -14,7 +14,7 @@ m.trap(S.lc_dma_read, c => {
 function select(pool, slot, side, scenario) {
     m.w8(S.lc_staged_scenario, scenario); m.set("sp", 0x803ffe00);
     m.set("a0", 164); m.set("a1", pool);
-    m.set("a2", 0x801ed794 + (pool - 1) * 20 + slot * 2 + side);
+    m.set("a2", slot * 2 + side);
     m.call(f.entries.lc_custom_select, 0x80000100);
     return m.get("v0");
 }
@@ -25,7 +25,7 @@ for (const pool of [1, 40, 45]) for (const slot of [0, 9, 10, 31]) for (const si
 }
 assert.equal(select(40, 31, 1, 54), 5); // Added pool's authored leader overrides either ordinary choice.
 assert.equal(m.r32(S.lc_custom_state), 1); checks++;
-m.ram.fill(1, m.phys(S.lc_character_records), m.phys(S.lc_character_records + 100 * 52));
+m.ram.fill(1, m.phys(S.g_scenario_character_records), m.phys(S.g_scenario_character_records + 100 * 52));
 assert.equal(select(40, 31, 0, 54), 0); // Capacity refusal still occurs before staging.
 assert.equal(m.r32(S.lc_custom_state), 0); checks++;
 console.log(`PASS: ${checks} expanded-pool selector and capacity cases using exported data.`);

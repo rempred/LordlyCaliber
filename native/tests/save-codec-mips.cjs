@@ -83,22 +83,21 @@ const tools = process.env.LORDLY_N64_TOOLCHAIN || path.join(native,'.local/n64-t
 const pins = JSON.parse(fs.readFileSync(path.join(native,'rebuild/toolchain.json')));
 for (const [file,expected] of Object.entries(pins.tools))
   assert.equal(crypto.createHash('sha256').update(fs.readFileSync(path.join(tools,file))).digest('hex'),expected);
-fs.mkdirSync(path.join(native,'build'),{recursive:true});
-const work = fs.mkdtempSync(path.join(native,'build/save-format-'));
+const work = fs.mkdtempSync(path.join(require('node:os').tmpdir(),'lc-wave33-save-format-'));
 for (const file of ['save-format.c','save_format.h','save_checksums.h','save_compression.h'])
   fs.copyFileSync(path.join(native,'game/classes',file),path.join(work,file));
 for(const file of ['save-compression.c','save-image.c','save-runtime.c'])
   fs.appendFileSync(path.join(work,'save-format.c'),'\n'+fs.readFileSync(path.join(native,'game/classes',file),'utf8'));
 const run = (tool,args) => cp.execFileSync(path.join(tools,tool),args,{cwd:work,encoding:'utf8'});
-run('cpp.exe',['-P','-undef','-nostdinc','save-format.c','save-format.i']);
+run('cpp.exe',['-P','-undef','-nostdinc','-I',path.join(native,'game/accepted/library/include'),'save-format.c','save-format.i']);
 run('cc1.exe',['-quiet','-O2','-meb','-mips3','-mgp32','-mfp32','-G','0','-fno-PIC','-mno-abicalls','-fno-builtin','-funsigned-char','save-format.i','-o','save-format.s']);
 run('mips-kmc-elf-as.exe',['-G','0','-mips3','-mabi=32','-force-n64align','-EB','-o','save-format.o','save-format.s']);
 fs.writeFileSync(path.join(work,'save-format.ld'),
   'lc_save_cache = 0x800A83B8; lc_save_dirty = 0x800A83BC; lc_discovery_flags = 0x80250000;\n'+
-  'lc_legacy_discovery = 0x80196A76; lc_native_save_alloc = 0x80070F30;\n'+
-  'lc_native_sram_io = 0x8008A0F0; lc_native_main_save = 0x8016CF64;\n'+
+  'g_unlocked_class_flags = 0x80196A76; lc_native_save_alloc = 0x80070F30;\n'+
+  'lc_native_sram_io = 0x8008A0F0; save_encode_player_roster = 0x8016CF64;\n'+
   'lc_native_save_free = 0x800712C4; lc_native_save_cleanup = 0x80074BF0; lc_save_callbacks = 0x800A824C;\n'+
-  'lc_native_options_init = 0x8016CD90; lc_native_options_load = 0x8016CDCC; lc_native_options_save = 0x8016CDF4;\n'+
+  'save_reset_probe_bits = 0x8016CD90; save_load_probe_bits = 0x8016CDCC; save_store_probe_bits = 0x8016CDF4;\n'+
   'lc_native_clear = 0x80093380;\n'+
   'SECTIONS { .text 0x80200000 : { *(.text) } }\n');
 run('mips-kmc-elf-ld.exe',['-EB','-T','save-format.ld','-o','save-format.elf','save-format.o']);

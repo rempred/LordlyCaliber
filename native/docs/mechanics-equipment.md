@@ -54,7 +54,7 @@ Technical reference for the 278-entry equipment table (`0x00062310`), 4-slot equ
 - **Edit class default gear & fixed-slot locks**:
   - `{"op": "set", "table": "classes", "ids": [2], "values": {"equipment0": 1, "equipment1": 159, "equipment2": 135, "equipment3": 220, "fixedEquipment": 0}}`.
 - **Show equipment Luck (`B12`) on character stat cards**:
-  - `{"op": "rules.set", "characterCardLuck": true}` (`game/tools/luck-module.s`).
+  - `{"op": "rules.set", "characterCardLuck": true}` (`game/tools/display-module.c`).
 
 ### Pure-C Functions, Adaptations & Native Owners
 

@@ -10,8 +10,6 @@ QByteArray canonical(const QJsonObject &site, QByteArray bytes) {
     return bytes;
 }
 bool matches(const QByteArray &bytes, const QJsonObject &site, const char *hash) {
-    if (site["name"] == "native-hook" && QString::fromLatin1(hash) == "normalizedSha256" &&
-        sha256(bytes) == ChaosCounter::callOwner()["hookSha256"].toString().toLatin1()) return true;
     return sha256(bytes) == site[hash].toString().toLatin1();
 }
 } // namespace
@@ -35,25 +33,18 @@ ChaosCounter ChaosCounter::load(const Rom &rom) {
         rom.requireSupported();
         if (rom.revision())
             throw Error("Chaos Frame counter requires US revision zero");
-        bool retail = true, native = true, legacy = true;
+        bool retail = true, native = true;
         for (const auto &value : sites()) {
             const auto site = value.toObject();
             const auto bytes = rom.bytes().mid(site["rom"].toInt(), site["size"].toInt());
             retail &= matches(bytes, site, "retailSha256");
             const auto normalized = canonical(site, bytes);
-            native &= matches(normalized, site, "normalizedSha256") ||
-                      site["previousNativeSha256"].toArray().contains(
-                          QString::fromLatin1(sha256(normalized)));
-            legacy &=
-                matches(rom.bytes().mid(site["legacyRom"].toInt(), site["legacyBytes"].toInt()),
-                        site, "legacySha256");
+            native &= matches(normalized, site, "normalizedSha256");
         }
         if (retail)
             result.installation_ = Installation::Retail;
         else if (native)
             result.installation_ = Installation::Native;
-        else if (legacy)
-            result.installation_ = Installation::Legacy;
         else
             throw Error("Chaos Frame code or its allocation is unrecognized; existing bytes will "
                         "be preserved");

@@ -1,4 +1,5 @@
 #include "rebuild/persuasion.h"
+#include "rebuild/tu_patch_compiler.h"
 #include <QFile>
 namespace lordly {
 QByteArray rebuildPersuasion(const Rom &rom, const Persuasion &table, const Compiler &compiler, const QString &directory) {
@@ -11,17 +12,13 @@ QByteArray rebuildPersuasion(const Rom &rom, const Persuasion &table, const Comp
     const auto data = compiler.compileData(expected, directory, "persuasion_table");
     QFile source(":/game/encounters/persuasion-lookup.c");
     if (!source.open(QIODevice::ReadOnly)) throw Error("Missing persuasion lookup C source.");
-    QFile typesHeader(":/game/accepted/library/include/common/types.h");
-    if (!typesHeader.open(QIODevice::ReadOnly)) throw Error("Missing common/types.h header.");
-    const auto compiled = compiler.compileModule(
-        source.readAll(), directory, "persuasion_lookup", Persuasion::ownerAddress,
-        {{"common/types.h", typesHeader.readAll()}},
-        {{"resource_dma_read", 0x8009dbb8u},
-         {"resource_free", 0x800712c4u},
-         {"lc_persuasion_key", Persuasion::ownerAddress + Persuasion::descriptorOffset + 16}});
-    if (compiled.entries.value("func_00214750") != Persuasion::ownerAddress)
-        throw Error("Compiled persuasion entry differs from its retail address.");
-    const auto code = Persuasion::wrapCompiledOwner(compiled.bytes, offset, expected.size());
+    TuPatch patch{quint32(Persuasion::ownerOffset)};
+    patch.data["lc_persuasion_key"] = Persuasion::ownerAddress + Persuasion::descriptorOffset + 16;
+    const auto compiled = compiler.compileTuPatch(source.readAll(), directory, "persuasion_lookup", patch);
+    if (compiled.functionExtent > Persuasion::descriptorOffset)
+        throw Error("Compiled persuasion lookup overlaps its descriptor");
+    const auto code = Persuasion::wrapCompiledOwner(compiled.bytes.first(Persuasion::descriptorOffset),
+                                                   offset, expected.size());
     if (data != expected || sha256(code.first(Persuasion::descriptorOffset)) != Persuasion::compiledCodeSha256())
         throw Error("Persuasion compilation differs from the bounded source.");
     auto image = rom.bytes();

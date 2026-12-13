@@ -1,5 +1,7 @@
 #include "rebuild/training_runtime.h"
 #include "engine/mission_tables.h"
+#include "engine/encounter_rate.h"
+#include "engine/creature_rewards.h"
 #include "engine/class_text.h"
 #include "engine/display_tool.h"
 #include "engine/game_rules.h"
@@ -155,7 +157,7 @@ CapacityRuntimeBuild prepareCapacityRuntime(quint32 base, const Rom &rom) {
             const auto tool = DisplayTool::load(rom, ToolLabel::Alignment);
             if (tool.installation() == DisplayTool::Installation::Native) {
                 b.selectionAlignment = tool.enabled();
-                bytes.replace(0x15b72c - start, 8, acceptedRomBytes(0x15b72c, 8));
+                bytes = acceptedRomBytes(start, size);
             }
         }
         if (start == 0x55b28) bytes = ClassTextPlacement::canonicalAll(rom, bytes, start);
@@ -324,16 +326,12 @@ void compileCapacityRuntime(CapacityRuntimeBuild &b, quint32 codeAddress,
         if (start == 0x159fd4 && b.selectionAlignment) {
             const auto sites = DisplayTool::definition(ToolLabel::Alignment)["sites"].toArray();
             for (const auto &site : sites) {
-                const auto module = site.toObject();
-                if (module["name"] != "source-module") continue;
-                patch.data["lc_selection_rows"] = number(module["ram"]);
-                patch.data["lc_selection_order"] = 0x800e7a94;
-                patch.entries["lc_selection_read"] = 0x8009da50;
-                patch.headers["selection.h"] = source("scenarios/capacity/selection.h");
-                text.prepend("#define LC_SELECTION_ROM " + QByteArray::number(number(module["rom"])) +
-                             "\n#define LC_SELECTION_BYTES " + QByteArray::number(number(module["payloadBytes"])) + "\n");
+                const auto loader = site.toObject();
+                if (loader["name"] == "source-loader")
+                    patch.entries["lc_alignment_draw"] = number(loader["ram"]);
             }
-            if (!patch.data.contains("lc_selection_rows")) throw Error("Missing selection row templates");
+            if (!patch.entries.contains("lc_alignment_draw")) throw Error("Missing alignment loader");
+            text.prepend("#define LC_SELECTION_DISPLAY 1\n");
         }
         if (start == 0x55b28) {
             text.prepend("#define LC_ACTION_KEY " + QByteArray::number(b.actionTextKey) +
@@ -442,6 +440,39 @@ void applyCapacityRuntime(QByteArray &rom,const CapacityRuntimeBuild &b) {
     // capacity replaces its entry with the same helper linked to the new pools.
     const auto input=Rom::fromBytes(rom);
     auto selected = b;
+    // Complete C variants can schedule the same pool accesses differently.
+    // Authenticate the owner, then move only its declared references.
+    auto replacePair = [&](quint32 oldHigh, quint32 oldLow, quint32 high, quint32 low,
+                           quint32 highWord, quint32 lowWord, const QString &group, int addend = 0) {
+        for (auto at : {oldHigh, oldLow}) {
+            selected.expected.remove(at);
+            selected.words.remove(at);
+        }
+        pair(selected, high, low, highWord, lowWord, groupBase(b, group) + addend);
+    };
+    if (u32(rom, 0x159fd4) != selected.expected.value(0x159fd4) ||
+        u32(rom, 0x159fd8) != selected.expected.value(0x159fd8)) {
+        const auto alignment = DisplayTool::load(input, ToolLabel::Alignment);
+        if (alignment.installation() == DisplayTool::Installation::Native &&
+            alignment.enabled() == b.selectionAlignment) {
+            for (const auto at : {0x159fd4, 0x159fd8}) selected.expected[at] = u32(rom, at);
+        }
+    }
+    if (EncounterRate::hasPolicy(rom)) {
+        EncounterRate::load(input);
+        replacePair(0x13c114, 0x13c11c, 0x13c114, 0x13c11c, 0x3c03801f, 0x8c630cb0, "pointers");
+        replacePair(0x13c2b8, 0x13c2c0, 0x13c2ac, 0x13c2b0, 0x3c08801f, 0x25080cb0, "pointers");
+    }
+    if (CreatureRewards::placement(input)) {
+        replacePair(0x101e78, 0x101e7c, 0x101e78, 0x101e7c, 0x3c118019, 0x263171f0, "sources");
+        selected.expected[0x101eac] = 0x2a420032;
+        selected.words[0x101eac] = (selected.words.value(0x101eac) & 0xffffU) | 0x2a420000U;
+    }
+    if (const auto custom = CustomPlacement::read(input)) {
+        verifyCustomCallers(input, custom);
+        replacePair(0x216418, 0x216420, 0x2163d0, 0x2163d8, 0x3c028019, 0x90427207, "sources", 23);
+        replacePair(0x21642c, 0x216434, 0x2163e4, 0x2163ec, 0x3c018019, 0xa0247207, "sources", 23);
+    }
     if (const auto shop = ShopPlacement::read(input); shop && shop->version >= 5)
         linkShopCapacity(selected);
     if (const auto goth = GothRuntime::read(input)) {

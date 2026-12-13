@@ -1,3 +1,4 @@
+#include "engine/capacity_placement.h"
 #include "engine/display_tool.h"
 #include <QFile>
 #include <QJsonArray>
@@ -28,8 +29,12 @@ DisplayTool DisplayTool::load(const Rom &rom, ToolLabel kind) {
         rom.requireSupported();
         if (rom.revision())
             throw Error("Additional value displays require US revision zero");
-        bool retail = true, native = true, legacy = true;
-        quint32 loaderVersion = 0, moduleVersion = 0;
+        // Expanded armies redirect the selection caller after display installation.
+        // Verify that redirection and inspect the authenticated pre-capacity image.
+        if (kind == ToolLabel::Alignment)
+            if (const auto placement = CapacityPlacement::read(rom))
+                return load(placement->canonical(rom), kind);
+        bool retail = true, native = true;
         const auto description = definition(kind);
         const auto sites = description["sites"].toArray();
         if (sites.size() != 3)
@@ -39,24 +44,12 @@ DisplayTool DisplayTool::load(const Rom &rom, ToolLabel kind) {
             const auto bytes = rom.bytes().mid(site["rom"].toInt(), site["size"].toInt());
             retail &= matches(bytes, site, "retailSha256");
             const auto digest = QString::fromLatin1(sha256(canonical(site, bytes)));
-            native &= digest == site["normalizedSha256"].toString() ||
-                      site["previousNativeSha256"].toArray().contains(digest);
-            if (kind == ToolLabel::Alignment && native) {
-                if (site["name"] == "source-loader")
-                    loaderVersion = u16(bytes, 0x2e); // addiu immediate checked before DMA
-                if (site["name"] == "source-module")
-                    moduleVersion = u32(bytes, 4);
-            }
-            legacy &=
-                matches(rom.bytes().mid(site["legacyRom"].toInt(), site["legacyBytes"].toInt()),
-                        site, "legacySha256");
+            native &= digest == site["normalizedSha256"].toString();
         }
         if (retail)
             result.installation_ = Installation::Retail;
-        else if (native && loaderVersion == moduleVersion)
+        else if (native)
             result.installation_ = Installation::Native;
-        else if (legacy)
-            result.installation_ = Installation::Legacy;
         else
             throw Error("The " + description["name"].toString() +
                         " display code or its allocation is unrecognized; existing bytes will be "

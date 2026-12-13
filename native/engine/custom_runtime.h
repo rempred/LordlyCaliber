@@ -6,7 +6,9 @@
 #include <optional>
 namespace lordly {
 QJsonObject customCallerCatalog();
-QStringList customRuntimeEntries(bool guardedTalk = true);
+QStringList customRuntimeEntries();
+QByteArray verifiedEncounterCalls(QByteArray code, const QJsonObject &owner,
+                                  const QMap<QString, quint32> &entries);
 struct CustomPlacement {
     static constexpr int descriptorOffset = 0x27c4300, descriptorSize = 128;
     static constexpr int indexBytes = 256 * 10 * 4, profileBytes = 128, stateBytes = 144;

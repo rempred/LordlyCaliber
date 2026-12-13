@@ -132,10 +132,10 @@ function source(start) {
     break;
   case 0x159fd4:
     change(/void stage_map_draw_unit_and_site_selection\(Panel \*panel, s32 slot\)\s*\{/,
-      '#ifdef LC_SELECTION_ROM\n#include "selection.h"\n#endif\n$&');
-    change('func_0004cb6c(panel_left_anchor + 0x28, draw_y, panel_left_anchor + 0x2A, digit_bottom_y, 0x46, 0, digit_selected);',
-      '$&\n#ifdef LC_SELECTION_ROM\n' +
-      '                selection_player_rows(draw_work.rows, display_row_index, display_row_count, selected_page->indices.bytes.first_index);\n#endif');
+      'void lc_alignment_draw(const SelectionDisplayRow *, u32, u32);\n$&');
+    change('            label_rows = display_row_count;\n        }\n        }',
+      '$&\n#ifdef LC_SELECTION_DISPLAY\n' +
+      '        lc_alignment_draw(draw_work.rows, display_row_count, selected_page->indices.bytes.first_index);\n#endif');
     change(/member_index >= 100\)\) \{\s+continue;\s+\}\s+if \(g_scenario_character_records/,
       'lc_enemy_is_soldier(member_index))) {\n                                                continue;\n                                            }\n                                            if (g_scenario_character_records');
     break;
@@ -255,5 +255,5 @@ function patches() {
   }
   return result;
 }
-module.exports = {patches, source};
+module.exports = {patches, source, project};
 if (require.main === module) fs.writeFileSync(process.argv[2], JSON.stringify(patches()));

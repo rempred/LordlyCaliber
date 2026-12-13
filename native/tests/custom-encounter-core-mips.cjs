@@ -4,7 +4,7 @@
 const fs=require('node:fs'),assert=require('node:assert/strict');
 const {Mips}=require('./support/mips-interpreter.cjs');
 const f=JSON.parse(fs.readFileSync(process.argv[2])),S=f.symbols,E=f.entries;
-const state=S.lc_custom_state,profile=state+16,characters=S.lc_character_records,source=0x801971f0+49*25;
+const state=S.lc_custom_state,profile=state+16,characters=S.g_scenario_character_records,source=0x801971f0+49*25;
 const m=new Mips();m.ram=new Uint8Array(0x400000);m.load(f.address,Buffer.from(f.code,'hex'));
 const sp=0x803ffe00,STOP=0x80000100;
 function clobber(c){for(const r of ['v0','v1','a0','a1','a2','a3','t0','t1','t2','t3','t4','t5','t6','t7','t8','t9'])c.set(r,0xdeadbeef);}
@@ -37,9 +37,9 @@ for(let pool=1;pool<=45;pool++)for(let slot=0;slot<10;slot++)for(let side=0;side
   else{assert.equal(c.get('a0'),0x2900000);assert.equal(c.get('a1'),profile);assert.equal(c.get('a2'),128);c.load(profile,p);}
   dma++;clobber(c);
  });
- assert.equal(call('lc_custom_select',[0,pool,0x801ed794+(pool-1)*20+slot*2+side]),5);
+ assert.equal(call('lc_custom_select',[0,pool,slot*2+side]),5);
  assert.equal(dma,2);assert.equal(m.r32(state),1);assert.equal(m.r32(state+4),1);
- assert.equal(call('lc_custom_message'),profile+68);guard();selections++;
+ assert.equal(call('lc_card_text',[0x80288000,15]),profile+68);guard();selections++;
 }
 for(const [pool,pointer] of [[0,0],[46,0],[1,0x801ed793],[1,0x801ed7a8]]){
  reset();m.w32(state,1);m.w32(state+4,1);m.trap(S.lc_dma_read,()=>assert.fail('Invalid pair must not DMA'));
@@ -50,8 +50,8 @@ for(const bad of ['absent','disabled','short','long','key','slot','class']){
  if(bad==='disabled')p[0]=0;if(bad==='short')p[1]=1;if(bad==='long')p[1]=6;
  if(bad==='key')p[5]=32;if(bad==='slot')p[6]=8;if(bad==='class')p[8]=1;
  m.trap(S.lc_dma_read,c=>{if(!dma)c.w32(c.get('a1'),bad==='absent'?0:0x2900000);else c.load(c.get('a1'),p);dma++;clobber(c);});
- assert.equal(call('lc_custom_select',[71,41,0x801ed794+40*20+18]),71);
- assert.equal(m.r32(state+4),0);assert.equal(call('lc_custom_message'),0);assert.equal(dma,bad==='absent'?1:2);guard();selections++;
+ assert.equal(call('lc_custom_select',[71,41,18]),71);
+ assert.equal(m.r32(state+4),0);assert.equal(call('lc_card_text',[0x80288000,15]),0x80288000);assert.equal(dma,bad==='absent'?1:2);guard();selections++;
 }
 for(const available of [0,1,2,3,4,5])for(const base of [0,1,10,99,250,255]){
  const p=spec(),free=[1,3,50,97,98].slice(0,available);reset(p);m.w32(state,1);m.w32(state+4,1);
@@ -59,7 +59,7 @@ for(const available of [0,1,2,3,4,5])for(const base of [0,1,10,99,250,255]){
  original[99*52+17]=0; // Never allocate the slot omitted by the original transient reset.
  m.load(characters,original);m.load(source-8,Buffer.alloc(41,0x55));const before=Buffer.from(m.ram.slice(m.phys(source-8),m.phys(source+33)));
  const calls=[];
- m.trap(S.lc_character_create,c=>{
+ m.trap(S.character_build_from_class,c=>{
   calls.push([c.get('a0'),c.get('a1'),c.get('a2'),c.get('a3'),c.r32(c.get('sp')+16)]);
   assert.ok(free.includes((c.get('a0')-characters)/52));c.w8(c.get('a0')+17,1);clobber(c);
  });
@@ -77,7 +77,7 @@ for(const available of [0,1,2,3,4,5])for(const base of [0,1,10,99,250,255]){
 }
 for(const count of [0,1,6,255]){
  reset();m.w32(state,1);m.w32(state+4,1);m.w8(profile+1,count);
- m.trap(S.lc_character_create,()=>assert.fail('Invalid count must not construct'));
+ m.trap(S.character_build_from_class,()=>assert.fail('Invalid count must not construct'));
  assert.equal(call('lc_custom_materialize',[source,10]),0);assert.equal(m.r32(state+4),0);guard();materializations++;
 }
 for(const weights of [[2,3,1],[0,0,1],[1,0,0],[0,1,0],[65535,65535,65535],[0,0,0]])for(const persuaded of [0,1]){
@@ -88,9 +88,16 @@ for(const weights of [[2,3,1],[0,0,1],[1,0,0],[0,1,0],[65535,65535,65535],[0,0,0
   m.trap(S.lc_random,c=>{rolls++;clobber(c);c.set('v0',random);});
   let expected=0;
   if(!persuaded&&total){const roll=random%total;expected=[0x8115,44,0][roll<weights[0]?0:roll<weights[0]+weights[1]?1:2];}
-  assert.equal(call('lc_custom_reward'),expected);assert.equal(rolls,!persuaded&&total?1:0);
+  const row=0x80288080;
+  call('lc_read_rewards',[0,row,16]);
+  const a=m.r16(row+6),b=m.r16(row+8),c=m.r16(row+10);
+  assert.ok(a+b+c>0);
+  const actualRoll=call('lc_roll_reward')%(a+b+c);
+  assert.equal(m.r16(row+2*(actualRoll<a?0:actualRoll<a+b?1:2)),expected);assert.equal(rolls,!persuaded&&total?1:0);
   for(let at=0;at<16;at+=4)assert.equal(m.r32(state+at),0);
-  assert.equal(call('lc_custom_reward'),0xffffffff);assert.equal(call('lc_custom_message'),0);guard();rewards++;
+  let fallback=0;
+  m.trap(S.lc_dma_read,c=>{fallback++;assert.equal(c.get('a0'),0x2900000);});
+  call('lc_read_rewards',[0x2900000,row,16]);assert.equal(fallback,1);assert.equal(call('lc_card_text',[0x80288000,15]),0x80288000);guard();rewards++;
  }
 }
 let persuasion=0,retreat=0;

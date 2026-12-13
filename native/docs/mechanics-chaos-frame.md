@@ -68,7 +68,7 @@ In the 115-row event directory (`0x003A5668`, interpreted by `func_00046854`), C
 - **Story Event Chaos Frame Reads & Grants (`property 0xFF`)**:
   - `{"op": "events", "row": 20}` / `{"op": "event.set", "trees": ...}` (see [scenario-events.md](scenario-events.md) and [dialogue-runtime.md](dialogue-runtime.md) for two-option `@w3001`/`@w3255` choice slots).
 - **Army Screen Chaos Frame HUD Counter**:
-  - `{"op": "rules.set", "chaosFrameCounter": true}` (installs `game/tools/chaos-task.c` & `chaos-module.s` to display live `0x801936A9` next to War Funds).
+  - `{"op": "rules.set", "chaosFrameCounter": true}` (installs `game/tools/chaos-task.c` & `chaos-module.c` to display live `0x801936A9` next to War Funds).
 
 ### Pure-C Functions, Adaptations & Native Owners
 
@@ -80,7 +80,7 @@ In the 115-row event directory (`0x003A5668`, interpreted by `func_00046854`), C
 | `func_00046854` | CLI `read` by symbol | `0x00046854` | `0x80170954` | Event-script VM (`property 0xFF` reads at `0x470EC`, writes at `0x47360`) |
 | `chaos_frame_adjust` | CLI `read` by symbol | `0x00045CB0` | `0x8016FDB0` | Director `0xB6` CF clamp helper |
 | `func_00042800` | CLI `read` by symbol | `0x00042800` | `0x8016C900` | New-game `ChaosFrame = 50` initializer |
-| `chaos-task.c` | `game/tools/chaos-task.c`, `chaos-module.s` | relocated | relocated | Army Management live Chaos Frame counter (`chaosFrameCounter`) |
+| `chaos-task.c` | `game/tools/chaos-task.c`, `chaos-module.c` | relocated | relocated | Army Management live Chaos Frame counter (`chaosFrameCounter`) |
 
 ### Verification & Edge Cases
 - **Council Snapshot Timing (Row `114`)**: Late-game council/ending variants read flags `162`/`163` (`170`/`171`) snapshotted after Temple of Berthe, **not** live `0x801936A9` alone; if testing ending scenes via savestate pokes, update both `0x801936A9` and those event flags (or test from before Row `114`).

@@ -4,7 +4,7 @@
 namespace lordly {
 class ChaosCounter {
   public:
-    enum class Installation { Retail, Legacy, Native, Unknown };
+    enum class Installation { Retail, Native, Unknown };
     static ChaosCounter load(const Rom &);
     static QJsonArray sites();
     static QJsonObject callOwner();

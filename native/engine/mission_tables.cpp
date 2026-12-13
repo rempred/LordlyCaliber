@@ -1,7 +1,9 @@
 #include "engine/mission_tables.h"
+#include "engine/encounter_rate.h"
 #include "engine/promotion.h"
 #include "engine/class_data.h"
 #include "engine/shop_runtime.h"
+#include <QList>
 #include <array>
 
 namespace lordly {
@@ -84,8 +86,6 @@ constexpr Reference references[] = {
     {0x130e28,0x130e30,0x3c01801e,0x90227e14,T::World,4},
     {0x1312ac,0x1312b4,0x3c02801e,0x90427e13,T::World,3},
     {0x131310,0x131318,0x3c03801e,0x90637e14,T::World,4},
-    {0x13c0a0,0x13c0a8,0x3c02801e,0x90427e18,T::World,8},
-    {0x13c3ac,0x13c3b4,0x3c10801e,0x92107e18,T::World,8},
     {0x196158,0x196160,0x3c07801e,0x90e77e16,T::World,6},
     {0x103244,0x10324c,0x3c02801f,0x90428134,T::Boundary,0},
     {0x103284,0x10328c,0x3c02801f,0x90428135,T::Boundary,1},
@@ -109,6 +109,13 @@ quint32 highWord(const Reference &ref, quint32 runtime) {
 quint32 lowWord(const Reference &ref, quint32 runtime) {
     return (ref.originalLow & 0xffff0000) | (ref.unsignedLoad ? 0x10000000 : 0) |
            (addressOf(ref, runtime) & 65535);
+}
+// The C dispatcher snapshots the mission row once, before any random draws.
+QList<Reference> dispatcherReferences(const QByteArray &image) {
+    if (EncounterRate::hasPolicy(image))
+        return {{0x13c0a0,0x13c0a8,0x3c01801e,0x90237e18,T::World,8}};
+    return {{0x13c0a0,0x13c0a8,0x3c02801e,0x90427e18,T::World,8},
+            {0x13c3ac,0x13c3b4,0x3c10801e,0x92107e18,T::World,8}};
 }
 // The accepted Goth variants preserve the payout load but may schedule it
 // at another instruction address within the authenticated settlement owner.
@@ -232,10 +239,12 @@ QByteArray MissionTables::canonicalCode(const Rom &rom, int offset, int length) 
             u32(out, at - offset) == relocated)
             put32(out, at - offset, original);
     };
-    for (const auto &ref : references) {
+    auto restoreReference = [&](const Reference &ref) {
         if (ref.highOffset) restore(ref.highOffset, highWord(ref, runtime), ref.originalHigh);
         restore(ref.lowOffset, lowWord(ref, runtime), ref.originalLow);
-    }
+    };
+    for (const auto &ref : references) restoreReference(ref);
+    for (const auto &ref : dispatcherReferences(rom.bytes())) restoreReference(ref);
     if (offset < ShopPlacement::stockOffset + ShopPlacement::stockSize &&
         offset + length > ShopPlacement::stockOffset) {
         const auto ref = shopReference(rom.bytes(), runtime);
@@ -277,6 +286,7 @@ void MissionTables::linkRuntime(QByteArray &bytes, quint32 address) {
              lowWord(ref, address));
     };
     for (const auto &ref : references) relocate(ref);
+    for (const auto &ref : dispatcherReferences(bytes)) relocate(ref);
     relocate(payout);
     relocate(shop);
     link(modelSearchLimit, originalSearch, expandedSearch, expandedSearch);

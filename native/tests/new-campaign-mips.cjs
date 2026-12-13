@@ -10,15 +10,19 @@ function eventRow(row){const at=0x594280+rom.readUInt32BE(0x9398ec+row*4);return
 const program=eventRow(1),arrival=eventRow(0),header=0x5dc80;assert.equal(program.toString('hex'),fixture.program);assert.equal(arrival.toString('hex'),fixture.arrival);
 assert.equal(rom.toString('ascii',header,header+8),'LC05CLAS');
 const data=rom.readUInt32BE(header+12),size=rom.readUInt32BE(header+16),address=rom.readUInt32BE(header+24);
-const bridge=rom.readUInt32BE(0x66658);
-assert(bridge>=address+8&&bridge<address+size);
-assert.equal(rom.toString('ascii',data+bridge-address-8,data+bridge-address),'LCSTART1');
+assert.equal(rom.toString('ascii',0x47a7c,0x47a84),'LCEVTVM1');
+assert.notEqual(rom.readUInt32BE(0x66658),rom.readUInt32BE(0x66650));
 const SP=0x807ff000,PROGRAM=0x80700000;
 const spans=[[0x80193bc0,5600],[fixture.capacity?fixture.capacity+0x3800:0x801971f0,750],[fixture.capacity?fixture.capacity+0x3e00:0x801977d8,30],[0x80197710,100],
  [0x801969b8,110],[0x80193ab0,6],[0x80190f80,364],[0x80196b00,1112],[0x80193ac0,160]];
 const read=(m,at,n)=>Buffer.from(m.ram.subarray(m.phys(at),m.phys(at)+n));
 function machine(row=1){const m=new FloatMips();m.load(0x80163910,rom.subarray(0x39810,0x66e10));m.load(address,rom.subarray(data,data+size));m.load(PROGRAM,program);m.w8(0x801936a8,row);m.set('sp',SP);return m;}
-function execute(m,entry){let pc=entry;for(let n=0;n<4096;++n){assert(pc>=12&&pc+2<=program.length);const op=program[pc];m.set('sp',SP);m.set('a0',PROGRAM);m.w16(0x80197b04,pc/2);m.call(0x80170954,0x80171b58,1000000);if([0x11,0x12,0x2f].includes(op))return op;pc=(m.r16(0x80197b04)+1)*2;}throw Error('Opening failed to finish');}
+function execute(m,entry){
+ m.set('a0',PROGRAM);m.w16(0x80197b04,entry/2);
+ m.call(0x80170954,0x80000100,1000000);
+ assert.equal(m.get('sp'),SP);
+ return program[2*m.r16(0x80197b04)];
+}
 const entry=program.readUInt16BE(program.readUInt16BE(0));
 for(const answer of [0,1,2,255])for(const fill of [0,0xa5,255]){
  const m=machine();for(const [at,n]of spans)m.load(at,Buffer.alloc(n,fill));
@@ -42,7 +46,7 @@ for(const answer of [0,1,2,255])for(const fill of [0,0xa5,255]){
  assert.equal(m.r32(0x80196aa4),0x12345678,'unrelated state preserved');
 }
 // A foreign/mission event cannot use the new opcode to replace an existing army.
-for(const row of [0,4,115]){const m=machine(row);m.load(PROGRAM,Buffer.from([9,0]));m.w16(SP-144+80,1);m.w16(0x80197b04,0);m.w32(0x80193bc0+56,0x12345678);m.set('a0',PROGRAM);m.call(0x80170954,0x80171b58,1000);assert.equal(m.r32(0x80193bc0+56),0x12345678);}
+for(const row of [0,4,115]){const m=machine(row);m.load(PROGRAM,Buffer.from([0x68,1,9,0,0x2f,0]));m.w16(0x80197b04,0);m.w32(0x80193bc0+56,0x12345678);m.set('a0',PROGRAM);m.call(0x80170954,0x80000100,1000);assert.equal(m.r32(0x80193bc0+56),0x12345678);}
 for(const completed of [false,true]) {
  const m=machine(0);m.load(PROGRAM,arrival);m.w16(0x80197b04,arrival.readUInt16BE(0)/2);
  m.w8(0x80193686+(99>>3),completed?1<<(99&7):0);m.set('a0',PROGRAM);m.call(0x80170954,0x80000100,100000);

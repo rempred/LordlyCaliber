@@ -5,6 +5,7 @@
 #include "engine/creature_rewards.h"
 #include "engine/encounter_rate.h"
 #include "engine/promotion.h"
+#include "rebuild/accepted_rom.h"
 #include "engine/high_attack.h"
 #include <QFile>
 #include <QJsonArray>
@@ -17,13 +18,11 @@ QJsonObject customCallerCatalog() {
         throw Error("Missing custom encounter caller catalog");
     return QJsonDocument::fromJson(file.readAll()).object();
 }
-QStringList customRuntimeEntries(bool guardedTalk) {
-    QStringList names{"lc_custom_reward",     "lc_selection_site", "lc_materializer_site",
-            "lc_card_message_site", "lc_card_text_site", "lc_persuasion_site",
-            "lc_talk_target_site",  "lc_retreat_site",   "lc_fight_budget_site",
-            "lc_talk_budget_site",  "lc_round_site",     "lc_menu_iterator_site"};
-    if (guardedTalk) names << "lc_talk_result_site" << "lc_recruit_full_site";
-    return names;
+QStringList customRuntimeEntries() {
+    return {"lc_custom_select", "lc_custom_materialize", "lc_read_rewards", "lc_roll_reward",
+            "lc_card_message", "lc_card_text", "lc_custom_persuade", "lc_custom_retreat",
+            "lc_talk_target", "lc_talk_result", "lc_free_player_slot", "lc_class_values",
+            "lc_action_budget", "lc_round_mode", "lc_menu_iterator"};
 }
 static void validate(const CustomPlacement &p, const QStringList &names) {
     if ((!p.profileCount && p.slotCount == 10) || p.slotCount < 10 || p.slotCount > 32 || p.profileCount > 256U * p.slotCount ||
@@ -54,7 +53,7 @@ QByteArray CustomPlacement::descriptor(const QByteArray &data, const QByteArray 
         throw Error("Custom encounter payload disagrees with its allocation");
     QByteArray h(descriptorSize, 0);
     h.replace(0, 8, "LC05NEUT");
-    put32(h, 8, 3);
+    put32(h, 8, 4);
     put32(h, 44, slotCount);
     put32(h, 12, dataOffset);
     put32(h, 16, dataSize);
@@ -76,14 +75,12 @@ std::optional<CustomPlacement> CustomPlacement::read(const Rom &rom) {
         return std::nullopt;
     rom.requireSupported();
     const auto version = h.size() == descriptorSize ? u32(h, 8) : 0;
-    const auto reservedAt = version == 3 ? 120 : 112;
-    if (rom.revision() != 0 || version < 1 || version > 3 ||
-        (version == 1 ? u32(h, 44) != 0 : u32(h, 44) < (version == 2 ? 11U : 10U) || u32(h, 44) > 32) ||
-        h.mid(52, 12) != QByteArray(12, 0) || h.mid(reservedAt, 124-reservedAt) != QByteArray(124-reservedAt, 0) ||
+    if (rom.revision() != 0 || version != 4 || u32(h, 44) < 10 || u32(h, 44) > 32 ||
+        h.mid(52, 12) != QByteArray(12, 0) ||
         u32(h, 124) != crc32(h.first(124)))
         throw Error("Damaged custom encounter descriptor");
     CustomPlacement p;
-    p.slotCount = version == 1 ? 10 : int(u32(h, 44));
+    p.slotCount = int(u32(h, 44));
     p.dataOffset = u32(h, 12);
     p.dataSize = u32(h, 16);
     p.profileCount = u32(h, 20);
@@ -91,7 +88,7 @@ std::optional<CustomPlacement> CustomPlacement::read(const Rom &rom) {
     p.codeAddress = u32(h, 28);
     p.codeBytes = u32(h, 32);
     p.residentBytes = u32(h, 36);
-    const auto names = customRuntimeEntries(version == 3);
+    const auto names = customRuntimeEntries();
     for (int i = 0; i < names.size(); ++i)
         p.entries[names[i]] = u32(h, 64 + i * 4);
     validate(p, names);
@@ -120,52 +117,39 @@ std::optional<CustomPlacement> CustomPlacement::read(const Rom &rom) {
         throw Error("Custom encounter profile count disagrees with its index");
     return p;
 }
-static quint32 callInstruction(quint32 address) {
-    return 0x0c000000U | ((address >> 2) & 0x3ffffff);
+QByteArray verifiedEncounterCalls(QByteArray code, const QJsonObject &spec,
+                                  const QMap<QString, quint32> &entries) {
+    // Mask only verified C imports in the digest. Never modify the installed code.
+    for (const auto &item : spec["calls"].toArray()) {
+        const auto call = item.toObject();
+        const auto at = call["offset"].toInt();
+        const auto word = u32(code, at);
+        const auto target = 0x80000000U | ((word & 0x03ffffffU) << 2);
+        if ((word >> 26) != 3 || target != entries.value(call["entry"].toString()))
+            throw Error("Changed C import in " + spec["name"].toString());
+        put32(code, at, 0);
+    }
+    return code;
 }
 QByteArray CustomPlacement::canonicalReferences(const QByteArray &owner, qsizetype start) const {
     auto result = owner;
-    for (const auto &value : customCallerCatalog()["owners"].toArray()) {
-        const auto spec = value.toObject();
-        for (const auto &item : spec["sites"].toArray()) {
-            const auto site = item.toObject();
-            if (!entries.contains(site["entry"].toString())) continue; // Pre-v3 callers retain the retail instructions.
-            const auto at = spec["start"].toInt() + site["offset"].toInt();
-            if (at < start || at + 8 > start + owner.size())
-                continue;
-            const auto original = site["original"].toArray();
-            const quint32 delay = site["keepDelay"].toBool() ? quint32(original[1].toDouble()) : 0;
-            if (u32(result, at - start) !=
-                    callInstruction(entries.value(site["entry"].toString())) ||
-                u32(result, at - start + 4) != delay)
-                throw Error("Custom encounter caller changed outside its rebuild");
-            put32(result, at - start, quint32(original[0].toDouble()));
-            put32(result, at - start + 4, quint32(original[1].toDouble()));
+    if (start == EncounterRate::romOffset) {
+        const int at = EncounterRate::policyOffset + 20;
+        if (u32(owner, at) != entries.value("lc_custom_select"))
+            throw Error("Changed custom encounter selector");
+        put32(result, at, 0);
+    }
+    // Attack playback authenticates this shared caller independently.
+    if (start == 0x21ebbc) {
+        for (const auto &v : customCallerCatalog()["owners"].toArray()) {
+            const auto spec = v.toObject();
+            if (spec["start"].toInt() != start) continue;
+            verifiedEncounterCalls(owner, spec, entries);
+            for (const auto &item : spec["calls"].toArray()) {
+                const auto at = item.toObject()["offset"].toInt();
+                result.replace(at, 4, acceptedRomBytes(start + at, 4));
+            }
         }
-    }
-    const auto selection = EncounterRate::catalog()["selection"].toObject();
-    const auto selectionAt = EncounterRate::romOffset + selection["offset"].toInt();
-    if (selectionAt >= start && selectionAt + 8 <= start + owner.size()) {
-        const auto at = selectionAt - start;
-        if (u32(result, at) != callInstruction(entries.value("lc_selection_site")) ||
-            u32(result, at + 4))
-            throw Error("Custom squad selection changed outside its rebuild");
-        const auto original = selection["original"].toArray();
-        put32(result, at, quint32(original[0].toDouble()));
-        put32(result, at + 4, quint32(original[1].toDouble()));
-    }
-    const auto prefix = CreatureRewards::catalog()["customPrefix"].toObject();
-    const auto rewardAt = CreatureRewards::ownerOffset + prefix["offset"].toInt();
-    if (rewardAt >= start && rewardAt + 120 <= start + owner.size()) {
-        const auto at = rewardAt - start;
-        const auto words = prefix["words"].toArray();
-        if (prefix["size"] != 120 || words.size() != 4 ||
-            u32(result, at) != callInstruction(entries.value("lc_custom_reward")))
-            throw Error("Custom squad reward entry changed outside its rebuild");
-        for (int i = 1; i < 4; ++i)
-            if (u32(result, at + i * 4) != quint32(words[i].toDouble()))
-                throw Error("Custom squad reward continuation changed outside its rebuild");
-        result.replace(at, 120, result.mid(at + 16, 104) + QByteArray(16, 0));
     }
     return result;
 }
@@ -185,15 +169,21 @@ void verifyCustomCallers(const Rom &rom, const std::optional<CustomPlacement> &p
         const auto at = owner["start"].toInt(), size = owner["size"].toInt();
         auto code = rom.bytes().mid(at, size);
         if (attacks) code = attacks->canonicalOwner(rom,code,at);
-        if (classes)
-            code = classes->canonicalReferences(code, at);
+        if (classes) {
+            // The class relocation proof includes the next entry's first word.
+            // Supply that context without ever overwriting the adjacent member.
+            if (at == 0x10ddb4) code += rom.bytes().mid(at + size, 4);
+            code = classes->canonicalReferences(code, at).first(size);
+        }
         if (placement)
-            code = placement->canonicalReferences(code, at);
+            code = verifiedEncounterCalls(code, owner, placement->entries);
         if (highAttack.available() && highAttack.enabled())
             code = HighAttack::canonicalReferences(code, at);
         validateArtOwnerLinks(rom, at, size);
-        if (code.size() != size || sha256(canonicalArtOwner(code, at)) != owner["retailSha256"].toString().toLatin1())
-            throw Error("Unrecognized custom encounter caller at z64 " + QString::number(at, 16));
+        if (code.size() != size || sha256(canonicalArtOwner(code, at)) != owner[placement ? "compiledSha256" : "retailSha256"].toString().toLatin1())
+            throw Error("Unrecognized " + QString(placement ? "compiled" : "retail") +
+                        " custom encounter caller at z64 " + QString::number(at, 16) +
+                        " (digest " + sha256(canonicalArtOwner(code, at)) + ")");
     }
 }
 } // namespace lordly

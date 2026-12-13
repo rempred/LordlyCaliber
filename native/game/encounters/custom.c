@@ -1,4 +1,6 @@
 #include "custom.h"
+#include "game/battle_scene.h"
+#include "rewards.h"
 #ifndef LC_POOL_SLOTS
 #define LC_POOL_SLOTS 10
 #define LC_POOL_PAIRS 0U
@@ -7,23 +9,22 @@
 /* A direct ROM index has 256 keys by the exported pool count, one source offset each.
  * Zero keeps the retail pair. The loaded profile is shared by the encounter's
  * materializer, card, battle controls and final reward; no library is resident. */
-u32 lc_custom_select(u32 retail_class, u32 pool, u32 pair_address)
+u32 lc_custom_select(u32 retail_class, u32 pool, u32 pair_index)
 {
-    u32 start, slot, source, key, id, available;
+    u32 slot, source, key, id, available;
     LcCustomState *state = &lc_custom_state;
     state->pending = 0;
     state->active = 0;
     state->persuaded = 0;
     state->talk_record = 0;
     if (pool < 1 || pool > 45) return retail_class;
-    start = 0x801ED794U + (pool - 1) * 20;
-    if (pair_address < start || pair_address >= start + LC_POOL_SLOTS * 2) return retail_class;
-    slot = (pair_address - start) >> 1;
+    if (pair_index >= LC_POOL_SLOTS * 2) return retail_class;
+    slot = pair_index / 2;
 #if LC_POOL_SLOTS > 10
     /* Read the selected byte from an aligned cartridge word. The final table
      * word is padded by export. Pair parity preserves the original RNG choice. */
     {
-        u32 address = LC_POOL_PAIRS + (pool - 1) * LC_POOL_SLOTS * 2 + pair_address - start;
+        u32 address = LC_POOL_PAIRS + (pool - 1) * LC_POOL_SLOTS * 2 + pair_index;
         u32 word;
         lc_dma_read(address & ~3U, &word, 4);
         retail_class = (word >> ((3 - (address & 3)) * 8)) & 255;
@@ -45,12 +46,12 @@ u32 lc_custom_select(u32 retail_class, u32 pool, u32 pair_address)
 #ifdef LC_ENEMY_CAPACITY
         if (lc_enemy_types[id] == LC_MEMBER_FREE) ++available;
 #else
-        if (!lc_character_records[id * 52 + 17]) ++available;
+        if (!g_scenario_character_records[id].primary_class_id) ++available;
 #endif
     if (available < state->profile.member_count) return 0;
 #ifndef LC_ENEMY_CAPACITY
     for (id = 30; id < 50; ++id)
-        if (!(lc_source_records[id * 25 + 1] & 1)) break;
+        if (!(g_squad_records[id].flags & 1)) break;
     if (id == 50) return 0;
 #endif
     state->pending = 1;
@@ -58,14 +59,12 @@ u32 lc_custom_select(u32 retail_class, u32 pool, u32 pair_address)
     return state->profile.member[0].class_id;
 }
 
-/* Return1 after constructing the complete squad;0 requests the original path.
- * Preflight every slot before any character constructor runs. Game record0 is
- * reserved; the transient pool1..98 has stride52 and occupancy byte17. */
-u32 lc_custom_materialize(u8 *source, u32 base_level)
+/* Preflight every slot before constructing a squad. Slot zero is reserved. */
+int lc_custom_materialize(SquadRecord *source, int base_level)
 {
     LcCustomState *state = &lc_custom_state;
     u32 available, id, member, count, free_id[5];
-    u8 *record;
+    CharacterRecord *record;
     const LcCustomMember *spec;
     if (!state->pending || !state->active) return 0;
     state->pending = 0;
@@ -79,7 +78,7 @@ u32 lc_custom_materialize(u8 *source, u32 base_level)
 #ifdef LC_ENEMY_CAPACITY
         if (lc_enemy_types[id] == LC_MEMBER_FREE) free_id[available++] = id;
 #else
-        if (!lc_character_records[id * 52 + 17]) free_id[available++] = id;
+        if (!g_scenario_character_records[id].primary_class_id) free_id[available++] = id;
 #endif
     if (available < count) {
         state->active = 0;
@@ -90,63 +89,76 @@ u32 lc_custom_materialize(u8 *source, u32 base_level)
 #ifdef LC_ENEMY_CAPACITY
         lc_enemy_types[id] = LC_MEMBER_ORDINARY;
 #endif
-        record = lc_character_records + id * 52;
+        record = &g_scenario_character_records[id];
         spec = &state->profile.member[member];
-        lc_character_create(record, spec->class_id,
+        character_build_from_class(record, spec->class_id,
             (base_level + spec->level_offset) & 255, spec->equipment_a, spec->equipment_b);
-        source[member + 2] = id;
-        source[member + 7] = spec->cell;
+        source->members[member] = id;
+        source->positions[member] = spec->cell;
     }
     return 1;
 }
 
-/* -1 preserves the class reward path. Persuasion consumes the active encounter
- * without a victory reward. Every active result clears pending/target state. */
-s32 lc_custom_reward(void)
+/* A custom outcome consumes exactly one random number, except when
+ * persuaded or when the profile has no rewards. The class selector uses
+ * the same three-outcome row for either source. */
+void lc_read_rewards(u32 rom, RewardRow *row, u32 size)
 {
     LcCustomState *state = &lc_custom_state;
-    u32 total, roll, i;
-    s32 result;
-    if (!state->active) return -1;
-    result = 0;
-    if (!state->persuaded) {
-        total = 0;
-        for (i = 0; i < 3; ++i) total += state->profile.reward[i].weight;
-        if (total) {
-            roll = lc_random() % total;
-            for (i = 0; i < 3; ++i) {
-                if (roll < state->profile.reward[i].weight) {
-                    result = state->profile.reward[i].item;
-                    break;
-                }
-                roll -= state->profile.reward[i].weight;
-            }
-        }
+    unsigned int i;
+    if (!state->active) {
+        lc_dma_read(rom, row, size);
+        return;
     }
+    for (i = 0; i < 3; ++i) {
+        row->item[i] = state->profile.reward[i].item;
+        row->weight[i] = state->profile.reward[i].weight;
+    }
+    if (state->persuaded || !(row->weight[0] | row->weight[1] | row->weight[2])) {
+        row->item[0] = 0;
+        row->weight[0] = 1;
+    }
+}
+
+u32 lc_roll_reward(void)
+{
+    LcCustomState *state = &lc_custom_state;
+    int skip;
+    if (!state->active) return lc_random();
+    skip = state->persuaded || !(state->profile.reward[0].weight |
+           state->profile.reward[1].weight | state->profile.reward[2].weight);
     state->pending = 0;
     state->active = 0;
     state->persuaded = 0;
     state->talk_record = 0;
-    return result;
+    return skip ? 0 : lc_random();
 }
 
-/* The caller retains the original message namespace checks. */
-const u8 *lc_custom_message(void)
+extern int func_000ec838(u8 window, u16 text, u16 x, u16 y, u16 target_x, u16 target_y,
+                         short packed, u8 flag4, u8 flag8);
+
+void lc_card_message(int window, int text, int x, int y, int tx, int ty, int packed, int a, int b)
 {
-    return lc_custom_state.active ? lc_custom_state.profile.message : (const u8 *)0;
+    func_000ec838(window, lc_custom_state.active ? 15 : text, x, y, tx, ty, packed, a, b);
+}
+
+u8 *lc_card_text(u8 *archive, u32 index)
+{
+    if (index == 15 && lc_custom_state.active) return lc_custom_state.profile.message;
+    return archive + ((const u32 *)archive)[index];
 }
 
 /* The original scan already selected the first eligible target. Only a later
  * eligible actor prevents Talk here. Return -1 to keep the original behavior,
  * 0 for joined, or 2 for failure without an automatic retreat. */
-s32 lc_custom_persuade(u8 *target, u32 index, const u8 *leader)
+s32 lc_custom_persuade(BattleRosterRecord *target, u32 index, const BattleRosterRecord *leader)
 {
     LcCustomState *state = &lc_custom_state;
     u32 chance, i;
-    u8 *actor;
+    BattleRosterRecord *actor;
     if (!state->active || !state->profile.persuasion) return -1;
     state->persuaded = 0;
-    state->talk_record = (u32)target;
+    state->talk_record = target;
     for (i = index + 1; i < 20; ++i) {
         actor = lc_actor_at_index(i);
         if (actor && !lc_persuasion_filter_a(actor) && !lc_persuasion_filter_b(actor) &&
@@ -156,7 +168,7 @@ s32 lc_custom_persuade(u8 *target, u32 index, const u8 *leader)
     chance = state->profile.chance;
     if (leader) {
         for (i = 0; i < 3; ++i) {
-            if (state->profile.bonus[i].class_id == leader[0x4b]) {
+            if (state->profile.bonus[i].class_id == leader->primary_class_id.bytes.low) {
                 chance += state->profile.bonus[i].bonus;
                 break;
             }
@@ -170,12 +182,79 @@ s32 lc_custom_persuade(u8 *target, u32 index, const u8 *leader)
 
 /* Preserve the game's integer HP-percentage boundary. Zero threshold or zero
  * maximum HP never retreats. The caller handles the unchanged retail path. */
-s32 lc_custom_retreat(const u8 *actor)
+s32 lc_custom_retreat(const BattleRosterRecord *actor)
 {
     u32 hp, maximum, threshold;
     if (!lc_custom_state.active) return -1;
     threshold = lc_custom_state.profile.retreat_hp;
-    hp = *(const u16 *)(actor + 0x20);
-    maximum = *(const u16 *)(actor + 0x22);
+    hp = actor->hp;
+    maximum = actor->max_hp;
     return threshold && maximum && hp * 100 / maximum <= threshold;
+}
+
+extern void *battle_roster_find_first_side_one(void);
+extern int battle_get_session_flags(void);
+extern u32 battle_command_next_offset(u32 offset);
+extern void *resource_dma_read(void *buffer, u32 key);
+extern void *resource_free(void *buffer);
+
+void *lc_talk_target(void)
+{
+    if (lc_custom_state.active && lc_custom_state.talk_record)
+        return lc_custom_state.talk_record;
+    return battle_roster_find_first_side_one();
+}
+
+int lc_free_player_slot(void)
+{
+    int slot;
+    for (slot = 1; slot < PLAYER_CHARACTER_TABLE_COUNT; ++slot)
+        if (!g_player_character_records[slot].record.primary_class_id) return slot;
+    return 0;
+}
+
+int lc_talk_result(int result)
+{
+    if (result || lc_free_player_slot()) return result;
+    lc_custom_state.persuaded = 0;
+    return 2;
+}
+
+typedef struct { u8 id, target_hp, retreat_hp, failure; } PersuasionClass;
+typedef struct { u32 header, rows; } PersuasionIndex;
+
+void lc_class_values(u8 id, u8 *target, u8 *retreat, u8 *failure)
+{
+    PersuasionIndex *index = resource_dma_read(0, 0x31D32C);
+    const PersuasionClass *row = (const PersuasionClass *)((u8 *)index + index->rows);
+    while (row->id != 0xFF && row->id != id) ++row;
+    if (target) *target = row->target_hp;
+    if (retreat) *retreat = row->retreat_hp;
+    if (failure) *failure = row->failure;
+    resource_free(index);
+}
+
+void lc_action_budget(BattleSceneContext *scene, int cost)
+{
+    scene->field_01B0 = lc_custom_state.active ? 2 : scene->field_01B0 - cost;
+    if (scene->field_01AC == 260.0f) scene->field_01AC = 0;
+}
+
+int lc_round_mode(void)
+{
+    int mode = battle_get_session_flags();
+    return mode ? mode : lc_custom_state.active != 0;
+}
+
+u32 lc_menu_iterator(u32 cursor)
+{
+    u32 next = battle_command_next_offset(cursor);
+    BattleCommandStream *stream = g_battle_command_stream;
+    if (next != cursor) return next;
+    if (!stream || stream->length <= 0) return (u32)-1;
+    while (++next < (u32)stream->length && next < sizeof(stream->commands)) {
+        u8 command = stream->commands[next];
+        if (command != 0 && command != 255) return next;
+    }
+    return (u32)-1;
 }

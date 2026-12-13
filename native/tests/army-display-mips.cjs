@@ -37,7 +37,11 @@ for(const value of process.argv.includes('--chaos-only')?[]:[...Array(101).keys(
   m.set('sp',sp);m.set('s5',member);m.w8(member+0x28,value);m.w32(0x800e9ba0,dl);
   m.set('a0',0x803002e0);m.set('a1',0x803127a8);m.set('a2',16);m.set('a3',8);
   m.w32(sp+16,style);m.w32(sp+20,0xaabbccdd);
-  m.call(hook?0x80480100:0x8019b0d0);
+  if (hook) {
+   m.set('a0',member);m.call(0x80480100);
+   m.set('a0',0x803002e0);m.set('a1',0x803127a8);m.set('a2',16);m.set('a3',8);
+  }
+  m.call(0x8019b0d0);
   assert.equal(m.get('sp'),sp);assert.equal(m.get('s5'),member);
   assert.equal(m.r32(sp+16),style);assert.equal(m.r32(sp+20),0xaabbccdd);
   return m;

@@ -116,13 +116,13 @@ function main(args) {
     check('class description routing', owner.start, owner.size, 'adapted-c',
       'rebuild/class_runtime.cpp', 'tools/lib/class-patches.cjs');
   for (const owner of game('encounters/custom-owners/catalog.json').owners)
-    check(owner.name, owner.start, owner.size, 'compiled-c-with-bounded-hooks',
-      'rebuild/custom_encounters.cpp', compiledSource(owner.start));
+    check(owner.name, owner.start, owner.size, 'adapted-c',
+      'rebuild/custom_encounters.cpp', 'tools/lib/encounter-patches.cjs');
   for (const name of ['dispatcher', 'rewards']) {
     const owner = game('encounters/' + name + '.json');
-    check(name, owner.start, owner.size, owner.acceptedC ? 'compiled-c-with-bounded-hooks' : 'assembly-owner',
+    check(name, owner.start, owner.size, 'adapted-c',
       name === 'dispatcher' ? 'rebuild/scenario_rates.cpp; rebuild/rebuild_pipeline.cpp; rebuild/custom_encounters.cpp' :
-        'rebuild/creature_rewards.cpp; rebuild/custom_encounters.cpp', owner.acceptedC ? compiledSource(owner.start) : 'game/encounters/' + name + '.s');
+        'rebuild/creature_rewards.cpp; rebuild/custom_encounters.cpp', name === 'dispatcher' ? 'game/encounters/dispatcher.c' : 'tools/lib/encounter-patches.cjs');
   }
   const effectsHeader = fs.readFileSync(path.join(native, 'engine/consumable_effects.h'), 'utf8');
   const effectsOffset = effectsHeader.match(/romOffset\s*=\s*(0x[0-9a-f]+)/i);
@@ -202,22 +202,22 @@ function main(args) {
   // Small extension entry/return hooks are not C-only either. Keep them
   // separate from the larger behavior adapters, but join every site to C.
   for (const [file, consumer, selection] of [
-    ['tools/chaos.json', 'rebuild/chaos_counter.cpp', 'extension-hook'],
+    ['tools/chaos.json', 'rebuild/chaos_counter.cpp', 'adapted-c'],
     ['tools/high-attack.json', 'rebuild/high_attack.cpp', 'extension-hook'],
     ['art/animation-overrides.json', 'rebuild/animation_overrides.cpp', 'extension-hook']
   ]) for (const site of game(file).sites) {
-    if (file === 'tools/chaos.json' && (site.rom ?? site.offset) === 0x23f7c) {
+    if (file === 'tools/chaos.json' && site.name === 'native-hook') {
       const c = game('tools/chaos-call.json').active;
       check('Chaos counter task submission', c.start, c.size, 'adapted-c', consumer, 'game/' + c.source);
       continue;
     }
     check(file + ': ' + (site.name || site.label), site.rom ?? site.offset, site.size,
-      selection, consumer, 'game/' + file);
+      selection, consumer, file === 'tools/chaos.json' ? 'game/tools/' + site.source : 'game/' + file);
   }
   for (const feature of game('tools/displays.json').features)
     for (const site of feature.sites)
-      check(feature.name + ': ' + site.name, site.rom, site.size, 'extension-hook',
-        'rebuild/display_tools.cpp', 'game/tools/' + site.source);
+      check(feature.name + ': ' + site.name, site.rom, site.size, 'adapted-c',
+        'rebuild/display_tools.cpp', site.name === 'native-hook' ? 'tools/lib/display-patches.cjs' : 'game/tools/' + site.source);
   for (const owner of game('classes/save-owners.json').pakOwners)
     check(owner.symbol, owner.start, owner.size, 'adapted-c',
       'rebuild/save_runtime.cpp', 'game/classes/' + owner.source);
@@ -255,13 +255,9 @@ function main(args) {
   const fragments = new Set(`art/animation-copy.s art/animation-override-bootstrap.s art/animation-override-carriers.s
 art/animation-override-entry.s art/animation-override-hook.s art/animation-override-lookup.s
 art/animation-override-mode-return.s art/animation-override-return.s
-encounters/custom-sites.s encounters/dispatcher-hook-0.s encounters/dispatcher-hook-1.s
-encounters/dispatcher-hook-2.s encounters/rewards-hook-0.s
- tools/alignment-bootstrap.s
-tools/alignment-module.s tools/alignment-templates.s tools/chaos-bootstrap.s tools/chaos-continuation.s
-tools/chaos-module.s tools/chaos-title-list.s tools/display-hook.s tools/high-attack-bootstrap.s tools/high-attack-continuation.s
-tools/high-attack-hooks.s tools/high-attack-module.s tools/luck-bootstrap.s tools/luck-module.s
-tools/luck-templates.s `.split(/\s+/));
+
+tools/high-attack-bootstrap.s tools/high-attack-continuation.s
+tools/high-attack-hooks.s tools/high-attack-module.s `.split(/\s+/));
   const whole = new Set(checks.map(row => row.source).filter(value => value.endsWith('.s')).map(value => value.slice(5)));
   const assembly = gameFiles.filter(file => /\.s$/i.test(file)).map(file => {
     const relative = path.relative(path.join(native, 'game'), file).replaceAll('\\', '/');

@@ -214,9 +214,33 @@ CompiledModule Compiler::compileTuPatch(const QByteArray &source, const QString 
             throw Error("Invalid C patch data binding: " + it.key());
         member.bindings.insert(it.key(), it.value());
     }
+    for (auto it = patch.romData.cbegin(); it != patch.romData.cend(); ++it) {
+        if (it.value() < 0x2800000 || it.value() >= 0x4000000 || (it.value() & 15) ||
+            it.key() == member.symbol || member.bindings.contains(it.key()))
+            throw Error("Invalid C patch cartridge binding: " + it.key());
+        member.bindings.insert(it.key(), it.value());
+    }
     const bool expansion = patch.expansion.has_value();
     QJsonObject layout;
-    if (patch.verifyTables) {
+    if (patch.rebuildTables) {
+        if (expansion || patch.inlineTables || patch.verifyTables || member.tables.isEmpty())
+            throw Error("Expected a bounded switch table owner: " + member.symbol);
+        const auto base = member.tables.first().toObject()["address"].toInteger();
+        int extent = 0;
+        QJsonArray tables;
+        for (const auto &value : member.tables) {
+            auto table = value.toObject();
+            const int start = table["start"].toInt(), size = table["size"].toInt();
+            if (size <= 0 || (size & 3) || table["address"].toInteger() != base + extent ||
+                sha256(acceptedRomBytes(start, size)) != table["sha256"].toString().toLatin1())
+                throw Error("Unverified switch allocation: " + member.symbol);
+            table["offset"] = extent;
+            extent += size;
+            tables.append(table);
+        }
+        layout = {{"tables", tables}, {"size", int(member.size)}, {"relocated", true},
+                  {"padToOwner", true}, {"rebuildTables", true}};
+    } else if (patch.verifyTables) {
         if (expansion || member.tables.size() != 1)
             throw Error("Expected one retail constant section: " + member.symbol);
         layout = {{"tables", member.tables}, {"size", int(member.size)},
@@ -226,7 +250,19 @@ CompiledModule Compiler::compileTuPatch(const QByteArray &source, const QString 
                                        member.bindings, expansion || patch.inlineTables, layout, library.headers.path());
     auto module =
         readLinkedModule(directory, name, allocation.address, bytes, member.bindings, expansion || patch.inlineTables,
-                         patch.verifyTables);
+                         patch.verifyTables || patch.rebuildTables);
+    if (patch.rebuildTables) {
+        const auto elf = readBuildFile(QDir(directory).filePath(name + ".elf"));
+        const auto data = elfSectionBytes(elf, ".rodata");
+        for (const auto &value : layout["tables"].toArray()) {
+            const auto table = value.toObject();
+            const int start = table["start"].toInt(), size = table["size"].toInt();
+            const auto tableBytes = data.mid(table["offset"].toInt(), size);
+            if (tableBytes.size() != size)
+                throw Error("Truncated switch table: " + member.symbol);
+            module.tables.insert(start, tableBytes);
+        }
+    }
     if (expansion) {
         if (quint64(module.bytes.size()) > allocation.capacity)
             throw Error("Compiled C module exceeds its allocation: " + name);

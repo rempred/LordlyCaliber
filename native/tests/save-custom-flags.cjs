@@ -9,16 +9,16 @@ const toolchain=process.env.LORDLY_N64_TOOLCHAIN||path.join(native,'.local/n64-t
 const pins=JSON.parse(fs.readFileSync(path.join(native,'rebuild/toolchain.json')));
 for(const [name,hash] of Object.entries(pins.tools))
  assert.equal(crypto.createHash('sha256').update(fs.readFileSync(path.join(toolchain,name))).digest('hex'),hash);
-const work=fs.mkdtempSync(path.join(native,'build/save-custom-flags-'));
+const work=fs.mkdtempSync(path.join(require('node:os').tmpdir(),'lc-wave33-save-custom-flags-'));
 for(const name of ['save-compression.c','save_compression.h','save-format.c','save_format.h','save_checksums.h','save-image.c','save-runtime.c'])
  fs.copyFileSync(path.join(native,'game/classes',name),path.join(work,name));
 fs.copyFileSync(path.join(native,'game/scenarios/capacity-save.h'),path.join(work,'capacity-save.h'));
 fs.appendFileSync(path.join(work,'save-compression.c'),'\n'+fs.readFileSync(path.join(work,'save-format.c'),'utf8')+'\n'+fs.readFileSync(path.join(work,'save-image.c'),'utf8')+'\n#define LC_CUSTOM_STORY_FLAGS 1\n#define LC_SAVE_RUNTIME_FORMAT 4\n'+fs.readFileSync(path.join(work,'save-runtime.c'),'utf8')+'\n'+fs.readFileSync(path.join(native,'game/scenarios/capacity-save.c'),'utf8'));
 const run=(name,args)=>cp.execFileSync(path.join(toolchain,name),args,{cwd:work,encoding:'utf8'});
-run('cpp.exe',['-P','-undef','-nostdinc','save-compression.c','codec.i']);
+run('cpp.exe',['-P','-undef','-nostdinc','-I',path.join(native,'game/accepted/library/include'),'save-compression.c','codec.i']);
 run('cc1.exe',['-quiet','-O2','-meb','-mips3','-mgp32','-mfp32','-G','0','-fno-PIC','-mno-abicalls','-fno-builtin','-funsigned-char','codec.i','-o','codec.s']);
 run('mips-kmc-elf-as.exe',['-G','0','-mips3','-mabi=32','-force-n64align','-EB','-o','codec.o','codec.s']);
-fs.writeFileSync(path.join(work,'codec.ld'),'SECTIONS { .text 0x80280000 : { *(.text) } }\n' + Object.entries({lc_save_cache:0x8027f000,lc_save_dirty:0x8027f004,lc_discovery_flags:0x8027f010,lc_legacy_discovery:0x8027f040,lc_custom_story_flags:0x8027f080,lc_save_callbacks:0x8027f100,lc_native_save_alloc:0x80001000,lc_native_sram_io:0x80001010,lc_native_main_save:0x80001020,lc_native_save_free:0x80001030,lc_native_save_cleanup:0x80001040,lc_native_options_init:0x80001050,lc_native_options_load:0x80001060,lc_native_options_save:0x80001070,lc_native_clear:0x80001080}).map(([n,a])=>n+' = 0x'+a.toString(16)+';').join('\n'));
+fs.writeFileSync(path.join(work,'codec.ld'),'SECTIONS { .text 0x80280000 : { *(.text) } }\n' + Object.entries({lc_save_cache:0x8027f000,lc_save_dirty:0x8027f004,lc_discovery_flags:0x8027f010,g_unlocked_class_flags:0x8027f040,lc_custom_story_flags:0x8027f080,lc_save_callbacks:0x8027f100,lc_native_save_alloc:0x80001000,lc_native_sram_io:0x80001010,save_encode_player_roster:0x80001020,lc_native_save_free:0x80001030,lc_native_save_cleanup:0x80001040,save_reset_probe_bits:0x80001050,save_load_probe_bits:0x80001060,save_store_probe_bits:0x80001070,lc_native_clear:0x80001080}).map(([n,a])=>n+' = 0x'+a.toString(16)+';').join('\n'));
 run('mips-kmc-elf-ld.exe',['-EB','-T','codec.ld','-o','codec.elf','codec.o']);
 run('mips-kmc-elf-objcopy.exe',['-O','binary',...['.data','.bss','.reginfo','.pdr','.mdebug','.comment'].map(x=>'--remove-section='+x),'codec.elf','codec.bin']);
 const elf=fs.readFileSync(path.join(work,'codec.elf')),entries={};
@@ -39,7 +39,7 @@ for(const format of [4,5])for(const module of ['resident','compression']){
  const names=module==='resident'?['save-runtime.c','event-flags.c']:['save-compression.c','save-format.c','save-image.c'];
  const body='#define LC_CUSTOM_STORY_FLAGS 1\n#define LC_SAVE_RUNTIME_FORMAT '+format+'\n'+names.map(n=>fs.readFileSync(path.join(native,'game/classes',n),'utf8')).join('\n')+(module==='resident'?'\nvoid lc_native_invalidate_code(void *, unsigned int);\nvoid lc_native_class_dma(unsigned int, void *, unsigned int);\nvoid lc_save_load_data(unsigned int rom, void *data, unsigned int size) {lc_native_class_dma(rom,data,size);lc_native_invalidate_code(data,size);}\n':'');
  fs.writeFileSync(path.join(work,module+'.c'),body);
- run('cpp.exe',['-P','-undef','-nostdinc',module+'.c',module+'.i']);
+ run('cpp.exe',['-P','-undef','-nostdinc','-I',path.join(native,'game/accepted/library/include'),module+'.c',module+'.i']);
  run('cc1.exe',['-quiet','-O2','-meb','-mips3','-mgp32','-mfp32','-G','0','-fno-PIC','-mno-abicalls','-fno-builtin','-funsigned-char',module+'.i','-o',module+'.s']);
  run('mips-kmc-elf-as.exe',['-G','0','-mips3','-mabi=32','-force-n64align','-EB','-o',module+'.o',module+'.s']);
  const object=fs.readFileSync(path.join(work,module+'.o')),sh=object.readUInt32BE(32),count=object.readUInt16BE(48),str=object.readUInt32BE(sh+object.readUInt16BE(50)*40+16);

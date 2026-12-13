@@ -1,4 +1,7 @@
 #include "rebuild/save_runtime.h"
+#include "rebuild/tu_patch_compiler.h"
+#include <QByteArray>
+#include <QString>
 #include <QFile>
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -17,6 +20,7 @@ SaveRuntimeBuild buildSaveRuntime(quint32 discovery, const Compiler &compiler,
     SaveRuntimeBuild result;
     QMap<QString,QByteArray> headers{{"save_format.h",source("save_format.h")},
         {"save_compression.h",source("save_compression.h")},{"save_checksums.h",source("save_checksums.h")}};
+    headers.insert(gameHeaders({"common/types.h", "game/army_records.h", "game/character_record.h"}));
     // Image migration must coexist with the optional resident encounter
     // extension. Like the codec, format/image helpers live in permanent class
     // storage, loaded and instruction-cache-invalidated before gameplay.
@@ -27,16 +31,16 @@ SaveRuntimeBuild buildSaveRuntime(quint32 discovery, const Compiler &compiler,
     QMap<QString, quint32> services = {{"lc_save_cache", 0x800a83b8},
                                           {"lc_save_dirty", 0x800a83bc},
                                           {"lc_discovery_flags", discovery},
-                                          {"lc_legacy_discovery", 0x80196a76},
+                                          {"g_unlocked_class_flags", 0x80196a76},
                                           {"lc_native_save_alloc", 0x80070f30},
                                           {"lc_native_save_free", 0x800712c4},
                                           {"lc_native_sram_io", 0x8008a0f0},
-                                          {"lc_native_main_save", 0x8016cf64},
+                                          {"save_encode_player_roster", 0x8016cf64},
                                           {"lc_native_save_cleanup", 0x80074bf0},
                                           {"lc_save_callbacks", 0x800a824c},
-                                          {"lc_native_options_init", 0x8016cd90},
-                                          {"lc_native_options_load", 0x8016cdcc},
-                                          {"lc_native_options_save", 0x8016cdf4},
+                                          {"save_reset_probe_bits", 0x8016cd90},
+                                          {"save_load_probe_bits", 0x8016cdcc},
+                                          {"save_store_probe_bits", 0x8016cdf4},
                                           {"lc_native_clear", 0x80093380}};
     for (const auto &name : {QString("lc_save_frame_encode"), QString("lc_save_frame_decode"),
                              QString("lc_save_data_crc")}) {

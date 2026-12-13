@@ -1,105 +1,108 @@
 #include "rebuild/display_tools.h"
-#include <QFile>
+#include "engine/display_tool.h"
+#include "engine/rom.h"
+#include "engine/tool_artwork.h"
+#include "rebuild/accepted_rom.h"
+#include "rebuild/elf_linker.h"
+#include "rebuild/tu_patch_compiler.h"
+#include <QByteArray>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QMap>
+#include <QString>
+#include <utility>
+
 namespace lordly {
-namespace {
-QByteArray source(const QString &name) {
-    QFile file(":/game/tools/" + name);
-    if (!file.open(QIODevice::ReadOnly))
-        throw Error("Missing display source: " + name);
-    return file.readAll();
-}
-void rebuildDisplay(const Project &project, ToolLabel kind, const Compiler &compiler,
-                    const QString &directory, BuildResult &result) {
-    const auto &setting = project.tools()->displayTool(kind);
-    if (!setting.enabled() && !setting.modified())
-        return;
-    const auto original = DisplayTool::load(project.rom(), kind);
-    if (!original.available())
-        throw Error(original.unavailableReason());
-    const bool legacy = original.installation() == DisplayTool::Installation::Legacy;
-    const auto definition = DisplayTool::definition(kind);
-    const auto name = definition["name"].toString();
-    const auto sites = definition["sites"].toArray();
-    QMap<QString, quint32> symbols{
-        {"TOOL_NATIVE_DRAW", quint32(definition["nativeDraw"].toInteger())},
-        {"TOOL_INVALIDATE_ICACHE", 0x800900c0},
-        {"TOOL_INVALIDATE_DCACHE", 0x80090010}};
-    for (const auto &value : sites) {
-        const auto site = value.toObject();
-        if (site["name"] == "source-loader")
-            symbols["TOOL_BOOTSTRAP"] = quint32(site["ram"].toInteger());
-        if (site["name"] == "source-module")
-            symbols["TOOL_ENTRY"] = quint32(site["ram"].toInteger()) + 0x100;
+QByteArray compileDisplaySite(const Compiler &compiler, const QString &directory, const QString &name,
+                              const QJsonObject &site, const QJsonObject &module,
+                              const QByteArray &artwork, bool enabled) {
+    const auto address = quint32(site["ram"].toInteger());
+    const int size = site["size"].toInt();
+    const auto unit = "display_" + name;
+    const auto kind = site["name"].toString();
+    const bool caller = kind == "native-hook";
+    if (!enabled) {
+        if (caller) return acceptedRomBytes(site["rom"].toInt(), size);
+        return QByteArray(size, kind == "source-module" ? char(255) : 0);
     }
-    auto image = result.image;
-    for (const auto &value : sites) {
-        const auto site = value.toObject();
-        const int at = site["rom"].toInt(), size = site["size"].toInt();
-        const bool module = site["name"] == "source-module";
-        if (module && legacy && !setting.enabled())
-            continue;
-        if (image.mid(at, size) != project.rom().bytes().mid(at, size))
-            throw Error("Another rebuild owner overlaps the " + name + " display");
-        if (module && legacy &&
-            sha256(image.mid(at, size)) != site["retailSha256"].toString().toLatin1())
-            throw Error("The " + name + " source-module allocation is occupied");
-        QByteArray assembly;
-        if (site["name"] == "native-hook")
-            assembly = QString(".set TOOL_RETAIL,%1\n.set TOOL_ALIGNMENT,%2\n")
-                           .arg(setting.enabled() ? 0 : 1)
-                           .arg(kind == ToolLabel::Alignment ? 1 : 0)
-                           .toLatin1() +
-                       source(site["source"].toString());
-        else if (!setting.enabled())
-            assembly = QString(".space %1,%2\n").arg(size).arg(module ? 255 : 0).toLatin1();
-        else {
-            assembly = source(site["source"].toString());
-            if (module) {
-                const auto texture = original.installation() == DisplayTool::Installation::Native
-                                         ? project.rom().bytes().mid(at + 0x520, 512)
-                                         : displayToolTexture(Rom::fromBytes(image), kind);
-                for (int i = 0; i < texture.size(); i += 16) {
-                    assembly += ".byte ";
-                    for (int j = 0; j < 16; ++j)
-                        assembly += (j ? "," : "") + QByteArray::number(quint8(texture[i + j]));
-                    assembly += '\n';
-                }
-                assembly += source(name + "-templates.s");
-            }
-        }
-        const auto built =
-            compiler.assembleOwner(assembly, directory, name + "-" + site["name"].toString(),
-                                   quint32(site["ram"].toInteger()), symbols, true);
-        DisplayTool::validateCompiled(site, built, setting.enabled());
-        image.replace(at, size, built);
+    QMap<QString, quint32> symbols;
+    const auto imports = site["symbols"].toObject();
+    for (auto i = imports.begin(); i != imports.end(); ++i)
+        symbols.insert(i.key(), quint32(i->toInteger()));
+    if (caller) {
+        const auto patches = QJsonDocument::fromJson(readBuildFile(":/generated/display-patches.json")).object();
+        TuPatch patch{quint32(site["rom"].toInt())};
+        patch.entries = symbols;
+        patch.relocate = [](quint32 value) { return value; };
+        patch.headers = gameHeaders({"game/ovl09_legion_slot.h"});
+        patch.headers["ovl09_legion_slot.h"] = patch.headers.take("game/ovl09_legion_slot.h");
+        return compiler.compileTuPatch(patches[name].toString().toUtf8(), directory, unit + "_caller", patch).bytes;
     }
-    if (legacy)
-        for (const auto &value : sites) {
-            const auto site = value.toObject();
-            if (site["name"] != "source-module")
-                continue;
-            const int at = site["legacyRom"].toInt(), size = site["legacyBytes"].toInt();
-            if (image.mid(at, size) != project.rom().bytes().mid(at, size))
-                throw Error("Another rebuild owner overlaps the legacy " + name + " module");
-            image.replace(at, size, QByteArray(size, '\xff'));
-        }
-    const auto reopened = DisplayTool::load(Rom::fromBytes(image), kind);
-    if (reopened.enabled() != setting.enabled() ||
-        (!reopened.available() && !(legacy && !setting.enabled())))
-        throw Error("Rebuilt " + name + " display failed readback");
-    result.image = std::move(image);
-    result.report << (setting.enabled()
-                          ? "Compiled " + name +
-                                " display, loader and current-ROM artwork; requires an Expansion "
-                                "Pak (8 MiB RAM)"
-                          : "Removed " + name + " display and restored its native call");
+    auto headers = gameHeaders({"common/types.h", "game/selection_display_rows.h", "game/character_record.h",
+                                "game/army_records.h", "game/combat_draw_commands.h"});
+    const auto length = module["payloadBytes"].toInt();
+    auto config = QString("#define LC_%1 1\n#define LC_SIGNATURE %2U\n#define LC_VERSION %3\n"
+                          "#define LC_ROM %4\n#define LC_BYTES %5\n")
+                      .arg(name.toUpper()).arg(module["signature"].toInteger()).arg(module["version"].toInt())
+                      .arg(module["rom"].toInt()).arg(length).toLatin1();
+    const auto source = readBuildFile(":/game/tools/" + site["source"].toString());
+    if (kind != "source-module") {
+        const bool continuation = kind.endsWith("continuation");
+        if (continuation) config += "#define LC_CONTINUATION 1\n";
+        return compiler.compileModule(config + source, directory, unit + (continuation ? "_dma" : "_loader"),
+                                      address, headers, symbols).fitOwner(size);
+    }
+    if (artwork.size() != (name == "chaos" ? 384 : 512))
+        throw Error("Unexpected display texture extent");
+    QByteArray pixels = "#define LC_TEXTURE {";
+    for (char byte : artwork) pixels += QByteArray::number(quint8(byte)) + ',';
+    headers["artwork.h"] = pixels + "}\n";
+    auto bytes = compiler.compile(config + readBuildFile(":/game/tools/" + site["artwork"].toString()),
+                                  directory, unit + "_art", address, ".data", headers);
+    if (bytes.size() != length || length > size || u32(bytes, 0) != module["signature"].toInteger() ||
+        u32(bytes, 4) != module["version"].toInt())
+        throw Error("Unexpected display module layout");
+    const auto code = compiler.compileModule(config + source, directory, unit + "_draw", address + 0x100,
+                                             headers, symbols);
+    if (code.entries.value("lc_" + name + "_draw") != address + 0x100)
+        throw Error("Display draw function moved outside its entry");
+    const auto capacity = site["codeBytes"].toInt();
+    bytes.replace(0x100, capacity, code.fitOwner(capacity));
+    bytes.append(QByteArray(size - length, char(255)));
+    return bytes;
 }
-} // namespace
+
 void rebuildDisplayTools(const Project &project, const Compiler &compiler, const QString &directory,
                          BuildResult &result) {
-    if (!project.tools())
-        return;
-    rebuildDisplay(project, ToolLabel::Luck, compiler, directory, result);
-    rebuildDisplay(project, ToolLabel::Alignment, compiler, directory, result);
+    if (!project.tools()) return;
+    for (auto kind : {ToolLabel::Luck, ToolLabel::Alignment}) {
+        const auto &setting = project.tools()->displayTool(kind);
+        if (!setting.enabled() && !setting.modified()) continue;
+        const auto original = DisplayTool::load(project.rom(), kind);
+        if (!original.available()) throw Error(original.unavailableReason());
+        const auto definition = DisplayTool::definition(kind);
+        const auto name = definition["name"].toString();
+        const auto sites = definition["sites"].toArray();
+        const auto module = sites.last().toObject();
+        QByteArray texture;
+        if (setting.enabled())
+            texture = original.enabled() ? project.rom().bytes().mid(module["rom"].toInt() + 0x520, 512)
+                                         : displayToolTexture(Rom::fromBytes(result.image), kind);
+        for (const auto &value : sites) {
+            const auto site = value.toObject();
+            const int at = site["rom"].toInt(), size = site["size"].toInt();
+            if (result.image.mid(at, size) != project.rom().bytes().mid(at, size))
+                throw Error("Another rebuild owner overlaps the " + name + " display");
+            const auto bytes = compileDisplaySite(compiler, directory, name, site, module, texture, setting.enabled());
+            DisplayTool::validateCompiled(site, bytes, setting.enabled());
+            result.image.replace(at, size, bytes);
+        }
+        const auto rebuilt = DisplayTool::load(Rom::fromBytes(result.image), kind);
+        if (!rebuilt.available() || rebuilt.enabled() != setting.enabled())
+            throw Error("Rebuilt " + name + " display failed readback");
+        result.report << (setting.enabled() ? "Compiled " + name + " display and current-ROM artwork (Expansion Pak)"
+                                           : "Restored native " + name + " display");
+    }
 }
 } // namespace lordly

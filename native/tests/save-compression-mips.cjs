@@ -9,12 +9,12 @@ const toolchain=process.env.LORDLY_N64_TOOLCHAIN||path.join(native,'.local/n64-t
 const pins=JSON.parse(fs.readFileSync(path.join(native,'rebuild/toolchain.json')));
 for(const [name,hash] of Object.entries(pins.tools))
  assert.equal(crypto.createHash('sha256').update(fs.readFileSync(path.join(toolchain,name))).digest('hex'),hash);
-const work=fs.mkdtempSync(path.join(native,'build/save-compression-'));
+const work=fs.mkdtempSync(path.join(require('node:os').tmpdir(),'lc-wave33-save-compression-'));
 for(const name of ['save-compression.c','save_compression.h','save-format.c','save_format.h','save_checksums.h','save-image.c'])
  fs.copyFileSync(path.join(native,'game/classes',name),path.join(work,name));
 fs.appendFileSync(path.join(work,'save-compression.c'),'\n'+fs.readFileSync(path.join(work,'save-format.c'),'utf8')+'\n'+fs.readFileSync(path.join(work,'save-image.c'),'utf8'));
 const run=(name,args)=>cp.execFileSync(path.join(toolchain,name),args,{cwd:work,encoding:'utf8'});
-run('cpp.exe',['-P','-undef','-nostdinc','save-compression.c','codec.i']);
+run('cpp.exe',['-P','-undef','-nostdinc','-I',path.join(native,'game/accepted/library/include'),'save-compression.c','codec.i']);
 run('cc1.exe',['-quiet','-O2','-meb','-mips3','-mgp32','-mfp32','-G','0','-fno-PIC','-mno-abicalls','-fno-builtin','-funsigned-char','codec.i','-o','codec.s']);
 run('mips-kmc-elf-as.exe',['-G','0','-mips3','-mabi=32','-force-n64align','-EB','-o','codec.o','codec.s']);
 fs.writeFileSync(path.join(work,'codec.ld'),'SECTIONS { .text 0x80280000 : { *(.text) } }\n');

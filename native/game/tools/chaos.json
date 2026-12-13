@@ -2,72 +2,75 @@
   "generatedBy": "native/tools/generate-tools-catalog.cjs",
   "inputs": [
     "US Rev 0 ROM and native site definitions",
-    "chaos-call.json and maintained Chaos Frame assembly"
+    "chaos-call.json and maintained Chaos Frame C"
   ],
   "sites": [
     {
       "name": "native-hook",
-      "rom": 147324,
-      "ram": 2148088700,
-      "size": 8,
-      "payloadBytes": 8,
-      "retailSha256": "9adaded31f25fd6de649e939839f6ac146aef89acf8388015dcb58d7091b74aa",
-      "normalizedSha256": "1c4f57251aeae48961608ec082dfe77dc7bbcfd3f72ff3f911b41b0c5127eeab",
-      "legacyRom": 147324,
-      "legacyBytes": 8,
-      "legacySha256": "1c4f57251aeae48961608ec082dfe77dc7bbcfd3f72ff3f911b41b0c5127eeab"
+      "rom": 146944,
+      "ram": 2148088320,
+      "size": 576,
+      "payloadBytes": 576,
+      "retailSha256": "25ff8e09e74edf19ad5e5c01d4bf7509fcf10bb8e246ead454e3cd31867749e9",
+      "normalizedSha256": "a7197263a0de1d08f9252ad716286772b121a24c1d81107be26a1792acf7b386",
+      "source": "chaos-task.c"
     },
     {
       "name": "source-loader-cache-continuation",
-      "source": "chaos-continuation.s",
+      "source": "display-loader.c",
       "rom": 198540,
       "ram": 2148139916,
       "size": 192,
       "payloadBytes": 160,
       "retailSha256": "5d89f056865052bcb89c910d2d62872e029fb273c3db03f8968a52a41593c1b5",
-      "normalizedSha256": "36589031d3a20edfb9541fd02a3baa6bf1c58be55ff931410aa951fc90522635",
-      "legacyRom": 198540,
-      "legacyBytes": 192,
-      "legacySha256": "71b20c805fbf77c37d48014bf289f3c15b4248161d62dd9b35a7848d55e39c7e",
-      "previousNativeSha256": [
-        "dece46b4fe35372cda624801ad3b98413ffefc122ffd8c76145a25e634248c55"
-      ]
+      "normalizedSha256": "6e7c80960a1e26643573edce90545b3931f0665f12f2922796479f5d5bf86d49",
+      "symbols": {
+        "lc_module": 2151809024,
+        "osInvalICache": 2148073664,
+        "osInvalDCache": 2148073488,
+        "func_0002de50": 2148129360
+      }
     },
     {
       "name": "source-loader-bootstrap",
-      "source": "chaos-bootstrap.s",
+      "source": "display-loader.c",
       "rom": 216696,
       "ram": 2148158072,
       "size": 136,
       "payloadBytes": 64,
       "retailSha256": "b707241545a346265aab1ffb32ff64b55bf8f8dc1b56a46ef33ce3d15db11d33",
-      "normalizedSha256": "d63efbbdd97a1c23efebf4f4f0a316ae238de7377b1c1a295a28e8fe4c5dceea",
-      "legacyRom": 216696,
-      "legacyBytes": 136,
-      "legacySha256": "f5065b2a3fc23ee3cbab73d0201b2dce043166500d54d04400c92b06f467c84b",
-      "previousNativeSha256": [
-        "537da8ec18e9fd6c6ef3e69c88f97795fc14d2cfad6acb453c7b1badaa3fe99c",
-        "d90baa280cfd54bbc020e72cc22d03e4e023d312dde04a90c9d903063d9280d9",
-        "f5065b2a3fc23ee3cbab73d0201b2dce043166500d54d04400c92b06f467c84b"
-      ]
+      "normalizedSha256": "559434155e55b2d269004a58a9089ec180bb92e5f65af09e557c6eed801729ab",
+      "symbols": {
+        "lc_module": 2151809024,
+        "osInvalICache": 2148073664,
+        "osInvalDCache": 2148073488,
+        "func_0002de50": 2148129360,
+        "lc_chaos_draw": 2151809280,
+        "lc_load_chaos": 2148139916
+      }
     },
     {
       "name": "source-module",
-      "source": "chaos-module.s",
+      "source": "chaos-module.c",
       "rom": 41684992,
       "ram": 2151809024,
       "size": 4096,
       "payloadBytes": 2560,
       "retailSha256": "f47a8ec3e9aff2318d896942282ad4fe37d6391c82914f54a5da8a37de1300c6",
-      "normalizedSha256": "a4d01b6c798866be6aab4edc30630b07bb08d16c27c805c4d641ced06ee80421",
-      "legacyRom": 41484288,
-      "legacyBytes": 2560,
-      "legacySha256": "e2e78113be22bccfb57809fff874c7e5126064e96c83c6865e3f5bdab19f65cf",
-      "previousNativeSha256": [
-        "3379f4b180d418525180d34210ae28914f15e6b0725a4db55b76d41a86d12a41",
-        "a4fdb6ff9a2cdd14f405abb326ff5c656de64186dcd80f3a067f3d4d6434d069",
-        "caf2935f1ae4404b05f51e5e84b3625dfac65dd2604e23148912c85981d3fc7a"
-      ]
+      "normalizedSha256": "fa6254d683a99987ece886480893eb77248a3b2f725d1604be7250d84ae19a63",
+      "artwork": "chaos-plate.c",
+      "codeBytes": 704,
+      "version": 8,
+      "signature": 1329742662,
+      "symbols": {
+        "g_army_org_workspace": 2149149432,
+        "lc_roster_owner": 2149520720,
+        "g_chaos_frame": 2149136041,
+        "lc_digit_positions": 2151811400,
+        "lc_plate": 2151809984,
+        "lc_title": 2151811200,
+        "osWritebackDCache": 2148073792
+      }
     }
   ]
 }

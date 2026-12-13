@@ -1,5 +1,5 @@
 'use strict';
-// Executes the compiled branch helper and the original resident interpreter.
+// Executes the compiled branch helper and the rebuilt resident interpreter.
 // The fixture is emitted by retail_event_gate_tests using the private US Rev0
 // program and production Compiler. No emulator or source ROM is modified.
 const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
@@ -21,7 +21,7 @@ for(const enabled of [false,true])for(const originalPasses of [false,true]) {
     let pc=metadata.pc;
     for(let ticks=0;ticks<1000;ticks++) {
         m.set('sp',SP);m.set('a0',PROGRAM+metadata.handler);m.w16(0x80197b04,(pc-metadata.handler)/2);
-        m.call(0x80170954,0x80171b58,50000);
+        m.call(0x80170954,m.r32(0x80190750),50000);
         pc=metadata.handler+(((m.r16(0x80197b04)+1)<<16)>>16)*2;
         if(pc===metadata.yes||pc===metadata.no)break;
     }
@@ -40,7 +40,7 @@ for(const invalid of ['signature','selector','destination']) {
     m.w8(0x80197b03,1);m.w32(0x80197b18,PROGRAM);
     for(let i=0;i<8;i++)m.w16(REGISTERS+i*2,0x1200+i);
     m.set('sp',SP);m.set('a0',PROGRAM+metadata.handler);m.w16(0x80197b04,(metadata.pc-metadata.handler)/2);
-    m.call(0x80170954,0x80171b58,50000);
+    m.call(0x80170954,m.r32(0x80190750),50000);
     assert.equal(metadata.handler+(m.r16(0x80197b04)+1)*2,metadata.pc+2,`invalid ${invalid} did not preserve the native no-op`);
     for(let i=0;i<8;i++)assert.equal(m.r16(REGISTERS+i*2),0x1200+i);
 }

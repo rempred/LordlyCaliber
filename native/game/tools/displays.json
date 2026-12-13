@@ -2,7 +2,7 @@
   "generatedBy": "native/tools/generate-tools-catalog.cjs",
   "inputs": [
     "US Rev 0 ROM and native site definitions",
-    "Maintained Luck and Alignment display assembly"
+    "Maintained Luck and Alignment display C"
   ],
   "features": [
     {
@@ -13,52 +13,51 @@
       "sites": [
         {
           "name": "source-loader",
-          "source": "luck-bootstrap.s",
+          "source": "display-loader.c",
           "rom": 217344,
           "ram": 2148158720,
           "size": 192,
           "payloadBytes": 192,
           "retailSha256": "5d89f056865052bcb89c910d2d62872e029fb273c3db03f8968a52a41593c1b5",
-          "normalizedSha256": "94b82403349cb9da968f1c7241603bd1a64f581fc34e9c7da455b17fda6fff18",
-          "legacyRom": 217344,
-          "legacyBytes": 192,
-          "legacySha256": "7597230d878ed453b9eea0fd75007b4a4add63bc19744de5aad2952a96904f30",
-          "previousNativeSha256": [
-            "201b26f5383c5307d9bc367a4e6c63c6a3efff27559cf0924e51f3410b85a53c",
-            "91bd6be695c6b6d1fdebe4602b91f5539caefeebabf0326de1e3e955a6dcd611",
-            "d8c044e6e767ccc444086cd47b37441d490b1d79d6526e3c05b005782e244c6d"
-          ]
+          "normalizedSha256": "86187f90b1d2eec6a7202ad7bd9ab72aa7841d84897797300538cd287eeb5550",
+          "symbols": {
+            "lc_module": 2152202240,
+            "osInvalICache": 2148073664,
+            "osInvalDCache": 2148073488,
+            "func_0002de50": 2148129360,
+            "lc_luck_draw": 2152202496
+          }
         },
         {
           "name": "native-hook",
-          "source": "display-hook.s",
-          "rom": 588268,
-          "ram": 2149199756,
-          "size": 8,
-          "payloadBytes": 8,
-          "retailSha256": "e08b33bb995e0437f2fcbbf70a01fc177aa309bcdd85e6186a301ee36b1bdb94",
-          "normalizedSha256": "011791854ba4d17947feb9a86b349b697fad214ee2cbb03f653ba4147e4cbe85",
-          "legacyRom": 588268,
-          "legacyBytes": 8,
-          "legacySha256": "011791854ba4d17947feb9a86b349b697fad214ee2cbb03f653ba4147e4cbe85"
+          "source": "display-patches.cjs",
+          "rom": 585944,
+          "ram": 2149197432,
+          "size": 2468,
+          "payloadBytes": 2468,
+          "retailSha256": "a9b37a742c83f86f8e0a0c01a9151f27fdb00ef52f5ca1ca03465b8a78d4bda3",
+          "normalizedSha256": "7e7d7e262f4be894d26ff4de6969ccd3cc6745431694d8e6650b64c99661a7c1",
+          "symbols": {
+            "lc_luck_draw": 2148158720
+          }
         },
         {
           "name": "source-module",
-          "source": "luck-module.s",
+          "source": "display-module.c",
           "rom": 41689088,
           "ram": 2152202240,
           "size": 4096,
           "payloadBytes": 3072,
           "retailSha256": "f47a8ec3e9aff2318d896942282ad4fe37d6391c82914f54a5da8a37de1300c6",
-          "normalizedSha256": "377189aa9c71f5966e41cb0174d38b7f878c6732235c15774285fe3ee8e74cba",
-          "legacyRom": 41877504,
-          "legacyBytes": 3072,
-          "legacySha256": "be37c8a78ce4de4b761e44c4dab9c6dc30168d6d8697494ac43f1600c85b9497",
-          "previousNativeSha256": [
-            "82bd8d99962528a2238b5dede427f82531b3f41110e77598b4d90575310ee8b0",
-            "8e442ee54c81173adcf3d9a2d83aa67a7c7c6c5c67530d59b1ea29f4b9b0c6c4",
-            "98f3a74a11381ab34b6e6f6267cba7209a934e973c788aea8e96113f70ec867c"
-          ]
+          "normalizedSha256": "f4a2d607f7a8fee0209330169f164f95f77ea492c1d493943da8e5bd39693d92",
+          "artwork": "display-templates.c",
+          "codeBytes": 1024,
+          "version": 10,
+          "signature": 1329744971,
+          "symbols": {
+            "g_display_list_cursor": 2148440992,
+            "lc_templates": 2152204064
+          }
         }
       ]
     },
@@ -70,48 +69,55 @@
       "sites": [
         {
           "name": "source-loader",
-          "source": "alignment-bootstrap.s",
+          "source": "display-loader.c",
           "rom": 217536,
           "ram": 2148158912,
           "size": 192,
           "payloadBytes": 192,
           "retailSha256": "5d89f056865052bcb89c910d2d62872e029fb273c3db03f8968a52a41593c1b5",
-          "normalizedSha256": "d20d79f532c2cd7e339a314976a6721d42a8a29cadeff58127552e85ba0bcd06",
-          "legacyRom": 217536,
-          "legacyBytes": 192,
-          "legacySha256": "76d49a9b7b895d9107a8ef03b8f6356123f163fd081676e18217067f5a99ffe3",
-          "previousNativeSha256": [
-            "32917c8b0b4b70551c5af40f5ef5639ec654fefa02e18a420cd40e2babf1bb14"
-          ]
+          "normalizedSha256": "1a3722ba53dcc6a4a756aa544387d8a614a28c72ccd6ae50a1cfb355caa105fd",
+          "symbols": {
+            "lc_module": 2152333312,
+            "osInvalICache": 2148073664,
+            "osInvalDCache": 2148073488,
+            "func_0002de50": 2148129360,
+            "lc_alignment_draw": 2152333568
+          }
         },
         {
           "name": "native-hook",
-          "source": "display-hook.s",
-          "rom": 1423148,
-          "ram": 2149623228,
-          "size": 8,
-          "payloadBytes": 8,
-          "retailSha256": "4c9d5a59a35315b4cfdf0a43762e56d36b54a1a3b43189c018591ba4fda5d9bf",
-          "normalizedSha256": "7fefa4cd48404449866d1e1e80260b845fcd2cf36895902917def6c213395e1b",
-          "legacyRom": 1423148,
-          "legacyBytes": 8,
-          "legacySha256": "7fefa4cd48404449866d1e1e80260b845fcd2cf36895902917def6c213395e1b"
+          "source": "display-patches.cjs",
+          "rom": 1417172,
+          "ram": 2149617252,
+          "size": 13344,
+          "payloadBytes": 13344,
+          "retailSha256": "f77cdff41f352f649434dc493d3b463a09e43e26cfc25443975bd278679305ab",
+          "normalizedSha256": "edb47b878c6ee152eb4f225649780c99ca58e318a41174b8eb1b41e86d641515",
+          "symbols": {
+            "lc_alignment_draw": 2148158912
+          }
         },
         {
           "name": "source-module",
-          "source": "alignment-module.s",
+          "source": "display-module.c",
           "rom": 41693184,
           "ram": 2152333312,
           "size": 4096,
           "payloadBytes": 3328,
           "retailSha256": "f47a8ec3e9aff2318d896942282ad4fe37d6391c82914f54a5da8a37de1300c6",
-          "normalizedSha256": "387d9513f2febcfbb52b5b2697858df5e4a0c0391a3d10d39aea7377f8c1ec9e",
-          "legacyRom": 41881600,
-          "legacyBytes": 3328,
-          "legacySha256": "8d12eb43820821c0ca9251ef1a253fb43aac4a6b5cc20e1b0e9eeb492cfcbd83",
-          "previousNativeSha256": [
-            "9488470270d778e0a12bf3758a40e6a414c8c60a5735e9a19de11fff2caf8c5f"
-          ]
+          "normalizedSha256": "b364acc70961a85c6fdbc52183b92eb30c045001798397d04b29ae4005a18524",
+          "artwork": "display-templates.c",
+          "codeBytes": 1024,
+          "version": 12,
+          "signature": 1329742156,
+          "symbols": {
+            "g_display_list_cursor": 2148440992,
+            "lc_templates": 2152335136,
+            "g_player_character_records": 2149137344,
+            "D_80213778": 2149660536,
+            "lc_selection_order": 2148432532,
+            "lc_active_squads": 2149086292
+          }
         }
       ]
     }

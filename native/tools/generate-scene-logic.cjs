@@ -3,33 +3,9 @@ const fs=require('fs'),path=require('path'),crypto=require('crypto');
 const root=path.resolve(__dirname,'..');
 const catalog=JSON.parse(fs.readFileSync(path.join(root,'game/accepted/rom-owners.json')));
 const m=require('./lib/accepted-member.cjs').member(catalog,0x284288);
-const prior=require('../game/director/story-logic.json');
-const owner={...m.g,name:m.symbol,parts:m.text,address:m.text[0].address};
-if (m.g.tuId) {
- if (m.text[0].sha256!==prior.original.sha256) throw Error('Director member changed');
- owner.bindings=prior.bindings;
-}
-const original=fs.readFileSync(path.join(root,owner.source));
-if(crypto.createHash('sha256').update(original).digest('hex').toUpperCase()!==owner.sourceSha256)throw Error('Accepted Director source changed');
-// Both standalone dispatcher sources are compiled without an upstream include tree.
-// Only expand headers recorded and authenticated for this exact producer.
-const headers = new Map(owner.headers.map(h => [h.path, h]));
-const included = new Set();
-function expandHeaders(bytes) {
-  return bytes.toString('utf8').replace(/\r\n/g, '\n').replace(/^#include "([^"]+)"$/gm, (_, name) => {
-    const header = headers.get('include/' + name);
-    if (!header) throw Error('Unregistered Director header: ' + name);
-    if (included.has(name)) return '';
-    included.add(name);
-    const data = fs.readFileSync(path.join(root, header.file));
-    if (crypto.createHash('sha256').update(data).digest('hex').toUpperCase() !== header.sha256)
-      throw Error('Accepted Director header changed: ' + name);
-    return expandHeaders(data).trimEnd();
-  });
-}
-// Preserve the standalone dispatcher ABI used by the scene runtime.
-let source = m.g.tuId ? fs.readFileSync(path.join(root,'game/director/func_00284288.c'),'utf8') : expandHeaders(original);
-fs.writeFileSync(path.join(root, 'game/director/func_00284288.c'), source);
+if (m.g.tuId !== 'tu_00283df0' || m.symbol !== 'func_00284288') throw Error('Director TU changed');
+const owner={name:m.symbol,parts:m.text,address:m.text[0].address,sourceSha256:m.g.sourceSha256};
+let source = require('./lib/capacity-patches.cjs').project(m.text[0].start);
 function replace(from,to){if(source.split(from).length!==2)throw Error('Director adaptation boundary changed');source=source.replace(from,to);}
 replace('s32 func_00284288(void) {',
 `int lc_scene_flag_get(int id);
@@ -38,31 +14,31 @@ void lc_scene_sprite_command(u32 command,u32 value);
 void lc_scene_sprite_cancel(int slot);
 int lc_scene_sprite_busy(int slot);
 s32 func_00284288(void) {`);
-replace('switch (command) {',`if(command == 0x46 || (command == 0x63 && ((u32 *)command_address)[10] == 0xffffffffU))
-            lc_scene_sprite_cancel(((u32 *)command_address)[1] & 255);
-        if(command == 0x66) lc_scene_sprite_cancel(((s32 *)command_address)[1]);
+replace('switch (command) {',`if(command == 0x46 || (command == 0x63 && words[10] == 0xffffffffU))
+            lc_scene_sprite_cancel(words[1] & 255);
+        if(command == 0x66) lc_scene_sprite_cancel(words[1]);
         if(command == 0x7d) lc_scene_sprite_cancel(-1);
         switch (command) {`);
 replace('case 0x8E:\n            cursor += 2;',`case 0x8E:
-            if(command == 0x8E && (((u32 *)command_address)[1] & 0xffff0000U) == 0x4c430000U) {
-                u32 flag = ((u32 *)command_address)[1] & 0xffffU;
-                u32 operation = ((u32 *)command_address)[2];
+            if(command == 0x8E && (words[1] & 0xffff0000U) == 0x4c430000U) {
+                u32 flag = words[1] & 0xffffU;
+                u32 operation = words[2];
                 if(flag < 768U && operation < 3U)
                     lc_scene_flag_set(flag,0,operation == 2U ? !lc_scene_flag_get(flag) : operation);
             }
-            if(command == 0x8E) lc_scene_sprite_command(((u32 *)command_address)[1],((u32 *)command_address)[2]);
+            if(command == 0x8E) lc_scene_sprite_command(words[1],words[2]);
             cursor += 2;`);
 replace(`command_result = event_flag_test(
-                (s16) ((*(s32 *)((s8 *)(((s32 *)(cursor * 4 + (s32)stream))) + (0xC))) + 0xAA));`,
-`if((((u32 *)command_address)[3] & 0xffff0000U) == 0x4c430000U)
-                command_result = lc_scene_flag_get(((u32 *)command_address)[3] & 0xffffU);
-            else if((((u32 *)command_address)[3] & 0xffff0000U) == 0x4c4d0000U)
-                command_result = lc_scene_sprite_busy(((u32 *)command_address)[3] & 0xffffU);
-            else command_result = event_flag_test(
-                (s16) ((*(s32 *)((s8 *)(((s32 *)(cursor * 4 + (s32)stream))) + (0xC))) + 0xAA));`);
+                (s16) (((&stream[cursor])[3]) + 0xAA));`,
+`if ((words[3] & 0xffff0000U) == 0x4c430000U)
+                command_result = lc_scene_flag_get(words[3] & 0xffffU);
+            else if ((words[3] & 0xffff0000U) == 0x4c4d0000U)
+                command_result = lc_scene_sprite_busy(words[3] & 0xffffU);
+            else
+                command_result = event_flag_test((s16)(words[3] + 0xAA));`);
 fs.writeFileSync(path.join(root,'game/director/story-logic.c'),`/* Generated by native/tools/generate-scene-logic.cjs from accepted ${owner.name}.\n * Tagged 8E writes and 8F reads use the project's saved story-flag services.\n * Untagged retail commands retain their original behavior. */\n`+source+'\n'+fs.readFileSync(path.join(root,'game/director/story-sprites.c'),'utf8'));
 const rom=fs.readFileSync(process.argv[2]||path.join(root,'../../Ogre Battle 64 - Person of Lordly Caliber (U) [!].v64'));
 if(rom.readUInt32BE(0)===0x37804012)rom.swap16();
 const part=owner.parts[0], bytes=rom.subarray(part.start,part.start+part.size);
 if(crypto.createHash('sha256').update(bytes).digest('hex').toUpperCase()!==part.sha256)throw Error('Original Director owner differs');
-fs.writeFileSync(path.join(root,'game/director/story-logic.json'),JSON.stringify({generator:'native/tools/generate-scene-logic.cjs',sourceSha256:owner.sourceSha256,address:owner.address,bindings:owner.bindings,original:part,originalPrologue:bytes.subarray(0,8).toString('hex')},null,2)+'\n');
+fs.writeFileSync(path.join(root,'game/director/story-logic.json'),JSON.stringify({generator:'native/tools/generate-scene-logic.cjs',sourceSha256:owner.sourceSha256,address:owner.address,tuId:m.g.tuId,original:part,originalPrologue:bytes.subarray(0,8).toString('hex')},null,2)+'\n');

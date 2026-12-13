@@ -340,7 +340,7 @@
     ]
   },
   "capacity-references + encounters/custom-owners/catalog.json": {
-    "reason": "CapacityRuntimeBuild verifies original operands and composes its relocation map after other owners; Project::fromRom restores authenticated before-images for model readers. Full attack C also receives relocated source/roster symbols. Regression: capacityPublicExport; repeatedStrikesExportAndReopen expanded-army rows and attack-capacity-mips.cjs (new, pending build).",
+    "reason": "Capacity verifies each compiled encounter caller and relocates the pool references at the qualified locations for that C variant.",
     "ranges": [
       [
         "0010e410",
@@ -657,6 +657,22 @@
       [
         "0021435c",
         "00214364"
+      ],
+      [
+        "002163d0",
+        "002163d4"
+      ],
+      [
+        "002163d8",
+        "002163dc"
+      ],
+      [
+        "002163e4",
+        "002163e8"
+      ],
+      [
+        "002163ec",
+        "002163f0"
       ],
       [
         "00216418",
@@ -1968,7 +1984,7 @@
     ]
   },
   "encounter-dispatcher + mission-tables": {
-    "reason": "MissionTables authenticates and rebinds the two world selector loads in the compiled dispatcher. ScenarioRates and EncounterRate canonicalize these operands before verifying the dispatcher. Covered by newCampaignExport(expanded).",
+    "reason": "MissionTables rebinds the snapshot at 0x13c0a0 in the C dispatcher and both loads in retail code. EncounterRate verifies the canonical owner.",
     "ranges": [
       [
         "0013c0a0",
@@ -1989,7 +2005,7 @@
     ]
   },
   "capacity-references + encounter-dispatcher": {
-    "reason": "The rate dispatcher retains four authenticated pool references. Capacity relinks only those operands after rate compilation and mission linking. Covered by newCampaignExport(expanded).",
+    "reason": "Capacity verifies each compiled encounter caller and relocates the pool references at the qualified locations for that C variant.",
     "ranges": [
       [
         "0013c114",
@@ -2014,6 +2030,14 @@
       [
         "0013c1e0",
         "0013c1e4"
+      ],
+      [
+        "0013c2ac",
+        "0013c2b0"
+      ],
+      [
+        "0013c2b0",
+        "0013c2b4"
       ],
       [
         "0013c2b8",
@@ -2260,11 +2284,20 @@
     ]
   },
   "capacity-c + display-alignment": {
-    "reason": "The capacity selection panel retains the optional alignment presentation.",
+    "reason": "Both C selection owners call the alignment loader with the typed row array, visible count and first list index. Expanded armies install the relocated version after display compilation.",
     "ranges": [
       [
-        "0015b72c",
-        "0015b734"
+        "00159fd4",
+        "0015d3f4"
+      ]
+    ]
+  },
+  "capacity-references + display-alignment": {
+    "reason": "The complete selection owner receives relocated squad and character imports through compileTuPatch. Capacity skips its original operand pairs.",
+    "ranges": [
+      [
+        "00159fd4",
+        "0015d3f4"
       ]
     ]
   },

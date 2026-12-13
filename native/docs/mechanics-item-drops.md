@@ -51,7 +51,7 @@ Do **not** edit `enemydat` squad templates or class records expecting mission sq
   - `{"op": "world.scenario.set", "key": 1, "addTreasure": {"table": "consumables", "itemId": 10, "x": 140, "z": 120, "flagId": 231}}`
 - **Inspect & edit wild-monster class rewards and custom-squad victory drops**:
   - `{"op": "encounters", "pool": 1, "includeRewards": true}`
-  - `{"op": "encounter.set", ...}` (supports weighted 3-slot class rewards and per-custom-squad victory drops via `game/encounters/rewards-hook-0.s` & `custom.c`).
+  - `{"op": "encounter.set", ...}` (supports weighted 3-slot class rewards and per-custom-squad victory drops via `tools/lib/encounter-patches.cjs` and `game/encounters/custom.c`).
 
 ### Pure-C Functions, Adaptations & Native Owners
 

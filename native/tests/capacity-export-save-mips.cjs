@@ -7,7 +7,7 @@ const {FloatMips}=require('./float-mips.cjs');
 const native=path.resolve(__dirname,'..'),root=path.resolve(native,'../..');
 const work=path.resolve(process.argv[2]||path.join(root,'tmp/enemy-capacity-20261012/public-export'));
 const fixtureInfo=JSON.parse(fs.readFileSync(process.argv[3]||path.join(work,'capacity-export.json')));
-const fixtures=path.join(work,'full-army-inputs');
+const fixtures=process.env.LORDLY_CAPACITY_SAVE_FIXTURES || path.join(work,'full-army-inputs');
 if(!fs.existsSync(path.join(fixtures,'populated-1.bin')))
  cp.execFileSync(process.execPath,[path.join(root,'tools/enemy_capacity_full_armies.cjs'),fixtures,
   '--tagged-handles','--enemy-squads','30','--player-deployed','20','--retained-player-history','--neutral-slot'],{stdio:'pipe'});

@@ -35,11 +35,11 @@ for(const native of [false,true]){
     callerClobber(cpu);reads++;dmaCalls++;
    });
    m.trap(0x80092a60,cpu=>{callerClobber(cpu);cpu.set('v0',random);rolls++;});
-   m.call(ram(0x10245c),ram(0x1024d4));
+   m.call(ram(native?0x102458:0x10245c),ram(0x1024d4));
    const roll=random%total,slot=roll<a?0:roll<a+b?1:2;
    assert.equal(m.get('s3'),wanted.slots[slot],`class ${id} roll ${random} native ${native}`);
    assert.equal(m.get('v0'),0x7f);assert.equal(rolls,1);assert.equal(reads,native?1:0);
-   for(const [reg,value] of [['s0',0x12340000],['s2',0x12342222],['s4',id],['sp',sp]])assert.equal(m.get(reg),value);
+   for(const [reg,value] of [['s0',native?sp+0x20:0x12340000],['s2',0x12342222],['s4',id],['sp',sp]])assert.equal(m.get(reg),value);
    if(native)assert.equal(m.get('s1'),0x12341111);
    for(let at=0;at<0x80;at++)if(!native||at<0x20||at>=0x30)assert.equal(m.r8(sp+at),0xa5,`guard ${at}`);
    for(let at=-0x80;at< -0x40;at++)assert.equal(m.r8(sp+at),0xa5);

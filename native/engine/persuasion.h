@@ -37,8 +37,6 @@ class Persuasion {
     QJsonObject json() const;
     void apply(const QJsonObject &, int classCount);
     QByteArray runtime() const;
-    QByteArray owner(quint32 resourceOffset, quint32 allocation) const;
-    QByteArray assembly(quint32 resourceOffset, quint32 allocation) const;
     QByteArray storage() const;
     quint32 installedOffset() const { return installedOffset_; }
     quint32 installedSize() const { return installedSize_; }

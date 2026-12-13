@@ -122,21 +122,11 @@ void ToolSettings::validateExport(const ToolSettings &actual) const {
         if (expected.available())
             require(found.available() && found.enabled() == expected.enabled(), name);
     };
-    if (chaos_.installation() == ChaosCounter::Installation::Legacy &&
-        chaos_.modified() && !chaos_.enabled())
-        require(!actual.chaos_.enabled(), "the removed legacy Chaos Frame counter");
-    else
-        toggle(chaos_, actual.chaos_, "the Chaos Frame counter");
+    toggle(chaos_, actual.chaos_, "the Chaos Frame counter");
     toggle(highAttack_, actual.highAttack_, "High Attack");
     for (auto kind : {ToolLabel::Luck, ToolLabel::Alignment}) {
         const auto &expected = displayTool(kind), &found = actual.displayTool(kind);
-        // Earlier display installers can leave an unused legacy module after
-        // disabling. Its supported removal has no active hook; keep that case.
-        if (expected.installation() == DisplayTool::Installation::Legacy &&
-            expected.modified() && !expected.enabled())
-            require(!found.enabled(), "the removed legacy display");
-        else
-            toggle(expected, found, kind == ToolLabel::Luck ? "the Luck display" : "the Alignment display");
+        toggle(expected, found, kind == ToolLabel::Luck ? "the Luck display" : "the Alignment display");
     }
     for (const auto &rule : GameRules::definitions())
         if (rules_.unavailable(rule.group).isEmpty())

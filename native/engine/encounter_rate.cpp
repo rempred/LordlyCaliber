@@ -13,12 +13,15 @@ QJsonObject EncounterRate::catalog() {
         throw Error("Missing encounter source catalog");
     return QJsonDocument::fromJson(file.readAll()).object();
 }
-QMap<QString, quint32> EncounterRate::serviceAddresses() {
-    QMap<QString, quint32> result;
-    const auto calls = catalog()["calls"].toObject();
-    for (auto it = calls.begin(); it != calls.end(); ++it)
-        result[it.key()] = quint32(it.value().toDouble());
-    return result;
+bool EncounterRate::hasPolicy(const QByteArray &image) {
+    return image.mid(romOffset + policyOffset + 24, 4) == "LCR1";
+}
+void EncounterRate::verifyCode(const QByteArray &code, quint32 scenarioRom) {
+    if (code.size() != codeSize || code.right(4) != "LCR1" ||
+        u32(code, policyOffset) != u32(code, policyOffset + 8) ||
+        u32(code, policyOffset + 16) != scenarioRom || u32(code, policyOffset + 20) ||
+        sha256(code.first(policyOffset) + QByteArray(28, 0)) != catalog()["compiledSha256"].toString().toLatin1())
+        throw Error("Encounter dispatcher changed outside its C rebuild");
 }
 static quint32 integer(const QJsonValue &v, double minimum = 0) {
     const auto n = v.toDouble(-1);
@@ -68,61 +71,14 @@ EncounterRate EncounterRate::load(const Rom &rom) {
     auto source = MissionTables::canonicalCode(rom,romOffset,codeSize);
     if (const auto custom = CustomPlacement::read(rom))
         source = custom->canonicalReferences(source, romOffset);
-    auto masked = source;
-    QJsonObject values{{"divisor", 0}, {"normalPassCount", 0}, {"alternatePassCount", 0}};
-    for (const auto &entry : spec["fields"].toArray()) {
-        const auto field = entry.toObject();
-        const auto at = field["offset"].toInt(), shift = field["half"] == "high" ? 16 : 0;
-        const auto key = field["key"].toString();
-        values[key] =
-            double(quint32(values[key].toDouble()) | (quint32(u16(source, at + 2)) << shift));
-        put16(masked, at + 2, 0);
-    }
     EncounterRate result;
-    if (sha256(masked) == spec["nativeMaskedSha256"].toString().toLatin1()) {
-        result.apply(values);
-    } else {
-        auto canonical = source;
-        const QList<QPair<int, quint32>> fields = {
-            {0x188, 0x3c110001}, {0x18c, 0x36311940}, {0x19c, 0x24100032}, {0x1a0, 0x2410000a}};
-        for (const auto [at, word] : fields) {
-            if ((u32(source, at) & 0xffff0000U) != (word & 0xffff0000U))
-                throw Error("Unrecognized encounter rate instruction");
-            put32(canonical, at, word);
-        }
-        const auto branch = u32(source, 0x1c8);
-        if (branch != 0x14600090 && branch != 0x10000090 && branch != 0)
-            throw Error("Unrecognized encounter gate instruction");
-        put32(canonical, 0x1c8, 0x14600090);
-        if (sha256(canonical) != spec["retailSha256"].toString().toLatin1())
-            throw Error("Encounter selection code has an unsupported runtime modification");
-        const quint32 divisor = (quint32(u16(source, 0x18a)) << 16) | u16(source, 0x18e);
-        auto count = [&](int at) -> quint32 {
-            if (!branch)
-                return divisor;
-            if (branch == 0x10000090)
-                return 0;
-            return quint32(
-                qMin(quint64(divisor), quint64(quint32(qint16(u16(source, at + 2)))) + 1));
-        };
-        result.apply({{"divisor", double(divisor)},
-                      {"normalPassCount", double(count(0x19c))},
-                      {"alternatePassCount", double(count(0x1a0))}});
+    if (sha256(source) != spec["retailSha256"].toString().toLatin1()) {
+        verifyCode(source, 0);
+        result.apply({{"divisor", double(u32(source, policyOffset))},
+                      {"normalPassCount", double(u32(source, policyOffset + 12))},
+                      {"alternatePassCount", double(u32(source, policyOffset + 4))}});
     }
     result.original_ = result.json();
-    return result;
-}
-QByteArray EncounterRate::assemblyDefinitions(bool native) const {
-    QByteArray result =
-        QByteArray(".equ LC_SCENARIO_RATES,0\n.equ LC_NATIVE_GATE,") + (native ? "1\n" : "0\n");
-    for (const auto &pair : QList<QPair<QString, quint32>>{
-             {"DIVISOR", divisor_}, {"NORMAL", normal_}, {"ALTERNATE", alternate_}}) {
-        result += QString(".equ LC_%1_HI, %2\n.equ LC_%1_LO, %3\n")
-                      .arg(pair.first)
-                      .arg(pair.second >> 16)
-                      .arg(pair.second & 65535)
-                      .toLatin1();
-    }
     return result;
 }
 void EncounterRate::importLegacy(const QJsonObject &object) {

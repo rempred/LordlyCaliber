@@ -43,21 +43,14 @@ function page(mode, start, expectedRows) {
   const state = menu + 1540 + mode * 10;
   cpu.w8(menu + 94, mode);
   cpu.w8(state + 3, start);
-  cpu.w32(stack + 244, state);
-  cpu.w8(stack + 239, expectedRows.length);
   cpu.set('a0', rows);
   cpu.set('a1', start);
   cpu.set('a2', expectedRows.length);
   cpu.call([0x80207380, 0, 0x8020746c, 0x8020753c][mode]);
   cpu.w32(cursor, graphics);
-  let draws = 0;
-  expectedRows.forEach((value, index) => {
-    if (value === null) return;
-    cpu.set('s7', index);
-    cpu.w32(stack + 420, rows + index * 8);
-    cpu.call(moduleSite.ram + 0x100);
-    draws++;
-  });
+  const draws = expectedRows.filter(value => value !== null).length;
+  cpu.set('a0', rows); cpu.set('a1', expectedRows.length); cpu.set('a2', start);
+  cpu.call(moduleSite.ram + 0x100);
   assert.equal(cpu.r32(cursor), graphics + draws * 248);
   let command = graphics;
   expectedRows.forEach((value, index) => {
@@ -85,13 +78,13 @@ cpu.w8(menu + 1527, 7);
 cpu.w8(menu + 96 + 7 * 12, 30);
 cpu.w8(menu + 97 + 7 * 12, 0x81);
 cpu.w8(menu + 94, 2);
-cpu.w32(stack + 244, menu + 1560);
+
 cpu.set('a0', rows); cpu.set('a1', 0); cpu.set('a2', 1); cpu.call(0x8020746c);
-cpu.w32(cursor, graphics); cpu.set('s7', 0); cpu.w8(stack + 239, 1);
-cpu.w32(stack + 420, rows); cpu.call(moduleSite.ram + 0x100);
+cpu.w32(cursor, graphics);
+cpu.set('a0', rows); cpu.set('a1', 1); cpu.set('a2', 0); cpu.call(moduleSite.ram + 0x100);
 assert.equal(cpu.r32(cursor), graphics);
 // Strongholds share the renderer but their numbered rows identify towns.
-cpu.w8(menu + 94, 1); cpu.w32(stack + 244, menu + 1550);
+cpu.w8(menu + 94, 1); cpu.set('a0', rows); cpu.set('a1', 1); cpu.set('a2', 0);
 cpu.w8(rows + 5, 0x81); cpu.call(moduleSite.ram + 0x100);
 assert.equal(cpu.r32(cursor), graphics);
 for (const [id, mean] of expected.entries()) {

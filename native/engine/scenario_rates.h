@@ -23,7 +23,6 @@ class ScenarioRates {
     QJsonObject json() const;
     void apply(const QJsonObject &object);
     QByteArray bytes(const EncounterRate &global) const;
-    static QByteArray definitions(quint32 offset);
     bool modified() const {
         return rows_ != original_;
     }

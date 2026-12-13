@@ -69,12 +69,13 @@ class RetailEventGateTests final : public QObject {
             const auto program=RetailEventGate::compile(original,original,10,{{QString::number(pc),gate}});
             QTemporaryDir work;Compiler compiler(tools);
             const auto runtime=buildRetailEventGateRuntime(compiler,work.path(),0x80188000);
-            QVERIFY(runtime.entries.value("lc_event_gate_bridge")>=runtime.address);
+            QVERIFY(runtime.entries.value("lc_event_gate_lookup")>=runtime.address);
             auto image=rom.bytes();image.replace(runtime.address-ClassPlacement::residentDelta,runtime.bytes.size(),runtime.bytes);
-            linkRetailEventGateRuntime(image,runtime.entries.value("lc_event_gate_bridge"),rom);
-            QCOMPARE(u32(image,0x66654),runtime.entries.value("lc_event_gate_bridge"));
+            linkEventVm(image,rom,compiler,work.path(),runtime.entries.value("lc_event_gate_lookup"),0);
+            QCOMPARE(eventVmFeatures(image),1U);
+            QVERIFY(u32(image,0x66654)!=u32(image,0x66650));
             auto unsupported=rom.bytes();put32(unsupported,0x66654,0x80001234);
-            QVERIFY_EXCEPTION_THROWN(linkRetailEventGateRuntime(image,0,Rom::fromBytes(unsupported)),Error);
+            QVERIFY_EXCEPTION_THROWN(linkEventVm(unsupported,Rom::fromBytes(unsupported),compiler,work.path(),0,0),Error);
             const auto output=qEnvironmentVariable("LORDLY_GATE_FIXTURE");
             if(!output.isEmpty()) {
                 QDir().mkpath(output);
@@ -85,7 +86,7 @@ class RetailEventGateTests final : public QObject {
                     for (const auto &step : h.steps)
                         if (pc>=step.offset && pc<step.offset+step.length) handler=h.entry;
                 QVERIFY(handler>=12 && handler<=pc);
-                write("gate.json",QJsonDocument(QJsonObject{{"row",10},{"handler",handler},{"pc",pc},{"yes",pc+2+qint8(u8(original,pc+1))*2},{"no",pc+2},{"flag",34},{"bridge",double(runtime.entries.value("lc_event_gate_bridge"))}}).toJson());
+                write("gate.json",QJsonDocument(QJsonObject{{"row",10},{"handler",handler},{"pc",pc},{"yes",pc+2+qint8(u8(original,pc+1))*2},{"no",pc+2},{"flag",34},{"lookup",double(runtime.entries.value("lc_event_gate_lookup"))}}).toJson());
             }
         }catch(const std::exception &e){QFAIL(e.what());}
     }

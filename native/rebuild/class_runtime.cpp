@@ -147,7 +147,7 @@ buildClassRuntime(const ClassData &classes, const Compiler &compiler, const QStr
         result.data.layout.end=result.data.layout.indexBase+quint32(result.data.bytes.size());
         const auto module=buildNewCampaignRuntime(*campaign,compiler,directory,result.data.layout.end,
             [&](quint32 at){return capacity?capacity->relocated(at,result.data.layout):at;},result.data.layout.customFlags);
-        result.data.bytes+=module.bytes;result.campaignBridge=module.entries.value("lc_campaign_bridge");
+        result.data.bytes+=module.bytes;result.campaignAction=module.entries.value("lc_campaign_action");
         result.data.layout.end=result.data.layout.indexBase+quint32(result.data.bytes.size());
         if(result.data.layout.end>0x80400000U)throw Error("Starting armies exceed permanent game storage");
     }

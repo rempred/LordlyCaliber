@@ -30,6 +30,7 @@ struct CompiledModule {
     quint32 functionExtent = 0;
     QVector<CompiledAddressReference> addressReferences;
     QByteArray fitOwner(qsizetype size) const;
+    QMap<quint32, QByteArray> tables; // Rebuilt switch tables by ROM offset.
 };
 struct CompiledOwner {
     QByteArray code;

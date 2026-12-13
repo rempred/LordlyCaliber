@@ -31,7 +31,7 @@ test('native fixed ROM storage and extension modules cannot overlap',()=>{
 test('authored mission, private map and event gate native writes are catalogued',()=>{
  const rows=claims();
  assert.equal(rows.filter(row=>row.group==='scenario-battlefields').length,66);
- assert(rows.some(row=>row.group==='retail-event-gates'&&row.start===0x66654&&row.end===0x66658));
+ assert(rows.some(row=>row.group==='story-event-vm'&&row.start<=0x66654&&row.end>=0x6665c));
  assert(rows.some(row=>row.group==='authored-missions'&&row.start===0x1390f0&&row.end===0x139c10));
  assert.throws(()=>check(rows.filter(row=>row.group==='authored-missions'||row.group==='tools/game-rules.json'),{}),
   /authored-missions \+ tools\/game-rules/);

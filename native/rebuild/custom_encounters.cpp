@@ -96,96 +96,49 @@ QByteArray rebuildCustomCallers(const Rom &rom, const Compiler &compiler, const 
     auto image = rom.bytes();
     const auto classes = ClassPlacement::read(rom);
     for (const auto &v : customCallerCatalog()["owners"].toArray()) {
-        const auto owner = v.toObject(), calls = owner["calls"].toObject();
-        const auto name = owner["name"].toString();
-        QMap<QString, quint32> symbols = entries;
-        for (auto it = calls.begin(); it != calls.end(); ++it)
-            symbols[it.key()] = quint32(it.value().toDouble());
-        if (!entries.isEmpty())
-            for (const auto &s : owner["sites"].toArray())
-                if (!entries.contains(s.toObject()["entry"].toString()))
-                    throw Error("Missing custom caller entry");
+        const auto owner = v.toObject();
         const auto at = owner["start"].toInt(), size = owner["size"].toInt();
-        QByteArray code;
-        if (owner["acceptedC"].toBool()) {
-            code = compiler.compileAcceptedOwner(at, directory, "custom_caller_" + name);
-            if (code.size() > size) throw Error("Accepted caller exceeds its allocation: " + name);
-            // Card-message's final word is the next physical entry, outside
-            // its accepted C allocation. The caller verifier authenticated it.
-            if (code.size() < size) code += rom.bytes().mid(at + code.size(), size - code.size());
-            if (!entries.isEmpty())
-                for (const auto &s : owner["sites"].toArray()) {
-                    const auto site = s.toObject();
-                    const int offset = site["offset"].toInt();
-                    const auto original = site["original"].toArray();
-                    const bool keepDelay = site["keepDelay"].toBool();
-                    if (offset < 0 || offset + 8 > code.size() || original.size() != 2 ||
-                        u32(code, offset) != quint32(original[0].toInteger()) ||
-                        u32(code, offset + 4) != quint32(original[1].toInteger()))
-                        throw Error("C custom encounter hook no longer matches its qualified site");
-                    const auto patch = compiler.assembleOwner(
-                        "jal " + site["entry"].toString().toLatin1() + "\nnop\n", directory,
-                        "custom_hook_" + name + QString::number(offset),
-                        quint32(owner["address"].toInteger()) + offset, symbols, true);
-                    if (patch.size() != 8) throw Error("Custom encounter call exceeds its hook");
-                    code.replace(offset, keepDelay ? 4 : 8, keepDelay ? patch.first(4) : patch);
-                }
-        } else {
-            QFile file(":/game/encounters/custom-owners/" + name + ".s");
-            if (!file.open(QIODevice::ReadOnly)) throw Error("Missing custom caller source: " + name);
-            code = compiler.assembleOwner(QByteArray(".equ LC_CUSTOM_SQUADS,") +
-                                               (entries.isEmpty() ? "0\n" : "1\n") + file.readAll(),
-                                           directory, "custom_caller_" + name,
-                                           quint32(owner["address"].toDouble()), symbols, true);
-        }
+        auto code = compileBattleCaller(compiler, owner, directory, entries);
         if (code.size() != size)
             throw Error("Custom caller source exceeds its original function");
-        if (classes)
-            code = classes->placedReferences(code, at);
+        if (classes) {
+            // The class relocation proof includes the next entry's first word.
+            // Supply that context without ever overwriting the adjacent member.
+            if (at == 0x10ddb4) code += rom.bytes().mid(at + size, 4);
+            code = classes->placedReferences(code, at).first(size);
+        }
         image.replace(at, size, retainArtReferences(rom, HighAttack::retainReferences(rom,code,at), at));
     }
-    auto compile = [&](const QString &name, const QByteArray &definitions, int offset, int size) {
-        const auto code = compileEncounterOwner(compiler, name, definitions, directory,
-                                                 "custom_shared_" + name, entries);
-        if (code.size() != size)
-            throw Error("Shared custom encounter caller exceeds its original function");
-        image.replace(offset, size, retainArtReferences(rom, code, offset));
-    };
-    compile("dispatcher",
-            scenario ? ScenarioRates::definitions(scenario->offset) : rate.assemblyDefinitions(),
-            EncounterRate::romOffset,
-            EncounterRate::codeSize);
-    compile("rewards", CreatureRewards::definitions(*reward), CreatureRewards::ownerOffset, CreatureRewards::ownerSize);
+    const auto dispatcher = compileDispatcher(compiler, rate, scenario ? scenario->offset : 0,
+                                              directory, "custom_dispatcher", entries);
+    image.replace(EncounterRate::romOffset, EncounterRate::codeSize, dispatcher);
+    const auto rewards = compileRewards(compiler, *reward, directory, entries);
+    image.replace(CreatureRewards::ownerOffset, CreatureRewards::ownerSize,
+                  retainArtReferences(rom, rewards, CreatureRewards::ownerOffset));
     return image;
 }
 QMap<QString, quint32> customEncounterServices() {
     return {{"lc_staged_scenario", 0x8018f481},
-            {"lc_character_records", 0x80195560},
-            {"lc_player_records", 0x80193bc0},
-            {"lc_recruit_epilogue", 0x801d1274},
-            {"lc_source_records", 0x801971f0},
+            {"g_scenario_character_records", 0x80195560},
+            {"g_player_character_records", 0x80193bc0},
+            {"g_squad_records", 0x801971f0},
+            {"resource_dma_read", 0x8009dbb8},
+            {"resource_free", 0x800712c4},
+            {"func_000ec838", 0x8019fad8},
+            {"battle_roster_find_first_side_one", 0x801c940c},
+            {"battle_get_session_flags", 0x801c8afc},
+            {"battle_command_next_offset", 0x801d96a0},
+            {"g_battle_command_stream", 0x801ce8c0},
             {"lc_dma_read", 0x8009da50},
             {"lc_random", 0x80092a60},
-            {"lc_character_create", 0x801d0840},
+            {"character_build_from_class", 0x801d0840},
             {"lc_actor_at_index", 0x801c8fe8},
             {"lc_persuasion_filter_a", 0x801c8e30},
             {"lc_persuasion_filter_b", 0x801c8e9c},
             {"lc_persuasion_filter_c", 0x801c8e64},
             {"lc_persuasion_filter_d", 0x801c8e80},
             {"lc_persuasion_eligible", 0x801c8b68},
-            {"lc_persuasion_random", 0x8009c7cc},
-            {"lc_selection_success", 0x801e7a0c},
-            {"lc_materializer_class_one", 0x801d15a8},
-            {"lc_materializer_generic", 0x801d1600},
-            {"lc_materializer_epilogue", 0x801d1694},
-            {"lc_message_index", 0x800e7ab8},
-            {"lc_persuasion_epilogue", 0x801d18e8},
-            {"lc_persuasion_helper", 0x801d1480},
-            {"lc_persuasion_target", 0x801c940c},
-            {"lc_retreat_epilogue", 0x801d1a48},
-            {"lc_round_mode", 0x801c8afc},
-            {"lc_menu_iterator", 0x801d96a0},
-            {"lc_menu_context", 0x801ce8c0}};
+            {"lc_persuasion_random", 0x8009c7cc}};
 }
 CustomRuntimeBuild buildCustomRuntime(const Compiler &compiler, const QString &directory,
                                       quint32 address, quint32 capacity, quint32 indexRomOffset, int poolSlots, int profileCount,
@@ -207,23 +160,18 @@ CustomRuntimeBuild buildCustomRuntime(const Compiler &compiler, const QString &d
                       .arg(poolSlots).arg(poolSlots > 10 ? indexRomOffset + 256 * poolSlots * 4 + profileCount * 128 : 0)
                       .toLatin1() + read("custom.c");
     if(!capacitySymbols.isEmpty())source="#define LC_ENEMY_CAPACITY 1\n"+source;
-    // One translation unit gives C and register adapters ordinary linked symbols.
-    // Keep the editable assembly readable as a separate resource, not encoded bytes.
-    auto adapter = read("custom-sites.s");
-    adapter.replace("\\", "\\\\");
-    adapter.replace("\"", "\\\"");
-    adapter.replace("\r", "");
-    adapter.replace("\n", "\\n\"\n\"");
-    source += "\nasm(\"" + adapter + "\");\n";
     auto symbols = customEncounterServices();
     if(!capacitySymbols.isEmpty()) {
         symbols.insert(capacitySymbols);
-        symbols["lc_character_records"]=capacitySymbols.value("lc_enemy_characters");
-        symbols["lc_source_records"]=capacitySymbols.value("lc_capacity_sources");
+        symbols["g_scenario_character_records"]=capacitySymbols.value("lc_enemy_characters");
+        symbols["g_squad_records"]=capacitySymbols.value("lc_capacity_sources");
     }
     symbols["lc_custom_state"] = address + capacity - CustomRuntimeBuild::stateSize;
     symbols["lc_custom_index"] = indexRomOffset;
-    QMap<QString, QByteArray> headers{{"custom.h", read("custom.h")}};
+    auto headers = gameHeaders({"common/types.h", "game/battle_scene.h", "game/battle_roster_record.h",
+                                "game/battle_roster_types.h", "game/army_records.h", "game/character_record.h"});
+    headers["custom.h"] = read("custom.h");
+    headers["rewards.h"] = read("rewards.h");
     if(!capacitySymbols.isEmpty()) {
         QFile header(":/game/scenarios/enemy-capacity.h");
         if(!header.open(QIODevice::ReadOnly))throw Error("Missing capacity encounter header");
@@ -239,13 +187,9 @@ CustomRuntimeBuild buildCustomRuntime(const Compiler &compiler, const QString &d
         compiler.compileModule(source, directory, "custom_encounters", address, headers, symbols);
     if (code.bytes.size() > size)
         throw Error("Relinking custom encounter state changed its code allocation");
-    for (const auto &entry :
-         {"lc_custom_select", "lc_custom_materialize", "lc_custom_reward", "lc_custom_persuade",
-          "lc_custom_retreat", "lc_talk_result_site", "lc_recruit_full_site", "lc_selection_site", "lc_materializer_site", "lc_card_message_site",
-          "lc_card_text_site", "lc_persuasion_site", "lc_talk_target_site", "lc_retreat_site",
-          "lc_fight_budget_site", "lc_talk_budget_site", "lc_round_site", "lc_menu_iterator_site"})
-        if (!code.entries.contains(QString::fromLatin1(entry)))
-            throw Error("Missing linked custom encounter entry: " + QString::fromLatin1(entry));
+    for (const auto &entry : customRuntimeEntries())
+        if (!code.entries.contains(entry))
+            throw Error("Missing linked custom encounter entry " + entry);
     const auto bytes =
         code.bytes + QByteArray(size + CustomRuntimeBuild::stateSize - code.bytes.size(), 0);
     return {code, bytes, address + size, indexRomOffset};

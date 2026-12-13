@@ -142,14 +142,8 @@ std::optional<ScenarioRatePlacement> ScenarioRates::placement(const Rom &rom) {
     const auto data = rom.bytes().mid(offset, dataSize);
     if (crc32(code) != u32(header, 32) || crc32(data) != u32(header, 28))
         throw Error("Scenario rates differ from their declared allocation");
-    if (u32(code, 0x188) != (0x3c040000U | (offset >> 16)) ||
-        u32(code, 0x18c) != (0x34840000U | (offset & 65535)))
-        throw Error("Scenario selector references another rate allocation");
-    put16(code, 0x18a, 0);
-    put16(code, 0x18e, 0);
+    EncounterRate::verifyCode(code, offset);
     const auto spec = EncounterRate::catalog();
-    if (sha256(code) != spec["scenarioMaskedSha256"].toString().toLatin1())
-        throw Error("Scenario dispatcher changed outside its rebuild");
     for (const auto &name : {"dma", "overlay"}) {
         const auto dependency = spec[name].toObject();
         if (sha256(rom.bytes().mid(dependency["start"].toInt(), dependency["size"].toInt())) !=
@@ -199,12 +193,5 @@ int ScenarioRates::changedRows() const {
         if (rows_[key] != original_[key])
             ++changed;
     return changed;
-}
-QByteArray ScenarioRates::definitions(quint32 offset) {
-    return QString(".equ LC_NATIVE_GATE,1\n.equ LC_SCENARIO_RATES,1\n.equ LC_SCENARIO_HI,%1\n.equ "
-                   "LC_SCENARIO_LO,%2\n")
-        .arg(offset >> 16)
-        .arg(offset & 65535)
-        .toLatin1();
 }
 } // namespace lordly

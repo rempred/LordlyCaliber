@@ -18,9 +18,8 @@ class CreatureRewards {
     static constexpr int count = 256, rowSize = 16, dataSize = count * rowSize;
     static CreatureRewards load(const Rom &rom);
     static QJsonObject catalog();
-    static QMap<QString, quint32> services();
+    static QByteArray verifiedCode(const QByteArray &, const QMap<QString, quint32> &entries = {});
     static std::optional<quint32> placement(const Rom &rom);
-    static QByteArray definitions(quint32 offset, bool native = true);
     const CreatureReward &row(int id) const;
     void setRow(int id, const CreatureReward &value);
     QJsonObject json() const;

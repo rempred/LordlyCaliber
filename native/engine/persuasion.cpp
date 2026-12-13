@@ -139,7 +139,7 @@ void Persuasion::addGroup(const QString &name, const QVector<int> &members, int 
 void Persuasion::editGroup(int group, const QString &name, const QVector<int> &members, int classCount) {
     if (!unavailable_.isEmpty()) throw Error(unavailable_);
     if (group < 1 || group >= groups_.size() || name.trimmed().isEmpty() || name.trimmed().size() > 80)
-        throw Error("Give the group a name of 1–80 characters.");
+        throw Error("Give the group a name of 1-80 characters.");
     QSet<int> ids;
     for (int id : members) {
         if (id < 1 || id >= classCount || id > 255 || ids.contains(id)) throw Error("Choose distinct existing member classes.");
@@ -173,7 +173,7 @@ void Persuasion::apply(const QJsonObject &value, int classCount) {
         !value["fallback"].isArray() || !value["leaders"].isObject()) throw Error("Invalid persuasion table.");
     auto next = *this; next.groups_.clear(); next.rows_.clear(); next.fallback_.clear(); next.leaderGroups_.clear();
     const auto groups = value["groups"].toArray();
-    if (groups.size() < 1 || groups.size() > 32) throw Error("Persuasion requires 1–32 groups.");
+    if (groups.size() < 1 || groups.size() > 32) throw Error("Persuasion requires 1-32 groups.");
     QSet<int> used;
     for (int g = 0; g < groups.size(); ++g) {
         const auto item = groups[g].toObject();
@@ -243,45 +243,8 @@ QByteArray Persuasion::storage() const {
     while (out.size() % 4) out.append(char(0));
     return out;
 }
-QByteArray Persuasion::owner(quint32 offset, quint32 allocation) const {
-    if (offset < 0x2800000 || quint64(offset) + allocation > 0x4000000 || allocation < storage().size())
-        throw Error("Persuasion data exceeds its cartridge allocation.");
-    const quint32 key = offset - resourceBase;
-    QVector<quint32> words;
-    QMap<QString,int> labels; QVector<QPair<int,QString>> branches;
-    auto word = [&](quint32 w) { words << w; };
-    auto branch = [&](quint32 w, const QString &label) { branches << qMakePair(int(words.size()),label); word(w); };
-    word(0x27bdffe0); word(0xafbf001c); word(0xafb00018); word(0xafb10014);
-    word(0x00808021); word(0x00a08821); // s0 leader, s1 target
-    branch(0x10800000,"zero"); word(0); // no leader
-    word(0x2c880100); branch(0x11000000,"zero"); word(0); // class bounds
-    word(0x2ca80100); branch(0x11000000,"zero"); word(0);
-    word(0x00002021); word(0x3c050000 | (key >> 16)); word(0x34a50000 | (key & 0xffff));
-    word(0x0c000000 | ((0x8009dbb8u >> 2) & 0x03ffffff)); word(0);
-    branch(0x10400000,"zero"); word(0x00402021); // resource pointer for release
-    word(0x00514021); word(0x91080010); // member group
-    word(0x00104840); word(0x01224821); word(0x95290110); // leader row offset
-    word(0x01224821); word(0x01284821); word(0x91300000); // score into s0
-    word(0x0c000000 | ((0x800712c4u >> 2) & 0x03ffffff)); word(0);
-    branch(0x10000000,"return"); word(0x02001021);
-    labels["zero"] = words.size(); word(0x00001021);
-    labels["return"] = words.size();
-    word(0x8fbf001c); word(0x8fb00018); word(0x8fb10014); word(0x03e00008); word(0x27bd0020);
-    for (const auto &fix : branches) words[fix.first] |= quint16(labels[fix.second]-fix.first-1);
-    if (words.size()*4 > descriptor) throw Error("Persuasion lookup exceeds its original code owner.");
-    QByteArray out(ownerSize,0);
-    for (int i=0;i<words.size();++i) put32(out,i*4,words[i]);
-    out.replace(descriptor,8,"LCPERS01"); put32(out,descriptor+8,offset); put32(out,descriptor+12,allocation);
-    // Full digests are validated by reconstructing canonical data and code at reopen.
-    return out;
-}
-QByteArray Persuasion::assembly(quint32 offset, quint32 allocation) const {
-    const auto bytes=owner(offset,allocation); QByteArray out(".set noreorder\n");
-    for(int at=0;at<bytes.size();at+=4) out += ".word 0x" + QByteArray::number(u32(bytes,at),16) + '\n';
-    return out;
-}
 QByteArray Persuasion::compiledCodeSha256() {
-    return QByteArrayLiteral("5776408d80a19b935fab86840b573d7285593ea9bafc11edf2f384dc806565b5");
+    return QByteArrayLiteral("567a8829baf68f2af362a8e9796b6a9185bb24d7bf9e27437e1459c6f14706f1");
 }
 QByteArray Persuasion::wrapCompiledOwner(const QByteArray &compiledCode, quint32 offset, quint32 allocation) {
     if (offset < 0x2800000 || quint64(offset) + allocation > 0x4000000 || compiledCode.isEmpty() ||
@@ -300,8 +263,7 @@ Persuasion Persuasion::load(const Rom &rom) {
     try {
         rom.requireSupported(); if(rom.revision()) throw Error("Persuasion editing requires US revision 0.");
         const auto code=rom.bytes().mid(ownerOffset,ownerSize);
-        const bool compiledV2 = code.mid(descriptor, 8) == "LCPERS02";
-        if(compiledV2 || code.mid(descriptor,8)=="LCPERS01") {
+        if (code.mid(descriptor, 8) == "LCPERS02") {
             out.installedOffset_=u32(code,descriptor+8); out.installedSize_=u32(code,descriptor+12);
             const quint64 at=out.installedOffset_, allocation=out.installedSize_;
             if(at<0x2800000 || allocation>131072 || at+allocation>quint64(rom.bytes().size())) throw Error("Invalid persuasion allocation.");
@@ -314,14 +276,10 @@ Persuasion Persuasion::load(const Rom &rom) {
             if(error.error!=QJsonParseError::NoError || !doc.isObject()) throw Error("Invalid persuasion metadata.");
             out.apply(doc.object(),256);
             if(out.storage()!=stored) throw Error("Persuasion data failed readback.");
-            if (compiledV2) {
-                if (sha256(code.first(descriptor)) != compiledCodeSha256() ||
-                    u32(code, descriptor + 16) != quint32(at - resourceBase) ||
-                    code.mid(descriptor + 20, 12) != QByteArray(12, 0))
-                    throw Error("Persuasion code failed readback.");
-            } else if (out.owner(out.installedOffset_,out.installedSize_)!=code) {
-                throw Error("Persuasion code or data failed readback.");
-            }
+            if (sha256(code.first(descriptor)) != compiledCodeSha256() ||
+                u32(code, descriptor + 16) != quint32(at - resourceBase) ||
+                code.mid(descriptor + 20, 12) != QByteArray(12, 0))
+                throw Error("Persuasion code failed readback.");
         } else {
             const auto resource=rom.bytes().mid(0x8b15ac,0x158);
             if(sha256(code)!="4cf7b4f85c52f6b5d27e22cc88c29713a0d6a51110f7598e339b3367ee577ebb" ||

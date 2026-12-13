@@ -27,7 +27,7 @@ struct ClassRuntimeBuild {
     QByteArray resident, personalNamesCode, affinityOwner;
     QMap<quint32, QByteArray> descriptionOwners;
     bool removeResident = false;
-    quint32 dataRomOffset = 0, missionTableAddress = 0, campaignBridge = 0, bodyHeight = 0, sceneLogic = 0;
+    quint32 dataRomOffset = 0, missionTableAddress = 0, campaignAction = 0, bodyHeight = 0, sceneLogic = 0;
     static constexpr quint32 codeRomOffset = 0x5db14;
     static constexpr quint32 directoryAddress = 0x80187e00;
     static constexpr int directoryCapacity = 10;

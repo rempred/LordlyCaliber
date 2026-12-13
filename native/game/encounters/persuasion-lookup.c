@@ -8,9 +8,15 @@ extern void *resource_dma_read(void *buffer, u32 key);
 extern void *resource_free(void *pointer);
 extern const u32 lc_persuasion_key;
 
+typedef struct {
+    u32 header[4];
+    u8 member_group[256];
+    u16 leader_row[256];
+} PersuasionTable;
+
 int func_00214750(int leader, int target)
 {
-    u8 *data;
+    PersuasionTable *data;
     int group;
     int row;
     int score;
@@ -18,13 +24,13 @@ int func_00214750(int leader, int target)
     if (!leader || (u32)leader >= 256 || (u32)target >= 256) {
         return 0;
     }
-    data = (u8 *)resource_dma_read(0, lc_persuasion_key);
+    data = resource_dma_read(0, lc_persuasion_key);
     if (!data) {
         return 0;
     }
-    group = data[16 + target];
-    row = ((u16 *)(data + 272))[leader];
-    score = data[row + group];
+    group = data->member_group[target];
+    row = data->leader_row[leader];
+    score = ((const u8 *)data)[row + group];
     resource_free(data);
     return score;
 }

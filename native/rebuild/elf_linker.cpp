@@ -207,7 +207,7 @@ QByteArray Compiler::compileAtLayout(const QByteArray &source, const QString &di
         return QJsonArray::fromStringList(args);
     };
     const bool wordAligned = !tuIncludes.isEmpty() || !fixedLayout.isEmpty() || name.startsWith("lc_user_") ||
-                             name == "experience_owner" || name == "lc_pak_import" ||
+                             name.startsWith("display_") || name == "experience_owner" || name == "lc_pak_import" ||
                              name == "lc_pak_export" || name == "day_night_transforms" ||
                              name == "world_day_night_cleanup";
     const auto recipe = QJsonDocument(QJsonObject{
@@ -283,7 +283,8 @@ QByteArray Compiler::compileAtLayout(const QByteArray &source, const QString &di
                 if (offset != extent || length <= 0 || offset + length > data.size() ||
                     quint64(u32(linked, elfSectionHeader(linked, ".rodata") + 12)) + offset !=
                         quint64(table["address"].toInteger()) ||
-                    sha256(data.mid(offset, length)) != table["sha256"].toString().toLatin1())
+                    (!fixedLayout["rebuildTables"].toBool() &&
+                     sha256(data.mid(offset, length)) != table["sha256"].toString().toLatin1()))
                     throw Error("Compiled C switch table differs from its qualified original");
                 extent += length;
             }

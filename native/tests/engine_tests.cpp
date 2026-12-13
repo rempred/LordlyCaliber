@@ -602,9 +602,12 @@ class EngineTests : public QObject {
         QVERIFY_THROWS_EXCEPTION(Error,model.editLeaderGroup(-1,"Empty",{},256)); QCOMPARE(model.json(),saved);
         QVERIFY_THROWS_EXCEPTION(Error,model.setGroupScore(groupFor(24),beasts,101)); QCOMPARE(model.json(),saved);
         restore.apply(legacy,256); QCOMPARE(restore.json(),legacy); QCOMPARE(restore.runtime(),runtime);
-        // Old exported metadata must still authenticate byte-for-byte, without new fields being inserted.
-        const quint32 at=0x2800000; auto stored=rom.bytes(); stored.resize(at); stored.append(restore.storage());
-        stored.replace(Persuasion::ownerOffset,Persuasion::ownerSize,restore.owner(at,restore.storage().size()));
+        const auto tools = qEnvironmentVariable("LORDLY_N64_TOOLCHAIN");
+        if (tools.isEmpty()) QSKIP("N64 compiler required for the persuasion fixture");
+        QTemporaryDir work;
+        Compiler compiler(tools);
+        compiler.authenticate();
+        const auto stored = rebuildPersuasion(rom, restore, compiler, work.path());
         auto reopened=Persuasion::load(Rom::fromBytes(stored));
         QVERIFY2(reopened.unavailable().isEmpty(),qPrintable(reopened.unavailable())); QCOMPARE(reopened.json(),legacy);
     }
@@ -723,7 +726,7 @@ class EngineTests : public QObject {
             QJsonArray samples;
             const quint32 at=0x2800000;
             auto sample=[&](const Persuasion &model,bool retail) {
-                samples << QJsonObject{{"retail",retail},{"owner",QString::fromLatin1(model.owner(at,model.storage().size()).toBase64())},
+                samples << QJsonObject{{"retail",retail},{"owner",QString::fromLatin1(rebuildPersuasion(rom, model, combatCompiler, combatWork.path()).mid(Persuasion::ownerOffset, Persuasion::ownerSize).toBase64())},
                     {"runtime",QString::fromLatin1(model.runtime().toBase64())},{"key",int(at-0x594280)},{"table",model.json()}};
             };
             sample(persuasion,true);
@@ -741,8 +744,7 @@ class EngineTests : public QObject {
             QVERIFY_THROWS_EXCEPTION(Error,persuasion.addLeader(0xa5));
             QVERIFY_THROWS_EXCEPTION(Error,persuasion.setScore(5,group,101));
             QCOMPARE(persuasion.json(),saved);
-            auto stored=rom.bytes(); stored.resize(at); stored.append(persuasion.storage());
-            stored.replace(Persuasion::ownerOffset,Persuasion::ownerSize,persuasion.owner(at,persuasion.storage().size()));
+            auto stored = rebuildPersuasion(rom, persuasion, combatCompiler, combatWork.path());
             const auto reopened=Persuasion::load(Rom::fromBytes(stored));
             QVERIFY2(reopened.unavailable().isEmpty(),qPrintable(reopened.unavailable())); QCOMPARE(reopened.json(),saved);
             stored[at+20]^=1;
@@ -971,7 +973,9 @@ class EngineTests : public QObject {
                 {"unchangedReexport",true},{"runtimePlayerSquads",30}}).toJson());
             report.close();
             const auto privateCapture=root.filePath("runs/story-battery-captures-20261009/captures/OgreBattle64-96263551AD85189E8C9970E6439FF508/OgreBattle64__20261009T210433.942885Z.sra");
-            if(!QFileInfo::exists(privateCapture)&&!QFileInfo::exists(QDir(work).filePath("full-army-inputs/populated-1.bin"))) {
+            const auto fixtures = qEnvironmentVariable("LORDLY_CAPACITY_SAVE_FIXTURES",
+                                                       QDir(work).filePath("full-army-inputs"));
+            if (!QFileInfo::exists(privateCapture) && !QFileInfo::exists(QDir(fixtures).filePath("populated-1.bin"))) {
                 qInfo().noquote()<<"30 squads / 150 members exported; reopen and unchanged rebuild agree; 30 relocated player squads readable. Candidate:"<<outputPath;
                 QSKIP("Private capture fixture required for full-army MIPS save probe");
             }
@@ -2662,24 +2666,17 @@ class EngineTests : public QObject {
             QTemporaryDir build;
             Compiler compiler(tools);
             compiler.authenticate();
-            const QMap<QString, quint32> symbols{{"lc_custom_state", 0x8018a9e0},
-                                                 {"lc_custom_index", 0x2800000},
-                                                 {"lc_staged_scenario", 0x8018f481},
-                                                 {"lc_character_records", 0x80195560},
-                                                 {"lc_source_records", 0x801971f0},
-                                                 {"lc_dma_read", 0x8009da50},
-                                                 {"lc_random", 0x80092a60},
-                                                 {"lc_character_create", 0x801d0840},
-                                                 {"lc_actor_at_index", 0x801c8fe8},
-                                                 {"lc_persuasion_filter_a", 0x801c8e30},
-                                                 {"lc_persuasion_filter_b", 0x801c8e9c},
-                                                 {"lc_persuasion_filter_c", 0x801c8e64},
-                                                 {"lc_persuasion_filter_d", 0x801c8e80},
-                                                 {"lc_persuasion_eligible", 0x801c8b68},
-                                                 {"lc_persuasion_random", 0x8009c7cc}};
+            auto symbols = customEncounterServices();
+            symbols["lc_custom_state"] = 0x8018a9e0;
+            symbols["lc_custom_index"] = 0x2800000;
+            auto headers = gameHeaders({"common/types.h", "game/battle_scene.h", "game/battle_roster_record.h",
+                                        "game/battle_roster_types.h", "game/army_records.h", "game/character_record.h"});
+            QFile rewards(":/game/encounters/rewards.h");
+            QVERIFY(rewards.open(QIODevice::ReadOnly));
+            headers["custom.h"] = header.readAll();
+            headers["rewards.h"] = rewards.readAll();
             const auto module =
-                compiler.compileModule(source.readAll(), build.path(), "custom_core", 0x801897d0,
-                                       {{"custom.h", header.readAll()}}, symbols);
+                compiler.compileModule(source.readAll(), build.path(), "custom_core", 0x801897d0, headers, symbols);
             QVERIFY(module.address + module.bytes.size() <= symbols["lc_custom_state"]);
             QJsonObject entries, bindings;
             for (auto it = module.entries.begin(); it != module.entries.end(); ++it)
@@ -2901,7 +2898,7 @@ class EngineTests : public QObject {
             QTemporaryDir build, folder;
             Compiler compiler(tools);
             compiler.authenticate();
-            QCOMPARE(compileEncounterOwner(compiler, "rewards", CreatureRewards::definitions(0, false),
+            QCOMPARE(compiler.compileAcceptedOwner(CreatureRewards::ownerOffset,
                                              build.path(), "reward_retail"), rom.bytes().mid(0x101ddc, 4388));
             QCOMPARE(rebuild(project, tools, build.path()).image, rom.bytes());
             auto model = *project.encounters();
@@ -3062,7 +3059,7 @@ class EngineTests : public QObject {
             QTemporaryDir build;
             Compiler compiler(tools);
             compiler.authenticate();
-            QCOMPARE(compileEncounterOwner(compiler, "dispatcher", rate.assemblyDefinitions(false),
+            QCOMPARE(compiler.compileAcceptedOwner(EncounterRate::romOffset,
                                              build.path(), "global_retail"), original);
             QJsonArray variants{QJsonObject{{"name", "retail"},
                                             {"rate", retail},
@@ -3078,12 +3075,12 @@ class EngineTests : public QObject {
             QByteArray last;
             for (int i = 0; i < cases.size(); ++i) {
                 rate.apply(cases[i]);
-                const auto code = compileEncounterOwner(compiler, "dispatcher", rate.assemblyDefinitions(),
+                const auto code = compileDispatcher(compiler, rate, 0,
                                                          build.path(), QString("global_native_%1").arg(i));
                 QCOMPARE(code.size(), EncounterRate::codeSize);
-                for (int at = 0; at < code.size(); ++at)
-                    if (!(at >= 0x188 && at < 0x190) && !(at >= 0x198 && at < 0x1d0))
-                        QCOMPARE(code[at], original[at]);
+                QCOMPARE(sha256(code.first(EncounterRate::policyOffset) + QByteArray(28, 0)),
+                         EncounterRate::catalog()["compiledSha256"].toString().toLatin1());
+                QCOMPARE(u16(code, 0x13c0a8 - EncounterRate::romOffset + 2), quint16(0x7e18));
                 auto image = rom.bytes();
                 image.replace(EncounterRate::romOffset, code.size(), code);
                 QCOMPARE(EncounterRate::load(Rom::fromBytes(image)).json(), cases[i]);

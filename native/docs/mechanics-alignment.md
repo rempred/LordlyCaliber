@@ -85,7 +85,7 @@ Executed once in phase 5 (`battle_adjust_side_zero_alignments`, z64 `0x002333B4`
 | `func_0012FBB8` | CLI `read` by symbol | `0x0012FBB8` | `0x801DB478` | Squad average `+0x1B` reader for stronghold takeover Chaos Frame |
 | `func_00041098` | CLI `read` by symbol | `0x00041098` | `0x8016B198` | Consumable item dispatcher (`17` Scroll of Discipline, `18` Urn of Chaos) |
 | `func_00046358` | CLI `read` by symbol | `0x00046358` | `0x80170458` | Alignment band helper (`Chaotic` / `Neutral` / `Lawful` speech & UI) |
-| `alignment-*.s` | `game/tools/alignment-module.s`, `alignment-bootstrap.s` | relocated | relocated | Numeric Alignment readout on squad organization screens (`squadMenuAlignment`) |
+| `display-module.c` | `game/tools/display-module.c`, `display-loader.c` | relocated | relocated | Numeric Alignment readout on squad organization screens (`squadMenuAlignment`) |
 
 ### Verification & Edge Cases
 - **Dead Members Still Pull Convergence Mean**: In `battle_adjust_side_zero_alignments`, dead/petrified non-Soldier squadmates contribute their `+0x34` Alignment to `sum / n`, even though only living, unpetrified members receive the convergence write!

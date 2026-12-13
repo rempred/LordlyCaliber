@@ -32,7 +32,7 @@ target_include_directories(lordly_vadpcm PRIVATE third_party/vadpcm)
 target_link_libraries(lordly_engine PRIVATE lordly_vadpcm)
 target_sources(lordly_engine PRIVATE engine/sound_preview.cpp rebuild/sound_preview_runtime.cpp)
 target_sources(lordly_engine PRIVATE engine/movement_types.cpp engine/movement_runtime.cpp engine/project_movement.cpp rebuild/movement_runtime.cpp game/movement/save-cache.c)
-set_property(SOURCE game/movement/save-cache.c APPEND PROPERTY INCLUDE_DIRECTORIES
+set_property(SOURCE game/movement/save-cache.c game/classes/save-format.c APPEND PROPERTY INCLUDE_DIRECTORIES
   "${CMAKE_CURRENT_SOURCE_DIR}/game/accepted/library/include")
 target_sources(lordly_engine PRIVATE engine/cursor_boundary.cpp rebuild/cursor_boundary.cpp)
 target_sources(lordly_engine PRIVATE engine/weapon_types.cpp engine/personal_names.cpp engine/deleted_content.cpp engine/project_content.cpp engine/day_night_transforms.cpp rebuild/day_night_runtime.cpp)
@@ -109,12 +109,24 @@ add_custom_command(OUTPUT "${capacity_patch_sources}"
   DEPENDS tools/lib/capacity-patches.cjs tools/lib/accepted-member.cjs game/accepted/rom-owners.json
     ${accepted_effect_inputs} game/scenarios/capacity/patches.json game/scenarios/capacity/recovery.c
   COMMENT "Selecting capacity C owners from verified translation units" VERBATIM)
+set(display_sources "${CMAKE_CURRENT_BINARY_DIR}/display-patches.json")
+add_custom_command(OUTPUT "${display_sources}"
+  COMMAND "${NODE_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tools/lib/display-patches.cjs" "${display_sources}"
+  DEPENDS tools/lib/display-patches.cjs tools/lib/capacity-patches.cjs tools/lib/accepted-member.cjs
+    game/accepted/rom-owners.json ${accepted_effect_inputs}
+  COMMENT "Selecting display callers from verified translation units" VERBATIM)
+set(encounter_sources "${CMAKE_CURRENT_BINARY_DIR}/encounter-patches.json")
+add_custom_command(OUTPUT "${encounter_sources}"
+  COMMAND "${NODE_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tools/lib/encounter-patches.cjs" "${encounter_sources}"
+  DEPENDS game/encounters/custom-owners/catalog.json tools/lib/encounter-patches.cjs tools/lib/capacity-patches.cjs tools/lib/accepted-member.cjs
+    game/accepted/rom-owners.json ${accepted_effect_inputs}
+  COMMENT "Selecting encounter callers from verified translation units" VERBATIM)
 add_library(lordly_generated_blobs STATIC)
 set_target_properties(lordly_generated_blobs PROPERTIES AUTOMOC OFF AUTORCC OFF)
 target_link_libraries(lordly_generated_blobs PRIVATE Qt6::Core)
 qt_add_resources(lordly_generated_blobs lordly_generated_blobs_res PREFIX "/generated"
   BASE "${CMAKE_CURRENT_BINARY_DIR}"
-  FILES "${capacity_patch_sources}" "${class_patch_sources}" "${runtime_producers}" "${export_owner_catalog}" "${accepted_effect_binary}" "${accepted_rom_binary}")
+  FILES "${encounter_sources}" "${display_sources}" "${capacity_patch_sources}" "${class_patch_sources}" "${runtime_producers}" "${export_owner_catalog}" "${accepted_effect_binary}" "${accepted_rom_binary}")
 target_link_libraries(lordly_engine PRIVATE lordly_generated_blobs)
 target_sources(lordly_engine PRIVATE rebuild/accepted_rom.cpp)
 target_sources(lordly_engine PRIVATE engine/name_tables.cpp)
@@ -138,8 +150,7 @@ lordly_embed_engine_files(${capacity_c_sources} game/scenarios/capacity/owners.j
   game/scenarios/capacity-suspend-load.c game/scenarios/capacity-suspend-save.c
   game/scenarios/capacity-references.json game/scenarios/capacity-save-owners.json
   game/scenarios/capacity-bounds.json game/scenarios/capacity/patches.json
-  game/scenarios/capacity/member.h game/scenarios/capacity/battle-members.h
-  game/scenarios/capacity/selection.h)
+  game/scenarios/capacity/member.h game/scenarios/capacity/battle-members.h)
 target_include_directories(lordly_engine PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
 target_sources(lordly_engine PRIVATE rebuild/weapon_status.cpp)
 target_sources(lordly_engine PRIVATE engine/status_rules.cpp engine/recovery_store.cpp engine/leader_affinity.cpp engine/persuasion.cpp rebuild/persuasion.cpp)
@@ -165,6 +176,7 @@ target_sources(lordly_engine PRIVATE engine/change_report.cpp engine/project_ref
 target_sources(lordly_engine PRIVATE engine/sprite_library.cpp engine/sprite_sources.cpp engine/sprite_colors.cpp)
 target_sources(lordly_engine PRIVATE engine/image_colors.cpp)
 target_sources(lordly_engine PRIVATE engine/story_routes.cpp engine/scenario_seeder.cpp)
+lordly_embed_engine_files(game/campaign/new-campaign.c game/campaign/retail-event-gate.c game/campaign/story-event-vm.c)
 target_sources(lordly_engine PRIVATE engine/campaign_map.cpp engine/campaign_art.cpp engine/campaign_script.cpp engine/new_campaign.cpp rebuild/new_campaign_runtime.cpp)
 qt_add_resources(lordly_engine scenario_seeder PREFIX "/" BASE . FILES game/seeder/story-start.sra game/seeder/default-army.sra game/seeder/mission-labels.json)
 target_sources(lordly_engine PRIVATE engine/sprite_video.cpp engine/sprite_apng.cpp engine/sprite_webm.cpp engine/sprite_frames_zip.cpp engine/pose_preview.cpp)
@@ -172,9 +184,10 @@ if(WIN32)
   target_link_libraries(lordly_engine PRIVATE mfuuid ole32)
 endif()
 lordly_embed_engine_files(game/tools/high-attack.json game/tools/high-attack-hooks.s game/tools/high-attack-bootstrap.s game/tools/high-attack-continuation.s game/tools/high-attack-module.s)
-lordly_embed_engine_files(game/tools/displays.json game/tools/display-hook.s game/tools/luck-bootstrap.s game/tools/luck-module.s game/tools/luck-templates.s game/tools/alignment-bootstrap.s game/tools/alignment-module.s game/tools/alignment-templates.s)
+lordly_embed_engine_files(game/tools/displays.json game/tools/display-loader.c
+  game/tools/display-module.c game/tools/display-templates.c)
 lordly_embed_engine_files(game/tools/experience.json game/tools/experience.c game/tools/game-rules.json game/tools/clock.c game/tools/goth-settlement.c game/tools/goth-owner.json game/tools/training-constructor.c game/tools/reserve-xp.c)
-lordly_embed_engine_files(game/tools/chaos.json game/tools/chaos-bootstrap.s game/tools/chaos-continuation.s game/tools/chaos-module.s game/tools/chaos-title-list.s)
+lordly_embed_engine_files(game/tools/chaos.json game/tools/chaos-module.c game/tools/chaos-plate.c)
 target_sources(lordly_engine PRIVATE engine/background_image.cpp engine/huff_image.cpp)
 target_sources(lordly_engine PRIVATE engine/scene_images.cpp engine/raw_image.cpp)
 target_sources(lordly_engine PRIVATE engine/scene_background_edit.cpp)
@@ -310,11 +323,11 @@ lordly_embed_engine_files(game/consumables/item-context.h game/consumables/tree.
 target_sources(lordly_engine PRIVATE engine/encounters.cpp engine/encounter_rate.cpp)
 target_sources(lordly_engine PRIVATE engine/creature_rewards.cpp rebuild/creature_rewards.cpp)
 target_sources(lordly_engine PRIVATE engine/scenario_rates.cpp rebuild/scenario_rates.cpp)
-lordly_embed_engine_files(game/encounters/rewards-hook-0.s game/encounters/rewards.json)
+lordly_embed_engine_files(game/encounters/rewards.json game/encounters/rewards.h game/encounters/dispatcher.c)
 target_sources(lordly_engine PRIVATE engine/squad_members.cpp engine/custom_runtime.cpp engine/custom_squads.cpp rebuild/custom_encounters.cpp)
-lordly_embed_engine_files(game/encounters/custom.c game/encounters/custom.h game/encounters/custom-sites.s)
+lordly_embed_engine_files(game/encounters/custom.c game/encounters/custom.h)
 lordly_embed_engine_files(game/encounters/custom-owners/catalog.json)
-lordly_embed_engine_files(game/encounters/dispatcher-hook-0.s game/encounters/dispatcher-hook-1.s game/encounters/dispatcher-hook-2.s game/encounters/dispatcher.json)
+lordly_embed_engine_files(game/encounters/dispatcher.json)
 lordly_embed_engine_files(game/encounters/labels.json)
 lordly_embed_engine_files(game/consumables/effects.json game/consumables/effects.c game/consumables/effects-c.json)
 lordly_embed_engine_files(game/shops/owners.json game/shops/stock.c game/shops/selection-guard.c game/shops/consumers.json game/shops/func_001977E0.c game/shops/func_001989C4.c game/shops/func_001994B4.c game/shops/func_0019A294.c)

@@ -5,16 +5,7 @@
 #include "game/battle_roster_types.h"
 
 #ifdef LC_CAPACITY_CUSTOM
-/* The custom encounter ABI declares its own short integer names. */
-#define u8 CustomU8
-#define u16 CustomU16
-#define u32 CustomU32
-#define s32 CustomS32
 #include "custom.h"
-#undef u8
-#undef u16
-#undef u32
-#undef s32
 #endif
 
 extern unsigned short lc_enemy_soldier_max_hp;
@@ -73,7 +64,7 @@ void lc_capacity_neutral_construct(void)
     source->flags = 0x81;
     if (special) level += 15;
 #ifdef LC_CAPACITY_CUSTOM
-    if (lc_custom_materialize((u8 *)source, level)) return;
+    if (lc_custom_materialize((SquadRecord *)source, level)) return;
 #endif
     handle = lc_enemy_allocate(class_id == 1 ? LC_MEMBER_SOLDIER : LC_MEMBER_ORDINARY);
     /* Never index record0 after a corrupt/exhausted pool. Valid full armies have

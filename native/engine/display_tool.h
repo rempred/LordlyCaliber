@@ -4,7 +4,7 @@
 namespace lordly {
 class DisplayTool {
   public:
-    enum class Installation { Retail, Legacy, Native, Unknown };
+    enum class Installation { Retail, Native, Unknown };
     static DisplayTool load(const Rom &, ToolLabel);
     static QJsonObject definition(ToolLabel);
     static void validateCompiled(const QJsonObject &site, const QByteArray &, bool enabled);

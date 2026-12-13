@@ -19,9 +19,9 @@ static void validate(const CreatureReward &row) {
     for (int i = 0; i < 3; ++i) {
         const auto raw = row.outcomes[i], id = raw & 0x7fff;
         if (raw < 0 || raw > 65535 || (raw && (id == 0 || id > ((raw & 0x8000) ? 510 : 44))))
-            throw Error("Reward must be None, equipment 1–510, or consumable 1–44");
+            throw Error("Reward must be None, equipment 1-510, or consumable 1-44");
         if (row.weights[i] < 0 || row.weights[i] > 65535)
-            throw Error("Reward weights must be 0–65535");
+            throw Error("Reward weights must be 0-65535");
         total += row.weights[i];
     }
     if (!total)
@@ -53,12 +53,9 @@ QJsonObject CreatureRewards::catalog() {
         throw Error("Missing creature reward source catalog");
     return QJsonDocument::fromJson(file.readAll()).object();
 }
-QMap<QString, quint32> CreatureRewards::services() {
-    QMap<QString, quint32> result;
-    const auto calls = catalog()["calls"].toObject();
-    for (auto it = calls.begin(); it != calls.end(); ++it)
-        result[it.key()] = quint32(it.value().toDouble());
-    return result;
+QByteArray CreatureRewards::verifiedCode(const QByteArray &code, const QMap<QString, quint32> &entries) {
+    const QMap<QString, quint32> services{{"lc_read_rewards", 0x8009da50}, {"lc_roll_reward", 0x80092a60}};
+    return verifiedEncounterCalls(code, catalog(), entries.isEmpty() ? services : entries);
 }
 std::optional<quint32> CreatureRewards::placement(const Rom &rom) {
     rom.requireSupported();
@@ -73,8 +70,7 @@ std::optional<quint32> CreatureRewards::placement(const Rom &rom) {
     }
     validateArtOwnerLinks(rom, ownerOffset, ownerSize);
     auto code = canonicalArtOwner(MissionTables::canonicalCode(rom,ownerOffset,ownerSize), ownerOffset);
-    if (const auto custom = CustomPlacement::read(rom))
-        code = custom->canonicalReferences(code, ownerOffset);
+    const auto custom = CustomPlacement::read(rom);
     const auto header = rom.bytes().mid(descriptorOffset, descriptorSize);
     if (!header.startsWith("LC05REWD")) {
         if (sha256(code) != spec["retailSha256"].toString().toLatin1())
@@ -85,18 +81,19 @@ std::optional<quint32> CreatureRewards::placement(const Rom &rom) {
         u32(header, 20) != count || u32(header, 24) != rowSize ||
         header.mid(36, 24) != QByteArray(24, 0) || u32(header, 60) != crc32(header.first(60)))
         throw Error("Damaged creature reward descriptor");
+    code = verifiedCode(code, custom ? custom->entries : QMap<QString, quint32>{});
     const auto offset = u32(header, 12);
     if (offset < 0x2800000 || offset % 16 || quint64(offset) + dataSize > 0x4000000 ||
         quint64(offset) + dataSize > quint64(rom.bytes().size()) ||
         crc32(rom.bytes().mid(offset, dataSize)) != u32(header, 28) ||
         crc32(code) != u32(header, 32))
         throw Error("Creature reward data or source differs from its declared allocation");
-    if (u32(code, 0x10245c - ownerOffset) != (0x3c040000U | (offset >> 16)) ||
-        u32(code, 0x102460 - ownerOffset) != (0x34840000U | (offset & 65535)))
+    if (u32(code, 0x10245c - ownerOffset) != (0x3c040000U | ((offset + 0x8000U) >> 16)) ||
+        u32(code, 0x102460 - ownerOffset) != (0x24840000U | (offset & 65535)))
         throw Error("Creature reward selector references a different allocation");
     put16(code, 0x10245e - ownerOffset, 0);
     put16(code, 0x102462 - ownerOffset, 0);
-    if (sha256(code) != spec["nativeMaskedSha256"].toString().toLatin1())
+    if (sha256(code) != spec["compiledSha256"].toString().toLatin1())
         throw Error("Creature reward source changed outside its rebuild");
     return offset;
 }
@@ -152,7 +149,7 @@ CreatureRewards CreatureRewards::load(const Rom &rom) {
 }
 const CreatureReward &CreatureRewards::row(int id) const {
     if (id < 0 || id >= count)
-        throw Error("Creature reward class ID must be 0–255");
+        throw Error("Creature reward class ID must be 0-255");
     return rows_[id];
 }
 void CreatureRewards::setRow(int id, const CreatureReward &value) {
@@ -244,12 +241,5 @@ int CreatureRewards::changedRows() const {
         if (rows_[id] != original_[id])
             ++changed;
     return changed;
-}
-QByteArray CreatureRewards::definitions(quint32 offset, bool native) {
-    return QString(".equ LC_NATIVE_REWARDS,%1\n.equ LC_REWARDS_HI,%2\n.equ LC_REWARDS_LO,%3\n")
-        .arg(native ? 1 : 0)
-        .arg(offset >> 16)
-        .arg(offset & 65535)
-        .toLatin1();
 }
 } // namespace lordly

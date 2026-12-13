@@ -1,5 +1,11 @@
 #include "rebuild/scene_logic.h"
 #include "engine/class_data.h"
+#include "rebuild/compiler.h"
+#include "rebuild/tu_patch_compiler.h"
+#include "engine/rom.h"
+#include <QByteArray>
+#include <QJsonObject>
+#include <QSet>
 #include <QFile>
 #include <QJsonDocument>
 #include <QJsonArray>
@@ -47,19 +53,22 @@ bool hasSceneLogicRuntime(const Rom &rom){
 }
 CompiledModule buildSceneLogicRuntime(const Compiler &compiler,const QString &dir,quint32 address,quint32 get,quint32 set){
     if(!get||!set)throw Error("Scene story flags require saved flag services");
-    const auto config=QJsonDocument::fromJson(read(":/game/director/story-logic.json")).object();
-    QMap<QString,quint32> symbols;const auto bindings=config["bindings"].toObject();
-    for(auto i=bindings.begin();i!=bindings.end();++i)symbols[i.key()]=quint32(i->toInteger());
-    symbols["lc_scene_flag_get"]=get;symbols["lc_scene_flag_set"]=set;
-    symbols["lc_original_scene_poses"]=0x80230fd4U;
-    symbols["lc_scene_sprite_motion"]=0x80300000U;
-    auto module=compiler.compileModule(read(":/game/director/story-logic.c"),dir,"scene_story_logic",address+32,{},symbols,true);
+    TuPatch patch{quint32(originalStart)};
+    if (address >= 0x80400000U - 32) throw Error("Scene dispatcher exceeds permanent storage");
+    patch.expansion = TuPatch::Allocation{address + 32, 0x80400000U - address - 32};
+    patch.relocate = [](quint32 value) { return value; };
+    patch.entries = {{"lc_scene_flag_get", get}, {"lc_scene_flag_set", set},
+                     {"lc_original_scene_poses", 0x80230fd4U}};
+    patch.data["lc_scene_sprite_motion"] = address + 32;
+    const auto source = read(":/game/director/story-logic.c");
+    auto module = compiler.compileTuPatch(source, dir, "scene_story_logic", patch);
     const auto length=module.bytes.size();const auto dataOffset=(length+15)&~15;
-    symbols["lc_scene_sprite_motion"]=address+32+quint32(dataOffset);
-    module=compiler.compileModule(read(":/game/director/story-logic.c"),dir,"scene_story_logic",address+32,{},symbols,true);
+    patch.data["lc_scene_sprite_motion"] = address + 32 + quint32(dataOffset);
+    module = compiler.compileTuPatch(source, dir, "scene_story_logic", patch);
     if(module.bytes.size()!=length)throw Error("Scene runtime layout changed during relocation");
     if(module.entries.value("func_00284288")!=address+32)throw Error("Unexpected scene dispatcher layout");
     QByteArray header(32,0);header.replace(0,8,"LCSCLOG1");put32(header,8,1);put32(header,12,quint32(module.bytes.size()));put32(header,16,crc32(module.bytes));
+    const auto config=QJsonDocument::fromJson(read(":/game/director/story-logic.json")).object();
     header.replace(20,8,QByteArray::fromHex(config["originalPrologue"].toString().toLatin1()));
     put32(header,28,module.entries.value("lc_scene_sprites_update"));
     // Original prologue is authenticated against the complete owner on install.

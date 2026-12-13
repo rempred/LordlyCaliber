@@ -17,8 +17,7 @@ QByteArray rebuildCreatureRewards(const Rom &rom, const CreatureRewards &rewards
     const auto data = compiler.compileData(rows, directory, "creature_reward_rows");
     if (data != rows)
         throw Error("Compiled creature rewards differ from their authored rows");
-    const auto code = compileEncounterOwner(compiler, "rewards", CreatureRewards::definitions(offset),
-                                             directory, "creature_reward_owner");
+    const auto code = compileRewards(compiler, offset, directory);
     if (code.size() != CreatureRewards::ownerSize)
         throw Error("Creature reward source exceeds its original owner");
     auto image = rom.bytes();
@@ -34,7 +33,7 @@ QByteArray rebuildCreatureRewards(const Rom &rom, const CreatureRewards &rewards
     put32(header, 20, CreatureRewards::count);
     put32(header, 24, CreatureRewards::rowSize);
     put32(header, 28, crc32(data));
-    put32(header, 32, crc32(code));
+    put32(header, 32, crc32(CreatureRewards::verifiedCode(code)));
     put32(header, 60, crc32(header.first(60)));
     image.replace(CreatureRewards::descriptorOffset, header.size(), header);
     if (CreatureRewards::load(Rom::fromBytes(image)).json() != rewards.json())

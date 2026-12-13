@@ -8,7 +8,7 @@ QByteArray rebuildScenarioRates(const Rom &rom, const ScenarioRates &rates,
     const auto prior = ScenarioRates::placement(rom);
     EncounterRate::load(rom);
     if (!rates.hasOverrides()) {
-        const auto code = compileEncounterOwner(compiler, "dispatcher", global.assemblyDefinitions(),
+        const auto code = compileDispatcher(compiler, global, 0,
                                                  directory, "global_only_dispatcher");
         if (code.size() != EncounterRate::codeSize)
             throw Error("Global dispatcher exceeds its original function");
@@ -37,7 +37,7 @@ QByteArray rebuildScenarioRates(const Rom &rom, const ScenarioRates &rates,
     const auto data = compiler.compileData(expected, directory, "scenario_rates");
     if (data != expected)
         throw Error("Compiled scenario rates disagree with the project");
-    const auto code = compileEncounterOwner(compiler, "dispatcher", ScenarioRates::definitions(offset),
+    const auto code = compileDispatcher(compiler, global, offset,
                                              directory, "scenario_dispatcher");
     if (code.size() != EncounterRate::codeSize)
         throw Error("Scenario dispatcher exceeds its original function");

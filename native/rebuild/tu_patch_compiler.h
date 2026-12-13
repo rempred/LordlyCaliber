@@ -25,7 +25,10 @@ struct TuPatch {
     QMap<QString, quint32> data; // Relocated data or additional named RAM objects.
     bool verifyTables = false;
     bool inlineTables = false;
+    // Rebuild switch targets within the member's authenticated table allocation.
+    bool rebuildTables = false;
     // Apply an allocation map to authenticated TU imports before linking.
     std::function<quint32(quint32)> relocate;
+    QMap<QString, quint32> romData; // Cartridge offsets for linked DMA sources.
 };
 } // namespace lordly

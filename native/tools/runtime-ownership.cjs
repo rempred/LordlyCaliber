@@ -63,6 +63,9 @@ function claims(){
  add('consumable-trees','item executor',0x41098,1380);
  for(const owner of read('consumables/tree-owners.json').owners)
   for(const part of owner.parts)if(part.code)add('consumable-trees',owner.name,part.start,part.size);
+ // The C variants retain the same data imports at these additional locations.
+ for(const at of [0x13c2ac,0x13c2b0,0x2163d0,0x2163d8,0x2163e4,0x2163ec])
+   add('capacity-references','configured encounter pool reference',at,4);
  for(const row of read('scenarios/capacity-references.json').owners)
   for(const ref of row.references){
    add('capacity-references',row.start.toString(16),ref.high,4);
@@ -111,14 +114,9 @@ function claims(){
   for(const address of use.slice(1))add('scenario-battlefields','native resource directory reference',parseInt(address,16),4);
  }
  if(!rootPairs)throw Error('Independent battlefield resource hook declarations were not collected');
- const gateSource=fs.readFileSync(path.resolve(root,'../rebuild/retail_event_gate_runtime.cpp'),'utf8');
- const gate=gateSource.match(/constexpr\s+quint32\s+slot\s*=\s*(0x[\da-f]+)/i);
- if(!gate)throw Error('Editable event-VM dispatch declaration changed');
- add('retail-event-gates','opcode8 dispatch slot',parseInt(gate[1],16),4);
- const campaignSource=fs.readFileSync(path.resolve(root,'../rebuild/new_campaign_runtime.cpp'),'utf8');
- const campaignSlot=campaignSource.match(/constexpr\s+quint32\s+dispatch\s*=\s*(0x[\da-f]+)/i);
- if(!campaignSlot)throw Error('New Campaign dispatch declaration changed');
- add('new-campaign','opcode9 dispatch slot',parseInt(campaignSlot[1],16),4);
+ const vm=read('accepted/rom-owners.json').sources.find(t=>t.targetRanges.story_event_run_program);
+ for(const part of vm.parts.filter(p=>p.symbol==='story_event_run_program'))
+  add('story-event-vm',part.code?'story event interpreter':'opcode dispatch table',part.start,part.size);
  const settlementOwners=read('tools/goth-owner.json'),settlement=settlementOwners.retail;
  const settlementWords=new Set();
  for(const variant of [settlementOwners.plain,settlementOwners.reserve])

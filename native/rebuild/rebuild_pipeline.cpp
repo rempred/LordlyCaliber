@@ -187,7 +187,7 @@ class RebuildPipeline {
     std::optional<CustomRuntimeBuild> custom;
     std::optional<MovementPlacement> movementPlacement;
     std::optional<CursorBoundary> cursorBoundary;
-    quint32 campaignBridge = 0, eventGateBridge = 0, sceneLogicEntry = 0;
+    quint32 campaignAction = 0, eventGateLookup = 0, sceneLogicEntry = 0;
     quint32 battlefieldModelAddress = 0, missionTableAddress = 0, bodyHeight = 0;
 };
 
@@ -410,24 +410,10 @@ void RebuildPipeline::prepareClasses() {
 }
 
 void RebuildPipeline::prepareRuntime() {
-    const auto priorGateAddress = u32(p.rom().bytes(), 0x66654);
-    priorEventGates =
-        priorClassPlacement && priorGateAddress >= priorClassPlacement->residentAddress + 8 &&
-        quint64(priorGateAddress) <
-            quint64(priorClassPlacement->residentAddress) + priorClassPlacement->residentBytes &&
-        p.rom().bytes().mid(priorGateAddress - ClassPlacement::residentDelta - 8, 8) ==
-            QByteArray("LCGATE01", 8);
-    if (priorEventGates)
-        p.loadSceneEvents();
-    const quint32 priorCampaignBridge = p.rom().revision() ? 0 : u32(p.rom().bytes(), 0x66658);
-    priorCampaign = priorClassPlacement &&
-                    priorCampaignBridge >= priorClassPlacement->layout.indexBase + 8 &&
-                    priorCampaignBridge < priorClassPlacement->layout.end &&
-                    p.rom().bytes().mid(priorClassPlacement->dataRomOffset + priorCampaignBridge -
-                                            priorClassPlacement->layout.indexBase - 8,
-                                        8) == "LCSTART1";
-    if (priorCampaign)
-        p.loadSceneEvents();
+    const auto priorVm = p.rom().revision() ? 0 : eventVmFeatures(p.rom().bytes());
+    priorEventGates = priorVm & 1;
+    priorCampaign = priorVm & 2;
+    if (priorVm) p.loadSceneEvents();
     campaignStart = prepareNewCampaign(p);
     retailEventGates =
         p.sceneEvents() && RetailEventGate::needsRuntime(p.sceneEvents()->flagEdits());
@@ -595,7 +581,7 @@ void RebuildPipeline::addEncountersAndExperience() {
                                  "inside the original dispatcher";
             } else if (p.encounters()->globalRate().modified()) {
                 const auto &rate = p.encounters()->globalRate();
-                const auto code = compileEncounterOwner(compiler, "dispatcher", rate.assemblyDefinitions(),
+                const auto code = compileDispatcher(compiler, rate, 0,
                                                          directory, "encounter_dispatcher");
                 if (code.size() != EncounterRate::codeSize)
                     throw Error("Encounter dispatcher exceeds its original allocation");
@@ -809,8 +795,8 @@ void RebuildPipeline::addClassRuntime() {
                 residentBuilder = [&, priorBuilder](quint32 address, quint32 capacity) {
                     const auto gate = buildRetailEventGateRuntime(compiler, directory, address);
                     auto bytes = gate.bytes;
-                    eventGateBridge = gate.entries.value("lc_event_gate_bridge");
-                    if (!eventGateBridge || bytes.isEmpty() || bytes.size() % 16 || quint32(bytes.size()) > capacity)
+                    eventGateLookup = gate.entries.value("lc_event_gate_lookup");
+                    if (!eventGateLookup || bytes.isEmpty() || bytes.size() % 16 || quint32(bytes.size()) > capacity)
                         throw Error("The editable event condition helper exceeds resident storage");
                     if (priorBuilder) bytes += priorBuilder(address + quint32(bytes.size()), capacity - quint32(bytes.size()));
                     return bytes;
@@ -883,7 +869,7 @@ void RebuildPipeline::addClassRuntime() {
             movementPlacement=classes.movement;
             cursorBoundary=classes.cursorBoundary;
             missionTableAddress = classes.missionTableAddress;
-            campaignBridge=classes.campaignBridge;
+            campaignAction=classes.campaignAction;
             sceneLogicEntry=classes.sceneLogic;
             classes.removeResident = (priorCustom.has_value() && !customSquads) ||
                                      (priorEventGates && !retailEventGates);
@@ -1415,15 +1401,11 @@ void RebuildPipeline::addWorldAndMissionRuntime() {
     exportPlan.add("world-map-runtime", {"world-map", "events", "day-night-transforms"}, [this](QByteArray &image) {
         if(!p.rom().revision())image = rebuildCampaignRuntime(p,image,compiler,directory);
     }, exportOwners("world-map-runtime"));
-    exportPlan.add("event-gates", {"class-runtime", "world-map-runtime"}, [this](QByteArray &image) {
-        if (retailEventGates || priorEventGates) {
-            linkRetailEventGateRuntime(image, eventGateBridge, p.rom());
-            result.report << (retailEventGates ? "Linked editable conditions into original event branches"
-                                             : "Restored the native event dispatcher after removing custom conditions");
+    exportPlan.add("campaign-start", {"class-runtime", "world-map-runtime"}, [this](QByteArray &image) {
+        if (eventGateLookup || campaignAction || priorEventGates || priorCampaign) {
+            linkEventVm(image, p.rom(), compiler, directory, eventGateLookup, campaignAction);
+            result.report << "Linked story event interpreter and opcode table";
         }
-    }, exportOwners("event-gates"));
-    exportPlan.add("campaign-start", {"class-runtime", "event-gates"}, [this](QByteArray &image) {
-        if(campaignBridge||priorCampaign)linkNewCampaignRuntime(image,campaignBridge,p.rom());
     }, exportOwners("campaign-start"));
     exportPlan.add("mission-runtime", {"army-capacity", "mission-tables", "game-rules", "campaign-start"}, [this](QByteArray &image) {
         if (needsMissionRuntime && !missionRuntime)
@@ -1460,7 +1442,7 @@ void RebuildPipeline::addWorldAndMissionRuntime() {
     exportPlan.add("movement", {"class-runtime", "army-capacity", "mission-tables", "game-rules", "cursor-boundaries"}, [this](QByteArray &image) {
         if(movementPlacement){installMovementRuntime(image,*movementPlacement);result.report << "Compiled movement types, terrain costs, speeds and squad priorities";}
     }, exportOwners("movement"));
-    exportPlan.add("scene-logic", {"class-runtime", "event-gates", "campaign-start"}, [this](QByteArray &image) {
+    exportPlan.add("scene-logic", {"class-runtime", "campaign-start"}, [this](QByteArray &image) {
         if(sceneLogicEntry||priorSceneLogic){installSceneLogicRuntime(image,p.rom(),sceneLogicEntry);result.report << "Linked cutscene choices to saved story flags";}
     }, exportOwners("scene-logic"));
 }
