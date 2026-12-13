@@ -1,5 +1,7 @@
 #include "app/attack_audio_editor.h"
+#include "app/attack_effect_assignment.h"
 #include "app/audio_cue_view.h"
+#include "engine/attack_data.h"
 #include "engine/effect_player.h"
 #include "engine/sound_parts.h"
 #include <QComboBox>
@@ -314,7 +316,8 @@ void AttackAudioEditor::chooseAttack(bool replace) {
     auto layout = new QVBoxLayout(&dialog);
     auto source = new QComboBox; source->setObjectName("attackSoundSource");
     for (int id = 1; id < project_->attacks()->entries().size(); ++id)
-        source->addItem(AttackData::displayName(project_->attacks()->entry(id)), id);
+        if (canAssignAttackEffect(*project_, id))
+            source->addItem(AttackData::displayName(project_->attacks()->entry(id)), id);
     source->setCurrentIndex(source->findData(attack_));
     layout->addWidget(new QLabel("Sounds from attack")); layout->addWidget(source);
     auto choices = new SoundSelectionTree; choices->setObjectName("attackSoundChoice");

@@ -1,4 +1,5 @@
 #include "app/attack_effect_editor.h"
+#include "app/attack_effect_assignment.h"
 #include "app/audio_cue_view.h"
 #include "app/attack_audio_editor.h"
 #include "app/sound_output.h"
@@ -10,6 +11,8 @@
 #include "app/recovery_draft.h"
 #include "app/sprite_editor.h"
 #include "engine/animation_file_import.h"
+#include "engine/attack_data.h"
+#include "engine/attack_visual.h"
 #include "engine/effect_player.h"
 #include "engine/image.h"
 #include "engine/image_colors.h"
@@ -64,6 +67,8 @@ AttackEffectEditor::AttackEffectEditor(Project *p, int attack, int classId, QWid
     setWindowTitle("Edit attack effect");
     resize(1100, 850);
     setMinimumSize(1050, 850);
+    if (!canAssignAttackEffect(*p, attack))
+        throw Error("Choose an existing attack or a resolved spell to edit its effect");
     const auto &a = p->attacks()->entry(attack);
     visual_ = a.visual;
     history_ << visual_;
@@ -97,7 +102,8 @@ AttackEffectEditor::AttackEffectEditor(Project *p, int attack, int classId, QWid
         if(existing)model=EffectComposition::fromAsset(*visual_.frames);
         EffectComposer dialog(project_,model,this);
         if(!existing && visual_.frames)dialog.addPiece(*visual_.frames);
-        if(dialog.exec()==QDialog::Accepted){AttackVisual v;v.delay=visual_.delay;v.audio=visual_.audio;v.frames=dialog.asset();record(v);}
+        if (dialog.exec() == QDialog::Accepted)
+            record(replaceVisualSource(visual_, dialog.asset()));
     });});
     auto restore = new QPushButton("Restore original effect");
     restore->setObjectName("restoreAttackEffect");
@@ -564,6 +570,8 @@ void AttackEffectEditor::record(const AttackVisual &v) {
         auto attack = candidate.entry(attack_);
         attack.visual = v;
         candidate.set(attack_, attack); // Check capacity before accepting an unfinished draft.
+        if (v.frames && visual_.nativeEdited())
+            notice_->setText(visualReplacementNotice);
         if (v.frames || v.nativeEffect != visual_.nativeEffect) sourceArtwork_.clear();
         visual_ = v;
         history_.resize(historyIndex_ + 1);
@@ -580,6 +588,9 @@ void AttackEffectEditor::history(int n) {
     const int at = historyIndex_ + n;
     if (at < 0 || at >= history_.size())
         return;
+    notice_->clear();
+    if (history_[at].frames && visual_.nativeEdited())
+        notice_->setText(visualReplacementNotice);
     historyIndex_ = at;
     if (visual_.nativeEffect != history_[at].nativeEffect || history_[at].frames) sourceArtwork_.clear();
     visual_ = history_[at];
@@ -986,10 +997,12 @@ void AttackEffectEditor::chooseArtworkLibrary() {
     replaceArtwork(key, asset.composite(frame));
 }
 void AttackEffectEditor::copyFromAttack(int id) {
+    if (!canAssignAttackEffect(*project_, id) || !canAssignAttackEffect(*project_, attack_))
+        throw Error("Choose existing attacks or resolved spells to copy an effect");
     const auto &source = project_->attacks()->entry(id);
     auto visual = source.visual;
     if (!visual.frames && visual.nativeEffect < 0) {
-        if (u8(source.data, 0) < 2 || AttackData::isTemplate(id))
+        if (u8(source.data, 0) < 2)
             throw Error("Choose an attack with a visual effect");
         visual.nativeEffect = EffectPlayer::retailEffect(source.animation);
     }
@@ -1011,7 +1024,7 @@ void AttackEffectEditor::chooseAttack() {
     const auto &attacks = *project_->attacks();
     for (int id = 1; id < attacks.entries().size(); ++id) {
         const auto &a = attacks.entry(id);
-        if (id == attack_ || AttackData::isTemplate(id) ||
+        if (id == attack_ || !canAssignAttackEffect(*project_, id) ||
             (!a.visual.frames && a.visual.nativeEffect < 0 && u8(a.data, 0) < 2))
             continue;
         auto item = new QListWidgetItem(QString("%1 · ID %2%3")
@@ -1034,21 +1047,10 @@ void AttackEffectEditor::chooseAttack() {
         copyFromAttack(list->currentItem()->data(Qt::UserRole).toInt());
 }
 void AttackEffectEditor::importLibrary(const QString &id) {
-    AttackVisual v;
-    v.delay = visual_.delay;
-    v.audio = visual_.audio;
-    v.frames = project_->sprites().asset(id);
-    v.frames->id = SpriteLibrary::newId();
-    v.validate();
-    record(v);
+    record(replaceVisualSource(visual_, project_->sprites().asset(id)));
 }
 void AttackEffectEditor::importFiles(const QStringList &paths) {
-    AttackVisual v;
-    v.delay = visual_.delay;
-    v.audio = visual_.audio;
-    v.frames = importAnimationFiles(paths);
-    v.validate();
-    record(v);
+    record(replaceVisualSource(visual_, importAnimationFiles(paths)));
 }
 void AttackEffectEditor::resizeFrames() {
     if (!visual_.frames)

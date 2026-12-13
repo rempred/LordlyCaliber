@@ -1,11 +1,13 @@
 #include "app/attack_editor.h"
 #include "app/actor_pose_editor.h"
+#include "app/attack_effect_assignment.h"
 #include "app/attack_effect_editor.h"
 #include "app/content_refresh.h"
 #include "app/custom_content.h"
 #include "app/effect_composer.h"
 #include "app/sound_output.h"
 #include "app/text_workspace.h"
+#include "engine/attack_data.h"
 #include "engine/combat_animation_edit.h"
 #include "engine/sound_preview.h"
 #include <QButtonGroup>
@@ -947,7 +949,7 @@ void AttackEditor::showAttack() {
             auto box = new QComboBox;box->setObjectName(QString("attackSpellLink%1").arg(it.key()));
             box->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
             for (int target = 1; target < attacks.entries().size(); ++target)
-                if (!AttackData::isTemplate(attacks.entry(target).behavior) && u8(attacks.entry(target).data, 0) <= 5)
+                if (canAssignAttackEffect(*project_, target) && u8(attacks.entry(target).data, 0) <= 5)
                     box->addItem(QString("%1 · %2").arg(target).arg(attackName(attacks, target)), target);
             box->setCurrentIndex(box->findData(it.value()));
             spellLinks_->setCellWidget(row, 1, box);
@@ -1530,14 +1532,14 @@ void AttackEditor::editEffect() {
     try {
         const int id = selected();
         const auto before = project_->attacks()->entry(id);
-        if (AttackData::isTemplate(before.behavior)) {
+        if (!canAssignAttackEffect(*project_, id)) {
             notice_->setText("Choose a resolved spell above to edit its visual effect.");
             return;
         }
         AttackEffectEditor dialog(project_, id, previewClass_->currentData().toInt(), this);
         if (dialog.exec() != QDialog::Accepted || dialog.visual() == before.visual)
             return;
-        if (project_->attacks()->entry(id) != before)
+        if (!canAssignAttackEffect(*project_, id) || project_->attacks()->entry(id) != before)
             throw Error("The attack changed while its effect editor was open");
         auto next = *project_->attacks();
         auto edited = before;
@@ -1554,7 +1556,7 @@ void AttackEditor::composeEffect() {
     try {
         const int id = selected();
         const auto before = project_->attacks()->entry(id);
-        if (AttackData::isTemplate(before.behavior)) {
+        if (!canAssignAttackEffect(*project_, id)) {
             notice_->setText("Choose a resolved spell above to compose its visual effect.");
             return;
         }
@@ -1562,11 +1564,15 @@ void AttackEditor::composeEffect() {
         const bool existing = before.visual.frames && EffectComposition::contains(*before.visual.frames);
         if (existing) model = EffectComposition::fromAsset(*before.visual.frames);
         EffectComposer dialog(project_, model, this);
+        if (before.visual.nativeEdited())
+            text(visualReplacementNotice, dialog.layout());
         if (!existing && before.visual.frames) dialog.addPiece(*before.visual.frames);
         if (dialog.exec() != QDialog::Accepted) return;
+        if (!canAssignAttackEffect(*project_, id) || project_->attacks()->entry(id) != before)
+            throw Error("The attack changed while its effect composer was open");
         auto next = *project_->attacks();
         auto edited = before;
-        edited.visual.frames = dialog.asset();
+        edited.visual = replaceVisualSource(before.visual, dialog.asset());
         next.set(id, edited);
         publish(next, "Compose attack visual effect");
     } catch (const std::exception &e) {
@@ -1618,10 +1624,11 @@ void AttackEditor::create(bool copy) {
         source->setObjectName("attackStartingPoint");
         const auto &attacks = *project_->attacks();
         auto kind = choices({{0, "Attack"}, {1, "Spell array"}}, "attackNewKind");
-        auto populate = [source, &attacks](bool array) {
+        auto populate = [this, source, &attacks](bool array) {
         source->clear();
         for (int id = 1; id < attacks.entries().size(); ++id)
-            if (AttackData::isTemplate(attacks.entry(id).behavior) == array)
+            if (!project_->contentDeleted("attacks", id) &&
+                AttackData::isTemplate(attacks.entry(id).behavior) == array)
                 source->addItem(QString("%1 · %2 — %3")
                                     .arg(id)
                                     .arg(attackName(attacks, id),

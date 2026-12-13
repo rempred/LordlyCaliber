@@ -1,7 +1,10 @@
 #include "app/effect_composer.h"
+#include "app/attack_effect_assignment.h"
+#include "app/custom_content.h"
 #include "app/effect_library_editor.h"
 #include "app/recovery_draft.h"
 #include "engine/animation_file_import.h"
+#include "engine/attack_data.h"
 #include <QButtonGroup>
 #include <QCheckBox>
 #include <QComboBox>
@@ -30,6 +33,7 @@
 #include <QUndoStack>
 #include <QVBoxLayout>
 #include <algorithm>
+#include <utility>
 namespace lordly {
 class EffectCanvas : public QWidget {
   public:
@@ -1028,38 +1032,20 @@ void EffectComposer::finish(bool assign) {
         accept();
     });
 }
-namespace {
-class EffectAssignment : public QUndoCommand {
-    Project *project_;
-    QJsonObject before_, after_;
-
-  public:
-    EffectAssignment(Project *p, const QJsonObject &after)
-        : QUndoCommand("Assign composed effect"), project_(p), before_(p->attacks()->json()),
-          after_(after) {}
-    void undo() override {
-        project_->setAttacks(before_);
-    }
-    void redo() override {
-        project_->setAttacks(after_);
-    }
-};
-} // namespace
 int assignComposedEffect(Project *project, QUndoStack *undo, const SpriteAsset &asset, int attack,
                          bool duplicate) {
-    project->loadAttacks();
-    auto data = *project->attacks();
-    if (AttackData::isTemplate(attack))
-        throw Error("Choose an actual attack, rather than an elemental spell template");
+    auto next = *project;
+    next.loadAttacks();
+    if (!canAssignAttackEffect(next, attack))
+        throw Error("Choose an existing attack or a resolved spell");
     if (duplicate)
-        attack = data.duplicate(attack, asset.name);
+        attack = next.createAttack(asset.name, attack);
+    auto data = *next.attacks();
     auto row = data.entry(attack);
-    row.visual = {};
-    row.visual.frames = asset;
-    row.visual.frames->id = SpriteLibrary::newId();
-    row.visual.validate();
+    row.visual = replaceVisualSource(row.visual, asset);
     data.set(attack, row);
-    undo->push(new EffectAssignment(project, data.json()));
+    next.setAttacks(data.json());
+    pushContentProject(project, undo, std::move(next), "Assign composed effect");
     return attack;
 }
 void chooseEffectAttack(Project *project, QUndoStack *undo, const SpriteAsset &asset,
@@ -1074,13 +1060,12 @@ void chooseEffectAttack(Project *project, QUndoStack *undo, const SpriteAsset &a
     auto list = new QListWidget;
     layout->addWidget(list, 1);
     for (int id = 1; id < project->attacks()->entries().size(); ++id)
-        if (!AttackData::isTemplate(id)) {
+        if (canAssignAttackEffect(*project, id)) {
             auto item = new QListWidgetItem(QString("%1 · %2").arg(id).arg(AttackData::displayName(
                                                 project->attacks()->entry(id))),
                                             list);
             item->setData(Qt::UserRole, id);
         }
-    list->setCurrentRow(0);
     QObject::connect(search, &QLineEdit::textChanged, &dialog, [list](const QString &text) {
         for (int i = 0; i < list->count(); ++i)
             list->item(i)->setHidden(!list->item(i)->text().contains(text, Qt::CaseInsensitive));
@@ -1093,6 +1078,13 @@ void chooseEffectAttack(Project *project, QUndoStack *undo, const SpriteAsset &a
          "Uncheck to replace the selected attack's effect for every class using it. Effect copies "
          "stay independent.",
          layout);
+    auto appearance = note(visualReplacementNotice, layout);
+    QObject::connect(list, &QListWidget::currentItemChanged, &dialog,
+                     [project, appearance](QListWidgetItem *item) {
+        const int id = item ? item->data(Qt::UserRole).toInt() : 0;
+        appearance->setVisible(id && project->attacks()->entry(id).visual.nativeEdited());
+    });
+    list->setCurrentRow(0);
     auto notice = note({}, layout);
     auto buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
     buttons->button(QDialogButtonBox::Ok)->setText("Assign effect");

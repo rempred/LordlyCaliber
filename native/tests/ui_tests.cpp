@@ -4,6 +4,7 @@
 #include "app/animation_override_editor.h"
 #include "app/army_editor.h"
 #include "app/art_editor.h"
+#include "app/attack_audio_editor.h"
 #include "app/attack_editor.h"
 #include "app/attack_effect_editor.h"
 #include "app/category_icon_editor.h"
@@ -64,6 +65,10 @@
 #include "app/transform_preview.h"
 #include "app/value_editor.h"
 #include "engine/animation_file_import.h"
+#include "engine/attack_audio.h"
+#include "engine/attack_data.h"
+#include "engine/attack_visual.h"
+#include "engine/effect_composition.h"
 #include "engine/effect_resources.h"
 #include "engine/event_script.h"
 #include "engine/project.h"
@@ -72,9 +77,12 @@
 #include "engine/project64_session.h"
 #include "engine/project_references.h"
 #include "engine/recovery_store.h"
+#include "engine/save_document.h"
+#include "engine/scenario_seeder.h"
 #include "engine/scene_import.h"
 #include "engine/scene_timed_authoring.h"
 #include "engine/sprite_sources.h"
+#include "engine/sprite_library.h"
 #include "engine/squad_members.h"
 #include "engine/weapon_status.h"
 #include "game/classes/save_format.h"
@@ -85,6 +93,7 @@
 #include <QCheckBox>
 #include <QClipboard>
 #include <QComboBox>
+#include <QDialog>
 #include <QDialogButtonBox>
 #include <QDir>
 #include <QDoubleSpinBox>
@@ -96,6 +105,7 @@
 #include <QGraphicsScene>
 #include <QGraphicsView>
 #include <QInputDialog>
+#include <QImage>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -113,6 +123,7 @@
 #include <QScrollArea>
 #include <QScrollBar>
 #include <QSettings>
+#include <QSet>
 #include <QSortFilterProxyModel>
 #include <QSpinBox>
 #include <QStackedWidget>
@@ -128,6 +139,7 @@
 #include <QToolBar>
 #include <QTreeWidget>
 #include <QUndoGroup>
+#include <QUndoCommand>
 #include <QUndoStack>
 #include <QWheelEvent>
 #include <QtTest>
@@ -158,6 +170,21 @@ static void editScenarioMembers(QWidget &editor,const QString &prefix,const std:
 }
 class UiTests : public QObject {
     Q_OBJECT
+    static EffectComposition sampleComposition() {
+        EffectComposition model;
+        model.name = "Blue spark";
+        model.size = {16, 16};
+        model.duration = 3;
+        QImage image(8, 8, QImage::Format_RGBA8888);
+        image.fill(Qt::blue);
+        EffectPiece piece;
+        piece.id = SpriteLibrary::newId();
+        piece.name = "Spark";
+        piece.duration = model.duration;
+        piece.artwork = SpriteAsset::fromImage(piece.name, image);
+        model.pieces.append(piece);
+        return model;
+    }
   private slots:
     void romBuildProgress() {
         RomBuildDialog dialog("C:/exports/Test ROM.v64");
@@ -668,6 +695,243 @@ QVERIFY(editor.grab().save("campaign-world-map.png"));
         } catch (const std::exception &e) {
             QFAIL(e.what());
         }
+    }
+    void attackEffectEligibility() {
+        const auto path = qEnvironmentVariable("LORDLY_TEST_ROM");
+        if (path.isEmpty()) QSKIP("Private ROM required");
+        auto project = Project::fromRom(Rom::open(path));
+        const int valid = project.createAttack("Valid donor", 55);
+        const int deleted = project.createAttack("Deleted donor", 55);
+        const int array = project.createAttack("Copied array", 45);
+        QCOMPARE(array, 161);
+        QCOMPARE(project.attacks()->entry(array).behavior, 45);
+        const auto asset = sampleComposition().bake();
+        auto data = *project.attacks();
+        for (int id : {valid, deleted, array}) {
+            auto row = data.entry(id);
+            row.visual.frames = asset;
+            data.set(id, row);
+        }
+        project.setAttacks(data.json());
+        // Keep a usable visual in the deleted row so only the deletion flag rules it out.
+        project.setDeletedContent({{"attacks", QJsonArray{deleted}}});
+        QUndoStack undo;
+        AttackEffectEditor effect(&project, 55, 2);
+        for (int id : {deleted, array}) {
+            QVERIFY_THROWS_EXCEPTION(Error, effect.copyFromAttack(id));
+            QVERIFY_THROWS_EXCEPTION(Error, AttackEffectEditor(&project, id, 2));
+            QVERIFY_THROWS_EXCEPTION(Error, assignComposedEffect(&project, &undo, asset, id, false));
+            QVERIFY_THROWS_EXCEPTION(Error, assignComposedEffect(&project, &undo, asset, id, true));
+        }
+        QCOMPARE(undo.count(), 0);
+        QCOMPARE(effect.visual(), project.attacks()->entry(55).visual);
+        auto checkList = [&](QListWidget *list, int offset) {
+            QVERIFY(list);
+            QSet<int> ids;
+            for (int i = 0; i < list->count(); ++i)
+                ids.insert(list->item(i)->data(Qt::UserRole).toInt() - offset);
+            QVERIFY(ids.contains(valid));
+            QVERIFY(!ids.contains(array) && !ids.contains(deleted));
+        };
+        auto inspectPicker = [&] {
+            auto dialog = qobject_cast<QDialog *>(QApplication::activeModalWidget());
+            QVERIFY(dialog);
+            checkList(dialog->findChild<QListWidget *>(), 0);
+            dialog->reject();
+        };
+        auto menu = effect.findChild<QPushButton *>("replaceAttackEffect")->menu();
+        QAction *copy = nullptr;
+        for (auto action : menu->actions())
+            if (action->text().startsWith("Copy from another attack")) copy = action;
+        QVERIFY(copy);
+        QTimer::singleShot(0, &effect, inspectPicker);
+        copy->trigger();
+        QTimer::singleShot(0, &effect, inspectPicker);
+        chooseEffectAttack(&project, &undo, asset, &effect);
+        EffectLibraryEditor library(&project, &undo, [] {}, nullptr, true);
+        checkList(library.findChild<QListWidget *>("effectLibrarySources"), 1000);
+        AttackAudioEditor sounds(&project, 55, effect.visual());
+        auto copySound = sounds.findChild<QPushButton *>("copyAttackSounds");
+        QTRY_VERIFY_WITH_TIMEOUT(copySound && copySound->isEnabled(), 20000);
+        QTimer::singleShot(0, &sounds, [&] {
+            auto dialog = sounds.findChild<QDialog *>("copyAttackSoundDialog");
+            QVERIFY(dialog);
+            auto close = qScopeGuard([&] { dialog->reject(); });
+            auto sources = dialog->findChild<QComboBox *>("attackSoundSource");
+            QVERIFY(sources && sources->findData(valid) >= 0);
+            QCOMPARE(sources->findData(deleted), -1);
+            QCOMPARE(sources->findData(array), -1);
+        });
+        copySound->click();
+    }
+    void composedVisualReplacement() {
+        const auto path = qEnvironmentVariable("LORDLY_TEST_ROM");
+        if (path.isEmpty()) QSKIP("Private ROM required");
+        auto project = Project::fromRom(Rom::open(path));
+        project.loadAttacks();
+        const auto model = sampleComposition();
+        const auto asset = model.bake();
+        auto sprites = project.sprites();
+        sprites.replace(asset);
+        project.setSprites(sprites);
+        AttackSound sound;
+        sound.name = "Spark sound";
+        sound.delay = 4;
+        sound.pcm = QByteArray(320, char(12));
+        auto data = *project.attacks();
+        auto original = data.entry(55);
+        original.visual.audio = {true, {sound}};
+        original.visual.delay = 7;
+        original.visual.nativeEffect = 8;
+        original.visual.hue = 30;
+        original.visual.sizePercent = 125;
+        original.visual.offsetY = 8;
+        original.visual.motionTicks = 6;
+        original.visual.motionX = 15;
+        data.set(55, original);
+        project.setAttacks(data.json());
+        QUndoStack undo;
+        AttackEditor editor(&project, &undo, [] {});
+        editor.selectAttack(55);
+        auto checkAndUndo = [&] {
+            QCOMPARE(undo.index(), 1);
+            const auto visual = project.attacks()->entry(55).visual;
+            QVERIFY(visual.frames);
+            QVERIFY(visual.frames->id != asset.id);
+            AttackVisual expected;
+            expected.audio = original.visual.audio;
+            expected.delay = original.visual.delay;
+            expected.frames = asset;
+            expected.frames->id = visual.frames->id;
+            QCOMPARE(visual, expected);
+            visual.validate();
+            undo.undo();
+            QCOMPARE(project.attacks()->entry(55), original);
+            QCoreApplication::processEvents();
+        };
+        auto showsWarning = [](QDialog *dialog) {
+            for (auto label : dialog->findChildren<QLabel *>())
+                if (label->isVisible() && label->text().contains("clears native")) return true;
+            return false;
+        };
+        auto compose = [&] {
+            auto composer = editor.findChild<EffectComposer *>();
+            QVERIFY(composer);
+            auto close = qScopeGuard([&] { composer->reject(); });
+            if (composer->parentWidget() == &editor) QVERIFY(showsWarning(composer));
+            composer->setComposition(model);
+            composer->findChild<QPushButton *>("compositionSave")->click();
+            QCOMPARE(composer->result(), int(QDialog::Accepted));
+            close.dismiss();
+        };
+        QTimer::singleShot(0, &editor, compose);
+        editor.findChild<QPushButton *>("attackComposeEffect")->click();
+        checkAndUndo();
+
+        QTimer::singleShot(0, &editor, [&] {
+            auto dialog = editor.findChild<AttackEffectEditor *>();
+            QVERIFY(dialog);
+            auto close = qScopeGuard([&] { dialog->reject(); });
+            QTimer::singleShot(0, dialog, compose);
+            dialog->findChild<QPushButton *>("composeAttackEffect")->click();
+            QVERIFY(showsWarning(dialog));
+            dialog->findChild<QDialogButtonBox *>("effectButtons")->button(QDialogButtonBox::Ok)->click();
+            QCOMPARE(dialog->result(), int(QDialog::Accepted));
+            close.dismiss();
+        });
+        editor.findChild<QPushButton *>("attackEditEffect")->click();
+        checkAndUndo();
+
+        EffectLibraryEditor library(&project, &undo, [] {});
+        library.selectSavedEffect(asset.id);
+        QTimer::singleShot(0, &library, [&] {
+            auto dialog = qobject_cast<QDialog *>(QApplication::activeModalWidget());
+            QVERIFY(dialog);
+            auto close = qScopeGuard([&] { dialog->reject(); });
+            auto list = dialog->findChild<QListWidget *>();
+            for (int i = 0; i < list->count(); ++i)
+                if (list->item(i)->data(Qt::UserRole).toInt() == 55) list->setCurrentRow(i);
+            QCOMPARE(list->currentItem()->data(Qt::UserRole).toInt(), 55);
+            dialog->findChild<QCheckBox *>()->setChecked(false);
+            QVERIFY(showsWarning(dialog));
+            dialog->findChild<QDialogButtonBox *>()->button(QDialogButtonBox::Ok)->click();
+            QCOMPARE(dialog->result(), int(QDialog::Accepted));
+            close.dismiss();
+        });
+        library.findChild<QPushButton *>("effectLibraryAssign")->click();
+        checkAndUndo();
+    }
+    void composedAttackCreationUndo() {
+        const auto path = qEnvironmentVariable("LORDLY_TEST_ROM");
+        if (path.isEmpty()) QSKIP("Private ROM required");
+        auto project = Project::fromRom(Rom::open(path));
+        const int removed = project.createAttack("Old attack", 5);
+        project.deleteCustomContent("attacks", removed);
+        project.setText("actions", 55, "A bright spark");
+        const auto description = project.textBanks()["actions"].entries[55].bytes;
+        QVERIFY(!description.isEmpty());
+        const auto before = project.manifest();
+        const auto catalog = project.catalog();
+        const auto attacks = project.attacks()->entries();
+        const auto model = sampleComposition();
+        const auto asset = model.bake();
+        QUndoStack undo;
+        auto invalid = asset;
+        invalid.anchor.setX(1025);
+        QVERIFY_THROWS_EXCEPTION(Error, assignComposedEffect(&project, &undo, invalid, 55, true));
+        QCOMPARE(undo.count(), 0);
+        QCOMPARE(project.manifest(), before);
+        const int id = assignComposedEffect(&project, &undo, asset, 55, true);
+        QCOMPARE(id, removed);
+        QCOMPARE(undo.count(), 1);
+        QVERIFY(!project.contentDeleted("attacks", id));
+        QCOMPARE(project.attacks()->entries().size(), attacks.size());
+        QCOMPARE(project.textBanks()["actions"].entries[id].bytes, description);
+        const auto created = project.attacks()->entry(id);
+        QCOMPARE(AttackData::displayName(created), asset.name);
+        QCOMPARE(created.behavior, attacks[55].behavior);
+        QVERIFY(created.visual.frames);
+        QCOMPARE(EffectComposition::fromAsset(*created.visual.frames).pieces, model.pieces);
+        QCOMPARE(project.attacks()->entry(55), attacks[55]);
+        undo.undo();
+        QVERIFY(undo.isClean());
+        QCOMPARE(project.manifest(), before);
+        QCOMPARE(project.catalog(), catalog);
+        QCOMPARE(project.attacks()->entries(), attacks);
+        QVERIFY(project.contentDeleted("attacks", id));
+        QVERIFY(project.textBanks()["actions"].entries[id].bytes.isEmpty());
+        undo.redo();
+        QCOMPARE(project.attacks()->entry(id), created);
+        QCOMPARE(project.textBanks()["actions"].entries[id].bytes, description);
+    }
+    void composedAttackCreationLimits() {
+        const auto path = qEnvironmentVariable("LORDLY_TEST_ROM");
+        if (path.isEmpty()) QSKIP("Private ROM required");
+        auto project = Project::fromRom(Rom::open(path));
+        project.loadAttacks();
+        const auto asset = sampleComposition().bake();
+        QUndoStack undo;
+        auto checkFull = [&](const AttackData &data) {
+            project.setAttacks(data.json());
+            const auto before = project.manifest();
+            QVERIFY_THROWS_EXCEPTION(Error, assignComposedEffect(&project, &undo, asset, 55, true));
+            QCOMPARE(undo.count(), 0);
+            QCOMPARE(project.manifest(), before);
+        };
+        auto fullIds = *project.attacks();
+        auto fullEffects = fullIds;
+        while (fullIds.entries().size() < AttackData::maximumCount)
+            fullIds.duplicate(55, "Extra attack");
+        checkFull(fullIds);
+        // An unedited donor can be duplicated, but the new frames would take slot 120.
+        for (int id = 1, used = 0; used < 119; ++id) {
+            auto row = fullEffects.entry(id);
+            if (id == 55 || AttackData::isTemplate(row.behavior)) continue;
+            row.visual.nativeEffect = 8;
+            fullEffects.set(id, row);
+            ++used;
+        }
+        checkFull(fullEffects);
     }
     void composedEffectWorkflow() {
         const auto path=qEnvironmentVariable("LORDLY_TEST_ROM");if(path.isEmpty())QSKIP("Private ROM required");
@@ -6151,6 +6415,59 @@ QVERIFY(editor.grab().save("campaign-world-map.png"));
         } catch (const Error &e) {
             QFAIL(e.what());
         }
+    }
+    void nestedSaveUndoRouting() {
+        const auto path = qEnvironmentVariable("LORDLY_TEST_ROM");
+        if (path.isEmpty()) QSKIP("Private ROM required");
+        const auto rom = Rom::open(path);
+        MainWindow window;
+        window.installProject(Project::fromRom(rom));
+        auto tabs = qobject_cast<QTabWidget *>(window.centralWidget());
+        auto playtest = window.findChild<QTabWidget *>("playtestWorkspace");
+        auto save = window.findChild<SaveEditor *>();
+        auto group = window.findChild<QUndoGroup *>();
+        auto undo = window.findChild<QAction *>("globalUndo");
+        auto redo = window.findChild<QAction *>("globalRedo");
+        auto status = window.findChild<QLabel *>("undoTarget");
+        QVERIFY(tabs && playtest && save && group && undo && redo && status);
+        auto project = group->activeStack();
+        QVERIFY(project && project != save->undoStack());
+        project->push(new QUndoCommand("Project edit"));
+        save->loadBytes(ScenarioSeeder(rom).defaultArmyBytes());
+        QVERIFY(save->edit(SaveTable::Game, 0, "goth", 12345));
+        QVERIFY(save->edit(SaveTable::Game, 0, "goth", 23456));
+        tabs->setCurrentWidget(playtest);
+        QCOMPARE(group->activeStack(), project);
+        QVERIFY(undo->text().contains("Project") && status->text().contains("Project"));
+        playtest->setCurrentWidget(save);
+        QCOMPARE(group->activeStack(), save->undoStack());
+        QVERIFY(undo->text().contains("Save") && status->text().contains("Save"));
+        undo->trigger();
+        QCOMPARE(save->document()->value(SaveTable::Game, 0, "goth").toInt(), 12345);
+        QCOMPARE(project->index(), 1);
+        QVERIFY(undo->isEnabled() && redo->isEnabled());
+
+        save->setUnitDraftPending(true);
+        QVERIFY(!group->activeStack());
+        QVERIFY(!undo->isEnabled() && !redo->isEnabled());
+        QVERIFY(status->text().contains("pending"));
+        tabs->setCurrentIndex(0);
+        QCOMPARE(group->activeStack(), project);
+        QVERIFY(undo->isEnabled() && undo->text().contains("Project"));
+        QVERIFY(status->text().contains("Project"));
+        tabs->setCurrentWidget(playtest);
+        QVERIFY(!group->activeStack());
+        save->setUnitDraftPending(false);
+        QCOMPARE(group->activeStack(), save->undoStack());
+        QVERIFY(undo->isEnabled() && redo->isEnabled() && redo->text().contains("Save"));
+        redo->trigger();
+        QCOMPARE(save->document()->value(SaveTable::Game, 0, "goth").toInt(), 23456);
+        playtest->setCurrentIndex(0);
+        QCOMPARE(group->activeStack(), project);
+        QVERIFY(status->text().contains("Project"));
+        undo->trigger();
+        QCOMPARE(project->index(), 0);
+        QCOMPARE(save->undoStack()->index(), 2);
     }
     void saveWorkspaceEditing() {
         try {

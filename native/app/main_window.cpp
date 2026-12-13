@@ -66,9 +66,11 @@
 #include <QHeaderView>
 #include <QInputDialog>
 #include <QJsonDocument>
+#include <QKeySequence>
 #include <QLabel>
 #include <QLineEdit>
 #include <QLockFile>
+#include <QMenu>
 #include <QMenuBar>
 #include <QMessageBox>
 #include <QMouseEvent>
@@ -89,6 +91,7 @@
 #include <QTemporaryDir>
 #include <QToolBar>
 #include <QUndoGroup>
+#include <QUndoStack>
 #include <QVBoxLayout>
 #include <QWheelEvent>
 #include <QtConcurrent>
@@ -231,13 +234,35 @@ MainWindow::MainWindow(QWidget *parent, bool agentSession)
     file->addSeparator();
     file->addAction("E&xit", this, &QWidget::close);
     auto edit = menuBar()->addMenu("&Edit");
-    auto undoAction = undoGroup_->createUndoAction(this, "&Undo");
-    undoAction->setToolTip("Undo the last edit. Project history retains up to 128 operations.");
+    auto undoAction = edit->addAction("&Undo", undoGroup_, &QUndoGroup::undo);
+    undoAction->setObjectName("globalUndo");
     undoAction->setShortcut(QKeySequence::Undo);
-    edit->addAction(undoAction);
-    auto redoAction = undoGroup_->createRedoAction(this, "&Redo");
+    auto redoAction = edit->addAction("&Redo", undoGroup_, &QUndoGroup::redo);
+    redoAction->setObjectName("globalRedo");
     redoAction->setShortcut(QKeySequence::Redo);
-    edit->addAction(redoAction);
+    undoAction->setEnabled(undoGroup_->canUndo());
+    redoAction->setEnabled(undoGroup_->canRedo());
+    connect(undoGroup_, &QUndoGroup::canUndoChanged, undoAction, &QAction::setEnabled);
+    connect(undoGroup_, &QUndoGroup::canRedoChanged, redoAction, &QAction::setEnabled);
+    auto undoTarget = new QLabel(this);
+    undoTarget->setObjectName("undoTarget");
+    statusBar()->addPermanentWidget(undoTarget);
+    auto updateLabels = [this, undoAction, redoAction, undoTarget] {
+        const auto stack = undoGroup_->activeStack();
+        const QString target = stack == undo_ ? "Project" : "Save";
+        undoTarget->setText(stack ? target + " Undo" : "Save Undo paused for pending squad edits");
+        undoAction->setToolTip(stack == undo_ ? "Project history retains up to 128 operations."
+                                            : "Undo the last edit to the save document.");
+        const auto label = [&target](const QString &command) {
+            return command.isEmpty() ? target : target + " · " + command;
+        };
+        undoAction->setText("&Undo " + label(undoGroup_->undoText()));
+        redoAction->setText("&Redo " + label(undoGroup_->redoText()));
+    };
+    connect(undoGroup_, &QUndoGroup::activeStackChanged, this, updateLabels);
+    connect(undoGroup_, &QUndoGroup::undoTextChanged, this, updateLabels);
+    connect(undoGroup_, &QUndoGroup::redoTextChanged, this, updateLabels);
+    updateLabels();
     edit->addAction("Delete custom content…",this,[this]{if(project_)showCustomContent(this,project_.get(),undo_);});
     navigateMenu_ = menuBar()->addMenu("&Navigate");
     navigateMenu_->setObjectName("navigateMenu");
@@ -672,7 +697,7 @@ void MainWindow::installProject(Project project) {
 }
 void MainWindow::updateActiveUndoStack() {
     auto activePage = workspaces_->currentWidget();
-    if (auto subTabs = qobject_cast<QTabWidget *>(activePage))
+    while (auto subTabs = qobject_cast<QTabWidget *>(activePage))
         activePage = subTabs->currentWidget();
     const auto save = qobject_cast<SaveEditor *>(activePage);
     undoGroup_->setActiveStack(
@@ -1904,9 +1929,8 @@ void MainWindow::updateStatus() {
                                      .arg(project_->rom().revision())
                                      .arg(project_->changedRecords())
                                : "  No ROM loaded");
+    updateActiveUndoStack();
     const auto save = workspaces_->findChild<SaveEditor *>();
-    if (save && workspaces_->currentWidget() == save)
-        undoGroup_->setActiveStack(save->hasPendingUnitEdits() ? nullptr : save->undoStack());
     setWindowModified(draftCount || !undo_->isClean() || invalidEdits() || (save && save->modified()));
     setWindowTitle(QString("Lordly Caliber[*] · %1")
                        .arg(project_ ? project_->rom().title() : "Native Editor"));

@@ -1,4 +1,6 @@
 #include "app/effect_library_editor.h"
+#include "app/attack_effect_assignment.h"
+#include "engine/attack_data.h"
 #include <QCheckBox>
 #include <QInputDialog>
 #include "app/content_refresh.h"
@@ -225,7 +227,8 @@ void EffectLibraryEditor::refreshSources() {
             add(it.key(), QString("%1 · Effect %2").arg(it.value()).arg(it.key()));
         for (int id = 1; id < project_->attacks()->entries().size(); ++id) {
             const auto &a = project_->attacks()->entry(id);
-            if (a.visual.modified()) add(1000 + id, QString("%1 · Edited attack %2").arg(AttackData::displayName(a)).arg(id));
+            if (a.visual.modified() && canAssignAttackEffect(*project_, id))
+                add(1000 + id, QString("%1 · Edited attack %2").arg(AttackData::displayName(a)).arg(id));
         }
         sources_->setCurrentRow(8);
         for (int i = 0; i < sources_->count(); ++i)
