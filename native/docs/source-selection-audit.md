@@ -1,5 +1,12 @@
 # Native export source audit
 
+## Wave 3.4A
+
+The strict audit against Decomp 1b263e04 reports zero Editor game assembly sites
+and zero assembly bridges. The 13 upstream inline sites and the user CLI
+patch.put assembler remain separate. The High Attack audit checks all 546
+ordered address and word pairs. Earlier entries below describe prior snapshots.
+
 ## December 11 Super-Waves 16-21 intake (`FF65E7D2`)
 
 At Decomp `565cdf82` (verified state `FF65E7D2`: **4,699 `PURE_C`** and **5 `HYBRID_C`** accepted owners, `92.4%` overall), `audit-source-selection.cjs --require-whole-owners` reports **zero whole-owner assembly gaps**, **zero partial instruction adapters inside accepted C**, **63 assembly files**, and **zero unclassified assembly files**.

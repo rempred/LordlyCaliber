@@ -58,7 +58,11 @@ class AnimationDescriptorTests : public QObject {
             QVERIFY(placed);
             const auto heightEntry = poseHeightRuntimeAddress(exported, placed);
             QVERIFY(heightEntry);
-            QCOMPARE(exported.bytes().mid(0x20d598, 188), rom.bytes().mid(0x20d598, 188));
+            QCOMPARE(u32(exported.bytes(), 0x20d5d0), heightEntry);
+            QCOMPARE(exported.bytes().mid(0x20d5d4, 128), rom.bytes().mid(0x20d5d4, 128));
+            auto damagedEntry = exported.bytes();
+            damagedEntry[0x20d590] ^= 1;
+            QCOMPARE(poseHeightRuntimeAddress(Rom::fromBytes(damagedEntry), placed), 0U);
 
             const auto fixturePath = work.filePath("wide-idle.json");
             QFile fixture(fixturePath);

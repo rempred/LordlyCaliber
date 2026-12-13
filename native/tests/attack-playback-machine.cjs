@@ -159,8 +159,8 @@ class AttackPlaybackMachine {
   this.action=c.action??159;
   m.w32(0x801ce8bc,0x80740000);m.w32(0x801ce8c0,0x807457e0);m.w32(0x801ce8c4,1);
   if(c.shifted) {
-   m.w32(this.tail+0x814,0x7f0);m.set('s3',0x20);m.set('s0',0);m.set('s1',0);
-   m.call(0x80440040,0x801d9a88,200000);
+   m.w32(this.tail+0x814,0x7f0);
+   this.call(0x80440040,[0x20],200000);
    assert.equal(this.stream,0x80450000,'real High Attack layout transition');m.w32(this.tail+0x814,0);
   }
   this.wall=0;this.trace=[];this.impacts=[];this.presentations=[];this.poses=[];this.visualEnd=0;this.visuals=0;this.ignoredContacts=0;this.contactReturn=null;this.maxInstructions=0;this.phase='setup';

@@ -5,7 +5,6 @@
 #include "engine/class_data.h"
 #include "engine/creature_rewards.h"
 #include "engine/scenario_rates.h"
-#include "engine/high_attack.h"
 #include <QFile>
 #include <QJsonArray>
 namespace lordly {
@@ -107,7 +106,7 @@ QByteArray rebuildCustomCallers(const Rom &rom, const Compiler &compiler, const 
             if (at == 0x10ddb4) code += rom.bytes().mid(at + size, 4);
             code = classes->placedReferences(code, at).first(size);
         }
-        image.replace(at, size, retainArtReferences(rom, HighAttack::retainReferences(rom,code,at), at));
+        image.replace(at, size, retainArtReferences(rom, code, at));
     }
     const auto dispatcher = compileDispatcher(compiler, rate, scenario ? scenario->offset : 0,
                                               directory, "custom_dispatcher", entries);

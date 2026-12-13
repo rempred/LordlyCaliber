@@ -35,32 +35,22 @@ function assemblySites(file) {
 }
 
 function highAttackTable() {
-  const root = path.join(native, 'game/tools');
-  for (const file of ['high-attack-module.s', 'high-attack-references.json', 'high-attack-module.json',
-                      'high-attack.json', 'high-attack-references.c', 'high-attack-module.c']) {
-    const full = path.join(root, file);
-    if (!fs.existsSync(full)) continue;
-    let rows;
-    if (file.endsWith('.json')) {
-      const data = read(full);
-      const pairs = Array.isArray(data) ? data : data.references;
-      if (!pairs) continue;
-      rows = pairs.map(p => ({address: Number(p.address ?? p[0]), expected: Number(p.expected ?? p[1])}));
-    } else {
-      const text = fs.readFileSync(full, 'utf8');
-      const asm = file.endsWith('.s');
-      const table = asm ? text.split(/\.org\s+0x940\b/i)[1] : text.replace(/\/\/[^\n]*|\/\*[\s\S]*?\*\//g, '');
-      if (!table) continue;
-      const pair = asm ? /\.word\s+(0x[\da-f]+)\s*,\s*(0x[\da-f]+)/gi :
-        /\{\s*(0x[\da-f]+|\d+)[ul]*\s*,\s*(0x[\da-f]+|\d+)[ul]*\s*\}/gi;
-      rows = Array.from(table.matchAll(pair), m => ({address: Number(m[1]), expected: Number(m[2])}));
-      if (!asm && !rows.length) continue;
-    }
-    if (rows.length !== 546 || rows.some(row => !Number.isInteger(row.address) || !Number.isInteger(row.expected)))
-      throw Error('High Attack runtime reference census needs review in ' + file + ' (' + rows.length + ' of 546)');
-    return rows;
-  }
-  return [];
+  const rows = game('tools/high-attack-references.json').map(([address,expected]) =>
+    ({address:Number(address), expected:Number(expected)}));
+  if (rows.length !== 546 || new Set(rows.map(r => r.address)).size !== rows.length ||
+      rows.some(r => !Number.isInteger(r.address) || r.address % 4 || r.address < 0x801b0000 ||
+        r.address >= 0x80210000 || !Number.isInteger(r.expected) || r.expected !== (r.expected >>> 0)))
+    throw Error('Invalid High Attack reference catalog');
+  // Authenticate every pair, including ordering. Counts alone cannot catch
+  // a swapped instruction or a reference to an unrelated overlay.
+  const bytes = Buffer.alloc(rows.length * 8);
+  rows.forEach(({address,expected},i) => {
+    bytes.writeUInt32BE(address, i*8);
+    bytes.writeUInt32BE(expected, i*8+4);
+  });
+  if (digest(bytes) !== '10077D47247D5597D6CBC30FC98EFA2353C12CF9DB2A50B80918E953BA218A1E')
+    throw Error('High Attack reference catalog differs from the audited overlay');
+  return rows;
 }
 
 function main(args) {
@@ -181,10 +171,11 @@ function main(args) {
       'game/' + owner.source);
   const poseHeader = fs.readFileSync(path.join(native, 'engine/pose_runtime.h'), 'utf8');
   const poseValue = key => Number(poseHeader.match(new RegExp('\\b' + key + ' = (0x[0-9a-f]+|[0-9]+)', 'i'))?.[1]);
-  check('16-bit battle pose reader', poseValue('battleTransferOffset'), poseValue('battleTransferSize'),
-    'extension-hook', 'rebuild/pose_runtime.cpp', 'game/art/battle-pose-transfer.s');
-  check('16-bit battle pose dispatch', poseValue('battleDispatchOffset'), 4,
-    'extension-hook', 'rebuild/pose_runtime.cpp', 'engine/pose_runtime.h');
+  for (const [label, start, size] of [
+    ['16-bit battle pose reader', poseValue('battleTransferOffset'), poseValue('battleTransferSize')],
+    ['animation copy', 0x6e810, 152], ['scenario animation copy', 0x1b902c, 244]
+  ]) check(label, start, size, 'adapted-c', 'rebuild/pose_runtime.cpp; rebuild/rebuild_pipeline.cpp',
+           'tools/lib/battle-patches.cjs');
 
   for (const [header, name, startKey, sizeKey, consumer, selection, sourceOverride] of [
     ['persuasion', 'persuasion table lookup', 'ownerOffset', 'ownerSize', 'rebuild/persuasion.cpp', 'adapted-c', 'game/encounters/persuasion-lookup.c'],
@@ -199,20 +190,24 @@ function main(args) {
   }
   // Battle XP (func_002190AC) is compiled from accepted-derived C (experience.c).
   check('battle XP owner', 0x2190ac, 964, 'adapted-c', 'rebuild/rebuild_pipeline.cpp', 'game/tools/experience.c');
-  // Small extension entry/return hooks are not C-only either. Keep them
-  // separate from the larger behavior adapters, but join every site to C.
+  // Join each complete replacement to its authenticated C owner.
   for (const [file, consumer, selection] of [
     ['tools/chaos.json', 'rebuild/chaos_counter.cpp', 'adapted-c'],
-    ['tools/high-attack.json', 'rebuild/high_attack.cpp', 'extension-hook'],
-    ['art/animation-overrides.json', 'rebuild/animation_overrides.cpp', 'extension-hook']
+    ['tools/high-attack.json', 'rebuild/high_attack.cpp', 'adapted-c'],
+    ['art/animation-overrides.json', 'rebuild/animation_overrides.cpp', 'adapted-c']
   ]) for (const site of game(file).sites) {
     if (file === 'tools/chaos.json' && site.name === 'native-hook') {
       const c = game('tools/chaos-call.json').active;
       check('Chaos counter task submission', c.start, c.size, 'adapted-c', consumer, 'game/' + c.source);
       continue;
     }
+    const source = file === 'tools/chaos.json' ? 'game/tools/' + site.source :
+      site.name === 'insert' ? 'game/art/battle-command.c' :
+      site.name === 'loader' || site.name === 'continuation' ? 'game/tools/battle-loader.c' :
+      site.name === 'module' ? 'game/tools/high-attack-layout.c' :
+      site.name === 'iterator' ? 'game/tools/high-attack-entry.c' : 'tools/lib/battle-patches.cjs';
     check(file + ': ' + (site.name || site.label), site.rom ?? site.offset, site.size,
-      selection, consumer, file === 'tools/chaos.json' ? 'game/tools/' + site.source : 'game/' + file);
+      selection, consumer, source);
   }
   for (const feature of game('tools/displays.json').features)
     for (const site of feature.sites)
@@ -249,21 +244,12 @@ function main(args) {
     }
   }
 
-  // Explicit census: new assembly files cannot silently inherit an exemption.
-  // These are authored hooks/register adapters, display-list data or new editor
-  // modules, rather than selectable copies of complete original functions.
-  const fragments = new Set(`art/animation-copy.s art/animation-override-bootstrap.s art/animation-override-carriers.s
-art/animation-override-entry.s art/animation-override-hook.s art/animation-override-lookup.s
-art/animation-override-mode-return.s art/animation-override-return.s
-
-tools/high-attack-bootstrap.s tools/high-attack-continuation.s
-tools/high-attack-hooks.s tools/high-attack-module.s `.split(/\s+/));
   const whole = new Set(checks.map(row => row.source).filter(value => value.endsWith('.s')).map(value => value.slice(5)));
   const assembly = gameFiles.filter(file => /\.s$/i.test(file)).map(file => {
     const relative = path.relative(path.join(native, 'game'), file).replaceAll('\\', '/');
     return {file: 'game/' + relative, sha256: digest(fs.readFileSync(file)),
       classification: whole.has(relative) ? 'owner-checked-above' :
-        fragments.has(relative) ? 'patch-adapter-or-new-module' : 'unclassified'};
+        'unclassified'};
   });
   const sites = [...gameFiles.filter(file => file.endsWith('.c')),
     ...files(path.join(native, 'rebuild')).filter(file => file.endsWith('.cpp'))].flatMap(assemblySites);
@@ -289,9 +275,7 @@ tools/high-attack-hooks.s tools/high-attack-module.s `.split(/\s+/));
   const hooksWithC = checks.filter(row => row.selection === 'extension-hook' && row.alternatives.length);
   const unknown = assembly.filter(row => row.classification === 'unclassified');
   const highAttackReferences = highAttackTable();
-  const deferredGroups = [
-    {name: 'High Attack and animation overrides', reason: 'Animation overrides share constructor 0021CBC4 and its fixed register/continuation contract.'}
-  ];
+  const deferredGroups = [];
   const result = {generator: 'native/tools/audit-source-selection.cjs',
     status: gaps.length || unknown.length ? 'gaps-found' : partialWithC.length || hooksWithC.length || ledger.editorTotal ? 'partial-c-migrations-remain' : 'no-catalogued-gaps',
     fingerprint: state.fingerprint, verifiedAt: state.verifiedAt,
@@ -305,7 +289,7 @@ tools/high-attack-hooks.s tools/high-attack-module.s `.split(/\s+/));
     console.log(`Accepted evidence: ${state.fingerprint.slice(0, 8)}; ${result.evidence.pureOwners} PURE_C / ${result.evidence.hybridOwners} HYBRID_C owners.`);
     console.log(`Whole-owner assembly gaps: ${gaps.length}; assembly files: ${assembly.length}; unclassified: ${unknown.length}.`);
     console.log(`Partial instruction adapters inside accepted C: ${partialWithC.length}. These are not reported as converted.`);
-    console.log(`Extension hook sites inside accepted C: ${hooksWithC.length}. These retain assembly ABI bridges.`);
+    console.log(`Extension hook sites inside accepted C: ${hooksWithC.length}.`);
     for (const row of gaps) console.log(`${hex(row.start)} ${row.name}: ${row.alternatives.map(t => t.sourceClass + ' ' + t.symbol).join(', ')} - ${row.consumer}`);
     for (const row of partialWithC) console.log(`Partial ${hex(row.start)} ${row.name}: ${row.alternatives.map(t => t.symbol).join(', ')} - ${row.consumer}`);
     for (const row of unknown) console.error('Unclassified assembly file: ' + row.file);

@@ -1,3 +1,6 @@
+#include "engine/custom_runtime.h"
+#include "engine/high_attack.h"
+#include "engine/attack_data.h"
 #include "engine/actor_art.h"
 #include "engine/animation_override_image.h"
 #include "engine/animation_overrides.h"
@@ -127,6 +130,45 @@ class AnimationOverrideTests : public QObject {
             QVERIFY2(inspected.recognized(), qPrintable(inspected.reason()));
             QCOMPARE(inspected.version(), 3);
             QCOMPARE(inspected.rows().size(), 2);
+            // Exercise the same logical table with a split stream and a custom round.
+            auto combined = project;
+            combined.loadTools();
+            auto settings = combined.tools()->json();
+            settings["highAttackStreamSplit"] = true;
+            combined.setTools(settings);
+            combined.loadEncounters();
+            auto encounters = *combined.encounters();
+            encounters.setCustomSquad(CustomSquad{}, combined.records(Table::Classes).size());
+            combined.setEncounters(encounters.json());
+            const auto joined = Rom::fromBytes(rebuild(combined, tools, work.path()).image);
+            const auto joinedOverrides = AnimationOverrideImage::inspect(joined);
+            QVERIFY2(joinedOverrides.recognized(), qPrintable(joinedOverrides.reason()));
+            QCOMPARE(joinedOverrides.rows(), inspected.rows());
+            QVERIFY(HighAttack::load(joined).enabled());
+            const auto custom = CustomPlacement::read(joined);
+            QVERIFY(custom);
+            verifyCustomCallers(joined, custom);
+            QCOMPARE(u32(joined.bytes(), 0x27a0028), custom->entries.value("lc_round_mode"));
+            QCOMPARE(u32(joined.bytes(), 0x27a002c), custom->entries.value("lc_menu_iterator"));
+            QCOMPARE(rebuild(Project::fromRom(joined), tools, work.path()).image, joined.bytes());
+            auto mismatched = joined.bytes();
+            mismatched.replace(0x21cbc4, 1544, built.image.mid(0x21cbc4, 1544));
+            const auto partial = Rom::fromBytes(mismatched);
+            QVERIFY(!AnimationOverrideImage::inspect(partial).recognized());
+            QVERIFY(!HighAttack::load(partial).available());
+            combined.loadAttacks();
+            auto attacks = *combined.attacks();
+            attacks.duplicate(55, "Extra spell");
+            combined.setAttacks(attacks.json());
+            const auto all = Rom::fromBytes(rebuild(combined, tools, work.path()).image);
+            const auto allOverrides = AnimationOverrideImage::inspect(all);
+            QVERIFY2(allOverrides.recognized(), qPrintable(allOverrides.reason()));
+            QCOMPARE(allOverrides.rows(), inspected.rows());
+            QVERIFY(HighAttack::load(all).enabled());
+            QVERIFY(AttackPlacement::read(all));
+            const auto allCustom = CustomPlacement::read(all);
+            QVERIFY(allCustom);
+            verifyCustomCallers(all, allCustom);
             const auto definition = AnimationOverrideImage::definition(),
                        layout = definition["layout"].toObject();
             auto expected = rom.bytes();
@@ -306,7 +348,7 @@ class AnimationOverrideTests : public QObject {
                 QCOMPARE(owned.rows()[1][7], 1);
                 QVERIFY(owned.identity() != retail.identity());
                 owned.requireUnchanged(ownedRom);
-                // A valid selector-return hook must not invalidate its class-data owner.
+                // The compiled selector shares its class reference with the class-data owner.
                 const auto reopened = ClassData::load(ownedRom);
                 QCOMPARE(reopened.entries().size(), classes.entries().size());
                 for (int id = 0; id < classes.entries().size(); ++id)
@@ -381,9 +423,12 @@ class AnimationOverrideTests : public QObject {
                     QCOMPARE(advancedProject.manifest(), before);
                     QCOMPARE(advancedProject.appendClass(1, "Unrelated template"), 165);
                 }
-                bad = bytes;
-                bad[layout["selectorReturnZ64"].toInt()] ^= 1;
-                QVERIFY(!AnimationOverrideImage::inspect(Rom::fromBytes(bad)).recognized());
+                for (const auto &v : definition["sites"].toArray()) {
+                    const auto site = v.toObject();
+                    bad = bytes;
+                    bad[site["offset"].toInt() + site["size"].toInt() - 8] ^= 1;
+                    QVERIFY(!AnimationOverrideImage::inspect(Rom::fromBytes(bad)).recognized());
+                }
             }
             auto occupied = rom.bytes();
             occupied[module] = 0;

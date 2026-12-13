@@ -1,4 +1,7 @@
+#include "rebuild/accepted_rom.h"
+#include "rebuild/tu_patch_compiler.h"
 #include "rebuild/pose_runtime.h"
+#include "rebuild/body_selection.h"
 #include "engine/body_visual_policy.h"
 #include "engine/pose_runtime.h"
 #include <QFile>
@@ -6,7 +9,7 @@ namespace lordly {
 namespace {
 constexpr int heightOffset = 0x20d590, heightSize = 196;
 constexpr auto heightOriginal = "38270a9b760cbe658a0af98d94d8dff3fec5fb70baf3260f766f696defd91baa";
-constexpr auto heightOriginalTail = "675a225a66eee4a191a31886c68d3166a97cb3dd7e42f62dd3107f4499449816";
+constexpr auto heightEntry = "fa4624c6c2578fbb6827660bf2970f035f65943b4e19456286e89f70a6257346";
 QByteArray source(const QString &name, const QString &extension = ".c") {
     QFile file(":/game/art/" + name + extension);
     if (!file.open(QIODevice::ReadOnly))
@@ -24,9 +27,9 @@ QByteArray fit(const CompiledModule &module, const char *symbol, int size) {
 quint32 poseHeightRuntimeAddress(const Rom &rom, const std::optional<ClassPlacement> &placement) {
     if (!placement) return 0;
     const auto function = rom.bytes().mid(heightOffset, heightSize);
-    if (u32(function, 0) >> 26 != 2 || u32(function, 4) ||
-        sha256(function.sliced(8)) != heightOriginalTail) return 0;
-    const quint32 address = 0x80000000U | ((u32(function, 0) & 0x03ffffffU) << 2);
+    if (sha256(function.left(64)) != heightEntry ||
+        function.mid(68) != acceptedRomBytes(heightOffset + 68, heightSize - 68)) return 0;
+    const quint32 address = u32(function, 64);
     const auto &layout = placement->layout;
     if (address % 16 || address < layout.discovery + 32 + poseHeightHeaderSize || address >= layout.end)
         return 0;
@@ -38,7 +41,7 @@ quint32 poseHeightRuntimeAddress(const Rom &rom, const std::optional<ClassPlacem
     return address;
 }
 QByteArray buildPoseHeightRuntime(quint32 address, const Compiler &compiler, const QString &directory) {
-    const auto module = compiler.compileModule(source("body-height"), directory, "body_height", address, {},
+    const auto module = compiler.compileModule(source("body-height"), directory, "body_height", address, gameHeaders({"common/types.h", "game/battle_roster_types.h"}),
                                                {{"lc_body_handle", 0x801be138},
                                                 {"lc_pose_records", 0x801c1a50},
                                                 {"lc_pose_widths", 0x801ceee0},
@@ -68,11 +71,15 @@ void installPoseHeightRuntime(QByteArray &image, const Rom &original, quint32 ad
     }
     if (address < 0x80000000U || address >= 0x80400000U || address % 16)
         throw Error("The compiled body-height function has an invalid game address");
-    put32(image, heightOffset, 0x08000000U | ((address >> 2) & 0x03ffffffU));
-    put32(image, heightOffset + 4, 0);
+    TuPatch patch{quint32(heightOffset)};
+    patch.data["lc_height_entry"] = 0x801ca140;
+    const auto entry = compiler.compileTuPatch(source("body-height-entry"), directory,
+                                               "body_height_entry", patch).fitOwner(64);
+    image.replace(heightOffset, entry.size(), entry);
+    put32(image, heightOffset + 64, address);
     const auto placed = Rom::fromBytes(image);
     if (poseHeightRuntimeAddress(placed, ClassPlacement::read(placed)) != address)
-        throw Error("The body-height jump does not reach its linked class allocation");
+        throw Error("The body-height entry does not reach its linked class allocation");
 }
 QByteArray rebuildPoseRuntime(const Rom &target, const Rom &original, const QByteArray &mappings,
                               bool wide, bool bodyPolicies, const Compiler &compiler,
@@ -94,13 +101,13 @@ QByteArray rebuildPoseRuntime(const Rom &target, const Rom &original, const QByt
          {QPair<int, int>{PoseRuntimeImage::poseOffset, PoseRuntimeImage::poseSize},
           {PoseRuntimeImage::readerOffset, PoseRuntimeImage::readerSize},
           {PoseRuntimeImage::battleTransferOffset, PoseRuntimeImage::battleTransferSize},
-          {PoseRuntimeImage::battleDispatchOffset, 4},
+          {PoseRuntimeImage::battleDispatchOffset, PoseRuntimeImage::battleDispatchSize},
           {PoseRuntimeImage::widthsOffset, PoseRuntimeImage::widthsSize},
           {PoseRuntimeImage::descriptorOffset, PoseRuntimeImage::descriptorSize}})
         if (target.bytes().mid(offset, size) != original.bytes().mid(offset, size))
             throw Error("Another export owner changed pose execution code or data");
     const int battleMode = PoseRuntimeImage::battleTransferMode(original);
-    if ((wide || u32(header, 8) == 4) && battleMode < 0)
+    if (battleMode < 0)
         throw Error("The battle pose player has an unknown transfer handler");
     if (header.startsWith("LC05POSE") && (!wide || u32(header, 8) == 4) && (!bodyPolicies || u32(header, 8) >= 3) && before * 8 == mappings.size() &&
         u32(header, 16) == quint32(wide) && u32(header, 24) == quint32(bodyPolicies) &&
@@ -114,9 +121,11 @@ QByteArray rebuildPoseRuntime(const Rom &target, const Rom &original, const QByt
                              .arg(int(wide))
                              .arg(int(bodyPolicies))
                              .toLatin1();
+    auto headers = poseHeaders();
+    headers["pose_operands.h"] = source("pose_operands", ".h");
     const auto reader = compiler.compileModule(defines + source("body-record"), directory,
                                                "body_record", PoseRuntimeImage::readerAddress,
-                                               {{"pose_operands.h", source("pose_operands", ".h")}},
+                                               headers,
                                                {{"lc_body_handle", 0x801be138},
                                                 {"lc_pose_program", 0x801c2ce4},
                                                 {"lc_widths", 0x801ceee0},
@@ -127,7 +136,7 @@ QByteArray rebuildPoseRuntime(const Rom &target, const Rom &original, const QByt
         throw Error("Compiled pose registration query is missing");
     const auto pose =
         compiler.compileModule(defines + source("pose-advance"), directory, "pose_advance",
-                               PoseRuntimeImage::poseAddress, {},
+                               PoseRuntimeImage::poseAddress, headers,
                                {{"lc_registered_pose", query},
                                 {"lc_visual_policy", BodyVisualPolicyImage::queryAddress},
                                 {"lc_plain_record", 0x80233968},
@@ -135,7 +144,9 @@ QByteArray rebuildPoseRuntime(const Rom &target, const Rom &original, const QByt
                                 {"lc_fill", 0x8009c970},
                                 {"lc_sounds", 0x801cf3f0},
                                 {"lc_sound_pairs", 0x801cef10},
-                                {"lc_roster", 0x801ce8bc},
+                                {"g_battle_scene_context", 0x801ce8bc},
+                                {"lc_sound_match", 0x800eb240},
+                                {"lc_sound_default", 0x800eb290},
                                 {"lc_sound_origin", 0x80249240},
                                 {"lc_project", 0x8022d534},
                                 {"lc_sound", 0x801c5938},
@@ -151,19 +162,21 @@ QByteArray rebuildPoseRuntime(const Rom &target, const Rom &original, const QByt
     image.replace(PoseRuntimeImage::poseOffset, poseBytes.size(), poseBytes);
     image.replace(PoseRuntimeImage::readerOffset, readerBytes.size(), readerBytes);
     image.replace(PoseRuntimeImage::widthsOffset, widths.size(), compiledWidths);
-    if (wide && battleMode == 0) {
-        const auto code = compiler.assembleOwner(source("battle-pose-transfer", ".s"), directory,
-            "battle_pose_transfer", 0x801addf0,
-            {{"plain_reader", 0x801ade3c}, {"set_state_and_restart", 0x801ae3a8}, {"finish_record", 0x801ae460}});
-        if (code.size() != PoseRuntimeImage::battleTransferSize)
-            throw Error("Battle transfer handler exceeds its allocation");
-        image.replace(PoseRuntimeImage::battleTransferOffset, code.size(), code);
-        put32(image, PoseRuntimeImage::battleDispatchOffset, 0x1040ffd3); // beq v0,zero,wide_dispatch
-    } else if (!wide && battleMode == 1) {
-        // The two original plain-reader blocks are identical, including their absolute jumps.
-        image.replace(PoseRuntimeImage::battleTransferOffset, PoseRuntimeImage::battleTransferSize,
-                      original.bytes().mid(0x1f12cc, PoseRuntimeImage::battleTransferSize));
-        put32(image, PoseRuntimeImage::battleDispatchOffset, 0x1040016d);
+    if (battleMode != int(wide)) {
+        using Pose = PoseRuntimeImage;
+        TuPatch patch{quint32(Pose::battleTransferOffset)};
+        patch.rebuildTables = true;
+        QByteArray code = acceptedRomBytes(Pose::battleTransferOffset, Pose::battleTransferSize);
+        QByteArray table = acceptedRomBytes(Pose::battleDispatchOffset, Pose::battleDispatchSize);
+        if (wide) {
+            const auto battle = compiler.compileTuPatch(battlePatch(Pose::battleTransferOffset),
+                                                       directory, "battle_pose_advance", patch);
+            code = battle.bytes;
+            table = battle.tables.value(Pose::battleDispatchOffset);
+        }
+        if (table.size() != Pose::battleDispatchSize) throw Error("Invalid battle pose dispatch table");
+        image.replace(Pose::battleTransferOffset, code.size(), code);
+        image.replace(Pose::battleDispatchOffset, table.size(), table);
     }
     if ((wide || battleMode == 1) && PoseRuntimeImage::battleTransferMode(Rom::fromBytes(image)) != int(wide))
         throw Error("Battle pose transfer installation differs from its checked instructions");

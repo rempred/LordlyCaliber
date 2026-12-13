@@ -99,7 +99,7 @@ In retail in-scenario combat, the action-stream buffer at `g_battle_command_stre
 | `battle_set_result_phase` | *(ASM only)* | `0x002152FC` | `0x801D202C` | Gauge init (`259.0`, Charge Horn `0x1F`), battle result `+0x6068`, Unity `+5`, Soldier progress |
 | `battle_is_special_encounter` | *(ASM only)* | `0x00213B50` | `0x801D0880` | Boss-leader survival override on battle outcome |
 | `func_0021EBBC` | `game/accepted/library/src/battle/func_0021EBBC.c` | `0x0021EBBC` | `0x801DB8EC` | Action-stream playback, HP loss accounting, terminal `0x41` dispatch |
-| `battle-state.h` / `high-attack-*.s` | `game/attacks/battle-state.h`, `game/tools/high-attack-*.s` | `0x034F00` / `0x027A0000` | `0x80440000` | Enlarged action-stream split for high attack counts |
+| `battle-state.h` / `high-attack-*.c` | `game/attacks/battle-state.h`, `game/tools/high-attack-*.c` | `0x034F00` / `0x027A0000` | `0x80440000` | Enlarged action-stream split for high attack counts |
 
 ### Verification & Edge Cases
 - **Unit Info `x9` Display Wrap**: Setting `attackCount0..2` to `9` wraps the Unit Info card display to `x1`, even though combat executes all `9` attacks. Always verify high attack counts in actual in-scenario combat (not Training, which masks stream-length crashes by resetting rounds).

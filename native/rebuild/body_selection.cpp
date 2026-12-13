@@ -1,7 +1,14 @@
 #include "rebuild/body_selection.h"
 #include "engine/body_selection.h"
+#include "rebuild/elf_linker.h"
 #include <QFile>
 namespace lordly {
+QMap<QString, QByteArray> poseHeaders() {
+    auto headers = gameHeaders({"common/types.h", "game/battle_scene.h", "game/battle_roster_types.h",
+                                "game/battle_roster_record.h", "game/cutscene_scene.h", "game/loader_scene.h"});
+    headers["body-actor.h"] = readBuildFile(":/game/art/body-actor.h");
+    return headers;
+}
 QByteArray rebuildBodySelection(const Rom &target, const Rom &source, const QByteArray &mappings,
                                 const Compiler &compiler, const QString &directory) {
     const int before = BodySelectionImage::count(source);
@@ -37,10 +44,11 @@ QByteArray rebuildBodySelection(const Rom &target, const Rom &source, const QByt
     const auto module = compiler.compileModule(
         QString("#define LC_PRIVATE_POSE_COUNT %1\n").arg(mappings.size() / 8).toLatin1() +
             file.readAll(),
-        directory, "body_selection", BodySelectionImage::address, {},
+        directory, "body_selection", BodySelectionImage::address, poseHeaders(),
         {{"lc_class_handles", 0x801d0690},
-         {"lc_scene", 0x8022a974},
-         {"lc_roster", 0x801ce8bc},
+         {"g_cutscene_scene_manager", 0x8022a974},
+         {"g_battle_scene_context", 0x801ce8bc},
+         {"lc_actor_update", 0x8022f2cc},
          {"lc_presentation", 0x801ce8fc},
          {"lc_appearance0", 0x8016df88},
          {"lc_appearance1", 0x8016dfdc},
@@ -66,8 +74,8 @@ QByteArray rebuildBodySelection(const Rom &target, const Rom &source, const QByt
     const auto leader = compiler.compileModule(
         QString("#define LC_PRIVATE_POSE_COUNT %1\n").arg(mappings.size() / 8).toLatin1() +
             leaderFile.readAll(),
-        directory, "leader_slots", LeaderSelectionImage::address, {},
-        {{"lc_scene", 0x8022a974}, {"lc_roster", 0x801ce8bc}, {"lc_private_pose", query}});
+        directory, "leader_slots", LeaderSelectionImage::address, poseHeaders(),
+        {{"g_cutscene_scene_manager", 0x8022a974}, {"g_battle_scene_context", 0x801ce8bc}, {"lc_private_pose", query}});
     const auto leaderEntry = leader.entries.value("lc_leader_slots", 0);
     const auto leaderPadding = leaderEntry - LeaderSelectionImage::address;
     if (leaderEntry < LeaderSelectionImage::address || leaderPadding > 12 || leaderPadding % 4 ||

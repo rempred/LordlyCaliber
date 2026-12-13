@@ -14,6 +14,14 @@ function claims(){
  };
  for(const file of ['tools/high-attack.json','tools/chaos.json','art/animation-overrides.json','attacks/effect-targets.json'])
   for(const row of read(file).sites)add(file,row.name||'',row.rom??row.offset,row.size??row.original.length/2);
+ const animation=read('art/animation-overrides.json').layout;
+ add('art/animation-overrides.json','OBSO loader',animation.bootstrapZ64,animation.bootstrapSize);
+ add('art/animation-overrides.json','OBSO module',animation.moduleZ64,animation.moduleSize);
+ add('animation-routes','class animation copy',0x6e810,152);
+ add('animation-routes','scenario animation copy',0x1b902c,244);
+ add('pose-runtime','battle pose interpreter',0x1f1218,1892);
+ add('pose-runtime','battle pose dispatch',0x213180,88);
+ for(const at of [0x1f1608,0x1f1610])add('capacity-references','wide pose member reference',at,4);
  add('tools/experience.json','battle XP owner',0x2190ac,964);
  for(const feature of read('tools/displays.json').features)
   for(const row of feature.sites)add('display-'+feature.name,row.name,row.rom,row.size);
@@ -208,6 +216,8 @@ function fixedStorage(){
   for(const row of feature.sites)if(row.rom>=0x2700000)add(feature.name,row.rom,row.size,row.ram);
  const animation=read('art/animation-overrides.json').layout;
  add('animation override',animation.moduleZ64,animation.moduleSize,animation.moduleRam);
+ ram.push({group:'tools/high-attack.json',name:'High Attack scene and command stream',
+           start:0x80449810,end:animation.moduleRam});
  const reserve=read('tools/game-rules.json').reserve;
  add('reserve XP',reserve.offset,reserve.size,reserve.address);
  const promotion=fs.readFileSync(path.join(engine,'expanded_promotion_resource.h'),'utf8').match(/romOffset\s*=\s*(0x[\da-f]+),\s*slotSize\s*=\s*(\d+)/i);

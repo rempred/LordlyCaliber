@@ -235,6 +235,12 @@ void RebuildPipeline::prepareProject() {
         image = removeAttackReferences(Rom::fromBytes(image));
     });
     priorUserExt = UserExtensionPlacement::read(p.rom());
+    exportPlan.restore("remove-high-attack", [this](QByteArray &image) {
+        BuildResult staged{image, {}};
+        rebuildHighAttack(p, compiler, directory, staged, 0, true);
+        image = std::move(staged.image);
+        result.report += staged.report;
+    });
     exportPlan.restore("remove-user-extension", [this](QByteArray &image) {
         if (priorUserExt)
             image = UserExtensionPlacement::remove(Rom::fromBytes(image));
@@ -254,7 +260,8 @@ void RebuildPipeline::prepareProject() {
         }
     }
     if (!p.tools() && p.rom().revision() == 0 &&
-        (!deploymentRules.builds().isEmpty() || ChaosCounter::load(p.rom()).enabled()))
+        (!deploymentRules.builds().isEmpty() || ChaosCounter::load(p.rom()).enabled() ||
+         HighAttack::load(p.rom()).enabled()))
         p.loadTools(); // Upgrade recognized C-backed adapters even if Tools was never opened.
     if (deploymentRules.value("deploymentLimit") > 20)
         throw Error("At most 20 player squads may be deployed. Set Maximum deployed squads to 20 "
@@ -730,8 +737,12 @@ void RebuildPipeline::addClassRuntime() {
             if (relocateAttacks)
                 dataSize += p.attacks()->build(classImage.layout.indexBase + quint32(dataSize)).size() +
                             AttackPlacement::codeCapacity;
+            // Capacity authenticates the whole member panel. Its attack table
+            // reference may already be relocated on a repeat export.
+            const auto armySource = expandedArmies && AttackPlacement::read(p.rom())
+                ? Rom::fromBytes(removeAttackReferences(p.rom())) : p.rom();
             const auto prepareArmy = [&](quint32 base) {
-                auto army = prepareCapacityRuntime(base, p.rom());
+                auto army = prepareCapacityRuntime(base, armySource);
                 const auto descriptions = Rom::fromBytes(image);
                 if (const auto bank = ActionTextPlacement::read(descriptions))
                     army.actionTextKey = bank->offset - ActionTextPlacement::keyBase;
@@ -1153,10 +1164,14 @@ void RebuildPipeline::addArtworkAndAnimations() {
         if (exportAnimationRoutes && exportAnimationRoutes->modified()) {
             const auto compiled = compiler.compileData(exportAnimationRoutes->decodedResource(),
                                                        directory, "class_animation_routes");
-            const auto copyLoads = compiler.assembleOwner(
-                readBuildFile(":/game/art/animation-copy.s"), directory, "class_animation_copy", 0x80000000);
-            image =
-                exportAnimationRoutes->rebuild(Rom::fromBytes(image), compiled, copyLoads);
+            QMap<int, QByteArray> consumers;
+            for (const quint32 at : {0x6e810U, 0x1b902cU}) {
+                TuPatch patch{at};
+                patch.relocate = [](quint32 address) { return address; };
+                consumers.insert(at, compiler.compileTuPatch(battlePatch(at), directory,
+                    "animation_copy_" + QString::number(at, 16), patch).bytes);
+            }
+            image = exportAnimationRoutes->rebuild(Rom::fromBytes(image), compiled, consumers);
             result.report << QString("Compiled class-animation routes for %1 table rows and preserved "
                                      "the other compound-resource sections")
                                  .arg(exportAnimationRoutes->rowCount());
@@ -1218,7 +1233,7 @@ void RebuildPipeline::addGameRules() {
     }, exportOwners("display-tools"));
     exportPlan.add("high-attack", {"events", "animation-overrides", "class-runtime"}, [this](QByteArray &image) {
         BuildResult staged{image, {}};
-        rebuildHighAttack(p, compiler, directory, staged);
+        rebuildHighAttack(p, compiler, directory, staged, capacityRuntime ? capacityRuntime->base : 0, false);
         image = std::move(staged.image);
         result.report += staged.report;
     }, exportOwners("high-attack"));
@@ -1321,7 +1336,7 @@ void RebuildPipeline::addCapacityAndAttacks() {
             result.report << "Linked expanded mission, battlefield and world resource tables";
         }
     }, exportOwners("mission-tables"));
-    exportPlan.add("army-capacity", {"mission-tables", "body-visual-policy", "scenarios", "shops", "display-tools"}, [this](QByteArray &image) {
+    exportPlan.add("army-capacity", {"high-attack", "mission-tables", "body-visual-policy", "scenarios", "shops", "display-tools"}, [this](QByteArray &image) {
         if(capacityRuntime) {
             auto runtime = *capacityRuntime;
             if (p.dayNightTransforms().modified()) {

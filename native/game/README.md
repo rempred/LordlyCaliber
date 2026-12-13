@@ -20,11 +20,11 @@ node tools/generate-promotion-owner-catalog.cjs
 node tools/generate-consumable-sources.cjs
 node tools/generate-background-owners.cjs
 node tools/generate-save-runtime-catalog.cjs
-python tools/generate-animation-overrides.py
+node tests/animation-override-source.cjs
 ```
 
-The animation refresh assembles the maintained sources. Use `--producer <file.py>`
-only to translate an updated upstream producer. Encounter labels take the branch
+The animation check compiles the C owners and verifies the catalog hashes.
+Encounter labels take the branch
 labels and map calibration JSON files as arguments. The map alignment generator
 takes a qualified fit report and an output path.
 

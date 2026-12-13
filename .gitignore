@@ -2,6 +2,7 @@ scratch/
 __pycache__/
 *.py[cod]
 native/build/
+native/build-release/
 native/dist/
 native/live/
 native/.local/

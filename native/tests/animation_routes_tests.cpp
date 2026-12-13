@@ -438,10 +438,9 @@ class AnimationRoutesTests : public QObject {
             // The one-byte class domain can use row255 without shifting unrelated sections.
             auto largest = secondRoutes;
             largest.setEntry(255, original.entry(2));
-            const auto copySites = AnimationRoutes::copySites()[0];
-            const auto copyLoads =
-                second.image.mid(copySites.first, 4) + second.image.mid(copySites.second, 4);
-            const auto maximum = largest.rebuild(secondRom, largest.decodedResource(), copyLoads);
+            const QMap<int, QByteArray> consumers{{0x6e810, second.image.mid(0x6e810, 152)},
+                                                    {0x1b902c, second.image.mid(0x1b902c, 244)}};
+            const auto maximum = largest.rebuild(secondRom, largest.decodedResource(), consumers);
             const auto maxRoutes = AnimationRoutes::load(Rom::fromBytes(maximum));
             QCOMPARE(maxRoutes.rowCount(), 256);
             QVERIFY(maxRoutes.entry(255) == original.entry(2));
@@ -451,7 +450,7 @@ class AnimationRoutesTests : public QObject {
             const auto foreignRom = Rom::fromBytes(foreign);
             auto around = AnimationRoutes::load(foreignRom);
             around.setEntry(255, original.entry(3));
-            const auto moved = around.rebuild(foreignRom, around.decodedResource(), copyLoads);
+            const auto moved = around.rebuild(foreignRom, around.decodedResource(), consumers);
             QVERIFY(u32(moved, AnimationRoutes::descriptorOffset + 12) >= quint32(foreign.size()));
             QCOMPARE(moved.mid(second.image.size(), 4096), QByteArray(4096, char(0x35)));
             QCOMPARE(moved.mid(oldOffset, oldSize), QByteArray(oldSize, char(-1)));

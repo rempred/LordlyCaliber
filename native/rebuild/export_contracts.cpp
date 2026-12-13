@@ -52,6 +52,8 @@ const QMap<QString, QStringList> groups{
     {"descriptions", {"classes/text-owners.json", "items/text-owners.json", "location-descriptions", "action-descriptions"}},
     {"experience", {"tools/experience.json"}},
     {"shops", {"shops/owners.json"}},
+    {"animation-routes", {"animation-routes"}},
+    {"pose-runtime", {"pose-runtime"}},
     {"animation-overrides", {"art/animation-overrides.json"}},
     {"chaos-counter", {"tools/chaos.json"}},
     {"display-tools", {"display-luck", "display-alignment"}},
@@ -110,11 +112,10 @@ ExportPlan::Ranges exportOwners(const QString &step) {
         owner(LeaderSelectionImage::offset,LeaderSelectionImage::size);
     }
     if(step=="pose-runtime") {
-        owner(PoseRuntimeImage::battleTransferOffset, PoseRuntimeImage::battleTransferSize);
-        owner(PoseRuntimeImage::battleDispatchOffset, 4);
         owner(PoseRuntimeImage::poseOffset,PoseRuntimeImage::poseSize);
         owner(PoseRuntimeImage::readerOffset,PoseRuntimeImage::readerSize);
         owner(PoseRuntimeImage::widthsOffset,PoseRuntimeImage::widthsSize);
+        owner(PoseRuntimeImage::descriptorOffset,PoseRuntimeImage::descriptorSize);
     }
     if(step=="body-markers") jsonOwner(BodyVisualPolicyImage::owner("00205C88"));
     if(step=="body-visual-policy") {
@@ -289,6 +290,10 @@ void configureExportComposition(ExportPlan &plan) {
     composeCatalog(plan, "class-runtime", "descriptions");
     composeCatalog(plan, "class-runtime", "shops");
     composeCatalog(plan, "custom-encounters", "class-runtime");
+    composeCatalog(plan, "animation-overrides", "class-runtime");
+    composeCatalog(plan, "high-attack", "animation-overrides");
+    composeCatalog(plan, "army-capacity", "high-attack");
+    composeCatalog(plan, "army-capacity", "pose-runtime");
     composeCatalog(plan, "high-attack", "class-runtime");
     composeCatalog(plan, "high-attack", "custom-encounters");
     composeCatalog(plan, "battlefield-loaders", "mission-tables");

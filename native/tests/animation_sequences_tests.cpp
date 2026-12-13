@@ -4,6 +4,8 @@
 #include "engine/body_visual_policy.h"
 #include "engine/body_selection.h"
 #include "engine/pose_runtime.h"
+#include "engine/capacity_placement.h"
+#include "engine/squad_members.h"
 #include "engine/scene_actors.h"
 #include "engine/project.h"
 #include "engine/sprite_object.h"
@@ -314,6 +316,23 @@ class AnimationSequencesTests : public QObject {
             };
             run(QFINDTESTDATA("private-pose-mips.cjs"), {path, output});
             run(QFINDTESTDATA("battle-wide-pose-mips.cjs"), {output});
+            auto large = project;
+            large.loadScenarios();
+            auto scenarios = *large.scenarios();
+            const auto classes = large.classData();
+            QVector<CustomMember> members;
+            for (int cell = 0; cell < 5; ++cell) members.append({5, 0, 8 - cell, {0, 0}});
+            for (int row = 0; row < scenarios.scenario(1).squads.size(); ++row)
+                scenarios.setSquad(1, row, editSquadMembers(scenarios.scenario(1).squads[row], members), classes);
+            while (scenarios.scenario(1).squads.size() < 30) scenarios.addSquad(1, 0, classes);
+            large.setScenarios(scenarios.json());
+            QVERIFY(large.expandedArmies());
+            const auto expanded = Rom::fromBytes(rebuild(large, tools, work.path()).image);
+            const auto capacity = CapacityPlacement::read(expanded);
+            QVERIFY(capacity);
+            const auto address = (quint32(u16(expanded.bytes(), 0x1f160a)) << 16) + qint16(u16(expanded.bytes(), 0x1f1612));
+            QCOMPARE(address, capacity->base + 0x14);
+            QCOMPARE(PoseRuntimeImage::battleTransferMode(capacity->canonical(expanded)), 1);
             atomicWrite(work.filePath("pose.bin"), built.image.mid(PoseRuntimeImage::poseOffset, PoseRuntimeImage::poseSize));
             atomicWrite(work.filePath("reader.bin"), built.image.mid(PoseRuntimeImage::readerOffset, PoseRuntimeImage::readerSize));
             atomicWrite(work.filePath("widths.bin"), built.image.mid(PoseRuntimeImage::widthsOffset, PoseRuntimeImage::widthsSize));
@@ -627,10 +646,9 @@ class AnimationSequencesTests : public QObject {
                 conservation.replace(hi, 4, rom.bytes().mid(hi, 4));
                 conservation.replace(lo, 4, rom.bytes().mid(lo, 4));
             }
-            for (const auto &[a, b] : AnimationRoutes::copySites()) {
-                conservation.replace(a, 4, rom.bytes().mid(a, 4));
-                conservation.replace(b, 4, rom.bytes().mid(b, 4));
-            }
+            // Only these four loads may differ beyond the relocated resource keys.
+            for (const int at : {0x6e844, 0x6e850, 0x1b9064, 0x1b9070})
+                conservation.replace(at, 4, rom.bytes().mid(at, 4));
             for (const auto &[hi, lo] : DirectDescriptors::sites()) {
                 conservation.replace(hi, 4, rom.bytes().mid(hi, 4));
                 conservation.replace(lo, 4, rom.bytes().mid(lo, 4));

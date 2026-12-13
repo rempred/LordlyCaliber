@@ -21,11 +21,12 @@ for(const shifted of [false,true]){
  m.load(0x801cf2c0,rom.subarray(0x212590,0x23a900));
  const cp=0x5dc80,base=rom.readUInt32BE(cp+24),start=rom.readUInt32BE(cp+12),end=rom.readUInt32BE(cp+48);
  m.load(base,rom.subarray(start,start+end-base));
- m.load(0x80440000,rom.subarray(0x27a0000,0x27a0000+6736));
+ m.load(0x80440000,rom.subarray(0x27a0000,0x27a0000+0x5000));
  const stack=0x807ff000,oldOwner=0x80740000,oldStream=oldOwner+0x57e0;
  m.w32(0x801ce8bc,oldOwner);m.w32(0x801ce8c0,oldStream);m.set('sp',stack);
  m.w32(oldStream+0x814,shifted?0x7f0:0x100);m.set('s3',0x20);m.set('s0',0);m.set('s1',0);
- m.call(0x80440040,0x801d9a88,200000);
+ m.set('a0',0x20);m.call(0x80440040);
+ m.load(0x800a4b00,rom.subarray(0x34f00,0x34f00+108));
  const stream=m.r32(0x801ce8c0),owner=m.r32(0x801ce8bc),tail=stream-(shifted?0x7000:0);
  assert.equal(stream,shifted?0x80450000:oldStream);assert.equal(owner,shifted?0x8044a820:oldOwner);
  const actor=owner+0x1c4+9*0xf8,child=0x80710000;

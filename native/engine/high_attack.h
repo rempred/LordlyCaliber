@@ -4,13 +4,11 @@
 namespace lordly {
 class HighAttack {
   public:
-    enum class Installation { Retail, Legacy, Native, Unknown };
+    enum class Installation { Retail, Native, Unknown };
     static HighAttack load(const Rom &);
     static QJsonObject definition();
-    static QByteArray assembly(const QJsonObject &site, bool enabled);
-    static void validateCompiled(const QJsonObject &site, const QByteArray &, bool enabled);
+    static constexpr int entrySize = 64;
     static QByteArray canonicalReferences(QByteArray owner, quint32 romOffset);
-    static QByteArray retainReferences(const Rom &, QByteArray owner, quint32 romOffset);
     bool available() const {
         return installation_ != Installation::Unknown;
     }

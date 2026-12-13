@@ -362,9 +362,7 @@ the generated six settlement data-reference pairs. Chaos task submission uses
 a normal C call to its existing extension, recognizing both old/new call forms.
 Unedited retail code continues through the exact accepted baseline.
 
-The repeated-strike playback owner composes High Attack v23: only recognized
-High Attack sites are normalized for the full-owner hash check, and the ROM
-retains those sites for readback/removal. Generated attack producers and playback
+Repeated-strike playback handles High Attack directly when both are enabled. Generated attack producers and playback
 use `attacks/battle-state.h` for trailer fields when the stream moves to
 RAM 0x80450000 (owner 0x8044A820). Packet addresses remain unshifted. Missing
 actor/child guards and the terminal phase handoff are carried into the C owner;
@@ -3034,33 +3032,19 @@ was inspected. These are instruction/resource and offscreen Qt checks, not full-
 or hardware validation. Sequence authoring and fixed-ID visual-template behavior still
 need their own implementation/audit.
 
-## Existing combat override compatibility
+## Combat animation override ownership
 
-AnimationOverrideImage authenticates retail and OBSO-v1/v2/v3 independently of
-ClassData. It checks bootstrap, hook, return and six carrier sites, immutable module
-identity, table hash, flags, order, duplicate keys and unused records. Unknown or
-partial owners remain identified as unavailable; bytes are preserved. V1 rows expose
-their original single selector as both Normal and Blocked. This binary inspector
-does not make advanced exact-original records editable.
+AnimationOverrideImage recognizes retail code and the current C implementation
+of the OBSO v3 table. It checks the loader, builder, selector, three carrier
+functions, immutable module, table hash, flags, ordering and unused records.
+Unknown or partial installations are unavailable. Exact-original matches remain
+read-only. Resume editing from the original US Rev 0 ROM and project file.
 
-Class-owner fingerprints now canonicalize authenticated override instruction sites.
-Validation stays independent of ClassData to avoid recursively loading a class
-owner through its selector-return hook. Existing owned override bytes can coexist
-with a new-class source rebuild and reopening.
+The C builder carries raw mode in the high selector byte until the final packet
+write. Timing calls use only the low byte. The override lookup leaves command
+0x16 list pointers intact. The source harness runs 9,216 lookup cases, 16 mode
+returns, null actors, both command builders and cold and warm PI paths.
 
-The native animation override catalog supplies the layout, symbol bindings and
-compatibility hashes. `native/tools/generate-animation-overrides.py` refreshes
-code hashes from the maintained assembly. Passing `--producer` with an upstream
-Python producer also regenerates the seven symbolic source files.
-`node native/tests/animation-override-source.cjs` passed: all seven fragments match
-the accepted patch,9,216 lookup cases,16 mode-return cases, null actors and four
-bootstrap paths including controlled PI DMA and resident reuse. The complete128-row
-table and a match in its final slot are exercised. The existing patch uses8MiB RAM;
-these checks do not establish full-game heap room or hardware timing.
-
-`animation_override_tests` passed5,763ms: retail/all historical versions, corruption,
-mixed instructions, duplicate/undeclared/malformed records, unchanged region guards,
-class readers and an added-class public export with an installed v3 patch.
 AnimationOverrides now holds logical class/action/Normal/Blocked/body-route entries.
 Project folders/archives and browser version14 single-selector or version15+ paired
 entries import into this model. Explicit native empty snapshots suppress older
@@ -3077,21 +3061,11 @@ copying inherits editable overrides atomically; an advanced raw override affecti
 the template prevents an incomplete copy, while unrelated templates remain usable.
 Advanced/foreign data stay preserved and read-only.
 
-The exporter compiles the module header/table from generated C and every instruction
-from the maintained assembly, authenticates the source regions, and reads back the
-result. Installation/update uses OBSO-v3; removal compiles original site instructions
-and clears only the authenticated bootstrap/module. No precompiled N64 payload is
-bundled. The existing8MiB requirement is explicit in the export report.
+The exporter compiles the loader, module and complete callers from C. Removing
+a table restores the authenticated retail C owners and preserves High Attack
+when enabled. The feature requires 8 MiB of RAM.
 
-`animation_override_tests logicalEntriesAndCurrentSelectors` passed951ms: all164
-classes against current browser resource parsing, retention of old choices, changed
-body assignments, new IDs, zero/nonzero owner contexts, native/legacy serialization,
-capacity/duplicate/compatibility failures and historical logical decoding.
-`sourceExportImportAndReset` passed13,347ms: native folder/archive and browser import,
-reset preservation, source-built installation, exact byte conservation/CRC, browser
-readback, reopen/no-op export, template inheritance and removal preserving later
-allocations. Updated historical/advanced guard checks passed13,070ms; the complete
-animation_routes_tests regression passed26,738ms. The native Attack overrides panel now supports class/action/body-route selection,
+The native Attack overrides panel now supports class/action/body-route selection,
 Normal/Blocked choices, add/update/remove/remove all, shared undo and advanced-row
 read-only display. Selection changes cannot reselect the previously current table row;
 unmatched search input and duplicate keys leave the model/undo stack unchanged.
@@ -3117,9 +3091,8 @@ change only header indices0,1,3,7,8 and15. Header15 is the complete resident cop
 size; headers are independent offsets, not adjacent begin/end pairs. In particular,
 header11 still locates another live section and cannot be repurposed as a larger
 copy size. The two short loaders at z646E810 and1B902C originally used header11 for
-both allocation and copying. Maintained game/art/animation-copy.s compiles two LHU
-fragments during export to use header15 instead. They replace the four existing
-instructions in place. The combat loader201BAC already reads header15, and the
+both allocation and copying. The exporter compiles both complete C owners
+with header15 as the resident size and verifies the resource key relocations. The combat loader201BAC already reads header15, and the
 Stage loader1EA0B8 retains the entire resource. All eight LUI/ORI key pairs move,
 including resource-read keys whose ORI executes in a JAL delay slot. No new loader
 hook or fixed high-RAM allocation is added.
@@ -3636,50 +3609,23 @@ The earlier desktop/dialogue regression results remain applicable.
 
 ## Tools: High Attack stream split
 
-The experimental High Attack setting now has independent undo/restore, native
-project folders/archives, browser patch and rebuild-owner imports, source-built
-export, v21 migration and exact retail restoration. Tools schema 4 reads schemas
-1–3 without resetting newer settings. All eleven owned regions must match a
-complete recognized installation. Foreign code/allocation bytes are preserved,
-and overlapping rebuild owners fail before publication. Rev0 does not claim the
-Rev1 continuation at z64 0x306CC. The UI and export report retain the existing
-Expansion Pak and Project64 Interpreter requirements; full-battle validation is
-still pending. This does not change the 4 MiB Classes allocation policy.
+The experimental setting requires an Expansion Pak and Project64 Interpreter.
+The exporter accepts only retail code and the current compiled C owners. The
+loader checks the uncached OBHS header before synchronous PI DMA. Its 20 KiB
+module occupies ROM 0x27A0000 and RAM 0x80440000. The scene begins at
+0x8044A820, the stream at 0x80450000 and its trailer at 0x80449810.
 
-Maintained ASM is adapted from parent `tools/build_high_attack_stream_shift_rom.py`
-v21 and its qualified 546-entry context-reference inventory. The inventory's
-words are comparison data, never executed as instructions. No compiled game
-payload ships. Version 23 corrects the loader's uncached marker address from
-0xA0400000 to 0xA0440000, checks both marker and version, and preserves a0/a1/ra
-across the resident cache helpers. Valid warm entry retains install/high-water
-metadata; stale modules reload. The module remains at RAM 0x80440000, context at
-0x80450000 and trailer at 0x80449810; ROM placement remains z64 0x27A0000.
+The C builder reserves space after calculating packet and delay lengths.
+An insert exceeding 0x800 bytes activates the split. The overlay repair code
+checks the 546 exact address and word pairs in high-attack-references.json.
+Only matching field offsets move. The activation flag in the iterator owner,
+the module flag and shifted words independently preserve the layout across
+partial reloads. A relocated context retains its trailer and high-water mark.
 
-At each active insert, exact original-word guards recheck the known references
-and advance-helper entry. An already relocated context is not copied again.
-A fresh context relocates if the retained flag, any known shifted reference,
-or the shifted helper indicates that consumers already use the split layout.
-Otherwise the original proposed-length threshold (>0x800) remains in force.
-This handles modeled complete/partial overlay reloads without assuming a stable
-overlay generation. Foreign words remain untouched. Recovery helpers at module
-offset 0x400 onward are unchanged from v21. The rejected v22 per-site cache
-experiment is not used; this change does not establish recompiler support or
-prove the cause of the historical v22 endless-growth failure.
-
-Build42919 succeeded. `tool_settings_tests highAttackProjectsAndExports
-projectPersistenceAndImport chaosProjectPersistenceAndImport` passed in 34894 ms:
-folder/archive/import/reset/rollback, old schemas, 11 independent foreign-owner
-cases, complete-image conservation/checksum, physical exports/reopens, stable
-repeat export, v21 migration and removal, unowned continuation preservation,
-and all five Tools with a new class. Candidates: parent
-`Test ROMs/native-high-attack-FBdtKT`. The master ROM remained unchanged.
-The export-compiled source passes 10 loader and 80 layout instruction cases,
-including threshold boundaries, partial reloads, helper-only reloads, foreign
-words, argument preservation, owner/head/trailer copying and high-water lifetime.
-The longest modeled insert executes 70743 instructions; this is not a hardware
-performance measurement. DMA/cache services are modeled, not game execution.
-`ui_tests highAttackToolsEditing displayToolsEditing chaosToolsEditing
-experienceToolsEditing` passed in 444 ms; the screenshot was inspected.
+The expanded battle owners use linked encounter services and the active
+enemy and squad arrays. When custom attack playback owns the entry, it also
+handles the split and the encounter round. The MIPS harness models PI and
+cache services. Full-battle and hardware timing validation remain pending.
 
 ## Tools: Luck and squad Alignment
 

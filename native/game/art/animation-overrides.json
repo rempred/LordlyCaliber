@@ -1,43 +1,16 @@
 {
-  "version": 1,
+  "version": 3,
   "layout": {
     "bootstrapRam": 2148158464,
     "bootstrapSize": 256,
     "bootstrapZ64": 217088,
     "capacity": 128,
-    "hookRam": 2149423348,
-    "hookZ64": 2214852,
     "moduleRam": 2152071168,
     "moduleSize": 2048,
     "moduleZ64": 41615360,
     "recordSize": 8,
-    "selectorReturnRam": 2149311392,
-    "selectorReturnZ64": 2103344,
     "tableOffset": 1024
   },
-  "versions": [
-    {
-      "version": 1,
-      "bootstrapSize": 192,
-      "bootstrapSha256": "91f5ff914bb3ba9359d39af0a61754308078e111ee443575287d0eeaf761793c",
-      "hookSha256": "c718e5faf70ce6637758aaa68da9922b3cf42423fb3aef34cf437bcb1be9799c",
-      "moduleTemplateSha256": "e3e96be6f7117ca9f9396dc9926deae565e33bea69408df98da90960e9ec6318"
-    },
-    {
-      "version": 2,
-      "bootstrapSize": 256,
-      "bootstrapSha256": "89ff5d8e73c42335050abd15495534df5442827d74e52d8551cdb2c0d2831a01",
-      "hookSha256": "c718e5faf70ce6637758aaa68da9922b3cf42423fb3aef34cf437bcb1be9799c",
-      "moduleTemplateSha256": "d2aa33614f89bd5e163c044ef09141a3f864d545f79e95e1f9dc815bffc2586a"
-    },
-    {
-      "version": 3,
-      "bootstrapSize": 256,
-      "bootstrapSha256": "866176eea97404ad57b42265451b2fcb71af19ae12c0661a23d86a607fd07c47",
-      "hookSha256": "c718e5faf70ce6637758aaa68da9922b3cf42423fb3aef34cf437bcb1be9799c",
-      "moduleTemplateSha256": "86476bdfb130bc9c11126b45077b20cd9c7eb0029cd25dece1f5db29545256b4"
-    }
-  ],
   "actions": [
     {
       "id": 1,
@@ -1654,147 +1627,48 @@
   ],
   "sites": [
     {
-      "name": "hook",
+      "name": "insert",
       "offset": 2214852,
-      "size": 8,
-      "retailSha256": "09e0a6da960bc0d433a4f390f59559d181604d0a8f22fad6ad78a3b3404876c7",
-      "activeSha256": "c718e5faf70ce6637758aaa68da9922b3cf42423fb3aef34cf437bcb1be9799c"
+      "ram": 2149423348,
+      "size": 1544,
+      "retailSha256": "c23ee76d6c89a2b8468ffda0d01528fca747e77de7095d1dbc8406d7d40d20a5",
+      "activeSha256": "1ad6a8ad20ccaa51cc3b58af90978ed4c01cc0dc1119b63871da6296e10ae369",
+      "combinedSha256": "499745ecf4f170a07420a48e13472f437208a0ed24688eac6bb08153712382d0",
+      "highSha256": "c4e1661cb02ba62e8fe3c2c0bebf144b2c1a944e960b1e8bc4b0ec3ca265bbe2"
     },
     {
-      "name": "return",
-      "offset": 2103344,
-      "size": 8,
-      "retailSha256": "78aa5094d5ec7291c79f799c009d04f06c2f20187988e3dcc8d35ee5efdbb378",
-      "activeSha256": "b1654fe034629ec77871012e65a054cd250c09afbc3933025ab0b165d8c026b3"
+      "name": "battle_art_get_action_pose_selector",
+      "offset": 2103192,
+      "ram": 2149311240,
+      "size": 160,
+      "retailSha256": "44925273a50ce75569a060cff8b8a8aa32ee01aae294b680949874a65739f0f0",
+      "activeSha256": "d658ad6f9bf788c9dd094ab0cd818c309458868411270042a53c869983db283c"
     },
     {
-      "name": "carrier0",
-      "offset": 2275180,
-      "size": 4,
-      "retailSha256": "a833a1d6f2132db66e162fa715f4d76a933bd3d6b10e986a803ad5d853a1ceec",
-      "activeSha256": "40d33b2cccdb5dc1c1c7ba3aad6c5e2c7a12fc1276bfef50fa3c92d37f8e2071"
+      "name": "battle_actor_resolve_approach_attack",
+      "offset": 2273780,
+      "ram": 2149482276,
+      "size": 3588,
+      "retailSha256": "941f4d5f16cf28d8563659924ab11fee3b9bb4f89eb35c7fcda81d5e820926cf",
+      "activeSha256": "f86512e3937c44684d649b745ba363650616da5f21121aa3a06e7b78a9d4c05a"
     },
     {
-      "name": "carrier1",
-      "offset": 2275264,
-      "size": 4,
-      "retailSha256": "a833a1d6f2132db66e162fa715f4d76a933bd3d6b10e986a803ad5d853a1ceec",
-      "activeSha256": "40d33b2cccdb5dc1c1c7ba3aad6c5e2c7a12fc1276bfef50fa3c92d37f8e2071"
+      "name": "func_0022C78C",
+      "offset": 2279308,
+      "ram": 2149487804,
+      "size": 2496,
+      "retailSha256": "918ebb79a7b3e84d2bd49dce9d8ab2a75838087efec02c49cfa291c161e21914",
+      "activeSha256": "2f12b9253b8000b2343b90a6ab3a389335b835c796fa3ee4a1054b60e0178a46"
     },
     {
-      "name": "carrier2",
-      "offset": 2280228,
-      "size": 4,
-      "retailSha256": "67baeb14d4a6dbb192b031d02215cd025ea07a941ff9c90056e6e00e62a71281",
-      "activeSha256": "f1013415c422603a0b831942ed0b99a62f933231bde7bca92cb158eef5ef332f"
-    },
-    {
-      "name": "carrier3",
-      "offset": 2280236,
-      "size": 4,
-      "retailSha256": "44098231139c2e5ec7759c4cac85ab54496c63dee8765984520afd34d9757f4d",
-      "activeSha256": "8be3a1cf24597a7be44b13af8a80f28795f9317d091d3dd9ca03b2f580cab784"
-    },
-    {
-      "name": "carrier4",
-      "offset": 2298124,
-      "size": 4,
-      "retailSha256": "15ad8003d38957336c8f1ce671ba2d44dd4c9c492341a1c66e5ca6172bcbb018",
-      "activeSha256": "8c7b2a2d0cf46c477cf8e3903287f0ca7a0b07694c3d1f6b4cc2f4c7584e84da"
-    },
-    {
-      "name": "carrier5",
-      "offset": 2298132,
-      "size": 4,
-      "retailSha256": "2ea83e0ba1d812c886672b9e4f49ae1ab177367e6fdd3afcb0cd81b424c398e8",
-      "activeSha256": "34e3a9fae4f11f6ec4a3d4d4266d0f721fcdca61798ccba11b907a1f3f333ef6"
+      "name": "func_00230A9C",
+      "offset": 2296476,
+      "ram": 2149504972,
+      "size": 3372,
+      "retailSha256": "417b196daf15e25fc61aeb38ee4b408b7bf5583b56349ae8bb942d1faf33c1e6",
+      "activeSha256": "fa5d0b070838103a5e5815c96ab5c489081d24390393797187b4b2c919abb5c2"
     }
   ],
-  "sources": {
-    "bootstrap": {
-      "file": "game/art/animation-override-bootstrap.s",
-      "address": 2148158464,
-      "size": 256,
-      "sha256": "866176eea97404ad57b42265451b2fcb71af19ae12c0661a23d86a607fd07c47",
-      "symbols": {
-        "LC_ICACHE_INVALIDATE": 2148073664,
-        "LC_DCACHE_INVALIDATE": 2148073488,
-        "LC_MODE_RETURN": 2152071552,
-        "LC_MODULE_ENTRY": 2152071232
-      }
-    },
-    "lookup": {
-      "file": "game/art/animation-override-lookup.s",
-      "address": 2152071680,
-      "size": 352,
-      "sha256": "fc564488a2ae42b980af2d36d7a6206221b59303b2615a8fb56b45ea88c5e243",
-      "symbols": {
-        "LC_ORIGINAL_PROLOGUE": 2149423356
-      }
-    },
-    "mode-return": {
-      "file": "game/art/animation-override-mode-return.s",
-      "address": 2152071552,
-      "size": 20,
-      "sha256": "facfab4929a33e80a257f1836ca7c3caa22a7b4de366828a6eb5f1f86e4ee13c",
-      "symbols": {}
-    },
-    "entry": {
-      "file": "game/art/animation-override-entry.s",
-      "address": 2152071232,
-      "symbols": {
-        "LC_LOOKUP": 2152071680
-      }
-    },
-    "hook": {
-      "file": "game/art/animation-override-hook.s",
-      "address": 2149423348,
-      "symbols": {
-        "LC_BOOT": 2148158464
-      }
-    },
-    "return": {
-      "file": "game/art/animation-override-return.s",
-      "address": 2149311392,
-      "symbols": {
-        "LC_BOOT_SELECTOR": 2148158476
-      }
-    },
-    "carriers": {
-      "file": "game/art/animation-override-carriers.s",
-      "address": 2147483648,
-      "symbols": {}
-    }
-  },
-  "generator": "native/tools/generate-animation-overrides.py",
-  "inputs": [
-    {
-      "path": "game/art/animation-override-bootstrap.s",
-      "sha256": "8af331d26d6718cc95f841aebf7954084ba190ae372c8c3b28b24ef6ce54ce6a"
-    },
-    {
-      "path": "game/art/animation-override-lookup.s",
-      "sha256": "33b70fd02dcf3c479d45a5b9f7994d8787061c9752270fbe4533582ccca27831"
-    },
-    {
-      "path": "game/art/animation-override-mode-return.s",
-      "sha256": "60dc3bd440723e4722769edcf507755a43d81b8368b4215321b51b2ac755ba96"
-    },
-    {
-      "path": "game/art/animation-override-entry.s",
-      "sha256": "9cd1d4fb1466e0c3d6756b131136d24930f691188121aa76ab980cb28f39d34f"
-    },
-    {
-      "path": "game/art/animation-override-hook.s",
-      "sha256": "ee8530ed7b0fbf7efb8dc75bffebfcc882ebbe591cfcdf241a87ba7005d62fb7"
-    },
-    {
-      "path": "game/art/animation-override-return.s",
-      "sha256": "b77e027a463d0106209405ee7bb77e3e75a4dea0c483b9fb430932a0061d4347"
-    },
-    {
-      "path": "game/art/animation-override-carriers.s",
-      "sha256": "c0f7ea4f473925e5a02222baf5fa72da3f52310c50a47603d7df70c5b4697706"
-    }
-  ]
+  "bootstrapSha256": "cb4e14fb5cda61ca460ec75d2bdb509d4e0d4c2d4ce29070ea0b56eff763cddd",
+  "moduleTemplateSha256": "3aea66d9376cb4b00840dc2ff608d2f2b806932fa8fdd5740fec3424b186eca9"
 }

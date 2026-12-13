@@ -14,7 +14,7 @@ extern void *func_8009DBB8(void *, unsigned int);
 extern void *resource_load_decompressed(u32);
 extern void *func_0002E348(u32);
 
-#define RECORD_BYTES(token) (*(u8 *)(0x801CEEE0 + (token)))
+extern const u8 lc_pose_widths[];
 
 CombatPosePoolRecord *func_00205C88(CombatPosePoolRecord *record,
                                  int a, int b, int c, int d, int variant)
@@ -30,9 +30,17 @@ CombatPosePoolRecord *func_00205C88(CombatPosePoolRecord *record,
     u8 *cursor;
     u32 index, count;
 
+#if LC_POLICY
     { unsigned int equipment = lc_visual_policy(a) & 511;
       if (equipment != 511) variant = equipment; }
 
+#else
+    {
+        static const int equipment[14] = {2,8,11,13,15,18,2,2,3,4,5,6,511,8};
+        if ((unsigned int)(a - 0x39) < 14 && equipment[a - 0x39] != 511)
+            variant = equipment[a - 0x39];
+    }
+#endif
     record->field_00 = func_002015C8(a, b, c, d);
     if (record->field_00 == 0)
         return 0;
@@ -101,6 +109,27 @@ CombatPosePoolRecord *func_00205C88(CombatPosePoolRecord *record,
     func_00023460((u8 *)decoded + 0x20, record->field_54, record->field_1C);
     func_00023460((u8 *)decoded + decoded[7], record->field_5C, record->field_1C);
 
+#if LC_WIDE_MARKERS
+    directory = record->field_44;
+    record->field_A8 = record->field_AA = record->field_AC = record->field_AE = 0xFFFF;
+    /* Pose-directory counts are counts, not inclusive last indices. */
+    { u16 *markers = &record->field_A8;
+    position = 38;
+    while (record->field_4C > position) {
+        cursor = (u8 *)directory + directory[position];
+        count = *cursor++;
+        while (count--) {
+            if (*cursor == 1 || *cursor == 21) {
+                markers[1] = markers[0];
+                markers[0] = cursor[1] | (*cursor == 21 ? cursor[2] << 8 : 0);
+            }
+            cursor += lc_pose_widths[*cursor];
+        }
+        if (position == 88) break;
+        position = 88;
+        markers += 2;
+    } }
+#else
     directory = record->field_44;
     cursor = (u8 *)directory + directory[0x98 / 4];
     count = *cursor++;
@@ -113,7 +142,7 @@ CombatPosePoolRecord *func_00205C88(CombatPosePoolRecord *record,
             record->field_AA = record->field_A8;
             record->field_A8 = cursor[1];
         }
-        cursor += RECORD_BYTES(*cursor);
+        cursor += lc_pose_widths[*cursor];
     }
     if (record->field_4C >= 0x58) {
         cursor = (u8 *)directory + directory[0x160 / 4];
@@ -123,9 +152,10 @@ CombatPosePoolRecord *func_00205C88(CombatPosePoolRecord *record,
                 record->field_AE = record->field_AC;
                 record->field_AC = cursor[1];
             }
-            cursor += RECORD_BYTES(*cursor);
+            cursor += lc_pose_widths[*cursor];
         }
     }
+#endif
     func_000016C4(decoded);
     return record;
 }

@@ -1,3 +1,4 @@
+#include "rebuild/accepted_rom.h"
 #include "engine/direct_descriptors.h"
 #include "engine/animation_routes.h"
 #include <QJsonArray>
@@ -64,13 +65,33 @@ QByteArray jsonBytes(const QJsonValue &value, int count = -1) {
         throw Error("Invalid saved animation bytes");
     return bytes;
 }
-} // namespace
-const std::array<QPair<int, int>, 2> &AnimationRoutes::copySites() {
-    // These consumers use header11 as a prefix size in retail. Header11 also
-    // locates a live section, so expand their size operand, not that section.
-    static const std::array<QPair<int, int>, 2> value{{{0x6e844, 0x6e850}, {0x1b9064, 0x1b9070}}};
-    return value;
+struct CopyOwner {
+    int start, size;
+    const char *nativeDigest;
+};
+constexpr CopyOwner copyOwners[] = {
+    {0x6e810, 152, "146da63c90f64feb30290ecd2f55d51bf8920490a9f3adbe4605d1e7f611d7b3"},
+    {0x1b902c, 244, "e9f0fbf7a4598c8fe1a8b61f13212317b8df4fa2509778c3a41bf44d6a10b6bd"}
+};
+
+// Normalize only the relocatable resource key before comparing complete C functions.
+void normalizeKeys(QByteArray &bytes, qsizetype start) {
+    for (const auto &[hi, lo] : AnimationRoutes::sites()) {
+        if (hi < start || lo < start || hi + 4 > start + bytes.size() ||
+            lo + 4 > start + bytes.size())
+            continue;
+        keyWords(u32(bytes, hi - start), u32(bytes, lo - start));
+        put16(bytes, hi - start + 2, AnimationRoutes::retailKey >> 16);
+        put16(bytes, lo - start + 2, AnimationRoutes::retailKey & 65535);
+    }
 }
+bool matchesCopyOwner(const CopyOwner &owner, QByteArray bytes, bool native) {
+    if (bytes.size() != owner.size) return false;
+    normalizeKeys(bytes, owner.start);
+    return native ? sha256(bytes) == owner.nativeDigest
+                  : bytes == acceptedRomBytes(owner.start, owner.size);
+}
+} // namespace
 const std::array<QPair<int, int>, 8> &AnimationRoutes::sites() {
     static const std::array<QPair<int, int>, 8> value{{{0x6e814, 0x6e818},
                                                        {0x6e838, 0x6e840},
@@ -96,25 +117,16 @@ QByteArray AnimationRoutes::resourceBytes(const Rom &rom) {
     return load(rom).source_;
 }
 QByteArray AnimationRoutes::canonicalOwner(QByteArray bytes, qsizetype start) {
-    for (const auto &[allocation, copy] : copySites()) {
-        for (const auto &[at, opcode] :
-             std::array<QPair<int, quint32>, 2>{{{allocation, 0x96040000U}, {copy, 0x96060000U}}}) {
-            if (at < start || at + 4 > start + bytes.size())
-                continue;
-            const auto word = u32(bytes, at - start);
-            if (word != (opcode | 0x16) && word != (opcode | 0x1e))
-                throw Error("Unrecognized animation prefix-copy operand");
-            put32(bytes, at - start, opcode | 0x16);
-        }
-    }
-    for (const auto &[hi, lo] : sites()) {
-        if (hi < start || lo < start || hi + 4 > start + bytes.size() ||
-            lo + 4 > start + bytes.size())
-            continue;
-        const auto high = u32(bytes, hi - start), low = u32(bytes, lo - start);
-        keyWords(high, low);
-        put32(bytes, hi - start, (high & 0xffff0000U) | (retailKey >> 16));
-        put32(bytes, lo - start, (low & 0xffff0000U) | (retailKey & 65535));
+    normalizeKeys(bytes, start);
+    for (const auto &owner : copyOwners) {
+        const auto offset = owner.start - start;
+        if (offset < 0 || offset + owner.size > bytes.size()) continue;
+        const auto code = bytes.mid(offset, owner.size);
+        const auto retail = acceptedRomBytes(owner.start, owner.size);
+        if (code == retail) continue;
+        if (sha256(code) != owner.nativeDigest)
+            throw Error("Unrecognized class-animation copy function");
+        bytes.replace(offset, owner.size, retail);
     }
     return bytes;
 }
@@ -188,15 +200,9 @@ AnimationRoutes AnimationRoutes::load(const Rom &rom) {
     }
     result.descriptor_ = rom.bytes().mid(descriptorOffset, descriptorSize);
     const bool owned = result.descriptor_.startsWith("LC05ARTE");
-    for (const auto &[allocation, copy] : copySites()) {
-        for (const auto &[at, opcode] :
-             std::array<QPair<int, quint32>, 2>{{{allocation, 0x96040000U}, {copy, 0x96060000U}}}) {
-            const auto word = u32(rom.bytes(), at);
-            if (word != (opcode | (owned ? 0x1eU : 0x16U)))
-                throw Error("Class-animation copy size does not match its resource owner");
-            result.ownerWords_[at] = word;
-        }
-    }
+    for (const auto &owner : copyOwners)
+        if (!matchesCopyOwner(owner, rom.bytes().mid(owner.start, owner.size), owned))
+            throw Error("Class-animation copy function does not match its resource owner");
     if (result.descriptor_.startsWith("LC05ARTE")) {
         const auto &d = result.descriptor_;
         if (d.size() != descriptorSize || u32(d, 8) < 1 || u32(d, 8) > 4)
@@ -577,15 +583,11 @@ QByteArray AnimationRoutes::section(int index) const {
     return bytes.mid(begin, end - begin);
 }
 QByteArray AnimationRoutes::rebuild(const Rom &rom, const QByteArray &compiled,
-                                    const QByteArray &compiledCopyLoads) const {
+                                    const QMap<int, QByteArray> &consumers) const {
     if (compiled != decodedResource())
         throw Error("Compiled class-animation data differ from the project");
     if (!modified())
         return rom.bytes();
-    if (compiledCopyLoads.size() != 8 || u32(compiledCopyLoads, 0) != 0x9604001eU ||
-        u32(compiledCopyLoads, 4) != 0x9606001eU)
-        throw Error(
-            "Compiled class-animation copy operands do not read the complete resource size");
     if (rom.bytes().mid(descriptorOffset, descriptorSize) != descriptor_ ||
         (!allocationOffset_ && descriptor_ != QByteArray(descriptorSize, char(-1))))
         throw Error("Class-animation descriptor is occupied or changed by another export owner");
@@ -618,13 +620,17 @@ QByteArray AnimationRoutes::rebuild(const Rom &rom, const QByteArray &compiled,
         image += QByteArray(offset + payload.size() - image.size(), char(-1));
     image.replace(offset, payload.size(), payload);
     const auto key = offset - resourceBase;
+    // Verify the whole member before rebinding its two resource keys.
+    for (const auto &owner : copyOwners) {
+        const auto code = consumers.value(owner.start);
+        if (!matchesCopyOwner(owner, code, true) ||
+            !matchesCopyOwner(owner, image.mid(owner.start, owner.size), allocationOffset_ != 0))
+            throw Error("Unrecognized animation copy owner");
+        image.replace(owner.start, owner.size, code);
+    }
     for (const auto &[hi, lo] : sites()) {
         put32(image, hi, (ownerWords_[hi] & 0xffff0000U) | (key >> 16));
         put32(image, lo, (ownerWords_[lo] & 0xffff0000U) | (key & 65535));
-    }
-    for (const auto &[allocation, copy] : copySites()) {
-        image.replace(allocation, 4, compiledCopyLoads.left(4));
-        image.replace(copy, 4, compiledCopyLoads.mid(4));
     }
     QByteArray descriptor(descriptorSize, 0);
     descriptor.replace(0, 8, "LC05ARTE");

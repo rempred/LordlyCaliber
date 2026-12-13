@@ -3,14 +3,12 @@
 const fs=require('node:fs'),assert=require('node:assert/strict');
 const {Mips}=require('./support/mips-interpreter.cjs');
 const catalog=require('../game/tools/high-attack.json');
-const assemble=require('../tools/lib/assemble-display-tool.cjs');
-function data(name){
- const site=catalog.sites.find(s=>s.name===name);
- const code=assemble('high-attack',site,catalog);
- assert.equal(require('node:crypto').createHash('sha256').update(code).digest('hex'),site.nativeSha256);
- return code;
-}
-const bootstrap=data('loader'),payload=data('module');
+const code=require('../tools/lib/battle-code.cjs');
+const work=fs.mkdtempSync(require('node:os').tmpdir()+'/lordly-high-lifetime-');
+let bootstrap, payload;
+try { ({loader:bootstrap,module:payload}=code.highAttack(work)); } finally { fs.rmSync(work,{recursive:true,force:true}); }
+for(const [name,bytes] of [['loader',bootstrap],['module',payload]])
+ assert.equal(code.hash(bytes),catalog.sites.find(s=>s.name===name).nativeSha256);
 assert.equal(payload.readUInt32BE(4),catalog.version);
 const results=[];
 for(const wrongAddressMarker of [false,true])for(const initialVersion of [0,20,21,22,catalog.version]){
@@ -23,7 +21,7 @@ for(const wrongAddressMarker of [false,true])for(const initialVersion of [0,20,2
   m.w32(base+0x20,1);m.w32(base+0x24,0x2000);
  }
  m.trap(0x800a020c,c=>{++dmaRequests;c.load(base,payload);});
- m.call(boot,entry);
+ m.set('sp',0x807ff000);m.call(boot);
  const row={wrongAddressMarker,initialVersion,dmaRequests,
   finalVersion:m.r32(base+4),installed:m.r32(base+0x20),highWater:m.r32(base+0x24)};
  assert.equal(dmaRequests,initialVersion===catalog.version?0:1);
@@ -54,10 +52,9 @@ for(const initial of [
  m.w32(0x801ce8bc,owner);m.w32(0x801ce8c0,current);
  m.w32(current+(initial.alreadyFree?-0x67ec:0x814),initial.length);
  for(const row of references)m.w32(row.pc,initial.shiftedCode?row.shifted:row.word);
- m.w32(0x801d96a0,initial.shiftedCode?0x08110100:0x3c06801d);
- m.w32(0x801d96a4,initial.shiftedCode?0:0x8cc6e8c0);
+ m.w32(0x801d9744,initial.shiftedCode?1:0);
  m.set('s3',0x20);m.set('s0',0x100);m.set('s1',0x200);
- m.call(base+0x40,0x801d9a88);
+ m.set('sp',0x807ff000);m.set('a0',0x20);m.call(base+0x40);
  const relocated=m.r32(0x801ce8c0)===free;
  const shifted=references.filter(row=>m.r32(row.pc)===row.shifted).length;
  const coherent=shifted===(relocated?546:0);

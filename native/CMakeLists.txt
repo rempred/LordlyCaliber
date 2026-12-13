@@ -115,6 +115,12 @@ add_custom_command(OUTPUT "${display_sources}"
   DEPENDS tools/lib/display-patches.cjs tools/lib/capacity-patches.cjs tools/lib/accepted-member.cjs
     game/accepted/rom-owners.json ${accepted_effect_inputs}
   COMMENT "Selecting display callers from verified translation units" VERBATIM)
+set(battle_sources "${CMAKE_CURRENT_BINARY_DIR}/battle-patches.json")
+add_custom_command(OUTPUT "${battle_sources}"
+  COMMAND "${NODE_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tools/lib/battle-patches.cjs" "${battle_sources}"
+  DEPENDS tools/lib/battle-patches.cjs tools/lib/capacity-patches.cjs tools/lib/accepted-member.cjs
+    game/accepted/rom-owners.json ${accepted_effect_inputs}
+  COMMENT "Preparing authenticated battle C members" VERBATIM)
 set(encounter_sources "${CMAKE_CURRENT_BINARY_DIR}/encounter-patches.json")
 add_custom_command(OUTPUT "${encounter_sources}"
   COMMAND "${NODE_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tools/lib/encounter-patches.cjs" "${encounter_sources}"
@@ -126,7 +132,7 @@ set_target_properties(lordly_generated_blobs PROPERTIES AUTOMOC OFF AUTORCC OFF)
 target_link_libraries(lordly_generated_blobs PRIVATE Qt6::Core)
 qt_add_resources(lordly_generated_blobs lordly_generated_blobs_res PREFIX "/generated"
   BASE "${CMAKE_CURRENT_BINARY_DIR}"
-  FILES "${encounter_sources}" "${display_sources}" "${capacity_patch_sources}" "${class_patch_sources}" "${runtime_producers}" "${export_owner_catalog}" "${accepted_effect_binary}" "${accepted_rom_binary}")
+  FILES "${battle_sources}" "${encounter_sources}" "${display_sources}" "${capacity_patch_sources}" "${class_patch_sources}" "${runtime_producers}" "${export_owner_catalog}" "${accepted_effect_binary}" "${accepted_rom_binary}")
 target_link_libraries(lordly_engine PRIVATE lordly_generated_blobs)
 target_sources(lordly_engine PRIVATE rebuild/accepted_rom.cpp)
 target_sources(lordly_engine PRIVATE engine/name_tables.cpp)
@@ -183,7 +189,9 @@ target_sources(lordly_engine PRIVATE engine/sprite_video.cpp engine/sprite_apng.
 if(WIN32)
   target_link_libraries(lordly_engine PRIVATE mfuuid ole32)
 endif()
-lordly_embed_engine_files(game/tools/high-attack.json game/tools/high-attack-hooks.s game/tools/high-attack-bootstrap.s game/tools/high-attack-continuation.s game/tools/high-attack-module.s)
+lordly_embed_engine_files(game/tools/high-attack.json game/tools/high-attack-references.json
+  game/tools/high-attack.h game/tools/high-attack-entry.c game/tools/high-attack-layout.c
+  game/tools/high-attack-stream.c game/tools/battle-loader.c)
 lordly_embed_engine_files(game/tools/displays.json game/tools/display-loader.c
   game/tools/display-module.c game/tools/display-templates.c)
 lordly_embed_engine_files(game/tools/experience.json game/tools/experience.c game/tools/game-rules.json game/tools/clock.c game/tools/goth-settlement.c game/tools/goth-owner.json game/tools/training-constructor.c game/tools/reserve-xp.c)
@@ -197,7 +205,7 @@ target_sources(lordly_engine PRIVATE engine/scene_playback_inputs.cpp)
 lordly_embed_engine_files(game/director/background-owners.json)
 target_sources(lordly_engine PRIVATE engine/sprite_object.cpp)
 target_sources(lordly_engine PRIVATE game/art/animation_readers.c game/images/sprite_readers.c)
-lordly_embed_engine_files(game/art/pose_operands.h)
+lordly_embed_engine_files(game/art/pose_operands.h game/art/body-actor.h)
 target_sources(lordly_engine PRIVATE engine/combat_artwork.cpp engine/combat_artwork_export.cpp)
 target_sources(lordly_engine PRIVATE engine/animation_routes.cpp engine/body_animation_data.cpp engine/direct_descriptors.cpp engine/pose_bank.cpp engine/animation_descriptor.cpp engine/animation_sequences.cpp)
 target_sources(lordly_engine PRIVATE engine/animation_override_image.cpp)
@@ -206,14 +214,13 @@ target_sources(lordly_engine PRIVATE engine/animation_sequence_import.cpp)
 target_sources(lordly_engine PRIVATE engine/animation_transfer.cpp)
 target_sources(lordly_engine PRIVATE engine/animation_file_import.cpp engine/combat_animation_edit.cpp engine/combat_animation_frames.cpp engine/combat_weapon_layers.cpp engine/combat_assignments.cpp)
 target_sources(lordly_engine PRIVATE engine/body_markers.cpp rebuild/body_markers.cpp engine/body_selection.cpp rebuild/body_selection.cpp engine/pose_runtime.cpp rebuild/pose_runtime.cpp engine/body_visual_policy.cpp rebuild/body_visual_policy.cpp)
-lordly_embed_engine_files(game/art/body-selection.c game/art/body-record.c game/art/pose-advance.c game/art/battle-pose-transfer.s game/art/leader-slots.c)
+lordly_embed_engine_files(game/art/body-selection.c game/art/body-record.c game/art/pose-advance.c game/art/leader-slots.c)
 file(GLOB body_policy_c CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/game/art/body-policy-*.c")
 lordly_embed_engine_files(${body_policy_c} game/art/body-policy-c.json)
-lordly_embed_engine_files(game/art/body-height.c)
+lordly_embed_engine_files(game/art/body-height.c game/art/body-height-entry.c)
 target_sources(lordly_engine PRIVATE engine/animation_overrides.cpp)
 target_sources(lordly_engine PRIVATE rebuild/animation_overrides.cpp)
-lordly_embed_engine_files(game/art/animation-overrides.json game/art/animation-override-bootstrap.s game/art/animation-override-lookup.s game/art/animation-override-mode-return.s game/art/animation-override-entry.s game/art/animation-override-hook.s game/art/animation-override-return.s game/art/animation-override-carriers.s)
-lordly_embed_engine_files(game/art/animation-copy.s)
+lordly_embed_engine_files(game/art/animation-overrides.json game/art/animation-override.c game/art/battle-command.c)
 lordly_embed_engine_files(game/art/combat-import.json)
 target_sources(lordly_engine PRIVATE game/images/sepia.c)
 target_sources(lordly_engine PRIVATE engine/actor_art.cpp)

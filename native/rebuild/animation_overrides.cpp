@@ -1,67 +1,76 @@
 #include "rebuild/animation_overrides.h"
+#include "rebuild/accepted_rom.h"
+#include "rebuild/elf_linker.h"
 #include <QJsonArray>
+
 namespace lordly {
+QByteArray compileBattleCommand(const Compiler &compiler, const QString &directory,
+                                bool high, bool overrides) {
+    if (!high && !overrides) return acceptedRomBytes(0x21cbc4, 1544);
+    TuPatch patch{0x21cbc4U};
+    patch.data["lc_command_sizes"] = 0x801e5c70;
+    QByteArray config;
+    if (high) {
+        config += "#define LC_HIGH_ATTACK\n";
+        patch.entries["lc_load_high_attack"] = 0x800a4b00;
+        patch.entries["lc_reserve"] = 0x80440040;
+        patch.data["lc_expanded_stream"] = 0x80450000;
+        patch.data["lc_expanded_tail"] = 0x80449000;
+    }
+    if (overrides) {
+        config += "#define LC_OVERRIDES\n";
+        patch.entries["lc_load_overrides"] = 0x800a4c00;
+        patch.entries["lc_override"] = 0x80460040;
+    }
+    return compiler.compileTuPatch(config + readBuildFile(":/game/art/battle-command.c"),
+                                   directory, "battle_command", patch).bytes;
+}
+
 QByteArray rebuildAnimationOverrides(const Rom &rom, const AnimationOverrides &model,
                                      const ClassData &classes, const Compiler &compiler,
                                      const QString &directory) {
-    model.image().requireUnchanged(rom);
-    if (!model.available())
-        throw Error(model.unavailableReason());
-    const auto definition = AnimationOverrideImage::definition(),
-               layout = definition["layout"].toObject();
+    if (!model.available()) throw Error(model.unavailableReason());
+    const auto previous = AnimationOverrideImage::inspect(rom);
+    if (!previous.recognized() || previous.rows() != model.image().rows())
+        throw Error("Another export owner changed animation overrides");
+    const auto definition = AnimationOverrideImage::definition();
+    const auto layout = definition["layout"].toObject();
     const bool installed = !model.entries().isEmpty();
     auto result = rom.bytes();
-    auto assemble = [&](const QString &name) {
-        const auto spec = definition["sources"].toObject()[name].toObject();
-        QMap<QString, quint32> symbols;
-        const auto bindings = spec["symbols"].toObject();
-        for (auto it = bindings.begin(); it != bindings.end(); ++it)
-            symbols[it.key()] = quint32(it.value().toInteger());
-        const auto file = spec["file"].toString().section('/', -1);
-        const auto source = QString(".equ LC_INSTALLED,%1\n").arg(installed ? 1 : 0).toLatin1() +
-                            AnimationOverrideImage::source(file);
-        const auto bytes =
-            compiler.assembleOwner(source, directory, "animation_override_" + name,
-                                   quint32(spec["address"].toInteger()), symbols, true);
-        if (spec.contains("sha256") && (bytes.size() != spec["size"].toInt() ||
-                                        sha256(bytes) != spec["sha256"].toString().toLatin1()))
-            throw Error(
-                "Compiled animation override source differs from its accepted instructions: " +
-                name);
-        return bytes;
-    };
-    const auto hook = assemble("hook"), returnCode = assemble("return"),
-               carriers = assemble("carriers");
+    const auto placement = ClassPlacement::read(rom);
     for (const auto &value : definition["sites"].toArray()) {
         const auto site = value.toObject();
-        const auto name = site["name"].toString();
+        const auto at = site["offset"].toInt();
         QByteArray code;
-        if (name == "hook")
-            code = hook;
-        else if (name == "return")
-            code = returnCode;
-        else
-            code = carriers.mid(name.mid(7).toInt() * 4, 4);
-        if (code.size() != site["size"].toInt() ||
-            sha256(code) != site[installed ? "activeSha256" : "retailSha256"].toString().toLatin1())
-            throw Error("Compiled animation override site differs from its source: " + name);
-        result.replace(site["offset"].toInt(), code.size(), code);
+        if (at == 0x21cbc4) {
+            code = compileBattleCommand(compiler, directory, false, installed);
+        } else {
+            TuPatch patch{quint32(at)};
+            if (at == 0x201798) patch.data["lc_related_class"] = 0x80187c59;
+            code = installed ? compiler.compileTuPatch(battlePatch(at), directory,
+                    "animation_" + QString::number(at, 16), patch).bytes :
+                AnimationOverrideImage::retailOwner(at, site["size"].toInt());
+            if (placement && at == 0x201798) code = placement->placedReferences(code, at);
+        }
+        if (code.size() != site["size"].toInt()) throw Error("Animation owner size mismatch");
+        result.replace(at, code.size(), code);
     }
-    QByteArray module(layout["moduleSize"].toInt(), char(-1)),
-        bootstrap(layout["bootstrapSize"].toInt(), 0);
+    QByteArray module(layout["moduleSize"].toInt(), char(-1));
+    QByteArray bootstrap(layout["bootstrapSize"].toInt(), 0);
     if (installed) {
-        bootstrap = assemble("bootstrap");
         const auto authored = model.moduleData(classes);
         module = compiler.compileData(authored, directory, "animation_override_data");
-        if (module != authored)
-            throw Error("Compiled animation override data differ from the project");
-        const auto entry = assemble("entry"), lookup = assemble("lookup"),
-                   modeReturn = assemble("mode-return");
-        if (entry.size() != 8 || lookup.size() > 0x200 || modeReturn.size() > 0x80)
-            throw Error("Animation override instructions exceed their module regions");
-        module.replace(0x40, entry.size(), entry);
-        module.replace(0x180, modeReturn.size(), modeReturn);
-        module.replace(0x200, lookup.size(), lookup);
+        const auto loader = compiler.compileModule(
+            "#define LC_MAGIC 0x4f42534f\n#define LC_VERSION 0x30040\n#define LC_BYTES 2048\n"
+            "#define LC_ROM 0x27b0000\n" + readBuildFile(":/game/tools/battle-loader.c"),
+            directory, "battle_override_loader", 0x800a4c00, gameHeaders({"common/types.h"}),
+            {{"lc_module", 0x80460000}, {"osInvalICache", 0x800900c0}, {"osInvalDCache", 0x80090010}});
+        bootstrap = loader.fitOwner(bootstrap.size());
+        const auto lookup = compiler.compileModule(readBuildFile(":/game/art/animation-override.c"),
+            directory, "battle_override_lookup", 0x80460040,
+            gameHeaders({"common/types.h", "game/battle_roster_types.h"}),
+            {{"lc_overrides", 0x80460400}, {"lc_override_count", 0x8046000c}});
+        module.replace(0x40, 0x3c0, lookup.fitOwner(0x3c0));
     }
     result.replace(layout["bootstrapZ64"].toInt(), bootstrap.size(), bootstrap);
     result.replace(layout["moduleZ64"].toInt(), module.size(), module);

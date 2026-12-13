@@ -62,23 +62,19 @@
     ]
   },
   "art/animation-overrides.json + attacks/hooks.json": {
-    "reason": "canonicalArtOwner/retainArtReferences authenticate OBSO carrier operands. The grouped physical C adapters emit the same carrier and route through the native selector. Regression: attack-effects-mips.cjs.",
+    "reason": "Attack wrappers retain the selector and carrier bodies. Grouped attacks use the same packed selector.",
     "ranges": [
       [
-        "0022b76c",
-        "0022b770"
+        "00201798",
+        "002017a0"
       ],
       [
-        "0022b7c0",
-        "0022b7c4"
+        "0022b1f4",
+        "0022bff8"
       ],
       [
-        "0022cb24",
-        "0022cb28"
-      ],
-      [
-        "0022cb2c",
-        "0022cb30"
+        "0022c78c",
+        "0022d14c"
       ]
     ]
   },
@@ -306,27 +302,11 @@
     ]
   },
   "attacks/hooks.json + tools/high-attack.json": {
-    "reason": "HighAttack canonicalReferences/retainReferences authenticate the exact sites; attack-playback.c preserves the shifted trailer and handoff. Regression: repeatedStrikesExportAndReopen + attack-high-buffer-mips.cjs.",
+    "reason": "Custom attack playback owns this entry when installed. Its C reads the active trailer and custom round mode.",
     "ranges": [
       [
-        "0021ec4c",
-        "0021ec54"
-      ],
-      [
-        "0021f180",
-        "0021f188"
-      ],
-      [
-        "0021f1f0",
-        "0021f1f4"
-      ],
-      [
-        "0021f298",
-        "0021f2a0"
-      ],
-      [
-        "0021f2f4",
-        "0021f2fc"
+        "0021ebbc",
+        "002213dc"
       ]
     ]
   },
@@ -1020,31 +1000,15 @@
     ]
   },
   "encounters/custom-owners/catalog.json + tools/high-attack.json": {
-    "reason": "HighAttack canonicalReferences/retainReferences authenticate the exact sites; attack-playback.c preserves the shifted trailer and handoff. Regression: repeatedStrikesExportAndReopen + attack-high-buffer-mips.cjs.",
+    "reason": "The expanded C owners call the installed encounter iterator and round mode.",
     "ranges": [
       [
-        "00215b18",
-        "00215b20"
+        "002159d0",
+        "00215cf0"
       ],
       [
-        "0021ec4c",
-        "0021ec54"
-      ],
-      [
-        "0021f180",
-        "0021f188"
-      ],
-      [
-        "0021f1f0",
-        "0021f1f4"
-      ],
-      [
-        "0021f298",
-        "0021f2a0"
-      ],
-      [
-        "0021f2f4",
-        "0021f2fc"
+        "0021ebbc",
+        "002213dc"
       ]
     ]
   },
@@ -2333,6 +2297,71 @@
       [
         "0021d450",
         "0021d784"
+      ]
+    ]
+  },
+  "art/animation-overrides.json + classes/relocations.json": {
+    "reason": "The selector retains the authenticated class table relocation pair.",
+    "ranges": [
+      [
+        "002017a4",
+        "002017a8"
+      ],
+      [
+        "002017ac",
+        "002017b0"
+      ]
+    ]
+  },
+  "art/animation-overrides.json + attacks/relocations.json": {
+    "reason": "The approach actor retains both attack table references.",
+    "ranges": [
+      [
+        "0022b240",
+        "0022b244"
+      ],
+      [
+        "0022b248",
+        "0022b24c"
+      ]
+    ]
+  },
+  "art/animation-overrides.json + tools/high-attack.json": {
+    "reason": "The second build of the shared command owner includes both features.",
+    "ranges": [
+      [
+        "0021cbc4",
+        "0021d1cc"
+      ]
+    ]
+  },
+  "capacity-references + tools/high-attack.json": {
+    "reason": "Expanded playback uses the active enemy and source arrays. The original relocation pairs remain available to capacity.",
+    "ranges": [
+      [
+        "00220394",
+        "00220398"
+      ],
+      [
+        "00220398",
+        "0022039c"
+      ],
+      [
+        "00220f10",
+        "00220f14"
+      ],
+      [
+        "00220f14",
+        "00220f18"
+      ]
+    ]
+  },
+  "capacity-references + pose-runtime": {
+    "reason": "The wide battle pose interpreter schedules the scenario member load one word earlier. Capacity relocates the reference after authenticating the complete interpreter and dispatch table.",
+    "ranges": [
+      [
+        "001f1608",
+        "001f1618"
       ]
     ]
   }

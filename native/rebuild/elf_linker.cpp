@@ -162,7 +162,8 @@ QByteArray Compiler::compileAtLayout(const QByteArray &source, const QString &di
     QStringList cpp = {"-P", "-undef", "-nostdinc", "-D__mips=3", "-D__mips__", "-D_MIPSEB",
                        "-D__MIPSEB__", "-I-", "-I", includes.absolutePath()};
     if (!tuIncludes.isEmpty())
-        cpp << "-I" << tuIncludes + "/include" << "-I" << tuIncludes;
+        cpp << "-I" << tuIncludes + "/include" << "-I" << tuIncludes + "/include/game"
+            << "-I" << tuIncludes;
     run("cpp.exe", cpp << input << preprocessed, directory);
     step(1);
     QStringList flags = {
@@ -207,7 +208,7 @@ QByteArray Compiler::compileAtLayout(const QByteArray &source, const QString &di
         return QJsonArray::fromStringList(args);
     };
     const bool wordAligned = !tuIncludes.isEmpty() || !fixedLayout.isEmpty() || name.startsWith("lc_user_") ||
-                             name.startsWith("display_") || name == "experience_owner" || name == "lc_pak_import" ||
+                             name.startsWith("battle_") || name.startsWith("display_") || name == "experience_owner" || name == "lc_pak_import" ||
                              name == "lc_pak_export" || name == "day_night_transforms" ||
                              name == "world_day_night_cleanup";
     const auto recipe = QJsonDocument(QJsonObject{

@@ -1,10 +1,13 @@
+#include "rebuild/accepted_rom.h"
 #include "engine/pose_runtime.h"
 namespace lordly {
 int PoseRuntimeImage::battleTransferMode(const Rom &rom) {
-    const auto code = sha256(rom.bytes().mid(battleTransferOffset, battleTransferSize));
-    const auto dispatch = u32(rom.bytes(), battleDispatchOffset);
-    if (dispatch == 0x1040016dU && code == "d1e9fa11216065c7a1da38fa1e9f1087ca42d514a2779e6d1c7f817c4a6f85e1") return 0;
-    if (dispatch == 0x1040ffd3U && code == "41f89b37adde8b462448919e7b37aee42516ebc8c12d6054e50e9a0f98317c12") return 1;
+    const auto code = rom.bytes().mid(battleTransferOffset, battleTransferSize);
+    const auto table = rom.bytes().mid(battleDispatchOffset, battleDispatchSize);
+    if (code == acceptedRomBytes(battleTransferOffset, battleTransferSize) &&
+        table == acceptedRomBytes(battleDispatchOffset, battleDispatchSize)) return 0;
+    if (sha256(code) == "b593fa104f89d637058a3f62698a05c4c78b2aef559a1a25628e4937ee74dc65" &&
+        sha256(table) == "37f06fc7a194575ab17234e7e76385d5115552dba86c2d6b261282bdbb0cb524") return 1;
     return -1;
 }
 int PoseRuntimeImage::count(const Rom &rom) {

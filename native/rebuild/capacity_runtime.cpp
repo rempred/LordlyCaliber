@@ -9,6 +9,7 @@
 #include "rebuild/accepted_rom.h"
 #include "rebuild/capacity_runtime.h"
 #include "engine/capacity_placement.h"
+#include "engine/pose_runtime.h"
 #include "engine/custom_runtime.h"
 #include "engine/scenario_member_runtime.h"
 #include "engine/goth_runtime.h"
@@ -450,6 +451,9 @@ void applyCapacityRuntime(QByteArray &rom,const CapacityRuntimeBuild &b) {
         }
         pair(selected, high, low, highWord, lowWord, groupBase(b, group) + addend);
     };
+    if (PoseRuntimeImage::battleTransferMode(input) == 1)
+        replacePair(0x1f160c, 0x1f1614, 0x1f1608, 0x1f1610,
+                    u32(rom, 0x1f1608), u32(rom, 0x1f1610), "characters", 0x14);
     if (u32(rom, 0x159fd4) != selected.expected.value(0x159fd4) ||
         u32(rom, 0x159fd8) != selected.expected.value(0x159fd8)) {
         const auto alignment = DisplayTool::load(input, ToolLabel::Alignment);

@@ -172,6 +172,14 @@ bool availableRam(quint32 address, quint32 size) {
 }
 } // namespace
 
+QByteArray battlePatch(quint32 start) {
+    static const auto sources =
+        QJsonDocument::fromJson(readBuildFile(":/generated/battle-patches.json")).object();
+    const auto text = sources[QString::number(start)].toString().toUtf8();
+    if (text.isEmpty()) throw Error("Missing battle C owner " + QString::number(start, 16));
+    return text;
+}
+
 QMap<QString, QByteArray> gameHeaders(const QStringList &names) {
     QMap<QString, QByteArray> result;
     for (const auto &name : names)
@@ -419,7 +427,7 @@ CompiledOwner Compiler::compileQualifiedOwner(const QJsonObject &owner, const QS
     auto input = owner;
     input["sha256"] = owner["sourceSha256"];
     CompiledOwner result;
-    result.code = compileAtLayout(authenticated(input), directory, name,
+    result.code = compileAtLayout(owner["config"].toString().toLatin1() + authenticated(input), directory, name,
         quint32(owner["address"].toInteger()), ".text", headers, symbols, false, owner);
     if (!owner["tables"].toArray().isEmpty()) {
         const auto data = elfSectionBytes(readBuildFile(QDir(directory).filePath(name + ".elf")), ".rodata");

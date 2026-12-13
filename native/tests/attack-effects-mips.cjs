@@ -24,7 +24,8 @@ m.set('sp',stack);m.w32(0x801ce8c0,stream);m.w32(0x801ce8bc,global);
 if(shiftedState){
  // Controlled relocated state for the producer tests; the real transition is
  // independently executed by attack-high-buffer-mips.cjs.
- const module=rom.subarray(0x27a0000,0x27a0000+6736);assert.equal(module.readUInt32BE(4),23);
+ const site=require('../game/tools/high-attack.json').sites.find(s=>s.name==='module');
+ const module=rom.subarray(site.rom,site.rom+site.size);assert.equal(module.readUInt32BE(4),23);
  for(let offset=0x810;offset<0x910;offset++)m.w8(stream+offset,0xa5);
  for(let i=0;i<module.readUInt32BE(0x10);i++){
   const pc=module.readUInt32BE(0x940+i*8),word=module.readUInt32BE(0x944+i*8);

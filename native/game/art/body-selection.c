@@ -4,125 +4,117 @@
  * immediately precede the relocated class-handle table; no additional hook.
  * Keep recursive arguments unresolved: each child resolves its own sentinels.
  */
-typedef unsigned char u8;
-typedef signed short s16;
-typedef unsigned short u16;
-typedef unsigned int u32;
-typedef signed int s32;
-#define B(p, n) (*(u8 *)((u8 *)(p) + (n)))
-#define H(p, n) (*(s16 *)((u8 *)(p) + (n)))
-#define U(p, n) (*(u16 *)((u8 *)(p) + (n)))
-#define W(p, n) (*(u32 *)((u8 *)(p) + (n)))
-extern u8 *lc_scene, *lc_roster;
+#include "body-actor.h"
 extern s32 lc_presentation;
+extern void lc_actor_update(void *);
 extern int lc_appearance0(u8, u8), lc_appearance1(u8, u8), lc_appearance2(u8, u8),
     lc_appearance3(u8, u8);
 extern int lc_equipment(u16, u16, u16, u16);
 extern void lc_fill(void *, int, int), lc_zero(void *, int);
-extern void lc_prepare(s32 *, s32 *, s32 *, s32 *, s32 *, int), lc_pose(u8 *);
-static int classify(u8 *);
-extern u8 *lc_class_handles;
+extern void lc_prepare(s32 *, s32 *, s32 *, s32 *, s32 *, int), lc_pose(PoseActor *);
+static int classify(PoseActor *);
 s32 lc_private_pose(s32, s32, s32, s32);
 int lc_body_select(s32 slot, s32 source, s32 owner, s32 state, s32 flag_b, s32 flag_a,
                    u8 keep_ground, u8 reuse_identity) {
-    u8 *actor, *row, *child;
+    PoseActor *actor, *child;
+    BattleRosterRecord *row;
     s32 src = source, own = owner, pose = state, b = flag_b, a = flag_a, item = 0;
     int i, j;
     if (slot == -1)
         return slot;
-    actor = (u8 *)W(lc_scene, 24 + slot * 4);
+    actor = g_cutscene_scene_manager->actors[slot];
     if (!actor)
         return slot;
     if (src == -1)
-        src = W(actor, 0xe8);
+        src = actor->source;
     if (own == -1)
-        own = W(actor, 0xec);
+        own = actor->owner;
     if (pose == -1)
-        pose = H(actor, 0x138);
+        pose = actor->animation;
     if (b == -1)
-        b = H(actor, 0x13a);
+        b = actor->side;
     if (classify(actor) == 2) {
         if (pose >= 50) {
-            pose = lc_private_pose(src, own, (a == -1 ? B(actor, 0x146) : a) * 2 + b, pose);
+            pose = lc_private_pose(src, own, (a == -1 ? actor->variant : a) * 2 + b, pose);
             if (pose < 0)
                 return slot;
         } else
             pose += 50;
     }
-    W(actor, 0xe4) = (u8)slot;
-    W(actor, 0xe8) = src;
-    H(actor, 0x138) = pose;
-    W(actor, 0xec) = own;
-    B(actor, 0x13d) = 1;
-    H(actor, 0x134) = pose;
-    W(actor, 0xf0) = -1;
-    W(actor, 0xf4) = 0;
-    W(actor, 0xf8) = 0;
-    W(actor, 0x12c) = 0;
-    W(actor, 0x128) = 0;
-    W(actor, 0x130) = 0x3f800000;
-    W(actor, 0xe0) = 0x8022f2cc;
-    H(actor, 0x13a) = b;
-    B(actor, 0x13c) = lc_presentation;
+    actor->slot = (u8)slot;
+    actor->source = src;
+    actor->animation = pose;
+    actor->owner = own;
+    actor->use_class = 1;
+    actor->selector = pose;
+    actor->cursor = -1;
+    actor->wait = 0;
+    actor->frame = 0;
+    actor->offsetY = 0;
+    actor->offsetX = 0;
+    actor->scale = 1.0f;
+    actor->update = lc_actor_update;
+    actor->side = b;
+    actor->presentation = lc_presentation;
     if (!keep_ground)
-        B(actor, 0x145) = 1;
-    lc_fill(actor, 255, 16);
-    lc_zero(actor + 16, 16);
+        actor->ground = 1;
+    lc_fill(actor->values, 255, 16);
+    lc_zero(actor->deltas, 16);
     if (a != -1)
-        B(actor, 0x146) = a;
-    a = B(actor, 0x146);
-    if (!reuse_identity && B(actor, 0x147) == 255) {
+        actor->variant = a;
+    a = actor->variant;
+    if (!reuse_identity && actor->unitIndex == 255) {
         for (i = 0; i < 28; i++) {
             for (j = 0; j < 28; j++) {
-                child = (u8 *)W(lc_scene, 24 + j * 4);
-                if (child && B(child, 0x147) == i)
+                child = g_cutscene_scene_manager->actors[j];
+                if (child && child->unitIndex == i)
                     break;
             }
             if (j == 28)
                 break;
         }
-        B(actor, 0x147) = i == 28 ? 255 : i;
-        B(actor, 0x148) = 1;
-        row = lc_roster + 0x1c4 + B(actor, 0x147) * 248;
-        U(row, 0x36) = lc_appearance0(src, own);
-        U(row, 0x38) = lc_appearance1(src, own);
-        U(row, 0x3a) = lc_appearance2(src, own);
-        U(row, 0x3c) = lc_appearance3(src, own);
+        actor->unitIndex = i == 28 ? 255 : i;
+        actor->assigned = 1;
+        row = &g_battle_scene_context->roster[actor->unitIndex];
+        row->equipment_slot_0 = lc_appearance0(src, own);
+        row->equipment_slot_1 = lc_appearance1(src, own);
+        row->equipment_slot_2 = lc_appearance2(src, own);
+        row->equipment_slot_3 = lc_appearance3(src, own);
     } else
-        row = lc_roster + 0x1c4 + B(actor, 0x147) * 248;
-    item = (u16)lc_equipment(U(row, 0x36), U(row, 0x38), U(row, 0x3a), U(row, 0x3c));
+        row = &g_battle_scene_context->roster[actor->unitIndex];
+    item = (u16)lc_equipment(row->equipment_slot_0, row->equipment_slot_1, row->equipment_slot_2, row->equipment_slot_3);
     lc_prepare(&src, &own, &b, &a, &item, 1);
     lc_pose(actor);
     if (classify(actor) == 1)
         for (i = 0; i < 28; i++) {
-            child = (u8 *)W(lc_scene, 24 + i * 4);
-            if (child && B(child, 0x147) == B(actor, 0x147) && classify(child) == 2)
+            child = g_cutscene_scene_manager->actors[i];
+            if (child && child->unitIndex == actor->unitIndex && classify(child) == 2)
                 lc_body_select(i, source, owner, state, flag_b, flag_a, keep_ground,
                                reuse_identity);
         }
     return slot;
 }
-static int classify(u8 *actor) {
-    u8 *row;
-    if (B(actor, 0x147) == 255)
+static int classify(PoseActor *actor) {
+    BattleRosterRecord *row;
+    if (actor->unitIndex == 255)
         return 0;
-    row = lc_roster + 0x1c4 + B(actor, 0x147) * 248;
-    if (!W(row, 0x48) || (W(row, 0x4c) != 10 && W(row, 0x4c) != 25 && W(row, 0x4c) != 123))
+    row = &g_battle_scene_context->roster[actor->unitIndex];
+    if (!row->primary_class_id.word || (row->secondary_class_id.word != 10 && row->secondary_class_id.word != 25 && row->secondary_class_id.word != 123))
         return 0;
-    return 1 + (B(actor, 0x149) == 1);
+    return 1 + (actor->sourceIndex == 1);
 }
 
 s32 lc_private_pose(s32 source, s32 owner, s32 flags, s32 state) {
 #if LC_PRIVATE_POSE_COUNT
-    u8 *end = lc_class_handles, *row = end - LC_PRIVATE_POSE_COUNT * 8;
+    PoseMap *end = (PoseMap *)lc_class_handles, *row = end - LC_PRIVATE_POSE_COUNT;
     u32 key;
     if ((u32)(source | owner | state | flags) > 255)
         return -2;
     key = ((u32)source << 24) | ((u32)owner << 16) | ((u32)flags << 8) | (u32)state;
     do {
-        if (W(row, 0) == key)
-            return H(row, 4);
-        row += 8;
+        if (row->key == key)
+            return row->secondary;
+        ++row;
     } while (row != end);
     return -2;
 #else

@@ -1,3 +1,6 @@
+#include "rebuild/accepted_rom.h"
+#include "engine/attack_data.h"
+#include "engine/class_data.h"
 #include "engine/animation_override_image.h"
 #include <QFile>
 #include <QJsonArray>
@@ -12,30 +15,6 @@ bool digestMatches(const QByteArray &bytes, const QJsonObject &object, const QSt
 bool filled(const QByteArray &bytes, int size, char value) {
     return bytes == QByteArray(size, value);
 }
-// Canonical retail operands, used only for owner identity checks. Export writes
-// these sites from maintained assembly compiled by the user's local toolchain.
-QByteArray retailSite(const QString &name) {
-    QByteArray result;
-    if (name == "hook") {
-        result.resize(8);
-        put32(result, 0, 0x3c02801d);
-        put32(result, 4, 0x8c42e8c0);
-    } else if (name == "return") {
-        result.resize(8);
-        put32(result, 0, 0x03e00008);
-        put32(result, 4, 0);
-    } else {
-        constexpr quint32 carriers[] = {0x322200ff, 0x322200ff, 0x305000ff,
-                                        0x02002821, 0x305200ff, 0x02402821};
-        bool ok = false;
-        const int index = name.mid(7).toInt(&ok);
-        if (!name.startsWith("carrier") || !ok || index < 0 || index >= 6)
-            throw Error("Invalid animation carrier source identity");
-        result.resize(4);
-        put32(result, 0, carriers[index]);
-    }
-    return result;
-}
 auto sortKey(const AnimationOverrideImage::Row &r) {
     return std::tuple(r[0], r[1], r[2], r[3] ? 0 : 1, r[7], r[4]);
 }
@@ -48,8 +27,7 @@ QByteArray AnimationOverrideImage::source(const QString &name) {
 }
 QJsonObject AnimationOverrideImage::definition() {
     static const auto value = QJsonDocument::fromJson(source("animation-overrides.json")).object();
-    if (value["version"] != 1 || value["versions"].toArray().size() != 3 ||
-        value["sites"].toArray().size() != 8)
+    if (value["version"] != 3 || value["sites"].toArray().size() != 5)
         throw Error("Invalid animation override source catalog");
     return value;
 }
@@ -71,40 +49,41 @@ AnimationOverrideImage AnimationOverrideImage::inspect(const Rom &rom) {
             return bytes;
         };
         const auto boot = retain(bootAt, bootSize), module = retain(moduleAt, moduleSize);
-        bool retailSites = true;
+        const auto attacks = AttackPlacement::read(rom);
+        const auto classes = ClassPlacement::read(rom);
+        const bool installed = module.startsWith("OBSO");
         for (const auto &value : d["sites"].toArray()) {
             const auto site = value.toObject();
-            const auto bytes = retain(site["offset"].toInt(), site["size"].toInt());
-            retailSites &= digestMatches(bytes, site, "retailSha256");
+            const int at = site["offset"].toInt();
+            auto bytes = retain(at, site["size"].toInt());
+            if (attacks) bytes = attacks->canonicalOwner(rom, bytes, at);
+            if (at == 0x201798 && classes) bytes = classes->canonicalReferences(bytes, at);
+            if (at == 0x22b1f4 && attacks) {
+                // This attack record reference is independently rebound after carrier compilation.
+                const auto retail = retailOwner(at, bytes.size());
+                const auto address = attacks->records + 6;
+                if (u32(bytes, 76) == ((u32(retail, 76) & 0xffff0000U) | ((address + 0x8000) >> 16)) &&
+                    u32(bytes, 84) == ((u32(retail, 84) & 0xffff0000U) | (address & 65535))) {
+                    bytes.replace(76, 4, retail.mid(76, 4));
+                    bytes.replace(84, 4, retail.mid(84, 4));
+                }
+            }
+            const bool high = at == 0x21cbc4 && rom.bytes().mid(0x27a0000, 4) == "OBHS";
+            const auto field = high ? (installed ? "combinedSha256" : "highSha256")
+                                    : (installed ? "activeSha256" : "retailSha256");
+            if (!digestMatches(bytes, site, field))
+                throw Error("Unrecognized animation override owner: " + site["name"].toString());
         }
-        if (retailSites && filled(boot, bootSize, 0) && filled(module, moduleSize, char(-1)))
+        if (!installed && filled(boot, bootSize, 0) && filled(module, moduleSize, char(-1)))
             return result;
         const int version = u16(module, 4), count = u16(module, 12);
-        if (!module.startsWith("OBSO") || version < 1 || version > 3 || count > 128)
-            throw Error("Animation override code or its allocation is unrecognized; existing bytes "
-                        "will be preserved");
-        const auto description = d["versions"].toArray()[version - 1].toObject();
-        const int loadedBootSize = description["bootstrapSize"].toInt();
-        if (loadedBootSize < 1 || loadedBootSize > bootSize ||
-            !digestMatches(boot.left(loadedBootSize), description, "bootstrapSha256") ||
-            !filled(boot.mid(loadedBootSize), bootSize - loadedBootSize, 0))
-            throw Error("Animation override bootstrap is partial or modified");
-        for (const auto &value : d["sites"].toArray()) {
-            const auto site = value.toObject();
-            const auto bytes = result.regions_[site["offset"].toInt()];
-            const bool matches =
-                site["name"] == "hook"
-                    ? digestMatches(bytes, description, "hookSha256")
-                    : digestMatches(bytes, site, version == 1 ? "retailSha256" : "activeSha256");
-            if (!matches)
-                throw Error("Animation override instructions contain mixed versions or another "
-                            "owner's edits");
-        }
+        if (!installed || version != 3 || count > 128 || !digestMatches(boot, d, "bootstrapSha256"))
+            throw Error("Animation override loader or module is unrecognized");
         auto immutable = module;
         put16(immutable, 12, 0);
         immutable.replace(0x20, 32, QByteArray(32, 0));
         immutable.replace(0x400, 1024, QByteArray(1024, 0));
-        if (!digestMatches(immutable, description, "moduleTemplateSha256"))
+        if (!digestMatches(immutable, d, "moduleTemplateSha256"))
             throw Error("Animation override module differs from its declared source");
         const auto table = module.mid(0x400, 1024);
         if (QByteArray::fromHex(sha256(table)) != module.mid(0x20, 32))
@@ -116,12 +95,9 @@ AnimationOverrideImage AnimationOverrideImage::inspect(const Rom &rom) {
             Row row{};
             for (int j = 0; j < 8; ++j)
                 row[j] = u8(table, i * 8 + j);
-            if (row[3] > (version == 3 ? 3 : 1) || (!(row[3] & 1) && row[4]) || row[7] > 3 ||
-                (!(row[3] & 2) && row[7]) || (version == 1 && (row[6] || row[7])) ||
-                (version == 2 && row[7]))
+            if (row[3] > 3 || (!(row[3] & 1) && row[4]) || row[7] > 3 ||
+                (!(row[3] & 2) && row[7]))
                 throw Error("Malformed animation override record");
-            if (version == 1)
-                row[6] = row[5];
             QByteArray identity;
             for (int field : {0, 1, 2, 3, 4, 7})
                 identity += char(row[field]);
@@ -157,6 +133,12 @@ void AnimationOverrideImage::requireUnchanged(const Rom &rom) const {
         if (rom.bytes().mid(it.key(), it->size()) != *it)
             throw Error("Another export owner changed an animation override region");
 }
+QByteArray AnimationOverrideImage::retailOwner(int at, int size) {
+    // The support attack crosses an authenticated producer boundary.
+    if (at == 0x230a9c)
+        return acceptedRomBytes(at, 0x231000 - at) + acceptedRomBytes(0x231000, at + size - 0x231000);
+    return acceptedRomBytes(at, size);
+}
 QByteArray AnimationOverrideImage::canonicalOwner(QByteArray bytes, qsizetype start) {
     for (const auto &value : definition()["sites"].toArray()) {
         const auto site = value.toObject();
@@ -166,15 +148,11 @@ QByteArray AnimationOverrideImage::canonicalOwner(QByteArray bytes, qsizetype st
         const auto current = bytes.mid(at - start, size);
         if (digestMatches(current, site, "retailSha256"))
             continue;
-        bool owned = digestMatches(current, site, "activeSha256");
-        if (site["name"] == "hook")
-            for (const auto &version : definition()["versions"].toArray())
-                owned |= digestMatches(current, version.toObject(), "hookSha256");
-        if (!owned)
-            throw Error("Unrecognized animation override owner instruction");
-        const auto original = retailSite(site["name"].toString());
-        if (!digestMatches(original, site, "retailSha256"))
-            throw Error("Animation override source identity is inconsistent");
+        if (!digestMatches(current, site, "activeSha256") &&
+            !digestMatches(current, site, "combinedSha256") &&
+            !digestMatches(current, site, "highSha256"))
+            throw Error("Unrecognized animation override owner");
+        const auto original = retailOwner(at, size);
         bytes.replace(at - start, size, original);
     }
     return bytes;

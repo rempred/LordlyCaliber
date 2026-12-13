@@ -5,10 +5,21 @@
     "size": 60,
     "address": 2149336480,
     "source": "art/body-policy-query.c",
-    "sourceSha256": "d5a9c0e0c02f7756fcc0652ba971745e948c4a45f085c646017eebfc8f7dac79",
+    "sourceSha256": "9182392b2bdb83e5a0c3ca525d494c5fddb2207d4a4234515b72a67ac5b2ad9d",
     "sha256": "2eb1512a8af81f39c7439b046918875d14d723eae70b4b11b51a0120a96e055e",
     "padToOwner": true,
-    "headers": [],
+    "headers": [
+      {
+        "name": "common/types.h",
+        "source": "accepted/library/include/common/types.h",
+        "sha256": "943133aae4a5a2df5fc41f480d969df1dad701c2c238b70e2db42e168c922ab7"
+      },
+      {
+        "name": "types.h",
+        "source": "accepted/library/include/common/types.h",
+        "sha256": "943133aae4a5a2df5fc41f480d969df1dad701c2c238b70e2db42e168c922ab7"
+      }
+    ],
     "symbols": {
       "lc_class_handles": 2149385872,
       "lc_policy_back": 2149336540
@@ -1217,8 +1228,8 @@
       "start": 2120840,
       "size": 1120,
       "address": 2149328888,
-      "source": "art/body-policy-00205C88-retail-narrow.c",
-      "sourceSha256": "5fbfd3d658326202a530e2e5e747087663656b7d936f1b8f151c3e75011d5b07",
+      "source": "art/body-policy-00205C88.c",
+      "sourceSha256": "3056bec78cc051757bcd29c4bc81712f5c6fa2a9f289543ec526a2548a983bb8",
       "sha256": "9ff2c688adbf3b513dfb0595826b7d2fdc195786be8171d27160af01f42e18a9",
       "padToOwner": true,
       "original": {
@@ -1286,7 +1297,8 @@
         "lc_visual_policy": 2149336480,
         "lc_body_directory_key": 2149330008,
         "battle_art_get_body_variant": 2149310860,
-        "battle_art_get_equipment_variant": 2149310684
+        "battle_art_get_equipment_variant": 2149310684,
+        "lc_pose_widths": 2149379808
       },
       "tables": [
         {
@@ -1296,7 +1308,8 @@
           "size": 56,
           "sha256": "2ccbafa51a71b7e85575090c01f99bd20cdcd8a59d07023766aebb817cb98fe7"
         }
-      ]
+      ],
+      "config": "#define LC_POLICY 0\n#define LC_WIDE_MARKERS 0\n"
     },
     {
       "id": "00205C88",
@@ -1304,8 +1317,8 @@
       "start": 2120840,
       "size": 1120,
       "address": 2149328888,
-      "source": "art/body-policy-00205C88-retail-wide.c",
-      "sourceSha256": "8c291a4b1c7636c7711783b5114dd46c255ff3b090d9cce0df74982bdc442cdb",
+      "source": "art/body-policy-00205C88.c",
+      "sourceSha256": "3056bec78cc051757bcd29c4bc81712f5c6fa2a9f289543ec526a2548a983bb8",
       "sha256": "728ae6f71e91d363d01868138f6940e1f554c2dbd7038ed79572805a24c9f72c",
       "padToOwner": true,
       "original": {
@@ -1373,7 +1386,8 @@
         "lc_visual_policy": 2149336480,
         "lc_body_directory_key": 2149330008,
         "battle_art_get_body_variant": 2149310860,
-        "battle_art_get_equipment_variant": 2149310684
+        "battle_art_get_equipment_variant": 2149310684,
+        "lc_pose_widths": 2149379808
       },
       "tables": [
         {
@@ -1383,7 +1397,8 @@
           "size": 56,
           "sha256": "2ccbafa51a71b7e85575090c01f99bd20cdcd8a59d07023766aebb817cb98fe7"
         }
-      ]
+      ],
+      "config": "#define LC_POLICY 0\n#define LC_WIDE_MARKERS 1\n"
     },
     {
       "id": "00205C88",
@@ -1391,8 +1406,8 @@
       "start": 2120840,
       "size": 1120,
       "address": 2149328888,
-      "source": "art/body-policy-00205C88-policy-narrow.c",
-      "sourceSha256": "cfaab13abb26c578abdff9341ab1ad90689868fdf2b0dc4cccf9675b420dd90a",
+      "source": "art/body-policy-00205C88.c",
+      "sourceSha256": "3056bec78cc051757bcd29c4bc81712f5c6fa2a9f289543ec526a2548a983bb8",
       "sha256": "bf04c0f0a5bc2394dbff85b1d101a9f887990891863147f2b0b5e60eb235a130",
       "padToOwner": true,
       "original": {
@@ -1460,9 +1475,11 @@
         "lc_visual_policy": 2149336480,
         "lc_body_directory_key": 2149330008,
         "battle_art_get_body_variant": 2149310860,
-        "battle_art_get_equipment_variant": 2149310684
+        "battle_art_get_equipment_variant": 2149310684,
+        "lc_pose_widths": 2149379808
       },
-      "tables": []
+      "tables": [],
+      "config": "#define LC_POLICY 1\n#define LC_WIDE_MARKERS 0\n"
     },
     {
       "id": "00205C88",
@@ -1470,8 +1487,8 @@
       "start": 2120840,
       "size": 1120,
       "address": 2149328888,
-      "source": "art/body-policy-00205C88-policy-wide.c",
-      "sourceSha256": "863e7bcf7aee0521661945643feee40b0261e964e533ff206a33646c431d8568",
+      "source": "art/body-policy-00205C88.c",
+      "sourceSha256": "3056bec78cc051757bcd29c4bc81712f5c6fa2a9f289543ec526a2548a983bb8",
       "sha256": "4c10dfd62520a1ff6c849ed55bbfba580504c4e87c97c8db5985741bc9f60e91",
       "padToOwner": true,
       "original": {
@@ -1539,9 +1556,11 @@
         "lc_visual_policy": 2149336480,
         "lc_body_directory_key": 2149330008,
         "battle_art_get_body_variant": 2149310860,
-        "battle_art_get_equipment_variant": 2149310684
+        "battle_art_get_equipment_variant": 2149310684,
+        "lc_pose_widths": 2149379808
       },
-      "tables": []
+      "tables": [],
+      "config": "#define LC_POLICY 1\n#define LC_WIDE_MARKERS 1\n"
     },
     {
       "id": "00206340",

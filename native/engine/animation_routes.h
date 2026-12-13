@@ -25,7 +25,6 @@ class AnimationRoutes {
     static constexpr quint32 resourceBase = 0x594280, retailKey = 0x315736;
     static constexpr int descriptorOffset = 0x27c4c00, descriptorSize = 96;
     static const std::array<QPair<int, int>, 8> &sites();
-    static const std::array<QPair<int, int>, 2> &copySites();
     static AnimationRoutes load(const Rom &);
     static quint32 resourceKey(const Rom &);
     static QByteArray resourceBytes(const Rom &);
@@ -70,7 +69,7 @@ class AnimationRoutes {
     // Unchanged sections use the original header's physical extent.
     QByteArray section(int index) const;
     QByteArray rebuild(const Rom &, const QByteArray &compiled,
-                       const QByteArray &compiledCopyLoads) const;
+                       const QMap<int, QByteArray> &consumers) const;
 
   private:
     QByteArray effectivePrefix() const;
