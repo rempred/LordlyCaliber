@@ -872,23 +872,6 @@ class EngineTests : public QObject {
                 QCOMPARE(reopened.record(Table::Items, row).bytes.mid(4), project.record(Table::Items, row).bytes.mid(4));
             const auto second = rebuild(reopened, tools, work.path());
             QCOMPARE(second.image, built.image);
-            // An exported first-generation Poison routine upgrades from its
-            // original source, without depending on checked-in game binaries.
-            QFile oldSource(QFINDTESTDATA("fixtures/weapon-hit-poison-v1.c"));
-            QVERIFY(oldSource.open(QIODevice::ReadOnly));
-            QFile bindings(":/game/items/weapon-hit.json"); QVERIFY(bindings.open(QIODevice::ReadOnly));
-            const auto manifest = QJsonDocument::fromJson(bindings.readAll()).object();
-            const auto addresses = manifest["symbols"].toObject();
-            QMap<QString,quint32> symbols;
-            for (auto it=addresses.begin();it!=addresses.end();++it) symbols[it.key()]=it.value().toString().toUInt(nullptr,0);
-            symbols["func_0021D7CC"]=0x801da4fc;
-            Compiler compiler(tools);
-            const auto firstGeneration = compiler.compileModule(oldSource.readAll(),work.path(),"weapon_hit_v1",
-                                                                 0x801e7694,{},symbols).fitOwner(1176);
-            QVERIFY(manifest["priorSha256"].toArray().contains(QString::fromLatin1(sha256(firstGeneration))));
-            auto oldImage = built.image; oldImage.replace(0x22a964,1176,firstGeneration);
-            auto oldProject = Project::fromRom(Rom::fromBytes(oldImage));
-            QCOMPARE(rebuild(oldProject,tools,work.path()).image,built.image);
             QProcess process;
             process.start("node", {QFINDTESTDATA("weapon-status-mips.cjs"), path, candidate});
             QVERIFY(process.waitForFinished(60000));
@@ -896,6 +879,7 @@ class EngineTests : public QObject {
             QVERIFY2(process.exitStatus() == QProcess::NormalExit && process.exitCode() == 0, log.constData());
             qInfo().noquote() << log;
             // Each Power choice must activate the runtime even without any Poison.
+            Compiler compiler(tools);
             auto powerOnly = Project::fromRom(source);
             for (int effect : {64,128}) {
                 auto bytes=powerOnly.record(Table::Items,1).bytes;

@@ -1,6 +1,7 @@
 /* Shop menu with halfword consumable IDs and expanded stock. */
 #include "game/cutscene_panels.h"
 #include "common/types.h"
+#define SHOP_TEXTURE_SCALE ((0x8000u << 16) | 0x8000u)
 
 typedef struct { u32 w0, w1; } ShopGfx;
 typedef struct { s16 field00, field02, field04, field06, field08; } ShopRow;
@@ -408,7 +409,7 @@ void func_001994B4(Panel *panel, s32 slot)
         COMMAND(0xF0000000, 0x0703C000);
         COMMAND(setup_sync, 0);
         COMMAND(0xE3001001, 0x8000);
-        COMMAND(0xD7000002, 0x80008000);
+        COMMAND(0xD7000002, SHOP_TEXTURE_SCALE);
     }
     func_80200F70(D_801F36C0 + 0x3A0, D_801F0B90 + 0x2F48, 32, 48, 2);
     {
@@ -430,7 +431,7 @@ void func_001994B4(Panel *panel, s32 slot)
     {
         u32 mode_word = 0xE3001001;
         u32 render_word = 0xD7000002;
-        u32 render_argument = 0x80008000;
+        u32 render_argument = SHOP_TEXTURE_SCALE;
         u32 load_block_word = 0x0723F400;
         u32 tile_word = 0xF5400400;
         u32 tile_size_word = 0x0007C11C;

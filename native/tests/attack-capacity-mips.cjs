@@ -1,4 +1,5 @@
 'use strict';
+const romSymbols = require('./support/attack-symbols.cjs');
 // Fresh exported C must use expanded army storage, not the abandoned retail
 // arrays. Actor eligibility/RNG are controlled; the real combined-spell gate runs.
 const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
@@ -19,7 +20,7 @@ function entries(name){
 const combined=entries('attack_combined'),playback=entries('attack_playback');
 assert.equal(combined.D_801971F0,base+0x3800);
 assert.equal(playback.D_801971F2,base+0x3802);
-assert.equal(playback.D_80195560,base);
+assert.equal(playback.g_scenario_character_records,base);
 const m=new FloatMips();m.ram=new Uint8Array(0x800000);
 m.load(0x80070000,rom.subarray(0x400,0x2f000));
 m.load(0x8016af80,rom.subarray(0x40e80,0x66e10));
@@ -35,8 +36,8 @@ m.trap(combined.func_00022e60,c=>c.set('v0',50));
 m.trap(combined.battle_actor_is_side_zero,c=>c.set('v0',side));
 m.trap(combined.battle_actor_is_absent_or_has_flag_0,c=>{checks++;c.set('v0',1);});
 for(side of [0,1])for(const slot of [30,59,60])for(const morale of [0,100]){
- m.w8(combined.D_801976DC,slot);m.w8(combined.D_801976E8,slot);
- m.w8(0x801971f0+slot*25+12,100-morale); // Opposite result in stale memory.
+ m.w8(combined.g_battle_side0_source,slot);m.w8(combined.g_battle_side1_source,slot);
+ m.w8(romSymbols.D_801971F0+slot*25+12,100-morale); // Opposite result in stale memory.
  m.w8(base+0x3800+slot*25+12,morale);checks=0;
  m.set('sp',stack);m.set('a0',input);m.set('a1',input+16);
  m.call(combined.lc_attack_combined,0x80000100,200000);

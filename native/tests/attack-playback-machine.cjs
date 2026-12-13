@@ -1,4 +1,5 @@
 'use strict';
+const romSymbols = require('./support/attack-symbols.cjs');
 // Instruction-level battle pipeline. Native command insertion, ordering, seek,
 // result consumption and HP/status playback execute from the exported ROM.
 // Both modes supply actors and scores. Queue stress uses synthetic schedules.
@@ -31,10 +32,10 @@ class AttackPlaybackMachine {
      if(m.r8(this.tail+0x824)===this.contactReturn.pending)this.ignoredContacts++;
      this.contactReturn=null;
     }
-    if(pc===0x8020b0e4)this.visualSubmission(m);
+    if(pc===romSymbols.func_0025FC94)this.visualSubmission(m);
     if(pc===this.config.cuePC && m.get('a0')===this.config.cueState)
      this.trace.push({event:'artwork-cue',wall:this.wall});
-    if(pc===0x801c893c){
+    if(pc===romSymbols.battle_call_callback_f4){
      this.trace.push({event:'impact',id:m.get('a0')|0,kind:m.get('a1')|0,wall:this.wall});
      this.contactReturn={pc:m.get('ra'),pending:m.r8(this.tail+0x824)};
     }
@@ -75,9 +76,9 @@ class AttackPlaybackMachine {
   this.initial=Uint8Array.from(m.ram);
  }
  actor(id){return this.owner+0x1c4+id*0xf8;}
- get owner(){return this.m.r32(0x801ce8bc);}
- get stream(){return this.m.r32(0x801ce8c0);}
- get tail(){return this.stream-(this.stream===0x80450000?0x7000:0);}
+ get owner(){return this.m.r32(romSymbols.g_battle_scene_context);}
+ get stream(){return this.m.r32(romSymbols.g_battle_command_stream);}
+ get tail(){return this.stream===romSymbols.lc_expanded_stream?romSymbols.lc_expanded_tail:this.stream;}
  id(address){return (address-this.owner-0x1c4)/0xf8;}
  call(name,args=[],limit=5000000) {
   const m=this.m,pc=typeof name==='number'?name:this.e[name];assert(pc,`Missing entry ${name}`);
@@ -89,53 +90,56 @@ class AttackPlaybackMachine {
  }
  installServices() {
   const m=this.m,e=this.e;
-  const named=(name,handler)=>{if(e[name])m.trap(e[name],handler);};
+  const named=(name,handler)=>{
+   assert(e[name], 'Missing attack ELF symbol '+name);
+   m.trap(e[name],handler);
+  };
   const constant=(pc,value=0)=>m.trap(pc,c=>c.set('v0',value));
   // Roster discovery is a controlled fixture; actor layout and gameplay state
   // are native. Do not replace HP sinks, queue writers, impact or clock code.
-  m.trap(0x801c8fe8,c=>c.set('v0',c.get('a0')<18?this.actor(c.get('a0')):0));
-  m.trap(0x801ca29c,c=>c.set('v0',this.id(c.get('a0'))));
-  m.trap(0x801f46dc,c=>c.set('v0',this.config.immune?0:1));
-  m.trap(0x8009c7cc,c=>c.set('v0',this.config.random||0));
-  m.trap(0x80092a60,c=>c.set('v0',this.config.random||0));
-  if(!this.nativePoses)constant(0x801c8b54); // Fast combat for synthetic queue stress.
-  constant(0x801f312c);constant(0x801f4828);constant(0x801eff40);
-  m.trap(0x801f32ec,c=>c.set('v0',this.config.hit===false?0:100));
-  m.trap(0x801f6068,c=>{ // Native evaluator input boundary: stable scores/chances.
+  m.trap(romSymbols.battle_roster_lookup_actor,c=>c.set('v0',c.get('a0')<18?this.actor(c.get('a0')):0));
+  m.trap(romSymbols.battle_roster_find_actor_index,c=>c.set('v0',this.id(c.get('a0'))));
+  m.trap(romSymbols.battle_effect_passes_protection_check,c=>c.set('v0',this.config.immune?0:1));
+  m.trap(romSymbols.rand,c=>c.set('v0',this.config.random||0));
+  m.trap(romSymbols.func_00022e60,c=>c.set('v0',this.config.random||0));
+  if(!this.nativePoses)constant(romSymbols.func_0020BFE4); // Fast combat for synthetic queue stress.
+  constant(romSymbols.battle_compute_evasion_power);constant(romSymbols.battle_find_triggered_class_change);constant(romSymbols.battle_compute_alignment_delta);
+  m.trap(romSymbols.battle_compute_hit_chance,c=>c.set('v0',this.config.hit===false?0:100));
+  m.trap(romSymbols.battle_evaluate_combined_attack_amounts,c=>{ // Native evaluator input boundary: stable scores/chances.
    const p=c.get('a0');for(let i=0;i<c.r32(p+12);i++){c.w16(p+56+i*2,100);c.w16(p+96+i*2,this.config.power??60);}
   });
   // Finite artwork metadata and child movement are controlled presentation
   // services. Their duration is varied independently from effect contact time.
   if(!this.nativePoses){
-   m.trap(0x801df2ac,c=>{if(c.get('a2')){c.w32(c.get('a2'),10);c.w32(c.get('a2')+4,-1);}c.set('v0',this.config.poseTicks||20);});
-   constant(0x801df224);
+   m.trap(romSymbols.battle_evaluate_playback_length,c=>{if(c.get('a2')){c.w32(c.get('a2'),10);c.w32(c.get('a2')+4,-1);}c.set('v0',this.config.poseTicks||20);});
+   constant(romSymbols.battle_write_back_and_query_result_flags);
   }
   named('lc_original_anchor',c=>c.set('v0',this.id(c.get('a0'))<9?13:4));
   named('lc_original_ranged_anchor',c=>c.set('v0',this.id(c.get('a0'))<9?13:4));
-  if(!this.nativePoses)for(const pc of [0x22222c,0x2223e0])constant(pc+0x7ffbcd30);
-  for(const pc of [0x237810,0x237890,0x22a4e0])constant(pc+0x7ffbcd30);
-  m.trap(0x237750+0x7ffbcd30,c=>c.set('v0',this.config.power??60));
-  m.trap(0x2361ec+0x7ffbcd30,c=>c.set('v0',this.config.hit===false?0:100));
+  if(!this.nativePoses)for(const pc of [romSymbols.battle_actor_compute_target_approach_time, romSymbols.battle_actor_compute_target_return_time])constant(pc);
+  for(const pc of [romSymbols.battle_actor_roll_luck_advantage, romSymbols.battle_compute_unblocked_weapon_inflict_mask, romSymbols.battle_actor_can_shift_back_row])constant(pc);
+  m.trap(romSymbols.battle_resolve_single_attack_amount,c=>c.set('v0',this.config.power??60));
+  m.trap(romSymbols.battle_compute_accuracy_power,c=>c.set('v0',this.config.hit===false?0:100));
   if(!this.nativePoses)constant(0x22a964+0x7ffbcd30);
-  if(!this.nativePoses)constant(0x801ad9d4);
-  if(!this.nativePoses)for(const pc of [0x801ae4ec,0x22257c+0x7ffbcd30])m.trap(pc,c=>{
+  if(!this.nativePoses)constant(romSymbols.func_001F0E64);
+  if(!this.nativePoses)for(const pc of [romSymbols.func_001F197C,romSymbols.battle_evaluate_playback_length])m.trap(pc,c=>{
    if(c.get('a2')){c.w32(c.get('a2'),10);c.w32(c.get('a2')+4,-1);}c.set('v0',this.config.poseTicks||20);
   });
-  constant(0x8016e230,159);
+  constant(romSymbols.class_get_row_attack_id,159);
   // Combined/Pedra choose their contributors through controlled roster and
   // spell-resolution services; their complete producers still execute.
-  m.trap(0x801ebc80,c=>{const a=c.get('a0');c.w8(a+0x78,3);c.w32(a+0x7c,a===this.actor(4)?55:63);c.w32(a+0x80,a===this.actor(4)?0:8);});
-  for(const pc of [0x801ca384,0x801c8ed4])constant(pc);
-  constant(0x801f0cc4,13);constant(0x801f55ac,13);
-  m.trap(0x801f6504,c=>{c.w8(c.get('a2'),1);c.set('v0',36);});
-  constant(0x801be034,159);constant(0x8020b150,2);
-  if(!this.nativePoses)constant(0x801be308,40);
-  m.trap(0x801ca3e0,c=>{const a=c.get('a0');c.load(a,new Uint8Array(248));c.w32(a+0x40,0x100);c.w16(a+0x20,300);c.w16(a+0x22,500);});
-  constant(0x801d9efc);
-  if(!this.nativePoses)for(const pc of [0x801ad974,0x801ad914,0x801adb00,0x801adbc0,0x801da720,0x801da9d4,0x801db23c,0x801db6cc,0x801d8e70,0x801cfa04])constant(pc);
-  if(!this.nativePoses)for(const name of ['func_001F0E64','func_001F0E04','func_001F0F90','func_001F1050','func_0021E50C','func_0021E99C','func_0020FA04','func_0020BF7C'])named(name,c=>c.set('v0',0));
-  for(const name of ['func_001F2BC0','func_00208DC8','func_0021AE6C','func_00048294','func_0004813C','func_000466f4','lc_strike_round_mode'])named(name,c=>c.set('v0',0));
-  named('func_002267A8',c=>this.presentations.push({actor:this.id(c.get('a0')),kind:c.get('a1'),amount:c.get('a2'),wall:this.wall}));
+  m.trap(romSymbols.func_0022EF50,c=>{const a=c.get('a0');c.w8(a+0x78,3);c.w32(a+0x7c,a===this.actor(4)?55:63);c.w32(a+0x80,a===this.actor(4)?0:8);});
+  for(const pc of [romSymbols.battle_actor_get_targeting_tactic,romSymbols.battle_effect_id_is_32_to_35_or_103])constant(pc);
+  constant(romSymbols.battle_select_rear_row_first_target_index,13);constant(romSymbols.battle_choose_best_pattern_target,13);
+  m.trap(romSymbols.battle_resolve_combined_action_code,c=>{c.w8(c.get('a2'),1);c.set('v0',36);});
+  constant(romSymbols.battle_effect_id_to_attack_id,159);constant(romSymbols.func_0025FD00,2);
+  if(!this.nativePoses)constant(romSymbols.battle_art_get_action_pose_selector,40);
+  m.trap(romSymbols.battle_roster_init_actor_from_army_member,c=>{const a=c.get('a0');c.load(a,new Uint8Array(248));c.w32(a+0x40,0x100);c.w16(a+0x20,300);c.w16(a+0x22,500);});
+  constant(romSymbols.battle_command_insert_without_actor);
+  if(!this.nativePoses)for(const pc of [romSymbols.battle_pose_reset_state,0x801ad914,romSymbols.func_001F0F90,romSymbols.battle_scene_remove_secondary_node,0x801da720,romSymbols.func_0021DCA4,romSymbols.func_0021E50C,romSymbols.func_0021E99C,romSymbols.battle_actor_write_back_record,0x801cfa04])constant(pc);
+  if(!this.nativePoses)for(const name of ['func_001F0E64','battle_pose_reset_state','func_001F0F90','battle_scene_remove_secondary_node','func_0021E50C','func_0021E99C','func_0020FA04','battle_get_clash_flag_08'])named(name,c=>c.set('v0',0));
+  for(const name of ['battle_show_attack_name_panel','func_00208DC8','func_0021AE6C','story_event_reload_programs','func_0004813C','story_event_free_programs','lc_strike_round_mode'])named(name,c=>c.set('v0',0));
+  named('battle_effect_spawn',c=>this.presentations.push({actor:this.id(c.get('a0')),kind:c.get('a1'),amount:c.get('a2'),wall:this.wall}));
   if(!this.nativeEffects)named('func_0025FC94',c=>this.visualSubmission(c));
   // Keep source-first copy and destination-first move semantics explicit.
   named('memcpy',c=>{const a=c.get('a0'),b=c.get('a1'),n=c.get('a2');c.load(b,c.ram.slice(c.phys(a),c.phys(a)+n));c.set('v0',b);});
@@ -157,16 +161,16 @@ class AttackPlaybackMachine {
   this.source=c.enemy?13:4;
   this.target=c.enemy?4:13;
   this.action=c.action??159;
-  m.w32(0x801ce8bc,0x80740000);m.w32(0x801ce8c0,0x807457e0);m.w32(0x801ce8c4,1);
+  m.w32(romSymbols.g_battle_scene_context,0x80740000);m.w32(romSymbols.g_battle_command_stream,0x807457e0);m.w32(romSymbols.D_801CE8C4,1);
   if(c.shifted) {
    m.w32(this.tail+0x814,0x7f0);
    this.call(0x80440040,[0x20],200000);
-   assert.equal(this.stream,0x80450000,'real High Attack layout transition');m.w32(this.tail+0x814,0);
+   assert.equal(this.stream,romSymbols.lc_expanded_stream,'real High Attack layout transition');m.w32(this.tail+0x814,0);
   }
   this.wall=0;this.trace=[];this.impacts=[];this.presentations=[];this.poses=[];this.visualEnd=0;this.visuals=0;this.ignoredContacts=0;this.contactReturn=null;this.maxInstructions=0;this.phase='setup';
   this.body?.reset(this.call.bind(this));
   this.effects?.reset();
-  if(this.nativePoses)m.w8(0x800e9c12,1);
+  if(this.nativePoses)m.w8(romSymbols.g_battle_animations,1);
   for(let i=0;i<18;i++) {
    const a=this.actor(i),own=i<9,cell=i%9,row=Math.floor(cell/3),col=cell%3,child=0x80720000+i*0x200;
    m.w32(a,child);m.w32(a+12,child+0x100);m.w32(child+64,a);m.w32(child+0x140,a);
@@ -189,7 +193,7 @@ class AttackPlaybackMachine {
   if(this.nativePoses)this.call(0x801c3f3c,[5,0]); // Native shared status artwork, func_002073CC.
   if(!c.retail)this.configureAttack(this.action,c);
   if(c.route==='pedra')m.load(this.actor(0),new Uint8Array(248));
-  m.w8(0x801971f0+12,100);
+  m.w8(romSymbols.D_801971F0+12,100);
   // Unused end padding and a stack boundary must never become spill storage.
   this.guards=[this.e.lc_strike_state+4128,this.stack-0x4000];
   for(const at of this.guards)m.load(at,new Uint8Array(32).fill(0xa5));
@@ -239,7 +243,7 @@ class AttackPlaybackMachine {
  }
  readCommands() {
   const m=this.m,rows=[],length=m.r32(this.tail+0x814);let off=0,time=0;
-  assert(length<=(this.stream===0x80450000?0x7800:0x800),`native command stream overflow (${length})`);
+  assert(length<=(this.stream===romSymbols.lc_expanded_stream?0x7800:0x800),`native command stream overflow (${length})`);
   while(off<length) {
    const p=this.stream+16+off,type=m.r8(p),delay=m.r8(p+2);
    const width=type===22?m.r8(p+3)+4:type===56?m.r8(p+3):m.r8(0x801e5c70+type);
@@ -267,7 +271,7 @@ class AttackPlaybackMachine {
       frame:m.r16(child+0x4a),x:m.r16(child+0x1c)<<16>>16,z:m.r16(child+0x20)<<16>>16});
     }else if(!this.nativePoses&&m.r32(actor+0x74)>1)m.w32(actor+0x74,1);
    }
-   if(!m.r32(0x801ce8c4)) {
+   if(!m.r32(romSymbols.D_801CE8C4)) {
     const roundTicks=this.wall+1;
     this.readCommands();
     for(const at of this.guards)for(let j=0;j<32;j++)assert.equal(m.r8(at+j),0xa5,'playback scratch/stack guard');

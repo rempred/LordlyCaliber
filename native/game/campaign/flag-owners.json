@@ -171,18 +171,26 @@
     "address": 2149002088,
     "size": 84,
     "source": "campaign/road-flags.c",
-    "sourceSha256": "33f4069d34beef282a19a5535d5197b1eeb116539e33f090aed0e14a596d1aeb",
-    "sha256": "e98cd4400f57bbc447ea75c1fad4f5f3ac820130c89f4a951ebcc790bcec4b11",
+    "sourceSha256": "66fc470db941e5df7cb0b5544b467461b095f0b832d7339f1cdf0162d433526b",
+    "sha256": "62cb8ba009c1d674e5937fb14ca5a0ddb0217d16104fccec70513125cc7f5dea",
     "padToOwner": true,
-    "headers": [],
-    "symbols": {}
+    "headers": [
+      {
+        "name": "common/types.h",
+        "source": "accepted/library/include/common/types.h",
+        "sha256": "943133aae4a5a2df5fc41f480d969df1dad701c2c238b70e2db42e168c922ab7"
+      }
+    ],
+    "symbols": {
+      "world_path_flags": 2149149313
+    }
   },
   "get": {
     "start": 297660,
     "address": 2149002172,
     "size": 52,
     "source": "campaign/road-get.c",
-    "sourceSha256": "ab61df0b822a0c2ac5683a230c1e21e9da5c27f92670fdc31f66e53809087d64",
+    "sourceSha256": "7ddfd5ff817a0990fd1c9a128baf7a294589c96a3b86174f81761e6c23460271",
     "sha256": "deb8c67d4b4794764757c078daa16f73cf1c794a5dffe68ea01c085c21774d30",
     "padToOwner": true,
     "headers": [
@@ -192,6 +200,8 @@
         "sha256": "943133aae4a5a2df5fc41f480d969df1dad701c2c238b70e2db42e168c922ab7"
       }
     ],
-    "symbols": {}
+    "symbols": {
+      "world_path_flags": 2149149313
+    }
   }
 }

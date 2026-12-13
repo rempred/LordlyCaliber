@@ -46,10 +46,8 @@ physical owner; its separately authenticated suffix is preserved. The large
 handlers' switch tables retain their original addresses. Character/class and
 artwork reference relocation still runs after compiling and applying hooks.
 
-Wake-on-hit editing compiles the exact recognized version: original retail,
-the earlier Poison-only adaptation, or the current six-status adaptation.
-The earlier source and manifest are retained as `weapon-hit-v1.*`, from editor
-commit `b0479ce`. Changing recovery therefore does not upgrade another behavior.
+Wake-on-hit editing recognizes the retail routine and the current six-status
+weapon adaptation. Resume edits with the unmodified source ROM and project.
 Unknown loaded code still fails authentication and remains preserved.
 
 ## Checks and remaining scope

@@ -22,7 +22,7 @@ static uint16_t half(const u8 *p) {
 #define FLAGS window[0x8a]
 #define D_800E7A30 half(window)
 #define D_800E7A36 bounds
-#define D_801869C8 0x801869c8U
+extern const uint32_t lordly_dialogue_display_list;
 #define CALL(kind, ...)                                                                            \
     do {                                                                                           \
         const int32_t arguments[] = {__VA_ARGS__};                                                 \
@@ -192,7 +192,7 @@ int lordly_dialogue_draw_plan(const u8 window[168], const u8 payload[1144],
             }
         }
     } else {
-        EMIT(0xDE000000, (u32)D_801869C8);
+        EMIT(0xDE000000, (u32)lordly_dialogue_display_list);
         EMIT(0xD9000000, 0);
         EMIT(0xFCFFFFFF, 0xFFFDF6FB);
         EMIT(0xE200001C, 0x00504240);

@@ -57,7 +57,7 @@ int lordly_title_rectangles(const uint8_t r[14], int high, uint32_t w[8]) {
         w[5] = y[1];
         /* Original branch checks the full shifted word, then uses its signed
          * halfword to compensate the texture origin when clipping. */
-        if (((uint32_t)edges[1] * 4 & 0x80000000U) && signedQuarter[1] < 0)
+        if (((uint32_t)edges[1] * 4 & (1u << 31)) && signedQuarter[1] < 0)
             w[6] = (uint32_t)(-signedQuarter[1] * 8) & 0xffffU;
         w[3] = w[7] = 0x04000400U;
     }

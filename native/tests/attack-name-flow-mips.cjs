@@ -1,4 +1,5 @@
 'use strict';
+const romSymbols = require('./support/attack-symbols.cjs');
 // Exercise the exported producer, native queue and playback name consumers.
 // Actor discovery, scoring and visual timing are controlled; this tests label
 // identity, not full-console rendering or effect synchronization.
@@ -8,9 +9,9 @@ const h=new AttackPlaybackMachine(process.argv[2]),m=h.m;
 const text=at=>{let value='';while(m.r8(at)){assert(value.length<128);value+=String.fromCharCode(m.r8(at++));}return value;};
 // Queue stress deliberately substitutes the inverse name lookup. This check
 // must execute the real one, including its native/independent-name distinction.
-m.traps.delete(0x801be034);
+m.traps.delete(romSymbols.battle_effect_id_to_attack_id);
 let displayed=[];
-m.trap(h.e.func_001F2BC0,c=>displayed.push(text(c.get('a0'))));
+m.trap(h.e.battle_show_attack_name_panel,c=>displayed.push(text(c.get('a0'))));
 const ids=[25];
 const count=h.rom.readUInt32BE(0x27c5300+36);
 for(let id=159;id<count;id++) {

@@ -1,3 +1,4 @@
+#include "script-control.h"
 /* PC control-flow adaptation of func_00284288.c, retained alongside this file.
  * Host pointers/array bounds replace target pointer casts. Game-domain services
  * remain explicit callbacks. Cursor commits, local handoff flags, query scanning,
@@ -36,7 +37,7 @@ int lordly_director_dispatch(LordlyDirectorDispatch *s, const LordlyDirectorWord
             continue;
         }
         /* The terminal trailer is resource metadata, never read by this case. */
-        if (command == 0x80000001U) {
+        if (command == SCRIPT_CONTROL(1)) {
             s->active = 0;
             return LORDLY_DIRECTOR_END;
         }
@@ -65,7 +66,7 @@ int lordly_director_dispatch(LordlyDirectorDispatch *s, const LordlyDirectorWord
             return LORDLY_DIRECTOR_YIELD;
         case 0x99: s->stream_selector = words[s->cursor + 1] & 255U; break;
         case 0x9a: s->stream_selector = 254; break;
-        case 0x80000000U:
+        case SCRIPT_CONTROL(0):
             if (s->stream_selector != 255) return LORDLY_DIRECTOR_TRANSFER;
             if (s->handoff) s->resume_cursor = s->cursor + 1;
             if (s->barrier_state == 2) {
@@ -76,12 +77,12 @@ int lordly_director_dispatch(LordlyDirectorDispatch *s, const LordlyDirectorWord
             }
             s->active = 0;
             return LORDLY_DIRECTOR_YIELD;
-        case 0x80000005U:
+        case SCRIPT_CONTROL(5):
             if (words[s->cursor + 1] == 0x70 &&
                 (!service || !service(context, command, words + s->cursor, def.words, &value)))
                 return LORDLY_DIRECTOR_SERVICE;
             break;
-        case 0x80000003U:
+        case SCRIPT_CONTROL(3):
         case 0xbb:
             return LORDLY_DIRECTOR_TRANSFER;
         case 0x7d:
@@ -98,7 +99,7 @@ int lordly_director_dispatch(LordlyDirectorDispatch *s, const LordlyDirectorWord
                (!service||!service(context,command,words+s->cursor,def.words,&value)))return LORDLY_DIRECTOR_SERVICE;
             break;
         case 0x12: case 0x20: case 0x21: case 0x5c: case 0x8d:
-        case 0x80000002U: case 0x80000004U: case 0x80000007U:
+        case SCRIPT_CONTROL(2): case SCRIPT_CONTROL(4): case SCRIPT_CONTROL(7):
             break;
         default:
             if (!service || !service(context, command, words + s->cursor, def.words, &value))

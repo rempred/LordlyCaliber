@@ -1,6 +1,7 @@
 #include "rebuild/campaign.h"
 #include "engine/new_campaign.h"
 #include "engine/campaign_runtime.h"
+#include "rebuild/tu_patch_compiler.h"
 #include <QFile>
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -71,8 +72,8 @@ QByteArray rebuildCampaignRuntime(const Project &p, const QByteArray &input,
         const auto owner=flagOwners[key].toObject();
         resident[owner["start"].toInt()]=compiler.compileQualifiedOwner(owner,directory,QString("campaign_event_road_%1").arg(key)).code;
     }
-    for (const auto &v :
-         QJsonDocument::fromJson(resource("owners.json")).object()["owners"].toArray()) {
+    const auto roadCatalog = QJsonDocument::fromJson(resource("owners.json")).object();
+    for (const auto &v : roadCatalog["owners"].toArray()) {
         const auto owner = v.toObject();
         const int at = owner["start"].toInt(), size = owner["end"].toInt() - at;
         if (sha256(checked.mid(at, size)).toUpper() != owner["sha256"].toString().toLatin1() &&
@@ -85,17 +86,20 @@ QByteArray rebuildCampaignRuntime(const Project &p, const QByteArray &input,
                       roadsAddress = countAddress + 16, dotsAddress = roadsAddress + 192,
                       displayDirectory = dotsAddress + 96 * CampaignMap::bendCapacity * 4,
                       displayPoints = displayDirectory + 400;
+    QMap<QString, quint32> symbols{{"campaign_road_count", countAddress},
+        {"campaign_road_flags",countAddress-100},
+        {"campaign_travel_next", countAddress+12},
+        {"campaign_waypoints", dotsAddress},
+        {"campaign_location_icons",countAddress+4},
+        {"campaign_artwork",countAddress-4},
+        {"campaign_roads", roadsAddress},
+        {"campaign_display_offsets", displayDirectory},
+        {"campaign_display_points", displayPoints}};
+    const auto native = roadCatalog["symbols"].toObject();
+    for (auto it = native.begin(); it != native.end(); ++it)
+        symbols[it.key()] = quint32(it->toInteger());
     const auto code = compiler.compileModule(resource("roads.c"), directory, "campaign_roads",
-                                             CampaignPlacement::codeAddress, {},
-                                             {{"campaign_road_count", countAddress},
-                                              {"campaign_road_flags",countAddress-100},
-                                              {"campaign_travel_next", countAddress+12},
-                                              {"campaign_waypoints", dotsAddress},
-                                              {"campaign_location_icons",countAddress+4},
-                                              {"campaign_artwork",countAddress-4},
-                                              {"campaign_roads", roadsAddress},
-                                              {"campaign_display_offsets", displayDirectory},
-                                              {"campaign_display_points", displayPoints}});
+        CampaignPlacement::codeAddress, gameHeaders({"common/types.h"}), symbols);
     if (code.bytes.size() > 8092)
         throw Error("Campaign code exceeds its allocation");
     auto overlay = input.mid(CampaignPlacement::sourceStart,
@@ -105,7 +109,7 @@ QByteArray rebuildCampaignRuntime(const Project &p, const QByteArray &input,
     overlay.replace(0x86040-CampaignPlacement::sourceStart,1120,QByteArray(1120,0));
     overlay += code.bytes;
     overlay += QByteArray(countAddress - CampaignPlacement::ramStart - overlay.size(), 0);
-    const auto originalRoads=QByteArray::fromHex(QJsonDocument::fromJson(resource("owners.json")).object()["originalRoads"].toString().toLatin1());
+    const auto originalRoads=QByteArray::fromHex(roadCatalog["originalRoads"].toString().toLatin1());
     if(originalRoads.size()!=80)throw Error("Missing original road flag identities");
     for(int id=1;id<=map.totalRoads();++id) {
         int flag=id<=40?id:0;const auto ends=map.road(id);

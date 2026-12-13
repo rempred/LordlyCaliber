@@ -57,9 +57,12 @@ add_custom_command(OUTPUT "${export_owner_catalog}"
 set_source_files_properties("${export_owner_catalog}" PROPERTIES GENERATED TRUE)
 set(search_corpus_file "${CMAKE_CURRENT_BINARY_DIR}/search-corpus.json")
 file(GLOB search_corpus_docs CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/docs/*.md")
+file(GLOB_RECURSE search_corpus_sources CONFIGURE_DEPENDS
+  "${CMAKE_CURRENT_SOURCE_DIR}/game/*.c" "${CMAKE_CURRENT_SOURCE_DIR}/game/*.h"
+  "${CMAKE_CURRENT_SOURCE_DIR}/game/*.md")
 add_custom_command(OUTPUT "${search_corpus_file}"
   COMMAND "${NODE_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tools/generate-search-corpus.cjs" "${CMAKE_CURRENT_SOURCE_DIR}" "${search_corpus_file}"
-  DEPENDS tools/generate-search-corpus.cjs ${search_corpus_docs}
+  DEPENDS tools/generate-search-corpus.cjs ${search_corpus_docs} ${search_corpus_sources} ${export_owner_inputs}
   COMMENT "Preparing pre-packed agent search corpus" VERBATIM)
 add_custom_target(lordly_search_corpus ALL DEPENDS "${search_corpus_file}")
 # Bundled via lordly_generated_blobs below so lordly_engine compiles without waiting on generated blobs.
@@ -145,7 +148,7 @@ target_sources(lordly_engine PRIVATE game/attacks/effect-colors.c)
 lordly_embed_engine_files(game/attacks/effect-colors.c game/attacks/effect-edits.c game/attacks/attack-audio.c game/attacks/sound-parts.c)
 lordly_embed_engine_files(game/attacks/effect-targets.json)
 target_sources(lordly_engine PRIVATE rebuild/attack_runtime.cpp)
-lordly_embed_engine_files(game/attacks/attack-caption.c game/attacks/battle-state.h game/attacks/relocations.json game/attacks/hooks.json game/attacks/attack-strikes.c game/attacks/attack-strike-driver.c game/attacks/attack-playback.c game/attacks/attack-runtime.c game/attacks/attack-group-melee.c game/attacks/attack-group-ranged.c game/attacks/attack-group-alternate.c game/attacks/attack-visual.c game/attacks/attack-generic.c game/attacks/attack-select.c game/attacks/attack-combined.c game/attacks/attack-pedra.c)
+lordly_embed_engine_files(game/attacks/attack-caption.c game/attacks/battle-state.h game/attacks/effect-state.h game/attacks/relocations.json game/attacks/hooks.json game/attacks/attack-strikes.c game/attacks/attack-strike-driver.c game/attacks/attack-playback.c game/attacks/attack-runtime.c game/attacks/attack-group-melee.c game/attacks/attack-group-ranged.c game/attacks/attack-group-alternate.c game/attacks/attack-visual.c game/attacks/attack-generic.c game/attacks/attack-select.c game/attacks/attack-combined.c game/attacks/attack-pedra.c)
 target_sources(lordly_engine PRIVATE rebuild/weapon_types.cpp)
 lordly_embed_engine_files(game/items/weapon-types.c)
 file(GLOB capacity_c_sources CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/game/scenarios/capacity/*.c")
@@ -160,7 +163,7 @@ lordly_embed_engine_files(${capacity_c_sources} game/scenarios/capacity/owners.j
 target_include_directories(lordly_engine PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
 target_sources(lordly_engine PRIVATE rebuild/weapon_status.cpp)
 target_sources(lordly_engine PRIVATE engine/status_rules.cpp engine/recovery_store.cpp engine/leader_affinity.cpp engine/persuasion.cpp rebuild/persuasion.cpp)
-lordly_embed_engine_files(game/items/weapon-hit.c game/items/weapon-hit.json game/items/weapon-hit-v1.c game/items/weapon-hit-v1.json game/tools/status-effects.json)
+lordly_embed_engine_files(game/items/weapon-hit.c game/items/weapon-hit.json game/tools/status-effects.json)
 target_link_libraries(lordly_engine PRIVATE Qt6::ZlibPrivate)
 target_sources(lordly_engine PRIVATE engine/archive_writer.cpp)
 target_sources(lordly_engine PRIVATE engine/image.cpp engine/scenario_map.cpp game/scenarios/site-count.c)
@@ -276,7 +279,7 @@ target_sources(lordly_engine PRIVATE game/director/actor_body.c)
 target_sources(lordly_engine PRIVATE game/director/scene_projection.c engine/scene_projection.cpp)
 target_sources(lordly_engine PRIVATE engine/scene_camera.cpp)
 target_sources(lordly_engine PRIVATE engine/scene_fade.cpp)
-target_sources(lordly_engine PRIVATE game/director/scene_schedule.c)
+target_sources(lordly_engine PRIVATE game/director/scene_schedule.c engine/scene_addresses.c)
 target_sources(lordly_engine PRIVATE engine/actor_height.cpp)
 target_sources(lordly_engine PRIVATE engine/scene_playback.cpp)
 target_sources(lordly_engine PRIVATE engine/scene_audio.cpp game/director/scene_audio.c)

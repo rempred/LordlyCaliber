@@ -17,6 +17,7 @@
  * first word after it, a2 the second, and so on. Preserve skipped operands,
  * the block markers and the final scene tag when editing a stream.
  */
+#define SCRIPT_CONTROL(op) ((1u << 31) | (op))
 #include "game/battle_panel_record.h"
 #include "game/boot_memory_copy.h"
 #include "game/chapter_card.h"
@@ -236,7 +237,7 @@ void cutscene_script_pop(void);
 #define SCRIPT_WORDS(stream, cursor) ((s32 *)((cursor) * 4 + (s32)(stream)))
 
 /*
- * Execute from the published cursor. Return -1 on 0x80000001 or zero
+ * Execute from the published cursor. Return -1 on SCRIPT_CONTROL(1) or zero
  * on a normal yield, a script replacement or loop exhaustion. The scene
  * callbacks check exit state separately. Only explicit writes publish
  * a new cursor, so a yield can repeat the same block on the next pass.
@@ -364,7 +365,7 @@ s32 func_00284288(void) {
         /* An unrecognized word advances by just the loop increment. */
         default: break;
         /* === Timing, dialogue and actors === */
-        /* Arm a save of the following block's cursor at 0x80000000. Execution continues. */
+        /* Arm a save of the following block's cursor at SCRIPT_CONTROL(0). Execution continues. */
         case 0x0:
             stop_requested = 1;
             break;
@@ -1624,7 +1625,7 @@ s32 func_00284288(void) {
          * the following word only if 0x00 armed the write. Otherwise a
          * plain yield leaves the last published cursor available to repeat.
          */
-        case 0x80000000:
+        case SCRIPT_CONTROL(0):
             next_stream_selector = stream_selector & 0xFF;
             if (stop_requested == 1) {
                 g_cutscene_script_cursor = cursor + 1;
@@ -1671,14 +1672,14 @@ s32 func_00284288(void) {
             g_cutscene_script_cursor = func_8022A428(0x3039, stream);
             return 0;
         /* Return -1 immediately without setting the slot exit request. */
-        case 0x80000001:
+        case SCRIPT_CONTROL(1):
             return -1;
             /* Its default behavior also supplies a node in KMC's balanced switch tree. */
         /* This marker guides failed comparisons. Direct execution leaves nesting unchanged. */
-        case 0x80000002:
+        case SCRIPT_CONTROL(2):
             break;
         /* Discard the current and saved streams, load primary selector a1 and yield. */
-        case 0x80000003:
+        case SCRIPT_CONTROL(3):
             { s32 next_id = words[1];
                 resource_free(g_cutscene_script_stream);
                 g_cutscene_script_stream = 0;
@@ -1686,14 +1687,14 @@ s32 func_00284288(void) {
                 return 0;
             }
         /* One operand is present even though the VM ignores it. */
-        case 0x80000004:
+        case SCRIPT_CONTROL(4):
             cursor += 1;
             break;
         /*
          * Label 0x70 lowers the panel byte only while it is at least 3.
          * The panel slot seeds 3 and the key 4 handler checks for 2.
          */
-        case 0x80000005:
+        case SCRIPT_CONTROL(5):
             if (stream[cursor + 1] == 0x70) {
                 u8 value = D_8022A99A;
                 if (value >= 3) {
@@ -1709,7 +1710,7 @@ s32 func_00284288(void) {
          * also scans raw words for this opcode and takes the low half
          * of the next word as the environment, even in operand data.
          */
-        case 0x80000006:
+        case SCRIPT_CONTROL(6):
             if (D_8018FC19 == 2) {
                 cutscene_init_battle_context(*(s32 *)(cursor * 4 + (s32)stream + 4));
             } else {
@@ -1721,14 +1722,14 @@ s32 func_00284288(void) {
             cursor++;
             break;
         /* Launch scanning uses the low half of a1 for field_4. Execution skips it. */
-        case 0x80000007:
+        case SCRIPT_CONTROL(7):
             cursor += 1;
             break;
         /*
          * Begin a framebuffer transition with a byte mode and halfword
          * duration. Seeing this word at launch enables a 0x25800 byte buffer.
          */
-        case 0x80000008:
+        case SCRIPT_CONTROL(8):
             cursor += 2;
             func_002A44EC(((u8 *)words)[7], ((u16 *)words)[5]);
             break;
@@ -1737,7 +1738,7 @@ s32 func_00284288(void) {
          * the other three values are in thousandths. Save the resulting
          * pointer for the code selection at 0xAA.
          */
-        case 0x80000009:
+        case SCRIPT_CONTROL(9):
             if (D_801CFC70 == -1) {
                 cutscene_init_descriptor_12_once();
             }
@@ -1755,7 +1756,7 @@ s32 func_00284288(void) {
          * Supply a command followed by four actor slots. func_0029BEF4
          * stages two pairs of unit indices and sets D_801CFC70 to 1.
          */
-        case 0x8000000A:
+        case SCRIPT_CONTROL(10):
             if (D_801CFC70 == -1) {
                 cutscene_init_descriptor_12_once();
             }
@@ -1785,14 +1786,14 @@ s32 func_002861C8(s32 *nesting, s32 cursor, s32 *stream, s32 value,
                   s32 skip, s32 scan_mode);
 
 /*
- * Return the index of a 0x80000002 marker or -1 if the search fails.
+ * Return the index of a SCRIPT_CONTROL(2) marker or -1 if the search fails.
  * The VM increments -1 back to zero. Both paths scan raw words, including
  * operands, without consulting a resource length.
  */
 s32 func_002861C8_scan(s32 *stream, s32 cursor, s32 nesting, s32 mode);
 
 /*
- * Scan from word zero for the first pair [0x80000005, value]. Return
+ * Scan from word zero for the first pair [SCRIPT_CONTROL(5), value]. Return
  * the label word's index. Failure and a label at index zero both give 0.
  */
 s32 func_002861C8_find(s32 value, s32 *stream);

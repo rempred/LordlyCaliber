@@ -1,4 +1,5 @@
 'use strict';
+const romSymbols = require('./support/attack-symbols.cjs');
 // The original resident audio callbacks may run before the game heap exists.
 // Execute the exported class boot and audio installer; model DMA/heap/interrupt
 // services, and execute the original cache routines. Full-console boot is separate.
@@ -6,7 +7,10 @@ const fs=require('node:fs'),assert=require('node:assert/strict');
 const {Mips}=require('./support/mips-interpreter.cjs');
 const read=p=>{const b=fs.readFileSync(p);if(b.readUInt32BE(0)===0x37804012)b.swap16();return b;};
 const rom=read(process.argv[2]),retail=read(process.argv[3]),cp=0x5dc80,ap=0x27c5300;
-const sites=[[0x126ac,0x800822ac],[0x12ee8,0x80082ae8],[0x1299c,0x8008259c]];
+const sites = require('../game/attacks/hooks.json').hooks
+  .filter(site => site.deferred)
+  .map(site => [site.rom, site.address]);
+assert.equal(sites.length, 3);
 for(const [at]of sites)assert(rom.subarray(at,at+8).equals(retail.subarray(at,at+8)),`Resident audio hook ROM${at.toString(16)} must stay native before the allocation loads`);
 const m=new Mips(),data=rom.readUInt32BE(cp+12),size=rom.readUInt32BE(cp+16),base=rom.readUInt32BE(cp+24),end=rom.readUInt32BE(cp+48),boot=rom.readUInt32BE(cp+60);
 m.load(0x80070000,rom.subarray(0x400,0x40000));
@@ -23,13 +27,13 @@ m.trap(dmaService,c=>{
  for(const [at,ram]of sites)assert.equal(c.r32(ram),retail.readUInt32BE(at));
  c.load(base,rom.subarray(data,data+size));dma++;
 });
-m.trap(0x800996d0,c=>{assert.equal(dma,1);assert(!masked);masked=true;c.set('v0',0x1234);});
-m.trap(0x80099740,c=>{assert(masked);assert.equal(c.get('a0'),0x1234);masked=false;});
-m.trap(0x80070c60,c=>{assert(!masked);assert.equal(c.get('a0'),end);assert.equal(c.get('a1'),0x80400000-end);});
+m.trap(romSymbols.disable_interrupts,c=>{assert.equal(dma,1);assert(!masked);masked=true;c.set('v0',0x1234);});
+m.trap(romSymbols.restore_interrupts,c=>{assert(masked);assert.equal(c.get('a0'),0x1234);masked=false;});
+m.trap(romSymbols.original_heap_init,c=>{assert(!masked);assert.equal(c.get('a0'),end);assert.equal(c.get('a1'),0x80400000-end);});
 m.trap(0x80070d20,()=>{});
 const write=m.w32.bind(m);m.w32=(a,v)=>{if(expected.has(a)||expected.has(a-4)){assert(masked);assert.equal(dma,1);writes++;}write(a,v);};
-const exec=m.exec.bind(m);m.exec=(pc,next)=>{if(pc===0x80090140||pc===0x800900c0){assert(masked);assert(expected.has(m.get('a0')));assert.equal(m.get('a1'),8);caches.push([pc,m.get('a0')]);}return exec(pc,next);};
+const exec=m.exec.bind(m);m.exec=(pc,next)=>{if(pc===romSymbols.writeback||pc===romSymbols.invalidate){assert(masked);assert(expected.has(m.get('a0')));assert.equal(m.get('a1'),8);caches.push([pc,m.get('a0')]);}return exec(pc,next);};
 m.set('sp',0x807ff000);m.set('a0',0x80243db0);m.set('a1',0x80400000-0x80243db0);m.call(boot);
 assert.equal(m.get('sp'),0x807ff000);assert.equal(dma,1);assert.equal(writes,6);assert(!masked);
-for(const [at,value]of expected){assert.equal(m.r32(at),value);assert.equal(m.r32(at+4),0);assert(caches.some(x=>x[0]===0x80090140&&x[1]===at));assert(caches.some(x=>x[0]===0x800900c0&&x[1]===at));}
+for(const [at,value]of expected){assert.equal(m.r32(at),value);assert.equal(m.r32(at+4),0);assert(caches.some(x=>x[0]===romSymbols.writeback&&x[1]===at));assert(caches.some(x=>x[0]===romSymbols.invalidate&&x[1]===at));}
 console.log('PASS: three native audio callbacks before DMA; actual class boot installs all three only after code loads, with interrupt protection, cache synchronization and balanced stack.');

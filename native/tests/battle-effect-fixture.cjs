@@ -1,4 +1,5 @@
 'use strict';
+const romSymbols = require('./support/attack-symbols.cjs');
 // Initialize the native effect pools for a battle fixture. The same machine
 // runs effect callbacks, pose advancement, command playback and HP updates.
 class BattleEffectFixture {
@@ -25,35 +26,35 @@ class BattleEffectFixture {
    for (let i = 0; i < count; i++) m.w16(base + i * stride + offset, i === count - 1 ? 65535 : i + 1);
   };
   m.w32(0x80220d80, 24);
-  m.w32(0x80220d84, 0x80700000);
+  m.w32(romSymbols.D_80220D84, 0x80700000);
   m.w32(0x80220d90, 24);
   m.w32(0x80220d94, 0x80700000 + 24 * 156);
   chain(0x80700000, 24, 156);
   m.w32(0x80220d68, 32);
-  m.w32(0x80220d6c, 0x80760000);
+  m.w32(romSymbols.D_80220D6C, 0x80760000);
   m.w32(0x80220d70, 0x807a0000);
   chain(0x80760000, 32, 148);
-  m.w32(0x80220da4, 256);
-  m.w32(0x80220da8, 0x80790000);
+  m.w32(romSymbols.D_80220DA4, 256);
+  m.w32(romSymbols.D_80220DA8, 0x80790000);
   m.w32(0x80220dac, 0x807a0400);
   chain(0x80790000, 256, 120);
-  m.w32(0x80220d54, 256);
-  m.w32(0x80220d58, 0x807b0000);
+  m.w32(romSymbols.D_80220D54, 256);
+  m.w32(romSymbols.D_80220D58, 0x807b0000);
   chain(0x807b0000, 256, 128);
   m.w32(0x80220e14, 0x807c0000);
   chain(0x807c0000, 64, 16, 12);
-  m.w32(0x80220ca0, 128);
-  m.w32(0x80220ca8, 0x80770000);
+  m.w32(romSymbols.g_effect_cache_count, 128);
+  m.w32(romSymbols.g_effect_cache, 0x80770000);
   m.w32(0x80220cac, 32);
   chain(0x80770000, 128, 20, 16);
-  m.w32(0x80220f20, 0x80780000);
+  m.w32(romSymbols.g_effect_resource, 0x80780000);
   for (const base of [0x80220ee0, 0x80220ff0])
    for (let i = 0; i < 16; i++) m.writeFloat(base + i * 4, i % 5 === 0 ? 1 : 0);
-  m.writeFloat(0x80220e90, 1 / 160);
+  m.writeFloat(romSymbols.g_visual_projection, 1 / 160);
   m.writeFloat(0x80220ea4, 1 / 120);
   m.writeFloat(0x80220eb8, 1 / 1000);
   m.writeFloat(0x80220ecc, 1);
-  m.writeFloat(0x80220e20, .75);
+  m.writeFloat(romSymbols.g_visual_view, .75);
   m.writeFloat(0x80220e34, .75);
   m.writeFloat(0x80220e44, -.15);
   m.writeFloat(0x80220e48, 1);
@@ -72,15 +73,15 @@ class BattleEffectFixture {
   this.buffers();
  }
  buffers() {
-  this.m.w32(0x800e9ba0, 0x80600000);
+  this.m.w32(romSymbols.g_display_list_cursor, 0x80600000);
   this.m.w32(0x801969b0, 0x80680000);
   this.m.w32(0x80197178, 0x806c0000);
  }
  advance(call) {
   this.buffers();
   call(0x8020b104, []); // func_0025FCB4. Game task update and retirement.
-  call(0x8020e224, [0]);
-  call(0x801b0300, []);
+  call(romSymbols.lc_attack_edit_screen_draw, [0]);
+  call(romSymbols.lc_attack_edit_scene_draw, []);
   call(0x8020e3a0, [1]);
  }
 }

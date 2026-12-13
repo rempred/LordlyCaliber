@@ -1,6 +1,7 @@
 #include "actor_record.h"
 #include <math.h>
 #include <string.h>
+extern const uint32_t lordly_actor_draw_callback;
 static uint32_t word(const LordlyActorRecord *r, int at) {
     const uint8_t *b = r->bytes + at;
     return (uint32_t)b[0] << 24 | (uint32_t)b[1] << 16 | (uint32_t)b[2] << 8 | b[3];
@@ -58,7 +59,7 @@ int lordly_actor_body_select(LordlyActorRecord *record, const LordlyActorBodySel
     next.bytes[0x13d] = 1; put_half(&next, 0x134, state);
     put_word(&next, 0xf0, 0xffffffffU); put_word(&next, 0xf4, 0); put_word(&next, 0xf8, 0);
     put_word(&next, 0x128, 0); put_word(&next, 0x12c, 0); put_real(&next, 0x130, 1.f);
-    put_word(&next, 0xe0, 0x8022f2ccU); put_half(&next, 0x13a, flag_b);
+    put_word(&next, 0xe0, lordly_actor_draw_callback); put_half(&next, 0x13a, flag_b);
     next.bytes[0x13c] = s->presentation;
     if (!s->keep_ground) next.bytes[0x145] = 1;
     if (s->flag_a != -1) next.bytes[0x146] = (uint8_t)s->flag_a;
@@ -113,7 +114,7 @@ int lordly_actor_construct(LordlyActorRecord *record, const LordlyActorSelection
     if (s->position.x != -1.0f || s->position.y != -1.0f) {
         put_real(&next, 0x11c, s->position.x); put_real(&next, 0x120, s->position.y); put_real(&next, 0x124, s->position.z);
     }
-    put_word(&next, 0xe0, 0x8022f2ccU); // Native draw callback identity; never a host pointer.
+    put_word(&next, 0xe0, lordly_actor_draw_callback); // Native draw callback identity; never a host pointer.
     next.bytes[0x13c] = s->presentation;
     next.bytes[0x13f] = next.bytes[0x140] = (uint8_t)s->facing;
     next.bytes[0x141] = s->depth; next.bytes[0x145] = 1;

@@ -1,3 +1,4 @@
+#include "script-control.h"
 /* PC adaptation of the recovered func_002861C8.c in this directory.
  * Array indices replace 32-bit pointer casts. A caller-supplied word limit
  * prevents malformed editor inputs from reading arbitrary host memory.
@@ -10,7 +11,7 @@ static int scan(const LordlyDirectorWord *stream, int count, int cursor,
     int current, found;
     if (mode == 1) {
         for (current = cursor; current < count; ++current) {
-            if (stream[current] == 0x80000002U) {
+            if (stream[current] == SCRIPT_CONTROL(2)) {
                 *result = current;
                 return 0;
             }
@@ -18,10 +19,10 @@ static int scan(const LordlyDirectorWord *stream, int count, int cursor,
         return 1;
     }
     for (current = cursor; current < count; ++current) {
-        if (stream[current] != 0x80000000U) continue;
+        if (stream[current] != SCRIPT_CONTROL(0)) continue;
         found = 0;
         while (current > cursor) {
-            if (stream[current] == 0x80000002U && ++found == nesting) {
+            if (stream[current] == SCRIPT_CONTROL(2) && ++found == nesting) {
                 *result = current;
                 return 0;
             }
@@ -67,7 +68,7 @@ int lordly_director_find_label(const LordlyDirectorWord *stream, int count,
     int cursor;
     if (!stream || !result || count < 0) return 2;
     for (cursor = 0; cursor < count; ++cursor) {
-        if (stream[cursor] != 0x80000005U) continue;
+        if (stream[cursor] != SCRIPT_CONTROL(5)) continue;
         if (cursor + 1 == count) return 1;
         if ((LordlyDirectorSigned)stream[cursor + 1] == value) {
             *result = cursor;

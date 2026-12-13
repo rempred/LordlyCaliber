@@ -4,15 +4,6 @@
  * This implementation contains no assembler. Services own domain state. */
 #include "scene_schedule.h"
 
-uint32_t lordly_scene_service_address(LordlySceneService service) {
-    static const uint32_t addresses[LORDLY_SCENE_SERVICE_COUNT] = {
-        0x8022CBD4U, 0x8023C71CU, 0x8023EAD0U, 0x8023A7F4U, 0x802401B4U, 0x80241610U,
-        0x8024049CU, 0x8023BDDCU, 0x80227694U, 0x8022AE84U, 0x802316C0U, 0x8022CF60U,
-        0x80230FD4U, 0x8023E354U, 0x801C3D64U, 0x80239AF8U, 0x8023DAC4U, 0x802282B8U,
-        0x80230B60U, 0x802345E0U, 0x80234770U, 0x80178E30U};
-    return service >= 0 && service < LORDLY_SCENE_SERVICE_COUNT ? addresses[service] : 0;
-}
-
 int lordly_scene_schedule(LordlySceneSchedule *s, LordlySceneInvoke invoke, void *context,
                           int budget) {
     LordlySceneService service;

@@ -1,4 +1,5 @@
 'use strict';
+const romSymbols = require('./support/attack-symbols.cjs');
 // Native impact consumer contract and exported repeat-playback bridge. Rendering
 // is covered separately by EffectRasterTests::repeatedStrikePlayback.
 const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
@@ -13,14 +14,14 @@ m.load(0x80070000,rom.subarray(0x400,0x2f000));
 m.load(0x801bdfa0,rom.subarray(0x201430,0x212590));
 m.load(0x801cf2c0,rom.subarray(0x212590,0x23a900));
 const stack=0x807ff000,battle=0x80740000,stream=0x80770000,actor=battle+0x1c4+9*0xf8;
-m.set('sp',stack);m.w32(0x801ce8bc,battle);m.w32(0x801ce8c0,stream);
+m.set('sp',stack);m.w32(romSymbols.g_battle_scene_context,battle);m.w32(romSymbols.g_battle_command_stream,stream);
 m.w32(actor+0x48,5);m.w16(actor+0x20,2000);
 const delivered=[];
 // The native consumer, its result selection, queue decrement and completion
 // barrier run. Only downstream pose/damage presentation and clock services are
 // controlled; no model of damage calculation is substituted.
 m.trap(0x801e1014,c=>delivered.push({amount:c.get('a3'),tick:c.get('a2'),target:c.get('a0')}));
-m.trap(0x801d9860,()=>{});m.trap(0x801d8e70,()=>{});
+m.trap(0x801d9860,()=>{});m.trap(romSymbols.battle_actor_write_back_record,()=>{});
 function call(pc,args) {
  args.forEach((v,i)=>m.set(['a0','a1','a2','a3'][i],v));
  m.call(pc,0x80000100,200000);assert.equal(m.get('sp'),stack);return m.get('v0')|0;
@@ -53,7 +54,7 @@ for(const count of [1,6,18]) {
  for(let i=0;i<count;i++) {
   result(0x100,17+i);m.w32(actor+0xb0,0x100);m.w8(actor+0xd0,1);m.w8(actor+0xd1,1);
   assert.equal(delivered.length,i,'no result before contact');m.w32(stream+8,25+i*7);
-  call(reference?0x801df404:e.lc_original_visual_impact,[9,10]);
+  call(reference?romSymbols.lc_attack_visual_impact:e.lc_original_visual_impact,[9,10]);
   assert.deepEqual(delivered[i],{amount:17+i,tick:25+i*7,target:actor});
   assert.equal(m.r8(actor+0xd0),0);assert.equal(m.r8(stream+0x824),count-i-1);
  }
@@ -90,8 +91,8 @@ call(e.lc_attack_visual_impact,[9,10]);assert.deepEqual(delivered.map(x=>x.amoun
 assert.equal(m.r8(stream+0x824),1,'additional result belongs to the same impact');
 call(e.lc_attack_visual_impact,[9,10]);assert.deepEqual(delivered.map(x=>x.amount),[10,20,30]);assert.equal(m.r8(stream+0x824),0);
 console.log('Exported repeat bridge: 1/6/9/10/18 results, continuation effects, ordinary-attack reset and barriers PASS.');
-for(const [target,answer] of [[0x801c8afc,0],[0x80000500,1]]) {
- m.w32(0x801ddfb0,0x0c000000|(target>>>2&0x3ffffff));
+for(const [target,answer] of [[romSymbols.battle_get_session_flags,0],[0x80000500,1]]) {
+ m.w32(romSymbols.lc_round_mode_call,0x0c000000|(target>>>2&0x3ffffff));
  m.trap(target,c=>c.set('v0',answer));
  assert.equal(call(e.lc_strike_round_mode,[]),answer,'retain retail/custom encounter round mode');
 }

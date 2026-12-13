@@ -1,4 +1,5 @@
 'use strict';
+const romSymbols = require('./support/attack-symbols.cjs');
 // Execute the exported normal-combat controller with the ROM's actor scripts,
 // motion, effect programs and result callbacks all sharing one clock/RDRAM.
 // Scores, roster, physical/effect resources and camera inputs are fixtures.
@@ -44,7 +45,7 @@ const cases = [
  ['decorative effect 93 uses its first artwork cue',
   { visual: 93, pattern: 7, cuePC: 0x802091d0, cueState: 0x1000 }, 'ambient'],
  ['decorative projectile 94 waits for its native arrival',
-  { visual: 94, pattern: 7, cuePC: 0x80225080, cueState: 0x1001 }, 'ambient'],
+  { visual: 94, pattern: 7, cuePC: romSymbols.func_00279810, cueState: 0x1001 }, 'ambient'],
  ['decorative effect 95 uses its first artwork cue',
   { visual: 95, pattern: 7, cuePC: 0x8020936c, cueState: 0x1000 }, 'ambient'],
  ['decorative effect 96 keeps individual repeated impact cues',

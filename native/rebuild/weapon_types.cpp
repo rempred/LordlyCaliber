@@ -1,6 +1,7 @@
 #include "rebuild/weapon_types.h"
 #include "engine/item_data.h"
 #include "engine/shop_runtime.h"
+#include "rebuild/tu_patch_compiler.h"
 #include <QFile>
 #include <QJsonArray>
 
@@ -32,11 +33,11 @@ QMap<quint32, QByteArray> compiledOwners(const ItemData &data, const ClassPlacem
     if (!file.open(QIODevice::ReadOnly)) throw Error("Missing custom weapon type source");
     const auto source = file.readAll();
     const auto metadataAddress = placement.layout.items + quint32(data.weaponTypesOffset());
-    QMap<QString, quint32> symbols = {{"lc_item_types", placement.layout.items + 16},
+    QMap<QString, quint32> symbols = {{"g_equipment_table", placement.layout.items + 12},
         {"lc_type_groups", metadataAddress + WeaponTypes::groupOffset},
         {"lc_is_weapon", owners[0].address}, {"lc_equipment_group", owners[2].address},
         {"D_8021A010", 0x8021a010}, {"D_8021A114", 0x8021a114},
-        {"D_8018C414", placement.layout.items + 20}, {"lc_special_price", 0x802194b4}};
+        {"lc_special_price", 0x802194b4}};
     QMap<quint32, QByteArray> result;
     for (int i = 0; i < 4; ++i) {
         const auto &owner = owners[i];
@@ -44,7 +45,8 @@ QMap<quint32, QByteArray> compiledOwners(const ItemData &data, const ClassPlacem
         if (i == 0) bindings.remove("lc_is_weapon");
         if (i == 2) bindings.remove("lc_equipment_group");
         const auto module = compiler.compileModule("#define LC_TYPE_OPERATION " + QByteArray::number(i + 1) +
-            "\n" + source, directory, "weapon_type_" + QString::number(i), owner.address, {}, bindings);
+            "\n" + source, directory, "weapon_type_" + QString::number(i), owner.address,
+            gameHeaders({"common/types.h", "game/equipment_data.h"}), bindings);
         if (module.functionExtent > quint32(owner.size))
             throw Error(QString("Weapon type routine %1 needs %2 bytes; its allocation is %3")
                             .arg(i).arg(module.functionExtent).arg(owner.size));

@@ -1,10 +1,13 @@
 /* Resident event-command writer. This owner cannot call world-overlay code:
  * events also run when that overlay is absent. Only these 40 bits are saved. */
-void campaign_event_road_set(unsigned int id,unsigned int open) {
-    unsigned char *flags=(unsigned char *)0x80196a81;
-    unsigned int bit,mask;
-    bit=(id&255)-1;
-    if(bit>=40)return;
-    mask=1<<(bit&7);
-    flags[bit>>3]=(flags[bit>>3]&~mask)|((open&1)<<(bit&7));
+#include "common/types.h"
+extern u8 world_path_flags[5];
+
+void campaign_event_road_set(u32 id, u32 open) {
+    u32 bit = (id & 255) - 1;
+    if (bit < 40) {
+        u8 *byte = &world_path_flags[bit >> 3];
+        u32 mask = 1u << (bit & 7);
+        *byte ^= (*byte ^ (0u - (open & 1))) & mask;
+    }
 }

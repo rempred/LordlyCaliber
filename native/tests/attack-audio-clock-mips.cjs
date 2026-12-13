@@ -1,4 +1,5 @@
 'use strict';
+const romSymbols = require('./support/attack-symbols.cjs');
 // Compare exported audio scheduling against the original ROM. The original
 // callback, alAudioFrame scheduler and microsecond-to-sample conversion execute.
 // RSP mixing/voice output are observed sinks; this is not an acoustic test.
@@ -29,17 +30,17 @@ function machine(rom, install) {
         args.forEach((v, i) => i < 4 ? m.set('a' + i, v) : m.w32(m.get('sp') + 16 + (i - 4) * 4, v));
         m.call(pc, 0x80000100, 3000000); return m.get('v0');
     };
-    const bank = 0x80104710, fx = 0x8010a760, channels = 0x80400000, voices = 0x80410000;
+    const bank = romSymbols.mus_samples, fx = 0x8010a760, channels = 0x80400000, voices = 0x80410000;
     m.load(bank, rom.subarray(0x423ff0, 0x429cd0)); m.load(fx, rom.subarray(0x4e3140, 0x4f0fb0));
     m.trap(0x800901c0, () => {});
-    call(0x80081db4, [bank, 0x429cd0]); call(0x80081f7c, [fx]); call(0x8008202c, [fx, bank]);
-    for (const [a, v] of [[0x800b1804, 68], [0x800b1808, voices], [0x800b180c, channels],
+    call(romSymbols.mus_init_samples, [bank, 0x429cd0]); call(romSymbols.mus_init_effects, [fx]); call(romSymbols.mus_set_samples, [fx, bank]);
+    for (const [a, v] of [[romSymbols.mus_channel_count, 68], [0x800b1808, voices], [romSymbols.mus_channels, channels],
         [0x800b1810, channels + 4 * 0x13c], [0x800b1814, 60], [0x800b1818, 16666],
-        [0x800b1820, 1], [0x800b1824, 0x12345678]]) m.w32(a, v);
+        [0x800b1820, 1], [romSymbols.mus_random_seed, 0x12345678]]) m.w32(a, v);
     m.w16(0x800b181c, 26623); m.w16(0x800b181e, 32767);
     for (let i = 0; i < 68; ++i) call(0x80083738, [channels + i * 0x13c]);
     let ticks = 0; const events = [];
-    const exec = m.exec.bind(m); m.exec = (pc, next) => { if (pc === 0x800822ac) ticks++; return exec(pc, next); };
+    const exec = m.exec.bind(m); m.exec = (pc, next) => { if (pc === romSymbols.lc_attack_edit_sound_frame) ticks++; return exec(pc, next); };
     for (const [pc, kind] of [[0x800884c0, 'start'], [0x80088550, 'stop'], [0x80088410, 'volume'],
         [0x80088380, 'pitch'], [0x800882e0, 'pan'], [0x80088240, 'fxmix']])
         m.trap(pc, c => events.push([ticks, kind, c.get('a0'), c.get('a1'), c.get('a2')]));
@@ -49,9 +50,9 @@ for (const interval of [16666, 20000]) {
     const retail = machine(original, false), edited = machine(candidate, true);
     for (const h of [retail, edited]) h.m.w32(0x800b1818, interval);
     for (let i = 0; i < 8; ++i) {
-        const expected = retail.call(0x800822ac, [0x80500100]);
+        const expected = retail.call(romSymbols.lc_attack_edit_sound_frame, [0x80500100]);
         assert.equal(expected, interval, 'Original callback supplies the scheduler interval');
-        assert.equal(edited.call(0x800822ac, [0x80500100]), expected,
+        assert.equal(edited.call(romSymbols.lc_attack_edit_sound_frame, [0x80500100]), expected,
             `Exported callback must preserve ${interval} microseconds on call ${i + 1}`);
     }
 }
@@ -61,7 +62,7 @@ function schedule(rom, install, active) {
     // Live Project64 callback RA=800888CC identifies this scheduler copy,
     // ROM18C40. Its synthesis sink is separate from the callback/time loop.
     m.w32(0x800a9e54, synth); m.w32(synth, client);
-    m.w32(synth + 64, 32000); m.w32(synth + 68, 160); m.w32(client + 8, 0x800822ac);
+    m.w32(synth + 64, 32000); m.w32(synth + 68, 160); m.w32(client + 8, romSymbols.lc_attack_edit_sound_frame);
     m.trap(0x80088b30, c => c.set('v0', c.get('a1')));
     if (active) call(0x80081770, [303]);
     const rows = [];

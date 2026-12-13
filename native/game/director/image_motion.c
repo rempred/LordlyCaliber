@@ -2,7 +2,7 @@
 #include <math.h>
 /* Interpret target word bits without implementation-defined unsigned narrowing. */
 static double signed_word(uint32_t word) {
-    return word < 0x80000000U ? (double)word : (double)word - 4294967296.0;
+    return word < (1u << 31) ? (double)word : (double)word - 4294967296.0;
 }
 int lordly_image_motion_start(LordlyImageMotion *motion, LordlyImageZoom *zoom,
                               const int32_t args[7], float current_x, float current_y) {

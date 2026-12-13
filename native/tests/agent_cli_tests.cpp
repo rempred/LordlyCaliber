@@ -129,7 +129,7 @@ class AgentCliTests : public QObject {
         const auto symbols = AgentSymbolIndex::load(root);
 
         // 1. Hex-string bindings in weapon-hit.json are indexed.
-        const auto weaponAliases = symbols->findAliasesByName("func_0020C2C0");
+        const auto weaponAliases = symbols->findAliasesByName("battle_actor_is_absent_or_has_flag_0");
         bool foundWeaponHit = false;
         for (int idx : weaponAliases)
             foundWeaponHit |= symbols->aliases()[idx].path == "game/items/weapon-hit.json";

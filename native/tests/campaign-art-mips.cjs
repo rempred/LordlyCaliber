@@ -1,4 +1,5 @@
 'use strict';
+const bindings = require('../game/campaign/owners.json').symbols;
 const {decodeLz}=require('./support/resources.cjs');
 // Executes the actual location renderer and its freshly exported C selectors.
 // Texture submission is captured; this is not an RDP/pixel or full-console test.
@@ -16,18 +17,18 @@ const metadata=JSON.parse(image.subarray(offset(art)+96,offset(art)+96+image.rea
 const markers=resource(stock,0x594280+0x1dd2486);
 function machine(edited){
  const m=new FloatMips();m.load(ram,edited?image.subarray(overlay,overlay+size):stock.subarray(0x79730,0x87200));
- m.load(0x80600000,markers);m.set('sp',0x807ff000);m.w32(0x80197af8,0x80700000);m.w32(0x80700004,0x80600000);
+ m.load(0x80600000,markers);m.set('sp',0x807ff000);m.w32(bindings.world_map_context,0x80700000);m.w32(0x80700004,0x80600000);
  return m;
 }
 function render(m,id,state,tick){
- for(let n=0;n<40;n++){m.w16(0x801a7510+n*8,n===id-1?100:0);m.w16(0x801a7512+n*8,100);}
- m.load(0x80196a86,Buffer.alloc(24));m.w8(0x80196a86+((id-1)>>2),state<<(((id-1)&3)*2));
+ for(let n=0;n<40;n++){m.w16(bindings.world_locations+n*8,n===id-1?100:0);m.w16((bindings.world_locations+2)+n*8,100);}
+ m.load(bindings.world_node_states,Buffer.alloc(24));m.w8(bindings.world_node_states+((id-1)>>2),state<<(((id-1)&3)*2));
  m.w32(0x80700108,tick);m.w32(0x800e9ba0,0x80500000);let captured=[];
- m.trap(0x8019f560,()=>{
+ m.trap(bindings.world_load_texture,()=>{
   const a=m.get('a0'),b=m.get('a1'),w=m.get('a2'),h=m.get('a3');
   captured.push({w,h,palette:Buffer.from(Array.from({length:32},(_,i)=>m.r8(a+i))),pixels:Buffer.from(Array.from({length:w*h/2},(_,i)=>m.r8(b+i)))});
  });
- m.trap(0x8019f81c,()=>{});m.set('a0',32);m.set('a1',32);m.call(0x801a2d64,0x80000100,100000);return captured;
+ m.trap(bindings.world_draw_dot,()=>{});m.set('a0',32);m.set('a1',32);m.call(0x801a2d64,0x80000100,100000);return captured;
 }
 const edited=machine(true),original=machine(false);let cases=0;
 const phases=stock.subarray(0x871b4,0x871b8);

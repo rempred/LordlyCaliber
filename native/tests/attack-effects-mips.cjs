@@ -1,4 +1,5 @@
 'use strict';
+const romSymbols = require('./support/attack-symbols.cjs');
 // Execute the exported adapters and original status applier in isolated RAM.
 // Native actor discovery, RNG, timing and event sinks are controlled services.
 const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
@@ -19,8 +20,8 @@ m.load(0x801bdfa0,rom.subarray(0x201430,0x212590));
 m.load(0x801cf2c0,rom.subarray(0x212590,0x23a900));
 const cp=rom.subarray(0x5dc80,0x5dd00),base=cp.readUInt32BE(24),at=cp.readUInt32BE(12),end=cp.readUInt32BE(48);m.load(base,rom.subarray(at,at+end-base));
 const stack=0x803ff000,actors=0x803c0000,global=0x803e0000,ids=global+0x1000,packet=global+0x1100;
-const shiftedState=process.argv.includes('--shifted-state'),stream=shiftedState?0x80450000:global,tail=stream-(shiftedState?0x7000:0);
-m.set('sp',stack);m.w32(0x801ce8c0,stream);m.w32(0x801ce8bc,global);
+const shiftedState=process.argv.includes('--shifted-state'),stream=shiftedState?romSymbols.lc_expanded_stream:global,tail=shiftedState?romSymbols.lc_expanded_tail:stream;
+m.set('sp',stack);m.w32(romSymbols.g_battle_command_stream,stream);m.w32(romSymbols.g_battle_scene_context,global);
 if(shiftedState){
  // Controlled relocated state for the producer tests; the real transition is
  // independently executed by attack-high-buffer-mips.cjs.
@@ -37,14 +38,12 @@ if(shiftedState){
 }
 function call(name,args,limit=200000){args.slice(0,4).forEach((v,i)=>m.set(['a0','a1','a2','a3'][i],v));args.slice(4).forEach((v,i)=>m.w32(stack+16+i*4,v));m.call(typeof name==='number'?name:e[name],0x80000100,limit);assert.equal(m.get('sp'),stack);return m.get('v0')|0;}
 const actor=i=>actors+i*0x100;
-const services={lookup:0x801c8fe8,dead:0x801c8e30,immune:0x801f46dc,up:0x801da4b4,down:0x801da4d8,rebuild:0x801da4fc};
-// Addresses follow accepted calls, including the nonuniform overlay placement.
-services.lookup=0x20c478+0x7ffbcb70;services.immune=0x2379ac+0x7ffbcd30;
+const services={lookup:romSymbols.battle_roster_lookup_actor,dead:romSymbols.battle_actor_is_absent_or_has_flag_0,immune:romSymbols.battle_effect_passes_protection_check,up:romSymbols.battle_actor_increase_stat_modifier,down:romSymbols.battle_actor_decrease_stat_modifier,rebuild:romSymbols.func_0021D7CC};
 m.trap(services.lookup,c=>c.set('v0',c.get('a0')<18?actor(c.get('a0')):0));
 m.trap(services.dead,c=>c.set('v0',!c.get('a0')||!!(c.r32(c.get('a0')+0x40)&1)));
 let immunity=true;m.trap(services.immune,c=>c.set('v0',immunity?1:0));
-m.trap(0x801c8d24,c=>c.set('v0',0)); // Undead predicate.
-const events=[];for(const pc of [0x21d200,0x21d230,0x21d25c,0x21d28c,0x21d334])m.trap(pc+0x7ffbcd30,c=>events.push({event:c.get('a0'),time:c.get('a1'),actor:c.get('a2'),kind:c.get('a3'),pose:c.r32(c.get('sp')+16),extra:c.r32(c.get('sp')+32),anchor:c.get('a2')===actors+4*0x100?c.r32(c.get('a2')+0x68):-1}));
+m.trap(romSymbols.battle_actor_secondary_class_is_45_to_48,c=>c.set('v0',0)); // Undead predicate.
+const events=[];for(const pc of [romSymbols.battle_command_insert_actor_only, romSymbols.battle_command_insert_1_payload_word, romSymbols.battle_command_insert_2_payload_words, romSymbols.battle_command_insert_3_payload_words, romSymbols.battle_command_insert_6_payload_words])m.trap(pc,c=>events.push({event:c.get('a0'),time:c.get('a1'),actor:c.get('a2'),kind:c.get('a3'),pose:c.r32(c.get('sp')+16),extra:c.r32(c.get('sp')+32),anchor:c.get('a2')===actors+4*0x100?c.r32(c.get('a2')+0x68):-1}));
 const visualEvents=[];
 function captureVisual(c){
  events.push({event:c.get('a0'),time:c.get('a1'),actor:c.get('a2'),kind:c.get('a3'),
@@ -53,13 +52,13 @@ function captureVisual(c){
  const list=at=>{const result=[];for(let i=0;i<20;i++){const id=c.r32(at+i*4)|0;if(id===-1)return result;result.push(id);}throw Error('Unterminated visual actor list');};
  visualEvents.push({slot:c.get('a3'),sources:list(c.r32(c.get('sp')+16)),targets:list(c.r32(c.get('sp')+20))});
 }
-m.trap(0x21d2c0+0x7ffbcd30,captureVisual);
-m.trap(0x22257c+0x7ffbcd30,c=>c.set('v0',4));
-m.trap(0x2224f4+0x7ffbcd30,c=>c.set('v0',0));
+m.trap(romSymbols.battle_command_insert_4_payload_words,captureVisual);
+m.trap(romSymbols.battle_evaluate_playback_length,c=>c.set('v0',4));
+m.trap(romSymbols.battle_write_back_and_query_result_flags,c=>c.set('v0',0));
 for(const [pc,delta] of [[services.up,1],[services.down,-1]])m.trap(pc,c=>c.w32(c.get('a0')+0x24,c.r32(c.get('a0')+0x24)+delta));
 m.trap(services.rebuild,()=>{});
-m.trap(0x20d4c8+0x7ffbcb70,c=>c.set('v0',Math.max(0,Math.min(c.get('a1'),c.r16(c.get('a0')+0x22)-c.r16(c.get('a0')+0x20)))));
-m.trap(0x22a7b8+0x7ffbcd30,c=>{const a=c.get('a0'),hp=Math.max(0,c.r16(a+0x20)-c.get('a3'));c.w16(a+0x20,hp);if(!hp)c.w32(a+0x40,c.r32(a+0x40)|1);});
+m.trap(romSymbols.battle_actor_limit_hp_gain,c=>c.set('v0',Math.max(0,Math.min(c.get('a1'),c.r16(c.get('a0')+0x22)-c.r16(c.get('a0')+0x20)))));
+m.trap(romSymbols.func_0022A7B8,c=>{const a=c.get('a0'),hp=Math.max(0,c.r16(a+0x20)-c.get('a3'));c.w16(a+0x20,hp);if(!hp)c.w32(a+0x40,c.r32(a+0x40)|1);});
 for(let i=0;i<18;i++){const own=i<9,cell=i%9,row=Math.floor(cell/3),col=cell%3;m.w32(actor(i)+0x40,own?0x100:0);m.w32(actor(i)+0x54,own?col:2-col);m.w32(actor(i)+0x58,own?2-row:6+row);m.w16(actor(i)+0x20,100);m.w16(actor(i)+0x22,500);m.w32(actor(i)+0x7c,159);assert.equal(call('lc_attack_cell',[actor(i)]),cell);}
 const rules=settings+159*32,source=actor(4),target=actor(13);
 // An enemy selected by the original damage routine cannot anchor a self/allied
@@ -119,7 +118,7 @@ for(const side of [1,2])for(const [anchor,expected] of [[0,[0,1,3,4]],[1,[0,1,2,
 console.log('3 × 3 targeting: center, edges and corners on both mirrored sides PASS.');
 // Compare repeated selection to the original target builder, not a copy of
 // its algorithm. Actor lookup/RNG are controlled; native ordering/weights run.
-const repeatRng=0x80092a60, coordinateLookup=0x801ca2e0, actorId=0x801ca29c;
+const repeatRng=romSymbols.func_00022e60, coordinateLookup=romSymbols.battle_roster_find_actor_at_position, actorId=romSymbols.battle_roster_find_actor_index;
 let repeatSample=0,repeatCalls=0;
 m.trap(repeatRng,c=>{repeatCalls++;c.set('v0',repeatSample);});
 m.trap(coordinateLookup,c=>{
@@ -137,7 +136,7 @@ for(const side of [1,2])for(let center=0;center<9;center++)for(const holes of [[
  m.w8(rules+2,11);m.w8(rules+3,side);m.w8(rules+22,6);
  for(const sample of [0,39,40,54,55,159,160,12345])for(const nativePattern of [9,10]) {
   repeatSample=sample;repeatCalls=0;for(let i=0;i<128;i++)m.w8(packet+i,0);
-  call(0x237e2c+0x7ffbcd30,[packet,nativePattern,anchorKey]);
+  call(romSymbols.battle_expand_target_pattern,[packet,nativePattern,anchorKey]);
   assert.equal(m.r32(packet+12),6);assert.equal(repeatCalls,6);
   const expected=Array.from({length:6},(_,i)=>m.r32(packet+16+i*4));
   repeatCalls=0;m.w32(ids+36,0xfeedface);
@@ -170,7 +169,7 @@ m.w32(target+0x40,0x1e);events.length=0;assert.equal(call('lc_attack_status',[ta
 m.w32(target+0x40,4);assert.equal(call('lc_attack_status',[target,10,50]),0);assert.equal(m.r32(target+0x40),4);
 immunity=false;m.w32(target+0x40,0);assert.equal(call('lc_attack_status',[target,3,50]),0);immunity=true;
 // Precisely chosen samples cover every integer percentage boundary.
-let sample=0,part=0;m.trap(0x8009c7cc,c=>c.set('v0',(part++%3)===2?sample:0));
+let sample=0,part=0;m.trap(romSymbols.rand,c=>c.set('v0',(part++%3)===2?sample:0));
 for(const chance of [0,1,25,50,99,100]){let applied=0;for(sample=0;sample<100;sample++){part=0;m.w32(target+0x40,0);m.w16(target+0x20,100);m.w8(rules+8,10);m.w8(rules+9,1);m.w8(rules+10,chance);call('lc_attack_begin',[source]);call('lc_attack_record',[source,target,20,120,1,50]);if(m.r32(target+0x40)&16)applied++;}assert.equal(applied,chance);}
 m.w32(target+0x40,0);m.w8(rules+10,100);call('lc_attack_begin',[source]);call('lc_attack_record',[source,target,0,100,0,50]);assert.equal(m.r32(target+0x40),0);m.w8(rules+9,0);call('lc_attack_record',[source,target,0,100,0,50]);assert.equal(m.r32(target+0x40),16);
 // Sum actual HP lost, not overkill or the last calculated amount; cap healing.
@@ -206,7 +205,7 @@ for(const count of [1,6,9,10]) {
  }
 }
 let batchAt=0,batchSizes=[];
-m.trap(0x239338+0x7ffbcd30,c=>{
+m.trap(romSymbols.battle_evaluate_combined_attack_amounts,c=>{
  const p=c.get('a0'),count=c.r32(p+12);assert(count>0&&count<=9);batchSizes.push(count);
  assert.equal(c.get('a1'),source);assert.equal(c.get('a2'),actor(5));assert.equal(c.get('a3'),actor(6));
  for(let i=0;i<count;i++) {
@@ -243,8 +242,8 @@ console.log('Expanded strike packets: native ABI, all field offsets, 9-entry cal
 // Run the original evaluator itself on each native row, then on expanded
 // batches. Only its score/amount services are fixed; selector arithmetic and
 // hit-chance routing remain original instructions.
-m.traps.delete(0x239338+0x7ffbcd30);
-const calculationServices=[0x801f2f1c,0x801f28e0,0x801f2af8,0x801f36ac];
+m.traps.delete(romSymbols.battle_evaluate_combined_attack_amounts);
+const calculationServices=[romSymbols.battle_compute_accuracy_power,0x801f28e0,0x801f2af8,romSymbols.battle_compute_attack_amount];
 const calculationTraps=calculationServices.map(p=>m.traps.get(p));
 m.trap(calculationServices[0],c=>c.set('v0',90));
 for(const p of calculationServices.slice(1,3))m.trap(p,c=>c.set('v0',80+(c.get('a0')-actors)/0x100));
@@ -258,7 +257,7 @@ for(const count of [6,9,10,18])for(const casters of [1,2,3]) {
   for(let k=0;k<128;k++)m.w8(nativeRow+k,0);
   m.w8(nativeRow+1,1);m.w32(nativeRow+12,1);m.w32(nativeRow+16,9+i%9);
   m.w16(nativeRow+56,i%3);m.w8(nativeRow+86,i%10);
-  call(0x239338+0x7ffbcd30,[nativeRow,source,casters>1?actor(5):0,casters>2?actor(6):0]);
+  call(romSymbols.battle_evaluate_combined_attack_amounts,[nativeRow,source,casters>1?actor(5):0,casters>2?actor(6):0]);
   expected.push([m.r16(nativeRow+56),m.r16(nativeRow+96)]);
   m.w32(packet+16+i*4,9+i%9);m.w16(packet+96+i*2,i%3);m.w8(packet+156+i,i%10);
  }
@@ -267,12 +266,12 @@ for(const count of [6,9,10,18])for(const casters of [1,2,3]) {
 }
 calculationServices.forEach((p,i)=>{if(calculationTraps[i])m.trap(p,calculationTraps[i]);else m.traps.delete(p);});
 console.log('Expanded calculation matches original evaluator: 6/9/10/18 rows, all ten selectors and 1/2/3 casters PASS.');
-m.trap(0x239338+0x7ffbcd30,c=>{const p=c.get('a0');for(let i=0;i<c.r32(p+12);i++){c.w16(p+0x38+i*2,100);c.w16(p+0x60+i*2,60);}});
-for(const pc of [0x20bfe4,0x20c104,0x20c3b4])m.trap(pc+0x7ffbcb70,c=>c.set('v0',0));
-for(const pc of [0x2363fc,0x237af8,0x233210])m.trap(pc+0x7ffbcd30,c=>c.set('v0',0));
-m.trap(0x2365bc+0x7ffbcd30,c=>c.set('v0',100));
-m.trap(0x20d72c+0x7ffbcb70,c=>c.set('v0',(c.get('a0')-actors)/0x100));
-m.trap(0x8016e230,c=>c.set('v0',159));
+m.trap(romSymbols.battle_evaluate_combined_attack_amounts,c=>{const p=c.get('a0');for(let i=0;i<c.r32(p+12);i++){c.w16(p+0x38+i*2,100);c.w16(p+0x60+i*2,60);}});
+for(const pc of [romSymbols.func_0020BFE4, romSymbols.battle_actor_secondary_class_is_one, romSymbols.battle_actor_has_equipment_category_14_or_15])m.trap(pc,c=>c.set('v0',0));
+for(const pc of [romSymbols.battle_compute_evasion_power, romSymbols.battle_find_triggered_class_change, romSymbols.battle_compute_alignment_delta])m.trap(pc,c=>c.set('v0',0));
+m.trap(romSymbols.battle_compute_hit_chance,c=>c.set('v0',100));
+m.trap(romSymbols.battle_roster_find_actor_index,c=>c.set('v0',(c.get('a0')-actors)/0x100));
+m.trap(romSymbols.class_get_row_attack_id,c=>c.set('v0',159));
 sample=0;part=0;
 for(const effect of [0,1,2,3,4,5,6,8,10,11,16]){
   m.w32(source+0x40,0x100);m.w16(source+0x20,100);m.w32(source+0x7c,159);m.w8(source+0x78,3);m.w32(source+0x6c,0);m.w32(source+0x94,0);
@@ -296,10 +295,10 @@ console.log('Full generic executor: 11 main effects × 2 targets PASS (controlle
 
 // The authored undead-slaying option enters the retail lethal-result marker
 // path. Run the real undead predicate and status applier, including dead targets.
-m.traps.delete(0x801c8d24);
+m.traps.delete(romSymbols.battle_actor_secondary_class_is_45_to_48);
 let slayingCases=0;
 for(const element of [0,2,5])for(const undead of [false,true])for(const hp of [50,100])for(const hit of [false,true])for(const chance of [0,100]) {
- m.trap(0x2365bc+0x7ffbcd30,c=>c.set('v0',hit?100:0));sample=0;part=0;
+ m.trap(romSymbols.battle_compute_hit_chance,c=>c.set('v0',hit?100:0));sample=0;part=0;
  m.w32(source+0x40,0x100);m.w16(source+0x20,100);m.w32(source+0x7c,159);m.w8(source+0x78,3);m.w32(source+0x6c,0);m.w32(source+0x94,0);
  for(const i of [9,17]){m.w32(actor(i)+0x40,0);m.w16(actor(i)+0x20,hp);m.w32(actor(i)+0x4c,undead?45:2);m.w32(actor(i)+0x94,0);}
  for(let i=0;i<12;i++)m.w8(records+159*16+4+i,0);
@@ -310,10 +309,10 @@ for(const element of [0,2,5])for(const undead of [false,true])for(const hp of [5
  assert.equal(markers.length,undead&&hp===50&&hit&&chance===100?2:0,`slaying ${element}/${undead}/${hp}/${hit}/${chance}`);
  slayingCases++;
 }
-m.trap(0x2365bc+0x7ffbcd30,c=>c.set('v0',100));m.w8(rules+8,0);m.trap(0x801c8d24,c=>c.set('v0',0));
+m.trap(romSymbols.battle_compute_hit_chance,c=>c.set('v0',100));m.w8(rules+8,0);m.trap(romSymbols.battle_actor_secondary_class_is_45_to_48,c=>c.set('v0',0));
 console.log(`Undead slaying: ${slayingCases} full spell executions × 2 targets, Physical/Flame/Virtue, living/undead, nonlethal/lethal, misses and chance PASS.`);
 // Adding slaying must not replace a native drain descriptor (D6=11).
-m.traps.delete(0x801c8d24);m.trap(0x237750+0x7ffbcd30,c=>c.set('v0',60));
+m.traps.delete(romSymbols.battle_actor_secondary_class_is_45_to_48);m.trap(romSymbols.battle_resolve_single_attack_amount,c=>c.set('v0',60));
 m.w16(source+0x20,100);m.w32(source+0x40,0x100);m.w32(source+0x6c,0);m.w32(source+0x94,0);m.w32(ids,0);
 for(const i of [9,17]){m.w32(actor(i)+0x40,0);m.w16(actor(i)+0x20,50);m.w32(actor(i)+0x4c,45);}
 m.w8(records+159*16+10,11);m.w8(records+159*16+11,2);m.w8(records+159*16+12,1);
@@ -321,7 +320,7 @@ m.w8(rules+8,7);m.w8(rules+11,255);events.length=0;
 call(generic.lc_attack_generic,[source,ids]);
 assert.equal(events.filter(x=>x.event===0x1f&&x.extra===7).length,2);
 assert.equal(m.r16(source+0x20),160,'native drain retained alongside undead slaying');
-m.w8(rules+8,0);m.w8(rules+11,0);m.w8(records+159*16+10,255);m.trap(0x801c8d24,c=>c.set('v0',0));
+m.w8(rules+8,0);m.w8(rules+11,0);m.w8(records+159*16+10,255);m.trap(romSymbols.battle_actor_secondary_class_is_45_to_48,c=>c.set('v0',0));
 console.log('Undead slaying and existing native drain coexist PASS.');
 
 // Preserve the actual melee executor and physical HP sink while adding targets.
@@ -329,18 +328,18 @@ console.log('Undead slaying and existing native drain coexist PASS.');
 // This phase changes the fixture from a spell to Slash, including its donor.
 m.w8(rules,4);m.w8(rules+1,4);
 m.trap(e.lc_original_anchor,c=>c.set('v0',13));
-for(const pc of [0x22222c,0x2223e0,0x237810,0x237890,0x22a4e0])m.trap(pc+0x7ffbcd30,c=>c.set('v0',0));
-m.trap(0x237750+0x7ffbcd30,c=>c.set('v0',60));
-m.trap(0x2361ec+0x7ffbcd30,c=>c.set('v0',100));
-m.trap(0x22a964+0x7ffbcd30,()=>{});
-m.trap(0x801ad9d4,()=>{});
-m.trap(0x801ae4ec,c=>{const p=c.get('a2');if(p){c.w32(p,10);c.w32(p+4,-1);}c.set('v0',20);});
+for(const pc of [romSymbols.battle_actor_compute_target_approach_time, romSymbols.battle_actor_compute_target_return_time, romSymbols.battle_actor_roll_luck_advantage, romSymbols.battle_compute_unblocked_weapon_inflict_mask, romSymbols.battle_actor_can_shift_back_row])m.trap(pc,c=>c.set('v0',0));
+m.trap(romSymbols.battle_resolve_single_attack_amount,c=>c.set('v0',60));
+m.trap(romSymbols.battle_compute_accuracy_power,c=>c.set('v0',100));
+m.trap(Number(require('../game/items/weapon-hit.json').ramAddress),()=>{});
+m.trap(romSymbols.func_001F0E64,()=>{});
+m.trap(romSymbols.func_001F197C,c=>{const p=c.get('a2');if(p){c.w32(p,10);c.w32(p+4,-1);}c.set('v0',20);});
 m.w32(source,global+0x2000);m.w32(source+0x48,2);m.w32(source+0x4c,2);
 for(const i of [9,17]){m.w32(actor(i),global+0x2200);m.w32(actor(i)+0x48,2);m.w32(actor(i)+0x4c,2);}
 m.trap(e.lc_original_ranged_anchor,c=>c.set('v0',13));
-m.trap(0x21d2c0+0x7ffbcd30,captureVisual);
+m.trap(romSymbols.battle_command_insert_4_payload_words,captureVisual);
 // Animation duration / impact marker services used by ranged and alternate bodies.
-m.trap(0x22257c+0x7ffbcd30,c=>{if(c.get('a2')){c.w32(c.get('a2'),10);c.w32(c.get('a2')+4,-1);}c.set('v0',20);});
+m.trap(romSymbols.battle_evaluate_playback_length,c=>{if(c.get('a2')){c.w32(c.get('a2'),10);c.w32(c.get('a2')+4,-1);}c.set('v0',20);});
 for(const route of ['melee','ranged','alternate'])for(const effect of [1,2,10])for(const action of [159,254]){
   m.w32(source+0x40,0x100);m.w16(source+0x20,100);m.w32(source+0x7c,action);m.w8(source+0x78,0);m.w32(source+0x6c,0);m.w32(source+0x94,0);m.w32(tail+0x828,0);m.w32(ids,0);
   m.w8(records+159*16+4,0);m.w8(records+159*16+6,1);m.w8(records+159*16+7,effect);
@@ -387,7 +386,7 @@ m.traps.delete(repeatRng);m.w8(rules+2,12);m.w16(rules+4,257);m.w8(rules+13,0);m
 if(priorRepeatAnimation)m.trap(e.lc_original_animation,priorRepeatAnimation);else m.traps.delete(e.lc_original_animation);
 for(let i=0;i<18;i++)m.w16(actor(i)+0x22,500);
 console.log('Repeated-strike damage: 1/6/9/10/18 impacts in spell and all physical routes, separate/shared playback, one action count and bounded visual lists PASS.');
-m.traps.delete(0x801c8d24);
+m.traps.delete(romSymbols.battle_actor_secondary_class_is_45_to_48);
 for(const route of ['melee','ranged','alternate'])for(const undead of [false,true])for(const hp of [50,100])for(const chance of [0,100]) {
  m.w32(source+0x40,0x100);m.w32(source+0x7c,159);m.w32(source+0x6c,0);m.w32(source+0x94,0);m.w32(ids,0);m.w32(tail+0x828,0);
  m.w8(records+159*16+7,1);m.w8(rules+8,7);m.w8(rules+9,2);m.w8(rules+10,chance);
@@ -395,7 +394,7 @@ for(const route of ['melee','ranged','alternate'])for(const undead of [false,tru
  events.length=0;call(e['lc_attack_'+route],[source,ids]);
  assert.equal(events.filter(x=>x.event===0x31).length,undead&&hp===50&&chance===100?2:0,`${route} native removal events`);
 }
-m.w8(rules+8,0);m.trap(0x801c8d24,c=>c.set('v0',0));
+m.w8(rules+8,0);m.trap(romSymbols.battle_actor_secondary_class_is_45_to_48,c=>c.set('v0',0));
 console.log('Physical slaying: 24 melee/ranged/alternate executions produce native permanent-removal events only on eligible killing blows PASS.');
 m.w32(source+0x7c,159);m.w16(source+0x20,100);m.w32(source+0x6c,0);m.w32(source+0x94,0);m.w32(ids,0);m.w32(tail+0x828,0);
 m.w8(records+159*16+7,2);m.w8(rules+11,1);m.w8(rules+12,1);m.w16(rules+14,100);
@@ -403,7 +402,7 @@ for(const i of [9,17]){m.w32(actor(i)+0x40,0);m.w16(actor(i)+0x20,490);m.w32(act
 call(e.lc_attack_melee,[source,ids]);assert.equal(m.r16(source+0x20),160,'last calculated healing amount is 60, despite only 10 missing HP');
 for(const i of [9,17])assert.equal(m.r16(actor(i)+0x20),500);
 m.w8(rules+11,0);
-m.trap(0x2365bc+0x7ffbcd30,c=>c.set('v0',0));
+m.trap(romSymbols.battle_compute_hit_chance,c=>c.set('v0',0));
 for(const route of ['melee','ranged','alternate'])for(const condition of [0,1]){
  m.w32(source+0x7c,159);m.w32(source+0x40,0x100);m.w32(source+0x6c,0);m.w32(source+0x94,0);m.w32(ids,0);m.w32(tail+0x828,0);
  m.w8(records+159*16+7,1);m.w8(rules+8,10);m.w8(rules+9,condition);m.w8(rules+10,100);
@@ -411,16 +410,16 @@ for(const route of ['melee','ranged','alternate'])for(const condition of [0,1]){
  call(e['lc_attack_'+route],[source,ids]);
  for(const i of [9,17]){assert.equal(m.r16(actor(i)+0x20),100);assert.equal(m.r32(actor(i)+0x40)&16,condition?0:16,`${route} miss / condition ${condition}`);}
 }
-m.trap(0x2365bc+0x7ffbcd30,c=>c.set('v0',100));m.w8(rules+8,0);
+m.trap(romSymbols.battle_compute_hit_chance,c=>c.set('v0',100));m.w8(rules+8,0);
 console.log('Physical misses: successful-hit condition skips status; after-attempt condition applies it PASS.');
 
 // Execute the exported shared-strike adapters, not a host reimplementation.
 // Deliberately vary readiness, travel, damage and hit/miss outcomes by target.
 const column=[10,13,16];let groupHits=[true,true,true];
-m.trap(0x2365bc+0x7ffbcd30,c=>c.set('v0',groupHits[column.indexOf((c.get('a1')-actors)/0x100)]?100:0));
-m.trap(0x237750+0x7ffbcd30,c=>c.set('v0',20+10*column.indexOf((c.get('a1')-actors)/0x100)));
-m.trap(0x22222c+0x7ffbcd30,c=>c.set('v0',15+7*column.indexOf((c.get('a1')-actors)/0x100)));
-m.trap(0x20bfe4+0x7ffbcb70,c=>c.set('v0',1));
+m.trap(romSymbols.battle_compute_hit_chance,c=>c.set('v0',groupHits[column.indexOf((c.get('a1')-actors)/0x100)]?100:0));
+m.trap(romSymbols.battle_resolve_single_attack_amount,c=>c.set('v0',20+10*column.indexOf((c.get('a1')-actors)/0x100)));
+m.trap(romSymbols.battle_actor_compute_target_approach_time,c=>c.set('v0',15+7*column.indexOf((c.get('a1')-actors)/0x100)));
+m.trap(romSymbols.func_0020BFE4,c=>c.set('v0',1));
 let sharedCases=0,maxSharedSteps=0;const originalPoses=new Map();
 for(const route of ['melee','ranged','alternate'])for(const side of [0,1])for(const action of [159,254])
 for(const mode of [0,1])for(const hitMask of [7,5,6,0])for(const mainEffect of [1,2,10])for(const condition of [0,1]) {
@@ -482,8 +481,8 @@ for(const mode of [0,1])for(const hitMask of [7,5,6,0])for(const mainEffect of [
 // Roster IDs need not follow formation order: the first ID may occupy the rear.
 // Execute the actual exported executors and inspect the anchor when the strike is emitted.
 let nearestCases=0;
-m.trap(0x2365bc+0x7ffbcd30,c=>c.set('v0',100));
-m.trap(0x237750+0x7ffbcd30,c=>c.set('v0',30));
+m.trap(romSymbols.battle_compute_hit_chance,c=>c.set('v0',100));
+m.trap(romSymbols.battle_resolve_single_attack_amount,c=>c.set('v0',30));
 for(const route of ['melee','alternate','ranged'])for(const side of [0,1])
 for(const cells of [[7,4,1],[4,7,1],[1,7,4]])for(const deadFront of [false,true])for(const mode of [0,1]) {
  for(let i=0;i<18;i++) {
@@ -514,8 +513,8 @@ for(const cells of [[7,4,1],[4,7,1],[1,7,4]])for(const deadFront of [false,true]
 }
 console.log(`Shared melee anchor: ${nearestCases} shuffled formation/side/dead-slot/playback cases PASS; ranged and separate-strike order preserved.`);
 // Maximum pattern, and dead slots whose stale timing must not hold the attack.
-m.trap(0x2365bc+0x7ffbcd30,c=>c.set('v0',100));
-m.trap(0x237750+0x7ffbcd30,c=>c.set('v0',10+3*((c.get('a1')-actor(9))/0x100)));
+m.trap(romSymbols.battle_compute_hit_chance,c=>c.set('v0',100));
+m.trap(romSymbols.battle_resolve_single_attack_amount,c=>c.set('v0',10+3*((c.get('a1')-actor(9))/0x100)));
 for(const route of ['melee','ranged','alternate'])for(const deadSlots of [[],[10,14]]) {
  for(let i=0;i<18;i++) {
   const own=i<9,cell=i%9;
@@ -542,17 +541,17 @@ for(let i=0;i<18;i++) {
  const own=i<9,cell=i%9;m.w32(actor(i)+0x40,own?0x100:0);
  m.w32(actor(i)+0x54,own?cell%3:2-cell%3);m.w32(actor(i)+0x58,own?2-Math.floor(cell/3):6+Math.floor(cell/3));
 }
-m.trap(0x2365bc+0x7ffbcd30,c=>c.set('v0',100));
-m.trap(0x237750+0x7ffbcd30,c=>c.set('v0',60));m.trap(0x22222c+0x7ffbcd30,c=>c.set('v0',0));
-m.trap(0x20bfe4+0x7ffbcb70,c=>c.set('v0',0));
+m.trap(romSymbols.battle_compute_hit_chance,c=>c.set('v0',100));
+m.trap(romSymbols.battle_resolve_single_attack_amount,c=>c.set('v0',60));m.trap(romSymbols.battle_actor_compute_target_approach_time,c=>c.set('v0',0));
+m.trap(romSymbols.func_0020BFE4,c=>c.set('v0',0));
 console.log(`Shared physical playback: ${sharedCases} route/side/mode/hit/effect cases; one caster sequence, simultaneous target events, independent damage/healing/status and total-loss drain PASS (maximum ${maxSharedSteps} instructions).`);
 
 // The actual generic executor selects a copied special action's donor pose.
 // Execute its native direction helper with a same-column opposing target;
 // only the downstream visual event sink is replaced.
-m.trap(0x20bfe4+0x7ffbcb70,c=>c.set('v0',1));
-m.trap(0x21d2c0+0x7ffbcd30,captureVisual);
-const specialTable=global+0x2600;m.w32(0x801d073c,specialTable);
+m.trap(romSymbols.func_0020BFE4,c=>c.set('v0',1));
+m.trap(romSymbols.battle_command_insert_4_payload_words,captureVisual);
+const specialTable=global+0x2600;m.w32(romSymbols.g_attack_pose_rules,specialTable);
 for(const [donor,owner,poseFlags,side,expected] of [[17,22,42,0,42],[32,57,170,0,43],[32,57,170,1,42]]){
  m.load(specialTable,Buffer.from([donor,owner,poseFlags,75,0,0,0,0]));
  m.w32(source+0x48,owner);m.w32(source+0x4c,owner);m.w32(source+0x54,m.r32(actor(9)+0x54));
@@ -564,23 +563,23 @@ for(const [donor,owner,poseFlags,side,expected] of [[17,22,42,0,42],[32,57,170,0
  assert.equal(call(generic.lc_attack_generic,[source,ids]),1);
  assert(events.some(x=>x.event===11 && x.pose===expected),`copied special ${donor}, side ${side}, expected pose ${expected}`);
 }
-m.trap(0x20bfe4+0x7ffbcb70,c=>c.set('v0',0));m.trap(0x21d2c0+0x7ffbcd30,captureVisual);
+m.trap(romSymbols.func_0020BFE4,c=>c.set('v0',0));m.trap(romSymbols.battle_command_insert_4_payload_words,captureVisual);
 console.log('Special animation donor and both same-column facing variants PASS through the generic executor.');
 
 const combined=entries('attack_combined.elf');
 const caster2=actor(5),input=global+0x1500;
 m.w32(input,source);m.w32(input+4,caster2);m.w32(input+8,0);
-m.trap(0x80092a60,c=>c.set('v0',0));
-m.trap(0x22ef50+0x7ffbcd30,c=>{const a=c.get('a0');c.w8(a+0x78,3);c.w32(a+0x7c,a===source?55:63);c.w32(a+0x80,a===source?0:8);});
-m.trap(0x20d814+0x7ffbcb70,c=>c.set('v0',0));
-m.trap(0x20c364+0x7ffbcb70,c=>c.set('v0',0));
-m.trap(0x233f94+0x7ffbcd30,c=>c.set('v0',13));
-m.trap(0x2397d4+0x7ffbcd30,c=>{c.w8(c.get('a2'),1);c.set('v0',36);});
-m.trap(0x2014c4+0x7ffbcb70,c=>c.set('v0',110));
-m.trap(0x23887c+0x7ffbcd30,c=>c.set('v0',13));
-m.trap(0x8020b150,c=>c.set('v0',2));
-m.trap(0x201798+0x7ffbcb70,c=>c.set('v0',40));
-m.w8(0x801971f0+12,100);m.w8(0x801976dc,0);m.w8(0x801976e8,0);
+m.trap(romSymbols.func_00022e60,c=>c.set('v0',0));
+m.trap(romSymbols.func_0022EF50,c=>{const a=c.get('a0');c.w8(a+0x78,3);c.w32(a+0x7c,a===source?55:63);c.w32(a+0x80,a===source?0:8);});
+m.trap(romSymbols.battle_actor_get_targeting_tactic,c=>c.set('v0',0));
+m.trap(romSymbols.battle_effect_id_is_32_to_35_or_103,c=>c.set('v0',0));
+m.trap(romSymbols.battle_select_rear_row_first_target_index,c=>c.set('v0',13));
+m.trap(romSymbols.battle_resolve_combined_action_code,c=>{c.w8(c.get('a2'),1);c.set('v0',36);});
+m.trap(romSymbols.battle_effect_id_to_attack_id,c=>c.set('v0',110));
+m.trap(romSymbols.battle_choose_best_pattern_target,c=>c.set('v0',13));
+m.trap(romSymbols.func_0025FD00,c=>c.set('v0',2));
+m.trap(romSymbols.battle_art_get_action_pose_selector,c=>c.set('v0',40));
+m.w8(romSymbols.D_801971F0+12,100);m.w8(romSymbols.g_battle_side0_source,0);m.w8(romSymbols.g_battle_side1_source,0);
 for(const effect of [0,1,2,3,4,5,6,8,10,11,16]){
  for(const caster of [source,caster2]){m.w32(caster,global+0x2000);m.w32(caster+0x40,0x100);m.w16(caster+0x20,200);m.w16(caster+0x22,500);m.w32(caster+0x6c,0);m.w32(caster+0x70,2);m.w32(caster+0x94,0);}
  for(const i of [9,17]){m.w32(actor(i)+0x40,effect===11?4:0);m.w16(actor(i)+0x20,100);m.w32(actor(i)+0x94,0);}
@@ -599,8 +598,8 @@ console.log('Full combined executor: 11 effects, custom targets, both caster cou
 // are controlled; the adapted action loop, target mask and status application run.
 const pedra=entries('attack_pedra.elf'),pedraInput=global+0x1800;
 m.w8(pedraInput+1,1);m.w8(pedraInput+2,159);
-m.trap(0x20d870+0x7ffbcb70,c=>{const a=c.get('a0');for(let i=0;i<248;i++)c.w8(a+i,0);c.w32(a+0x40,0x100);c.w16(a+0x20,300);c.w16(a+0x22,500);});
-m.trap(0x21d1cc+0x7ffbcd30,()=>{});
+m.trap(romSymbols.battle_roster_init_actor_from_army_member,c=>{const a=c.get('a0');for(let i=0;i<248;i++)c.w8(a+i,0);c.w32(a+0x40,0x100);c.w16(a+0x20,300);c.w16(a+0x22,500);});
+m.trap(romSymbols.battle_command_insert_without_actor,()=>{});
 for(const effect of [0,1,2,3,4,5,6,8,10,11,16]){
  m.w32(global+0x1c4+0x48,0);m.w32(global+0x1c4+0x4c,0);m.w32(ids,0);
  for(const i of [9,17]){m.w32(actor(i)+0x40,effect===11?4:0);m.w16(actor(i)+0x20,100);m.w32(actor(i)+0x94,0);}
@@ -641,7 +640,7 @@ for(let i=0;i<18;i++)m.w16(actor(i)+0x22,500);
 console.log('Combined/Pedra 10/18 strikes: full HP loss, death/compaction, Poison, aggregate drain, one action and one bounded visual sequence PASS.');
 // Combined and Pedra must not leak an old secondary marker when the authored
 // chance is zero, the hit misses, or the victim survives / is not undead.
-m.traps.delete(0x801c8d24);
+m.traps.delete(romSymbols.battle_actor_secondary_class_is_45_to_48);
 for(const family of ['combined','pedra'])for(const undead of [false,true])for(const hp of [50,100])for(const hit of [false,true])for(const chance of [0,100]) {
  const action=family==='combined'?110:159,rule=settings+action*32;
  for(const caster of [source,caster2]){m.w32(caster+0x40,0x100);m.w16(caster+0x20,200);m.w32(caster+0x6c,0);m.w32(caster+0x70,2);m.w32(caster+0x94,0);}
@@ -650,7 +649,7 @@ for(const family of ['combined','pedra'])for(const undead of [false,true])for(co
  m.w8(records+action*16+10,8);m.w8(records+action*16+11,7);m.w8(records+action*16+13,6);
  m.w8(rule+8,7);m.w8(rule+9,2);m.w8(rule+10,chance);m.w8(rule+11,0);
  m.w32(stream,0);m.w32(tail+0x828,0);m.w32(ids,0);events.length=0;sample=0;part=0;
- m.trap(0x2365bc+0x7ffbcd30,c=>c.set('v0',hit?100:0));
+ m.trap(romSymbols.battle_compute_hit_chance,c=>c.set('v0',hit?100:0));
  call(family==='combined'?combined.lc_attack_combined:pedra.lc_attack_pedra,[family==='combined'?input:pedraInput,ids]);
  assert.equal(events.filter(x=>x.event===0x1f&&x.extra===7).length,undead&&hp===50&&hit&&chance===100?2:0,`${family} slaying ${undead}/${hp}/${hit}/${chance}`);
 }
@@ -662,7 +661,7 @@ if(shiftedState){
 }
 
 if(process.env.LORDLY_ATTACK_PATTERN_AUDIT){
- m.trap(0x20d770+0x7ffbcb70,c=>{let found=0;for(let i=0;i<18;i++)if(c.r32(actor(i)+0x54)===c.get('a0')&&c.r32(actor(i)+0x58)===c.get('a1'))found=actor(i);c.set('v0',found);});
+ m.trap(romSymbols.battle_roster_find_actor_at_position,c=>{let found=0;for(let i=0;i<18;i++)if(c.r32(actor(i)+0x54)===c.get('a0')&&c.r32(actor(i)+0x58)===c.get('a1'))found=actor(i);c.set('v0',found);});
  for(let i=0;i<18;i++)m.w32(actor(i)+0x40,i<9?0x100:0);
- for(let p=1;p<=11;p++){for(let i=0;i<128;i++)m.w8(packet+i,0);call(0x237e2c+0x7ffbcd30,[packet,p,13]);const count=m.r32(packet+12);assert(count<=10);console.log({nativePattern:p,ids:Array.from({length:count},(_,i)=>m.r32(packet+16+4*i)),weights:Array.from({length:count},(_,i)=>m.r8(packet+0x56+i))});}
+ for(let p=1;p<=11;p++){for(let i=0;i<128;i++)m.w8(packet+i,0);call(romSymbols.battle_expand_target_pattern,[packet,p,13]);const count=m.r32(packet+12);assert(count<=10);console.log({nativePattern:p,ids:Array.from({length:count},(_,i)=>m.r32(packet+16+4*i)),weights:Array.from({length:count},(_,i)=>m.r8(packet+0x56+i))});}
 }

@@ -80,15 +80,6 @@
         "branchWord": 373293081
       },
       {
-        "name": "Poison v1",
-        "sha256": "c1c9613dbd2844247a2fe91cd258b0f37e7ecdcb20a0cbb898ea79f83b6f0a9f",
-        "load": 192,
-        "compare": 288,
-        "loadWord": 2456944688,
-        "compareWord": 38834219,
-        "branchWord": 373293082
-      },
-      {
         "name": "All six",
         "sha256": "74ecc0d59dc66bf8894cae0b7a775def40a2a1d1dd45c14db5223b9b04f55dd3",
         "load": 192,

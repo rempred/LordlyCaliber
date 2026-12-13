@@ -3,6 +3,8 @@
 #include "engine/custom_runtime.h"
 #include "engine/high_attack.h"
 #include "engine/capacity_placement.h"
+#include "rebuild/tu_patch_compiler.h"
+#include "rebuild/elf_linker.h"
 #include <QFile>
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -57,8 +59,7 @@ QByteArray hooks(const Rom &rom, const AttackPlacement &placement, bool remove) 
         // Libmus runs before the class/attack allocation is loaded. Its hooks
         // are installed into resident RAM by the class boot initializer.
         const auto deferred=u32(bytes,row+20);
-        const bool earlyAudio=s["entry"].toString()=="lc_attack_edit_sound_frame" ||
-            s["entry"].toString()=="lc_attack_edit_sound_decode" || s["entry"].toString()=="lc_attack_edit_sound_flush";
+        const bool earlyAudio = s["deferred"].toBool();
         if(deferred>1 || (deferred && (!earlyAudio || !placement.audioInstallEntry)))
             throw Error("Invalid deferred attack hook");
         if(deferred) {
@@ -125,6 +126,40 @@ QByteArray references(const Rom &rom, quint32 before, quint32 after) {
     return bytes;
 }
 } // namespace
+QMap<QString, quint32> attackSymbols(const QJsonObject &catalog,
+    const std::function<quint32(quint32)> &relocate) {
+    QMap<QString, quint32> symbols;
+    const auto native = catalog["symbols"].toObject();
+    for (auto it = native.begin(); it != native.end(); ++it) {
+        const auto address = quint32(it->toInteger());
+        symbols[it.key()] = relocate ? relocate(address) : address;
+    }
+    return symbols;
+}
+
+QMap<QString, QByteArray> attackHeaders() {
+    auto headers = gameHeaders({"common/types.h", "common/bcopy.h", "game/battle_scene.h",
+        "game/battle_roster_record.h", "game/battle_roster_types.h", "game/battle_predicates.h",
+        "game/battle_record_flag.h", "game/battle_clash.h", "game/battle_child_sprite.h",
+        "game/battle_callbacks.h", "game/battle_position_lookup.h", "game/battle_art_lookup.h",
+        "game/battle_panel_record.h", "game/battle_dispatch_descriptor.h", "game/battle_image_record.h",
+        "game/battle_resolution_record.h", "game/combat_selector.h", "game/combat_evaluator.h",
+        "game/character_record.h", "game/class_field_lookups.h", "game/equipment_data.h",
+        "game/effect_runtime_e03.h", "game/effect_runtime_e03_internal.h"});
+    headers["high-attack.h"] = readBuildFile(":/game/tools/high-attack.h");
+    headers["battle-state.h"] = resource("battle-state.h");
+    headers["effect-state.h"] = resource("effect-state.h");
+    return headers;
+}
+
+QByteArray attackSource(const QString &name) {
+    QByteArray prefix;
+    if (name == "attack-visual") prefix = resource("effect-image-draw.c");
+    if (name == "effect-edits") prefix = resource("effect-colors.c");
+    if (name == "attack-audio") prefix = resource("sound-parts.c");
+    return prefix + "\n" + resource(name + ".c");
+}
+
 QByteArray compileAttackRuntime(const AttackData &attacks, AttackPlacement &p,
                                 const Compiler &compiler, const QString &directory,
                                 const std::function<quint32(quint32)> &relocateNative) {
@@ -132,15 +167,10 @@ QByteArray compileAttackRuntime(const AttackData &attacks, AttackPlacement &p,
     p.code = p.address + quint32(bytes.size());
     const auto config = QJsonDocument::fromJson(resource("hooks.json")).object();
     const auto sites = config["hooks"].toArray();
-    QMap<QString, quint32> symbols;
-    const auto native = config["symbols"].toObject();
-    for (auto it = native.begin(); it != native.end(); ++it) {
-        const auto address = quint32(it->toInteger());
-        symbols[it.key()] = relocateNative ? relocateNative(address) : address;
-    }
+    auto symbols = attackSymbols(config, relocateNative);
+    const auto headers = attackHeaders();
     symbols["lc_attack_settings"] = p.settings;
     symbols["lc_attack_records"] = p.records;
-    symbols["D_8018AA80"] = p.records + 4;
     symbols["lc_attack_scratch"] = p.address + AttackData::scratchOffset;
     symbols["lc_caption_data"] = p.address;
     symbols["lc_caption_state"] = p.address + quint32(bytes.size());
@@ -178,13 +208,8 @@ QByteArray compileAttackRuntime(const AttackData &attacks, AttackPlacement &p,
           QString("attack-group-melee"), QString("attack-group-ranged"), QString("attack-group-alternate")}) {
         auto unit = name;
         unit.replace('-', '_');
-        const auto module = compiler.compileModule(
-            (name == "attack-visual" ? resource("effect-image-draw.c") + "\n" :
-             name == "effect-edits" ? resource("effect-colors.c") + "\n" :
-             name == "attack-audio" ? resource("sound-parts.c") + "\n" : QByteArray{}) +
-                resource(name + ".c"),
-            directory, unit, p.address + quint32(bytes.size()),
-            {{"battle-state.h", resource("battle-state.h")}}, symbols, true);
+        const auto module = compiler.compileModule(attackSource(name), directory, unit,
+            p.address + quint32(bytes.size()), headers, symbols, true);
         bytes += module.bytes;
         bytes += QByteArray((16 - bytes.size() % 16) % 16, 0);
         for (auto it = module.entries.begin(); it != module.entries.end(); ++it) {
@@ -195,17 +220,36 @@ QByteArray compileAttackRuntime(const AttackData &attacks, AttackPlacement &p,
     // Publish the three resident audio callbacks only after this allocation's
     // DMA has completed. Interrupt masking prevents a half-written callback;
     // native cache services also invalidate Project64's compiled blocks.
-    QByteArray startup="typedef unsigned int u32;\nu32 disable_interrupts(void);\nvoid restore_interrupts(u32);\nvoid writeback(void *,int);\nvoid invalidate(void *,int);\nvoid original_heap_init(u32,u32);\nvoid lc_attack_initialize_heap(u32 start,u32 size){u32 mask=disable_interrupts();\n";
-    for(const auto &value:sites) {
-        const auto site=value.toObject();const auto name=site["entry"].toString();
-        if(name!="lc_attack_edit_sound_frame" && name!="lc_attack_edit_sound_decode" && name!="lc_attack_edit_sound_flush")continue;
-        const auto address=quint32(site["address"].toInteger());
-        startup+=QString("{volatile u32 *p=(volatile u32 *)%1U;p[0]=%2U;p[1]=0;writeback((void *)p,8);invalidate((void *)p,8);}\n")
-            .arg(address).arg(jump(entries.value(name))).toLatin1();
+    QByteArray startup = R"(
+#include "common/types.h"
+u32 disable_interrupts(void);
+void restore_interrupts(u32);
+void writeback(void *, int);
+void invalidate(void *, int);
+void original_heap_init(u32, u32);
+void lc_attack_initialize_heap(u32 start, u32 size) {
+    u32 mask = disable_interrupts();
+)";
+    for (const auto &value : sites) {
+        const auto site = value.toObject();
+        const auto name = site["entry"].toString();
+        if (!site["deferred"].toBool())
+            continue;
+        const auto callback = name + "_site";
+        symbols[callback] = quint32(site["address"].toInteger());
+        startup += QString(R"(
+    {
+        extern volatile u32 %1[2];
+        %1[0] = %2U;
+        %1[1] = 0;
+        writeback((void *)%1, 8);
+        invalidate((void *)%1, 8);
     }
-    startup+="restore_interrupts(mask);original_heap_init(start,size);}\n";
-    const auto installer=compiler.compileModule(startup,directory,"attack_audio_install",p.address+quint32(bytes.size()),{},
-        {{"disable_interrupts",0x800996d0},{"restore_interrupts",0x80099740},{"writeback",0x80090140},{"invalidate",0x800900c0},{"original_heap_init",0x80070c60}},true);
+)").arg(callback).arg(jump(entries.value(name))).toLatin1();
+    }
+    startup += "    restore_interrupts(mask);\n    original_heap_init(start, size);\n}\n";
+    const auto installer = compiler.compileModule(startup, directory, "attack_audio_install",
+        p.address + quint32(bytes.size()), headers, symbols, true);
     p.audioInstallEntry=installer.entries.value("lc_attack_initialize_heap");
     if(!p.audioInstallEntry)throw Error("Missing attack audio initializer");
     bytes+=installer.bytes;bytes+=QByteArray((16-bytes.size()%16)%16,0);
@@ -227,8 +271,7 @@ QByteArray compileAttackRuntime(const AttackData &attacks, AttackPlacement &p,
         put32(bytes, at + 8, quint32(words[1].toInteger()));
         put32(bytes, at + 12, target);
         put32(bytes, at + 16, symbols.value(site["original"].toString()));
-        const auto name=site["entry"].toString();
-        if(name=="lc_attack_edit_sound_frame" || name=="lc_attack_edit_sound_decode" || name=="lc_attack_edit_sound_flush")
+        if (site["deferred"].toBool())
             put32(bytes,at+20,1);
     }
     p.amountEntry = entries.value("lc_attack_amount");

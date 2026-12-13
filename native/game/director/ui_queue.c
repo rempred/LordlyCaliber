@@ -92,7 +92,7 @@ int lordly_ui_opening(LordlyUiPool *pool, const LordlyUiQueue *queue) {
     return 0;
 }
 static int32_t signed_word(uint32_t value) {
-    return value < 0x80000000U ? (int32_t)value : -1 - (int32_t)(0xffffffffU - value);
+    return value < (1u << 31) ? (int32_t)value : -1 - (int32_t)(0xffffffffU - value);
 }
 static int32_t close_edge(const uint8_t *record, int axis, int32_t margin) {
     return signed_word((uint32_t)signed_half(half(record + 6 + axis * 2)) + (uint32_t)margin - 1U);

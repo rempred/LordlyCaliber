@@ -1,5 +1,5 @@
 #include "rebuild/effect_preview_runtime.h"
-#include "rebuild/compiler.h"
+#include "rebuild/attack_runtime.h"
 #include <QCoreApplication>
 #include <QDir>
 #include <QFile>
@@ -29,10 +29,9 @@ Runtime buildRuntime() {
     QTemporaryDir output;
     if (!output.isValid()) throw Error("Cannot prepare the native effect preview");
     Runtime result;
-    QMap<QString, quint32> symbols;
     const auto metadata = QJsonDocument::fromJson(source("hooks.json")).object();
-    const auto native = metadata["symbols"].toObject();
-    for (auto i = native.begin(); i != native.end(); ++i) symbols[i.key()] = quint32(i->toInteger());
+    auto symbols = attackSymbols(metadata);
+    const auto headers = attackHeaders();
     symbols["lc_attack_settings"] = 0x80400000;
     symbols["lc_effect_state"] = 0x80402000;
     symbols["lc_attack_scratch"] = 0x80404100;
@@ -58,11 +57,8 @@ Runtime buildRuntime() {
                              QString("attack-visual"), QString("attack-strike-driver")}) {
         auto unit = name;
         unit.replace('-', '_');
-        const auto prefix = name == "effect-edits" ? source("effect-colors.c") :
-                            name == "attack-audio" ? source("sound-parts.c") :
-                            name == "attack-visual" ? source("effect-image-draw.c") : QByteArray{};
-        auto module = compiler.compileModule(prefix + "\n" + source(name + ".c"), output.path(), unit,
-                                            address, {{"battle-state.h", source("battle-state.h")}}, symbols, true);
+        auto module = compiler.compileModule(attackSource(name), output.path(), unit,
+                                             address, headers, symbols, true);
         for (auto i = module.entries.begin(); i != module.entries.end(); ++i) symbols[i.key()] = i.value();
         address += (quint32(module.bytes.size()) + 15) & ~15U;
         if (address > 0x80424000) throw Error("Effect preview code exceeds its allocation");
