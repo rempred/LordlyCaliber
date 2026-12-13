@@ -395,7 +395,10 @@ target_sources(lordly_ui PRIVATE app/combat_animation_replace.cpp app/combat_wea
 target_sources(lordly_ui PRIVATE app/animation_color_comparison.cpp)
 target_sources(lordly_ui PRIVATE app/table_transfer.cpp)
 target_sources(lordly_ui PRIVATE app/actor_pose_editor.cpp)
-target_sources(lordly_ui PRIVATE app/transform_preview.cpp app/scene_preview.cpp)
+target_sources(lordly_ui PRIVATE app/transform_preview.cpp app/scene_preview.cpp
+  app/scene_preview_session.cpp app/scene_launch_session.cpp app/scene_launch_settings.cpp
+  app/scene_seek_controller.cpp app/scene_frame_renderer.cpp
+  app/scene_interaction_controller.cpp app/scene_transport_bar.cpp)
 target_link_libraries(lordly_ui PUBLIC lordly_engine Qt6::Widgets Qt6::Concurrent)
 if(MSVC AND NOT CMAKE_C_COMPILER_LAUNCHER MATCHES "sccache" AND NOT CMAKE_CXX_COMPILER_LAUNCHER MATCHES "sccache")
   target_precompile_headers(lordly_ui PRIVATE app/pch.h)

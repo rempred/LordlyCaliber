@@ -1233,6 +1233,9 @@ class StoryAuthoringTests : public QObject {
 
         const int heldTick = stage->property("sceneTick").toInt();
         QVERIFY(heldTick > 30);
+        auto *warning = stage->findChild<QLabel *>("scenePlaybackWarning");
+        QVERIFY(warning && warning->isVisible() && warning->text().contains("press A"));
+        QVERIFY(!stage->findChild<QLabel *>("scenePlaybackStatus")->isVisible());
         // Wait 200ms while Play remains checked: tick MUST stay stationary without Confirm (A)!
         QTest::qWait(200);
         QVERIFY(playBtn->isChecked());
@@ -1267,6 +1270,7 @@ class StoryAuthoringTests : public QObject {
         // Pressing Confirm (A) must immediately resume playback past heldTick!
         confirmBtn->click();
         QTRY_VERIFY_WITH_TIMEOUT(stage->property("sceneTick").toInt() > heldTick + 3, 5000);
+        QVERIFY(warning->isHidden());
         playBtn->setChecked(false);
     }
 

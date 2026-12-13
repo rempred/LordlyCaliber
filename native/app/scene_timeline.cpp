@@ -1,6 +1,7 @@
-#include "app/scene_selection_controller.h"
 #include "app/scene_timeline.h"
+#include "app/scene_selection_controller.h"
 #include <QGraphicsItem>
+#include <QLabel>
 #include <QMouseEvent>
 #include <QPainter>
 #include <QScrollBar>
@@ -26,6 +27,42 @@ int adaptiveTickStep(double pxPerTick) {
     }
     return 600;
 }
+
+int durationTicks(const SceneAction &action, const DirectorProgram &program,
+                  const QMap<int, int> &times) {
+    const auto &cmd = program.commands[action.command];
+    if (action.timing == SceneActionTiming::Counter ||
+        action.timing == SceneActionTiming::SharedCounter) {
+        // A skippable wait can finish before its configured deadline.
+        const int after = action.command + action.commandCount;
+        if (after < program.commands.size()) {
+            const int start = times.value(cmd.word, -1);
+            const int end = times.value(program.commands[after].word, -1);
+            if (start >= 0 && end >= start)
+                return end - start;
+        }
+        const auto &f = action.fields.first();
+        return f.text(program.commands[action.command + f.commandOffset].operands[f.operand])
+            .toInt();
+    }
+    switch (action.kind) {
+    case SceneActionKind::MoveActor:
+        return qint32(cmd.operands[5]);
+    case SceneActionKind::MoveSprite:
+        return qint32(program.commands[action.command + 2].operands[1]);
+    case SceneActionKind::TurnActor:
+    case SceneActionKind::PanCamera:
+        return qint32(cmd.operands[4]);
+    case SceneActionKind::ScreenFade:
+        return qint32(cmd.operands[0]);
+    case SceneActionKind::ImageTransition:
+        return qint32(cmd.operands[1]);
+    case SceneActionKind::PanImage:
+        return qint32(cmd.operands[6]);
+    default:
+        return 0;
+    }
+}
 } // namespace
 SceneTimeline::SceneTimeline(QWidget *parent) : QGraphicsView(parent) {
     setObjectName("sceneTimeline");
@@ -33,6 +70,31 @@ SceneTimeline::SceneTimeline(QWidget *parent) : QGraphicsView(parent) {
     setMinimumHeight(140);
     setAlignment(Qt::AlignLeft | Qt::AlignTop);
     setBackgroundBrush(QColor("#faf3df"));
+
+    legend_ = new QLabel(this);
+    legend_->setObjectName("sceneTimelineLegend");
+    legend_->setStyleSheet("QLabel { background: #f3e7c9; color: #382712; padding: 2px 6px; }");
+    legend_->setTextFormat(Qt::RichText);
+    legend_->setWordWrap(true);
+    legend_->setText(
+        tr("<span style='color:#205849'>■</span>&nbsp;Observed execution"
+           " &nbsp; <span style='color:#685126'>┄</span>&nbsp;Estimated timing"
+           " &nbsp; <span style='color:#a62018'>▼</span>&nbsp;Current playback branch"));
+    legend_->setAccessibleName(tr("Observed execution, Estimated timing, Current playback branch"));
+    layoutLegend();
+}
+
+void SceneTimeline::resizeEvent(QResizeEvent *event) {
+    QGraphicsView::resizeEvent(event);
+    layoutLegend();
+}
+
+void SceneTimeline::layoutLegend() {
+    const int available = qMax(1, width() - 2 * frameWidth());
+    const int height = qMax(22, legend_->heightForWidth(available));
+    legend_->setGeometry(frameWidth(), frameWidth(), available, height);
+    if (viewportMargins().top() != height)
+        setViewportMargins(0, height, 0, 0);
 }
 void SceneTimeline::setProgram(SceneId id, const DirectorProgram &p) {
     if (selectionController_ && !selectionController_->canChange())
@@ -43,6 +105,8 @@ void SceneTimeline::setProgram(SceneId id, const DirectorProgram &p) {
     id_ = id;
     program_ = p;
     times_.clear();
+    expandedStacks_.clear();
+    activeWord_ = -1;
     dialogueLabels_.clear();
     branchAnswers_.clear();
     if (!sameScene) {
@@ -66,12 +130,17 @@ void SceneTimeline::setZoom(double next, bool userTriggered) {
         qMax(0.0, (horizontalScrollBar()->value() + viewport()->width() * 0.5 - gutter) / oldScale);
     pixelsPerTick_ = clamped;
     rebuild();
-    const int targetScroll = qMax(0, qRound(gutter + centerTick * pixelsPerTick_ - viewport()->width() * 0.5));
+    const int targetScroll =
+        qMax(0, qRound(gutter + centerTick * pixelsPerTick_ - viewport()->width() * 0.5));
     horizontalScrollBar()->setValue(targetScroll);
     emit zoomChanged(pixelsPerTick_);
 }
-void SceneTimeline::zoomIn() { setZoom(pixelsPerTick_ * 1.35, true); }
-void SceneTimeline::zoomOut() { setZoom(pixelsPerTick_ / 1.35, true); }
+void SceneTimeline::zoomIn() {
+    setZoom(pixelsPerTick_ * 1.35, true);
+}
+void SceneTimeline::zoomOut() {
+    setZoom(pixelsPerTick_ / 1.35, true);
+}
 void SceneTimeline::fitToView() {
     const int usable = qMax(200, viewport()->width() - gutter - 36);
     const int span = qMax(60, qMax(maxEstimatedTick_, tick_) + 30);
@@ -104,10 +173,11 @@ void SceneTimeline::setWaitingForInput(SceneId id, bool waiting) {
 void SceneTimeline::updatePlayback(SceneId id, const QMap<int, int> &times, int word, int tick) {
     if (selectionController_ && !selectionController_->canChange())
         return;
-    Q_UNUSED(word);
     if (id != id_)
         return;
-    const bool changed = times_ != times;
+
+    const bool changed = times_ != times || activeWord_ != word;
+    activeWord_ = word;
     const bool moved = tick_ != tick;
     times_ = times;
     tick_ = tick;
@@ -141,7 +211,8 @@ void SceneTimeline::syncPlayheadVisuals() {
     const QColor halo = waitingForInput_ ? QColor(217, 95, 2, 58) : QColor(214, 40, 40, 52);
 
     if (playheadHalo_) {
-        playheadHalo_->setRect(-4.0, rulerHeight - 4, 8.0, qMax(10, sceneHeight_ - (rulerHeight - 4)));
+        playheadHalo_->setRect(-4.0, rulerHeight - 4, 8.0,
+                               qMax(10, sceneHeight_ - (rulerHeight - 4)));
         playheadHalo_->setBrush(halo);
     }
     if (playheadLine_) {
@@ -186,12 +257,19 @@ void SceneTimeline::rebuild() {
     trackLabels_.clear();
 
     struct Clip {
-        int command, track, lane;
-        double x, width;
+        int command, track, tick;
+        double anchorX, barWidth;
         QString label, tip;
-        bool pending;
-        bool speech;
+        bool observed, speech;
+        int lane = -1;
     };
+    struct Badge {
+        int key, track, lane;
+        double x;
+        QString text;
+    };
+    QVector<Badge> badges;
+    QMap<QPair<int, int>, QVector<int>> groups;
     QVector<Clip> clips;
     QStringList tracks{"Scene / camera", "Dialogue / choices", "Logic / waits"};
     const auto actions = SceneActions::inspect(program_);
@@ -325,7 +403,8 @@ void SceneTimeline::rebuild() {
         for (const auto &choice : choices) {
             if (const int branch = choice.option(a.command)) {
                 const auto answer = branchAnswers_.value(a.command);
-                condition = answer.isEmpty() ? tr("Option %1").arg(branch) : tr("If “%1”").arg(answer);
+                condition =
+                    answer.isEmpty() ? tr("Option %1").arg(branch) : tr("If “%1”").arg(answer);
                 track = condition + " · " + track;
             }
         }
@@ -334,60 +413,63 @@ void SceneTimeline::rebuild() {
         const int r = tracks.indexOf(track);
         const int observed = times_.value(c.word, -1);
 
-        bool hasDuration = false;
-        int duration = 12;
-        if (c.opcode == 7) {
-            hasDuration = true;
-            duration = qint32(c.operands[5]) > 0 ? int(c.operands[5]) : 24;
-        } else if (c.opcode == 0x15 && c.operands.size() >= 5 && qint32(c.operands[4]) > 1) {
-            hasDuration = true;
-            duration = int(c.operands[4]);
-        } else if (c.opcode == 0x1b && !c.operands.isEmpty() && qint32(c.operands[0]) > 1) {
-            hasDuration = true;
-            duration = int(c.operands[0]);
-        } else if (c.opcode == 0x2c && c.operands.size() >= 5 && qint16(c.operands[4]) > 1) {
-            hasDuration = true;
-            duration = int(qint16(c.operands[4]));
-        } else if (a.kind == SceneActionKind::MoveSprite) {
-            hasDuration = true;
-            duration = int(program_.commands[a.command + 2].operands[1]);
-        } else if (a.timing == SceneActionTiming::Counter ||
-                   a.timing == SceneActionTiming::SharedCounter) {
-            hasDuration = true;
-            const auto &f = a.fields.first();
-            duration = int(
-                f.text(program_.commands[a.command + f.commandOffset].operands[f.operand]).toLongLong());
-        } else if (c.opcode == 0xbf) {
-            hasDuration = true;
-            duration = qBound(30, int(singleLine.size()) / 2 + 18, 56);
-        }
-
         const int startTick = observed >= 0 ? observed : estimatedStart.value(a.command, 1);
-        double x = gutter + startTick * pixelsPerTick_;
-        const double w = hasDuration
-                             ? qBound(58.0, duration * pixelsPerTick_, 420.0)
-                             : qBound(52.0, 22.0 + singleLine.size() * 3.4, 96.0);
-        auto &ends = laneEnds[r];
-        int lane = 0;
-        while (lane < ends.size() && ends[lane] > x + 0.5)
-            ++lane;
-        // Cap vertical lane stacking to 2 lanes per track so simultaneous setup commands
-        // pack side-by-side cleanly instead of inflating a track into a tall empty band.
-        if (lane >= 2) {
-            lane = (ends[0] <= ends[1]) ? 0 : 1;
-            x = qMax(x, ends[lane]);
-        } else if (lane == ends.size()) {
-            ends << 0.;
-        }
-        ends[lane] = x + w + 4;
+        const double anchorX = sceneXForTick(startTick);
+        const int duration = durationTicks(a, program_, times_);
+        const double barWidth = duration > 1 ? duration * pixelsPerTick_ : 0.0;
+        const QString tip =
+            (condition.isEmpty() ? QString{} : condition + "\n") + rawLabel +
+            (observed < 0 ? QString("\nEstimated around update %1 · Click to jump to this step.")
+                                .arg(startTick)
+                          : QString("\nStart: update %1").arg(observed));
 
-        const QString tip = (condition.isEmpty() ? QString{} : condition + "\n") + rawLabel +
-                            (observed < 0
-                                 ? QString("\nEstimated around update %1 · Click to jump to this step.")
-                                       .arg(startTick)
-                                 : QString("\nStart: update %1").arg(observed));
-        clips << Clip{a.command, r, lane, x, w, singleLine, tip, observed < 0, isSpeech};
-        width = qMax(width, x + w + 24);
+        groups[{r, startTick}].append(int(clips.size()));
+        clips.append(
+            {a.command, r, startTick, anchorX, barWidth, singleLine, tip, observed >= 0, isSpeech});
+    }
+
+    const QFont baseFont = font();
+    const QFontMetrics baseFm(baseFont);
+    // Allocate space for labels independently of the measured bars. A busy lane
+    // costs another row, never a later execution time.
+    auto place = [&](int track, double anchorX, double extent) {
+        auto &ends = laneEnds[track];
+        int lane = 0;
+        while (lane < ends.size() && ends[lane] > anchorX)
+            ++lane;
+        if (lane == ends.size())
+            ends.append(0.);
+        ends[lane] = anchorX + extent + 6;
+        width = qMax(width, ends[lane] + 18);
+        return lane;
+    };
+    constexpr int visibleLanes = 2;
+    for (auto &members : groups) {
+        const auto &first = clips[members.first()];
+        const int key = first.command;
+        const bool expanded = expandedStacks_.contains(key);
+        // Keep a selection made in the steps list visible in a collapsed stack.
+        if (!expanded)
+            for (int i = visibleLanes; i < members.size(); ++i)
+                if (clips[members[i]].command == command_)
+                    members.swapItemsAt(visibleLanes - 1, i);
+        for (int i = 0; i < members.size(); ++i) {
+            if (i == visibleLanes) {
+                const auto text =
+                    expanded
+                        ? tr("Collapse update %1").arg(first.tick)
+                        : tr("+%1 at update %2").arg(members.size() - visibleLanes).arg(first.tick);
+                const int lane =
+                    place(first.track, first.anchorX, baseFm.horizontalAdvance(text) + 14);
+                badges.append({key, first.track, lane, first.anchorX, text});
+                if (!expanded)
+                    break;
+            }
+            auto &clip = clips[members[i]];
+            clip.label = baseFm.elidedText(clip.label, Qt::ElideRight, clip.speech ? 168 : 120);
+            const double labelWidth = baseFm.horizontalAdvance(clip.label) + 10;
+            clip.lane = place(clip.track, clip.anchorX, qMax(clip.barWidth, labelWidth));
+        }
     }
 
     auto isObjectTrack = [](const QString &t) {
@@ -396,8 +478,9 @@ void SceneTimeline::rebuild() {
     QVector<int> order;
     for (int r = 0; r < tracks.size(); ++r)
         order << r;
-    std::stable_sort(order.begin(), order.end(),
-                     [&](int a, int b) { return isObjectTrack(tracks[a]) > isObjectTrack(tracks[b]); });
+    std::stable_sort(order.begin(), order.end(), [&](int a, int b) {
+        return isObjectTrack(tracks[a]) > isObjectTrack(tracks[b]);
+    });
     QVector<int> tops(tracks.size()), bottoms(tracks.size());
     int height = rulerHeight + 3;
     for (int r : order) {
@@ -407,13 +490,12 @@ void SceneTimeline::rebuild() {
     }
     sceneHeight_ = height;
 
-    const QFont baseFont = font();
-    const QFontMetrics baseFm(baseFont);
     QFont rulerFont = baseFont;
     rulerFont.setPointSizeF(qMax(7.5, baseFont.pointSizeF() - 0.5));
     const QFontMetrics rulerFm(rulerFont);
 
-    const double fullWidth = qMax(width, gutter + (qMax(reached, maxEstimatedTick_) + 60) * pixelsPerTick_);
+    const double fullWidth =
+        qMax(width, gutter + (qMax(reached, maxEstimatedTick_) + 60) * pixelsPerTick_);
     auto *rulerBg = scene()->addRect(0, 0, fullWidth, rulerHeight, QPen(QColor("#c6ab70")),
                                      QBrush(QColor("#f3e7c9")));
     rulerBg->setZValue(-2);
@@ -424,13 +506,16 @@ void SceneTimeline::rebuild() {
     gutterHeader->setPos(8, (rulerHeight - rulerFm.height()) / 2.0);
     gutterHeader->setZValue(-1);
 
-    const int tickStep = adaptiveTickStep(pixelsPerTick_);
-    const int maxRulerTick = int(std::ceil((fullWidth - gutter) / pixelsPerTick_));
-    for (int t = 0; t <= maxRulerTick; t += tickStep) {
+    const auto maxRulerTick = qint64(std::ceil((fullWidth - gutter) / pixelsPerTick_));
+    // A valid counter can span billions of updates. Keep its true extent without
+    // allocating a graphics item for every grid line in the entire interval.
+    const auto tickStep = qMax<qint64>(adaptiveTickStep(pixelsPerTick_), maxRulerTick / 4096);
+    for (qint64 t = 0; t <= maxRulerTick; t += tickStep) {
         const auto x = gutter + t * pixelsPerTick_;
         auto *grid = scene()->addLine(x, rulerHeight, x, height, QPen(QColor("#ded1ac")));
         grid->setZValue(-1);
-        auto *tickMark = scene()->addLine(x, rulerHeight - 5, x, rulerHeight, QPen(QColor("#a98e54")));
+        auto *tickMark =
+            scene()->addLine(x, rulerHeight - 5, x, rulerHeight, QPen(QColor("#a98e54")));
         tickMark->setZValue(-1);
         auto *label = scene()->addSimpleText(QString::number(t));
         label->setFont(rulerFont);
@@ -441,7 +526,8 @@ void SceneTimeline::rebuild() {
 
     for (int r = 0; r < tracks.size(); ++r) {
         trackLabels_ << qMakePair(QRectF(0, tops[r], gutter, bottoms[r] - tops[r]), tracks[r]);
-        auto *name = scene()->addSimpleText(baseFm.elidedText(tracks[r], Qt::ElideRight, gutter - 14));
+        auto *name =
+            scene()->addSimpleText(baseFm.elidedText(tracks[r], Qt::ElideRight, gutter - 14));
         name->setFont(baseFont);
         name->setBrush(QColor("#3a2614"));
         name->setPos(8, tops[r] + qMax(2, (laneStride - baseFm.height()) / 2));
@@ -451,27 +537,48 @@ void SceneTimeline::rebuild() {
     scene()->addLine(gutter, 0, gutter, height, QPen(QColor("#b89b5e")));
 
     for (const auto &c : clips) {
-        const auto y = tops[c.track] + c.lane * laneStride + 2;
-        const QColor fillColor = c.command == command_ ? QColor("#882c22")
-                               : c.pending             ? (c.speech ? QColor("#e3eef5") : QColor("#eee2bf"))
-                               : c.speech              ? QColor("#cfe6f5")
-                                                       : QColor("#ecd49b");
-        const QColor borderColor =
-            c.speech && c.command != command_ ? QColor("#5488ad") : QColor("#b49356");
-        auto *box = scene()->addRect(c.x, y, c.width, clipHeight, QPen(borderColor), QBrush(fillColor));
-        box->setFlag(QGraphicsItem::ItemClipsChildrenToShape, true);
-        box->setData(0, c.command);
-        box->setToolTip(c.tip);
-
-        const QString elided = baseFm.elidedText(c.label, Qt::ElideRight, qMax(14, int(c.width) - 10));
-        auto *text = scene()->addSimpleText(elided);
-        text->setFont(baseFont);
-        text->setParentItem(box);
-        text->setPos(c.x + 5, y + qMax(1, (clipHeight - baseFm.height()) / 2));
-        text->setBrush(c.command == command_ ? Qt::white
-                                             : QColor(c.speech ? "#1b364a" : "#442b15"));
-        text->setData(0, c.command);
-        text->setToolTip(c.tip);
+        const auto y = tops[c.track] + qMax(0, c.lane) * laneStride + 1;
+        const bool selected = c.command == command_;
+        const bool active = program_.commands[c.command].word == activeWord_;
+        const QColor ink(selected ? "#882c22" : c.observed ? "#205849" : "#685126");
+        const bool point = c.barWidth == 0;
+        QPen edge(ink, 1, c.observed ? Qt::SolidLine : Qt::DashLine);
+        auto *mark = scene()->addRect(c.anchorX, point ? y + 2 : y + clipHeight - 5,
+                                      point ? 2.0 : c.barWidth, point ? clipHeight - 3 : 5, edge,
+                                      c.observed ? QBrush(ink) : Qt::NoBrush);
+        mark->setFlag(QGraphicsItem::ItemClipsChildrenToShape, true);
+        mark->setData(AnchorXRole, c.anchorX);
+        mark->setData(ObservedRole, c.observed);
+        QFont labelFont = baseFont;
+        labelFont.setUnderline(selected);
+        auto *text = scene()->addSimpleText(c.label, labelFont);
+        text->setPos(c.anchorX + 6, y + (clipHeight - (point ? 0 : 5) - baseFm.height()) / 2.);
+        text->setBrush(selected ? QColor("#882c22") : QColor(c.speech ? "#1b364a" : "#392610"));
+        for (auto *item : QList<QGraphicsItem *>{mark, text}) {
+            item->setVisible(c.lane >= 0);
+            item->setData(CommandRole, c.command);
+            item->setToolTip(c.tip);
+            item->setCursor(Qt::PointingHandCursor);
+        }
+        if (active && c.lane >= 0) {
+            const auto x = c.anchorX;
+            scene()->addPolygon(QPolygonF{{x, y + 1.}, {x + 7., y + 1.}, {x + 3.5, y + 7.}},
+                                Qt::NoPen, QColor("#a62018"));
+        }
+    }
+    for (const auto &badge : badges) {
+        const int y = tops[badge.track] + badge.lane * laneStride + 1;
+        auto *button = scene()->addRect(badge.x, y, baseFm.horizontalAdvance(badge.text) + 14,
+                                        clipHeight, QPen(QColor("#876536")), QColor("#efdeb2"));
+        auto *label = scene()->addSimpleText(badge.text, baseFont);
+        label->setParentItem(button);
+        label->setPos(badge.x + 7, y + (clipHeight - baseFm.height()) / 2.);
+        label->setBrush(QColor("#382712"));
+        for (auto *item : QList<QGraphicsItem *>{button, label}) {
+            item->setData(StackRole, badge.key);
+            item->setCursor(Qt::PointingHandCursor);
+            item->setToolTip(tr("Show or hide simultaneous commands"));
+        }
     }
 
     playhead_ = new QGraphicsItemGroup;
@@ -524,13 +631,28 @@ void SceneTimeline::drawForeground(QPainter *painter, const QRectF &) {
                       QPointF(left + gutter, scene()->sceneRect().height()));
     painter->restore();
 }
+
+QGraphicsItem *SceneTimeline::actionAt(QPoint point) const {
+    // The playhead overlays commands at precisely their execution tick.
+    for (auto *item : items(point))
+        if (item->data(CommandRole).isValid() || item->data(StackRole).isValid())
+            return item;
+    return nullptr;
+}
 void SceneTimeline::mousePressEvent(QMouseEvent *e) {
     if (e->position().x() < gutter && mapToScene(0, 0).x() > 0)
         return;
     if (e->button() == Qt::LeftButton) {
-        const auto item = itemAt(e->position().toPoint());
-        if (item && item->data(0).isValid()) {
-            emit commandSelected(item->data(0).toInt());
+        const auto item = actionAt(e->position().toPoint());
+        if (item && item->data(StackRole).isValid()) {
+            const int key = item->data(StackRole).toInt();
+            if (!expandedStacks_.remove(key))
+                expandedStacks_.insert(key);
+            rebuild();
+            return;
+        }
+        if (item && item->data(CommandRole).isValid()) {
+            emit commandSelected(item->data(CommandRole).toInt());
             return;
         }
         const auto p = mapToScene(e->position().toPoint());
@@ -541,12 +663,21 @@ void SceneTimeline::mousePressEvent(QMouseEvent *e) {
     }
     QGraphicsView::mousePressEvent(e);
 }
+void SceneTimeline::mouseReleaseEvent(QMouseEvent *e) {
+    // The press already dispatched the command or scrub, possibly rebuilding
+    // the entire scene. No graphics item owns the corresponding release.
+    if (e->button() == Qt::LeftButton && e->position().x() >= gutter) {
+        e->accept();
+        return;
+    }
+    QGraphicsView::mouseReleaseEvent(e);
+}
 void SceneTimeline::mouseDoubleClickEvent(QMouseEvent *e) {
     if (e->position().x() < gutter && mapToScene(0, 0).x() > 0)
         return;
-    const auto item = itemAt(e->position().toPoint());
-    if (item && item->data(0).isValid()) {
-        emit commandActivated(item->data(0).toInt());
+    const auto item = actionAt(e->position().toPoint());
+    if (item && item->data(CommandRole).isValid()) {
+        emit commandActivated(item->data(CommandRole).toInt());
         return;
     }
     QGraphicsView::mouseDoubleClickEvent(e);

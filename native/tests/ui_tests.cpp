@@ -10132,7 +10132,10 @@ QVERIFY(editor.grab().save("campaign-world-map.png"));
                 auto choices = dialog->findChild<QComboBox *>("newSceneTemplate");
                 selectedEnvironment = choices &&
                                       choices->currentData().toUInt() == source.nativeKey &&
-                                      choices->currentText().startsWith("Environment Â·");
+                                      choices->currentText().startsWith("Environment ·");
+                auto hold = dialog->findChild<QSpinBox *>("newSceneHold");
+                if (hold)
+                    hold->setValue(0);
                 dialog->findChild<QLineEdit *>("newSceneName")->setText("A new world scene");
                 dialog->accept();
             }

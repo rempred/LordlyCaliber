@@ -42,6 +42,7 @@
 #include <QProcess>
 #include <QPushButton>
 #include <QScrollArea>
+#include <QScrollBar>
 #include <QTabWidget>
 #include <QTabBar>
 #include <QTemporaryDir>
@@ -56,6 +57,196 @@ class SceneWorkspaceTests : public QObject {
     Q_OBJECT
     Rom rom()const{return Rom::open(qEnvironmentVariable("LORDLY_TEST_ROM"));}
   private slots:
+    void wave43TimelineStacks() {
+        auto scenes = ScenePrograms::load(rom());
+        const auto id = scenes.createScene("Concurrent fades", 0x1fa8bf4 - 0x594284, true);
+        auto program = scenes.program(id);
+        for (quint32 duration : {0U, 1U, 3U, 400U})
+            program.commands.insert(1, {0, 0x1b, {duration, 0, 0, 0, 0, 255}});
+        program = DirectorProgram::decode(program.encode());
+        SceneTimeline timeline;
+        timeline.resize(820, 330);
+        timeline.show();
+        timeline.setProgram(id, program);
+        QMap<int, int> times;
+        for (int i = 1; i <= 3; ++i)
+            times[program.commands[i].word] = 17;
+        timeline.updatePlayback(id, times, program.commands[2].word, 17);
+        auto *legend = timeline.findChild<QLabel *>("sceneTimelineLegend");
+        QVERIFY(legend && legend->isVisible() && !legend->grab().isNull());
+        const auto legendText = legend->text().replace("&nbsp;", " ");
+        for (auto key : {"Observed execution", "Estimated timing", "Current playback branch"})
+            QVERIFY(legendText.contains(key));
+        auto marks = [&] {
+            QMap<int, QGraphicsRectItem *> result;
+            for (auto *item : timeline.scene()->items())
+                if (item->data(SceneTimeline::AnchorXRole).isValid())
+                    result[item->data(0).toInt()] = qgraphicsitem_cast<QGraphicsRectItem *>(item);
+            return result;
+        };
+        auto toggle = [&](const QString &caption) {
+            for (auto *item : timeline.scene()->items()) {
+                auto *label = qgraphicsitem_cast<QGraphicsSimpleTextItem *>(item);
+                if (label && label->text() == caption) {
+                    QTest::mouseClick(timeline.viewport(), Qt::LeftButton, Qt::NoModifier,
+                                      timeline.mapFromScene(label->sceneBoundingRect().center()));
+                    return true;
+                }
+            }
+            return false;
+        };
+        const auto collapsed = marks();
+        QCOMPARE(collapsed.size(), 4);
+        const double anchorX = timeline.sceneXForTick(17);
+        for (int i = 1; i <= 4; ++i) {
+            QVERIFY(collapsed.value(i));
+            QCOMPARE(collapsed[i]->rect().left(), anchorX);
+            QCOMPARE(collapsed[i]->isVisible(), i <= 2);
+        }
+        QVERIFY(toggle("+2 at update 17"));
+        QSignalSpy selected(&timeline, &SceneTimeline::commandSelected);
+        const auto expanded = marks();
+        for (int i = 1; i <= 4; ++i) {
+            auto *mark = expanded.value(i);
+            QVERIFY(mark && mark->isVisible());
+            QCOMPARE(mark->rect().x(), anchorX);
+            QCOMPARE(mark->data(SceneTimeline::AnchorXRole).toDouble(), anchorX);
+            QCOMPARE(mark->pen().style(), i == 4 ? Qt::DashLine : Qt::SolidLine);
+            QCOMPARE(mark->brush().style(), i == 4 ? Qt::NoBrush : Qt::SolidPattern);
+            if (i <= 2)
+                QCOMPARE(mark->rect().width(), (i == 1 ? 400 : 3) * timeline.pixelsPerTick());
+            else
+                QVERIFY(mark->rect().height() > mark->rect().width());
+            QTest::mouseClick(timeline.viewport(), Qt::LeftButton, Qt::NoModifier,
+                              timeline.mapFromScene(mark->rect().center()));
+            QCOMPARE(selected.size(), i);
+            QCOMPARE(selected.last().first().toInt(), i);
+        }
+        timeline.zoomIn();
+        const auto zoomed = marks();
+        for (int i = 1; i <= 4; ++i) {
+            QVERIFY(zoomed.value(i) && zoomed[i]->isVisible());
+            QCOMPARE(zoomed[i]->rect().x(), timeline.sceneXForTick(17));
+        }
+        QCOMPARE(zoomed[2]->rect().width(), 3 * timeline.pixelsPerTick());
+        const auto legendRect = legend->geometry();
+        timeline.horizontalScrollBar()->setValue(timeline.horizontalScrollBar()->maximum());
+        QVERIFY(legend->isVisible());
+        QCOMPARE(legend->geometry(), legendRect);
+        timeline.horizontalScrollBar()->setValue(0);
+        QVERIFY(toggle("Collapse update 17"));
+        QVERIFY(!marks().value(4)->isVisible());
+    }
+
+    void wave43SeekRecovery() {
+        auto project = Project::fromRom(rom());
+        project.loadScenePrograms();
+        auto scenes = *project.scenePrograms();
+        const auto id = scenes.createScene("Early release", 0x1fa8bf4 - 0x594284, true);
+        auto program = SceneActions::insert(scenes.program(id), 1, 0x1b);
+        program.commands.insert(1, {0, 0x7d, {}});
+        program = DirectorProgram::decode(program.encode());
+        scenes.replace(id, program.source);
+        project.setScenePrograms(scenes.json());
+        QUndoStack undo;
+        CutsceneEditor editor(project.rom(), nullptr, &project, &undo);
+        editor.resize(1400, 900);
+        editor.show();
+        QVERIFY(editor.openScene({"scene", -1, -1, id.authoredId}));
+        auto *preview = editor.findChild<ScenePreview *>();
+        auto *bar = preview->findChild<QWidget *>("sceneTransportBar");
+        auto *warning = preview->findChild<QLabel *>("scenePlaybackWarning");
+        auto *details = preview->findChild<QLabel *>("scenePlaybackStatus");
+        auto *canvas = preview->findChild<QGraphicsView *>("sceneCanvas");
+        QVERIFY(bar && warning && details && canvas);
+        QTRY_VERIFY(bar->isVisible());
+        QVERIFY(warning->isHidden() && !details->isVisible());
+        const int healthyTop = canvas->y();
+        preview->seekToCommand(program.commands[2].word);
+        QTRY_VERIFY(warning->isVisible());
+        QVERIFY2(warning->text().contains("not reached on this playback branch"),
+                 qPrintable(warning->text()));
+        QVERIFY(!details->isVisible());
+        QVERIFY(warning->y() > bar->geometry().bottom());
+        QVERIFY(warning->geometry().bottom() < canvas->y());
+        preview->seekToUpdate(0);
+        QTRY_VERIFY(warning->isHidden());
+        QTRY_COMPARE(canvas->y(), healthyTop);
+        QVERIFY(warning->text().isEmpty());
+        QVERIFY(!details->isVisible());
+    }
+
+    void wave43SeekAndCanvas() {
+        const auto game = rom();
+        auto scenes = ScenePrograms::load(game);
+        const auto id = scenes.createScene("Stage pick", 0x1fa8bf4 - 0x594284, true);
+        auto program = SceneActions::insert(scenes.program(id), 1, 0x2a);
+        program = SceneActions::edit(program, 1, 1, "84");
+        program = SceneActions::edit(program, 1, 2, "85");
+        program = SceneActions::insert(program, SceneActions::positions(program).last().command,
+                                       0xe, 1200);
+        scenes.replace(id, program.source);
+        ScenePreview preview(game);
+        preview.resize(1250, 950);
+        preview.show();
+        preview.setObjectNavigationEnabled(true);
+        auto *play = preview.findChild<QPushButton *>("scenePlay");
+        auto *step = preview.findChild<QPushButton *>("sceneStep");
+        auto *view = preview.findChild<QGraphicsView *>("sceneCanvas");
+        auto *position = preview.findChild<QSpinBox *>("scenePosition");
+        QVERIFY(play && step && view && position);
+        preview.selectScene(scenes, id, 2);
+        step->click();
+        step->click();
+        QCOMPARE(position->value(), 2);
+        const auto reference = preview.renderedFrame();
+        const auto times = preview.commandTimes();
+        preview.scrubToUpdate(1150);
+        QVERIFY(play->isChecked() && position->value() < 1150);
+        preview.seekToUpdate(2);
+        QTRY_VERIFY(!play->isChecked());
+        QTest::qWait(30);
+        QCOMPARE(position->value(), 2);
+        QCOMPARE(preview.renderedFrame(), reference);
+        QCOMPARE(preview.commandTimes(), times);
+
+        preview.selectScene(scenes, 0x19abed8U, 2);
+        QVERIFY(preview.property("scenePreparing").toBool());
+        preview.seekToUpdate(80);
+        preview.scrubToUpdate(3);
+        QTRY_VERIFY_WITH_TIMEOUT(!play->isChecked(), 30000);
+        QCOMPARE(position->value(), 3);
+        preview.scrubToUpdate(2000);
+        QVERIFY(play->isChecked());
+        preview.selectScene(scenes, id, 2);
+        QTest::qWait(30);
+        QCOMPARE(position->value(), 0);
+        QVERIFY(preview.commandTimes().isEmpty());
+        step->click();
+        step->click();
+        QCOMPARE(preview.renderedFrame(), reference);
+        QPoint pixel(-1, -1);
+        for (int y = 0; y < 240 && pixel.x() < 0; ++y)
+            for (int x = 0; x < 320; ++x)
+                if (preview.actorAt({x, y}) == 0) {
+                    pixel = {x, y};
+                    break;
+                }
+        QVERIFY(pixel.x() >= 0);
+        QTest::mouseClick(view->viewport(), Qt::LeftButton, Qt::NoModifier,
+                          view->mapFromScene(QPointF(pixel) + QPointF(.5, .5)));
+        QCOMPARE(preview.selectedObject().kind, SceneObjectKind::Actor);
+        QCOMPARE(preview.selectedObject().slot, 0);
+        QSignalSpy picked(&preview, &ScenePreview::positionPicked);
+        preview.beginPositionPick(1, 0);
+        QTest::mouseClick(view->viewport(), Qt::LeftButton, Qt::NoModifier,
+                          view->mapFromScene(preview.selectedOrigin() + QPointF(12, 0)));
+        QCOMPARE(picked.size(), 1);
+        QCOMPARE(picked.first().first().toInt(), 1);
+        QCOMPARE(position->value(), 2);
+        QCOMPARE(preview.renderedFrame(), reference);
+    }
+
     void wave43InsertionAgreement() {
         auto project = Project::fromRom(rom());
         project.loadScenePrograms();

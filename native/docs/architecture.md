@@ -4,6 +4,28 @@ Start with [architecture layers and export contracts](export-contracts.md) for
 the current ownership model, test expectations and known integration limits.
 The sections below retain feature-specific implementation history.
 
+## Cutscene playback checks (Wave 4.3B)
+
+Set `LORDLY_TEST_ROM` to a local US Rev 0 copy. Run these checks from a temporary
+directory with a `native/build` subdirectory for the studio screenshot.
+
+```text
+ui_suite_tests SceneWorkspaceTests wave43TimelineStacks wave43SeekRecovery wave43SeekAndCanvas -platform offscreen
+ui_suite_tests StoryAuthoringTests timelinePlayheadHoldAndClipElisionOnPruflasVad timelineSeekStabilityRoomPanAndVisitingCast -platform offscreen
+ui_suite_tests UiTests classActorCreationControls pathSpritePreviewSeek pathRibbonPreviewSeek titleRevealPreviewSeek launchImageSelection manualImageInputReplay imagePresentationPlayback blankEnvironmentCreationControls storyStudioInlineStepInspectorAndDialogueTags -platform offscreen
+```
+
+| Input and operation | Expected editor behavior | Observed in Release |
+| --- | --- | --- |
+| Give four fades the same start, expand the badge, select each and zoom | All anchors coincide. Labels leave durations intact. Solid and dashed marks match the fixed legend. | The badge showed +2 at update 17. All four clicks selected the right commands. The 3 and 400 update bars scaled exactly. The shorter commands had stems. |
+| Seek past an early release, then return to the start | An inline warning appears below the transport while details stay closed. Recovery removes the warning. | The unreachable fade showed the branch warning. Returning to zero restored the canvas position. |
+| Let Pruflas finish his line, then confirm | Playback holds with visible input guidance until confirmation. | The update stayed fixed for 200 ms. Confirm resumed playback and cleared the prompt. |
+| Replace a long seek with a shorter target and a different scene, step and pick a position | Only the last request advances. The frame matches direct playback and the canvas reports the selection. | The inherited scene reached update 3. Reopening the authored scene restored update zero. Two steps reproduced the reference frame and the pick emitted once for actor 0. |
+| Replay image presentations, a title reveal and an actor moved to slot 5 | Direct image launches accept the selected row. Title masks preserve transparency. The actor remains selectable. | Pan, echo, sprite and ribbon checks passed. The reveal matched the expected pixels and the live cast selected slot 5. |
+
+The seek controller yields between complete native updates. The 6 ms budget
+limits when another update may begin. It cannot interrupt one already drawing.
+
 ## Cutscene authoring checks (Wave 4.3A)
 
 Set `LORDLY_TEST_ROM` to a local US Rev 0 copy. Run the following Release checks.
