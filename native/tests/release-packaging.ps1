@@ -71,8 +71,8 @@ if ($Zip) {
     $archive = [IO.Compression.ZipFile]::Open($candidate, [IO.Compression.ZipArchiveMode]::Update)
     $packageName = [IO.Path]::GetFileNameWithoutExtension($Zip)
     try {
-        $archive.GetEntry("$packageName/platforms/qwindows.dll").Delete()
-        $entry = $archive.GetEntry("$packageName/FILES.sha256")
+        ($archive.Entries | Where-Object { $_.FullName.Replace('\', '/') -ceq "$packageName/platforms/qwindows.dll" } | Select-Object -First 1).Delete()
+        $entry = $archive.Entries | Where-Object { $_.FullName.Replace('\', '/') -ceq "$packageName/FILES.sha256" } | Select-Object -First 1
         $reader = [IO.StreamReader]::new($entry.Open())
         try { $manifest = $reader.ReadToEnd() } finally { $reader.Dispose() }
         $entry.Delete()
