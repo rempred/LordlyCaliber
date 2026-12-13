@@ -1,0 +1,32 @@
+#pragma once
+#include <QByteArray>
+#include <QJsonArray>
+#include <QString>
+#include <QStringList>
+#include <functional>
+
+namespace lordly {
+class Project;
+
+// Delivered on the build's calling thread. Consumers must marshal UI updates.
+// Stages measure completed work, not an estimate of remaining time.
+struct BuildProgress {
+    static constexpr int stageCount = 8;
+    int stage = 0;
+    QString title;
+    QString activity;
+    QStringList messages;
+    int completed = 0;
+    int total = 0; // Zero means the current operation has no measurable total.
+};
+using BuildProgressCallback = std::function<void(const BuildProgress &)>;
+struct BuildResult {
+    QByteArray image;
+    QStringList report;
+};
+BuildResult rebuild(const Project &project, const QString &toolsRoot, const QString &workDirectory,
+                    const BuildProgressCallback &progress = {}, QJsonArray *moduleInventory = nullptr,
+                    QJsonArray *stepInventory = nullptr);
+void exportRom(const Project &project, const BuildResult &build, const QString &path,
+               const BuildProgressCallback &progress = {});
+} // namespace lordly

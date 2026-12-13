@@ -1,21 +1,138 @@
-#include "rebuild/compiler.h"
 #include "engine/rom.h"
-#include <exception>
+#include "rebuild/compilation_cache.h"
+#include "rebuild/compiler.h"
+#include "rebuild/tu_patch_compiler.h"
+#include <QByteArray>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
-#include <QSet>
-#include <QtTest>
-#include <QTemporaryDir>
+#include <QMap>
 #include <QScopeGuard>
+#include <QSet>
+#include <QString>
+#include <QStringList>
+#include <QTemporaryDir>
+#include <QtTest>
+#include <exception>
 using namespace lordly;
 
 class CompilationCacheTests final : public QObject {
     Q_OBJECT
   private slots:
+    void boundedTuPatches() {
+        const auto tools = qEnvironmentVariable("LORDLY_N64_TOOLCHAIN");
+        if (tools.isEmpty())
+            QSKIP("Bundled N64 compiler required");
+        QTemporaryDir cache, first, second;
+        QVERIFY(cache.isValid() && first.isValid() && second.isValid());
+        const auto old = qgetenv("LORDLY_COMPILER_CACHE_DIR");
+        const auto disabled = qgetenv("LORDLY_DISABLE_COMPILER_CACHE");
+        const auto restore = qScopeGuard([&] {
+            qputenv("LORDLY_COMPILER_CACHE_DIR", old);
+            qputenv("LORDLY_DISABLE_COMPILER_CACHE", disabled);
+        });
+        qputenv("LORDLY_COMPILER_CACHE_DIR", cache.path().toUtf8());
+        qunsetenv("LORDLY_DISABLE_COMPILER_CACHE");
+
+        const QByteArray helper = R"(
+#include <common/types.h>
+#include <game/battle_predicates.h>
+u32 lc_offset(u32 n) { return n + sizeof(BattleRosterRecord); }
+int lc_flag(BattleRosterRecord *row) { return battle_actor_has_flag_4(row) + 1; }
+)";
+        const QByteArray caller = R"(
+#include <include/common/types.h>
+#include <game/battle_roster_types.h>
+extern u32 lc_offset(u32 n);
+u32 battle_command_previous_offset(s32 n) { return lc_offset(n) + sizeof(BattleRosterRecord); }
+)";
+        // Check the actual JAL operand in the linked MIPS code.
+        auto calls = [](const QByteArray &bytes, quint32 address) {
+            for (qsizetype i = 0; i + 4 <= bytes.size(); i += 4)
+                if (u32(bytes, i) == (0x0c000000U | ((address >> 2) & 0x03ffffffU)))
+                    return true;
+            return false;
+        };
+        Compiler cold(tools);
+        cold.authenticate();
+        TuPatch modulePatch{QStringLiteral("battle_command_previous_offset"),
+                            TuPatch::Allocation{0x80410000U, 256},
+                            {}};
+        const auto module = cold.compileTuPatch(helper, first.path(), "offset_module", modulePatch);
+        QCOMPARE(module.entries.value("lc_offset"), 0x80410000U);
+        QVERIFY(module.entries.contains("lc_flag"));
+        QVERIFY(calls(module.bytes, 0x801c8eb8U)); // TU binding for battle_actor_has_flag_4
+        TuPatch member{quint32(0x21ca18), {}, module.entries};
+        const auto built = cold.compileTuPatch(caller, first.path(), "offset_caller", member);
+        QCOMPARE(built.entries.value("battle_command_previous_offset"), 0x801d9748U);
+        QCOMPARE(built.bytes.size(), 112); // Next member starts at ROM 0x21ca88.
+        QVERIFY(calls(built.bytes, 0x80410000U));
+        QVERIFY(built.functionExtent < 112);
+        QCOMPARE(built.bytes.sliced(built.functionExtent),
+                 QByteArray(112 - built.functionExtent, 0));
+        QCOMPARE(cold.compiledUnits(), 2);
+
+        Compiler warm(tools);
+        warm.authenticate();
+        member.owner = modulePatch.owner;
+        QCOMPARE(warm.compileTuPatch(helper, second.path(), "offset_module", modulePatch).bytes,
+                 module.bytes);
+        QCOMPARE(warm.compileTuPatch(caller, second.path(), "offset_caller", member).bytes,
+                 built.bytes);
+        QCOMPARE(warm.reusedUnits(), 2);
+        QCOMPARE(warm.compiledUnits(), 0);
+        // The cache supplies artifacts only. Every request must still fit its allocation.
+        modulePatch.expansion->capacity = 4;
+        QVERIFY_THROWS_EXCEPTION(
+            Error, warm.compileTuPatch(helper, second.path(), "offset_module", modulePatch));
+        QCOMPARE(warm.reusedUnits(), 3);
+        modulePatch.expansion->capacity = 256;
+        modulePatch.expansion->address += 0x1000;
+        const auto moved = warm.compileTuPatch(helper, second.path(), "offset_module", modulePatch);
+        member.entries = moved.entries;
+        const auto relinked = warm.compileTuPatch(caller, second.path(), "offset_caller", member);
+        QVERIFY(calls(relinked.bytes, 0x80411000U));
+        QVERIFY(!calls(relinked.bytes, 0x80410000U));
+        auto edited = helper;
+        edited.replace("n + sizeof", "n + 10 + sizeof");
+        QVERIFY(warm.compileTuPatch(edited, second.path(), "offset_module", modulePatch).bytes !=
+                moved.bytes);
+        QCOMPARE(warm.compiledUnits(), 3);
+
+        // The second function in this 540-byte owner begins at byte 500.
+        const TuPatch local{quint32(0x3f758), {}, {}};
+        QCOMPARE(warm.compileTuPatch("void func_0003f758(void *p) {}", second.path(), "local_owner",
+                                     local)
+                     .bytes.size(),
+                 500);
+        const QByteArray displaced = "int first(void) { return 1; }\n" + caller;
+        QVERIFY_THROWS_EXCEPTION(
+            Error, warm.compileTuPatch(displaced, second.path(), "displaced", member));
+        const TuPatch tiny{QStringLiteral("boot_state_slot_noop_return_tail"), {}, module.entries};
+        const auto exact =
+            warm.compileTuPatch("int boot_state_slot_noop_return_tail(void) { return 7; }",
+                                second.path(), "tight", tiny);
+        QCOMPARE(exact.bytes, QByteArray::fromHex("03e0000824020007"));
+        const QByteArray large =
+            "extern int lc_offset(int);\n"
+            "int boot_state_slot_noop_return_tail(int n) { return lc_offset(n) + 1; }";
+        try {
+            warm.compileTuPatch(large, second.path(), "overflow", tiny);
+            QFAIL("Accepted a call and return in an eight-byte member");
+        } catch (const Error &e) {
+            QVERIFY(QString::fromUtf8(e.what()).contains("exceeds its owner allocation"));
+        }
+        modulePatch.expansion->address = 0x804ffff0U;
+        QVERIFY_THROWS_EXCEPTION(
+            Error, warm.compileTuPatch(helper, second.path(), "overlap", modulePatch));
+        modulePatch.expansion->address = 0x80500000U;
+        QVERIFY_THROWS_EXCEPTION(
+            Error, warm.compileTuPatch(helper, second.path(), "reserved", modulePatch));
+    }
+
     void retailMembers() {
         const auto tools = qEnvironmentVariable("LORDLY_N64_TOOLCHAIN");
         const auto path = qEnvironmentVariable("LORDLY_TEST_ROM");

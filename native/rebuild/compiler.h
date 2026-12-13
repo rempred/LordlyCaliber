@@ -1,28 +1,20 @@
 #pragma once
 #include "engine/project.h"
 #include "rebuild/compilation_cache.h"
+#include "rebuild/rebuild_pipeline.h"
+#include "rebuild/tu_patch_compiler.h"
 #include <QByteArray>
 #include <QJsonArray>
 #include <QJsonObject>
 #include <QMap>
 #include <QSet>
+#include <QString>
 #include <QStringList>
+#include <QtTypes>
 #include <QVector>
 #include <functional>
 
 namespace lordly {
-// Delivered on the build's calling thread. Consumers must marshal UI updates.
-// Stages measure completed work, not an estimate of remaining time.
-struct BuildProgress {
-    static constexpr int stageCount = 8;
-    int stage = 0;
-    QString title;
-    QString activity;
-    QStringList messages;
-    int completed = 0;
-    int total = 0; // Zero means the current operation has no measurable total.
-};
-using BuildProgressCallback = std::function<void(const BuildProgress &)>;
 struct CompiledAddressReference {
     QString symbol;
     quint32 highOffset = 0, lowOffset = 0;
@@ -81,6 +73,8 @@ class Compiler {
     // Maintained C adaptation with qualified original allocation and table layout.
     CompiledOwner compileQualifiedOwner(const QJsonObject &owner, const QString &directory,
                                         const QString &name) const;
+    CompiledModule compileTuPatch(const QByteArray &source, const QString &directory,
+                                  const QString &name, const TuPatch &patch) const;
     QByteArray assembleOwner(const QByteArray &source, const QString &directory,
                              const QString &name, quint32 address,
                              const QMap<QString, quint32> &symbols = {},
@@ -95,7 +89,8 @@ class Compiler {
                                const QString &name, quint32 address, const QString &section,
                                const QMap<QString, QByteArray> &headers,
                                const QMap<QString, quint32> &symbols, bool inlineReadOnlyData,
-                               const QJsonObject &fixedLayout) const;
+                               const QJsonObject &fixedLayout,
+                               const QString &tuIncludes = {}) const;
     void run(const QString &tool, const QStringList &args, const QString &directory) const;
     QString root_, nativeRoot_;
     mutable QJsonObject producerPlans_;
@@ -106,13 +101,4 @@ class Compiler {
     mutable QSet<QString> builtProjectModules_;
     QJsonArray *moduleInventory_ = nullptr;
 };
-struct BuildResult {
-    QByteArray image;
-    QStringList report;
-};
-BuildResult rebuild(const Project &project, const QString &toolsRoot, const QString &workDirectory,
-                    const BuildProgressCallback &progress = {}, QJsonArray *moduleInventory = nullptr,
-                    QJsonArray *stepInventory = nullptr);
-void exportRom(const Project &project, const BuildResult &build, const QString &path,
-               const BuildProgressCallback &progress = {});
 } // namespace lordly

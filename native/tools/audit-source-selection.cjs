@@ -14,6 +14,55 @@ function files(directory) {
   return fs.readdirSync(directory, {withFileTypes: true}).flatMap(entry =>
     entry.isDirectory() ? files(path.join(directory, entry.name)) : [path.join(directory, entry.name)]);
 }
+const relative = file => path.relative(native, file).replaceAll('\\', '/');
+
+// Ignore example text, comments, quoted operands and raw C++ string literals.
+// Keep newlines and offsets so each finding points to the original source.
+function assemblySites(file) {
+  const text = fs.readFileSync(file, 'utf8');
+  const code = text.replace(/R"(\w*)\([\s\S]*?\)\1"|\/\/[^\n]*|\/\*[\s\S]*?\*\/|"(?:\\[\s\S]|[^"\\])*"|'(?:\\[\s\S]|[^'\\])*'/g,
+    token => token.replace(/[^\n]/g, ' '));
+  const lines = text.split('\n');
+  const calls = /\b(assembleOwner|asm|__asm__?)\b\s*(?:(?:volatile|__volatile__?|goto|inline)\s*)*\(/g;
+  const sites = [];
+  for (const match of code.matchAll(calls)) {
+    const before = code.slice(0, match.index);
+    if (match[1] === 'assembleOwner' && /Compiler\s*::\s*$/.test(before)) continue;
+    const line = before.split('\n').length;
+    sites.push({file: relative(file), line, kind: match[1], text: lines[line - 1].trim()});
+  }
+  return sites;
+}
+
+function highAttackTable() {
+  const root = path.join(native, 'game/tools');
+  for (const file of ['high-attack-module.s', 'high-attack-references.json', 'high-attack-module.json',
+                      'high-attack.json', 'high-attack-references.c', 'high-attack-module.c']) {
+    const full = path.join(root, file);
+    if (!fs.existsSync(full)) continue;
+    let rows;
+    if (file.endsWith('.json')) {
+      const data = read(full);
+      const pairs = Array.isArray(data) ? data : data.references;
+      if (!pairs) continue;
+      rows = pairs.map(p => ({address: Number(p.address ?? p[0]), expected: Number(p.expected ?? p[1])}));
+    } else {
+      const text = fs.readFileSync(full, 'utf8');
+      const asm = file.endsWith('.s');
+      const table = asm ? text.split(/\.org\s+0x940\b/i)[1] : text.replace(/\/\/[^\n]*|\/\*[\s\S]*?\*\//g, '');
+      if (!table) continue;
+      const pair = asm ? /\.word\s+(0x[\da-f]+)\s*,\s*(0x[\da-f]+)/gi :
+        /\{\s*(0x[\da-f]+|\d+)[ul]*\s*,\s*(0x[\da-f]+|\d+)[ul]*\s*\}/gi;
+      rows = Array.from(table.matchAll(pair), m => ({address: Number(m[1]), expected: Number(m[2])}));
+      if (!asm && !rows.length) continue;
+    }
+    if (rows.length !== 546 || rows.some(row => !Number.isInteger(row.address) || !Number.isInteger(row.expected)))
+      throw Error('High Attack runtime reference census needs review in ' + file + ' (' + rows.length + ' of 546)');
+    return rows;
+  }
+  return [];
+}
+
 function main(args) {
   let decomp, stateFile, json = false, requireClean = false, requireWholeOwners = false;
   for (let i = 0; i < args.length; i++) {
@@ -60,7 +109,7 @@ function main(args) {
     const selection = owner.acceptedC ? 'compiled-c-with-bounded-hooks' : owner.cSource ?
       owner.cSourceClass === 'HYBRID_C' ? 'adapted-hybrid-c' : 'adapted-c' : owner.cFragment ? 'c-fragment-with-retained-owner' :
       'assembly-owner';
-    check(owner.name, owner.start, owner.size, selection, 'rebuild/promotion_runtime.cpp; rebuild/compiler.cpp',
+    check(owner.name, owner.start, owner.size, selection, 'rebuild/promotion_runtime.cpp; rebuild/rebuild_promotion.cpp',
       owner.acceptedC ? compiledSource(owner.start) : owner.cSource ? 'game/promotion/' + owner.cSource :
       'game/promotion/owners.json (generated instruction source)');
   }
@@ -70,7 +119,7 @@ function main(args) {
   for (const name of ['dispatcher', 'rewards']) {
     const owner = game('encounters/' + name + '.json');
     check(name, owner.start, owner.size, owner.acceptedC ? 'compiled-c-with-bounded-hooks' : 'assembly-owner',
-      name === 'dispatcher' ? 'rebuild/scenario_rates.cpp; rebuild/compiler.cpp; rebuild/custom_encounters.cpp' :
+      name === 'dispatcher' ? 'rebuild/scenario_rates.cpp; rebuild/rebuild_pipeline.cpp; rebuild/custom_encounters.cpp' :
         'rebuild/creature_rewards.cpp; rebuild/custom_encounters.cpp', owner.acceptedC ? compiledSource(owner.start) : 'game/encounters/' + name + '.s');
   }
   const effectsHeader = fs.readFileSync(path.join(native, 'engine/consumable_effects.h'), 'utf8');
@@ -84,18 +133,18 @@ function main(args) {
   if (!consumableOriginal || consumableOriginal.sourceSha256 !== consumableC.original.sourceSha256)
     throw Error('Consumable C provenance differs from accepted source');
   check('consumable effects', Number(effectsOffset[1]), Number(effectsSize[1]), 'adapted-c',
-    'rebuild/compiler.cpp', 'game/consumables/effects.c');
+    'rebuild/rebuild_pipeline.cpp', 'game/consumables/effects.c');
   const dataRules = new Set(['tactics', 'elements', 'weapons', 'soldierPopulation']);
   const acceptedRules = new Set(['recovery', 'fatigue', 'soldierMinimum', 'alignmentCap', 'restHealing',
     'deployment', 'deploymentMenu', 'deploymentMessage', 'resistance']);
   const ruleOwnerStart = {deployment: 0x10d1e8, deploymentMenu: 0x10d2b0, deploymentMessage: 0x120080, resistance: 0x23697c};
   for (const [name, owner] of Object.entries(game('tools/game-rules.json'))) {
     if (name === 'clock') {
-      check(name, owner.offset, owner.size, 'adapted-c', 'rebuild/compiler.cpp', 'game/tools/clock.c');
+      check(name, owner.offset, owner.size, 'adapted-c', 'rebuild/rebuild_pipeline.cpp', 'game/tools/clock.c');
       continue;
     }
     if (name === 'trainingXp') {
-      check(name, 0x2190ac, 964, 'adapted-c', 'rebuild/compiler.cpp', 'game/tools/experience.c');
+      check(name, 0x2190ac, 964, 'adapted-c', 'rebuild/rebuild_pipeline.cpp', 'game/tools/experience.c');
       continue;
     }
     if (name === 'goth') {
@@ -105,14 +154,14 @@ function main(args) {
     }
     check(name, owner.offset, owner.size, dataRules.has(name) ? 'data' :
       acceptedRules.has(name) ? 'compiled-c-with-bounded-hooks' :
-      name === 'reserve' ? 'new-editor-module' : 'assembly-owner', 'engine/game_rules.cpp; rebuild/compiler.cpp',
+      name === 'reserve' ? 'new-editor-module' : 'assembly-owner', 'engine/game_rules.cpp; rebuild/rebuild_pipeline.cpp',
       acceptedRules.has(name) ? compiledSource(ruleOwnerStart[name] ?? owner.offset) : 'game/tools/game-rules.json');
   }
   for (const [name, owner] of Object.entries(game('tools/status-effects.json')))
     check(name, owner.offset, owner.size, name === 'statusPoison' ? 'data' :
       ['statusAttributes', 'statusSleep', 'statusParalysis', 'statusWake', 'statusPowerUp', 'statusPowerDown'].includes(name)
         ? 'compiled-c-with-bounded-hooks' : 'assembly-owner',
-      'engine/status_rules.cpp; rebuild/compiler.cpp; rebuild/weapon_status.cpp',
+      'engine/status_rules.cpp; rebuild/rebuild_pipeline.cpp; rebuild/weapon_status.cpp',
       ['statusAttributes', 'statusSleep', 'statusParalysis', 'statusWake', 'statusPowerUp', 'statusPowerDown'].includes(name)
         ? compiledSource(owner.offset) : 'game/tools/status-effects.json');
   for (const owner of game('shops/owners.json').owners)
@@ -147,7 +196,7 @@ function main(args) {
       consumer, sourceOverride ?? compiledSource(Number(start[1])));
   }
   // Battle XP (func_002190AC) is compiled from accepted-derived C (experience.c).
-  check('battle XP owner', 0x2190ac, 964, 'adapted-c', 'rebuild/compiler.cpp', 'game/tools/experience.c');
+  check('battle XP owner', 0x2190ac, 964, 'adapted-c', 'rebuild/rebuild_pipeline.cpp', 'game/tools/experience.c');
   // Small extension entry/return hooks are not C-only either. Keep them
   // separate from the larger behavior adapters, but join every site to C.
   for (const [file, consumer, selection] of [
@@ -179,10 +228,19 @@ function main(args) {
     check('capacity suspend ' + owner.symbol, owner.start, owner.size, 'adapted-c',
       'rebuild/capacity_runtime.cpp', owner.adaptedSource);
   }
-  for (const file of ['capacity-predicates.json', 'capacity-extra.json'])
-    for (const site of game('scenarios/' + file).patches)
+  const embeddedAssembly = [], embeddedByFile = {};
+  for (const file of ['capacity-predicates.json', 'capacity-extra.json']) {
+    const source = 'game/scenarios/' + file;
+    embeddedByFile[file] = 0;
+    if (!fs.existsSync(path.join(native, source))) continue;
+    for (const site of read(path.join(native, source)).patches) {
+      if (!site.source || site.cSource || site.language === 'c') continue;
+      embeddedByFile[file]++;
+      embeddedAssembly.push({file: source, name: site.name, start: site.hook ?? site.site});
       check(site.name, site.hook ?? site.site, site.expected.length * 4, 'extension-hook',
-        'rebuild/capacity_runtime.cpp', 'game/scenarios/' + file);
+        'rebuild/capacity_runtime.cpp', source);
+    }
+  }
 
   // Explicit census: new assembly files cannot silently inherit an exemption.
   // These are authored hooks/register adapters, display-list data or new editor
@@ -199,50 +257,73 @@ tools/chaos-module.s tools/chaos-title-list.s tools/display-hook.s tools/high-at
 tools/high-attack-hooks.s tools/high-attack-module.s tools/luck-bootstrap.s tools/luck-module.s
 tools/luck-templates.s tools/reserve-xp.s`.split(/\s+/));
   const whole = new Set(checks.map(row => row.source).filter(value => value.endsWith('.s')).map(value => value.slice(5)));
-  const assembly = files(path.join(native, 'game')).filter(file => file.endsWith('.s')).map(file => {
+  const gameFiles = files(path.join(native, 'game'));
+  const assembly = gameFiles.filter(file => /\.s$/i.test(file)).map(file => {
     const relative = path.relative(path.join(native, 'game'), file).replaceAll('\\', '/');
     return {file: 'game/' + relative, sha256: digest(fs.readFileSync(file)),
       classification: whole.has(relative) ? 'owner-checked-above' :
         fragments.has(relative) ? 'patch-adapter-or-new-module' : 'unclassified'};
   });
-  const callSites = files(path.join(native, 'rebuild')).filter(file => file.endsWith('.cpp')).flatMap(file =>
-    fs.readFileSync(file, 'utf8').split('\n').flatMap((text, i) => text.includes('assembleOwner(') && !text.includes('Compiler::assembleOwner(') ?
-      [{file: path.relative(native, file).replaceAll('\\', '/'), line: i + 1, text: text.trim()}] : []));
+  const sites = [...gameFiles.filter(file => file.endsWith('.c')),
+    ...files(path.join(native, 'rebuild')).filter(file => file.endsWith('.cpp'))].flatMap(assemblySites);
+  const callSites = sites.filter(site => site.kind === 'assembleOwner');
+  const cliCalls = callSites.filter(site => site.file === 'rebuild/user_patches.cpp');
+  const editorCalls = callSites.filter(site => site.file !== 'rebuild/user_patches.cpp');
+  // Only exact copies of the authenticated Decomp sources are upstream.
+  const imported = new Map(accepted.map(t => ['game/accepted/library/' + t.source, t.sourceSha256.toUpperCase()]));
+  const inlineAssembly = sites.filter(site => site.kind !== 'assembleOwner').map(site => ({
+    ...site, upstream: imported.has(site.file) &&
+      imported.get(site.file) === digest(fs.readFileSync(path.join(native, site.file)))
+  }));
+  const upstreamInline = inlineAssembly.filter(site => site.upstream).length;
+  const ledger = {
+    assemblyFiles: assembly.length, embeddedRecords: embeddedAssembly.length, embeddedByFile,
+    inlineSites: inlineAssembly.length, upstreamInline, editorInline: inlineAssembly.length - upstreamInline,
+    editorCalls: editorCalls.length, cliCalls: cliCalls.length
+  };
+  ledger.editorTotal = ledger.assemblyFiles + ledger.embeddedRecords + ledger.editorInline + ledger.editorCalls;
   evidence.assertStable();
   const gaps = checks.filter(row => row.gap);
   const partialWithC = checks.filter(row => row.selection === 'instruction-patch' && row.alternatives.length);
   const hooksWithC = checks.filter(row => row.selection === 'extension-hook' && row.alternatives.length);
   const unknown = assembly.filter(row => row.classification === 'unclassified');
-  const highAttackText = fs.readFileSync(path.join(native, 'game/tools/high-attack-module.s'), 'utf8');
-  const highAttackReferences = [...highAttackText.slice(highAttackText.indexOf('.org 0x940')).matchAll(/\.word (0x[0-9a-f]+),(0x[0-9a-f]+)/gi)]
-    .map(m => ({address: Number(m[1]), expected: Number(m[2])}));
-  if (highAttackReferences.length !== 546) throw Error('High Attack runtime reference census needs review');
+  const highAttackReferences = highAttackTable();
   const capacityHooks = checks.filter(row => row.selection === 'extension-hook' &&
     row.consumer === 'rebuild/capacity_runtime.cpp');
   const coveredCapacityHooks = capacityHooks.filter(row => row.alternatives.length);
   const deferredGroups = [
     {name: 'Expanded capacity', reason: `${coveredCapacityHooks.length} of ${capacityHooks.length} entry/return hooks overlap accepted C. Compiler-derived settlement data relocations are preserved separately.`},
-    {name: 'High Attack and animation overrides', reason: 'High Attack also changes 546 runtime references in mixed C/assembly owners. Animation overrides share constructor 0021CBC4 and its fixed register/continuation contract.'}
+    {name: 'High Attack and animation overrides', reason: 'Animation overrides share constructor 0021CBC4 and its fixed register/continuation contract.'}
   ];
   const result = {generator: 'native/tools/audit-source-selection.cjs',
-    status: gaps.length || unknown.length ? 'gaps-found' : partialWithC.length || hooksWithC.length ? 'partial-c-migrations-remain' : 'no-catalogued-gaps',
+    status: gaps.length || unknown.length ? 'gaps-found' : partialWithC.length || hooksWithC.length || ledger.editorTotal ? 'partial-c-migrations-remain' : 'no-catalogued-gaps',
     fingerprint: state.fingerprint, verifiedAt: state.verifiedAt,
     evidence: {pureOwners: accepted.filter(t => t.sourceClass === 'PURE_C').length,
       hybridOwners: accepted.filter(t => t.sourceClass === 'HYBRID_C').length, authenticatedFiles: authenticated.size},
-    scope: 'Native export owner catalogs, game/status-rule instruction emitters, artwork adapters, affinity/persuasion lookups, tool/animation/capacity/Pak extension hooks, bundled assembly census and rebuild assembleOwner call sites. Whole-owner gaps, partial C-covered adapters and extension hooks are reported separately; --require-clean includes all three, while --require-whole-owners retains the narrower historical gate. Static selection audit, not a ROM execution test or a semantic replacement proof.',
-    gaps, partialWithC, hooksWithC, checks, assembly, callSites, deferredGroups, highAttackReferences, unclassifiedAssembly: unknown};
+    scope: 'Static source selection and assembly inventory. The Editor total counts files, JSON records, inline sites and assembly calls. Imported Decomp sites and user CLI calls are listed separately.',
+    gaps, partialWithC, hooksWithC, checks, assembly, embeddedAssembly, inlineAssembly, callSites,
+    editorCalls, cliCalls, ledger, deferredGroups, highAttackReferences, unclassifiedAssembly: unknown};
   if (json) console.log(JSON.stringify(result, null, 2));
   else {
     console.log(`Accepted evidence: ${state.fingerprint.slice(0, 8)}; ${result.evidence.pureOwners} PURE_C / ${result.evidence.hybridOwners} HYBRID_C owners.`);
     console.log(`Whole-owner assembly gaps: ${gaps.length}; assembly files: ${assembly.length}; unclassified: ${unknown.length}.`);
     console.log(`Partial instruction adapters inside accepted C: ${partialWithC.length}. These are not reported as converted.`);
     console.log(`Extension hook sites inside accepted C: ${hooksWithC.length}. These retain assembly ABI bridges.`);
-    for (const row of gaps) console.log(`${hex(row.start)} ${row.name}: ${row.alternatives.map(t => t.sourceClass + ' ' + t.symbol).join(', ')} — ${row.consumer}`);
-    for (const row of partialWithC) console.log(`Partial ${hex(row.start)} ${row.name}: ${row.alternatives.map(t => t.symbol).join(', ')} — ${row.consumer}`);
+    for (const row of gaps) console.log(`${hex(row.start)} ${row.name}: ${row.alternatives.map(t => t.sourceClass + ' ' + t.symbol).join(', ')} - ${row.consumer}`);
+    for (const row of partialWithC) console.log(`Partial ${hex(row.start)} ${row.name}: ${row.alternatives.map(t => t.symbol).join(', ')} - ${row.consumer}`);
+    for (const row of unknown) console.error('Unclassified assembly file: ' + row.file);
+    console.log('Assembly ledger');
+    console.log(`  Game .s files: ${ledger.assemblyFiles} (${unknown.length} unclassified)`);
+    const records = Object.entries(embeddedByFile).map(([file, n]) => `${file} ${n}`).join(', ');
+    console.log(`  Embedded capacity assembly records: ${ledger.embeddedRecords} (${records})`);
+    console.log(`  Inline asm sites: ${ledger.inlineSites} (${ledger.editorInline} Editor, ${upstreamInline} verified Decomp)`);
+    console.log(`  assembleOwner calls: ${callSites.length} (${ledger.editorCalls} Editor, ${ledger.cliCalls} user CLI patch.put)`);
+    console.log(`  Editor total: ${ledger.editorTotal} | All game sources including upstream: ${ledger.editorTotal + upstreamInline}`);
+    console.log('High Attack runtime references: ' + (highAttackReferences.length || 'no table present'));
     console.log(result.scope);
   }
-  if ((requireClean || requireWholeOwners) && (gaps.length || unknown.length) ||
-      requireClean && (partialWithC.length || hooksWithC.length)) process.exitCode = 2;
+  if (unknown.length || ((requireClean || requireWholeOwners) && gaps.length) ||
+      (requireClean && (partialWithC.length || hooksWithC.length || ledger.editorTotal))) process.exitCode = 2;
 }
 try { main(process.argv.slice(2)); }
 catch (error) { console.error(error.message); process.exitCode = 1; }
