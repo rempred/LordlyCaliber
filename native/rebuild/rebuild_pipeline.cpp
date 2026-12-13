@@ -1,4 +1,6 @@
+#include "rebuild/training_runtime.h"
 #include "rebuild/rebuild_pipeline.h"
+#include "rebuild/tu_patch_compiler.h"
 #include "engine/action_text.h"
 #include "engine/animation_routes.h"
 #include "engine/art_resource_links.h"
@@ -646,12 +648,9 @@ void RebuildPipeline::addEncountersAndExperience() {
                 const auto baseSyms = baseOwner["symbols"].toObject();
                 for (auto it = baseSyms.begin(); it != baseSyms.end(); ++it)
                     symbols.insert(it.key(), quint32(it.value().toDouble()));
-                // The maintained XP adaptation still uses the original helper names.
-                for (const auto &[legacy, current] : QMap<QString, QString>{
-                         {"func_0020BF7C", "battle_get_clash_flag_08"},
-                         {"func_0020BF8C", "battle_get_session_flags"},
-                         {"func_0020F9AC", "battle_side_zero_squad_has_item"}}.asKeyValueRange())
-                    if (symbols.contains(current)) symbols.insert(legacy, symbols.value(current));
+                headers.insert(gameHeaders({"game/battle_scene.h", "game/battle_clash.h"}));
+                symbols["g_battle_side0_source"] = 0x801976dc;
+                symbols["g_battle_scene_context"] = 0x801ce8bc;
                 symbols.insert("lc_xp_small_weight", 0x801e66d0u);
                 symbols.insert("lc_xp_large_weight", 0x801e66d8u);
                 symbols.insert("lc_xp_settings",
@@ -659,7 +658,7 @@ void RebuildPipeline::addEncountersAndExperience() {
                 const auto compiled = compiler.compileModule(
                     readBuildFile(":/game/tools/experience.c"), directory, "experience_owner",
                     ToolSettings::experienceOwnerAddress, headers, symbols);
-                if (compiled.entries.value("func_002190AC") != ToolSettings::experienceOwnerAddress)
+                if (compiled.entries.value("battle_experience_award") != ToolSettings::experienceOwnerAddress)
                     throw Error("Compiled experience entry differs from its retail address");
                 ownerBytes = ToolSettings::wrapCompiledExperience(compiled.bytes, percent, bonus);
                 if (sha256(ownerBytes.first(ToolSettings::experienceFooterOffset)) !=
@@ -912,9 +911,11 @@ void RebuildPipeline::addClassRuntime() {
         if (p.rom().revision() == 0 &&
             !(p.promotion() && (p.promotion()->expanded || p.promotion()->modified())) &&
             p.manifest().value("records").toObject().value("classes").toObject().size() > 0) {
-            // The standalone army_org_get_class_change_family adaptation retains its own artifact name.
-            const QString getter = ":/game/accepted/func_000bbd50.c";
-            auto function = compiler.compile(readBuildFile(getter), directory, QFileInfo(getter).baseName(), 0x801cf2f0, ".text");
+            TuPatch getter{quint32(0xbbd50)};
+            getter.headers["class_menu_config.h"] = readBuildFile(":/game/promotion/class_menu_config.h");
+            getter.data["lc_class_lines"] = 0x801ef2cc;
+            const auto function = compiler.compileTuPatch(classPatchSource(0xbbd50), directory,
+                                                          "func_000bbd50", getter).bytes;
             if (function.size() != 0x30 || function != p.rom().bytes().mid(0xbbd50, 0x30))
                 throw Error("Source-built class-family getter differs from the loaded ROM; this "
                             "runtime needs its own source owner");
@@ -958,12 +959,8 @@ void RebuildPipeline::addScenariosAndStory() {
                 bool independentTraining=false;
                 for(const auto &row:p.training()->entries()) independentTraining|=independentSquad(row.squad);
                 if(independentTraining) {
-                    const QMap<QString,quint32> symbols{{"load_resource",0x8009dbb8},{"resource_size",0x8009daf4},
-                        {"free_resource",0x800712c4},{"load_archive",0x8007acb0},{"copy_bytes",0x80080998},
-                        {"clear_bytes",0x80093380},{"construct_member",0x801d0840},{"prepare_battle",0x80172394},
-                        {"set_mode",0x8017223c},{"release_battle",0x801707f4}};
                     const auto code=compiler.compileModule(readBuildFile(":/game/tools/training-constructor.c"),directory,
-                        "training_constructor",0x801d0a8c,{},symbols).fitOwner(0xa5c);
+                        "training_constructor",0x801d0a8c,trainingHeaders(),trainingSymbols()).fitOwner(0xa5c);
                     const auto original=image.mid(0x23a5ec,0xa5c);
                     if(original!=code && sha256(original)!=QByteArray("0c893885b08c8c8a42810d57327bd7c86fbaca2dbdd286c1599868903563721c"))
                         throw Error("Training constructor has an unknown modification");
@@ -1244,7 +1241,21 @@ void RebuildPipeline::addGameRules() {
                 if (image.mid(owner.offset, owner.size) != p.rom().bytes().mid(owner.offset, owner.size))
                     throw Error("Another rebuild owner overlaps the " + owner.name + " rule");
                 QByteArray bytes;
-                if (owner.name == "clock") {
+                if (owner.name == "reserve" && !owner.data) {
+                    const auto module = compiler.compileModule(
+                        readBuildFile(":/game/tools/reserve-xp.c"), directory, "reserve_xp",
+                        owner.address + 16, gameHeaders({"common/types.h", "game/army_records.h",
+                                                        "game/character_record.h"}),
+                        {{"lc_reserve_settings", owner.address}, {"award_mission_item", 0x801dc720},
+                         {"character_apply_level_up", 0x8016eba4}, {"g_squad_records", 0x801971f0},
+                         {"g_player_character_records", 0x80193bc0}});
+                    if (module.entries.value("lc_reserve_entry") != owner.address + 16)
+                        throw Error("Reserve XP entry moved outside its configuration header");
+                    bytes = QByteArray(16, 0);
+                    bytes.replace(0, 8, "LCRESXP1");
+                    put32(bytes, 8, p.tools()->gameRules().value("reserveXp"));
+                    bytes += module.fitOwner(owner.size - 16);
+                } else if (owner.name == "clock") {
                     const auto &rules = p.tools()->gameRules();
                     const int day = rules.value("dayLength") * 60 / 100;
                     const int night = rules.value("nightLength") * 60 / 100;
@@ -1279,8 +1290,7 @@ void RebuildPipeline::addGameRules() {
                     }
                 } else bytes = owner.compiledRecovery ? compileStatusRecovery(owner, compiler, directory) : owner.data
                     ? compiler.compileData(owner.expected, directory, "rule_" + owner.name)
-                    : compiler.assembleOwner(owner.source, directory, "rule_" + owner.name,
-                                             owner.address, owner.symbols, true);
+                    : throw Error("Missing C owner for rule " + owner.name);
                 if (bytes.size() != owner.size || (!owner.expected.isEmpty() && bytes != owner.expected))
                     throw Error("Compiled game rule exceeds or differs from its authored allocation: " + owner.name);
                 image.replace(owner.offset, owner.size, bytes);

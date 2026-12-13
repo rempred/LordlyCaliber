@@ -3,7 +3,9 @@
  * The exporter supplies the exact data extent and links the original services.
  */
 #include "class_runtime_config.h"
-typedef unsigned int u32;
+#include "common/types.h"
+extern u8 lc_class_data_start[], lc_reclaimed_classes[];
+extern u8 lc_old_appearances[], lc_old_names[];
 void lc_original_heap_init(u32, u32);
 void lc_original_pool_add(u32, u32);
 void lc_original_secondary_reset(void);
@@ -18,10 +20,10 @@ extern unsigned char lc_class_data_end[];
 static void add_reclaimed_storage(void)
 {
 #if LC_RECLAIM_SIZE != 0
-    lc_original_pool_add(LC_RECLAIM_START, LC_RECLAIM_SIZE);
+    lc_original_pool_add((u32)lc_reclaimed_classes, LC_RECLAIM_SIZE);
 #endif
-    lc_original_pool_add(0x8018ECE0U, 0x3D0);
-    lc_original_pool_add(0x8018FEC0U, 0x4B0);
+    lc_original_pool_add((u32)lc_old_appearances, 0x3D0);
+    lc_original_pool_add((u32)lc_old_names, 0x4B0);
 }
 
 void lc_heap_reset(u32 start, u32 size)
@@ -34,8 +36,8 @@ void lc_heap_reset(u32 start, u32 size)
     lc_original_heap_init((u32)lc_class_data_end,
                           start + size - (u32)lc_class_data_end);
     add_reclaimed_storage();
-    if (start < 0x80243DB0U)
-        lc_original_pool_add(start, 0x80243DB0U - start);
+    if (start < (u32)lc_class_data_start)
+        lc_original_pool_add(start, (u32)lc_class_data_start - start);
 }
 
 void lc_secondary_reset(void)
@@ -46,7 +48,7 @@ void lc_secondary_reset(void)
 
 void lc_boot_classes(u32 start, u32 size)
 {
-    lc_dma_read(LC_ROM_DATA, (void *)0x80243DB0U, LC_RESERVED_BYTES);
+    lc_dma_read(LC_ROM_DATA, lc_class_data_start, LC_RESERVED_BYTES);
 #ifdef LC_USER_EXT
     lc_load_user_ext();
 #endif

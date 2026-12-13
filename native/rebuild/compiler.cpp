@@ -4,6 +4,7 @@
 #include "engine/project.h"
 #include "engine/rom.h"
 #include <QByteArray>
+#include <QChar>
 #include <QDir>
 #include <QFileInfo>
 #include <QJsonArray>
@@ -111,7 +112,8 @@ CompiledModule Compiler::compileModule(const QByteArray &source, const QString &
 }
 QByteArray CompiledModule::fitOwner(qsizetype size) const {
     if (size < 0 || size < functionExtent || !functionExtent)
-        throw Error("Compiled function exceeds its owner allocation");
+        throw Error(QString("Compiled function at 0x%1 requires %2 bytes in a %3-byte owner")
+                        .arg(address, 8, 16, QChar('0')).arg(functionExtent).arg(size));
     for (qsizetype offset = size; offset < bytes.size(); ++offset)
         if (bytes[offset] != 0)
             throw Error("Nonzero compiled bytes outside the function owner");

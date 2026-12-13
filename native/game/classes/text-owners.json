@@ -20,14 +20,16 @@
     {
       "start": 353488,
       "size": 548,
-      "entry": true,
-      "retailSha256": "b9a581cf4bdd0c4f6b83a9270cef4d21827469b0dfd82608f8bd411da0a654c5"
+      "extent": 548,
+      "retailSha256": "b9a581cf4bdd0c4f6b83a9270cef4d21827469b0dfd82608f8bd411da0a654c5",
+      "compiledSha256": "92b60bd74f407138ab8cfe3eb0b92349ebfc06af5ef5ecfb452609a830025995"
     },
     {
       "start": 1434776,
       "size": 472,
-      "immediate": 224,
-      "retailSha256": "e7bf5e93c23e39ce91a10b7a7513f401de16bcc75fba051e851be83ca534195e"
+      "extent": 468,
+      "retailSha256": "e7bf5e93c23e39ce91a10b7a7513f401de16bcc75fba051e851be83ca534195e",
+      "compiledSha256": "d9df801cea79b39878ef6e1a66bb666be68aa0c3501c7050f85208c1dd5b6ed6"
     }
   ]
 }

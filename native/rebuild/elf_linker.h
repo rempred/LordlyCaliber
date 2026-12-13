@@ -16,7 +16,7 @@ QByteArray extractTuPart(const QByteArray &linked, const QJsonObject &plan,
                          const QJsonObject &part, const QString &symbol);
 CompiledModule readLinkedModule(const QString &directory, const QString &name, quint32 address,
                                 const QByteArray &bytes, const QMap<QString, quint32> &symbols,
-                                bool inlineReadOnlyData);
+                                bool inlineReadOnlyData, bool verifiedTables = false);
 void readExpansionSymbols(CompiledModule &result, const QByteArray &elf, const QString &name,
                           bool assemblyInput);
 } // namespace lordly

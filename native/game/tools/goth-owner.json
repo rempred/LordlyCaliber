@@ -187,8 +187,8 @@
     "size": 2832,
     "address": 2149468592,
     "source": "tools/goth-settlement.c",
-    "sourceSha256": "be016c9251c3ce1b87a76b002919620b126c591d0301e2a80e70e0047b794dd8",
-    "sha256": "3f94a43631c2e2d2342b0fc80ff84eac45dd925f3996255965a8829d68d6179d",
+    "sourceSha256": "79623f63011e2c8563c0f0b5cfc9e1d6234db621a5857e33d5dbb08b2fc48951",
+    "sha256": "a16aa8a03b2ecce2a8efce4b54431636d3bb95e6a28d8a879ac06cb875e2fa11",
     "padToOwner": true,
     "headers": [
       {
@@ -200,6 +200,16 @@
         "name": "game/battle_clash.h",
         "source": "accepted/library/include/game/battle_clash.h",
         "sha256": "559116428f5c2b42f6e65ce4c228ed94b12fd5322beb2aab9453de0796f92ff0"
+      },
+      {
+        "name": "game/character_record.h",
+        "source": "accepted/library/include/game/character_record.h",
+        "sha256": "b38389b17c75f007c8af1cd336aeb18df98c8c3d910290c2da9d470ebc9dedc5"
+      },
+      {
+        "name": "game/map_unit.h",
+        "source": "accepted/library/include/game/map_unit.h",
+        "sha256": "779663efac7da1a6f8f5a697f0c16e9632f9f3382ddc63595c771f6e5db7527f"
       },
       {
         "name": "game/ovl03_terrain_height.h",
@@ -232,6 +242,11 @@
         "sha256": "69edf712b4b797d5f506095df3cad1d66a5a9a038b2e5052468591bd2aba7c93"
       },
       {
+        "name": "game/stage_site.h",
+        "source": "accepted/library/include/game/stage_site.h",
+        "sha256": "fcb2e07657a7314395a517d363bcafbd4f72da1cde9d89c02d2284cbad701219"
+      },
+      {
         "name": "game/unit_cleanup.h",
         "source": "accepted/library/include/game/unit_cleanup.h",
         "sha256": "5d51de1e99f619bd76e3976693aa093ff1b17279102ba553b2c40c046ebd3120"
@@ -259,15 +274,12 @@
       "func_00127154": 2149394964,
       "func_000F315C": 2149213180,
       "D_8018F58C": 2149119372,
-      "func_0010D484": 2149289284,
+      "stage_map_begin_camera_action": 2149289284,
       "D_801F365D": 2149529181,
       "D_801F0DE0": 2149518816,
       "D_801F369C": 2149529244,
       "D_801F0D80": 2149518720,
       "func_00139DC0": 2149471872,
-      "func_00139D74": 2149471796,
-      "stage_site_is_hq_liberated": 2149471560,
-      "stage_is_protagonist_alive": 2149471656,
       "overlay_b_icache_text_start": 2149666688,
       "overlay_b_icache_data_start": 2149672928,
       "overlay_b_dcache_data_start": 2149672928,
@@ -277,10 +289,9 @@
       "overlay_b_dma_rom_end": 1723408,
       "overlay_b_bss_start": 2149674864,
       "overlay_b_bss_end": 2149674896,
-      "func_00130C2C": 2149434604,
+      "stage_site_find_boss_location": 2149434604,
       "func_0012EA80": 2149425984,
       "func_0005c090": 2149081488,
-      "stage_is_boss_defeated": 2149471440,
       "overlay_c_icache_text_start": 2149666688,
       "overlay_c_icache_data_start": 2149696048,
       "overlay_c_dcache_data_start": 2149696048,
@@ -301,16 +312,49 @@
       "func_800EA6B0": 2148443824,
       "D_8018F481": 2149119105,
       "func_800EA6C8": 2148443848,
+      "D_801F0D28": 2149518632,
+      "D_801F0D2C": 2149518636,
+      "D_801952A4": 2149143204,
+      "D_801F1070": 2149519472,
+      "g_stage_site_records": 2149142988,
+      "D_80193BC0_copy": 2149137344,
+      "D_8018F481_check1": 2149119105,
+      "D_801975DA": 2149152218,
+      "D_80195560_copy": 2149143904,
+      "g_stage_clock_hour": 2149149228,
+      "D_801F0E0C": 2149518860,
+      "g_stage_clock_minute": 2149149230,
+      "D_801F0E0D": 2149518861,
+      "stage_is_boss_defeated": 2149471440,
+      "stage_site_is_hq_liberated": 2149471560,
+      "stage_is_protagonist_alive": 2149471656,
+      "func_00139D74": 2149471796,
       "lc_goth_settings": 2149471432,
       "lc_goth_drops": 2149136056,
-      "lc_goth_pointers": 2149518512,
       "lc_settlement_award": 2149435168,
-      "lc_invalidate_i": 2148073664,
-      "lc_invalidate_d": 2148073488,
-      "lc_dma": 2148129360,
+      "lc_reserve_buffer": 2152464384,
       "lc_reserve_entry": 2152464400,
-      "stage_map_begin_camera_action": 2149289284,
-      "stage_site_find_boss_location": 2149434604
+      "g_outcome": 2149518816,
+      "g_bounds": 2149518744,
+      "g_results": 2149697344,
+      "g_payments": 2149482000,
+      "g_camera_owner": 2149234768,
+      "g_stage_id": 2149119105,
+      "g_stage_flags": 2149529181,
+      "g_map_id": 2148432569,
+      "g_tick_rate": 2148441107,
+      "g_chaos_frame": 2149136041,
+      "g_camera_flags": 2149519034,
+      "g_site_flags": 2149143240,
+      "g_cells": 2149529116,
+      "g_site_members": 2149143236,
+      "g_site_member_count": 2149143233,
+      "g_event_pan": 2149518720,
+      "g_event_height": 2149529244,
+      "g_event_camera": 2149119372,
+      "g_active_event": 2149529104,
+      "g_result_audio": 2148446384,
+      "g_result_audio_state": 2148446428
     },
     "tables": [
       {
@@ -318,53 +362,45 @@
         "address": 2149516040,
         "offset": 0,
         "size": 124,
-        "sha256": "4da34cfb81eb995963ecd3191a2e1f5d0ce97fd6ecab06f08169d40f81390b0e"
+        "sha256": "43763b85a127f38118b03c607e71b752a735ddf456b254be4a23e1abd25d8622"
       }
     ],
     "capacityReferences": [
       {
-        "high": 108,
-        "low": 112,
-        "group": "pointers",
-        "addend": 120,
-        "highWord": 1006796831,
-        "lowWord": 2353138984
-      },
-      {
-        "high": 132,
-        "low": 136,
+        "high": 636,
+        "low": 640,
         "group": "pointers",
         "addend": 120,
         "highWord": 1007714335,
         "lowWord": 638586152
       },
       {
-        "high": 948,
-        "low": 956,
+        "high": 1324,
+        "low": 1328,
         "group": "pointers",
         "addend": 0,
-        "highWord": 1006927903,
-        "lowWord": 2357464240
+        "highWord": 1007190047,
+        "lowWord": 621284528
       },
       {
-        "high": 2140,
-        "low": 2144,
+        "high": 2300,
+        "low": 2304,
         "group": "drops",
         "addend": 0,
         "highWord": 1006862361,
         "lowWord": 2489530040
       },
       {
-        "high": 2176,
-        "low": 2180,
+        "high": 2344,
+        "low": 2348,
         "group": "drops",
         "addend": 2,
-        "highWord": 1006796825,
-        "lowWord": 2487367354
+        "highWord": 1006862361,
+        "lowWord": 2489530042
       },
       {
-        "high": 2456,
-        "low": 2460,
+        "high": 2620,
+        "low": 2624,
         "group": "drops",
         "addend": 0,
         "highWord": 1006731289,
@@ -377,8 +413,8 @@
     "size": 2832,
     "address": 2149468592,
     "source": "tools/goth-settlement.c",
-    "sourceSha256": "be016c9251c3ce1b87a76b002919620b126c591d0301e2a80e70e0047b794dd8",
-    "sha256": "81a276daa844c5a9b1a67f739648923ff4f1e533329b9113a8652a1ddb394b45",
+    "sourceSha256": "79623f63011e2c8563c0f0b5cfc9e1d6234db621a5857e33d5dbb08b2fc48951",
+    "sha256": "6d550700c1c5feeb766090dc3a06a1f45368cdccd1e748ab49053aa1ecf470fe",
     "padToOwner": true,
     "headers": [
       {
@@ -390,6 +426,16 @@
         "name": "game/battle_clash.h",
         "source": "accepted/library/include/game/battle_clash.h",
         "sha256": "559116428f5c2b42f6e65ce4c228ed94b12fd5322beb2aab9453de0796f92ff0"
+      },
+      {
+        "name": "game/character_record.h",
+        "source": "accepted/library/include/game/character_record.h",
+        "sha256": "b38389b17c75f007c8af1cd336aeb18df98c8c3d910290c2da9d470ebc9dedc5"
+      },
+      {
+        "name": "game/map_unit.h",
+        "source": "accepted/library/include/game/map_unit.h",
+        "sha256": "779663efac7da1a6f8f5a697f0c16e9632f9f3382ddc63595c771f6e5db7527f"
       },
       {
         "name": "game/ovl03_terrain_height.h",
@@ -422,6 +468,11 @@
         "sha256": "69edf712b4b797d5f506095df3cad1d66a5a9a038b2e5052468591bd2aba7c93"
       },
       {
+        "name": "game/stage_site.h",
+        "source": "accepted/library/include/game/stage_site.h",
+        "sha256": "fcb2e07657a7314395a517d363bcafbd4f72da1cde9d89c02d2284cbad701219"
+      },
+      {
         "name": "game/unit_cleanup.h",
         "source": "accepted/library/include/game/unit_cleanup.h",
         "sha256": "5d51de1e99f619bd76e3976693aa093ff1b17279102ba553b2c40c046ebd3120"
@@ -449,15 +500,12 @@
       "func_00127154": 2149394964,
       "func_000F315C": 2149213180,
       "D_8018F58C": 2149119372,
-      "func_0010D484": 2149289284,
+      "stage_map_begin_camera_action": 2149289284,
       "D_801F365D": 2149529181,
       "D_801F0DE0": 2149518816,
       "D_801F369C": 2149529244,
       "D_801F0D80": 2149518720,
       "func_00139DC0": 2149471872,
-      "func_00139D74": 2149471796,
-      "stage_site_is_hq_liberated": 2149471560,
-      "stage_is_protagonist_alive": 2149471656,
       "overlay_b_icache_text_start": 2149666688,
       "overlay_b_icache_data_start": 2149672928,
       "overlay_b_dcache_data_start": 2149672928,
@@ -467,10 +515,9 @@
       "overlay_b_dma_rom_end": 1723408,
       "overlay_b_bss_start": 2149674864,
       "overlay_b_bss_end": 2149674896,
-      "func_00130C2C": 2149434604,
+      "stage_site_find_boss_location": 2149434604,
       "func_0012EA80": 2149425984,
       "func_0005c090": 2149081488,
-      "stage_is_boss_defeated": 2149471440,
       "overlay_c_icache_text_start": 2149666688,
       "overlay_c_icache_data_start": 2149696048,
       "overlay_c_dcache_data_start": 2149696048,
@@ -491,16 +538,49 @@
       "func_800EA6B0": 2148443824,
       "D_8018F481": 2149119105,
       "func_800EA6C8": 2148443848,
+      "D_801F0D28": 2149518632,
+      "D_801F0D2C": 2149518636,
+      "D_801952A4": 2149143204,
+      "D_801F1070": 2149519472,
+      "g_stage_site_records": 2149142988,
+      "D_80193BC0_copy": 2149137344,
+      "D_8018F481_check1": 2149119105,
+      "D_801975DA": 2149152218,
+      "D_80195560_copy": 2149143904,
+      "g_stage_clock_hour": 2149149228,
+      "D_801F0E0C": 2149518860,
+      "g_stage_clock_minute": 2149149230,
+      "D_801F0E0D": 2149518861,
+      "stage_is_boss_defeated": 2149471440,
+      "stage_site_is_hq_liberated": 2149471560,
+      "stage_is_protagonist_alive": 2149471656,
+      "func_00139D74": 2149471796,
       "lc_goth_settings": 2149471432,
       "lc_goth_drops": 2149136056,
-      "lc_goth_pointers": 2149518512,
-      "lc_settlement_award": 2149471304,
-      "lc_invalidate_i": 2148073664,
-      "lc_invalidate_d": 2148073488,
-      "lc_dma": 2148129360,
+      "lc_settlement_award": 2149471292,
+      "lc_reserve_buffer": 2152464384,
       "lc_reserve_entry": 2152464400,
-      "stage_map_begin_camera_action": 2149289284,
-      "stage_site_find_boss_location": 2149434604
+      "g_outcome": 2149518816,
+      "g_bounds": 2149518744,
+      "g_results": 2149697344,
+      "g_payments": 2149482000,
+      "g_camera_owner": 2149234768,
+      "g_stage_id": 2149119105,
+      "g_stage_flags": 2149529181,
+      "g_map_id": 2148432569,
+      "g_tick_rate": 2148441107,
+      "g_chaos_frame": 2149136041,
+      "g_camera_flags": 2149519034,
+      "g_site_flags": 2149143240,
+      "g_cells": 2149529116,
+      "g_site_members": 2149143236,
+      "g_site_member_count": 2149143233,
+      "g_event_pan": 2149518720,
+      "g_event_height": 2149529244,
+      "g_event_camera": 2149119372,
+      "g_active_event": 2149529104,
+      "g_result_audio": 2148446384,
+      "g_result_audio_state": 2148446428
     },
     "tables": [
       {
@@ -508,53 +588,45 @@
         "address": 2149516040,
         "offset": 0,
         "size": 124,
-        "sha256": "4da34cfb81eb995963ecd3191a2e1f5d0ce97fd6ecab06f08169d40f81390b0e"
+        "sha256": "43763b85a127f38118b03c607e71b752a735ddf456b254be4a23e1abd25d8622"
       }
     ],
     "capacityReferences": [
       {
-        "high": 108,
-        "low": 112,
-        "group": "pointers",
-        "addend": 120,
-        "highWord": 1006796831,
-        "lowWord": 2353138984
-      },
-      {
-        "high": 132,
-        "low": 136,
+        "high": 636,
+        "low": 640,
         "group": "pointers",
         "addend": 120,
         "highWord": 1007714335,
         "lowWord": 638586152
       },
       {
-        "high": 948,
-        "low": 956,
+        "high": 1324,
+        "low": 1328,
         "group": "pointers",
         "addend": 0,
-        "highWord": 1006927903,
-        "lowWord": 2357464240
+        "highWord": 1007190047,
+        "lowWord": 621284528
       },
       {
-        "high": 2140,
-        "low": 2144,
+        "high": 2300,
+        "low": 2304,
         "group": "drops",
         "addend": 0,
         "highWord": 1006862361,
         "lowWord": 2489530040
       },
       {
-        "high": 2176,
-        "low": 2180,
+        "high": 2344,
+        "low": 2348,
         "group": "drops",
         "addend": 2,
-        "highWord": 1006796825,
-        "lowWord": 2487367354
+        "highWord": 1006862361,
+        "lowWord": 2489530042
       },
       {
-        "high": 2456,
-        "low": 2460,
+        "high": 2620,
+        "low": 2624,
         "group": "drops",
         "addend": 0,
         "highWord": 1006731289,

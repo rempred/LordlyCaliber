@@ -109,11 +109,8 @@ static void validatePlacement(const ClassPlacement &p) {
     if (p.bootEntry == p.heapEntry || p.bootEntry == p.secondaryEntry ||
         p.heapEntry == p.secondaryEntry)
         throw Error("Class initialization entries overlap");
-    if (p.descriptionEntry &&
-        (!p.saves.installed() || p.descriptionEntry % 4 ||
-         p.descriptionEntry < ClassPlacement::codeRamAddress ||
-         p.descriptionEntry + 64 != ClassPlacement::codeRamAddress + p.codeBytes))
-        throw Error("Class description routing is outside its resident code allocation");
+    if (p.descriptionEntry && (!p.saves.installed() || p.descriptionEntry != classDescriptionReader))
+        throw Error("Invalid class description reader");
 }
 QByteArray ClassPlacement::descriptor(const QByteArray &data, const QByteArray &code) const {
     validatePlacement(*this);

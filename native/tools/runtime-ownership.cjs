@@ -53,6 +53,8 @@ function claims(){
    for(const ref of row.references)for(const key of ['high','low'])add(file,row.start.toString(16),row.start+ref[key],4);
    for(const ref of row.calls||[])add(file,row.start.toString(16),row.start+ref.offset,4);
   }
+ for(const row of read('classes/text-owners.json').routingOwners)
+  add('classes/text-owners.json','class description routing',row.start,row.extent);
  for(const file of ['classes/text-owners.json','items/text-owners.json'])
   for(const row of read(file).owners)
    for(const key of ['high','low','word'])if(key in row)add(file,row.start.toString(16),row.start+row[key],4);

@@ -1,3 +1,4 @@
+#include "rebuild/training_runtime.h"
 #include "engine/mission_tables.h"
 #include "rebuild/capacity_runtime.h"
 #include "engine/capacity_placement.h"
@@ -173,6 +174,7 @@ void compileCapacityRuntime(CapacityRuntimeBuild &b, quint32 codeAddress,
     auto module=[&](const QString &name,const QByteArray &text,QMap<QString,quint32> symbols,
                     const QJsonArray &dependencies = {}) {
         auto includes = headers;
+        if (name == "training") includes.insert(trainingHeaders());
         for (const auto &value : dependencies) {
             const auto header = value.toObject();
             const auto key = header["path"].toString().sliced(8); // include/
@@ -215,12 +217,9 @@ void compileCapacityRuntime(CapacityRuntimeBuild &b, quint32 codeAddress,
         module(QFileInfo(o["adaptedSource"].toString()).baseName(),text,symbols,
                o["headers"].toArray());
     }
-    QMap<QString,quint32> training{{"load_resource",0x8009dbb8},{"resource_size",0x8009daf4},
-        {"free_resource",0x800712c4},{"load_archive",0x8007acb0},{"copy_bytes",0x80080998},
-        {"clear_bytes",0x80093380},{"construct_member",0x801d0840},{"prepare_battle",0x80172394},
-        {"set_mode",0x8017223c},{"release_battle",0x801707f4}};
+    const auto training = trainingSymbols();
     b.trainingVariant=compiler.compileModule(source("tools/training-constructor.c"),directory,
-        "capacity_training_legacy",0x801d0a8c,{},training).fitOwner(0xa5c);
+        "capacity_training_legacy",0x801d0a8c,trainingHeaders(),training).fitOwner(0xa5c);
     if(b.ownerGuards[0x23a5ec]!=b.trainingVariant &&
        sha256(b.ownerGuards[0x23a5ec])!=QByteArray("0c893885b08c8c8a42810d57327bd7c86fbaca2dbdd286c1599868903563721c"))
         throw Error("Expanded armies cannot replace an unrecognized training constructor");

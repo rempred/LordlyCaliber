@@ -8,6 +8,7 @@
 #include "engine/encounter_rate.h"
 #include "engine/shop_runtime.h"
 #include "engine/scenario_member_runtime.h"
+#include "engine/category_icons.h"
 #include "engine/icon_artwork.h"
 #include "engine/army_artwork.h"
 #include "engine/animation_routes.h"
@@ -215,6 +216,12 @@ void configureExportComposition(ExportPlan &plan) {
         }
     }
     plan.compose("class-runtime", "promotion", promotionReferences);
+    // The category pack key is shared with the Army menu controller. Its
+    // loader authenticates both instructions before changing their operands.
+    for (const auto *earlier : {"promotion", "class-runtime"})
+        plan.compose("category-icons", earlier,
+                     {{CategoryIcons::ownerHigh + 2, CategoryIcons::ownerHigh + 4},
+                      {CategoryIcons::ownerLow + 2, CategoryIcons::ownerLow + 4}});
     const auto member = scenarioMemberOwner();
     const qsizetype memberStart = member["start"].toInteger();
     // The maintained constructor is compiled with the already relocated class

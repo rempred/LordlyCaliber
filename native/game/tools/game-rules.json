@@ -7,11 +7,12 @@
     "authoredSha256": "29f6b72171c3ead788dbe2e7d5b02cf48a6dc16faf2a03c0791183210f010eb7",
     "compiled": {
       "source": "tools/clock.c",
-      "sourceSha256": "894a54e1a3153fcecf927ef15beb11b0ba328d85981437a0ad3a90ea4f3ed507",
+      "sourceSha256": "2e9acd84bb051224c12b34c71f5a4d01970ad07d70ba397aadba898da943f8c7",
       "size": 224,
       "address": 2148976668,
       "sha256": "b5979315520597d9514fd9501644cb7072cf78ad3276b94cc884824731c57f36",
-      "symbols": {"clock_state": 2149149228, "clock_next_date": 2148976060, "clock_pacing": 2148976893, "clock_second": 2148975912}
+      "headers": [{"name": "common/types.h", "source": "accepted/library/include/common/types.h", "sha256": "943133aae4a5a2df5fc41f480d969df1dad701c2c238b70e2db42e168c922ab7"}, {"name": "game/clock420.h", "source": "accepted/library/include/game/clock420.h", "sha256": "c6df73639a4bd6d5822fe4585c878ce626ee74f852d3e7d63e68c79d7685d395"}],
+      "symbols": {"g_stage_clock": 2149149228, "calendar_increment_day": 2148976060, "lc_clock_pacing": 2148976893, "calendar_increment_clock_second": 2148975912}
     }
   },
   "fatigue": {
@@ -79,7 +80,7 @@
     "offset": 41705472,
     "size": 4096,
     "address": 2152464384,
-    "authoredSha256": "51d5234926b0a796d3a325cb237e614c353a063b10db88158c006b0ed75c189c",
+    "authoredSha256": "27cd32daded7e85fb4f28c87153e4ed962f80eb7a8f0238cc01cc50abb2f702b",
     "bootstrapSha256": "4fc3a6494cf424cb269b0c2b483e38b73e4861f3a43b6386e6a93d19a67e597b"
   },
   "deployment": {

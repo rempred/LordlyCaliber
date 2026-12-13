@@ -37,10 +37,10 @@ function combat(owner,rows,memberGroups=groups,resident=null) {
     return calls;
 }
 console.log(`PASS retail combat: ${combat(rom.subarray(0x2347b8,0x2349d0),retailRows)} full calls, both sides and eligibility gates.`);
-if(fixture) console.log(`PASS edited combat: ${combat(from64(fixture.combat.owner),fixture.combat.rows)} calls including signed and custom-class strengths.`);
+if(fixture) console.log(`PASS edited combat: ${combat(from64(fixture.combat.owner),fixture.combat.rows,groups,{address:fixture.combat.address,data:from64(fixture.combat.data)})} calls including signed and custom-class strengths.`);
 if(exported) {
-    const owner=exported.subarray(0x2347b8,0x2349d0),descriptor=owner.subarray(0x5c+24);
-    assert.equal(descriptor.toString('ascii',0,8),'LCAF0002');
+    const owner=exported.subarray(0x2347b8,0x2349d0),descriptor=owner.subarray(256);
+    assert.equal(descriptor.toString('ascii',0,8),'LCAF0003');
     const offset=descriptor.readUInt32BE(8),address=descriptor.readUInt32BE(12),size=descriptor.readUInt32BE(16);
     const data=exported.subarray(offset,offset+size);
     const metadata=JSON.parse(data.toString('utf8',data.readUInt32BE(16),data.readUInt32BE(16)+data.readUInt32BE(20)));

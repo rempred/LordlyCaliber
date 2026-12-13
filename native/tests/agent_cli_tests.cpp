@@ -5,6 +5,7 @@
 #include "app/agent_workspace.h"
 #include "app/agent_xrefs.h"
 #include "app/project_save_target.h"
+#include "engine/project.h"
 #include "engine/save_document.h"
 #include "engine/scene_actions.h"
 #include "engine/user_extension.h"
@@ -2327,9 +2328,21 @@ class AgentCliTests : public QObject {
             const auto retailBuilt = buildDayNightRuntime(fullModel, 0u, compiler, dir.path());
             QCOMPARE(retailBuilt.stageOwner.size(), int(DayNightTransforms::ownerSize));
             QCOMPARE(retailBuilt.worldCleanupOwner.size(), int(DayNightTransforms::worldCleanupSize));
-            const auto capBuilt = buildDayNightRuntime(fullModel, 0x80500000u, compiler, dir.path());
+            const auto capBuilt = buildDayNightRuntime(fullModel, 0x80400000u, compiler, dir.path());
             QCOMPARE(capBuilt.stageOwner.size(), int(DayNightTransforms::ownerSize));
             QCOMPARE(capBuilt.worldCleanupOwner.size(), int(DayNightTransforms::worldCleanupSize));
+            for (const auto *runtime : {&retailBuilt, &capBuilt}) {
+                const auto stage = dir.filePath("stage.bin"), world = dir.filePath("world.bin");
+                atomicWrite(stage, runtime->stageOwner);
+                atomicWrite(world, runtime->worldCleanupOwner);
+                QProcess cpu;
+                cpu.start("node", {QFINDTESTDATA("day-night-mips.cjs"), stage, world,
+                                   runtime == &capBuilt ? "expanded" : "retail"});
+                QVERIFY(cpu.waitForFinished(60000));
+                const auto output = cpu.readAllStandardOutput() + cpu.readAllStandardError();
+                QVERIFY2(cpu.exitCode() == 0, output.constData());
+                qInfo().noquote() << output;
+            }
         }
 
         // 3. CLI promotions / promotion.set / domain / uses + manifest round-trip

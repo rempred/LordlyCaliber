@@ -18,7 +18,12 @@ function run(image,record,levels,mode,already=false){
  m.trap(0x801d0840,c=>{const args=['a0','a1','a2','a3'].map(n=>c.get(n));args.push(c.r32(c.get('sp')+16));calls.push(args);
   c.w8(args[0]+17,args[1]);c.w16(args[0]+22,100);});
  for(const a of [0x80172394,0x8017223c,0x801707f4])m.trap(a,c=>transitions.push([a,a===0x8017223c?c.get('a0'):0]));
+ // A Soldier leader has ID 100. Treating it as a CharacterRecord index
+ // would set the last byte of player legion 3 in the next allocation.
+ const legionEnd = 0x801969b8 + 4 * 11 - 1;
+ m.w8(legionEnd, 0xa5);
  m.call(0x801d0a8c);assert.equal(m.get('sp'),0x803fff00);
+ if (image === edited) assert.equal(m.r8(legionEnd), 0xa5, 'training changed player legion data');
  return {calls,transitions,frees,unit:[...m.ram.slice(m.phys(0x801974de),m.phys(0x801974de)+25)],
    soldiers:[...m.ram.slice(m.phys(0x801953f0),m.phys(0x801953f0)+0x16c)],
    characters:[...m.ram.slice(m.phys(0x80195560),m.phys(0x80195560)+0x141c)]};

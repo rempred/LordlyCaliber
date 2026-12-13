@@ -105,14 +105,16 @@ function main(args) {
     checks.push({name, start, size, selection, consumer, source, alternatives,
       gap: selection === 'assembly-owner' && alternatives.length > 0});
   }
-  for (const owner of game('promotion/owners.json').owners) {
-    const selection = owner.acceptedC ? 'compiled-c-with-bounded-hooks' : owner.cSource ?
-      owner.cSourceClass === 'HYBRID_C' ? 'adapted-hybrid-c' : 'adapted-c' : owner.cFragment ? 'c-fragment-with-retained-owner' :
-      'assembly-owner';
-    check(owner.name, owner.start, owner.size, selection, 'rebuild/promotion_runtime.cpp; rebuild/rebuild_promotion.cpp',
-      owner.acceptedC ? compiledSource(owner.start) : owner.cSource ? 'game/promotion/' + owner.cSource :
-      'game/promotion/owners.json (generated instruction source)');
+  const promotion = game('promotion/owners.json');
+  for (const owner of [...promotion.owners, ...promotion.expandedOwners]) {
+    const source = owner.cSource ? 'game/promotion/' + owner.cSource :
+      owner.tuPatch ? 'tools/lib/class-patches.cjs' : 'game/promotion/owners.json';
+    check(owner.name, owner.start, owner.size, owner.tuPatch ? 'adapted-c' : 'assembly-owner',
+      'rebuild/promotion_runtime.cpp; rebuild/rebuild_promotion.cpp', source);
   }
+  for (const owner of game('classes/text-owners.json').routingOwners)
+    check('class description routing', owner.start, owner.size, 'adapted-c',
+      'rebuild/class_runtime.cpp', 'tools/lib/class-patches.cjs');
   for (const owner of game('encounters/custom-owners/catalog.json').owners)
     check(owner.name, owner.start, owner.size, 'compiled-c-with-bounded-hooks',
       'rebuild/custom_encounters.cpp', compiledSource(owner.start));
@@ -154,8 +156,8 @@ function main(args) {
     }
     check(name, owner.offset, owner.size, dataRules.has(name) ? 'data' :
       acceptedRules.has(name) ? 'compiled-c-with-bounded-hooks' :
-      name === 'reserve' ? 'new-editor-module' : 'assembly-owner', 'engine/game_rules.cpp; rebuild/rebuild_pipeline.cpp',
-      acceptedRules.has(name) ? compiledSource(ruleOwnerStart[name] ?? owner.offset) : 'game/tools/game-rules.json');
+      name === 'reserve' ? 'adapted-c' : 'assembly-owner', 'engine/game_rules.cpp; rebuild/rebuild_pipeline.cpp',
+      acceptedRules.has(name) ? compiledSource(ruleOwnerStart[name] ?? owner.offset) : name === 'reserve' ? 'game/tools/reserve-xp.c' : 'game/tools/game-rules.json');
   }
   for (const [name, owner] of Object.entries(game('tools/status-effects.json')))
     check(name, owner.offset, owner.size, name === 'statusPoison' ? 'data' :
@@ -186,7 +188,7 @@ function main(args) {
 
   for (const [header, name, startKey, sizeKey, consumer, selection, sourceOverride] of [
     ['persuasion', 'persuasion table lookup', 'ownerOffset', 'ownerSize', 'rebuild/persuasion.cpp', 'adapted-c', 'game/encounters/persuasion-lookup.c'],
-    ['leader_affinity', 'combat leader affinity lookup', 'offset', 'size', 'rebuild/leader_affinity.cpp; rebuild/class_runtime.cpp', 'compiled-c-with-bounded-hooks', null]
+    ['leader_affinity', 'combat leader affinity lookup', 'offset', 'size', 'rebuild/leader_affinity.cpp; rebuild/class_runtime.cpp', 'adapted-c', 'game/tools/leader-affinity.c']
   ]) {
     const text = fs.readFileSync(path.join(native, 'engine', header + '.h'), 'utf8');
     const start = text.match(new RegExp('\\b' + startKey + '\\s*=\\s*(0x[0-9a-f]+|[0-9]+)', 'i'));
@@ -247,15 +249,15 @@ function main(args) {
   // modules, rather than selectable copies of complete original functions.
   const fragments = new Set(`art/animation-copy.s art/animation-override-bootstrap.s art/animation-override-carriers.s
 art/animation-override-entry.s art/animation-override-hook.s art/animation-override-lookup.s
-art/animation-override-mode-return.s art/animation-override-return.s classes/description-index.s
+art/animation-override-mode-return.s art/animation-override-return.s
 encounters/custom-sites.s encounters/dispatcher-hook-0.s encounters/dispatcher-hook-1.s
-encounters/dispatcher-hook-2.s encounters/rewards-hook-0.s promotion/class-render-entry.s promotion/class-render-style.s
-promotion/equipment-first-class.s scenarios/capacity-battle-fields.s scenarios/capacity-battle-hp.s
+encounters/dispatcher-hook-2.s encounters/rewards-hook-0.s
+ scenarios/capacity-battle-fields.s scenarios/capacity-battle-hp.s
 scenarios/capacity-battle-type.s tools/alignment-bootstrap.s
 tools/alignment-module.s tools/alignment-templates.s tools/chaos-bootstrap.s tools/chaos-continuation.s
 tools/chaos-module.s tools/chaos-title-list.s tools/display-hook.s tools/high-attack-bootstrap.s tools/high-attack-continuation.s
 tools/high-attack-hooks.s tools/high-attack-module.s tools/luck-bootstrap.s tools/luck-module.s
-tools/luck-templates.s tools/reserve-xp.s`.split(/\s+/));
+tools/luck-templates.s `.split(/\s+/));
   const whole = new Set(checks.map(row => row.source).filter(value => value.endsWith('.s')).map(value => value.slice(5)));
   const gameFiles = files(path.join(native, 'game'));
   const assembly = gameFiles.filter(file => /\.s$/i.test(file)).map(file => {

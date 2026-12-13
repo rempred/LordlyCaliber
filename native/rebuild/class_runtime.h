@@ -2,6 +2,7 @@
 #include "engine/class_data.h"
 #include "engine/item_data.h"
 #include "rebuild/compiler.h"
+#include <QMap>
 #include "rebuild/save_runtime.h"
 #include "rebuild/consumable_tree_runtime.h"
 #include "rebuild/new_campaign_runtime.h"
@@ -24,6 +25,7 @@ struct ClassRuntimeBuild {
     std::optional<MovementPlacement> movement;
     std::optional<CursorBoundary> cursorBoundary;
     QByteArray resident, personalNamesCode, affinityOwner;
+    QMap<quint32, QByteArray> descriptionOwners;
     bool removeResident = false;
     quint32 dataRomOffset = 0, missionTableAddress = 0, campaignBridge = 0, bodyHeight = 0, sceneLogic = 0;
     static constexpr quint32 codeRomOffset = 0x5db14;

@@ -9,92 +9,65 @@ typedef struct { u32 key[3]; } ResourceKeys;
 #ifdef LC_CAPACITY
 extern u8 lc_enemy_types[];
 #endif
-extern ResourceKeys D_8018FEAC;
-extern char *D_8018EA00[];
+extern ResourceKeys g_name_resources;
+extern char *g_identity_names[];
 
 extern u8 *resource_load_decompressed(u32 key);
 extern s32 rand(void);
-extern void func_80093380(void *destination, s32 size);
-extern char *func_0002C950(char *destination, const char *source);
-extern s32 func_0002C9E0(const char *first, const char *second);
+extern void clear_name(void *destination, s32 size);
+extern char *copy_name(char *destination, const char *source);
+extern s32 compare_names(const char *first, const char *second);
 extern void resource_free(void *resource);
+
+typedef struct {
+    u8 marker, version, reserved[2];
+    u32 count;
+    u8 names[1];
+} ExpandedNamePool;
+
+static inline CharacterRecord *character_at(u8 mode, int index)
+{
+    return mode ? &g_scenario_character_records[index] : &g_player_character_records[index].record;
+}
 
 void character_assign_name(u8 mode, u8 record_index)
 {
-    CharacterRecord *record;
-    s32 code;
-    s32 attempts;
-    u32 selector;
-    u8 *pool;
-    s32 stride, count;
-
-    if (mode == 0) {
-        pool = (u8 *)g_player_character_records;
-        stride = (s32)sizeof(CharacterRecord56);
-        count = 100;
-    } else {
-        pool = (u8 *)g_scenario_character_records;
-        stride = (s32)sizeof(CharacterRecord);
-        count = LC_ENEMY_COUNT;
+    CharacterRecord *record = character_at(mode, record_index);
+    const char *fixed = g_identity_names[record->primary_class_id];
+    int attempts = 32;
+    int count = mode ? LC_ENEMY_COUNT : PLAYER_CHARACTER_TABLE_COUNT;
+    if (fixed) {
+        copy_name((char *)record->name, fixed);
+        return;
     }
-    record = (CharacterRecord *)(pool + record_index * stride);
-
-    code = record->primary_class_id;
-    if (D_8018EA00[(u8)code] == 0) {
-      attempts = 0x20;
-      /* Modes zero and one check their own roster for duplicate names.
-       * Other modes use enemy records without a duplicate-name scan. */
-      selector = mode;
-      do {
-        u8 *decoded;
-        u8 *chosen;
-        s32 skip;
-        s32 duplicate;
-        s32 candidate;
-        s32 name_count;
-        u8 *other;
-
-        decoded = resource_load_decompressed(D_8018FEAC.key[record->gender]);
-        name_count = 256;
-        chosen = decoded;
-        /* Owned expanded lists have a zero first byte, a version marker and
-         * a word count. Retail strings begin immediately and keep 256 names.
-         * Keep decoded unchanged: resource_free owns the original pointer. */
-        if (decoded[0] == 0) {
-            name_count = ((u32 *)decoded)[1];
-            chosen += 8;
+    while (attempts--) {
+        u8 *pool = resource_load_decompressed(g_name_resources.key[record->gender]);
+        u8 *chosen = pool;
+        int name_count = 256, skip, candidate;
+        if (!pool[0]) {
+            ExpandedNamePool *expanded = (ExpandedNamePool *)pool;
+            name_count = expanded->count;
+            chosen = expanded->names;
         }
         skip = rand() % name_count;
-        while (skip != 0) {
-            while (*chosen++ != 0) {
-            }
-            skip--;
-        }
-
-        func_80093380(record->name, 0x11);
-        func_0002C950((char *)record->name, (const char *)chosen);
-        resource_free(decoded);
-        attempts--;
-
-        duplicate = 0;
-        if (selector < 2) {
-            other = pool + stride;
-            for (candidate = 1; candidate < count; candidate++, other += stride) {
-                CharacterRecord *other_record = (CharacterRecord *)other;
-                if ((record_index != candidate) &&
+        while (skip--)
+            while (*chosen++) {}
+        clear_name(record->name, sizeof(record->name));
+        copy_name((char *)record->name, (const char *)chosen);
+        resource_free(pool);
+        if (mode > 1)
+            return;
+        for (candidate = 1; candidate < count; ++candidate) {
+            CharacterRecord *other = character_at(mode, candidate);
 #ifdef LC_CAPACITY
-                    (selector == 0 || lc_enemy_types[candidate] == 1) &&
+            if (mode && lc_enemy_types[candidate] != 1)
+                continue;
 #endif
-                    (other_record->primary_class_id != 0) &&
-                    (func_0002C9E0((const char *)record->name, (const char *)other_record->name) == 0)) {
-                    duplicate++;
-                    break;
-                }
-            }
+            if (other != record && other->primary_class_id &&
+                !compare_names((const char *)record->name, (const char *)other->name))
+                break;
         }
-        attempts &= -(duplicate != 0);
-      } while (attempts != 0);
-    } else {
-        func_0002C950((char *)record->name, D_8018EA00[(u8)code]);
+        if (candidate == count)
+            return;
     }
 }

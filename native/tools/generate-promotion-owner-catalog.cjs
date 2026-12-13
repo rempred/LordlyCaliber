@@ -1,82 +1,76 @@
 'use strict';
-// Native owner definitions retain the C bindings and known family identities.
-// Recompute retail identities and expansion operands from their original inputs.
-const fs = require('node:fs');
+// Qualify complete C owners, including the actual relocation records of the
+// retail-size family edit. Expanded layouts collect their own ELF references.
+const fs = require('node:fs'), path = require('node:path'), os = require('node:os');
+const assert = require('node:assert/strict');
 const {retailRom, sha256} = require('./lib/retail-rom.cjs');
-const rom = retailRom(process.argv[2]);
-const file = require.resolve('../game/promotion/owners.json');
-const catalog = require(file);
-catalog.input = 'US Rev 0 owner extents and family identities (559b231), verified by native/tests/class_menu_mips.cjs';
-for (const owner of catalog.owners) {
-  const bytes = rom.subarray(owner.start, owner.start + owner.size);
-  if (!bytes.length || bytes.length !== owner.size) throw Error('Invalid extent for ' + owner.name);
-  owner.retailSha256 = sha256(bytes);
-}
-// Expanded builds retain these owners and assemble only their established
-// array/allocation operands. Other screens reuse the old union storage.
-const classOwners = require('../game/classes/relocations.json').owners;
-catalog.expandedOwners = [0x9b0f0, 0x9bc80, 0xbc984, 0xbedb8, 0xbf458, 0xc01dc].map(start => {
-  const owner = classOwners.find(entry => entry.start === start);
-  return {name:'func_'+start.toString(16).padStart(8,'0'), start, size:owner.size,
-    retailSha256:owner.retailSha256};
-});
-catalog.expandedOwners.push({name:'func_000ae3f0',start:0xae3f0,size:0x518,
-  retailSha256:sha256(rom.subarray(0xae3f0, 0xae908))});
-const expandedInstructions = [
-  [0xc01dc, [
-    // These action gates classify original 81..164 specially. Route both alias
-    // paths through one range check, retaining their delay-slot assignments.
-    [0xc02bc, 'bnel $v0, $zero, .+32'],
-    [0xc02dc, 'addiu $v0, $v1, -81'],
-    [0xc02e0, 'sltiu $v0, $v0, 84'],
-    [0xc02e4, 'xori $v0, $v0, 1'],
-    [0xc038c, 'bnel $v0, $zero, .+32'],
-    [0xc03ac, 'addiu $v0, $a0, -81'],
-    [0xc03b0, 'sltiu $v0, $v0, 84'],
-    [0xc03b4, 'xori $v0, $v0, 1'],
-    [0xc0624, 'addiu $v0, $v0, -81'],
-    [0xc0628, 'sltiu $v0, $v0, 84']]],
-  [0xc3900, [[0xc3d00, 'sltiu $v0, $a0, CLASS_COUNT'],
-    // Preserve the original secondary-ID restriction only for retail 42..164.
-    // The following existing default-class load becomes the branch delay slot.
-    [0xc3abc, 'addiu $v0, $s8, -42'],
-    [0xc3ac0, 'sltiu $v0, $v0, 123'],
-    [0xc3ac4, 'beq $v0, $zero, .+40']]],
-  [0xae3f0, [[0xae3f4, 'addiu $a0, $zero, ARMY_OWNER_BYTES'],
-    [0xae41c, 'addiu $a1, $zero, ARMY_OWNER_BYTES']]],
-  [0x9b0f0, [[0x9b650, 'lbu $v0, CATEGORY_CLASSES_OFFSET+1($v0)'],
-    [0x9b938, 'lhu $a2, CATEGORY_CURRENT_OFFSET($v0)'],
-    [0x9b970, 'lhu $a2, CATEGORY_ELIGIBLE_OFFSET($v0)']]],
-  [0x9bc80, [[0x9bf28, 'lbu $v1, CATEGORY_CLASSES_OFFSET+1($v0)'],
-    [0x9c44c, 'lbu $s3, CATEGORY_CLASSES_OFFSET+1($v0)'],
-    [0x9c49c, 'lhu $a2, CATEGORY_CURRENT_OFFSET($v0)'],
-    [0x9c4d0, 'lhu $a2, CATEGORY_ELIGIBLE_OFFSET($v0)']]],
-  [0xcc828, [[0xcc968, 'lhu $a0, CATEGORY_CLASSES_OFFSET($a1)'],
-    [0xccbec, 'lhu $v0, CATEGORY_CLASSES_OFFSET($v0)'],
-    [0xccd2c, 'lhu $v0, CATEGORY_CLASSES_OFFSET($v0)'],
-    [0xcd120, 'lhu $v0, CATEGORY_CLASSES_OFFSET($v0)'],
-    [0xcd2f0, 'lhu $v0, CATEGORY_CLASSES_OFFSET($v1)']]]
-];
-for (const [start, instructions] of expandedInstructions) {
-  const owner = [...catalog.owners, ...catalog.expandedOwners].find(entry=>entry.start===start);
-  owner.expandedInstructions = instructions.map(([site, assembly])=>({offset:site-start, assembly}));
-}
-// Three-instruction indexed reads verified in the original Army code. Sources
-// that are replaced by C get their alias references from the linked ELF instead.
-for (const [start, sites] of [
-  [0xbc984, [0xbc9b0]], [0xbedb8, [0xbee30]], [0xbf458, [0xbf498]],
-  [0xc01dc, [0xc02ac, 0xc037c, 0xc0884, 0xc0968]],
-  [0xc3900, [0xc396c]], [0xcddf0, [0xce7b8, 0xcefa4]]
-]) {
-  const owner = [...catalog.owners, ...catalog.expandedOwners].find(entry=>entry.start===start);
-  owner.expandedDataReferences = sites.map(site=>({group:'aliases',high:site-start,low:site+8-start,addend:0}));
-}
 const {member} = require('./lib/accepted-member.cjs');
+const {source} = require('./lib/class-patches.cjs');
+const compile = require('./lib/compile-owned-c.cjs');
 const accepted = require('../game/accepted/rom-owners.json');
-for (const start of [0xc37ec, 0xc3900, 0xcc828, 0xcd3e8]) {
-  const owner = catalog.owners.find(o => o.start === start);
-  const target = member(accepted, start);
-  if (target.text.reduce((n,p) => n+p.size, 0) !== owner.size) throw Error('Promotion owner extent changed');
-  owner.acceptedC = true;
+const native = path.resolve(__dirname, '..'), file = require.resolve('../game/promotion/owners.json');
+const catalog = require(file), rom = retailRom(process.argv[2]);
+const read = name => fs.readFileSync(path.join(native, 'game/promotion', name), 'utf8');
+const config = read('class_menu_config.h');
+const headers = new Map(accepted.sources.flatMap(g => g.headers.map(h => [h.path, h])));
+const work = fs.mkdtempSync(path.join(os.tmpdir(), 'lc-wave32a-owners-'));
+catalog.input = 'US Rev 0, accepted C member extents, KMC C output and ELF relocations';
+const common = {g_army_org_workspace:0x80196af8, g_player_character_records:0x80193bc0,
+  g_class_records:0x80187c14, lc_class_lines:0x801ef2cc, lc_bit_masks:0x801ef370,
+  lc_discovery_flags:0x80196a76, lc_named_class_map:0x801ef3b8, army_org_can_change_class:0x801d2358};
+function qualify(owner) {
+  const {start, size} = owner, m = member(accepted, start), {g, symbol} = m;
+  const baseline = rom.subarray(start, start + size);
+  assert.equal(baseline.length, size);
+  const extent = m.text.reduce((sum, p) => sum + p.size, 0);
+  assert(extent <= size && extent > 0);
+  const result = {name:owner.name, start, size, retailSha256:sha256(baseline), tuPatch:symbol};
+  for (const key of ['keySite','directGateSha256','onMaskEdit','onFlagsEdit','requiresFamilyResource','cSource'])
+    if (key in owner) result[key] = owner[key];
+  if (extent !== size) result.cExtent = extent;
+  if (start === 0xc37ec) result.cSource = 'class-compatibility.c';
+  const bindings = {...g.bindings};
+  for (const [name, ranges] of Object.entries(g.targetRanges)) bindings[name] = ranges[0].address;
+  delete bindings[symbol];
+  const symbols = {...owner.symbols};
+  for (const key of ['lc_army_owner','lc_roster','lc_class_records','lc_class_coordinates','lc_class_matrix'])
+    delete symbols[key];
+  const text = (result.cSource ? read(result.cSource) : source(start)).replaceAll('#include "class_menu_config.h"', config);
+  for (const [key, address] of Object.entries(common))
+    if (text.includes(key) && !(key in bindings)) symbols[key] = address;
+  const includes = new Map(g.headers.map(h => [h.path,h]));
+  function stage(body) {
+    for (const [,key] of body.matchAll(/#include "([^"]+)"/g)) {
+      const h = headers.get('include/' + key);
+      if (h && !includes.has(h.path)) {
+        includes.set(h.path,h);
+        stage(fs.readFileSync(path.join(native,h.file),'utf8'));
+      }
+    }
+  }
+  stage(text);
+  const sections = {'.text':m.text[0].address};
+  if (m.tables.length) {
+    assert.equal(m.tables.length,1);
+    sections['.rodata'] = m.tables[0].address;
+    if ([0xa4a00,0xc01dc].includes(start)) result.inlineTables = true;
+    else result.verifyTables = true;
+  }
+  const b = compile(native, {name:owner.name, headers:[...includes.values()], bindings, sections,
+    inlineTables:result.inlineTables}, text, work, symbols);
+  const code = Buffer.from(baseline), linked = b.linked['.text'].bytes;
+  assert(linked.subarray(extent).every(x => x === 0), 'Exceeded ' + owner.name);
+  code.fill(0,0,extent);
+  linked.copy(code,0,0,extent);
+  if (result.verifyTables)
+    assert.equal(sha256(b.linked['.rodata'].bytes.subarray(0,m.tables[0].size)),m.tables[0].sha256.toLowerCase());
+  const used = fs.readFileSync(path.join(work,owner.name,'source.ld'),'utf8');
+  result.symbols = Object.fromEntries(Object.entries(symbols).filter(([key]) => used.includes(key + ' = ')));
+  result.cSourceSha256 = sha256(code);
+  const refs = b.refs.filter(ref => ref.symbol === 'g_class_records');
+  if (refs.length) result.cReferences = refs.map(({high,low,addend})=>({high,low,group:'classes',addend:addend+72}));
+  return result;
 }
+catalog.owners = catalog.owners.map(qualify);
+catalog.expandedOwners = catalog.expandedOwners.map(qualify);
 fs.writeFileSync(file, JSON.stringify(catalog, null, 2) + '\n');

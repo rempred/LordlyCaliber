@@ -307,7 +307,7 @@ QByteArray Compiler::compileAtLayout(const QByteArray &source, const QString &di
 
 CompiledModule readLinkedModule(const QString &directory, const QString &name, quint32 address,
                                 const QByteArray &bytes, const QMap<QString, quint32> &symbols,
-                                bool inlineReadOnlyData) {
+                                bool inlineReadOnlyData, bool verifiedTables) {
     CompiledModule result{bytes, address, {}};
     const auto elf = readBuildFile(QDir(directory).filePath(name + ".elf"));
     auto range = [&](quint64 offset, quint64 length) {
@@ -341,9 +341,13 @@ CompiledModule readLinkedModule(const QString &directory, const QString &name, q
         const auto header = section(index);
         const auto label = string(names, u32(header, 0));
         if (label == ".text") {
+            if (verifiedTables)
+                result.bytes = contents(header); // compileAtLayout already checked extent and padding.
             if (textIndex >= 0 || u32(header, 12) != address || contents(header) != result.bytes)
                 throw Error("Linked text does not match the extracted module");
             textIndex = index;
+        } else if (verifiedTables && label == ".rodata") {
+            continue; // Authenticated against the original table by compileAtLayout.
         } else if ((u32(header, 8) & 2) && u32(header, 20) && label != ".reginfo")
             throw Error("Code module requires a separate runtime data allocation: " +
                         QString::fromLatin1(label));

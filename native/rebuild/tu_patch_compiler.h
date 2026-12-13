@@ -1,5 +1,7 @@
 #pragma once
+#include <QByteArray>
 #include <QMap>
+#include <QStringList>
 #include <QString>
 #include <QtTypes>
 #include <optional>
@@ -7,6 +9,8 @@
 
 namespace lordly {
 // Both forms select one authenticated physical member and its TU bindings.
+QMap<QString, QByteArray> gameHeaders(const QStringList &names);
+
 struct TuPatch {
     std::variant<QString, quint32> owner; // Canonical symbol or ROM start.
     struct Allocation {
@@ -16,5 +20,9 @@ struct TuPatch {
     // Without an allocation the patch replaces exactly the named retail member.
     std::optional<Allocation> expansion;
     QMap<QString, quint32> entries; // Named exports from a separately compiled module.
+    QMap<QString, QByteArray> headers;
+    QMap<QString, quint32> data; // Relocated data or additional named RAM objects.
+    bool verifyTables = false;
+    bool inlineTables = false;
 };
 } // namespace lordly

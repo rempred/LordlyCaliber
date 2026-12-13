@@ -19,7 +19,14 @@ module.exports=function compileOwned(native,g,source,work,bindings={},toolRoot) 
  const symbols={...g.bindings,...bindings};
  const rawObject=fs.readFileSync(path.join(dir,'source.o')), raw=sections(rawObject);
  // Standalone adaptations use their own section map, without producer siblings.
- const {object,script}=prepareObject(rawObject,{sections:g.sections,bindings:symbols},'.text');
+ let {object,script}=prepareObject(rawObject,{sections:g.sections,bindings:symbols},'.text');
+ if(g.inlineTables) {
+  // Same owner-local constant placement as Compiler::compileTuPatch.
+  assert(raw['.rodata'] && g.sections['.rodata']);
+  script=script.replace(/\.rodata 0x[0-9a-f]+ : \{ \*\(\.rodata\) \}/,'')
+               .replace('*(.text)', '*(.text) *(.rodata)');
+  object.writeUInt32BE(raw['.rodata'].align,raw['.rodata'].header+32);
+ }
  fs.writeFileSync(path.join(dir,'source.o'),object);
  fs.writeFileSync(path.join(dir,'source.ld'),script);
  run('mips-kmc-elf-ld.exe',['-EB','-m','elf32bmip','-T','source.ld','-o','source.elf','source.o']);

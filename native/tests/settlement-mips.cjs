@@ -13,7 +13,7 @@ function setup(m,rom,{key=1,cf=50,pop=0,base=500,money=100,soldiers=0}={}){
  const finish=(c,value=0)=>{for(const r of callerSaved)c.set(r,0xcccccccc);c.set('v0',value);};
  for(const [name,at]of Object.entries(symbols))if(name.startsWith('func_')||name.startsWith('stage_'))m.trap(at,c=>finish(c));
  m.trap(symbols.func_0005c110,c=>finish(c,0));
- m.trap(symbols.func_00130C2C,c=>finish(c,0xffffffff));
+ m.trap(symbols.stage_site_find_boss_location??symbols.func_00130C2C,c=>finish(c,0xffffffff));
  m.trap(symbols.stage_site_sum_liberated_base??symbols.func_00127BFC,c=>finish(c,pop));
  m.trap(symbols.stage_site_calc_bonus_soldiers??symbols.func_00127C50,c=>finish(c,soldiers));
  m.trap(0x801dc720,c=>{events.items.push([c.get('a0'),c.get('a1')]);finish(c,77);});

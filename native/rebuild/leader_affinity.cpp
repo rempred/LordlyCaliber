@@ -1,37 +1,31 @@
-#include "rebuild/compiler.h"
 #include "rebuild/leader_affinity.h"
-#include <QFile>
+#include "engine/leader_affinity.h"
+#include "engine/rom.h"
+#include "rebuild/compiler.h"
+#include "rebuild/elf_linker.h"
+#include "rebuild/tu_patch_compiler.h"
+#include <QByteArray>
+#include <QString>
+#include <QtTypes>
+
 namespace lordly {
 LeaderAffinityBuild buildLeaderAffinity(const LeaderAffinity &model, quint32 address,
     quint32 romOffset, const Compiler &compiler, const QString &directory) {
-    LeaderAffinityBuild result;
-    result.data = model.runtimeData();
-    const quint32 codeOffset = quint32(result.data.size());
-    QFile source(":/game/tools/leader-affinity.c");
-    if (!source.open(QIODevice::ReadOnly)) throw Error("Missing combat-affinity C source");
-    const auto code = compiler.compileModule(source.readAll(), directory, "leader_affinity",
-        address + codeOffset,
-        {{"affinity_config.h", QByteArray("#define LC_AFFINITY_GROUPS ") + QByteArray::number(model.groups().size()) + "\n"}},
-        {{"lc_affinity_members",address+64}, {"lc_affinity_strengths",address+320}});
-    if (code.bytes.isEmpty() || code.bytes.size()>1024)
-        throw Error("Combat-affinity lookup exceeds its code allocation");
-    result.data += code.bytes;
-    while (result.data.size()%16) result.data.append(char(0));
-    const auto entry = code.entries.value("lc_leader_affinity");
-    if (entry<address+codeOffset || entry>=address+quint32(result.data.size()) || entry%4)
-        throw Error("Invalid compiled combat-affinity entry");
-    put32(result.data,8,quint32(result.data.size()));
-    put32(result.data,28,quint32(result.data.size())-codeOffset);
-    put32(result.data,32,entry-address);
-    const auto baseOwner = compiler.compileAcceptedOwner(LeaderAffinity::offset, directory, "leader_affinity_owner");
-    if (baseOwner.size() != LeaderAffinity::size) throw Error("Unexpected leader affinity member size");
-    const auto bridge = compiler.assembleOwner(
-        ".set noreorder\nlw $a0, 0x4c($s0)\nlw $a1, 0x4c($s1)\njal lc_leader_affinity\nnop\nj lc_affinity_epilogue\nnop\n",
-        directory, "leader_affinity_bridge", LeaderAffinity::address + LeaderAffinity::head,
-        {{"lc_leader_affinity", entry}, {"lc_affinity_epilogue", LeaderAffinity::address + LeaderAffinity::tail}}, true);
-    result.owner = model.extendedOwner(romOffset, address, result.data, entry, baseOwner, bridge);
-    if (result.owner != model.extendedOwner(romOffset, address, result.data, entry))
-        throw Error("Compiled combat-affinity owner disagrees with its runtime descriptor");
+    TuPatch patch{quint32(LeaderAffinity::offset)};
+    patch.entries = {{"battle_side_zero_leader", 0x801c9380},
+                     {"battle_side_one_leader", 0x801c92f8}};
+    patch.data["lc_affinity_directory"] = LeaderAffinity::address + LeaderAffinity::directoryOffset;
+    auto module = compiler.compileTuPatch(readBuildFile(":/game/tools/leader-affinity.c"),
+                                          directory, "leader_affinity", patch);
+    LeaderAffinityBuild result{model.runtimeData(), module.bytes};
+    const int at = LeaderAffinity::directoryOffset;
+    if (module.functionExtent > at || sha256(result.owner.first(at)) != LeaderAffinity::codeHash)
+        throw Error("Unexpected compiled combat-affinity owner");
+    result.owner.replace(at, 8, "LCAF0003");
+    put32(result.owner, at + 8, romOffset);
+    put32(result.owner, at + 12, address);
+    put32(result.owner, at + 16, quint32(result.data.size()));
+    result.owner.replace(at + 24, 32, QByteArray::fromHex(sha256(result.data)));
     return result;
 }
-}
+} // namespace lordly

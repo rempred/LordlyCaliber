@@ -93,12 +93,20 @@ add_custom_command(OUTPUT "${runtime_producers}"
     tools/runtime-producers.cjs tools/lib/compile-producer.cjs tools/decomp-evidence.cjs rebuild/toolchain.json
   COMMENT "Preparing verified runtime producer layouts" VERBATIM)
 set_source_files_properties("${runtime_producers}" PROPERTIES GENERATED TRUE)
+set(class_patch_sources "${CMAKE_CURRENT_BINARY_DIR}/class-patches.json")
+add_custom_command(OUTPUT "${class_patch_sources}"
+  COMMAND "${NODE_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tools/lib/class-patches.cjs" "${class_patch_sources}"
+  DEPENDS tools/lib/class-patches.cjs tools/lib/accepted-member.cjs game/accepted/rom-owners.json
+    ${accepted_effect_inputs} game/promotion/class-render-rows.c game/promotion/category-tabs.c
+    game/promotion/member-selection.c game/promotion/class-controller.h game/promotion/initialize-cursors.c
+  COMMENT "Selecting class C owners from verified translation units" VERBATIM)
+set_source_files_properties("${class_patch_sources}" PROPERTIES GENERATED TRUE)
 add_library(lordly_generated_blobs STATIC)
 set_target_properties(lordly_generated_blobs PROPERTIES AUTOMOC OFF AUTORCC OFF)
 target_link_libraries(lordly_generated_blobs PRIVATE Qt6::Core)
 qt_add_resources(lordly_generated_blobs lordly_generated_blobs_res PREFIX "/generated"
   BASE "${CMAKE_CURRENT_BINARY_DIR}"
-  FILES "${runtime_producers}" "${export_owner_catalog}" "${accepted_effect_binary}" "${accepted_rom_binary}")
+  FILES "${class_patch_sources}" "${runtime_producers}" "${export_owner_catalog}" "${accepted_effect_binary}" "${accepted_rom_binary}")
 target_link_libraries(lordly_engine PRIVATE lordly_generated_blobs)
 target_sources(lordly_engine PRIVATE rebuild/accepted_rom.cpp)
 target_sources(lordly_engine PRIVATE engine/name_tables.cpp)
@@ -155,7 +163,7 @@ if(WIN32)
 endif()
 lordly_embed_engine_files(game/tools/high-attack.json game/tools/high-attack-hooks.s game/tools/high-attack-bootstrap.s game/tools/high-attack-continuation.s game/tools/high-attack-module.s)
 lordly_embed_engine_files(game/tools/displays.json game/tools/display-hook.s game/tools/luck-bootstrap.s game/tools/luck-module.s game/tools/luck-templates.s game/tools/alignment-bootstrap.s game/tools/alignment-module.s game/tools/alignment-templates.s)
-lordly_embed_engine_files(game/tools/experience.json game/tools/experience.c game/tools/game-rules.json game/tools/clock.c game/tools/goth-settlement.c game/tools/goth-owner.json game/tools/training-constructor.c game/tools/reserve-xp.s)
+lordly_embed_engine_files(game/tools/experience.json game/tools/experience.c game/tools/game-rules.json game/tools/clock.c game/tools/goth-settlement.c game/tools/goth-owner.json game/tools/training-constructor.c game/tools/reserve-xp.c)
 lordly_embed_engine_files(game/tools/chaos.json game/tools/chaos-bootstrap.s game/tools/chaos-continuation.s game/tools/chaos-module.s game/tools/chaos-title-list.s)
 target_sources(lordly_engine PRIVATE engine/background_image.cpp engine/huff_image.cpp)
 target_sources(lordly_engine PRIVATE engine/scene_images.cpp engine/raw_image.cpp)
@@ -304,9 +312,9 @@ target_link_libraries(lordly_engine PUBLIC Qt6::Core Qt6::Gui PRIVATE Qt6::Concu
 target_sources(lordly_engine PRIVATE engine/project64_session.cpp)
 target_sources(lordly_engine PRIVATE engine/scene_import.cpp)
 lordly_embed_engine_files(game/director/legacy-scenes.json)
-lordly_embed_engine_files(rebuild/toolchain.json game/accepted/func_000bbd50.c game/promotion/owners.json game/promotion/family-lookup.c game/promotion/family-menu.c game/promotion/class-selection.c game/promotion/class-discovery.c game/promotion/class_menu_config.h game/classes/class-runtime.c game/classes/relocations.json game/items/relocations.json game/items/text-owners.json game/classes/text-owners.json game/classes/description-index.s)
-lordly_embed_engine_files(game/promotion/class-render-rows.c game/promotion/class-render-entry.s game/promotion/class-render-style.s game/promotion/compatibility-mask.c)
-lordly_embed_engine_files(game/promotion/equipment-class-menu.c game/promotion/class-categories.c game/promotion/category-class-counts.c game/promotion/class-screen.c game/promotion/equipment-first-class.s)
+lordly_embed_engine_files(rebuild/toolchain.json game/promotion/owners.json game/promotion/family-lookup.c game/promotion/family-menu.c game/promotion/class-selection.c game/promotion/class-discovery.c game/promotion/class_menu_config.h game/classes/class-runtime.c game/classes/relocations.json game/items/relocations.json game/items/text-owners.json game/classes/text-owners.json)
+lordly_embed_engine_files(game/promotion/class-compatibility.c game/promotion/compatibility-mask.c)
+lordly_embed_engine_files(game/promotion/equipment-class-menu.c game/promotion/class-categories.c game/promotion/category-class-counts.c game/promotion/class-screen.c)
 lordly_embed_engine_files(game/classes/save-format.c game/classes/save-compression.c game/classes/save-image.c game/classes/save_compression.h game/classes/save_checksums.h game/classes/save_format.h game/classes/save-runtime.c game/classes/event-flags.c game/classes/save-owners.json game/classes/pak-import.c game/classes/pak-export.c)
 if(MSVC)
   target_compile_options(lordly_engine PUBLIC /W4 /permissive- /utf-8 /fp:strict)
@@ -616,7 +624,7 @@ lordly_embed_engine_files(game/director/event-semantics.json)
 target_sources(lordly_engine PRIVATE engine/scenario_member_runtime.cpp rebuild/scenario_members.cpp)
 lordly_embed_engine_files(game/scenarios/squad-member.c game/scenarios/squad-member.json)
 
-lordly_embed_engine_files(game/promotion/category-tabs.c)
+
 
 
 lordly_embed_engine_files(game/tools/chaos-call.json game/tools/chaos-task.c

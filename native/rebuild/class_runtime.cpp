@@ -1,5 +1,6 @@
 #include "engine/scenario_member_runtime.h"
 #include "rebuild/class_runtime.h"
+#include "rebuild/tu_patch_compiler.h"
 #include "engine/rom_writer.h"
 #include "rebuild/export_contracts.h"
 #include "rebuild/scene_logic.h"
@@ -257,9 +258,9 @@ buildClassRuntime(const ClassData &classes, const Compiler &compiler, const QStr
         {{"g_player_character_records", 0x80193bc0},
          {"g_scenario_character_records", capacity ? capacity->base : 0x80195560U},
          {"lc_enemy_types", capacity ? capacity->symbols.value("lc_enemy_types") : 0},
-         {"D_8018EA00", result.data.layout.names + PersonalNames::pointerOffset}, {"D_8018FEAC", 0x8018feac},
-         {"resource_load_decompressed", 0x8009dd38}, {"rand", 0x8009c7cc}, {"func_80093380", 0x80093380},
-         {"func_0002C950", 0x8009c550}, {"func_0002C9E0", 0x8009c5e0}, {"resource_free", 0x800712c4}});
+         {"g_identity_names", result.data.layout.names + PersonalNames::pointerOffset}, {"g_name_resources", 0x8018feac},
+         {"resource_load_decompressed", 0x8009dd38}, {"rand", 0x8009c7cc}, {"clear_name", 0x80093380},
+         {"copy_name", 0x8009c550}, {"compare_names", 0x8009c5e0}, {"resource_free", 0x800712c4}});
     result.personalNamesCode = namesModule.fitOwner(PersonalNames::ownerSize);
     result.data.bytes.replace(result.data.layout.names - result.data.layout.indexBase + 32, 32,
                               QByteArray::fromHex(sha256(result.personalNamesCode)));
@@ -279,6 +280,10 @@ buildClassRuntime(const ClassData &classes, const Compiler &compiler, const QStr
     QMap<QString, quint32> runtimeSymbols{
         {"lc_original_heap_init", result.attacks ? result.attacks->audioInstallEntry : 0x80070c60},
         {"lc_class_data_end", result.data.layout.end},
+        {"lc_class_data_start", result.data.layout.indexBase},
+        {"lc_reclaimed_classes", reclaimStart},
+        {"lc_old_appearances", 0x8018ece0},
+        {"lc_old_names", 0x8018fec0},
         {"lc_original_pool_add", 0x80070d20},
         {"lc_original_secondary_reset", 0x80070f14},
         {"lc_dma_read", result.saves ? result.saves->code.entries.value("lc_save_load_data") : 0x8009da50}};
@@ -287,24 +292,22 @@ buildClassRuntime(const ClassData &classes, const Compiler &compiler, const QStr
         runtimeSymbols.insert("lc_load_user_ext", userExtLoaderEntry);
     }
     result.code = compiler.compileModule(source.readAll(), directory, "class_runtime", 0x80187c14,
-                                         {{"class_runtime_config.h", header}}, runtimeSymbols);
+                                         {{"class_runtime_config.h", header},
+                                          {"common/types.h", readAcceptedHeader("common/types.h")}}, runtimeSymbols);
     if (result.code.bytes.size() > ClassPlacement::codeCapacity ||
         result.code.entries.size() != 3 || !result.code.entries.contains("lc_heap_reset") ||
         !result.code.entries.contains("lc_secondary_reset") ||
         !result.code.entries.contains("lc_boot_classes"))
         throw Error("Class initialization module exceeds or disagrees with its runtime layout");
     if (result.saves) {
-        QFile adapter(":/game/classes/description-index.s");
-        if (!adapter.open(QIODevice::ReadOnly))
-            throw Error("Missing maintained class description routing source");
-        result.placement.descriptionEntry = result.code.address + quint32(result.code.bytes.size());
-        const auto bytes = compiler.assembleOwner(adapter.readAll(), directory, "description_index",
-                                                  result.placement.descriptionEntry,
-                                                  {{"lc_description_continue", 0x801805d8}});
-        if (bytes.size() != 64 ||
-            result.code.bytes.size() + bytes.size() > ClassPlacement::codeCapacity)
-            throw Error("Class description routing exceeds its resident code allocation");
-        result.code.bytes += bytes;
+        for (const quint32 start : {0x564d0u, 0x15e498u}) {
+            const auto module = compiler.compileTuPatch(
+                classPatchSource(start), directory, "description_" + QString::number(start, 16),
+                TuPatch{start});
+            result.descriptionOwners.insert(start, module.bytes);
+            if (start == 0x564d0)
+                result.placement.descriptionEntry = module.address;
+        }
     }
     result.placement.layout = result.data.layout;
     result.placement.dataRomOffset = dataRomOffset;
@@ -558,7 +561,7 @@ QByteArray linkClassRuntime(const Rom &rom, const ClassRuntimeBuild &build,
     if (!build.resident.isEmpty())
         writer.write("class-storage",placement.residentAddress - ClassPlacement::residentDelta,build.resident);
     if (placement.descriptionEntry) writer.edit("class-descriptions",[&](QByteArray &candidate) {
-        installClassDescriptionRouting(candidate,prior ? prior->descriptionEntry : 0,placement.descriptionEntry);
+        installClassDescriptionRouting(candidate,prior ? prior->descriptionEntry : 0,build.descriptionOwners);
     });
     if (build.data.layout.customFlags) {
         writer.edit("story-flags",[&](QByteArray &candidate) {

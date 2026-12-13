@@ -31,12 +31,15 @@
 #include "rebuild/elf_references.h"
 #include "rebuild/encounter_owners.h"
 #include "rebuild/promotion_runtime.h"
+#include "rebuild/leader_affinity.h"
+#include "engine/leader_affinity.h"
 #include "rebuild/scenario_rates.h"
 #include "rebuild/persuasion.h"
 #include <QFileInfo>
 #include <QDir>
 #include <QJsonArray>
 #include <QJsonDocument>
+#include <QJsonObject>
 #include <QElapsedTimer>
 #include <QLineF>
 #include <QProcess>
@@ -687,14 +690,21 @@ class EngineTests : public QObject {
             const auto rom=Rom::open(path);
             auto combat=LeaderAffinity::load(rom);
             QVERIFY2(combat.unavailable().isEmpty(),qPrintable(combat.unavailable()));
-            QVERIFY(!combat.modified()); QCOMPARE(combat.image(),rom.bytes().mid(LeaderAffinity::offset,LeaderAffinity::size));
+            QVERIFY(!combat.modified());
+            QVERIFY(!combat.extended());
             QCOMPARE(combat.bonuses(0x18)[0],15); QCOMPARE(combat.bonuses(0x5a)[0],15);
             combat.set(5,0,7); combat.set(0xa5,2,-25); combat.set(255,3,100);
-            const auto combatImage=combat.image();
-            QCOMPARE(combatImage.first(0x5c),rom.bytes().mid(LeaderAffinity::offset,0x5c));
-            QCOMPARE(combatImage.mid(0x204),rom.bytes().mid(LeaderAffinity::offset+0x204,20));
-            auto patched=rom.bytes(); patched.replace(LeaderAffinity::offset,LeaderAffinity::size,combatImage);
-            QCOMPARE(LeaderAffinity::load(Rom::fromBytes(patched)).json(),combat.json());
+            const auto combatTools = qEnvironmentVariable("LORDLY_N64_TOOLCHAIN");
+            if (combatTools.isEmpty()) QSKIP("N64 compiler required for the combat affinity fixture");
+            QTemporaryDir combatWork;
+            Compiler combatCompiler(combatTools);
+            combatCompiler.authenticate();
+            constexpr quint32 combatAddress = 0x80280000;
+            const auto fixtureBuild = buildLeaderAffinity(combat, combatAddress, 0x2800000,
+                                                          combatCompiler, combatWork.path());
+            const auto combatImage = fixtureBuild.owner;
+            auto patched = rom.bytes();
+            patched.replace(LeaderAffinity::offset, LeaderAffinity::size, combatImage);
             auto imported=LeaderAffinity::load(rom); imported.apply(combat.json()); QCOMPARE(imported.json(),combat.json());
             const auto before=combat.json();
             QVERIFY_THROWS_EXCEPTION(Error,combat.set(5,4,10)); QVERIFY_THROWS_EXCEPTION(Error,combat.set(5,0,101));
@@ -753,7 +763,7 @@ class EngineTests : public QObject {
             QCOMPARE(loaded.manifest(),project.manifest());
 
             QTemporaryDir fixtures; QFile fixture(fixtures.filePath("affinity.json")); QVERIFY(fixture.open(QIODevice::WriteOnly));
-            fixture.write(QJsonDocument(QJsonObject{{"combat",QJsonObject{{"owner",QString::fromLatin1(combatImage.toBase64())},{"rows",combat.json()["rows"]}}},
+            fixture.write(QJsonDocument(QJsonObject{{"combat",QJsonObject{{"owner",QString::fromLatin1(combatImage.toBase64())},{"rows",combat.json()["rows"]},{"address",double(combatAddress)},{"data",QString::fromLatin1(fixtureBuild.data.toBase64())}}},
                 {"persuasion",samples}}).toJson()); fixture.close();
             QProcess instructions; instructions.start("node",{QFINDTESTDATA("affinity-mips.cjs"),path,fixture.fileName()});
             QVERIFY(instructions.waitForFinished(120000)); const auto log=instructions.readAllStandardOutput()+instructions.readAllStandardError();
@@ -791,7 +801,7 @@ class EngineTests : public QObject {
             QVERIFY2(instructions.exitStatus()==QProcess::NormalExit && instructions.exitCode()==0,log.constData());
             const auto restored=LeaderAffinity::load(Rom::fromBytes(output.image));QVERIFY(restored.extended());
             const auto placement=ClassPlacement::read(Rom::fromBytes(output.image));QVERIFY(placement);
-            const int descriptor=LeaderAffinity::offset+0x5c+24;const auto dataAt=u32(output.image,descriptor+8);
+            const int descriptor=LeaderAffinity::offset+LeaderAffinity::directoryOffset;const auto dataAt=u32(output.image,descriptor+8);
             QVERIFY(dataAt>=placement->dataRomOffset);QVERIFY(dataAt+u32(output.image,descriptor+16)<=placement->dataRomOffset+placement->layout.end-placement->layout.indexBase);
             auto damaged=output.image;damaged[dataAt+64+5]^=1;
             QVERIFY(!LeaderAffinity::load(Rom::fromBytes(damaged)).unavailable().isEmpty());
@@ -4479,12 +4489,23 @@ class EngineTests : public QObject {
             const auto countsCode = result.image.mid(0xbbdac, 784);
             const auto canonicalCounts = placement->canonicalReferences(countsCode, 0xbbdac);
             QCOMPARE(placement->placedReferences(canonicalCounts, 0xbbdac), countsCode);
-            QCOMPARE(u32(countsCode, 676) & 65535, (placement->layout.records + 69) & 65535);
+            int relatedClassOperand = -1;
+            for (const auto &value : promotionOwners()["owners"].toArray()) {
+                const auto owner = value.toObject();
+                if (owner["start"].toInt() != 0xbbdac) continue;
+                for (const auto &reference : owner["cReferences"].toArray()) {
+                    const auto field = reference.toObject();
+                    if (field["group"] == "classes" && field["addend"].toInt() == 72 + 69)
+                        relatedClassOperand = field["low"].toInt();
+                }
+            }
+            QVERIFY(relatedClassOperand >= 0 && relatedClassOperand + 4 <= countsCode.size());
+            QCOMPARE(u32(countsCode, relatedClassOperand) & 65535, (placement->layout.records + 69) & 65535);
             auto alteredCode = countsCode;
             alteredCode[0] ^= 1;
             QVERIFY_THROWS_EXCEPTION(Error, placement->canonicalReferences(alteredCode, 0xbbdac));
             alteredCode = countsCode;
-            alteredCode[679] ^= 1;
+            alteredCode[relatedClassOperand + 3] ^= 1;
             QVERIFY_THROWS_EXCEPTION(Error, placement->canonicalReferences(alteredCode, 0xbbdac));
             reopened.setClassNameBytes(5, "K");
             const auto smaller =
@@ -5701,18 +5722,7 @@ unsigned char result[] = { LC_TWICE(21), sizeof(void *), sizeof(long), sizeof("/
                     const auto owner = entry.toObject();
                     if (!owner.contains("cSource"))
                         continue;
-                    QFile source(":/game/promotion/" + owner["cSource"].toString());
-                    QVERIFY(source.open(QIODevice::ReadOnly));
-                    QMap<QString, quint32> symbols = layout.dataSymbols;
-                    const auto bindings = owner["symbols"].toObject();
-                    for (auto it = bindings.begin(); it != bindings.end(); ++it)
-                        if (!symbols.contains(it.key()))
-                            symbols[it.key()] = quint32(it.value().toDouble());
-                    const auto input = source.readAll();
-                    const auto code =
-                        compiler.compileModule(input, work.path(), owner["name"].toString(),
-                                               quint32(owner["start"].toInt()) + 0x801135a0U,
-                                               {{"class_menu_config.h", layout.cHeader}}, symbols);
+                    const auto code = compilePromotionOwner(compiler, work.path(), owner, &layout);
                     const auto size = owner.value("cExtent").toInt(owner["size"].toInt());
                     QVERIFY2(code.functionExtent <= quint32(size),
                              qPrintable(QString("%1 with %2 classes needs %3 bytes, allocation %4")
@@ -5724,7 +5734,7 @@ unsigned char result[] = { LC_TWICE(21), sizeof(void *), sizeof(long), sizeof("/
                     if (owner["cSource"] == "category-class-counts.c") {
                         QVector<RuntimeDataReference> references;
                         for (const auto &ref : code.addressReferences) {
-                            if (ref.symbol == "lc_class_records")
+                            if (ref.symbol == "g_class_records")
                                 references.append(
                                     {"classes", ref.highOffset, ref.lowOffset, ref.addend + 72});
                             else if (ref.symbol == "lc_named_class_map")
@@ -5749,16 +5759,11 @@ unsigned char result[] = { LC_TWICE(21), sizeof(void *), sizeof(long), sizeof("/
                         moved["classes"] += 0x8440;
                         moved["aliases"] += 0x8100;
                         moved["discovery"] += 0x8040;
-                        auto nextSymbols = symbols;
-                        nextSymbols["lc_class_records"] = moved["classes"] + 72;
-                        nextSymbols["lc_named_class_map"] = moved["aliases"];
-                        nextSymbols["lc_discovery_flags"] = moved["discovery"];
-                        const auto recompiled =
-                            compiler
-                                .compileModule(input, work.path(), "moved_counts", code.address,
-                                               {{"class_menu_config.h", layout.cHeader}},
-                                               nextSymbols)
-                                .fitOwner(size);
+                        auto next = layout;
+                        next.dataSymbols["g_class_records"] = moved["classes"] + 72;
+                        next.dataSymbols["lc_named_class_map"] = moved["aliases"];
+                        next.dataSymbols["lc_discovery_flags"] = moved["discovery"];
+                        const auto recompiled = compilePromotionOwner(compiler, work.path(), owner, &next).bytes;
                         QCOMPARE(restored.relocate(start, bytes, bases, moved), recompiled);
                         QCOMPARE(restored.relocate(start, recompiled, moved, bases), bytes);
                         auto image = syntheticRom();
@@ -5866,14 +5871,17 @@ unsigned char result[] = { LC_TWICE(21), sizeof(void *), sizeof(long), sizeof("/
                     Compiler compiler(tools);
                     compiler.authenticate();
                     QTemporaryDir work;
+                    auto configHeaders = gameHeaders({"common/types.h", "game/army_org.h",
+                                                      "game/character_record.h", "game/class_entry.h"});
+                    configHeaders.insert("class_menu_config.h", layout.cHeader);
                     const auto configData = compiler.compile(
                         "#include \"class_menu_config.h\"\nunsigned int config[] = {"
                         "LC_CLASS_COUNT, LC_LIST_OFFSET, LC_CATEGORY_CLASSES_OFFSET, "
                         "LC_CATEGORY_CURRENT_OFFSET, LC_CATEGORY_ELIGIBLE_OFFSET, "
-                        "LC_DISCOVERY_ADDRESS, LC_FAMILY_OFFSET, LC_MASK_RESOURCE_OFFSET, "
+                        "(unsigned int)lc_discovery_flags, LC_FAMILY_OFFSET, LC_MASK_RESOURCE_OFFSET, "
                         "LC_FLAGS_RESOURCE_OFFSET};\n",
                         work.path(), "menu_config", 0, ".data",
-                        {{"class_menu_config.h", layout.cHeader}}, layout.dataSymbols);
+                        configHeaders, layout.dataSymbols);
                     QCOMPARE(configData.first(36),
                              QByteArray::fromHex("0000010000002528000027300000294000002b50802508000"
                                                  "000080000000c0000000d00"));

@@ -74,12 +74,6 @@ void soldierMinimum(QByteArray &bytes,int value) {
     put32(bytes,0xb8,value>1?0x54400001u:0x50600001u);
     put32(bytes,0xbc,0x24030000u|quint32(value));
 }
-QByteArray words(const QByteArray &bytes) {
-    QByteArray source;
-    for (int i=0;i<bytes.size();i+=4)
-        source += ".word 0x" + QByteArray::number(u32(bytes, i), 16) + "\n";
-    return source;
-}
 }
 QVector<GameRule> GameRules::definitions() {
     QVector<GameRule> result = {{"deploymentLimit", "deployment", "Maximum deployed squads", "Player squads allowed on a mission at once, up to 20. Retail allows 10; all 30 organized squad slots remain saved. Each squad in a Legion counts separately. Existing story deployments are retained.",1,20,1,10},
@@ -298,7 +292,6 @@ QVector<RuleBuild> GameRules::builds() const {
             build.ownerStart = name=="deployment" ? 0x10d1e8 : name=="deploymentMenu" ? 0x10d2b0 : 0x120080;
         } else if(name=="reserve") {
             if(value("reserveXp")) {
-                build.source=QString(".set RESERVE_XP,%1\n").arg(value("reserveXp")).toLatin1()+resource("reserve-xp.s");
                 build.expected.clear();
             } else {build.expected=QByteArray(4096,char(-1));build.data=true;}
         } else if(name=="trainingXp") {
@@ -329,9 +322,6 @@ QVector<RuleBuild> GameRules::builds() const {
             period(build.expected,name,cycle(value(name=="fatigue"?"fatigueRate":"recoveryRate")));
             build.acceptedOwner=true;
         }
-        if(name=="goth" || name=="reserve") build.symbols={{"RESERVE_INVALIDATE_I",0x800900c0},
-            {"RESERVE_INVALIDATE_D",0x80090010},{"RESERVE_ENTRY",0x804c0010},
-            {"RESERVE_ITEM",0x801dc720},{"character_apply_level_up",0x8016eba4}};
         result<<build;
     }
     result += buildStatusRules(*this,owners_);

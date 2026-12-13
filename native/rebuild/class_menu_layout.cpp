@@ -40,7 +40,7 @@ ClassMenuLayout ClassMenuLayout::build(const ClassDataLayout &classes,
     // All these fields are encoded as signed 16-bit owner-relative operands.
     if (cursor > 0x7fff)
         throw Error("Class menu buffers exceed the Army owner addressing range");
-    result.dataSymbols = {{"lc_class_records", classes.records},
+    result.dataSymbols = {{"g_class_records", classes.records},
                           {"lc_named_class_map", classes.aliases},
                           {"lc_discovery_flags", classes.discovery}};
     const QMap<QString, quint32> overrides = {
@@ -50,7 +50,7 @@ ClassMenuLayout ClassMenuLayout::build(const ClassDataLayout &classes,
         {"LC_LIST_CAPACITY", quint32(result.capacity)},
         {"LC_DISABLED_FLAG", 0x8000},
         {"LC_FAMILY_OFFSET", quint32(promotion.familyOffset)},
-        {"LC_DISCOVERY_ADDRESS", classes.discovery},
+        {"LC_ARMY_BYTES", result.ownerBytes},
         {"LC_LIST_OFFSET", result.list},
         {"LC_MASK_RESOURCE_OFFSET", quint32(promotion.maskOffset)},
         {"LC_FLAGS_RESOURCE_OFFSET", quint32(promotion.flagsOffset)},
@@ -70,27 +70,9 @@ ClassMenuLayout ClassMenuLayout::build(const ClassDataLayout &classes,
                                          QRegularExpression::MultilineOption);
         if (header.count(pattern) != 1)
             throw Error("Class menu source configuration is missing or duplicates " + it.key());
-        const auto value = it.key() == "LC_DISCOVERY_ADDRESS"
-                               ? QString("((unsigned int)lc_discovery_flags)")
-                               : QString::number(it.value()) + "U";
-        header.replace(pattern, "#define " + it.key() + " " + value);
+        header.replace(pattern, "#define " + it.key() + " " + QString::number(it.value()) + "U");
     }
-    // Keep the bitmap address visible to ELF relocation records, so later
-    // name/data growth can move it without relying on guessed instruction sites.
-    result.cHeader = "extern unsigned char lc_discovery_flags[];\n" + header.toLatin1();
-    const QMap<QString, quint32> assembly = {{"CLASS_COUNT", quint32(count)},
-                                             {"FAMILY_OFFSET", quint32(promotion.familyOffset)},
-                                             {"CLASS_LIST_OFFSET", result.list},
-                                             {"CLASS_ID_MASK", 255},
-                                             {"WIDE_CLASSES", 1},
-                                             {"CATEGORY_CLASSES_OFFSET", result.categoryClasses},
-                                             {"CATEGORY_CURRENT_OFFSET", result.currentCounts},
-                                             {"CATEGORY_ELIGIBLE_OFFSET", result.eligibleCounts},
-                                             {"ARMY_OWNER_BYTES", result.ownerBytes},
-                                             {"CATEGORY_TABS_OFFSET", result.categoryTabs}};
-    for (auto it = assembly.begin(); it != assembly.end(); ++it)
-        result.assemblyConstants +=
-            it.key().toLatin1() + " = " + QByteArray::number(it.value()) + '\n';
+    result.cHeader = header.toLatin1();
     return result;
 }
 } // namespace lordly

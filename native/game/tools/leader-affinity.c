@@ -1,16 +1,46 @@
-/* Custom combat group lookup. The native owner keeps leader selection and
- * eligibility checks; both arguments are current-class IDs, not identities. */
-#include "affinity_config.h"
-extern unsigned char lc_affinity_members[256];
-extern signed char lc_affinity_strengths[];
+#include "game/character_record.h"
+#include "game/class_entry.h"
+#include "game/battle_clash.h"
+#include "game/battle_roster_record.h"
+#include "game/battle_record_flag.h"
 
-int lc_leader_affinity(unsigned int leader, unsigned int member)
+typedef struct {
+    char signature[8];
+    u32 bytes, groups;
+    u8 reserved[48];
+    u8 membership[256];
+    s8 bonuses[1];
+} AffinityData;
+
+typedef struct {
+    char signature[8];
+    u32 rom;
+    const AffinityData *data;
+} AffinityDirectory;
+
+extern const AffinityDirectory lc_affinity_directory;
+BattleRosterRecord *battle_side_zero_leader(void);
+BattleRosterRecord *battle_side_one_leader(void);
+
+static int class_bonus(const AffinityData *rules, u32 leader, u32 member);
+
+s32 battle_compute_leader_class_bonus(BattleRosterRecord *member)
 {
-    unsigned int group;
-    if (leader == 0 || leader >= 256 || member >= 256)
+    BattleRosterRecord *leader = battle_actor_is_side_zero(member)
+        ? battle_side_zero_leader() : battle_side_one_leader();
+    if (battle_actor_is_absent_or_has_flag_0(leader) || battle_actor_has_flag_1(member))
         return 0;
-    group = lc_affinity_members[member];
-    if (group >= LC_AFFINITY_GROUPS)
+    return class_bonus(lc_affinity_directory.data, leader->secondary_class_id.word,
+                       member->secondary_class_id.word);
+}
+
+static int class_bonus(const AffinityData *rules, u32 leader, u32 member)
+{
+    u32 group;
+    if (leader == CLASS_ID_NONE || leader >= 256 || member >= 256)
         return 0;
-    return lc_affinity_strengths[leader * LC_AFFINITY_GROUPS + group];
+    group = rules->membership[member];
+    if (group >= rules->groups)
+        return 0;
+    return rules->bonuses[leader * rules->groups + group];
 }

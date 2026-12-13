@@ -2,26 +2,22 @@
  * four-row navigation and button precedence. The export supplies the layout.
  */
 #include "class_menu_config.h"
-typedef unsigned char u8;
-typedef unsigned short u16;
-typedef unsigned int u32;
 void lc_menu_sound(int);
 void lc_menu_update(void);
 void lc_menu_equipment(void);
-extern u8 *volatile lc_army_owner;
 extern volatile u16 lc_input_buttons;
 extern volatile u16 lc_repeat_buttons;
-#define OWNER lc_army_owner
+#define OWNER CLASS_WORK
 #if LC_DISABLED_FLAG == 128
 #define CLASS_MASK 127
 #else
 #define CLASS_MASK 255
 #endif
 
-int lc_class_selection(void)
+int army_org_handle_class_grid_input(void)
 {
-    u8 *data = OWNER;
-    u32 original = *(u16 *)(data + 0x5EA);
+    ClassWorkspace *data = OWNER;
+    u32 original = data->menu.cursor;
     u32 selected = original;
     u16 buttons = lc_input_buttons;
     u16 repeat;
@@ -46,29 +42,29 @@ int lc_class_selection(void)
             if (selected >= 4)
                 selected -= 4;
         } else if (repeat & 0x100) {
-            count = *(u16 *)(data + 0x1BFC);
+            count = data->menu.count;
             if (count && (selected >> 2) < ((count - 1) >> 2))
                 selected += 4;
         }
-        *(u16 *)(data + 0x5EA) = selected;
+        data->menu.cursor = selected;
     }
     data = OWNER;
-    selected = *(u16 *)(data + 0x5EA);
+    selected = data->menu.cursor;
     if (original == selected)
         return result;
-    count = *(u16 *)(data + 0x1BFC);
+    count = data->menu.count;
     if (!count) {
-        *(u16 *)(data + 0x5EA) = 0;
+        data->menu.cursor = 0;
         return result;
     }
     if (selected >= count) {
         selected = count - 1;
-        *(u16 *)(data + 0x5EA) = selected;
+        data->menu.cursor = selected;
     }
-    *(u16 *)(data + 0x5E8) = ((u16 *)(data + LC_LIST_OFFSET))[selected] & CLASS_MASK;
+    data->menu.selected = data->choices.values[selected] & CLASS_MASK;
     lc_menu_update();
     data = OWNER;
-    if (*(u16 *)(data + 0x130) & 0x200)
+    if (data->menu.mode & 0x200)
         lc_menu_equipment();
     return result;
 }

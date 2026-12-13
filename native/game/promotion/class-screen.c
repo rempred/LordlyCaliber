@@ -3,11 +3,6 @@
  * C control flow and explicit class/list bindings. No byte-match claim.
  */
 #include "class_menu_config.h"
-typedef unsigned char u8;
-typedef unsigned short u16;
-typedef unsigned int u32;
-extern u8 *volatile lc_army_owner;
-extern u8 lc_roster[], lc_named_class_map[], lc_class_records[];
 void lc_prepare_class(u32 target, u8 secondary, u8 alias, u8 previous);
 void lc_prepare_actor(u8 actor);
 void lc_family_menu(void);
@@ -15,61 +10,61 @@ void lc_equipment_summary(void);
 u16 lc_equipment_entry(u32 unused, u8 actor, u8 slot);
 u32 lc_family_lookup(u8 id);
 
-void lc_class_screen(u8 preserveSelection)
+void func_000d0150(u8 preserveSelection)
 {
-    u8 *owner = lc_army_owner;
-    u32 actorId = owner[0x18B], index, count, behavior;
-    const u8 *actor;
+    ClassWorkspace *owner = CLASS_WORK;
+    u32 actorId = owner->menu.member, index, count, behavior;
+    const CharacterRecord *actor;
     u8 primary, secondary, alias, previous, target;
     if (actorId == 0 || actorId >= 100) {
-        owner[0x5EC] = 0;
-        *(u16 *)(owner + 0x5E8) = 0;
-        *(u16 *)(owner + 0x5EA) = 0;
-        *(u16 *)(owner + LC_LIST_OFFSET) = 0;
-        *(u16 *)(owner + 0x1BFC) = 1;
+        owner->menu.current = 0;
+        owner->menu.selected = 0;
+        owner->menu.cursor = 0;
+        owner->choices.values[0] = 0;
+        owner->menu.count = 1;
         for (index = 0; index < 4; ++index)
-            ((u16 *)(owner + 0x1BFE))[index] = 0;
-        owner[0x60C] = 0;
-        *(u16 *)(owner + 0x1BFA) = 0;
-        *(u16 *)(owner + 0x1BF6) = 0;
+            owner->menu.equipment[index] = 0;
+        owner->menu.can_change = 0;
+        owner->menu.eligible_count = 0;
+        owner->menu.current_count = 0;
         return;
     }
-    previous = preserveSelection ? owner[0x5E9] : 0;
-    actor = lc_roster + (actorId - 1) * 56;
-    primary = actor[17];
-    secondary = actor[18];
+    previous = preserveSelection ? (u8)owner->menu.selected : 0;
+    actor = &g_player_character_records[actorId].record;
+    primary = actor->primary_class_id;
+    secondary = actor->secondary_class_id;
     alias = lc_named_class_map[primary];
     target = secondary;
-    if (alias && lc_class_records[primary * 72 + 69] == secondary)
+    if (alias && g_class_records[primary].related_class_id == secondary)
         target = alias;
-    owner[0x5EC] = target;
-    *(u16 *)(owner + 0x5E8) = target;
+    owner->menu.current = target;
+    owner->menu.selected = target;
     if (preserveSelection) target = previous;
     lc_prepare_class(target, secondary, alias, previous);
     lc_prepare_actor(actorId);
     lc_family_menu();
     lc_equipment_summary();
-    owner = lc_army_owner;
-    count = *(u16 *)(owner + 0x1BFC);
-    *(u16 *)(owner + 0x5EA) = 0;
+    owner = CLASS_WORK;
+    count = owner->menu.count;
+    owner->menu.cursor = 0;
     for (index = 0; index < count; ++index) {
-        u32 entry = ((u16 *)(owner + LC_LIST_OFFSET))[index];
+        u32 entry = owner->choices.values[index];
 #if LC_DISABLED_FLAG == 128
         entry &= 127;
 #else
         entry &= 255;
 #endif
         if (entry == target) {
-            *(u16 *)(owner + 0x5EA) = index;
+            owner->menu.cursor = index;
             break;
         }
     }
     for (index = 0; index < 4; ++index) {
         u16 item = lc_equipment_entry(0, actorId, index + 1);
-        ((u16 *)(lc_army_owner + 0x1BFE))[index] = item;
+        CLASS_WORK->menu.equipment[index] = item;
     }
     /* The source-built lookup packs inherited behavior in the high half. */
-    behavior = lc_family_lookup(lc_army_owner[0x5E9]) >> 16;
-    lc_army_owner[0x60C] = behavior == 1 || behavior == 2 || behavior == 5;
-    *(u16 *)(lc_army_owner + 0x5E8) = target;
+    behavior = lc_family_lookup((u8)CLASS_WORK->menu.selected) >> 16;
+    CLASS_WORK->menu.can_change = behavior == 1 || behavior == 2 || behavior == 5;
+    CLASS_WORK->menu.selected = target;
 }

@@ -1,81 +1,80 @@
-/* Army class-row preparation. The surrounding renderer retains ownership of
- * drawing, scrolling and display lists. Coordinates keep their original list
- * index so the existing selected-class camera/cursor follows the same grid.
- */
+/* Class projection shares the three roster output arrays. Bound both the
+ * visible window and the total number of matrices, retaining grid indices. */
 #include "class_menu_config.h"
-typedef unsigned char u8;
-typedef unsigned short u16;
-typedef unsigned int u32;
-extern u8 *volatile lc_army_owner;
-/* These are float bit patterns. The first integer argument makes the original
- * matrix routine receive its three float arguments in a1/a2/a3 under o32.
- */
-void lc_class_coordinates(u32 *, u32 *, int);
-void lc_class_matrix(void *, u32, u32, u32);
-
-void lc_class_render_rows(u8 *matrices) {
-    u8 *owner = lc_army_owner;
-    u32 flags = *(u16 *)(owner + 0x130) & 0x300;
-    u32 x, y;
-#if LC_CLASS_COUNT > 81
-    /* Expanded modes share one list and one pass. Keeping an unreachable
-     * second pass here makes Project64's x86 recompiler join incompatible
-     * constant-register states while opening Army Management.
-     */
-    if (flags) {
+typedef struct {
+#if LC_DISABLED_FLAG == 128
+    u8 choice, unused;
 #else
-    while (flags) {
+    u16 choice;
+#endif
+    u16 visible;
+} ProjectedClass;
+
+typedef struct {
+    u8 prefix[0x32c];
+    ProjectedClass rows[LC_DRAW_ROW_CAPACITY];
+    u32 used;
+} ClassProjection;
+
+typedef struct {
+    u8 prefix[0x1b10];
+    u8 matrices[LC_DRAW_ROW_CAPACITY][64];
+} ClassMatrices;
+
+void army_org_project_four_column_list_entry(float *x, float *y, s32 index);
+void guTranslate(void *matrix, float x, float y, float z);
+
+static inline u8 class_draw_style(u16 choice, u16 selected)
+{
+    if ((choice & LC_CLASS_MASK) == selected)
+        return choice & LC_DISABLED_FLAG ? 5 : 0;
+    return choice & LC_DISABLED_FLAG ? 6 : 4;
+}
+
+static inline void lc_class_render_rows(ClassMatrices *output)
+{
+    ClassWorkspace *work = CLASS_WORK;
+    ClassProjection *projection = (ClassProjection *)work;
+    u32 modes = work->menu.mode & 0x300;
+#if LC_CLASS_COUNT > 81
+    if (modes) {
+#else
+    while (modes) {
 #endif
         u32 index = 0;
-        u32 count;
+        u32 count = work->menu.count;
 #if LC_CLASS_COUNT > 81
-        /* Both modes render the same shared list. Expanded families can exceed
-         * the old class-change mode's 21 rows; draw the bounded window once.
-         */
-        count = *(u16 *)(owner + 0x1BFC);
-#else
-        if (flags & 0x100) {
-            count = 21;
-            flags &= ~0x100U;
-        } else {
-            count = *(u16 *)(owner + 0x1BFC);
-            flags = 0;
-        }
-#endif
         if (count > LC_CLASS_COUNT)
             return;
-#if LC_CLASS_COUNT > 81
-        /* At most the retail full-list budget. Keep complete four-row columns
-         * before the selected column, without relocating the visible coordinates.
-         */
         if (count > 81) {
-            u32 selected = *(u16 *)(owner + 0x5EA);
-            if (selected > 40)
-                index = (selected - 40) & 0xFFFCU;
+            if (work->menu.cursor > 40)
+                index = (work->menu.cursor - 40) & ~3U;
             if (count > index + 81)
                 count = index + 81;
         }
+#else
+        if (modes & 0x100) {
+            count = 21;
+            modes &= ~0x100U;
+        } else {
+            if (count > LC_CLASS_COUNT)
+                return;
+            modes = 0;
+        }
 #endif
-        for (; index < count; ++index) {
-            u32 rowIndex = *(u32 *)(owner + 0x5C8);
-            u16 entry = ((u16 *)(owner + LC_LIST_OFFSET))[index];
-            u8 *row;
-            if (rowIndex >= LC_DRAW_ROW_CAPACITY)
-                break;
-            row = owner + 0x32C + rowIndex * 4;
-            if (!entry) {
-                *(u16 *)(row + 2) = 0;
+        for (; index < count && projection->used < LC_DRAW_ROW_CAPACITY; ++index) {
+            float x, y;
+            u32 row = projection->used;
+            u16 choice = work->choices.values[index];
+            if (!choice) {
+                projection->rows[row].visible = 0;
                 break;
             }
-#if LC_DISABLED_FLAG == 128
-            row[0] = entry;
-#else
-            *(u16 *)row = entry;
-#endif
-            *(u16 *)(row + 2) = 1;
-            lc_class_coordinates(&x, &y, index);
-            lc_class_matrix(matrices + 0x1B10 + rowIndex * 64, x, y, 0);
-            *(u32 *)(owner + 0x5C8) = rowIndex + 1;
+            projection->rows[row].choice = choice;
+            projection->rows[row].visible = 1;
+            army_org_project_four_column_list_entry(&x, &y, index);
+            guTranslate(output->matrices[row], x, y, 0);
+            projection->used = row + 1;
         }
     }
 }

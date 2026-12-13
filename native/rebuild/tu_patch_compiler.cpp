@@ -53,7 +53,13 @@ struct PatchLibrary {
     }
 };
 
+const PatchLibrary &patchLibrary() {
+    static const PatchLibrary library;
+    return library;
+}
+
 struct PatchMember {
+    QJsonArray tables;
     QString symbol;
     quint32 address = 0, size = 0;
     QMap<QString, quint32> bindings;
@@ -62,13 +68,20 @@ struct PatchMember {
 PatchMember verifiedMember(const QJsonObject &tu, const QString &symbol) {
     const auto targets = tu["targetRanges"].toObject();
     const auto first = targets[symbol].toArray().first().toObject();
-    PatchMember member{symbol, quint32(first["address"].toInteger())};
+    PatchMember member{{}, symbol, quint32(first["address"].toInteger())};
     // A single member can have several consecutive physical proofs. Exclude
     // auxiliary tables and verify each code part against the linked baseline.
     for (const auto &row : tu["parts"].toArray()) {
         const auto part = row.toObject();
-        if (!part["code"].toInt() || part["symbol"] != symbol)
+        if (part["symbol"] != symbol)
             continue;
+        if (!part["code"].toInt()) {
+            auto table = part;
+            table["offset"] = 0;
+            table["sha256"] = part["sha256"].toString().toLower();
+            member.tables.append(table);
+            continue;
+        }
         const int offset = part["start"].toInt(), size = part["size"].toInt();
         if (offset != first["start"].toInteger() + member.size ||
             part["address"].toInteger() != qint64(member.address) + member.size || size <= 0 ||
@@ -147,9 +160,16 @@ bool availableRam(quint32 address, quint32 size) {
 }
 } // namespace
 
+QMap<QString, QByteArray> gameHeaders(const QStringList &names) {
+    QMap<QString, QByteArray> result;
+    for (const auto &name : names)
+        result.insert(name, readBuildFile(patchLibrary().headers.filePath("include/" + name)));
+    return result;
+}
+
 CompiledModule Compiler::compileTuPatch(const QByteArray &source, const QString &directory,
                                         const QString &name, const TuPatch &patch) const {
-    static const PatchLibrary library;
+    const auto &library = patchLibrary();
     auto member = findMember(library.sources, patch);
     const auto allocation =
         patch.expansion.value_or(TuPatch::Allocation{member.address, member.size});
@@ -166,11 +186,26 @@ CompiledModule Compiler::compileTuPatch(const QByteArray &source, const QString 
             throw Error("Invalid or conflicting C patch entry: " + it.key());
         member.bindings.insert(it.key(), it.value());
     }
+    for (auto it = patch.data.cbegin(); it != patch.data.cend(); ++it) {
+        if (it.key() == member.symbol || !availableRam(it.value() & ~3U, 4) ||
+            (member.bindings.contains(it.key()) && member.bindings[it.key()] != it.value() &&
+             it.key() != "g_class_records" && it.key() != "D_801EF3B8"))
+            throw Error("Invalid C patch data binding: " + it.key());
+        member.bindings.insert(it.key(), it.value());
+    }
     const bool expansion = patch.expansion.has_value();
-    const auto bytes = compileAtLayout(source, directory, name, allocation.address, ".text", {},
-                                       member.bindings, expansion, {}, library.headers.path());
+    QJsonObject layout;
+    if (patch.verifyTables) {
+        if (expansion || member.tables.size() != 1)
+            throw Error("Expected one retail constant section: " + member.symbol);
+        layout = {{"tables", member.tables}, {"size", int(member.size)},
+                  {"relocated", true}, {"padToOwner", true}};
+    }
+    const auto bytes = compileAtLayout(source, directory, name, allocation.address, ".text", patch.headers,
+                                       member.bindings, expansion || patch.inlineTables, layout, library.headers.path());
     auto module =
-        readLinkedModule(directory, name, allocation.address, bytes, member.bindings, expansion);
+        readLinkedModule(directory, name, allocation.address, bytes, member.bindings, expansion || patch.inlineTables,
+                         patch.verifyTables);
     if (expansion) {
         if (quint64(module.bytes.size()) > allocation.capacity)
             throw Error("Compiled C module exceeds its allocation: " + name);
