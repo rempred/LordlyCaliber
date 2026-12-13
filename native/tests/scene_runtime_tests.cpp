@@ -23,6 +23,10 @@
 #include "game/director/actor_render.h"
 #include "game/director/scene_matrix.h"
 #include "game/director/scene_schedule.h"
+#include "engine/scene_chapter_card.h"
+#include "game/director/actor_roster.h"
+#include "game/images/stride.h"
+#include <QCryptographicHash>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
@@ -1179,6 +1183,42 @@ class SceneRuntimeTests : public QObject {
         QCOMPARE(panels.query(1), -6);
         panels.release(1);
         QCOMPARE(panels.query(1), -5);
+    }
+    void retailHostHelpers() {
+        // Digest captured with the original class comparison and sprite stride C.
+        QByteArray results;
+        for (int a = 0; a < 256; ++a)
+            for (int b = 0; b < 256; ++b)
+                results.append(char(lordly_roster_same(a, b)));
+        for (int format = -1; format <= 4; ++format)
+            for (int width = 0; width <= 4096; ++width)
+                results += QByteArray::number(lordly_image_stride(format, width)) + ',';
+        QCOMPARE(sha256(results), QByteArray("38471d7f6261676c25c26a9b37b09e5ab701545361e9bf40b0b57753a38b92dc"));
+    }
+    void chapterCardRetailFrames() {
+        const auto path = qEnvironmentVariable("LORDLY_TEST_ROM");
+        if (path.isEmpty()) QSKIP("US Rev 0 ROM required");
+        const auto rom = Rom::open(path);
+        // Golden samples from the four accepted C routines at 05a011be.
+        constexpr int durations[] = {263, 258, 289, 291, 248};
+        QCryptographicHash frames(QCryptographicHash::Sha256);
+        for (int selector = 1073; selector <= 1077; ++selector) {
+            SceneChapterCard card(rom, selector, 0, 0);
+            card.startFade();
+            for (int i = 0; i < 85; ++i) card.advance();
+            card.startReveal();
+            int tick = 0;
+            for (; tick < 600; ++tick) {
+                if (tick % 13 == 0 || !card.revealing()) {
+                    const auto frame = card.render();
+                    frames.addData(QByteArrayView(frame.constBits(), frame.sizeInBytes()));
+                }
+                if (!card.revealing()) break;
+                card.advance();
+            }
+            QCOMPARE(tick, durations[selector - 1073]);
+        }
+        QCOMPARE(frames.result().toHex(), QByteArray("9ff720ea3ce45148d6f139dd6873b8804b4cb2b755340a4d05d221344ee347e7"));
     }
     void chapterCardImagesAndReveal() {
         const auto path = qEnvironmentVariable("LORDLY_TEST_ROM");

@@ -7,6 +7,8 @@ no upstream Decomp checkout or compiled object is part of the product inputs.
 from pathlib import Path
 import argparse
 import hashlib
+import os
+from accepted_members import AcceptedMembers
 import json
 import re
 
@@ -181,22 +183,50 @@ def replace(text, old, new, count, name):
 output = NATIVE / 'game/scenarios/capacity'
 output.mkdir(exist_ok=True)
 catalog = []
-rom_sources = json.loads((NATIVE / 'game/accepted/rom-owners.json').read_bytes())['sources']
-accepted = {row['source']: row for row in rom_sources}
-by_stem = {Path(row['source']).stem.lower(): row for row in rom_sources}
-rom = bytearray((ROOT / 'Ogre Battle 64 - Person of Lordly Caliber (U) [!].v64').read_bytes())
+members = AcceptedMembers(NATIVE)
+prior = {Path(o['adaptedSource']).stem.lower(): o for o in json.loads((output / 'owners.json').read_bytes())['owners']}
+rom = bytearray(Path(os.getenv('LORDLY_TEST_ROM', ROOT / 'Ogre Battle 64 - Person of Lordly Caliber (U) [!].v64')).read_bytes())
 if rom[:4] == bytes.fromhex('37804012'):
     rom[::2], rom[1::2] = rom[1::2], rom[::2]
 assert hashlib.sha256(rom).hexdigest() == '571e83396bc81e70da4c0a20313d82dbd7dfe685f2c37418c8e27f927e2cc67a'
 for name, edits in EDITS.items():
+    old = prior[name.lower()]
+    owner = members.member(old['start'])
+    if owner.get('tuId'):
+        # The supply adapter intentionally owns three consecutive entries.
+        cursor = old['start']
+        for entry in old.get('entryPoints') or [old]:
+            assert entry['start'] == cursor
+            item = members.member(cursor)
+            for part in item['parts']:
+                assert part['start'] == cursor and part['address'] == old['address'] + cursor - old['start']
+                assert hashlib.sha256(rom[cursor:cursor+part['size']]).hexdigest() == part['sha256'].lower()
+                cursor += part['size']
+        assert cursor == old['start'] + old['size']
+        assert hashlib.sha256(rom[old['start']:cursor]).hexdigest() == old['retailSha256']
+        data = members.authenticated(old['adaptedSource'], old['adaptedSha256'])
+        symbols = old['symbols']
+        if args.bindings:
+            supplied = json.loads((args.bindings / name / 'bindings.json').read_bytes())
+            assert supplied['start'] == old['start'] and supplied['size'] == old['size']
+            assert supplied['sourceSha256'].upper() == owner['sourceSha256']
+            symbols = supplied['symbols']
+        adapted = members.bind_prototypes(data, symbols)
+        if adapted != data:
+            (NATIVE / old['adaptedSource']).write_bytes(adapted)
+        old['adaptedSha256'] = hashlib.sha256(adapted).hexdigest()
+        catalog.append(dict(old, source=owner['source'], sourceSha256=owner['sourceSha256'].lower(),
+                            headers=members.adaptation_headers(old), symbols=symbols))
+        continue
     if args.bindings:
         metadata = json.loads((args.bindings / name / 'bindings.json').read_text())
         metadata['source'] = metadata['source'].replace('\\', '/')
-        owner = accepted[metadata['source']]
+        assert metadata['source'] == owner['source']
         assert metadata['sourceSha256'].upper() == owner['sourceSha256']
     else:
-        owner = by_stem[name.lower()]
         code_parts = [p for p in owner['parts'] if p.get('code')]
+        if old.get('entryPoints'):
+            code_parts = [p for entry in old['entryPoints'] for p in members.member(entry['start'])['parts']]
         start = min(p['start'] for p in code_parts)
         end = max(p['start'] + p['size'] for p in code_parts)
         metadata = dict(source=owner['source'], start=start, size=end - start, address=owner['address'],

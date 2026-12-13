@@ -89,11 +89,11 @@ In retail in-scenario combat, the action-stream buffer at `g_battle_command_stre
 
 | Symbol | Pure-C / Adaptation File | z64 ROM | Battle RAM | Role |
 |---|---|---:|---:|---|
-| `battle_roster_build_scene_actors` | `game/accepted/library/src/lib/battle_roster_build_scene_actors.c` | `0x0020DB10` | `0x801CA680` | Builds 20 actors, Princess `+1` action, Centurion Soldier `latch`, camp Sleep |
-| `battle_build_row_action_order` | `game/accepted/library/src/battle/battle_build_row_action_order.c` | `0x00231CC0` | `0x801EE9F0` | 3-actor column bucketing and `AGI` turn sorting |
-| `battle_build_command_stream` | `game/accepted/library/src/battle/battle_build_command_stream.c` | `0x00232D7C` | `0x801EFAAC` | Top-level action scheduler (Charge -> Combined Spell -> solo action) |
-| `func_00233D0C` | `game/accepted/library/src/lib/func_00233D0C.c` | `0x00233D0C` | `0x801F0A3C` | Target selection for tactics `0..3` |
-| `func_00215CF0` | `game/accepted/library/src/battle/func_00215CF0.c` | `0x00215CF0` | `0x801D2A20` | Interrupt command menu (Tactic, Talk, Retreat, Elem Pedra AP spending) |
+| `battle_roster_build_scene_actors` | CLI `read` by symbol | `0x0020DB10` | `0x801CA680` | Builds 20 actors, Princess `+1` action, Centurion Soldier `latch`, camp Sleep |
+| `battle_build_row_action_order` | CLI `read` by symbol | `0x00231CC0` | `0x801EE9F0` | 3-actor column bucketing and `AGI` turn sorting |
+| `battle_build_command_stream` | CLI `read` by symbol | `0x00232D7C` | `0x801EFAAC` | Top-level action scheduler (Charge -> Combined Spell -> solo action) |
+| `func_00233D0C` | CLI `read` by symbol | `0x00233D0C` | `0x801F0A3C` | Target selection for tactics `0..3` |
+| `func_00215CF0` | CLI `read` by symbol | `0x00215CF0` | `0x801D2A20` | Interrupt command menu (Tactic, Talk, Retreat, Elem Pedra AP spending) |
 | `func_0021B0A0` | `game/accepted/library/src/battle/func_0021B0A0.c` | `0x0021B0A0` | `0x801D7DD0` | Per-tick gauge caller (`T = 1.0` anim on, `1.6` anim off) |
 | `func_0021AE6C` | *(ASM only)* | `0x0021AE6C` | `0x801D7B9C` | Command gauge accumulator (`260` pts/bar, `/30`, `/600`, `/1200`, `hp*260/150`) |
 | `battle_set_result_phase` | *(ASM only)* | `0x002152FC` | `0x801D202C` | Gauge init (`259.0`, Charge Horn `0x1F`), battle result `+0x6068`, Unity `+5`, Soldier progress |

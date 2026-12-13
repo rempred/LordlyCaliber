@@ -56,11 +56,11 @@ Unity has **one** gameplay consumer in the entire ROM: the initial activation ro
 `func_002397D4` filters and maps 2 or 3 candidate casters using three ROM tries (`0x008AC4C6` element selector, `0x008AC5F6` category selector, `0x008AC656` output recipe trie):
 
 ### Two-Caster Recipes (`48` total)
-- **Same-Element (`18` pairs, `T1`/`T2` only — `T3 + T3` never combines)**:
+- **Same-Element (`18` pairs, `T1`/`T2` only - `T3 + T3` never combines)**:
   - `T1 + T1 ->` combined T1 (`56` Lightning, `64` Fireball, `72` Acid Vapor, `80` Ice Blast, `88` Healing *(adds ailment cure!)*, `92` Word of Pain).
   - `T1 + T2 ->` single-ID T2 (`57, 65, 73, 81, 90` Healing Plus *(adds ailment cure!)*, `93`).
   - `T2 + T2 ->` combined T2 (`58` Thunder Flare, `66` Fire Storm, `74` Crag Press, `82` Ice Field, `90` Healing Plus, `94` Dark Quest).
-- **Cross-Element (`30` pairs across 6 families — Wind+Earth, Flame+Water, Virtue+any, Earth+Bane, and Water+Bane do NOT combine)**:
+- **Cross-Element (`30` pairs across 6 families - Wind+Earth, Flame+Water, Virtue+any, Earth+Bane, and Water+Bane do NOT combine)**:
 
 | Element Pair | `A1 + B1` (Low) | `A1 + B2` or `A2 + B1` (Mid) | `A2 + B2` (High) | `A3 + B3` (Status T3) |
 |---|---|---|---|---|
@@ -97,13 +97,13 @@ Accepted pure-C `func_00230A9C` (z64 `0x00230A9C`, Battle RAM `0x801ED7CC`):
 
 | Symbol | Pure-C / Adaptation File | z64 ROM | Battle RAM | Role |
 |---|---|---:|---:|---|
-| `func_0022F580` | `game/accepted/library/src/battle/func_0022F580.c` | `0x0022F580` | `0x801EC2B0` | Combined-spell Unity gate, target match, trie call, synthesis & damage |
+| `func_0022F580` | CLI `read` by symbol | `0x0022F580` | `0x801EC2B0` | Combined-spell Unity gate, target match, trie call, synthesis & damage |
 | `attack-combined.c` | `game/attacks/attack-combined.c` | relocated | relocated | Editor adaptation of `func_0022F580` for custom attack/stream rules |
-| `func_00230A9C` | `game/accepted/library/src/battle/func_00230A9C.c` | `0x00230A9C` | `0x801ED7CC` | Soldier 2/3-group Charge (`secondary_class == 1`, `D_801F68D0` `0.0..3.0×`) |
-| `func_0020D814` | `game/accepted/library/src/overlays/descriptor_10/func_0020D814.c` | `0x0020D814` | `0x801CA384` | Reads active tactic (`== 1` `Attack Strongest` aborts Charge & Combined Spells) |
-| `battle_evaluate_combined_attack_amounts` | `game/accepted/library/src/lib/battle_evaluate_combined_attack_amounts.c` | `0x00239338` | `0x801F6068` | Prefix-trie walker helper |
+| `func_00230A9C` | CLI `read` by symbol | `0x00230A9C` | `0x801ED7CC` | Soldier 2/3-group Charge (`secondary_class == 1`, `D_801F68D0` `0.0..3.0×`) |
+| `func_0020D814` | CLI `read` by symbol | `0x0020D814` | `0x801CA384` | Reads active tactic (`== 1` `Attack Strongest` aborts Charge & Combined Spells) |
+| `battle_evaluate_combined_attack_amounts` | CLI `read` by symbol | `0x00239338` | `0x801F6068` | Prefix-trie walker helper |
 | `func_002397D4` | *(ASM / trie driver)* | `0x002397D4` | `0x801F6504` | Evaluates `0x008AC4C6` / `0x008AC5F6` / `0x008AC656` recipe tries |
-| `func_00210730` / `079C` / `0820` | `game/accepted/library/src/overlays/descriptor_10/func_00210730.c`.. | `0x00210730`.. | `0x801CD2A0`.. | Element, output, and category trie traversal wrappers |
+| `func_00210730` / `079C` / `0820` | CLI `read` by symbol.. | `0x00210730`.. | `0x801CD2A0`.. | Element, output, and category trie traversal wrappers |
 
 ### Verification & Edge Cases
 - **Combined Virtue Healing (`88` / `90`) vs Solo Healing (`87` / `89`)**: Only the combined action IDs `88` and `90` carry secondary `status: 11` (`Remove ailments`); editing `87` or `89` does not modify combined Healing, and vice versa.

@@ -1,12 +1,13 @@
-#ifndef LORDLY_IMAGE_STRIDE_H
-#define LORDLY_IMAGE_STRIDE_H
-#ifdef __cplusplus
-extern "C" {
-#endif
-/* Unchanged matching C in game/accepted/func_00201E38.c. Widths are bounded
- * by the image reader; the original fallback format is retained in the C. */
-unsigned int func_00201E38(int format, unsigned int width);
-#ifdef __cplusplus
+#pragma once
+#include <stdint.h>
+
+// ROM 0x201e38. Format 3 rounds to a full four-pixel group.
+static inline uint32_t lordly_image_stride(int format, uint32_t width) {
+    switch (format) {
+    case 3: return ((width + 3) >> 2) << 4;
+    case 2: return ((width + 3) >> 2) << 3;
+    case 1: return ((width + 7) >> 3) << 3;
+    case 0: return ((width + 15) >> 4) << 3;
+    default: return ((width + 31) >> 5) << 3;
+    }
 }
-#endif
-#endif

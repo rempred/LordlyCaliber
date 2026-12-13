@@ -8,7 +8,7 @@ namespace {
 int stride(int format, int width) {
     if (format < 0 || format > 3)
         throw Error("Unknown sprite lane format");
-    return int(func_00201E38(format, unsigned(width)));
+    return int(lordly_image_stride(format, unsigned(width)));
 }
 QByteArray combine(const QByteArray &base, const QByteArray &delta, int format) {
     if (base.size() != delta.size() || base.isEmpty())

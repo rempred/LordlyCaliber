@@ -71,6 +71,12 @@ for (const [start, sites] of [
   const owner = [...catalog.owners, ...catalog.expandedOwners].find(entry=>entry.start===start);
   owner.expandedDataReferences = sites.map(site=>({group:'aliases',high:site-start,low:site+8-start,addend:0}));
 }
-for (const start of [0xc37ec, 0xc3900, 0xcc828, 0xcd3e8])
-  catalog.owners.find(owner=>owner.start===start).acceptedC=true;
+const {member} = require('./lib/accepted-member.cjs');
+const accepted = require('../game/accepted/rom-owners.json');
+for (const start of [0xc37ec, 0xc3900, 0xcc828, 0xcd3e8]) {
+  const owner = catalog.owners.find(o => o.start === start);
+  const target = member(accepted, start);
+  if (target.text.reduce((n,p) => n+p.size, 0) !== owner.size) throw Error('Promotion owner extent changed');
+  owner.acceptedC = true;
+}
 fs.writeFileSync(file, JSON.stringify(catalog, null, 2) + '\n');

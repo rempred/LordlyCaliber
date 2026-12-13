@@ -1,11 +1,19 @@
 'use strict';
 // Qualify bounded resident road flags without changing their owner allocations.
+const {member, adaptation, retailOwner} = require('./lib/accepted-member.cjs');
 const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
 const compile=require('./lib/compile-owned-c.cjs'),{digest}=require('./decomp-evidence.cjs');
 const native=path.resolve(__dirname,'..'),catalog=require('../game/accepted/rom-owners.json');
-const accepted=catalog.sources.find(g=>g.name==='func_00048abc');assert(accepted);
+const m=member(catalog,0x48abc);
+const accepted=adaptation(native,m,require('../game/campaign/flag-owners.json').get);
 const original=fs.readFileSync(path.join(native,accepted.source));assert.equal(digest(original),accepted.sourceSha256);
 let getter=original.toString().replace(/\r\n/g,'\n');
+if (m.g.tuId) {
+ const define=getter.match(/^#define NUMBERED_FLAGS .+$/m);
+ const body=getter.match(new RegExp('^s32 '+m.symbol+'\\(s32 number\\)[^]*?^}', 'm'));
+ assert.ok(define && body);
+ getter='#include "common/types.h"\n'+define[0]+'\n'+body[0];
+}
 const old='    s32 bit = (u8)number - 1;\n\n    return (NUMBERED_FLAGS[bit / 8] >> (bit & 7)) & 1;\n}';assert(getter.includes(old));
 getter=getter.replace(old,`    s32 bit = number - 1;
     s32 result = 0;
@@ -30,7 +38,7 @@ function qualify(name,source,start,address,size,g={headers:[],bindings:{},sectio
  const code=Buffer.concat([section.bytes.subarray(0,size),Buffer.alloc(Math.max(0,size-section.size))]);
  return {start,address,size,source,sourceSha256:digest(bytes).toLowerCase(),sha256:digest(code).toLowerCase(),padToOwner:true,headers:headersFor(g),symbols:{}};
 }
-const originalGetter=qualify('original_get',accepted.source.replace(/^game\//,''),0x48abc,0x80172bbc,52,accepted);
+const originalGetter=m.g.tuId?retailOwner(m):qualify('original_get',accepted.source.replace(/^game\//,''),0x48abc,0x80172bbc,52,accepted);
 assert.equal(originalGetter.sha256,accepted.parts.find(p=>p.code).sha256.toLowerCase());
 const set=qualify('event_set','campaign/road-flags.c',0x48a68,0x80172b68,84);
 const get=qualify('event_get','campaign/road-get.c',0x48abc,0x80172bbc,52,accepted);

@@ -14,7 +14,7 @@ Technical reference for character Alignment storage (`+0x1B`), kill-based shifts
 
 ## Per-Kill Alignment Formula (`battle_compute_alignment_delta`)
 
-Executed in accepted pure C (`game/accepted/library/src/lib/battle_compute_alignment_delta.c`, z64 `0x00233210`, Battle RAM `0x801EFF40`) when player actor `a` (`playerSquad < 30`) lands a lethal hit on enemy actor `b`:
+Executed in accepted pure C (`battle_compute_alignment_delta`, z64 `0x00233210`, Battle RAM `0x801EFF40`) when player actor `a` (`playerSquad < 30`) lands a lethal hit on enemy actor `b`:
 
 ### Immunities & Zero-Change Exclusions
 Returns `0` immediately if:
@@ -49,7 +49,7 @@ newAlign = clamp(a.alignment + clamped, 0, 100)              # also bounded with
 
 ## Post-Battle Squad Convergence (`battle_adjust_side_zero_alignments`)
 
-Executed once in phase 5 (`game/accepted/library/src/lib/battle_adjust_side_zero_alignments.c`, z64 `0x002333B4`, Battle RAM `0x801F00E4`) before XP/evolution, outside Training/preservation:
+Executed once in phase 5 (`battle_adjust_side_zero_alignments`, z64 `0x002333B4`, Battle RAM `0x801F00E4`) before XP/evolution, outside Training/preservation:
 
 1. Computes `avg = trunc(sum(u.alignment) / n)` over **all** non-Soldier player actors in the battle (including dead or petrified members in `sum` and `n`).
 2. For each **living, non-petrified**, non-Soldier player actor, computes `d = avg - u.alignment` and shifts `u.alignment` toward `avg` via `D_801F6A04[7][2]` (z64 `0x00239CD4`):
@@ -79,12 +79,12 @@ Executed once in phase 5 (`game/accepted/library/src/lib/battle_adjust_side_zero
 
 | Symbol | Pure-C / Adaptation File | z64 ROM | Runtime RAM | Role |
 |---|---|---:|---:|---|
-| `battle_compute_alignment_delta` | `game/accepted/library/src/lib/battle_compute_alignment_delta.c` | `0x00233210` | `0x801EFF40` | Per-kill Alignment delta (`D_801F69D0`, `D_801F69E8`, `D_801F6A00`, `±5` cap) |
-| `battle_adjust_side_zero_alignments` | `game/accepted/library/src/lib/battle_adjust_side_zero_alignments.c` | `0x002333B4` | `0x801F00E4` | Post-battle squad Alignment convergence (`D_801F6A04`) |
+| `battle_compute_alignment_delta` | CLI `read` by symbol | `0x00233210` | `0x801EFF40` | Per-kill Alignment delta (`D_801F69D0`, `D_801F69E8`, `D_801F6A00`, `±5` cap) |
+| `battle_adjust_side_zero_alignments` | CLI `read` by symbol | `0x002333B4` | `0x801F00E4` | Post-battle squad Alignment convergence (`D_801F6A04`) |
 | `battle_actor_write_back_record` | `game/accepted/library/src/battle/battle_actor_write_back_record.c` | `0x0021C140` | `0x801D8E70` | Writes battle `actor->alignment` back to persistent `+0x1B` |
-| `func_0012FBB8` | `game/accepted/library/src/lib/func_0012fbb8.c` | `0x0012FBB8` | `0x801DB478` | Squad average `+0x1B` reader for stronghold takeover Chaos Frame |
-| `func_00041098` | `game/accepted/library/src/lib/func_00041098.c` | `0x00041098` | `0x8016B198` | Consumable item dispatcher (`17` Scroll of Discipline, `18` Urn of Chaos) |
-| `func_00046358` | `game/accepted/library/src/lib/func_00046358.c` | `0x00046358` | `0x80170458` | Alignment band helper (`Chaotic` / `Neutral` / `Lawful` speech & UI) |
+| `func_0012FBB8` | CLI `read` by symbol | `0x0012FBB8` | `0x801DB478` | Squad average `+0x1B` reader for stronghold takeover Chaos Frame |
+| `func_00041098` | CLI `read` by symbol | `0x00041098` | `0x8016B198` | Consumable item dispatcher (`17` Scroll of Discipline, `18` Urn of Chaos) |
+| `func_00046358` | CLI `read` by symbol | `0x00046358` | `0x80170458` | Alignment band helper (`Chaotic` / `Neutral` / `Lawful` speech & UI) |
 | `alignment-*.s` | `game/tools/alignment-module.s`, `alignment-bootstrap.s` | relocated | relocated | Numeric Alignment readout on squad organization screens (`squadMenuAlignment`) |
 
 ### Verification & Edge Cases

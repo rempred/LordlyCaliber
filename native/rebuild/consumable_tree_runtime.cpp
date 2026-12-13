@@ -5,6 +5,9 @@
 #include "engine/capacity_placement.h"
 #include <QFile>
 #include <QJsonDocument>
+#include <QJsonArray>
+#include <QJsonObject>
+#include <QMap>
 namespace lordly {
 namespace {
 QByteArray read(const QString &name){QFile f(":/game/"+name);if(!f.open(QIODevice::ReadOnly))throw Error("Missing item tree source: "+name);return f.readAll();}
@@ -46,7 +49,8 @@ ConsumableTreePlacement buildConsumableTrees(const ConsumableTreeInput &input,qu
     symbols["D_80214A6C"] = 0x80214a6c;
     symbols["D_80214EAC"] = 0x80214eac;
     symbols["osWritebackDCache"] = 0x80090140;
-    symbols["func_000453e0"]=0x8016f4e0;symbols["func_00045440"]=0x8016f540;
+    symbols["item_get_name"] = symbols["func_000453e0"] = 0x8016f4e0;
+    symbols["item_get_target_mode"] = symbols["func_00045440"] = 0x8016f540;
     auto source=read("consumables/effects.c");source.replace("func_00041098(","lc_base_effect(");
     const auto native=compiler.compileModule(source,directory,"item_tree_base",address+data.size(),headers,symbols,true);data+=native.bytes;align(data);symbols["lc_base_effect"]=native.entries.value("lc_base_effect");
     const auto runtime=compiler.compileModule(read("consumables/tree.c"),directory,"item_tree_execute",address+data.size(),headers,symbols,true);data+=runtime.bytes;align(data);

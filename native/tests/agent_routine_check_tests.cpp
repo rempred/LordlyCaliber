@@ -2,6 +2,8 @@
 #include <QFile>
 #include <QJsonArray>
 #include <QJsonDocument>
+#include <QJsonObject>
+#include <QStringList>
 #include <QTemporaryDir>
 #include <QtTest>
 
@@ -54,6 +56,25 @@ QJsonObject firstCase(const QJsonObject &result) {
 class AgentRoutineCheckTests : public QObject {
     Q_OBJECT
   private slots:
+    void retailMemberEntry() {
+        const auto path = qEnvironmentVariable("LORDLY_TEST_ROM");
+        if (path.isEmpty()) QSKIP("Retail ROM required");
+        const auto rom = Rom::open(path);
+        const auto stage = qEnvironmentVariable("LORDLY_STAGE_NATIVE");
+        const auto root = stage.isEmpty() ? QStringLiteral(LORDLY_SOURCE_DIR) : stage;
+        QStringList names{"class_ids_are_equivalent"};
+        if (!stage.isEmpty()) names.append("func_00045e5c");
+        for (const auto &name : names) {
+            const QJsonObject sample{{"name", "equivalent classes"},
+                                     {"registers", QJsonObject{{"a0", 0x51}, {"a1", 0x53}}},
+                                     {"expectOriginal", QJsonObject{{"v0", 1}}},
+                                     {"expectCandidate", QJsonObject{{"v0", 1}}}};
+            const auto result = agentRoutineCheck(rom, root,
+                {{"entry", QJsonObject{{"symbol", name}}}, {"cases", QJsonArray{sample}}}, &rom);
+            QCOMPARE(result["entryAddress"].toString(), QString("0x8016ff5c"));
+            QVERIFY(result["passed"].toBool());
+        }
+    }
     void equalAndExpectedReturns() {
         const auto original = image({0x8c820000, 0x03e00008, 0}); // lw v0,0(a0); jr ra; nop
         const auto candidate = image({0x03e00008, 0x2402002a});   // return 42, in delay slot

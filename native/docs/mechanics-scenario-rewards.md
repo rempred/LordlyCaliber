@@ -74,9 +74,9 @@ For **each** player-held site (`flags & 0x0002`) individually (rounded per town 
 
 | Symbol | Pure-C / Adaptation File | z64 ROM | Scenario RAM | Role |
 |---|---|---:|---:|---|
-| `func_001390f0` | `game/accepted/library/src/lib/func_001390f0.c` | `0x001390F0` | `0x801E49B0` | Master scenario-clear settlement (Goth, Soldiers, boss drops, `state = 0x1B`) |
+| `func_001390f0` | CLI `read` by symbol | `0x001390F0` | `0x801E49B0` | Master scenario-clear settlement (Goth, Soldiers, boss drops, `state = 0x1B`) |
 | `goth-settlement.c` | `game/tools/goth-settlement.c` | `0x001390F0` | `0x801E49B0` | Editor C adaptation of `func_001390f0` (`gothLowDivisor`, `gothHighDivisor`, `reserveXp`) |
-| `stage_site_sum_liberated_base` | `game/accepted/library/src/overlays/descriptor_07/stage_site_sum_liberated_base.c` | `0x00127BFC` | `0x801D34BC` | Sums `population (+0x20)` across sites with `flags & 0x0002` |
+| `stage_site_sum_liberated_base` | CLI `read` by symbol | `0x00127BFC` | `0x801D34BC` | Sums `population (+0x20)` across sites with `flags & 0x0002` |
 | `stage_site_calc_bonus_soldiers` | *(ASM / patched by `game-rules.json`)* | `0x00127C50` | `0x801D3510` | Per-site Soldier calculator (`soldierPopulationScale`, `soldierMinimum`) |
 | `stage_is_boss_defeated` | *(ASM / `game/scenarios/mission-victory.c`)* | `0x00139C10` | `0x801E54D0` | Mission-completion victory gate |
 

@@ -1,5 +1,5 @@
 /* Compiled C replacement for func_00074a9c (Controller Pak import).
- * Adapted from accepted game/accepted/library/src/lib/func_00074a9c.c.
+ * Retail entry save_menu_import_pak_note_to_slot at ROM 0x74a9c.
  * Delegates validation, conversion and SRAM transfer to lc_pak_import. */
 #include "game/cold_boot_071280.h"
 #include "common/types.h"

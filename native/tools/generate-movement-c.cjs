@@ -1,5 +1,6 @@
 'use strict';
 // Authenticated accepted C, with movement policy/data substitutions only.
+const {member, authenticated, adaptation} = require('./lib/accepted-member.cjs');
 const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
 const {digest}=require('./decomp-evidence.cjs');
 const root=path.resolve(__dirname,'..'),catalog=require('../game/accepted/rom-owners.json');
@@ -8,7 +9,25 @@ const ids=['00043ad8','000bd154','00042dc4','00040f88','00101DDC','00105CC0','00
 const owners=[];
 for(const id of ids){
  const romStart=parseInt(id,16);
- const g=catalog.sources.find(s=>s.name.toLowerCase()===('func_'+id).toLowerCase()||s.parts.some(p=>p.code&&p.start===romStart));assert(g,id);
+ const m=member(catalog,romStart),g=m.g;
+ if(g.tuId){
+  const variants=require('../game/movement/owners.json').owners.filter(o=>o.parts[0].start===romStart);
+  assert(variants.length,id);
+  for(const o of variants){
+   const input=authenticated(root,o.source,o.sha256).toString();
+   for(const p of o.parts){
+    const retail=member(catalog,p.start).text[0];
+    assert.equal(retail.sha256.toLowerCase(),p.sha256);
+    assert.equal(retail.address,p.address);assert.equal(retail.size,p.size);
+   }
+   const {headers,bindings,typedSource}=adaptation(root,m,o);
+   const text=typedSource(input);
+   if(text!==input)fs.writeFileSync(path.join(root,o.source),text);
+   owners.push({...o,headers,bindings,sha256:digest(Buffer.from(text)).toLowerCase(),
+    originalSource:g.source,originalSha256:g.sourceSha256});
+  }
+  continue;
+ }
  let s=fs.readFileSync(path.join(root,g.source),'utf8');assert.equal(digest(Buffer.from(s)),g.sourceSha256);s=s.replace(/\r\n/g,'\n');
  const variants=[{s,capacity:false}];
  const capacityFile=path.join(root,'game/scenarios/capacity',`func_${id}.c`);

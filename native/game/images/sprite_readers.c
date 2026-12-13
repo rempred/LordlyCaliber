@@ -18,9 +18,9 @@ int lordly_sprite_layout(const uint8_t *source, size_t size, LordlySpriteLayout 
     flags = source[3];
     layout->color_format = flags & 2 ? 3 : flags & 4 ? 1 : 2;
     layout->alpha_format = flags & 1 ? 0 : 1;
-    layout->color_stride = func_00201E38((int)layout->color_format, layout->width);
+    layout->color_stride = lordly_image_stride((int)layout->color_format, layout->width);
     /* The accepted reader explicitly gives RGBA32 no secondary bytes. */
-    layout->alpha_stride = flags & 2 ? 0 : func_00201E38((int)layout->alpha_format, layout->width);
+    layout->alpha_stride = flags & 2 ? 0 : lordly_image_stride((int)layout->alpha_format, layout->width);
     primary = (size_t)layout->color_stride * layout->height;
     secondary = (size_t)layout->alpha_stride * layout->height;
     for (i = 0; i < layout->count; ++i) {

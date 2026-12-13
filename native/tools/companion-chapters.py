@@ -66,19 +66,24 @@ def strip_fenced_code(markdown: str) -> str:
     return "\n".join(out)
 
 
-def load_known_owners() -> set[str]:
+def load_known_owners(native: Path = NATIVE) -> set[str]:
     known = set()
-    if ROM_OWNERS.exists():
-        doc = json.loads(ROM_OWNERS.read_text(encoding="utf-8"))
+    rom_owners = native / ROM_OWNERS.relative_to(NATIVE)
+    library_imports = native / LIBRARY_IMPORTS.relative_to(NATIVE)
+    if rom_owners.exists():
+        doc = json.loads(rom_owners.read_text(encoding="utf-8"))
         for src in doc.get("sources", []):
             if name := src.get("name"):
                 known.add(name)
+            known.update(src.get("targetRanges", {}))
             for tgt in src.get("targets", []):
                 known.add(tgt)
-    if LIBRARY_IMPORTS.exists():
-        doc = json.loads(LIBRARY_IMPORTS.read_text(encoding="utf-8"))
+    if library_imports.exists():
+        doc = json.loads(library_imports.read_text(encoding="utf-8"))
         for imp in doc.get("imports", []):
             for owner in imp.get("owners", []):
+                if alias := owner.get("ownerSymbol"):
+                    known.add(alias)
                 if sym := owner.get("symbol"):
                     known.add(sym)
     return known
@@ -105,7 +110,8 @@ def main() -> None:
         action="store_true",
         help="validate game-systems.md and mechanics-*.md chapters (read-only)",
     )
-    parser.parse_args()
+    parser.add_argument("--native", type=Path, default=NATIVE, help="accepted catalog root")
+    args = parser.parse_args()
 
     errors: list[str] = []
 
@@ -120,7 +126,7 @@ def main() -> None:
     chapter_paths = sorted(DOCS.glob("mechanics-*.md"))
     found_slugs: set[str] = set()
     index_links = set(MD_LINK_RE.findall(strip_fenced_code(index_text)))
-    known_owners = load_known_owners()
+    known_owners = load_known_owners(args.native)
 
     for path in chapter_paths:
         slug = path.stem.removeprefix("mechanics-")

@@ -30,7 +30,7 @@ function walk(root) {
   });
 }
 function gitJson(root, revision, file) {
-  return JSON.parse(cp.execFileSync('git', ['-C', root, 'show', revision + ':' + file],
+  return JSON.parse(cp.execFileSync('git', ['-c','safe.directory=' + root.split(path.sep).join('/'), '-C', root, 'show', revision + ':' + file],
     {encoding: 'utf8', maxBuffer: 32 * 1024 * 1024}));
 }
 function noComments(text) {
@@ -48,6 +48,8 @@ function main() {
   const physical = new Map(original.map(p => [norm(p.name), p]));
   const logical = new Map(gitJson(opt.decomp, opt.head, 'config/logical-functions.json').bodies.map(p => [norm(p.symbol), p]));
   const imports = read(path.join(opt.native, 'game/accepted/library-imports.json'));
+  const imported = new Map(imports.imports.flatMap(g => g.owners.flatMap(o =>
+    [o.symbol, o.ownerSymbol || o.symbol].map(name => [norm(name), o.physicalOwners]))));
   const recipes = read(path.join(opt.native, 'game/accepted/rom-owners.json'));
   const interests = read(path.join(opt.native, 'game/decomp-interest.json')).groups;
   const effectRecipes = read(path.join(opt.native, 'game/accepted/effect-owners.json'));
@@ -63,24 +65,27 @@ function main() {
   const bySymbol = new Map(), byRom = [];
   for (const target of additions) {
     const ownerName = target.ownerSymbol || target.symbol;
+    const ranges = imported.get(norm(target.symbol)) || imported.get(norm(ownerName));
     const owner = physical.get(norm(ownerName));
-    if (!owner) throw Error('Missing original owner for ' + target.symbol);
     const body = logical.get(norm(target.symbol)) || logical.get(norm(ownerName));
-    const start = body ? body.romStart : Number(owner.romStart);
-    const end = body ? body.romEndExclusive : Number(owner.romEndExclusive);
+    if (!ranges?.length && !owner && !body) throw Error('Missing original owner for ' + target.symbol);
+    const start = ranges?.[0].romStart ?? body?.romStart ?? Number(owner.romStart);
+    const end = ranges?.length ? ranges.at(-1).romStart + ranges.at(-1).bytes :
+      body?.romEndExclusive ?? Number(owner.romEndExclusive);
     const row = {symbol: target.symbol, source: target.source, romStart: hex(start),
       bytes: end - start, sourceClass: 'unavailable-in-editor-manifest', aliases: [],
       baseline: 'pending-library-and-ROM-recipe', host: [], services: [], extension: [], references: [], context: [],
       interestGroups: []};
     row._start = start;
     row._end = end;
-    if (Number(owner.romEndExclusive) > end) {
+    if (body && Number(owner?.romEndExclusive) > end) {
       const field = body.evidence.caseId.startsWith('routine-row') ? 'retainedOriginalSuffix' : 'followingEnvelope';
       row[field] = {romStart: hex(end), bytes: Number(owner.romEndExclusive) - end,
         caseId: body.evidence.caseId, rationale: body.evidence.rationale};
     }
-    row._aliases = new Set([norm(target.symbol)]);
+    row._aliases = new Set([norm(target.symbol), norm(ownerName)]);
     bySymbol.set(norm(target.symbol), row);
+    bySymbol.set(norm(ownerName), row);
     byRom.push(row);
   }
   byRom.sort((a, b) => a._start - b._start);
@@ -96,7 +101,7 @@ function main() {
   }
   for (const entry of imports.imports) {
     const candidates = new Set([...(entry.symbols || []),
-      ...(entry.owners || []).flatMap(o => [o.symbol, ...(o.functions || [])])].map(norm));
+      ...(entry.owners || []).flatMap(o => [o.symbol, o.ownerSymbol || o.symbol, ...(o.functions || [])])].map(norm));
     for (const symbol of candidates) {
       const row = bySymbol.get(symbol);
       if (!row) continue;
@@ -107,24 +112,27 @@ function main() {
       row.libraryFile = entry.file;
       row.librarySourceSha256 = entry.sourceSha256;
       for (const owner of entry.owners || [])
-        if (norm(owner.symbol) === symbol || (owner.functions || []).map(norm).includes(symbol)) {
-          row.ownerSymbols = [...new Set([owner.symbol, ...(owner.functions || [])])];
+        if (norm(owner.ownerSymbol || owner.symbol) === symbol || norm(owner.symbol) === symbol || (owner.functions || []).map(norm).includes(symbol)) {
+          row.ownerSymbols = [...new Set([owner.symbol, owner.ownerSymbol || owner.symbol, ...(owner.functions || [])])];
           for (const alias of row.ownerSymbols) row._aliases.add(norm(alias));
         }
       row.baseline = 'bundled-without-ROM-recipe';
     }
   }
-    for (const recipe of recipes.sources) {
-    const recipeSymbols = new Set([recipe.name, ...(recipe.targets || [])].map(norm));
+  for (const recipe of recipes.sources) {
+    const recipeSymbols = new Set([recipe.name, ...Object.keys(recipe.targetRanges || {}), ...(recipe.targets || [])].map(norm));
     for (const symbol of recipeSymbols) {
       const row = bySymbol.get(symbol);
       if (!row) continue;
-      const spans = recipe.parts.filter(p => p.start < row._end && p.start + p.size > row._start);
-      if (spans.some(p => p.start <= row._start && p.start + p.size >= row._end)) {
+      const spans = recipe.parts.filter(p => p.code && p.start < row._end && p.start + p.size > row._start);
+      let end = row._start;
+      for (const p of spans.sort((a, b) => a.start - b.start))
+        if (p.start <= end) end = Math.max(end, p.start + p.size);
+      if (end >= row._end) {
         if (!row.libraryFile || recipe.sourceSha256 !== row.librarySourceSha256)
           throw Error('ROM recipe differs from bundled source for ' + row.symbol);
         row.baseline = 'registered-compiled-ROM-owner';
-        row.romRecipe = recipe.name;
+        row.romRecipe = recipe.targets.find(t => norm(t) === symbol) || recipe.name;
       }
       for (const span of spans) {
         const address = span.address + row._start - span.start;
@@ -431,9 +439,9 @@ function main() {
     ['func_00014530', 'Imported attack sound audition', 'native-imported-sound-tempo',
       'The imported 3,200-sample tone reaches this tempo-command entry in the original sequencer. The desktop regression checks its rendered stereo output.',
       [['engine/sound_preview.cpp', 'call(0x8008202c, {nextBank'], ['tests/audio_cues_tests.cpp', 'void stereoPanFromCurrentRom']]],
-    ['func_00045e5c', 'Dynamic cast, roster and party identity', 'original-C-called-by-host',
-      'Host roster selection calls accepted C directly. Story cast and party equivalence share this predicate.',
-      [['game/director/actor_roster.c', 'return func_00045e5c'], ['game/director/story_cast.c', 'lordly_roster_same'], ['engine/scene_party.cpp', 'lordly_roster_same']]],
+    ['func_00045e5c', 'Dynamic cast, roster and party identity', 'portable-host-adaptation',
+      'Host roster selection uses the retail class equivalence groups. Story cast and party equivalence share this predicate.',
+      [['game/director/actor_roster.c', 'int lordly_roster_same'], ['game/director/story_cast.c', 'lordly_roster_same'], ['engine/scene_party.cpp', 'lordly_roster_same']]],
     ['func_002864f8', 'Story cutscene controller query', 'portable-host-adaptation',
       'Opcode 57 returns the effective pad word for mask zero and uses the full nonzero mask. Input remains per playback instance.',
       [['engine/scene_playback.cpp', 'value = mask ?']]],

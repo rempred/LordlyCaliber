@@ -1,14 +1,29 @@
 'use strict';
 // Maintained adaptations of accepted complete item owners; originals stay intact.
+const {member, authenticated, adaptation} = require('./lib/accepted-member.cjs');
 const fs=require('fs'),path=require('path'),crypto=require('crypto');
 const root=path.resolve(__dirname,'..'),dir=path.join(root,'game/consumables');
 const digest=b=>crypto.createHash('sha256').update(b).digest('hex');
-const sources=JSON.parse(fs.readFileSync(path.join(root,'game/accepted/rom-owners.json'))).sources;
+const catalog=require('../game/accepted/rom-owners.json');
 const names=['func_000c4650','func_000c9850','func_001AD8CC','func_001AD0E4','func_001A9290'];
 const api='\nextern int lc_tree_has(int);\nextern void lc_tree_context(int);\nextern int lc_tree_allowed(int,int,int);\nextern int lc_tree_prepare(int,int,int,int);\nextern void lc_item_visual_select(int,void *,void *);\n';
 const owners=[];
 for(const name of names){
- const owner=sources.find(s=>s.targets.some(t=>t.toLowerCase()===name.toLowerCase()));if(!owner)throw Error(name);
+ const m=member(catalog,parseInt(name.slice(5),16)), owner=m.g;
+ if(owner.tuId){
+  const prior=require('../game/consumables/tree-owners.json').owners.find(o=>o.parts[0].start===m.text[0].start);
+  const g=adaptation(root,m,prior);
+  const input=authenticated(root,'game/'+prior.source,prior.sourceSha256).toString();
+  const text=g.typedSource(input).replace(prior.originalSource,g.source)
+   .replace(prior.originalSourceSha256,g.sourceSha256.toLowerCase());
+  if(!text.includes(prior.name+'('))throw Error('Missing adapted item entry: '+name);
+  for(const part of prior.parts)
+   if(!g.parts.some(p=>p.start===part.start&&p.sha256===part.sha256))throw Error('Changed item region: '+name);
+  if(text!==input)fs.writeFileSync(path.join(root,'game',prior.source),text);
+  owners.push({...prior,headers:g.headers,bindings:g.bindings,sourceSha256:digest(text),parts:g.parts,sourcePath:g.sourcePath,
+   originalSource:g.source,originalSourceSha256:g.sourceSha256.toLowerCase()});
+  continue;
+ }
  const input=fs.readFileSync(path.join(root,owner.source));if(digest(input)!==owner.sourceSha256.toLowerCase())throw Error('Changed accepted input '+name);
  let s=input.toString().replace(/\r\n/g,'\n');const replace=(a,b)=>{if(!s.includes(a)||s.indexOf(a)!==s.lastIndexOf(a))throw Error('Ambiguous adaptation '+name+' '+a);s=s.replace(a,b);};
  if(name==='func_000c4650'){

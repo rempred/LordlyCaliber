@@ -18,24 +18,24 @@ Table at z64 `0x00228E68` (Battle RAM `0x801E5B98`), exposed as `promotions.auto
 
 | Row | Source (`sec`) | Target | Elem (`+0x33`) | `STR` | `VIT` | `INT` | `MEN` | `AGI` | `DEX` | Alignment |
 |---:|---|---|---:|---:|---:|---:|---:|---:|---:|---:|
-| `0` | `0x38` Young Dragon | `0x3D` Platinum Dragon | `8` (any) | — | `114` | `73` | `101` | — | — | `70..100` |
-| `1` | `0x38` Young Dragon | `0x3E` Black Dragon | `8` (any) | `112` | — | `73` | — | — | `84` | `0..30` |
-| `2` | `0x38` Young Dragon | `0x39` Thunder Dragon | `1` (Wind) | — | — | — | — | `61` | `81` | `25..75` |
-| `3` | `0x38` Young Dragon | `0x3A` Red Dragon | `2` (Flame) | `108` | — | — | — | `61` | — | `25..75` |
-| `4` | `0x38` Young Dragon | `0x3B` Earth Dragon | `3` (Earth) | — | `109` | — | `98` | — | — | `25..75` |
-| `5` | `0x38` Young Dragon | `0x3C` Blue Dragon | `4` (Water) | — | — | — | `98` | — | `81` | `25..75` |
-| `6` | `0x39` Thunder Dragon | `0x3F` Quetzalcoatl | `8` | — | — | — | — | `93` | `121` | `25..75` |
-| `7` | `0x3A` Red Dragon | `0x40` Flarebrass | `8` | `156` | — | — | — | `93` | — | `25..75` |
-| `8` | `0x3B` Earth Dragon | `0x41` Ahzi Dahaka | `8` | — | `157` | — | `130` | — | — | `25..75` |
-| `9` | `0x3C` Blue Dragon | `0x42` Hydra | `8` | — | — | — | `138` | — | `121` | `25..75` |
-| `10` | `0x3D` Platinum Dragon | `0x43` Bahamut | `8` | — | `162` | `105` | `133` | — | — | `75..100` |
-| `11` | `0x3E` Black Dragon | `0x44` Tiamat | `8` | `160` | — | `105` | — | — | `124` | `0..25` |
-| `12` | `0x45` Wyrm | `0x46` Wyvern | `8` | `140` | — | — | — | `124` | `102` | `10..70` |
-| `13` | `0x47` Griffin | `0x48` Opinincus | `8` | — | — | — | `105` | `127` | `91` | `30..90` |
-| `14` | `0x4B` Hellhound | `0x4C` Cerberus | `8` | `139` | `138` | — | `90` | — | — | `0..60` |
-| `15` | `0x24` Angel Knight | `0x25` Seraph | `8` | — | — | `108` | `125` | — | `121` | `75..100` |
+| `0` | `0x38` Young Dragon | `0x3D` Platinum Dragon | `8` (any) | - | `114` | `73` | `101` | - | - | `70..100` |
+| `1` | `0x38` Young Dragon | `0x3E` Black Dragon | `8` (any) | `112` | - | `73` | - | - | `84` | `0..30` |
+| `2` | `0x38` Young Dragon | `0x39` Thunder Dragon | `1` (Wind) | - | - | - | - | `61` | `81` | `25..75` |
+| `3` | `0x38` Young Dragon | `0x3A` Red Dragon | `2` (Flame) | `108` | - | - | - | `61` | - | `25..75` |
+| `4` | `0x38` Young Dragon | `0x3B` Earth Dragon | `3` (Earth) | - | `109` | - | `98` | - | - | `25..75` |
+| `5` | `0x38` Young Dragon | `0x3C` Blue Dragon | `4` (Water) | - | - | - | `98` | - | `81` | `25..75` |
+| `6` | `0x39` Thunder Dragon | `0x3F` Quetzalcoatl | `8` | - | - | - | - | `93` | `121` | `25..75` |
+| `7` | `0x3A` Red Dragon | `0x40` Flarebrass | `8` | `156` | - | - | - | `93` | - | `25..75` |
+| `8` | `0x3B` Earth Dragon | `0x41` Ahzi Dahaka | `8` | - | `157` | - | `130` | - | - | `25..75` |
+| `9` | `0x3C` Blue Dragon | `0x42` Hydra | `8` | - | - | - | `138` | - | `121` | `25..75` |
+| `10` | `0x3D` Platinum Dragon | `0x43` Bahamut | `8` | - | `162` | `105` | `133` | - | - | `75..100` |
+| `11` | `0x3E` Black Dragon | `0x44` Tiamat | `8` | `160` | - | `105` | - | - | `124` | `0..25` |
+| `12` | `0x45` Wyrm | `0x46` Wyvern | `8` | `140` | - | - | - | `124` | `102` | `10..70` |
+| `13` | `0x47` Griffin | `0x48` Opinincus | `8` | - | - | - | `105` | `127` | `91` | `30..90` |
+| `14` | `0x4B` Hellhound | `0x4C` Cerberus | `8` | `139` | `138` | - | `90` | - | - | `0..60` |
+| `15` | `0x24` Angel Knight | `0x25` Seraph | `8` | - | - | `108` | `125` | - | `121` | `75..100` |
 
-- **Row Priority Overlap**: Rows `0` and `1` precede `2..5`, so at Alignment `70..75` (`25..30`) Platinum/Black Dragon preempts elemental Dragon evolution—and if a later check fails on that matched row, `battle_find_post_battle_class_change` returns `0` without testing later rows!
+- **Row Priority Overlap**: Rows `0` and `1` precede `2..5`, so at Alignment `70..75` (`25..30`) Platinum/Black Dragon preempts elemental Dragon evolution - and if a later check fails on that matched row, `battle_find_post_battle_class_change` returns `0` without testing later rows!
 - **Gear Check**: Every nonzero default item on the target class must exist in `0x80196B00` and either match a source default, match a currently worn item, or have `equipped < owned`. Thus Angel Knight -> Seraph only needs a spare **Baldr Mail (`0x00A9`)** (sharing Needle of Light `0x2D` and Kite Shield `0x8E` with Angel Knight).
 
 ## 2. Soldier Graduation (`battle_set_result_phase` -> `battle_can_promote_soldier_to_character` -> `battle_promote_soldier_to_character`)
@@ -81,7 +81,7 @@ Runs at scenario completion (`state 0x1B`, except internal key `0x36`). Scans pl
    - Requires permanent `INT >= 60`, `MEN >= 61`, `DEX >= 57`, `Alignment in [50, 100]`, and **`(rand() % 400) < Luck`** (~`Luck / 4`%; `Luck 40` ≈ `10%`).
 2. **Zombie (`0x2D` Male / `0x2E` Female) Fallback**:
    - Tested for males (`bodyCode == 0`) or females who fail the Angel check.
-   - Rolls **`(rand() % 10) < 3`** (`~30%`), then checks **Mastaba's Barrier** (`carried item 0x1E` / `30` in `0x8021C9C0` — note 32-bit shift bug aliases IDs `1..31` with `33..63` and `64..67` with `96..99`!). Grants 1 **Old Clothing (`0xCD`)** and heals `HP = maxHP`; unequipped grade-0 (`B2 == 0`) old gear is destroyed.
+   - Rolls **`(rand() % 10) < 3`** (`~30%`), then checks **Mastaba's Barrier** (`carried item 0x1E` / `30` in `0x8021C9C0` - note 32-bit shift bug aliases IDs `1..31` with `33..63` and `64..67` with `96..99`!). Grants 1 **Old Clothing (`0xCD`)** and heals `HP = maxHP`; unequipped grade-0 (`B2 == 0`) old gear is destroyed.
 3. **Existing Undead Full Heal (`scenario_end_revive_undead_units`)**: Restores `currentHP = maxHP` on roster slots `1..94` with `secondary_class in 0x2D..0x30`.
 
 ## 5. Day / Night Stage Transformations (`stage_update_day_night_class_forms` & `func_0007e2e4`)
@@ -110,14 +110,14 @@ On stage maps, `stage_map_update_time_of_day_lighting` triggers `func_0012FE58(m
 |---|---|---:|---:|---|
 | `battle_find_post_battle_class_change` | `game/accepted/library/src/lib/battle_find_post_battle_class_change.c` | `0x00219730` | `0x801D6460` | 16-row evolution selector & spare-equipment check |
 | `battle_update_class_change_sequence` | *(ASM only)* | `0x00219F0C` | `0x801D6C3C` | Phase-7 evolution actor replacement & persistent class commit |
-| `battle_can_promote_soldier_to_character` | `game/accepted/library/src/lib/battle_can_promote_soldier_to_character.c` | `0x00214560` | `0x801D1290` | Soldier graduation predicate (`>= 100` -> `99` clamp, `< 94` roster, spare gear) |
+| `battle_can_promote_soldier_to_character` | CLI `read` by symbol | `0x00214560` | `0x801D1290` | Soldier graduation predicate (`>= 100` -> `99` clamp, `< 94` roster, spare gear) |
 | `battle_promote_soldier_to_character` | *(ASM only)* | `0x00213E30` | `0x801CE9A0` | Graduate Fighter/Amazon builder, `+0x37 = 0`, `+0x36 = min(+0x36 + 20, 99)` |
-| `battle_find_triggered_class_change` | `game/accepted/library/src/lib/battle_find_triggered_class_change.c` | `0x00237AF8` | `0x801F4828` | 5-row attack-conversion selector (`0x00239D48`) |
-| `battle_roster_change_actor_secondary_class` / `func_0023431C` | `game/accepted/library/src/lib/battle_roster_change_actor_secondary_class.c`, `func_0023431C.c` | `0x0023422C`, `0x0023431C` | `0x801F0F5C`, `0x801F104C` | Magic and physical mid-battle transformation writers |
+| `battle_find_triggered_class_change` | CLI `read` by symbol | `0x00237AF8` | `0x801F4828` | 5-row attack-conversion selector (`0x00239D48`) |
+| `battle_roster_change_actor_secondary_class` / `func_0023431C` | CLI `read` by symbol | `0x0023422C`, `0x0023431C` | `0x801F0F5C`, `0x801F104C` | Magic and physical mid-battle transformation writers |
 | `scenario_end_update_fallen_transformations` / `scenario_end_prepare_fallen_transformations` | *(ASM only)* | `0x001B6538`, `0x001B7414` | overlay | Scenario-end Angel Knight & Zombie selector and Mastaba's Barrier builder |
-| `scenario_end_revive_undead_units` | `game/accepted/library/src/lib/scenario_end_revive_undead_units.c` | `0x001B75DC` | overlay | Scenario-end undead HP restoration (`slots 1..94`) |
-| `stage_update_day_night_class_forms` | `game/accepted/library/src/lib/stage_update_day_night_class_forms.c`, `game/classes/day-night-transforms.c` | `0x0012FE58` | `0x801DB718` | Stage day/night/exit class transforms (`mode 0..3`, up to 16 pairs) |
-| `func_0007e2e4` | `game/accepted/library/src/lib/func_0007e2e4.c`, `game/classes/world-day-night-cleanup.c` | `0x0007E2E4` | `0x8019F354` | World Map post-stage cleanup & class revert |
+| `scenario_end_revive_undead_units` | CLI `read` by symbol | `0x001B75DC` | overlay | Scenario-end undead HP restoration (`slots 1..94`) |
+| `stage_update_day_night_class_forms` | CLI `read` by symbol, `game/classes/day-night-transforms.c` | `0x0012FE58` | `0x801DB718` | Stage day/night/exit class transforms (`mode 0..3`, up to 16 pairs) |
+| `func_0007e2e4` | CLI `read` by symbol, `game/classes/world-day-night-cleanup.c` | `0x0007E2E4` | `0x8019F354` | World Map post-stage cleanup & class revert |
 
 ### Verification & Edge Cases
 - **Level-Up Clears `Power Up` Before Phase-7 Evolution**: If a Dragon/Monster hits `100` XP in the battle, `battle_update_post_battle_rewards` reloads persistent stats via `battle_actor_sync_from_player_record`, wiping temporary `Power Up` boosts before `battle_find_post_battle_class_change` runs.

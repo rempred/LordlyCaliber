@@ -77,12 +77,12 @@ p = clamp(p, 0, 100);
 
 | Symbol | Pure-C / Adaptation File | z64 ROM | Runtime RAM | Role |
 |---|---|---:|---:|---|
-| `func_002361EC` | `game/accepted/library/src/lib/func_002361EC.c` | `0x002361EC` | `0x801F2F1C` | Attacker Accuracy score (`DEX` primary, `AGI / 55.0f`, terrain, Fatigue) |
-| `battle_compute_evasion_power` | `game/accepted/library/src/lib/battle_compute_evasion_power.c` | `0x002363FC` | `0x801F312C` | Target Evasion score (`AGI` primary, `DEX / 50.0f`, `battle_compute_evasion_modifier`) |
-| `battle_compute_hit_chance` | `game/accepted/library/src/lib/battle_compute_hit_chance.c` | `0x002365BC` | `0x801F32EC` | Final hit threshold `H` (status/Soldier `100%`, Luck ratio, `+10` player bonus, `0..100`) |
-| `battle_compute_evasion_modifier` / `battle_compute_leader_class_bonus` | `game/accepted/library/src/lib/battle_compute_evasion_modifier.c`, `battle_compute_leader_class_bonus.c` | `0x00235610`, `0x002347B8` | `0x801F2340`, `0x801F14E8` | Evasion/Accuracy terrain, leader affinity, and Fatigue helpers |
-| `func_00201584` | `game/accepted/library/src/lib/func_00201584.c` | `0x00201584` | `0x801BE114` | Class `GUARD!` (`1`) vs `MISS!` (`0`) animation selector |
-| `func_0022BFF8` / `func_0022D14C` | `game/accepted/library/src/battle/func_0022BFF8.c`, `func_0022D14C.c` | `0x0022BFF8`, `0x0022D14C` | `0x801E8D28`, `0x801E9E7C` | Ranged physical and magic/status hit-roll executors |
+| `func_002361EC` | CLI `read` by symbol | `0x002361EC` | `0x801F2F1C` | Attacker Accuracy score (`DEX` primary, `AGI / 55.0f`, terrain, Fatigue) |
+| `battle_compute_evasion_power` | CLI `read` by symbol | `0x002363FC` | `0x801F312C` | Target Evasion score (`AGI` primary, `DEX / 50.0f`, `battle_compute_evasion_modifier`) |
+| `battle_compute_hit_chance` | CLI `read` by symbol | `0x002365BC` | `0x801F32EC` | Final hit threshold `H` (status/Soldier `100%`, Luck ratio, `+10` player bonus, `0..100`) |
+| `battle_compute_evasion_modifier` / `battle_compute_leader_class_bonus` | CLI `read` by symbol | `0x00235610`, `0x002347B8` | `0x801F2340`, `0x801F14E8` | Evasion/Accuracy terrain, leader affinity, and Fatigue helpers |
+| `func_00201584` | CLI `read` by symbol | `0x00201584` | `0x801BE114` | Class `GUARD!` (`1`) vs `MISS!` (`0`) animation selector |
+| `func_0022BFF8` / `func_0022D14C` | CLI `read` by symbol | `0x0022BFF8`, `0x0022D14C` | `0x801E8D28`, `0x801E9E7C` | Ranged physical and magic/status hit-roll executors |
 | `lc_leader_affinity` | `game/tools/leader-affinity.c` | relocated | relocated | Editable leader-to-monster-group bonus lookup |
 
 ### Verification & Edge Cases

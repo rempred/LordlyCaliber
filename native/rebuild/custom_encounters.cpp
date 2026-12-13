@@ -1,3 +1,4 @@
+#include "rebuild/compiler.h"
 #include "rebuild/encounter_owners.h"
 #include "engine/art_resource_links.h"
 #include "rebuild/custom_encounters.h"
@@ -108,6 +109,7 @@ QByteArray rebuildCustomCallers(const Rom &rom, const Compiler &compiler, const 
         QByteArray code;
         if (owner["acceptedC"].toBool()) {
             code = compiler.compileAcceptedOwner(at, directory, "custom_caller_" + name);
+            if (code.size() > size) throw Error("Accepted caller exceeds its allocation: " + name);
             // Card-message's final word is the next physical entry, outside
             // its accepted C allocation. The caller verifier authenticated it.
             if (code.size() < size) code += rom.bytes().mid(at + code.size(), size - code.size());

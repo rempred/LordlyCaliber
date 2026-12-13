@@ -13,12 +13,12 @@ Technical reference for character innate Element (`+0x1A`), action/weapon/spellb
 | `2` | Flame | Flame | Flame | Flame |
 | `3` | Earth | Earth | Earth | Earth |
 | `4` | Water | Water | Water | Water |
-| `5` | *(invalid — overflows 5×5 table)* | — | Virtue | Virtue |
-| `6` | *(invalid — overflows 5×5 table)* | — | Bane | Bane |
-| `7` | *(invalid)* | — | Drakonite | Drakonite (`0` Resistance!) |
-| `8` | — | — | Variable (Plain Spellbook) | Resolved by template (`func_0022EF50`) |
-| `9..14` | — | — | — | Dual combined-spell codes (`9` Wind+Water, `10` Wind+Flame, `11` Flame+Earth, `12` Earth+Water, `13` Wind+Bane, `14` Flame+Bane) |
-| `15`, `255` | — | `255` = Random `1..4` at creation | — | From equipped weapon (`15` or `255`) |
+| `5` | *(invalid - overflows 5×5 table)* | - | Virtue | Virtue |
+| `6` | *(invalid - overflows 5×5 table)* | - | Bane | Bane |
+| `7` | *(invalid)* | - | Drakonite | Drakonite (`0` Resistance!) |
+| `8` | - | - | Variable (Plain Spellbook) | Resolved by template (`func_0022EF50`) |
+| `9..14` | - | - | - | Dual combined-spell codes (`9` Wind+Water, `10` Wind+Flame, `11` Flame+Earth, `12` Earth+Water, `13` Wind+Bane, `14` Flame+Bane) |
+| `15`, `255` | - | `255` = Random `1..4` at creation | - | From equipped weapon (`15` or `255`) |
 
 ## Character Innate Element (`character +0x1A` -> `actor +0x33`)
 
@@ -85,12 +85,12 @@ damageKept = (100.0f - resistance) / 100.0f;
 
 | Symbol | Pure-C / Adaptation File | z64 ROM | Runtime RAM | Role |
 |---|---|---:|---:|---|
-| `character_init_stats_to_level` | `game/accepted/library/src/lib/character_init_stats_to_level.c` | `0x0004501C` | `0x8016F11C` | Initializes character `+0x1A` from class `B58` (`0xFF` -> `1..4` random) |
-| `func_0022EF50` / `attack_resolve_effective_category` | `game/accepted/library/src/battle/func_0022EF50.c`, `src/lib/attack_resolve_effective_category.c` | `0x0022EF50`, `0x0004440C` | `0x801EBC80`, `0x8016E50C` | Template spell & Plain Spellbook (`0xF3 + elem`) element resolution |
-| `func_00234A88` | `game/accepted/library/src/lib/func_00234A88.c` | `0x00234A88` | `0x801F17B8` | `±2%` weapon-spell synergy (`z64 0x00239D14`) |
-| `battle_compute_magic_attack_modifier` | `game/accepted/library/src/lib/battle_compute_magic_attack_modifier.c` | `0x002351D4` | `0x801F1F04` | Offense context `D_801F6A14` lookup |
-| `battle_compute_attack_amount` | `game/accepted/library/src/lib/battle_compute_attack_amount.c` | `0x0023697C` | `0x801F36AC` | Resistance lookup (`0..6`, dual mapping `9..14`, `0` Drakonite) & `(100 - res)/100` cut |
-| `func_000be27c` | `game/accepted/library/src/lib/func_000be27c.c` | `0x000BE27C` | `0x801D181C` | Army UI resistance display sum |
+| `character_init_stats_to_level` | CLI `read` by symbol | `0x0004501C` | `0x8016F11C` | Initializes character `+0x1A` from class `B58` (`0xFF` -> `1..4` random) |
+| `func_0022EF50` / `attack_resolve_effective_category` | CLI `read` by symbol, `src/lib/attack_resolve_effective_category.c` | `0x0022EF50`, `0x0004440C` | `0x801EBC80`, `0x8016E50C` | Template spell & Plain Spellbook (`0xF3 + elem`) element resolution |
+| `func_00234A88` | CLI `read` by symbol | `0x00234A88` | `0x801F17B8` | `±2%` weapon-spell synergy (`z64 0x00239D14`) |
+| `battle_compute_magic_attack_modifier` | CLI `read` by symbol | `0x002351D4` | `0x801F1F04` | Offense context `D_801F6A14` lookup |
+| `battle_compute_attack_amount` | CLI `read` by symbol | `0x0023697C` | `0x801F36AC` | Resistance lookup (`0..6`, dual mapping `9..14`, `0` Drakonite) & `(100 - res)/100` cut |
+| `func_000be27c` | CLI `read` by symbol | `0x000BE27C` | `0x801D181C` | Army UI resistance display sum |
 | `attack-select.c` | `game/attacks/attack-select.c` | relocated | relocated | Editor adaptation of `func_0022EF50` / `spellLinks` |
 
 ### Verification & Edge Cases

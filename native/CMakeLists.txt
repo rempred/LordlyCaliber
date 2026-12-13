@@ -60,17 +60,13 @@ set(LORDLY_N64_TOOLS "${CMAKE_CURRENT_SOURCE_DIR}/.local/n64-toolchain" CACHE PA
 file(GLOB_RECURSE accepted_effect_inputs CONFIGURE_DEPENDS
   "${CMAKE_CURRENT_SOURCE_DIR}/game/accepted/library/*.c"
   "${CMAKE_CURRENT_SOURCE_DIR}/game/accepted/library/*.h")
-set(accepted_headers ${accepted_effect_inputs})
-list(FILTER accepted_headers INCLUDE REGEX "\\.h$")
-lordly_embed_engine_files(${accepted_headers})
-set_property(SOURCE game/accepted/library/src/lib/class_ids_are_equivalent.c APPEND PROPERTY
-  INCLUDE_DIRECTORIES "${CMAKE_CURRENT_SOURCE_DIR}/game/accepted/library/include")
+lordly_embed_engine_files(${accepted_effect_inputs})
 set(accepted_effect_binary "${CMAKE_CURRENT_BINARY_DIR}/accepted-effects.bin")
 add_custom_command(OUTPUT "${accepted_effect_binary}"
   COMMAND "${NODE_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tools/build-accepted-effects.cjs"
     "${CMAKE_CURRENT_SOURCE_DIR}" "${LORDLY_N64_TOOLS}" "${accepted_effect_binary}"
-  DEPENDS ${accepted_effect_inputs} game/accepted/effect-owners.json
-    tools/build-accepted-effects.cjs tools/decomp-evidence.cjs rebuild/toolchain.json
+  DEPENDS ${accepted_effect_inputs} game/accepted/effect-owners.json game/accepted/rom-owners.json
+    tools/build-accepted-effects.cjs tools/build-accepted-rom.cjs tools/lib/compile-producer.cjs tools/decomp-evidence.cjs rebuild/toolchain.json
   COMMENT "Compiling and authenticating accepted effect C" VERBATIM)
 set_source_files_properties("${accepted_effect_binary}" PROPERTIES GENERATED TRUE)
 # Bundled via lordly_generated_blobs below.
@@ -80,15 +76,24 @@ add_custom_command(OUTPUT "${accepted_rom_binary}"
   COMMAND "${NODE_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tools/build-accepted-rom.cjs"
     "${CMAKE_CURRENT_SOURCE_DIR}" "${LORDLY_N64_TOOLS}" "${accepted_rom_binary}"
   DEPENDS ${accepted_effect_inputs} game/accepted/rom-owners.json
-    tools/build-accepted-rom.cjs tools/build-accepted-effects.cjs tools/decomp-evidence.cjs rebuild/toolchain.json
+    tools/build-accepted-rom.cjs tools/lib/compile-producer.cjs tools/decomp-evidence.cjs rebuild/toolchain.json
   COMMENT "Compiling and authenticating the complete accepted C ROM baseline" VERBATIM)
 set_source_files_properties("${accepted_rom_binary}" PROPERTIES GENERATED TRUE)
+set(runtime_producers "${CMAKE_CURRENT_BINARY_DIR}/runtime-producers.json")
+add_custom_command(OUTPUT "${runtime_producers}"
+  COMMAND "${NODE_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tools/runtime-producers.cjs"
+    "${CMAKE_CURRENT_SOURCE_DIR}" "${LORDLY_N64_TOOLS}" "${runtime_producers}"
+  DEPENDS ${accepted_effect_inputs} game/accepted/owners.json game/accepted/rom-owners.json
+    game/art/body-policy-c.json game/tools/goth-owner.json game/campaign/flag-owners.json
+    tools/runtime-producers.cjs tools/lib/compile-producer.cjs tools/decomp-evidence.cjs rebuild/toolchain.json
+  COMMENT "Preparing verified runtime producer layouts" VERBATIM)
+set_source_files_properties("${runtime_producers}" PROPERTIES GENERATED TRUE)
 add_library(lordly_generated_blobs STATIC)
 set_target_properties(lordly_generated_blobs PROPERTIES AUTOMOC OFF AUTORCC OFF)
 target_link_libraries(lordly_generated_blobs PRIVATE Qt6::Core)
 qt_add_resources(lordly_generated_blobs lordly_generated_blobs_res PREFIX "/generated"
   BASE "${CMAKE_CURRENT_BINARY_DIR}"
-  FILES "${export_owner_catalog}" "${accepted_effect_binary}" "${accepted_rom_binary}")
+  FILES "${runtime_producers}" "${export_owner_catalog}" "${accepted_effect_binary}" "${accepted_rom_binary}")
 target_link_libraries(lordly_engine PRIVATE lordly_generated_blobs)
 target_sources(lordly_engine PRIVATE rebuild/accepted_rom.cpp)
 target_sources(lordly_engine PRIVATE engine/name_tables.cpp)
@@ -145,7 +150,7 @@ if(WIN32)
 endif()
 lordly_embed_engine_files(game/tools/high-attack.json game/tools/high-attack-hooks.s game/tools/high-attack-bootstrap.s game/tools/high-attack-continuation.s game/tools/high-attack-module.s)
 lordly_embed_engine_files(game/tools/displays.json game/tools/display-hook.s game/tools/luck-bootstrap.s game/tools/luck-module.s game/tools/luck-templates.s game/tools/alignment-bootstrap.s game/tools/alignment-module.s game/tools/alignment-templates.s)
-lordly_embed_engine_files(game/tools/experience.json game/tools/experience.c game/tools/game-rules.json game/tools/clock.c game/tools/goth-settlement.c game/tools/goth-owner.json game/tools/training-constructor.c game/tools/reserve-xp.s game/accepted/library/src/lib/func_001390f0.c)
+lordly_embed_engine_files(game/tools/experience.json game/tools/experience.c game/tools/game-rules.json game/tools/clock.c game/tools/goth-settlement.c game/tools/goth-owner.json game/tools/training-constructor.c game/tools/reserve-xp.s)
 lordly_embed_engine_files(game/tools/chaos.json game/tools/chaos-bootstrap.s game/tools/chaos-continuation.s game/tools/chaos-module.s game/tools/chaos-title-list.s)
 target_sources(lordly_engine PRIVATE engine/background_image.cpp engine/huff_image.cpp)
 target_sources(lordly_engine PRIVATE engine/scene_images.cpp engine/raw_image.cpp)
@@ -155,7 +160,7 @@ target_sources(lordly_engine PRIVATE engine/scene_timed_authoring.cpp)
 target_sources(lordly_engine PRIVATE engine/scene_playback_inputs.cpp)
 lordly_embed_engine_files(game/director/background-owners.json)
 target_sources(lordly_engine PRIVATE engine/sprite_object.cpp)
-target_sources(lordly_engine PRIVATE game/accepted/func_00201E38.c game/art/animation_readers.c game/images/sprite_readers.c)
+target_sources(lordly_engine PRIVATE game/art/animation_readers.c game/images/sprite_readers.c)
 lordly_embed_engine_files(game/art/pose_operands.h)
 target_sources(lordly_engine PRIVATE engine/combat_artwork.cpp engine/combat_artwork_export.cpp)
 target_sources(lordly_engine PRIVATE engine/animation_routes.cpp engine/body_animation_data.cpp engine/direct_descriptors.cpp engine/pose_bank.cpp engine/animation_descriptor.cpp engine/animation_sequences.cpp)
@@ -167,13 +172,7 @@ target_sources(lordly_engine PRIVATE engine/animation_file_import.cpp engine/com
 target_sources(lordly_engine PRIVATE engine/body_markers.cpp rebuild/body_markers.cpp engine/body_selection.cpp rebuild/body_selection.cpp engine/pose_runtime.cpp rebuild/pose_runtime.cpp engine/body_visual_policy.cpp rebuild/body_visual_policy.cpp)
 lordly_embed_engine_files(game/art/body-selection.c game/art/body-record.c game/art/pose-advance.c game/art/battle-pose-transfer.s game/art/leader-slots.c)
 file(GLOB body_policy_c CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/game/art/body-policy-*.c")
-lordly_embed_engine_files(${body_policy_c} game/art/body-policy-c.json
-  game/accepted/library/src/lib/func_00205C88.c
-  game/accepted/library/src/lib/func_00206340.c
-  game/accepted/library/src/lib/func_00207658.c
-  game/accepted/library/src/lib/func_002AB810.c
-  game/accepted/library/src/lib/func_002AAC60.c
-  game/accepted/library/src/lib/func_002ABB3C.c)
+lordly_embed_engine_files(${body_policy_c} game/art/body-policy-c.json)
 lordly_embed_engine_files(game/art/body-height.c)
 target_sources(lordly_engine PRIVATE engine/animation_overrides.cpp)
 target_sources(lordly_engine PRIVATE rebuild/animation_overrides.cpp)
@@ -194,10 +193,8 @@ target_sources(lordly_engine PRIVATE game/director/display_state.c engine/scene_
 
 target_sources(lordly_engine PRIVATE game/director/screen_crop.c engine/scene_crop.cpp game/director/title_reveal.c engine/scene_title_reveal.cpp)
 target_sources(lordly_engine PRIVATE engine/scene_chapter_card.cpp engine/scene_report_runtime.cpp engine/scene_report_art.cpp)
-set_property(SOURCE engine/scene_chapter_card.cpp APPEND PROPERTY INCLUDE_DIRECTORIES "${CMAKE_CURRENT_SOURCE_DIR}/game/accepted/library/include")
 target_sources(lordly_engine PRIVATE game/director/panel_animation.c engine/scene_panels.cpp)
-target_sources(lordly_engine PRIVATE game/director/actor_roster.c engine/scene_actor_roster.cpp
-  game/accepted/library/src/lib/class_ids_are_equivalent.c)
+target_sources(lordly_engine PRIVATE game/director/actor_roster.c engine/scene_actor_roster.cpp)
 target_sources(lordly_engine PRIVATE engine/scene_story_cast.cpp game/director/story_cast.c)
 target_sources(lordly_engine PRIVATE engine/scene_party.cpp)
 target_sources(lordly_engine PRIVATE engine/scene_launch_plan.cpp)
@@ -617,54 +614,15 @@ lordly_embed_engine_files(game/scenarios/squad-member.c game/scenarios/squad-mem
 lordly_embed_engine_files(game/promotion/category-tabs.c)
 
 
-lordly_embed_engine_files(game/accepted/library/src/lib/func_000c37ec.c
-  game/accepted/library/src/lib/func_000c3900.c
-  game/accepted/library/src/lib/func_000cc828.c
-  game/accepted/library/src/lib/func_000cd3e8.c
-  game/accepted/library/src/lib/sptask.c
-  game/tools/chaos-call.json game/tools/chaos-task.c
+lordly_embed_engine_files(game/tools/chaos-call.json game/tools/chaos-task.c
   game/encounters/persuasion-lookup.c
-  game/accepted/library/src/battle/battle_recruit_side_one_member.c
-  game/accepted/library/src/battle/func_002159D0.c
-  game/accepted/library/src/battle/func_00215CF0.c
-  game/accepted/library/src/battle/battle_update_persuasion_sequence.c
-  game/accepted/library/src/battle/battle_actor_apply_stat_modifier.c
-  game/accepted/library/src/battle/func_0021EBBC.c
-  game/accepted/library/src/battle/func_0022A964.c
-  game/accepted/library/src/battle/func_0022EC08.c
-  game/accepted/library/src/battle/func_0022EDD4.c
-  game/accepted/library/src/lib/func_00074a9c.c
-  game/accepted/library/src/lib/func_00074f90.c
-  game/accepted/library/src/lib/func_000E5968.c
-  game/accepted/library/src/lib/func_00101ddc.c
-  game/accepted/library/src/lib/func_0010ddb4.c
-  game/accepted/library/src/lib/func_0013c060.c
-  game/accepted/library/src/lib/func_00153898.c
-  game/accepted/library/src/lib/func_00214750.c
-  game/accepted/library/src/lib/battle_roll_persuasion_outcome.c
-  game/accepted/library/src/lib/battle_actor_can_trigger_persuasion.c
-  game/accepted/library/src/lib/func_002190AC.c
-  game/accepted/library/src/lib/func_0021D784.c
-  game/accepted/library/src/lib/func_0021D7A8.c
-  game/accepted/library/src/lib/battle_compute_alignment_delta.c
-  game/accepted/library/src/lib/battle_compute_leader_class_bonus.c
-  game/accepted/library/src/lib/battle_compute_attack_amount.c
-  game/accepted/library/src/lib/func_0023B048.c
-  game/accepted/library/src/overlays/descriptor_07/func_0010D1E8.c
-  game/accepted/library/src/overlays/descriptor_07/func_0010D2B0.c
-  game/accepted/library/src/overlays/descriptor_07/func_00120080.c
-  game/accepted/library/src/overlays/descriptor_07/stage_site_calc_bonus_soldiers.c
-  game/accepted/library/src/overlays/descriptor_07/stage_unit_tick_rest_recovery.c
-  game/accepted/library/src/overlays/descriptor_07/stage_unit_tick_fatigue.c
-  game/accepted/library/src/overlays/descriptor_07/stage_unit_recover_fatigue_and_hp.c
-  game/accepted/library/src/overlays/descriptor_10/func_001F265C.c
   game/accepted/owners.json)
 
 target_sources(lordly_engine PRIVATE rebuild/encounter_owners.cpp)
 
 # Campaign map route extension and ROM artwork.
 target_sources(lordly_engine PRIVATE engine/campaign_runtime.cpp rebuild/campaign.cpp)
-lordly_embed_engine_files(game/campaign/roads.c game/campaign/road-flags.c game/campaign/road-get.c game/campaign/flag-owners.json game/campaign/owners.json game/accepted/library/src/lib/func_00048abc.c)
+lordly_embed_engine_files(game/campaign/roads.c game/campaign/road-flags.c game/campaign/road-get.c game/campaign/flag-owners.json game/campaign/owners.json)
 
 target_sources(lordly_ui PRIVATE app/custom_content.cpp)
 

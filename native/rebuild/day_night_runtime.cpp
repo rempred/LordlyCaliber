@@ -1,5 +1,7 @@
 #include "rebuild/day_night_runtime.h"
 #include <QFile>
+#include <QMap>
+#include <QString>
 
 namespace lordly {
 namespace {
@@ -68,6 +70,8 @@ DayNightRuntimeBuild buildDayNightRuntime(const DayNightTransforms &model, quint
         {"D_80195578", scenarioChars + 24u},
         {"D_801971F2", squadBase + 2u},
         {"func_0010746C", 0x801B2D2Cu},
+        {"stage_squad_get_movement_type", 0x801D4928u},
+        {"stage_legion_get_movement_type", 0x801D4A74u},
         {"func_00129068", 0x801D4928u},
         {"func_001291B4", 0x801D4A74u},
         {"func_801F6C48", 0x801F6C48u},
@@ -84,8 +88,8 @@ DayNightRuntimeBuild buildDayNightRuntime(const DayNightTransforms &model, quint
         readEmbeddedSource(":/game/classes/day-night-transforms.c"), directory,
         "day_night_transforms", DayNightTransforms::ownerAddress,
         {{"day_night_config.h", stageConfigHeader(model, expanded)}}, stageSymbols, true);
-    if (stageCode.entries.value("func_0012FE58") != DayNightTransforms::ownerAddress)
-        throw Error("Compiled day/night stage transform entry does not match func_0012FE58");
+    if (stageCode.entries.value("stage_update_day_night_class_forms", stageCode.entries.value("func_0012FE58")) != DayNightTransforms::ownerAddress)
+        throw Error("Compiled day/night stage transform entry does not match stage_update_day_night_class_forms");
 
     const QMap<QString, quint32> worldSymbols{
         {"D_80191010", 0x80191010u},
@@ -105,7 +109,7 @@ DayNightRuntimeBuild buildDayNightRuntime(const DayNightTransforms &model, quint
         throw Error("Compiled day/night world cleanup entry does not match func_0007e2e4");
 
     if (stageCode.bytes.size() > int(DayNightTransforms::ownerSize))
-        throw Error(QString("Compiled day/night stage transform (%1 bytes) exceeds func_0012FE58 (%2 bytes)")
+        throw Error(QString("Compiled day/night stage transform (%1 bytes) exceeds stage_update_day_night_class_forms (%2 bytes)")
                         .arg(stageCode.bytes.size())
                         .arg(DayNightTransforms::ownerSize));
     if (worldCode.bytes.size() > int(DayNightTransforms::worldCleanupSize))

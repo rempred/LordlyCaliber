@@ -26,7 +26,7 @@ Technical reference for the 278-entry equipment table (`0x00062310`), 4-slot equ
 | `B12` | `s8` | `b12Raw` | **Combat Luck modifier** (`equipment_get_luck_bonus`): added to effective Luck in `battle_compute_attack_amount` (damage + crit) and `battle_compute_hit_chance` (accuracy), **not** Sleep/Paralysis recovery (`func_0022EDD4`/`EC08`) or Angel Knight roll. Hidden on retail stat card unless `rules.set` `characterCardLuck: true`. |
 | `B13..B19` | `s8 × 7` | `resPhys`, `resWind`, `resFire`, `resEarth`, `resWater`, `resVirtue`, `resBane` | Signed resistance modifiers summed with class `B24..B30` and clamped `[0, 100]`. |
 | `B20..B21` | `u8 × 2` | `growthHpStr`..`growthLck` | Eight 2-bit (`0..3`) permanent level-up growth lanes (see [mechanics-growth.md](mechanics-growth.md)). |
-| `B22` | `u8` | `b22Raw` | Bit `0x80`: **Unpurchasable / unique gear flag**—blocks auto-purchase during manual class change (`func_000BEDB8`, e.g., Dream Tiara, Ring of the Dead, Bloody Coat, Silvrleen). |
+| `B22` | `u8` | `b22Raw` | Bit `0x80`: **Unpurchasable / unique gear flag** - blocks auto-purchase during manual class change (`func_000BEDB8`, e.g., Dream Tiara, Ring of the Dead, Bloody Coat, Silvrleen). |
 | `B23` | `u8` | `statusOnHit` / `b23Raw` | Bit `0x01`: **Anti-dragon offense (`+5%` `ctxA`)**; `0x02` Sleep, `0x04` Paralysis, `0x08` Petrification (`B23 == 8` exact triggers Golem -> Stone Golem); `0x10` **Undead lethal removal**; `0x20` Poison, `0x40` Power Up, `0x80` Power Down *(editor `game/items/weapon-hit.c`)*. |
 | `B24` | `u8` | `b24Raw` | Bit `0x01`: **Anti-dragon defense (`+5%` `ctxD`)**; bits `0x02` Sleep, `0x04` Paralysis, `0x08` Petrification, `0x20` Poison **status immunities** (`func_00237890` / `func_002379AC`). |
 
@@ -60,10 +60,10 @@ Technical reference for the 278-entry equipment table (`0x00062310`), 4-slot equ
 
 | Symbol | Pure-C / Adaptation File | z64 ROM | Runtime RAM | Role |
 |---|---|---:|---:|---|
-| `func_000431a8` | `game/accepted/library/src/lib/func_000431a8.c` | `0x000431A8` | `0x8016D2A8` | Class `fixedEquipment` (`B42`) mask getter via `B57` rule |
-| `equipment_get_rank` / `equipment_is_weapon` | `game/accepted/library/src/lib/equipment_get_rank.c`, `equipment_is_weapon.c` | `0x00045514`, `0x000458F0` | `0x8016F614`, `0x8016F9F0` | Item stat/type getters (`D_8018C410`) |
-| `equipment_find_weapon` / `equipment_find_spellbook` | `game/accepted/library/src/lib/equipment_find_weapon.c`, `equipment_find_spellbook.c` | `0x00045934`, `0x00045A50` | `0x8016FA34`, `0x8016FB50` | First equipped weapon and first equipped Spellbook resolvers |
-| `army_org_get_character_equipment` / `func_000bc718` / `func_000d1564` | `game/accepted/library/src/lib/army_org_get_character_equipment.c`, `func_000bc718.c`, `func_000d1564.c` | `0x000BB47C`.. | `0x801CEA1C`.. | Army slot compatibility, two-handed clearing, and equip UI |
+| `func_000431a8` | CLI `read` by symbol | `0x000431A8` | `0x8016D2A8` | Class `fixedEquipment` (`B42`) mask getter via `B57` rule |
+| `equipment_get_rank` / `equipment_is_weapon` | CLI `read` by symbol | `0x00045514`, `0x000458F0` | `0x8016F614`, `0x8016F9F0` | Item stat/type getters (`D_8018C410`) |
+| `equipment_find_weapon` / `equipment_find_spellbook` | CLI `read` by symbol | `0x00045934`, `0x00045A50` | `0x8016FA34`, `0x8016FB50` | First equipped weapon and first equipped Spellbook resolvers |
+| `army_org_get_character_equipment` / `func_000bc718` / `func_000d1564` | CLI `read` by symbol, `func_000d1564.c` | `0x000BB47C`.. | `0x801CEA1C`.. | Army slot compatibility, two-handed clearing, and equip UI |
 | `weapon-types.c` | `game/items/weapon-types.c` | in-place | in-place | Custom weapon-type predicates (`lc_is_weapon`, `lc_sort_shop`) |
 | `weapon-hit.c` | `game/items/weapon-hit.c` | `0x0022A964` | `0x801E7694` | Extended 6-status weapon on-hit applier |
 

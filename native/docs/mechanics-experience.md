@@ -14,9 +14,9 @@ Persistent character +0x35 (u8, 0..99)
   --[teardown]-------> Persistent character +0x35 (via battle_actor_write_back_record / battle_roster_write_back_members)
 ```
 
-- **Hard `0` Reset at `100` (`battle_update_post_battle_rewards`)**: When `actor->experience (+0x32) >= 100`, the handler writes **`0`** (it does **not** subtract `100`—any overflow XP is discarded!) and calls `character_apply_level_up` once.
+- **Hard `0` Reset at `100` (`battle_update_post_battle_rewards`)**: When `actor->experience (+0x32) >= 100`, the handler writes **`0`** (it does **not** subtract `100` - any overflow XP is discarded!) and calls `character_apply_level_up` once.
 - **Maximum 1 Level Per Battle**: Because `battle_update_post_battle_rewards` visits each actor slot once and caps `award <= 100`, a character can gain at most **1 level** per battle.
-- **Who Receives `0` XP**: Opponents (`side != 0` or `playerSquad >= 30`), dead (`flag 0x01`) or petrified (`flag 0x02`) actors, Soldiers (`secondary_class == 1`—Soldier template level `0x80193BD3` is set per scenario from `ESET` `baseLevel`), temporary `flag 0x1000` companions, and characters already at `level >= 99`.
+- **Who Receives `0` XP**: Opponents (`side != 0` or `playerSquad >= 30`), dead (`flag 0x01`) or petrified (`flag 0x02`) actors, Soldiers (`secondary_class == 1` - Soldier template level `0x80193BD3` is set per scenario from `ESET` `baseLevel`), temporary `flag 0x1000` companions, and characters already at `level >= 99`.
 
 ## Exact Battle XP Formula (`func_002190AC`)
 
@@ -73,9 +73,9 @@ award        = 0 if (coreXP + baselineXP) == 0 else clamp(coreXP + baselineXP, 1
 |---|---|---:|---:|---|
 | `func_002190AC` | *(ASM only)* | `0x002190AC` | `0x801D5DDC` | Battle XP award calculator (`levelTerm^2 / share`, Size `0.8/1.0/1.5`, Manual, `ceil_f32`) |
 | `battle_update_post_battle_rewards` | *(ASM only)* | `0x00219470` | `0x801D61A0` | Phase-5 XP adder, `>= 100` zero-reset, `character_apply_level_up` & `battle_actor_sync_from_player_record` caller |
-| `class_get_unit_size` | `game/accepted/library/src/lib/class_get_unit_size.c` | `0x00043D1C` | `0x8016DE1C` | Resolves defeated enemy `unitSize` (`0`, `1`, `2`) |
-| `func_0020F9AC` | `game/accepted/library/src/overlays/descriptor_10/func_0020F9AC.c` | `0x0020F9AC` | `0x801CC51C` | Scans squad's 10 carried-item bytes (`+0x0D..+0x16`) for Manual of Warfare (`29`) |
-| `character_apply_level_up` | `game/accepted/library/src/lib/character_apply_level_up.c` | `0x00044AA4` | `0x8016EBA4` | Increments level and applies permanent stat/equipment growth |
+| `class_get_unit_size` | CLI `read` by symbol | `0x00043D1C` | `0x8016DE1C` | Resolves defeated enemy `unitSize` (`0`, `1`, `2`) |
+| `func_0020F9AC` | CLI `read` by symbol | `0x0020F9AC` | `0x801CC51C` | Scans squad's 10 carried-item bytes (`+0x0D..+0x16`) for Manual of Warfare (`29`) |
+| `character_apply_level_up` | CLI `read` by symbol | `0x00044AA4` | `0x8016EBA4` | Increments level and applies permanent stat/equipment growth |
 | `battle_actor_write_back_record` / `battle_roster_write_back_members` | `game/accepted/library/src/battle/battle_actor_write_back_record.c`, `battle_roster_write_back_members.c` | `0x0021C140`, `0x0021C3B0` | `0x801D8E70`, `0x801D90E0` | Writes battle XP (`+0x32`) and stats back to persistent `+0x35` |
 | `experience.c` / `reserve-xp.s` / `training-constructor.c` | `game/tools/experience.c`, `reserve-xp.s`, `training-constructor.c` | relocated | relocated | Editor XP scaling, mission-end Reserve XP, and Training opponent builder |
 

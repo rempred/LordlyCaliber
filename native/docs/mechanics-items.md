@@ -37,7 +37,7 @@ Accepted pure-C `func_00041098(apply_effect, effect_value, item_id, target_index
 
 `ESET` Section 1 bytes `13..15` (`healing`, `fruit`, `revival` presets) populate a repeating 20-byte pattern, take the first `capacity` (`0..10`) slots (including empty padding slots in healing presets!), and sort nonzero IDs `1..6` ascending into `squad +0x0D..+0x16`:
 - **Healing (`byte 13`)**: `0` none (`0` slots), `1` `[Leaf,0,0,0,0]` (`5`), `2` `[Leaf,Leaf,0,0]` (`4`), `3` `[Leaf,Leaf,Seed,0,0,0]` (`6`), `4` `[Seed,Seed,0,0]` (`4`), `5` `[Seed,Seed,Pack,0,0,0]` (`6`), `6` `[Pack,Pack,0,0]` (`4`).
-- **Fruit (`byte 14`)**: `0` none, `1` `[Power,Power]`, `2` `[Power,Angel]`, `3` `[Angel,Angel]` *(never author `4` alone—emits 0 items and infinite-loops if `capacity > 0`!)*.
+- **Fruit (`byte 14`)**: `0` none, `1` `[Power,Power]`, `2` `[Power,Angel]`, `3` `[Angel,Angel]` *(never author `4` alone - emits 0 items and infinite-loops if `capacity > 0`!)*.
 - **Revival (`byte 15`)**: `0` none, `1` `[Revive]`, `2` `[Revive,Revive]`.
 
 ## Marching Fatigue, Rest Healing, and Day/Night Clock
@@ -64,13 +64,13 @@ Accepted pure-C `func_00041098(apply_effect, effect_value, item_id, target_index
 
 | Symbol | Pure-C / Adaptation File | z64 ROM | Runtime RAM | Role |
 |---|---|---:|---:|---|
-| `func_00041098` | `game/accepted/library/src/lib/func_00041098.c`, `game/consumables/effects.c` | `0x00041098` | `0x8016B198` | Core 2-phase consumable preview & application (`IDs 1..19`) |
-| `func_000c9850` | `game/accepted/library/src/lib/func_000c9850.c`, `game/consumables/tree-func_000c9850.c` | `0x000C9850` | `0x801DCEB0` | Army item-use handler (including Flag of Unity `0x14` & class items) |
-| `func_00195D9C` | `game/accepted/library/src/lib/func_00195D9C.c` | `0x00195D9C` | scenario | `ESET` supply-preset expander & sorter |
-| `map_unit_squad_has_item` | `game/accepted/library/src/lib/map_unit_squad_has_item.c` | `0x00131480` | `0x801DCD40` | Scenario map field-item dispatcher (Quit Gate, Hourglass, Bell) |
-| `stage_update_units_fatigue_and_recovery` / `3700` / `3A8C` / `3BE0` | `game/accepted/library/src/overlays/descriptor_07/stage_update_units_fatigue_and_recovery.c`..`3BE0.c` | `0x00133234`.. | `0x801DEAF4`.. | Auto-supply use, marching Fatigue cycle, and rest recovery helpers |
+| `func_00041098` | CLI `read` by symbol, `game/consumables/effects.c` | `0x00041098` | `0x8016B198` | Core 2-phase consumable preview & application (`IDs 1..19`) |
+| `func_000c9850` | CLI `read` by symbol, `game/consumables/tree-func_000c9850.c` | `0x000C9850` | `0x801DCEB0` | Army item-use handler (including Flag of Unity `0x14` & class items) |
+| `func_00195D9C` | CLI `read` by symbol | `0x00195D9C` | scenario | `ESET` supply-preset expander & sorter |
+| `map_unit_squad_has_item` | CLI `read` by symbol | `0x00131480` | `0x801DCD40` | Scenario map field-item dispatcher (Quit Gate, Hourglass, Bell) |
+| `stage_update_units_fatigue_and_recovery` / `3700` / `3A8C` / `3BE0` | CLI `read` by symbol..`3BE0.c` | `0x00133234`.. | `0x801DEAF4`.. | Auto-supply use, marching Fatigue cycle, and rest recovery helpers |
 | `movement/cycles.c` & `tools/clock.c` | `game/movement/cycles.c`, `game/tools/clock.c` | relocated / `0x0004271C` | relocated / `0x8016C81C` | Editable Fatigue/rest cycle rates and day/night clock pacing |
 
 ### Verification & Edge Cases
-- **5-Bit Battery Save Ceiling on Carried IDs**: Never make consumable IDs `>= 32` squad-carriable (`metadata == 0`) without expanding the battery-save codec—retail save packing truncates carried slot IDs to `5` bits (`0..31`).
+- **5-Bit Battery Save Ceiling on Carried IDs**: Never make consumable IDs `>= 32` squad-carriable (`metadata == 0`) without expanding the battery-save codec - retail save packing truncates carried slot IDs to `5` bits (`0..31`).
 - **`ESET` Capacity Overflow (`> 10`)**: If a 5-member `ESET` squad's `sum(class.B59)` exceeds `10`, `func_00195D9C` writes past `squad +0x16` into `tactic (+0x17)`! Keep `class.itemCapacity <= 2` on classes used in 5-member enemy templates.

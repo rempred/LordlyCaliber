@@ -73,7 +73,7 @@ Priority order (first match wins):  7 (Immobile) -> 2 (Plain) -> 6 (Marsh) -> 3 
 ```
 
 - **One non-Sky member grounds a Sky squad**: `Sky` (`1`) is last in priority, so a squad only flies if *every* member is `Sky` (`1`).
-- **Daytime Vampire Coffin (`stage_update_day_night_class_forms`)**: Swaps secondary class `0x2B <-> 0x2C` (`0x5F <-> 0x60` Biske) at `06:00`/`18:00` and recomputes `squad +0x18` via `stage_squad_get_movement_type`. Because Coffin (`0x2C`) has `moveType == 7` (`Immobile`), any squad containing a daytime Vampire becomes `Immobile` (`7`)—halting map movement and winning `Immobile` battle tiebreaks!
+- **Daytime Vampire Coffin (`stage_update_day_night_class_forms`)**: Swaps secondary class `0x2B <-> 0x2C` (`0x5F <-> 0x60` Biske) at `06:00`/`18:00` and recomputes `squad +0x18` via `stage_squad_get_movement_type`. Because Coffin (`0x2C`) has `moveType == 7` (`Immobile`), any squad containing a daytime Vampire becomes `Immobile` (`7`) - halting map movement and winning `Immobile` battle tiebreaks!
 
 ## Enemy Deployments (`ESET`), Nodes, Dormancy, and Aggro
 
@@ -97,13 +97,13 @@ Each scenario selects one of 63 `ESET` archives (`752..814`):
 
 | Symbol | Pure-C / Adaptation File | z64 ROM | Runtime RAM | Role |
 |---|---|---:|---:|---|
-| `class_get_leadership` | `game/accepted/library/src/lib/class_get_leadership.c` | `0x00043DC4` | `0x8016DEC4` | Class `leadership` getter (`0` No, `1` Yes, `2` Centurion) |
-| `class_get_unit_size` | `game/accepted/library/src/lib/class_get_unit_size.c` | `0x00043D1C` | `0x8016DE1C` | Class `unitSize` getter (`0`/`1` Regular, `2` Large) |
-| `func_000c2530` | `game/accepted/library/src/lib/func_000c2530.c` | `0x000C2530` | `0x801D5AD0` | 8-neighbor Large-unit adjacency validator |
-| `func_000bcc28` / `func_000be820` | `game/accepted/library/src/lib/func_000bcc28.c`, `func_000be820.c` | `0x000BCC28`, `0x000BE820` | `0x801D01C8`, `0x801D1DC0` | Legion commander (`leadership == 2`) count & predicate |
-| `army_resolve_squad_movement_type` | `game/accepted/library/src/lib/army_resolve_squad_movement_type.c` | `0x00040F88` | `0x8016B088` | 7-entry movement-type priority reducer (`D_80186FBC`) |
-| `army_org_get_squad_movement_type` / `func_000bd26c` | `game/accepted/library/src/lib/army_org_get_squad_movement_type.c`, `func_000bd26c.c` | `0x000BD154`, `0x000BD26C` | `0x801D06F4`, `0x801D080C` | Army squad and Legion movement finalizers |
-| `stage_squad_get_movement_type` / `func_0012D170` | `game/accepted/library/src/lib/stage_squad_get_movement_type.c`, `func_0012D170.c` | `0x00129068`, `0x0012D170` | `0x801D4928`, `0x801D8A30` | Scenario squad movement recompute & per-tick march updater |
+| `class_get_leadership` | CLI `read` by symbol | `0x00043DC4` | `0x8016DEC4` | Class `leadership` getter (`0` No, `1` Yes, `2` Centurion) |
+| `class_get_unit_size` | CLI `read` by symbol | `0x00043D1C` | `0x8016DE1C` | Class `unitSize` getter (`0`/`1` Regular, `2` Large) |
+| `func_000c2530` | CLI `read` by symbol | `0x000C2530` | `0x801D5AD0` | 8-neighbor Large-unit adjacency validator |
+| `func_000bcc28` / `func_000be820` | CLI `read` by symbol | `0x000BCC28`, `0x000BE820` | `0x801D01C8`, `0x801D1DC0` | Legion commander (`leadership == 2`) count & predicate |
+| `army_resolve_squad_movement_type` | CLI `read` by symbol | `0x00040F88` | `0x8016B088` | 7-entry movement-type priority reducer (`D_80186FBC`) |
+| `army_org_get_squad_movement_type` / `func_000bd26c` | CLI `read` by symbol | `0x000BD154`, `0x000BD26C` | `0x801D06F4`, `0x801D080C` | Army squad and Legion movement finalizers |
+| `stage_squad_get_movement_type` / `func_0012D170` | CLI `read` by symbol | `0x00129068`, `0x0012D170` | `0x801D4928`, `0x801D8A30` | Scenario squad movement recompute & per-tick march updater |
 | `movement/*.c` | `game/movement/policy.c`, `cycles.c`, `save-cache.c` | relocated | relocated | Editor movement-type speed/cost/priority & save-cache rebuild |
 | `scenarios/capacity/*` | `game/scenarios/enemy-capacity.c`, `capacity/*.c` | relocated | relocated | 20-squad deployment expansion & expanded suspend/quick saves |
 

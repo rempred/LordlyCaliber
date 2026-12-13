@@ -14,6 +14,7 @@
 #include <QDir>
 #include <QElapsedTimer>
 #include <QFile>
+#include <QFileInfo>
 #include <QImage>
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -139,10 +140,14 @@ class AgentCliTests : public QObject {
         QCOMPARE(lower["canonicalName"].toString(), upper["canonicalName"].toString());
         QVERIFY(!lower["owner"].toObject().isEmpty());
 
-        // 3. Unmatched assembly symbol resolves from rom-index.json.
-        const auto unmatched = lookupAgentSymbol(root, {}, "func_00219470");
-        QVERIFY(unmatched["region"].isObject());
-        QCOMPARE(unmatched["region"].toObject()["name"].toString(), QString("func_00219470"));
+        // The physical name remains an alias after promotion to accepted C.
+        const auto *rewards = symbols->findTarget("func_00219470");
+        QVERIFY(rewards && !rewards->ranges.isEmpty());
+        QCOMPARE(rewards->canonicalName, QString("battle_update_post_battle_rewards"));
+        QCOMPARE(rewards->ranges.first().romOffset, 0x219470);
+        const auto *boot = symbols->findTarget("func_0000BF90");
+        QVERIFY(boot && !boot->ranges.isEmpty());
+        QCOMPARE(boot->ranges.first().romOffset, 0xbf90);
 
         // 4. Every symbol in game/decomp-interest.json resolves cleanly.
         QFile interestFile(root.filePath("game/decomp-interest.json"));
@@ -203,6 +208,37 @@ class AgentCliTests : public QObject {
         }
     }
 
+    void importedTargetRanges() {
+        const QDir root(qEnvironmentVariable("LORDLY_STAGE_NATIVE", QStringLiteral(LORDLY_SOURCE_DIR)));
+        const auto symbols = AgentSymbolIndex::load(root);
+        const auto imports = agent_knowledge::json(root, "game/accepted/library-imports.json");
+        int checked = 0;
+        QVERIFY(!imports["imports"].toArray().isEmpty());
+        for (const auto &v : imports["imports"].toArray()) {
+            const auto source = v.toObject();
+            for (const auto &m : source["owners"].toArray()) {
+                const auto owner = m.toObject();
+                const auto name = owner["symbol"].toString();
+                const auto *target = symbols->findTarget(name);
+                QVERIFY2(target && !target->ranges.isEmpty(), qPrintable(name));
+                QCOMPARE(symbols->owners()[target->ownerIndex].toObject()["source"], source["file"]);
+                const auto alias = owner["ownerSymbol"].toString(name);
+                const auto *physical = symbols->findTarget(alias);
+                QVERIFY2(physical && physical->canonicalName == name, qPrintable(alias));
+                const auto parts = owner["physicalOwners"].toArray();
+                QCOMPARE(target->ranges.size(), parts.size());
+                for (int i = 0; i < parts.size(); ++i) {
+                    const auto p = parts[i].toObject();
+                    QCOMPARE(target->ranges[i].romOffset, p["romStart"].toInteger());
+                    QCOMPARE(target->ranges[i].size, p["bytes"].toInteger());
+                    if (p.contains("vramStart"))
+                        QCOMPARE(target->ranges[i].ramAddress, p["vramStart"].toInteger());
+                }
+                ++checked;
+            }
+        }
+        QCOMPARE(checked, imports["counts"].toObject()["owners"].toInt());
+    }
     void strictValidationPreflightAndStructuredRoundTrip() {
         try {
         const QString romFile = testRomPath();
@@ -241,10 +277,9 @@ class AgentCliTests : public QObject {
         QCOMPARE(batchRes[2].toObject()["ok"].toBool(), true);
         QVERIFY(!batchRes[2].toObject()["result"].toArray().isEmpty());
 
-        // 3. Relative-header accepted C owners (src/boot/bitstream.h & third_party/lha/ob64/huf.h) compile in patch.check!
+        // Relative-header C patches need the directory of the selected producer.
         for (const auto &pair : QList<QPair<QString, QString>>{
-                 {"game/accepted/library/src/boot/boot_bitstream_cursor_helpers.c",
-                  "BOOT_BITSTREAM_CURSOR_HELPERS"},
+                 {"game/accepted/library/third_party/lha/ob64/crcio.c", "FUNC_0000C778"},
                  {"game/accepted/library/third_party/lha/ob64/copyfile.c", "FUNC_0000C990"}}) {
             QFile cSource(QDir(libRoot).filePath(pair.first));
             QVERIFY2(cSource.open(QIODevice::ReadOnly), qPrintable(pair.first));
@@ -777,14 +812,14 @@ class AgentCliTests : public QObject {
                     QJsonObject{{"op", "assembly"}, {"offset", "0x002152FC"}, {"count", 4}},
                     QJsonObject{{"op", "xrefs"}, {"address", "0x801969b8"}, {"size", 110}, {"limit", 5}},
                     QJsonObject{{"op", "symbol"}, {"address", "0x801f0310"}},
-                    QJsonObject{{"op", "files"}, {"query", "battle_set_result_phase"}},
+                    QJsonObject{{"op", "files"}, {"query", "battle_update_post_battle_rewards"}},
                     QJsonObject{{"op", "read"}, {"symbol", "battle_count_legion_support_soldiers"}, {"startLine", 1}, {"endLine", 25}},
                     QJsonObject{{"op", "symbol"}, {"name", "battle_set_result_phase"}}},
                 libRoot, tools, readEdited);
             QVERIFY(!readEdited);
             QCOMPARE(discovery[0].toObject()["name"].toString(), QString("func_002152FC"));
             QCOMPARE(discovery[1].toObject()["sourceKind"].toString(), QString("c"));
-            QCOMPARE(discovery[2].toObject()["sourceKind"].toString(), QString("asm"));
+            QCOMPARE(discovery[2].toObject()["sourceKind"].toString(), QString("c"));
             QVERIFY(!discovery[3].toArray().isEmpty());
             QCOMPARE(discovery[4].toArray().size(), 4);
             QCOMPARE(discovery[5].toArray().size(), 4);
@@ -824,20 +859,20 @@ class AgentCliTests : public QObject {
             QVERIFY(editsJson.contains("2152fc", Qt::CaseInsensitive));
             QVERIFY(!editsJson.contains("ROM 0x0\""));
 
-            // 3. Multi-part (code + .rodata switch table) accepted C owner preflight on func_0022F580.
+            // 3. Multi-part (code + .rodata switch table) accepted C owner preflight on func_000161a0.
             const auto cOwnerRead = runAgentCommands(
-                p, QJsonArray{QJsonObject{{"op", "read"}, {"symbol", "func_0022F580"}}}, libRoot,
+                p, QJsonArray{QJsonObject{{"op", "read"}, {"symbol", "func_000161a0"}}}, libRoot,
                 tools, readEdited);
-            const QString func22f580Src = cOwnerRead[0].toObject()["text"].toString();
-            QVERIFY(!func22f580Src.isEmpty());
+            const QString switchSource = cOwnerRead[0].toObject()["text"].toString();
+            QVERIFY(!switchSource.isEmpty());
             const auto multiPartCheck = runAgentCommands(
                 p,
                 QJsonArray{QJsonObject{
                     {"op", "patch.check"},
                     {"patch", QJsonObject{{"id", "multipart_c_check"},
-                                          {"owner", "func_0022F580"},
+                                          {"owner", "func_000161a0"},
                                           {"language", "c"},
-                                          {"source", func22f580Src}}}}},
+                                          {"source", switchSource}}}}},
                 libRoot, tools, readEdited)[0]
                                             .toObject();
             QVERIFY2(multiPartCheck["preflightPassed"].toBool(),

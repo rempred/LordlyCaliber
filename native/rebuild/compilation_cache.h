@@ -12,6 +12,7 @@ class CompilationCache {
     QMap<QString, QByteArray> load(const QByteArray &key, const QStringList &files) const;
     void store(const QByteArray &key, const QMap<QString, QByteArray> &files) const;
     int hits() const { return hits_; }
+    // Counts actual builds, including builds with disk caching disabled.
     int misses() const { return misses_; }
   private:
     void trim() const;

@@ -62,7 +62,7 @@ When confirmed:
   - `{"op": "promotion.set", "classId": 6, "promotable": true, "familyId": 1, "compatibilityMask": 1, "equipmentSetListed": true, "gates": {"str": 70, "vit": 65, "alignmentMin": 0, "alignmentMax": 65}}`
 - **Create custom promotion families or cross-family links**:
   - `{"op": "promotion.set", "createFamily": {"name": "Constructs", "rules": "withinFamily"}}` (`rules`: `"withinFamily"`, `"withLich"`, `"withLichAndVampire"`, `"noManualChanges"`).
-  - `{"op": "promotion.set", "familyLinks": {"familyId": 1, "links": [16]}}` (`links` takes promotion **family IDs** — `1..15` retail or `16+` from `createFamily`, not class IDs; compiles `game/promotion/family-menu.c` & `family-lookup.c`).
+  - `{"op": "promotion.set", "familyLinks": {"familyId": 1, "links": [16]}}` (`links` takes promotion **family IDs** - `1..15` retail or `16+` from `createFamily`, not class IDs; compiles `game/promotion/family-menu.c` & `family-lookup.c`).
 - **Edit catalyst / standard gear requirements**:
   - Change target class `equipment0..3` via `{"op": "set", "table": "classes", "ids": [33], "values": {"equipment3": 234}}` or toggle item auto-buy restriction bit `0x80` in `items.b22Raw` (`{"op": "set", "table": "items", "ids": [234], "values": {"b22Raw": 0}}`).
 
@@ -71,11 +71,11 @@ When confirmed:
 | Symbol | Pure-C / Adaptation File | z64 ROM | Army RAM | Role |
 |---|---|---:|---:|---|
 | `func_000bbd50` / `func_000bbd80` | `game/accepted/func_000bbd50.c`, `game/promotion/family-lookup.c`, `compatibility-mask.c` | `0x000BBD50`, `0x000BBD80` | `0x801CF2F0`, `0x801CF320` | Class-line `familyId` and `compatibilityMask` getters |
-| `func_000c37ec` | `game/accepted/library/src/lib/func_000c37ec.c` | `0x000C37EC` | `0x801D6D8C` | Source-to-target family & bitmask compatibility predicate |
-| `army_org_build_class_change_list` | `game/accepted/library/src/lib/army_org_build_class_change_list.c`, `game/promotion/family-menu.c` | `0x000BF248` | `0x801D27E8` | Builds filtered target-class list for class-change menu |
-| `army_org_count_class_change_availability` / `army_org_build_purchasable_class_list` | `game/accepted/library/src/lib/army_org_count_class_change_availability.c`, `army_org_build_purchasable_class_list.c`, `game/promotion/equipment-class-menu.c` | `0x000BF458`, `0x000BF5DC` | `0x801D29F8`, `0x801D2B7C` | Standard-equipment list builder (`byte0 & 0x80`) |
-| `army_org_calc_class_change_equipment_cost` | `game/accepted/library/src/lib/army_org_calc_class_change_equipment_cost.c` | `0x000BF9C8` | `0x801D2F68` | Missing standard-equipment Goth price calculator |
-| `func_000d0150` | `game/accepted/library/src/lib/func_000d0150.c`, `game/promotion/class-screen.c` | `0x000D0150` | `0x801E36F0` | Class-change screen setup & family behavior flags |
+| `func_000c37ec` | CLI `read` by symbol | `0x000C37EC` | `0x801D6D8C` | Source-to-target family & bitmask compatibility predicate |
+| `army_org_build_class_change_list` | CLI `read` by symbol, `game/promotion/family-menu.c` | `0x000BF248` | `0x801D27E8` | Builds filtered target-class list for class-change menu |
+| `army_org_count_class_change_availability` / `army_org_build_purchasable_class_list` | CLI `read` by symbol, `game/promotion/equipment-class-menu.c` | `0x000BF458`, `0x000BF5DC` | `0x801D29F8`, `0x801D2B7C` | Standard-equipment list builder (`byte0 & 0x80`) |
+| `army_org_calc_class_change_equipment_cost` | CLI `read` by symbol | `0x000BF9C8` | `0x801D2F68` | Missing standard-equipment Goth price calculator |
+| `func_000d0150` | CLI `read` by symbol, `game/promotion/class-screen.c` | `0x000D0150` | `0x801E36F0` | Class-change screen setup & family behavior flags |
 | `func_000BEDB8` | *(ASM only)* | `0x000BEDB8` | `0x801D2358` | Master 7-step class-change eligibility check |
 | `func_000CDDF0` | *(ASM only)* | `0x000CDDF0` | `0x801E1390` | Class-change commit, Goth deduction, `B57` class write, gear swap |
 | `class-discovery.c` / `category-*.c` | `game/promotion/class-discovery.c`, `category-tabs.c`, `category-class-counts.c` | relocated | relocated | Expanded roster discovery & `List Classes` category tabs |

@@ -1,4 +1,13 @@
 #include "rebuild/compiler.h"
+#include "engine/rom.h"
+#include <exception>
+#include <QDir>
+#include <QFile>
+#include <QFileInfo>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QSet>
 #include <QtTest>
 #include <QTemporaryDir>
 #include <QScopeGuard>
@@ -7,6 +16,68 @@ using namespace lordly;
 class CompilationCacheTests final : public QObject {
     Q_OBJECT
   private slots:
+    void retailMembers() {
+        const auto tools = qEnvironmentVariable("LORDLY_N64_TOOLCHAIN");
+        const auto path = qEnvironmentVariable("LORDLY_TEST_ROM");
+        if (tools.isEmpty() || path.isEmpty()) QSKIP("N64 compiler and retail ROM required");
+        const auto stage = qEnvironmentVariable("LORDLY_STAGE_NATIVE", ":");
+        QFile catalog(stage + "/game/accepted/owners.json");
+        QVERIFY(catalog.open(QIODevice::ReadOnly));
+        const auto rows = QJsonDocument::fromJson(catalog.readAll()).object()["owners"].toArray();
+        QCOMPARE(rows.size(), 38);
+        QSet<QString> sources;
+        for (const auto &v : rows) sources.insert(v.toObject()["source"].toString());
+        const auto rom = Rom::open(path);
+        QTemporaryDir cache, work;
+        QVERIFY(cache.isValid() && work.isValid());
+        const auto old = qgetenv("LORDLY_COMPILER_CACHE_DIR");
+        const auto disabled = qgetenv("LORDLY_DISABLE_COMPILER_CACHE");
+        const auto restore = qScopeGuard([&] {
+            qputenv("LORDLY_COMPILER_CACHE_DIR", old);
+            qputenv("LORDLY_DISABLE_COMPILER_CACHE", disabled);
+        });
+        qputenv("LORDLY_COMPILER_CACHE_DIR", cache.path().toUtf8());
+        qunsetenv("LORDLY_DISABLE_COMPILER_CACHE");
+        auto verify = [&](int builds, int hits) {
+            Compiler compiler(tools, {}, stage);
+            compiler.authenticate();
+            for (const auto &v : rows) {
+                const auto o = v.toObject();
+                const int at = o["start"].toInt();
+                const auto name = o["symbol"].toString();
+                const auto code = compiler.compileAcceptedOwner(at, work.path(), name);
+                QCOMPARE(sha256(code), o["sha256"].toString().toLatin1());
+                QCOMPARE(code, rom.bytes().mid(at, o["size"].toInt()));
+                if (o.contains("producer")) {
+                    const auto result = compiler.compileQualifiedOwner(o, work.path(), name);
+                    QCOMPARE(result.tables.size(), o["tables"].toArray().size());
+                    for (auto it = result.tables.cbegin(); it != result.tables.cend(); ++it)
+                        QCOMPARE(it.value(), rom.bytes().mid(it.key(), it.value().size()));
+                }
+            }
+            QCOMPARE(compiler.compiledUnits(), builds);
+            QCOMPARE(compiler.reusedUnits(), hits);
+        };
+        auto check = [&](int builds, int hits) {
+            try {
+                verify(builds, hits);
+            } catch (const std::exception &e) {
+                QFAIL(e.what());
+            }
+        };
+        const int units = sources.size();
+        check(units, 0);
+        check(0, units);
+        const auto files = QDir(cache.path()).entryList({"*.cache"}, QDir::Files);
+        QCOMPARE(files.size(), units);
+        QFile file(cache.filePath(files.first()));
+        QVERIFY(file.open(QIODevice::WriteOnly | QIODevice::Truncate));
+        file.write("damaged");
+        file.close();
+        check(1, units - 1);
+        qputenv("LORDLY_DISABLE_COMPILER_CACHE", "1");
+        check(units, 0);
+    }
     void disposableStorage() {
         QTemporaryDir root;
         const auto old = qgetenv("LORDLY_COMPILER_CACHE_DIR");

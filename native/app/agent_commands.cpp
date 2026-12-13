@@ -10,6 +10,7 @@
 #include "app/agent_sim_commands.h"
 #include "app/agent_structured.h"
 #include "app/agent_xrefs.h"
+#include "app/agent_targets.h"
 #include "engine/agent_activity.h"
 #include "engine/animation_file_import.h"
 #include "engine/archive.h"
@@ -579,17 +580,28 @@ QJsonObject preparePatch(const QDir &root, QJsonObject patch, const Rom *sourceR
     for (const auto &v : catalog(root)) {
         auto owner = v.toObject();
         const auto targets = owner["targets"].toArray();
-        QString canonicalTarget;
-        for (const auto &tv : targets) {
-            if (tv.toString().compare(requestedName, Qt::CaseInsensitive) == 0) {
-                canonicalTarget = tv.toString();
-                break;
+        const auto canonicalTarget = agent_targets::resolve(owner, requestedName);
+        if (canonicalTarget.isEmpty()) continue;
+        auto parts = owner["parts"].toArray();
+        // A named assembly hook replaces only the selected member's text.
+        // Shared C producers still require an explicit allocation for edits.
+        const bool asmMember = owner.contains("tuId") && patch["language"] == "asm";
+        if (asmMember) {
+            const auto ranges = owner["targetRanges"].toObject()[canonicalTarget].toArray();
+            QJsonArray selected;
+            for (const auto &pv : parts) {
+                const auto part = pv.toObject();
+                if (part["symbol"] != canonicalTarget || !part["code"].toInt()) continue;
+                const auto range = ranges.at(selected.size()).toObject();
+                if (part["start"] != range["start"] || part["size"] != range["size"] ||
+                    part["address"] != range["address"])
+                    throw Error("Inconsistent assembly hook target");
+                selected.append(part);
             }
+            if (selected.size() != ranges.size()) throw Error("Incomplete assembly hook target");
+            parts = selected;
         }
-        if (canonicalTarget.isEmpty())
-            continue;
-        const auto parts = owner["parts"].toArray();
-        if (targets.size() != 1 || !owner["projections"].toArray().isEmpty() || parts.isEmpty())
+        if ((!asmMember && targets.size() != 1) || !owner["projections"].toArray().isEmpty() || parts.isEmpty())
             throw Error("This source has shared code or projections across multiple public targets. "
                         "Select an explicit function range or use allocation:\"expansionPak\".");
 

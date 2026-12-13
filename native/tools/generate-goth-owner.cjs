@@ -1,11 +1,20 @@
 'use strict';
+const {member, authenticated, adaptation, retailOwner} = require('./lib/accepted-member.cjs');
 const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
 const compile=require('./lib/compile-owned-c.cjs'),{digest}=require('./decomp-evidence.cjs');
 const native=path.resolve(__dirname,'..'),manifest=require('../game/accepted/rom-owners.json');
-const g=manifest.sources.find(g=>g.name.toLowerCase()==='func_001390f0');
+const m=member(manifest,0x1390f0), prior=require('../game/tools/goth-owner.json');
+const g=adaptation(native,m,prior.plain);
 const original=fs.readFileSync(path.join(native,g.source));assert.equal(digest(original),g.sourceSha256);
 const part=g.parts.find(p=>p.code),headerOffset=part.start+part.size-16,settings=part.address+part.size-8;
-let s=original.toString();const first=s.indexOf('        if (threshold_value < 50) {'),end=s.indexOf('\n    }',first);
+let s;
+if (m.g.tuId) {
+ assert.equal(prior.retail.sha256,part.sha256.toLowerCase());
+ s=authenticated(native,'game/'+prior.plain.source,prior.plain.sourceSha256).toString();
+ s=g.typedSource(s);
+ fs.writeFileSync(path.join(native,'game/tools/goth-settlement.c'),s);
+} else {
+s=original.toString();const first=s.indexOf('        if (threshold_value < 50) {'),end=s.indexOf('\n    }',first);
 assert(first>0&&end>first);
 s=s.slice(0,first)+`        {
             s32 gap = threshold_value - 50;
@@ -40,6 +49,7 @@ void lc_reserve_loader(unsigned short item, int arg)
 `;
 s=s.replace(/\r\n/g,'\n').replace(/[ \t]+$/gm,'').trimEnd()+'\n';
 fs.writeFileSync(path.join(native,'game/tools/goth-settlement.c'),s);
+}
 const work=path.join(native,'build/goth-owner');
 const targets=require('../game/scenarios/capacity-references.json').owners.find(o=>o.start===part.start).references.flatMap(r=>r.uses);
 function qualify(name,text,extra,size,source){
@@ -61,7 +71,7 @@ const sy=plain.b.linked['.symtab'].bytes,st=plain.b.linked['.strtab'].bytes;let 
 for(let i=0;i<sy.length;i+=16){const at=sy.readUInt32BE(i),name=st.toString('utf8',at,st.indexOf(0,at));if(name==='lc_reserve_loader')entry=sy.readUInt32BE(i+4);}
 assert(entry>=part.address&&entry<part.address+part.size-16);
 const reserve=qualify('reserve',s,{...extra,lc_settlement_award:entry},part.size-16,'tools/goth-settlement.c');
-const retail=qualify('retail',original,{},part.size,g.source.replace(/^game\//,''));
+const retail=m.g.tuId?{owner:retailOwner(m)}:qualify('retail',original,{},part.size,g.source.replace(/^game\//,''));
 assert.equal(retail.owner.sha256,part.sha256.toLowerCase());
 fs.writeFileSync(path.join(native,'game/tools/goth-owner.json'),JSON.stringify({generator:'native/tools/generate-goth-owner.cjs',headerOffset,allocationSize:part.size,
  retail:retail.owner,plain:plain.owner,reserve:reserve.owner},null,2)+'\n');

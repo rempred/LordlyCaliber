@@ -18,9 +18,8 @@ class SceneChapterCard {
     std::array<QByteArray, 5> source_, pixels_;
     std::array<qint16, 5> x_{}, y_{};
     std::array<quint16, 5> ticks_{}, alpha_{}, step_{};
-    quint8 revealSlot_ = 0;
     quint32 random_ = 1;
-    void run(bool start);
+    void advanceReveal();
     std::array<QImage, 5> mission_;
     QImage companionBase_, companionPattern_, companionOverlay_;
     int scrollA_ = 0, scrollB_ = 160;

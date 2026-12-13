@@ -5,17 +5,14 @@ const fs = require('node:fs'), os = require('node:os'), path = require('node:pat
 const {digest} = require('./decomp-evidence.cjs');
 const {createCompiler, recipeVersion, projectionPolicy} = require('./lib/compile-producer.cjs');
 
-async function build(native, tools, output, sourceFilter, {noCache = false} = {}) {
-  const bytes = fs.readFileSync(path.join(native, 'game/accepted/rom-owners.json'));
-  const manifest = JSON.parse(bytes);
+async function compileSources(native, tools, output, sources, bytes, kind, noCache) {
   const compiler = createCompiler(native, tools);
-  const sources = manifest.sources.filter(g => !sourceFilter || sourceFilter(g));
   for (const g of sources) compiler.verify(g);
-  const work = path.join(path.dirname(output), 'accepted-rom-work');
-  const useCache = !sourceFilter && !noCache;
+  const work = path.join(path.dirname(output), 'accepted-' + kind + '-work');
+  const useCache = !noCache;
   const cacheDir = path.join(native, '.local/accepted-cache');
   if (useCache) fs.mkdirSync(cacheDir, {recursive: true});
-  const cachePath = path.join(cacheDir, 'rom-blocks.json');
+  const cachePath = path.join(cacheDir, kind + '-blocks.json');
   const pinDigest = digest(Buffer.from(JSON.stringify({pins: compiler.pins, recipeVersion, projectionPolicy,
     manifest: digest(bytes)})));
   let priorCache = {};
@@ -77,6 +74,32 @@ async function build(native, tools, output, sourceFilter, {noCache = false} = {}
 
   await Promise.all(Array.from({length: workerCount}, (_, id) => worker(id)));
 
+  if (useCache) {
+    fs.writeFileSync(cachePath + '.tmp', JSON.stringify({pinDigest, entries: nextCache}));
+    fs.renameSync(cachePath + '.tmp', cachePath);
+  }
+
+  return sourceResults;
+}
+
+function writeBlocks(output, manifest, blocks) {
+  const header = Buffer.alloc(44); header.write('LCCODE01'); header.writeUInt32BE(blocks.length, 8);
+  Buffer.from(manifest.fingerprint, 'hex').copy(header, 12);
+  const chunks = [header];
+  for (const b of blocks) {
+    const h = Buffer.alloc(16); h.writeUInt32BE(b.start); h.writeUInt32BE(b.address, 4); h.writeUInt32BE(b.bytes.length, 8); h.writeUInt32BE(b.code, 12);
+    chunks.push(h, b.bytes);
+  }
+  fs.mkdirSync(path.dirname(output), {recursive: true});
+  fs.writeFileSync(output + '.tmp', Buffer.concat(chunks));
+  fs.renameSync(output + '.tmp', output);
+}
+
+async function build(native, tools, output, sourceFilter, {noCache = false} = {}) {
+  const bytes = fs.readFileSync(path.join(native, 'game/accepted/rom-owners.json'));
+  const manifest = JSON.parse(bytes);
+  const sources = manifest.sources.filter(g => !sourceFilter || sourceFilter(g));
+  const sourceResults = await compileSources(native, tools, output, sources, bytes, 'rom', noCache || !!sourceFilter);
   const blocks = [], seen = new Map();
   for (const produced of sourceResults) {
     for (const part of produced) {
@@ -91,26 +114,12 @@ async function build(native, tools, output, sourceFilter, {noCache = false} = {}
     }
   }
 
-  if (useCache) {
-    fs.writeFileSync(cachePath + '.tmp', JSON.stringify({pinDigest, entries: nextCache}));
-    fs.renameSync(cachePath + '.tmp', cachePath);
-  }
-
   blocks.sort((a,b) => a.start - b.start || a.bytes.length - b.bytes.length);
   for (let i=0;i<blocks.length;++i) for (let j=i+1;j<blocks.length && blocks[j].start<blocks[i].start+blocks[i].bytes.length;++j) {
     const a=blocks[i],b=blocks[j],offset=b.start-a.start,length=Math.min(b.bytes.length,a.bytes.length-offset);
     assert.equal(a.address+offset,b.address); assert.ok(a.bytes.subarray(offset,offset+length).equals(b.bytes.subarray(0,length)), 'Conflicting accepted allocations');
   }
-  const header = Buffer.alloc(44); header.write('LCCODE01'); header.writeUInt32BE(blocks.length, 8);
-  Buffer.from(manifest.fingerprint, 'hex').copy(header, 12);
-  const chunks = [header];
-  for (const b of blocks) {
-    const h = Buffer.alloc(16); h.writeUInt32BE(b.start); h.writeUInt32BE(b.address, 4); h.writeUInt32BE(b.bytes.length, 8); h.writeUInt32BE(b.code, 12);
-    chunks.push(h, b.bytes);
-  }
-  fs.mkdirSync(path.dirname(output), {recursive: true});
-  fs.writeFileSync(output + '.tmp', Buffer.concat(chunks));
-  fs.renameSync(output + '.tmp', output);
+  writeBlocks(output, manifest, blocks);
   const functions = manifest.counts.kmcFunctions ?? manifest.counts.functions;
   console.log(`Compiled ${sources.length} complete sources / ${blocks.length} exact ROM blocks${sourceFilter ? ' (filtered check)' : ' / ' + functions + ' accepted C functions'}`);
 }
@@ -127,4 +136,4 @@ if (require.main === module) {
     process.exitCode = 1;
   });
 }
-module.exports = {build};
+module.exports = {build, compileSources, writeBlocks};

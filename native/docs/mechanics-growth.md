@@ -6,7 +6,7 @@ Technical reference for per-level attribute gains (`character_apply_level_up`), 
 
 ## One-Level Growth Formula (`character_apply_level_up`)
 
-Accepted pure-C `character_apply_level_up` (`game/accepted/library/src/lib/character_apply_level_up.c`, z64 `0x00044AA4`, Resident RAM `0x8016EBA4`):
+Accepted pure-C `character_apply_level_up` (`character_apply_level_up`, z64 `0x00044AA4`, Resident RAM `0x8016EBA4`):
 
 1. **Level Guard & Increment**: Reads `character->level` (`+0x13`). If `level >= 99`, returns immediately. Otherwise increments `level` by `1`.
 2. **Growth Class Source**: Reads **`secondary_class` (`+0x12`)** directly for all 7 class growth bytes (`primary_class` `+0x11` is **not** used for growth rates, only when resolving default `0x0000` equipment slots!).
@@ -39,7 +39,7 @@ With `nameOff = 0x0005DAD8 + classId * 72 + 60` (RAM `0x80187C14 + classId * 72`
 | **MEN** | `statOff + B12..B13` (`u16BE`) | `menBase` | `statOff + B14` | `menGrowth` | `2..5` |
 | **AGI** | `statOff + B16..B17` (`u16BE`) | `agiBase` | `statOff + B18` | `agiGrowth` | `1..5` |
 | **DEX** | `statOff + B20..B21` (`u16BE`) | `dexBase` | `statOff + B22` | `dexGrowth` | `1..6` |
-| **LCK** | `statOff + B23` (`u8`) | `luck` | *(none)* | — | — |
+| **LCK** | `statOff + B23` (`u8`) | `luck` | *(none)* | - | - |
 
 **Warning (`0xFF == 255`)**: Growth bytes are read as **unsigned `u8`**. Twelve non-combatant/special NPC classes (`0x4D` Giant, `0x64` Prognar, `0x7D..0x86` Hugo/Frederick/Commoners/normal Danika) store `0xFF` in all 7 growth bytes, which literally adds **`+255` per level**, not `0`!
 
@@ -50,7 +50,7 @@ Resolved across all 4 character slots (`+0x2A..+0x30`, falling back to class def
 | Byte & Bits | Getter Symbol | CLI `items` Field | Permanent Gain Added Per Level While Equipped | Retail Nonzero Items (all value `1`) |
 |---|---|---|---|---|
 | `B20` bits `7:6` | `equipment_get_hp_growth_bonus` | `growthHpStr` | Adds to **BOTH `Max HP` AND `STR`** (called twice!) | 5 items (e.g., Sword of Tiamat, Mastaba's Barrier gear) |
-| `B20` bits `5:4` | `func_00045800` | `growthUnknown` | **Unused** (`character_apply_level_up` never calls `func_00045800`!) | 6 items (Ogre set `0x26/0x3F/0x97/0xB8/0xE3`, Firecrest `0xFF` — **no effect in retail!**) |
+| `B20` bits `5:4` | `func_00045800` | `growthUnknown` | **Unused** (`character_apply_level_up` never calls `func_00045800`!) | 6 items (Ogre set `0x26/0x3F/0x97/0xB8/0xE3`, Firecrest `0xFF` - **no effect in retail!**) |
 | `B20` bits `3:2` | `equipment_get_intelligence_growth_bonus` | `growthInt` | Adds to **`INT`** | 9 items |
 | `B20` bits `1:0` | `equipment_get_agility_growth_bonus` | `growthAgi` | Adds to **`AGI`** | 5 items |
 | `B21` bits `7:6` | `equipment_get_dexterity_growth_bonus` | `growthDex` | Adds to **`DEX`** | 5 items |
@@ -84,11 +84,11 @@ When the game constructs an enemy, wild monster, Soldier graduate, or story recr
 
 | Symbol | Pure-C / Adaptation File | z64 ROM | Resident RAM | Role |
 |---|---|---:|---:|---|
-| `character_apply_level_up` | `game/accepted/library/src/lib/character_apply_level_up.c` | `0x00044AA4` | `0x8016EBA4` | Single-level stat & item-lane growth writer |
-| `character_init_stats_to_level` | `game/accepted/library/src/lib/character_init_stats_to_level.c` | `0x0004501C` | `0x8016F11C` | Level `1..L` character initializer using `B53..B57` history |
-| `class_resolve_history_at_level` | `game/accepted/library/src/lib/class_resolve_history_at_level.c` | `0x00044934` | `0x8016EA34` | Standalone `B53..B57` level-history class resolver |
-| `equipment_get_hp_growth_bonus`..`equipment_get_luck_growth_bonus` | `game/accepted/library/src/lib/equipment_get_hp_growth_bonus.c`..`equipment_get_luck_growth_bonus.c` | `0x000457E4`..`0x000458B8` | `0x8016F8E4`..`0x8016F9B8` | 2-bit packed `item B20..B21` growth lane getters |
-| `func_0019554C` | `game/accepted/library/src/lib/func_0019554C.c`, `game/scenarios/squad-member.c` | `0x0019554C` | scenario | Scenario enemy/NPC character record builder |
+| `character_apply_level_up` | CLI `read` by symbol | `0x00044AA4` | `0x8016EBA4` | Single-level stat & item-lane growth writer |
+| `character_init_stats_to_level` | CLI `read` by symbol | `0x0004501C` | `0x8016F11C` | Level `1..L` character initializer using `B53..B57` history |
+| `class_resolve_history_at_level` | CLI `read` by symbol | `0x00044934` | `0x8016EA34` | Standalone `B53..B57` level-history class resolver |
+| `equipment_get_hp_growth_bonus`..`equipment_get_luck_growth_bonus` | CLI `read` by symbol..`equipment_get_luck_growth_bonus.c` | `0x000457E4`..`0x000458B8` | `0x8016F8E4`..`0x8016F9B8` | 2-bit packed `item B20..B21` growth lane getters |
+| `func_0019554C` | CLI `read` by symbol, `game/scenarios/squad-member.c` | `0x0019554C` | scenario | Scenario enemy/NPC character record builder |
 | `army/character.c` | `game/army/character.c` | host | host | Host editor preview adaptation of `character_init_stats_to_level` & `character_apply_level_up` |
 
 ### Verification & Edge Cases

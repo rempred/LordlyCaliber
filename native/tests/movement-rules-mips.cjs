@@ -3,7 +3,8 @@
 // duration inputs are controlled: this proves rule routing, not visual timing.
 const fs=require('fs'),assert=require('assert/strict');
 const {FloatMips}=require('./float-mips.cjs');
-const owners=require('../game/accepted/rom-owners.json').sources;
+const owners=require('../game/accepted/rom-owners.json');
+const {member}=require('../tools/lib/accepted-member.cjs');
 function read(p){const b=fs.readFileSync(p);if(b.readUInt32BE(0)===0x37804012)b.swap16();return b;}
 const candidate=read(process.argv[2]),original=read(process.argv[3]);
 const unit=0x80600000,sp=0x807ff000;
@@ -46,22 +47,23 @@ for(const hour of [12,20])for(const item of [0,1])for(const group of [false,true
 // The selected airborne policy must reach both native producers, including a
 // ground class newly given flight, and complete the real spline routine.
 let flights=0;
-for(const name of ['func_0021D7F0','func_0021E50C'])for(const [cls,expected]of (process.argv[4]==='assignment'?[[Number(process.argv[5]),7]]:[[7,7],[6,name==='func_0021D7F0'?7:4],[0x24,7]])){
- const m=machine(candidate),o=owners.find(s=>s.name===name),b=o.bindings;
+const spline=member(owners,0x26c9cc);
+for(const start of [0x21d7f0,0x21e50c])for(const [cls,expected]of (process.argv[4]==='assignment'?[[Number(process.argv[5]),7]]:[[7,7],[6,start===0x21d7f0?7:4],[0x24,7]])){
+ const m=machine(candidate),o=member(owners,start),b=o.g.bindings;
  // Battle setup separately loads this second bank; descriptor 10 alone ends
  // before it. Use the same qualified placement as attack-playback-machine.cjs.
  m.load(0x801ad5a0,candidate.subarray(0x1f0a30,0x213b10));
  m.load(0x801d0840,candidate.subarray(0x213b10,0x24bca0));
- const spline=owners.find(s=>s.name==='func_0026C9CC');for(const p of spline.parts)m.load(p.address,candidate.subarray(p.start,p.start+p.size));
+ for(const p of [...spline.text,...spline.tables])m.load(p.address,candidate.subarray(p.start,p.start+p.size));
  const state=unit,actor=unit+0x1000,context=unit+0x2000;let allocation=unit+0x3000,count=null;
- m.w32(state+0x40,actor);m.w32(actor+0x48,cls);m.w32(actor+0x4c,cls);m.w32(b.g_cutscene_scene_manager??b.D_801CE8BC,context);
+ m.w32(state+0x40,actor);m.w32(actor+0x48,cls);m.w32(actor+0x4c,cls);m.w32(b.g_battle_scene_context??b.g_cutscene_scene_manager??b.D_801CE8BC,context);
  m.w16(state+0x2c,10);m.set('a0',state);m.set('a1',0);m.set('a2',10);
- for(const key of ['func_00201670','func_002016F4'])if(b[key])m.trap(b[key],c=>c.setSingle(0,1));
- for(const key of ['func_00222190','func_00222344'])if(b[key])m.trap(b[key],c=>c.set('v0',60));
+ for(const key of ['battle_art_get_movement_speed_0','battle_art_get_movement_speed_1','func_00201670','func_002016F4'])if(b[key])m.trap(b[key],c=>c.setSingle(0,1));
+ for(const key of ['battle_actor_compute_approach_time','battle_actor_compute_return_time','func_00222190','func_00222344'])if(b[key])m.trap(b[key],c=>c.set('v0',60));
  m.trap(b.resource_alloc,c=>{c.set('v0',allocation);allocation+=0x1000;});m.trap(b.resource_free,()=>{});
  m.trap(b.memset_00023780,c=>m.load(c.get('a0'),Buffer.alloc(c.get('a1'))));
  m.trap(b.memcpy,c=>{for(let i=0;i<c.get('a2');i++)m.w8(c.get('a1')+i,m.r8(c.get('a0')+i));});
- const exec=m.exec.bind(m);m.exec=(pc,next)=>{if(pc===spline.address)count=m.get('a0');return exec(pc,next);};
- m.call(o.address);assert.equal(count,expected,`${name} class ${cls} flight profile`);flights++;
+ const exec=m.exec.bind(m);m.exec=(pc,next)=>{if(pc===spline.text[0].address)count=m.get('a0');return exec(pc,next);};
+ m.call(o.text[0].address);assert.equal(count,expected,`${o.symbol} class ${cls} flight profile`);flights++;
 }
 console.log(`PASS ${comparisons} original/edited fatigue and rest comparisons, independent custom rates, custom Sky fatigue, and ${flights} complete native flight-profile/spline paths. Timing inputs are controlled; this is not console playback.`);

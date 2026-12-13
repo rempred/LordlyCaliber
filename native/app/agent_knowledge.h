@@ -1,5 +1,6 @@
 #pragma once
 #include "engine/rom.h"
+#include "app/agent_targets.h"
 #include <QCoreApplication>
 #include <QDir>
 #include <QDirIterator>
@@ -96,9 +97,25 @@ inline QJsonObject ownerRow(const QJsonObject &owner, int index) {
             {"path", owner["source"]}, {"ranges", ranges(owner)},
             {"status", "accepted matching source; current project activation is not inferred"},
             {"evidence", evidence("game/accepted/rom-owners.json", "generated ownership metadata",
-                                    0, "/sources/" + QString::number(index))},
+                                    0, owner.contains("excludedIndex")
+                                           ? "/excludedRegions/" + QString::number(owner["excludedIndex"].toInt())
+                                           : "/sources/" + QString::number(index))},
             {"next", QJsonArray{QJsonObject{{"op", "read"}, {"path", owner["source"]},
                                             {"line", 1}, {"count", 80}}}}};
+}
+inline QJsonObject memberRow(const QJsonObject &owner, int index, const QString &name) {
+    auto row = ownerRow(owner, index);
+    auto member = owner["targetRanges"].toObject()[name].toArray();
+    if (member.isEmpty()) return row;
+    for (qsizetype i = 0; i < member.size(); ++i) {
+        auto part = member.at(i).toObject();
+        part["code"] = 1;
+        part["section"] = ".text";
+        member[i] = part;
+    }
+    row["name"] = name;
+    row["ranges"] = ranges(QJsonObject{{"parts", member}});
+    return row;
 }
 inline QJsonArray ownersAt(const QJsonArray &owners, qint64 address) {
     QJsonArray result;
@@ -109,7 +126,7 @@ inline QJsonArray ownersAt(const QJsonArray &owners, qint64 address) {
             const auto start = part["address"].toInteger();
             if (address < start || address >= start + part["size"].toInteger())
                 continue;
-            auto candidate = ownerRow(owner, i);
+            auto candidate = memberRow(owner, i, part["symbol"].toString());
             candidate["relation"] = address == start ? "same RAM entry" : "within RAM range";
             candidate["qualification"] = "Address correspondence only. Overlays can reuse RAM; "
                                          "verify the ROM range and loading context.";
@@ -813,7 +830,7 @@ inline QJsonObject resolveAgentKnowledge(const QDir &root, const QString &name,
     using namespace agent_knowledge;
     if (name.trimmed().isEmpty())
         throw Error("symbol name is required");
-    const auto owners = json(root, "game/accepted/rom-owners.json")["sources"].toArray();
+    const auto owners = agent_targets::sources(json(root, "game/accepted/rom-owners.json"));
     const auto aliases = moduleAliases(root, packageFiles(root, "game"));
     QJsonArray matches;
     QSet<qint64> addresses;
@@ -829,13 +846,17 @@ inline QJsonObject resolveAgentKnowledge(const QDir &root, const QString &name,
     }
     for (int i = 0; i < owners.size(); ++i) {
         const auto owner = owners[i].toObject();
-        bool exact = false;
-        for (const auto &target : owner["targets"].toArray())
-            exact |= target.toString().compare(name, Qt::CaseInsensitive) == 0;
-        if (exact) {
-            matches.append(ownerRow(owner, i));
+        const auto target = agent_targets::resolve(owner, name);
+        if (target.isEmpty()) continue;
+        names.insert(target.toLower());
+        auto row = memberRow(owner, i, target);
+        const auto member = owner["targetRanges"].toObject()[target].toArray();
+        if (!member.isEmpty()) {
+            addresses.insert(member.first().toObject()["address"].toInteger());
+        } else if (owner["targets"].toArray().size() == 1) {
             addresses.insert(owner["address"].toInteger());
         }
+        matches.append(row);
     }
     QJsonArray references;
     int referenceTotal = 0;

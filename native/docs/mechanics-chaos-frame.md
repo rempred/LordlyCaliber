@@ -74,12 +74,12 @@ In the 115-row event directory (`0x003A5668`, interpreted by `func_00046854`), C
 
 | Symbol | Pure-C / Adaptation File | z64 ROM | Runtime RAM | Role |
 |---|---|---:|---:|---|
-| `func_0012FBB8` | `game/accepted/library/src/lib/func_0012fbb8.c` | `0x0012FBB8` | `0x801DB478` | Player stronghold takeover CF score & delta (`-5..+2`) |
-| `func_0010DDB4` | `game/accepted/library/src/lib/func_0010ddb4.c` | `0x0010DDB4` | `0x801B9674` | Site entry handler calling `func_0012FBB8` & setting flag `0x0002` |
-| `stage_site_penalize_chaos_frame` | `game/accepted/library/src/overlays/descriptor_07/stage_site_penalize_chaos_frame.c` | `0x0012FDFC` | `0x801DB6BC` | Enemy recapture `-2` CF penalty (`siteMoraleRaw != 0xFF`) |
-| `func_00046854` | `game/accepted/library/src/lib/func_00046854.c` | `0x00046854` | `0x80170954` | Event-script VM (`property 0xFF` reads at `0x470EC`, writes at `0x47360`) |
-| `chaos_frame_adjust` | `game/accepted/library/src/lib/chaos_frame_adjust.c` | `0x00045CB0` | `0x8016FDB0` | Director `0xB6` CF clamp helper |
-| `func_00042800` | `game/accepted/library/src/lib/func_00042800.c` | `0x00042800` | `0x8016C900` | New-game `ChaosFrame = 50` initializer |
+| `func_0012FBB8` | CLI `read` by symbol | `0x0012FBB8` | `0x801DB478` | Player stronghold takeover CF score & delta (`-5..+2`) |
+| `func_0010DDB4` | CLI `read` by symbol | `0x0010DDB4` | `0x801B9674` | Site entry handler calling `func_0012FBB8` & setting flag `0x0002` |
+| `stage_site_penalize_chaos_frame` | CLI `read` by symbol | `0x0012FDFC` | `0x801DB6BC` | Enemy recapture `-2` CF penalty (`siteMoraleRaw != 0xFF`) |
+| `func_00046854` | CLI `read` by symbol | `0x00046854` | `0x80170954` | Event-script VM (`property 0xFF` reads at `0x470EC`, writes at `0x47360`) |
+| `chaos_frame_adjust` | CLI `read` by symbol | `0x00045CB0` | `0x8016FDB0` | Director `0xB6` CF clamp helper |
+| `func_00042800` | CLI `read` by symbol | `0x00042800` | `0x8016C900` | New-game `ChaosFrame = 50` initializer |
 | `chaos-task.c` | `game/tools/chaos-task.c`, `chaos-module.s` | relocated | relocated | Army Management live Chaos Frame counter (`chaosFrameCounter`) |
 
 ### Verification & Edge Cases

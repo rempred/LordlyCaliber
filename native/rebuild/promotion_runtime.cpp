@@ -1,3 +1,4 @@
+#include "rebuild/compiler.h"
 #include "rebuild/promotion_runtime.h"
 #include "engine/art_resource_links.h"
 #include <QFile>
@@ -173,6 +174,7 @@ PromotionRuntimeBuild buildPromotionRuntime(const Rom &source, const ClassDataLa
             built.replace(at - start, length, style);
         } else if (owner["acceptedC"].toBool()) {
             built = compiler.compileAcceptedOwner(start, directory, owner["name"].toString() + "_accepted");
+            if (built.size() != size) throw Error("Unexpected promotion member size");
             if (!references.isEmpty()) {
                 ClassRuntimeInventory move;
                 move.classCount = classes.count;

@@ -1,3 +1,4 @@
+#include "rebuild/compiler.h"
 #include "rebuild/leader_affinity.h"
 #include <QFile>
 namespace lordly {
@@ -23,6 +24,7 @@ LeaderAffinityBuild buildLeaderAffinity(const LeaderAffinity &model, quint32 add
     put32(result.data,28,quint32(result.data.size())-codeOffset);
     put32(result.data,32,entry-address);
     const auto baseOwner = compiler.compileAcceptedOwner(LeaderAffinity::offset, directory, "leader_affinity_owner");
+    if (baseOwner.size() != LeaderAffinity::size) throw Error("Unexpected leader affinity member size");
     const auto bridge = compiler.assembleOwner(
         ".set noreorder\nlw $a0, 0x4c($s0)\nlw $a1, 0x4c($s1)\njal lc_leader_affinity\nnop\nj lc_affinity_epilogue\nnop\n",
         directory, "leader_affinity_bridge", LeaderAffinity::address + LeaderAffinity::head,

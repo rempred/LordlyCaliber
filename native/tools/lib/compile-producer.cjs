@@ -312,20 +312,53 @@ function createCompiler(native, tools) {
     delete env[key];
   const library = path.join(native, 'game/accepted/library');
   const verify = sourceVerifier(native);
-  async function compile(g, dir) {
+  async function compile(g, dir, plan) {
     verify(g);
     const run = (tool, args) => execFile(path.join(tools, tool), args,
       {cwd: dir, env, windowsHide: true, timeout: 60000, maxBuffer: 16 * 1024 * 1024});
     await run('cpp.exe', ['-P','-undef','-nostdinc','-D__mips=3','-D__mips__','-D_MIPSEB','-D__MIPSEB__',
       '-I', path.join(library, 'include'), '-I', library, path.join(native, g.source), 'source.i']);
-    await run('cc1.exe', [...compilerFlags(g.compilerProfile), 'source.i','-o','source.s']);
+    const cc1 = [...compilerFlags(g.compilerProfile), 'source.i','-o','source.s'];
+    await run('cc1.exe', cc1);
     const text = g.textSection || (g.sectionAssigned ? '.ob64.text' : '.text');
-    if (g.tuId || g.sectionAssigned) {
-      const file = path.join(dir, 'source.s');
-      fs.writeFileSync(file, assignSections(fs.readFileSync(file, 'utf8'), g, text));
+    const file = path.join(dir, 'source.s');
+    const assembly = fs.readFileSync(file, 'utf8');
+    const assigned = g.tuId || g.sectionAssigned ? assignSections(assembly, g, text) : assembly;
+    if (assembly !== assigned) fs.writeFileSync(file, assigned);
+    const assemble = [...assemblerFlags,'-o','source.o','source.s'];
+    await run('mips-kmc-elf-as.exe', assemble);
+    const raw = fs.readFileSync(path.join(dir, 'source.o'));
+    const {object, script} = prepareObject(plan ? Buffer.from(raw) : raw, g, text);
+    if (plan) {
+      // A packaged editor has no Node runtime. Carry only section directives,
+      // linker assignments and ELF metadata, bound to the exact compiler output.
+      const lines = assembly.split('\n'), directives = [];
+      assigned.split('\n').forEach((line, i) => {
+        if (line !== lines[i]) {
+          assert.match(line, /^\.section /);
+          directives.push([i, line]);
+        }
+      });
+      const metadata = [];
+      const sectionsAt = raw.readUInt32BE(32);
+      const allowed = [[sectionsAt, sectionsAt + 40 * raw.readUInt16BE(48)]];
+      for (const section of Object.values(sections(raw))) {
+        if (section.type !== 2 && section.type !== 9) continue;
+        const offset = raw.readUInt32BE(section.header + 16);
+        allowed.push([offset, offset + section.size]);
+      }
+      for (let i = 0; i < raw.length;) {
+        if (raw[i] === object[i]) { i++; continue; }
+        const start = i++;
+        while (i < raw.length && raw[i] !== object[i]) ++i;
+        assert.ok(allowed.some(([lo, hi]) => start >= lo && i <= hi), 'Only ELF metadata may change');
+        metadata.push([start, object.subarray(start, i).toString('hex')]);
+      }
+      if (object.length > raw.length)
+        metadata.push([raw.length, object.subarray(raw.length).toString('hex')]);
+      Object.assign(plan, {recipeVersion, projectionPolicy, cc1, assemble, text, directives,
+        objectSha256: digest(raw), metadata, script});
     }
-    await run('mips-kmc-elf-as.exe', [...assemblerFlags,'-o','source.o','source.s']);
-    const {object, script} = prepareObject(fs.readFileSync(path.join(dir, 'source.o')), g, text);
     fs.writeFileSync(path.join(dir, 'source-link.o'), object);
     fs.writeFileSync(path.join(dir, 'source.ld'), script);
     await run('mips-kmc-elf-ld.exe', ['-EB','-m','elf32bmip','-T','source.ld','-o','source.elf','source-link.o']);
@@ -334,5 +367,5 @@ function createCompiler(native, tools) {
   return {pins, verify, compile};
 }
 
-module.exports = {createCompiler, sourceVerifier, recipeVersion, projectionPolicy, compilerFlags, assemblerFlags,
+module.exports = {sections, prepareObject, createCompiler, sourceVerifier, recipeVersion, projectionPolicy, compilerFlags, assemblerFlags,
   validateMembers, validateAllocated, projectBss, extractBlocks};

@@ -1,7 +1,12 @@
 #include "app/agent_xrefs.h"
 #include "app/agent_disassembly.h"
 #include "app/agent_knowledge.h"
+#include "app/agent_targets.h"
 #include <QFileInfo>
+#include <QHash>
+#include <QJsonArray>
+#include <QJsonObject>
+#include <cmath>
 #include <QMutex>
 #include <QMutexLocker>
 #include <algorithm>
@@ -96,7 +101,7 @@ std::shared_ptr<const AgentSymbolIndex> AgentSymbolIndex::load(const QDir &root)
     auto idx = std::make_shared<AgentSymbolIndex>();
     idx->ownersDoc_ = agent_knowledge::json(root, "game/accepted/rom-owners.json");
     idx->indexDoc_ = agent_knowledge::json(root, "game/accepted/rom-index.json");
-    idx->owners_ = idx->ownersDoc_["sources"].toArray();
+    idx->owners_ = agent_targets::sources(idx->ownersDoc_);
     if (idx->owners_.isEmpty() || !idx->indexDoc_["regions"].isArray())
         throw Error("Invalid packaged ROM ownership or index metadata");
 
@@ -199,7 +204,7 @@ std::shared_ptr<const AgentSymbolIndex> AgentSymbolIndex::load(const QDir &root)
             for (; it != idx->regionByRomStart_.end() && it.key() < pStart + pSize; ++it) {
                 if (idx->regions_[it.value()].ownerIndex < 0) {
                     idx->regions_[it.value()].ownerIndex = i;
-                    idx->regions_[it.value()].ownerSymbol = owner["name"].toString();
+                    idx->regions_[it.value()].ownerSymbol = p["symbol"].toString(owner["name"].toString());
                 }
             }
         }
@@ -309,6 +314,12 @@ std::shared_ptr<const AgentSymbolIndex> AgentSymbolIndex::load(const QDir &root)
             target.ranges = parent.ranges;
         }
         idx->targetsByLower_.insert(it.key(), target);
+    }
+
+    for (auto it = importOwnerBySymbol.cbegin(); it != importOwnerBySymbol.cend(); ++it) {
+        const auto alias = it.value().second["ownerSymbol"].toString().toLower();
+        if (!alias.isEmpty() && !idx->targetsByLower_.contains(alias) && idx->targetsByLower_.contains(it.key()))
+            idx->targetsByLower_.insert(alias, idx->targetsByLower_.value(it.key()));
     }
 
     // Alias physical assembly owner names (e.g. func_XXXXXXXX) to semantically renamed C targets
@@ -927,8 +938,7 @@ QJsonObject lookupAgentSymbol(const QDir &root, const QByteArray &romBytes, cons
             matchedTarget["enclosingSymbol"] = target->enclosingSymbol;
         ownerObj["matchedTarget"] = matchedTarget;
 
-        auto row = agent_knowledge::ownerRow(idx->owners()[target->ownerIndex].toObject(),
-                                             target->ownerIndex);
+        auto row = agent_knowledge::memberRow(ownerObj, target->ownerIndex, target->canonicalName);
         row["matchedTarget"] = matchedTarget;
         matches.append(row);
     }

@@ -5,6 +5,8 @@
 #include <QDir>
 #include <QFile>
 #include <QJsonArray>
+#include <QJsonObject>
+#include <QMap>
 #include <QRegularExpression>
 #include <QSet>
 #include <algorithm>
@@ -43,11 +45,11 @@ static bool isPackagedAcceptedHeader(const QString &name) {
         return false;
     static const QRegularExpression valid("^[A-Za-z_][A-Za-z0-9_/-]*\\.h$");
     return valid.match(name).hasMatch() &&
-           QFile::exists(":/game/accepted/library/include/" + name);
+           QFile::exists(":/game/accepted/library/" + (name.startsWith("include/") ? name : "include/" + name));
 }
 
 static QByteArray readPackagedAcceptedHeader(const QString &name) {
-    QFile file(":/game/accepted/library/include/" + name);
+    QFile file(":/game/accepted/library/" + (name.startsWith("include/") ? name : "include/" + name));
     if (!file.open(QIODevice::ReadOnly))
         throw Error("Missing packaged accepted library header: " + name);
     return file.readAll();

@@ -82,15 +82,15 @@ Computed by `battle_compute_physical_attack_modifier` (physical `ctxA`), `battle
 
 | Symbol | Pure-C / Adaptation File | z64 ROM | Battle RAM | Role |
 |---|---|---:|---:|---|
-| `battle_compute_physical_attack_power` | `game/accepted/library/src/lib/battle_compute_physical_attack_power.c` | `0x00235754` | `0x801F2484` | Physical `power` (`B49 + weaponSTR`, `STR`, `DEX`, `ctxA`) |
-| `battle_compute_dexterity_attack_power` | `game/accepted/library/src/lib/battle_compute_dexterity_attack_power.c` | `0x00235BB0` | `0x801F28E0` | Alternate physical `power` (`B49 + equipDEX`, `DEX`, `VIT`, `ctxA`) |
-| `battle_compute_physical_defense_power` | `game/accepted/library/src/lib/battle_compute_physical_defense_power.c` | `0x002359A4` | `0x801F26D4` | Physical `defense` (`B51`, `VIT`, `STR`, `ctxD`) |
-| `battle_compute_magic_attack_power` | `game/accepted/library/src/lib/battle_compute_magic_attack_power.c` | `0x00235DC8` | `0x801F2AF8` | Magical `power` (`B50 + equipINT`, `INT`, `MEN`, `ctxA`) |
-| `battle_compute_magic_defense_power` | `game/accepted/library/src/lib/battle_compute_magic_defense_power.c` | `0x00235FE0` | `0x801F2D10` | Magical `defense` (`B52`, `MEN`, `INT`, `ctxD`) |
-| `battle_compute_physical_attack_modifier` / `battle_compute_magic_attack_modifier` / `battle_compute_target_defense_modifier` | `game/accepted/library/src/lib/battle_compute_physical_attack_modifier.c`.. | `0x00234B54`.. | `0x801F1884`.. | Physical `ctxA`, Magical `ctxA`, and Defense `ctxD` |
-| `battle_compute_attack_amount` | `game/accepted/library/src/lib/battle_compute_attack_amount.c` | `0x0023697C` | `0x801F36AC` | Final kernel (`power - defense + luck`, `100 - res`, `±10%`, `D4`/`D8` modes, `1..9999`) |
-| `battle_actor_roll_luck_advantage` | `game/accepted/library/src/lib/battle_actor_roll_luck_advantage.c` | `0x00237810` | `0x801F4540` | Physical `2×` critical roll `5 + (atkLck - defLck) / 2` |
-| `battle_resolve_single_attack_amount` | `game/accepted/library/src/lib/battle_resolve_single_attack_amount.c` | `0x00237750` | `0x801F4480` | Deterministic estimator (`flags | 2` -> `variation = 1.0`) for `Attack Weakest` |
+| `battle_compute_physical_attack_power` | CLI `read` by symbol | `0x00235754` | `0x801F2484` | Physical `power` (`B49 + weaponSTR`, `STR`, `DEX`, `ctxA`) |
+| `battle_compute_dexterity_attack_power` | CLI `read` by symbol | `0x00235BB0` | `0x801F28E0` | Alternate physical `power` (`B49 + equipDEX`, `DEX`, `VIT`, `ctxA`) |
+| `battle_compute_physical_defense_power` | CLI `read` by symbol | `0x002359A4` | `0x801F26D4` | Physical `defense` (`B51`, `VIT`, `STR`, `ctxD`) |
+| `battle_compute_magic_attack_power` | CLI `read` by symbol | `0x00235DC8` | `0x801F2AF8` | Magical `power` (`B50 + equipINT`, `INT`, `MEN`, `ctxA`) |
+| `battle_compute_magic_defense_power` | CLI `read` by symbol | `0x00235FE0` | `0x801F2D10` | Magical `defense` (`B52`, `MEN`, `INT`, `ctxD`) |
+| `battle_compute_physical_attack_modifier` / `battle_compute_magic_attack_modifier` / `battle_compute_target_defense_modifier` | CLI `read` by symbol.. | `0x00234B54`.. | `0x801F1884`.. | Physical `ctxA`, Magical `ctxA`, and Defense `ctxD` |
+| `battle_compute_attack_amount` | CLI `read` by symbol | `0x0023697C` | `0x801F36AC` | Final kernel (`power - defense + luck`, `100 - res`, `±10%`, `D4`/`D8` modes, `1..9999`) |
+| `battle_actor_roll_luck_advantage` | CLI `read` by symbol | `0x00237810` | `0x801F4540` | Physical `2×` critical roll `5 + (atkLck - defLck) / 2` |
+| `battle_resolve_single_attack_amount` | CLI `read` by symbol | `0x00237750` | `0x801F4480` | Deterministic estimator (`flags | 2` -> `variation = 1.0`) for `Attack Weakest` |
 | `attack-runtime.c` | `game/attacks/attack-runtime.c`, `attack-generic.c` | relocated | relocated | Editor attack extensions (`powerPercent`, `afterEffect`, `strikeCount`) |
 
 ### Verification & Edge Cases

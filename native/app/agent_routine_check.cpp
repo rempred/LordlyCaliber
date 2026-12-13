@@ -2,7 +2,10 @@
 #include "engine/class_data.h"
 #include "engine/effect_machine.h"
 #include "engine/user_extension.h"
+#include "app/agent_targets.h"
 #include <QDir>
+#include <QJsonObject>
+#include <QVector>
 #include <QFile>
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -229,33 +232,35 @@ QVector<Region> resolveNamedMapping(const QString &symName, const QString &libra
     const auto ownersDoc = loadJsonCatalog(library, "game/accepted/rom-owners.json",
                                            "accepted ROM owner catalog");
     QJsonObject found;
-    for (const auto &v : ownersDoc.value("sources").toArray()) {
+    QString target;
+    for (const auto &v : agent_targets::sources(ownersDoc)) {
         const auto s = v.toObject();
-        bool targetMatch = s.value("name").toString().compare(symName, Qt::CaseInsensitive) == 0;
-        if (!targetMatch) {
-            for (const auto &tv : s.value("targets").toArray())
-                targetMatch |= tv.toString().compare(symName, Qt::CaseInsensitive) == 0;
-        }
-        if (targetMatch) {
-            if (!found.isEmpty())
-                throw Error("Owner lookup is ambiguous: " + symName);
-            found = s;
-        }
+        const auto match = agent_targets::resolve(s, symName);
+        if (match.isEmpty() && s["name"].toString().compare(symName, Qt::CaseInsensitive)) continue;
+        if (!found.isEmpty()) throw Error("Owner lookup is ambiguous: " + symName);
+        found = s;
+        target = match;
     }
     if (!found.isEmpty()) {
-        if (entry && (found.value("targets").toArray().size() != 1 ||
-                      found.value("targets").toArray().first().toString().compare(
-                          symName, Qt::CaseInsensitive) != 0))
-            throw Error("Entry owner has multiple targets; specify explicit entry mapping");
+        const auto ranges = found["targetRanges"].toObject()[target].toArray();
+        if (entry && ranges.isEmpty() && found["targets"].toArray().size() != 1)
+            throw Error("Entry requires an exact target range: " + symName);
         QVector<Region> rawParts;
-        for (const auto &v : found.value("parts").toArray()) {
-            const auto part = v.toObject();
+        auto append = [&](const QJsonObject &part, bool executable) {
             Region r;
             r.address = integer(part.value("address"), "owner.address");
             r.offset = integer(part.value("start"), "owner.start");
             r.size = integer(part.value("size"), "owner.size");
-            r.executable = part.value("code").toInt() != 0;
+            r.executable = executable;
             rawParts.push_back(r);
+        };
+        for (const auto &v : ranges) append(v.toObject(), true);
+        for (const auto &v : found["parts"].toArray()) {
+            const auto part = v.toObject();
+            const bool code = part["code"].toInt() != 0;
+            if (!ranges.isEmpty() && (code || (part.contains("symbol") && part["symbol"] != target)))
+                continue;
+            append(part, code);
         }
         // Coalesce contiguous code parts and keep executable code first for entry.first().address.
         QVector<Region> codeRegions, dataRegions;

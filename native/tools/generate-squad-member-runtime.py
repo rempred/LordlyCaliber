@@ -1,5 +1,6 @@
 """Generate the compiled-owner catalog using the editor's pinned MIPS compiler."""
 import argparse
+from accepted_members import AcceptedMembers
 import hashlib
 import json
 from pathlib import Path
@@ -68,9 +69,11 @@ for at in range(0,len(rel),8):
             references.append({'high':high,'low':site,'group':'classes','addend':value-0x80187bcc})
         pending.clear()
 assert references and not pending
+member = AcceptedMembers(root).member(0x19554c)
+assert member['address'] == address and sum(p['size'] for p in member['parts']) == size
 catalog = {'generator':'native/tools/generate-squad-member-runtime.py',
            'toolchain':'rebuild/toolchain.json',
-           'acceptedSource':'game/accepted/library/src/lib/func_0019554C.c',
+           'acceptedSource':member['source'],
            'sourceSha256':hashlib.sha256(source.read_bytes()).hexdigest(),
            'start':0x19554c,'size':size,'address':address,
            'cSourceSha256':hashlib.sha256(code).hexdigest(),'cReferences':references,'symbols':symbols}

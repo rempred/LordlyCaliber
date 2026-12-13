@@ -63,6 +63,19 @@ Master routing catalog for `LordlyCaliber-cli` agents modifying or analyzing *Og
 | `export-contracts` | [export-contracts.md](export-contracts.md) | ROM relocation slots, save-codec bit widths, CIC-6102 CRC repair, and no-op round-trip contracts |
 | `decomp-intake` | [decomp-intake.md](decomp-intake.md) | Provenance and intake pipeline for `game/accepted/library/` matching-C functions |
 
+## Retail lookup notes
+
+Use `read` with a symbol from the chapter tables. A single C file can contain several functions. Check `matchedTarget.ranges` for the member's ROM and RAM addresses before setting up `routine.check`. The physical `func_XXXXXXXX` alias remains useful across source renames.
+
+| Question | Retail calculation or lookup |
+| --- | --- |
+| [Which movement type wins?](mechanics-squads.md) | `army_org_get_squad_movement_type` takes the first present type in priority order `7, 2, 6, 3, 5, 4, 1` at ROM `0x05CEBC`. Empty inputs fall back to 7. A single type 7 beats four type 2 members. |
+| [Which terrain modifier applies?](mechanics-accuracy.md) | For `battle_compute_evasion_modifier`, read a signed byte at ROM `0x239BE0 + 27 * ((u32(movement) - 1) % 7) + column`. Bit 7 of terrain selects column 15. Otherwise use `terrain % 27`. |
+| [Why did STR grow with HP?](mechanics-growth.md) | `character_apply_level_up` uses the secondary class directly. Each equipped row at ROM `0x06230C + 0x20 * id` adds bits 7 and 6 of byte `+0x18` to both HP and STR. Bits 5 and 4 do not contribute. |
+| [What does treatment cost?](mechanics-shops.md) | `shop_recovery_calculate_fee` multiplies the class coefficient at RAM `0x8022C5CC` by level plus 27 for revival or 4 for petrification. Round to the nearest ten, ties up. A level 10 patient with coefficient 5 pays 190 or 70. |
+| [Where are stronghold rewards stored?](mechanics-scenario-rewards.md) | `stage_site_load_records_or_refresh_occupants` reads section 2 of resource `0x021AF9F8`. Source rows start at `28 * (id - 1)`. Runtime rows at RAM `0x801951B0` have stride `0x24`, rate at `+0x1E` and base at `+0x20`. |
+| [Why does a copied save fail validation?](saves-and-playtesting.md) | Ordinary slots start at SRAM `S = 0x10` and `0x1860`. Over `0x1844` bytes from `S + 0x0C`, store `(S + byte sum) & 0xFFFF` and `(S + set bit count) & 0xFFFF` as the first two halfwords. `save_menu_import_pak_note_to_slot` is the Pak import entry. |
+
 ## Address-Space & Data Framing Rules
 
 1. **ROM byte order:** All documented ROM offsets use big-endian `.z64` order. Master `.v64` files swap each 2-byte pair (`offset ^ 1` per byte).

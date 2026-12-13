@@ -1,7 +1,13 @@
 #include "actor_roster.h"
-#include "game/accepted/library/include/game/class_comparison.h"
+// Retail class comparison, ROM 0x45e5c.
 int lordly_roster_same(uint8_t a, uint8_t b) {
-    return class_ids_are_equivalent(a, b);
+    static const uint8_t pairs[] = {0x54, 0x56, 0x5f, 0x63};
+    if (a == b || ((uint8_t)(a - 0x51) < 3 && (uint8_t)(b - 0x51) < 3))
+        return 1;
+    for (unsigned i = 0; i < sizeof(pairs); ++i)
+        if ((uint8_t)(a - pairs[i]) < 2 && (uint8_t)(b - pairs[i]) < 2)
+            return 1;
+    return 0;
 }
 int lordly_roster_select(int32_t wanted[2], uint32_t flags, int32_t source) {
     const int deployed = (flags >> 8) & 1, leader = (flags >> 9) & 1;

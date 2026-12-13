@@ -1,4 +1,5 @@
 'use strict';
+const {member, adaptation} = require('./lib/accepted-member.cjs');
 const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
 const compile=require('./lib/compile-owned-c.cjs'),{digest}=require('./decomp-evidence.cjs');
 const native=path.resolve(__dirname,'..'),base=JSON.parse(fs.readFileSync(path.join(native,'game/accepted/rom-owners.json')));
@@ -7,7 +8,8 @@ const relocations=['classes','items'].map(n=>JSON.parse(fs.readFileSync(path.joi
 const guard=0x80219700;
 function replace(s,a,b){assert.equal(s.split(a).length,2,'Changed accepted source pattern: '+a);return s.replace(a,b);}
 for(const name of ['func_001977E0','func_001989C4','func_001994B4','func_0019A294']){
- const g=base.sources.find(g=>g.name===name);let s=fs.readFileSync(path.join(native,g.source),'utf8');assert.equal(digest(Buffer.from(s)),g.sourceSha256);
+ const m=member(base,parseInt(name.slice(5),16));
+ const g=adaptation(native,m,require('../game/shops/consumers.json').owners.find(o=>o.start===m.text[0].start));let s=fs.readFileSync(path.join(native,g.source),'utf8');assert.equal(digest(Buffer.from(s)),g.sourceSha256);
  if(name==='func_001977E0'){
   for(const[a,b]of [['u32 consumables[15]','u16 consumables[30]'],['extern u32 D_8021A0D8[15]','extern u16 D_8021A0D8[30]'],['u32 *consumable_base','u16 *consumable_base'],['u32 *consumable_cursor','u16 *consumable_cursor']])s=replace(s,a,b);
   s=replace(s,'if (D_8021A0D8[0] != 0) {','/* Keep the final consumable category even when empty. */\n        {');

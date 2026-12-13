@@ -53,10 +53,13 @@
 #include <QFileInfo>
 #include <QJsonArray>
 #include <QJsonDocument>
+#include <QJsonObject>
+#include <utility>
 #include <QProcess>
 #include <QProcessEnvironment>
 #include <QRegularExpression>
 #include <QTemporaryDir>
+#include <QVariant>
 #include <algorithm>
 
 namespace lordly {
@@ -69,8 +72,9 @@ static QByteArray readFile(const QString &path) {
         throw Error("Incomplete file read: " + path);
     return result;
 }
-Compiler::Compiler(QString toolsRoot, std::function<void(const QString &, int, int)> activity)
-    : root_(QDir(std::move(toolsRoot)).absolutePath()), activity_(std::move(activity)) {}
+Compiler::Compiler(QString toolsRoot, std::function<void(const QString &, int, int)> activity, QString nativeRoot)
+    : root_(QDir(std::move(toolsRoot)).absolutePath()), nativeRoot_(std::move(nativeRoot)),
+      activity_(std::move(activity)) {}
 void Compiler::authenticate() const {
     const auto manifest = readFile(":/rebuild/toolchain.json");
     auto pins = QJsonDocument::fromJson(manifest)
@@ -331,36 +335,160 @@ QByteArray Compiler::compileAtLayout(const QByteArray &source, const QString &di
     step(5);
     return readFile(binary);
 }
+QJsonObject Compiler::acceptedOwner(quint32 romStart) const {
+    const auto catalog = QJsonDocument::fromJson(readFile(nativeRoot_ + "/game/accepted/owners.json")).object();
+    for (const auto &value : catalog["owners"].toArray())
+        if (value.toObject()["start"].toInteger() == romStart)
+            return value.toObject();
+    throw Error("Missing accepted C owner: " + QString::number(romStart, 16));
+}
 QByteArray Compiler::compileAcceptedOwner(quint32 romStart, const QString &directory,
                                            const QString &name) const {
-    const auto catalog = QJsonDocument::fromJson(readFile(":/game/accepted/owners.json")).object();
-    for (const auto &value : catalog["owners"].toArray()) {
-        const auto owner = value.toObject();
-        if (owner["start"].toInteger() != romStart) continue;
-        auto authenticated = [](const QString &path, const QString &hash) {
-            const auto bytes = readFile(":/game/" + path);
-            if (sha256(bytes) != hash.toLatin1()) throw Error("Accepted C input changed: " + path);
-            return bytes;
-        };
-        QMap<QString, QByteArray> headers;
-        for (const auto &v : owner["headers"].toArray()) {
-            const auto h = v.toObject();
-            headers[h["name"].toString()] = authenticated(h["source"].toString(), h["sha256"].toString());
-        }
-        QMap<QString, quint32> symbols;
-        const auto bindings = owner["symbols"].toObject();
-        for (auto it = bindings.begin(); it != bindings.end(); ++it)
-            symbols[it.key()] = quint32(it->toInteger());
-        return compileAtLayout(authenticated(owner["source"].toString(), owner["sourceSha256"].toString()),
-                               directory, name, quint32(owner["address"].toInteger()), ".text",
-                               headers, symbols, false, owner);
+    return compileQualifiedOwner(acceptedOwner(romStart), directory, name).code;
+}
+
+CompiledOwner Compiler::compileTuOwner(const QJsonObject &owner, const QString &directory,
+                                       const QString &name) const {
+    if (producerPlans_.isEmpty())
+        producerPlans_ = QJsonDocument::fromJson(readFile(nativeRoot_ + "/generated/runtime-producers.json")).object();
+    const auto producer = owner["producer"].toObject();
+    const auto path = producer["source"].toString();
+    const auto plan = producerPlans_[path].toObject();
+    const auto symbol = owner["symbol"].toString();
+    const auto ranges = plan["targetRanges"].toObject()[symbol].toArray();
+    const auto offset = producer["memberOffset"].toInteger(-1);
+    const auto address = owner["address"].toInteger();
+    if (ranges.isEmpty() || path != "game/" + owner["source"].toString() ||
+        plan["tuId"] != producer["tuId"] || plan["text"] != producer["textSection"] ||
+        plan["compilerProfile"] != producer["compilerProfile"] || plan["address"] != producer["address"] ||
+        plan["bindings"] != owner["symbols"] || offset < 0 || plan["address"].toInteger() + offset != address ||
+        plan["sourceSha256"].toString().toLower() != owner["sourceSha256"].toString())
+        throw Error("Inconsistent accepted producer metadata: " + symbol);
+
+    // Keep the producer key independent of the requesting member and work directory.
+    const auto source = readFile(nativeRoot_ + "/" + path);
+    if (sha256(source) != owner["sourceSha256"].toString().toLatin1())
+        throw Error("Changed accepted producer: " + path);
+    QMap<QString, QByteArray> headers;
+    const auto inputs = owner["headers"].toArray(), expected = plan["headers"].toArray();
+    if (inputs.size() != expected.size()) throw Error("Incomplete accepted producer headers");
+    for (int i = 0; i < inputs.size(); ++i) {
+        const auto h = inputs[i].toObject(), spec = expected[i].toObject();
+        const auto file = spec["file"].toString();
+        const auto bytes = readFile(nativeRoot_ + "/" + file);
+        if (file != "game/" + h["source"].toString() ||
+            spec["path"].toString() != "include/" + h["name"].toString() ||
+            spec["sha256"].toString().toLower() != h["sha256"].toString() ||
+            sha256(bytes) != h["sha256"].toString().toLatin1())
+            throw Error("Changed accepted header: " + file);
+        headers.insert(spec["path"].toString(), bytes);
     }
-    throw Error("Missing accepted C owner: " + QString::number(romStart, 16));
+    const auto recipe = QJsonDocument(plan).toJson(QJsonDocument::Compact);
+    const auto unit = sha256(recipe);
+    const auto key = cache_.key(source, recipe);
+    auto linked = linkedProducers_.value(unit);
+    const bool first = linked.isEmpty();
+    if (first) linked = cache_.load(key, {".elf"}).value(".elf");
+    const bool compile = linked.isEmpty();
+    if (compile) {
+        if (activity_) activity_("Compiling " + name, 0, 4);
+        if (!QDir().mkpath(directory)) throw Error("Cannot create producer build directory");
+        QTemporaryDir work(QDir(directory).filePath("producer-XXXXXX"));
+        if (!work.isValid()) throw Error("Cannot create producer workspace");
+        for (auto it = headers.cbegin(); it != headers.cend(); ++it) {
+            const auto file = work.filePath(it.key());
+            if (!QDir().mkpath(QFileInfo(file).absolutePath())) throw Error("Cannot stage producer header");
+            atomicWrite(file, it.value());
+        }
+        atomicWrite(work.filePath("source.c"), source);
+        run("cpp.exe", {"-P", "-undef", "-nostdinc", "-D__mips=3", "-D__mips__", "-D_MIPSEB",
+                        "-D__MIPSEB__", "-I", "include", "-I", ".", "source.c", "source.i"}, work.path());
+        run("cc1.exe", plan["cc1"].toVariant().toStringList(), work.path());
+        // Only section directives can change. The authenticated object digest below
+        // covers the entire result before any ELF metadata projection.
+        const auto assembly = work.filePath("source.s");
+        auto lines = readFile(assembly).split('\n');
+        for (const auto &v : plan["directives"].toArray()) {
+            const auto row = v.toArray();
+            const int index = row.at(0).toInt(-1);
+            if (index < 0 || index >= lines.size()) throw Error("Invalid TU directive");
+            lines[index] = row.at(1).toString().toLatin1();
+        }
+        atomicWrite(assembly, lines.join('\n'));
+        run("mips-kmc-elf-as.exe", plan["assemble"].toVariant().toStringList(), work.path());
+        const auto objectPath = work.filePath("source.o");
+        auto object = readFile(objectPath);
+        if (sha256(object) != plan["objectSha256"].toString().toLower().toLatin1())
+            throw Error("Unexpected compiler object for " + path);
+        // compile-producer limits these writes to ELF headers, relocations and
+        // symbol records, including absolute BSS and COMMON definitions.
+        for (const auto &v : plan["metadata"].toArray()) {
+            const auto row = v.toArray();
+            const int at = row.at(0).toInt(-1);
+            const auto data = QByteArray::fromHex(row.at(1).toString().toLatin1());
+            if (at < 0 || at > object.size()) throw Error("Invalid TU projection");
+            object.replace(at, data.size(), data);
+        }
+        atomicWrite(objectPath, object);
+        atomicWrite(work.filePath("source.ld"), plan["script"].toString().toLatin1());
+        run("mips-kmc-elf-ld.exe", {"-EB", "-m", "elf32bmip", "-T", "source.ld", "-o",
+                                   "source.elf", "source.o"}, work.path());
+        linked = readFile(work.filePath("source.elf"));
+    }
+    auto extract = [&](const QJsonObject &part) {
+        const auto section = part["section"].toString().toLatin1();
+        const auto bytes = elfSectionBytes(linked, section);
+        const auto start = part["offset"].toInteger(-1), size = part["size"].toInteger();
+        const auto base = u32(linked, elfSectionHeader(linked, section) + 12);
+        const auto pad = part["trailingZeroPadding"].toInteger();
+        // Auxiliary projections can scatter a single input section across ROM.
+        // Their individual addresses are authenticated against the plan below.
+        if (start < 0 || size <= 0 || start > bytes.size() - size || pad < 0 || pad > bytes.size() - start - size ||
+            base != plan["sections"].toObject()[part["section"].toString()].toInteger(-1) ||
+            ((part["code"].toInt() || plan.contains("tuId") || plan["projections"].toArray().isEmpty()) &&
+             base + start != part["address"].toInteger()) ||
+            bytes.mid(start + size, pad) != QByteArray(pad, 0) ||
+            sha256(bytes.mid(start, size + pad)) != part["sha256"].toString().toLower().toLatin1())
+            throw Error("Invalid accepted member region: " + symbol);
+        return bytes.mid(start, size);
+    };
+    CompiledOwner result;
+    const auto parts = owner["text"].toArray();
+    if (parts.size() != ranges.size()) throw Error("Incomplete accepted member: " + symbol);
+    for (int i = 0; i < parts.size(); ++i) {
+        const auto p = parts[i].toObject(), r = ranges[i].toObject();
+        if (p["symbol"] != symbol || p["section"] != ".text" ||
+            p["offset"].toInteger() != offset + result.code.size() ||
+            p["start"].toInteger() != owner["start"].toInteger() + result.code.size() ||
+            p["start"] != r["start"] || p["address"] != r["address"] || p["size"] != r["size"])
+            throw Error("Unexpected accepted member range: " + symbol);
+        result.code += extract(p);
+    }
+    if (result.code.size() != owner["size"].toInt() || sha256(result.code) != owner["sha256"].toString().toLatin1())
+        throw Error("Compiled accepted C differs from retail: " + symbol);
+    QMap<quint32, QJsonObject> tables;
+    for (const auto &v : plan["tables"].toArray()) {
+        const auto p = v.toObject();
+        if (p["symbol"] == symbol) tables.insert(quint32(p["start"].toInteger()), p);
+    }
+    for (const auto &v : owner["tables"].toArray()) {
+        auto p = v.toObject();
+        const auto at = quint32(p["start"].toInteger());
+        p["sha256"] = p["sha256"].toString().toUpper();
+        if (tables.take(at) != p) throw Error("Unexpected accepted table: " + symbol);
+        result.tables.insert(at, extract(p));
+    }
+    if (!tables.isEmpty()) throw Error("Incomplete accepted tables: " + symbol);
+    if (compile) cache_.store(key, {{".elf", linked}});
+    if (first) linkedProducers_.insert(unit, linked);
+    if (activity_) activity_((compile ? "Compiled " : "Reusing unchanged ") + name, 4, 4);
+    return result;
 }
 CompiledOwner Compiler::compileQualifiedOwner(const QJsonObject &owner, const QString &directory,
                                                const QString &name) const {
-    auto authenticated = [](const QJsonObject &row) {
-        const auto data = readFile(":/game/" + row["source"].toString());
+    if (owner.contains("producer")) return compileTuOwner(owner, directory, name);
+    auto authenticated = [this](const QJsonObject &row) {
+        const auto data = readFile(nativeRoot_ + "/game/" + row["source"].toString());
         if (sha256(data) != row["sha256"].toString().toLatin1())
             throw Error("Qualified C input changed: " + row["source"].toString());
         return data;
@@ -1741,15 +1869,7 @@ BuildResult rebuild(const Project &input, const QString &toolsRoot, const QStrin
             if (percent == 100 && bonus == 0) {
                 ownerBytes = acceptedRomBytes(at, size);
             } else {
-                const auto catalog = QJsonDocument::fromJson(readFile(":/game/accepted/owners.json")).object();
-                QJsonObject baseOwner;
-                for (const auto &v : catalog["owners"].toArray())
-                    if (v.toObject()["start"].toInt() == at) {
-                        baseOwner = v.toObject();
-                        break;
-                    }
-                if (baseOwner.isEmpty())
-                    throw Error("Missing accepted experience owner metadata");
+                const auto baseOwner = compiler.acceptedOwner(at);
                 QMap<QString, QByteArray> headers;
                 for (const auto &hv : baseOwner["headers"].toArray()) {
                     const auto h = hv.toObject();
@@ -1762,6 +1882,12 @@ BuildResult rebuild(const Project &input, const QString &toolsRoot, const QStrin
                 const auto baseSyms = baseOwner["symbols"].toObject();
                 for (auto it = baseSyms.begin(); it != baseSyms.end(); ++it)
                     symbols.insert(it.key(), quint32(it.value().toDouble()));
+                // The maintained XP adaptation still uses the original helper names.
+                for (const auto &[legacy, current] : QMap<QString, QString>{
+                         {"func_0020BF7C", "battle_get_clash_flag_08"},
+                         {"func_0020BF8C", "battle_get_session_flags"},
+                         {"func_0020F9AC", "battle_side_zero_squad_has_item"}}.asKeyValueRange())
+                    if (symbols.contains(current)) symbols.insert(legacy, symbols.value(current));
                 symbols.insert("lc_xp_small_weight", 0x801e66d0u);
                 symbols.insert("lc_xp_large_weight", 0x801e66d8u);
                 symbols.insert("lc_xp_settings",
@@ -2018,8 +2144,9 @@ BuildResult rebuild(const Project &input, const QString &toolsRoot, const QStrin
         if (p.rom().revision() == 0 &&
             !(p.promotion() && (p.promotion()->expanded || p.promotion()->modified())) &&
             p.manifest().value("records").toObject().value("classes").toObject().size() > 0) {
-            auto source = readFile(":/game/accepted/func_000bbd50.c");
-            auto function = compiler.compile(source, directory, "func_000bbd50", 0x801cf2f0, ".text");
+            // The standalone army_org_get_class_change_family adaptation retains its own artifact name.
+            const QString getter = ":/game/accepted/func_000bbd50.c";
+            auto function = compiler.compile(readFile(getter), directory, QFileInfo(getter).baseName(), 0x801cf2f0, ".text");
             if (function.size() != 0x30 || function != p.rom().bytes().mid(0xbbd50, 0x30))
                 throw Error("Source-built class-family getter differs from the loaded ROM; this "
                             "runtime needs its own source owner");
@@ -2402,7 +2529,7 @@ BuildResult rebuild(const Project &input, const QString &toolsRoot, const QStrin
         if(capacityRuntime) {
             auto runtime = *capacityRuntime;
             if (p.dayNightTransforms().modified()) {
-                // day-night-transforms replaces func_0012FE58 and func_0007e2e4 directly
+                // day-night-transforms replaces stage_update_day_night_class_forms and func_0007e2e4 directly
                 // against the expanded CapacityPlacement symbols; omit overlapping capacity
                 // instruction patches so CapacityPlacement::read stays authentic.
                 auto dropOwner = [&](quint32 base, quint32 size) {

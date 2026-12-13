@@ -2,7 +2,13 @@
 const fs=require('fs'),path=require('path'),crypto=require('crypto');
 const root=path.resolve(__dirname,'..');
 const catalog=JSON.parse(fs.readFileSync(path.join(root,'game/accepted/rom-owners.json')));
-const owner=catalog.sources.find(x=>x.name==='func_00284288');
+const m=require('./lib/accepted-member.cjs').member(catalog,0x284288);
+const prior=require('../game/director/story-logic.json');
+const owner={...m.g,name:m.symbol,parts:m.text,address:m.text[0].address};
+if (m.g.tuId) {
+ if (m.text[0].sha256!==prior.original.sha256) throw Error('Director member changed');
+ owner.bindings=prior.bindings;
+}
 const original=fs.readFileSync(path.join(root,owner.source));
 if(crypto.createHash('sha256').update(original).digest('hex').toUpperCase()!==owner.sourceSha256)throw Error('Accepted Director source changed');
 // Both standalone dispatcher sources are compiled without an upstream include tree.
@@ -21,7 +27,8 @@ function expandHeaders(bytes) {
     return expandHeaders(data).trimEnd();
   });
 }
-let source = expandHeaders(original);
+// Preserve the standalone dispatcher ABI used by the scene runtime.
+let source = m.g.tuId ? fs.readFileSync(path.join(root,'game/director/func_00284288.c'),'utf8') : expandHeaders(original);
 fs.writeFileSync(path.join(root, 'game/director/func_00284288.c'), source);
 function replace(from,to){if(source.split(from).length!==2)throw Error('Director adaptation boundary changed');source=source.replace(from,to);}
 replace('s32 func_00284288(void) {',

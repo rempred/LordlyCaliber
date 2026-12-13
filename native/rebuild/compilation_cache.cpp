@@ -12,7 +12,7 @@ namespace lordly {
 namespace {
 constexpr qint64 entryLimit = 64 * 1024 * 1024;
 constexpr qint64 cacheLimit = 256 * 1024 * 1024;
-const QByteArray magic = "LCCACHE1";
+const QByteArray magic = "LCCACHE2";
 QByteArray digest(const QByteArray &bytes) {
     return QCryptographicHash::hash(bytes, QCryptographicHash::Sha256).toHex();
 }
@@ -25,7 +25,7 @@ void CompilationCache::enable(const QByteArray &authenticatedToolchain) {
     if (root.isEmpty()) {
         const auto base = QStandardPaths::writableLocation(QStandardPaths::GenericCacheLocation);
         if (base.isEmpty()) return;
-        root = QDir(base).filePath("LordlyCaliber/rom-compiler-v1");
+        root = QDir(base).filePath("LordlyCaliber/rom-compiler-v2");
     }
     if (!QDir().mkpath(root)) return;
     directory_ = QDir(root).absolutePath();
@@ -38,8 +38,8 @@ QByteArray CompilationCache::key(const QByteArray &input, const QByteArray &reci
 }
 QMap<QString, QByteArray> CompilationCache::load(const QByteArray &key,
                                                const QStringList &files) const {
-    if (key.isEmpty()) return {};
     ++misses_;
+    if (key.isEmpty()) return {};
     QFile file(QDir(directory_).filePath(QString::fromLatin1(key) + ".cache"));
     if (!file.open(QIODevice::ReadOnly) || file.size() > entryLimit || file.size() < 136) return {};
     const auto bytes = file.readAll();

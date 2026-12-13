@@ -2,35 +2,16 @@
 #include "engine/image.h"
 #include <QPainter>
 #include <cstring>
-#include <mutex>
+#include "game/images/stride.h"
+#include <algorithm>
 
-// These accepted routines contain normal field and byte accesses. Host pointers
-// replace target addresses. Image dimensions are converted at the call boundary.
-namespace chapter_retail {
-#include "game/chapter_card.h"
-ChapterCard *D_8023DE20;
-u16 D_8018F1A0;
-static quint32 randomState;
-static std::mutex mutex;
-void bzero(void *p, s32 n) {
-    std::memset(p, 0, n);
-}
-void func_80080998(void *d, void *s, s32 n) {
-    std::memcpy(d, s, n);
-}
-// The director can seek backwards. Use a repeatable preview sequence for the
-// sparkles, whose actual random seed belongs to the game's launch.
-s32 func_0002CBCC() {
-    randomState = 1664525U * randomState + 1013904223U;
-    return int(randomState >> 16);
-}
-#include "game/accepted/library/src/lib/func_00289D24.c"
-#include "game/accepted/library/src/lib/func_00289E88.c"
-#include "game/accepted/library/src/lib/func_00289ECC.c"
-#include "game/accepted/library/src/lib/func_0028ac88.c"
-} // namespace chapter_retail
 namespace lordly {
 namespace {
+// Chapter images use the four-bit stride for every unknown format.
+int chapterStride(int format, int width) {
+    return int(lordly_image_stride(format > 3 ? 0 : format, unsigned(width)));
+}
+
 QByteArray resource(const Rom &rom, quint32 key) {
     const quint64 at = 0x594280ULL + key;
     if (!key || at + 4 > quint64(rom.bytes().size()))
@@ -47,7 +28,7 @@ QImage nativeImage(const QByteArray &bytes) {
     return image.copy();
 }
 QImage coverageImage(const QByteArray &b, QColor ink) {
-    const int w = u16(b, 4), h = u16(b, 6), stride = chapter_retail::func_0028ac88(u8(b, 3), w);
+    const int w = u16(b, 4), h = u16(b, 6), stride = chapterStride(u8(b, 3), w);
     if (u8(b, 3) != 1 || b.size() < 8 + stride * h)
         throw Error("Title lettering requires an eight-bit coverage texture");
     QImage result(w, h, QImage::Format_RGBA8888);
@@ -73,7 +54,7 @@ SceneChapterCard::SceneChapterCard(const Rom &rom, int selector, int scenario, i
         if (result.first(2) != "64")
             throw Error("Invalid title image header");
         const int w = u16(result, 4), h = u16(result, 6);
-        const auto stride = chapter_retail::func_0028ac88(u8(result, 3), w);
+        const auto stride = chapterStride(u8(result, 3), w);
         if (w < 1 || h < 1 || w > 640 || h > 480 || stride * h + 8 > result.size())
             throw Error("Invalid title texture dimensions");
         return result;
@@ -102,8 +83,6 @@ SceneChapterCard::SceneChapterCard(const Rom &rom, int selector, int scenario, i
     source_[0] = load(0);
     for (int i = 1; i <= count_; ++i) {
         source_[i] = load(variant * 3 + i);
-        // The original reveal loop samples the edge pixel before its destination check.
-        source_[i].append(8, char(0));
         pixels_[i] = source_[i];
     }
     x_[1] = 160 - u16(source_[1], 4) / 2;
@@ -122,60 +101,49 @@ void SceneChapterCard::startFade() {
 void SceneChapterCard::startReveal() {
     if (selector_ == 1078)
         throw Error("Mission entry has no chapter reveal buffers");
-    run(true);
+    for (int i = 2; i <= count_; ++i) {
+        const int width = u16(source_[i], 4), height = u16(source_[i], 6);
+        std::memset(pixels_[i].data() + 8, 0, chapterStride(1, width) * height);
+        x_[i] = 160 - width / 2;
+        y_[i] = y_[1] + (i - 1) * 32 + 12;
+        ticks_[i] = width + u16(source_[0], 4);
+    }
+    if (selector_ == 1077) {
+        x_[2] -= 30;
+        x_[4] += 30;
+    }
 }
 bool SceneChapterCard::revealing() const {
-    const std::lock_guard lock(chapter_retail::mutex);
-    chapter_retail::ChapterCard card{};
-    std::copy(ticks_.begin(), ticks_.end(), card.revealTicks);
-    chapter_retail::D_8023DE20 = &card;
-    const bool active = chapter_retail::func_00289E88() != 0;
-    chapter_retail::D_8023DE20 = nullptr;
-    return active;
+    return std::any_of(ticks_.begin() + 2, ticks_.end(), [](quint16 ticks) { return ticks != 0; });
 }
-void SceneChapterCard::run(bool start) {
-    using chapter_retail::ChapterCard;
-    using chapter_retail::TitleImageHeader;
-    const std::lock_guard lock(chapter_retail::mutex);
-    ChapterCard card{};
-    // The accepted target accesses bytes immediately before the first pixel.
-    // Preserve its complete 8-byte header and any palette in both buffers.
-    auto hostImage = [](QByteArray &bytes) -> TitleImageHeader * {
-        if (bytes.isEmpty())
-            return nullptr;
-        const int w = u16(bytes, 4), h = u16(bytes, 6);
-        auto p = reinterpret_cast<TitleImageHeader *>(bytes.data());
-        p->width = w;
-        p->height = h;
-        return p;
-    };
-    auto sources = source_;
-    for (int i = 0; i < 5; ++i) {
-        card.images[i] = hostImage(sources[i]);
-        card.secondary[i] = hostImage(pixels_[i]);
-        card.x[i] = x_[i];
-        card.y[i] = y_[i];
-        card.revealTicks[i] = ticks_[i];
+void SceneChapterCard::advanceReveal() {
+    // ROM 0x289ecc advances just the first unfinished line each frame.
+    int slot = 2;
+    while (!ticks_[slot]) ++slot;
+    const int left = ticks_[slot] = std::max(0, int(ticks_[slot]) - 2);
+    if (left == 2) {
+        pixels_[slot] = source_[slot];
+        return;
     }
-    card.secondaryCount = count_;
-    card.revealSlot = revealSlot_;
-    chapter_retail::D_8023DE20 = &card;
-    chapter_retail::D_8018F1A0 = selector_;
-    chapter_retail::randomState = random_;
-    if (start)
-        chapter_retail::func_00289D24();
-    else
-        chapter_retail::func_00289ECC();
-    random_ = chapter_retail::randomState;
-    revealSlot_ = card.revealSlot;
-    chapter_retail::D_8023DE20 = nullptr;
-    for (int i = 0; i < 5; ++i) {
-        x_[i] = card.x[i];
-        y_[i] = card.y[i];
-        ticks_[i] = card.revealTicks[i];
-        if (!pixels_[i].isEmpty()) {
-            put16(pixels_[i], 4, u16(source_[i], 4));
-            put16(pixels_[i], 6, u16(source_[i], 6));
+    if (!left) return;
+    const int width = u16(source_[slot], 4), height = u16(source_[slot], 6);
+    const int maskWidth = u16(source_[0], 4), stride = chapterStride(1, width);
+    const int band = std::min(maskWidth, width + maskWidth - left);
+    const int first = std::max(0, width - left);
+    const auto *mask = reinterpret_cast<const uchar *>(source_[0].constData()) + 8;
+    const auto *src = reinterpret_cast<const uchar *>(source_[slot].constData()) + 8;
+    auto *dst = reinterpret_cast<uchar *>(pixels_[slot].data()) + 8;
+    for (int y = 0; y < height; ++y) {
+        const int at = y * stride + first;
+        dst[at] = src[at];
+        if (at) dst[at - 1] = src[at - 1];
+        for (int x = 0; x < std::min(band, left); ++x) {
+            // Keep the preview random sequence local so seeking is repeatable.
+            random_ = 1664525U * random_ + 1013904223U;
+            const int chance = (random_ >> 16) % 90;
+            const int coverage = mask[(y + 1) * maskWidth - band + x] * (chance * chance % 90) / 50;
+            const int value = std::min(255, coverage) * src[at + x] / 255;
+            dst[at + x] = std::max(dst[at + x], uchar(value));
         }
     }
 }
@@ -185,7 +153,7 @@ void SceneChapterCard::advance() {
         alpha_[1] += step_[1];
     }
     if (revealing())
-        run(false);
+        advanceReveal();
     if (selector_ == 1078) {
         scrollA_ = (scrollA_ + 322) % 19200;
         scrollB_ = (scrollB_ + 318) % 19200;

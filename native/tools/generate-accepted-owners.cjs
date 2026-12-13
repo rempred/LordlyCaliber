@@ -300,14 +300,13 @@ if (require.main === module) {
   const result = generate(root, native, stateFile, evidence);
   const patches = exportOwners(native, evidence, result);
   const catalogs = {'owners.json': patches, 'rom-owners.json': result};
-  if (!skipEffects) catalogs['effect-owners.json'] = require('./generate-effect-owners.cjs').generate(root, native, stateFile, evidence);
+  if (!skipEffects) catalogs['effect-owners.json'] = require('./generate-effect-owners.cjs').generate(root, native, stateFile, evidence, result);
   for (const [name, catalog] of Object.entries(catalogs)) {
     const file = path.join(native, 'game/accepted', name), contents = JSON.stringify(catalog, null, 2) + '\n';
     if (!fs.existsSync(file) || fs.readFileSync(file, 'utf8') !== contents) fs.writeFileSync(file, contents);
   }
-  // The index generator still writes to the Editor tree. Never run it for a stage.
-  if (!destination && !skipIndex) require('node:child_process').execFileSync(process.execPath,
-    [path.join(__dirname, 'generate-agent-rom-index.cjs'), root], {stdio: 'inherit'});
+  if (!skipIndex) require('node:child_process').execFileSync(process.execPath,
+    [path.join(__dirname, 'generate-agent-rom-index.cjs'), root, '--native', native], {stdio: 'inherit'});
   console.log(JSON.stringify({...result.counts, runtimeOwners: patches.owners.length}));
 }
 module.exports = {generate, exportOwners};

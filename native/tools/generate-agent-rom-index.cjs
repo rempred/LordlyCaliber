@@ -3,12 +3,13 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const {execFileSync} = require('node:child_process');
-const native = path.resolve(__dirname, '..');
-const checkout = process.argv[2];
-if (!checkout) throw Error('Usage: node generate-agent-rom-index.cjs <decomp-checkout>');
+const args = process.argv.slice(2), index = args.indexOf('--native');
+const native = index < 0 ? path.resolve(__dirname, '..') : path.resolve(args.splice(index, 2)[1]);
+const checkout = args[0];
+if (!checkout) throw Error('Usage: node generate-agent-rom-index.cjs [--native <dir>] <decomp-checkout>');
 const {revision} = JSON.parse(fs.readFileSync(path.join(native, 'game/accepted/rom-owners.json')));
 function upstream(file) {
-    return JSON.parse(execFileSync('git', ['-C', checkout, 'show', revision + ':' + file], {maxBuffer:64*1024*1024}));
+    return JSON.parse(execFileSync('git', ['-c', 'safe.directory=' + path.resolve(checkout).split(path.sep).join('/'), '-C', checkout, 'show', revision + ':' + file], {maxBuffer:64*1024*1024}));
 }
 const sources = {
     ranges: 'config/splat/us_rev0.semantic.json',

@@ -1,6 +1,13 @@
 #pragma once
 #include "engine/project.h"
 #include "rebuild/compilation_cache.h"
+#include <QByteArray>
+#include <QJsonArray>
+#include <QJsonObject>
+#include <QMap>
+#include <QSet>
+#include <QStringList>
+#include <QVector>
 #include <functional>
 
 namespace lordly {
@@ -38,7 +45,8 @@ struct CompiledOwner {
 };
 class Compiler {
   public:
-    explicit Compiler(QString toolsRoot, std::function<void(const QString &, int, int)> activity = {});
+    explicit Compiler(QString toolsRoot, std::function<void(const QString &, int, int)> activity = {},
+                      QString nativeRoot = ":");
     QByteArray compile(const QByteArray &source, const QString &directory, const QString &name,
                        quint32 address, const QString &section,
                        const QMap<QString, QByteArray> &headers = {},
@@ -67,6 +75,7 @@ class Compiler {
     // Compile authenticated original C at its exact game address; cached output
     // must still pass the original owner checks.
     // Small, separately bounded mod hooks may then be applied by the caller.
+    QJsonObject acceptedOwner(quint32 romStart) const;
     QByteArray compileAcceptedOwner(quint32 romStart, const QString &directory,
                                     const QString &name) const;
     // Maintained C adaptation with qualified original allocation and table layout.
@@ -80,13 +89,17 @@ class Compiler {
     int compiledUnits() const { return cache_.misses(); }
 
   private:
+    CompiledOwner compileTuOwner(const QJsonObject &owner, const QString &directory,
+                                 const QString &name) const;
     QByteArray compileAtLayout(const QByteArray &source, const QString &directory,
                                const QString &name, quint32 address, const QString &section,
                                const QMap<QString, QByteArray> &headers,
                                const QMap<QString, quint32> &symbols, bool inlineReadOnlyData,
                                const QJsonObject &fixedLayout) const;
     void run(const QString &tool, const QStringList &args, const QString &directory) const;
-    QString root_;
+    QString root_, nativeRoot_;
+    mutable QJsonObject producerPlans_;
+    mutable QMap<QByteArray, QByteArray> linkedProducers_;
     std::function<void(const QString &, int, int)> activity_;
     mutable CompilationCache cache_;
     QMap<QString,QJsonObject> projectModules_;

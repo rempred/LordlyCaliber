@@ -2,6 +2,8 @@
 #include <QFile>
 #include <QJsonArray>
 #include <QJsonDocument>
+#include <QJsonObject>
+#include <QMap>
 namespace lordly {
 SaveRuntimeBuild buildSaveRuntime(quint32 discovery, const Compiler &compiler,
                                   const QString &directory, quint32 compressionAddress,
@@ -89,12 +91,6 @@ SaveRuntimeBuild buildSaveRuntime(quint32 discovery, const Compiler &compiler,
     result.placement.codeChecksum = crc32(result.code.bytes);
     result.placement.version = customFlagsRam ? 5 : 4;
     result.placement.validate();
-    const auto acceptedCatalog = [&] {
-        QFile file(":/game/accepted/owners.json");
-        if (!file.open(QIODevice::ReadOnly))
-            throw Error("Missing accepted owner catalog for Controller Pak C build");
-        return QJsonDocument::fromJson(file.readAll()).object()["owners"].toArray();
-    }();
     for (const auto value : saveRuntimeCatalog()["pakOwners"].toArray()) {
         const auto row = value.toObject();
         const auto symbol = row["symbol"].toString();
@@ -103,14 +99,7 @@ SaveRuntimeBuild buildSaveRuntime(quint32 discovery, const Compiler &compiler,
         const auto delta = quint32(row["delta"].toDouble());
         if (!result.code.entries.contains(symbol))
             throw Error("Missing compiled Controller Pak runtime service: " + symbol);
-        QJsonObject acceptedOwner;
-        for (const auto &v : acceptedCatalog)
-            if (v.toObject()["start"].toInt() == start) {
-                acceptedOwner = v.toObject();
-                break;
-            }
-        if (acceptedOwner.isEmpty())
-            throw Error("Missing accepted owner metadata for Controller Pak routine");
+        const auto acceptedOwner = compiler.acceptedOwner(start);
         QMap<QString, QByteArray> pakHeaders;
         for (const auto &hv : acceptedOwner["headers"].toArray()) {
             const auto h = hv.toObject();
@@ -128,8 +117,12 @@ SaveRuntimeBuild buildSaveRuntime(quint32 discovery, const Compiler &compiler,
             pakSymbols.insert(it.key(), quint32(it.value().toDouble()));
         pakSymbols.insert(symbol, result.code.entries.value(symbol));
         const quint32 ownerAddress = delta + quint32(start);
+        auto pakSource = source(row["source"].toString());
+        if (acceptedOwner["symbol"] == "save_menu_import_pak_note_to_slot" &&
+            acceptedOwner["ownerSymbol"] == "func_00074a9c")
+            pakSource.prepend("#define func_00074a9c save_menu_import_pak_note_to_slot\n");
         const auto compiled = compiler.compileModule(
-            source(row["source"].toString()), directory, symbol, ownerAddress, pakHeaders,
+            pakSource, directory, symbol, ownerAddress, pakHeaders,
             pakSymbols);
         const auto entryName = acceptedOwner["symbol"].toString();
         if (compiled.entries.value(entryName) != ownerAddress || compiled.bytes.isEmpty() ||
