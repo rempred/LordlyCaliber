@@ -26,6 +26,7 @@
 #include <QListWidget>
 #include <QMap>
 #include <QMessageBox>
+#include <QPointer>
 #include <QPushButton>
 #include <QScopedValueRollback>
 #include <QSet>
@@ -591,6 +592,7 @@ void ScenarioEventEditor::syncSelection(const EventSelection &selection) {
             if(item->data(0,offsetRole).toInt()==selection.instruction) {match=item;break;}
         }
     }
+    if(match && match->parent()) match->parent()->setExpanded(true);
     if(steps_->currentItem()!=match) {
         const QSignalBlocker guard(steps_);
         steps_->setCurrentItem(match);
@@ -1065,10 +1067,12 @@ void ScenarioEventEditor::commit(const SceneEvents &next, const QString &label, 
     showRow(); changed_(); pending_->notify();
 }
 void ScenarioEventEditor::clearParameters() {
+    QPointer<QWidget> old(parameterWidget_);
+    parameterWidget_=nullptr;
     if(parameterItem_){steps_->removeItemWidget(parameterItem_,2);parameterItem_->setSizeHint(2,QSize{});
         parameterItem_->setText(2,parameterItem_->data(2,Qt::UserRole).toString());}
-    if(parameterWidget_){parameterWidget_->hide();parameterWidget_->deleteLater();}
-    parameterWidget_=nullptr;parameterItem_=nullptr;
+    parameterItem_=nullptr;
+    if(old){old->hide();old->setParent(nullptr);old->deleteLater();}
 }
 void ScenarioEventEditor::showParameters(QTreeWidgetItem *item) {
     clearParameters();if(!item||!item->parent())return;

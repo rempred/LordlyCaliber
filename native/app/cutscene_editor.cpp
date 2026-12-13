@@ -38,6 +38,8 @@
 #include <QMessageBox>
 #include <QPainter>
 #include <QPushButton>
+#include <QResizeEvent>
+#include <QShowEvent>
 #include <QSignalBlocker>
 #include <QSplitter>
 #include <QScrollArea>
@@ -69,6 +71,28 @@ QPixmap pixmap(const RasterImage &r) {
     return QPixmap::fromImage(QImage(reinterpret_cast<const uchar *>(r.rgba.constData()), r.width,
                                      r.height, r.width * 4, QImage::Format_RGBA8888));
 }
+class StageScrollArea final : public QScrollArea {
+  public:
+    using QScrollArea::QScrollArea;
+
+  protected:
+    void resizeEvent(QResizeEvent *event) override {
+        QScrollArea::resizeEvent(event);
+        syncContentSize();
+    }
+    void showEvent(QShowEvent *event) override {
+        QScrollArea::showEvent(event);
+        syncContentSize();
+    }
+
+  private:
+    void syncContentSize() {
+        if (auto *w = widget()) {
+            const auto v = viewport()->size();
+            w->resize(qMax(v.width(), 560), qMax(v.height(), 460));
+        }
+    }
+};
 } // namespace
 CutsceneEditor::CutsceneEditor(const Rom &rom, QWidget *parent, Project *project, QUndoStack *undo,
                                std::function<void()> changed)
@@ -492,8 +516,8 @@ CutsceneEditor::CutsceneEditor(const Rom &rom, QWidget *parent, Project *project
                 });
     }
     detailLayout->addWidget(pages, 1);
-    auto stageScroll = new QScrollArea;
-    stageScroll->setWidgetResizable(true);
+    auto stageScroll = new StageScrollArea;
+    stageScroll->setWidgetResizable(false);
     stageScroll->setFrameShape(QFrame::NoFrame);
     stageScroll->setWidget(details);
     mainSplit_->addWidget(stageScroll);

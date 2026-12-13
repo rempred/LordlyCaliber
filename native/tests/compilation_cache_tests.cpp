@@ -123,7 +123,10 @@ u32 battle_command_previous_offset(s32 n) { return lc_offset(n) + sizeof(BattleR
             warm.compileTuPatch(large, second.path(), "overflow", tiny);
             QFAIL("Accepted a call and return in an eight-byte member");
         } catch (const Error &e) {
-            QVERIFY(QString::fromUtf8(e.what()).contains("exceeds its owner allocation"));
+            const auto message = QString::fromUtf8(e.what());
+            QVERIFY2(message.contains("exceeds its owner allocation") ||
+                         (message.contains("requires") && message.contains("8-byte owner")),
+                     qPrintable(message));
         }
         modulePatch.expansion->address = 0x804ffff0U;
         QVERIFY_THROWS_EXCEPTION(

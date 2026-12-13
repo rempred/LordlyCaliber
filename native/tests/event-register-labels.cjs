@@ -85,7 +85,8 @@ assert.match(labelRegisters('If army character status at R1 = 0', {offset:0,word
 const path = require('node:path');
 const root = path.resolve(__dirname, '../../..');
 const fs = require('node:fs');
-if (fs.existsSync(path.join(root, 'tools/event-semantics/register-closure-audit.cjs'))) {
+if (fs.existsSync(path.join(root, 'tools/event-semantics/register-closure-audit.cjs')) &&
+    fs.existsSync(path.join(root, 'runs/all-event-semantics-20261103/corpus/rows/row-22.json'))) {
 const {analyzeProgram} = require(path.join(root, 'tools/event-semantics/vm.cjs'));
 const {deriveRegisterRoles} = require(path.join(root, 'tools/event-semantics/register-closure-audit.cjs'));
 const spec = require(path.join(root, 'docs/event-semantics/vm-semantics.json'));

@@ -305,8 +305,6 @@ void CutsceneEditor::createWorkspace(QTabWidget *pages){
     stageSplit->setSizes({640, 320});
     connect(stepInspectorToggle_, &QPushButton::toggled, actionEditor_, &QWidget::setVisible);
 
-    // Leave room for the transport, canvas and timeline inside the scrolling stage.
-    pages->setMinimumSize(850, 580);
     pages->insertTab(0, workspace_, "Stage");
     pages->setCurrentWidget(workspace_);
     auto fitPage = [this, pages] {

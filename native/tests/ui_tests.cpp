@@ -7158,7 +7158,12 @@ QVERIFY(editor.grab().save("campaign-world-map.png"));
             if (path.isEmpty())
                 QSKIP("Private ROM required");
             const auto rom = Rom::open(path);
-            QFile file(QFileInfo(path).dir().filePath("tools/pj64_golden.sra"));
+            QString savePath;
+            for (const auto &rel : {"tools/pj64_golden.sra", "tools/archive/pj64_golden.sra", "tools/project64/default-army.sra"}) {
+                const auto candidate = QFileInfo(path).dir().filePath(rel);
+                if (QFileInfo::exists(candidate)) { savePath = candidate; break; }
+            }
+            QFile file(savePath);
             QVERIFY(file.open(QIODevice::ReadOnly));
             const auto original = file.readAll();
             auto project = Project::fromRom(rom);
@@ -14550,7 +14555,12 @@ QVERIFY(editor.grab().save("campaign-world-map.png"));
         QCOMPARE(model.appendItem(0, "Invalid"), -1);
         QCOMPARE(rejected.size(), 1);
         QCOMPARE(project.manifest(), current);
-        QFile save(QFileInfo(path).dir().filePath("tools/pj64_golden.sra"));
+        QString savePath;
+        for (const auto &rel : {"tools/pj64_golden.sra", "tools/archive/pj64_golden.sra", "tools/project64/default-army.sra"}) {
+            const auto candidate = QFileInfo(path).dir().filePath(rel);
+            if (QFileInfo::exists(candidate)) { savePath = candidate; break; }
+        }
+        QFile save(savePath);
         QVERIFY(save.open(QIODevice::ReadOnly));
         SaveEditor saveEditor(&project);
         saveEditor.loadBytes(save.readAll());
