@@ -462,6 +462,7 @@ target_link_libraries(LordlyCaliber PRIVATE lordly_catalog_resource)
 set_target_properties(LordlyCaliber PROPERTIES WIN32_EXECUTABLE TRUE)
 install(TARGETS LordlyCaliber RUNTIME DESTINATION .)
 add_library(lordly_cli_core STATIC
+  app/agent_common.cpp app/agent_registry.cpp
   app/agent_commands.cpp app/agent_schema.cpp app/agent_disassembly.cpp app/agent_rom_sources.cpp
   app/agent_rom_toolbox.cpp
   app/agent_xrefs.cpp app/agent_patch_inspect.cpp app/agent_routine_check.cpp app/agent_workspace.cpp
@@ -510,7 +511,7 @@ if(BUILD_TESTING)
 
   qt_add_executable(engine_suite_tests
     tests/suite_main.cpp
-    app/agent_routine_check.cpp
+    app/agent_common.cpp app/agent_routine_check.cpp
     tests/actor_runtime_tests.cpp
     tests/agent_routine_check_tests.cpp
     tests/animation_descriptor_tests.cpp

@@ -1,8 +1,7 @@
 #include <limits>
 #include "app/agent_rom_toolbox.h"
-#include "app/agent_commands.h"
+#include "app/agent_common.h"
 #include "app/agent_rom_sources.h"
-#include "app/agent_structured.h"
 #include "app/agent_xrefs.h"
 #include "engine/archive.h"
 #include "engine/resource.h"
@@ -100,35 +99,6 @@ Rom resolveSourceRom(Project &p, const QJsonObject &o, const QString &tools) {
         return Rom::fromBytes(built.image, "staged build");
     }
     throw Error("source must be \"rom\" or \"staged\"");
-}
-
-struct OwnedSpan {
-    qint64 start = 0, end = 0;
-    QString kind, group, name;
-};
-
-QVector<OwnedSpan> collectOwnedSpans() {
-    QVector<OwnedSpan> out;
-    auto loadRes = [&](const QString &resPath, const QString &kindLabel) {
-        QFile f(resPath);
-        if (!f.open(QIODevice::ReadOnly))
-            return;
-        const auto doc = QJsonDocument::fromJson(f.readAll()).object();
-        for (const auto &sv : doc["spans"].toArray()) {
-            const auto sp = sv.toObject();
-            const qint64 s = sp["start"].toInteger();
-            out.append({s, s + sp["size"].toInteger(), kindLabel, {}, sp["name"].toString()});
-        }
-        for (const auto &cv : doc["claims"].toArray()) {
-            const auto cl = cv.toObject();
-            out.append({cl["start"].toInteger(), cl["end"].toInteger(), kindLabel,
-                        cl["group"].toString(), cl["name"].toString()});
-        }
-    };
-    loadRes(":/game/scenarios/world-owners.json", "authenticatedReader");
-    loadRes(":/game/scenarios/resource-owners.json", "authenticatedReader");
-    loadRes(":/generated/export-owners.json", "exportOwner");
-    return out;
 }
 
 } // namespace
@@ -264,7 +234,7 @@ bool tryAgentRomToolboxOp(Project &p, const QJsonObject &o, const QDir &root, co
                                 ? agentBoundedInt(o["minFreeBytes"], "minFreeBytes", 16, 0x1000000)
                                 : 128;
 
-        const auto owned = collectOwnedSpans();
+        const auto &owned = agentOwnedSpans();
         QJsonArray ownedJson;
         if (filter == "all" || filter == "owned") {
             for (const auto &sp : owned) {
@@ -379,7 +349,7 @@ bool tryAgentRomToolboxOp(Project &p, const QJsonObject &o, const QDir &root, co
         const qint64 first = page.isEmpty() ? 0 : agentInt(page["start"], "page.start");
         const qint64 end = page.isEmpty() ? maxSpans
             : std::min<qint64>(maxSpans, first + agentInt(page["limit"], "page.limit"));
-        const auto owned = collectOwnedSpans();
+        const auto &owned = agentOwnedSpans();
         const auto symbols =
             p.runtimeRom().revision() == 0 ? AgentSymbolIndex::load(root) : nullptr;
         const qsizetype minLen = std::min(base.size(), cand.size());

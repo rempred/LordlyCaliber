@@ -1,4 +1,4 @@
-#include "app/agent_commands.h"
+#include "app/agent_common.h"
 #include "app/agent_save_commands.h"
 #include "engine/class_data.h"
 #include "engine/item_data.h"
@@ -9,49 +9,16 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QJsonArray>
-#include <cmath>
-#include <limits>
 
 namespace lordly {
 namespace {
 
-int boundedInt(const QJsonValue &v, const QString &label, int low, int high) {
-    bool ok = false;
-    qint64 n = 0;
-    if (v.isDouble()) {
-        const double d = v.toDouble();
-        ok = std::isfinite(d) && std::floor(d) == d && d >= low && d <= high;
-        if (ok)
-            n = qint64(d);
-    } else if (v.isString()) {
-        const auto s = v.toString().trimmed();
-        if (s.startsWith('-'))
-            n = s.toLongLong(&ok, 10);
-        else {
-            const qulonglong u = s.toULongLong(&ok, s.startsWith("0x", Qt::CaseInsensitive) ? 16 : 10);
-            ok = ok && u <= qulonglong(std::numeric_limits<int>::max());
-            if (ok)
-                n = qint64(u);
-        }
-        ok = ok && n >= low && n <= high;
-    }
-    if (!ok)
-        throw Error(QString("%1 must be an integer in %2..%3").arg(label).arg(low).arg(high));
-    return int(n);
-}
-
-QJsonObject binaryJson(const QByteArray &data) {
-    return {{"size", data.size()},
-            {"sha256", QString::fromLatin1(sha256(data))},
-            {"base64", QString::fromLatin1(data.toBase64())}};
-}
-
-SaveDocument loadSaveInput(Project &project, const QJsonObject &req, const AgentCommandFiles &files) {
+SaveDocument loadSaveInput(Project &project, const QJsonObject &req, const AgentStagedWrites &files) {
     if (project.runtimeRom().revision() != 0)
         throw Error("Save operations require a US Rev 0 ROM");
     const bool hasFile = req.contains("file") && !req["file"].toString().trimmed().isEmpty();
     const bool hasArmy = req.contains("army") && !req["army"].toString().trimmed().isEmpty();
-    const bool wantNew = req["newArmy"].toBool(false);
+    const bool wantNew = agentOptBool(req, "newArmy");
     if (int(hasFile) + int(hasArmy) + int(wantNew) > 1)
         throw Error("Specify at most one of file, army, or newArmy");
 
@@ -69,7 +36,7 @@ SaveDocument loadSaveInput(Project &project, const QJsonObject &req, const Agent
     }
     doc->setMovementRules(project);
     if (req.contains("slot")) {
-        doc->selectSlot(boundedInt(req["slot"], "slot", 0, 15));
+        doc->selectSlot(agentBoundedInt(req["slot"], "slot", 0, 15));
     } else if (doc->battery() && doc->selectedSlot() < 0) {
         for (const auto &s : doc->saveSlots()) {
             if (s.valid) {
@@ -216,13 +183,13 @@ SaveTable parseSaveTable(const QString &name) {
 } // namespace
 
 bool trySaveCommandOp(Project &project, const QJsonObject &o, QJsonValue &out,
-                         AgentCommandFiles &files) {
+                         AgentStagedWrites &files) {
     const QString op = o["op"].toString();
     if (op == "save.inspect") {
         const auto doc = loadSaveInput(project, o, files);
-        out = serializeSaveSummary(project, doc, o["includeCharacters"].toBool(true),
-                                   o["includeInventory"].toBool(false),
-                                   o["includeFields"].toBool(false));
+        out = serializeSaveSummary(project, doc, agentOptBool(o, "includeCharacters", true),
+                                   agentOptBool(o, "includeInventory"),
+                                   agentOptBool(o, "includeFields"));
         return true;
     }
     if (op == "save.edit") {
@@ -248,10 +215,10 @@ bool trySaveCommandOp(Project &project, const QJsonObject &o, QJsonValue &out,
                         "accept squad or cell; follow it with fromReserve {member, squad, cell} "
                         "or use createSquad {recruitClassId, cell, level?, name?}");
                 const int classId =
-                    boundedInt(e["classId"], "classId", 1, int(classes.entries().size()) - 1);
-                const int level = e.contains("level") ? boundedInt(e["level"], "level", 1, 99) : 1;
+                    agentBoundedInt(e["classId"], "classId", 1, int(classes.entries().size()) - 1);
+                const int level = e.contains("level") ? agentBoundedInt(e["level"], "level", 1, 99) : 1;
                 const quint32 seed = e.contains("seed")
-                                         ? quint32(boundedInt(e["seed"], "seed", 0, 0x7fffffff))
+                                         ? quint32(agentBoundedInt(e["seed"], "seed", 0, 0x7fffffff))
                                          : autoSeed++;
                 const QString name =
                     e.contains("name") && !e["name"].toString().trimmed().isEmpty()
@@ -264,11 +231,11 @@ bool trySaveCommandOp(Project &project, const QJsonObject &o, QJsonValue &out,
                 applied.append(QJsonObject{
                     {"action", action}, {"characterId", id}, {"name", name}, {"classId", classId}});
             } else if (action == "removeCharacter") {
-                const int id = boundedInt(e["id"], "id", 1, 99);
+                const int id = agentBoundedInt(e["id"], "id", 1, 99);
                 doc.apply(doc.planRemoveCharacter(id), true);
                 applied.append(QJsonObject{{"action", action}, {"characterId", id}});
             } else if (action == "setCharacter") {
-                const int id = boundedInt(e["id"], "id", 1, 99);
+                const int id = agentBoundedInt(e["id"], "id", 1, 99);
                 if (!e["values"].isObject())
                     throw Error("setCharacter requires a values object");
                 const auto vals = e["values"].toObject();
@@ -281,14 +248,14 @@ bool trySaveCommandOp(Project &project, const QJsonObject &o, QJsonValue &out,
                 }
                 applied.append(QJsonObject{{"action", action}, {"characterId", id}});
             } else if (action == "createSquad" || action == "createUnit") {
-                const int cell = e.contains("cell") ? boundedInt(e["cell"], "cell", 0, 8) : 4;
+                const int cell = e.contains("cell") ? agentBoundedInt(e["cell"], "cell", 0, 8) : 4;
                 if (e.contains("recruitClassId")) {
-                    const int classId = boundedInt(e["recruitClassId"], "recruitClassId", 1,
+                    const int classId = agentBoundedInt(e["recruitClassId"], "recruitClassId", 1,
                                                    int(classes.entries().size()) - 1);
                     const int level =
-                        e.contains("level") ? boundedInt(e["level"], "level", 1, 99) : 1;
+                        e.contains("level") ? agentBoundedInt(e["level"], "level", 1, 99) : 1;
                     const quint32 seed =
-                        e.contains("seed") ? quint32(boundedInt(e["seed"], "seed", 0, 0x7fffffff))
+                        e.contains("seed") ? quint32(agentBoundedInt(e["seed"], "seed", 0, 0x7fffffff))
                                            : autoSeed++;
                     const QString name =
                         e.contains("name") && !e["name"].toString().trimmed().isEmpty()
@@ -307,7 +274,7 @@ bool trySaveCommandOp(Project &project, const QJsonObject &o, QJsonValue &out,
                                                {"leader", leaderId},
                                                {"name", name}});
                 } else {
-                    const int leader = boundedInt(e["leader"], "leader", 1, 99);
+                    const int leader = agentBoundedInt(e["leader"], "leader", 1, 99);
                     doc.apply(doc.planCreateUnit(leader, cell, classes), true);
                     int squadIndex = -1;
                     for (const auto &u : doc.units())
@@ -317,38 +284,38 @@ bool trySaveCommandOp(Project &project, const QJsonObject &o, QJsonValue &out,
                         QJsonObject{{"action", action}, {"squad", squadIndex}, {"leader", leader}});
                 }
             } else if (action == "disbandSquad") {
-                const int sq = boundedInt(e["squad"], "squad", 0, 29);
+                const int sq = agentBoundedInt(e["squad"], "squad", 0, 29);
                 doc.apply(doc.planDisbandUnit(sq), true);
                 applied.append(QJsonObject{{"action", action}, {"squad", sq}});
             } else if (action == "setReserveSoldiers") {
-                const int count = boundedInt(e["count"], "count", 0, 99);
+                const int count = agentBoundedInt(e["count"], "count", 0, 99);
                 const int groupMaxHp =
-                    e.contains("groupMaxHp") ? boundedInt(e["groupMaxHp"], "groupMaxHp", 3, 999) : 0;
+                    e.contains("groupMaxHp") ? agentBoundedInt(e["groupMaxHp"], "groupMaxHp", 3, 999) : 0;
                 doc.apply(doc.planSetReserveSoldiers(count, groupMaxHp), true);
                 applied.append(QJsonObject{{"action", action}, {"reserveSoldiers", count}});
             } else if (action == "addSoldierGroup") {
-                const int sq = boundedInt(e["squad"], "squad", 0, 29);
-                const int cell = boundedInt(e["cell"], "cell", 0, 8);
+                const int sq = agentBoundedInt(e["squad"], "squad", 0, 29);
+                const int cell = agentBoundedInt(e["cell"], "cell", 0, 8);
                 if (doc.reserveSoldiers() == 0 && e.value("autoSupply").toBool(true))
                     doc.apply(doc.planSetReserveSoldiers(3), true);
                 doc.apply(doc.planSoldierGroup(sq, cell, classes), true);
                 applied.append(QJsonObject{{"action", action}, {"squad", sq}, {"cell", cell}});
             } else if (action == "fromReserve") {
-                const int member = boundedInt(e["member"], "member", 1, 99);
-                const int sq = boundedInt(e["squad"], "squad", 0, 29);
-                const int cell = boundedInt(e["cell"], "cell", 0, 8);
+                const int member = agentBoundedInt(e["member"], "member", 1, 99);
+                const int sq = agentBoundedInt(e["squad"], "squad", 0, 29);
+                const int cell = agentBoundedInt(e["cell"], "cell", 0, 8);
                 doc.apply(doc.planFromReserve(member, sq, cell, classes), true);
                 applied.append(QJsonObject{
                     {"action", action}, {"member", member}, {"squad", sq}, {"cell", cell}});
             } else if (action == "toReserve") {
-                const int sq = boundedInt(e["squad"], "squad", 0, 29);
-                const int member = boundedInt(e["member"], "toReserve.member (squad slot, not a character ID)", 1, 4);
+                const int sq = agentBoundedInt(e["squad"], "squad", 0, 29);
+                const int member = agentBoundedInt(e["member"], "toReserve.member (squad slot, not a character ID)", 1, 4);
                 doc.apply(doc.planToReserve(sq, member, classes), true);
                 applied.append(QJsonObject{{"action", action}, {"squad", sq}, {"member", member}});
             } else if (action == "setSquad") {
-                const int sq = boundedInt(e["squad"], "squad", 0, 29);
+                const int sq = agentBoundedInt(e["squad"], "squad", 0, 29);
                 if (e.contains("leader")) {
-                    const int leader = boundedInt(e["leader"], "setSquad.leader (squad slot, not a character ID)", 1, 4);
+                    const int leader = agentBoundedInt(e["leader"], "setSquad.leader (squad slot, not a character ID)", 1, 4);
                     doc.apply(doc.planUnitLeader(sq, leader, classes), true);
                 }
                 const auto units = doc.units();
@@ -363,24 +330,24 @@ bool trySaveCommandOp(Project &project, const QJsonObject &o, QJsonValue &out,
                             throw Error("setSquad cells must be an array of 5 grid positions (0..8)");
                         cells.clear();
                         for (const auto &cv : e["cells"].toArray())
-                            cells.append(boundedInt(cv, "cell", 0, 8));
+                            cells.append(agentBoundedInt(cv, "cell", 0, 8));
                     }
                     const int unity =
-                        e.contains("unity") ? boundedInt(e["unity"], "unity", 0, 100) : it->unity;
+                        e.contains("unity") ? agentBoundedInt(e["unity"], "unity", 0, 100) : it->unity;
                     const int tactic =
-                        e.contains("tactic") ? boundedInt(e["tactic"], "tactic", 0, 3) : it->tactic;
+                        e.contains("tactic") ? agentBoundedInt(e["tactic"], "tactic", 0, 3) : it->tactic;
                     doc.apply(doc.planUnitEdit(sq, cells, unity, tactic, classes), true);
                 }
                 applied.append(QJsonObject{{"action", action}, {"squad", sq}});
             } else if (action == "setSquadSupplies") {
-                const int sq = boundedInt(e["squad"], "squad", 0, 29);
+                const int sq = agentBoundedInt(e["squad"], "squad", 0, 29);
                 const QJsonValue arrVal =
                     e.contains("supplies") ? e["supplies"] : e["items"];
                 if (!arrVal.isArray() || arrVal.toArray().size() > 10)
                     throw Error("setSquadSupplies requires a supplies (or items) array of 0..10 item IDs");
                 QVector<int> sup;
                 for (const auto &sv : arrVal.toArray())
-                    sup.append(boundedInt(sv, "supply", 0, 510));
+                    sup.append(agentBoundedInt(sv, "supply", 0, 510));
                 while (sup.size() < 10)
                     sup.append(0);
                 doc.apply(doc.planUnitSupplies(sq, sup, project), true);
@@ -388,7 +355,7 @@ bool trySaveCommandOp(Project &project, const QJsonObject &o, QJsonValue &out,
             } else if (action == "createLegion") {
                 if (!e.contains("commanderSquad") && e.contains("squad"))
                     throw Error("createLegion expects commanderSquad (0..29), not squad");
-                const int sq = boundedInt(e["commanderSquad"], "commanderSquad", 0, 29);
+                const int sq = agentBoundedInt(e["commanderSquad"], "commanderSquad", 0, 29);
                 doc.apply(doc.planCreateLegion(sq, classes), true);
                 int legIdx = -1;
                 for (const auto &l : doc.legions())
@@ -397,22 +364,22 @@ bool trySaveCommandOp(Project &project, const QJsonObject &o, QJsonValue &out,
                 applied.append(QJsonObject{
                     {"action", action}, {"legion", legIdx}, {"commanderSquad", sq}});
             } else if (action == "joinLegion") {
-                const int leg = boundedInt(e["legion"], "legion", 0, 9);
-                const int sq = boundedInt(e["squad"], "squad", 0, 29);
+                const int leg = agentBoundedInt(e["legion"], "legion", 0, 9);
+                const int sq = agentBoundedInt(e["squad"], "squad", 0, 29);
                 doc.apply(doc.planJoinLegion(leg, sq, classes), true);
                 applied.append(QJsonObject{{"action", action}, {"legion", leg}, {"squad", sq}});
             } else if (action == "detachLegionSquad") {
-                const int leg = boundedInt(e["legion"], "legion", 0, 9);
-                const int sq = boundedInt(e["squad"], "squad", 0, 29);
+                const int leg = agentBoundedInt(e["legion"], "legion", 0, 9);
+                const int sq = agentBoundedInt(e["squad"], "squad", 0, 29);
                 doc.apply(doc.planDetachLegionUnit(leg, sq), true);
                 applied.append(QJsonObject{{"action", action}, {"legion", leg}, {"squad", sq}});
             } else if (action == "disbandLegion") {
-                const int leg = boundedInt(e["legion"], "legion", 0, 9);
+                const int leg = agentBoundedInt(e["legion"], "legion", 0, 9);
                 doc.apply(doc.planDisbandLegion(leg), true);
                 applied.append(QJsonObject{{"action", action}, {"legion", leg}});
             } else if (action == "setTableValue") {
                 const SaveTable tbl = parseSaveTable(e["table"].toString());
-                const int row = tbl == SaveTable::Game ? 0 : boundedInt(e["row"], "row", 0, 510);
+                const int row = tbl == SaveTable::Game ? 0 : agentBoundedInt(e["row"], "row", 0, 510);
                 if (!e["values"].isObject())
                     throw Error("setTableValue requires a values object");
                 const auto vals = e["values"].toObject();
@@ -437,7 +404,7 @@ bool trySaveCommandOp(Project &project, const QJsonObject &o, QJsonValue &out,
 
         const QByteArray serialized = doc.serialize();
         QJsonObject result{{"applied", applied},
-                           {"save", binaryJson(serialized)},
+                           {"save", agentBinaryJson(serialized)},
                            {"summary", serializeSaveSummary(project, doc, false, false, false)}};
         if (o.contains("outputFile") && !o["outputFile"].toString().trimmed().isEmpty()) {
             result["outputFile"] = files.stage(o["outputFile"].toString(), serialized);
@@ -454,7 +421,7 @@ bool trySaveCommandOp(Project &project, const QJsonObject &o, QJsonValue &out,
             throw Error("No mission seed choices available");
         int choiceIdx = -1;
         if (o.contains("choice")) {
-            choiceIdx = boundedInt(o["choice"], "choice", 0, int(choices.size()) - 1);
+            choiceIdx = agentBoundedInt(o["choice"], "choice", 0, int(choices.size()) - 1);
         } else if (o.contains("mission") && !o["mission"].toString().trimmed().isEmpty()) {
             const QString needle = o["mission"].toString().trimmed();
             for (int i = 0; i < choices.size(); ++i) {
@@ -486,7 +453,7 @@ bool trySaveCommandOp(Project &project, const QJsonObject &o, QJsonValue &out,
             if (!donor->battery())
                 throw Error("playtest.seed donor save must be a battery save (.sra / .SaveRAM)");
             if (o.contains("slot"))
-                donor->selectSlot(boundedInt(o["slot"], "slot", 0, 15));
+                donor->selectSlot(agentBoundedInt(o["slot"], "slot", 0, 15));
         } else if (o.contains("slot")) {
             throw Error("slot requires saveFile or army");
         }
@@ -502,7 +469,7 @@ bool trySaveCommandOp(Project &project, const QJsonObject &o, QJsonValue &out,
                            {"location", picked.location},
                            {"event", picked.route.event},
                            {"node", picked.route.node},
-                           {"save", binaryJson(seeded)}};
+                           {"save", agentBinaryJson(seeded)}};
 
         if (o.contains("outputSave") && !o["outputSave"].toString().trimmed().isEmpty()) {
             result["outputSave"] = files.stage(o["outputSave"].toString(), seeded);

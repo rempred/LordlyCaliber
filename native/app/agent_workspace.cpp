@@ -1,6 +1,6 @@
 #include "app/agent_workspace.h"
 #include "app/agent_commands.h"
-#include "app/agent_structured.h"
+#include "app/agent_common.h"
 #include "app/main_window.h"
 #include "app/project_save_target.h"
 #include "app/scene_preview.h"
@@ -16,7 +16,6 @@
 #include <QAccessible>
 #include <QAction>
 #include <QApplication>
-#include <QBuffer>
 #include <QClipboard>
 #include <QComboBox>
 #include <QContextMenuEvent>
@@ -343,12 +342,10 @@ class Workspace {
             if (command["decoration"].toBool()) {
                 const auto icon = at.data(Qt::DecorationRole).value<QIcon>();
                 if (!icon.isNull()) {
-                    QByteArray bytes;
-                    QBuffer out(&bytes);
-                    out.open(QIODevice::WriteOnly);
                     const auto size = view->iconSize().isValid() ? view->iconSize() : QSize(32, 32);
-                    if (icon.pixmap(size).save(&out, "PNG"))
-                        result["png"] = QString::fromLatin1(bytes.toBase64());
+                    const auto image = icon.pixmap(size).toImage();
+                    if (!image.isNull())
+                        result["png"] = agentPngJson(image)["base64"];
                 }
             }
             if (at.flags() & Qt::ItemIsUserCheckable)
@@ -361,7 +358,7 @@ class Workspace {
             const auto savePath =
                 command.contains("file") ? command["file"].toString() : command["path"].toString();
             const QImage grabbed = w->grab().toImage();
-            AgentCommandFiles files(inputs_);
+            AgentStagedWrites files(inputs_);
             const auto result = files.png(grabbed, savePath);
             files.commit();
             return result;
@@ -912,27 +909,7 @@ int runAgentWorkspace(QApplication &app, Project project, const QString &input,
         if (!script.open(QIODevice::ReadOnly))
             throw Error("Cannot open workspace command file");
     }
-    QString resolvedTools = tools;
-    if (resolvedTools.isEmpty()) {
-        const auto bundled =
-            QDir(QCoreApplication::applicationDirPath()).filePath("n64-toolchain");
-        if (QFileInfo::exists(bundled))
-            resolvedTools = bundled;
-        else if (!qEnvironmentVariableIsEmpty("LORDLY_N64_TOOLCHAIN"))
-            resolvedTools = qEnvironmentVariable("LORDLY_N64_TOOLCHAIN");
-        else {
-            const QDir appDir(QCoreApplication::applicationDirPath());
-            for (const char *rel : {"../.local/n64-toolchain", "../../.local/n64-toolchain"}) {
-                const auto candidate = appDir.filePath(rel);
-                if (QFileInfo::exists(candidate)) {
-                    resolvedTools = QFileInfo(candidate).absoluteFilePath();
-                    break;
-                }
-            }
-            if (resolvedTools.isEmpty())
-                resolvedTools = bundled;
-        }
-    }
+    const auto resolvedTools = agentToolchainDirectory(tools);
     const bool prof = qEnvironmentVariable("LORDLY_PROFILE_LOAD") == "1";
     QElapsedTimer preloadTimer;
     if (prof) preloadTimer.start();

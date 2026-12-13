@@ -1,4 +1,5 @@
 #include "app/agent_commands.h"
+#include "app/agent_common.h"
 #include "app/agent_rom_sources.h"
 #include "app/agent_workspace.h"
 #include "app/project_save_target.h"
@@ -472,27 +473,7 @@ int main(int argc, char **argv) {
                                              std::move(project), parser.value("workspace"),
                                              parser.value("tools"), inputs);
         }
-        auto toolRoot = parser.value("tools");
-        if (toolRoot.isEmpty()) {
-            const auto bundled =
-                QDir(QCoreApplication::applicationDirPath()).filePath("n64-toolchain");
-            if (QFileInfo::exists(bundled))
-                toolRoot = bundled;
-            else if (!qEnvironmentVariableIsEmpty("LORDLY_N64_TOOLCHAIN"))
-                toolRoot = qEnvironmentVariable("LORDLY_N64_TOOLCHAIN");
-            else {
-                const QDir appDir(QCoreApplication::applicationDirPath());
-                for (const char *rel : {"../.local/n64-toolchain", "../../.local/n64-toolchain"}) {
-                    const auto candidate = appDir.filePath(rel);
-                    if (QFileInfo::exists(candidate)) {
-                        toolRoot = QFileInfo(candidate).absoluteFilePath();
-                        break;
-                    }
-                }
-                if (toolRoot.isEmpty())
-                    toolRoot = bundled;
-            }
-        }
+        const auto toolRoot = lordly::agentToolchainDirectory(parser.value("tools"));
         QJsonArray commandResults;
         if (hasCommands) {
             const auto path = commandsSource;

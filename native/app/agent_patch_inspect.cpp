@@ -1,4 +1,5 @@
 #include "app/agent_patch_inspect.h"
+#include "app/agent_common.h"
 #include "app/agent_disassembly.h"
 #include "app/agent_xrefs.h"
 #include "engine/user_extension.h"
@@ -253,43 +254,7 @@ QJsonObject inspectAgentPatch(const QJsonObject &inputPatch, const Compiler &com
                 result["baselineBytesMatch"] = baselineMatches;
                 if (!digest.isEmpty())
                     result["baselineSha256"] = QString::fromLatin1(digest);
-                QJsonArray protectedConflicts;
-                auto checkSpanCatalog = [&](const QString &resPath, const QString &kindLabel) {
-                    QFile f(resPath);
-                    if (!f.open(QIODevice::ReadOnly))
-                        return;
-                    const auto doc = QJsonDocument::fromJson(f.readAll()).object();
-                    for (const auto &sv : doc["spans"].toArray()) {
-                        const auto sp = sv.toObject();
-                        const qint64 sStart = sp["start"].toInteger();
-                        const qint64 sEnd = sStart + sp["size"].toInteger();
-                        if (offset < sEnd && sStart < offset + capacity)
-                            protectedConflicts.append(QJsonObject{
-                                {"kind", kindLabel},
-                                {"name", sp["name"].toString()},
-                                {"start", sStart},
-                                {"end", sEnd},
-                                {"startHex", QString("0x%1").arg(sStart, 0, 16)},
-                                {"endHex", QString("0x%1").arg(sEnd, 0, 16)}});
-                    }
-                    for (const auto &cv : doc["claims"].toArray()) {
-                        const auto cl = cv.toObject();
-                        const qint64 cStart = cl["start"].toInteger();
-                        const qint64 cEnd = cl["end"].toInteger();
-                        if (offset < cEnd && cStart < offset + capacity)
-                            protectedConflicts.append(QJsonObject{
-                                {"kind", kindLabel},
-                                {"group", cl["group"].toString()},
-                                {"name", cl["name"].toString()},
-                                {"start", cStart},
-                                {"end", cEnd},
-                                {"startHex", QString("0x%1").arg(cStart, 0, 16)},
-                                {"endHex", QString("0x%1").arg(cEnd, 0, 16)}});
-                    }
-                };
-                checkSpanCatalog(":/game/scenarios/world-owners.json", "authenticatedReader");
-                checkSpanCatalog(":/game/scenarios/resource-owners.json", "authenticatedReader");
-                checkSpanCatalog(":/generated/export-owners.json", "exportOwner");
+                const auto protectedConflicts = agentProtectedConflicts(offset, capacity);
                 result["protectedSpanConflicts"] = protectedConflicts;
                 const bool fits = payload.size() <= capacity;
                 result["fits"] = fits;
@@ -345,45 +310,7 @@ QJsonObject inspectAgentPatch(const QJsonObject &inputPatch, const Compiler &com
             if (!digest.isEmpty())
                 result["baselineSha256"] = QString::fromLatin1(digest);
             {
-                QJsonArray protectedConflicts;
-                auto checkSpanCatalog = [&](const QString &resPath, const QString &kindLabel) {
-                    QFile f(resPath);
-                    if (!f.open(QIODevice::ReadOnly))
-                        return;
-                    const auto doc = QJsonDocument::fromJson(f.readAll()).object();
-                    for (const auto &sv : doc["spans"].toArray()) {
-                        const auto sp = sv.toObject();
-                        const qint64 sStart = sp["start"].toInteger();
-                        const qint64 sEnd = sStart + sp["size"].toInteger();
-                        if (offset < sEnd && sStart < offset + capacity) {
-                            protectedConflicts.append(QJsonObject{
-                                {"kind", kindLabel},
-                                {"name", sp["name"].toString()},
-                                {"start", sStart},
-                                {"end", sEnd},
-                                {"startHex", QString("0x%1").arg(sStart, 0, 16)},
-                                {"endHex", QString("0x%1").arg(sEnd, 0, 16)}});
-                        }
-                    }
-                    for (const auto &cv : doc["claims"].toArray()) {
-                        const auto cl = cv.toObject();
-                        const qint64 cStart = cl["start"].toInteger();
-                        const qint64 cEnd = cl["end"].toInteger();
-                        if (offset < cEnd && cStart < offset + capacity) {
-                            protectedConflicts.append(QJsonObject{
-                                {"kind", kindLabel},
-                                {"group", cl["group"].toString()},
-                                {"name", cl["name"].toString()},
-                                {"start", cStart},
-                                {"end", cEnd},
-                                {"startHex", QString("0x%1").arg(cStart, 0, 16)},
-                                {"endHex", QString("0x%1").arg(cEnd, 0, 16)}});
-                        }
-                    }
-                };
-                checkSpanCatalog(":/game/scenarios/world-owners.json", "authenticatedReader");
-                checkSpanCatalog(":/game/scenarios/resource-owners.json", "authenticatedReader");
-                checkSpanCatalog(":/generated/export-owners.json", "exportOwner");
+                const auto protectedConflicts = agentProtectedConflicts(offset, capacity);
                 result["protectedSpanConflicts"] = protectedConflicts;
                 if (!protectedConflicts.isEmpty()) {
                     QStringList labels;

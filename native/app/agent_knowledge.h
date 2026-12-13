@@ -1,4 +1,5 @@
 #pragma once
+#include "app/agent_common.h"
 #include "engine/rom.h"
 #include "app/agent_targets.h"
 #include <QCoreApplication>
@@ -15,7 +16,6 @@
 #include <QRegularExpression>
 #include <QSet>
 #include <algorithm>
-#include <cmath>
 #include <memory>
 
 // Package-only discovery. No ROM bytes or private research are consulted.
@@ -54,22 +54,6 @@ inline QJsonObject json(const QDir &root, const QString &path) {
     if (error.error != QJsonParseError::NoError || !document.isObject())
         throw Error("Invalid knowledge metadata: " + path);
     return document.object();
-}
-inline qint64 number(const QJsonValue &value, const QString &name) {
-    bool ok = false;
-    qint64 result = -1;
-    if (value.isString()) {
-        const auto text = value.toString().trimmed();
-        result = text.toLongLong(&ok, text.startsWith("0x", Qt::CaseInsensitive) ? 16 : 10);
-    } else if (value.isDouble()) {
-        const auto n = value.toDouble();
-        ok = std::isfinite(n) && n >= 0 && n <= 0xffffffffLL && std::floor(n) == n;
-        if (ok)
-            result = qint64(n);
-    }
-    if (!ok || result < 0 || result > 0xffffffffLL)
-        throw Error(name + " must be an unsigned 32-bit integer or hexadecimal string");
-    return result;
 }
 inline QJsonObject evidence(const QString &path, const QString &status, int line = 0,
                             const QString &pointer = {}) {
@@ -178,21 +162,10 @@ inline void aliases(const QJsonValue &value, const QString &path, const QString 
         if ((it.key() == "symbols" || it.key() == "bindings") && it.value().isObject()) {
             const auto bindings = it.value().toObject();
             for (auto binding = bindings.begin(); binding != bindings.end(); ++binding) {
-                qint64 address = -1;
-                if (binding.value().isDouble()) {
-                    const double d = binding.value().toDouble(-1);
-                    if (std::isfinite(d) && std::floor(d) == d)
-                        address = binding.value().toInteger(-1);
-                } else if (binding.value().isString()) {
-                    bool ok = false;
-                    const auto text = binding.value().toString().trimmed();
-                    const qulonglong parsed = text.toULongLong(
-                        &ok, text.startsWith("0x", Qt::CaseInsensitive) ? 16 : 10);
-                    if (ok && parsed <= 0xffffffffULL)
-                        address = qint64(parsed);
-                }
-                if (address < 0x80000000LL || address >= 0x80800000LL)
+                const auto parsed = agentBindingAddress(binding.value());
+                if (!parsed)
                     continue;
+                const qint64 address = *parsed;
                 auto key = binding.key();
                 key.replace('~', "~0").replace('/', "~1");
                 result.append(QJsonObject{
@@ -506,9 +479,9 @@ inline QJsonObject searchAgentKnowledge(const QDir &root, const QJsonObject &req
         throw Error("search query is limited to 200 characters");
     if (byAddress && space != "rom" && space != "ram")
         throw Error("search address requires space rom or ram");
-    const auto address = byAddress ? number(request["address"], "address") : -1;
-    const auto start = request.contains("start") ? number(request["start"], "start") : 0;
-    const auto limit = request.contains("limit") ? number(request["limit"], "limit") : 20;
+    const auto address = byAddress ? qint64(agentUInt32(request["address"], "address")) : -1;
+    const qint64 start = request.contains("start") ? agentUInt32(request["start"], "start") : 0;
+    const qint64 limit = request.contains("limit") ? agentUInt32(request["limit"], "limit") : 20;
     if (limit < 1 || limit > 100)
         throw Error("search limit must be between 1 and 100");
     const auto kind = request["kind"].toString();

@@ -1,6 +1,7 @@
 #include "app/agent_commands.h"
 #include "app/agent_disassembly.h"
 #include "app/agent_knowledge.h"
+#include "app/agent_registry.h"
 #include "app/agent_schema.h"
 #include "app/agent_workspace.h"
 #include "app/agent_xrefs.h"
@@ -82,10 +83,26 @@ class AgentCliTests : public QObject {
     void schemaAndCapabilityParity() {
         const auto caps = agentCapabilities();
         const auto schema = agentSchema()["operations"].toObject();
+        const auto &registry = AgentRegistry::instance();
+        QCOMPARE(caps.size(), 105);
         QCOMPARE(caps.keys(), schema.keys());
+        QCOMPARE(caps.keys(), registry.operations().keys());
+        QVERIFY(!registry.find("unknown.operation"));
 
         for (const auto &op : caps.keys()) {
             const auto def = schema[op].toObject();
+            const auto *spec = registry.find(op);
+            QVERIFY(spec && spec->handler);
+            QCOMPARE(spec->name, op);
+            QCOMPARE(spec->description, caps[op].toString());
+            QCOMPARE(agentSchema(op)["definition"].toObject(), def);
+            QCOMPARE(def["supportsPage"].toBool(),
+                     def["request"].toObject()["properties"].toObject().contains("page"));
+            try {
+                spec->validate(def["example"].toObject());
+            } catch (const Error &e) {
+                QFAIL(e.what());
+            }
             QCOMPARE(def["readOnly"].toBool(), agentOperationIsReadOnly(op));
             QVERIFY(def["request"].isObject());
             QVERIFY(def["response"].isObject());
@@ -99,6 +116,204 @@ class AgentCliTests : public QObject {
         const auto usesEx = schema["uses"].toObject()["example"].toObject();
         QCOMPARE(usesEx["kind"].toString(), QString("classes"));
         QVERIFY(usesEx["id"].toInt() >= 1);
+    }
+
+    void registryDispatchAndReadBatch() {
+        if (testRomPath().isEmpty() || testToolsPath().isEmpty())
+            QSKIP("Private ROM and N64 tools required");
+        try {
+            CommandFixture f;
+            const auto caps = f.call({{"op", "capabilities"}}).toObject()["operations"].toObject();
+            const auto schema = f.call({{"op", "schema"}}).toObject()["operations"].toObject();
+            QCOMPARE(caps, agentCapabilities());
+            QCOMPARE(schema.keys(), caps.keys());
+            QTemporaryDir temp;
+            QVERIFY(temp.isValid());
+            const auto png = temp.filePath("sample.png");
+            QImage image(16, 16, QImage::Format_RGBA8888);
+            image.fill(Qt::blue);
+            QVERIFY(image.save(png));
+            const auto example = [&](const QString &name) {
+                return schema[name].toObject()["example"].toObject();
+            };
+            auto replace = example("combat.replace");
+            replace["files"] = QJsonArray{png};
+            auto sprite = example("sprite.import");
+            sprite["file"] = png;
+            auto patch = example("patch.put");
+            auto data = patch["patch"].toObject();
+            data["id"] = "my_patch";
+            patch["patch"] = data;
+
+            int readCount = 0;
+            for (const auto &name : caps.keys()) {
+                // Isolate each example and supply any files or project records it needs.
+                auto fixture = f;
+                auto request = example(name);
+                if (name == "apply")
+                    request["manifest"] = fixture.project.manifest();
+                if (name == "domain.set")
+                    request["value"] = fixture.call(example("domain"));
+                if (name == "artwork.import")
+                    request = {{"op", name}, {"kind", "icon"}, {"id", 73}, {"file", png}};
+                if (name == "sprite.import")
+                    request = sprite;
+                if (name == "sprite.export")
+                    request["id"] = fixture.call(sprite).toObject()["id"];
+                if (name == "combat.replace")
+                    request = replace;
+                if (name == "combat.loop.set")
+                    request["sequence"] = fixture.call(replace).toObject()["pose"];
+                if (name == "combat.weaponLayers") {
+                    request["body"] = QJsonObject{{"files", QJsonArray{png}}};
+                    request["weapons"] = QJsonArray{
+                        QJsonObject{{"items", QJsonArray{75}}, {"files", QJsonArray{png}}}};
+                }
+                if (name == "delete")
+                    request["id"] = fixture.call(example("create"));
+                if (name == "patch.enable" || name == "patch.remove" || name == "patch.check")
+                    fixture.call(patch);
+                if (name == "playtest.seed")
+                    request["outputSave"] = temp.filePath("playtest.sra");
+
+                const auto *spec = AgentRegistry::instance().find(name);
+                QVERIFY(spec);
+                const bool read = schema[name].toObject()["readOnly"].toBool();
+                QCOMPARE(spec->eligibleForReadBatch(request), read);
+                if (read) {
+                    ++readCount;
+                    const auto row = fixture.run({request}, true).first().toObject();
+                    QCOMPARE(row["op"].toString(), name);
+                    QVERIFY2(row["ok"].toBool(), qPrintable(QJsonDocument(row).toJson()));
+                    QVERIFY(row.contains("result"));
+                } else {
+                    QVERIFY_THROWS_EXCEPTION(Error, fixture.run({request}, true));
+                    QVERIFY(!fixture.call(request).isUndefined());
+                }
+            }
+            QCOMPARE(readCount, 70);
+            for (const auto &[op, field] :
+                 QList<QPair<QString, QString>>{{"artwork.export", "file"},
+                                                {"sprite.export", "file"},
+                                                {"mission.seed", "outputSave"},
+                                                {"patch.check", "outputDirectory"},
+                                                {"save.edit", "outputFile"},
+                                                {"playtest.seed", "outputSave"},
+                                                {"playtest.seed", "project64Exe"}}) {
+                auto request = schema[op].toObject()["example"].toObject();
+                request[field] = "blocked";
+                QVERIFY(!AgentRegistry::instance().find(op)->eligibleForReadBatch(request));
+                QVERIFY_THROWS_EXCEPTION(Error, f.run({request}, true));
+            }
+            QVERIFY(!f.edited);
+        } catch (const std::exception &e) {
+            QFAIL(e.what());
+        }
+    }
+
+    void schemaValidationPrecedesExecution() {
+        if (testRomPath().isEmpty())
+            QSKIP("Private test ROM required");
+        try {
+            CommandFixture f;
+            const auto baseline = f.project.manifest();
+            auto reject = [&](const QJsonObject &request, const QString &field,
+                              const QString &reason) {
+                // The first request is schema-valid but cannot run. An error at index 2 proves
+                // preflight.
+                const QJsonObject first{{"op", "patch.remove"}, {"id", "missing_patch"}};
+                try {
+                    f.run({first, request});
+                    QFAIL("Expected a schema error");
+                } catch (const Error &e) {
+                    const auto message = QString::fromUtf8(e.what());
+                    QVERIFY2(message.contains("Command 2 (" + request["op"].toString() + ")") &&
+                                 message.contains(field) && message.contains(reason),
+                             qPrintable(message));
+                }
+                QCOMPARE(f.project.manifest(), baseline);
+                QVERIFY(!f.edited);
+            };
+            reject({{"op", "set"}, {"table", "classes"}}, "set.ids", "missing");
+            reject({{"op", "rename"}, {"kind", "classes"}, {"id", 1}, {"name", 42}}, "rename.name",
+                   "string");
+            reject({{"op", "attack.set"}, {"id", 1}, {"sharedName", 0}}, "sharedName", "boolean");
+            reject({{"op", "records"}, {"table", "heroes"}}, "records.table", "one of");
+            reject({{"op", "records"}, {"table", "items"}, {"ids", 1}}, "records.ids", "array");
+            reject({{"op", "records"}, {"table", "items"}, {"ids", QJsonArray{1, "0xG"}}},
+                   "records.ids[1]", "pattern");
+            reject({{"op", "domain.set"}, {"name", "shops"}, {"value", false}}, "domain.set.value",
+                   "object");
+            reject({{"op", "attack.set"}, {"id", 1}, {"powerPercent", "0x3e9"}}, "powerPercent",
+                   "0..1000");
+            reject({{"op", "assembly"}, {"count", 1.25}}, "assembly.count", "integer");
+            reject({{"op", "assembly"}, {"count", 0}}, "assembly.count", "1..4096");
+            reject({{"op", "battlefield.set"}, {"addPeak", QJsonObject{{"x", "north"}, {"y", 0}}}},
+                   "addPeak.x", "number");
+            reject({{"op", "save.edit"}, {"edits", QJsonArray{QJsonObject{{"action", "unknown"}}}}},
+                   "edits[0].action", "must be one of");
+            reject({{"op", "routine.check"},
+                    {"useProjectBuild", false},
+                    {"entry", QJsonObject{{"symbol", "test"}}},
+                    {"cases", QJsonArray{QJsonObject{{"name", "bad"}}}}},
+                   "useProjectBuild", "must equal true");
+            reject({{"op", "routine.check"},
+                    {"candidateRom", "unused"},
+                    {"entry", QJsonObject{{"symbol", "test"}}},
+                    {"cases", QJsonArray{QJsonObject{{"name", "bad"}, {"bogus", false}}}}},
+                   "cases[0].bogus", "Unknown parameter");
+            reject(
+                {{"op", "scene.set"}, {"setOperand", QJsonObject{{"command", 0}, {"operand", 0}}}},
+                "setOperand.value", "missing");
+            reject({{"op", "scenario.set"},
+                    {"squads", QJsonArray{QJsonObject{{"row", 0}, {"typo", 1}}}}},
+                   "squads[0].typo", "Unknown parameter");
+            reject({{"op", "world.scenario.set"}, {"addTreasure", QJsonObject{{"unknown", true}}}},
+                   "addTreasure.unknown", "anyOf");
+            reject({{"op", "save.edit"},
+                    {"edits", QJsonArray{QJsonObject{
+                                  {"action", "createCharacter"}, {"classId", 1}, {"typo", 0}}}}},
+                   "edits[0].typo", "oneOf");
+            reject({{"op", "patch.check"},
+                    {"id", "test"},
+                    {"patch", QJsonObject{{"id", "test"}, {"language", "c"}}}},
+                   "patch.check", "exactly one");
+            reject({{"op", "routine.check"},
+                    {"candidateRom", "unused"},
+                    {"entry", QJsonObject{{"symbol", "test"}}},
+                    {"cases", QJsonArray{QJsonObject{{"name", "bad"},
+                                                     {"registers", QJsonObject{{"a0", false}}}}}}},
+                   "cases[0].registers.a0", "oneOf");
+            const auto reads = f.run({QJsonObject{{"op", "domains"}},
+                                      QJsonObject{{"op", "records"}, {"table", false}},
+                                      QJsonObject{{"op", "domains"}}},
+                                     true);
+            QCOMPARE(reads.at(0).toObject()["result"], reads.at(2).toObject()["result"]);
+            const auto error = reads.at(1).toObject()["error"].toObject();
+            QCOMPARE(error["schema"].toString(), QString("records"));
+            QVERIFY(error["message"].toString().contains("Command 2 (records): records.table"));
+        } catch (const std::exception &e) {
+            QFAIL(e.what());
+        }
+    }
+
+    void extensionOptionsHexCapacity() {
+        if (testRomPath().isEmpty() || testToolsPath().isEmpty())
+            QSKIP("Private ROM and N64 tools required");
+        try {
+            CommandFixture f;
+            const auto hex =
+                f.call({{"op", "extension.options"}, {"requiredBytes", "0x1000"}}).toObject();
+            const auto decimal =
+                f.call({{"op", "extension.options"}, {"requiredBytes", 4096}}).toObject();
+            QCOMPARE(hex["requiredBytes"].toInteger(), 4096);
+            QVERIFY(hex["fitsExpansionPak"].isBool());
+            QCOMPARE(hex["fitsExpansionPak"], decimal["fitsExpansionPak"]);
+            QCOMPARE(hex["capacityCheck"], decimal["capacityCheck"]);
+            QVERIFY(!f.edited);
+        } catch (const std::exception &e) {
+            QFAIL(e.what());
+        }
     }
 
     void stagedOutputsAndProtectedInputs() {

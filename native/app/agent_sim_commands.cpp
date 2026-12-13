@@ -1,3 +1,4 @@
+#include "app/agent_common.h"
 #include "app/agent_sim_commands.h"
 #include "engine/attack_data.h"
 #include "engine/class_data.h"
@@ -14,40 +15,8 @@
 #include "engine/scene_playback.h"
 #include "engine/scene_programs.h"
 #include <QJsonArray>
-#include <cmath>
-#include <limits>
 
 namespace lordly {
-namespace {
-
-int simInt(const QJsonValue &v, const QString &label, int low, int high) {
-    bool ok = false;
-    qint64 n = 0;
-    if (v.isDouble()) {
-        const double d = v.toDouble();
-        ok = std::isfinite(d) && std::floor(d) == d && d >= low && d <= high;
-        if (ok)
-            n = qint64(d);
-    } else if (v.isString()) {
-        const auto s = v.toString().trimmed();
-        if (s.startsWith('-'))
-            n = s.toLongLong(&ok, 10);
-        else {
-            const qulonglong u =
-                s.toULongLong(&ok, s.startsWith("0x", Qt::CaseInsensitive) ? 16 : 10);
-            ok = ok && u <= qulonglong(std::numeric_limits<int>::max());
-            if (ok)
-                n = qint64(u);
-        }
-        ok = ok && n >= low && n <= high;
-    }
-    if (!ok)
-        throw Error(QString("%1 must be an integer in %2..%3").arg(label).arg(low).arg(high));
-    return int(n);
-}
-
-} // namespace
-
 bool trySimCommandOp(Project &p, const QJsonObject &o, QJsonValue &out) {
     const QString op = o["op"].toString();
     if (op == "scene.check") {
@@ -61,7 +30,7 @@ bool trySimCommandOp(Project &p, const QJsonObject &o, QJsonValue &out) {
 
         int selector = -1;
         if (o.contains("selector")) {
-            selector = simInt(o["selector"], "selector", 0, 65535);
+            selector = agentBoundedInt(o["selector"], "selector", 0, 65535);
         } else if ((o.contains("id") && !o["id"].toString().trimmed().isEmpty()) ||
                    (o.contains("authoredId") && !o["authoredId"].toString().trimmed().isEmpty())) {
             const QString idStr = o.contains("authoredId") ? o["authoredId"].toString().trimmed()
@@ -93,12 +62,12 @@ bool trySimCommandOp(Project &p, const QJsonObject &o, QJsonValue &out) {
             throw Error(QString("Director selector %1 is not present").arg(selector));
 
         const int maxUpdates =
-            o.contains("maxUpdates") ? simInt(o["maxUpdates"], "maxUpdates", 1, 20000) : 2000;
-        const bool autoConfirm = o["autoConfirmDialogue"].toBool(true);
-        const bool useLaunchPlan = o["useLaunchPlan"].toBool(false);
+            o.contains("maxUpdates") ? agentBoundedInt(o["maxUpdates"], "maxUpdates", 1, 20000) : 2000;
+        const bool autoConfirm = agentOptBool(o, "autoConfirmDialogue", true);
+        const bool useLaunchPlan = agentOptBool(o, "useLaunchPlan");
 
         ScenePlaybackStart start;
-        start.mode = o.contains("mode") ? simInt(o["mode"], "mode", 0, 2) : 2;
+        start.mode = o.contains("mode") ? agentBoundedInt(o["mode"], "mode", 0, 2) : 2;
         start.sceneFlags = 0;
         const auto &rom = p.runtimeRom();
         ScenePlayback playback(rom, directors, selector, start, SceneCameras::freshModeTwo(rom),
@@ -281,26 +250,26 @@ bool trySimCommandOp(Project &p, const QJsonObject &o, QJsonValue &out) {
         const int maxAttack = p.attacks() ? int(p.attacks()->entries().size()) - 1 : 254;
         EffectPlayer::Scene scene;
         scene.attack =
-            o.contains("attack") ? simInt(o["attack"], "attack", 1, std::max(1, maxAttack)) : 55;
+            o.contains("attack") ? agentBoundedInt(o["attack"], "attack", 1, std::max(1, maxAttack)) : 55;
         scene.sourceClass =
             o.contains("sourceClass")
-                ? simInt(o["sourceClass"], "sourceClass", 1, int(p.records(Table::Classes).size()) - 1)
+                ? agentBoundedInt(o["sourceClass"], "sourceClass", 1, int(p.records(Table::Classes).size()) - 1)
                 : 2;
         scene.targetClass =
             o.contains("targetClass")
-                ? simInt(o["targetClass"], "targetClass", 1, int(p.records(Table::Classes).size()) - 1)
+                ? agentBoundedInt(o["targetClass"], "targetClass", 1, int(p.records(Table::Classes).size()) - 1)
                 : 2;
         scene.targetCount =
-            o.contains("targetCount") ? simInt(o["targetCount"], "targetCount", 1, 5) : 5;
-        scene.allies = o["allies"].toBool(false);
-        scene.enemyCaster = o["enemyCaster"].toBool(true);
+            o.contains("targetCount") ? agentBoundedInt(o["targetCount"], "targetCount", 1, 5) : 5;
+        scene.allies = agentOptBool(o, "allies");
+        scene.enemyCaster = agentOptBool(o, "enemyCaster", true);
         scene.bodyAnimations = p.bodyAnimationData();
         const int maxFrames =
-            o.contains("maxFrames") ? simInt(o["maxFrames"], "maxFrames", 1, 5000) : 600;
+            o.contains("maxFrames") ? agentBoundedInt(o["maxFrames"], "maxFrames", 1, 5000) : 600;
 
         const auto &atk = p.attacks()->entry(scene.attack);
         const int inheritedEffect = EffectPlayer::retailEffect(atk.animation);
-        const int effectId = o.contains("effect") ? simInt(o["effect"], "effect", 0, 1023)
+        const int effectId = o.contains("effect") ? agentBoundedInt(o["effect"], "effect", 0, 1023)
                              : atk.visual.frames ? -1
                              : atk.visual.nativeEffect >= 0 ? atk.visual.nativeEffect : inheritedEffect;
         EffectPlayer player(p.runtimeRom());
@@ -346,7 +315,7 @@ bool trySimCommandOp(Project &p, const QJsonObject &o, QJsonValue &out) {
                 throw Error("route.check classes must be an array of 1..5 class IDs");
             QVector<QPair<int, int>> members;
             for (const auto &cv : o["classes"].toArray()) {
-                const int cid = simInt(cv, "classId", 1, int(classes.entries().size()) - 1);
+                const int cid = agentBoundedInt(cv, "classId", 1, int(classes.entries().size()) - 1);
                 members.append({cid, classes.initialCurrentClass(cid)});
             }
             const int moveType = classes.unitMovementType(members, mvTypes.priorityBytes());
@@ -364,8 +333,8 @@ bool trySimCommandOp(Project &p, const QJsonObject &o, QJsonValue &out) {
             throw Error("route.check requires either classes:[...] or both scenario and squad");
         p.loadScenarios();
         p.loadMapEdits();
-        const int scenKey = simInt(o["scenario"], "scenario", 1, 255);
-        const int squadRow = simInt(o["squad"], "squad", 0, 255);
+        const int scenKey = agentBoundedInt(o["scenario"], "scenario", 1, 255);
+        const int squadRow = agentBoundedInt(o["squad"], "squad", 0, 255);
         const auto preview = RoutePreview::squad(p.runtimeRom(), *p.scenarios(), classes,
                                                  *p.mapEdits(), scenKey, squadRow, &mvTypes);
         QJsonArray cellsJson;

@@ -1,4 +1,3 @@
-#include "app/agent_commands.h"
 #include "app/agent_structured.h"
 #include "engine/event_authoring.h"
 #include "engine/event_lifter.h"
@@ -283,7 +282,7 @@ QJsonObject serializeSceneActionsInfo(const DirectorProgram &prog) {
 } // namespace
 
 bool tryStructuredStoryOp(Project &p, const QJsonObject &o, QJsonValue &out, bool &edited,
-                         AgentCommandFiles &files) {
+                         AgentStagedWrites &files) {
     const QString op = o["op"].toString();
 
     if (op == "dialogues") {

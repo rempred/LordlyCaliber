@@ -1,4 +1,5 @@
 #include "app/agent_xrefs.h"
+#include "app/agent_common.h"
 #include "app/agent_disassembly.h"
 #include "app/agent_knowledge.h"
 #include "app/agent_targets.h"
@@ -6,7 +7,6 @@
 #include <QHash>
 #include <QJsonArray>
 #include <QJsonObject>
-#include <cmath>
 #include <QMutex>
 #include <QMutexLocker>
 #include <algorithm>
@@ -20,28 +20,6 @@ QString hex32(qint64 value) {
 
 QString hexOffset(qint64 value) {
     return QString("0x%1").arg(value, 8, 16, QChar('0'));
-}
-
-bool tryParseBindingAddress(const QJsonValue &v, quint32 &out) {
-    if (v.isDouble()) {
-        const double d = v.toDouble(-1);
-        if (!std::isfinite(d) || d < double(0x80000000ULL) || d >= double(0x80800000ULL) ||
-            std::floor(d) != d)
-            return false;
-        out = quint32(v.toInteger());
-        return true;
-    }
-    if (v.isString()) {
-        bool ok = false;
-        const auto text = v.toString().trimmed();
-        const qulonglong parsed =
-            text.toULongLong(&ok, text.startsWith("0x", Qt::CaseInsensitive) ? 16 : 10);
-        if (!ok || parsed < 0x80000000ULL || parsed >= 0x80800000ULL)
-            return false;
-        out = quint32(parsed);
-        return true;
-    }
-    return false;
 }
 
 void collectAliases(const QJsonValue &value, const QString &path, const QString &pointer,
@@ -62,12 +40,12 @@ void collectAliases(const QJsonValue &value, const QString &path, const QString 
         if ((it.key() == "symbols" || it.key() == "bindings") && it.value().isObject()) {
             const auto bindings = it.value().toObject();
             for (auto b = bindings.begin(); b != bindings.end(); ++b) {
-                quint32 addr = 0;
-                if (!tryParseBindingAddress(b.value(), addr))
+                const auto addr = agentBindingAddress(b.value());
+                if (!addr)
                     continue;
                 auto key = b.key();
                 key.replace('~', "~0").replace('/', "~1");
-                result.append(IndexedAlias{b.key(), path, at + '/' + key, addr});
+                result.append(IndexedAlias{b.key(), path, at + '/' + key, *addr});
             }
         }
         collectAliases(it.value(), path, at, result);
@@ -1178,7 +1156,7 @@ QJsonObject lookupAgentSymbolRequest(const QDir &root, const QByteArray &romByte
         return lookupAgentSymbol(root, romBytes, request["name"].toString());
     const auto idx = AgentSymbolIndex::load(root);
     if (hasAddress) {
-        const qint64 raw = agent_knowledge::number(request["address"], "address");
+        const qint64 raw = agentUInt32(request["address"], "address");
         if (!isRdramAddress(quint32(raw)))
             throw Error("symbol address must be in KSEG0/KSEG1 RDRAM (0x80000000..0x807fffff): " +
                         hex32(raw));
@@ -1272,7 +1250,7 @@ QJsonObject lookupAgentSymbolRequest(const QDir &root, const QByteArray &romByte
         }
         return out;
     }
-    const qint64 off = agent_knowledge::number(request["offset"], "offset");
+    const qint64 off = agentUInt32(request["offset"], "offset");
     const int regIdx = idx->findRegionByRomOffset(off);
     if (regIdx < 0)
         throw Error("No physical ROM region covers offset " + hexOffset(off));
@@ -1302,7 +1280,7 @@ QJsonObject queryAgentXrefs(const QDir &root, const QByteArray &romBytes,
         throw Error("xrefs kind must be all, calls, data or pointers");
 
     const qint64 limitVal =
-        request.contains("limit") ? agent_knowledge::number(request["limit"], "limit") : 100;
+        request.contains("limit") ? agentUInt32(request["limit"], "limit") : 100;
     if (limitVal < 1 || limitVal > 200)
         throw Error("xrefs limit must be between 1 and 200");
     const int limit = int(limitVal);
@@ -1398,14 +1376,14 @@ QJsonObject queryAgentXrefs(const QDir &root, const QByteArray &romBytes,
         if (spec.targetRanges.isEmpty() && spec.exactTargetRams.isEmpty())
             throw Error("Unknown game symbol or unplaced region for xrefs: " + name);
     } else {
-        const qint64 addr = agent_knowledge::number(request["address"], "address");
+        const qint64 addr = agentUInt32(request["address"], "address");
         QString space = request["space"].toString();
         if (space.isEmpty() && isRdramAddress(quint32(addr)))
             space = "ram";
         if (space != "ram" && space != "rom")
             throw Error("xrefs address requires space ram or rom");
         const qint64 size =
-            request.contains("size") ? agent_knowledge::number(request["size"], "size") : 4;
+            request.contains("size") ? agentUInt32(request["size"], "size") : 4;
         if (size < 1 || size > 0x100000)
             throw Error("xrefs size must be between 1 and 1048576");
         if (space == "rom") {

@@ -1,4 +1,3 @@
-#include "app/agent_commands.h"
 #include "app/agent_structured.h"
 #include "engine/battlefield.h"
 #include "engine/scenario_map.h"
@@ -7,7 +6,7 @@
 namespace lordly {
 
 bool tryStructuredArtworkOp(Project &p, const QJsonObject &o, QJsonValue &out, bool &edited,
-                         AgentCommandFiles &files) {
+                         AgentStagedWrites &files) {
     const QString op = o["op"].toString();
 
     if (op == "rename") {
