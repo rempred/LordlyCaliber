@@ -272,6 +272,7 @@ void ArtEditor::guarded(const std::function<void()> &action) {
     }
 }
 void ArtEditor::selectIcon(quint16 item) {
+    search_->clear();
     IconArtwork::packIndex(item);
     if (!project_->iconArtwork())
         throw Error("Icon artwork is unavailable");

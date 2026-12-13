@@ -101,7 +101,7 @@ QTabBar::tab {
     border: 1px solid #94703b; border-bottom: 3px solid #684b28;
     border-top-left-radius: 5px; border-top-right-radius: 5px;
     margin: 4px 3px 0px 0px;
-    padding: 8px 13px;
+    padding: 5px 8px;
 }
 QTabBar::tab:hover { background: #f3cc78; color: #70221c; border-color: #d0a85c; }
 QTabBar::tab:selected {
@@ -115,7 +115,25 @@ QTabBar#workspaceNavigation {
     font-size: 10pt; font-weight: bold;
 }
 QTabBar#workspaceNavigation::tab {
-    padding: 9px 12px;
+    background: #56391d;
+    color: #f6dfa1;
+    border-color: #846236;
+    padding: 6px 7px;
+    margin: 1px 1px 0 0;
+}
+QTabBar#workspaceNavigation::tab:selected {
+    background: #852c24;
+    color: #fff5dc;
+    border-bottom: 3px solid #f3cc78;
+}
+QTabBar#workspaceNavigation::tab:hover {
+    background: #704619;
+    color: #fff5dc;
+}
+QTabBar#workspaceNavigation QToolButton {
+    background: #ecdcb8;
+    color: #2a1a08;
+    padding: 1px;
 }
 QPushButton, QToolButton {
     background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 #fbf2dc, stop:1 #e4cfa1);

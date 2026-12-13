@@ -20,6 +20,7 @@ class ShopEditor : public QWidget {
     void setScenario(int key);
     void selectShop(int id, int town = -1);
     void showAllShops();
+    QListWidget *catalog() const { return shops_; }
     void setPriceCalculatorExpanded(bool expanded);
     void setReturnCallback(const QString &label, std::function<void()> callback);
 

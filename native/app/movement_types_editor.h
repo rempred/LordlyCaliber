@@ -20,6 +20,7 @@ std::optional<MovementCreation> requestMovementType(QWidget *, const Project &, 
 class MovementTypesEditor : public QWidget {
   public:
     MovementTypesEditor(Project *, QUndoStack *, std::function<void()>, QWidget *parent = nullptr);
+    QListWidget *catalog() const { return list_; }
 
   private:
     void refresh();

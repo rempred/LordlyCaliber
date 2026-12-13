@@ -39,6 +39,8 @@ class CutsceneEditor : public QWidget {
     void setReturnLocation(const EditLocation &loc, const QString &label = {});
     bool openScene(const EditLocation &);
     void selectCommandWord(int word);
+    QListWidget *sceneCatalog() const { return scenes_; }
+    QTabWidget *catalogTabs() const { return catalogTabs_; }
     void setCatalogVisible(bool visible);
     static std::optional<SceneId> promptCreateScene(Project *project, QUndoStack *undo,
                                                     QWidget *parent,

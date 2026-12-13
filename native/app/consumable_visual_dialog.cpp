@@ -14,6 +14,9 @@
 #include <QListWidget>
 #include <QPainter>
 #include <QPushButton>
+#include <QScreen>
+#include <QScrollArea>
+#include <QSignalBlocker>
 #include <QSpinBox>
 #include <QTimer>
 #include <QUndoStack>
@@ -32,7 +35,7 @@ QPixmap enlarged(const QImage &image) {
     painter.end();
     return QPixmap::fromImage(canvas);
 }
-class VisualDialog : public QDialog {
+class ConsumableVisualDialog : public QDialog {
     const Project &project_;
     ConsumableVisual visual_, opened_;
     QVector<QImage> source_;
@@ -40,7 +43,14 @@ class VisualDialog : public QDialog {
     QListWidget *frames_;
     QLabel *sourcePreview_, *gamePreview_, *error_;
     QCheckBox *smooth_, *loop_;
-    QPushButton *play_;
+    struct FrameEdit {
+        ConsumableVisual visual;
+        QVector<QImage> sources;
+        int frame;
+        bool smooth;
+    };
+    QList<FrameEdit> replacements_;
+    QPushButton *play_, *undoFrame_;
     QTimer timer_;
     int tick_ = 0;
     void guard(const std::function<void()> &work) {
@@ -66,12 +76,25 @@ class VisualDialog : public QDialog {
                 name_->text().trimmed().isEmpty() ? "Item effect" : name_->text(), source_,
                 smooth_->isChecked());
         }
-        for (int n = 0; n < 4; ++n)
-            frames_->item(n)->setIcon(QIcon(enlarged(visual_.frame(n))));
+        for (int n = 0; n < 4; ++n) {
+            auto item = frames_->item(n);
+            const auto image = visual_.frame(n);
+            // Ignore RGB values under transparent pixels when comparing the palettes.
+            const auto format = QImage::Format_ARGB32_Premultiplied;
+            const bool changed = !replacements_.isEmpty() &&
+                image.convertToFormat(format) != replacements_.last().visual.frame(n).convertToFormat(format);
+            item->setIcon(QIcon(enlarged(image)));
+            item->setText(QString(changed ? "Frame %1 (changed)" : "Frame %1").arg(n + 1));
+            item->setBackground(changed ? QBrush(QColor("#f3cc78")) : QBrush());
+            item->setForeground(changed ? QBrush(QColor("#3b260f")) : QBrush());
+            item->setToolTip(changed ? "Game colours changed after the last replacement." : "");
+        }
+        undoFrame_->setEnabled(!replacements_.isEmpty());
         display();
     }
     void setVisual(const ConsumableVisual &visual) {
         stop();
+        replacements_.clear();
         visual_ = visual;
         source_.clear();
         for (int n = 0; n < 4; ++n)
@@ -119,14 +142,22 @@ class VisualDialog : public QDialog {
             if (choose.exec() != QDialog::Accepted)
                 return;
         }
+        auto sources = source_;
+        const int frame = std::max(0, frames_->currentRow());
+        for (int n = 0; n < count; ++n)
+            sources[replace ? frame : n] = asset.composite(indices[n]);
+        const auto name = replace ? name_->text() : (asset.name + " item effect").left(80);
+        auto converted = ConsumableVisual::fromImages(
+            name.trimmed().isEmpty() ? "Item effect" : name, sources, smooth_->isChecked());
         if (replace)
-            source_[std::max(0, frames_->currentRow())] = asset.composite(indices[0]);
-        else
-            for (int n = 0; n < 4; ++n)
-                source_[n] = asset.composite(indices[n]);
-        if (!replace)
-            name_->setText((asset.name + " item effect").left(80));
-        refresh();
+            replacements_.append({visual_, source_, frame, smooth_->isChecked()});
+        else {
+            replacements_.clear();
+            name_->setText(name);
+        }
+        source_ = std::move(sources);
+        visual_ = std::move(converted);
+        refresh(false);
     }
     void chooseArtwork(bool replace) {
         Project copy = project_;
@@ -206,18 +237,27 @@ class VisualDialog : public QDialog {
 
   public:
     QJsonObject result;
-    VisualDialog(QWidget *parent, const Project &project, int item)
+    ConsumableVisualDialog(QWidget *parent, const Project &project, int item)
         : QDialog(parent), project_(project) {
         setObjectName("consumableVisualDialog");
         setWindowTitle("Use animation · " +
                        project.record(Table::Consumables, item).name.simplified());
-        resize(760, 570);
+        resize(QSize(760, 610).boundedTo(screen()->availableGeometry().size() - QSize(32, 64)));
         opened_ =
             project.consumableEffects()->visuals().contains(QString::number(item))
                 ? ConsumableVisual::fromJson(
                       project.consumableEffects()->visuals()[QString::number(item)].toObject())
                 : ConsumableVisual::retail(project.runtimeRom(), item);
-        auto layout = new QVBoxLayout(this);
+        auto outer = new QVBoxLayout(this);
+        auto scroll = new QScrollArea;
+        scroll->setWidgetResizable(true);
+        scroll->setFrameShape(QFrame::NoFrame);
+        auto content = new QWidget;
+        auto layout = new QVBoxLayout(content);
+        layout->setContentsMargins(0, 0, 0, 0);
+        layout->setSizeConstraint(QLayout::SetMinimumSize);
+        scroll->setWidget(content);
+        outer->addWidget(scroll, 1);
         auto form = new QFormLayout;
         layout->addLayout(form);
         name_ = new QLineEdit;
@@ -236,6 +276,7 @@ class VisualDialog : public QDialog {
         frames_ = new QListWidget;
         frames_->setObjectName("itemVisualFrames");
         frames_->setViewMode(QListView::IconMode);
+        frames_->setWrapping(false);
         frames_->setMovement(QListView::Static);
         frames_->setIconSize({96, 96});
         frames_->setGridSize({150, 125});
@@ -265,18 +306,34 @@ class VisualDialog : public QDialog {
         playback->addWidget(play_);
         playback->addWidget(step);
         playback->addWidget(loop_);
+        undoFrame_ = new QPushButton("Undo frame replacement");
+        undoFrame_->setObjectName("itemVisualUndoFrame");
+        undoFrame_->setShortcut(QKeySequence::Undo);
+        playback->addWidget(undoFrame_);
+        connect(undoFrame_, &QPushButton::clicked, this, [this] {
+            stop();
+            const auto previous = replacements_.takeLast();
+            source_ = previous.sources;
+            visual_ = previous.visual;
+            const QSignalBlocker block(smooth_);
+            smooth_->setChecked(previous.smooth);
+            frames_->setCurrentRow(previous.frame);
+            error_->clear();
+            refresh(false);
+        });
         playback->addStretch();
         playback->addWidget(smooth_);
         auto limits =
-            new QLabel("Four frames share 16 colours. Artwork is fitted without stretching; native "
-                       "movement, fading and result displays are retained.");
+            new QLabel("All four frames share one 16-colour palette. Replacing one frame can "
+                       "change game colours in all four. Highlighted frames changed since the last replacement.");
         limits->setWordWrap(true);
         layout->addWidget(limits);
         error_ = new QLabel;
         error_->setWordWrap(true);
         layout->addWidget(error_);
         auto buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
-        layout->addWidget(buttons);
+        outer->addWidget(buttons);
+        buttons->button(QDialogButtonBox::Ok)->setText("Apply animation");
         connect(sequence, &QPushButton::clicked, this,
                 [this] { guard([&] { chooseArtwork(false); }); });
         connect(frame, &QPushButton::clicked, this,
@@ -347,7 +404,7 @@ class VisualDialog : public QDialog {
 };
 } // namespace
 std::optional<QJsonObject> editConsumableVisual(QWidget *parent, const Project &project, int item) {
-    VisualDialog dialog(parent, project, item);
+    ConsumableVisualDialog dialog(parent, project, item);
     if (dialog.exec() == QDialog::Accepted)
         return dialog.result;
     return {};

@@ -20,6 +20,7 @@
 #include <QShowEvent>
 #include <QSignalBlocker>
 #include <QSplitter>
+#include <QScrollArea>
 #include <QVBoxLayout>
 #include <algorithm>
 #include <cmath>
@@ -94,7 +95,11 @@ EffectLibraryEditor::EffectLibraryEditor(Project *project, QUndoStack *undo,
     auto right = new QWidget;
     auto content = new QVBoxLayout(right);
     content->setContentsMargins(0, 0, 0, 0);
-    split->addWidget(right);
+    auto details = new QScrollArea;
+    details->setWidgetResizable(true);
+    details->setFrameShape(QFrame::NoFrame);
+    details->setWidget(right);
+    split->addWidget(details);
     split->setSizes({260, 740});
     auto views = new QHBoxLayout;
     content->addLayout(views, 2);

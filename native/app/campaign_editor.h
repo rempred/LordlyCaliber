@@ -17,6 +17,7 @@ namespace lordly {
 class ScenarioEditor;
 class ScenarioEventEditor;
 class CampaignCanvas;
+class CutsceneEditor;
 class DescriptionPanel;
 class CampaignEditor : public QWidget {
   public:
@@ -24,6 +25,13 @@ class CampaignEditor : public QWidget {
     void selectNode(int node);
     void selectEvent(int row, int offset = -1, const QString &authoredId = {});
     ScenarioEditor *scenarioEditor() const { return scenarios_; }
+    QWidget *mapPage() const;
+    QWidget *flowPage() const;
+    QWidget *branchPage() const;
+    void selectBranch(int id);
+    ScenarioEventEditor *eventEditor() const { return events_; }
+    CutsceneEditor *cutsceneEditor() const { return cutscenes_; }
+    QTabWidget *campaignTabs() const { return tabs_; }
     QTabWidget *storylineTabs() const { return story_; }
     std::function<bool(const EditLocation &)> openWorkspace;
     QTabWidget *takeStorylineTabs();
@@ -53,6 +61,7 @@ class CampaignEditor : public QWidget {
     ScenarioEditor *scenarios_;
     ScenarioEventEditor *events_;
     CampaignCanvas *canvas_;
+    CutsceneEditor *cutscenes_;
     QListWidget *nodes_, *roads_;
     QLineEdit *label_;
     DescriptionPanel *description_;

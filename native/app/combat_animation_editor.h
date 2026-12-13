@@ -20,6 +20,8 @@ class CombatAnimationEditor : public QWidget {
     CombatAnimationEditor(Project *, QUndoStack *, std::function<void()> changed,
                           QWidget *parent = nullptr);
     void selectAttack(int classId, int actionId);
+    QComboBox *classPicker() const { return classes_; }
+    void selectClassVariant(int id, int flags);
   private:
     void refresh(bool assigned = false);
     void populateMoveList();

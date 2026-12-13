@@ -1831,6 +1831,12 @@ void ScenarioMapEditor::selectObject(MapObject kind, int row) {
 void ScenarioMapEditor::selectSquad(int row) {
     selectObject(MapObject::Squad, row);
 }
+void ScenarioMapEditor::openRouteDraft(const QString &key, int row) {
+    squadTabs_->setCurrentIndex(0);
+    squadTabs_->show();
+    routes_->selectDraft(key, row);
+}
+
 void ScenarioMapEditor::openSquadOrders(int row) {
     squadTabs_->setCurrentIndex(0);
     selectSquad(row);

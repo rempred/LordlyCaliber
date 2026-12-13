@@ -425,6 +425,9 @@ void TestingEditor::updateArmyLabel() {
                                                   .arg(armySlot_ + 1));
     armyLabel_->setToolTip(armyPath_.isEmpty() ? defaultArmyPath() : armyPath_);
 }
+void TestingEditor::useExistingRom() {
+    sourceMode_->setCurrentIndex(1);
+}
 void TestingEditor::selectScenario(int key) {
     requestedScenario_ = key;
     if (!seeder_)
@@ -471,8 +474,10 @@ void TestingEditor::checkRom() const {
                     "rebuild automatically.");
 }
 QString TestingEditor::defaultArmyPath() const {
-    return QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation) +
-           "/Testing/default-army.sra";
+    auto base = qEnvironmentVariable("LORDLY_SETTINGS_DIR");
+    if (base.isEmpty())
+        base = QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation);
+    return QDir(base).filePath("Testing/default-army.sra");
 }
 std::optional<SaveDocument> TestingEditor::army() const {
     const auto path = armyPath_.isEmpty() ? defaultArmyPath() : armyPath_;

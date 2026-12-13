@@ -253,6 +253,7 @@ EventFlowEditor::EventFlowEditor(Project *p, QUndoStack *undo, std::function<voi
     connect(flags, &QPushButton::clicked, this, [this] { edits_.editFlags(); });
 
     auto *rightSplit = new QSplitter(Qt::Vertical);
+    rightSplit->setMinimumWidth(285);
     inspector_ = new EventRuleInspector(*this, project_, edits_);
     inspector_->showDecisions = [this] { showDecisions(); };
     inspector_->focusStep = [this](int offset, QVector<int> path) {

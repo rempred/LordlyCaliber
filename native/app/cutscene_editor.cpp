@@ -40,6 +40,7 @@
 #include <QPushButton>
 #include <QSignalBlocker>
 #include <QSplitter>
+#include <QScrollArea>
 #include <QSpinBox>
 #include <QTabWidget>
 #include <QTableWidget>
@@ -491,7 +492,11 @@ CutsceneEditor::CutsceneEditor(const Rom &rom, QWidget *parent, Project *project
                 });
     }
     detailLayout->addWidget(pages, 1);
-    mainSplit_->addWidget(details);
+    auto stageScroll = new QScrollArea;
+    stageScroll->setWidgetResizable(true);
+    stageScroll->setFrameShape(QFrame::NoFrame);
+    stageScroll->setWidget(details);
+    mainSplit_->addWidget(stageScroll);
     mainSplit_->setSizes({310, 1000});
     connect(fit, &QPushButton::clicked, this, [this] {
         if (image_)

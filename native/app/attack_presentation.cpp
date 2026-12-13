@@ -19,7 +19,6 @@ void AttackEditor::buildPresentation(QSplitter *inspectorSplit) {
     auto presentationScroll = new QScrollArea;
     presentationScroll->setWidgetResizable(true);
     presentationScroll->setFrameShape(QFrame::NoFrame);
-    presentationScroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     auto presentationPane = new QWidget;
     presentationPane->setObjectName("attackPresentationPane");
     auto presLayout = new QVBoxLayout(presentationPane);

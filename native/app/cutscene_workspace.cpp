@@ -67,7 +67,8 @@ void CutsceneEditor::createWorkspace(QTabWidget *pages){
     font.setPointSize(font.pointSize() + 2);
     title->setFont(font);
     title->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
-    heading->addWidget(title, 1);
+    layout->addWidget(title);
+    heading->addStretch();
     stepInspectorToggle_ = new QPushButton("Step inspector");
     stepInspectorToggle_->setObjectName("sceneToggleStepInspector");
     stepInspectorToggle_->setCheckable(true);
@@ -304,6 +305,8 @@ void CutsceneEditor::createWorkspace(QTabWidget *pages){
     stageSplit->setSizes({640, 320});
     connect(stepInspectorToggle_, &QPushButton::toggled, actionEditor_, &QWidget::setVisible);
 
+    // Leave room for the transport, canvas and timeline inside the scrolling stage.
+    pages->setMinimumSize(850, 580);
     pages->insertTab(0, workspace_, "Stage");
     pages->setCurrentWidget(workspace_);
     auto fitPage = [this, pages] {

@@ -361,7 +361,10 @@ target_sources(lordly_ui PRIVATE app/rom_build_dialog.cpp app/rom_build_dialog.h
 target_sources(lordly_ui PRIVATE app/project_recovery.cpp app/diagnostics.cpp app/recovery_draft.cpp)
 target_sources(lordly_ui PRIVATE app/pending_edits.cpp app/content_refresh.cpp app/workspace_registry.cpp app/pending_edits.h app/class_setup.cpp app/class_setup.h app/shared_impact.h)
 target_sources(lordly_ui PRIVATE app/theme.cpp app/formation_board.cpp app/formation_board.h app/squad_members_editor.cpp app/squad_members_editor.h)
-target_sources(lordly_ui PRIVATE app/shop_editor.cpp app/consumable_editor.cpp app/consumable_assignment.cpp app/consumable_tree_dialog.cpp app/consumable_visual_dialog.cpp app/encounter_editor.cpp app/encounter_rewards.cpp app/encounter_scenarios.cpp app/custom_squad_editor.cpp app/persuasion_editor.cpp)
+target_sources(lordly_ui PRIVATE app/shop_editor.cpp app/consumable_editor.cpp
+  app/consumable_tree_model.cpp app/consumable_tree_edit_service.cpp app/consumable_edit_session.cpp
+  app/consumable_step_inspector.cpp app/consumable_amount_editor.cpp app/consumable_animation_panel.cpp
+  app/consumable_assignment.cpp app/consumable_tree_dialog.cpp app/consumable_visual_dialog.cpp app/encounter_editor.cpp app/encounter_rewards.cpp app/encounter_scenarios.cpp app/custom_squad_editor.cpp app/persuasion_editor.cpp)
 target_sources(lordly_ui PRIVATE app/attack_editor.cpp app/attack_editor.h app/attack_caption_editor.cpp app/attack_caption_editor.h)
 target_sources(lordly_ui PRIVATE
   app/attack_audio_editor.h
@@ -568,6 +571,7 @@ if(BUILD_TESTING)
     tests/automatic_promotion_tests.cpp
     tests/battlefield_clone_tests.cpp
     tests/consumable_tree_tests.cpp
+    tests/shell_navigation_tests.cpp
     tests/event_authoring_tests.cpp
     tests/event_context_tests.cpp
     tests/event_flow_tests.cpp
@@ -669,6 +673,10 @@ if(BUILD_TESTING)
   add_test(NAME native_weapon_types COMMAND ui_suite_tests weapon_types_tests -platform offscreen)
   add_test(NAME native_scene_workspace COMMAND ui_suite_tests scene_workspace_tests -platform offscreen -o scene-workspace-tests.txt,txt)
   add_test(NAME native_story_authoring COMMAND ui_suite_tests story_authoring_tests -platform offscreen)
+  foreach(scale IN ITEMS 1.25 1.5)
+    add_test(NAME native_shell_${scale} COMMAND ui_suite_tests ShellNavigationTests -platform offscreen)
+    set_tests_properties(native_shell_${scale} PROPERTIES ENVIRONMENT "QT_SCALE_FACTOR=${scale}")
+  endforeach()
   add_test(NAME desktop_editing COMMAND ui_suite_tests ui_tests -platform offscreen -o ui-test-report.txt,txt)
   add_test(NAME automatic_class_requirements COMMAND ui_suite_tests automatic_promotion_tests -platform offscreen)
   add_test(NAME native_audio_cues COMMAND ui_suite_tests audio_cues_tests -platform offscreen)

@@ -30,7 +30,7 @@ TrainingEditor::TrainingEditor(Project *p,QUndoStack *undo,std::function<void()>
         "Opponent levels use your selected squad's highest level plus the offsets below. "
         "Special story opponents and locations without training keep their existing rules.");
     intro->setWordWrap(true);layout->addWidget(intro);
-    layout->addWidget(new GameRulesEditor(p,undo_,changed_,{"trainingXp"}));
+    layout->addWidget(rules_ = new GameRulesEditor(p,undo_,changed_,{"trainingXp"}));
     auto form=new QFormLayout;layout->addLayout(form);
     node_=new QComboBox;node_->setObjectName("trainingLocation");
     for(const auto &v:p->training()->entries()) if(node_->findData(v.node)<0) node_->addItem(QString("%1 · %2").arg(v.node).arg(v.name),v.node);
@@ -61,6 +61,14 @@ TrainingEditor::TrainingEditor(Project *p,QUndoStack *undo,std::function<void()>
     watchContentChanges(undo_, this,[this]{refresh();if(changed_)changed_();});
     refresh();
 }
+QWidget *TrainingEditor::selectOpponent(int node, int slot, const QString &field) {
+    node_->setCurrentIndex(node_->findData(node));
+    slot_->setCurrentIndex(slot_->findData(slot));
+    if (auto target = members_->selectEquipment(field))
+        return target;
+    return slot_;
+}
+
 int TrainingEditor::row() const {
     const auto &rows=project_->training()->entries();
     for(int i=0;i<rows.size();++i)if(rows[i].node==node_->currentData().toInt()&&rows[i].slot==slot_->currentData().toInt())return i;

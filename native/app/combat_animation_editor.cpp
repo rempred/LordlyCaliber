@@ -110,6 +110,14 @@ void addSectionHeader(QListWidget *list, const QString &title) {
 }
 } // namespace
 
+void CombatAnimationEditor::selectClassVariant(int id, int flags) {
+    classes_->setCurrentIndex(classes_->findData(id));
+    if (flags >= 0) {
+        side_->setCurrentIndex(flags & 1);
+        variant_->setCurrentIndex(flags >> 1);
+    }
+}
+
 void CombatAnimationEditor::selectAttack(int classId, int actionId) {
     classes_->setCurrentIndex(classes_->findData(classId));
     refresh(true);

@@ -1,4 +1,5 @@
 #pragma once
+#include "engine/project_references.h"
 #include <QAbstractTableModel>
 #include <QStyledItemDelegate>
 class QUndoStack;
@@ -22,12 +23,7 @@ class AttackUsageModel final : public QAbstractTableModel {
   private:
     Project *project_;
     QUndoStack *undo_;
-    struct Row {
-        int id;
-        bool indirect;
-        bool operator==(const Row &) const = default;
-    };
-    QVector<Row> rows_;
+    QVector<AttackClassUse> rows_;
     int attack_ = -1;
 };
 class AttackUsageDelegate final : public QStyledItemDelegate {

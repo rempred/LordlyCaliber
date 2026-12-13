@@ -1,5 +1,6 @@
 #include "app/attack_caption_editor.h"
 #include "app/main_window.h"
+#include "app/workspace_editors.h"
 #include "app/movement_types_editor.h"
 #include "app/day_night_editor.h"
 #include "app/names_text_editor.h"
@@ -85,6 +86,7 @@
 #include <QStandardPaths>
 #include <QSettings>
 #include <QStatusBar>
+#include <QStyleOptionTab>
 #include <QTabBar>
 #include <QTabWidget>
 #include <QTableView>
@@ -100,6 +102,38 @@
 
 namespace lordly {
 namespace {
+// Keep full tabText values for shortcuts, automation and accessibility.
+class WorkspaceTabs final : public QTabWidget {
+    class Bar final : public QTabBar {
+        QString shortTitle(int index) const {
+            static const QMap<QString, QString> titles{
+                {"Attacks and Effects", "Attacks"}, {"Items and Shops", "Items"},
+                {"Combat Animations", "Animation"}, {"Sprites and Portraits", "Art"},
+                {"World and Scenarios", "World"}, {"Story and Cutscenes", "Story"},
+                {"Names and Descriptions", "Text"}, {"Rules and Balance", "Rules"},
+                {"Playtest and Saves", "Playtest"}};
+            const auto title = tabText(index);
+            return titles.value(title, title);
+        }
+        QSize minimumTabSizeHint(int index) const override {
+            auto size = QTabBar::tabSizeHint(index);
+            size.setWidth(fontMetrics().horizontalAdvance(shortTitle(index)) + 22);
+            return size;
+        }
+        void initStyleOption(QStyleOptionTab *option, int index) const override {
+            QTabBar::initStyleOption(option, index);
+            if (option->rect.width() < fontMetrics().horizontalAdvance(tabText(index)) + 18)
+                option->text = shortTitle(index);
+        }
+    };
+  public:
+    explicit WorkspaceTabs(QWidget *parent) : QTabWidget(parent) {
+        auto bar = new Bar;
+        bar->setObjectName("workspaceNavigation");
+        setTabBar(bar);
+    }
+};
+
 bool ownedBy(const QObject *object, const QObject *owner) {
     for (; object; object = object->parent())
         if (object == owner)
@@ -163,7 +197,7 @@ bool MainWindow::eventFilter(QObject *object, QEvent *event) {
     return QMainWindow::eventFilter(object, event);
 }
 MainWindow::MainWindow(QWidget *parent, bool agentSession)
-    : QMainWindow(parent), undo_(new QUndoStack(this)), workspaces_(new QTabWidget(this)),
+    : QMainWindow(parent), undo_(new QUndoStack(this)), workspaces_(new WorkspaceTabs(this)),
       summary_(new QLabel(this)) {
     agentSession_ = agentSession;
     qApp->installEventFilter(this);
@@ -175,8 +209,10 @@ MainWindow::MainWindow(QWidget *parent, bool agentSession)
     });
     setWindowTitle("Lordly Caliber · Native Editor");
     resize(1440, 900);
-    setMinimumSize(900, 600);
-    workspaces_->tabBar()->setObjectName("workspaceNavigation");
+    setMinimumSize(760, 400);
+    workspaces_->setUsesScrollButtons(true);
+    workspaces_->setElideMode(Qt::ElideNone);
+    workspaces_->tabBar()->setExpanding(false);
     setCentralWidget(workspaces_);
     undoGroup_ = new QUndoGroup(this);
     undoGroup_->addStack(undo_);
@@ -184,6 +220,7 @@ MainWindow::MainWindow(QWidget *parent, bool agentSession)
     connect(workspaces_, &QTabWidget::currentChanged, this, [this] {
         if(workspaces_->currentIndex()>=0)qInfo().noquote()<<"Workspace:"<<workspaces_->tabText(workspaces_->currentIndex());
         updateActiveUndoStack();
+        recordWorkspace();
     });
     QFile catalog(":/catalog.json");
     if (catalog.open(QIODevice::ReadOnly))
@@ -203,10 +240,10 @@ MainWindow::MainWindow(QWidget *parent, bool agentSession)
     auto save = file->addAction("Save project &file…", this, [this] { saveProject(false); });
     save->setObjectName("saveProjectFile");
     save->setShortcut(QKeySequence::Save);
-    file->addAction("Project code patches…", this, [this] {
+    (patchAction_ = file->addAction("Project code patches…", this, [this] {
         if (project_) showCodePatches(this,*project_,*undo_);
-    })->setObjectName("showProjectCodePatches");
-    file->addAction("CLI && agent activity…", this, [this] {
+    }))->setObjectName("showProjectCodePatches");
+    (agentAction_ = file->addAction("CLI && agent activity…", this, [this] {
         if (!project_) return;
         QDialog dialog(this);
         dialog.setObjectName("agentsDialog");
@@ -218,7 +255,7 @@ MainWindow::MainWindow(QWidget *parent, bool agentSession)
         connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
         layout->addWidget(buttons);
         dialog.exec();
-    })->setObjectName("showAgentsDialog");
+    }))->setObjectName("showAgentsDialog");
     file->addAction("Save sharing &archive…", this, [this] { saveProject(true); })
         ->setObjectName("saveSharingArchive");
     auto review = file->addAction("Review project &changes…", this, [this] {
@@ -234,35 +271,52 @@ MainWindow::MainWindow(QWidget *parent, bool agentSession)
     file->addSeparator();
     file->addAction("E&xit", this, &QWidget::close);
     auto edit = menuBar()->addMenu("&Edit");
-    auto undoAction = edit->addAction("&Undo", undoGroup_, &QUndoGroup::undo);
-    undoAction->setObjectName("globalUndo");
-    undoAction->setShortcut(QKeySequence::Undo);
-    auto redoAction = edit->addAction("&Redo", undoGroup_, &QUndoGroup::redo);
-    redoAction->setObjectName("globalRedo");
-    redoAction->setShortcut(QKeySequence::Redo);
-    undoAction->setEnabled(undoGroup_->canUndo());
-    redoAction->setEnabled(undoGroup_->canRedo());
-    connect(undoGroup_, &QUndoGroup::canUndoChanged, undoAction, &QAction::setEnabled);
-    connect(undoGroup_, &QUndoGroup::canRedoChanged, redoAction, &QAction::setEnabled);
-    auto undoTarget = new QLabel(this);
-    undoTarget->setObjectName("undoTarget");
-    statusBar()->addPermanentWidget(undoTarget);
-    auto updateLabels = [this, undoAction, redoAction, undoTarget] {
-        const auto stack = undoGroup_->activeStack();
-        const QString target = stack == undo_ ? "Project" : "Save";
-        undoTarget->setText(stack ? target + " Undo" : "Save Undo paused for pending squad edits");
-        undoAction->setToolTip(stack == undo_ ? "Project history retains up to 128 operations."
-                                            : "Undo the last edit to the save document.");
-        const auto label = [&target](const QString &command) {
-            return command.isEmpty() ? target : target + " · " + command;
-        };
-        undoAction->setText("&Undo " + label(undoGroup_->undoText()));
-        redoAction->setText("&Redo " + label(undoGroup_->redoText()));
-    };
-    connect(undoGroup_, &QUndoGroup::activeStackChanged, this, updateLabels);
-    connect(undoGroup_, &QUndoGroup::undoTextChanged, this, updateLabels);
-    connect(undoGroup_, &QUndoGroup::redoTextChanged, this, updateLabels);
-    updateLabels();
+    undoAction_ = edit->addAction("&Undo", this, [this] {
+        if (auto field = qobject_cast<QLineEdit *>(localUndoField_.data()); field && !field->isReadOnly())
+            field->undo();
+        else if (auto text = qobject_cast<QPlainTextEdit *>(localUndoField_.data()); text && !text->isReadOnly())
+            text->undo();
+        else
+            undoGroup_->undo();
+    });
+    undoAction_->setObjectName("globalUndo");
+    undoAction_->setShortcut(QKeySequence::Undo);
+    redoAction_ = edit->addAction("&Redo", this, [this] {
+        if (auto field = qobject_cast<QLineEdit *>(localUndoField_.data()); field && !field->isReadOnly())
+            field->redo();
+        else if (auto text = qobject_cast<QPlainTextEdit *>(localUndoField_.data()); text && !text->isReadOnly())
+            text->redo();
+        else
+            undoGroup_->redo();
+    });
+    redoAction_->setObjectName("globalRedo");
+    redoAction_->setShortcut(QKeySequence::Redo);
+    undoTarget_ = new QLabel(this);
+    undoTarget_->setObjectName("undoTarget");
+    statusBar()->addPermanentWidget(undoTarget_);
+    connect(undoGroup_, &QUndoGroup::activeStackChanged, this, &MainWindow::updateUndoLabels);
+    connect(undoGroup_, &QUndoGroup::undoTextChanged, this, &MainWindow::updateUndoLabels);
+    connect(undoGroup_, &QUndoGroup::redoTextChanged, this, &MainWindow::updateUndoLabels);
+    connect(undoGroup_, &QUndoGroup::canUndoChanged, this, &MainWindow::updateUndoLabels);
+    connect(undoGroup_, &QUndoGroup::canRedoChanged, this, &MainWindow::updateUndoLabels);
+    connect(qApp, &QApplication::focusChanged, this, [this](QWidget *, QWidget *field) {
+        if (qobject_cast<QMenu *>(field))
+            return;
+        disconnect(localUndoChange_);
+        localUndoField_.clear();
+        if (field && workspaces_->isAncestorOf(field)) {
+            if (auto line = qobject_cast<QLineEdit *>(field); line && !line->isReadOnly()) {
+                localUndoField_ = line;
+                localUndoChange_ = connect(line, &QLineEdit::textChanged, this, &MainWindow::updateUndoLabels);
+            } else if (auto text = qobject_cast<QPlainTextEdit *>(field); text && !text->isReadOnly()) {
+                localUndoField_ = text;
+                localUndoChange_ = connect(text, &QPlainTextEdit::textChanged, this, &MainWindow::updateUndoLabels);
+            }
+        }
+        updateUndoLabels();
+    });
+    connect(edit, &QMenu::aboutToShow, this, &MainWindow::updateUndoLabels);
+    updateUndoLabels();
     edit->addAction("Delete custom content…",this,[this]{if(project_)showCustomContent(this,project_.get(),undo_);});
     navigateMenu_ = menuBar()->addMenu("&Navigate");
     navigateMenu_->setObjectName("navigateMenu");
@@ -277,28 +331,40 @@ MainWindow::MainWindow(QWidget *parent, bool agentSession)
     auto toolbar = new QToolBar("Project", menuBar());
     toolbar->setObjectName("projectActions");
     toolbar->setMovable(false);
+    toolbar->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Fixed);
     toolbar->setFloatable(false);
     toolbar->setToolButtonStyle(Qt::ToolButtonTextOnly);
-    toolbar->setStyleSheet("QToolBar { spacing: 2px; } QToolButton { padding: 2px 6px; }");
+    toolbar->setStyleSheet("QToolBar { spacing: 1px; } QToolButton { padding: 2px 3px; }");
     open->setIconText("Open ROM");
     loadProject->setIconText("Load project");
     save->setIconText("Save");
     build->setIconText("Export ROM");
     review->setIconText("Changes");
+    backAction_ = toolbar->addAction("Back", this, [this] { traverseHistory(-1); });
+    forwardAction_ = toolbar->addAction("Forward", this, [this] { traverseHistory(1); });
+    backAction_->setObjectName("navigateBack");
+    forwardAction_->setObjectName("navigateForward");
+    backAction_->setShortcut(QKeySequence(Qt::ALT | Qt::Key_Left));
+    forwardAction_->setShortcut(QKeySequence(Qt::ALT | Qt::Key_Right));
+    backAction_->setIconText("←");
+    forwardAction_->setIconText("→");
+    backAction_->setToolTip("Back (Alt+Left)");
+    forwardAction_->setToolTip("Forward (Alt+Right)");
     toolbar->addAction(open);
     toolbar->addAction(loadProject);
     toolbar->addAction(save);
     toolbar->addAction(build);
     toolbar->addAction(review);
-    auto uses = toolbar->addAction("Find uses", this, &MainWindow::showUses);
-    uses->setObjectName("whereUsed");
-    uses->setIconText("Find uses");
-    uses->setToolTip("Where is this used? Select a class, item, shop or sprite first.");
+    usesAction_ = toolbar->addAction("Find uses", this, &MainWindow::showUses);
+    usesAction_->setObjectName("whereUsed");
     toolbar->addAction(quickNavigateAction_);
-    auto pending = toolbar->addAction("Pending changes", this, [this] {
-        resolvePendingEdits(workspaces_, "continuing", [this](const EditLocation &where) { navigateTo(where); });
+    pendingAction_ = toolbar->addAction("Pending changes", this, [this] {
+        const auto entry = registry_.active(workspaces_);
+        const auto current = entry && entry->currentSelection ? entry->currentSelection() : EditLocation{};
+        resolvePendingEdits(workspaces_, "continuing",
+                            [this](const EditLocation &where) { navigateTo(where); }, current);
     });
-    pending->setObjectName("pendingProjectChanges");
+    pendingAction_->setObjectName("pendingProjectChanges");
     menuBar()->setCornerWidget(toolbar, Qt::TopRightCorner);
     modifiedRomBanner_ = new QToolBar("ROM Source Notice", this);
     modifiedRomBanner_->setObjectName("modifiedRomBanner");
@@ -351,6 +417,8 @@ bool MainWindow::confirmDiscard() {
 MainWindow::~MainWindow() {
     // Workspaces reference project_, whose C++ member lifetime otherwise ends
     // before QWidget deletes its children.
+    registry_.clear();
+    disconnect(qApp, nullptr, this, nullptr);
     disconnect(undo_, nullptr, this, nullptr);
     disconnect(workspaces_, nullptr, this, nullptr);
     undoGroup_->setActiveStack(nullptr);
@@ -445,6 +513,9 @@ void MainWindow::installProject(Project project) {
     clearRecovery();
     beginRecoverySession();
     registry_.clear();
+    history_.clear();
+    records_.clear();
+    WorkspaceEditors editors;
     if (auto back = findChild<QAction *>("returnToClassSetup")) back->setVisible(false);
     if (auto back = findChild<QPushButton *>("returnToClassSetupButton")) back->hide();
     undo_->clear();
@@ -482,10 +553,10 @@ void MainWindow::installProject(Project project) {
         classesWorkspace->setObjectName("classesWorkspace");
         classesWorkspace->addTab(createRecordWorkspace(Table::Classes), "Class Roster");
         classesWorkspace->addTab(
-            new MovementTypesEditor(project_.get(), undo_, [this] { updateStatus(); }),
+            editors.movement = new MovementTypesEditor(project_.get(), undo_, [this] { updateStatus(); }),
             "Movement Types");
         classesWorkspace->addTab(
-            new DayNightEditor(project_.get(), undo_, [this] { updateStatus(); }),
+            editors.dayNight = new DayNightEditor(project_.get(), undo_, [this] { updateStatus(); }),
             "Day / Night Transforms");
         workspaces_->addTab(classesWorkspace, "Classes");
     } else {
@@ -501,23 +572,22 @@ void MainWindow::installProject(Project project) {
     EncounterEditor *encounters = nullptr;
     QTabWidget *storylineTabs = nullptr;
     if (rev0) {
-        attacks = new AttackEditor(project_.get(), undo_, [this] { updateStatus(); });
+        attacks = editors.attacks = new AttackEditor(project_.get(), undo_, [this] { updateStatus(); });
         workspaces_->addTab(attacks, "Attacks and Effects");
         mark("attacks");
         combatAnimations =
-            new CombatAnimationEditor(project_.get(), undo_, [this] { updateStatus(); });
+            editors.animations = new CombatAnimationEditor(project_.get(), undo_, [this] { updateStatus(); });
         mark("combatAnimations");
         connect(attacks, &AttackEditor::editAnimation, this,
-                [this, combatAnimations](int classId, int attackId) {
-                    workspaces_->setCurrentWidget(combatAnimations);
-                    combatAnimations->selectAttack(classId, attackId);
+                [this](int classId, int attackId) {
+                    navigateTo({"combatAnimation", classId, attackId, "attack"});
                 });
-        campaign = new CampaignEditor(project_.get(), undo_, [this] { updateStatus(); });
-        campaign->openWorkspace = [this](const EditLocation &target) { return registry_.open(target); };
+        campaign = editors.campaign = new CampaignEditor(project_.get(), undo_, [this] { updateStatus(); });
+        campaign->openWorkspace = [this](const EditLocation &target) { return openLocation(target); };
         mark("campaign");
         if (auto scenarios = campaign->scenarioEditor()) {
-            shops = scenarios->takeShops();
-            encounters = scenarios->takeEncounters();
+            shops = editors.shops = scenarios->takeShops();
+            encounters = editors.encounters = scenarios->takeEncounters();
             scenarios->detachGlobalClockRule();
         }
         storylineTabs = campaign->takeStorylineTabs();
@@ -538,43 +608,33 @@ void MainWindow::installProject(Project project) {
         workspaces_->addTab(combatAnimations, "Combat Animations");
 
     // 5. Sprites & Portraits (flattened 2-level tabs: pixel editors + Sprite & Effect Libraries)
-    auto libraryArtwork = new SpriteEditor(project_.get(), undo_, [this] { updateStatus(); });
+    auto libraryArtwork = editors.sprites = new SpriteEditor(project_.get(), undo_, [this] { updateStatus(); });
     if (rev0) {
-        auto effects = new EffectLibraryEditor(project_.get(), undo_, [this] { updateStatus(); });
+        auto effects = editors.effects = new EffectLibraryEditor(project_.get(), undo_, [this] { updateStatus(); });
         auto artwork = new QTabWidget;
         artwork->setObjectName("artWorkspace");
-        artwork->addTab(new PortraitEditor(project_.get(), undo_, [this] { updateStatus(); }),
+        artwork->addTab(editors.portraits = new PortraitEditor(project_.get(), undo_, [this] { updateStatus(); }),
                         "Portraits");
-        artwork->addTab(new ArmyEditor(project_.get(), undo_, [this] { updateStatus(); }),
+        artwork->addTab(editors.army = new ArmyEditor(project_.get(), undo_, [this] { updateStatus(); }),
                         "Army sprites");
-        artwork->addTab(new ArtEditor(project_.get(), undo_, [this] { updateStatus(); }),
+        artwork->addTab(editors.icons = new ArtEditor(project_.get(), undo_, [this] { updateStatus(); }),
                         "Item icons");
-        artwork->addTab(new CategoryIconEditor(project_.get(), undo_, [this] { updateStatus(); }),
+        artwork->addTab(editors.category = new CategoryIconEditor(project_.get(), undo_, [this] { updateStatus(); }),
                         "Class category icons");
-        auto captions = new AttackCaptionEditor(project_.get(), undo_, [this] { updateStatus(); });
+        auto captions = editors.captions = new AttackCaptionEditor(project_.get(), undo_, [this] { updateStatus(); });
         artwork->addTab(captions, "Battle name banners");
         if (attacks) {
             connect(attacks, &AttackEditor::editCaption, this,
-                    [this, artwork, captions](int id) {
-                        workspaces_->setCurrentWidget(artwork);
-                        artwork->setCurrentWidget(captions);
-                        captions->selectAttack(id);
-                    });
+                    [this](int id) { navigateTo({"attackCaptions", id}); });
             connect(captions, &AttackCaptionEditor::openAttack, this,
-                    [this, attacks](int id) {
-                        workspaces_->setCurrentWidget(attacks);
-                        attacks->selectAttack(id);
-                    });
+                    [this](int id) { navigateTo({"attacks", id}); });
         }
-        artwork->addTab(new CombatEditor(project_.get(), undo_, [this] { updateStatus(); }),
+        artwork->addTab(editors.combat = new CombatEditor(project_.get(), undo_, [this] { updateStatus(); }),
                         "Shared actor sprites");
         artwork->addTab(libraryArtwork, "Sprite library");
         artwork->addTab(effects, "Effect library");
         connect(effects, &EffectLibraryEditor::editArtwork, this,
-                [artwork, libraryArtwork](const QString &id) {
-                    libraryArtwork->selectAsset(id);
-                    artwork->setCurrentWidget(libraryArtwork);
-                });
+                [this](const QString &id) { navigateTo({"sprites", -1, -1, id}); });
         workspaces_->addTab(artwork, "Sprites and Portraits");
     } else {
         workspaces_->addTab(libraryArtwork, "Sprites and Portraits");
@@ -590,12 +650,12 @@ void MainWindow::installProject(Project project) {
 
     // 7. Story and Cutscenes (Flow, Branches, Event rows, Cutscenes, Dialogue, Story Flags)
     if (storylineTabs) {
-        if (auto cutscenes = storylineTabs->findChild<CutsceneEditor *>())
-            if (auto dialogue = cutscenes->takeDialogueTab())
+        if (auto cutscenes = editors.scenes = campaign->cutsceneEditor())
+            if (auto dialogue = editors.dialogue = cutscenes->takeDialogueTab())
                 storylineTabs->addTab(dialogue, "Dialogue");
         mark("storyline.dialogue");
         storylineTabs->addTab(
-            new StoryFlagsEditor(
+            editors.flags = new StoryFlagsEditor(
                 project_.get(), undo_, [this] { updateStatus(); },
                 [this](const EditLocation &loc) { navigateTo(loc); }),
             "Story Flags");
@@ -607,7 +667,7 @@ void MainWindow::installProject(Project project) {
     // 8. Names and Descriptions (top-level naming & descriptions hub)
     if (rev0) {
         workspaces_->addTab(
-            new NamesTextEditor(
+            editors.names = new NamesTextEditor(
                 project_.get(), undo_, [this] { updateStatus(); }, nullptr,
                 [this](const EditLocation &loc) { navigateTo(loc); }),
             "Names and Descriptions");
@@ -616,24 +676,28 @@ void MainWindow::installProject(Project project) {
 
     // 9. Rules and Balance
     workspaces_->addTab(
-        new ToolsEditor(project_.get(), undo_, [this] { updateStatus(); }, nullptr, !rev0),
+        editors.tools = new ToolsEditor(project_.get(), undo_, [this] { updateStatus(); }, nullptr, !rev0),
         "Rules and Balance");
+    if (!rev0) {
+        editors.names = editors.tools->names();
+        editors.movement = editors.tools->movementTypes();
+    }
     mark("tools");
 
     // 9. Playtest and Saves
     if (rev0) {
         auto playtestWorkspace = new QTabWidget;
         playtestWorkspace->setObjectName("playtestWorkspace");
-        auto testing = new TestingEditor(project_->rom().sourcePath(), nullptr, true);
+        auto testing = editors.testing = new TestingEditor(project_->rom().sourcePath(), nullptr, true);
         playtestWorkspace->addTab(testing, "Quick Playtest");
-        auto save = new SaveEditor(project_.get());
+        auto save = editors.save = new SaveEditor(project_.get());
         undoGroup_->addStack(save->undoStack());
         connect(save, &SaveEditor::changed, this, &MainWindow::updateStatus);
         playtestWorkspace->addTab(save, "Save and Army Editor");
         connect(playtestWorkspace, &QTabWidget::currentChanged, this,
                 &MainWindow::updateActiveUndoStack);
         workspaces_->addTab(playtestWorkspace, "Playtest and Saves");
-        if (auto cutscenes = workspaces_->findChild<CutsceneEditor *>())
+        if (auto cutscenes = editors.scenes)
             cutscenes->setSaveProvider([save]() -> const SaveDocument * {
                 return save->document() ? &*save->document() : nullptr;
             });
@@ -663,13 +727,8 @@ void MainWindow::installProject(Project project) {
             QSettings().setValue(testBuildSettingsKey_, path);
             testing->setBuildPath(path);
         });
-        for (auto widget : workspaces_->findChildren<QWidget *>())
-            if (auto scenario = dynamic_cast<ScenarioEditor *>(widget))
-                scenario->testScenario = [this, playtestWorkspace, testing](int key) {
-                    workspaces_->setCurrentWidget(playtestWorkspace);
-                    playtestWorkspace->setCurrentWidget(testing);
-                    testing->selectScenario(key);
-                };
+        if (auto scenario = campaign->scenarioEditor())
+            scenario->testScenario = [this](int key) { navigateTo({"playtest", key}); };
         connect(testing, &TestingEditor::editDefaultArmy, this,
                 [this, playtestWorkspace, save, testing](const QByteArray &bytes) {
                     auto returnToTesting = [this, playtestWorkspace, testing] {
@@ -691,13 +750,37 @@ void MainWindow::installProject(Project project) {
     mark("playtest");
     for (auto drafts : workspaces_->findChildren<PendingEdits *>())
         connect(drafts, &PendingEdits::changed, this, &MainWindow::updateStatus);
-    registerWorkspaces();
+    for (int i = 0; i < workspaces_->count(); ++i)
+        workspaces_->setTabToolTip(i, workspaces_->tabText(i));
+    registerWorkspaces(editors);
+    recordWorkspace();
     buildNavigateMenu();
     updateStatus();
     mark("finalize");
     if (prof)
         std::fprintf(stderr, "[profile] installProject.TOTAL=%lldms\n", totalTimer.elapsed());
 }
+void MainWindow::updateUndoLabels() {
+    const auto stack = undoGroup_->activeStack();
+    auto field = qobject_cast<QLineEdit *>(localUndoField_.data());
+    auto text = qobject_cast<QPlainTextEdit *>(localUndoField_.data());
+    const bool local = stack && ((field && !field->isReadOnly()) || (text && !text->isReadOnly()));
+    const QString scope = local ? "Local draft" : stack == undo_ ? "Project" : "Save document";
+    undoTarget_->setText(stack ? scope + " Undo" : "Save Undo paused for pending squad edits");
+    undoAction_->setToolTip(local ? "Undo typing in the current field."
+                            : stack == undo_ ? "Project history retains up to 128 operations."
+                                             : "Undo the last edit to the save document.");
+    auto label = [&](const QString &command) {
+        return local || command.isEmpty() ? scope : scope + " · " + command;
+    };
+    undoAction_->setText("&Undo " + label(undoGroup_->undoText()));
+    redoAction_->setText("&Redo " + label(undoGroup_->redoText()));
+    undoAction_->setEnabled(local ? (field ? field->isUndoAvailable() : text->document()->isUndoAvailable())
+                                  : undoGroup_->canUndo());
+    redoAction_->setEnabled(local ? (field ? field->isRedoAvailable() : text->document()->isRedoAvailable())
+                                  : undoGroup_->canRedo());
+}
+
 void MainWindow::updateActiveUndoStack() {
     auto activePage = workspaces_->currentWidget();
     while (auto subTabs = qobject_cast<QTabWidget *>(activePage))
@@ -1380,17 +1463,7 @@ QWidget *MainWindow::createRecordWorkspace(Table table) {
         });
         connect(promotion, &PromotionEditor::editFamilyIconRequested, this,
                 [this](int family, int icon, bool create) {
-                    auto artwork = workspaces_->findChild<QTabWidget *>("artWorkspace");
-                    auto editor = workspaces_->findChild<CategoryIconEditor *>();
-                    if (!artwork || !editor)
-                        return;
-                    workspaces_->setCurrentWidget(artwork);
-                    artwork->setCurrentWidget(editor);
-                    editor->selectFamily(family);
-                    if (icon)
-                        editor->selectCategory(icon);
-                    if (create)
-                        editor->createIcon(family);
+                    navigateTo({"categoryIcon", icon, family, create ? "create" : "family"});
                 });
         auto scroll = new QScrollArea;
         scroll->setWidgetResizable(true);
@@ -1629,6 +1702,7 @@ QWidget *MainWindow::createRecordWorkspace(Table table) {
         columns->setCurrentIndex(columns->findData("Stats"));
     }
     if (setup) sections->setCurrentIndex(sections->findText("Overview"));
+    records_[tableKey(table)] = {grid, search, sections, promotion, effects};
     grid->selectRow(1);
     return page;
 }
@@ -1849,10 +1923,7 @@ void MainWindow::compileRom(const QString &path, int testChoice) {
         review.exec();
     });
     connect(progress, &RomBuildDialog::testRequested, this, [this] {
-        if (auto testing = workspaces_->findChild<TestingEditor *>()) {
-            testing->findChild<QComboBox *>("testingSourceMode")->setCurrentIndex(1);
-            workspaces_->setCurrentWidget(testing);
-        }
+        navigateTo({"playtest", -1, -1, "existingRom"});
     });
     progress->show();
     const auto notify = progress->progressCallback();
@@ -1919,11 +1990,12 @@ void MainWindow::updateStatus() {
     const int draftCount = EditStatusRegistry(workspaces_).entries.size();
     if (auto testing = workspaces_->findChild<TestingEditor *>())
         testing->setProjectRevision(projectRevision_, draftCount > 0);
-    auto pending = findChild<QAction *>("pendingProjectChanges");
-    pending->setVisible(draftCount > 0);
-    pending->setText(QString("Pending changes (%1)").arg(draftCount));
+    pendingAction_->setVisible(draftCount > 0);
+    pendingAction_->setEnabled(draftCount > 0 && !loading_);
+    pendingAction_->setText(QString("Pending changes (%1)").arg(draftCount));
+    pendingAction_->setIconText(QString("Pending (%1)").arg(draftCount));
     findChild<QAction *>("reviewProjectChanges")->setEnabled(bool(project_));
-    findChild<QAction *>("whereUsed")->setEnabled(bool(project_));
+    updateNavigation();
     if (quickNavigateAction_)
         quickNavigateAction_->setEnabled(bool(project_) && !loading_);
     summary_->setText(project_ ? QString("  US Rev %1  ·  %2 changed records")

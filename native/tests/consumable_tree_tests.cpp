@@ -1,5 +1,7 @@
 #include "app/consumable_editor.h"
 #include "app/theme.h"
+#include "app/consumable_tree_dialog.h"
+#include "app/pending_edits.h"
 #include "engine/consumable_tree.h"
 #include "engine/consumable_tree_runtime.h"
 #include "engine/consumable_visual.h"
@@ -268,6 +270,55 @@ class ConsumableTreeTests : public QObject {
             QCOMPARE(ConsumableTree::label(effect), it.value().first);
         }
     }
+    void isolatedDraftAndStep() {
+        const auto path = qEnvironmentVariable("LORDLY_TEST_ROM");
+        if (path.isEmpty()) QSKIP("Private ROM required");
+        auto project = Project::fromRom(Rom::open(path));
+        project.loadConsumableEffects();
+        project.loadTexts();
+        QUndoStack undo;
+        ConsumableEditor editor(&project, &undo, [] {});
+        editor.selectConsumable(1);
+        editor.setAdvancedVisible(true);
+        editor.show();
+        const auto before = project.manifest();
+        const auto models = project.consumableEffects()->models();
+        auto amount = editor.findChild<QSpinBox *>("effectMinimum");
+        amount->setValue(123);
+        for (auto name : {"editConsumableVisual", "assignConsumableUse"}) {
+            bool opened = false;
+            QTimer::singleShot(0, &editor, [&] {
+                if (auto dialog = qobject_cast<QDialog *>(QApplication::activeModalWidget())) {
+                    opened = true;
+                    dialog->reject();
+                }
+            });
+            editor.findChild<QPushButton *>(name)->click();
+            QVERIFY(opened);
+            QCOMPARE(undo.index(), 0);
+            QCOMPARE(project.manifest(), before);
+            QCOMPARE(pendingEdits(&editor).size(), 1);
+            QCOMPARE(amount->value(), 123);
+        }
+        auto kind = editor.findChild<QComboBox *>("itemEffectKind");
+        kind->setCurrentIndex(kind->findData("fatigue"));
+        emit kind->activated(kind->currentIndex());
+        editor.findChild<QSpinBox *>("itemEffectMinimum")->setValue(17);
+        const auto effect = project.consumableEffects()->tree(1).first().toObject()["then"]
+                                .toArray().first().toObject();
+        QCOMPARE(effect["type"].toString(), "fatigue");
+        QCOMPARE(effect["minimum"].toInt(), 17);
+        QCOMPARE(project.consumableEffects()->models(), models);
+        editor.selectConsumable(2);
+        amount->setValue(142);
+        editor.selectConsumable(1);
+        QCOMPARE(amount->value(), 123);
+        QCOMPARE(pendingEdits(&editor).size(), 2);
+        editor.findChild<QPushButton *>("effectDiscard")->click();
+        QCOMPARE(pendingEdits(&editor).size(), 1);
+        editor.selectConsumable(2);
+        QCOMPARE(amount->value(), 142);
+    }
     void addAtSelectedBranch() {
         const auto path = qEnvironmentVariable("LORDLY_TEST_ROM");
         if (path.isEmpty()) QSKIP("Private ROM not supplied");
@@ -288,8 +339,8 @@ class ConsumableTreeTests : public QObject {
         const auto displayed = tree->topLevelItem(0)->child(0)->child(0)->child(0)->text(0);
         QVERIFY(displayed.startsWith("Change luck by "));
         QCOMPARE(tree->itemWidget(tree->topLevelItem(0), 1), nullptr);
-        QVERIFY(tree->itemWidget(tree->topLevelItem(0)->child(0)->child(0), 1) != nullptr);
-        QVERIFY(tree->itemWidget(tree->topLevelItem(0)->child(0)->child(1), 1) != nullptr);
+        QVERIFY(tree->itemWidget(tree->topLevelItem(0)->child(0)->child(0), 1) == nullptr);
+        QVERIFY(tree->itemWidget(tree->topLevelItem(0)->child(0)->child(1), 1) == nullptr);
         tree->setCurrentItem(tree->topLevelItem(0)->child(0));
         QCOMPARE(add->text(), QString("+ Add Effect"));
         QCOMPARE(addIf->text(), QString("+ Add IF / ELSE"));
@@ -302,7 +353,9 @@ class ConsumableTreeTests : public QObject {
         amount->setValue(17);
         tree->setCurrentItem(tree->topLevelItem(0)->child(0)->child(0));
         QCOMPARE(addIf->text(), QString("+ Add IF / ELSE"));
-        addIf->click();
+        tree->setFocus();
+        QCoreApplication::processEvents();
+        QTest::keyClick(tree, Qt::Key_Insert, Qt::ShiftModifier);
         add->click();
         amount->setValue(45);
         tree->setCurrentItem(tree->topLevelItem(0)->child(0)->child(0)->child(3)->child(1));
@@ -375,6 +428,15 @@ class ConsumableTreeTests : public QObject {
         QCOMPARE(cond["value"].toInt(), 40);
         QCOMPARE(cond["not"].toBool(), true);
         QCOMPARE(wrapped[0].toObject()["then"].toArray(), QJsonArray{heal});
+        QTimer::singleShot(0, &editor, [] {
+            auto dialog = qobject_cast<QDialog *>(QApplication::activeModalWidget());
+            for (auto button : dialog->findChildren<QPushButton *>())
+                if (button->text() == "Keep THEN") {
+                    button->click();
+                    return;
+                }
+            dialog->reject();
+        });
         unwrap->click();
         QCOMPARE(project.consumableEffects()->tree(2), QJsonArray{heal});
         undo.undo();
@@ -407,7 +469,12 @@ class ConsumableTreeTests : public QObject {
         QVERIFY(!dropEffect(tree, nestedRow, when));
         QVERIFY(!dropEffect(tree, origin, nestedRow->child(0)->child(0)));
         QCOMPARE(undo.count(), 0);
-        QVERIFY(dropEffect(tree, origin, nestedRow->child(1)));  // Empty nested ELSE.
+        const auto identity = origin->data(0, ConsumableIdentityRole);
+        QVERIFY(identity.isValid());
+        QVERIFY(dropEffect(tree, origin, nestedRow->child(1)));
+        QCOMPARE(tree->currentItem()->data(0, ConsumableIdentityRole), identity);
+        QCOMPARE(tree->currentItem()->data(0, Qt::UserRole).value<QList<int>>(),
+                 (QList<int>{0, 0, 0, 1, 0}));
         auto withEffect = [&](bool inElse) {
             auto inner = nested;
             inner[inElse ? "else" : "then"] = inElse ? QJsonArray{heal} : QJsonArray{strength, heal};
@@ -419,8 +486,16 @@ class ConsumableTreeTests : public QObject {
         QCOMPARE(undo.count(), 1);
         undo.undo();
         QCOMPARE(project.consumableEffects()->tree(19), initial);
-        undo.redo();
+        tree->setCurrentItem(tree->topLevelItem(0)->child(0));
+        const auto buttonId = tree->currentItem()->data(0, ConsumableIdentityRole);
+        auto destination = editor.findChild<QComboBox *>("itemMoveDestination");
+        destination->setCurrentIndex(destination->findText("IF 2 THEN / IF 1 ELSE"));
+        QVERIFY(destination->currentIndex() >= 0);
+        editor.findChild<QPushButton *>("itemMoveToBranch")->click();
+        QCOMPARE(tree->currentItem()->data(0, ConsumableIdentityRole), buttonId);
+        QCOMPARE(project.consumableEffects()->tree(19), withEffect(true));
         auto inner = tree->topLevelItem(0)->child(0)->child(0)->child(0);
+        QCOMPARE(tree->currentItem(), inner->child(1)->child(0));
         auto effect = inner->child(1)->child(0);
         QVERIFY(dropEffect(tree, effect, inner->child(0)));
         QCOMPARE(project.consumableEffects()->tree(19), withEffect(false));
@@ -434,7 +509,7 @@ class ConsumableTreeTests : public QObject {
         nestedRow = when->child(0)->child(0)->child(0);
         QVERIFY(!dropEffect(tree, nestedRow->child(0)->child(1), when));
         QCOMPARE(project.consumableEffects()->tree(19), withEffect(false));
-        // Applying a pending native amount rebuilds the overview during the drop.
+        // The moved effect carries this item’s draft. Its ROM value remains pending.
         editor.selectConsumable(1);
         editor.setAdvancedVisible(true);
         editor.findChild<QSpinBox *>("effectMinimum")->setValue(123);
@@ -445,6 +520,52 @@ class ConsumableTreeTests : public QObject {
         QCOMPARE(moved["else"].toArray().size(), 1);
         QCOMPARE(moved["else"].toArray().at(0).toObject()["minimum"].toInt(), 123);
         QCOMPARE(moved["else"].toArray().at(0).toObject()["maximum"].toInt(), 123);
+    }
+    void unwrapBranches() {
+        const auto path = qEnvironmentVariable("LORDLY_TEST_ROM");
+        if (path.isEmpty()) QSKIP("Private ROM required");
+        auto project = Project::fromRom(Rom::open(path));
+        project.loadConsumableEffects();
+        const QJsonArray yes{ConsumableTree::action("strength")};
+        const QJsonArray no{QJsonObject{{"type", "if"}, {"condition", ConsumableTree::condition("dead")},
+                                        {"then", QJsonArray{ConsumableTree::action("revive")}},
+                                        {"else", QJsonArray{}}}};
+        const QJsonArray original{QJsonObject{{"type", "if"}, {"condition", ConsumableTree::condition("alive")},
+                                              {"then", yes}, {"else", no}}};
+        auto effects = *project.consumableEffects();
+        effects.setTree(2, original);
+        project.setConsumableEffects(effects.json());
+        QUndoStack undo;
+        ConsumableEditor editor(&project, &undo, [] {});
+        editor.selectConsumable(2);
+        editor.show();
+        auto tree = editor.findChild<QTreeWidget *>("consumableTreeOverview");
+        for (const QString choice : {"Cancel", "Keep THEN", "Keep ELSE", "Remove both"}) {
+            tree->setCurrentItem(tree->topLevelItem(0)->child(0));
+            bool clicked = false;
+            QString preview;
+            QTimer::singleShot(0, &editor, [&] {
+                auto dialog = qobject_cast<QDialog *>(QApplication::activeModalWidget());
+                preview = dialog->findChild<QLabel *>("consumableUnwrapPreview")->text();
+                for (auto button : dialog->findChildren<QPushButton *>())
+                    if (button->text().remove('&') == choice) {
+                        clicked = true;
+                        button->click();
+                        return;
+                    }
+                dialog->reject();
+            });
+            editor.findChild<QPushButton *>("itemUnwrapIf")->click();
+            QVERIFY(clicked);
+            QVERIFY(preview.contains("Keep THEN removes 3") && preview.contains("Keep ELSE removes 2")
+                    && preview.contains("Remove both removes 4"));
+            QCOMPARE(project.consumableEffects()->tree(2),
+                     choice == "Cancel" ? original : choice == "Keep THEN" ? yes
+                     : choice == "Keep ELSE" ? no : QJsonArray{});
+            if (choice != "Cancel")
+                undo.undo();
+            QCOMPARE(project.consumableEffects()->tree(2), original);
+        }
     }
     void visualConversion() {
         QImage input(64, 32, QImage::Format_RGBA8888);
@@ -513,21 +634,47 @@ class ConsumableTreeTests : public QObject {
         QTimer::singleShot(0, [&] {
             auto d = qobject_cast<QDialog *>(QApplication::activeModalWidget());
             QVERIFY(d);
-            QTimer::singleShot(0, [&] {
-                auto picker = qobject_cast<QDialog *>(QApplication::activeModalWidget());
-                QVERIFY(picker);
-                QVERIFY(picker->findChild<QListWidget *>("effectLibrarySources")->isVisible());
+            auto pick = [&] {
                 QTimer::singleShot(0, [&] {
-                    auto rom = qobject_cast<QDialog *>(QApplication::activeModalWidget());
-                    QVERIFY(rom);
-                    QCOMPARE(rom->objectName(), QString("romArtImport"));
-                    rom->findChild<QTabWidget *>()->setCurrentIndex(1);
-                    rom->findChild<QComboBox *>("romArtCategory")->setCurrentIndex(1);
-                    rom->findChild<QListWidget *>("romArtList")->setCurrentRow(0);
-                    rom->findChild<QPushButton *>("romArtImportSelected")->click();
+                    auto picker = qobject_cast<QDialog *>(QApplication::activeModalWidget());
+                    QVERIFY(picker);
+                    QVERIFY(picker->findChild<QListWidget *>("effectLibrarySources")->isVisible());
+                    QTimer::singleShot(0, [&] {
+                        auto rom = qobject_cast<QDialog *>(QApplication::activeModalWidget());
+                        QVERIFY(rom);
+                        QCOMPARE(rom->objectName(), QString("romArtImport"));
+                        rom->findChild<QTabWidget *>()->setCurrentIndex(1);
+                        rom->findChild<QComboBox *>("romArtCategory")->setCurrentIndex(1);
+                        rom->findChild<QListWidget *>("romArtList")->setCurrentRow(0);
+                        rom->findChild<QPushButton *>("romArtImportSelected")->click();
+                    });
+                    picker->findChild<QPushButton *>("itemUseOtherRomArt")->click();
                 });
-                picker->findChild<QPushButton *>("itemUseOtherRomArt")->click();
-            });
+            };
+            pick();
+            auto frames = d->findChild<QListWidget *>("itemVisualFrames");
+            auto pixels = [frames](int row) {
+                return frames->item(row)->icon().pixmap(96, 96).toImage();
+            };
+            QList<QImage> originals;
+            for (int n = 0; n < 4; ++n)
+                originals << pixels(n);
+            auto cleanup = qScopeGuard([d] { d->reject(); });
+            d->findChild<QPushButton *>("itemVisualReplaceFrame")->click();
+            QVERIFY(pixels(0) != originals[0]);
+            for (int n = 0; n < 4; ++n)
+                QCOMPARE(frames->item(n)->text().contains("changed"), pixels(n) != originals[n]);
+            auto revert = d->findChild<QPushButton *>("itemVisualUndoFrame");
+            QVERIFY(revert->isEnabled());
+            revert->click();
+            for (int n = 0; n < 4; ++n) {
+                QCOMPARE(pixels(n), originals[n]);
+                QVERIFY(!frames->item(n)->text().contains("changed"));
+            }
+            QCOMPARE(d->findChild<QDialogButtonBox *>()->button(QDialogButtonBox::Ok)->text(),
+                     "Apply animation");
+            cleanup.dismiss();
+            pick();
             d->findChild<QPushButton *>("itemVisualImportSequence")->click();
             QCOMPARE(p.manifest(), before);
             d->findChild<QLineEdit *>("itemVisualName")->setText("Imported item artwork");

@@ -597,6 +597,7 @@ void SpriteEditor::addAsset(SpriteAsset asset) {
     });
 }
 void SpriteEditor::selectAsset(const QString &id) {
+    search_->clear();
     project_->sprites().asset(id);
     selected_ = id;
     refresh();

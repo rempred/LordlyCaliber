@@ -376,6 +376,8 @@ void StoryFlagsEditor::applyFilter() {
     if ((table_->currentRow() < 0 || table_->isRowHidden(table_->currentRow())) &&
         firstVisible >= 0) {
         table_->setCurrentCell(firstVisible, 0);
+    } else if (firstVisible < 0) {
+        table_->setCurrentCell(-1, -1);
     }
 }
 

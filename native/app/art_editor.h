@@ -17,6 +17,7 @@ class ArtEditor : public QWidget {
     ArtEditor(Project *, QUndoStack *, std::function<void()> changed, QWidget *parent = nullptr);
     ~ArtEditor() override;
     void selectIcon(quint16);
+    QListWidget *catalog() const { return icons_; }
     void assignImage(const QImage &, bool matchPalette = true, int alphaThreshold = 128);
     QString copyToLibrary();
     void exportImage(const QString &) const;

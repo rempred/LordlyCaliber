@@ -372,6 +372,7 @@ void CombatEditor::guarded(const std::function<void()> &action) {
     }
 }
 void CombatEditor::selectBinding(const QString &id, int child) {
+    search_->clear();
     project_->combatArtwork()->original(id).materialize(child);
     selected_ = id;
     child_ = child;

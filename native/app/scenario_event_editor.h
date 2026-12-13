@@ -31,6 +31,7 @@ class ScenarioEventEditor : public QWidget {
     void selectLocation(int location);
     void showAllRows();
     void setSingleScenarioMode(bool single);
+    QComboBox *programPicker() const { return rows_; }
     void selectEventRow(int row, int offset = -1);
     void selectEventRule(int row, int offset = -1, QString authoredId = {});
     void openTownCutsceneDraft(int siteTarget, const QString &siteName);

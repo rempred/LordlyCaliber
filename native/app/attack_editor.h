@@ -25,6 +25,9 @@ class AttackEditor : public QWidget {
   public:
     AttackEditor(Project *, QUndoStack *, std::function<void()>, QWidget *parent = nullptr);
     void selectAttack(int);
+    QListWidget *catalog() const { return list_; }
+    QLineEdit *searchField() const { return search_; }
+    QComboBox *categoryFilter() const { return categoryFilter_; }
   signals:
     void editCaption(int attackId);
     void editAnimation(int classId, int attackId);

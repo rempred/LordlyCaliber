@@ -356,6 +356,7 @@ QString ArmyEditor::modelName(int model) const {
            (users.size() > 1 ? QString(" +%1").arg(users.size() - 1) : QString());
 }
 void ArmyEditor::selectModel(int atlas, int model, int palette) {
+    search_->clear();
     if (!project_->armyArtwork())
         throw Error("Army artwork is unavailable");
     project_->armyArtwork()->words(atlas, model, palette);
@@ -367,6 +368,7 @@ void ArmyEditor::selectModel(int atlas, int model, int palette) {
     refresh();
 }
 void ArmyEditor::selectClass(int id, int facing, int palette) {
+    search_->clear();
     const auto classes = project_->classData();
     if (id < 0 || id >= classes.entries().size() || facing < 0 || facing > 1)
         throw Error("Invalid Army class or facing");

@@ -31,7 +31,8 @@ QVector<PendingEdit> pendingEdits(QWidget *root) {
 }
 
 bool resolvePendingEdits(QWidget *root, const QString &operation,
-                         const std::function<void(const EditLocation &)> &navigate) {
+                         const std::function<void(const EditLocation &)> &navigate,
+                         const EditLocation &preferred) {
     EditStatusRegistry status(root);
     if (status.entries.isEmpty())
         return true;
@@ -68,7 +69,15 @@ bool resolvePendingEdits(QWidget *root, const QString &operation,
             if (!entry.explanation.isEmpty()) text += "\n" + entry.explanation;
             list->addItem(text);
         }
-        list->setCurrentRow(0);
+        int selected = 0;
+        for (int i = 0; i < status.entries.size(); ++i) {
+            const auto &where = status.entries[i].location;
+            if (where.editor == preferred.editor && where.id == preferred.id) {
+                selected = i;
+                break;
+            }
+        }
+        list->setCurrentRow(selected);
         apply->setEnabled(!status.entries.isEmpty() && status.entries.first().kind != EditStatusKind::Invalid);
         discard->setEnabled(std::all_of(status.panels.begin(), status.panels.end(),
                                         [](auto panel) { return bool(panel->discard); }));

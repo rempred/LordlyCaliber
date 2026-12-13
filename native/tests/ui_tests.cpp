@@ -599,10 +599,21 @@ class UiTests : public QObject {
         auto canvas=editor.findChild<QWidget *>("campaignMapCanvas");QVERIFY(canvas);
         const auto before=canvas->grab().toImage(),originalBackground=CampaignMap::artworkImage(project.campaignMap()->backgroundBytes(),{512,320},256);
         QTemporaryDir files;
+        auto chooseFile = [](QFileDialog *dialog, const QString &path) {
+            // A focused filename field can retain the previous export name after selectFile().
+            auto field = dialog->findChild<QLineEdit *>("fileNameEdit");
+            if (!field) {
+                dialog->reject();
+                QFAIL("Missing non-native file picker");
+            }
+            field->setText(QDir::toNativeSeparators(path));
+            QMetaObject::invokeMethod(dialog, "accept");
+        };
         auto exportPng=[&](const QString &path){
             QTimer choose;choose.setInterval(20);connect(&choose,&QTimer::timeout,&editor,[&]{
                 if(auto dialog=qobject_cast<QFileDialog *>(QApplication::activeModalWidget())){
-                    choose.stop();dialog->selectFile(path);QMetaObject::invokeMethod(dialog,"accept");
+                    choose.stop();
+                    chooseFile(dialog, path);
                 }
             });
             choose.start();editor.findChild<QPushButton *>("campaignExportArtwork")->click();choose.stop();
@@ -615,7 +626,8 @@ class UiTests : public QObject {
         QImage red(512,320,QImage::Format_RGBA8888);red.fill(QColor(255,0,0));QVERIFY(red.save(png));
         QTimer picker;picker.setInterval(20);connect(&picker,&QTimer::timeout,&editor,[&]{
             auto active=QApplication::activeModalWidget();
-            if(auto dialog=qobject_cast<QFileDialog *>(active)){dialog->selectFile(png);QMetaObject::invokeMethod(dialog,"accept");}
+            if (auto dialog = qobject_cast<QFileDialog *>(active))
+                chooseFile(dialog, png);
             else if(active && active->objectName()=="campaignBackgroundImport"){picker.stop();qobject_cast<QDialog *>(active)->accept();}
         });
         picker.start();editor.findChild<QPushButton *>("campaignReplaceArtwork")->click();picker.stop();
@@ -2449,7 +2461,7 @@ QVERIFY(editor.grab().save("campaign-world-map.png"));
         const auto changelog = after[3].toString();
         QVERIFY2(changelog.contains("Knight (ID 5)\n  - Stats / STR base: 70 → 301") &&
                  changelog.contains("Berserker (ID 6)\n  - Stats / STR base: 70 → 302") &&
-                 changelog.contains("round_trip (asm, enabled)") &&
+                 changelog.contains("round_trip (asm, ROM 0x2831e0 · RAM 0x80227210, enabled)") &&
                  changelog.contains("CLI edits") && changelog.contains("Added assembly patch"),
                  qPrintable(changelog));
     }
@@ -3063,8 +3075,12 @@ QVERIFY(editor.grab().save("campaign-world-map.png"));
             QVERIFY(selected);
             QCOMPARE(project.sprites().assets().size(), 1);
             const auto asset = project.sprites().assets().first();
-            QCOMPARE(asset.frames.first().layers.first().image,
-                     IconArtwork::load(project.rom()).image(1));
+            auto expected = IconArtwork::load(project.rom()).image(1);
+            expected.setColorSpace(QColorSpace::SRgb);
+            const auto &imported = asset.frames.first().layers.first().image;
+            QCOMPARE(imported.colorSpace(), expected.colorSpace());
+            QCOMPARE(imported.convertToFormat(QImage::Format_RGBA8888),
+                     expected.convertToFormat(QImage::Format_RGBA8888));
             undo.undo();
             QVERIFY(project.sprites().assets().isEmpty());
             undo.redo();
@@ -3312,7 +3328,7 @@ QVERIFY(editor.grab().save("campaign-world-map.png"));
         QVERIFY(window.openProjectFile(report));
         qInfo()<<"Opened report in MainWindow";
         auto testing=window.findChild<TestingEditor *>();QVERIFY(testing);
-        window.findChild<QTabWidget *>()->setCurrentWidget(testing);
+        window.navigateTo({"playtest"});
         QTRY_VERIFY_WITH_TIMEOUT(testing->ready(),30000);
         qInfo()<<"Testing ready";
         bool launched=false;
@@ -3390,7 +3406,7 @@ QVERIFY(editor.grab().save("campaign-world-map.png"));
             window.loadRom(path);
             QTRY_VERIFY_WITH_TIMEOUT(window.findChild<TestingEditor *>(), 30000);
             auto testing = window.findChild<TestingEditor *>();
-            window.findChild<QTabWidget *>()->setCurrentWidget(testing);
+            window.navigateTo({"playtest"});
             QTRY_VERIFY_WITH_TIMEOUT(testing->ready(), 30000);
             testing->setLauncher([&](const Rom &rom, const QString &romPath, const QString &,
                                      const QByteArray &save, const QString &, bool merge,
@@ -3483,7 +3499,7 @@ QVERIFY(editor.grab().save("campaign-world-map.png"));
             window.navigateTo({"consumables", 1});
             auto amount = window.findChild<QSpinBox *>("effectMinimum");
             amount->setValue(amount->value() + 1);
-            window.findChild<QTabWidget *>()->setCurrentWidget(testing);
+            window.navigateTo({"playtest"});
             bool prompted = false;
             QTimer::singleShot(0, &window, [&] {
                 if (auto dialog = window.findChild<QDialog *>("pendingEditsDialog")) {
@@ -3772,12 +3788,14 @@ QVERIFY(editor.grab().save("campaign-world-map.png"));
             QTRY_VERIFY_WITH_TIMEOUT(window.findChild<TestingEditor *>() != nullptr, 30000);
             auto seeder = window.findChild<TestingEditor *>();
             auto save = window.findChild<SaveEditor *>();
-            auto tabs = window.findChild<QTabWidget *>();
-            QVERIFY(save);
-            QVERIFY(tabs);
-            QCOMPARE(tabs->tabText(tabs->count() - 1), QString("Art Library"));
+            auto tabs = window.findChild<QTabWidget *>("playtestWorkspace");
+            auto art = window.findChild<QTabWidget *>("artWorkspace");
+            QVERIFY(save && tabs && art);
+            QCOMPARE(tabs->tabText(tabs->indexOf(save)), QString("Save and Army Editor"));
+            QCOMPARE(art->tabText(art->indexOf(window.findChild<SpriteEditor *>())), QString("Sprite library"));
             QVERIFY(window.findChild<QLabel *>("storylineWipBadge"));
-            tabs->setCurrentWidget(seeder);
+            window.navigateTo({"playtest"});
+            QCOMPARE(tabs->currentWidget(), seeder);
             QTRY_VERIFY_WITH_TIMEOUT(seeder->ready(), 30000);
             QCOMPARE(seeder->findChild<QTreeWidget *>("seederMissions")->topLevelItemCount(), 58);
             defaultPath = seeder->defaultArmyPath();
@@ -5741,6 +5759,8 @@ QVERIFY(editor.grab().save("campaign-world-map.png"));
             const auto rom=Rom::open(path);auto project=Project::fromRom(rom);QUndoStack undo;
             CutsceneEditor cutscenes(rom,nullptr,&project,&undo,[]{});
             QTRY_VERIFY(cutscenes.findChild<QListWidget *>("cutsceneScenes")->count()>0);
+            cutscenes.resize(1300, 900);
+            cutscenes.show();
             AnimationEditor edits(&project,&undo,[]{});
             AnimationOverrideEditor overrides(&project,&undo,[]{});
             RecordModel classEditor(&project,Table::Classes,&undo);
@@ -5749,7 +5769,15 @@ QVERIFY(editor.grab().save("campaign-world-map.png"));
             kind->setCurrentIndex(1);bank->setCurrentIndex(bank->findData(2));
             auto position=inspector->findChild<QSpinBox *>("actorPosition");position->setValue(1);
             auto view=inspector->findChild<QGraphicsView *>("actorCanvas");
-            auto flat=[&]{QImage image(320,240,QImage::Format_RGBA8888);image.fill(Qt::transparent);QPainter painter(&image);view->scene()->render(&painter);return image;};
+            // Compare the same area of the pose after toggling the projected camera.
+            const QRectF poseBounds = view->scene()->sceneRect();
+            auto flat = [&] {
+                QImage image(320, 240, QImage::Format_RGBA8888);
+                image.fill(Qt::transparent);
+                QPainter painter(&image);
+                view->scene()->render(&painter, {}, poseBounds);
+                return image;
+            };
             const auto original=flat();
             edits.selectClass(2);auto source=edits.findChild<QComboBox *>("animationSource");
             source->setCurrentIndex(source->findData(3));edits.findChild<QPushButton *>("animationCopySource")->click();
@@ -5966,7 +5994,15 @@ QVERIFY(editor.grab().save("campaign-world-map.png"));
             kind->setCurrentIndex(1);bank->setCurrentIndex(bank->findData(1));
             auto position=inspector->findChild<QSpinBox *>("actorPosition");position->setValue(1);
             auto projected=inspector->findChild<QCheckBox *>("actorProjected");auto view=inspector->findChild<QGraphicsView *>("actorCanvas");
-            auto flat=[&]{QImage image(320,240,QImage::Format_RGBA8888);image.fill(Qt::transparent);QPainter painter(&image);view->scene()->render(&painter);return image;};
+            // Compare the same area of the pose after toggling the projected camera.
+            const QRectF poseBounds = view->scene()->sceneRect();
+            auto flat = [&] {
+                QImage image(320, 240, QImage::Format_RGBA8888);
+                image.fill(Qt::transparent);
+                QPainter painter(&image);
+                view->scene()->render(&painter, {}, poseBounds);
+                return image;
+            };
             const auto original=flat();const auto cursor=inspector->property("poseCursor");
             projected->setChecked(true);const auto projectedOriginal=inspector->property("placementFrame").value<QImage>();QVERIFY(!projectedOriginal.isNull());projected->setChecked(false);
             const auto body=ActorArt::loadBody(rom,1,1,0,0);const auto layer=body.bodyLayers(rom,inspector->property("frameToken").toInt(),body.defaultAppearance(rom)).first();
@@ -6009,7 +6045,10 @@ QVERIFY(editor.grab().save("campaign-world-map.png"));
             QCOMPARE(u8(project.combatArtwork()->pixels(id,0).alpha,pixel),quint8(alpha));const auto painted=project.combatArtwork()->pixels(id,0);
             undo.undo();QCOMPARE(project.combatArtwork()->pixels(id,0).alpha,original.alpha);undo.redo();QCOMPARE(project.combatArtwork()->pixels(id,0),painted);
             const auto image=project.combatArtwork()->image(id,0);
-            const auto copied=editor.copyToLibrary();QCOMPARE(project.sprites().asset(copied).frames[0].layers[0].image,image);
+            const auto copied = editor.copyToLibrary();
+            auto expectedSprite = image;
+            expectedSprite.setColorSpace(QColorSpace::SRgb);
+            QCOMPARE(project.sprites().asset(copied).frames[0].layers[0].image, expectedSprite);
             editor.findChild<QPushButton *>("combatRestore")->click();QCOMPARE(project.combatArtwork()->pixels(id,0),original);
             auto library=editor.findChild<QComboBox *>("combatLibrary");library->setCurrentIndex(library->findData(copied));
             QTimer::singleShot(0,&editor,[&]{auto dialog=editor.findChild<QDialog *>("combatImagePreparation");QVERIFY(dialog);dialog->findChild<QDialogButtonBox *>()->button(QDialogButtonBox::Ok)->click();});editor.findChild<QPushButton *>("combatAssignLibrary")->click();
@@ -6532,6 +6571,12 @@ QVERIFY(editor.grab().save("campaign-world-map.png"));
         }
     }
     void initTestCase() {
+        const auto settings = qEnvironmentVariable("LORDLY_SETTINGS_DIR");
+        if (!settings.isEmpty()) {
+            QVERIFY(QDir().mkpath(settings));
+            QSettings::setDefaultFormat(QSettings::IniFormat);
+            QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, settings);
+        }
         // The offscreen Qt platform does not enumerate Windows system fonts.
         QFontDatabase::addApplicationFont(
             QDir(qEnvironmentVariable("WINDIR")).filePath("Fonts/segoeui.ttf"));
@@ -6765,7 +6810,7 @@ QVERIFY(editor.grab().save("campaign-world-map.png"));
             editor.undoStack()->undo();QCOMPARE(editor.document()->serialize(),input);
             auto reserves=editor.findChild<QListWidget *>("saveArmyReserve");QVERIFY(reserves);
             auto drop=[&](QWidget *target,QPoint point,const QMimeData &mime) {
-                QDragEnterEvent enter(point,Qt::MoveAction,&mime,Qt::LeftButton,Qt::NoModifier);QApplication::sendEvent(target,&enter);
+                QDragEnterEvent enter(QPointF(point),Qt::MoveAction,&mime,Qt::LeftButton,Qt::NoModifier);QApplication::sendEvent(target,&enter);
                 QDropEvent event(point,Qt::MoveAction,&mime,Qt::LeftButton,Qt::NoModifier);QApplication::sendEvent(target,&event);return event.isAccepted();
             };
             SaveArmyDrag member(panel,0,1,2),foreign(&editor,0,1,2),leader(panel,0,0,1);
@@ -13011,9 +13056,9 @@ QVERIFY(editor.grab().save("campaign-world-map.png"));
         tools.findChild<QPushButton *>("ruleReset_resistanceStrength")->click();
         QVERIFY(example("resistance").contains("Current setting (100%): about 60 damage"));
         spin("restHealing")->setValue(5);spin("recoveryRate")->setValue(200);
-        QCOMPARE(project.tools()->gameRules().value("restHealing"),5);QVERIFY(example("recovery").contains("10Ã—"));
+        QCOMPARE(project.tools()->gameRules().value("restHealing"),5);QVERIFY(example("recovery").contains("10×"));
         spin("restHealing")->setValue(0);QVERIFY(example("recovery").contains("HP healing is disabled"));
-        undo.undo();QCOMPARE(spin("restHealing")->value(),5);QVERIFY(example("recovery").contains("10Ã—"));
+        undo.undo();QCOMPARE(spin("restHealing")->value(),5);QVERIFY(example("recovery").contains("10×"));
         tools.findChild<QPushButton *>("ruleReset_restHealing")->click();QCOMPARE(spin("restHealing")->value(),1);
         QTest::qWait(30);QVERIFY(tools.grab().save("native/build/rule-strength-tools.png"));
         for(const auto group:{"tactics","elements","weapons","recovery","resistance"}) {
@@ -13782,9 +13827,9 @@ QVERIFY(editor.grab().save("campaign-world-map.png"));
             QTest::mouseRelease(board, Qt::LeftButton, Qt::NoModifier, end);
         };
         drag(0, -1); // Releasing outside the angled board must leave the member in place.
-        QVERIFY(button("customCell_0")->toolTip().startsWith("3 Â·"));
+        QVERIFY(button("customCell_0")->toolTip().startsWith("3 ·"));
         drag(0, 8); // Swap two ordinary members.
-        QVERIFY(button("customCell_8")->toolTip().startsWith("3 Â·"));
+        QVERIFY(button("customCell_8")->toolTip().startsWith("3 ·"));
         drag(8, 0);
         drag(0, 4); // Adjacent to a large member: refuse without altering the draft.
         QVERIFY(editor.findChild<QLabel *>("customFormationNotice")->text().contains("adjacent"));
@@ -14429,7 +14474,15 @@ QVERIFY(editor.grab().save("campaign-world-map.png"));
         QCOMPARE(project.record(Table::Consumables, 1).bytes, expected);
         QVERIFY(!model.setData(model.index(1, 2), 65536, Qt::EditRole));
         QCOMPARE(project.record(Table::Consumables, 1).bytes, expected);
-        QVERIFY(!(model.flags(model.index(1, 1)) & Qt::ItemIsEditable));
+        QVERIFY(!(model.flags(model.index(0, 1)) & Qt::ItemIsEditable));
+        const auto name = model.index(1, 1);
+        const auto oldName = name.data(Qt::EditRole).toString();
+        QVERIFY(model.flags(name) & Qt::ItemIsEditable);
+        QVERIFY(model.setData(name, "Tonic", Qt::EditRole));
+        QCOMPARE(name.data(Qt::EditRole).toString(), "Tonic");
+        undo.undo();
+        QCOMPARE(name.data(Qt::EditRole).toString(), oldName);
+        QCOMPARE(project.record(Table::Consumables, 1).bytes, expected);
     }
     void classNamesAndUndo() {
         const auto path = qEnvironmentVariable("LORDLY_TEST_ROM");

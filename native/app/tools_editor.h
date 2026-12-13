@@ -8,13 +8,28 @@ class QLabel;
 class QPushButton;
 class QCheckBox;
 namespace lordly {
+class GameRulesEditor;
+class TrainingEditor;
+class MovementTypesEditor;
+class NamesTextEditor;
 class ToolsEditor : public QWidget {
     Q_OBJECT
   public:
     ToolsEditor(Project *, QUndoStack *, std::function<void()> changed, QWidget *parent = nullptr,
                 bool standalone = true);
 
+    QWidget *ruleField(const QString &key) const;
+    TrainingEditor *training() const { return training_; }
+    MovementTypesEditor *movementTypes() const { return movement_; }
+    NamesTextEditor *names() const { return names_; }
+    QWidget *agentsPage() const { return agents_; }
+
   private:
+    MovementTypesEditor *movement_ = nullptr;
+    NamesTextEditor *names_ = nullptr;
+    QWidget *agents_ = nullptr;
+    QList<GameRulesEditor *> rules_;
+    TrainingEditor *training_ = nullptr;
     void refresh();
     void setPercent(int);
     void setChaos(bool);

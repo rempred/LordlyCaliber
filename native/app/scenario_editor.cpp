@@ -1,6 +1,9 @@
 #include "app/content_refresh.h"
 #include "app/view_position.h"
 #include "app/scenario_editor.h"
+#include "app/workspace_registry.h"
+#include "app/scenario_route_editor.h"
+#include "app/squad_order_editor.h"
 #include "engine/new_campaign.h"
 #include "app/game_rules_editor.h"
 #include "app/scenario_squad_panel.h"
@@ -606,6 +609,43 @@ void ScenarioEditor::detachGlobalClockRule() {
     delete clockRule_;
     clockRule_ = nullptr;
 }
+void ScenarioEditor::openLocation(const EditLocation &location) {
+    const auto &kind = location.editor;
+    selectScenario(location.id);
+    if (key() != location.id)
+        throw Error("Unknown scenario");
+    if (kind == "scenarioSettings") {
+        navigation_->setCurrentIndex(2);
+        WorkspaceRegistry::reveal(missionTime_);
+    } else if (kind == "scenarios") {
+        navigation_->setCurrentIndex(1);
+        if (location.child >= 0)
+            squads_->setCurrentRow(location.child);
+        const auto fields = location.key.split(':');
+        if (fields.size() == 3 && fields.first() == "equipment")
+            squadPanel_->editMembers(fields[1].toInt(), fields[2].toInt());
+    } else {
+        navigation_->setCurrentIndex(0);
+        if (kind == "squad-order-draft") {
+            const auto &rows = project_->scenarios()->scenario(key()).layout.deployments;
+            for (int i = 0; i < rows.size(); ++i)
+                if ((u8(rows[i], 0) & 127) == location.child) {
+                    map_->openSquadOrders(i);
+                    WorkspaceRegistry::reveal(map_->orderEditor());
+                    return;
+                }
+            throw Error("The pending squad no longer exists.");
+        }
+        if (kind == "route-draft") {
+            map_->openRouteDraft(location.key, location.child);
+            WorkspaceRegistry::reveal(map_->routeEditor());
+        } else if (location.key == "site" || location.key == "treasure") {
+            map_->selectObject(location.key == "site" ? MapObject::Site : MapObject::Treasure,
+                               location.child);
+        }
+    }
+}
+
 void ScenarioEditor::selectScenario(int key) {
     search_->clear();
     for (int row = 0; row < scenarios_->count(); ++row)

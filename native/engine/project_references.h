@@ -13,6 +13,12 @@ struct ExportIssue {
     EditLocation location;
     bool blocking = true;
 };
+struct AttackClassUse {
+    int id;
+    bool indirect;
+    bool operator==(const AttackClassUse &) const = default;
+};
+QVector<AttackClassUse> attackClassUses(const Project &project, int attack);
 QVector<ProjectReference> projectReferences(Project snapshot);
 QVector<ProjectChange> findProjectUses(Project snapshot, const QString &kind, int id,
                                      const QString &key = {});

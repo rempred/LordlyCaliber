@@ -197,6 +197,17 @@ void SquadMembersEditor::setExternalBoard(FormationBoard *board) {
     preview();
 }
 
+QWidget *SquadMembersEditor::selectEquipment(const QString &field) {
+    const auto parts = field.split(':');
+    if (parts.size() != 3 || parts[0] != "equipment")
+        return nullptr;
+    const int member = parts[1].toInt(), slot = parts[2].toInt();
+    if (member < 0 || member >= memberCount() || slot < 0 || slot >= 2)
+        return nullptr;
+    table_->setCurrentCell(member, slot + 2);
+    return equipment_[member * 2 + slot];
+}
+
 void SquadMembersEditor::selectMemberRow(int member) {
     if (member >= 0 && member < count_->value())
         table_->setCurrentCell(member, 0);

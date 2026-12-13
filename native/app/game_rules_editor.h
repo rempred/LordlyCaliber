@@ -8,6 +8,7 @@ namespace lordly {
 class GameRulesEditor final : public QWidget {
   public:
     GameRulesEditor(Project *, QUndoStack *, std::function<void()>, const QStringList &groups, QWidget *parent=nullptr);
+    QSpinBox *field(const QString &key) const { return fields_.value(key); }
   private:
     void refresh();
     Project *project_;

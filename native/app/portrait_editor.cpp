@@ -284,6 +284,7 @@ void PortraitEditor::guarded(const std::function<void()> &action) {
     }
 }
 void PortraitEditor::selectPortrait(int id, int selector) {
+    search_->clear();
     if (!project_->avatarArtwork())
         throw Error("Portrait artwork is unavailable");
     project_->avatarArtwork()->words(project_->classData(), id, selector);

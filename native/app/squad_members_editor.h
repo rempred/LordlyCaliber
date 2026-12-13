@@ -20,6 +20,7 @@ class SquadMembersEditor : public QWidget {
     void setBaseLevel(int baseLevel);
     void setExternalBoard(FormationBoard *board);
     void selectMemberRow(int member);
+    QWidget *selectEquipment(const QString &field);
     int selectedMemberRow() const;
     int memberCount() const;
     int cellForMember(int member) const;

@@ -23,14 +23,6 @@ class AttackAssignments final : public DomainUndoCommand {
         project_->replaceBytes(Table::Classes, id_, after_);
     }
 };
-int classAction(const Project &p, int id, int row) {
-    const auto bytes = p.record(Table::Classes, id).bytes;
-    int action = u8(bytes, 55 + 2 * row), owner = u8(bytes, 69);
-    if (action == 255 && owner && owner < p.records(Table::Classes).size())
-        action = u8(p.record(Table::Classes, owner).bytes, 55 + 2 * row);
-    return action;
-}
-
 QString actionName(const Project &project, int action) {
     if (!action)
         return "None";
@@ -115,24 +107,7 @@ bool AttackUsageModel::indirect(int row) const {
 bool AttackUsageModel::select(int attack) {
     const bool switched = attack_ != attack;
     attack_ = attack;
-    QVector<Row> rows;
-    const AttackCatalogModel catalog(*project_);
-    QSet<int> arrays;
-    for (int id : catalog.ids(AttackCatalogModel::SpellArrays))
-        if (project_->attacks()->resolvedTargets(id).values().contains(attack))
-            arrays.insert(id);
-    for (const auto &record : project_->records(Table::Classes)) {
-        if (!record.id || project_->contentDeleted("classes", record.id))
-            continue;
-        bool direct = false, via = false;
-        for (int rank = 0; rank < 3; ++rank) {
-            const int action = classAction(*project_, record.id, rank);
-            direct |= action == attack;
-            via |= arrays.contains(action);
-        }
-        if (direct || via)
-            rows.append({record.id, via});
-    }
+    auto rows = attackClassUses(*project_, attack);
     if (rows == rows_) {
         if (!rows.isEmpty())
             emit dataChanged(index(0, 0), index(rowCount() - 1, 6));

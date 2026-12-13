@@ -11,7 +11,10 @@ class SquadMembersEditor;
 class TrainingEditor : public QWidget {
   public:
     TrainingEditor(Project *,QUndoStack *,std::function<void()>,QWidget *parent=nullptr);
+    class GameRulesEditor *rules() const { return rules_; }
+    QWidget *selectOpponent(int node, int slot, const QString &field);
   private:
+    class GameRulesEditor *rules_;
     int row() const;
     void refresh();
     void save();

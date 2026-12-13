@@ -395,7 +395,7 @@ EncounterEditor::EncounterEditor(Project *project, QUndoStack *undo, std::functi
     tabs->addTab(new PersuasionEditor(project_, undo_,
         [this](const Encounters &next, const QString &label) { commit(next, label); }), "Persuasion");
     tabs->addTab(createScenarioPage(), "Custom Scenario Rates");
-    tabs->addTab(new CustomSquadEditor(
+    tabs->addTab(custom_ = new CustomSquadEditor(
                      project_, undo_,
                      [this](const Encounters &next, const QString &label) { commit(next, label); }),
                  "Custom squads");
@@ -435,6 +435,21 @@ EncounterEditor::EncounterEditor(Project *project, QUndoStack *undo, std::functi
 int EncounterEditor::selected() const {
     return pools_->currentItem() ? pools_->currentItem()->data(Qt::UserRole).toInt() : -1;
 }
+QWidget *EncounterEditor::selectMap(int key) {
+    mapKey_->setCurrentIndex(mapKey_->findData(key));
+    return mapKey_;
+}
+
+QWidget *EncounterEditor::selectReward(int id) {
+    rewardSearch_->clear();
+    for (int row = 0; row < rewardClasses_->count(); ++row)
+        if (rewardClasses_->item(row)->data(Qt::UserRole).toInt() == id) {
+            rewardClasses_->setCurrentRow(row);
+            return rewardClasses_;
+        }
+    return nullptr;
+}
+
 void EncounterEditor::setScenario(int key) {
     scenario_ = key;
     findChild<QPushButton *>("encounterOverview")->show();

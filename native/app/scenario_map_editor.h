@@ -30,6 +30,7 @@ class ScenarioMapEditor : public QWidget {
     void refresh(int key);
     void selectSquad(int row);
     void openSquadOrders(int row);
+    void openRouteDraft(const QString &key, int row);
     void openWaypoint(int row);
     void selectObject(MapObject kind, int row);
     ScenarioRouteEditor *routeEditor() const { return routes_; }

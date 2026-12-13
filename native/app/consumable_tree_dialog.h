@@ -3,13 +3,12 @@
 #include <QJsonArray>
 #include <functional>
 class QTreeWidget;
-class QTreeWidgetItem;
 namespace lordly {
+class ConsumableTreeModel;
 constexpr int ConsumableNodeRole = Qt::UserRole + 1;
 constexpr int ConsumableBranchRole = Qt::UserRole + 2;
-using MoveConsumableEffect = std::function<bool(QTreeWidgetItem *, QTreeWidgetItem *)>;
-QTreeWidget *createConsumableTreeView(MoveConsumableEffect moved);
-void moveConsumableRow(QTreeWidgetItem *effect, QTreeWidgetItem *branch);
-QJsonArray consumableSteps(const QTreeWidgetItem *branch);
+using MoveConsumableEffect = std::function<bool(int, int)>;
+QTreeWidget *createConsumableTreeView(const ConsumableTreeModel &tree, MoveConsumableEffect moved);
+constexpr int ConsumableIdentityRole = Qt::UserRole + 3;
 QString consumableStepLabel(const Project &project, const QJsonObject &node);
 } // namespace lordly

@@ -123,7 +123,12 @@ ToolsEditor::ToolsEditor(Project *project, QUndoStack *undo, std::function<void(
     QStringList battleSections{"deployment", "tactics", "fatigue", "recovery", "elements", "weapons", "resistance"};
     if (!standalone)
         battleSections.insert(4, "clock");
-    layout->addWidget(new GameRulesEditor(project_, undo_, changed_, battleSections));
+    auto rules = [this](const QStringList &groups) {
+        auto panel = new GameRulesEditor(project_, undo_, changed_, groups);
+        rules_.append(panel);
+        return panel;
+    };
+    layout->addWidget(rules(battleSections));
     auto page=[pages](const QString &name) {
         auto scroll=new QScrollArea;scroll->setWidgetResizable(true);scroll->setFrameShape(QFrame::NoFrame);
         auto body=new QWidget;scroll->setWidget(body);pages->addTab(scroll,name);return new QVBoxLayout(body);
@@ -132,18 +137,20 @@ ToolsEditor::ToolsEditor(Project *project, QUndoStack *undo, std::function<void(
     auto statusScope=new QLabel("These settings apply throughout the game to status effects from spells, abilities and weapon hits. "
                                "Retail restores the original value for each control.");
     statusScope->setWordWrap(true);statuses->addWidget(statusScope);
-    statuses->addWidget(new GameRulesEditor(project_,undo_,changed_,
+    statuses->addWidget(rules(
         {"statusPoison","statusPowerUp","statusPowerDown","statusSleep","statusParalysis","statusPetrification"}));
     statuses->addStretch();
-    pages->addTab(new TrainingEditor(project_,undo_,changed_),"Training");
+    training_ = new TrainingEditor(project_, undo_, changed_);
+    rules_.append(training_->rules());
+    pages->addTab(training_, "Training");
     auto rewards=page("Mission rewards");
-    rewards->addWidget(new GameRulesEditor(project_,undo_,changed_,{"goth","soldierPopulation","soldierMinimum","reserve"}));
+    rewards->addWidget(rules({"goth","soldierPopulation","soldierMinimum","reserve"}));
     rewards->addStretch();
     auto extras=page("Display and options");
     if (standalone) {
-        pages->addTab(new MovementTypesEditor(project_,undo_,changed_),"Movement Types");
-        pages->addTab(new AgentsPage(project_, undo_), "Agents");
-        pages->addTab(new NamesTextEditor(project_,undo_,changed_),"Names and Text");
+        pages->addTab(movement_ = new MovementTypesEditor(project_,undo_,changed_),"Movement Types");
+        pages->addTab(agents_ = new AgentsPage(project_, undo_), "Agents");
+        pages->addTab(names_ = new NamesTextEditor(project_,undo_,changed_),"Names and Text");
     }
     auto box = new QGroupBox("Battle experience");
     auto fields = new QVBoxLayout(box);
@@ -249,6 +256,13 @@ void ToolsEditor::setPercent(int value) {
         return;
     undo_->push(new ExperienceCommand(project_, value));
 }
+QWidget *ToolsEditor::ruleField(const QString &key) const {
+    for (auto group : rules_)
+        if (auto field = group->field(key))
+            return field;
+    return nullptr;
+}
+
 void ToolsEditor::refresh() {
     const ViewPosition keepView(this);
     const auto &settings = *project_->tools();

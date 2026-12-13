@@ -1,4 +1,5 @@
 #include "app/consumable_tree_dialog.h"
+#include "app/consumable_tree_model.h"
 #include "app/view_drop.h"
 #include "engine/consumable_tree.h"
 #include <QDrag>
@@ -37,7 +38,7 @@ class WrappedStepDelegate final : public QStyledItemDelegate {
 };
 
 // A drag carries a live index in this view. A project refresh invalidates it.
-// Move the original row explicitly so Qt never copies or removes it a second time.
+// The callback edits the model. Qt must never copy or remove the displayed row.
 class EffectDragData final : public QMimeData {
   public:
     explicit EffectDragData(const QModelIndex &index) : source(index) {
@@ -48,7 +49,8 @@ class EffectDragData final : public QMimeData {
 
 class EffectTreeView final : public DroppableView<QTreeWidget> {
   public:
-    explicit EffectTreeView(MoveConsumableEffect moved) : move_(std::move(moved)) {
+    EffectTreeView(const ConsumableTreeModel &tree, MoveConsumableEffect moved)
+        : tree_(tree), move_(std::move(moved)) {
         setDragDropMode(QAbstractItemView::DragDrop);
         setDefaultDropAction(Qt::MoveAction);
         setDropIndicatorShown(false);
@@ -60,18 +62,17 @@ class EffectTreeView final : public DroppableView<QTreeWidget> {
     QMimeData *mimeData(const QList<QTreeWidgetItem *> &items) const override {
         if (items.size() != 1)
             return nullptr;
-        const auto node = items.first()->data(0, ConsumableNodeRole).toJsonObject();
-        if (node.isEmpty() || node["type"] == "if")
+        if (!tree_.isEffect(identity(items.first())))
             return nullptr;
         return new EffectDragData(indexFromItem(items.first()));
     }
     void startDrag(Qt::DropActions) override {
         const auto rows = selectedItems();
-        auto data = mimeData(rows);
-        if (!data)
+        auto mime = mimeData(rows);
+        if (!mime)
             return;
         auto drag = new QDrag(this);
-        drag->setMimeData(data);
+        drag->setMimeData(mime);
         const auto row = rows.first();
         auto rect = visualItemRect(row);
         rect.setWidth(qMin(rect.width(), fontMetrics().horizontalAdvance(row->text(0)) + 12));
@@ -110,7 +111,7 @@ class EffectTreeView final : public DroppableView<QTreeWidget> {
         stopAutoScroll();
         setState(NoState);
         viewport()->update();
-        if (target && move_(sourceItem(event), target)) {
+        if (target && move_(identity(sourceItem(event)), identity(target))) {
             event->setDropAction(Qt::MoveAction);
             event->accept();
         } else {
@@ -131,59 +132,33 @@ class EffectTreeView final : public DroppableView<QTreeWidget> {
 
   private:
     QTreeWidgetItem *sourceItem(const QDropEvent *event) const {
-        const auto data = dynamic_cast<const EffectDragData *>(event->mimeData());
-        return data && data->source.model() == model() ? itemFromIndex(data->source) : nullptr;
+        const auto mime = dynamic_cast<const EffectDragData *>(event->mimeData());
+        return mime && mime->source.model() == model() ? itemFromIndex(mime->source) : nullptr;
+    }
+    static int identity(const QTreeWidgetItem *item) {
+        return item->data(0, ConsumableIdentityRole).toInt();
     }
     QTreeWidgetItem *dropTarget(const QDropEvent *event) const {
+        auto source = sourceItem(event);
         auto target = itemAt(event->position().toPoint());
-        if (!sourceItem(event) || !(event->possibleActions() & Qt::MoveAction) || !target ||
-            !target->data(0, ConsumableBranchRole).isValid())
+        if (!source || !target || !(event->possibleActions() & Qt::MoveAction))
             return nullptr;
-        if (target == topLevelItem(0)) {
-            for (int i = 0; i < target->childCount(); ++i) {
-                if (target->child(i)->data(0, ConsumableNodeRole).toJsonObject()["type"] == "if")
-                    return nullptr;
-            }
-        }
-        return target;
+        return tree_.destinations(identity(source)).contains(identity(target)) ? target : nullptr;
     }
+    const ConsumableTreeModel &tree_;
     MoveConsumableEffect move_;
     QPersistentModelIndex highlight_;
 };
 } // namespace
 
-QTreeWidget *createConsumableTreeView(MoveConsumableEffect moved) {
-    auto tree = new EffectTreeView(std::move(moved));
+QTreeWidget *createConsumableTreeView(const ConsumableTreeModel &model, MoveConsumableEffect moved) {
+    auto tree = new EffectTreeView(model, std::move(moved));
     tree->setWordWrap(true);
     tree->setTextElideMode(Qt::ElideNone);
     tree->setItemDelegate(new WrappedStepDelegate(tree));
     QObject::connect(tree->header(), &QHeaderView::sectionResized, tree,
                      &QTreeWidget::doItemsLayout, Qt::QueuedConnection);
     return tree;
-}
-
-void moveConsumableRow(QTreeWidgetItem *effect, QTreeWidgetItem *branch) {
-    auto parent = effect->parent();
-    branch->addChild(parent->takeChild(parent->indexOfChild(effect)));
-    branch->setExpanded(true);
-    branch->treeWidget()->setCurrentItem(effect);
-    branch->treeWidget()->scrollToItem(effect);
-}
-
-QJsonArray consumableSteps(const QTreeWidgetItem *branch) {
-    QJsonArray steps;
-    for (int i = 0; i < branch->childCount(); ++i) {
-        auto row = branch->child(i);
-        auto node = row->data(0, ConsumableNodeRole).toJsonObject();
-        if (node.isEmpty())
-            continue;
-        if (node["type"] == "if") {
-            node["then"] = consumableSteps(row->child(0));
-            node["else"] = consumableSteps(row->child(1));
-        }
-        steps.append(node);
-    }
-    return steps;
 }
 
 QString consumableStepLabel(const Project &project, const QJsonObject &node) {

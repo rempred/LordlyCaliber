@@ -4,7 +4,21 @@
 #include <QWidget>
 #include <functional>
 
+class QListWidget;
 namespace lordly {
+class NavigationHistory {
+  public:
+    void clear();
+    void visit(const EditLocation &location);
+    bool canMove(int delta) const;
+    EditLocation destination(int delta) const;
+    void advance(int delta);
+
+  private:
+    QVector<EditLocation> visits_;
+    int cursor_ = -1;
+};
+
 struct WorkspaceEntry {
     QString id, title;
     QStringList aliases;
@@ -15,6 +29,7 @@ struct WorkspaceEntry {
     std::function<EditLocation()> currentSelection;
     std::function<void(const EditLocation &)> findUses;
     QString actionName, searchTerms;
+    QPointer<QListWidget> catalog;
 
     bool isAvailable() const { return widget && (!available || available()); }
 };
@@ -22,7 +37,10 @@ struct WorkspaceEntry {
 class WorkspaceRegistry {
   public:
     void clear() { entries_.clear(); }
-    void add(WorkspaceEntry entry);
+    WorkspaceEntry &add(WorkspaceEntry entry);
+    const WorkspaceEntry *active(QWidget *root) const;
+    bool findUses(QWidget *root, bool invoke) const;
+    QListWidget *catalog(const QString &id) const;
     const WorkspaceEntry *find(const QString &id) const;
     const QVector<WorkspaceEntry> &entries() const { return entries_; }
     bool open(const EditLocation &location) const;

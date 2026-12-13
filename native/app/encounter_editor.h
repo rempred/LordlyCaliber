@@ -19,6 +19,9 @@ class EncounterEditor : public QWidget {
                     QWidget *parent = nullptr);
     void setScenario(int key);
     void showAllEncounters();
+    QWidget *selectReward(int id);
+    QWidget *selectMap(int key);
+    class CustomSquadEditor *customSquads() const { return custom_; }
 
   private:
     void refresh();
@@ -54,6 +57,7 @@ class EncounterEditor : public QWidget {
     Project *project_;
     QUndoStack *undo_;
     std::function<void()> changed_;
+    class CustomSquadEditor *custom_;
     QListWidget *pools_;
     QLineEdit *search_;
     QLabel *heading_, *notice_, *terrainContext_;

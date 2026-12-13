@@ -37,6 +37,7 @@ class TestingEditor : public QWidget {
     }
     void setProjectRevision(quint64 revision, bool pending);
     void selectScenario(int key);
+    void useExistingRom();
     bool ready() const {
         return bool(seeder_);
     }

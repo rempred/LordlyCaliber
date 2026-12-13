@@ -62,7 +62,7 @@ NamesTextEditor::NamesTextEditor(Project *project,QUndoStack *undo,std::function
     auto rename=new QPushButton("Rename");rename->setObjectName("nameTableRename");edit->addWidget(rename);layout->addLayout(edit);
     shared_=new QCheckBox("Rename all attacks sharing this name");shared_->setObjectName("nameTableShared");shared_->setChecked(true);layout->addWidget(shared_);
     error_=new QLabel;error_->setWordWrap(true);error_->setObjectName("nameTableError");layout->addWidget(error_);
-    pages->addTab(createTextWorkspace(project_,undo_,changed_,navigate_),"Descriptions and help text");
+    pages->addTab(descriptions_ = createTextWorkspace(project_,undo_,changed_,navigate_),"Descriptions and help text");
     connect(kind_,&QComboBox::currentIndexChanged,this,[this]{refresh();});
     connect(table_,&QTableWidget::currentCellChanged,this,[this]{selection();});
     connect(search_,&QLineEdit::textChanged,this,[this]{filter();});

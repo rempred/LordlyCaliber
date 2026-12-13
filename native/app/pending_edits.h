@@ -38,5 +38,6 @@ struct EditStatusRegistry {
 
 QVector<PendingEdit> pendingEdits(QWidget *root);
 bool resolvePendingEdits(QWidget *root, const QString &operation,
-                         const std::function<void(const EditLocation &)> &navigate);
+                         const std::function<void(const EditLocation &)> &navigate,
+                         const EditLocation &preferred = {});
 } // namespace lordly

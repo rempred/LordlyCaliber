@@ -1,5 +1,7 @@
 #include "engine/project_references.h"
 #include "engine/new_campaign.h"
+#include "engine/event_context.h"
+#include "engine/event_flag_links.h"
 #include "engine/actor_art.h"
 #include "engine/squad_members.h"
 #include "engine/squad_route.h"
@@ -8,6 +10,14 @@
 
 namespace lordly {
 namespace {
+int classAction(const Project &p, int id, int row) {
+    const auto bytes = p.record(Table::Classes, id).bytes;
+    int action = u8(bytes, 55 + 2 * row), owner = u8(bytes, 69);
+    if (action == 255 && owner && owner < p.records(Table::Classes).size())
+        action = u8(p.record(Table::Classes, owner).bytes, 55 + 2 * row);
+    return action;
+}
+
 struct EquipmentFinding {
     QString identity;
     ProjectChange warning;
@@ -246,8 +256,70 @@ QVector<ProjectReference> projectReferences(Project p) {
     }
     return uses;
 }
+QVector<AttackClassUse> attackClassUses(const Project &project, int attack) {
+    QVector<AttackClassUse> rows;
+    QSet<int> arrays;
+    const auto &data = *project.attacks();
+    for (int id = 1; id < data.entries().size(); ++id)
+        if (!project.contentDeleted("attacks", id) && AttackData::isTemplate(data.entry(id).behavior) &&
+            data.resolvedTargets(id).values().contains(attack))
+            arrays.insert(id);
+    for (const auto &record : project.records(Table::Classes)) {
+        if (!record.id || project.contentDeleted("classes", record.id))
+            continue;
+        bool direct = false, via = false;
+        for (int rank = 0; rank < 3; ++rank) {
+            const int action = classAction(project, record.id, rank);
+            direct |= action == attack;
+            via |= arrays.contains(action);
+        }
+        if (direct || via)
+            rows.append({record.id, via});
+    }
+    return rows;
+}
+
 QVector<ProjectChange> findProjectUses(Project p, const QString &kind, int id, const QString &key) {
     QVector<ProjectChange> result;
+    if (kind == "attacks") {
+        p.loadAttacks();
+        for (const auto &use : attackClassUses(p, id))
+            result.append({"Class attacks", p.record(Table::Classes, use.id).name.simplified(),
+                           {use.indirect ? "Used via a spell array" : "Assigned to a rank"},
+                           {"classes", use.id, -1, "section:Combat"}});
+        return result;
+    }
+    if (kind == "story-event") {
+        p.loadSceneEvents();
+        p.loadCampaignMap();
+        const EventContexts contexts(p.rom(), *p.sceneEvents());
+        for (int location : contexts.locationsForProgram(id))
+            result.append({"World entry", p.campaignMap()->name(location),
+                           {QString("Can launch event row %1").arg(id)}, {"story-branch", location}});
+        for (int scenario : contexts.scenarioKeys(id))
+            result.append({"Mission", QString("Scenario %1").arg(scenario),
+                           {QString("Used by event row %1").arg(id)}, {"map", scenario}});
+        return result;
+    }
+    if (kind == "story-flag" || kind == "scene") {
+        p.loadSceneEvents();
+        p.loadScenePrograms();
+        if (kind == "story-flag") {
+            const auto references = EventFlagLinks::references(p.rom(), *p.sceneEvents(),
+                                                                *p.scenePrograms(), -1, id);
+            for (const auto &ref : references)
+                result.append({ref.read ? "Flag check" : "Flag change", ref.title, {ref.detail}, ref.location});
+        } else {
+            const auto scene = key.isEmpty() ? SceneId(quint32(id)) : SceneId::authored(key);
+            const auto selectors = p.scenePrograms()->resource(scene).selectors;
+            for (const auto &ref : p.sceneEvents()->sceneReferences())
+                if (selectors.contains(ref.selector))
+                    result.append({"Scene launch", QString("Row %1 · %2").arg(ref.row).arg(ref.name),
+                                   {QString("Selector %1").arg(ref.selector)},
+                                   {"story-event", ref.row, ref.offset, ref.ruleId}});
+        }
+        return result;
+    }
     if (kind == "town" || kind == "map" || kind == "routeStep") {
         p.loadScenarios();
         auto mission = [&](int key) { return p.scenarios()->entries().contains(key) ? p.scenarios()->scenario(key).name : QString("Scenario %1").arg(key); };

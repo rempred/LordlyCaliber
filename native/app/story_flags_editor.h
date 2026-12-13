@@ -20,6 +20,7 @@ class StoryFlagsEditor : public QWidget {
                      QWidget *parent = nullptr);
     void selectFlag(int id);
     int selectedFlag() const;
+    QTableWidget *catalog() const { return table_; }
 
   protected:
     void showEvent(QShowEvent *) override;

@@ -1,13 +1,47 @@
 #include "app/workspace_registry.h"
 #include "app/content_refresh.h"
 #include <QScrollArea>
+#include <QListWidget>
 #include <QStackedWidget>
 #include <QTabWidget>
 
 namespace lordly {
-void WorkspaceRegistry::add(WorkspaceEntry entry) {
+void NavigationHistory::clear() {
+    visits_.clear();
+    cursor_ = -1;
+}
+
+void NavigationHistory::visit(const EditLocation &location) {
+    if (location.editor.isEmpty())
+        return;
+    if (cursor_ >= 0) {
+        const auto &last = visits_[cursor_];
+        if (last.editor == location.editor && last.id == location.id &&
+            last.child == location.child && last.key == location.key)
+            return;
+    }
+    visits_.resize(cursor_ + 1);
+    visits_.append(location);
+    ++cursor_;
+}
+
+bool NavigationHistory::canMove(int delta) const {
+    return cursor_ >= 0 && cursor_ + delta >= 0 && cursor_ + delta < visits_.size();
+}
+
+EditLocation NavigationHistory::destination(int delta) const {
+    return canMove(delta) ? visits_[cursor_ + delta] : EditLocation{};
+}
+
+void NavigationHistory::advance(int delta) {
+    if (canMove(delta))
+        cursor_ += delta;
+}
+
+WorkspaceEntry &WorkspaceRegistry::add(WorkspaceEntry entry) {
     Q_ASSERT(!entry.id.isEmpty() && !find(entry.id));
     entries_.append(std::move(entry));
+    return entries_.last();
 }
 
 const WorkspaceEntry *WorkspaceRegistry::find(const QString &id) const {
@@ -15,6 +49,30 @@ const WorkspaceEntry *WorkspaceRegistry::find(const QString &id) const {
         if (entry.id == id || entry.aliases.contains(id))
             return &entry;
     return nullptr;
+}
+
+const WorkspaceEntry *WorkspaceRegistry::active(QWidget *root) const {
+    for (const auto &entry : entries_)
+        if (entry.isAvailable() && entry.widget->isVisibleTo(root))
+            return &entry;
+    return nullptr;
+}
+
+bool WorkspaceRegistry::findUses(QWidget *root, bool invoke) const {
+    const auto entry = active(root);
+    if (!entry || !entry->currentSelection || !entry->findUses)
+        return false;
+    const auto location = entry->currentSelection();
+    if (location.editor.isEmpty())
+        return false;
+    if (invoke)
+        entry->findUses(location);
+    return true;
+}
+
+QListWidget *WorkspaceRegistry::catalog(const QString &id) const {
+    const auto entry = find(id);
+    return entry && entry->isAvailable() ? entry->catalog.data() : nullptr;
 }
 
 bool WorkspaceRegistry::open(const EditLocation &location) const {

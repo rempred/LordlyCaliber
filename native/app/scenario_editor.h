@@ -30,6 +30,8 @@ class ScenarioEditor : public QWidget {
     std::function<void(int)> openStoryline;
     std::function<void(int, int)> openTownEventAuthoring;
     void selectScenario(int key);
+    void openLocation(const EditLocation &location);
+    ScenarioEventEditor *eventEditor() const { return events_; }
     void selectTownEvent(int key, int localSiteRow);
     int selectedScenario() const { return key(); }
     ShopEditor *takeShops();

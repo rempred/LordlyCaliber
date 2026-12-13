@@ -18,6 +18,8 @@ class ArmyEditor : public QWidget {
     ArmyEditor(Project *, QUndoStack *, std::function<void()> changed, QWidget *parent = nullptr);
     ~ArmyEditor() override;
     void selectModel(int atlas, int model, int palette = 0);
+    QListWidget *catalog() const { return models_; }
+    int selectedAtlas() const { return atlas_; }
     void selectClass(int classId, int facing = 0, int palette = 0);
     void assignImage(const QImage &, int alphaThreshold = 128);
     QString copyToLibrary();

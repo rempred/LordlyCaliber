@@ -36,6 +36,7 @@
 #include <QStandardItemModel>
 #include <QStringList>
 #include <QTabBar>
+#include <QScrollArea>
 #include <QTimer>
 #include <QStyledItemDelegate>
 #include <QTreeWidget>
@@ -70,7 +71,14 @@ QString position(int at) { return QString("@%1").arg(at, 4, 16, QChar('0')).toUp
 ScenarioEventEditor::ScenarioEventEditor(Project *p, QUndoStack *undo, std::function<void()> changed, QWidget *parent)
     : QWidget(parent), project_(p), undo_(undo), changed_(std::move(changed)) {
     setObjectName("scenarioEvents");
-    auto outer=new QVBoxLayout(this);
+    auto layoutHost = new QVBoxLayout(this);
+    auto scroll = new QScrollArea;
+    scroll->setWidgetResizable(true);
+    scroll->setFrameShape(QFrame::NoFrame);
+    auto content = new QWidget;
+    scroll->setWidget(content);
+    auto outer = new QVBoxLayout(content);
+    outer->setContentsMargins(0, 0, 0, 0);
     auto mode=new QHBoxLayout;
     scopeTabs_=new QTabBar;scopeTabs_->setObjectName("scenarioEventScope");scopeTabs_->setExpanding(false);
     scopeTabs_->addTab("World Map Routes");scopeTabs_->addTab("Scenarios && Areas");scopeTabs_->addTab("Campaign && Chronicle");
@@ -82,7 +90,7 @@ ScenarioEventEditor::ScenarioEventEditor(Project *p, QUndoStack *undo, std::func
     createScenario_=new QPushButton("Create scenario…");createScenario_->setObjectName("storyCreateScenario");createScenario_->hide();
     connect(createScenario_,&QPushButton::clicked,this,[this]{if(createScenarioCallback_&&location_>0)createScenarioCallback_(location_);});
     otherPrograms_=new QCheckBox("All event rows");otherPrograms_->setObjectName("scenarioEventOtherPrograms");
-    raw_=new QCheckBox("Raw instructions");raw_->setObjectName("scenarioEventRaw");mode->addWidget(raw_);outer->addLayout(mode);
+    raw_=new QCheckBox("Raw instructions");raw_->setObjectName("scenarioEventRaw");mode->addWidget(raw_);layoutHost->addLayout(mode);
     connect(scopeTabs_,&QTabBar::currentChanged,this,[this](int idx){
         if(loading_)return;
         const QSignalBlocker b1(otherPrograms_);
@@ -145,7 +153,8 @@ ScenarioEventEditor::ScenarioEventEditor(Project *p, QUndoStack *undo, std::func
     breadcrumb_->setObjectName("eventContextBreadcrumb");
     breadcrumb_->setTextFormat(Qt::PlainText);
     breadcrumb_->setWordWrap(true);
-    outer->addWidget(breadcrumb_);
+    layoutHost->addWidget(breadcrumb_);
+    layoutHost->addWidget(scroll, 1);
     eventsView_=new EventFlowEditor(project_,undo_,[this]{refresh();changed_();},this);outer->addWidget(eventsView_,1);
     eventsView_->setBrowser(browser);
     eventsView_->rawInstructions=[this](int at){setRawInstructions(true);selectEventRow(rows_->currentData().toInt(),at);};
@@ -516,6 +525,7 @@ void ScenarioEventEditor::openTownCutsceneDraft(int siteTarget, const QString &s
     eventsView_->editTree({}, {0}, -1, draft);
 }
 void ScenarioEventEditor::selectEventRow(int row, int offset) {
+    programSearch_->clear();
     if(offset>=0 || viewChoice_->currentIndex()==2)viewChoice_->setCurrentIndex(0);
     if(!contexts_)refresh();
     try {
@@ -534,7 +544,27 @@ void ScenarioEventEditor::selectEventRow(int row, int offset) {
     {const QSignalBlocker block(rows_);rows_->setCurrentIndex(rows_->findData(row));}showRow();
     if(offset>=0){
         eventsView_->selectOffset(offset);
-        if(raw_->isChecked() && !steps_->currentItem() && !all_->isChecked())all_->setChecked(true);
+        if (raw_->isChecked()) {
+            auto select = [this, offset] {
+                for (int i = 0; i < steps_->topLevelItemCount(); ++i) {
+                    auto handler = steps_->topLevelItem(i);
+                    for (int j = 0; j < handler->childCount(); ++j) {
+                        auto item = handler->child(j);
+                        if (item->data(0, offsetRole).toInt() == offset) {
+                            handler->setExpanded(true);
+                            steps_->setCurrentItem(item);
+                            steps_->scrollToItem(item);
+                            return true;
+                        }
+                    }
+                }
+                return false;
+            };
+            if (!select() && !all_->isChecked()) {
+                all_->setChecked(true);
+                select();
+            }
+        }
     }
 }
 

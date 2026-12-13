@@ -81,6 +81,7 @@ class SpriteEditor : public QWidget {
     ~SpriteEditor() override;
     void addAsset(SpriteAsset);
     void selectAsset(const QString &);
+    QListWidget *catalog() const { return assets_; }
     void importFile(const QString &);
     void importLayerImage(const QString &);
     void addLibraryLayer(const QString &, int frame = 0);

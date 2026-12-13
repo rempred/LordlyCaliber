@@ -17,6 +17,7 @@ class CombatEditor : public QWidget {
     CombatEditor(Project *, QUndoStack *, std::function<void()> changed, QWidget *parent = nullptr);
     ~CombatEditor() override;
     void selectBinding(const QString &, int child = 0);
+    QListWidget *catalog() const { return members_; }
     void assignImage(const QImage &);
     QString copyToLibrary();
     void importImage(const QString &);

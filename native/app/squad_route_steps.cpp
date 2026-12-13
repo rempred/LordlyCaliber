@@ -22,6 +22,7 @@ QComboBox *combo(const char *name) {
     w->setObjectName(name);
     w->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
     w->setMinimumContentsLength(12);
+    w->setMinimumHeight(w->sizeHint().height());
     return w;
 }
 void choose(QComboBox *w, int value) {

@@ -15,8 +15,11 @@ class QTimer;
 class QToolBar;
 class QComboBox;
 class QMenu;
+class QTableView;
+class QLineEdit;
 class QAction;
 namespace lordly {
+struct WorkspaceEditors;
 class MainWindow : public QMainWindow {
     Q_OBJECT
   public:
@@ -49,8 +52,13 @@ class MainWindow : public QMainWindow {
     void buildForTesting(int choice);
     void compileRom(const QString &path, int testChoice = -2);
     void showUses();
-    void registerWorkspaces();
-    void openDetail(const EditLocation &);
+    void registerWorkspaces(const WorkspaceEditors &);
+    bool openLocation(const EditLocation &);
+    void updateNavigation();
+    void traverseHistory(int delta);
+    void recordWorkspace();
+    void reviewUses(const EditLocation &);
+    void updateUndoLabels();
     void buildNavigateMenu();
     void openQuickSwitcher();
     void updateStatus();
@@ -68,6 +76,20 @@ class MainWindow : public QMainWindow {
     QUndoGroup *undoGroup_;
     QTabWidget *workspaces_;
     WorkspaceRegistry registry_;
+    NavigationHistory history_;
+    bool navigating_ = false;
+    struct RecordPage {
+        QTableView *table;
+        QLineEdit *search;
+        QComboBox *section;
+        QWidget *promotion, *effects;
+    };
+    QMap<QString, RecordPage> records_;
+    QAction *agentAction_, *patchAction_, *usesAction_, *pendingAction_, *backAction_, *forwardAction_;
+    QAction *undoAction_, *redoAction_;
+    QLabel *undoTarget_;
+    QPointer<QWidget> localUndoField_;
+    QMetaObject::Connection localUndoChange_;
     QLabel *summary_;
     QPointer<QComboBox> wheelCombo_;
     bool loading_ = false;

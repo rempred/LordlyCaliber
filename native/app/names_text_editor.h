@@ -16,7 +16,9 @@ class NamesTextEditor final : public QWidget {
     NamesTextEditor(Project *,QUndoStack *,std::function<void()> changed,
                     QWidget *parent=nullptr,
                     std::function<void(const EditLocation &)> navigate={});
+    QWidget *descriptions() const { return descriptions_; }
   private:
+    QWidget *descriptions_;
     void refresh();
     void selection();
     void applyName();

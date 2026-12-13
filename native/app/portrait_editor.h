@@ -20,6 +20,7 @@ class PortraitEditor : public QWidget {
                    QWidget *parent = nullptr);
     ~PortraitEditor() override;
     void selectPortrait(int classId, int selector);
+    QListWidget *catalog() const { return classes_; }
     void assignImage(const QImage &, bool reduceColors = false);
     QString copyToLibrary();
     void exportImage(const QString &) const;

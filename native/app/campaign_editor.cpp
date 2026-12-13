@@ -581,7 +581,7 @@ CampaignEditor::CampaignEditor(Project *p, QUndoStack *undo, std::function<void(
                 QString(child->objectName()).replace("scenarioEvent", "storylineEvent"));
     story_->addTab(events_, "Event rows");
     profMark("events");
-    auto cutscenes = new CutsceneEditor(p->rom(), nullptr, p, undo, changed_);
+    auto cutscenes = cutscenes_ = new CutsceneEditor(p->rom(), nullptr, p, undo, changed_);
     story_->addTab(cutscenes, "Cutscenes");
     profMark("cutscenes");
     const int storylineTab=tabs_->addTab(story_, "Storyline");
@@ -919,6 +919,14 @@ void CampaignEditor::showNode() {
     // last selection. Follow locations only while the user is on World Map.
     if(tabs_->currentIndex()==0)events_->selectLocation(node);
 }
+QWidget *CampaignEditor::mapPage() const { return canvas_; }
+QWidget *CampaignEditor::flowPage() const { return flow_; }
+QWidget *CampaignEditor::branchPage() const { return rules_; }
+
+void CampaignEditor::selectBranch(int id) {
+    branchNode_->setCurrentIndex(branchNode_->findData(id));
+}
+
 void CampaignEditor::selectNode(int node) {
     for (int row = 0; row < nodes_->count(); ++row)
         if (nodes_->item(row)->data(Qt::UserRole).toInt() == node) {
@@ -953,7 +961,7 @@ void CampaignEditor::addWorkspaceTab(QWidget *page, const QString &title) {
 }
 void CampaignEditor::openCutscene(int selector, int eventRow, int requestOffset,
                                   bool fromScenarioTab, const QString &authoredId) {
-    auto editor = story_->findChild<CutsceneEditor *>();
+    auto editor = cutscenes_;
     if (!editor)
         return;
     const EditLocation target{"scene", selector};

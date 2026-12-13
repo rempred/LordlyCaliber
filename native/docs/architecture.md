@@ -4,6 +4,32 @@ Start with [architecture layers and export contracts](export-contracts.md) for
 the current ownership model, test expectations and known integration limits.
 The sections below retain feature-specific implementation history.
 
+## Consumables and shell checks (Wave 4.4B)
+
+Use the Release `ui_suite_tests` executable with `LORDLY_TEST_ROM` pointing to a
+private US Rev 0 copy. Run `ConsumableTreeTests -platform offscreen` and
+`UiTests navigateMenuQuickSwitcherAndCollapsibleCatalog -platform offscreen`.
+Run `ShellNavigationTests -platform offscreen` in separate processes with
+`QT_SCALE_FACTOR` set to `1.25` and `1.5`. Set `LORDLY_NAV_SCREENSHOT_DIR` to a
+temporary folder to capture the five workspace views at each screen size.
+
+| Case | Input and expected result | Observed on US Rev 0 |
+| --- | --- | --- |
+| 1. Step draft | Change a step type and amount with a ROM amount pending. | The new type and amount survived refresh. The ROM draft stayed pending. |
+| 2. Visual isolation | Open and cancel the visual and preset dialogs. | The draft, manifest and Undo index were unchanged. |
+| 3. Branch move | Move the first effect into a later nested ELSE by button and drop. | Both selected the original identity at path 0/0/0/1/0 with the original values. |
+| 4. Unwrap | Keep either arm, remove both or cancel. | Previews counted 3, 2 and 4 removed steps including the IF. Cancel preserved both arms. Undo restored the tree. |
+| 5. Branch insertion | Select an arm and insert an effect or IF by keyboard. | The highlighted destination received the new step. |
+| 6. Shared palette | Replace one frame and undo locally. | Converted frames with visible colour changes were marked. Undo restored the strip before Apply animation. |
+| 7. Direct links | Use Navigate, an alias and Ctrl+K. Start with a filtered list. | The editors opened at the requested selections. Reopening attack 25 cleared the filter. |
+| 8. History | Visit the same item twice, use Alt+Left and Alt+Right, then branch. | Back selected attack 25. Forward selected item 2. A new visit cleared Forward. |
+| 9. Global actions | Check references, Undo scope and two pending items. | Attacks, rows, flags and scenes returned linked uses. Empty selections disabled lookup. Project, save and text Undo scopes changed with focus. Pending changes selected item 2. |
+| 10. Layout | Check 1280×720, 1440×900 and 1920×1080 at 125% and 150%. | All ten primary tabs fit. Events, Cutscenes, Attacks, Effects and Consumables showed their active record and reachable actions. Narrow inspectors used scrolling. |
+
+Sizes are physical pixels. The offscreen checks divide each dimension by the
+window device pixel ratio before resizing. These checks cover Qt layout and
+focus behaviour. They do not exercise monitor switching or emulator playback.
+
 ## Cutscene playback checks (Wave 4.3B)
 
 Set `LORDLY_TEST_ROM` to a local US Rev 0 copy. Run these checks from a temporary

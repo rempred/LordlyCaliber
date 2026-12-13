@@ -22,6 +22,7 @@ SquadTriggerEditor::SquadTriggerEditor(const QString &suffix, QWidget *parent) :
         w->setObjectName("squadTrigger" + suffix + name);
         w->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
         w->setMinimumContentsLength(12);
+        w->setMinimumHeight(w->sizeHint().height());
         return w;
     };
     auto text = [&](const QString &name) {
