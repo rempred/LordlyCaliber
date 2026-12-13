@@ -1,3 +1,4 @@
+#include "app/filtered_list.h"
 #include "app/scene_key_picker.h"
 #include "engine/class_data.h"
 #include "engine/pose_preview.h"
@@ -194,6 +195,7 @@ SceneKeyPicker::SceneKeyPicker(const Rom &rom,QWidget *parent):QWidget(parent),r
                 tile->setHidden(!q.isEmpty() && !hay.contains(q, Qt::CaseInsensitive));
             }
         }
+        clearHiddenSelection(gallery_);
         if (!q.isEmpty() && banks_) {
             for (int i = 0; i < banks_->count(); ++i) {
                 const QString hay = banks_->itemText(i) + " " +
@@ -328,6 +330,7 @@ void SceneKeyPicker::applyKeyFilters() {
             match = false;
         item->setHidden(!match);
     }
+    clearHiddenSelection(keys_);
 }
 void SceneKeyPicker::selectFirstVisibleKey() {
     for (int i = 0; i < keys_->count(); ++i)
@@ -339,7 +342,7 @@ void SceneKeyPicker::selectFirstVisibleKey() {
 void SceneKeyPicker::openLibrary(bool browseArtwork) {
     if (kind_->currentIndex() == 2)
         browseArtwork = false;
-    if (!keys_->currentItem()) selectFirstVisibleKey();
+    if (!visibleSelectedItem(keys_)) selectFirstVisibleKey();
     pages_->setCurrentIndex(browseArtwork ? 0 : 1);
     if (browseArtwork) {
         const QSignalBlocker block(gallery_);
@@ -391,11 +394,12 @@ void SceneKeyPicker::setBodyAnimations(BodyAnimationData::Pointer b) {
 }
 void SceneKeyPicker::hideEvent(QHideEvent *event){timer_->stop();play_->setChecked(false);QWidget::hideEvent(event);}
 QVector<int> SceneKeyPicker::selectedKey()const{
-    const auto item=keys_->currentItem();if(!item)return {};
+    const auto item = visibleSelectedItem(keys_);
+    if (!item) return {};
     return {kind_->currentIndex(),banks_->currentData().toInt(),item->data(Qt::UserRole+1).toInt(),item->data(Qt::UserRole+2).toInt(),variants_->currentData().toInt()};
 }
 bool SceneKeyPicker::selectedKeyLoops() const {
-    const auto item = keys_->currentItem();
+    const auto item = visibleSelectedItem(keys_);
     return item ? item->data(Qt::UserRole + 4).toBool() : false;
 }
 void SceneKeyPicker::selectArtwork(int bank,int appearance,int animation,int facing) {
@@ -534,8 +538,17 @@ void SceneKeyPicker::loadKeys(){
     if (pages_->currentWidget() == gallery_ && isVisible()) selectFirstVisibleKey();
 }
 void SceneKeyPicker::selectKey(){
-    if(!art_||!keys_->currentItem())return;
-    const auto item=keys_->currentItem();state_=item->data(Qt::UserRole).toInt();
+    const auto item = visibleSelectedItem(keys_);
+    if (!art_ || !item) {
+        timer_->stop();
+        play_->setChecked(false);
+        player_ = std::monostate{};
+        state_ = -1;
+        image_->clear();
+        emit placementCancelled();
+        return;
+    }
+    state_=item->data(Qt::UserRole).toInt();
     {const QSignalBlocker guard(play_);play_->setChecked(true);play_->setText("Pause preview");}
     restart();
     emit keySelected(kind_->currentIndex()==1,banks_->currentData().toInt(),item->data(Qt::UserRole+1).toInt(),item->data(Qt::UserRole+2).toInt(),variants_->currentData().toInt());

@@ -12,9 +12,11 @@
 namespace lordly {
 StoryEditCommand::StoryEditCommand(Project *project, const SceneEvents &events, const QString &label,
                                    const Project *candidate)
-    : QUndoCommand(label), project_(project) {
+    : DomainUndoCommand(label, {}), project_(project) {
     before_.events = project->sceneEvents()->json();
     after_.events = events.json();
+    if (before_.events != after_.events)
+        changes_.domains |= Domain::Events;
     const Project &source = candidate ? *candidate : *project;
     events.validate(*source.scenePrograms());
     if (!candidate)
@@ -40,6 +42,10 @@ StoryEditCommand::StoryEditCommand(Project *project, const SceneEvents &events, 
         original.loadCampaignMap();
         capture(&State::map, original.campaignMap()->json(), candidate->campaignMap()->json());
     }
+    if (after_.scenes) changes_.domains |= Domain::Scenes;
+    if (after_.dialogues) changes_.domains |= Domain::Dialogue;
+    if (after_.scenarios) changes_.domains |= Domain::Scenarios;
+    if (after_.map) changes_.domains |= Domain::WorldMap;
     candidate->scenePrograms()->validateReferences(
         candidate->rom(), candidate->dialogues() ? &*candidate->dialogues() : nullptr);
 }

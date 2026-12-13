@@ -147,8 +147,15 @@ SquadOrderEditor::SquadOrderEditor(Project *project,
                      .arg(it.key().first)
                      .arg(it.key().second)
                      .arg(it->ready ? " (may replace scripted orders)" : " (destination needed)"),
-                 {"squad-order-draft", it.key().first, it.key().second, objectName()}});
+                 {"squad-order-draft", it.key().first, it.key().second, objectName()},
+                 EditStatusKind::Pending, "Squad order",
+                 it->ready ? "Applying this order can replace scripted orders."
+                           : "Choose a destination before applying this order."});
         return entries;
+    };
+    pending_->validate = [this] {
+        draftCandidate();
+        return QString{};
     };
     pending_->apply = [this] { return secondaryShare_ ? true : applyDrafts(); };
     pending_->discard = [this] {
@@ -256,36 +263,41 @@ void SquadOrderEditor::applyCommand() {
         controls();
     }
 }
+Scenarios SquadOrderEditor::draftCandidate() {
+    auto next = *project_->scenarios();
+    for (auto it = shared_->drafts.cbegin(); it != shared_->drafts.cend(); ++it) {
+        if (!it->ready)
+            throw Error("Choose a destination before applying this pending squad order.");
+        const int key = it.key().first;
+        const auto &s = project_->scenarios()->scenario(key);
+        int row = -1;
+        for (int i = 0; i < s.layout.deployments.size(); ++i)
+            if ((u8(s.layout.deployments[i], 0) & 127) == it.key().second) {
+                row = i;
+                break;
+            }
+        if (row < 0)
+            throw Error("The pending order's squad no longer exists. Discard its draft.");
+        auto basis = s.layout.deployments[row].mid(6, 1);
+        for (const auto &n : s.layout.nodes)
+            basis += n;
+        for (const auto &d : s.layout.deployments)
+            basis += d.mid(16, 2);
+        if (it->basis != basis)
+            throw Error(
+                "A pending order conflicts with another route edit. Review it before applying.");
+        next.setSquadCommand(key, row,
+                             {SquadBehavior(it->command),
+                              it->destination ? it->destination : it->x,
+                              it->destination ? 0 : it->z},
+                             project_->classData());
+    }
+    return next;
+}
+
 bool SquadOrderEditor::applyDrafts() {
     try {
-        auto next = *project_->scenarios();
-        for (auto it = shared_->drafts.cbegin(); it != shared_->drafts.cend(); ++it) {
-            if (!it->ready)
-                throw Error("Choose a destination before applying this pending squad order.");
-            const int key = it.key().first;
-            const auto &s = project_->scenarios()->scenario(key);
-            int row = -1;
-            for (int i = 0; i < s.layout.deployments.size(); ++i)
-                if ((u8(s.layout.deployments[i], 0) & 127) == it.key().second) {
-                    row = i;
-                    break;
-                }
-            if (row < 0)
-                throw Error("The pending order's squad no longer exists. Discard its draft.");
-            auto basis = s.layout.deployments[row].mid(6, 1);
-            for (const auto &n : s.layout.nodes)
-                basis += n;
-            for (const auto &d : s.layout.deployments)
-                basis += d.mid(16, 2);
-            if (it->basis != basis)
-                throw Error(
-                    "A pending order conflicts with another route edit. Review it before applying.");
-            next.setSquadCommand(key, row,
-                                 {SquadBehavior(it->command),
-                                  it->destination ? it->destination : it->x,
-                                  it->destination ? 0 : it->z},
-                                 project_->classData());
-        }
+        auto next = draftCandidate();
         const auto pending = shared_->drafts;
         shared_->drafts.clear();
         try {

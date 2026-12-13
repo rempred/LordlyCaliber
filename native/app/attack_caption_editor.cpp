@@ -27,13 +27,13 @@ QImage picture(const QByteArray &pixels) {
             image.setPixelColor(x, y, palette.at(u8(pixels, y * 90 + x)));
     return image;
 }
-class CaptionChange : public QUndoCommand {
+class CaptionChange : public DomainUndoCommand {
     Project *p_;
     QJsonObject before_, after_;
 
   public:
     CaptionChange(Project *p, const QJsonObject &after, const QString &name)
-        : QUndoCommand(name), p_(p), before_(p->attacks()->json()), after_(after) {}
+        : DomainUndoCommand(name, Domain::Attacks), p_(p), before_(p->attacks()->json()), after_(after) {}
     void undo() override {
         p_->setAttacks(before_);
     }

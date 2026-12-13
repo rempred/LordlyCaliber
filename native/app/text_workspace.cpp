@@ -1,3 +1,4 @@
+#include "app/pending_edits.h"
 #include "app/content_refresh.h"
 #include "app/text_workspace.h"
 #include "app/view_position.h"
@@ -389,8 +390,17 @@ QWidget *createTextWorkspace(Project *project, QUndoStack *undo, std::function<v
         filter(sameBank);
     };
     QObject::connect(banks, &QComboBox::currentIndexChanged, page, [=] { selectBank(); });
+    auto edits = new PendingEdits(page);
+    edits->entries = [=] {
+        QVector<EditStatusEntry> issues;
+        if (page->property("invalidEdits").toBool())
+            issues.append({heading->text(), {"descriptions", selected->row, -1, selected->bank},
+                           EditStatusKind::Invalid, "Description", validation->text(), editor});
+        return issues;
+    };
+    edits->discard = [discard] { discard->click(); };
     watchContentChanges(undo, page, [=] {
-        if (!selected->editing)
+        if (!selected->editing && !page->property("invalidEdits").toBool())
             selectBank();
     }, true);
     QObject::connect(search, &QLineEdit::textChanged, page, [=] { filter(); });

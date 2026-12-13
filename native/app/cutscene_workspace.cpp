@@ -1,3 +1,4 @@
+#include "app/filtered_list.h"
 #include "app/cutscene_editor.h"
 #include "app/main_window.h"
 #include "app/scene_preview.h"
@@ -437,9 +438,10 @@ void CutsceneEditor::createArtworkDialog(QPushButton *addCast, QPushButton *anim
     libraryLayout->addWidget(libraryButtons);
     auto grid = keyPicker_->findChild<QListWidget *>("sceneKeyGrid");
     auto kind = keyPicker_->findChild<QComboBox *>("sceneKeyKind");
-    auto allowKey = [=] {
-        const auto item = grid->currentItem();
-        useKey->setEnabled(item != nullptr);
+    useKey->setEnabled(false);
+    auto allowKey = [=, this] {
+        const auto item = visibleSelectedItem(grid);
+        useKey->setEnabled(!keyPicker_->selectedKey().isEmpty());
         const bool animate = library->property("changingAnimation").toBool();
         const bool empty = item && !item->data(Qt::UserRole + 5).toBool();
         useKey->setText(animate ? (empty ? "Apply empty animation" : "Apply animation") :

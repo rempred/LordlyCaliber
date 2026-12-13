@@ -25,6 +25,7 @@ class CampaignEditor : public QWidget {
     void selectEvent(int row, int offset = -1, const QString &authoredId = {});
     ScenarioEditor *scenarioEditor() const { return scenarios_; }
     QTabWidget *storylineTabs() const { return story_; }
+    std::function<bool(const EditLocation &)> openWorkspace;
     QTabWidget *takeStorylineTabs();
     void addWorkspaceTab(QWidget *page, const QString &title);
 

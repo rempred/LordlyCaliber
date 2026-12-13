@@ -1,3 +1,4 @@
+#include "app/pending_edits.h"
 #include "app/content_refresh.h"
 #include "app/dialogue_inspector.h"
 #include "app/dialogue_preview.h"
@@ -57,11 +58,11 @@ QByteArray parse(const QString &text) {
     }
     return result;
 }
-class DialogueCommand final : public QUndoCommand {
+class DialogueCommand final : public DomainUndoCommand {
   public:
     DialogueCommand(Project *project, QString label, QJsonObject before, QJsonObject after,
                     QString mergeKey = {})
-        : QUndoCommand(label), project_(project), before_(std::move(before)),
+        : DomainUndoCommand(label, Domain::Dialogue), project_(project), before_(std::move(before)),
           after_(std::move(after)), mergeKey_(std::move(mergeKey)),
           time_(QDateTime::currentMSecsSinceEpoch()) {}
     void undo() override {
@@ -113,8 +114,21 @@ DialogueInspector::DialogueInspector(Project *project, QUndoStack *undo,
             "Edits enter the project as you type. Use @n for game line breaks and retain native "
             "control sequences. Nonprintable bytes use backslash-x plus two hexadecimal digits; "
             "a literal backslash is doubled. Playback uses the edited text.");
+    auto edits = new PendingEdits(this);
+    edits->entries = [this] {
+        QVector<EditStatusEntry> issues;
+        if (property("invalidEdits").toBool()) {
+            const int archive = archives_->currentData().toInt();
+            const int row = entries_->currentRow();
+            issues.append({QString("Dialogue %1 · entry %2").arg(archive).arg(row),
+                           {"dialogue", archive | (int(table()) << 16), row},
+                           EditStatusKind::Invalid, "Dialogue source", status_->text(), source_});
+        }
+        return issues;
+    };
+    edits->discard = [this] { discard_->click(); };
     watchContentChanges(undo_, this, [this] {
-        if (!editing_)
+        if (!editing_ && !property("invalidEdits").toBool())
             loadArchive(entries_->currentRow());
         if (changed_)
             changed_();

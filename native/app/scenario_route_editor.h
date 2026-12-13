@@ -57,6 +57,7 @@ class ScenarioRouteEditor : public QWidget {
     QMap<QString, Draft> drafts_;
     QMap<QString, QVariantMap> baselines_;
     PendingEdits *pending_;
+    Scenarios draftCandidate();
     bool applyDrafts();
     void checkDraft(const QString &kind, int row, const QByteArray &source) const;
     void restoreStart();

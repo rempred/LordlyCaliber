@@ -11,6 +11,7 @@ class QFormLayout;
 class QLabel;
 class QPushButton;
 namespace lordly {
+class PendingEdits;
 class SceneActionEditor : public QWidget {
     Q_OBJECT
   public:
@@ -84,6 +85,7 @@ class SceneActionEditor : public QWidget {
     QWidget *advancedInsertBox_ = nullptr;
     QPushButton *advancedInsertToggle_ = nullptr;
     QLabel *placementReason_ = nullptr;
+    PendingEdits *status_;
     Project *project_;
     QUndoStack *undo_;
     std::function<void()> changed_;

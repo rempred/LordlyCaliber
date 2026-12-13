@@ -1,3 +1,5 @@
+#include "app/pending_edits.h"
+#include "app/story_edit_command.h"
 #include "app/story_flags_editor.h"
 #include "app/content_refresh.h"
 #include "app/event_flag_links.h"
@@ -15,6 +17,7 @@
 #include <QMessageBox>
 #include <QPushButton>
 #include <QShowEvent>
+#include <QScopedValueRollback>
 #include <QSignalBlocker>
 #include <QSplitter>
 #include <QTableWidget>
@@ -22,23 +25,6 @@
 #include <QVBoxLayout>
 namespace lordly {
 namespace {
-class StoryFlagHubCommand final : public QUndoCommand {
-  public:
-    StoryFlagHubCommand(Project *project, const QString &label, QJsonObject after)
-        : QUndoCommand(label), project_(project), before_(project->sceneEvents()->json()),
-          after_(std::move(after)) {}
-    void undo() override {
-        project_->setSceneEvents(before_);
-    }
-    void redo() override {
-        project_->setSceneEvents(after_);
-    }
-
-  private:
-    Project *project_;
-    QJsonObject before_, after_;
-};
-
 EditLocation locationFromItem(const QListWidgetItem *item) {
     if (!item)
         return {};
@@ -220,17 +206,54 @@ StoryFlagsEditor::StoryFlagsEditor(Project *project, QUndoStack *undo,
         promptUseFlagInEventRow(project_, undo_, fid, this, navigate_, changed_);
     });
 
-    if (undo_) {
-        watchContentChanges(undo_, this, [this] {
-            if (!refreshing_ && isVisible())
-                reloadCatalog(selectedFlag());
-        });
-    }
+    pending_ = new PendingEdits(this);
+    connect(nameEdit_, &QLineEdit::textChanged, this, [this](const QString &text) {
+        const int id = selectedFlag();
+        if (id < 0 || refreshing_)
+            return;
+        if (text == savedName(id))
+            drafts_.remove(id);
+        else
+            drafts_[id] = text;
+        pending_->notify();
+    });
+    pending_->entries = [this] {
+        QVector<EditStatusEntry> entries;
+        for (int id : drafts_.keys())
+            entries.append({QString("Story flag %1").arg(id), {"story-flag", id},
+                            EditStatusKind::Pending,
+                            id >= SceneEvents::firstCustomFlag ? "Flag name" : "Project note",
+                            "Save or discard the edited text.", nameEdit_});
+        return entries;
+    };
+    pending_->validate = [this] {
+        draftCandidate();
+        return QString{};
+    };
+    pending_->apply = [this] {
+        commitEvents(draftCandidate(), "Apply story flag names and notes");
+        drafts_.clear();
+        reloadCatalog(selectedFlag());
+        pending_->notify();
+        return true;
+    };
+    pending_->discard = [this] {
+        drafts_.clear();
+        inspectSelected();
+        pending_->notify();
+    };
+    watchProjectChanges(undo_, this, Domain::Events | Domain::Scenes | Domain::Scenarios |
+                                     Domain::WorldMap | Domain::Names,
+                        [this](const ProjectChangeSet &) {
+        if (!refreshing_)
+            reloadCatalog(selectedFlag());
+    });
 }
 
 void StoryFlagsEditor::showEvent(QShowEvent *event) {
     QWidget::showEvent(event);
-    reloadCatalog(selectedFlag());
+    if (!table_->rowCount())
+        reloadCatalog();
 }
 
 int StoryFlagsEditor::selectedFlag() const {
@@ -392,14 +415,9 @@ void StoryFlagsEditor::inspectSelected() {
     deleteBtn_->setEnabled(isCustom);
     useInEventBtn_->setEnabled(!isLocal);
 
-    if (isCustom) {
-        QString curName;
-        for (const auto &v : events.customFlags())
-            if (v.toObject()["id"].toInt() == id)
-                curName = v.toObject()["name"].toString();
-        nameEdit_->setText(curName);
-    } else {
-        nameEdit_->setText(events.flagNote(id));
+    {
+        const QSignalBlocker block(nameEdit_);
+        nameEdit_->setText(drafts_.value(id, savedName(id)));
     }
 
     if (isLocal) {
@@ -491,6 +509,28 @@ void StoryFlagsEditor::createCustomFlag() {
     }
 }
 
+QString StoryFlagsEditor::savedName(int id) const {
+    const auto &events = *project_->sceneEvents();
+    if (id < SceneEvents::firstCustomFlag)
+        return events.flagNote(id);
+    for (const auto &flag : events.customFlags())
+        if (flag.toObject()["id"].toInt() == id)
+            return flag.toObject()["name"].toString();
+    return {};
+}
+
+SceneEvents StoryFlagsEditor::draftCandidate() const {
+    auto next = *project_->sceneEvents();
+    for (auto it = drafts_.cbegin(); it != drafts_.cend(); ++it) {
+        if (it.key() >= SceneEvents::firstCustomFlag)
+            next.renameFlag(it.key(), it.value());
+        else
+            next.setFlagNote(it.key(), it.value());
+    }
+    next.validate(*project_->scenePrograms());
+    return next;
+}
+
 void StoryFlagsEditor::applyNameOrNote() {
     const int id = selectedFlag();
     if (id < 0)
@@ -504,6 +544,8 @@ void StoryFlagsEditor::applyNameOrNote() {
             next.setFlagNote(id, nameEdit_->text());
             commitEvents(next, "Update story flag note");
         }
+        drafts_.remove(id);
+        pending_->notify();
         statusLabel_->setText(QString("Saved %1.").arg(next.flagName(id)));
         reloadCatalog(id);
     } catch (const std::exception &e) {
@@ -519,6 +561,8 @@ void StoryFlagsEditor::deleteCustomFlag() {
         auto next = *project_->sceneEvents();
         next.removeFlag(id, project_->scenePrograms() ? &*project_->scenePrograms() : nullptr);
         commitEvents(next, "Delete custom story flag");
+        drafts_.remove(id);
+        pending_->notify();
         statusLabel_->setText(QString("Deleted custom flag %1.").arg(id));
         reloadCatalog(-1);
     } catch (const std::exception &e) {
@@ -529,12 +573,8 @@ void StoryFlagsEditor::deleteCustomFlag() {
 void StoryFlagsEditor::commitEvents(const SceneEvents &next, const QString &label) {
     if (next.json() == project_->sceneEvents()->json())
         return;
-    refreshing_ = true;
-    if (undo_)
-        undo_->push(new StoryFlagHubCommand(project_, label, next.json()));
-    else
-        project_->setSceneEvents(next.json());
-    refreshing_ = false;
+    QScopedValueRollback guard(refreshing_, true);
+    StoryEditCommand::commit(project_, undo_, next, label);
     if (changed_)
         changed_();
 }

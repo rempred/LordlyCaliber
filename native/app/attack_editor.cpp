@@ -46,13 +46,13 @@
 
 namespace lordly {
 namespace {
-class AttackChange final : public QUndoCommand {
+class AttackChange final : public DomainUndoCommand {
     Project *project_;
     QJsonObject before_, after_;
 
   public:
     AttackChange(Project *p, QString title, QJsonObject before, QJsonObject after)
-        : QUndoCommand(title), project_(p), before_(std::move(before)), after_(std::move(after)) {}
+        : DomainUndoCommand(title, Domain::Attacks), project_(p), before_(std::move(before)), after_(std::move(after)) {}
     void undo() override {
         project_->setAttacks(before_);
     }
@@ -60,14 +60,14 @@ class AttackChange final : public QUndoCommand {
         project_->setAttacks(after_);
     }
 };
-class AttackAssignments final : public QUndoCommand {
+class AttackAssignments final : public DomainUndoCommand {
     Project *project_;
     int id_;
     QByteArray before_, after_;
 
   public:
     AttackAssignments(Project *p, int id, QByteArray before, QByteArray after)
-        : QUndoCommand("Change class attacks"), project_(p), id_(id), before_(std::move(before)),
+        : DomainUndoCommand("Change class attacks", Domain::Classes), project_(p), id_(id), before_(std::move(before)),
           after_(std::move(after)) {}
     void undo() override {
         project_->replaceBytes(Table::Classes, id_, before_);
@@ -818,11 +818,10 @@ AttackEditor::AttackEditor(Project *p, QUndoStack *undo, std::function<void()> c
     scalar(power_, &Attack::powerPercent, "Change incoming power");
     scalar(chance_, &Attack::chance, "Change status chance");
     scalar(afterPercent_, &Attack::afterPercent, "Change after-effect amount");
-    watchContentChanges(undo_, this, [this] {
-        QTimer::singleShot(0, this, [this] {
-            refresh();
-            changed_();
-        });
+    watchProjectChanges(undo_, this, Domain::Attacks | Domain::Classes | Domain::Artwork | Domain::Names,
+                        [this](const ProjectChangeSet &) {
+        refresh();
+        changed_();
     });
     refresh();
 }

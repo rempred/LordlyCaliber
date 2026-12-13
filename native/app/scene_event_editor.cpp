@@ -14,10 +14,10 @@
 #include <QVBoxLayout>
 namespace lordly {
 namespace {
-class EventCommand final : public QUndoCommand {
+class EventCommand final : public DomainUndoCommand {
   public:
     EventCommand(Project *project, QJsonObject after)
-        : QUndoCommand("Change scene launch"), project_(project),
+        : DomainUndoCommand("Change scene launch", Domain::Events), project_(project),
           before_(project->sceneEvents()->json()), after_(std::move(after)) {}
     void undo() override {
         project_->setSceneEvents(before_);
@@ -89,7 +89,8 @@ SceneEventEditor::SceneEventEditor(Project *project, QUndoStack *undo,
     connect(sites_, &QTableWidget::currentCellChanged, this, [this] { select(); });
     connect(assign_, &QPushButton::clicked, this, [this] { apply(false); });
     connect(restore_, &QPushButton::clicked, this, [this] { apply(true); });
-    watchContentChanges(undo_, this, [this] { refresh(); });
+    watchProjectChanges(undo_, this, Domain::Events | Domain::Scenes,
+                        [this](const ProjectChangeSet &) { refresh(); });
     try {
         project_->loadSceneEvents();
         refresh();

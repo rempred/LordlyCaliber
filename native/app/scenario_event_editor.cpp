@@ -348,8 +348,13 @@ ScenarioEventEditor::ScenarioEventEditor(Project *p, QUndoStack *undo, std::func
         QVector<PendingEdit> entries;
         for (auto it = drafts_.cbegin(); it != drafts_.cend(); ++it)
             entries.append({QString("Event row %1 · flag instruction %2").arg(it.key().first).arg(position(it.key().second)),
-                            {allRows_ ? "story-event" : "scenario-event", it.key().first, it.key().second}});
+                            {allRows_ ? "story-event" : "scenario-event", it.key().first, it.key().second},
+                            EditStatusKind::Pending, "Flag", "Apply or discard this instruction.", flags_});
         return entries;
+    };
+    pending_->validate = [this] {
+        draftCandidate();
+        return QString{};
     };
     pending_->apply = [this] { return applyDrafts(); };
     pending_->discard = [this] { drafts_.clear(); selectStep(); pending_->notify(); };
@@ -381,7 +386,12 @@ ScenarioEventEditor::ScenarioEventEditor(Project *p, QUndoStack *undo, std::func
     connect(restore_, &QPushButton::clicked, this, [this] { restoreInstructions(true); });
     connect(restoreRow_, &QPushButton::clicked, this, [this] { restoreInstructions(false); });
     connect(resetProgram_, &QPushButton::clicked, this, &ScenarioEventEditor::resetProgram);
-    watchContentChanges(undo_, this, [this] { chartDirty_=true;if (isVisible()) refresh(); });
+    watchProjectChanges(undo_, this, Domain::Events | Domain::Scenarios | Domain::WorldMap |
+                                     Domain::Scenes | Domain::Dialogue | Domain::Names,
+                        [this](const ProjectChangeSet &) {
+        chartDirty_ = true;
+        refresh();
+    });
     selectStep();
 }
 void ScenarioEventEditor::selectScenario(int key) {
@@ -488,7 +498,11 @@ void ScenarioEventEditor::selectEventRow(int row, int offset) {
         }
     }
 }
-void ScenarioEventEditor::showEvent(QShowEvent *event) { QWidget::showEvent(event); refresh(); }
+void ScenarioEventEditor::showEvent(QShowEvent *event) {
+    QWidget::showEvent(event);
+    if (!contexts_ || !rows_->count())
+        refresh();
+}
 void ScenarioEventEditor::refresh() {
     loading_ = true;
     const int previous = rows_->currentIndex() >= 0 ? rows_->currentData().toInt() : -1;
@@ -833,11 +847,17 @@ void ScenarioEventEditor::applyDraftTo(SceneEvents &next, QPair<int, int> key) {
     if (!current) throw Error("A pending flag conflicts with another edit. Discard the draft or undo that edit first.");
     next.editFlag(key.first, key.second, draft.flag, draft.value);
 }
+SceneEvents ScenarioEventEditor::draftCandidate() {
+    auto next = *project_->sceneEvents();
+    for (const auto &key : drafts_.keys()) applyDraftTo(next, key);
+    next.validate(*project_->scenePrograms());
+    return next;
+}
+
 bool ScenarioEventEditor::applyDrafts() {
     const auto priorDrafts = drafts_;
     try {
-        auto next = *project_->sceneEvents();
-        for (const auto &key : drafts_.keys()) applyDraftTo(next, key);
+        auto next = draftCandidate();
         drafts_.clear(); commit(next, "Apply pending event flags"); return true;
     } catch (const std::exception &e) { drafts_ = priorDrafts; notice_->setText(QString::fromUtf8(e.what())); return false; }
 }

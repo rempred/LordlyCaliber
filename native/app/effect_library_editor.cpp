@@ -200,7 +200,12 @@ EffectLibraryEditor::EffectLibraryEditor(Project *project, QUndoStack *undo,
     connect(search_, &QLineEdit::textChanged, this, &EffectLibraryEditor::filter);
     connect(sources_, &QListWidget::currentRowChanged, this, &EffectLibraryEditor::loadSelection);
     connect(pieces_, &QListWidget::currentRowChanged, this, [this] { savedId_.clear(); refreshPiece(); });
-    watchContentChanges(undo_, this, [this, changed] { refreshSources(); refreshPiece(); changed(); });
+    watchProjectChanges(undo_, this, Domain::Artwork | Domain::Attacks,
+                        [this, changed](const ProjectChangeSet &) {
+        refreshSources();
+        refreshPiece();
+        changed();
+    });
     auto timer = new QTimer(this);
     connect(timer, &QTimer::timeout, this, [this] { if (isVisible()) showFrame(); });
     timer->start(33);

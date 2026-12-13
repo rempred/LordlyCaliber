@@ -11,6 +11,7 @@ class QPushButton;
 class QTableWidget;
 class QUndoStack;
 namespace lordly {
+class PendingEdits;
 class StoryFlagsEditor : public QWidget {
     Q_OBJECT
   public:
@@ -29,6 +30,10 @@ class StoryFlagsEditor : public QWidget {
     void inspectSelected();
     void createCustomFlag();
     void applyNameOrNote();
+    QString savedName(int id) const;
+    SceneEvents draftCandidate() const;
+    PendingEdits *pending_;
+    QMap<int, QString> drafts_;
     void deleteCustomFlag();
     void commitEvents(const SceneEvents &next, const QString &label);
 

@@ -1,3 +1,4 @@
+#include "app/workspace_registry.h"
 #include "app/campaign_editor.h"
 #include "app/story_edit_command.h"
 #include "app/world_arrival_board.h"
@@ -105,19 +106,6 @@ QString entryIdentity(const EntryConditions &entry) {
     for(const auto &condition:entry.numbers)checks.insert(condition.comparisonOffset);
     auto offsets=checks.values();std::sort(offsets.begin(),offsets.end());QString key=QString::number(entry.eventOffset);
     for(int at:offsets)key+="/"+QString::number(at);return key;
-}
-void revealAncestors(QWidget *widget) {
-    if (!widget) return;
-    for (auto parent = widget->parentWidget(); parent; parent = parent->parentWidget()) {
-        if (auto tabs = qobject_cast<QTabWidget *>(parent))
-            for (int i = 0; i < tabs->count(); ++i)
-                if (tabs->widget(i) == widget || tabs->widget(i)->isAncestorOf(widget))
-                    tabs->setCurrentIndex(i);
-        if (auto stack = qobject_cast<QStackedWidget *>(parent))
-            for (int i = 0; i < stack->count(); ++i)
-                if (stack->widget(i) == widget || stack->widget(i)->isAncestorOf(widget))
-                    stack->setCurrentIndex(i);
-    }
 }
 } // namespace
 class CampaignCanvas final : public QWidget {
@@ -437,7 +425,8 @@ CampaignEditor::CampaignEditor(Project *p, QUndoStack *undo, std::function<void(
     connect(newCampaign,&QPushButton::clicked,this,[configure]{configure(true);});
     connect(setupCampaign,&QPushButton::clicked,this,[configure]{configure(false);});
     auto updateSetup=[this,setupCampaign]{setupCampaign->setVisible(!NewCampaign::settings(*project_->sceneEvents()).isEmpty());};
-    connect(undo_,&QUndoStack::indexChanged,this,updateSetup);updateSetup();
+    watchProjectChanges(undo_, this, Domain::Events, [updateSetup](const ProjectChangeSet &) { updateSetup(); });
+    updateSetup();
     auto world = new QWidget;
     auto worldLayout = new QVBoxLayout(world);
     auto actions = new QHBoxLayout;
@@ -618,7 +607,7 @@ CampaignEditor::CampaignEditor(Project *p, QUndoStack *undo, std::function<void(
     };
     scenarios_->openStoryline = [this](int key) {
         const auto rows = project_->sceneEvents()->scenarioRows(key);
-        revealAncestors(story_);
+        WorkspaceRegistry::reveal(story_);
         story_->setCurrentIndex(0);
         refreshFlow();
         for (int i = 0; i < flow_->topLevelItemCount(); ++i) {
@@ -663,12 +652,12 @@ CampaignEditor::CampaignEditor(Project *p, QUndoStack *undo, std::function<void(
         else if (kind == "scene")
             openCutscene(id);
         else if (kind == "scenario") {
-            revealAncestors(scenarios_);
+            WorkspaceRegistry::reveal(scenarios_);
             scenarios_->selectScenario(id);
             scenarios_->findChild<QTabBar *>("scenarioNavigation")->setCurrentIndex(0);
         } else if (kind == "node") {
             branchNode_->setCurrentIndex(branchNode_->findData(id));
-            revealAncestors(story_);
+            WorkspaceRegistry::reveal(story_);
             story_->setCurrentIndex(1);
         }
     };
@@ -770,7 +759,7 @@ CampaignEditor::CampaignEditor(Project *p, QUndoStack *undo, std::function<void(
             return;
         branchNode_->setCurrentIndex(
             branchNode_->findData(nodes_->currentItem()->data(Qt::UserRole)));
-        revealAncestors(story_);
+        WorkspaceRegistry::reveal(story_);
         story_->setCurrentIndex(1);
     });
     connect(addRule, &QPushButton::clicked, this, [this] { editRule(-1); });
@@ -827,10 +816,18 @@ CampaignEditor::CampaignEditor(Project *p, QUndoStack *undo, std::function<void(
             notice_->setText(QString::fromUtf8(e.what()));
         }
     };
-    watchContentChanges(undo_, this, [this] {
+    const auto campaignDomains = Domain::WorldMap | Domain::Events | Domain::Scenarios | Domain::Names;
+    watchProjectChanges(undo_, this, campaignDomains, [this](const ProjectChangeSet &) {
         refresh();
         changed_();
-    }, true);
+    });
+    // Story pages can be detached from the campaign tabs by MainWindow.
+    watchProjectChanges(undo_, branches, campaignDomains, [this](const ProjectChangeSet &) {
+        if (!isVisible())
+            refresh();
+    });
+    watchProjectChanges(undo_, flowPage, campaignDomains | Domain::Scenes,
+                        [this](const ProjectChangeSet &) { refreshFlow(); });
     refresh();
     profMark("refresh");
 }
@@ -883,8 +880,6 @@ void CampaignEditor::refresh() {
     loading_ = false;
     showNode();
     showBranches();
-    if (story_->isVisible() && story_->currentIndex() == 0)
-        refreshFlow();
 }
 void CampaignEditor::showNode() {
     canvas_->cancelConnection();
@@ -928,7 +923,7 @@ void CampaignEditor::selectNode(int node) {
     for (int row = 0; row < nodes_->count(); ++row)
         if (nodes_->item(row)->data(Qt::UserRole).toInt() == node) {
             preferredNode_=node;
-            revealAncestors(this);
+            WorkspaceRegistry::reveal(this);
             tabs_->setCurrentIndex(0);
             nodes_->setCurrentRow(row);
             showNode();
@@ -936,7 +931,7 @@ void CampaignEditor::selectNode(int node) {
         }
 }
 void CampaignEditor::selectEvent(int row, int offset, const QString &authoredId) {
-    revealAncestors(story_);
+    WorkspaceRegistry::reveal(story_);
     story_->setCurrentWidget(events_);
     if (!authoredId.isEmpty())
         events_->selectEventRule(row, offset, authoredId);
@@ -958,39 +953,25 @@ void CampaignEditor::addWorkspaceTab(QWidget *page, const QString &title) {
 }
 void CampaignEditor::openCutscene(int selector, int eventRow, int requestOffset,
                                   bool fromScenarioTab, const QString &authoredId) {
-    for (const auto &id : project_->scenePrograms()->scenes())
-        if (project_->scenePrograms()->resource(id).selectors.contains(selector)) {
-            revealAncestors(story_);
-            story_->setCurrentIndex(3);
-            auto search = story_->findChild<QLineEdit *>("cutsceneScenesSearch");
-            if(auto filter=story_->findChild<QComboBox *>("cutsceneEventRow"))filter->setCurrentIndex(0);
-            if (search)
-                search->clear();
-            auto scenes = story_->findChild<QListWidget *>("cutsceneScenes");
-            if (!scenes)
-                return;
-            for (int row = 0; row < scenes->count(); ++row)
-                if (scenes->item(row)->data(Qt::UserRole).toUInt() == id.nativeKey &&
-                    scenes->item(row)->data(Qt::UserRole + 1).toString() == id.authoredId) {
-                    scenes->setCurrentRow(row);
-                    scenes->scrollToItem(scenes->item(row));
-                    if (auto *ce = story_->findChild<CutsceneEditor *>()) {
-                        const EditLocation ret =
-                            eventRow >= 0
-                                ? EditLocation{fromScenarioTab ? QStringLiteral("scenario-event-rule")
-                                                               : QStringLiteral("story-event"),
-                                               eventRow, requestOffset, authoredId}
-                                : EditLocation{};
-                        ce->setReturnLocation(ret, fromScenarioTab
-                                                       ? QStringLiteral("← Back to Scenario Events")
-                                                       : QStringLiteral("← Back to Event Row"));
-                    }
-                    if(eventRow>=0 && requestOffset>=0)
-                        if(auto preview=story_->currentWidget()->findChild<ScenePreview *>())
-                            preview->selectEventLaunch(eventRow,requestOffset);
-                    return;
-                }
-        }
+    auto editor = story_->findChild<CutsceneEditor *>();
+    if (!editor)
+        return;
+    const EditLocation target{"scene", selector};
+    if (openWorkspace) {
+        if (!openWorkspace(target))
+            return;
+    } else {
+        WorkspaceRegistry::reveal(editor);
+        if (!editor->openScene(target))
+            return;
+    }
+    const EditLocation back = eventRow < 0 ? EditLocation{} :
+        EditLocation{fromScenarioTab ? "scenario-event-rule" : "story-event",
+                     eventRow, requestOffset, authoredId};
+    editor->setReturnLocation(back, fromScenarioTab ? "← Back to Scenario Events" : "← Back to Event Row");
+    if (eventRow >= 0 && requestOffset >= 0)
+        if (auto preview = editor->findChild<ScenePreview *>())
+            preview->selectEventLaunch(eventRow, requestOffset);
 }
 void CampaignEditor::refreshFlow() {
     static const QHash<int, QVector<const SceneEventSite *>> sitesByRow = [] {

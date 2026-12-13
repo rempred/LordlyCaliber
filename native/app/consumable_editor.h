@@ -37,6 +37,7 @@ class ConsumableEditor : public QWidget {
     void commitTree(const QJsonArray &tree, const QList<int> &mergeStepPath = {});
     void apply(bool restore);
     void rememberDraft();
+    Project draftCandidate();
     bool applyDrafts();
     struct Draft {
         int id;

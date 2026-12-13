@@ -950,9 +950,14 @@ ScenarioRouteEditor::ScenarioRouteEditor(
             const auto parts = it.key().split('/');
             entries.append(
                 {QString("Scenario %1 · %2 %3").arg(parts[0], parts[1]).arg(parts[2].toInt() + 1),
-                 {"route-draft", parts[0].toInt(), parts[2].toInt(), parts[1]}});
+                 {"route-draft", parts[0].toInt(), parts[2].toInt(), parts[1]},
+                 EditStatusKind::Pending, "Route", "Apply or discard the edited route settings."});
         }
         return entries;
+    };
+    pending_->validate = [this] {
+        draftCandidate();
+        return QString{};
     };
     pending_->apply = [this] { return applyDrafts(); };
     pending_->discard = [this] {
@@ -1323,65 +1328,70 @@ void ScenarioRouteEditor::selectDraft(const QString &kind, int row) {
         selectSquad(row);
 }
 
+Scenarios ScenarioRouteEditor::draftCandidate() {
+    auto next = *project_->scenarios();
+    for (auto it = drafts_.cbegin(); it != drafts_.cend(); ++it) {
+        const auto parts = it.key().split('/');
+        const int key = parts[0].toInt(), row = parts[2].toInt();
+        const auto &kind = parts[1];
+        const auto &v = it->values;
+        const auto &s = project_->scenarios()->scenario(key);
+        QByteArray source;
+        if (kind == "node" && row < s.layout.nodes.size())
+            source = s.layout.nodes[row];
+        else if (kind == "condition" && row < s.layout.conditions.size())
+            source = s.layout.conditions[row];
+        else if (kind == "group" && row > 0 && row <= s.layout.deployments.size())
+            source = s.layout.deployments[row - 1].right(2);
+        else if (kind == "start" && row < s.layout.deployments.size())
+            source = s.layout.deployments[row].mid(6, 1);
+        if (source != it->source)
+            throw Error(
+                "A pending route conflicts with another change. Review the draft before applying.");
+        auto value = [&](const QString &name) { return v.value(name).toInt(); };
+        if (kind == "node") {
+            auto n = source;
+            const int type = value("routeKind");
+            if (type != u8(n, 1))
+                n.replace(2, 8, QByteArray(8, 0));
+            put8(n, 1, quint8(type));
+            if (type == 0 || type == 1) {
+                put8(n, 2, quint8(value("routeMove")));
+                put8(n, 3, quint8(value("routeWait")));
+            }
+            if (type == 1) {
+                put8(n, 4, quint8(value("routeX")));
+                put8(n, 5, quint8(value("routePlacement") ? value("routeZ") : 0));
+            }
+            const int gate = value("routeGate");
+            put8(n, 10, quint8(value("routeConditionA")));
+            put8(n, 11, quint8(gate));
+            put8(n, 12, quint8(gate ? value("routeConditionB") : 0));
+            if (gate == 1 && !u8(n, 13) && !u8(n, 14) && !u8(n, 15))
+                put8(n, 16, quint8(value("routeFork")));
+            put8(n, 17, quint8(value("routeNext")));
+            next.setNode(key, row, n, project_->classData());
+        } else if (kind == "condition") {
+            auto c = source;
+            put8(c, 1, quint8(value("routeConditionKind")));
+            for (int i = 0; i < 8; ++i)
+                put8(c, i + 2, quint8(value(QString("routePayload_%1").arg(i + 2))));
+            next.setCondition(key, row, c, project_->classData());
+        } else if (kind == "group")
+            next.setRouteGroup(key, row, value("routeGroup"), value("routePattern"),
+                               project_->classData());
+        else if (kind == "start") {
+            auto d = s.layout.deployments[row];
+            put8(d, 6, quint8(value("start")));
+            next.setDeployment(key, row, d, project_->classData());
+        }
+    }
+    return next;
+}
+
 bool ScenarioRouteEditor::applyDrafts() {
     try {
-        auto next = *project_->scenarios();
-        for (auto it = drafts_.cbegin(); it != drafts_.cend(); ++it) {
-            const auto parts = it.key().split('/');
-            const int key = parts[0].toInt(), row = parts[2].toInt();
-            const auto &kind = parts[1];
-            const auto &v = it->values;
-            const auto &s = project_->scenarios()->scenario(key);
-            QByteArray source;
-            if (kind == "node" && row < s.layout.nodes.size())
-                source = s.layout.nodes[row];
-            else if (kind == "condition" && row < s.layout.conditions.size())
-                source = s.layout.conditions[row];
-            else if (kind == "group" && row > 0 && row <= s.layout.deployments.size())
-                source = s.layout.deployments[row - 1].right(2);
-            else if (kind == "start" && row < s.layout.deployments.size())
-                source = s.layout.deployments[row].mid(6, 1);
-            if (source != it->source)
-                throw Error(
-                    "A pending route conflicts with another change. Review the draft before applying.");
-            auto value = [&](const QString &name) { return v.value(name).toInt(); };
-            if (kind == "node") {
-                auto n = source;
-                const int type = value("routeKind");
-                if (type != u8(n, 1))
-                    n.replace(2, 8, QByteArray(8, 0));
-                put8(n, 1, quint8(type));
-                if (type == 0 || type == 1) {
-                    put8(n, 2, quint8(value("routeMove")));
-                    put8(n, 3, quint8(value("routeWait")));
-                }
-                if (type == 1) {
-                    put8(n, 4, quint8(value("routeX")));
-                    put8(n, 5, quint8(value("routePlacement") ? value("routeZ") : 0));
-                }
-                const int gate = value("routeGate");
-                put8(n, 10, quint8(value("routeConditionA")));
-                put8(n, 11, quint8(gate));
-                put8(n, 12, quint8(gate ? value("routeConditionB") : 0));
-                if (gate == 1 && !u8(n, 13) && !u8(n, 14) && !u8(n, 15))
-                    put8(n, 16, quint8(value("routeFork")));
-                put8(n, 17, quint8(value("routeNext")));
-                next.setNode(key, row, n, project_->classData());
-            } else if (kind == "condition") {
-                auto c = source;
-                put8(c, 1, quint8(value("routeConditionKind")));
-                for (int i = 0; i < 8; ++i)
-                    put8(c, i + 2, quint8(value(QString("routePayload_%1").arg(i + 2))));
-                next.setCondition(key, row, c, project_->classData());
-            } else if (kind == "group")
-                next.setRouteGroup(key, row, value("routeGroup"), value("routePattern"),
-                                   project_->classData());
-            else if (kind == "start") {
-                auto d = s.layout.deployments[row];
-                put8(d, 6, quint8(value("start")));
-                next.setDeployment(key, row, d, project_->classData());
-            }
-        }
+        auto next = draftCandidate();
         const auto pending = drafts_;
         drafts_.clear();
         try {

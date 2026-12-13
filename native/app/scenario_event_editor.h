@@ -53,6 +53,7 @@ class ScenarioEventEditor : public QWidget {
     void clearParameters();
     void apply();
     void rememberDraft();
+    SceneEvents draftCandidate();
     bool applyDrafts();
     void applyDraftTo(SceneEvents &, QPair<int, int>);
     struct Draft { int flag, baseFlag; bool value, baseValue; QString text; };

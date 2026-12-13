@@ -1,11 +1,11 @@
 #pragma once
 #include "engine/project.h"
-#include <QUndoCommand>
+#include "app/content_refresh.h"
 namespace lordly {
-class SpriteLibraryCommand final : public QUndoCommand {
+class SpriteLibraryCommand final : public DomainUndoCommand {
   public:
     SpriteLibraryCommand(Project *project, QString label, SpriteLibrary after)
-        : QUndoCommand(label), project_(project), before_(project->sprites()),
+        : DomainUndoCommand(label, Domain::Artwork), project_(project), before_(project->sprites()),
           after_(std::move(after)) {}
     void undo() override {
         project_->setSprites(before_);

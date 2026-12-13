@@ -4,6 +4,18 @@ Start with [architecture layers and export contracts](export-contracts.md) for
 the current ownership model, test expectations and known integration limits.
 The sections below retain feature-specific implementation history.
 
+## Shared editor checks (Wave 4.1)
+
+With `LORDLY_TEST_ROM` set to a local US Rev 0 copy, run
+`ui_suite_tests UiTests wave41ProjectChanges wave41ApplyAllPrevalidation wave41SceneNavigationAndReview wave41FilteredKeyPlacement -platform offscreen`.
+
+| Input and operation | Expected editor behavior | Observed in Release |
+| --- | --- | --- |
+| Edit, undo and redo with visible and hidden tabs | Refresh only interested editors and merge hidden changes | Three immediate scene updates, one refresh on show. Attack changes left story callbacks idle. |
+| Reject a second draft, then review a bad operand on Save and Export | Preserve both drafts and focus the invalid field | Zero commits. Both actions showed the operand error and returned to the original input. |
+| Open a retail scene from Events with all filters active | Reveal the scene on Stage and preserve the return link | Selector 22 was visible on Stage with Back to Event Row available. |
+| Search for an absent animation key | Clear selection and disable placement | Empty key, no loop, placement disabled. |
+
 ## Movement types (November 10)
 
 `MovementTypes` owns stable IDs, terrain rows, base speeds, behavior kinds and

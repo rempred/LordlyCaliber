@@ -148,8 +148,11 @@ void MainWindow::autosaveRecovery() {
     if(projectRevision_==recoveryRevision_ && drafts==recoveryDrafts_)return;
     recoveryBusy_=true;
     const auto revision=projectRevision_;const auto session=recoverySession_;
-    QStringList pending;for(const auto &entry:pendingEdits(workspaces_))pending<<entry.label;
-    if(invalidEdits())pending<<"Invalid text input";
+    QStringList pending;
+    const auto status = EditStatusRegistry(workspaces_);
+    for (const auto &entry : status.entries)
+        pending << (entry.kind == EditStatusKind::Invalid ? entry.label + " · " + entry.explanation
+                                                         : entry.label);
     if(auto modal=QApplication::activeModalWidget()) {
         bool covered=false;
         for(auto parent=modal;parent;parent=parent->parentWidget())

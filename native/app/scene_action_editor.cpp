@@ -1,3 +1,4 @@
+#include "app/pending_edits.h"
 #include "app/content_refresh.h"
 #include "app/dialogue_preview.h"
 #include "app/event_flag_links.h"
@@ -247,11 +248,11 @@ QImage renderPoseThumbnail(Project *project, bool isSprite, bool isBody, int ban
     }
 }
 
-class SceneStoryCommand final : public QUndoCommand {
+class SceneStoryCommand final : public DomainUndoCommand {
   public:
     SceneStoryCommand(Project *p, const QString &name, const ScenePrograms &scenes,
                       const SceneEvents &events)
-        : QUndoCommand(name), p_(p), beforeScenes_(p->scenePrograms()->json()),
+        : DomainUndoCommand(name, Domain::Scenes | Domain::Events), p_(p), beforeScenes_(p->scenePrograms()->json()),
           beforeEvents_(p->sceneEvents()->json()), afterScenes_(scenes.json()),
           afterEvents_(events.json()) {}
     void undo() override {
@@ -267,11 +268,11 @@ class SceneStoryCommand final : public QUndoCommand {
     Project *p_;
     QJsonObject beforeScenes_, beforeEvents_, afterScenes_, afterEvents_;
 };
-class SceneTextCommand final : public QUndoCommand {
+class SceneTextCommand final : public DomainUndoCommand {
   public:
     SceneTextCommand(Project *project, const QString &label, const ScenePrograms &scenes,
                      const Dialogues &dialogues)
-        : QUndoCommand(label), project_(project), beforeScenes_(project->scenePrograms()->json()),
+        : DomainUndoCommand(label, Domain::Scenes | Domain::Dialogue), project_(project), beforeScenes_(project->scenePrograms()->json()),
           beforeText_(project->dialogues()->json()), afterScenes_(scenes.json()),
           afterText_(dialogues.json()) {}
     void undo() override {
@@ -532,6 +533,8 @@ SceneActionEditor::SceneActionEditor(Project *project, QUndoStack *undo,
     connect(insert_, &QPushButton::clicked, this, [this] { changeStructure(Change::Add); });
     connect(remove_, &QPushButton::clicked, this, [this] { changeStructure(Change::Remove); });
     connect(move_, &QPushButton::clicked, this, [this] { changeStructure(Change::Move); });
+    status_ = new PendingEdits(this);
+    status_->discard = [this] { discard_->click(); };
     connect(discard_, &QPushButton::clicked, this, [this] {
         editing_ = true;
         validity(true);
@@ -540,7 +543,8 @@ SceneActionEditor::SceneActionEditor(Project *project, QUndoStack *undo,
         if (changed_)
             changed_();
     });
-    watchContentChanges(undo_, this, [this] { refreshClassChoices(); });
+    watchProjectChanges(undo_, this, Domain::Classes | Domain::Names,
+                        [this](const ProjectChangeSet &) { refreshClassChoices(); });
 }
 
 void SceneActionEditor::setStoryMode(bool storyMode, bool showTechnicalControls) {
@@ -785,6 +789,8 @@ int SceneActionEditor::resolveWorkspaceDestination(int where, int explicitComman
 
 void SceneActionEditor::validity(bool valid) {
     const bool wasInvalid = property("invalidEdits").toBool();
+    if (valid)
+        status_->entries = {};
     setProperty("invalidEdits", !valid);
     list_->setEnabled(valid);
     discard_->setEnabled(!valid);
@@ -1796,7 +1802,6 @@ void SceneActionEditor::composePoseStep(bool atPlayhead, int explicitInsertAt,
         outer->addWidget(picker->auditionWidget());
 
         auto *kindBox = picker->findChild<QComboBox *>("sceneKeyKind");
-        auto *grid = picker->findChild<QListWidget *>("sceneKeyGrid");
         auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
         auto *okBtn = buttons->button(QDialogButtonBox::Ok);
         okBtn->setText(startAsNewActor ? "Place actor on stage" : "Insert animation step");
@@ -1853,7 +1858,7 @@ void SceneActionEditor::composePoseStep(bool atPlayhead, int explicitInsertAt,
             picker->openLibrary(false);
             picker->selectArtwork(cp.bank, cp.appearance, 0, qBound(0, curFacing, 3));
             refreshCompassButtons();
-            okBtn->setEnabled(grid && grid->currentItem() != nullptr);
+            okBtn->setEnabled(!picker->selectedKey().isEmpty());
         });
 
         auto syncFromTarget = [&] {
@@ -1886,11 +1891,11 @@ void SceneActionEditor::composePoseStep(bool atPlayhead, int explicitInsertAt,
             // Stay directly on the Animation & Facing picker when adding a character actor!
             picker->openLibrary(t.isNew && t.isSprite);
             refreshCompassButtons();
-            okBtn->setEnabled(grid && grid->currentItem() != nullptr);
+            okBtn->setEnabled(!picker->selectedKey().isEmpty());
         };
         connect(targetCombo, &QComboBox::currentIndexChanged, &dialog, syncFromTarget);
         connect(picker, &SceneKeyPicker::keySelected, &dialog, [&] {
-            okBtn->setEnabled(grid && grid->currentItem() != nullptr);
+            okBtn->setEnabled(!picker->selectedKey().isEmpty());
             if (!userToggledWait && waitFinish->isEnabled())
                 waitFinish->setChecked(!picker->selectedKeyLoops());
             refreshCompassButtons();
@@ -2160,13 +2165,12 @@ void SceneActionEditor::changeStepPose(int actionIndex) {
                                   qMax(0, effKeyOrPose), qMax(0, effFacing));
         picker->openLibrary(false);
 
-        auto *grid = picker->findChild<QListWidget *>("sceneKeyGrid");
         auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
         auto *okBtn = buttons->button(QDialogButtonBox::Ok);
         okBtn->setText("Apply animation key");
-        okBtn->setEnabled(grid && grid->currentItem() != nullptr);
+        okBtn->setEnabled(!picker->selectedKey().isEmpty());
         connect(picker, &SceneKeyPicker::keySelected, &dialog,
-                [&] { okBtn->setEnabled(grid && grid->currentItem() != nullptr); });
+                [&] { okBtn->setEnabled(!picker->selectedKey().isEmpty()); });
         connect(picker, &SceneKeyPicker::placementCancelled, &dialog,
                 [&] { okBtn->setEnabled(false); });
         connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
@@ -2267,6 +2271,8 @@ void SceneActionEditor::holdBeforeExit() {
 }
 
 void SceneActionEditor::showAction() {
+    if (property("invalidEdits").toBool())
+        return;
     positionPick_->hide();
     while (fields_->rowCount())
         fields_->removeRow(0);
@@ -2968,16 +2974,22 @@ void SceneActionEditor::publishFields() {
     const int idx = selectedActionIndex();
     if (editing_ || !key_ || idx < 0 || idx >= actions_.size())
         return;
+    auto problem = qobject_cast<QLineEdit *>(sender());
+    const auto action = actions_[idx];
+    int word = -1;
     try {
-        const auto action = actions_[idx];
         auto program = project_->scenePrograms()->program(key_);
+        word = int(program.commands[action.command].word);
         const auto original = program;
         for (auto input : findChildren<QLineEdit *>()) {
             if (!input->objectName().startsWith("sceneActionField") || input->isReadOnly())
                 continue;
+            problem = input;
             program = SceneActions::edit(program, action.command,
                                          input->property("actionField").toInt(), input->text());
         }
+        if (auto edited = qobject_cast<QLineEdit *>(sender()))
+            problem = edited;
         if (action.name == "Create class Actor") {
             const auto &body = program.commands[action.command + 1].operands;
             for (int operand : {1, 5})
@@ -3069,6 +3081,15 @@ void SceneActionEditor::publishFields() {
         notice_->setText("Action updated in the project.");
     } catch (const std::exception &e) {
         editing_ = false;
+        QWidget *field = problem;
+        if (problem && problem->isHidden())
+            field = problem->parentWidget()->findChild<QComboBox *>();
+        const EditStatusEntry issue{
+            QString("Scene %1 · %2 at word %3").arg(key_.label(), action.name).arg(word),
+            {"scene", key_.authoredId.isEmpty() ? int(key_.nativeKey) : -1, word, key_.authoredId},
+            EditStatusKind::Invalid, problem ? problem->accessibleName() : action.name,
+            QString::fromUtf8(e.what()), field};
+        status_->entries = [issue] { return QVector<EditStatusEntry>{issue}; };
         validity(false);
         notice_->setText(
             QString::fromUtf8(e.what()) +

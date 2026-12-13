@@ -8,6 +8,7 @@ class QComboBox;
 class QLabel;
 class QPushButton;
 namespace lordly {
+class PendingEdits;
 void pushSceneProgramChange(Project *, QUndoStack *, const QString &label, const ScenePrograms &,
                             const QString &merge = {});
 class SceneCommandEditor : public QWidget {
@@ -15,6 +16,7 @@ class SceneCommandEditor : public QWidget {
   public:
     SceneCommandEditor(Project *, QUndoStack *, std::function<void()> changed,
                        QWidget *parent = nullptr);
+    bool editing() const { return editing_; }
     void selectCommand(SceneId key, int command);
   signals:
     void programChanged();
@@ -23,6 +25,7 @@ class SceneCommandEditor : public QWidget {
     void refresh();
     void publish(const QString &label, const ScenePrograms &, bool merge = false);
     void validity(bool valid);
+    PendingEdits *status_;
     Project *project_;
     QUndoStack *undo_;
     std::function<void()> changed_;

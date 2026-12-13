@@ -171,7 +171,7 @@ MainWindow::MainWindow(QWidget *parent, bool agentSession)
     connect(undo_, &QUndoStack::indexChanged, this, [this] {
         ++projectRevision_;
         if (auto testing = workspaces_->findChild<TestingEditor *>())
-            testing->setProjectRevision(projectRevision_, !pendingEdits(workspaces_).isEmpty());
+            testing->setProjectRevision(projectRevision_, !EditStatusRegistry(workspaces_).entries.isEmpty());
     });
     setWindowTitle("Lordly Caliber · Native Editor");
     resize(1440, 900);
@@ -342,7 +342,7 @@ bool MainWindow::confirmDiscard() {
     if (!resolvePendingEdits(workspaces_, "closing or replacing this project",
                              [this](const EditLocation &where) { navigateTo(where); })) return false;
     const auto save = workspaces_->findChild<SaveEditor *>();
-    if (undo_->isClean() && !invalidEdits() && (!save || !save->modified()))
+    if (undo_->isClean() && (!save || !save->modified()))
         return true;
     return QMessageBox::question(this, "Unsaved edits", "Discard unsaved edits?",
                                  QMessageBox::Discard | QMessageBox::Cancel,
@@ -444,6 +444,7 @@ void MainWindow::installProject(Project project) {
     };
     clearRecovery();
     beginRecoverySession();
+    registry_.clear();
     if (auto back = findChild<QAction *>("returnToClassSetup")) back->setVisible(false);
     if (auto back = findChild<QPushButton *>("returnToClassSetupButton")) back->hide();
     undo_->clear();
@@ -512,6 +513,7 @@ void MainWindow::installProject(Project project) {
                     combatAnimations->selectAttack(classId, attackId);
                 });
         campaign = new CampaignEditor(project_.get(), undo_, [this] { updateStatus(); });
+        campaign->openWorkspace = [this](const EditLocation &target) { return registry_.open(target); };
         mark("campaign");
         if (auto scenarios = campaign->scenarioEditor()) {
             shops = scenarios->takeShops();
@@ -689,6 +691,7 @@ void MainWindow::installProject(Project project) {
     mark("playtest");
     for (auto drafts : workspaces_->findChildren<PendingEdits *>())
         connect(drafts, &PendingEdits::changed, this, &MainWindow::updateStatus);
+    registerWorkspaces();
     buildNavigateMenu();
     updateStatus();
     mark("finalize");
@@ -863,7 +866,9 @@ QWidget *MainWindow::createRecordWorkspace(Table table) {
         auto scroll = new QScrollArea;
         scroll->setWidgetResizable(true); scroll->setWidget(setup);
         addInspectorPage(scroll, "Overview");
-        watchContentChanges(undo_, setup, [setup, selected] { setup->selectClass(*selected); });
+        watchProjectChanges(undo_, setup, Domain::Classes | Domain::Attacks | Domain::Items |
+                                          Domain::Artwork | Domain::Names,
+                            [setup, selected](const ProjectChangeSet &) { setup->selectClass(*selected); });
     }
     auto description = new DescriptionPanel(project_.get(), undo_, [this] { updateStatus(); });
     description->setObjectName(tableKey(table) + "DescriptionPanel");
@@ -1593,7 +1598,11 @@ QWidget *MainWindow::createRecordWorkspace(Table table) {
         refresh();
         updateStatus();
     });
-    watchContentChanges(undo_,page,[model,proxy,refresh] {
+    const auto recordDomains = table == Table::Classes ? Domain::Classes | Domain::Items | Domain::Attacks
+                             : table == Table::Items ? Domain::Items | Domain::Classes
+                                                     : Domain::Consumables | Domain::Items;
+    watchProjectChanges(undo_, page, recordDomains | Domain::Names | Domain::Artwork,
+                        [model, proxy, refresh](const ProjectChangeSet &) {
         proxy->invalidate();
         emit model->dataChanged(model->index(0,0),model->index(model->rowCount()-1,model->columnCount()-1));
         refresh();
@@ -1715,10 +1724,6 @@ bool MainWindow::saveProjectTo(QString path, bool archive) {
     if (auto focus = focusWidget()) focus->clearFocus();
     if (!resolvePendingEdits(workspaces_, "saving the project",
                              [this](const EditLocation &where) { navigateTo(where); })) return false;
-    if (invalidEdits()) {
-        report("Correct invalid text input before saving.");
-        return false;
-    }
     const bool chooseProjectFile = path.isEmpty() && !archive;
     if (chooseProjectFile) {
         QFileDialog dialog(this, "Save project file");
@@ -1782,10 +1787,6 @@ bool MainWindow::prepareBuild(const QString &action) {
     if (!resolvePendingEdits(workspaces_, action,
                              [this](const EditLocation &where) { navigateTo(where); }))
         return false;
-    if (invalidEdits()) {
-        report("Correct invalid text input before building.");
-        return false;
-    }
     updateStatus();
     return true;
 }
@@ -1915,9 +1916,9 @@ void MainWindow::compileRom(const QString &path, int testChoice) {
         }));
 }
 void MainWindow::updateStatus() {
-    const int draftCount = pendingEdits(workspaces_).size();
+    const int draftCount = EditStatusRegistry(workspaces_).entries.size();
     if (auto testing = workspaces_->findChild<TestingEditor *>())
-        testing->setProjectRevision(projectRevision_, draftCount > 0 || invalidEdits());
+        testing->setProjectRevision(projectRevision_, draftCount > 0);
     auto pending = findChild<QAction *>("pendingProjectChanges");
     pending->setVisible(draftCount > 0);
     pending->setText(QString("Pending changes (%1)").arg(draftCount));
@@ -1931,14 +1932,8 @@ void MainWindow::updateStatus() {
                                : "  No ROM loaded");
     updateActiveUndoStack();
     const auto save = workspaces_->findChild<SaveEditor *>();
-    setWindowModified(draftCount || !undo_->isClean() || invalidEdits() || (save && save->modified()));
+    setWindowModified(draftCount || !undo_->isClean() || (save && save->modified()));
     setWindowTitle(QString("Lordly Caliber[*] · %1")
                        .arg(project_ ? project_->rom().title() : "Native Editor"));
-}
-bool MainWindow::invalidEdits() const {
-    for (auto widget : workspaces_->findChildren<QWidget *>())
-        if (widget->property("invalidEdits").toBool())
-            return true;
-    return false;
 }
 } // namespace lordly

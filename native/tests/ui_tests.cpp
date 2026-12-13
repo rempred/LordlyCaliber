@@ -49,6 +49,7 @@
 #include "app/scenario_map_editor.h"
 #include "app/scenario_route_editor.h"
 #include "app/scene_action_editor.h"
+#include "app/scene_key_picker.h"
 #include "app/scene_command_editor.h"
 #include "app/scene_event_editor.h"
 #include "app/scene_preview.h"
@@ -187,6 +188,246 @@ class UiTests : public QObject {
         return model;
     }
   private slots:
+    void wave41ProjectChanges() {
+        QUndoStack undo;
+        QTabWidget tabs;
+        auto visible = new QWidget;
+        auto hidden = new QWidget;
+        tabs.addTab(visible, "Visible");
+        tabs.addTab(hidden, "Hidden");
+        tabs.show();
+        int sceneRefreshes = 0;
+        QVector<ProjectChangeSet::Domains> received;
+        watchProjectChanges(&undo, visible, Domain::Scenes, [&](const ProjectChangeSet &) {
+            ++sceneRefreshes;
+        });
+        watchProjectChanges(&undo, hidden, Domain::Events | Domain::Scenes,
+                            [&](const ProjectChangeSet &set) { received << set.domains; });
+        auto exercise = [&](QUndoCommand *command) {
+            undo.push(command);
+            undo.undo();
+            undo.redo();
+        };
+        exercise(new GameRuleUndoCommand("Rule"));
+        exercise(new WorldMapUndoCommand("Map"));
+        exercise(new DomainUndoCommand("Attack", Domain::Attacks));
+        QCOMPARE(sceneRefreshes, 0);
+        exercise(new DomainUndoCommand("Scene", Domain::Scenes));
+        QCOMPARE(sceneRefreshes, 3);
+        undo.push(new DomainUndoCommand("Event", Domain::Events));
+        QVERIFY(received.isEmpty());
+        tabs.setCurrentWidget(hidden);
+        QCOMPARE(received.size(), 1);
+        QCOMPARE(received.first(), Domain::Events | Domain::Scenes);
+        tabs.setCurrentWidget(visible);
+        undo.undo();
+        flushPendingProjectRefresh(hidden);
+        QCOMPARE(received.size(), 2);
+        QCOMPARE(received.last(), ProjectChangeSet::Domains(Domain::Events));
+        tabs.setCurrentWidget(hidden);
+        QCOMPARE(received.size(), 2);
+        undo.push(new QUndoCommand("Legacy"));
+        QCOMPARE(received.last(), ProjectChangeSet::allContent().domains);
+        QCOMPARE(sceneRefreshes, 3);
+        tabs.setCurrentWidget(visible);
+        QCOMPARE(sceneRefreshes, 4);
+    }
+
+    void wave41ApplyAllPrevalidation() {
+        QWidget root;
+        PendingEdits first(&root), second(&root);
+        int commits = 0, validations = 0;
+        first.entries = [&] {
+            return commits ? QVector<PendingEdit>{} : QVector<PendingEdit>{{"First", {"items", 1}}};
+        };
+        second.entries = [] { return QVector<PendingEdit>{{"Second", {"consumables", 2}}}; };
+        first.validate = [&] { ++validations; return QString{}; };
+        first.apply = [&] { ++commits; return true; };
+        second.validate = [&] { ++validations; return QString("Maximum is below minimum."); };
+        second.apply = [] { return false; };
+        EditLocation reviewed;
+        auto attempt = [&] {
+            QString result;
+            QTimer::singleShot(0, &root, [&] {
+                auto dialog = root.findChild<QDialog *>("pendingEditsDialog");
+                dialog->findChild<QPushButton *>("pendingApplyAll")->click();
+                for (auto label : dialog->findChildren<QLabel *>())
+                    result += label->text();
+                dialog->findChild<QPushButton *>("pendingReview")->click();
+            });
+            resolvePendingEdits(&root, "saving", [&](const EditLocation &where) { reviewed = where; });
+            return result;
+        };
+        QVERIFY(attempt().contains("Maximum is below minimum."));
+        QCOMPARE(validations, 2);
+        QCOMPARE(commits, 0);
+        QCOMPARE(pendingEdits(&root).size(), 2);
+        QCOMPARE(reviewed.id, 2);
+        second.validate = {};
+        const auto message = attempt();
+        QCOMPARE(commits, 1);
+        QVERIFY(message.contains("Applied First"));
+        QVERIFY(message.contains("Could not apply Second"));
+        QCOMPARE(pendingEdits(&root).size(), 1);
+        QCOMPARE(reviewed.id, 2);
+    }
+
+    void wave41SceneNavigationAndReview() {
+        const auto path = qEnvironmentVariable("LORDLY_TEST_ROM");
+        if (path.isEmpty()) QSKIP("Private ROM required");
+        auto project = Project::fromRom(Rom::open(path));
+        project.loadScenePrograms();
+        const int selector = 22;
+        const auto target = project.scenePrograms()->runtimeDirectors().selectors().at(selector);
+        QVERIFY(target);
+        MainWindow window;
+        window.show();
+        window.installProject(std::move(project));
+        window.navigateTo({"Cutscenes"});
+        auto editor = window.findChild<CutsceneEditor *>();
+        QVERIFY(editor && editor->isVisible());
+        auto scenes = editor->findChild<QListWidget *>("cutsceneScenes");
+        auto pages = editor->findChild<QTabWidget *>("cutsceneDetailPages");
+        auto search = editor->findChild<QLineEdit *>("cutsceneScenesSearch");
+        auto modified = editor->findChild<QPushButton *>("cutsceneModifiedOnly");
+        auto rows = editor->findChild<QComboBox *>("cutsceneEventRow");
+        QVERIFY(scenes && pages && search && modified && rows && rows->count() > 1);
+        editor->findChild<QCheckBox *>("cutsceneRawToggle")->setChecked(true);
+        auto form = editor->findChild<SceneCommandEditor *>();
+        pages->setCurrentWidget(form->parentWidget());
+        rows->setCurrentIndex(1);
+        modified->setChecked(true);
+        search->setText("no retail scene can match");
+        QVERIFY(!scenes->currentItem());
+        window.navigateTo({"story-event", 6});
+        auto events = dynamic_cast<ScenarioEventEditor *>(window.findChild<QWidget *>("storylineEvents"));
+        QVERIFY(events && events->isVisible() && events->editCutscene);
+        events->editCutscene(selector, 6, -1);
+        QVERIFY(editor->isVisible());
+        QCOMPARE(pages->tabText(pages->currentIndex()), QString("Stage"));
+        QVERIFY(search->text().isEmpty() && !modified->isChecked());
+        QCOMPARE(rows->currentIndex(), 0);
+        QVERIFY(scenes->currentItem() && !scenes->currentItem()->isHidden());
+        QCOMPARE(scenes->currentItem()->data(Qt::UserRole).toUInt(), target);
+        QVERIFY(editor->findChild<QPushButton *>("sceneBackToEvent")->isVisible());
+
+        pages->setCurrentWidget(form->parentWidget());
+        auto commands = editor->findChild<QTableWidget *>("cutsceneCommands");
+        QLineEdit *field = nullptr;
+        for (int i = 0; i < commands->rowCount(); ++i) {
+            commands->setCurrentCell(i, 0);
+            field = form->findChild<QLineEdit *>("sceneOperand0");
+            if (field && !field->isReadOnly()) break;
+        }
+        QVERIFY(field && !field->isReadOnly());
+        const int word = commands->item(commands->currentRow(), 0)->text().toInt();
+        field->setText("-");
+        const EditStatusRegistry status(&window);
+        QCOMPARE(status.entries.size(), 1);
+        const auto issue = status.entries.first();
+        QCOMPARE(issue.kind, EditStatusKind::Invalid);
+        QCOMPARE(issue.location.editor, QString("scene"));
+        QCOMPARE(issue.location.id, int(target));
+        QCOMPARE(issue.location.child, word);
+        QCOMPARE(issue.field.data(), field);
+        QVERIFY(!issue.fieldLabel.isEmpty());
+        QVERIFY(issue.explanation.contains("32-bit"));
+        int checks = 0;
+        for (auto action : window.findChildren<QAction *>()) {
+            if (action->objectName() != "saveProjectFile" && !action->text().startsWith("Build and &export ROM"))
+                continue;
+            window.navigateTo({"items", 1});
+            QVERIFY(!field->isVisible());
+            QString message;
+            QTimer::singleShot(0, &window, [&] {
+                auto dialog = qobject_cast<QDialog *>(QApplication::activeModalWidget());
+                if (!dialog) return;
+                if (auto list = dialog->findChild<QListWidget *>("pendingEditsList")) {
+                    message = list->currentItem()->text();
+                    dialog->findChild<QPushButton *>("pendingReview")->click();
+                } else {
+                    dialog->reject();
+                }
+            });
+            action->trigger();
+            QVERIFY(message.contains(issue.fieldLabel) && message.contains(issue.explanation));
+            QVERIFY(field->isVisible());
+            QCOMPARE(window.focusWidget(), field);
+            QCOMPARE(field->text(), QString("-"));
+            ++checks;
+        }
+        QCOMPARE(checks, 2);
+        form->findChild<QPushButton *>("sceneCommandDiscard")->click();
+        QVERIFY(EditStatusRegistry(&window).entries.isEmpty());
+
+        QVector<ProjectChangeSet::Domains> storyChanges;
+        auto stack = window.findChild<QUndoGroup *>()->activeStack();
+        QWidget observer;
+        observer.show();
+        watchProjectChanges(stack, &observer, Domain::Scenes | Domain::Events,
+                            [&](const ProjectChangeSet &changes) { storyChanges << changes.domains; });
+        window.navigateTo({"attacks", 4});
+        auto power = window.findChild<QSpinBox *>("attackPower");
+        QVERIFY(power && stack);
+        power->setValue(175);
+        emit power->editingFinished();
+        QVERIFY(stack->canUndo());
+        stack->undo();
+        stack->redo();
+        QVERIFY(storyChanges.isEmpty());
+
+        window.navigateTo({"Story Flags", 5});
+        auto note = window.findChild<QLineEdit *>("storyFlagsNameEdit");
+        QVERIFY(note && note->isVisible());
+        note->setText("Draft for 5");
+        window.navigateTo({"story-flag", 6});
+        QCOMPARE(pendingEdits(&window).size(), 1);
+        window.navigateTo({"story-flag", 5});
+        QCOMPARE(note->text(), QString("Draft for 5"));
+        QTimer::singleShot(0, &window, [&] { window.findChild<QPushButton *>("pendingApplyAll")->click(); });
+        window.findChild<QAction *>("pendingProjectChanges")->trigger();
+        QVERIFY(pendingEdits(&window).isEmpty());
+        QCOMPARE(window.activitySnapshot().sceneEvents()->flagNote(5), QString("Draft for 5"));
+        stack->undo();
+        QVERIFY(note->text().isEmpty());
+        stack->redo();
+        QCOMPARE(note->text(), QString("Draft for 5"));
+        QCOMPARE(storyChanges.size(), 3);
+        for (const auto domains : storyChanges)
+            QCOMPARE(domains, ProjectChangeSet::Domains(Domain::Events));
+    }
+
+    void wave41FilteredKeyPlacement() {
+        const auto path = qEnvironmentVariable("LORDLY_TEST_ROM");
+        if (path.isEmpty()) QSKIP("Private ROM required");
+        auto project = Project::fromRom(Rom::open(path));
+        QUndoStack undo;
+        CutsceneEditor editor(project.rom(), nullptr, &project, &undo);
+        editor.show();
+        auto picker = editor.findChild<SceneKeyPicker *>("cutscenePlacementLibrary");
+        auto place = editor.findChild<QPushButton *>("sceneUseSelectedKey");
+        QVERIFY(picker && place);
+        auto grid = picker->findChild<QListWidget *>("sceneKeyGrid");
+        auto search = picker->findChild<QLineEdit *>("sceneKeySearch");
+        QVERIFY(grid && search && grid->count() > 0);
+        grid->setCurrentRow(0);
+        QVERIFY(!picker->selectedKey().isEmpty());
+        QVERIFY(place->isEnabled());
+        QSignalSpy cancelled(picker, &SceneKeyPicker::placementCancelled);
+        search->setText("no matching animation or pose");
+        QVERIFY(!grid->currentItem());
+        QVERIFY(picker->selectedKey().isEmpty());
+        QVERIFY(!picker->selectedKeyLoops());
+        QVERIFY(!place->isEnabled());
+        QCOMPARE(cancelled.count(), 1);
+        search->clear();
+        grid->setCurrentRow(0);
+        QVERIFY(place->isEnabled());
+        grid->currentItem()->setHidden(true);
+        QVERIFY(picker->selectedKey().isEmpty());
+        QVERIFY(!picker->selectedKeyLoops());
+    }
+
     void romBuildProgress() {
         RomBuildDialog dialog("C:/exports/Test ROM.v64");
         dialog.show();
@@ -4549,6 +4790,11 @@ QVERIFY(editor.grab().save("campaign-world-map.png"));
             field = actions->findChild<QLineEdit *>("sceneActionField3");
             QVERIFY(field); QCOMPARE(field->text(), QString("-12.375"));
             field->setText("-"); QVERIFY(actions->property("invalidEdits").toBool());
+            const auto issues = EditStatusRegistry(&editor).entries;
+            QCOMPARE(issues.size(), 1);
+            QCOMPARE(issues.first().fieldLabel, QString("Target X"));
+            QCOMPARE(issues.first().location.child, int(source.commands[command].word));
+            QVERIFY(!issues.first().explanation.isEmpty());
             QVERIFY(!scenes->isEnabled());
             QVERIFY(!editor.findChild<SceneCommandEditor *>("sceneCommandEditor")->isEnabled());
             QVERIFY(!editor.findChild<QComboBox *>("cutsceneBackgroundChoice")->isEnabled());
@@ -10107,13 +10353,14 @@ QVERIFY(editor.grab().save("campaign-world-map.png"));
                 continue;
             QString message;
             QTimer::singleShot(0, &window, [&] {
-                if (auto box = qobject_cast<QMessageBox *>(QApplication::activeModalWidget())) {
-                    message = box->text();
-                    box->accept();
+                if (auto dialog = qobject_cast<QDialog *>(QApplication::activeModalWidget())) {
+                    if (auto list = dialog->findChild<QListWidget *>("pendingEditsList"))
+                        message = list->currentItem()->text();
+                    dialog->reject();
                 }
             });
             action->trigger();
-            QVERIFY2(message.startsWith("Correct invalid text input"), qPrintable(message));
+            QVERIFY2(message.contains("Dialogue source") && message.contains("Invalid edit"), qPrintable(message));
             ++checked;
         }
         QCOMPARE(checked, 3);
@@ -14391,6 +14638,8 @@ QVERIFY(editor.grab().save("campaign-world-map.png"));
             QVERIFY(box);
             QVERIFY(box->findData(0x8000 | itemCount) >= 0);
         }
+        // These pickers belong to the hidden Cutscenes workspace.
+        flushPendingProjectRefresh(window.findChild<CutsceneEditor *>());
         const auto reward = window.findChild<QComboBox *>("sceneReward");
         QVERIFY(reward);
         QVERIFY(reward->findData(itemCount) >= 0);

@@ -1,5 +1,6 @@
 #pragma once
 #include "app/record_model.h"
+#include "app/workspace_registry.h"
 #include <QJsonObject>
 #include <QJsonArray>
 #include <QMainWindow>
@@ -48,10 +49,11 @@ class MainWindow : public QMainWindow {
     void buildForTesting(int choice);
     void compileRom(const QString &path, int testChoice = -2);
     void showUses();
+    void registerWorkspaces();
+    void openDetail(const EditLocation &);
     void buildNavigateMenu();
     void openQuickSwitcher();
     void updateStatus();
-    bool invalidEdits() const;
     void report(const QString &text);
     void initializeRecovery();
     void autosaveRecovery();
@@ -65,6 +67,7 @@ class MainWindow : public QMainWindow {
     QUndoStack *undo_;
     QUndoGroup *undoGroup_;
     QTabWidget *workspaces_;
+    WorkspaceRegistry registry_;
     QLabel *summary_;
     QPointer<QComboBox> wheelCombo_;
     bool loading_ = false;

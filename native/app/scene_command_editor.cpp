@@ -1,3 +1,4 @@
+#include "app/pending_edits.h"
 #include "app/content_refresh.h"
 #include "app/scene_command_editor.h"
 #include "engine/scene_actions.h"
@@ -49,11 +50,11 @@ QString commandReferenceWarning(Project *project, const DirectorProgram &program
     return {};
 }
 
-class SceneCommand final : public QUndoCommand {
+class SceneCommand final : public DomainUndoCommand {
   public:
     SceneCommand(Project *project, QString label, QJsonObject before, QJsonObject after,
                  QString merge)
-        : QUndoCommand(label), project_(project), before_(std::move(before)),
+        : DomainUndoCommand(label, Domain::Scenes), project_(project), before_(std::move(before)),
           after_(std::move(after)), merge_(std::move(merge)),
           time_(QDateTime::currentMSecsSinceEpoch()) {}
     void undo() override {
@@ -149,17 +150,6 @@ SceneCommandEditor::SceneCommandEditor(Project *project, QUndoStack *undo,
     actions->addWidget(discard_);
     actions->addStretch();
     layout->addLayout(actions);
-    watchContentChanges(undo_, this,
-            [this, previous = project_->scenePrograms()->json()]() mutable {
-        const auto next = project_->scenePrograms()->json();
-        const bool changedProgram = next != previous;
-        previous = next;
-        if (!editing_ && changedProgram) {
-            if (!property("invalidEdits").toBool()) refresh();
-            emit programChanged();
-        }
-        if (changed_) changed_();
-    });
     connect(insert_, &QPushButton::clicked, this, [this] {
         try {
             const auto choice = kind_->findText(kind_->currentText());
@@ -187,6 +177,8 @@ SceneCommandEditor::SceneCommandEditor(Project *project, QUndoStack *undo,
         publish("Restore scene", next);
         refresh();
     });
+    status_ = new PendingEdits(this);
+    status_->discard = [this] { discard_->click(); };
     connect(discard_, &QPushButton::clicked, this, [this] {
         refresh();
         if (changed_)
@@ -203,6 +195,8 @@ void SceneCommandEditor::selectCommand(SceneId key, int command) {
     refresh();
 }
 void SceneCommandEditor::validity(bool valid) {
+    if (valid)
+        status_->entries = {};
     setProperty("invalidEdits", !valid);
     kind_->setEnabled(valid && key_);
     insert_->setEnabled(valid && command_ >= 0);
@@ -238,12 +232,14 @@ void SceneCommandEditor::refresh() {
         auto name = definition.operands.value(i);
         name.replace('_', ' ');
         fields_->addRow(name, field);
-        connect(field, &QLineEdit::textChanged, this, [this, field](const QString &text) {
+        connect(field, &QLineEdit::textChanged, this, [this, field, word = int(command.word)](const QString &text) {
+            auto problem = field;
             try {
                 auto next = *project_->scenePrograms();
                 for (auto other : findChildren<QLineEdit *>()) {
                     if (!other->objectName().startsWith("sceneOperand"))
                         continue;
+                    problem = other;
                     bool accepted = false;
                     const auto candidate = other->text().trimmed();
                     const auto number = candidate.toLongLong(
@@ -254,6 +250,7 @@ void SceneCommandEditor::refresh() {
                     next.setOperand(key_, command_, other->objectName().mid(12).toInt(),
                                     quint32(number));
                 }
+                problem = field;
                 bool valid = false;
                 const auto input = text.trimmed();
                 const auto value =
@@ -271,6 +268,13 @@ void SceneCommandEditor::refresh() {
                 editing_ = false;
             } catch (const std::exception &e) {
                 editing_ = false;
+                const EditStatusEntry issue{
+                    QString("Scene %1 · command at word %2").arg(key_.label()).arg(word),
+                    {"scene", key_.authoredId.isEmpty() ? int(key_.nativeKey) : -1, word, key_.authoredId},
+                    EditStatusKind::Invalid,
+                    problem->accessibleName().isEmpty() ? problem->objectName() : problem->accessibleName(),
+                    QString::fromUtf8(e.what()), problem};
+                status_->entries = [issue] { return QVector<EditStatusEntry>{issue}; };
                 validity(false);
                 notice_->setText(QString("Invalid edit: %1 Save and export are blocked.")
                                      .arg(QString::fromUtf8(e.what())));

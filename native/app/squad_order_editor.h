@@ -38,6 +38,7 @@ class SquadOrderEditor : public QWidget {
     void controls();
     void edited(bool destinationReady = false);
     void applyCommand();
+    Scenarios draftCandidate();
     bool applyDrafts();
     std::shared_ptr<SharedDraftState> shared_;
     bool secondaryShare_ = false;

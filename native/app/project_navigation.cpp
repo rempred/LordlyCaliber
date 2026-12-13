@@ -1,3 +1,4 @@
+#include "app/content_refresh.h"
 #include "app/main_window.h"
 #include "app/attack_caption_editor.h"
 #include "app/campaign_editor.h"
@@ -64,464 +65,325 @@ T *findTypedWidget(QWidget *root) {
             return typed;
     return nullptr;
 }
-void reveal(QWidget *widget) {
-    if (!widget) return;
-    for (auto parent = widget->parentWidget(); parent; parent = parent->parentWidget()) {
-        if (auto tabs = qobject_cast<QTabWidget *>(parent))
-            for (int i = 0; i < tabs->count(); ++i)
-                if (tabs->widget(i) == widget || tabs->widget(i)->isAncestorOf(widget))
-                    tabs->setCurrentIndex(i);
-        if (auto stack = qobject_cast<QStackedWidget *>(parent))
-            for (int i = 0; i < stack->count(); ++i)
-                if (stack->widget(i) == widget || stack->widget(i)->isAncestorOf(widget))
-                    stack->setCurrentIndex(i);
-    }
-    widget->setFocus(Qt::OtherFocusReason);
-}
 }
 void MainWindow::navigateTo(const EditLocation &location) {
     if (!project_ || loading_) return;
     try {
-        auto clear = [this](const QString &name) {
-            if (auto search = findChild<QLineEdit *>(name)) search->clear();
-        };
-        auto tryList = [this](const QString &name, const QVariant &value, int role,
-                              bool *matchedOut) -> QWidget * {
-            auto rows = findChild<QListWidget *>(name);
-            if (matchedOut)
-                *matchedOut = false;
-            if (!rows)
-                return nullptr;
-            for (int i = 0; i < rows->count(); ++i)
-                if (rows->item(i)->data(role) == value) {
-                    rows->item(i)->setHidden(false);
-                    rows->setCurrentRow(i);
-                    rows->scrollToItem(rows->item(i));
-                    if (matchedOut)
-                        *matchedOut = true;
-                    break;
-                }
-            return rows;
-        };
-        auto list = [&](const QString &name, const QVariant &value, int role = Qt::UserRole) -> QWidget * {
-            bool matched = false;
-            auto rows = tryList(name, value, role, &matched);
-            if (agentSession_ && rows && !matched)
-                throw Error("No matching entry in " + name);
-            return rows;
-        };
-        auto combo = [this](const QString &name, const QVariant &value) -> QWidget * {
-            auto box = findChild<QComboBox *>(name);
-            if (box) {
-                const int idx = box->findData(value);
-                if (idx >= 0)
-                    box->setCurrentIndex(idx);
-                else if (agentSession_)
-                    throw Error("No matching option in " + name);
-            }
-            return box;
-        };
-        QWidget *destination = nullptr;
-        const auto &kind = location.editor;
-        if (kind == "agents") {
-            if (auto page = findChild<QWidget *>("agentsPage"))
-                reveal(page);
-            else if (auto action = findChild<QAction *>("showAgentsDialog"))
-                QTimer::singleShot(0, action, &QAction::trigger);
-            return;
-        }
-        if (kind == "Code patches") {
-            if (auto action = findChild<QAction *>("showProjectCodePatches")) action->trigger();
-            return;
-        }
-        int id = location.id;
-        if (kind == "classes" || kind == "items" || kind == "consumables") {
-            clear(kind + "Search");
-            auto table = findChild<QTableView *>(kind + "Table");
-            if (table) {
-                bool matchedRow = false;
-                for (int row = 0; row < table->model()->rowCount(); ++row)
-                    if (table->model()->index(row, 0).data(Qt::EditRole).toInt() == id) {
-                        table->setCurrentIndex(table->model()->index(row, 1));
-                        table->scrollTo(table->currentIndex());
-                        matchedRow = true;
-                        break;
-                    }
-                if (agentSession_ && id >= 0 && !matchedRow)
-                    throw Error(QString("Unknown %1 ID: %2").arg(kind).arg(id));
-                destination = location.key == "promotionEditor" ? findChild<QWidget *>(location.key) : table;
-                if (location.key.startsWith("section:")) {
-                    auto section = findChild<QComboBox *>(kind + "InspectorSection");
-                    if (section) {
-                        section->setCurrentIndex(section->findText(location.key.mid(8)));
-                        destination = section;
-                    }
-                }
-            }
-        } else if (kind == "attacks") {
-            if (auto editor = findChild<AttackEditor *>()) {
-                editor->selectAttack(id);
-                destination = editor;
-            }
-        } else if (kind == "family") {
-            // Open a member of this family; this selects the family without changing assignment.
-            project_->loadPromotion();
-            const auto assignments = project_->promotion()->families["assignments"].toArray();
-            for (int member = 1; member < assignments.size(); ++member)
-                if (assignments[member].toInt() == id) { navigateTo({"classes", member, -1, "promotionEditor"}); return; }
-            destination = findChild<QWidget *>("promotionEditor");
-        } else if (kind == "rule") {
-            destination=findChild<QWidget *>("rule_"+location.key);
-        } else if (kind == "categoryIcon") {
-            destination=list("categoryIcons",id);
-        } else if (kind == "dialogue") {
-            if (auto inspector=findChild<DialogueInspector *>()) {
-                inspector->selectEntry(id&65535,location.child|((id&65536) ? 0x8000 : 0)); destination=inspector;
-            }
-        } else if (kind == "training") {
-            combo("trainingLocation",id); destination=combo("trainingOpponent",location.child);
-        } else if (kind == "shops") {
-            combo("shopScope", 1);
-            clear("shopSearch"); destination = list("shopList", id);
-        } else if (kind == "encounterMap") {
-            if(auto scenarios=dynamic_cast<ScenarioEditor *>(findChild<QWidget *>("scenarioEditor")))scenarios->selectScenario(location.child);
-            destination = combo("encounterMapKey", location.child);
-        } else if (kind == "encounters") {
-            const auto keys=project_->encounters()->scenarioKeys(id);
-            if(!keys.isEmpty())if(auto scenarios=dynamic_cast<ScenarioEditor *>(findChild<QWidget *>("scenarioEditor")))scenarios->selectScenario(keys.first());
-            destination = findChild<QWidget *>("encounterEditor");
-        } else if (kind == "encounterReward") {
-            clear("rewardSearch"); destination = list("rewardClasses", id);
-        } else if (kind == "customEncounter") {
-            clear("customSearch"); destination = list("customSquadList", CustomSquads::key(id, location.child));
-        } else if (kind == "squad-order-draft") {
-            clear("scenarioSearch"); reveal(list("scenarioList", id));
-            const auto &rows = project_->scenarios()->scenario(id).layout.deployments;
-            int squad = -1;
-            for (int i = 0; i < rows.size(); ++i) if ((u8(rows[i], 0) & 127) == location.child) squad = i;
-            if (auto tabs = findChild<QTabBar *>("scenarioNavigation")) tabs->setCurrentIndex(0);
-            for (auto widget : findChildren<QWidget *>())
-                if (auto map = dynamic_cast<ScenarioMapEditor *>(widget)) {
-                    map->openSquadOrders(squad);
-                    break;
-                }
-            destination = findChild<QWidget *>(location.key);
-            if (!destination)
-                destination = findChild<QWidget *>("mapSimpleOrders");
-        } else if (kind == "route-draft") {
-            clear("scenarioSearch"); reveal(list("scenarioList", id));
-            if (auto tabs = findChild<QTabBar *>("scenarioNavigation")) tabs->setCurrentIndex(0);
-            if (auto squadTabs = findChild<QTabWidget *>("mapSquadTabs")) {
-                squadTabs->setCurrentIndex(0);
-                squadTabs->setVisible(true);
-            }
-            for (auto widget : findChildren<QWidget *>()) if (auto routes = dynamic_cast<ScenarioRouteEditor *>(widget)) {
-                routes->selectDraft(location.key, location.child); destination = routes; break;
-            }
-        } else if (kind == "scenario-event-rule") {
-            project_->loadSceneEvents();
-            project_->loadScenarios();
-            int scenario = -1;
-            const auto bytes = SceneEvents::retailRow(project_->rom(), id);
-            for (int at = 0; at + 5 < bytes.size(); at += 2)
-                if (u8(bytes, at) == 0x68 && bytes.mid(at + 2, 4) == QByteArray::fromHex("70e970e7")) {
-                    scenario = u8(bytes, at + 1);
-                    break;
-                }
-            if (scenario < 0 && project_->scenarios()) {
-                for (const auto &s : project_->scenarios()->entries())
-                    if (project_->sceneEvents()->scenarioRows(s.key).contains(id)) {
-                        scenario = s.key;
-                        break;
-                    }
-            }
-            if (scenario >= 0) {
-                clear("scenarioSearch");
-                reveal(list("scenarioList", scenario));
-                destination = findChild<QWidget *>("scenarioEvents");
-                reveal(destination);
-                if (auto *se = dynamic_cast<ScenarioEventEditor *>(destination))
-                    se->selectEventRule(id, location.child, location.key);
-            } else {
-                for (auto widget : findChildren<QWidget *>())
-                    if (auto campaign = dynamic_cast<CampaignEditor *>(widget)) {
-                        campaign->selectEvent(id, location.child, location.key);
-                        destination = findChild<QWidget *>("storylineEvents");
-                        break;
-                    }
-            }
-        } else if (kind == "scenario-event") {
-            project_->loadSceneEvents();
-            const auto bytes = SceneEvents::retailRow(project_->rom(), id);
-            int scenario = -1;
-            for (int at = 0; at + 5 < bytes.size(); at += 2)
-                if (u8(bytes, at) == 0x68 && bytes.mid(at + 2, 4) == QByteArray::fromHex("70e970e7")) {
-                    scenario = u8(bytes, at + 1); break;
-                }
-            if (scenario >= 0) {
-                clear("scenarioSearch"); reveal(list("scenarioList", scenario));
-                destination = findChild<QWidget *>("scenarioEvents"); reveal(destination);
-                if (auto *se = dynamic_cast<ScenarioEventEditor *>(destination)) {
-                    if (location.child >= 0)
-                        se->setRawInstructions(true);
-                    se->selectEventRow(id, location.child);
-                } else {
-                    combo("scenarioEventRow", id);
-                }
-                auto steps = destination ? destination->findChild<QTreeWidget *>("scenarioEventSteps")
-                                         : findChild<QTreeWidget *>("scenarioEventSteps");
-                auto selectStepAt = [&](QTreeWidget *tree) {
-                    if (!tree || location.child < 0)
-                        return false;
-                    for (int h = 0; h < tree->topLevelItemCount(); ++h)
-                        for (int n = 0; n < tree->topLevelItem(h)->childCount(); ++n) {
-                            auto step = tree->topLevelItem(h)->child(n);
-                            if (step->data(0, Qt::UserRole).toInt() == location.child) {
-                                tree->topLevelItem(h)->setExpanded(true);
-                                tree->setCurrentItem(step);
-                                tree->scrollToItem(step);
-                                return true;
-                            }
-                        }
-                    return false;
-                };
-                if (steps && location.child >= 0 && !selectStepAt(steps)) {
-                    if (auto *all = destination ? destination->findChild<QCheckBox *>("scenarioEventAll")
-                                                : findChild<QCheckBox *>("scenarioEventAll")) {
-                        all->setChecked(true);
-                        selectStepAt(steps);
-                    }
-                }
-            } else {
-                for(auto widget:findChildren<QWidget *>())if(auto campaign=dynamic_cast<CampaignEditor *>(widget)) {
-                    campaign->selectEvent(id, location.child);destination=findChild<QWidget *>("storylineEvents");break;
-                }
-            }
-        } else if (kind == "scenarios" || kind == "scenarioSettings" || kind == "map" || kind == "town" || kind == "battlefield") {
-            int siteRow = -1;
-            if (kind == "battlefield") { project_->loadMapEdits(); id = project_->mapEdits()->scenarioForModel(id); }
-            if (kind == "town") {
-                id = -1;
-                project_->loadWorld();
-                for (int key = 1; key < ScenarioResources::keyCount && id < 0; ++key)
-                    for (int row = 0; row < project_->world()->siteCount(key); ++row)
-                        if (u16(project_->world()->scenario(key).sites, 1 + row * 4) == location.id) {
-                            id = key; siteRow = row; break;
-                        }
-            }
-            clear("scenarioSearch"); destination = list("scenarioList", id);
-            if (auto tabs = findChild<QTabBar *>("scenarioNavigation")) tabs->setCurrentIndex(kind == "scenarioSettings" ? 2 : kind == "scenarios" ? 1 : 0);
-            if (kind == "scenarioSettings") destination=findChild<QWidget *>("scenarioStartingTime");
-            if (kind == "scenarios" && location.child >= 0) {
-                if (auto squads = findChild<QListWidget *>("scenarioSquads")) {
-                    squads->setCurrentRow(location.child); destination = squads;
-                }
-            }
-            if (auto objects = findChild<QListWidget *>("mapObjects"))
-                for (int row = 0; row < objects->count(); ++row) {
-                    const auto item = objects->item(row);
-                    const int requestedSite = location.key == "site" ? location.child : siteRow;
-                    const bool site = requestedSite >= 0 && item->data(Qt::UserRole).toInt() == int(MapObject::Site) && item->data(Qt::UserRole + 1).toInt() == requestedSite;
-                    const bool treasure = location.key == "treasure" && item->data(Qt::UserRole).toInt() == int(MapObject::Treasure) && item->data(Qt::UserRole + 1).toInt() == location.child;
-                    if (site || treasure) { objects->setCurrentRow(row); destination = objects; break; }
-                }
-        } else if (kind == "story-flag" || kind == "Story flags" || kind == "Story Flags") {
-            if (auto *flagsEditor = findChild<StoryFlagsEditor *>()) {
-                if (id >= 0)
-                    flagsEditor->selectFlag(id);
-                destination = flagsEditor;
-            }
-        } else if (kind == "story-branch") {
-            combo("storylineNode", id);
-            destination = findChild<QWidget *>("storylineRules");
-        } else if (kind == "story-event") {
-            for(auto widget:findChildren<QWidget *>())if(auto campaign=dynamic_cast<CampaignEditor *>(widget)) {
-                campaign->selectEvent(id,location.child,location.key);destination=findChild<QWidget *>("storylineEvents");break;
-            }
-        } else if (kind == "campaignNode") {
-            for(auto widget:findChildren<QWidget *>())if(auto campaign=dynamic_cast<CampaignEditor *>(widget)) {
-                campaign->selectNode(id);destination=findChild<QWidget *>("campaignMapCanvas");break;
-            }
-        } else if (kind == "combatAnimation") {
-            destination = combo("combatAnimationClass", id);
-            if (location.child >= 0) {
-                combo("combatAnimationSide", location.child & 1);
-                combo("combatAnimationVariant", location.child >> 1);
-            }
-        } else if (kind == "animation") {
-            destination = combo("combatAnimationClass", id);
-            if (!destination)
-                destination = findChild<QWidget *>("combatAnimationEditor");
-        }
-        else if (kind == "portrait") {
-            clear("portraitSearch"); destination = list("portraitClasses", id);
-            if(location.child>=0) if(auto variant=findChild<QComboBox *>("portraitVariant")) variant->setCurrentIndex(location.child);
-        }
-        else if (kind == "army" || kind == "armyClass") {
-            clear("armySearch");
-            if (kind == "army") {
-                if(auto mode=findChild<QComboBox *>("armyViewMode")) mode->setCurrentIndex(1);
-                combo("armyAtlas", id); destination = list("armyModels", location.child);
-            } else if(auto editor=findChild<ArmyEditor *>()) {editor->selectClass(id);destination=editor;}
-        } else if (kind == "sprites") destination = list("spriteAssets", location.key);
-        else if (kind == "combatSprite") {
-            clear("combatSearch");
-            project_->loadCombatArtwork();
-            if (project_->combatArtwork()->bindings().contains(location.key)) {
-                const auto &binding = project_->combatArtwork()->binding(location.key);
-                combo("combatDescriptor", binding.descriptorKey);
-                destination = list("combatMembers", location.key);
-                combo("combatChild", location.child);
-            }
-        } else if (kind == "scene") {
-            clear("cutsceneScenesSearch");
-            auto matchScene = [&](bool *outMatched) -> QWidget * {
-                if (!location.key.isEmpty())
-                    return tryList("cutsceneScenes", location.key, Qt::UserRole + 1, outMatched);
-                if (id >= 0) {
-                    auto w = tryList("cutsceneScenes", uint(id), Qt::UserRole, outMatched);
-                    if (!*outMatched && project_->scenePrograms()) {
-                        for (auto it = project_->scenePrograms()->authoredScenes().cbegin();
-                             it != project_->scenePrograms()->authoredScenes().cend(); ++it) {
-                            if (it.value().selector == id) {
-                                w = tryList("cutsceneScenes", it.key(), Qt::UserRole + 1,
-                                            outMatched);
-                                break;
-                            }
-                        }
-                        if (!*outMatched) {
-                            const auto &sels =
-                                project_->scenePrograms()->runtimeDirectors().selectors();
-                            if (id < sels.size() && sels[id])
-                                w = tryList("cutsceneScenes", uint(sels[id]), Qt::UserRole,
-                                            outMatched);
-                        }
-                    }
-                    return w;
-                }
-                auto w = findChild<QWidget *>("cutsceneScenes");
-                *outMatched = w != nullptr;
-                return w;
-            };
-            bool matched = false;
-            destination = matchScene(&matched);
-            auto sceneRows = findChild<QListWidget *>("cutsceneScenes");
-            if (auto *rowFilter = findChild<QComboBox *>("cutsceneEventRow");
-                rowFilter && rowFilter->currentIndex() != 0 &&
-                (!matched || (sceneRows && sceneRows->currentItem() &&
-                              sceneRows->currentItem()->isHidden()))) {
-                rowFilter->setCurrentIndex(0);
-                destination = matchScene(&matched);
-            }
-            if (matched && location.child >= 0) {
-                if (auto *ce = findChild<CutsceneEditor *>())
-                    ce->selectCommandWord(location.child);
-            }
-            if (agentSession_ && !matched)
-                throw Error("Unknown scene selector, resourceKey, or authoredId for navigate");
-        }
-        else if (kind == "icon") {
-            if (auto editor = findChild<ArtEditor *>()) {
-                editor->selectIcon(quint16(id));
-                destination = editor;
-            }
-        } else if (kind == "Dialogue") {
-            if (auto inspector = findChild<DialogueInspector *>())
-                destination = inspector;
-            else
-                destination = findChild<QWidget *>("dialogueEntries");
-        } else if (kind == "Scenario events") {
-            destination = findChild<QWidget *>("scenarioEvents");
-            if (!destination)
-                destination = findChild<QWidget *>("storylineEvents");
-        } else if (kind == "Movement types" || kind == "movementTypes") {
-            for (auto widget : findChildren<QWidget *>())
-                if (auto mv = dynamic_cast<MovementTypesEditor *>(widget)) {
-                    destination = mv;
-                    if (id > 0)
-                        tryList("movementTypesList", id, Qt::UserRole, nullptr);
-                    break;
-                }
-        } else if (kind == "Weapon types" || kind == "weaponTypes") {
-            destination = findChild<QWidget *>("itemsTable");
-        } else if (kind == "Names and Descriptions" || kind == "Personal names" ||
-                   kind == "personalNames" || kind == "Name tables" || kind == "nameTables") {
-            for (auto widget : findChildren<QWidget *>())
-                if (auto names = dynamic_cast<NamesTextEditor *>(widget)) {
-                    destination = names;
-                    break;
-                }
+        if (registry_.find(location.editor)) {
+            if (!registry_.open(location))
+                throw Error(location.editor == "scene"
+                                ? "Unknown scene selector, resourceKey, or authoredId for navigate"
+                                : "This workspace is unavailable for the current ROM.");
         } else {
-            const QMap<QString, QString> panels{
-                {"Optional tools", "toolsEditor"},
-                {"tools", "toolsEditor"},
-                {"Game rules", "toolsEditor"},
-                {"Rules and Balance", "toolsEditor"},
-                {"Leader affinity", "toolsEditor"},
-                {"UI and Icons", "categoryIconEditor"},
-                {"Class category icons", "categoryIconEditor"},
-                {"Item icons", "artIcons"},
-                {"Sprite library", "spriteAssets"},
-                {"Class families", "promotionEditor"},
-                {"Promotions", "promotionEditor"},
-                {"Day / Night Transforms", "dayNightEditor"},
-                {"dayNightTransforms", "dayNightEditor"},
-                {"Neutral encounters", "encounterEditor"},
-                {"Consumable effects", "consumableEffectEditor"},
-                {"Animation assignments", "combatAnimationEditor"},
-                {"Cutscenes", "cutsceneScenes"},
-                {"Cutscene events", "cutsceneScenes"}};
-            if (panels.contains(kind)) destination = findChild<QWidget *>(panels.value(kind));
-            else if (kind == "Battle name banners" || kind == "Attack names" || kind == "attackCaptions")
-                destination = findTypedWidget<AttackCaptionEditor>(this);
-            else if (kind == "Effect library" || kind == "effectLibrary") {
-                if (auto *eff = findTypedWidget<EffectLibraryEditor>(this)) {
-                    destination = eff;
-                    if (!location.key.isEmpty())
-                        eff->selectSavedEffect(location.key);
-                }
-            }
-            else if (location.key == "description") {
-                if (agentSession_) {
-                    for (auto widget : findChildren<QWidget *>())
-                        if (auto names = dynamic_cast<NamesTextEditor *>(widget)) {
-                            reveal(names);
-                            return;
-                        }
-                }
-                editDescription(this, project_.get(), undo_, kind, id, [this] { updateStatus(); });
-                return;
-            }
+            openDetail(location);
         }
-        if (!destination) throw Error("This change has no editable record in the current workspace.");
-        const auto equipment = location.key.split(':');
-        if (equipment.size() == 3 && equipment[0] == "equipment" && (kind == "training" || kind == "customEncounter")) {
-            const auto prefix = kind == "training" ? QString("training") : QString("custom");
-            const int member = equipment[1].toInt(), slot = equipment[2].toInt();
-            auto box = findChild<QComboBox *>(prefix+QString("Equipment_%1_%2").arg(member).arg(slot));
-            if (box) {
-                if (auto table = findChild<QTableWidget *>(prefix+"Members")) table->setCurrentCell(member, slot+2);
-                destination = box;
-            }
-        }
-        reveal(destination);
-        for (auto parent=destination->parentWidget();parent;parent=parent->parentWidget())
-            if (auto scroll=qobject_cast<QScrollArea *>(parent)) scroll->ensureWidgetVisible(destination);
-        if (kind == "scenarios" && equipment.size() == 3 && equipment[0] == "equipment") {
-            if (auto button = findChild<QPushButton *>("scenarioEditMembers"))
-                if (auto panel = dynamic_cast<ScenarioSquadPanel *>(button->parentWidget()))
-                    panel->editMembers(equipment[1].toInt(), equipment[2].toInt());
-        }
-        if (location.key == "description" && !agentSession_)
-            editDescription(this, project_.get(), undo_, kind,
-                            kind == "classes" ? project_->classDescriptionIndex(id) : id,
-                            [this] { updateStatus(); });
     } catch (const std::exception &e) {
         if (agentSession_)
             throw;
         report(QString::fromUtf8(e.what()));
     }
 }
+// Record and sub-widget selection stays with the existing inspectors.
+void MainWindow::openDetail(const EditLocation &location) {
+    auto clear = [this](const QString &name) {
+        if (auto search = findChild<QLineEdit *>(name)) search->clear();
+    };
+    auto list = [this](const QString &name, const QVariant &value) -> QWidget * {
+        auto rows = findChild<QListWidget *>(name);
+        if (!rows)
+            return nullptr;
+        for (int i = 0; i < rows->count(); ++i) {
+            auto item = rows->item(i);
+            if (item->data(Qt::UserRole) == value) {
+                item->setHidden(false);
+                rows->setCurrentItem(item);
+                rows->scrollToItem(item);
+                return rows;
+            }
+        }
+        if (agentSession_)
+            throw Error("No matching entry in " + name);
+        return rows;
+    };
+    auto combo = [this](const QString &name, const QVariant &value) -> QWidget * {
+        auto box = findChild<QComboBox *>(name);
+        if (box) {
+            const int idx = box->findData(value);
+            if (idx >= 0)
+                box->setCurrentIndex(idx);
+            else if (agentSession_)
+                throw Error("No matching option in " + name);
+        }
+        return box;
+    };
+    QWidget *destination = nullptr;
+    const auto &kind = location.editor;
+    if (kind == "agents") {
+        if (auto page = findChild<QWidget *>("agentsPage"))
+            WorkspaceRegistry::reveal(page);
+        else if (auto action = findChild<QAction *>("showAgentsDialog"))
+            QTimer::singleShot(0, action, &QAction::trigger);
+        return;
+    }
+    if (kind == "Code patches") {
+        if (auto action = findChild<QAction *>("showProjectCodePatches")) action->trigger();
+        return;
+    }
+    int id = location.id;
+    if (kind == "classes" || kind == "items" || kind == "consumables") {
+        clear(kind + "Search");
+        auto table = findChild<QTableView *>(kind + "Table");
+        if (table) {
+            bool matchedRow = false;
+            for (int row = 0; row < table->model()->rowCount(); ++row)
+                if (table->model()->index(row, 0).data(Qt::EditRole).toInt() == id) {
+                    table->setCurrentIndex(table->model()->index(row, 1));
+                    table->scrollTo(table->currentIndex());
+                    matchedRow = true;
+                    break;
+                }
+            if (agentSession_ && id >= 0 && !matchedRow)
+                throw Error(QString("Unknown %1 ID: %2").arg(kind).arg(id));
+            destination = location.key == "promotionEditor" ? findChild<QWidget *>(location.key) : table;
+            if (location.key.startsWith("section:")) {
+                auto section = findChild<QComboBox *>(kind + "InspectorSection");
+                if (section) {
+                    section->setCurrentIndex(section->findText(location.key.mid(8)));
+                    destination = section;
+                }
+            }
+        }
+    } else if (kind == "family") {
+        // Open a member of this family; this selects the family without changing assignment.
+        project_->loadPromotion();
+        const auto assignments = project_->promotion()->families["assignments"].toArray();
+        for (int member = 1; member < assignments.size(); ++member)
+            if (assignments[member].toInt() == id) { navigateTo({"classes", member, -1, "promotionEditor"}); return; }
+        destination = findChild<QWidget *>("promotionEditor");
+    } else if (kind == "rule") {
+        destination=findChild<QWidget *>("rule_"+location.key);
+    } else if (kind == "categoryIcon") {
+        destination=list("categoryIcons",id);
+    } else if (kind == "training") {
+        combo("trainingLocation",id); destination=combo("trainingOpponent",location.child);
+    } else if (kind == "shops") {
+        combo("shopScope", 1);
+        clear("shopSearch"); destination = list("shopList", id);
+    } else if (kind == "encounterMap") {
+        if(auto scenarios=dynamic_cast<ScenarioEditor *>(findChild<QWidget *>("scenarioEditor")))scenarios->selectScenario(location.child);
+        destination = combo("encounterMapKey", location.child);
+    } else if (kind == "encounters") {
+        const auto keys=project_->encounters()->scenarioKeys(id);
+        if(!keys.isEmpty())if(auto scenarios=dynamic_cast<ScenarioEditor *>(findChild<QWidget *>("scenarioEditor")))scenarios->selectScenario(keys.first());
+        destination = findChild<QWidget *>("encounterEditor");
+    } else if (kind == "encounterReward") {
+        clear("rewardSearch"); destination = list("rewardClasses", id);
+    } else if (kind == "customEncounter") {
+        clear("customSearch"); destination = list("customSquadList", CustomSquads::key(id, location.child));
+    } else if (kind == "squad-order-draft") {
+        clear("scenarioSearch"); WorkspaceRegistry::reveal(list("scenarioList", id));
+        const auto &rows = project_->scenarios()->scenario(id).layout.deployments;
+        int squad = -1;
+        for (int i = 0; i < rows.size(); ++i) if ((u8(rows[i], 0) & 127) == location.child) squad = i;
+        if (auto tabs = findChild<QTabBar *>("scenarioNavigation")) tabs->setCurrentIndex(0);
+        for (auto widget : findChildren<QWidget *>())
+            if (auto map = dynamic_cast<ScenarioMapEditor *>(widget)) {
+                map->openSquadOrders(squad);
+                break;
+            }
+        destination = findChild<QWidget *>(location.key);
+        if (!destination)
+            destination = findChild<QWidget *>("mapSimpleOrders");
+    } else if (kind == "route-draft") {
+        clear("scenarioSearch"); WorkspaceRegistry::reveal(list("scenarioList", id));
+        if (auto tabs = findChild<QTabBar *>("scenarioNavigation")) tabs->setCurrentIndex(0);
+        if (auto squadTabs = findChild<QTabWidget *>("mapSquadTabs")) {
+            squadTabs->setCurrentIndex(0);
+            squadTabs->setVisible(true);
+        }
+        for (auto widget : findChildren<QWidget *>()) if (auto routes = dynamic_cast<ScenarioRouteEditor *>(widget)) {
+            routes->selectDraft(location.key, location.child); destination = routes; break;
+        }
+    } else if (kind == "scenario-event-rule") {
+        project_->loadSceneEvents();
+        project_->loadScenarios();
+        int scenario = -1;
+        const auto bytes = SceneEvents::retailRow(project_->rom(), id);
+        for (int at = 0; at + 5 < bytes.size(); at += 2)
+            if (u8(bytes, at) == 0x68 && bytes.mid(at + 2, 4) == QByteArray::fromHex("70e970e7")) {
+                scenario = u8(bytes, at + 1);
+                break;
+            }
+        if (scenario < 0 && project_->scenarios()) {
+            for (const auto &s : project_->scenarios()->entries())
+                if (project_->sceneEvents()->scenarioRows(s.key).contains(id)) {
+                    scenario = s.key;
+                    break;
+                }
+        }
+        if (scenario >= 0) {
+            clear("scenarioSearch");
+            WorkspaceRegistry::reveal(list("scenarioList", scenario));
+            destination = findChild<QWidget *>("scenarioEvents");
+            WorkspaceRegistry::reveal(destination);
+            if (auto *se = dynamic_cast<ScenarioEventEditor *>(destination))
+                se->selectEventRule(id, location.child, location.key);
+        } else {
+            for (auto widget : findChildren<QWidget *>())
+                if (auto campaign = dynamic_cast<CampaignEditor *>(widget)) {
+                    campaign->selectEvent(id, location.child, location.key);
+                    destination = findChild<QWidget *>("storylineEvents");
+                    break;
+                }
+        }
+    } else if (kind == "scenario-event") {
+        project_->loadSceneEvents();
+        const auto bytes = SceneEvents::retailRow(project_->rom(), id);
+        int scenario = -1;
+        for (int at = 0; at + 5 < bytes.size(); at += 2)
+            if (u8(bytes, at) == 0x68 && bytes.mid(at + 2, 4) == QByteArray::fromHex("70e970e7")) {
+                scenario = u8(bytes, at + 1); break;
+            }
+        if (scenario >= 0) {
+            clear("scenarioSearch"); WorkspaceRegistry::reveal(list("scenarioList", scenario));
+            destination = findChild<QWidget *>("scenarioEvents"); WorkspaceRegistry::reveal(destination);
+            if (auto *se = dynamic_cast<ScenarioEventEditor *>(destination)) {
+                if (location.child >= 0)
+                    se->setRawInstructions(true);
+                se->selectEventRow(id, location.child);
+            } else {
+                combo("scenarioEventRow", id);
+            }
+            auto steps = destination ? destination->findChild<QTreeWidget *>("scenarioEventSteps")
+                                     : findChild<QTreeWidget *>("scenarioEventSteps");
+            auto selectStepAt = [&](QTreeWidget *tree) {
+                if (!tree || location.child < 0)
+                    return false;
+                for (int h = 0; h < tree->topLevelItemCount(); ++h)
+                    for (int n = 0; n < tree->topLevelItem(h)->childCount(); ++n) {
+                        auto step = tree->topLevelItem(h)->child(n);
+                        if (step->data(0, Qt::UserRole).toInt() == location.child) {
+                            tree->topLevelItem(h)->setExpanded(true);
+                            tree->setCurrentItem(step);
+                            tree->scrollToItem(step);
+                            return true;
+                        }
+                    }
+                return false;
+            };
+            if (steps && location.child >= 0 && !selectStepAt(steps)) {
+                if (auto *all = destination ? destination->findChild<QCheckBox *>("scenarioEventAll")
+                                            : findChild<QCheckBox *>("scenarioEventAll")) {
+                    all->setChecked(true);
+                    selectStepAt(steps);
+                }
+            }
+        } else {
+            for(auto widget:findChildren<QWidget *>())if(auto campaign=dynamic_cast<CampaignEditor *>(widget)) {
+                campaign->selectEvent(id, location.child);destination=findChild<QWidget *>("storylineEvents");break;
+            }
+        }
+    } else if (kind == "scenarios" || kind == "scenarioSettings" || kind == "map" || kind == "town" || kind == "battlefield") {
+        int siteRow = -1;
+        if (kind == "battlefield") { project_->loadMapEdits(); id = project_->mapEdits()->scenarioForModel(id); }
+        if (kind == "town") {
+            id = -1;
+            project_->loadWorld();
+            for (int key = 1; key < ScenarioResources::keyCount && id < 0; ++key)
+                for (int row = 0; row < project_->world()->siteCount(key); ++row)
+                    if (u16(project_->world()->scenario(key).sites, 1 + row * 4) == location.id) {
+                        id = key; siteRow = row; break;
+                    }
+        }
+        clear("scenarioSearch"); destination = list("scenarioList", id);
+        if (auto tabs = findChild<QTabBar *>("scenarioNavigation")) tabs->setCurrentIndex(kind == "scenarioSettings" ? 2 : kind == "scenarios" ? 1 : 0);
+        if (kind == "scenarioSettings") destination=findChild<QWidget *>("scenarioStartingTime");
+        if (kind == "scenarios" && location.child >= 0) {
+            if (auto squads = findChild<QListWidget *>("scenarioSquads")) {
+                squads->setCurrentRow(location.child); destination = squads;
+            }
+        }
+        if (auto objects = findChild<QListWidget *>("mapObjects"))
+            for (int row = 0; row < objects->count(); ++row) {
+                const auto item = objects->item(row);
+                const int requestedSite = location.key == "site" ? location.child : siteRow;
+                const bool site = requestedSite >= 0 && item->data(Qt::UserRole).toInt() == int(MapObject::Site) && item->data(Qt::UserRole + 1).toInt() == requestedSite;
+                const bool treasure = location.key == "treasure" && item->data(Qt::UserRole).toInt() == int(MapObject::Treasure) && item->data(Qt::UserRole + 1).toInt() == location.child;
+                if (site || treasure) { objects->setCurrentRow(row); destination = objects; break; }
+            }
+    } else if (kind == "story-branch") {
+        combo("storylineNode", id);
+        destination = findChild<QWidget *>("storylineRules");
+    } else if (kind == "combatAnimation") {
+        destination = combo("combatAnimationClass", id);
+        if (location.child >= 0) {
+            combo("combatAnimationSide", location.child & 1);
+            combo("combatAnimationVariant", location.child >> 1);
+        }
+    } else if (kind == "animation") {
+        destination = combo("combatAnimationClass", id);
+        if (!destination)
+            destination = findChild<QWidget *>("combatAnimationEditor");
+    }
+    else if (kind == "portrait") {
+        clear("portraitSearch"); destination = list("portraitClasses", id);
+        if(location.child>=0) if(auto variant=findChild<QComboBox *>("portraitVariant")) variant->setCurrentIndex(location.child);
+    }
+    else if (kind == "army" || kind == "armyClass") {
+        clear("armySearch");
+        if (kind == "army") {
+            if(auto mode=findChild<QComboBox *>("armyViewMode")) mode->setCurrentIndex(1);
+            combo("armyAtlas", id); destination = list("armyModels", location.child);
+        } else if(auto editor=findChild<ArmyEditor *>()) {editor->selectClass(id);destination=editor;}
+    } else if (kind == "sprites") destination = list("spriteAssets", location.key);
+    else if (kind == "combatSprite") {
+        clear("combatSearch");
+        project_->loadCombatArtwork();
+        if (project_->combatArtwork()->bindings().contains(location.key)) {
+            const auto &binding = project_->combatArtwork()->binding(location.key);
+            combo("combatDescriptor", binding.descriptorKey);
+            destination = list("combatMembers", location.key);
+            combo("combatChild", location.child);
+        }
+    }
+    else if (kind == "icon") {
+        if (auto editor = findChild<ArtEditor *>()) {
+            editor->selectIcon(quint16(id));
+            destination = editor;
+        }
+    } else if (kind == "Scenario events") {
+        destination = findChild<QWidget *>("scenarioEvents");
+        if (!destination)
+            destination = findChild<QWidget *>("storylineEvents");
+    } else if (location.key == "description") {
+        if (agentSession_ && registry_.open({"names"}))
+            return;
+        editDescription(this, project_.get(), undo_, kind, id, [this] { updateStatus(); });
+        return;
+    }
+    if (!destination) throw Error("This change has no editable record in the current workspace.");
+    const auto equipment = location.key.split(':');
+    if (equipment.size() == 3 && equipment[0] == "equipment" && (kind == "training" || kind == "customEncounter")) {
+        const auto prefix = kind == "training" ? QString("training") : QString("custom");
+        const int member = equipment[1].toInt(), slot = equipment[2].toInt();
+        auto box = findChild<QComboBox *>(prefix+QString("Equipment_%1_%2").arg(member).arg(slot));
+        if (box) {
+            if (auto table = findChild<QTableWidget *>(prefix+"Members")) table->setCurrentCell(member, slot+2);
+            destination = box;
+        }
+    }
+    WorkspaceRegistry::reveal(destination);
+    if (kind == "scenarios" && equipment.size() == 3 && equipment[0] == "equipment") {
+        if (auto button = findChild<QPushButton *>("scenarioEditMembers"))
+            if (auto panel = dynamic_cast<ScenarioSquadPanel *>(button->parentWidget()))
+                panel->editMembers(equipment[1].toInt(), equipment[2].toInt());
+    }
+    if (location.key == "description" && !agentSession_)
+        editDescription(this, project_.get(), undo_, kind,
+                        kind == "classes" ? project_->classDescriptionIndex(id) : id,
+                        [this] { updateStatus(); });
+}
+
 void MainWindow::showUses() {
     if (!project_ || loading_) return;
     EditLocation query;
@@ -564,115 +426,176 @@ void MainWindow::showUses() {
     dialog.exec();
 }
 
+void MainWindow::registerWorkspaces() {
+    const bool rev0 = project_->rom().revision() == 0;
+    auto named = [this](const QString &name) { return workspaces_->findChild<QWidget *>(name); };
+    auto campaign = findTypedWidget<CampaignEditor>(workspaces_);
+    auto cutscenes = workspaces_->findChild<CutsceneEditor *>();
+    auto attacks = workspaces_->findChild<AttackEditor *>();
+    auto dialogue = workspaces_->findChild<DialogueInspector *>();
+    auto flags = workspaces_->findChild<StoryFlagsEditor *>();
+    auto effects = findTypedWidget<EffectLibraryEditor>(workspaces_);
+    QString group = "Units & Combat";
+    auto add = [&](QString id, QString title, QStringList aliases, QWidget *widget,
+                   QString action, QString breadcrumb, QString terms,
+                   std::function<bool(const EditLocation &)> open = {}) {
+        registry_.add({id, title, aliases, group, breadcrumb, widget, {}, std::move(open),
+                       {}, {}, action, terms});
+    };
+    auto detail = [this](const EditLocation &where) {
+        if (where.id >= 0 || !where.key.isEmpty())
+            openDetail(where);
+        return true;
+    };
+    add("classes", "Class Roster", {}, named("classesTable"), "navClassRoster",
+        "Classes → Class Roster", "units jobs stats", detail);
+    add("promotion", "Promotions & Class Families", {"Class families", "Promotions"},
+        named("promotionEditor"), "navPromotions", "Classes → Class Roster (Promotion)",
+        "family compatibility");
+    add("movementTypes", "Movement Types", {"Movement types"}, findTypedWidget<MovementTypesEditor>(workspaces_),
+        "navMovementTypes", "Classes → Movement Types", "terrain walk fly",
+        [this](const EditLocation &where) {
+            auto list = workspaces_->findChild<QListWidget *>("movementTypesList");
+            for (int i = 0; list && where.id > 0 && i < list->count(); ++i)
+                if (list->item(i)->data(Qt::UserRole).toInt() == where.id) {
+                    list->item(i)->setHidden(false);
+                    list->setCurrentRow(i);
+                    break;
+                }
+            return true;
+        });
+    add("dayNightTransforms", "Day / Night Transforms", {"Day / Night Transforms"},
+        named("dayNightEditor"), {}, "Classes → Day / Night Transforms", "day night");
+    add("attacks", "Attacks & Effects", {"Attacks and Effects"}, attacks, "navAttacks",
+        "Attacks and Effects", "spells skills damage", [this, attacks](const EditLocation &where) {
+            if (where.id >= 0) attacks->selectAttack(where.id);
+            if (where.key == "description" && !agentSession_)
+                editDescription(this, project_.get(), undo_, where.editor, where.id, [this] { updateStatus(); });
+            return true;
+        });
+    add("combatAnimation", "Combat Animations", {"Combat Animations", "Animation assignments"},
+        findTypedWidget<CombatAnimationEditor>(workspaces_), "navCombatAnimations", "Combat Animations",
+        "sequences keyframes", detail);
+    add("items", "Equipment", {"Weapon types", "weaponTypes"}, named("itemsTable"), "navEquipment",
+        "Items and Shops → Equipment", "weapons armor", detail);
+    add("consumables", "Consumables", {}, named("consumablesTable"), "navConsumables",
+        "Items and Shops → Consumables", "potions pedra", detail);
+    add("consumableEffects", "Consumable effects", {"Consumable effects"}, named("consumableEffectEditor"),
+        {}, "Items and Shops → Consumables → Effects", {});
+    add("shops", "Shops", {}, named("shopList"), "navShops", "Items and Shops → Shops",
+        "store inventory", detail);
+
+    group = "Campaign & Story";
+    add("campaignNode", "World Map", {"World Map"}, named("campaignMapCanvas"), "navWorldMap",
+        "World and Scenarios → World Map", "nodes roads locations", [campaign](const EditLocation &where) {
+            if (where.id >= 0) campaign->selectNode(where.id);
+            return true;
+        });
+    add("scenarios", "Scenarios & Battlefields", {}, named("scenarioEditor"), "navScenarios",
+        "World and Scenarios → Scenarios", "missions squads deployment routes", detail);
+    for (const auto &id : {"map", "scenarioSettings", "town", "battlefield"})
+        add(id, "Scenarios", {}, named("scenarioEditor"), {}, "World and Scenarios → Scenarios", {}, detail);
+    add("encounters", "Neutral Encounters", {"Neutral encounters"}, named("encounterEditor"),
+        "navEncounters", "World and Scenarios → Neutral encounters", "monsters random", detail);
+    add("story-flow", "Storyline Flow", {"Flow"}, named("storylineFlow"), "navStoryFlow",
+        "Story and Cutscenes → Flow", "chaos frame routes");
+    add("story-branch", "World Entry Branches", {"Branches"}, named("storylineRules"),
+        "navStoryBranches", "Story and Cutscenes → Branches", "entry conditions", detail);
+    add("story-event", "Event Rows & Rules", {"Event rows"}, named("storylineEvents"),
+        "navEventRows", "Story and Cutscenes → Event rows", "triggers flowchart logic",
+        [campaign](const EditLocation &where) {
+            if (where.id >= 0) campaign->selectEvent(where.id, where.child, where.key);
+            return true;
+        });
+    add("scene", "Cutscenes & Stage", {"Cutscenes", "Cutscene events"}, cutscenes, "navCutscenes",
+        "Story and Cutscenes → Cutscenes", "director actors stage timeline",
+        [cutscenes](const EditLocation &where) { return cutscenes->openScene(where); });
+    add("dialogue", "Dialogue (Raw Serifu)", {"Dialogue"}, dialogue, "navDialogue",
+        "Story and Cutscenes → Dialogue", "text archives", [dialogue](const EditLocation &where) {
+            if (where.id >= 0 && where.child >= 0)
+                dialogue->selectEntry(where.id & 65535, where.child | ((where.id & 65536) ? 0x8000 : 0));
+            return true;
+        });
+    add("story-flag", "Story Flags", {"Story flags", "Story Flags"}, flags, "navStoryFlags",
+        "Story and Cutscenes → Story Flags", "variables switches 256", [flags](const EditLocation &where) {
+            if (where.id >= 0) flags->selectFlag(where.id);
+            return true;
+        });
+    add("names", "Names & Descriptions",
+        {"Names and Descriptions", "Personal names", "personalNames", "Name tables", "nameTables"},
+        findTypedWidget<NamesTextEditor>(workspaces_), "navNamesDescriptions",
+        "Names and Descriptions", "personal names strings help text");
+    add("descriptions", "Descriptions", {}, named("descriptionsWorkspace"), {},
+        "Names and Descriptions → Descriptions", "text");
+
+    group = "Art & Sprites";
+    add("portrait", "Portraits", {}, findTypedWidget<PortraitEditor>(workspaces_), "navPortraits",
+        "Sprites and Portraits → Portraits", "faces avatars", detail);
+    add("army", "Army Sprites", {}, findTypedWidget<ArmyEditor>(workspaces_), "navArmySprites",
+        "Sprites and Portraits → Army sprites", "map walkers", detail);
+    add("icon", "Item Icons", {"Item icons"}, findTypedWidget<ArtEditor>(workspaces_), "navItemIcons",
+        "Sprites and Portraits → Item icons", "equipment icons", detail);
+    add("categoryIcon", "Class Category Icons", {"UI and Icons", "Class category icons"},
+        findTypedWidget<CategoryIconEditor>(workspaces_), "navCategoryIcons",
+        "Sprites and Portraits → Class category icons", "crests family icons", detail);
+    add("attackCaptions", "Battle Name Banners", {"Battle name banners", "Attack names"},
+        findTypedWidget<AttackCaptionEditor>(workspaces_), "navAttackNames",
+        "Sprites and Portraits → Battle name banners", "attack names captions 90x15");
+    add("combatSprite", "Shared Actor Sprites", {}, findTypedWidget<CombatEditor>(workspaces_),
+        "navSharedActorSprites", "Sprites and Portraits → Shared actor sprites", "combat sheets", detail);
+    add("sprites", "Sprite Library", {"Sprite library"}, findTypedWidget<SpriteEditor>(workspaces_),
+        "navSpriteLibrary", rev0 ? "Sprites and Portraits → Sprite library" : "Sprites and Portraits",
+        "project custom sprites", detail);
+    add("effectLibrary", "Effect Library", {"Effect library"}, effects, "navEffectLibrary",
+        "Sprites and Portraits → Effect library", "vfx particles", [effects](const EditLocation &where) {
+            if (!where.key.isEmpty()) effects->selectSavedEffect(where.key);
+            return true;
+        });
+
+    group = "Rules & Playtest";
+    add("tools", "Rules & Balance", {"Optional tools", "Game rules", "Rules and Balance", "Leader affinity"},
+        findTypedWidget<ToolsEditor>(workspaces_), "navRulesBalance", "Rules and Balance",
+        "formulas damage affinity status clock");
+    add("playtest", "Quick Playtest", {"Quick Playtest"}, findTypedWidget<TestingEditor>(workspaces_),
+        "navQuickPlaytest", "Playtest and Saves → Quick Playtest", "project64 emulator test");
+    add("saves", "Save & Army Editor", {"Save and Army Editor"}, findTypedWidget<SaveEditor>(workspaces_),
+        "navSaveEditor", "Playtest and Saves → Save and Army Editor", "battery sra eep roster");
+
+    // Container titles remain valid automation targets without duplicating menu entries.
+    for (int i = 0; i < workspaces_->count(); ++i) {
+        const auto title = workspaces_->tabText(i);
+        if (!registry_.find(title))
+            registry_.add({title, title, {}, "Project", title, workspaces_->widget(i)});
+    }
+}
+
 void MainWindow::buildNavigateMenu() {
     if (!navigateMenu_)
         return;
     navigateMenu_->clear();
     if (quickNavigateAction_)
         navigateMenu_->addAction(quickNavigateAction_);
-    if (!project_)
-        return;
     navigateMenu_->addSeparator();
-    const bool rev0 = project_->rom().revision() == 0;
-
-    auto addTarget = [this](QMenu *menu, const QString &label, const QString &objName,
-                            std::function<void()> go) {
-        auto *act = menu->addAction(label, this, [this, go = std::move(go)] {
-            if (!project_ || loading_)
-                return;
-            go();
-        });
-        if (!objName.isEmpty())
-            act->setObjectName(objName);
-        return act;
-    };
-
-    auto *unitsMenu = navigateMenu_->addMenu("&Units && Combat");
-    unitsMenu->setObjectName("navUnitsMenu");
-    addTarget(unitsMenu, "Class Roster", "navClassRoster",
-              [this] { reveal(findChild<QWidget *>("classesTable")); });
-    if (rev0) {
-        addTarget(unitsMenu, "Promotions && Class Families", "navPromotions",
-                  [this] { navigateTo({"Promotions"}); });
-        addTarget(unitsMenu, "Movement Types", "navMovementTypes",
-                  [this] { navigateTo({"Movement types"}); });
-        unitsMenu->addSeparator();
-        addTarget(unitsMenu, "Attacks && Effects", "navAttacks",
-                  [this] { reveal(findTypedWidget<AttackEditor>(this)); });
-        addTarget(unitsMenu, "Combat Animations", "navCombatAnimations",
-                  [this] { reveal(findTypedWidget<CombatAnimationEditor>(this)); });
-    }
-    unitsMenu->addSeparator();
-    addTarget(unitsMenu, "Equipment", "navEquipment",
-              [this] { reveal(findChild<QWidget *>("itemsTable")); });
-    addTarget(unitsMenu, "Consumables", "navConsumables",
-              [this] { reveal(findChild<QWidget *>("consumablesTable")); });
-    if (rev0) {
-        addTarget(unitsMenu, "Shops", "navShops",
-                  [this] { reveal(findChild<QWidget *>("shopList")); });
-    }
-
-    if (rev0) {
-        auto *campaignMenu = navigateMenu_->addMenu("&Campaign && Story");
-        campaignMenu->setObjectName("navCampaignMenu");
-        addTarget(campaignMenu, "World Map", "navWorldMap",
-                  [this] { reveal(findChild<QWidget *>("campaignMapCanvas")); });
-        addTarget(campaignMenu, "Scenarios && Battlefields", "navScenarios",
-                  [this] { reveal(findChild<QWidget *>("scenarioEditor")); });
-        addTarget(campaignMenu, "Neutral Encounters", "navEncounters",
-                  [this] { reveal(findChild<QWidget *>("encounterEditor")); });
-        campaignMenu->addSeparator();
-        addTarget(campaignMenu, "Storyline Flow", "navStoryFlow",
-                  [this] { reveal(findChild<QWidget *>("storylineFlow")); });
-        addTarget(campaignMenu, "World Entry Branches", "navStoryBranches",
-                  [this] { reveal(findChild<QWidget *>("storylineRules")); });
-        addTarget(campaignMenu, "Event Rows && Rules", "navEventRows",
-                  [this] { reveal(findChild<QWidget *>("storylineEvents")); });
-        addTarget(campaignMenu, "Cutscenes && Stage", "navCutscenes",
-                  [this] { reveal(findTypedWidget<CutsceneEditor>(this)); });
-        addTarget(campaignMenu, "Dialogue (Raw Serifu)", "navDialogue",
-                  [this] { reveal(findTypedWidget<DialogueInspector>(this)); });
-        addTarget(campaignMenu, "Story Flags", "navStoryFlags",
-                  [this] { reveal(findTypedWidget<StoryFlagsEditor>(this)); });
-        addTarget(campaignMenu, "Names && Descriptions", "navNamesDescriptions",
-                  [this] { reveal(findTypedWidget<NamesTextEditor>(this)); });
-    }
-
-    auto *artMenu = navigateMenu_->addMenu("&Art && Sprites");
-    artMenu->setObjectName("navArtMenu");
-    if (rev0) {
-        addTarget(artMenu, "Portraits", "navPortraits",
-                  [this] { reveal(findTypedWidget<PortraitEditor>(this)); });
-        addTarget(artMenu, "Army Sprites", "navArmySprites",
-                  [this] { reveal(findTypedWidget<ArmyEditor>(this)); });
-        addTarget(artMenu, "Item Icons", "navItemIcons",
-                  [this] { reveal(findTypedWidget<ArtEditor>(this)); });
-        addTarget(artMenu, "Class Category Icons", "navCategoryIcons",
-                  [this] { reveal(findTypedWidget<CategoryIconEditor>(this)); });
-        addTarget(artMenu, "Battle Name Banners", "navAttackNames",
-                  [this] { reveal(findTypedWidget<AttackCaptionEditor>(this)); });
-        addTarget(artMenu, "Shared Actor Sprites", "navSharedActorSprites",
-                  [this] { reveal(findTypedWidget<CombatEditor>(this)); });
-        artMenu->addSeparator();
-        addTarget(artMenu, "Sprite Library", "navSpriteLibrary",
-                  [this] { reveal(findTypedWidget<SpriteEditor>(this)); });
-        addTarget(artMenu, "Effect Library", "navEffectLibrary",
-                  [this] { reveal(findTypedWidget<EffectLibraryEditor>(this)); });
-    } else {
-        addTarget(artMenu, "Sprite Library", "navSpriteLibrary",
-                  [this] { reveal(findTypedWidget<SpriteEditor>(this)); });
-    }
-
-    auto *rulesMenu = navigateMenu_->addMenu("&Rules && Playtest");
-    rulesMenu->setObjectName("navRulesMenu");
-    addTarget(rulesMenu, "Rules && Balance", "navRulesBalance",
-              [this] { reveal(findTypedWidget<ToolsEditor>(this)); });
-    if (rev0) {
-        rulesMenu->addSeparator();
-        addTarget(rulesMenu, "Quick Playtest", "navQuickPlaytest",
-                  [this] { reveal(findTypedWidget<TestingEditor>(this)); });
-        addTarget(rulesMenu, "Save && Army Editor", "navSaveEditor",
-                  [this] { reveal(findTypedWidget<SaveEditor>(this)); });
+    const QMap<QString, QString> groups{{"Units & Combat", "navUnitsMenu"},
+                                      {"Campaign & Story", "navCampaignMenu"},
+                                      {"Art & Sprites", "navArtMenu"},
+                                      {"Rules & Playtest", "navRulesMenu"}};
+    QMenu *menu = nullptr;
+    QString current;
+    for (const auto &entry : registry_.entries()) {
+        if (!entry.isAvailable() || entry.actionName.isEmpty())
+            continue;
+        if (current != entry.group) {
+            current = entry.group;
+            menu = navigateMenu_->addMenu("&" + QString(current).replace("&", "&&"));
+            menu->setObjectName(groups.value(current));
+        } else if (entry.id == "attacks" || entry.id == "items" || entry.id == "story-flow" ||
+                   entry.id == "sprites" || entry.id == "playtest") {
+            menu->addSeparator();
+        }
+        auto action = menu->addAction(QString(entry.title).replace("&", "&&"), this,
+                                      [this, id = entry.id] { navigateTo({id}); });
+        action->setObjectName(entry.actionName);
     }
 }
 
@@ -710,97 +633,18 @@ void MainWindow::openQuickSwitcher() {
              std::move(go)});
     };
 
-    // 1. All Editor Workspaces & Sub-tabs (shown immediately when query is empty)
-    addEntry(JumpScope::Editors, "Editor", "Class Roster", "Classes → Class Roster",
-             "units jobs stats", true, [this] { reveal(findChild<QWidget *>("classesTable")); });
-    if (rev0) {
-        addEntry(JumpScope::Editors, "Editor", "Promotions & Class Families",
-                 "Classes → Class Roster (Promotion)", "family compatibility", true,
-                 [this] { navigateTo({"Promotions"}); });
-        addEntry(JumpScope::Editors, "Editor", "Movement Types", "Classes → Movement Types",
-                 "terrain walk fly", true, [this] { navigateTo({"Movement types"}); });
-        addEntry(JumpScope::Editors, "Editor", "Attacks & Effects", "Attacks and Effects",
-                 "spells skills damage", true,
-                 [this] { reveal(findTypedWidget<AttackEditor>(this)); });
-        addEntry(JumpScope::Editors, "Editor", "Combat Animations", "Combat Animations",
-                 "sequences keyframes", true,
-                 [this] { reveal(findTypedWidget<CombatAnimationEditor>(this)); });
+    for (const auto &entry : registry_.entries()) {
+        if (!entry.isAvailable() || entry.searchTerms.isEmpty())
+            continue;
+        addEntry(JumpScope::Editors, "Editor", entry.title, entry.breadcrumb,
+                 entry.searchTerms + " " + entry.aliases.join(' '), true,
+                 [this, id = entry.id] { navigateTo({id}); });
     }
-    addEntry(JumpScope::Editors, "Editor", "Equipment", "Items and Shops → Equipment",
-             "weapons armor", true, [this] { reveal(findChild<QWidget *>("itemsTable")); });
-    addEntry(JumpScope::Editors, "Editor", "Consumables", "Items and Shops → Consumables",
-             "potionspedra", true, [this] { reveal(findChild<QWidget *>("consumablesTable")); });
-    if (rev0) {
-        addEntry(JumpScope::Editors, "Editor", "Shops", "Items and Shops → Shops",
-                 "store inventory", true, [this] { reveal(findChild<QWidget *>("shopList")); });
-        addEntry(JumpScope::Editors, "Editor", "World Map", "World and Scenarios → World Map",
-                 "nodes roads locations", true,
-                 [this] { reveal(findChild<QWidget *>("campaignMapCanvas")); });
-        addEntry(JumpScope::Editors, "Editor", "Scenarios & Battlefields",
-                 "World and Scenarios → Scenarios", "missions squads deployment routes", true,
-                 [this] { reveal(findChild<QWidget *>("scenarioEditor")); });
-        addEntry(JumpScope::Editors, "Editor", "Neutral Encounters",
-                 "World and Scenarios → Neutral encounters", "monsters random", true,
-                 [this] { reveal(findChild<QWidget *>("encounterEditor")); });
-        addEntry(JumpScope::Editors, "Editor", "Storyline Flow", "Story and Cutscenes → Flow",
-                 "chaos frame routes", true,
-                 [this] { reveal(findChild<QWidget *>("storylineFlow")); });
-        addEntry(JumpScope::Editors, "Editor", "World Entry Branches",
-                 "Story and Cutscenes → Branches", "entry conditions", true,
-                 [this] { reveal(findChild<QWidget *>("storylineRules")); });
-        addEntry(JumpScope::Editors, "Editor", "Event Rows & Rules",
-                 "Story and Cutscenes → Event rows", "triggers flowchart logic", true,
-                 [this] { reveal(findChild<QWidget *>("storylineEvents")); });
-        addEntry(JumpScope::Editors, "Editor", "Cutscenes & Stage",
-                 "Story and Cutscenes → Cutscenes", "director actors stage timeline", true,
-                 [this] { reveal(findTypedWidget<CutsceneEditor>(this)); });
-        addEntry(JumpScope::Editors, "Editor", "Dialogue (Raw Serifu)",
-                 "Story and Cutscenes → Dialogue", "text archives", true,
-                 [this] { reveal(findTypedWidget<DialogueInspector>(this)); });
-        addEntry(JumpScope::Editors, "Editor", "Story Flags", "Story and Cutscenes → Story Flags",
-                 "variables switches 256", true,
-                 [this] { reveal(findTypedWidget<StoryFlagsEditor>(this)); });
-        addEntry(JumpScope::Editors, "Editor", "Names & Descriptions",
-                 "Names and Descriptions", "personal names strings help text", true,
-                 [this] { reveal(findTypedWidget<NamesTextEditor>(this)); });
-        addEntry(JumpScope::Editors, "Editor", "Portraits", "Sprites and Portraits → Portraits",
-                 "faces avatars", true,
-                 [this] { reveal(findTypedWidget<PortraitEditor>(this)); });
-        addEntry(JumpScope::Editors, "Editor", "Army Sprites",
-                 "Sprites and Portraits → Army sprites", "map walkers", true,
-                 [this] { reveal(findTypedWidget<ArmyEditor>(this)); });
-        addEntry(JumpScope::Editors, "Editor", "Item Icons", "Sprites and Portraits → Item icons",
-                 "equipment icons", true, [this] { reveal(findTypedWidget<ArtEditor>(this)); });
-        addEntry(JumpScope::Editors, "Editor", "Class Category Icons",
-                 "Sprites and Portraits → Class category icons", "crests family icons", true,
-                 [this] { reveal(findTypedWidget<CategoryIconEditor>(this)); });
-        addEntry(JumpScope::Editors, "Editor", "Battle Name Banners",
-                 "Sprites and Portraits → Battle name banners", "attack names captions 90x15", true,
-                 [this] { reveal(findTypedWidget<AttackCaptionEditor>(this)); });
-        addEntry(JumpScope::Editors, "Editor", "Shared Actor Sprites",
-                 "Sprites and Portraits → Shared actor sprites", "combat sheets", true,
-                 [this] { reveal(findTypedWidget<CombatEditor>(this)); });
-    }
-    addEntry(JumpScope::Editors, "Editor", "Sprite Library",
-             rev0 ? "Sprites and Portraits → Sprite library" : "Sprites and Portraits",
-             "project custom sprites", true,
-             [this] { reveal(findTypedWidget<SpriteEditor>(this)); });
-    if (rev0) {
-        addEntry(JumpScope::Editors, "Editor", "Effect Library",
-                 "Sprites and Portraits → Effect library", "vfx particles", true,
-                 [this] { reveal(findTypedWidget<EffectLibraryEditor>(this)); });
-    }
-    addEntry(JumpScope::Editors, "Editor", "Rules & Balance", "Rules and Balance",
-             "formulas damage affinity status clock", true,
-             [this] { reveal(findTypedWidget<ToolsEditor>(this)); });
-    if (rev0) {
-        addEntry(JumpScope::Editors, "Editor", "Quick Playtest",
-                 "Playtest and Saves → Quick Playtest", "project64 emulator test", true,
-                 [this] { reveal(findTypedWidget<TestingEditor>(this)); });
-        addEntry(JumpScope::Editors, "Editor", "Save & Army Editor",
-                 "Playtest and Saves → Save and Army Editor", "battery sra eep roster", true,
-                 [this] { reveal(findTypedWidget<SaveEditor>(this)); });
-    }
+
+    // These lists supply the switcher's asset names even while their tabs are hidden.
+    for (const auto &id : {"attacks", "scene"})
+        if (auto entry = registry_.find(id))
+            flushPendingProjectRefresh(entry->widget);
 
     // 2. Classes, Items, Consumables, Attacks, Shops
     const auto &classes = project_->records(Table::Classes);

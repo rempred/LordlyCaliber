@@ -2,7 +2,7 @@
 
 #include <QJsonObject>
 #include <QString>
-#include <QUndoCommand>
+#include "app/content_refresh.h"
 #include <optional>
 
 class QUndoStack;
@@ -11,7 +11,7 @@ namespace lordly {
 class Project;
 class SceneEvents;
 
-class StoryEditCommand final : public QUndoCommand {
+class StoryEditCommand final : public DomainUndoCommand {
   public:
     static void commit(Project *, QUndoStack *, const SceneEvents &,
                        const QString &label = QStringLiteral("Edit story event"),

@@ -23,11 +23,11 @@
 #include <algorithm>
 namespace lordly {
 namespace {
-class EffectCommand final : public QUndoCommand {
+class EffectCommand final : public DomainUndoCommand {
   public:
     EffectCommand(Project *project, Project before, Project after, int itemId = -1,
                   QList<int> mergeStepPath = {})
-        : QUndoCommand("Edit consumable effect"), project_(project), before_(std::move(before)),
+        : DomainUndoCommand("Edit consumable effect", Domain::Consumables), project_(project), before_(std::move(before)),
           after_(std::move(after)), itemId_(itemId), mergeStepPath_(std::move(mergeStepPath)) {}
     void undo() override {
         *project_ = before_;
@@ -470,8 +470,13 @@ ConsumableEditor::ConsumableEditor(Project *project, QUndoStack *undo,
         for (const auto &draft : drafts_)
             entries.append(
                 {"Consumable effect · " + project_->record(Table::Consumables, draft.id).name.simplified(),
-                 {"consumables", draft.id}});
+                 {"consumables", draft.id, -1, "section:Effects"}, EditStatusKind::Pending,
+                 "Amount", "Apply or discard the edited effect values.", minimum_});
         return entries;
+    };
+    pending_->validate = [this] {
+        draftCandidate();
+        return QString{};
     };
     pending_->apply = [this] { return applyDrafts(); };
     pending_->discard = [this] {
@@ -491,7 +496,8 @@ ConsumableEditor::ConsumableEditor(Project *project, QUndoStack *undo,
     });
     connect(apply_, &QPushButton::clicked, this, [this] { apply(false); });
     connect(restore_, &QPushButton::clicked, this, [this] { apply(true); });
-    watchContentChanges(undo_, this, [this] {
+    watchProjectChanges(undo_, this, Domain::Consumables | Domain::Items | Domain::Names,
+                        [this](const ProjectChangeSet &) {
         refresh();
         changed_();
     });
@@ -1179,20 +1185,25 @@ void ConsumableEditor::rememberDraft() {
     pending_->notify();
 }
 
+Project ConsumableEditor::draftCandidate() {
+    auto next = *project_;
+    for (auto it = drafts_.cbegin(); it != drafts_.cend(); ++it) {
+        if (it->source != project_->consumableEffects()->models()[it.key()].toObject())
+            throw Error(
+                "A pending effect conflicts with another edit. Review it before applying.");
+        next.editConsumableEffect(it.key(), it->values, it->description);
+    }
+    return next;
+}
+
 bool ConsumableEditor::applyDrafts() {
     if (drafts_.isEmpty())
         return true;
     try {
-        auto next = *project_;
-        for (auto it = drafts_.cbegin(); it != drafts_.cend(); ++it) {
-            if (it->source != project_->consumableEffects()->models()[it.key()].toObject())
-                throw Error(
-                    "A pending effect conflicts with another edit. Review it before applying.");
-            next.editConsumableEffect(it.key(), it->values, it->description);
-        }
-        drafts_.clear();
+        auto next = draftCandidate();
         if (next.manifest() != project_->manifest())
             undo_->push(new EffectCommand(project_, *project_, std::move(next)));
+        drafts_.clear();
         refresh();
         pending_->notify();
         return true;

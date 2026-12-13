@@ -301,8 +301,8 @@ CutsceneEditor::CutsceneEditor(const Rom &rom, QWidget *parent, Project *project
                 {"combat",
                  project->combatArtwork() ? project->combatArtwork()->json() : QJsonObject{}}};
         };
-        watchContentChanges(undo_, this,
-                [this, signature, artwork, actorInspector, previous = signature()]() mutable {
+        watchProjectChanges(undo_, this, Domain::Classes | Domain::Items | Domain::Artwork | Domain::Names,
+                [this, signature, artwork, actorInspector, previous = signature()](const ProjectChangeSet &) mutable {
                     const auto next = signature();
                     if (next != previous) {
                         if (next["items"] != previous["items"] ||
@@ -365,18 +365,33 @@ CutsceneEditor::CutsceneEditor(const Rom &rom, QWidget *parent, Project *project
             });
     if (project_) {
         pages->addTab(new SceneEventEditor(project_, undo_, changed), "Event launches");
-        watchContentChanges(undo_, this,
-                [this, previous = project_->sceneEvents()->json()]() mutable {
+        // The Stage and Commands pages share one program. Compare snapshots only
+        // for relevant domains, including legacy commands that report all content.
+        watchProjectChanges(undo_, this, Domain::Events | Domain::Scenes,
+            [this, scenes = project_->scenePrograms()->json(),
+             events = project_->sceneEvents()->json()](const ProjectChangeSet &changes) mutable {
+                bool programChanged = false, eventsChanged = false;
+                if (changes.domains & Domain::Scenes) {
+                    const auto next = project_->scenePrograms()->json();
+                    programChanged = next != scenes;
+                    scenes = next;
+                }
+                if (changes.domains & Domain::Events) {
                     const auto next = project_->sceneEvents()->json();
-                    if (next == previous)
-                        return;
-                    previous = next;
-                    if (!invalidSceneInput()) {
-                        refreshEventRows();
-                        filterScenes();
-                        selectScene();
-                    }
-                });
+                    eventsChanged = next != events;
+                    events = next;
+                }
+                if (eventsChanged)
+                    refreshEventRows();
+                if (programChanged && !commandEditor_->editing())
+                    refreshSceneInputState();
+                else if (eventsChanged && !invalidSceneInput()) {
+                    filterScenes();
+                    selectScene();
+                }
+                if (programChanged && changed_)
+                    changed_();
+            });
     }
     if (project_) {
         actionEditor_ = new SceneActionEditor(project_, undo_, changed);
@@ -528,7 +543,6 @@ CutsceneEditor::CutsceneEditor(const Rom &rom, QWidget *parent, Project *project
         item->setToolTip(asset.container + " · resource " + hex(asset.key));
     }
     createWorkspace(pages);
-    connect(findChild<QLineEdit *>("cutsceneScenesSearch"), &QLineEdit::textChanged, this, [this]{filterScenes();});
     struct Result {
         std::optional<ScenePrograms> value;
         QString error;
@@ -541,6 +555,8 @@ CutsceneEditor::CutsceneEditor(const Rom &rom, QWidget *parent, Project *project
             sceneStatus_->setText(result.error);
             return;
         }
+        if (directors_)
+            return;
         readOnlyPrograms_ = std::move(result.value);
         directors_ = readOnlyPrograms_->original();
         reloadScenes();
@@ -564,7 +580,7 @@ DialogueInspector *CutsceneEditor::takeDialogueTab() {
     if (idx >= 0)
         detailPages_->removeTab(idx);
     if (project_ && undo_) {
-        watchContentChanges(undo_, this, [this] {
+        watchProjectChanges(undo_, this, Domain::Dialogue, [this](const ProjectChangeSet &) {
             if (project_ && project_->dialogues() && detailPages_ &&
                 (detailPages_->currentWidget() == scenePreview_ ||
                  detailPages_->currentWidget() == workspace_))
@@ -634,6 +650,72 @@ void CutsceneEditor::setReturnLocation(const EditLocation &loc, const QString &l
         backToEventButton_->setVisible(!loc.editor.isEmpty());
     }
     refreshProvenance();
+}
+
+bool CutsceneEditor::openScene(const EditLocation &location) {
+    flushPendingProjectRefresh(this);
+    if (!directors_ && project_ && project_->scenePrograms()) {
+        directors_ = programs().original();
+        reloadScenes();
+    }
+    if (!directors_)
+        return false;
+    if (invalidSceneInput()) {
+        if (actionEditor_ && actionEditor_->property("invalidEdits").toBool())
+            focusStepInspector();
+        else if (commandEditor_) {
+            if (auto technical = findChild<QCheckBox *>("cutsceneRawToggle"))
+                technical->setChecked(true);
+            detailPages_->setCurrentWidget(commandEditor_->parentWidget());
+        }
+        return true;
+    }
+    catalogTabs_->setCurrentIndex(0);
+    if (workspace_)
+        detailPages_->setCurrentWidget(workspace_);
+    if (location.id < 0 && location.key.isEmpty())
+        return true;
+
+    auto findScene = [this](const SceneId &id) -> QListWidgetItem * {
+        for (int i = 0; i < scenes_->count(); ++i) {
+            auto item = scenes_->item(i);
+            if (item->data(Qt::UserRole).toUInt() == id.nativeKey &&
+                item->data(Qt::UserRole + 1).toString() == id.authoredId)
+                return item;
+        }
+        return nullptr;
+    };
+    auto item = findScene(location.key.isEmpty() ? SceneId(quint32(location.id))
+                                                  : SceneId::authored(location.key));
+    if (!item && location.key.isEmpty() && location.id >= 0) {
+        for (const auto &scene : programs().authoredScenes())
+            if (scene.selector == location.id) {
+                item = findScene(SceneId::authored(scene.id));
+                break;
+            }
+        const auto selectors = programs().runtimeDirectors().selectors();
+        if (!item && location.id < selectors.size() && selectors[location.id])
+            item = findScene(SceneId(selectors[location.id]));
+    }
+    if (!item)
+        return false;
+
+    auto search = findChild<QLineEdit *>("cutsceneScenesSearch");
+    if (item->isHidden() || !search->text().isEmpty()) {
+        const QSignalBlocker blockSearch(search), blockRows(eventRows_), blockModified(modifiedOnly_);
+        search->clear();
+        eventRows_->setCurrentIndex(0);
+        modifiedOnly_->setChecked(false);
+        const QSignalBlocker blockList(scenes_);
+        filterScenes();
+        scenes_->setCurrentItem(item);
+        selectScene();
+    } else {
+        scenes_->setCurrentItem(item);
+    }
+    scenes_->scrollToItem(item);
+    selectCommandWord(location.child);
+    return !item->isHidden();
 }
 
 void CutsceneEditor::selectCommandWord(int word) {
@@ -740,6 +822,9 @@ void CutsceneEditor::refreshSceneInputState() {
     const bool valid = !invalidSceneInput();
     commands_->setEnabled(valid);
     scenes_->setEnabled(valid);
+    catalogTabs_->setEnabled(valid);
+    if (eventRows_)
+        eventRows_->setEnabled(valid);
     mode_->setEnabled(valid);
     if (commandEditor_)
         commandEditor_->setEnabled(!actionEditor_ || !actionEditor_->property("invalidEdits").toBool());
@@ -1165,12 +1250,12 @@ std::optional<SceneId> CutsceneEditor::promptCreateScene(Project *project, QUndo
         *usedHold = hold->value() > 0;
     if (undo) {
         if (nextDialogues) {
-            class CreateStarterSceneCommand final : public QUndoCommand {
+            class CreateStarterSceneCommand final : public DomainUndoCommand {
                 Project *p_;
                 QJsonObject beforeScenes_, afterScenes_, beforeDlg_, afterDlg_;
               public:
                 CreateStarterSceneCommand(Project *p, const ScenePrograms &sp, const Dialogues &dlg)
-                    : QUndoCommand("Create scene"), p_(p),
+                    : DomainUndoCommand("Create scene", Domain::Scenes | Domain::Dialogue), p_(p),
                       beforeScenes_(p->scenePrograms()->json()), afterScenes_(sp.json()),
                       beforeDlg_(p->dialogues()->json()), afterDlg_(dlg.json()) {}
                 void undo() override {

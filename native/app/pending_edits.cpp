@@ -1,32 +1,56 @@
 #include "app/pending_edits.h"
+#include "app/workspace_registry.h"
 #include <QDialog>
 #include <QDialogButtonBox>
 #include <QLabel>
 #include <QListWidget>
 #include <QPushButton>
 #include <QVBoxLayout>
+#include <algorithm>
+
 namespace lordly {
-QVector<PendingEdit> pendingEdits(QWidget *root) {
-    QVector<PendingEdit> result;
-    for (auto panel : root->findChildren<PendingEdits *>())
-        if (panel->entries) result += panel->entries();
-    return result;
+EditStatusRegistry::EditStatusRegistry(QWidget *root) {
+    for (auto panel : root->findChildren<PendingEdits *>()) {
+        if (!panel->entries)
+            continue;
+        const auto issues = panel->entries();
+        if (!issues.isEmpty()) {
+            panels.append(panel);
+            entries += issues;
+        }
+    }
+    std::stable_partition(entries.begin(), entries.end(), [](const auto &entry) {
+        return entry.kind == EditStatusKind::Invalid;
+    });
 }
+
+QVector<PendingEdit> pendingEdits(QWidget *root) {
+    auto entries = EditStatusRegistry(root).entries;
+    entries.removeIf([](const auto &entry) { return entry.kind != EditStatusKind::Pending; });
+    return entries;
+}
+
 bool resolvePendingEdits(QWidget *root, const QString &operation,
                          const std::function<void(const EditLocation &)> &navigate) {
-    auto entries = pendingEdits(root);
-    if (entries.isEmpty()) return true;
+    EditStatusRegistry status(root);
+    if (status.entries.isEmpty())
+        return true;
     QDialog dialog(root);
     dialog.setObjectName("pendingEditsDialog");
     dialog.setWindowTitle("Pending changes");
-    dialog.resize(610, 340);
+    dialog.resize(680, 360);
     auto layout = new QVBoxLayout(&dialog);
-    auto help = new QLabel("These form changes have not been applied. Resolve them before " + operation + ".");
-    help->setWordWrap(true); layout->addWidget(help);
-    auto list = new QListWidget; list->setObjectName("pendingEditsList");
-    for (const auto &entry : entries) list->addItem(entry.label);
-    list->setCurrentRow(0); layout->addWidget(list);
-    auto notice = new QLabel; notice->setWordWrap(true); layout->addWidget(notice);
+    auto help = new QLabel("Review or resolve these edits before " + operation + ".");
+    help->setWordWrap(true);
+    layout->addWidget(help);
+    auto list = new QListWidget;
+    list->setObjectName("pendingEditsList");
+    list->setWordWrap(true);
+    layout->addWidget(list);
+    auto notice = new QLabel;
+    notice->setTextFormat(Qt::PlainText);
+    notice->setWordWrap(true);
+    layout->addWidget(notice);
     auto buttons = new QDialogButtonBox(QDialogButtonBox::Cancel);
     auto apply = buttons->addButton("Apply all", QDialogButtonBox::AcceptRole);
     apply->setObjectName("pendingApplyAll");
@@ -35,31 +59,92 @@ bool resolvePendingEdits(QWidget *root, const QString &operation,
     auto review = buttons->addButton("Review selected", QDialogButtonBox::ActionRole);
     review->setObjectName("pendingReview");
     layout->addWidget(buttons);
+    auto populate = [&] {
+        list->clear();
+        for (const auto &entry : status.entries) {
+            QString text = entry.kind == EditStatusKind::Invalid ? "Invalid · " : "Pending · ";
+            text += entry.label;
+            if (!entry.fieldLabel.isEmpty()) text += " · " + entry.fieldLabel;
+            if (!entry.explanation.isEmpty()) text += "\n" + entry.explanation;
+            list->addItem(text);
+        }
+        list->setCurrentRow(0);
+        apply->setEnabled(!status.entries.isEmpty() && status.entries.first().kind != EditStatusKind::Invalid);
+        discard->setEnabled(std::all_of(status.panels.begin(), status.panels.end(),
+                                        [](auto panel) { return bool(panel->discard); }));
+    };
+    populate();
     int reviewRow = -1;
     QObject::connect(review, &QPushButton::clicked, &dialog, [&] {
-        reviewRow = list->currentRow(); dialog.reject();
+        reviewRow = list->currentRow();
+        dialog.reject();
     });
+    QObject::connect(list, &QListWidget::itemActivated, review, &QPushButton::click);
     QObject::connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
     QObject::connect(apply, &QPushButton::clicked, &dialog, [&] {
-        for (auto panel : root->findChildren<PendingEdits *>()) {
-            if (!panel->entries || panel->entries().isEmpty()) continue;
-            if (!panel->apply || !panel->apply()) {
-                entries = pendingEdits(root); list->clear();
-                for (const auto &entry : entries) list->addItem(entry.label);
-                list->setCurrentRow(0);
-                notice->setText("A pending change could not be applied. Review that editor to complete or correct it. Your draft is retained.");
+        QStringList errors, applied;
+        int row = 0;
+        for (auto panel : status.panels) {
+            const auto drafts = panel->entries();
+            QString error;
+            try {
+                if (!panel->apply)
+                    error = "Complete this draft in its editor.";
+                else if (panel->validate)
+                    error = panel->validate();
+            } catch (const std::exception &e) {
+                error = QString::fromUtf8(e.what());
+            }
+            if (!error.isEmpty()) {
+                if (errors.isEmpty()) list->setCurrentRow(row);
+                errors << drafts.first().label + " · " + error;
+            }
+            row += drafts.size();
+        }
+        if (!errors.isEmpty()) {
+            notice->setText("No changes applied. " + errors.join("\n"));
+            return;
+        }
+        for (auto panel : status.panels) {
+            QStringList labels;
+            for (const auto &draft : panel->entries()) labels << draft.label;
+            QString failure;
+            try {
+                if (!panel->apply())
+                    failure = "Review the draft in its editor.";
+            } catch (const std::exception &e) {
+                failure = QString::fromUtf8(e.what());
+            }
+            if (!failure.isEmpty()) {
+                status = EditStatusRegistry(root);
+                populate();
+                const auto result = applied.isEmpty() ? QString("No changes applied.")
+                    : "Applied " + applied.join(", ") + ".";
+                notice->setText(result + " Could not apply " + labels.join(", ") + ". " +
+                                failure + " Remaining drafts are listed above.");
                 return;
             }
+            applied += labels;
         }
-        if (pendingEdits(root).isEmpty()) dialog.accept();
+        if (EditStatusRegistry(root).entries.isEmpty())
+            dialog.accept();
     });
     QObject::connect(discard, &QPushButton::clicked, &dialog, [&] {
-        for (auto panel : root->findChildren<PendingEdits *>())
-            if (panel->discard) panel->discard();
-        dialog.accept();
+        for (auto panel : status.panels)
+            panel->discard();
+        status = EditStatusRegistry(root);
+        if (status.entries.isEmpty())
+            dialog.accept();
+        else
+            populate();
     });
     const bool resolved = dialog.exec() == QDialog::Accepted;
-    if (reviewRow >= 0 && reviewRow < entries.size()) navigate(entries[reviewRow].location);
+    if (reviewRow >= 0 && reviewRow < status.entries.size()) {
+        const auto &entry = status.entries[reviewRow];
+        navigate(entry.location);
+        if (entry.field)
+            WorkspaceRegistry::reveal(entry.field);
+    }
     return resolved;
 }
-}
+} // namespace lordly

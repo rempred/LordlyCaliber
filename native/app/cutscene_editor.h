@@ -36,6 +36,7 @@ class CutsceneEditor : public QWidget {
     void setSaveProvider(std::function<const SaveDocument *()>);
     DialogueInspector *takeDialogueTab();
     void setReturnLocation(const EditLocation &loc, const QString &label = {});
+    bool openScene(const EditLocation &);
     void selectCommandWord(int word);
     void setCatalogVisible(bool visible);
     static std::optional<SceneId> promptCreateScene(Project *project, QUndoStack *undo,
