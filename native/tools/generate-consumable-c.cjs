@@ -12,12 +12,27 @@ const m=member({sources}, spec.start);
 const original=adaptation(native,m,read('game/consumables/effects-c.json'));
 assert.equal(digest(fs.readFileSync(path.join(native,original.source))),original.sourceSha256);
 const source='consumables/effects.c',input=fs.readFileSync(path.join(native,'game',source));
-const work=path.join(native,'build/consumable-c-qualification');fs.mkdirSync(work,{recursive:true});
+const work=fs.mkdtempSync(path.join(require('node:os').tmpdir(),'lc-wave32b-consumables-'));
+const shared = sources.flatMap(g => g.headers);
+original.headers = ['common/types.h','game/character_record.h','game/battle_clash.h','game/member_sprite_count.h',
+  'game/army_records.h','game/equipment_data.h'].map(name => shared.find(h => h.path === 'include/' + name));
+original.bindings = {g_player_character_records:0x80193bc0, g_player_soldier_pool:0x80190f80,
+  rand:original.bindings.rand, character_apply_level_up:original.bindings.character_apply_level_up};
 const headers=original.headers.map(h=>({name:h.path.slice(8),source:h.file.slice(5),sha256:h.sha256.toLowerCase()}));
 const size=spec.size-80;
 const {linked,symbols}=compile(native,{...original,name:'effects',sections:{'.text':spec.address}},
   input,work,{lc_effect_parameters:spec.address+size+48},tools);
 const text=linked['.text'];assert.equal(text.address,spec.address);assert(text.size<=size);
+// Retail calls the beginning of this allocation directly, including when
+// the independent tree runtime delegates an unedited item to the base effect.
+const syms = linked['.symtab'].bytes, strings = linked['.strtab'].bytes;
+let entry;
+for (let at = 0; at < syms.length; at += 16) {
+  const name = syms.readUInt32BE(at);
+  if (strings.toString('utf8', name, strings.indexOf(0, name)) === 'func_00041098')
+    entry = syms.readUInt32BE(at + 4);
+}
+assert.equal(entry, spec.address, 'The consumable entry must be first in its retail allocation');
 const code=Buffer.alloc(size);text.bytes.copy(code);
 const manifest={generator:'native/tools/generate-consumable-c.cjs',source,sourceSha256:digest(input).toLowerCase(),
   original:{source:original.source,sourceSha256:original.sourceSha256,start:spec.start,size:spec.size},

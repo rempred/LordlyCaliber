@@ -5,7 +5,7 @@ extern ShopRow *D_80219F40;
 unsigned int lc_shop_can_buy(unsigned int pressed, unsigned int category)
 {
     const ShopRow *row;
-    if (!pressed || category >= 7) return 0;
+    if (!pressed || !D_80219F40 || category >= 7) return 0;
     row = &D_80219F40[category];
     return row->last >= 0 && row->first >= 0 && row->first <= row->last;
 }

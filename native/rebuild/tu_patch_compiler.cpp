@@ -65,7 +65,7 @@ struct PatchMember {
     QMap<QString, quint32> bindings;
 };
 
-PatchMember verifiedMember(const QJsonObject &tu, const QString &symbol) {
+PatchMember verifiedMember(const QJsonObject &tu, const QString &symbol, bool importStorage) {
     const auto targets = tu["targetRanges"].toObject();
     const auto first = targets[symbol].toArray().first().toObject();
     PatchMember member{{}, symbol, quint32(first["address"].toInteger())};
@@ -111,6 +111,18 @@ PatchMember verifiedMember(const QJsonObject &tu, const QString &symbol) {
                                    quint32(base + item["offset"].toInteger()));
         }
     }
+    if (importStorage) {
+        const auto bss = tu["bssContract"].toObject();
+        for (const auto &v : bss["commonSymbols"].toArray()) {
+            const auto row = v.toObject();
+            member.bindings.insert(row["symbol"].toString(), quint32(row["vramNumber"].toInteger()));
+        }
+        for (const auto &v : bss["staticSymbols"].toArray()) {
+            const auto row = v.toObject();
+            member.bindings.insert(row["symbol"].toString(),
+                                   quint32(bss["staticBaseNumber"].toInteger() + row["offset"].toInteger()));
+        }
+    }
     for (const auto &row : tu["members"].toArray()) {
         const auto m = row.toObject();
         const auto name = m["symbol"].toString();
@@ -140,13 +152,13 @@ PatchMember findMember(const QJsonArray &sources, const TuPatch &patch) {
         const auto targets = tu["targetRanges"].toObject();
         if (symbol) {
             if (targets.contains(*symbol))
-                return verifiedMember(tu, *symbol);
+                return verifiedMember(tu, *symbol, bool(patch.relocate));
             continue;
         }
         for (auto it = targets.begin(); it != targets.end(); ++it) {
             const auto first = it->toArray().first().toObject();
             if (first["start"].toInteger() == std::get<quint32>(patch.owner))
-                return verifiedMember(tu, it.key());
+                return verifiedMember(tu, it.key(), bool(patch.relocate));
         }
     }
     throw Error("Unknown accepted C member: " +
@@ -178,8 +190,17 @@ CompiledModule Compiler::compileTuPatch(const QByteArray &source, const QString 
     if (patch.expansion && allocation.address < quint64(member.address) + member.size &&
         member.address < quint64(allocation.address) + allocation.capacity)
         throw Error("C module overlaps its retail member: " + member.symbol);
-    if (!patch.expansion)
+    if (patch.relocate) {
         member.bindings.remove(member.symbol);
+        for (auto it = member.bindings.begin(); it != member.bindings.end(); ++it) {
+            const auto relocated = patch.relocate(it.value());
+            if (relocated != it.value() && !availableRam(relocated & ~3U, 4))
+                throw Error("Invalid relocated TU import: " + it.key());
+            it.value() = relocated;
+        }
+    } else if (!patch.expansion) {
+        member.bindings.remove(member.symbol);
+    }
     for (auto it = patch.entries.cbegin(); it != patch.entries.cend(); ++it) {
         if (!availableRam(it.value(), 4) || it.key() == member.symbol ||
             member.bindings.contains(it.key()))

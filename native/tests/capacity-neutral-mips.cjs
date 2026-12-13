@@ -11,8 +11,8 @@ module.exports=function({m,read,call,rom,symbols,entries,run,work,native,reset,g
   lc_staged_scenario:0x801936a7,lc_character_records:symbols.lc_enemy_characters,lc_source_records:symbols.lc_capacity_sources};
  function build(custom){
   const name='neutral_'+custom,entry=0x802e0000;
-  fs.writeFileSync(path.join(work,name+'.c'),(custom?'#define LC_CAPACITY_CUSTOM 1\n#define LC_ENEMY_CAPACITY 1\n#include "custom.c"\n':'')+'#include "capacity-neutral.c"\n');
-  run('cpp.exe',['-P','-undef','-nostdinc',name+'.c',name+'.i']);
+  fs.writeFileSync(path.join(work,name+'.c'),(custom?'#define LC_CAPACITY_CUSTOM 1\n#define LC_ENEMY_CAPACITY 1\n':'')+'#include "capacity-neutral.c"\n'+(custom?'#include "custom.c"\n':''));
+  run('cpp.exe',['-P','-undef','-nostdinc','-I',path.join(native,'game/accepted/library/include'),name+'.c',name+'.i']);
   run('cc1.exe',['-quiet','-O2','-meb','-mips3','-mgp32','-mfp32','-G','0','-fno-PIC','-mno-abicalls','-fno-builtin','-funsigned-char',name+'.i','-o',name+'.s']);
   run('mips-kmc-elf-as.exe',['-G','0','-mips3','-mabi=32','-force-n64align','-EB','-o',name+'.o',name+'.s']);
   fs.writeFileSync(path.join(work,name+'.ld'),Object.entries(binds).map(([n,a])=>`${n} = 0x${a.toString(16)};`).join('\n')+`\nSECTIONS { .text 0x${entry.toString(16)} : { *(.text) } }\n`);
@@ -45,7 +45,6 @@ module.exports=function({m,read,call,rom,symbols,entries,run,work,native,reset,g
   m.w8(0x803b8000+246,1);
  }
  function mapSnapshot(){return Buffer.concat([read(symbols.lc_capacity_sources,60*25),read(symbols.lc_enemy_characters,151*52),read(symbols.lc_enemy_types,151),read(playerBase,5600)]);}
- let extra;
  for(const custom of [false,true]){
   const api=build(custom);
   for(const cls of [1,2,99])for(const special of [false,true]){
@@ -93,7 +92,6 @@ module.exports=function({m,read,call,rom,symbols,entries,run,work,native,reset,g
    if(success)assert.deepEqual(Array.from({length:5},(_,i)=>m.r16(slots+i*2)),[100-freeCount,0,101-freeCount,0,102-freeCount]);else assert.deepEqual(read(slots,10),Buffer.alloc(10,0xa5));
    guards();lifecycleChecks++;
   }
-  if(custom)extra=require('./capacity-extra-mips.cjs')({m,read,call,rom,symbols,entries:{...entries,...api},run,work,native,reset,guards});
  }
- return {neutralChecks,lifecycleChecks,...extra};
+ return {neutralChecks,lifecycleChecks};
 };

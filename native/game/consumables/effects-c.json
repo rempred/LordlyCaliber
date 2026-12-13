@@ -1,7 +1,7 @@
 {
   "generator": "native/tools/generate-consumable-c.cjs",
   "source": "consumables/effects.c",
-  "sourceSha256": "ebe7c304aec5bf28424b8dee71e76986327b001a84608c7574f40ab81e83c3d8",
+  "sourceSha256": "2b0699d2b566a2d9ebab5b25df8ec1a097781d2dcf8bc51704ca97b603538159",
   "original": {
     "source": "game/accepted/library/src/engine/inventory_and_roster.c",
     "sourceSha256": "F2E32C9496B56A525FB10D81E47263CE7588DE61739E39DE288F0E2031B96DFF",
@@ -11,12 +11,10 @@
   "address": 2148970904,
   "size": 1300,
   "padToOwner": true,
-  "sha256": "6ee881489421af44cb9c666156eb314dca083ae3edf3ed9e1865e08aa7d107b3",
+  "sha256": "8819a9077f1a77494837a5badd9f6bff58629b0d3380a6ee9231ea14896d423d",
   "symbols": {
     "g_player_character_records": 2149137344,
-    "g_player_soldier_hp_table": 2149125820,
-    "D_80190F82": 2149126018,
-    "D_80191010": 2149126160,
+    "g_player_soldier_pool": 2149126016,
     "rand": 2148124620,
     "character_apply_level_up": 2148985764,
     "lc_effect_parameters": 2148972252
@@ -28,14 +26,29 @@
       "sha256": "943133aae4a5a2df5fc41f480d969df1dad701c2c238b70e2db42e168c922ab7"
     },
     {
+      "name": "game/character_record.h",
+      "source": "accepted/library/include/game/character_record.h",
+      "sha256": "b38389b17c75f007c8af1cd336aeb18df98c8c3d910290c2da9d470ebc9dedc5"
+    },
+    {
+      "name": "game/battle_clash.h",
+      "source": "accepted/library/include/game/battle_clash.h",
+      "sha256": "559116428f5c2b42f6e65ce4c228ed94b12fd5322beb2aab9453de0796f92ff0"
+    },
+    {
       "name": "game/member_sprite_count.h",
       "source": "accepted/library/include/game/member_sprite_count.h",
       "sha256": "fbe865c1bacf4a3704a14ba9c988accd12ce62d6aa36b7e83f43c1a4316f70fe"
     },
     {
-      "name": "game/scenario_item_views.h",
-      "source": "accepted/library/include/game/scenario_item_views.h",
-      "sha256": "843d78ae224171990dc2a816391087382e9f11e93e663b5454145276e3917710"
+      "name": "game/army_records.h",
+      "source": "accepted/library/include/game/army_records.h",
+      "sha256": "a8ed68f41e871042c5b1193bcfe30fd5a15a4c0182c86224acd6c5eb3d874ad6"
+    },
+    {
+      "name": "game/equipment_data.h",
+      "source": "accepted/library/include/game/equipment_data.h",
+      "sha256": "942e02fbad1bde3c76e54ca8b3b247256e2ced3518a24630ee57e9ad24928f85"
     }
   ],
   "metadata": {

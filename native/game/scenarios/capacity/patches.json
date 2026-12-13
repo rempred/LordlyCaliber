@@ -1,0 +1,567 @@
+{
+  "owners": [
+    {
+      "start": 268652,
+      "size": 692,
+      "symbol": "character_delete_record",
+      "retailSha256": "8b0c3d171e5efcd0c5b5a87c853019524d2615772422f872737167625296a842",
+      "sites": [
+        269260
+      ]
+    },
+    {
+      "start": 286512,
+      "size": 352,
+      "symbol": "army_clear_scenario_records",
+      "retailSha256": "f3bd05a22b5cb500fe672c5cbace3864e485f5a3fbaea78d53f27e6798100fc0",
+      "sites": [
+        286512
+      ]
+    },
+    {
+      "start": 351016,
+      "size": 2444,
+      "symbol": "panel_expand_text_substitutions",
+      "retailSha256": "a04c60ee7ff8633a05d0ca172a7802be8fd3f134a65bc1796d3e2f0e94260f10",
+      "sites": [
+        351088
+      ]
+    },
+    {
+      "start": 538992,
+      "size": 748,
+      "symbol": "world_map_build_formation_masks",
+      "retailSha256": "fc780583c2c8db6628f1637e5dd70561671243bcd9c0d0544ad4c7aeea5f3d72",
+      "sites": [
+        539152
+      ]
+    },
+    {
+      "start": 539740,
+      "size": 5492,
+      "symbol": "world_map_draw_formation_preview",
+      "retailSha256": "d7bc6289d237f646d86af05c7d1b3fe8a5cdc9fde977d796a9f0067f69e78f98",
+      "sites": [
+        542740
+      ]
+    },
+    {
+      "start": 583464,
+      "size": 1448,
+      "symbol": "army_org_draw_member_stat_totals",
+      "retailSha256": "2525c5e65a7b5d3c792616f007371fcddf74630ec99d4eb905929a22f4d260a5",
+      "sites": [
+        583836
+      ]
+    },
+    {
+      "start": 775120,
+      "size": 108,
+      "symbol": "army_org_get_character_class_ids",
+      "retailSha256": "606518b511a9d161ad617dc9c21fc4bb284d141b13a38b4df76c99f288776c3e",
+      "sites": [
+        775124
+      ]
+    },
+    {
+      "start": 775228,
+      "size": 184,
+      "symbol": "army_org_get_stored_character_stat",
+      "retailSha256": "18399fed7c687840cfbdf64d27905b54c5dc996877edce50f92ff37d87895cd8",
+      "sites": [
+        775236
+      ]
+    },
+    {
+      "start": 775692,
+      "size": 696,
+      "symbol": "army_org_sum_preview_stat_bonus",
+      "retailSha256": "7af884f6ec617912acd5c52465fa2ce6c730c4075d6f3e8a31444a0c573eb609",
+      "sites": [
+        775712
+      ]
+    },
+    {
+      "start": 776388,
+      "size": 688,
+      "symbol": "army_org_sum_preview_resistance_bonus",
+      "retailSha256": "1e07a0a76f4e8ce7e7db3176243f9079cffc5c13bc886968a97679ab67eb4d7b",
+      "sites": [
+        776408
+      ]
+    },
+    {
+      "start": 777076,
+      "size": 600,
+      "symbol": "army_org_calc_preview_dexterity_attack_power",
+      "retailSha256": "ad3c00907dd1a4bc37116b5aae8f6c0403c7af6a751e0029dd176260c6e23923",
+      "sites": [
+        777156
+      ]
+    },
+    {
+      "start": 777676,
+      "size": 600,
+      "symbol": "army_org_calc_preview_physical_attack_power",
+      "retailSha256": "d4d7941abf1f92aad836191b67a7a04ac29ab88b4d0f877278df294983db35da",
+      "sites": [
+        777756
+      ]
+    },
+    {
+      "start": 778276,
+      "size": 600,
+      "symbol": "army_org_calc_preview_magic_attack_power",
+      "retailSha256": "4d5c812869a543707296df0bf50d1d55d46fa502ab30fe72251b033f6bd50532",
+      "sites": [
+        778356
+      ]
+    },
+    {
+      "start": 778876,
+      "size": 536,
+      "symbol": "army_org_calc_preview_physical_defense",
+      "retailSha256": "32932eec8678c58daeeaeeb355424d2c47694a1cdac03803fb2d9a8e7bd5c717",
+      "sites": [
+        778884
+      ]
+    },
+    {
+      "start": 779412,
+      "size": 536,
+      "symbol": "army_org_calc_preview_magic_defense",
+      "retailSha256": "7febfea279cd941811d44b9bea7ce3305758ceeb44eca3cbaa92a5243faa9d11",
+      "sites": [
+        779420
+      ]
+    },
+    {
+      "start": 1151436,
+      "size": 648,
+      "symbol": "func_001191CC",
+      "retailSha256": "ff2bf4b0d12cd6ccc46d3116a922bbbe7376059c8c0b8b18e9e8cc00d1dca054",
+      "sites": [
+        1151540,
+        1151708,
+        1151552,
+        1151608
+      ]
+    },
+    {
+      "start": 1152084,
+      "size": 4324,
+      "symbol": "func_00119454",
+      "retailSha256": "56d90b69cbee9e68a4b9e9bcdb7d8ebd509f89650aadb9267dfb940cfaf23b8e",
+      "sites": [
+        1153256
+      ]
+    },
+    {
+      "start": 1235612,
+      "size": 144,
+      "symbol": "func_0012DA9C",
+      "retailSha256": "79d6efdcf62148910022665c49c0bc066d1b03a04d0d943621f49d096aa61d22",
+      "sites": [
+        1235648
+      ]
+    },
+    {
+      "start": 1244760,
+      "size": 1884,
+      "symbol": "stage_update_day_night_class_forms",
+      "retailSha256": "041d9ce6d1364c7699951c185735a66a41cbfcb4c78285488c4aa6bfcbdeddfa",
+      "sites": [
+        1245796,
+        1245936,
+        1246196
+      ]
+    },
+    {
+      "start": 1250512,
+      "size": 340,
+      "symbol": "map_unit_squad_has_equipment",
+      "retailSha256": "c99fd80ea701263718ce76e5fe135214d5e0de9ffc8e0da4b19e5d580ac78ef9",
+      "sites": [
+        1250608
+      ]
+    },
+    {
+      "start": 1256752,
+      "size": 528,
+      "symbol": "stage_unit_has_fatigue_at_least_10",
+      "retailSha256": "6e7334ebb5b209cc9d932c5ea12681e2670f2427b5e4b23ba59507ca563a3ff7",
+      "sites": [
+        1256836,
+        1257084
+      ]
+    },
+    {
+      "start": 1257512,
+      "size": 524,
+      "symbol": "stage_unit_fatigue_below_90",
+      "retailSha256": "57747832dd62f619856075fe0d7bd95bd0445017d979e08d79604419d3ed4804",
+      "sites": [
+        1257596,
+        1257844
+      ]
+    },
+    {
+      "start": 1258036,
+      "size": 604,
+      "symbol": "stage_update_units_fatigue_and_recovery",
+      "retailSha256": "06400725c32e29a25881ff558e35e5ed173b32f763251696fb71f5c4908cefd7",
+      "sites": [
+        1258136
+      ]
+    },
+    {
+      "start": 1260172,
+      "size": 340,
+      "symbol": "stage_unit_increment_fatigue",
+      "retailSha256": "ddc9f78e0c36734cd83ffec39a01d2d61c68e88c049346eb6284141f9fd2866c",
+      "sites": [
+        1260252
+      ]
+    },
+    {
+      "start": 1260512,
+      "size": 704,
+      "symbol": "stage_unit_recover_fatigue_and_hp",
+      "retailSha256": "f81abb2a1075459d6eafd3f526c38ccb731cf489bdb307bab8908f418a59f3f1",
+      "sites": [
+        1260624,
+        1260720
+      ]
+    },
+    {
+      "start": 1269476,
+      "size": 792,
+      "symbol": "func_00135EE4",
+      "retailSha256": "b197508ca6653f907799caccc063206b57ff0feb3d49b9c3d8b1bfe3277a0af9",
+      "sites": [
+        1269680
+      ]
+    },
+    {
+      "start": 1272888,
+      "size": 9400,
+      "symbol": "stage_map_draw_squad_formations",
+      "retailSha256": "45df03922abbe81d0e2c21ed70012bbf1a82d0adf885dcf04a7b81fa4f4d6619",
+      "sites": [
+        1276604,
+        1279732
+      ]
+    },
+    {
+      "start": 1377616,
+      "size": 2736,
+      "symbol": "func_00150550",
+      "retailSha256": "002cc361504805fe7754dd8a1ae013abc6a2051a5488a30f5942f9fe62d89803",
+      "sites": [
+        1378008,
+        1378540
+      ]
+    },
+    {
+      "start": 1386156,
+      "size": 644,
+      "symbol": "stage_map_calc_preview_physical_defense",
+      "retailSha256": "f542054a00251602d401e8811a407ff26eeb6efdcb4969f12c26d3219c847215",
+      "sites": [
+        1386172
+      ]
+    },
+    {
+      "start": 1386800,
+      "size": 644,
+      "symbol": "stage_map_calc_preview_magic_defense",
+      "retailSha256": "a833c685ccef060b86614b54e4b15d2f88001c73585a40ccaa9609d9624f79a3",
+      "sites": [
+        1386816
+      ]
+    },
+    {
+      "start": 1387628,
+      "size": 108,
+      "symbol": "stage_map_get_character_class_ids",
+      "retailSha256": "a82a362af24d90b0fd2aead080919be3cf42005581631a45cbb874e372c7c7eb",
+      "sites": [
+        1387632
+      ]
+    },
+    {
+      "start": 1388476,
+      "size": 756,
+      "symbol": "stage_map_calc_preview_dexterity_attack_power",
+      "retailSha256": "70bf6d5f55fcb6e8ec4f7e64727b77a922b593d7bb4b672ce46213eca8b3d9aa",
+      "sites": [
+        1388564
+      ]
+    },
+    {
+      "start": 1389232,
+      "size": 756,
+      "symbol": "stage_map_calc_preview_physical_attack_power",
+      "retailSha256": "941445d2ff9490445eacf79f0cec385b7a724fd143a44979433a2e72e6e4155a",
+      "sites": [
+        1389320
+      ]
+    },
+    {
+      "start": 1389988,
+      "size": 756,
+      "symbol": "stage_map_calc_preview_magic_attack_power",
+      "retailSha256": "73f0796e16b59732dd52eea3a0742a7cafae6e4eb6db77eea05991cfae18dd7e",
+      "sites": [
+        1390076
+      ]
+    },
+    {
+      "start": 1393088,
+      "size": 1236,
+      "symbol": "stage_map_draw_equipped_character_stats",
+      "retailSha256": "7de05d587615b21fc30cdf10d5f3f20a6040493989d6ada087a91d3bda38a13a",
+      "sites": [
+        1393292
+      ]
+    },
+    {
+      "start": 1411036,
+      "size": 1576,
+      "symbol": "stage_map_build_selection_unit_list",
+      "retailSha256": "7d276a8e52654ab0fa6223ae35f2bda4766b4099cc1cbadd7ddac79d75e5c22b",
+      "sites": [
+        1411264
+      ]
+    },
+    {
+      "start": 1414260,
+      "size": 1564,
+      "symbol": "stage_map_build_ordered_selection_list",
+      "retailSha256": "d4a1e2a84cae42dc2797079d6b5757bbc53f657f14d2fe43b05797f5f1729e9e",
+      "sites": [
+        1414508
+      ]
+    },
+    {
+      "start": 1417172,
+      "size": 13344,
+      "symbol": "stage_map_draw_unit_and_site_selection",
+      "retailSha256": "f77cdff41f352f649434dc493d3b463a09e43e26cfc25443975bd278679305ab",
+      "sites": [
+        1423852
+      ]
+    },
+    {
+      "start": 1433468,
+      "size": 128,
+      "symbol": "stage_map_init_character_help_cursor",
+      "retailSha256": "3ab79eea0caab5ed957d0992448568dfe7258da383cb26788a2a047bef0b7033",
+      "sites": [
+        1433544
+      ]
+    },
+    {
+      "start": 1434776,
+      "size": 468,
+      "symbol": "func_0015E498",
+      "retailSha256": "ef5d023709d7ec72ca7f791be2029ac55d21b12961bbd8c255f9bdaeb0fb1fa4",
+      "sites": [
+        1434860,
+        1435020
+      ]
+    },
+    {
+      "start": 1608924,
+      "size": 2476,
+      "symbol": "func_00188CDC",
+      "retailSha256": "c90213853d43c5874c07c46c295541a5bad858803a7c26b57ee8664338e2e9d7",
+      "sites": [
+        1610524,
+        1610992
+      ]
+    },
+    {
+      "start": 1611640,
+      "size": 8788,
+      "symbol": "stage_map_draw_squad_member_panel",
+      "retailSha256": "f9ea06bfe40205113026a0fc7dbe93696503a23ece4ef355c978b047ee49cacb",
+      "sites": [
+        1611864,
+        1611880,
+        1612040,
+        1612056,
+        1612128,
+        1612308,
+        1612332,
+        1613364,
+        1613500,
+        1613536,
+        1613732,
+        1614468,
+        1615556,
+        1617808,
+        1619176,
+        1620280
+      ]
+    },
+    {
+      "start": 1660880,
+      "size": 1484,
+      "symbol": "func_001957D0",
+      "retailSha256": "e05ef7bf474667f4586c0674c4f55dcef161a2d0e0070ba2d46a870eb79d146b",
+      "sites": [
+        1660880
+      ]
+    },
+    {
+      "start": 1760588,
+      "size": 892,
+      "symbol": "func_001ADD4C",
+      "retailSha256": "636a437c97d73e77d16fab4d50c6f62e27d6162b1af9daa7a7550aec139425c6",
+      "sites": [
+        1761048
+      ]
+    },
+    {
+      "start": 1761884,
+      "size": 3884,
+      "symbol": "scenario_update_and_draw_recruitment",
+      "retailSha256": "32968b878157464040cdef2e222f271140fd3d808081d1d0c89b8c15346cd2bc",
+      "sites": [
+        1762004
+      ]
+    },
+    {
+      "start": 1908860,
+      "size": 368,
+      "symbol": "func_001D207C",
+      "retailSha256": "6f8f707ec441e3023f34aeb19a2dedfd6c5bcac85791d474220a0f14759db1c0",
+      "sites": [
+        1908884
+      ]
+    },
+    {
+      "start": 2135924,
+      "size": 768,
+      "symbol": "func_00209774",
+      "retailSha256": "edf258c473ee2f798ec8b4e760c7462764c86e1e455282ff7c15ea827745fd49",
+      "sites": [
+        2136108
+      ]
+    },
+    {
+      "start": 2137972,
+      "size": 7520,
+      "symbol": "func_00209F74",
+      "retailSha256": "f19687164dd541dc4a306c79aafb86e17a2efccd95cda4f77e68b9a43df0b54a",
+      "sites": [
+        2141164,
+        2144172,
+        2144208
+      ]
+    },
+    {
+      "start": 2153232,
+      "size": 5548,
+      "symbol": "battle_roster_build_scene_actors",
+      "retailSha256": "a47d14c3227f9fad494097a03496a8759de3c1a19e00324012cd541c53732eb7",
+      "sites": [
+        2153756,
+        2156096,
+        2154744,
+        2156884,
+        2155280,
+        2157440
+      ]
+    },
+    {
+      "start": 2179780,
+      "size": 668,
+      "symbol": "battle_recruit_side_one_member",
+      "retailSha256": "fc2de8c7b4ea33d8615b393dc09ad931e872656413d0e010cab2ad9abda873cb",
+      "sites": [
+        2179864
+      ]
+    },
+    {
+      "start": 2202132,
+      "size": 1272,
+      "symbol": "battle_update_persuasion_sequence",
+      "retailSha256": "ab78564153e072fa1a0afa836eb0254df1729fd9176087b9247b88f57ec4351a",
+      "sites": [
+        2202212
+      ]
+    },
+    {
+      "start": 2209940,
+      "size": 2016,
+      "symbol": "func_0021B894",
+      "retailSha256": "ff6a3c62cb024f13d2da495bc59e3f0750b337a0842fa39c4bfe5535b8ca37ed",
+      "sites": [
+        2211756
+      ]
+    },
+    {
+      "start": 2212160,
+      "size": 624,
+      "symbol": "battle_actor_write_back_record",
+      "retailSha256": "ea5019bdb92f6c2fc0057d4cb2ac07148e7c578bd0847fd4eb4139675a0a7efb",
+      "sites": [
+        2212436,
+        2212616,
+        2212648,
+        2212668
+      ]
+    },
+    {
+      "start": 2217040,
+      "size": 820,
+      "symbol": "battle_actor_apply_stat_modifier",
+      "retailSha256": "ade6b60e643001fb2952c15d5b6ed7439e2d85f7f05ee0e77e2d0aa8e9ac890c",
+      "sites": [
+        2217172
+      ]
+    },
+    {
+      "start": 2307552,
+      "size": 300,
+      "symbol": "battle_count_legion_support_soldiers",
+      "retailSha256": "5110be826ff15f81021b9e06bcc90808ccd93c1b33135817aa62cbcfa898701f",
+      "sites": [
+        2307728,
+        2307740,
+        2307760,
+        2307780
+      ]
+    },
+    {
+      "start": 2399640,
+      "size": 1096,
+      "symbol": "scenario_transfer_squad_by_class_to_player",
+      "retailSha256": "a55924c20836947051caafcd8fa21b0ee29864eb2602a0a983d2635d0f69f16c",
+      "sites": [
+        2399700,
+        2399912
+      ]
+    },
+    {
+      "start": 2635784,
+      "size": 164,
+      "symbol": "cutscene_find_character_by_class",
+      "retailSha256": "cd4578802d4cd8536694f86b55698db609921551e1f8f21b242bf1746cbb2479",
+      "sites": [
+        2635804
+      ]
+    },
+    {
+      "start": 2807156,
+      "size": 348,
+      "symbol": "cutscene_is_roster_actor_excluded",
+      "retailSha256": "ff71ece499634693d2f14ff035b54ee45f372d6650e706d445752d2c946f2129",
+      "sites": [
+        2807368
+      ]
+    }
+  ]
+}

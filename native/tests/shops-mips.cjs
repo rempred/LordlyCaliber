@@ -12,6 +12,10 @@ const temp=0x80300000, equipment=0x8021a010, consumables=0x8021a0d8;
 assert.equal(rom.toString('ascii',0x27c4000,0x27c4008),'LC05SHOP');
 const data=rom.readUInt32BE(0x27c400c);
 const version=rom.readUInt32BE(0x27c4008);
+// Version 5 owns whole C functions. Its internal instruction boundaries
+// move with compiler scheduling, so test those consumers at their real entries.
+const wholeConsumers = version === 5;
+const producerOnly = process.argv.includes('--producer-only');
 const clobber=m=>{
   for(const r of ['v0','v1','a0','a1','a2','a3','t0','t1','t2','t3','t4','t5','t6','t7','t8','t9'])m.set(r,0xcccccccc);
 };
@@ -67,7 +71,7 @@ for(const id of [...Array(shopCount).keys(),...([shopCount,255,0xffffffff].filte
   assert.equal(m.r8(temp-1),0xa6);assert.equal(m.r8(temp+512),0xa6);
   assert(m.ram.slice(m.phys(temp+combined.length*2),m.phys(temp+512)).every(x=>x===0));
   producers++;
-  if(process.argv.includes('--producer-only'))continue;
+  if(producerOnly || wholeConsumers)continue;
   m.trap(0x80093380,c=>{
     const address=c.get('a0'),size=c.get('a1');
     assert([[equipment,200],[consumables,60],[0x8021a114,6]].some(x=>x[0]===address&&x[1]===size));
@@ -135,4 +139,17 @@ for(const id of [...Array(shopCount).keys(),...([shopCount,255,0xffffffff].filte
     }
   }
 }
-console.log(JSON.stringify({producers,splitters,readers,categories,guards,cancels,ramBytes:0x400000,result:'PASS'}));
+if (wholeConsumers) {
+  const m = cpu();
+  m.trap(0x80070f30, c => { assert.equal(c.get('a0'), 512); clobber(c); c.set('v0', 0); });
+  m.trap(0x80093380, () => assert.fail('Cleared a failed stock allocation'));
+  m.trap(0x8007938c, () => assert.fail('Opened an archive without a stock allocation'));
+  m.set('a0', 2);
+  m.call(ram(0x19be40));
+  assert.equal(m.r32(0x80219f20), 0);
+  assert.equal(m.get('sp'), 0x80060000);
+  console.log(JSON.stringify({producers,allocationFailure:1,ramBytes:0x400000,result:'PASS'}));
+  if (!producerOnly) require('./shops-c-mips.cjs');
+} else {
+  console.log(JSON.stringify({producers,splitters,readers,categories,guards,cancels,ramBytes:0x400000,result:'PASS'}));
+}

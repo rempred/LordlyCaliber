@@ -72,9 +72,8 @@ function claims(){
   for(const ref of row.patches)add('scenarios/capacity-bounds.json',row.start.toString(16),ref.site,4);
  for(const row of read('scenarios/capacity-save-owners.json').owners)
   add('scenarios/capacity-save-owners.json',row.symbol||row.start.toString(16),row.start,row.size);
- for(const row of read('scenarios/capacity-extra.json').patches)add('capacity-extra',row.name,row.site,row.end-row.site);
- for(const row of read('scenarios/capacity-predicates.json').patches)
-  add('capacity-predicates',row.name,row.hook,row.expected.length*4);
+ for(const row of read('scenarios/capacity/patches.json').owners)
+  add('capacity-c',row.symbol,row.start,row.size);
  for(const row of read('campaign/owners.json').owners)add('campaign',row.start.toString(16),row.start,row.end-row.start);
  const affinity=fs.readFileSync(path.resolve(root,'../engine/leader_affinity.h'),'utf8')
   .match(/offset\s*=\s*(0x[\da-f]+),\s*size\s*=\s*(0x[\da-f]+)/i);
@@ -127,6 +126,10 @@ function claims(){
    for(const offset of [ref.high,ref.low])settlementWords.add(settlement.start+offset);
  for(const at of settlementWords)add('capacity-references','configured settlement pool reference',at,4);
  add('authored-missions','complete accepted mission settlement owner',settlement.start,settlement.size);
+ const dispatcher=fs.readFileSync(path.resolve(root,'../engine/encounter_rate.h'),'utf8')
+  .match(/romOffset\s*=\s*(0x[\da-f]+),\s*codeSize\s*=\s*(\d+)/i);
+ if(!dispatcher)throw Error('Encounter dispatcher extent changed');
+ add('encounter-dispatcher','scenario and global rates',Number(dispatcher[1]),Number(dispatcher[2]));
  const missionSource=fs.readFileSync(path.resolve(root,'../engine/mission_tables.cpp'),'utf8');
  const missionRefs=missionSource.match(/constexpr Reference references\[\] = \{([\s\S]+?)\n\};/);
  if(!missionRefs)throw Error('Extended mission table reference declarations changed');

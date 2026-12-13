@@ -1,12 +1,23 @@
 #include "rebuild/training_runtime.h"
 #include "engine/mission_tables.h"
+#include "engine/class_text.h"
+#include "engine/display_tool.h"
+#include "engine/game_rules.h"
+#include "engine/status_rules.h"
+#include "rebuild/accepted_rom.h"
 #include "rebuild/capacity_runtime.h"
 #include "engine/capacity_placement.h"
 #include "engine/custom_runtime.h"
 #include "engine/scenario_member_runtime.h"
 #include "engine/goth_runtime.h"
 #include "engine/shop_runtime.h"
+#include "rebuild/tu_patch_compiler.h"
+#include <QByteArray>
 #include <QFile>
+#include <QJsonObject>
+#include <QMap>
+#include <QString>
+#include <QtTypes>
 #include <QFileInfo>
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -88,6 +99,8 @@ quint32 CapacityRuntimeBuild::relocated(quint32 a, const ClassDataLayout &classe
     for (const auto &row : arrays)
         if (a >= row.old && a < row.old + row.size) return base + row.offset + a-row.old;
     if (a >= 0x80187bcc && a < 0x8018aa70) return classes.indexBase+a-0x80187bcc;
+    if (attackRecords && a >= 0x8018aa7c && a < 0x8018ba7c) return attackRecords + a - 0x8018aa7c;
+    if (classes.items && a >= 0x8018c40c && a < 0x8018e6cc) return classes.items + a - 0x8018c400;
     return a;
 }
 CapacityRuntimeBuild prepareCapacityRuntime(quint32 base, const Rom &rom) {
@@ -131,6 +144,39 @@ CapacityRuntimeBuild prepareCapacityRuntime(quint32 base, const Rom &rom) {
         b.ownerGuards[at]=bytes;guardEntry(at);
         for(const auto e:o["entryPoints"].toArray())guardEntry(number(e.toObject()["start"]));
     }
+    for (const auto &value : catalog("capacity/patches")["owners"].toArray()) {
+        const auto owner = value.toObject();
+        const auto start = number(owner["start"]);
+        const auto size = number(owner["size"]);
+        // Class relocation verifies the complete DMA extent, including 12
+        // trailing bytes beyond the last accepted formation instruction.
+        auto bytes = ownerBytes(start, start == 0x209f74 ? size + 12 : size).first(size);
+        if (start == 0x159fd4) {
+            const auto tool = DisplayTool::load(rom, ToolLabel::Alignment);
+            if (tool.installation() == DisplayTool::Installation::Native) {
+                b.selectionAlignment = tool.enabled();
+                bytes.replace(0x15b72c - start, 8, acceptedRomBytes(0x15b72c, 8));
+            }
+        }
+        if (start == 0x55b28) bytes = ClassTextPlacement::canonicalAll(rom, bytes, start);
+        if (sha256(bytes) != owner["retailSha256"].toString().toLatin1()) {
+            if (start == 0x15e498 && classes && classes->descriptionEntry) {
+                verifyClassDescriptionRouting(rom.bytes(), classes->descriptionEntry);
+            } else if ((start == 0x2142c4 || start == 0x219a14) && custom) {
+                verifyCustomCallers(rom, custom);
+            } else if (start == 0x133be0 || start == 0x21d450) {
+                auto expected = acceptedRomBytes(start, size);
+                if (start == 0x133be0)
+                    applyCompiledGameRule("restHealing", GameRules::load(rom).value("restHealing"), expected);
+                else
+                    expected = withStatusAttributes(expected, true);
+                if (expected != bytes) throw Error("Unrecognized capacity game rule owner");
+            } else {
+                throw Error("Unrecognized capacity C owner at z64 " + QString::number(start, 16));
+            }
+        }
+        guardEntry(start);
+    }
     for(const auto v:catalog("capacity-save-owners")["owners"].toArray()) {
         const auto o=v.toObject();const auto at=number(o["start"]);
         const auto bytes=ownerBytes(at,number(o["size"]));
@@ -157,7 +203,14 @@ void compileCapacityRuntime(CapacityRuntimeBuild &b, quint32 codeAddress,
     QMap<QString,QByteArray> headers{{"enemy-capacity.h",source("scenarios/enemy-capacity.h")},
         {"capacity-save.h",source("scenarios/capacity-save.h")},
         {"custom.h",source("encounters/custom.h")}};
+    headers.insert(gameHeaders({"common/types.h", "game/army_records.h", "game/character_record.h",
+                                "game/battle_clash.h", "game/battle_roster_types.h"}));
     auto bindings=b.symbols;
+    bindings.insert({{"g_squad_records", b.symbols["lc_capacity_sources"]},
+                     {"g_player_character_records", 0x80193bc0}, {"g_scenario_character_records", b.base},
+                     {"g_battle_side0_source", 0x801976dc}, {"g_battle_side1_source", 0x801976e8}, {"lc_encounter_level", 0x801936ac},
+                     {"lc_special_encounter", 0x801936e0}, {"lc_encounter_key", 0x801936a7},
+                     {"lc_encounter_active", 0x80193671}});
     bindings.insert({{"lc_capacity_clear",0x80093380},{"lc_capacity_character",0x802150bc},
         {"lc_capacity_finalize",0x801d4928},{"lc_capacity_player_construct",0x80215340},
         {"lc_capacity_create_record",0x801d0840},{"lc_capacity_original_persuasion",0x801d168c},
@@ -211,9 +264,10 @@ void compileCapacityRuntime(CapacityRuntimeBuild &b, quint32 codeAddress,
         for(auto it=original.begin();it!=original.end();++it)
             symbols[it.key()]=b.relocated(number(it.value()),classes);
         if (start == 0x1960a8) {
-            symbols["D_8019367C"] = groupBase(b, "drops_source_index");
+            symbols["lc_stage_drops"] = groupBase(b, "drops");
             if (b.missionWorldTable) symbols["D_801E7E16"] = b.missionWorldTable + 6;
         }
+        if (start == 0x124520 || start == 0x1960a8) text.prepend("#define LC_ENEMY_CAPACITY 1\n");
         module(QFileInfo(o["adaptedSource"].toString()).baseName(),text,symbols,
                o["headers"].toArray());
     }
@@ -231,8 +285,71 @@ void compileCapacityRuntime(CapacityRuntimeBuild &b, quint32 codeAddress,
         const auto o=v.toObject();
         b.rewrittenOwners[number(o["start"])]=number(o["size"]);
     }
-    // Relocate existing instructions before building thunks, so any displaced
-    // load in a thunk retains its final class/item/capacity address operand.
+    // Keep every changed member in its own TU context. Only the public entry
+    // moves. Calls to other overlay members retain their installed game addresses.
+    QFile patchFile(":/generated/capacity-patches.json");
+    if (!patchFile.open(QIODevice::ReadOnly)) throw Error("Missing capacity C patches");
+    const auto patches = QJsonDocument::fromJson(patchFile.readAll()).object();
+    const auto patchOwners = catalog("capacity/patches")["owners"].toArray();
+    const auto config = QByteArray("#define LC_REST_HEALING ") + QByteArray::number(b.restHealing) +
+                        "\n#define LC_WIDE_STATUS " + QByteArray::number(int(b.wideStatus)) + "\n";
+    for (const auto &value : patchOwners) {
+        const auto owner = value.toObject();
+        const auto start = number(owner["start"]);
+        const auto symbol = owner["symbol"].toString();
+        b.rewrittenOwners[start] = number(owner["size"]);
+        TuPatch patch{start};
+        const auto address = b.codeAddress + quint32(b.code.size());
+        patch.expansion = TuPatch::Allocation{address, 0x80400000U - address};
+        patch.headers = {{"enemy-capacity.h", headers.value("enemy-capacity.h")},
+                         {"member.h", source("scenarios/capacity/member.h")},
+                         {"battle-members.h", source("scenarios/capacity/battle-members.h")}};
+        if (start == 0x1587dc || start == 0x159474 || start == 0x159fd4)
+            patch.headers["ovl09_legion_slot.h"] = source("accepted/library/include/game/ovl09_legion_slot.h");
+        patch.relocate = [&](quint32 address) { return b.relocated(address, classes); };
+        patch.data = b.symbols;
+        if (start == 0x20db10) {
+            patch.data["g_battle_clash_descriptor"] = 0x801976d8;
+            patch.data["lc_battle_session_flags"] = 0x80197b60;
+            patch.data["lc_formation_remaps"] = 0x801cfc98;
+        }
+        if (start == 0x21b894) patch.data["lc_battle_results"] = 0x801ceaa8;
+        if (start == 0x133be0) {
+            patch.data["g_player_soldier_pool"] = 0x80190f80;
+            patch.data["g_player_character_records"] = 0x80193bc0;
+            patch.data["g_scenario_character_records"] = b.base;
+        }
+        auto text = patches[QString::number(start)].toString().toUtf8();
+        if (text.isEmpty()) throw Error("Missing capacity member " + symbol);
+        if (start == 0x159fd4 && b.selectionAlignment) {
+            const auto sites = DisplayTool::definition(ToolLabel::Alignment)["sites"].toArray();
+            for (const auto &site : sites) {
+                const auto module = site.toObject();
+                if (module["name"] != "source-module") continue;
+                patch.data["lc_selection_rows"] = number(module["ram"]);
+                patch.data["lc_selection_order"] = 0x800e7a94;
+                patch.entries["lc_selection_read"] = 0x8009da50;
+                patch.headers["selection.h"] = source("scenarios/capacity/selection.h");
+                text.prepend("#define LC_SELECTION_ROM " + QByteArray::number(number(module["rom"])) +
+                             "\n#define LC_SELECTION_BYTES " + QByteArray::number(number(module["payloadBytes"])) + "\n");
+            }
+            if (!patch.data.contains("lc_selection_rows")) throw Error("Missing selection row templates");
+        }
+        if (start == 0x55b28) {
+            text.prepend("#define LC_ACTION_KEY " + QByteArray::number(b.actionTextKey) +
+                         "\n#define LC_CLASS_KEY " + QByteArray::number(b.classTextKey) +
+                         "\n#define LC_ITEM_KEY " + QByteArray::number(b.itemTextKey) + "\n");
+        }
+        for (auto it = b.entries.cbegin(); it != b.entries.cend(); ++it)
+            if (it.key().startsWith("lc_"))
+                patch.entries.insert(it.key(), it.value());
+        const auto compiled = compiler.compileTuPatch(config + text, directory,
+            "army_" + QString::number(start, 16), patch);
+        if (!compiled.entries.contains(symbol)) throw Error("Missing capacity entry " + symbol);
+        b.entries.insert(symbol, compiled.entries.value(symbol));
+        append(compiled.bytes);
+    }
+    // The remaining owners still use their verified pool reference pairs.
     for(const auto v:catalog("capacity-references")["owners"].toArray()) {
         const auto o=v.toObject(); if(rewritten(b,number(o["start"])))continue;
         for(const auto p:o["references"].toArray()) {
@@ -292,44 +409,6 @@ void compileCapacityRuntime(CapacityRuntimeBuild &b, quint32 codeAddress,
             word(b,start+off,before,after);
         }
     }
-    auto thunks=catalog("capacity-predicates")["patches"].toArray();
-    for(const auto v:catalog("capacity-extra")["patches"].toArray())thunks.append(v);
-    struct Thunk { QJsonObject row; quint32 address; QByteArray bytes; };
-    QVector<Thunk> pending;
-    auto linkThunk=[&](const QJsonObject &row,quint32 address,bool provisional) {
-        auto symbols=bindings;symbols.insert(b.entries);
-        const auto defs=row["bindings"].toObject();
-        for(auto it=defs.begin();it!=defs.end();++it) {
-            if(it.value().isObject()) {
-                const auto ref=it.value().toObject();const auto name=ref["entry"].toString();
-                if(!provisional && !b.entries.contains(name))throw Error("Missing capacity join "+name);
-                symbols[it.key()]=b.entries.value(name,address)+number(ref["offset"]);
-            } else symbols[it.key()]=number(it.value());
-        }
-        for(const auto v:row["displaced"].toArray()) {
-            const auto d=v.toObject();const auto at=number(d["site"]);
-            if(b.words.contains(at))symbols[d["symbol"].toString()]=b.words[at];
-        }
-        return compiler.assembleOwner(row["source"].toString().toUtf8(),directory,
-            row["name"].toString()+(provisional?"_size":""),address,symbols);
-    };
-    for(const auto v:thunks) {
-        const auto row=v.toObject();
-        const auto site=number(row.contains("hook")?row["hook"]:row["site"]);
-        if (site>=PersonalNames::ownerOffset && site<PersonalNames::ownerOffset+PersonalNames::ownerSize) continue;
-        const auto address=b.codeAddress+quint32(b.code.size());
-        const auto bytes=linkThunk(row,address,true);
-        b.entries[row["name"].toString()]=address;pending.append({row,address,bytes});append(bytes);
-    }
-    for(const auto &thunk:pending) {
-        const auto &row=thunk.row;const auto bytes=linkThunk(row,thunk.address,false);
-        if(bytes.size()!=thunk.bytes.size())throw Error("Capacity thunk relinking changed size");
-        b.code.replace(thunk.address-b.codeAddress,bytes.size(),bytes);
-        const auto at=number(row.contains("hook")?row["hook"]:row["site"]);
-        const auto expected=row["expected"].toArray();
-        for(int i=0;i<expected.size();++i)
-            word(b,at+i*4,number(expected[i]),i?0:0x08000000U|((thunk.address>>2)&0x3ffffffU),true);
-    }
     auto redirect=[&](quint32 at,const QString &name) {
         if(!b.entries.contains(name)||!b.entryGuards.contains(at))throw Error("Missing capacity C entry: "+name);
         word(b,at,b.entryGuards[at],0x08000000U|((b.entries[name]>>2)&0x3ffffffU));
@@ -339,6 +418,10 @@ void compileCapacityRuntime(CapacityRuntimeBuild &b, quint32 codeAddress,
         const auto o=v.toObject();const auto entries=o["entryPoints"].toArray();
         if(entries.isEmpty())redirect(number(o["start"]),QFileInfo(o["adaptedSource"].toString()).baseName());
         else for(const auto e:entries)redirect(number(e.toObject()["start"]),e.toObject()["name"].toString());
+    }
+    for (const auto &value : patchOwners) {
+        const auto owner = value.toObject();
+        redirect(number(owner["start"]), owner["symbol"].toString());
     }
     redirect(0x23a5ec,"training_constructor");
     redirect(0x19554c,"lc_scenario_member");
@@ -363,7 +446,6 @@ void applyCapacityRuntime(QByteArray &rom,const CapacityRuntimeBuild &b) {
         linkShopCapacity(selected);
     if (const auto goth = GothRuntime::read(input)) {
         // Only reference locations changed in the complete C settlement owner.
-        // Keep every mixed C/assembly capacity behavior unchanged.
         for (auto at = GothRuntime::offset; at < GothRuntime::offset + GothRuntime::size; at += 4) {
             selected.expected.remove(at);
             selected.words.remove(at);

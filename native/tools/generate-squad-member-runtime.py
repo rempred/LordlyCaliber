@@ -5,17 +5,17 @@ import hashlib
 import json
 from pathlib import Path
 import struct
+import tempfile
 import subprocess
 
 root = Path(__file__).resolve().parents[1]
 parser = argparse.ArgumentParser()
 parser.add_argument('--tools', type=Path, default=root / '.local/n64-toolchain')
 args = parser.parse_args()
-build = root / 'build/squad-member-owner'
-build.mkdir(parents=True, exist_ok=True)
+build = Path(tempfile.mkdtemp(prefix='lc-wave32b-member-'))
 symbols = {
-    'lc_player_records': 0x80193bc0, 'lc_enemy_records': 0x80195560,
-    'lc_classes': 0x80187c14, 'lc_sources': 0x801971f0,
+    'g_player_character_records': 0x80193bc0, 'g_scenario_character_records': 0x80195560,
+    'g_class_records': 0x80187c14, 'g_squad_records': 0x801971f0,
     'lc_scenario_level': 0x801f1035, 'lc_special_name': 0x802172b0,
     'lc_initialize': 0x8016f11c, 'lc_equipment': 0x80214f80,
     'lc_finish_character': 0x8016bd20, 'lc_special_scenario': 0x801dc054,
@@ -27,7 +27,7 @@ pins = json.loads((root / 'rebuild/toolchain.json').read_text())['tools']
 for name, expected in pins.items():
     assert hashlib.sha256((args.tools / name).read_bytes()).hexdigest() == expected
 source = root / 'game/scenarios/squad-member.c'
-run('cpp.exe', '-P', '-undef', '-nostdinc', '-D__mips=3', '-D__mips__', '-D_MIPSEB', '-D__MIPSEB__', source, 'member.i')
+run('cpp.exe', '-P', '-undef', '-nostdinc', '-I', root / 'game/accepted/library/include', '-D__mips=3', '-D__mips__', '-D_MIPSEB', '-D__MIPSEB__', source, 'member.i')
 run('cc1.exe', '-quiet', '-O2', '-meb', '-mips3', '-mgp32', '-mfp32', '-G', '0', '-fno-PIC', '-mno-abicalls', '-fno-builtin', '-funsigned-char', 'member.i', '-o', 'member.s')
 run('mips-kmc-elf-as.exe', '-G', '0', '-mips3', '-mabi=32', '-force-n64align', '-EB', '-o', 'member.o', 'member.s')
 address, size = 0x802150bc, 644
@@ -61,7 +61,7 @@ rel = contents(section['.rel.text'])
 for at in range(0,len(rel),8):
     site, info = u32(rel,at)+padding, u32(rel,at+4)
     name = string(strings,u32(sym,(info>>8)*16))
-    if name != 'lc_classes': continue
+    if name != 'g_class_records': continue
     if info & 255 == 5: pending.append(site)
     elif info & 255 == 6:
         for high in pending:

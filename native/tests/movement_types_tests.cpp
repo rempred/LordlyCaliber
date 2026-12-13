@@ -3,6 +3,8 @@
 #include "app/record_model.h"
 #include "app/value_editor.h"
 #include "engine/movement_runtime.h"
+#include "engine/display_tool.h"
+#include <QJsonObject>
 #include "engine/icon_artwork.h"
 #include "engine/new_campaign.h"
 #include "engine/route_preview.h"
@@ -129,7 +131,9 @@ class MovementTypesTests : public QObject {
             QVERIFY(!p.movementTypes().entries()[8].rules.airborne);
             undo.undo();QVERIFY(!p.movementTypes().entries()[8].rules.mapFlight);undo.redo();
             editor.resize(1180,820);QApplication::processEvents();
-            QVERIFY(editor.grab().save(QString::fromUtf8(LORDLY_SOURCE_DIR)+"/build/movement-rules-ui.png"));
+            QTemporaryDir screenshots;
+            QVERIFY(screenshots.isValid());
+            QVERIFY(editor.grab().save(screenshots.filePath("movement.png")));
             QVERIFY_THROWS_EXCEPTION(Error, p.deleteMovementType(8));
             QTemporaryDir dir;
             p.saveArchive(dir.filePath("movement.lcproj"));
@@ -336,6 +340,41 @@ class MovementTypesTests : public QObject {
             QVERIFY(probe.waitForFinished(120000));qInfo().noquote()<<probe.readAllStandardOutput();
             QVERIFY2(probe.exitCode()==0,probe.readAllStandardError().constData());
         } catch(const std::exception &e){QFAIL(e.what());}
+    }
+    void expandedSupply() {
+        try {
+            const auto tools = qEnvironmentVariable("LORDLY_N64_TOOLCHAIN");
+            if (tools.isEmpty()) QSKIP("Local N64 compiler required");
+            QTemporaryDir work;
+            QVERIFY(work.isValid());
+            auto p = Project::fromRom(rom(), catalog());
+            const int id = p.createMovementType("Supply flight", 1);
+            p.loadScenarios();
+            auto scenarios = *p.scenarios();
+            while (!p.expandedArmies()) {
+                scenarios.addSquad(1, -1, p.classData());
+                p.setScenarios(scenarios.json());
+            }
+            p.loadTools();
+            auto settings = p.tools()->json();
+            settings["squadMenuAlignment"] = true;
+            p.setTools(settings);
+            const auto archive = work.filePath("supply.lcproject");
+            p.saveArchive(archive);
+            auto restored = Project::fromRom(rom(), catalog());
+            restored.applyManifest(Project::readProject(archive));
+            const auto built = rebuild(restored, tools, work.path());
+            const auto output = Rom::fromBytes(built.image);
+            QVERIFY(DisplayTool::load(output, ToolLabel::Alignment).enabled());
+            const auto image = work.filePath("supply.z64");
+            atomicWrite(image, built.image);
+            QProcess probe;
+            probe.start("node", {QString::fromUtf8(LORDLY_SOURCE_DIR) + "/tests/movement-supply-mips.cjs",
+                                 image, QString::number(id)});
+            QVERIFY(probe.waitForFinished(60000));
+            qInfo().noquote() << probe.readAllStandardOutput();
+            QVERIFY2(probe.exitCode() == 0, probe.readAllStandardError().constData());
+        } catch (const std::exception &e) { QFAIL(e.what()); }
     }
     void expandedIntegration() {
         try {

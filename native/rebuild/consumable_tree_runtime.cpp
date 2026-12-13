@@ -35,13 +35,17 @@ ConsumableTreePlacement buildConsumableTrees(const ConsumableTreeInput &input,qu
     const auto nativePixels = address + data.size(); data += ConsumableVisual::retailPixels(input.source);
     const auto nativePalettes = address + data.size(); data += ConsumableVisual::retailPalettes(input.source);
     align(data);const auto state=address+data.size();data+=QByteArray(32768,0);
-    QMap<QString,QByteArray> headers;
+    QMap<QString,QByteArray> headers{{"item-context.h", read("consumables/item-context.h")}};
     for (const auto &hv : ConsumableEffects::runtimeOwner()["headers"].toArray()) {
         const auto h = hv.toObject();
         headers[h["name"].toString()] = read(h["source"].toString());
     }
     QMap<QString,quint32> symbols;const auto base=ConsumableEffects::runtimeOwner()["symbols"].toObject();
     for(auto it=base.begin();it!=base.end();++it)symbols[it.key()]=relocate?relocate(quint32(it->toInteger())):quint32(it->toInteger());
+    symbols["g_squad_records"] = relocate ? relocate(0x801971f0) : 0x801971f0;
+    symbols["g_legion_records"] = 0x801969b8;
+    symbols["D_8021E3C8"] = 0x8021e3c8;
+    symbols["D_8021E3C4"] = 0x8021e3c4;
     symbols["lc_effect_parameters"]=params;symbols["lc_tree_index"]=address+32;symbols["lc_tree_state"]=state;symbols["func_00040FF4"]=0x8016b0f4;
     symbols["lc_item_visual_index"] = visualIndex;
     symbols["lc_item_native_pixels"] = nativePixels;
@@ -66,8 +70,12 @@ ConsumableTreePlacement buildConsumableTrees(const ConsumableTreeInput &input,qu
         for(const auto &h:owner["headers"].toArray()){const auto hdr=h.toObject();auto name=hdr["path"].toString();if(name.startsWith("include/"))name.remove(0,8);auto file=hdr["file"].toString();if(file.startsWith("game/"))file.remove(0,5);const auto content=read(file);if(sha256(content).toLower()!=hdr["sha256"].toString().toLatin1().toLower())throw Error("Accepted item header changed");inc[name]=content;}
         const auto text=read(owner["source"].toString());if(sha256(text)!=owner["sourceSha256"].toString().toLatin1())throw Error("Item tree source changed without regeneration");
         const auto part=owner["parts"].toArray()[0].toObject();const auto at=quint32(part["start"].toInteger()),size=quint32(part["size"].toInteger());
-        for(const auto &pv:owner["parts"].toArray()){const auto part=pv.toObject();if(sha256(sourceRom.bytes().mid(part["start"].toInteger(),part["size"].toInt())).toLower()!=part["sha256"].toString().toLatin1().toLower())throw Error("An item owner or its table has unrecognized changes");}
-        if(sha256(sourceRom.bytes().mid(at,size)).toLower()!=part["sha256"].toString().toLatin1().toLower())throw Error("Cannot replace an unrecognized item menu owner at "+QString::number(at,16));
+        for (const auto &pv : owner["parts"].toArray()) {
+            const auto region = pv.toObject();
+            const auto bytes = sourceRom.bytes().mid(region["start"].toInteger(), region["size"].toInt());
+            if (sha256(bytes).toLower() != region["sha256"].toString().toLatin1().toLower())
+                throw Error("An item owner or its table has unrecognized changes");
+        }
         const auto code=compiler.compileModule(text,directory,owner["name"].toString()+"_item_tree",address+data.size(),inc,bindings,true);data+=code.bytes;align(data);
         const auto entry=code.entries.value(owner["name"].toString());if(!entry)throw Error("Missing compiled item menu entry");hooks.append({at,size,entry});
     }

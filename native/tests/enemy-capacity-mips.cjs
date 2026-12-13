@@ -9,15 +9,18 @@ const tools=path.join(native,'.local/n64-toolchain');
 const pins=JSON.parse(fs.readFileSync(path.join(native,'rebuild/toolchain.json')));
 const hash=b=>crypto.createHash('sha256').update(b).digest('hex');
 for(const [name,digest] of Object.entries(pins.tools))assert.equal(hash(fs.readFileSync(path.join(tools,name))),digest);
-const work=fs.mkdtempSync(path.join(native,'build/enemy-capacity-'));
+const work=fs.mkdtempSync(path.join(require('node:os').tmpdir(),'lc-wave32b-enemy-capacity-'));
 for(const name of ['enemy-capacity.c','enemy-capacity.h'])fs.copyFileSync(path.join(native,'game/scenarios',name),path.join(work,name));
 const symbols={lc_enemy_characters:0x80300000,lc_enemy_types:0x80304000,
  lc_enemy_soldier_hp:0x80305000,lc_enemy_soldier_state:0x80306000,
  lc_capacity_sources:0x80307000,lc_capacity_active_sources:0x80308000,
  lc_enemy_soldier_max_hp:0x80309000,lc_capacity_deployment_rows:0x801969b8,lc_capacity_clear:0x80000110,
  lc_capacity_character:0x80000120,lc_capacity_finalize:0x80000130,lc_capacity_player_construct:0x80000140};
+Object.assign(symbols,{g_squad_records:symbols.lc_capacity_sources,g_scenario_character_records:symbols.lc_enemy_characters,
+ g_player_character_records:0x80193bc0,g_battle_side0_source:0x801976dc,g_battle_side1_source:0x801976e8,lc_encounter_level:0x801936ac,
+ lc_special_encounter:0x801936e0,lc_encounter_key:0x801936a7,lc_encounter_active:0x80193671});
 const run=(name,args)=>cp.execFileSync(path.join(tools,name),args,{cwd:work,encoding:'utf8'});
-run('cpp.exe',['-P','-undef','-nostdinc','enemy-capacity.c','capacity.i']);
+run('cpp.exe',['-P','-undef','-nostdinc','-I',path.join(native,'game/accepted/library/include'),'enemy-capacity.c','capacity.i']);
 run('cc1.exe',['-quiet','-O2','-meb','-mips3','-mgp32','-mfp32','-G','0','-fno-PIC','-mno-abicalls','-fno-builtin','-funsigned-char','capacity.i','-o','capacity.s']);
 run('mips-kmc-elf-as.exe',['-G','0','-mips3','-mabi=32','-force-n64align','-EB','-o','capacity.o','capacity.s']);
 fs.writeFileSync(path.join(work,'capacity.ld'),Object.entries(symbols).map(([n,a])=>`${n} = 0x${a.toString(16)};`).join('\n')+'\nSECTIONS { .text 0x80280000 : { *(.text) } }\n');
@@ -125,7 +128,7 @@ for(const owner of catalog.owners){
  const name=path.basename(owner.adaptedSource,'.c'),source=fs.readFileSync(path.join(native,owner.adaptedSource));
  assert.equal(hash(source),owner.adaptedSha256);assert.equal(hash(rom.subarray(owner.start,owner.start+owner.size)),owner.retailSha256);
  fs.writeFileSync(path.join(work,name+'.c'),source);
- run('cpp.exe',['-P','-undef','-nostdinc','-I',path.join(native,'game/accepted/library/include'),name+'.c',name+'.i']);
+ run('cpp.exe',['-P','-undef','-nostdinc','-DLC_ENEMY_CAPACITY=1','-I',path.join(native,'game/accepted/library/include'),name+'.c',name+'.i']);
  run('cc1.exe',['-quiet','-O2','-meb','-mips3','-mgp32','-mfp32','-G','0','-fno-PIC','-mno-abicalls','-fno-builtin','-funsigned-char',name+'.i','-o',name+'.s']);
  run('mips-kmc-elf-as.exe',['-G','0','-mips3','-mabi=32','-force-n64align','-EB','-o',name+'.o',name+'.s']);
  const binds={...Object.fromEntries(Object.entries(owner.symbols).map(([n,a])=>[n,relocate(a)])),...symbols,...entries,lc_capacity_neutral_construct:0x80000150};

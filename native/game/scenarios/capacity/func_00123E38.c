@@ -28,7 +28,6 @@ s32 func_00123E38(s32 source_word, s32 member)
                 eligible = 1;
         }
     } else {
-        u8 *row = (u8 *)0x80190000;
         if (lc_enemy_soldier_hp[member] != 0) {
             if ((lc_enemy_soldier_state[member] & 4) != 0)
                 eligible = 1;
@@ -44,7 +43,6 @@ s32 func_00123E38(s32 source_word, s32 member)
                     u8 *row = lc_enemy_characters[member];
                     row[0x33] &= 0xFB;
                 } else {
-                    u8 *row = (u8 *)0x80190000;
                     lc_enemy_soldier_state[member] &= 0xFB;
                 }
                 /* Separate used pointer lifetimes retain the retail induction. */

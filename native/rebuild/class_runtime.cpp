@@ -56,6 +56,7 @@ buildClassRuntime(const ClassData &classes, const Compiler &compiler, const QStr
         result.data.bytes += bytes;
         result.data.layout.end = result.data.layout.indexBase + quint32(result.data.bytes.size());
         result.attacks = placed;
+        if (capacity) capacity->attackRecords = placed.records;
     }
     if(capacity) {
         if(capacity->base<result.data.layout.end || capacity->storage.isEmpty())

@@ -37,6 +37,7 @@
 #include "rebuild/creature_rewards.h"
 #include "rebuild/custom_encounters.h"
 #include "rebuild/day_night_runtime.h"
+#include "engine/display_tool.h"
 #include "rebuild/display_tools.h"
 #include "rebuild/elf_linker.h"
 #include "rebuild/encounter_owners.h"
@@ -743,9 +744,27 @@ void RebuildPipeline::addClassRuntime() {
             if (relocateAttacks)
                 dataSize += p.attacks()->build(classImage.layout.indexBase + quint32(dataSize)).size() +
                             AttackPlacement::codeCapacity;
+            const auto prepareArmy = [&](quint32 base) {
+                auto army = prepareCapacityRuntime(base, p.rom());
+                const auto descriptions = Rom::fromBytes(image);
+                if (const auto bank = ActionTextPlacement::read(descriptions))
+                    army.actionTextKey = bank->offset - ActionTextPlacement::keyBase;
+                if (const auto bank = ClassTextPlacement::read(descriptions))
+                    army.classTextKey = bank->offset - ClassTextPlacement::keyBase;
+                if (const auto bank = ClassTextPlacement::read(descriptions, true))
+                    army.itemTextKey = bank->offset - ClassTextPlacement::keyBase;
+                if (p.tools()) {
+                    const auto &rules = p.tools()->gameRules();
+                    army.selectionAlignment = p.tools()->displayTool(ToolLabel::Alignment).enabled();
+                    army.restHealing = rules.value("restHealing");
+                    army.wideStatus = rules.value("poisonStrength") != 10 ||
+                                      rules.value("powerUpStrength") != 10 || rules.value("powerDownStrength") != 10;
+                }
+                return army;
+            };
             if(expandedArmies) {
                 const auto capacityBase=(classImage.layout.indexBase+quint32(dataSize)+65535U)&~65535U;
-                capacityRuntime=prepareCapacityRuntime(capacityBase,p.rom());
+                capacityRuntime=prepareArmy(capacityBase);
             }
             if (priorClassPlacement &&
                 dataSize > priorClassPlacement->layout.end - priorClassPlacement->layout.indexBase &&
@@ -800,7 +819,8 @@ void RebuildPipeline::addClassRuntime() {
             if (needsMissionRuntime) {
                 const auto priorBuilder = residentBuilder;
                 residentBuilder = [&, priorBuilder](quint32 address, quint32 capacity) {
-                    missionRuntime = buildMissionRuntime(p, compiler, directory, address, capacity);
+                    const auto pointers = capacityRuntime ? capacityRuntime->symbols.value("lc_capacity_pointers") : 0x801f0cb0U;
+                    missionRuntime = buildMissionRuntime(p, compiler, directory, address, capacity, pointers);
                     auto bytes = missionRuntime->bytes;
                     if (bytes.isEmpty() || bytes.size() % 16 || quint32(bytes.size()) > capacity)
                         throw Error("The authored mission runtime exceeds resident storage");
@@ -839,7 +859,7 @@ void RebuildPipeline::addClassRuntime() {
                quint64(offset)+priorClassPlacement->layout.end-priorClassPlacement->layout.indexBase!=quint64(image.size())) {
                 offset=quint32((image.size()+15)&~qsizetype(15));
                 customIndex=quint32((quint64(offset)+std::max<qsizetype>(classes.data.bytes.size(),expandedArmies?0x40000:0)+15)&~quint64(15));
-                if(capacityRuntime)capacityRuntime=prepareCapacityRuntime(capacityRuntime->base,p.rom());
+                if(capacityRuntime)capacityRuntime=prepareArmy(capacityRuntime->base);
                 classes=buildClassRuntime(data,compiler,directory,offset,
                     customStoryFlags || expandedClasses || priorClassPlacement->saves.installed(),residentBuilder,
                     itemData?&*itemData:nullptr,capacityRuntime?&*capacityRuntime:nullptr,
@@ -852,7 +872,7 @@ void RebuildPipeline::addClassRuntime() {
                 custom->indexRomOffset < quint64(offset) + classes.data.bytes.size()) {
                 customIndex = quint32((qMax(quint64(image.size()),
                     quint64(offset) + std::max<qsizetype>(classes.data.bytes.size(), expandedArmies ? 0x40000 : 0)) + 15) & ~quint64(15));
-                if (capacityRuntime) capacityRuntime = prepareCapacityRuntime(capacityRuntime->base, p.rom());
+                if (capacityRuntime) capacityRuntime = prepareArmy(capacityRuntime->base);
                 classes = buildClassRuntime(data, compiler, directory, offset,
                     customStoryFlags || expandedClasses || (priorClassPlacement && priorClassPlacement->saves.installed()),
                     residentBuilder, itemData ? &*itemData : nullptr, capacityRuntime ? &*capacityRuntime : nullptr,
@@ -1315,7 +1335,7 @@ void RebuildPipeline::addCapacityAndAttacks() {
             result.report << "Linked expanded mission, battlefield and world resource tables";
         }
     }, exportOwners("mission-tables"));
-    exportPlan.add("army-capacity", {"mission-tables", "body-visual-policy", "scenarios", "shops"}, [this](QByteArray &image) {
+    exportPlan.add("army-capacity", {"mission-tables", "body-visual-policy", "scenarios", "shops", "display-tools"}, [this](QByteArray &image) {
         if(capacityRuntime) {
             auto runtime = *capacityRuntime;
             if (p.dayNightTransforms().modified()) {

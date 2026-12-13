@@ -4,8 +4,7 @@
     {
       "name": "class_get_movement_type",
       "source": "game/movement/class_get_movement_type.c",
-      "sha256": "f2d64e6cd658b26fd93410df812b67bc130d253171fbf867b4c113fef2f1ca16",
-      "capacity": false,
+      "sha256": "7cea6aa7c977dddb848cf55fd93aa2aafea2f7a3c41a3d2675bc08f388b59446",
       "originalSource": "game/accepted/library/src/engine/class_table_queries.c",
       "originalSha256": "9CD3B138284D443B3F15E04D51E07B6F88699327DD1CA13D067949354F80126D",
       "bindings": {},
@@ -39,14 +38,14 @@
     {
       "name": "army_org_get_squad_movement_type",
       "source": "game/movement/army_org_get_squad_movement_type.c",
-      "sha256": "b9ef49e5819b3ceb239fbc53e6f697eebdfe7c822430df8c9ca146f6c492a6ff",
-      "capacity": false,
+      "sha256": "97a24a9e2255255f8665e1760d7f4677685d0502f3cd30dea48eefdac878d349",
       "originalSource": "game/accepted/library/src/ui/dma_00087200/army_org_lists_and_squad_properties.c",
       "originalSha256": "FDEEBA443514A734429387F3992D1B1A47F52720BCD34738BA127CD16E2D1CD7",
       "bindings": {
         "g_player_character_records": 2149137344,
         "class_get_movement_type": 2148981720,
-        "army_resolve_squad_movement_type": 2148970632
+        "army_resolve_squad_movement_type": 2148970632,
+        "g_army_org_workspace": 2149149432
       },
       "headers": [
         {
@@ -78,8 +77,7 @@
     {
       "name": "func_00042dc4",
       "source": "game/movement/func_00042dc4.c",
-      "sha256": "4ac864ee320f84c92946707695dd367c135f7bf09c8196c0a73bf054f5d5f682",
-      "capacity": false,
+      "sha256": "e730e4b7fee6c9ca5470434efd0ab442cba6a9d92e5d5d2fc77d8c782675d641",
       "originalSource": "game/accepted/library/src/engine/save_roster_and_probe_bits.c",
       "originalSha256": "69454EDB457EC0279C506F96FDEB4CF77E4570A3A7A900CC6854BB6E0526CAEF",
       "bindings": {
@@ -125,8 +123,7 @@
     {
       "name": "army_resolve_squad_movement_type",
       "source": "game/movement/army_resolve_squad_movement_type.c",
-      "sha256": "51e87163a182ccc84a40190ceee382341b9d64f020f08e17b128d78b52a4f8b8",
-      "capacity": false,
+      "sha256": "1b8442086d30ed292bfd02df3cee4f8bf0994639784444bf40b031c0830b8c36",
       "originalSource": "game/accepted/library/src/engine/army_progress_and_movement.c",
       "originalSha256": "D978CEB02350CE55D41DFA7375690E95F7FF9B13D3D6542216DD4A2243B0AC2C",
       "bindings": {
@@ -144,248 +141,9 @@
       ]
     },
     {
-      "name": "func_00101DDC",
-      "source": "game/movement/func_00101DDC.c",
-      "sha256": "7290aa01e617874f5506718c1099248711bfedf17e01aa1c9b6bd170c70b0547",
-      "capacity": false,
-      "originalSource": "game/accepted/library/src/lib/func_00101ddc.c",
-      "originalSha256": "7556C973F0BD2D5E4F595F4767CAF78EEB1EFEF19925EDC0B87E342F781B1FD4",
-      "bindings": {
-        "func_8020CE00": 2149633536,
-        "D_801F0D84": 2149518724,
-        "D_80214F64": 2149666660,
-        "D_801F3A38": 2149530168,
-        "func_80186190": 2149081488,
-        "D_8018F481": 2149119105,
-        "D_800EB0DC": 2148446428,
-        "D_801E7E17": 2149482007,
-        "func_800EA6B0": 2148443824,
-        "story_event_reload_programs": 2149000084,
-        "g_squad_records": 2149151216,
-        "D_801971F1": 2149151217,
-        "stage_squad_compact_items": 2149436488,
-        "D_80186FF0": 2149085168,
-        "D_801F365D": 2149529181,
-        "stage_init_or_restore_map_units": 2149405240,
-        "D_801F1034": 2149519412,
-        "stage_cleanup_runtime_units_and_enemies": 2149406992,
-        "D_801AB850": 2149234768,
-        "D_801F0D90": 2149518736,
-        "D_80196A34": 2149149236,
-        "D_800E7AC3": 2148432579,
-        "D_801F0DA8": 2149518760,
-        "D_801F0DAC": 2149518764,
-        "D_801F0D94": 2149518740,
-        "D_801F0DE0": 2149518816,
-        "D_801F0DE4": 2149518820,
-        "D_801F0DE8": 2149518824,
-        "D_801F0DEC": 2149518828,
-        "D_801F0DF0": 2149518832,
-        "D_801F0DF4": 2149518836,
-        "D_801F0DF8": 2149518840,
-        "D_801F0DFC": 2149518844,
-        "D_801F0E00": 2149518848,
-        "D_801F0E04": 2149518852,
-        "D_801F0E08": 2149518856,
-        "D_801F0E09": 2149518857,
-        "D_801F0E0A": 2149518858,
-        "D_801F0E0B": 2149518859,
-        "D_801F0E0C": 2149518860,
-        "D_801F0E0D": 2149518861,
-        "D_801F0E0E": 2149518862,
-        "D_801F0E0F": 2149518863,
-        "D_801F0E10": 2149518864,
-        "D_801F0E11": 2149518865,
-        "D_801F0E12": 2149518866,
-        "D_801F0E13": 2149518867,
-        "D_801F0DB0": 2149518768,
-        "D_801F0E14": 2149518868,
-        "D_801F0E15": 2149518869,
-        "D_801F0E16": 2149518870,
-        "D_801F0E17": 2149518871,
-        "D_801F0EBA": 2149519034,
-        "D_801F0FDF": 2149519327,
-        "D_801F0FE0": 2149519328,
-        "D_801F0FE1": 2149519329,
-        "D_801F1035": 2149519413,
-        "D_801F0FE2": 2149519330,
-        "D_801F0E18": 2149518872,
-        "D_801F0EBC": 2149519036,
-        "D_801F0FDE": 2149519326,
-        "D_801F1036": 2149519414,
-        "D_801F1037": 2149519415,
-        "D_801F105A": 2149519450,
-        "D_801F105C": 2149519452,
-        "D_801F105E": 2149519454,
-        "D_801F105F": 2149519455,
-        "D_801F1038": 2149519416,
-        "D_801F1039": 2149519417,
-        "D_801F1052": 2149519442,
-        "D_801F1060": 2149519456,
-        "D_80197AE7": 2149153511,
-        "D_801939CC": 2149136844,
-        "D_801F106C": 2149519468,
-        "memset_00023780": 2148086656,
-        "D_801F3658": 2149529176,
-        "D_801F1074": 2149519476,
-        "D_801F36C4": 2149529284,
-        "D_801F36C8": 2149529288,
-        "D_801F36CC": 2149529292,
-        "D_801F0BA8": 2149518248,
-        "D_801F36D0": 2149529296,
-        "D_801F0BAC": 2149518252,
-        "D_801F0BB0": 2149518256,
-        "D_801F3610": 2149529104,
-        "D_801F3680": 2149529216,
-        "D_801F3674": 2149529204,
-        "D_801F39A8": 2149530024,
-        "func_00113C28": 2149315816,
-        "D_801F3A34": 2149530164,
-        "D_801F3608": 2149529096,
-        "D_801F360C": 2149529100,
-        "D_801F0BC4": 2149518276,
-        "D_801F0BC8": 2149518280,
-        "resource_alloc": 2147946288,
-        "D_801F3620": 2149529120,
-        "D_8018F55A": 2149119322,
-        "D_8018F55B": 2149119323,
-        "D_80193670": 2149135984,
-        "stage_map_update_time_of_day_lighting": 2149256536,
-        "func_00119454": 2149338388,
-        "g_battle_side0_source": 2149152476,
-        "D_800E9C16": 2148441110,
-        "g_map_unit_ptrs": 2149518512,
-        "func_0012DA9C": 2149421916,
-        "map_unit_get_squad_leader_or_first_member": 2149425320,
-        "D_8018F500": 2149119232,
-        "func_0010746C": 2149264684,
-        "g_battle_side1_source": 2149152488,
-        "D_8019367C": 2149135996,
-        "g_battle_clash_descriptor": 2149152472,
-        "D_801EDB18": 2149505816,
-        "func_00022E60": 2148084320,
-        "D_801EDB1A": 2149505818,
-        "func_0012DA10": 2149421776,
-        "func_801DD2B0": 2149438128,
-        "D_801F36A2": 2149529250,
-        "stage_map_open_item_panel": 2149442624,
-        "func_00130E60": 2149435168,
-        "D_801E7D60": 2149481824,
-        "D_801F0D2C": 2149518636,
-        "D_801F0D28": 2149518632,
-        "stage_is_id_3f_to_42": 2149433428,
-        "func_80186210": 2149081616,
-        "map_unit_get_command_menu_mode": 2149428720,
-        "resource_load_decompressed": 2148130104,
-        "D_801F0B90": 2149518224,
-        "D_801F36C0": 2149529280,
-        "D_801F3614": 2149529108,
-        "boot_command_stream_dispatch": 2147980172,
-        "D_801F3654": 2149529172,
-        "D_801F0BCC": 2149518284,
-        "D_801F0B58": 2149518168,
-        "D_801F0B5C": 2149518172,
-        "D_801F0B60": 2149518176,
-        "D_801F0B64": 2149518180,
-        "D_801F0B68": 2149518184,
-        "D_801F0B6C": 2149518188,
-        "D_801F0B70": 2149518192,
-        "func_8020E9A4": 2149640612,
-        "D_801F0B74": 2149518196,
-        "D_80214F68": 2149666664,
-        "D_801F39A0": 2149530016,
-        "D_801F4010": 2149531664,
-        "D_801F0B54": 2149518164,
-        "D_801F3618": 2149529112,
-        "D_801F3660": 2149529184,
-        "D_801F361C": 2149529116,
-        "D_801EB318": 2149495576,
-        "D_801F36D8": 2149529304,
-        "memcpy": 2148085856,
-        "D_801F3706": 2149529350,
-        "func_00101CE0": 2149242272,
-        "D_801E8240": 2149483072,
-        "D_801F0BA0": 2149518240,
-        "D_801E8241": 2149483073,
-        "D_801F0BA1": 2149518241,
-        "D_801E8242": 2149483074,
-        "D_801F0BA2": 2149518242,
-        "D_801E8243": 2149483075,
-        "D_801F0CA8": 2149518504,
-        "D_801F0BA3": 2149518243
-      },
-      "headers": [
-        {
-          "path": "include/common/bcopy.h",
-          "file": "game/accepted/library/include/common/bcopy.h",
-          "sha256": "5F864CB010957C852B089D22F978F59808B77FD6CA9F80EAF3E0E2B4715DB159"
-        },
-        {
-          "path": "include/common/types.h",
-          "file": "game/accepted/library/include/common/types.h",
-          "sha256": "943133AAE4A5A2DF5FC41F480D969DF1DAD701C2C238B70E2DB42E168C922AB7"
-        },
-        {
-          "path": "include/game/army_records.h",
-          "file": "game/accepted/library/include/game/army_records.h",
-          "sha256": "A8ED68F41E871042C5B1193BCFE30FD5A15A4C0182C86224ACD6C5EB3D874AD6"
-        },
-        {
-          "path": "include/game/battle_clash.h",
-          "file": "game/accepted/library/include/game/battle_clash.h",
-          "sha256": "559116428F5C2B42F6E65CE4C228ED94B12FD5322BEB2AAB9453DE0796F92FF0"
-        },
-        {
-          "path": "include/game/ovl09_draw.h",
-          "file": "game/accepted/library/include/game/ovl09_draw.h",
-          "sha256": "64130CCCB4F31703987B31D385FC1C3A470AC5E341928EBDDB8E0EC10A63E09B"
-        },
-        {
-          "path": "include/game/runtime_unit_source.h",
-          "file": "game/accepted/library/include/game/runtime_unit_source.h",
-          "sha256": "7AA0741AACCA1BA12C568FE68E34F8553B2CBF07C7D4D9A0AC473B6EECEFC170"
-        },
-        {
-          "path": "include/game/sound_channel_table.h",
-          "file": "game/accepted/library/include/game/sound_channel_table.h",
-          "sha256": "B5150764D7E1B123AFA8D43C44DC4A7E8AA02EC207A1AFAD274129E2AFE7D800"
-        },
-        {
-          "path": "include/game/sound_channel.h",
-          "file": "game/accepted/library/include/game/sound_channel.h",
-          "sha256": "84F6AD6060E16A913F3BB10306CFC7D4831FADF2F346EE2080EB61E30F749F41"
-        },
-        {
-          "path": "include/game/stage_map_lighting.h",
-          "file": "game/accepted/library/include/game/stage_map_lighting.h",
-          "sha256": "C9A438CE27C87BE97B3E36D126A4691511819C85157468829EB15A824841E034"
-        },
-        {
-          "path": "include/game/unit_cleanup.h",
-          "file": "game/accepted/library/include/game/unit_cleanup.h",
-          "sha256": "5D51DE1E99F619BD76E3976693AA093FF1B17279102BA553B2C40C046EBD3120"
-        },
-        {
-          "path": "include/game/unit_record_lookup.h",
-          "file": "game/accepted/library/include/game/unit_record_lookup.h",
-          "sha256": "D46AC68224C7558486740C95BE7A6300D2DF187538ABE3D737D97A89298C22F5"
-        }
-      ],
-      "parts": [
-        {
-          "start": 1056220,
-          "size": 4388,
-          "address": 2149242524,
-          "sha256": "c5acea948826a375733e5b80ff794d86b3b45e070262aac196278054e06049f2",
-          "entry": "func_00101DDC"
-        }
-      ]
-    },
-    {
       "name": "func_00105CC0",
       "source": "game/movement/func_00105CC0.c",
-      "sha256": "3c1bc5daf61208e2e7d99f45e9f29f5bca891b16bfec6ef6efca02c84528dff1",
-      "capacity": false,
+      "sha256": "746dba81cd834051e5976fcc9bd0e54027900410f4f4398081f3b44081a510dd",
       "originalSource": "game/accepted/library/src/lib/func_00105CC0.c",
       "originalSha256": "88EA8C6A88ECA29B640B6BA248AD43E4A6AEA02AA907A634BD981A9156B24F44",
       "bindings": {
@@ -524,8 +282,7 @@
     {
       "name": "func_00106CE0",
       "source": "game/movement/func_00106CE0.c",
-      "sha256": "1b0a420fc3d31fe4524529f722604bebcc8c7ba6925b369cb51bab125e65807e",
-      "capacity": false,
+      "sha256": "491b31f7a214bf6dc12c9583bdd051bd60af7211a97997851aff9b3e81d4009d",
       "originalSource": "game/accepted/library/src/lib/squad_pursuit_producer.c",
       "originalSha256": "F7D3D1EC765A55EF0EF7C186F9CC3ADC69D8540133ABF861CC4BD9933516AC98",
       "bindings": {
@@ -543,15 +300,25 @@
         "D_801F367C": 2149529212,
         "D_8018F481": 2149119105,
         "D_801F0DE0": 2149518816,
-        "D_801F0CB0": 2149518512,
         "func_8009CFE0": 2148126688,
-        "D_801EE098": 2149507224
+        "D_801EE098": 2149507224,
+        "g_map_unit_ptrs": 2149518512
       },
       "headers": [
         {
           "path": "include/game/unit_cleanup.h",
           "file": "game/accepted/library/include/game/unit_cleanup.h",
           "sha256": "5D51DE1E99F619BD76E3976693AA093FF1B17279102BA553B2C40C046EBD3120"
+        },
+        {
+          "path": "include/common/types.h",
+          "file": "game/accepted/library/include/common/types.h",
+          "sha256": "943133AAE4A5A2DF5FC41F480D969DF1DAD701C2C238B70E2DB42E168C922AB7"
+        },
+        {
+          "path": "include/game/map_unit.h",
+          "file": "game/accepted/library/include/game/map_unit.h",
+          "sha256": "779663EFAC7DA1A6F8F5A697F0C16E9632F9F3382DDC63595C771F6E5DB7527F"
         }
       ],
       "parts": [
@@ -623,8 +390,7 @@
     {
       "name": "eset_apply_section2_node",
       "source": "game/movement/eset_apply_section2_node.c",
-      "sha256": "cd903d4addcd5bae271552840c726f3b62a4a9a854bbfb2af1f675e1ba872f44",
-      "capacity": false,
+      "sha256": "95fc20763f5d4d86f24efbd5da98c3be730ff7e3c5a43ebb062be29b65b959e6",
       "originalSource": "game/accepted/library/src/overlays/descriptor_07/eset_unit_orders_and_supplies.c",
       "originalSha256": "8190615697B5C63BFD6334163537D1D82B9987148B1A0657F4491612B18AAC15",
       "bindings": {
@@ -656,6 +422,16 @@
           "path": "include/game/unit_cleanup.h",
           "file": "game/accepted/library/include/game/unit_cleanup.h",
           "sha256": "5D51DE1E99F619BD76E3976693AA093FF1B17279102BA553B2C40C046EBD3120"
+        },
+        {
+          "path": "include/common/types.h",
+          "file": "game/accepted/library/include/common/types.h",
+          "sha256": "943133AAE4A5A2DF5FC41F480D969DF1DAD701C2C238B70E2DB42E168C922AB7"
+        },
+        {
+          "path": "include/game/map_unit.h",
+          "file": "game/accepted/library/include/game/map_unit.h",
+          "sha256": "779663EFAC7DA1A6F8F5A697F0C16E9632F9F3382DDC63595C771F6E5DB7527F"
         }
       ],
       "parts": [
@@ -670,9 +446,8 @@
     },
     {
       "name": "func_00124520",
-      "source": "game/movement/func_00124520.c",
-      "sha256": "b47ed6ef803f63d8d5ad3c6c4374c9d17b911b6dd024deed0f05053793d19cd3",
-      "capacity": false,
+      "source": "game/scenarios/capacity/squad_supply_end.c",
+      "sha256": "6ff023a9c8c63b6966fbb1018a97cca3c6d53ff5bd7d85f15c8502aab75a4657",
       "originalSource": "game/accepted/library/src/lib/squad_supply_end.c",
       "originalSha256": "2EADC6753AEBEF652CA648316805B2042BF3333F8E1A3C37772F3510E2F004E8",
       "bindings": {
@@ -695,7 +470,12 @@
         "func_001072B8": 2149264248,
         "D_801F0D9C": 2149518748,
         "D_801F0DA0": 2149518752,
-        "func_00121DA8": 2149373544
+        "func_00121DA8": 2149373544,
+        "lc_stage_grids": 2148432528,
+        "g_stage_site_records": 2149142960,
+        "g_squad_records": 2149151216,
+        "g_scenario_character_records": 2149143904,
+        "g_player_character_records": 2149137344
       },
       "headers": [
         {
@@ -712,6 +492,31 @@
           "path": "include/game/unit_record_lookup.h",
           "file": "game/accepted/library/include/game/unit_record_lookup.h",
           "sha256": "D46AC68224C7558486740C95BE7A6300D2DF187538ABE3D737D97A89298C22F5"
+        },
+        {
+          "path": "include/common/types.h",
+          "file": "game/accepted/library/include/common/types.h",
+          "sha256": "943133AAE4A5A2DF5FC41F480D969DF1DAD701C2C238B70E2DB42E168C922AB7"
+        },
+        {
+          "path": "include/game/character_record.h",
+          "file": "game/accepted/library/include/game/character_record.h",
+          "sha256": "B38389B17C75F007C8AF1CD336AEB18DF98C8C3D910290C2DA9D470EBC9DEDC5"
+        },
+        {
+          "path": "include/game/army_records.h",
+          "file": "game/accepted/library/include/game/army_records.h",
+          "sha256": "A8ED68F41E871042C5B1193BCFE30FD5A15A4C0182C86224ACD6C5EB3D874AD6"
+        },
+        {
+          "path": "include/game/map_unit.h",
+          "file": "game/accepted/library/include/game/map_unit.h",
+          "sha256": "779663EFAC7DA1A6F8F5A697F0C16E9632F9F3382DDC63595C771F6E5DB7527F"
+        },
+        {
+          "path": "include/game/stage_site.h",
+          "file": "game/accepted/library/include/game/stage_site.h",
+          "sha256": "FCB2E07657A7314395A517D363BCAFBD4F72DA1CDE9D89C02D2284CBAD701219"
         }
       ],
       "parts": [
@@ -736,13 +541,13 @@
           "sha256": "52fcafe33d4ee50d2e5f01aaa418da3e09e21dc21bc13795e3aa293fe0bce556",
           "entry": "func_00124b98"
         }
-      ]
+      ],
+      "shared": true
     },
     {
       "name": "func_00125460",
       "source": "game/movement/func_00125460.c",
-      "sha256": "8c85f2eea6b7d187bdc27f749589d1b8b8f76664a99be0a019ec764c72e13fdc",
-      "capacity": false,
+      "sha256": "dc20695ece35888287ab001ac1773c74e5936c64ac1f07b1353fd0916496f4c4",
       "originalSource": "game/accepted/library/src/lib/movement_125460_125f84.c",
       "originalSha256": "D3528ECD8F82814307BAB5CCC30DBBA29694EBCE559B2B23D56954F57BDCED39",
       "bindings": {
@@ -758,7 +563,6 @@
         "resource_free": 2147947204,
         "func_0011B344": 2149346308,
         "func_801D376C": 2149398380,
-        "D_801F0CB0": 2149518512,
         "D_801F0D98": 2149518744,
         "func_00106F34": 2149263348,
         "func_801E5730": 2149472048,
@@ -786,7 +590,8 @@
         "D_801F0DA4": 2149518756,
         "D_801F0DA0": 2149518752,
         "func_00107D60": 2149266976,
-        "func_0011AECC": 2149345164
+        "func_0011AECC": 2149345164,
+        "g_map_unit_ptrs": 2149518512
       },
       "headers": [
         {
@@ -828,6 +633,16 @@
           "path": "include/game/unit_cleanup.h",
           "file": "game/accepted/library/include/game/unit_cleanup.h",
           "sha256": "5D51DE1E99F619BD76E3976693AA093FF1B17279102BA553B2C40C046EBD3120"
+        },
+        {
+          "path": "include/common/types.h",
+          "file": "game/accepted/library/include/common/types.h",
+          "sha256": "943133AAE4A5A2DF5FC41F480D969DF1DAD701C2C238B70E2DB42E168C922AB7"
+        },
+        {
+          "path": "include/game/map_unit.h",
+          "file": "game/accepted/library/include/game/map_unit.h",
+          "sha256": "779663EFAC7DA1A6F8F5A697F0C16E9632F9F3382DDC63595C771F6E5DB7527F"
         }
       ],
       "parts": [
@@ -850,8 +665,7 @@
     {
       "name": "func_00126D24",
       "source": "game/movement/func_00126D24.c",
-      "sha256": "d839f6f565cae265138335e40b6c874c086bcc8a191ea18687bcd11dbd4c2097",
-      "capacity": false,
+      "sha256": "420e5644cf2328467c0a80525d84c085377f6b3d9f75b3e79b41cb8a9e6f67e8",
       "originalSource": "game/accepted/library/src/overlays/descriptor_07/map_unit_displacement.c",
       "originalSha256": "6F65B1E1CB122C2C83CAB294E06212717B58BB50386C36462049E9136C48AB5D",
       "bindings": {
@@ -909,8 +723,7 @@
     {
       "name": "map_unit_find_nearest_reachable_target",
       "source": "game/movement/map_unit_find_nearest_reachable_target.c",
-      "sha256": "c5899373d1f4ab58dd8687c9cc40bd5d7a83d34e0df389554b4726dfa9cb7254",
-      "capacity": false,
+      "sha256": "de621307252ebc7227be5bfeb771d85ca2dc9c61125c51bbb2bc1234c1286ea5",
       "originalSource": "game/accepted/library/src/overlays/descriptor_07/stage_site_records_and_unit_pursuit.c",
       "originalSha256": "393B2CD4ADFBC5BD8DF10735522152FCCEAADDC082782155A26D10BAD6A3704F",
       "bindings": {
@@ -943,8 +756,7 @@
     {
       "name": "func_001284C4",
       "source": "game/movement/func_001284C4.c",
-      "sha256": "2f70d6e635cccbb6af4ffd3e91ddae0723ce8832e9f069ad1449aab57a97902a",
-      "capacity": false,
+      "sha256": "d0f3dd8fcfbda74d90c5661070033705bb829baa27fb1d3f839f78f947c192dd",
       "originalSource": "game/accepted/library/src/overlays/descriptor_07/map_unit_avoidance_and_idle_pursuit.c",
       "originalSha256": "DF74DAD1A914D4F57F17D19CE359F993BFB974D08F4E8F856540CB8333D29D9D",
       "bindings": {
@@ -960,7 +772,18 @@
         "D_801F36D8": 2149529304,
         "D_801EB520": 2149496096
       },
-      "headers": [],
+      "headers": [
+        {
+          "path": "include/common/types.h",
+          "file": "game/accepted/library/include/common/types.h",
+          "sha256": "943133AAE4A5A2DF5FC41F480D969DF1DAD701C2C238B70E2DB42E168C922AB7"
+        },
+        {
+          "path": "include/game/map_unit.h",
+          "file": "game/accepted/library/include/game/map_unit.h",
+          "sha256": "779663EFAC7DA1A6F8F5A697F0C16E9632F9F3382DDC63595C771F6E5DB7527F"
+        }
+      ],
       "parts": [
         {
           "start": 1213636,
@@ -974,8 +797,7 @@
     {
       "name": "map_unit_step_toward_target",
       "source": "game/movement/map_unit_step_toward_target.c",
-      "sha256": "1874b5078b712b012aa770eba023be2b2ea586dc44b13afbda615a8aae2eded5",
-      "capacity": false,
+      "sha256": "43d1911f0b1a14249defb491751f90a18d8480335737f85c232769eff4d5f2a9",
       "originalSource": "game/accepted/library/src/overlays/descriptor_07/map_unit_legion_movement.c",
       "originalSha256": "CB129AE90DA4DE6D60BAC100D9A5A1B6FB1E4B7958EB72E6CDB0449F4E8DA35B",
       "bindings": {
@@ -999,6 +821,16 @@
           "path": "include/game/ovl03_terrain_height.h",
           "file": "game/accepted/library/include/game/ovl03_terrain_height.h",
           "sha256": "9E84F982EB69474BB739F411DBA23996FEC477417C1011B0F48A0AF895CA322A"
+        },
+        {
+          "path": "include/common/types.h",
+          "file": "game/accepted/library/include/common/types.h",
+          "sha256": "943133AAE4A5A2DF5FC41F480D969DF1DAD701C2C238B70E2DB42E168C922AB7"
+        },
+        {
+          "path": "include/game/map_unit.h",
+          "file": "game/accepted/library/include/game/map_unit.h",
+          "sha256": "779663EFAC7DA1A6F8F5A697F0C16E9632F9F3382DDC63595C771F6E5DB7527F"
         }
       ],
       "parts": [
@@ -1014,8 +846,7 @@
     {
       "name": "func_0012C788",
       "source": "game/movement/func_0012C788.c",
-      "sha256": "1c5f58e8c7f0545fb3cb8963c409e2e8d6ea249556b00d2073c71d9e5311562d",
-      "capacity": false,
+      "sha256": "b2138cc97c8b231d6f5767b52ef434569c123a98c037dcb91914b586758b7965",
       "originalSource": "game/accepted/library/src/overlays/descriptor_07/map_unit_legion_movement.c",
       "originalSha256": "CB129AE90DA4DE6D60BAC100D9A5A1B6FB1E4B7958EB72E6CDB0449F4E8DA35B",
       "bindings": {
@@ -1072,8 +903,7 @@
     {
       "name": "func_0012D170",
       "source": "game/movement/func_0012D170.c",
-      "sha256": "04636f2c22ef7abcb7c88afda931cb20cd1f47b2424b297142828deabe475c0e",
-      "capacity": false,
+      "sha256": "342fd135fb9bf7a5ac0b71ba39ee10d426ac0c897f8e95650739c56f938451b1",
       "originalSource": "game/accepted/library/src/overlays/descriptor_07/map_unit_legion_movement.c",
       "originalSha256": "CB129AE90DA4DE6D60BAC100D9A5A1B6FB1E4B7958EB72E6CDB0449F4E8DA35B",
       "bindings": {
@@ -1134,8 +964,7 @@
     {
       "name": "func_0012D6FC",
       "source": "game/movement/func_0012D6FC.c",
-      "sha256": "ad753c5534b3289363ed139e9d5b1609b4ef057e139b69fd0c86bbd10ba7accf",
-      "capacity": false,
+      "sha256": "3d9231d12a4251a3aa289fc6161a960789691491a25a3412ec45e10b222e294d",
       "originalSource": "game/accepted/library/src/overlays/descriptor_07/map_unit_legion_movement.c",
       "originalSha256": "CB129AE90DA4DE6D60BAC100D9A5A1B6FB1E4B7958EB72E6CDB0449F4E8DA35B",
       "bindings": {
@@ -1154,7 +983,18 @@
         "func_00107D60": 2149266976,
         "func_0011AECC": 2149345164
       },
-      "headers": [],
+      "headers": [
+        {
+          "path": "include/common/types.h",
+          "file": "game/accepted/library/include/common/types.h",
+          "sha256": "943133AAE4A5A2DF5FC41F480D969DF1DAD701C2C238B70E2DB42E168C922AB7"
+        },
+        {
+          "path": "include/game/map_unit.h",
+          "file": "game/accepted/library/include/game/map_unit.h",
+          "sha256": "779663EFAC7DA1A6F8F5A697F0C16E9632F9F3382DDC63595C771F6E5DB7527F"
+        }
+      ],
       "parts": [
         {
           "start": 1234684,
@@ -1168,12 +1008,22 @@
     {
       "name": "func_00146094",
       "source": "game/movement/func_00146094.c",
-      "sha256": "8a8b220d5917c259e3a6103db6db7d52ab49c67da021c59d2ac822347965e9d9",
-      "capacity": false,
+      "sha256": "ff4d3e2e6413fdcac74a4ddfa677015eb6fc6fce9129fb3814c27148a894115d",
       "originalSource": "game/accepted/library/src/overlays/descriptor_08/tu_00145eb0.c",
       "originalSha256": "E633C46394A37109C9F5F4A40962AC065684F76513DE73D5A34B2BDA2DE810B5",
       "bindings": {},
-      "headers": [],
+      "headers": [
+        {
+          "path": "include/common/types.h",
+          "file": "game/accepted/library/include/common/types.h",
+          "sha256": "943133AAE4A5A2DF5FC41F480D969DF1DAD701C2C238B70E2DB42E168C922AB7"
+        },
+        {
+          "path": "include/game/map_unit.h",
+          "file": "game/accepted/library/include/game/map_unit.h",
+          "sha256": "779663EFAC7DA1A6F8F5A697F0C16E9632F9F3382DDC63595C771F6E5DB7527F"
+        }
+      ],
       "parts": [
         {
           "start": 1335444,
@@ -1186,9 +1036,8 @@
     },
     {
       "name": "func_001960A8",
-      "source": "game/movement/func_001960A8.c",
-      "sha256": "04ac448d220d4b3b5f0e58e0967e053ed8aab7c204071944ddcc3bafdc91e184",
-      "capacity": false,
+      "source": "game/scenarios/capacity/func_001960A8.c",
+      "sha256": "a927a209b27edc612981be37334ff33b70e74f2dad0ee48d59b3289cf027b68d",
       "originalSource": "game/accepted/library/src/overlays/scenario/loader_00195410/scenario_stage_setup.c",
       "originalSha256": "0175C3E8A60F504033FB4D0B368617FC55793BA5962A5B0B205290B43C3A85A8",
       "bindings": {
@@ -1213,34 +1062,9 @@
         "D_801936AC": 2149136044,
         "D_801F0E18": 2149518872,
         "D_801F0E19": 2149518873,
-        "D_801F0E1A": 2149518874,
-        "D_801F0E1B": 2149518875,
-        "D_801F0E1C": 2149518876,
-        "D_801F0E1D": 2149518877,
-        "D_801F0E1E": 2149518878,
-        "D_801F0E1F": 2149518879,
-        "D_801F0E20": 2149518880,
-        "D_801F0E21": 2149518881,
-        "D_801F0E22": 2149518882,
         "D_801F0EBA": 2149519034,
         "D_801F0EBE": 2149519038,
         "D_801F0EBF": 2149519039,
-        "D_801F0EC0": 2149519040,
-        "D_801F0EC1": 2149519041,
-        "D_801F0EC2": 2149519042,
-        "D_801F0EC3": 2149519043,
-        "D_801F0EC4": 2149519044,
-        "D_801F0EC5": 2149519045,
-        "D_801F0EC6": 2149519046,
-        "D_801F0EC7": 2149519047,
-        "D_801F0EC8": 2149519048,
-        "D_801F0EC9": 2149519049,
-        "D_801F0ECA": 2149519050,
-        "D_801F0ECB": 2149519051,
-        "D_801F0ECC": 2149519052,
-        "D_801F0ECD": 2149519053,
-        "D_801F0ECE": 2149519054,
-        "D_801F0ECF": 2149519055,
         "func_00130794": 2149433428,
         "g_player_soldier_pool": 2149126016,
         "memset_00023780": 2148086656,
@@ -1257,41 +1081,9 @@
         "g_map_unit_pool": 2149519488,
         "g_map_unit_ptrs": 2149518512,
         "D_8018A9F2": 2149100018,
-        "D_80187C64": 2149088356,
-        "D_801953F2": 2149143538,
-        "D_80190F82": 2149126018,
-        "D_80187CA1": 2149088417,
-        "D_802172D0_copy_a": 2149675728,
-        "D_80195560_copy": 2149143904,
-        "D_80195571": 2149143921,
-        "D_80195572": 2149143922,
-        "D_80195573": 2149143923,
         "character_init_stats_to_level": 2148987164,
-        "D_8019558A": 2149143946,
-        "D_8019558C": 2149143948,
-        "D_8019558E": 2149143950,
-        "D_80195590": 2149143952,
-        "D_80195592": 2149143954,
-        "D_80195593": 2149143955,
-        "D_80187CA1_second": 2149088417,
-        "D_802172D0_copy_b": 2149675728,
-        "D_80193BC0_copy": 2149137344,
-        "D_80193BD1": 2149137361,
-        "D_801F1035_second": 2149519413,
-        "D_80193BD2": 2149137362,
-        "D_80193BD3": 2149137363,
-        "D_801F2700": 2149525248,
-        "D_801F0D28": 2149518632,
-        "D_801969B9": 2149149113,
         "func_0005c110": 2149081616,
-        "D_801F0D98": 2149518744,
-        "D_8018F481_check1": 2149119105,
-        "D_8018F481_check2": 2149119105,
-        "D_8018F481_check3": 2149119105,
-        "D_8018F481_check4": 2149119105,
         "func_001957D0": 2149667648,
-        "D_801971FC": 2149151228,
-        "D_80197207": 2149151239,
         "map_unit_init_from_squad": 2149404476,
         "func_0012EA80_row": 2149425984,
         "D_800E7AB9": 2148432569,
@@ -1299,42 +1091,26 @@
         "func_0012EA80": 2149425984,
         "func_000F315C": 2149213180,
         "func_801CC480": 2149368960,
-        "D_801971F1": 2149151217,
         "func_00121DA8": 2149373544,
         "func_00195D9C": 2149669132,
-        "D_8019367C": 2149135996,
-        "D_801969BA": 2149149114,
-        "D_801969BF": 2149149119,
-        "D_801969BB": 2149149115,
-        "D_801969BC": 2149149116,
-        "D_801969BD": 2149149117,
-        "D_801969BE": 2149149118,
-        "D_801969C0": 2149149120,
         "stage_legion_get_movement_type": 2149403252,
-        "D_801969C1": 2149149121,
         "func_0012E8EC": 2149425580,
-        "D_801969C2": 2149149122,
-        "D_80190F81": 2149126017,
-        "D_801971FD": 2149151229,
         "func_00130E60": 2149435168,
-        "D_801971F2": 2149151218,
         "inventory_add_and_equip_equipment": 2149438480,
-        "D_80187C42": 2149088322,
-        "D_80187C44": 2149088324,
-        "D_80187C46": 2149088326,
-        "D_80187C48": 2149088328,
-        "D_80193BEA": 2149137386,
-        "D_80193BEC": 2149137388,
-        "D_80193BEE": 2149137390,
-        "D_80193BF0": 2149137392,
         "D_802172BC": 2149675708,
-        "D_80193C09": 2149137417,
         "character_assign_name": 2148973856,
         "func_00128E80": 2149402432,
+        "stage_rebuild_character_recovery_exclusions": 2149402432,
+        "map_unit_count_legion_squads": 2149425580,
         "stage_is_id_3f_to_42": 2149433428,
         "scenario_init_squad_items_from_presets": 2149669132,
-        "map_unit_count_legion_squads": 2149425580,
-        "stage_rebuild_character_recovery_exclusions": 2149402432
+        "g_class_records": 2149088276,
+        "lc_initial_name": 2149675728,
+        "lc_stage_bounds": 2149518744,
+        "lc_stage_clock_hour": 2149149228,
+        "lc_stage_resources": 2148432528,
+        "lc_stage_resource_keys": 2149519332,
+        "lc_stage_drops": 2149136056
       },
       "headers": [
         {
@@ -1386,6 +1162,11 @@
           "path": "include/game/unit_record_lookup.h",
           "file": "game/accepted/library/include/game/unit_record_lookup.h",
           "sha256": "D46AC68224C7558486740C95BE7A6300D2DF187538ABE3D737D97A89298C22F5"
+        },
+        {
+          "path": "include/game/map_unit.h",
+          "file": "game/accepted/library/include/game/map_unit.h",
+          "sha256": "779663EFAC7DA1A6F8F5A697F0C16E9632F9F3382DDC63595C771F6E5DB7527F"
         }
       ],
       "parts": [
@@ -1396,227 +1177,13 @@
           "sha256": "9c56d2edc784bce4b789a3a5fe3a0226c10f9ec60cdd90dd27a2a41c834f46f6",
           "entry": "func_001960A8"
         }
-      ]
-    },
-    {
-      "name": "func_001960A8",
-      "source": "game/movement/func_001960A8-capacity.c",
-      "sha256": "381d4115c9d9583e21995be8a449a8c12be3d1a9615dac91556a37963cbc87a0",
-      "capacity": true,
-      "originalSource": "game/accepted/library/src/overlays/scenario/loader_00195410/scenario_stage_setup.c",
-      "originalSha256": "0175C3E8A60F504033FB4D0B368617FC55793BA5962A5B0B205290B43C3A85A8",
-      "bindings": {
-        "D_800E7AC6": 2148432582,
-        "D_8018F481": 2149119105,
-        "D_801E7E16": 2149482006,
-        "boot_command_stream_dispatch": 2147980172,
-        "D_801F0FE2": 2149519330,
-        "D_801F1024": 2149519396,
-        "D_801F1004": 2149519364,
-        "D_801F1014": 2149519380,
-        "boot_command_stream_resource_node_dispatch": 2147980824,
-        "D_801F1035": 2149519413,
-        "D_801F1036": 2149519414,
-        "D_801F1037": 2149519415,
-        "g_stage_clock_hour": 2149149228,
-        "D_80196A2F": 2149149231,
-        "g_stage_clock_minute": 2149149230,
-        "D_801F0E0C": 2149518860,
-        "D_801F0E0D": 2149518861,
-        "D_80196AA4": 2149149348,
-        "D_801936AC": 2149136044,
-        "D_801F0E18": 2149518872,
-        "D_801F0E19": 2149518873,
-        "D_801F0E1A": 2149518874,
-        "D_801F0E1B": 2149518875,
-        "D_801F0E1C": 2149518876,
-        "D_801F0E1D": 2149518877,
-        "D_801F0E1E": 2149518878,
-        "D_801F0E1F": 2149518879,
-        "D_801F0E20": 2149518880,
-        "D_801F0E21": 2149518881,
-        "D_801F0E22": 2149518882,
-        "D_801F0EBA": 2149519034,
-        "D_801F0EBE": 2149519038,
-        "D_801F0EBF": 2149519039,
-        "D_801F0EC0": 2149519040,
-        "D_801F0EC1": 2149519041,
-        "D_801F0EC2": 2149519042,
-        "D_801F0EC3": 2149519043,
-        "D_801F0EC4": 2149519044,
-        "D_801F0EC5": 2149519045,
-        "D_801F0EC6": 2149519046,
-        "D_801F0EC7": 2149519047,
-        "D_801F0EC8": 2149519048,
-        "D_801F0EC9": 2149519049,
-        "D_801F0ECA": 2149519050,
-        "D_801F0ECB": 2149519051,
-        "D_801F0ECC": 2149519052,
-        "D_801F0ECD": 2149519053,
-        "D_801F0ECE": 2149519054,
-        "D_801F0ECF": 2149519055,
-        "func_00130794": 2149433428,
-        "g_player_soldier_pool": 2149126016,
-        "memset_00023780": 2148086656,
-        "g_player_character_records": 2149137344,
-        "g_squad_records": 2149151216,
-        "g_legion_records": 2149149112,
-        "g_character_roster_order": 2149152528,
-        "g_army_squad_order": 2149152728,
-        "g_army_legion_order": 2149137072,
-        "g_item_inventory": 2149137088,
-        "g_equipment_inventory": 2149149440,
-        "g_scenario_soldier_pool": 2149143536,
-        "g_scenario_character_records": 2149143904,
-        "g_map_unit_pool": 2149519488,
-        "g_map_unit_ptrs": 2149518512,
-        "D_8018A9F2": 2149100018,
-        "D_80187C64": 2149088356,
-        "D_801953F2": 2149143538,
-        "D_80190F82": 2149126018,
-        "D_80187CA1": 2149088417,
-        "D_802172D0_copy_a": 2149675728,
-        "D_80195560_copy": 2149143904,
-        "D_80195571": 2149143921,
-        "D_80195572": 2149143922,
-        "D_80195573": 2149143923,
-        "character_init_stats_to_level": 2148987164,
-        "D_8019558A": 2149143946,
-        "D_8019558C": 2149143948,
-        "D_8019558E": 2149143950,
-        "D_80195590": 2149143952,
-        "D_80195592": 2149143954,
-        "D_80195593": 2149143955,
-        "D_80187CA1_second": 2149088417,
-        "D_802172D0_copy_b": 2149675728,
-        "D_80193BC0_copy": 2149137344,
-        "D_80193BD1": 2149137361,
-        "D_801F1035_second": 2149519413,
-        "D_80193BD2": 2149137362,
-        "D_80193BD3": 2149137363,
-        "D_801F2700": 2149525248,
-        "D_801F0D28": 2149518632,
-        "D_801969B9": 2149149113,
-        "func_0005c110": 2149081616,
-        "D_801F0D98": 2149518744,
-        "D_8018F481_check1": 2149119105,
-        "D_8018F481_check2": 2149119105,
-        "D_8018F481_check3": 2149119105,
-        "D_8018F481_check4": 2149119105,
-        "func_001957D0": 2149667648,
-        "D_801971FC": 2149151228,
-        "D_80197207": 2149151239,
-        "map_unit_init_from_squad": 2149404476,
-        "func_0012EA80_row": 2149425984,
-        "D_800E7AB9": 2148432569,
-        "func_000F3428": 2149213896,
-        "func_0012EA80": 2149425984,
-        "func_000F315C": 2149213180,
-        "func_801CC480": 2149368960,
-        "D_801971F1": 2149151217,
-        "func_00121DA8": 2149373544,
-        "func_00195D9C": 2149669132,
-        "D_8019367C": 2149135996,
-        "D_801969BA": 2149149114,
-        "D_801969BF": 2149149119,
-        "D_801969BB": 2149149115,
-        "D_801969BC": 2149149116,
-        "D_801969BD": 2149149117,
-        "D_801969BE": 2149149118,
-        "D_801969C0": 2149149120,
-        "stage_legion_get_movement_type": 2149403252,
-        "D_801969C1": 2149149121,
-        "func_0012E8EC": 2149425580,
-        "D_801969C2": 2149149122,
-        "D_80190F81": 2149126017,
-        "D_801971FD": 2149151229,
-        "func_00130E60": 2149435168,
-        "D_801971F2": 2149151218,
-        "inventory_add_and_equip_equipment": 2149438480,
-        "D_80187C42": 2149088322,
-        "D_80187C44": 2149088324,
-        "D_80187C46": 2149088326,
-        "D_80187C48": 2149088328,
-        "D_80193BEA": 2149137386,
-        "D_80193BEC": 2149137388,
-        "D_80193BEE": 2149137390,
-        "D_80193BF0": 2149137392,
-        "D_802172BC": 2149675708,
-        "D_80193C09": 2149137417,
-        "character_assign_name": 2148973856,
-        "func_00128E80": 2149402432,
-        "stage_is_id_3f_to_42": 2149433428,
-        "scenario_init_squad_items_from_presets": 2149669132,
-        "map_unit_count_legion_squads": 2149425580,
-        "stage_rebuild_character_recovery_exclusions": 2149402432
-      },
-      "headers": [
-        {
-          "path": "include/common/types.h",
-          "file": "game/accepted/library/include/common/types.h",
-          "sha256": "943133AAE4A5A2DF5FC41F480D969DF1DAD701C2C238B70E2DB42E168C922AB7"
-        },
-        {
-          "path": "include/game/army_records.h",
-          "file": "game/accepted/library/include/game/army_records.h",
-          "sha256": "A8ED68F41E871042C5B1193BCFE30FD5A15A4C0182C86224ACD6C5EB3D874AD6"
-        },
-        {
-          "path": "include/game/battle_clash.h",
-          "file": "game/accepted/library/include/game/battle_clash.h",
-          "sha256": "559116428F5C2B42F6E65CE4C228ED94B12FD5322BEB2AAB9453DE0796F92FF0"
-        },
-        {
-          "path": "include/game/boot_command_stream.h",
-          "file": "game/accepted/library/include/game/boot_command_stream.h",
-          "sha256": "8C9271B42F27FEFF106401C5B6A2A2938A41CFDFE45AE3F2202284D5FCFDC6F5"
-        },
-        {
-          "path": "include/game/character_record.h",
-          "file": "game/accepted/library/include/game/character_record.h",
-          "sha256": "B38389B17C75F007C8AF1CD336AEB18DF98C8C3D910290C2DA9D470EBC9DEDC5"
-        },
-        {
-          "path": "include/game/character_template.h",
-          "file": "game/accepted/library/include/game/character_template.h",
-          "sha256": "04FE027AAB5703CAC223B0D6A1580D5933B2140190BD14C8C2F526925741E652"
-        },
-        {
-          "path": "include/game/ovl03_terrain_height.h",
-          "file": "game/accepted/library/include/game/ovl03_terrain_height.h",
-          "sha256": "9E84F982EB69474BB739F411DBA23996FEC477417C1011B0F48A0AF895CA322A"
-        },
-        {
-          "path": "include/game/record_name_selection.h",
-          "file": "game/accepted/library/include/game/record_name_selection.h",
-          "sha256": "9DB764E109437D22D232D45B014D837034899862BA0902463948031EF15D135A"
-        },
-        {
-          "path": "include/game/stage_map_site.h",
-          "file": "game/accepted/library/include/game/stage_map_site.h",
-          "sha256": "69EDF712B4B797D5F506095DF3CAD1D66A5A9A038B2E5052468591BD2ABA7C93"
-        },
-        {
-          "path": "include/game/unit_record_lookup.h",
-          "file": "game/accepted/library/include/game/unit_record_lookup.h",
-          "sha256": "D46AC68224C7558486740C95BE7A6300D2DF187538ABE3D737D97A89298C22F5"
-        }
       ],
-      "parts": [
-        {
-          "start": 1663144,
-          "size": 5776,
-          "address": 2149669912,
-          "sha256": "9c56d2edc784bce4b789a3a5fe3a0226c10f9ec60cdd90dd27a2a41c834f46f6",
-          "entry": "func_001960A8"
-        }
-      ]
+      "shared": true
     },
     {
       "name": "func_0021D7F0",
       "source": "game/movement/func_0021D7F0.c",
-      "sha256": "205dc0951b6f4ad5dd00fdb793e05fd47585d30f896244d2b169c67242e80028",
-      "capacity": false,
+      "sha256": "40945770946e115ed0788b6f1647e5cf548acc800912350fcc5be66bde045c05",
       "originalSource": "game/accepted/library/src/battle/func_0021D7F0.c",
       "originalSha256": "3297D8641041F3B28EA67CF72D20EBB30D5E50F87DB692F9C7B3922F2319BFDE",
       "bindings": {
@@ -1691,8 +1258,7 @@
     {
       "name": "func_0021E50C",
       "source": "game/movement/func_0021E50C.c",
-      "sha256": "53f0ddbc8cdac79ba6d7d4dd46c764e2467de335e303cd2acb8f455e6d3064e4",
-      "capacity": false,
+      "sha256": "d5c241dc0ccc9946160de0cdb2787b9c440ca436b49a43dbf0fd687a138dbc56",
       "originalSource": "game/accepted/library/src/battle/func_0021E50C.c",
       "originalSha256": "61636F8F2057C664FF511FDEDB4EBC0EB4AC96275A1B10B72D43254612E6971B",
       "bindings": {

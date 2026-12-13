@@ -231,16 +231,21 @@ function main(args) {
       'rebuild/capacity_runtime.cpp', owner.adaptedSource);
   }
   const embeddedAssembly = [], embeddedByFile = {};
-  for (const file of ['capacity-predicates.json', 'capacity-extra.json']) {
-    const source = 'game/scenarios/' + file;
-    embeddedByFile[file] = 0;
-    if (!fs.existsSync(path.join(native, source))) continue;
-    for (const site of read(path.join(native, source)).patches) {
-      if (!site.source || site.cSource || site.language === 'c') continue;
-      embeddedByFile[file]++;
-      embeddedAssembly.push({file: source, name: site.name, start: site.hook ?? site.site});
-      check(site.name, site.hook ?? site.site, site.expected.length * 4, 'extension-hook',
-        'rebuild/capacity_runtime.cpp', source);
+  const gameFiles = files(path.join(native, 'game'));
+  const capacityCatalog = 'scenarios/capacity/patches.json';
+  const capacitySources = require('./lib/capacity-patches.cjs').patches();
+  for (const owner of game(capacityCatalog).owners) {
+    if (!capacitySources[owner.start]) throw Error('Missing capacity C member ' + owner.symbol);
+    check(owner.symbol, owner.start, owner.size, 'adapted-c',
+      'rebuild/capacity_runtime.cpp', 'tools/lib/capacity-patches.cjs');
+  }
+  // Detect reintroduced assembly payloads independently of catalog filenames.
+  for (const file of gameFiles.filter(f => /[\\/]scenarios[\\/]capacity.*\.json$/i.test(f))) {
+    const data = read(file);
+    for (const site of [...(data.patches || []), ...(data.owners || [])]) {
+      if (typeof site.source !== 'string' || !/^\s*\.(?:set|text|globl|ent|word)\b/m.test(site.source)) continue;
+      embeddedByFile[file] = (embeddedByFile[file] || 0) + 1;
+      embeddedAssembly.push({file, name: site.name, start: site.hook ?? site.site});
     }
   }
 
@@ -252,14 +257,12 @@ art/animation-override-entry.s art/animation-override-hook.s art/animation-overr
 art/animation-override-mode-return.s art/animation-override-return.s
 encounters/custom-sites.s encounters/dispatcher-hook-0.s encounters/dispatcher-hook-1.s
 encounters/dispatcher-hook-2.s encounters/rewards-hook-0.s
- scenarios/capacity-battle-fields.s scenarios/capacity-battle-hp.s
-scenarios/capacity-battle-type.s tools/alignment-bootstrap.s
+ tools/alignment-bootstrap.s
 tools/alignment-module.s tools/alignment-templates.s tools/chaos-bootstrap.s tools/chaos-continuation.s
 tools/chaos-module.s tools/chaos-title-list.s tools/display-hook.s tools/high-attack-bootstrap.s tools/high-attack-continuation.s
 tools/high-attack-hooks.s tools/high-attack-module.s tools/luck-bootstrap.s tools/luck-module.s
 tools/luck-templates.s `.split(/\s+/));
   const whole = new Set(checks.map(row => row.source).filter(value => value.endsWith('.s')).map(value => value.slice(5)));
-  const gameFiles = files(path.join(native, 'game'));
   const assembly = gameFiles.filter(file => /\.s$/i.test(file)).map(file => {
     const relative = path.relative(path.join(native, 'game'), file).replaceAll('\\', '/');
     return {file: 'game/' + relative, sha256: digest(fs.readFileSync(file)),
@@ -290,11 +293,7 @@ tools/luck-templates.s `.split(/\s+/));
   const hooksWithC = checks.filter(row => row.selection === 'extension-hook' && row.alternatives.length);
   const unknown = assembly.filter(row => row.classification === 'unclassified');
   const highAttackReferences = highAttackTable();
-  const capacityHooks = checks.filter(row => row.selection === 'extension-hook' &&
-    row.consumer === 'rebuild/capacity_runtime.cpp');
-  const coveredCapacityHooks = capacityHooks.filter(row => row.alternatives.length);
   const deferredGroups = [
-    {name: 'Expanded capacity', reason: `${coveredCapacityHooks.length} of ${capacityHooks.length} entry/return hooks overlap accepted C. Compiler-derived settlement data relocations are preserved separately.`},
     {name: 'High Attack and animation overrides', reason: 'Animation overrides share constructor 0021CBC4 and its fixed register/continuation contract.'}
   ];
   const result = {generator: 'native/tools/audit-source-selection.cjs',
@@ -317,7 +316,7 @@ tools/luck-templates.s `.split(/\s+/));
     console.log('Assembly ledger');
     console.log(`  Game .s files: ${ledger.assemblyFiles} (${unknown.length} unclassified)`);
     const records = Object.entries(embeddedByFile).map(([file, n]) => `${file} ${n}`).join(', ');
-    console.log(`  Embedded capacity assembly records: ${ledger.embeddedRecords} (${records})`);
+    console.log(`  Embedded capacity assembly records: ${ledger.embeddedRecords}${records ? ' (' + records + ')' : ''}`);
     console.log(`  Inline asm sites: ${ledger.inlineSites} (${ledger.editorInline} Editor, ${upstreamInline} verified Decomp)`);
     console.log(`  assembleOwner calls: ${callSites.length} (${ledger.editorCalls} Editor, ${ledger.cliCalls} user CLI patch.put)`);
     console.log(`  Editor total: ${ledger.editorTotal} | All game sources including upstream: ${ledger.editorTotal + upstreamInline}`);

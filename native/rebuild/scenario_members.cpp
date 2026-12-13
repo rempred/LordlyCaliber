@@ -1,6 +1,9 @@
 #include "rebuild/scenario_members.h"
 #include "engine/scenario_member_runtime.h"
+#include "rebuild/tu_patch_compiler.h"
 #include <QFile>
+#include <QJsonObject>
+#include <QMap>
 namespace lordly {
 QByteArray rebuildScenarioMembers(const Rom &rom, const Compiler &compiler, const QString &directory) {
     if (scenarioMemberRuntimeInstalled(rom)) return rom.bytes();
@@ -19,8 +22,10 @@ QByteArray rebuildScenarioMembers(const Rom &rom, const Compiler &compiler, cons
     QMap<QString, quint32> symbols;
     const auto definitions = owner["symbols"].toObject();
     for (auto it = definitions.begin(); it != definitions.end(); ++it) symbols[it.key()] = quint32(it.value().toDouble());
-    if (classes) symbols["lc_classes"] = classes->layout.records;
-    const auto module = compiler.compileModule(source, directory, "scenario_member", quint32(owner["address"].toDouble()), {}, symbols);
+    if (classes) symbols["g_class_records"] = classes->layout.records;
+    const auto headers = gameHeaders({"common/types.h", "game/character_record.h", "game/army_records.h"});
+    const auto module = compiler.compileModule(source, directory, "scenario_member",
+                                               quint32(owner["address"].toDouble()), headers, symbols);
     const auto code = module.fitOwner(size);
     auto image = rom.bytes();
     image.replace(at, size, code);

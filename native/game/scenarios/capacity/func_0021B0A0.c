@@ -3,6 +3,8 @@
  * Enemy tagged handles; player behavior and other fields preserved.
  */
 #include "enemy-capacity.h"
+#include "game/battle_clash.h"
+#include "game/character_record.h"
 extern unsigned short lc_enemy_soldier_max_hp;
 #include "game/battle_scene.h"
 #include "game/battle_scene_steps.h"
@@ -48,16 +50,16 @@ void func_0021B0A0(void)
         if ((actor != 0) && (battle_actor_has_flag_12(actor) == 0) &&
             (actor->member_index != 0)) {
             if (battle_actor_is_side_zero(actor) != 0) {
-                squad_source_index = *(u8 *)0x801976DC;
+                squad_source_index = g_battle_side0_source.squad_index;
                 uses_army_roster = squad_source_index < 0x1E;
             } else {
-                squad_source_index = *(u8 *)0x801976E8;
+                squad_source_index = g_battle_side1_source.squad_index;
                 uses_army_roster = squad_source_index < 0x1E;
             }
             if (uses_army_roster != 0) {
                 army_member_index = actor->member_index;
                 if (army_member_index < 0x64U) {
-                    *(u16 *)((s8 *)((army_member_index * 0x38) + 0x80190000) + 0x3BD8) =
+                    g_player_character_records[army_member_index].record.hp =
                         actor->hp;
                 } else {
                     army_special_member_hp[army_member_index] =

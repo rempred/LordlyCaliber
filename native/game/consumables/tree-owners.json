@@ -5,7 +5,7 @@
       "name": "func_000c4650",
       "source": "consumables/tree-func_000c4650.c",
       "sourcePath": "src/ui/dma_00087200/army_org_selection_flags.c",
-      "sourceSha256": "9552f4a067a3a8f31fa594356cb9200d869875ad6cc51233013dd92889b24bf1",
+      "sourceSha256": "ed2fb8b0ac841ceda3329813d9251fd88d63fc7ac307fa9f24d1a24084fbe0ed",
       "headers": [
         {
           "path": "include/common/types.h",
@@ -21,11 +21,6 @@
           "path": "include/game/member_sprite_count.h",
           "file": "game/accepted/library/include/game/member_sprite_count.h",
           "sha256": "FBE865C1BACF4A3704A14BA9C988ACCD12CE62D6AA36B7E83F43C1A4316F70FE"
-        },
-        {
-          "path": "include/game/scenario_item_views.h",
-          "file": "game/accepted/library/include/game/scenario_item_views.h",
-          "sha256": "843D78AE224171990DC2A816391087382E9F11E93E663B5454145276E3917710"
         }
       ],
       "address": 2149415920,
@@ -85,7 +80,7 @@
       "name": "func_000c9850",
       "source": "consumables/tree-func_000c9850.c",
       "sourcePath": "src/ui/dma_00087200/army_org_menu_input_and_inventory.c",
-      "sourceSha256": "06747b46e1ba649ef731dcdc5af76ea741ae964aa73db85c28e321b6f81d26fa",
+      "sourceSha256": "15c8338b6c0f55175e504604a8b9d0a29fe16c70f4d220f02f8c34449466b82b",
       "headers": [
         {
           "path": "include/common/types.h",
@@ -111,11 +106,6 @@
           "path": "include/game/ovl00_image.h",
           "file": "game/accepted/library/include/game/ovl00_image.h",
           "sha256": "8E31CEA2D8E1C0116F8310656ED871555837EE92D382BBD008995BB72243DED3"
-        },
-        {
-          "path": "include/game/scenario_item_views.h",
-          "file": "game/accepted/library/include/game/scenario_item_views.h",
-          "sha256": "843D78AE224171990DC2A816391087382E9F11E93E663B5454145276E3917710"
         }
       ],
       "address": 2149436912,
@@ -230,7 +220,7 @@
       "name": "func_001AD8CC",
       "source": "consumables/tree-func_001ad8cc.c",
       "sourcePath": "src/overlays/scenario/loader_001a9290/scenario_item_use_and_map_rewards.c",
-      "sourceSha256": "a881571873b9619b259a7d0c5b49fd716510c34ebf62621b3c2f540eba1ba8a9",
+      "sourceSha256": "76a8e0fab14ffacae08934dbb6c633d9b130db159ba1334b714c2cae62ba4394",
       "headers": [
         {
           "path": "include/common/types.h",
@@ -241,11 +231,6 @@
           "path": "include/game/member_sprite_count.h",
           "file": "game/accepted/library/include/game/member_sprite_count.h",
           "sha256": "FBE865C1BACF4A3704A14BA9C988ACCD12CE62D6AA36B7E83F43C1A4316F70FE"
-        },
-        {
-          "path": "include/game/scenario_item_views.h",
-          "file": "game/accepted/library/include/game/scenario_item_views.h",
-          "sha256": "843D78AE224171990DC2A816391087382E9F11E93E663B5454145276E3917710"
         }
       ],
       "address": 2149684668,
@@ -304,7 +289,7 @@
       "name": "func_001AD0E4",
       "source": "consumables/tree-func_001ad0e4.c",
       "sourcePath": "src/overlays/scenario/loader_001a9290/scenario_item_use_and_map_rewards.c",
-      "sourceSha256": "0a96a9721c2813b9cf2e9d91dcf1f7a089649168051f2f1825dfa616a731f51a",
+      "sourceSha256": "9a0f3cd08749d08dbe4c58dd47cd6c41f887aece556ee0a1ae37fbcb06e8e154",
       "headers": [
         {
           "path": "include/common/types.h",
@@ -315,11 +300,6 @@
           "path": "include/game/member_sprite_count.h",
           "file": "game/accepted/library/include/game/member_sprite_count.h",
           "sha256": "FBE865C1BACF4A3704A14BA9C988ACCD12CE62D6AA36B7E83F43C1A4316F70FE"
-        },
-        {
-          "path": "include/game/scenario_item_views.h",
-          "file": "game/accepted/library/include/game/scenario_item_views.h",
-          "sha256": "843D78AE224171990DC2A816391087382E9F11E93E663B5454145276E3917710"
         }
       ],
       "address": 2149682644,
@@ -410,7 +390,7 @@
       "name": "func_001A9290",
       "source": "consumables/tree-func_001a9290.c",
       "sourcePath": "src/overlays/scenario/loader_001a9290/scenario_item_use_and_map_rewards.c",
-      "sourceSha256": "fbe0d54d8b5704b5712f41463a98f736c43566a432d0dcefe68be0d9f1326ef6",
+      "sourceSha256": "1a3802b6d1719e0b48ff478500d534a9dcde90e4550960808a9200ce3b33c4fd",
       "headers": [
         {
           "path": "include/common/types.h",
@@ -456,11 +436,6 @@
           "path": "include/game/scenario_1a9290.h",
           "file": "game/accepted/library/include/game/scenario_1a9290.h",
           "sha256": "3562590FBA06CF32545AF5E1DF1FCAA318CE1C59EE6973F6B03CD009A2B3347F"
-        },
-        {
-          "path": "include/game/scenario_item_views.h",
-          "file": "game/accepted/library/include/game/scenario_item_views.h",
-          "sha256": "843D78AE224171990DC2A816391087382E9F11E93E663B5454145276E3917710"
         },
         {
           "path": "include/game/stage_map_camera.h",

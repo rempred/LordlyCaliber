@@ -1,4 +1,8 @@
 #include "rebuild/movement_runtime.h"
+#include "rebuild/tu_patch_compiler.h"
+#include <QJsonObject>
+#include <QMap>
+#include <QVector>
 #include "engine/capacity_placement.h"
 #include "engine/class_data.h"
 #include "engine/game_rules.h"
@@ -89,27 +93,27 @@ MovementPlacement buildMovementRuntime(const MovementInput &input, quint32 addre
         QByteArray("#define LC_MOVE_COUNT ") + QByteArray::number(input.types.entries().size()) +
         "\n#define LC_MOVE_ROWS " + QByteArray::number(rows) + "\n#define LC_MOVE_CLASSES " +
         QByteArray::number(input.classCount) + "\n";
+    auto policyHeaders = gameHeaders({"common/types.h", "game/army_records.h", "game/character_record.h",
+                                      "game/class_entry.h"});
+    policyHeaders["movement_config.h"] = config;
+    policyHeaders["save-cache.h"] = read("game/movement/save-cache.h");
     auto policy = compiler.compileModule(
         read("game/movement/policy.c") + "\n" + read("game/movement/save-cache.c"), dir,
         "movement_policy", address + b.size(),
-        {{"movement_config.h", config}, {"save-cache.h", read("game/movement/save-cache.h")}},
+        policyHeaders,
         {{"lc_movement_kinds", address + kinds},
          {"lc_movement_rules", address + rules},
          {"lc_movement_speeds", address + speeds},
          {"lc_movement_priority", address + priority},
-         {"lc_movement_sources", relocate(0x801971f0)},
-         {"lc_movement_groups", relocate(0x801969b8)},
-         {"lc_movement_characters", relocate(0x80193bc0)},
-         {"lc_movement_records", relocate(0x80187c14)}},
+         {"g_squad_records", relocate(0x801971f0)},
+         {"g_legion_records", relocate(0x801969b8)},
+         {"g_player_character_records", relocate(0x80193bc0)},
+         {"g_class_records", relocate(0x80187c14)}},
         true);
     b += policy.bytes;
     align(b);
     const auto catalog =
         QJsonDocument::fromJson(read("game/movement/owners.json")).object()["owners"].toArray();
-    QSet<QString> variants;
-    for (const auto &v : catalog)
-        if (v.toObject()["capacity"].toBool())
-            variants.insert(v.toObject()["name"].toString());
     struct Hook {
         quint32 start, target;
     };
@@ -119,14 +123,13 @@ MovementPlacement buildMovementRuntime(const MovementInput &input, quint32 addre
     for (const auto &value : catalog) {
         const auto o = value.toObject();
         const auto name = o["name"].toString();
-        // This shared setup function also contains encounter rewards and image
-        // resource loads. Its movement-only block is composed below instead.
-        if (name.compare("func_00101DDC", Qt::CaseInsensitive) == 0) continue;
-        if (o["capacity"].toBool() != (input.capacity && variants.contains(name)))
-            continue;
-        const auto source = read(o["source"].toString());
+        auto source = read(o["source"].toString());
         if (sha256(source) != o["sha256"].toString().toLatin1())
             throw Error("Movement C source has changed: " + name);
+        if (o["shared"].toBool()) {
+            source.prepend("#define LC_MOVEMENT 1\nextern int lc_movement_rule(unsigned, unsigned);\n");
+            if (input.capacity) source.prepend("#define LC_ENEMY_CAPACITY 1\n");
+        }
         QMap<QString, QByteArray> headers{
             {"movement_config.h", QByteArray("#define LC_MOVE_COUNT ") +
                                       QByteArray::number(input.types.entries().size()) +
@@ -166,6 +169,8 @@ MovementPlacement buildMovementRuntime(const MovementInput &input, quint32 addre
         if(rawMovement)bindings["lc_movement_raw"]=rawMovement;
         // Capacity's maintained variant refers to its explicit expanded data.
         if (input.capacity) {
+            if (bindings.contains("lc_stage_drops"))
+                bindings["lc_stage_drops"] = input.bindings.value("lc_capacity_drops");
             bindings["lc_enemy_records"] = relocate(0x80195560);
             bindings["lc_enemy_sources"] = relocate(0x801971d0);
             bindings["lc_enemy_types"] = relocate(0x80195560) + 0x3400;
@@ -231,10 +236,11 @@ MovementPlacement buildMovementRuntime(const MovementInput &input, quint32 addre
     const auto gameRules=GameRules::load(input.source);
     for (const auto &name:{QString("fatigue"),QString("recovery")})
         if(!gameRules.unavailable(name).isEmpty())throw Error("Unrecognized movement " + name + " owner: " + gameRules.unavailable(name));
-    auto cycles=compiler.compileModule(read("game/movement/cycles.c"),dir,"movement_cycles",address+b.size(),{},
+    auto cycles=compiler.compileModule(read("game/movement/cycles.c"),dir,"movement_cycles",address+b.size(),
+        gameHeaders({"common/types.h", "game/army_records.h", "game/map_unit.h", "game/stage_site.h"}),
         {{"lc_movement_rule",policy.entries.value("lc_movement_rule")},
-         {"lc_cycle_sites",relocate(0x801951b0)},{"lc_cycle_groups",relocate(0x801969b8)},
-         {"lc_cycle_units",0x801f0cb0},{"lc_cycle_hour",0x801f0e0a},{"lc_cycle_pause",0x801f0de0},
+         {"g_stage_site_records",relocate(0x801951b0)},{"g_legion_records",relocate(0x801969b8)},
+         {"g_map_unit_ptrs",relocate(0x801f0cb0)},{"lc_cycle_hour",0x801f0e0a},{"lc_cycle_pause",0x801f0de0},
          {"lc_cycle_fatigue_period",0x801df2b2},{"lc_cycle_rest_period",0x801df16e},
          {"lc_cycle_has_item",0x801dcd40},{"lc_cycle_town_rest",0x801dd244},
          {"lc_cycle_group",0x801da228},{"lc_cycle_gain",0x801df34c},{"lc_cycle_recover",0x801df4a0}},true);

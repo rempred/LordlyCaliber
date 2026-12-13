@@ -1,14 +1,19 @@
-extern unsigned char lc_movement_kinds[];
-extern float lc_movement_speeds[];
-extern unsigned char lc_movement_rules[];
+#define LC_MOVEMENT_GAME 1
+#include "game/army_records.h"
+#include "game/character_record.h"
 #include "movement_config.h"
 #include "save-cache.h"
-extern unsigned char lc_movement_sources[],lc_movement_groups[],lc_movement_characters[];
-extern unsigned char lc_movement_records[],lc_movement_priority[];
-void lc_movement_refresh_saved(void) {
-    lc_refresh_movement_cache(lc_movement_sources,lc_movement_groups,lc_movement_characters,
-        lc_movement_records,LC_MOVE_CLASSES,lc_movement_priority,LC_MOVE_COUNT);
+
+extern u8 lc_movement_kinds[], lc_movement_rules[], lc_movement_priority[];
+extern float lc_movement_speeds[];
+
+void lc_movement_refresh_saved(void)
+{
+    lc_refresh_movement_cache((u8 *)g_squad_records, (u8 *)g_legion_records,
+                              (const u8 *)g_player_character_records, (const u8 *)g_class_records,
+                              LC_MOVE_CLASSES, lc_movement_priority, LC_MOVE_COUNT);
 }
+
 int lc_movement_kind(unsigned int id) {
     if (id >= 256) return 7;
     if (lc_movement_rules[id * 16 + 3]) return 1;

@@ -1,41 +1,76 @@
 #include "save-cache.h"
-/* Source byte24 and Legion byte9 are derived caches with three-bit retail save
- * fields. Rebuild them after unpacking; preserve the original packed layout.
- * Army aggregation follows BD154/43AD8: Soldiers use character0, and named
- * identities retain their linked record only while the current-class anchor matches.
- */
-static unsigned char choose(const unsigned char *values, unsigned int count,
-    const unsigned char *priority, unsigned int priority_count) {
-    unsigned int i,j;
-    for(i=0;i<priority_count;++i)for(j=0;j<count;++j)
-        if(values[j]==priority[i])return priority[i];
+#include "game/army_records.h"
+#include "game/class_entry.h"
+
+/* Only byte fields are shared with the desktop save reader. The N64 class
+ * record starts with a target pointer, so use Decomp's shifted ClassEntry
+ * view from the movement byte on both platforms. */
+#ifdef LC_MOVEMENT_GAME
+#include "game/character_record.h"
+typedef CharacterRecord56 SavedPlayer;
+#else
+typedef struct SavedPlayer {
+    struct {
+        u8 name[17], primary_class_id, secondary_class_id;
+        u8 remaining[37];
+    } record;
+} SavedPlayer;
+#endif
+
+static u8 choose(const u8 *values, unsigned count, const u8 *priority, unsigned priority_count)
+{
+    unsigned i, j;
+    for (i = 0; i < priority_count; ++i)
+        for (j = 0; j < count; ++j)
+            if (values[j] == priority[i]) return priority[i];
     return 7;
 }
-void lc_refresh_movement_cache(unsigned char *sources,unsigned char *groups,
-    const unsigned char *characters,const unsigned char *classes,unsigned int class_count,
-    const unsigned char *priority,unsigned int priority_count) {
-    unsigned int i,j;
-    for(i=0;i<30;++i){
-        unsigned char *source=sources+i*25;
-        unsigned char values[5];unsigned int count=0;int valid=1;
-        if(!source[1])continue;
-        for(j=0;j<5;++j){
-            unsigned int member=source[j+2],identity,current,selected;
-            const unsigned char *character;
-            if(!member)continue;
-            if(member>=100)member=0;
-            character=characters+member*56;identity=character[17];current=character[18];
-            if(identity>=class_count||current>=class_count){valid=0;break;}
-            selected=classes[identity*72+69]==current?identity:current;
-            values[count++]=classes[selected*72+44];
-        }
-        if(valid)source[24]=choose(values,count,priority,priority_count);
+
+static void refresh_squad(SquadRecord *squad, const SavedPlayer *characters,
+                          const ClassEntry *classes, unsigned class_count,
+                          const u8 *priority, unsigned priority_count)
+{
+    unsigned slot, count = 0;
+    u8 values[SQUAD_MEMBER_SLOT_COUNT];
+    if (!squad->flags) return;
+    for (slot = 0; slot < SQUAD_MEMBER_SLOT_COUNT; ++slot) {
+        unsigned member = squad->members[slot], identity, current;
+        if (!member) continue;
+        if (member >= 100) member = 0;
+        identity = characters[member].record.primary_class_id;
+        current = characters[member].record.secondary_class_id;
+        if (identity >= class_count || current >= class_count) return;
+        if (classes[identity].related_class_19 == current) current = identity;
+        values[count++] = classes[current].movement_type;
     }
-    for(i=0;i<10;++i){
-        unsigned char *group=groups+i*11;unsigned char values[5];unsigned int count=0;int valid=1;
-        /* Active player Legions have bit7 clear, unlike enemy groups. */
-        if((group[1]&0x81)!=1)continue;
-        for(j=0;j<5;++j){unsigned int member=group[j+2];if(member==255)continue;if(member>=30){valid=0;break;}values[count++]=sources[member*25+24];}
-        if(valid)group[9]=choose(values,count,priority,priority_count);
+    squad->field_18 = choose(values, count, priority, priority_count);
+}
+
+static void refresh_legion(LegionRecord *legion, const SquadRecord *squads,
+                           const u8 *priority, unsigned priority_count)
+{
+    unsigned slot, count = 0;
+    u8 values[SQUAD_MEMBER_SLOT_COUNT];
+    if ((legion->flags & 0x81) != 1) return;
+    for (slot = 0; slot < SQUAD_MEMBER_SLOT_COUNT; ++slot) {
+        unsigned member = legion->squads[slot];
+        if (member == 255) continue;
+        if (member >= SQUAD_RECORD_COUNT) return;
+        values[count++] = squads[member].field_18;
     }
+    legion->move_type = choose(values, count, priority, priority_count);
+}
+
+/* The two movement caches are wider than the three-bit retail save fields. */
+void lc_refresh_movement_cache(u8 *sources, u8 *groups, const u8 *characters, const u8 *classes,
+                               unsigned class_count, const u8 *priority, unsigned priority_count)
+{
+    unsigned i;
+    SquadRecord *squads = (SquadRecord *)sources;
+    LegionRecord *legions = (LegionRecord *)groups;
+    const ClassEntry *movement = (const ClassEntry *)(classes + 0x2c);
+    for (i = 0; i < SQUAD_RECORD_COUNT; ++i)
+        refresh_squad(&squads[i], (const SavedPlayer *)characters, movement, class_count, priority, priority_count);
+    for (i = 0; i < 10; ++i)
+        refresh_legion(&legions[i], squads, priority, priority_count);
 }

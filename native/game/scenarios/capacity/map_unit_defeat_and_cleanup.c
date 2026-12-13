@@ -3,6 +3,7 @@
  * Enemy tagged handles; player behavior and other fields preserved.
  */
 #include "enemy-capacity.h"
+#include "game/character_record.h"
 extern unsigned short lc_enemy_soldier_max_hp;
 #include "game/army_records.h"
 #include "game/map_unit.h"
@@ -49,11 +50,9 @@ void map_unit_defeat_and_cleanup(RuntimeUnit *unit)
                 g_player_soldier_hp_table[value] = 0;
         } else {
             if (FIELD(unit, u8, 4) >= 30) {
-                u8 *class_row = lc_enemy_characters[value];
-                *(u16 *)(class_row + 0x18) = 0;
+                g_scenario_character_records[value].hp = 0;
             } else {
-                u8 *class_row = (u8 *)0x80190000 + value * 56;
-                *(u16 *)(class_row + 0x3BD8) = 0;
+                g_player_character_records[value].record.hp = 0;
             }
         }
     }
@@ -72,7 +71,7 @@ void map_unit_defeat_and_cleanup(RuntimeUnit *unit)
                 offset = 0;
                 end = inventory + 160;
                 do {
-                    if (*(u16 *)((u8 *)0x80190000 + offset + 0x3AC0) == value) {
+                    if (*(u16 *)(g_item_inventory + offset) == value) {
                         if (*inventory != 0)
                             --*inventory;
                         break;

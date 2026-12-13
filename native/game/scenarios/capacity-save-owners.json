@@ -1289,7 +1289,7 @@
       "originalSource": "src/engine/mission_suspend_payload.c",
       "originalSha256": "5CF1A0CEC4CF16DEB8118529E714D27A5A2643F4335EFD22B790960B56DA91C3",
       "adaptedSource": "game/scenarios/capacity-suspend-save.c",
-      "adaptedSha256": "d3cf8eac30fddcb512207068fd071302dbf7a14391caa0be15c17eb57dc9ce6d",
+      "adaptedSha256": "12e5e1413840bdee7255e7a241a1a38586e039222c4ac34c2be7c30cd38bfba1",
       "symbols": {
         "D_801936B8": 2149136056,
         "suspend_records_801910F0": 2149126384,
@@ -1304,6 +1304,11 @@
           "path": "include/common/types.h",
           "file": "game/accepted/library/include/common/types.h",
           "sha256": "943133AAE4A5A2DF5FC41F480D969DF1DAD701C2C238B70E2DB42E168C922AB7"
+        },
+        {
+          "path": "include/game/map_unit.h",
+          "file": "game/accepted/library/include/game/map_unit.h",
+          "sha256": "779663EFAC7DA1A6F8F5A697F0C16E9632F9F3382DDC63595C771F6E5DB7527F"
         }
       ],
       "patches": [

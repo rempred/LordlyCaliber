@@ -4,6 +4,7 @@
 #include <QStringList>
 #include <QString>
 #include <QtTypes>
+#include <functional>
 #include <optional>
 #include <variant>
 
@@ -24,5 +25,7 @@ struct TuPatch {
     QMap<QString, quint32> data; // Relocated data or additional named RAM objects.
     bool verifyTables = false;
     bool inlineTables = false;
+    // Apply an allocation map to authenticated TU imports before linking.
+    std::function<quint32(quint32)> relocate;
 };
 } // namespace lordly

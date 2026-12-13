@@ -21,7 +21,7 @@ function setup(code, special, base) {
   const m = new Mips(), calls = [];
   m.ram = new Uint8Array(0x400000);
   m.load(owner.address,code);
-  for(let cls=0;cls<256;cls++)m.w8(S.lc_classes+cls*72+69,cls%2 ? 0 : 5);
+  for(let cls=0;cls<256;cls++)m.w8(S.g_class_records+cls*72+69,cls%2 ? 0 : 5);
   m.w8(S.lc_scenario_level,base);
   m.trap(S.lc_initialize,c=>{
     const at=c.get('a0'), level=c.get('a1');
@@ -56,7 +56,7 @@ for(const special of [0,1])for(const base of [1,99,250]) {
   for(const image of [original,candidate]) {
     const {m,calls}=setup(image.subarray(owner.start,owner.start+owner.size),special,base);
     m.load(TEMPLATE,template);
-    const at=(flag||source>=30)?S.lc_enemy_records+3*52:S.lc_player_records+3*56;
+    const at=(flag||source>=30)?S.g_scenario_character_records+3*52:S.g_player_character_records+3*56;
     m.load(at-8,Buffer.alloc(72,0xa5));
     call(m,owner.address,[3,TEMPLATE,selector,flag,source]);
     outputs.push({calls,bytes:Buffer.from(m.ram.slice(m.phys(at-8),m.phys(at+64)))});
@@ -79,8 +79,8 @@ for(const count of [2,3,4,5])for(const source of [0,29,30,49,158,177]) {
   m.trap(0x801d4928,c=>{calls.push(['squad-finalize',c.get('a0')]);clobber(c,7);});
   m.trap(0x80093540,()=>assert.fail('Constructor exhausted records'));
   call(m,0x80215340,[TEMPLATE,source]);
-  const sourceId=source&127, row=S.lc_sources+sourceId*25;
-  const pool=sourceId>=30 ? S.lc_enemy_records:S.lc_player_records, stride=sourceId>=30?52:56;
+  const sourceId=source&127, row=S.g_squad_records+sourceId*25;
+  const pool=sourceId>=30 ? S.g_scenario_character_records:S.g_player_character_records, stride=sourceId>=30?52:56;
   for(let i=0;i<count;i++) {
     const id=m.r8(row+2+i),at=pool+id*stride;
     assert.equal(id,i+1);

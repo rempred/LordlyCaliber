@@ -450,7 +450,7 @@ function main() {
       [['engine/sound_preview.cpp', 'qint16(m.half(0x800a9d40']]],
     ['func_00045f30', 'Expanded army reset', 'extended-C-export-adaptation',
       'Expanded reset clears members, source rows and flagged deployment metadata while preserving the reserved character slot.',
-      [['game/scenarios/enemy-capacity.c', 'void lc_enemy_reset_army'], ['game/scenarios/capacity-extra.json', 'lc_capacity_extra_00045f30']]],
+      [['game/scenarios/enemy-capacity.c', 'void lc_enemy_reset_army'], ['game/scenarios/capacity/patches.json', '286512']]],
     ['func_0004271c', 'Global day and night duration', 'source-built-ROM-adaptation',
       'Retail exports compile the accepted owner. Edited day/night durations compile the C adaptation. Existing authored clock markers remain readable.',
       [['rebuild/compiler.cpp', 'rule_clock'], ['game/tools/clock.c', 'void clock_step']]],
@@ -483,13 +483,13 @@ function main() {
       [['game/army/soldier_reserve.c', 'int lordly_soldier_free_id']]],
     ['func_0012da9c', 'Expanded army source ownership', 'retained-hook-and-relocation',
       'The tagged source lookup and relocated character/source arrays remain necessary for expanded capacity.',
-      [['game/scenarios/capacity-predicates.json', 'lc_capacity_type_0012dac0']]],
+      [['game/scenarios/capacity/patches.json', '1235648']]],
     ['func_0015df7c', 'Expanded enemy ownership', 'retained-hook-with-alternate-entry',
       'The alternate entry targets the adapter interior. A whole-owner migration must preserve both entries.',
-      [['game/scenarios/capacity-predicates.json', 'lc_capacity_type_0015dfc8']]],
+      [['game/scenarios/capacity/patches.json', '1433544']]],
     ['func_00283808', 'Expanded cutscene source lookup', 'retained-hook-and-relocation',
       'Tagged source lookup and relocated army arrays remain necessary for expanded capacity.',
-      [['game/scenarios/capacity-extra.json', 'lc_capacity_extra_0028381c']]]
+      [['game/scenarios/capacity/patches.json', '2635804']]]
   ];
   const soundRuns = new Map();
   if (opt.rom) {

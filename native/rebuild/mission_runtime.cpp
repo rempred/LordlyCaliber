@@ -5,7 +5,10 @@
 #include "engine/mission_runtime.h"
 #include "engine/mission_tables.h"
 #include "engine/promotion.h"
+#include "rebuild/tu_patch_compiler.h"
 #include <QFile>
+#include <QJsonObject>
+#include <QMap>
 #include <QJsonArray>
 #include <QSet>
 static void initMissionVictoryResources() { Q_INIT_RESOURCE(mission_victory_c); }
@@ -71,7 +74,7 @@ void installMissionEntryTitles(QByteArray &image) {
 }
 }
 MissionRuntimeBuild buildMissionRuntime(const Project &project, const Compiler &compiler,
-                                       const QString &directory, quint32 address, quint32 capacity) {
+                                       const QString &directory, quint32 address, quint32 capacity, quint32 mapUnitPointers) {
     QByteArray rules(MissionTables::keyCount, 0);
     QByteArray briefingObjectives(MissionTables::keyCount, 0);
     QSet<int> keys;
@@ -104,9 +107,15 @@ MissionRuntimeBuild buildMissionRuntime(const Project &project, const Compiler &
     config += "}\n";
     QFile source(":/game/scenarios/mission-victory.c");
     if (!source.open(QIODevice::ReadOnly)) throw Error("Missing authored mission victory C source");
-    const auto code = compiler.compileModule(source.readAll(), directory, "mission_victory", address,
-        {{"mission-victory-config.h", config}}, {{"lc_native_mission_victory", nativePredicate},
-        {"lc_native_mission_briefing_site", nativeMissionBriefingSite}}, true);
+    auto headers = gameHeaders({"common/types.h", "game/map_unit.h", "game/stage_site.h"});
+    headers["mission-victory-config.h"] = config;
+    const auto code = compiler.compileModule(source.readAll(), directory, "mission_victory", address, headers,
+        {{"lc_native_mission_victory", nativePredicate}, {"lc_native_mission_briefing_site", nativeMissionBriefingSite},
+         {"g_stage_site_records", 0x801951b0}, {"g_map_unit_ptrs", mapUnitPointers},
+         {"lc_mission_key", 0x8018f481}, {"lc_site_count", 0x801f1070},
+         {"lc_mission_result", 0x801ab84c}, {"lc_field_mode", 0x801e7d62},
+         {"lc_scene_active", 0x801936a8}, {"lc_mode_delay", 0x8018f1a0}, {"lc_next_mode", 0x8018f1a2},
+         {"lc_exit_pending", 0x800e810e}, {"lc_current_frame", 0x800c4bbc}}, true);
     MissionRuntimeBuild result{code.bytes, code.entries, !keys.isEmpty()};
     while (result.bytes.size() % 16) result.bytes.append(char(0));
     QByteArray metadata(48, 0);

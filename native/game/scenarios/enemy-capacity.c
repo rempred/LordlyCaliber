@@ -1,4 +1,6 @@
 #include "enemy-capacity.h"
+#include "game/army_records.h"
+#include "game/character_record.h"
 
 extern unsigned short lc_enemy_soldier_max_hp;
 extern unsigned char lc_capacity_deployment_rows[10][11];
@@ -36,7 +38,7 @@ int lc_enemy_allocate(unsigned int kind)
 void lc_enemy_release(unsigned int handle)
 {
     if (handle < LC_ENEMY_FIRST_HANDLE || handle > LC_ENEMY_LAST_HANDLE) return;
-    lc_capacity_clear(lc_enemy_characters[handle], 52);
+    lc_capacity_clear(&g_scenario_character_records[handle], sizeof(CharacterRecord));
     lc_enemy_soldier_hp[handle] = 0;
     lc_enemy_soldier_state[handle] = 0;
     lc_enemy_types[handle] = LC_MEMBER_FREE;
@@ -44,7 +46,7 @@ void lc_enemy_release(unsigned int handle)
 
 void lc_enemy_reset(void)
 {
-    lc_capacity_clear(lc_enemy_characters, LC_ENEMY_HANDLES * 52);
+    lc_capacity_clear(g_scenario_character_records, LC_ENEMY_HANDLES * sizeof(CharacterRecord));
     lc_capacity_clear(lc_enemy_types, LC_ENEMY_HANDLES);
     lc_capacity_clear(lc_enemy_soldier_hp, LC_ENEMY_HANDLES * 2);
     lc_capacity_clear(lc_enemy_soldier_state, LC_ENEMY_HANDLES);
@@ -83,7 +85,7 @@ int lc_enemy_construct(const unsigned char *spec, unsigned int source)
 {
     unsigned int id = source & 127U, flag, count = 1, selector, slot, i, free_count;
     unsigned char kinds[5], selectors[5], positions[5], handles[5];
-    unsigned char *record;
+    SquadRecord *record;
     if (!spec || id >= LC_MAP_SOURCE_END) return 0;
     if (id < LC_PLAYER_SOURCES) {
         lc_capacity_player_construct(spec, source);
@@ -108,11 +110,11 @@ int lc_enemy_construct(const unsigned char *spec, unsigned int source)
     if (free_count != count) return 0;
 
     flag = !(source & 128U);
-    record = lc_capacity_sources[id];
+    record = &g_squad_records[id];
     lc_capacity_active_sources[id] = (unsigned char)id;
-    record[0] = (unsigned char)(id + 1);
-    record[1] = flag ? 0x81 : 1;
-    lc_capacity_clear(record + 2, 5);
+    record->number = (unsigned char)(id + 1);
+    record->flags = flag ? 0x81 : 1;
+    lc_capacity_clear(record->members, sizeof(record->members));
     for (i = 0; i < count; ++i) {
         unsigned int handle = handles[i];
         lc_enemy_types[handle] = kinds[i];
@@ -123,10 +125,10 @@ int lc_enemy_construct(const unsigned char *spec, unsigned int source)
             lc_capacity_character(handle, spec, selectors[i], (unsigned char)flag, (unsigned char)id);
         }
         /* The LS per-follower initializer counts already-published members. */
-        record[2 + i] = (unsigned char)handle;
-        record[7 + i] = positions[i];
+        record->members[i] = (unsigned char)handle;
+        record->positions[i] = positions[i];
     }
-    record[24] = lc_capacity_finalize(record);
-    lc_capacity_clear(record + 13, 10);
+    record->field_18 = lc_capacity_finalize((u8 *)record);
+    lc_capacity_clear(record->items, sizeof(record->items));
     return 1;
 }

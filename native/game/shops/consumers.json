@@ -6,7 +6,7 @@
       "size": 4580,
       "address": 2149666688,
       "source": "shops/func_001977E0.c",
-      "sourceSha256": "0b408f0368005cff2f5dcc8b1b9e339760014a632b348b62d233da0e8cd74140",
+      "sourceSha256": "8263f61177148dc21d0fb3dc86dc4318c097ca4c02e3987b60eb1026d56500fe",
       "sha256": "16c4698be6c1266df2d89a7ed46d020739d665cc84e39864fa3fcef71b7ece21",
       "cSourceSha256": "16c4698be6c1266df2d89a7ed46d020739d665cc84e39864fa3fcef71b7ece21",
       "padToOwner": true,
@@ -70,6 +70,16 @@
           "name": "game/stage_map_dialog_calls.h",
           "source": "accepted/library/include/game/stage_map_dialog_calls.h",
           "sha256": "81a4390437002589bc26b617b920bd199085dd4d25e3fa2f0f54a723c9875ce8"
+        },
+        {
+          "name": "game/character_record.h",
+          "source": "accepted/library/include/game/character_record.h",
+          "sha256": "b38389b17c75f007c8af1cd336aeb18df98c8c3d910290c2da9d470ebc9dedc5"
+        },
+        {
+          "name": "game/equipment_data.h",
+          "source": "accepted/library/include/game/equipment_data.h",
+          "sha256": "942e02fbad1bde3c76e54ca8b3b247256e2ced3518a24630ee57e9ad24928f85"
         }
       ],
       "symbols": {
@@ -145,7 +155,9 @@
         "D_80219DA0": 2149686688,
         "D_80219DA8": 2149686696,
         "func_0005219c": 2149040796,
-        "lc_shop_can_buy": 2149684992
+        "lc_shop_can_buy": 2149684992,
+        "g_equipment_table": 2149106700,
+        "g_consumable_table": 2149115596
       },
       "tables": [
         {
@@ -171,7 +183,7 @@
       "size": 2800,
       "address": 2149671268,
       "source": "shops/func_001989C4.c",
-      "sourceSha256": "750659104ce97fbaf52957aab8e90563229f5b941f493f42133d0c25dee88d04",
+      "sourceSha256": "3634e080cd86571b9ef8583fd1c96ebb24f142e58a20abd828eb633f16f140f3",
       "sha256": "27a40b404160c387e5997d190bfa0a821caf448cdc6dae9f8e113a7e3a1a8925",
       "cSourceSha256": "27a40b404160c387e5997d190bfa0a821caf448cdc6dae9f8e113a7e3a1a8925",
       "padToOwner": true,
@@ -215,6 +227,11 @@
           "name": "game/shop_price_interface.h",
           "source": "accepted/library/include/game/shop_price_interface.h",
           "sha256": "cdbb85d59650bf5ea20dca338669762385903c5a83da2a0b1d268db251c11aad"
+        },
+        {
+          "name": "game/equipment_data.h",
+          "source": "accepted/library/include/game/equipment_data.h",
+          "sha256": "942e02fbad1bde3c76e54ca8b3b247256e2ced3518a24630ee57e9ad24928f85"
         }
       ],
       "symbols": {
@@ -264,7 +281,9 @@
         "D_801F36C0": 2149529280,
         "D_801F0B90": 2149518224,
         "func_000535d0": 2149045968,
-        "lc_shop_can_buy": 2149684992
+        "lc_shop_can_buy": 2149684992,
+        "g_equipment_table": 2149106700,
+        "g_consumable_table": 2149115596
       },
       "tables": [],
       "cReferences": [
@@ -281,7 +300,7 @@
       "size": 3320,
       "address": 2149674068,
       "source": "shops/func_001994B4.c",
-      "sourceSha256": "c52d1984982abdbbcf9465056c032bfc0ccb6e2d68418a96a9dc27c00f4bd94b",
+      "sourceSha256": "eca40d7139ead02f682422644e599afb3cc6403c3766e55a3dfb03caa2603733",
       "sha256": "d127a36fdd49fd995ff6bf5869adc0a40e0a62aa4756c7bbd6a37d7e65cda699",
       "cSourceSha256": "d127a36fdd49fd995ff6bf5869adc0a40e0a62aa4756c7bbd6a37d7e65cda699",
       "padToOwner": true,
@@ -353,7 +372,8 @@
         "func_80200DD0": 2149584336,
         "D_802129D0": 2149657040,
         "D_80212948": 2149656904,
-        "lc_shop_can_buy": 2149684992
+        "lc_shop_can_buy": 2149684992,
+        "lc_shop_category_names": 2149088212
       },
       "tables": [],
       "cReferences": [
@@ -376,7 +396,7 @@
       "size": 1904,
       "address": 2149677620,
       "source": "shops/func_0019A294.c",
-      "sourceSha256": "3f42622e89eadd178307ebd3d1a072afb70c7c064ce404a88f8531644de9496f",
+      "sourceSha256": "5a1edac01570d9ad89e1460849d55ef8ec16dc8ea426ab69624454c4d7f10f19",
       "sha256": "03dc44e6a63142737fe0433ca6fbee786b2a7511b0d5fa6ab965061479015f62",
       "cSourceSha256": "03dc44e6a63142737fe0433ca6fbee786b2a7511b0d5fa6ab965061479015f62",
       "padToOwner": true,
@@ -410,6 +430,11 @@
           "name": "game/shop_price_interface.h",
           "source": "accepted/library/include/game/shop_price_interface.h",
           "sha256": "cdbb85d59650bf5ea20dca338669762385903c5a83da2a0b1d268db251c11aad"
+        },
+        {
+          "name": "game/equipment_data.h",
+          "source": "accepted/library/include/game/equipment_data.h",
+          "sha256": "942e02fbad1bde3c76e54ca8b3b247256e2ced3518a24630ee57e9ad24928f85"
         }
       ],
       "symbols": {
@@ -451,7 +476,9 @@
         "D_80219D24": 2149686564,
         "D_80214F4C": 2149666636,
         "func_801818A0": 2149062816,
-        "lc_shop_can_buy": 2149684992
+        "lc_shop_can_buy": 2149684992,
+        "g_equipment_table": 2149106700,
+        "g_consumable_table": 2149115596
       },
       "tables": [],
       "cReferences": [

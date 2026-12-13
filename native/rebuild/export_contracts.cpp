@@ -58,8 +58,9 @@ const QMap<QString, QStringList> groups{
     {"high-attack", {"tools/high-attack.json"}},
     {"game-rules", {"tools/game-rules.json", "tools/status-effects.json"}},
     {"mission-tables", {"mission-tables"}},
+    {"encounters", {"encounter-dispatcher"}},
     {"army-capacity", {"scenarios/capacity/owners.json", "capacity-references", "scenarios/capacity-bounds.json",
-        "scenarios/capacity-save-owners.json", "capacity-extra", "capacity-predicates"}},
+        "scenarios/capacity-save-owners.json", "capacity-c"}},
     {"attack-references", {"attacks/hooks.json", "attacks/relocations.json", "attacks/effect-targets.json"}},
     {"world-map-runtime", {"campaign"}},
     {"event-gates", {"retail-event-gates"}},
@@ -96,8 +97,6 @@ ExportPlan::Ranges exportOwners(const QString &step) {
     }
     if (step == "encounters" || step == "custom-rewards")
         result.append({CreatureRewards::ownerOffset, CreatureRewards::ownerOffset + CreatureRewards::ownerSize});
-    if (step == "encounters")
-        result.append({EncounterRate::romOffset, EncounterRate::romOffset + EncounterRate::codeSize});
     const auto owner = [&](qsizetype at, qsizetype size) { result.append({at, at+size}); };
     const auto jsonOwner = [&](const QJsonObject &o) {
         owner(o["start"].toInteger(), o["size"].toInt());
@@ -256,15 +255,16 @@ void configureExportComposition(ExportPlan &plan) {
     }
     // Existing code composes relocated bindings before installing the later
     // complete function or caller. Preserve that direction, never merely order.
-    for (const auto &earlier : {"descriptions", "shops", "game-rules", "class-runtime"})
+    for (const auto &earlier : {"descriptions", "shops", "game-rules", "class-runtime", "encounters"})
         composeCatalog(plan, "mission-tables", earlier);
-    for (const auto &earlier : {"class-runtime", "custom-encounters", "shops", "mission-tables", "game-rules"})
+    for (const auto &earlier : {"class-runtime", "custom-encounters", "shops", "mission-tables", "game-rules", "encounters", "descriptions"})
         composeCatalog(plan, "army-capacity", earlier);
     for (const auto &earlier : {"class-runtime", "custom-encounters", "army-capacity", "animation-overrides", "high-attack"})
         composeCatalog(plan, "attack-references", earlier);
     for (const auto &earlier : {"class-runtime", "army-capacity", "mission-tables", "game-rules"})
         composeCatalog(plan, "movement", earlier);
     composeCatalog(plan, "day-night-transforms", "army-capacity");
+    composeCatalog(plan, "army-capacity", "display-tools");
     for (const auto &earlier : {"game-rules", "mission-tables", "army-capacity"})
         composeCatalog(plan, "mission-runtime", earlier);
     // Marker-aware equipment construction is compiled into the later full C

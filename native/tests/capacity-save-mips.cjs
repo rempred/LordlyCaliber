@@ -9,13 +9,18 @@ const native=path.resolve(__dirname,'..'),root=path.resolve(native,'../..');
 const tools=path.join(native,'.local/n64-toolchain'),pins=JSON.parse(fs.readFileSync(path.join(native,'rebuild/toolchain.json')));
 const hash=b=>crypto.createHash('sha256').update(b).digest('hex');
 for(const [name,digest] of Object.entries(pins.tools))assert.equal(hash(fs.readFileSync(path.join(tools,name))),digest);
-const work=fs.mkdtempSync(path.join(native,'build/capacity-save-'));
+const fixtureDirectory=process.env.LORDLY_CAPACITY_SAVE_FIXTURES || path.join(root,'tmp/enemy-capacity-20261012/tagged-neutral');
+const work=fs.mkdtempSync(path.join(require('node:os').tmpdir(),'lc-wave32b-capacity-save-'));
 for(const [folder,names] of Object.entries({classes:['save-format.c','save-runtime.c','save-image.c','save-compression.c','save_format.h','save_checksums.h','save_compression.h'],
  scenarios:['capacity-save.c','capacity-save.h','capacity-tags.c','capacity-quick-save.c','enemy-capacity.h']}))
  for(const name of names)fs.copyFileSync(path.join(native,'game',folder,name),path.join(work,name));
-fs.writeFileSync(path.join(work,'test.c'),['save-format.c','save-compression.c','save-image.c','capacity-save.c','capacity-tags.c','capacity-quick-save.c','save-runtime.c'].map(n=>fs.readFileSync(path.join(work,n),'utf8')).join('\n'));
+fs.writeFileSync(path.join(work,'test.c'),['save-format.c','save-compression.c','save-image.c','capacity-save.c','capacity-tags.c','capacity-quick-save.c','save-runtime.c'].map(n=>{
+ const text=fs.readFileSync(path.join(work,n),'utf8');
+ // Production builds the quick codec separately from the save format module.
+ return n==='capacity-quick-save.c' ? '#define u8 QuickU8\n#define u32 QuickU32\n'+text+'\n#undef u32\n#undef u8\n' : text;
+}).join('\n'));
 const run=(tool,args)=>cp.execFileSync(path.join(tools,tool),args,{cwd:work,encoding:'utf8'});
-run('cpp.exe',['-P','-undef','-nostdinc','-DLC_SAVE_RUNTIME_FORMAT=3','test.c','test.i']);
+run('cpp.exe',['-P','-undef','-nostdinc','-I',path.join(native,'game/accepted/library/include'),'-DLC_SAVE_RUNTIME_FORMAT=3','test.c','test.i']);
 run('cc1.exe',['-quiet','-O2','-meb','-mips3','-mgp32','-mfp32','-G','0','-fno-PIC','-mno-abicalls','-fno-builtin','-funsigned-char','test.i','-o','test.s']);
 run('mips-kmc-elf-as.exe',['-G','0','-mips3','-mabi=32','-force-n64align','-EB','-o','test.o','test.s']);
 const storage={lc_save_cache:0x800a83b8,lc_save_dirty:0x800a83bc,lc_discovery_flags:0x80250000,
@@ -24,7 +29,7 @@ const storage={lc_save_cache:0x800a83b8,lc_save_dirty:0x800a83bc,lc_discovery_fl
  lc_save_callbacks:0x800a824c,lc_native_options_init:0x8016cd90,lc_native_options_load:0x8016cdcc,
  lc_native_options_save:0x8016cdf4,lc_native_clear:0x80093380,
  lc_enemy_types:0x80320000,lc_enemy_soldier_hp:0x80320200,lc_enemy_soldier_state:0x80320500,
- lc_enemy_characters:0x802a0000,lc_capacity_name_work:0x802c0000,lc_capacity_quick_descriptor:0x802b2000,
+ g_scenario_character_records:0x802a0000,lc_capacity_clear:0x80093380,lc_enemy_characters:0x802a0000,lc_capacity_name_work:0x802c0000,lc_capacity_quick_descriptor:0x802b2000,
  lc_capacity_pack:0x80074494,lc_capacity_unpack:0x800742f4,lc_capacity_name_encode:0x8017aa18,lc_capacity_name_decode:0x8017aaf4};
 fs.writeFileSync(path.join(work,'test.ld'),Object.entries(storage).map(([n,a])=>`${n} = 0x${a.toString(16)};`).join('\n')+'\nSECTIONS { .text 0x80280000 : { *(.text) } }\n');
 run('mips-kmc-elf-ld.exe',['-EB','-T','test.ld','-o','test.elf','test.o']);
@@ -133,7 +138,7 @@ m.trap(0x800712c4,()=>{});
 m.trap(0x80093380,c=>c.load(c.get('a0'),Buffer.alloc(c.get('a1'))));
 m.trap(0x80093060,c=>c.load(c.get('a1'),read(c.get('a0'),c.get('a2'))));
 for(const mode of ['populated','soldier-heavy']){
- const fixture=fs.readFileSync(path.join(root,'tmp/enemy-capacity-20261012/tagged-neutral',mode+'-1.bin'));
+ const fixture=fs.readFileSync(path.join(fixtureDirectory,mode+'-1.bin'));
  // Budget fixtures deliberately zero unused rows. A packed empty game name
  // starts with255; zero is a text-control token and is not an empty string.
  for(let id=0;id<256;id++)if(!fixture[15556+id])setBits(fixture,6256*8+id*273,8,255);
@@ -284,7 +289,7 @@ function eraseArmy(){
 }
 let dispatchArmies=0,dispatchRefusals=0,legacyReads=0;
 for(const mode of ['populated','soldier-heavy']){
- const fixture=fs.readFileSync(path.join(root,'tmp/enemy-capacity-20261012/tagged-neutral',mode+'-1.bin'));
+ const fixture=fs.readFileSync(path.join(fixtureDirectory,mode+'-1.bin'));
  for(let id=0;id<256;id++)if(!fixture[15556+id])setBits(fixture,6256*8+id*273,8,255);
  // The compression stress fixtures include arbitrary reference IDs. Real load
  // callbacks also rebuild inventory counts from equipment and class defaults;

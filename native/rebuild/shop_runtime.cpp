@@ -43,7 +43,8 @@ QByteArray rebuildShops(const Rom &rom, const Shops &shops, const Compiler &comp
     const auto stock = compiler.compileModule(
         "#define LC_SHOP_COUNT " + QByteArray::number(shops.size()) + "\n" + source("shops/stock.c"),
         directory, "shop_stock", ShopPlacement::stockOffset + ShopPlacement::slabDelta,
-        {{"game/boot_command_stream.h", source("accepted/library/include/game/boot_command_stream.h")}},
+        {{"common/types.h", source("accepted/library/include/common/types.h")},
+         {"game/boot_command_stream.h", source("accepted/library/include/game/boot_command_stream.h")}},
         {{"lc_shop_rows", offset}, {"lc_dma_read", 0x8009da50},
          {"resource_alloc", 0x80070f30}, {"memset_00023780", 0x80093380},
          {"boot_command_stream_dispatch", 0x8007938c},

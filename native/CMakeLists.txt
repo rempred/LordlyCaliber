@@ -32,6 +32,8 @@ target_include_directories(lordly_vadpcm PRIVATE third_party/vadpcm)
 target_link_libraries(lordly_engine PRIVATE lordly_vadpcm)
 target_sources(lordly_engine PRIVATE engine/sound_preview.cpp rebuild/sound_preview_runtime.cpp)
 target_sources(lordly_engine PRIVATE engine/movement_types.cpp engine/movement_runtime.cpp engine/project_movement.cpp rebuild/movement_runtime.cpp game/movement/save-cache.c)
+set_property(SOURCE game/movement/save-cache.c APPEND PROPERTY INCLUDE_DIRECTORIES
+  "${CMAKE_CURRENT_SOURCE_DIR}/game/accepted/library/include")
 target_sources(lordly_engine PRIVATE engine/cursor_boundary.cpp rebuild/cursor_boundary.cpp)
 target_sources(lordly_engine PRIVATE engine/weapon_types.cpp engine/personal_names.cpp engine/deleted_content.cpp engine/project_content.cpp engine/day_night_transforms.cpp rebuild/day_night_runtime.cpp)
 lordly_embed_engine_files(game/classes/personal-names.c game/classes/day-night-transforms.c game/classes/world-day-night-cleanup.c)
@@ -101,12 +103,18 @@ add_custom_command(OUTPUT "${class_patch_sources}"
     game/promotion/member-selection.c game/promotion/class-controller.h game/promotion/initialize-cursors.c
   COMMENT "Selecting class C owners from verified translation units" VERBATIM)
 set_source_files_properties("${class_patch_sources}" PROPERTIES GENERATED TRUE)
+set(capacity_patch_sources "${CMAKE_CURRENT_BINARY_DIR}/capacity-patches.json")
+add_custom_command(OUTPUT "${capacity_patch_sources}"
+  COMMAND "${NODE_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tools/lib/capacity-patches.cjs" "${capacity_patch_sources}"
+  DEPENDS tools/lib/capacity-patches.cjs tools/lib/accepted-member.cjs game/accepted/rom-owners.json
+    ${accepted_effect_inputs} game/scenarios/capacity/patches.json game/scenarios/capacity/recovery.c
+  COMMENT "Selecting capacity C owners from verified translation units" VERBATIM)
 add_library(lordly_generated_blobs STATIC)
 set_target_properties(lordly_generated_blobs PROPERTIES AUTOMOC OFF AUTORCC OFF)
 target_link_libraries(lordly_generated_blobs PRIVATE Qt6::Core)
 qt_add_resources(lordly_generated_blobs lordly_generated_blobs_res PREFIX "/generated"
   BASE "${CMAKE_CURRENT_BINARY_DIR}"
-  FILES "${class_patch_sources}" "${runtime_producers}" "${export_owner_catalog}" "${accepted_effect_binary}" "${accepted_rom_binary}")
+  FILES "${capacity_patch_sources}" "${class_patch_sources}" "${runtime_producers}" "${export_owner_catalog}" "${accepted_effect_binary}" "${accepted_rom_binary}")
 target_link_libraries(lordly_engine PRIVATE lordly_generated_blobs)
 target_sources(lordly_engine PRIVATE rebuild/accepted_rom.cpp)
 target_sources(lordly_engine PRIVATE engine/name_tables.cpp)
@@ -129,7 +137,9 @@ lordly_embed_engine_files(${capacity_c_sources} game/scenarios/capacity/owners.j
   game/scenarios/capacity-quick-save.c game/scenarios/capacity-save.c game/scenarios/capacity-save.h
   game/scenarios/capacity-suspend-load.c game/scenarios/capacity-suspend-save.c
   game/scenarios/capacity-references.json game/scenarios/capacity-save-owners.json
-  game/scenarios/capacity-bounds.json game/scenarios/capacity-predicates.json game/scenarios/capacity-extra.json)
+  game/scenarios/capacity-bounds.json game/scenarios/capacity/patches.json
+  game/scenarios/capacity/member.h game/scenarios/capacity/battle-members.h
+  game/scenarios/capacity/selection.h)
 target_include_directories(lordly_engine PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
 target_sources(lordly_engine PRIVATE rebuild/weapon_status.cpp)
 target_sources(lordly_engine PRIVATE engine/status_rules.cpp engine/recovery_store.cpp engine/leader_affinity.cpp engine/persuasion.cpp rebuild/persuasion.cpp)
@@ -294,7 +304,7 @@ lordly_embed_engine_files(game/scenarios/resource-owners.json)
 target_sources(lordly_engine PRIVATE engine/shop_runtime.cpp rebuild/shop_runtime.cpp)
 target_sources(lordly_engine PRIVATE engine/consumable_effects.cpp)
 target_sources(lordly_engine PRIVATE engine/consumable_tree.cpp engine/consumable_visual.cpp engine/consumable_tree_runtime.cpp rebuild/consumable_tree_runtime.cpp)
-lordly_embed_engine_files(game/consumables/tree.c game/consumables/tree-owners.json
+lordly_embed_engine_files(game/consumables/item-context.h game/consumables/tree.c game/consumables/tree-owners.json
   game/consumables/tree-func_000c4650.c game/consumables/tree-func_000c9850.c
   game/consumables/tree-func_001ad8cc.c game/consumables/tree-func_001ad0e4.c game/consumables/tree-func_001a9290.c)
 target_sources(lordly_engine PRIVATE engine/encounters.cpp engine/encounter_rate.cpp)

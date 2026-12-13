@@ -2,12 +2,22 @@
 #include "engine/class_data.h"
 #include "engine/capacity_placement.h"
 #include "rebuild/compiler.h"
+#include <QByteArray>
+#include <QMap>
+#include <QString>
+#include <QtTypes>
+#include <optional>
 
 namespace lordly {
 // All arrays have independent allocations. Authored map sources end at59;
 // slot60 is reserved for temporary wild encounters and never borrows a player.
 struct CapacityRuntimeBuild {
     quint32 base = 0, codeAddress = 0, missionWorldTable = 0;
+    quint32 actionTextKey = 0x01de67c2, itemTextKey = 0x01de0090, classTextKey = 0x01de45d4;
+    quint32 attackRecords = 0;
+    int restHealing = 1;
+    bool wideStatus = false;
+    bool selectionAlignment = false;
     QByteArray storage, code;
     QMap<QString, quint32> symbols, entries, custom;
     QMap<quint32, quint32> words, expected;

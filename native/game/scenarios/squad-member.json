@@ -2,24 +2,24 @@
   "generator": "native/tools/generate-squad-member-runtime.py",
   "toolchain": "rebuild/toolchain.json",
   "acceptedSource": "game/accepted/library/src/overlays/scenario/loader_00195410/scenario_stage_setup.c",
-  "sourceSha256": "95d805086839857881869f29c2f745e95d08f356af680ec893fb1457d33668d3",
+  "sourceSha256": "789f8731f68df33a559c330b6356316d01e3ed61cc313717a8a2f1baab301e87",
   "start": 1660236,
   "size": 644,
   "address": 2149667004,
-  "cSourceSha256": "743e2c38dce24437af35dfda62174f52dd19f0c04db4c971c9794d10b8b17259",
+  "cSourceSha256": "e3a69cf61be783e48609c658e662b1b59669b713d86995809da8f13e856543db",
   "cReferences": [
     {
-      "high": 332,
-      "low": 340,
+      "high": 328,
+      "low": 336,
       "group": "classes",
       "addend": 141
     }
   ],
   "symbols": {
-    "lc_player_records": 2149137344,
-    "lc_enemy_records": 2149143904,
-    "lc_classes": 2149088276,
-    "lc_sources": 2149151216,
+    "g_player_character_records": 2149137344,
+    "g_scenario_character_records": 2149143904,
+    "g_class_records": 2149088276,
+    "g_squad_records": 2149151216,
     "lc_scenario_level": 2149519413,
     "lc_special_name": 2149675696,
     "lc_initialize": 2148987164,

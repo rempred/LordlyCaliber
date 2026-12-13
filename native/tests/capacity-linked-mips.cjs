@@ -34,11 +34,11 @@ m.trap(setup.boot_command_stream_dispatch,c=>c.set('v0',0x80361000));
 m.trap(0x801d4928,c=>c.set('v0',7));
 m.trap(setup.func_0012EA80,c=>m.load(c.get('a1'),Buffer.alloc(12)));
 m.trap(setup.func_0012EA80_row,c=>m.load(c.get('a1'),Buffer.alloc(12)));
-// Actual constructor is reached through its installed entry shim.
-const shims=JSON.parse(fs.readFileSync(path.join(__dirname,'../game/scenarios/capacity-extra.json'))).patches;
-const constructor=shims.find(p=>p.site===0x1957d0);
-m.w32(constructor.address,(0x08000000|((e[constructor.name]>>>2)&0x3ffffff))>>>0);m.w32(constructor.address+4,0);
-m.traps.delete(constructor.address);
+// Follow the installed constructor entry into the compiled C owner.
+const constructor = setup.func_001957D0;
+m.w32(constructor, (0x08000000 | ((e.func_001957D0 >>> 2) & 0x3ffffff)) >>> 0);
+m.w32(constructor + 4, 0);
+m.traps.delete(constructor);
 let made=0;
 m.trap(0x802150bc,c=>{
  const id=c.get('a0'),spec=c.get('a1'),selector=c.get('a2'),row=s.lc_enemy_characters+id*52;
@@ -75,4 +75,6 @@ for(let i=30;i<60;i++) {
 }
 assert.equal(used.size,150);assert.deepEqual(read(s.lc_capacity_sources+60*25,25),Buffer.alloc(25));
 assert.equal(m.r32(s.lc_capacity_objects+60*192),0,'neutral object stays inactive');
-console.log(JSON.stringify({linkedMissionMembers:made,mapPointers:61,playerSourcesPreserved:30,drops:30,neutralSlotInactive:true}));
+const battle = require('./capacity-extra-mips.cjs')(f);
+const predicates = require('./capacity-predicates-mips.cjs')(f);
+console.log(JSON.stringify({battle,predicates,linkedMissionMembers:made,mapPointers:61,playerSourcesPreserved:30,drops:30,neutralSlotInactive:true}));

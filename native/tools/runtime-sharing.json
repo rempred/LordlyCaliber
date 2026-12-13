@@ -330,52 +330,12 @@
       ]
     ]
   },
-  "capacity-extra + encounters/custom-owners/catalog.json": {
-    "reason": "CapacityRuntimeBuild authenticates the exact original thunk bytes after custom caller/game-rule composition and stores its reversible patch list. Regression: capacity tests.",
-    "ranges": [
-      [
-        "00214318",
-        "00214320"
-      ],
-      [
-        "00219a64",
-        "00219a6c"
-      ]
-    ]
-  },
   "encounters/custom-owners/catalog.json + scenarios/capacity/owners.json": {
     "reason": "CapacityRuntimeBuild installs compiled C func_0023B048 (lc_capacity_neutral_construct) at the entry of the materializer owner after custom caller composition; recorded before-images preserve subsequent editable-model reopening. Regression: capacity tests.",
     "ranges": [
       [
         "0023b048",
         "0023b210"
-      ]
-    ]
-  },
-  "capacity-extra + tools/game-rules.json": {
-    "reason": "CapacityRuntimeBuild authenticates the exact original thunk bytes after custom caller/game-rule composition and stores its reversible patch list. Regression: capacity tests.",
-    "ranges": [
-      [
-        "00133cb0",
-        "00133cb8"
-      ]
-    ]
-  },
-  "capacity-predicates + tools/game-rules.json": {
-    "reason": "CapacityRuntimeBuild authenticates the original predicate/thunk words; unrelated authored rule constants retain their distinct offsets. Regression: capacity tests.",
-    "ranges": [
-      [
-        "00133c50",
-        "00133c5c"
-      ]
-    ]
-  },
-  "capacity-predicates + tools/status-effects.json": {
-    "reason": "CapacityRuntimeBuild authenticates the original predicate/thunk words; unrelated authored rule constants retain their distinct offsets. Regression: capacity tests.",
-    "ranges": [
-      [
-        "0021d4d4",
-        "0021d4e0"
       ]
     ]
   },
@@ -1891,28 +1851,6 @@
       ]
     ]
   },
-  "capacity-extra + day-night-transforms": {
-    "reason": "Day/night transforms compile func_0012FE58 with LC_EXPANDED_CAPACITY=1 checking lc_enemy_types[entry] == 1 directly in C when army-capacity is active.",
-    "ranges": [
-      [
-        "1303f4",
-        "130400"
-      ]
-    ]
-  },
-  "capacity-predicates + day-night-transforms": {
-    "reason": "Day/night transforms compile value_present and flag_present with LC_EXPANDED_CAPACITY=1 checking lc_enemy_types[value] == 2 directly in C when army-capacity is active.",
-    "ranges": [
-      [
-        "130264",
-        "13026c"
-      ],
-      [
-        "1302f0",
-        "1302f8"
-      ]
-    ]
-  },
   "capacity-references + day-night-transforms": {
     "reason": "Day/night transforms compile complete accepted C replacements for func_0012FE58 and func_0007e2e4 after army-capacity, binding the relocated squad, unit-pointer, and scenario-character linker symbols directly from CapacityPlacement.",
     "ranges": [
@@ -2000,19 +1938,6 @@
       ]
     ]
   },
-  "capacity-predicates + classes/text-owners.json": {
-    "reason": "Capacity installs authenticated predicates after class description routing. ClassPlacement verifies the C owner's digest with the capacity edits removed. Covered by EngineTests::capacityComposition.",
-    "ranges": [
-      [
-        "15e4ec",
-        "15e4f4"
-      ],
-      [
-        "15e58c",
-        "15e594"
-      ]
-    ]
-  },
   "capacity-references + classes/text-owners.json": {
     "reason": "Capacity installs authenticated references after class description routing. ClassPlacement verifies the C owner's digest with the capacity edits removed. Covered by EngineTests::capacityComposition.",
     "ranges": [
@@ -2039,6 +1964,342 @@
       [
         "15e5ec",
         "15e5f0"
+      ]
+    ]
+  },
+  "encounter-dispatcher + mission-tables": {
+    "reason": "MissionTables authenticates and rebinds the two world selector loads in the compiled dispatcher. ScenarioRates and EncounterRate canonicalize these operands before verifying the dispatcher. Covered by newCampaignExport(expanded).",
+    "ranges": [
+      [
+        "0013c0a0",
+        "0013c0a4"
+      ],
+      [
+        "0013c0a8",
+        "0013c0ac"
+      ],
+      [
+        "0013c3ac",
+        "0013c3b0"
+      ],
+      [
+        "0013c3b4",
+        "0013c3b8"
+      ]
+    ]
+  },
+  "capacity-references + encounter-dispatcher": {
+    "reason": "The rate dispatcher retains four authenticated pool references. Capacity relinks only those operands after rate compilation and mission linking. Covered by newCampaignExport(expanded).",
+    "ranges": [
+      [
+        "0013c114",
+        "0013c118"
+      ],
+      [
+        "0013c11c",
+        "0013c120"
+      ],
+      [
+        "0013c1c8",
+        "0013c1cc"
+      ],
+      [
+        "0013c1cc",
+        "0013c1d0"
+      ],
+      [
+        "0013c1dc",
+        "0013c1e0"
+      ],
+      [
+        "0013c1e0",
+        "0013c1e4"
+      ],
+      [
+        "0013c2b8",
+        "0013c2bc"
+      ],
+      [
+        "0013c2c0",
+        "0013c2c4"
+      ]
+    ]
+  },
+  "action-descriptions + capacity-c": {
+    "reason": "The panel reads the action key selected by the description exporter.",
+    "ranges": [
+      [
+        "00055f60",
+        "00055f64"
+      ],
+      [
+        "00055f68",
+        "00055f6c"
+      ],
+      [
+        "00055fc8",
+        "00055fcc"
+      ],
+      [
+        "00055fd0",
+        "00055fd4"
+      ],
+      [
+        "00056034",
+        "00056038"
+      ],
+      [
+        "0005603c",
+        "00056040"
+      ]
+    ]
+  },
+  "capacity-c + classes/relocations.json": {
+    "reason": "Each capacity member links its authenticated class imports through the final class allocation.",
+    "ranges": [
+      [
+        "000562f0",
+        "000562f4"
+      ],
+      [
+        "000562f8",
+        "000562fc"
+      ],
+      [
+        "00084be0",
+        "00084be4"
+      ],
+      [
+        "00084be8",
+        "00084bec"
+      ],
+      [
+        "000be3e0",
+        "000be3e4"
+      ],
+      [
+        "000be3e8",
+        "000be3ec"
+      ],
+      [
+        "000be5f8",
+        "000be5fc"
+      ],
+      [
+        "000be600",
+        "000be604"
+      ],
+      [
+        "00131500",
+        "00131504"
+      ],
+      [
+        "00131504",
+        "00131508"
+      ],
+      [
+        "001315b8",
+        "001315bc"
+      ],
+      [
+        "001315c0",
+        "001315c4"
+      ],
+      [
+        "00137f1c",
+        "00137f20"
+      ],
+      [
+        "00137f24",
+        "00137f28"
+      ],
+      [
+        "00137f4c",
+        "00137f50"
+      ],
+      [
+        "00137f54",
+        "00137f58"
+      ],
+      [
+        "00137f7c",
+        "00137f80"
+      ],
+      [
+        "00137f84",
+        "00137f88"
+      ],
+      [
+        "00137fb0",
+        "00137fb4"
+      ],
+      [
+        "00137fb8",
+        "00137fbc"
+      ],
+      [
+        "00138120",
+        "00138124"
+      ],
+      [
+        "00138128",
+        "0013812c"
+      ],
+      [
+        "0015286c",
+        "00152870"
+      ],
+      [
+        "00152874",
+        "00152878"
+      ],
+      [
+        "00152af0",
+        "00152af4"
+      ],
+      [
+        "00152af8",
+        "00152afc"
+      ],
+      [
+        "001aefe8",
+        "001aefec"
+      ],
+      [
+        "001aeff4",
+        "001aeff8"
+      ],
+      [
+        "001aeff8",
+        "001aeffc"
+      ],
+      [
+        "001af004",
+        "001af008"
+      ],
+      [
+        "001af008",
+        "001af00c"
+      ],
+      [
+        "001af014",
+        "001af018"
+      ],
+      [
+        "001af018",
+        "001af01c"
+      ],
+      [
+        "001af024",
+        "001af028"
+      ],
+      [
+        "0020af98",
+        "0020af9c"
+      ],
+      [
+        "0020afa0",
+        "0020afa4"
+      ],
+      [
+        "0020afc0",
+        "0020afc4"
+      ],
+      [
+        "0020afc8",
+        "0020afcc"
+      ]
+    ]
+  },
+  "capacity-c + items/text-owners.json": {
+    "reason": "The panel reads the item key selected by the description exporter.",
+    "ranges": [
+      [
+        "000563c0",
+        "000563c4"
+      ],
+      [
+        "000563c8",
+        "000563cc"
+      ]
+    ]
+  },
+  "capacity-c + classes/text-owners.json": {
+    "reason": "The capacity help owner retains the expanded class key and the panel reads the installed description bank.",
+    "ranges": [
+      [
+        "00056404",
+        "00056408"
+      ],
+      [
+        "00056408",
+        "0005640c"
+      ],
+      [
+        "0015e498",
+        "0015e66c"
+      ]
+    ]
+  },
+  "capacity-c + day-night-transforms": {
+    "reason": "Configured transformations supply their own expanded roster and tag bindings. Capacity omits its default entry when the configured owner is installed.",
+    "ranges": [
+      [
+        "0012fe58",
+        "001305b4"
+      ]
+    ]
+  },
+  "capacity-c + tools/game-rules.json": {
+    "reason": "Expanded recovery uses the configured rest amount and retains the separate Soldier thresholds.",
+    "ranges": [
+      [
+        "00133be0",
+        "00133ea0"
+      ]
+    ]
+  },
+  "capacity-c + display-alignment": {
+    "reason": "The capacity selection panel retains the optional alignment presentation.",
+    "ranges": [
+      [
+        "0015b72c",
+        "0015b734"
+      ]
+    ]
+  },
+  "attacks/relocations.json + capacity-c": {
+    "reason": "The member panel links the attack table selected by the class runtime.",
+    "ranges": [
+      [
+        "0018aed0",
+        "0018aed4"
+      ],
+      [
+        "0018aed8",
+        "0018aedc"
+      ]
+    ]
+  },
+  "capacity-c + encounters/custom-owners/catalog.json": {
+    "reason": "Recruitment and persuasion use the active custom target when present and reject full or ineligible rosters before copying.",
+    "ranges": [
+      [
+        "002142c4",
+        "00214560"
+      ],
+      [
+        "00219a14",
+        "00219f0c"
+      ]
+    ]
+  },
+  "capacity-c + tools/status-effects.json": {
+    "reason": "The capacity stat modifier uses the configured signed or full-width clamp before writing the roster.",
+    "ranges": [
+      [
+        "0021d450",
+        "0021d784"
       ]
     ]
   }
