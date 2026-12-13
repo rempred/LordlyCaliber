@@ -1,9 +1,10 @@
 #include "app/scenario_event_editor.h"
+#include "app/story_edit_command.h"
+#include "engine/scene_events.h"
 #include "app/event_flow_editor.h"
 #include "app/event_tree_dialog.h"
 #include "app/scenario_flowchart.h"
 #include "app/pending_edits.h"
-#include <QScopedValueRollback>
 #include "app/content_refresh.h"
 #include "engine/event_script.h"
 #include "engine/event_authoring.h"
@@ -12,25 +13,34 @@
 #include <QComboBox>
 #include <QCompleter>
 #include <QFormLayout>
+#include <QHBoxLayout>
 #include <QHeaderView>
+#include <QJsonArray>
 #include <QJsonDocument>
 #include <QInputDialog>
+#include <QJsonObject>
 #include <QLabel>
 #include <QLineEdit>
 #include <QListWidget>
+#include <QMap>
 #include <QMessageBox>
 #include <QPushButton>
+#include <QScopedValueRollback>
+#include <QSet>
 #include <QShowEvent>
 #include <QSignalBlocker>
 #include <QSpinBox>
 #include <QStackedWidget>
 #include <QStandardItemModel>
+#include <QStringList>
 #include <QTabBar>
 #include <QTimer>
 #include <QStyledItemDelegate>
 #include <QTreeWidget>
 #include <QUndoStack>
 #include <QVBoxLayout>
+#include <exception>
+#include <utility>
 namespace lordly {
 namespace {
 class EventTextDelegate final : public QStyledItemDelegate {
@@ -50,18 +60,9 @@ class EventTextDelegate final : public QStyledItemDelegate {
   private:
     QTreeWidget *tree_;
 };
-class FlagCommand final : public QUndoCommand {
-  public:
-    FlagCommand(Project *p, QJsonObject after, const QString &label)
-        : QUndoCommand(label), p_(p), before_(p->sceneEvents()->json()), after_(after) {}
-    void undo() override { p_->setSceneEvents(before_); }
-    void redo() override { p_->setSceneEvents(after_); }
-  private:
-    Project *p_;
-    QJsonObject before_, after_;
-};
 constexpr int offsetRole = Qt::UserRole, flagRole = Qt::UserRole + 1,
-    checkRole = Qt::UserRole + 2, valueRole = Qt::UserRole + 3, targetRole = Qt::UserRole + 4;
+    checkRole = Qt::UserRole + 2, valueRole = Qt::UserRole + 3, targetRole = Qt::UserRole + 4,
+    retailRole = Qt::UserRole + 6;
 QString position(int at) { return QString("@%1").arg(at, 4, 16, QChar('0')).toUpper(); }
 }
 ScenarioEventEditor::ScenarioEventEditor(Project *p, QUndoStack *undo, std::function<void()> changed, QWidget *parent)
@@ -182,10 +183,19 @@ ScenarioEventEditor::ScenarioEventEditor(Project *p, QUndoStack *undo, std::func
                 trees.removeAt(index);next.setTrees(address.row,trees,scenes);commit(next,"Delete scenario event");refresh();return;
             }
             QJsonObject flags;
-            auto result=editEventTree(project_,address.row,index>=0?trees[index].toObject():QJsonObject{},chart_,&flags,address.path,operation,true);
+            auto candidate = *project_;
+            auto result = editEventTree(&candidate, address.row,
+                                        index >= 0 ? trees[index].toObject() : QJsonObject{},
+                                        chart_, &flags, address.path, operation, true);
             if(!result)return;
-            next.apply(flags,scenes);if(index>=0)trees[index]=*result;else trees.append(*result);
-            next.setTrees(address.row,trees,scenes);commit(next,"Edit scenario flowchart");refresh();
+            next.apply(flags, *candidate.scenePrograms());
+            if (index >= 0)
+                trees[index] = *result;
+            else
+                trees.append(*result);
+            next.setTrees(address.row, trees, *candidate.scenePrograms());
+            commit(next, "Edit scenario flowchart", &candidate);
+            refresh();
             chart_->focusTree(address.row,(*result)["id"].toString(),operation==ChartTreeEdit::Remove?QVector<int>{}:address.path);
         }catch(const std::exception &e){QMessageBox::warning(chart_,"Edit event",QString::fromUtf8(e.what()));}
     };
@@ -319,8 +329,19 @@ ScenarioEventEditor::ScenarioEventEditor(Project *p, QUndoStack *undo, std::func
         for(const auto &site:SceneEvents::sites())if(site.row==rows_->currentData().toInt()&&site.offset==item->data(0,offsetRole).toInt()) {editCutscene(project_->sceneEvents()->target(site.id),site.row,site.offset);return;}
     });
     buttons->addStretch();
-    restore_ = new QPushButton("Restore loaded instruction values"); restore_->setObjectName("scenarioEventRestore"); buttons->addWidget(restore_);
     layout->addLayout(buttons);
+    auto restores = new QHBoxLayout;
+    restore_ = new QPushButton("Restore selected instruction");
+    restore_->setObjectName("scenarioEventRestore");
+    restores->addWidget(restore_);
+    restoreRow_ = new QPushButton("Restore raw operand edits for this row");
+    restoreRow_->setObjectName("scenarioEventRestoreRow");
+    restores->addWidget(restoreRow_);
+    restores->addStretch();
+    resetProgram_ = new QPushButton("Reset entire event program...");
+    resetProgram_->setObjectName("scenarioEventResetProgram");
+    restores->addWidget(resetProgram_);
+    layout->addLayout(restores);
     notice_ = new QLabel; notice_->setWordWrap(true); notice_->setObjectName("scenarioEventNotice"); layout->addWidget(notice_);
     pending_ = new PendingEdits(this);
     pending_->entries = [this] {
@@ -357,13 +378,9 @@ ScenarioEventEditor::ScenarioEventEditor(Project *p, QUndoStack *undo, std::func
         }
         notice_->setText("This branch destination is outside the decoded portion of this handler.");
     });
-    connect(restore_, &QPushButton::clicked, this, [this] {
-        if (rows_->currentIndex() < 0) return;
-        auto next = *project_->sceneEvents(); next.restoreFlags(rows_->currentData().toInt());
-        for (auto it = drafts_.begin(); it != drafts_.end(); )
-            if (it.key().first == rows_->currentData().toInt()) it = drafts_.erase(it); else ++it;
-        commit(next, "Restore scenario event flags");
-    });
+    connect(restore_, &QPushButton::clicked, this, [this] { restoreInstructions(true); });
+    connect(restoreRow_, &QPushButton::clicked, this, [this] { restoreInstructions(false); });
+    connect(resetProgram_, &QPushButton::clicked, this, &ScenarioEventEditor::resetProgram);
     watchContentChanges(undo_, this, [this] { chartDirty_=true;if (isVisible()) refresh(); });
     selectStep();
 }
@@ -639,7 +656,8 @@ void ScenarioEventEditor::showRow() {
     const int previous = steps_->currentItem() ? steps_->currentItem()->data(0, offsetRole).toInt() : -1;
     const QSignalBlocker block(steps_);
     clearParameters();steps_->clear();
-    restore_->setEnabled(rows_->currentIndex() >= 0);
+    restoreRow_->setEnabled(rows_->currentIndex() >= 0);
+    resetProgram_->setEnabled(rows_->currentIndex() >= 0);
     if (rows_->currentIndex() < 0) { eventsView_->setRow(-1);
         const auto message=QString("No %1 events are assigned to this map location.").arg(phases_->tabText(phases_->currentIndex()));
         if(notice_->text().isEmpty())notice_->setText(message);
@@ -723,6 +741,7 @@ void ScenarioEventEditor::showRow() {
                 item->setData(0, checkRole, step.check); item->setData(0, valueRole, step.value);
                 item->setData(0, targetRole, step.target);
                 item->setData(0, Qt::UserRole + 5, step.flagLabel);
+                item->setData(0, retailRole, retailOffsets.contains(step.offset));
                 item->setToolTip(1, text + "\nOriginal instruction location: " + position(step.offset));
                 if (step.offset == previous) steps_->setCurrentItem(item);
             }
@@ -737,6 +756,7 @@ void ScenarioEventEditor::selectStep() {
     auto item = steps_->currentItem();
     bool launch=false;
     if(item&&item->parent())for(const auto &site:SceneEvents::sites())launch|=site.row==rows_->currentData().toInt()&&site.offset==item->data(0,offsetRole).toInt();
+    restore_->setEnabled(item && item->parent() && item->data(0, retailRole).toBool());
     openCutscene_->setEnabled(launch&&bool(editCutscene));
     branchTarget_->clear();
     const bool branch = item && item->parent() && item->data(0,targetRole).toInt()>=0;
@@ -831,8 +851,83 @@ void ScenarioEventEditor::apply() {
         commit(next, "Edit scenario event flag");
     } catch (const std::exception &e) { drafts_ = priorDrafts; notice_->setText(QString::fromUtf8(e.what())); }
 }
-void ScenarioEventEditor::commit(const SceneEvents &next, const QString &label) {
-    if (next.json() != project_->sceneEvents()->json()) undo_->push(new FlagCommand(project_, next.json(), label));
+void ScenarioEventEditor::restoreInstructions(bool selectedOnly) {
+    if (rows_->currentIndex() < 0 || (selectedOnly && !restore_->isEnabled()))
+        return;
+    const int row = rows_->currentData().toInt();
+    const int offset = selectedOnly ? steps_->currentItem()->data(0, offsetRole).toInt() : -1;
+    try {
+        auto next = *project_->sceneEvents();
+        next.restoreRawOperands(row, offset);
+        next.validate(*project_->scenePrograms());
+        for (auto it = drafts_.begin(); it != drafts_.end();) {
+            if (it.key().first == row && (!selectedOnly || it.key().second == offset))
+                it = drafts_.erase(it);
+            else
+                ++it;
+        }
+        commit(next, selectedOnly ? "Restore selected instruction" : "Restore raw operand edits");
+    } catch (const std::exception &e) {
+        notice_->setText(QString::fromUtf8(e.what()));
+    }
+}
+
+void ScenarioEventEditor::resetProgram() {
+    if (rows_->currentIndex() < 0)
+        return;
+    const int row = rows_->currentData().toInt();
+    try {
+        const auto &current = *project_->sceneEvents();
+        auto next = current;
+        next.resetProgram(row);
+        auto candidate = *project_;
+        candidate.setSceneEvents(next.json());
+        if (current.json() == next.json()) {
+            notice_->setText("This event program already matches the loaded program.");
+            return;
+        }
+        const auto key = QString::number(row);
+        const auto before = current.flagEdits().value(key).toObject();
+        const auto after = next.flagEdits().value(key).toObject();
+        QStringList impact;
+        const QMap<QString, QString> labels{
+            {"trees", "authored rules"}, {"triggers", "triggers"}, {"gates", "condition gates"},
+            {"missionName", "mission name"}, {"campaign", "campaign settings and starting armies"},
+            {"unlockNodes", "location unlocks"}, {"customFlags", "custom flags"},
+            {"flagNotes", "flag notes"}, {"replace", "program replacement"},
+            {"operands", "raw operands and comparisons"}};
+        for (auto it = labels.cbegin(); it != labels.cend(); ++it)
+            if (before.value(it.key()) != after.value(it.key()))
+                impact << it.value();
+        for (const auto &field : before.keys() + after.keys()) {
+            if (!labels.contains(field) && before.value(field) != after.value(field)) {
+                impact << (row == 0 ? "location arrival rules" : "flag and branch instructions");
+                break;
+            }
+        }
+        if (current.bindings() != next.bindings())
+            impact << "cutscene bindings";
+        const auto message = QString("Reset event row %1 to the loaded program?\n\n"
+                                     "This will revert %2 and discard pending steps for this row.")
+                                 .arg(row).arg(impact.join(", "));
+        if (QMessageBox::warning(this, "Reset entire event program", message,
+                                 QMessageBox::Reset | QMessageBox::Cancel,
+                                 QMessageBox::Cancel) != QMessageBox::Reset)
+            return;
+        for (auto it = drafts_.begin(); it != drafts_.end();) {
+            if (it.key().first == row)
+                it = drafts_.erase(it);
+            else
+                ++it;
+        }
+        commit(next, "Reset entire event program");
+    } catch (const std::exception &e) {
+        notice_->setText(QString::fromUtf8(e.what()));
+    }
+}
+
+void ScenarioEventEditor::commit(const SceneEvents &next, const QString &label, const Project *candidate) {
+    StoryEditCommand::commit(project_, undo_, next, label, candidate);
     showRow(); changed_(); pending_->notify();
 }
 void ScenarioEventEditor::clearParameters() {

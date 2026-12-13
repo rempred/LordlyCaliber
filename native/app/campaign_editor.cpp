@@ -1,4 +1,7 @@
 #include "app/campaign_editor.h"
+#include "app/story_edit_command.h"
+#include "app/world_arrival_board.h"
+#include "engine/scene_events.h"
 #include "app/scene_preview.h"
 #include "app/campaign_setup_dialog.h"
 #include "engine/new_campaign.h"
@@ -17,10 +20,11 @@
 #include <QDialog>
 #include <QDialogButtonBox>
 #include <QFileDialog>
+#include <QHBoxLayout>
 #include <QImageWriter>
+#include <QJsonObject>
 #include <QSaveFile>
 #include <QFormLayout>
-#include <QGroupBox>
 #include <QGroupBox>
 #include <QHeaderView>
 #include <QHideEvent>
@@ -45,11 +49,14 @@
 #include <QTableWidget>
 #include <QTreeWidget>
 #include <QTimer>
+#include <QUndoCommand>
 #include <QUndoStack>
 #include <QVBoxLayout>
 #include <QElapsedTimer>
 #include <algorithm>
 #include <cstdio>
+#include <exception>
+#include <utility>
 namespace lordly {
 namespace {
 class CampaignCommand final : public QUndoCommand {
@@ -416,7 +423,17 @@ CampaignEditor::CampaignEditor(Project *p, QUndoStack *undo, std::function<void(
     auto newCampaign=new QPushButton("New campaign…"),setupCampaign=new QPushButton("Campaign setup…");
     newCampaign->setObjectName("campaignNew");setupCampaign->setObjectName("campaignSetup");
     setupLayout->addWidget(newCampaign);setupLayout->addWidget(setupCampaign);tabs_->setCornerWidget(setupBar);
-    auto configure=[this](bool create){try{if(auto next=editCampaignSetup(*project_,preferredNode_,create,this))commit(std::move(*next),create?"Create new campaign":"Edit campaign setup");}catch(const std::exception &e){notice_->setText(QString::fromUtf8(e.what()));}};
+    auto configure = [this](bool create) {
+        try {
+            if (auto next = editCampaignSetup(*project_, preferredNode_, create, this)) {
+                const QString label = create ? "Create new campaign" : "Edit campaign setup";
+                StoryEditCommand::commit(project_, undo_, *next->sceneEvents(), label, &*next);
+                notice_->setText(label + " · Applied");
+            }
+        } catch (const std::exception &e) {
+            notice_->setText(QString::fromUtf8(e.what()));
+        }
+    };
     connect(newCampaign,&QPushButton::clicked,this,[configure]{configure(true);});
     connect(setupCampaign,&QPushButton::clicked,this,[configure]{configure(false);});
     auto updateSetup=[this,setupCampaign]{setupCampaign->setVisible(!NewCampaign::settings(*project_->sceneEvents()).isEmpty());};
@@ -767,13 +784,11 @@ CampaignEditor::CampaignEditor(Project *p, QUndoStack *undo, std::function<void(
         if (row < 0 || rules_->item(row,0)->data(Qt::UserRole).toInt()<0)
             return;
         try {
-            auto next = *project_;
-            auto events = *next.sceneEvents();
+            auto events = *project_->sceneEvents();
             auto a = events.flagEdits()["0"].toObject()[QString::number(node)].toArray();
             a.removeAt(row);
             events.setWorldRules(node, a);
-            next.setSceneEvents(events.json());
-            commit(std::move(next), "Remove story branch");
+            StoryEditCommand::commit(project_, undo_, events, "Remove story branch");
         } catch (const Error &e) {
             notice_->setText(QString::fromUtf8(e.what()));
         }
@@ -1101,7 +1116,9 @@ void CampaignEditor::showBranches() {
 }
 void CampaignEditor::changeBranch(std::function<void(SceneEvents &)> edit,const QString &label) {
     QTimer::singleShot(0,this,[this,edit=std::move(edit),label]{try{
-        auto next=*project_;auto events=*next.sceneEvents();edit(events);next.setSceneEvents(events.json());commit(std::move(next),label);
+        auto events = *project_->sceneEvents();
+        edit(events);
+        StoryEditCommand::commit(project_, undo_, events, label);
     }catch(const std::exception &e){notice_->setText(QString::fromUtf8(e.what()));}});
 }
 void CampaignEditor::showBranchConditions() {
@@ -1166,115 +1183,23 @@ void CampaignEditor::commitMap(const CampaignMap &map,const QString &label) {
 }
 void CampaignEditor::editRule(int row) {
     const int node = branchNode_->currentData().toInt();
-    if(row>=0&&row<rules_->rowCount()&&rules_->item(row,0)->data(Qt::UserRole).toInt()<0){
-        showBranchConditions();branchDetails_->setFocus();return;
-    }
-    auto rules =
-        project_->sceneEvents()->flagEdits()["0"].toObject()[QString::number(node)].toArray();
-    if (node < 1 || (row >= 0 && row >= rules.size()))
-        return;
-    const auto current =
-        row >= 0
-            ? rules[row].toObject()
-            : QJsonObject{
-                  {"event", 4}, {"clearFrom", 200}, {"clearTo", 255}, {"conditions", QJsonArray{}}};
-    QDialog dialog(this);
-    dialog.setWindowTitle(row < 0 ? "Add story branch" : "Edit story branch");
-    auto layout = new QVBoxLayout(&dialog);
-    auto form = new QFormLayout;
-    auto event = eventPicker();
-    event->setObjectName("storyBranchDestination");
-    event->setCurrentIndex(event->findData(current["event"].toInt()));
-    form->addRow("Enter", event);
-    layout->addLayout(form);
-    auto priority = new QSpinBox;
-    priority->setObjectName("storyBranchPriority");
-    priority->setRange(1, rules.size() + (row < 0 ? 1 : 0));
-    priority->setValue(row < 0 ? 1 : row + 1);
-    form->addRow("Priority (first match wins)", priority);
-    auto table = new QTableWidget(0, 2);
-    table->setObjectName("storyBranchConditions");
-    table->setHorizontalHeaderLabels({"Flag", "Required value"});
-    table->horizontalHeader()->setSectionResizeMode(0, QHeaderView::Stretch);
-    layout->addWidget(table);
-    auto addCondition = [table,this](int id, bool on) {
-        int r = table->rowCount();
-        table->insertRow(r);
-        auto flag = new QComboBox;
-        for(auto [f,label]:project_->sceneEvents()->flagChoices(0).asKeyValueRange())
-            flag->addItem(label,f);
-        flag->setCurrentIndex(flag->findData(id));
-        table->setCellWidget(r, 0, flag);
-        auto value = new QComboBox;
-        value->addItems({"OFF", "ON"});
-        value->setCurrentIndex(on);
-        table->setCellWidget(r, 1, value);
-    };
-    for (auto v : current["conditions"].toArray()) {
-        auto c = v.toObject();
-        addCondition(c["flag"].toInt(), c["value"].toBool());
-    }
-    auto actions = new QHBoxLayout;
-    auto add = button(actions, "Add condition", "storyBranchAddCondition"),
-         remove = button(actions, "Remove condition", "storyBranchRemoveCondition");
-    layout->addLayout(actions);
-    connect(add, &QPushButton::clicked, &dialog, [=] {
-        if (table->rowCount() < 16)
-            addCondition(0, true);
-    });
-    connect(remove, &QPushButton::clicked, &dialog, [=] {
-        if (table->currentRow() >= 0)
-            table->removeRow(table->currentRow());
-    });
-    auto info =
-        new QLabel("All listed conditions must match. With no conditions this branch always runs. "
-                   "If no custom branch matches, the original game rules run.");
-    info->setWordWrap(true);
-    layout->addWidget(info);
-    auto clearFrom = new QSpinBox, clearTo = new QSpinBox;
-    clearFrom->setRange(0, 255);
-    clearTo->setRange(0, 255);
-    clearFrom->setValue(current["clearFrom"].toInt());
-    clearTo->setValue(current["clearTo"].toInt());
-    auto advanced = new QFormLayout;
-    advanced->addRow("Clear temporary flags from ID", clearFrom);
-    advanced->addRow("Stop before ID", clearTo);
-    layout->addLayout(advanced);
-    auto error = new QLabel;
-    error->setWordWrap(true);
-    layout->addWidget(error);
-    auto buttons = new QDialogButtonBox(QDialogButtonBox::Save | QDialogButtonBox::Cancel);
-    layout->addWidget(buttons);
-    connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
-    connect(buttons, &QDialogButtonBox::accepted, &dialog, [&] {
-        try {
-            QJsonArray tests;
-            for (int r = 0; r < table->rowCount(); ++r)
-                tests.append(QJsonObject{
-                    {"flag",
-                     qobject_cast<QComboBox *>(table->cellWidget(r, 0))->currentData().toInt()},
-                    {"value",
-                     bool(qobject_cast<QComboBox *>(table->cellWidget(r, 1))->currentIndex())}});
-            QJsonObject rule{{"event", event->currentData().toInt()},
-                             {"clearFrom", clearFrom->value()},
-                             {"clearTo", clearTo->value()},
-                             {"conditions", tests}};
-            auto candidate = rules;
-            if (row >= 0)
-                candidate.removeAt(row);
-            candidate.insert(priority->value() - 1, rule);
-            auto next = *project_;
-            auto edits = *next.sceneEvents();
-            edits.setWorldRules(node, candidate);
-            next.setSceneEvents(edits.json());
-            commit(std::move(next), "Edit world entry branch");
-            dialog.accept();
-        } catch (const Error &e) {
-            error->setText(QString::fromUtf8(e.what()));
+    if (row >= 0 && row < rules_->rowCount()) {
+        row = rules_->item(row, 0)->data(Qt::UserRole).toInt();
+        if (row < 0) {
+            showBranchConditions();
+            branchDetails_->setFocus();
+            return;
         }
-    });
-    dialog.resize(660, 450);
-    dialog.exec();
+    }
+    if (auto rules = editArrivalRules(this, *project_->sceneEvents(), node, row, eventPicker())) {
+        try {
+            auto events = *project_->sceneEvents();
+            events.setWorldRules(node, *rules);
+            StoryEditCommand::commit(project_, undo_, events, "Edit world entry branch");
+        } catch (const Error &e) {
+            notice_->setText(QString::fromUtf8(e.what()));
+        }
+    }
 }
 void CampaignEditor::createNode() {
     if(canvas_->placingLocation()){canvas_->cancelPlacement();return;}

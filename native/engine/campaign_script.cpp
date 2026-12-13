@@ -2,6 +2,9 @@
 #include "engine/event_script.h"
 #include "engine/scene_events.h"
 #include <QJsonArray>
+#include <QJsonObject>
+#include <QJsonValue>
+#include <QVector>
 #include <QSet>
 namespace lordly {
 namespace {
@@ -34,7 +37,7 @@ QByteArray compileWorldEntries(const QByteArray &source, const QJsonObject &edit
             throw Error(QString("A node supports up to %1 entry rules").arg(SceneEvents::customRowCapacity));
         for (const auto &v : rules) {
             const auto rule = v.toObject();
-            if (!v.isObject() || rule.size() != 4 || !rule["conditions"].isArray())
+            if (!v.isObject() || !rule["conditions"].isArray())
                 throw Error("Invalid world-entry rule");
             const int event = integer(rule["event"], 1, SceneEvents::rowCapacity - 1),
                       from = integer(rule["clearFrom"], 0, 255),
@@ -49,7 +52,7 @@ QByteArray compileWorldEntries(const QByteArray &source, const QJsonObject &edit
             QVector<int> skipOperands;
             for (int n = 0; n < conditions.size(); ++n) {
                 const auto condition = conditions[n].toObject();
-                if (condition.size() != 2 || !condition["value"].isBool())
+                if (!condition["value"].isBool())
                     throw Error("Invalid route condition");
                 const int flag = integer(condition["flag"], 0, 767);
                 if (flags.contains(flag))

@@ -3,13 +3,18 @@
 #include "engine/project.h"
 #include <QJsonArray>
 #include <QWidget>
+#include <optional>
 
+class QComboBox;
 class QLabel;
 class QPushButton;
 class QScrollArea;
 class QVBoxLayout;
 
 namespace lordly {
+
+std::optional<QJsonArray> editArrivalRules(QWidget *parent, const SceneEvents &, int node,
+                                           int row, QComboBox *destination);
 
 // Priority Rule Stack for World Map Routes (Row 0 Story Arrival & Row 70 Area Investigation).
 class WorldArrivalBoard final : public QWidget {

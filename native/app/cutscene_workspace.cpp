@@ -9,11 +9,13 @@
 #include "engine/project.h"
 #include "engine/event_flow.h"
 #include "app/event_tree_dialog.h"
+#include "app/story_edit_command.h"
 #include <QCheckBox>
 #include <QComboBox>
 #include <QDialog>
 #include <QDialogButtonBox>
 #include <QFormLayout>
+#include <QJsonObject>
 #include <QSpinBox>
 #include <QGraphicsView>
 #include <QHBoxLayout>
@@ -29,17 +31,8 @@
 #include <QScrollArea>
 #include <QTabWidget>
 #include <QVBoxLayout>
+#include <exception>
 namespace lordly {
-namespace {
-class SceneTriggerCommand final : public QUndoCommand {
-  public:
-    SceneTriggerCommand(Project *project,QJsonObject after):QUndoCommand("Add cutscene trigger"),project_(project),before_(project->sceneEvents()->json()),after_(std::move(after)){}
-    void undo() override {project_->setSceneEvents(before_);}
-    void redo() override {project_->setSceneEvents(after_);}
-  private:
-    Project *project_;QJsonObject before_,after_;
-};
-}
 void CutsceneEditor::createWorkspace(QTabWidget *pages){
     if(!project_||!actionEditor_)return;
     eventRows_=new QComboBox;eventRows_->setObjectName("cutsceneEventRow");
@@ -517,11 +510,13 @@ void CutsceneEditor::createSceneTrigger(){
         QJsonObject draft{{"name",programs().displayName(id)},{"group",row==1?0:1},{"target",-1},
             {"nodes",QJsonArray{QJsonObject{{"type","scene"},{"scene",selectors.first()}}}}};
         QJsonObject flags;
-        if(auto result=editEventTree(project_,row,draft,this,&flags)){
-            auto events=*project_->sceneEvents();events.apply(flags,programs());
+        auto candidate = *project_;
+        if(auto result=editEventTree(&candidate,row,draft,this,&flags)){
+            auto events = *candidate.sceneEvents();
+            events.apply(flags, *candidate.scenePrograms());
             auto trees=events.flagEdits()[QString::number(row)].toObject()["trees"].toArray();trees<<*result;
-            events.setTrees(row,trees,programs());
-            if(undo_)undo_->push(new SceneTriggerCommand(project_,events.json()));else project_->setSceneEvents(events.json());
+            events.setTrees(row, trees, *candidate.scenePrograms());
+            StoryEditCommand::commit(project_, undo_, events, "Add cutscene trigger", &candidate);
             if(changed_)changed_();refreshEventRows();eventRows_->setCurrentIndex(eventRows_->findData(row));reloadScenes(id);
         }
     }catch(const std::exception &e){QMessageBox::warning(this,"Cutscene trigger",QString::fromUtf8(e.what()));}

@@ -330,6 +330,7 @@ target_sources(lordly_ui PRIVATE app/effect_artwork.cpp app/effect_library_edito
 target_sources(lordly_ui PRIVATE app/scenario_editor.cpp app/scenario_route_editor.cpp app/squad_order_editor.cpp app/squad_route_steps.cpp app/squad_trigger_editor.cpp app/scenario_squad_panel.cpp)
 target_sources(lordly_ui PRIVATE app/campaign_editor.cpp app/campaign_art_editor.cpp app/campaign_setup_dialog.cpp)
 target_sources(lordly_ui PRIVATE app/scenario_event_editor.cpp)
+target_sources(lordly_ui PRIVATE app/story_edit_command.cpp app/story_edit_command.h)
 target_sources(lordly_ui PRIVATE app/event_flow_editor.cpp app/event_rule_card.cpp app/event_rule_card.h app/event_trigger_board.cpp app/event_trigger_board.h app/world_arrival_board.cpp app/world_arrival_board.h app/event_simulator_panel.cpp app/event_simulator_panel.h app/scenario_flowchart_model.cpp app/scenario_flowchart.cpp app/mission_end_flow.cpp)
 target_sources(lordly_ui PRIVATE app/event_tree_dialog.cpp)
 target_sources(lordly_ui PRIVATE app/event_flag_links.cpp app/story_flags_editor.cpp app/story_flags_editor.h)

@@ -1,19 +1,25 @@
 #include "app/world_arrival_board.h"
 #include "engine/campaign_map.h"
 #include "engine/event_script.h"
-#include <QCheckBox>
+#include "engine/scene_events.h"
 #include <QComboBox>
 #include <QDialog>
 #include <QDialogButtonBox>
 #include <QFormLayout>
 #include <QFrame>
 #include <QHBoxLayout>
+#include <QHeaderView>
+#include <QJsonArray>
 #include <QJsonObject>
 #include <QLabel>
 #include <QPushButton>
 #include <QScrollArea>
 #include <QSpinBox>
+#include <QStringList>
+#include <QTableWidget>
 #include <QVBoxLayout>
+#include <QVariant>
+#include <optional>
 
 namespace lordly {
 
@@ -40,7 +46,7 @@ WorldArrivalBoard::WorldArrivalBoard(Project *project, QWidget *parent)
     top->addWidget(testBtn_);
     root->addLayout(top);
 
-    auto *hint = new QLabel("Rules are checked top-to-bottom. The first matching rule wins; otherwise the player stays on the World Map.", this);
+    auto *hint = new QLabel("Rules are checked top-to-bottom. The first matching rule wins. If none matches, the existing arrival logic runs.", this);
     hint->setWordWrap(true);
     hint->setStyleSheet("QLabel { color:#6b553b; font-size:11px; }");
     root->addWidget(hint);
@@ -137,26 +143,24 @@ void WorldArrivalBoard::rebuild() {
         upBtn->setEnabled(i > 0);
         connect(upBtn, &QPushButton::clicked, this, [this, rules, i] {
             auto next = rules;
-            const auto tmp = next[i - 1];
-            next[i - 1] = next[i];
-            next[i] = tmp;
+            next.insert(i - 1, next.takeAt(i));
             emit rulesChanged(location_, next);
         });
         hdr->addWidget(upBtn);
 
         auto *dnBtn = new QPushButton("↓", card);
+        dnBtn->setObjectName(QString("worldArrivalDown_%1").arg(i));
         dnBtn->setFixedSize(22, 22);
         dnBtn->setEnabled(i + 1 < rules.size());
         connect(dnBtn, &QPushButton::clicked, this, [this, rules, i] {
             auto next = rules;
-            const auto tmp = next[i + 1];
-            next[i + 1] = next[i];
-            next[i] = tmp;
+            next.insert(i + 1, next.takeAt(i));
             emit rulesChanged(location_, next);
         });
         hdr->addWidget(dnBtn);
 
         auto *edBtn = new QPushButton("Edit", card);
+        edBtn->setObjectName(QString("worldArrivalEdit_%1").arg(i));
         edBtn->setFixedHeight(22);
         connect(edBtn, &QPushButton::clicked, this, [this, i] { editRule(i); });
         hdr->addWidget(edBtn);
@@ -196,11 +200,10 @@ void WorldArrivalBoard::rebuild() {
     fallback->setStyleSheet("QFrame { background:#efe4cc; border:1px dashed #a8936e; border-radius:6px; }");
     auto *fl = new QVBoxLayout(fallback);
     fl->setContentsMargins(10, 8, 10, 8);
-    const QString fbText = rules.isEmpty()
-                               ? (row_ == 70
-                                      ? "Uses retail Area Investigation routing table (click Test Arrival or inspect details on the right)."
-                                      : "Uses retail World Map story routing (click + Add Arrival Rule above to add custom priority rules before retail routing).")
-                               : "Fallback: Continue to retail arrival rules, or stay on the World Map.";
+    const bool replaced = events.flagEdits()[QString::number(row_)].toObject()["replace"].toBool();
+    const QString fbText = replaced ? "If no rule matches, stay on the World Map."
+                           : row_ == 70 ? "Use the original Area Investigation routing table."
+                                        : "If no rule matches, use the original World Map arrival rules.";
     auto *fLbl = new QLabel(fbText, fallback);
     fLbl->setWordWrap(true);
     fLbl->setStyleSheet("QLabel { color:#4a3721; font-size:11px; border:none; background:transparent; }");
@@ -209,85 +212,138 @@ void WorldArrivalBoard::rebuild() {
     stackLayout_->addStretch(1);
 }
 
-void WorldArrivalBoard::editRule(int ruleIndex) {
-    if (!project_ || !project_->sceneEvents() || row_ != 0) return;
-    const auto &events = *project_->sceneEvents();
-    auto rules = events.flagEdits()["0"].toObject()[QString::number(location_)].toArray();
-    QJsonObject current = (ruleIndex >= 0 && ruleIndex < rules.size())
-                              ? rules[ruleIndex].toObject()
-                              : QJsonObject{{"event", 4}, {"clearFrom", 200}, {"clearTo", 255}, {"conditions", QJsonArray{}}};
-
-    QDialog dlg(this);
-    dlg.setWindowTitle(ruleIndex < 0 ? "Add World Arrival Rule" : "Edit World Arrival Rule");
-    auto *lay = new QVBoxLayout(&dlg);
-    auto *form = new QFormLayout;
-
-    auto *targetCombo = new QComboBox(&dlg);
-    for (int r = 1; r < SceneEvents::rowCapacity; ++r) {
-        if (r < SceneEvents::retailRowCount || !events.missionName(r).isEmpty()) {
-            const auto m = events.missionName(r);
-            targetCombo->addItem(m.isEmpty() ? QString("Row %1").arg(EventScript::rowName(r)) : QString("Row %1 · %2").arg(r).arg(m), r);
-        }
-    }
-    const int curIdx = targetCombo->findData(current["event"].toInt(4));
-    if (curIdx >= 0) targetCombo->setCurrentIndex(curIdx);
-    form->addRow("Load Event Row:", targetCombo);
-
-    auto *useCond = new QCheckBox("Require story flag condition", &dlg);
-    const auto existingConds = current["conditions"].toArray();
-    useCond->setChecked(!existingConds.isEmpty());
-    form->addRow(useCond);
-
-    auto *flagCombo = new QComboBox(&dlg);
+std::optional<QJsonArray> editArrivalRules(QWidget *parent, const SceneEvents &events, int node,
+                                           int row, QComboBox *event) {
+    QDialog dialog(parent);
+    event->setParent(&dialog);
+    const auto original = events.flagEdits()["0"].toObject()[QString::number(node)].toArray();
+    auto rules = original;
+    if (node < 1 || row >= rules.size())
+        return {};
+    const auto current =
+        row >= 0
+            ? rules[row].toObject()
+            : QJsonObject{
+                  {"event", 4}, {"clearFrom", 200}, {"clearTo", 255}, {"conditions", QJsonArray{}}};
+    dialog.setWindowTitle(row < 0 ? "Add story branch" : "Edit story branch");
+    auto layout = new QVBoxLayout(&dialog);
+    auto form = new QFormLayout;
+    if (event->findData(current["event"].toInt()) < 0)
+        event->addItem(EventScript::rowName(current["event"].toInt()), current["event"].toInt());
+    event->setObjectName("storyBranchDestination");
+    event->setCurrentIndex(event->findData(current["event"].toInt()));
+    form->addRow("Enter", event);
+    layout->addLayout(form);
+    auto priority = new QSpinBox;
+    priority->setObjectName("storyBranchPriority");
+    priority->setRange(1, rules.size() + (row < 0 ? 1 : 0));
+    priority->setValue(row < 0 ? 1 : row + 1);
+    form->addRow("Priority (first match wins)", priority);
+    auto table = new QTableWidget(0, 2);
+    table->setObjectName("storyBranchConditions");
+    table->setHorizontalHeaderLabels({"Flag", "Required value"});
+    table->horizontalHeader()->setSectionResizeMode(0, QHeaderView::Stretch);
+    layout->addWidget(table);
     const auto choices = events.flagChoices(0);
-    for (auto it = choices.cbegin(); it != choices.cend(); ++it)
-        flagCombo->addItem(QString("Flag %1 · %2").arg(it.key()).arg(it.value()), it.key());
-    auto *flagState = new QComboBox(&dlg);
-    flagState->addItem("OFF (0)", false);
-    flagState->addItem("ON (1)", true);
-    if (!existingConds.isEmpty()) {
-        const auto c0 = existingConds[0].toObject();
-        const int fi = flagCombo->findData(c0["flag"].toInt());
-        if (fi >= 0) flagCombo->setCurrentIndex(fi);
-        flagState->setCurrentIndex(c0["value"].toBool() ? 1 : 0);
+    auto addCondition = [table, &choices](const QJsonObject &condition) {
+        const int id = condition["flag"].toInt();
+        int r = table->rowCount();
+        table->insertRow(r);
+        auto flag = new QComboBox;
+        for (auto [f, label] : choices.asKeyValueRange())
+            flag->addItem(label, f);
+        flag->setProperty("condition", condition);
+        flag->setCurrentIndex(flag->findData(id));
+        table->setCellWidget(r, 0, flag);
+        auto value = new QComboBox;
+        value->addItems({"OFF", "ON"});
+        value->setCurrentIndex(condition["value"].toBool());
+        table->setCellWidget(r, 1, value);
+    };
+    for (const auto &value : current["conditions"].toArray())
+        addCondition(value.toObject());
+    auto actions = new QHBoxLayout;
+    auto add = new QPushButton("Add condition");
+    add->setObjectName("storyBranchAddCondition");
+    auto remove = new QPushButton("Remove condition");
+    remove->setObjectName("storyBranchRemoveCondition");
+    actions->addWidget(add);
+    actions->addWidget(remove);
+    layout->addLayout(actions);
+    QObject::connect(add, &QPushButton::clicked, &dialog, [=] {
+        if (table->rowCount() < 16)
+            addCondition({{"flag", 0}, {"value", true}});
+    });
+    QObject::connect(remove, &QPushButton::clicked, &dialog, [=] {
+        if (table->currentRow() >= 0)
+            table->removeRow(table->currentRow());
+    });
+    auto info = new QLabel("All listed conditions must match. With no conditions this branch always runs. "
+                           "If no custom branch matches, the existing arrival logic runs.");
+    info->setWordWrap(true);
+    layout->addWidget(info);
+    auto clearFrom = new QSpinBox, clearTo = new QSpinBox;
+    clearFrom->setRange(0, 255);
+    clearTo->setRange(0, 255);
+    clearFrom->setValue(current["clearFrom"].toInt());
+    clearTo->setValue(current["clearTo"].toInt());
+    auto advanced = new QFormLayout;
+    advanced->addRow("Clear temporary flags from ID", clearFrom);
+    advanced->addRow("Stop before ID", clearTo);
+    layout->addLayout(advanced);
+    auto error = new QLabel;
+    error->setWordWrap(true);
+    layout->addWidget(error);
+    auto buttons = new QDialogButtonBox(QDialogButtonBox::Save | QDialogButtonBox::Cancel);
+    layout->addWidget(buttons);
+    QObject::connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+    QObject::connect(buttons, &QDialogButtonBox::accepted, &dialog, [&] {
+        try {
+            QJsonArray tests;
+            for (int r = 0; r < table->rowCount(); ++r) {
+                auto flag = qobject_cast<QComboBox *>(table->cellWidget(r, 0));
+                auto value = qobject_cast<QComboBox *>(table->cellWidget(r, 1));
+                auto condition = flag->property("condition").toJsonObject();
+                condition["flag"] = flag->currentData().toInt();
+                condition["value"] = value->currentIndex() == 1;
+                tests.append(condition);
+            }
+            auto rule = current;
+            rule["event"] = event->currentData().toInt();
+            rule["clearFrom"] = clearFrom->value();
+            rule["clearTo"] = clearTo->value();
+            rule["conditions"] = tests;
+            auto candidate = rules;
+            if (row >= 0)
+                candidate.removeAt(row);
+            candidate.insert(priority->value() - 1, rule);
+            auto next = events;
+            next.setWorldRules(node, candidate);
+            rules = candidate;
+            dialog.accept();
+        } catch (const Error &e) {
+            error->setText(QString::fromUtf8(e.what()));
+        }
+    });
+    dialog.resize(660, 450);
+    if (dialog.exec() != QDialog::Accepted || rules == original)
+        return {};
+    return rules;
+}
+
+void WorldArrivalBoard::editRule(int ruleIndex) {
+    if (!project_ || !project_->sceneEvents() || row_ != 0)
+        return;
+    const auto &events = *project_->sceneEvents();
+    auto target = new QComboBox;
+    for (int r = 1; r < SceneEvents::rowCapacity; ++r) {
+        const auto name = events.missionName(r);
+        if (r < SceneEvents::retailRowCount || !name.isEmpty())
+            target->addItem(name.isEmpty() ? EventScript::rowName(r)
+                                           : QString("Row %1 · %2").arg(r).arg(name), r);
     }
-    flagCombo->setEnabled(useCond->isChecked());
-    flagState->setEnabled(useCond->isChecked());
-    connect(useCond, &QCheckBox::toggled, flagCombo, &QWidget::setEnabled);
-    connect(useCond, &QCheckBox::toggled, flagState, &QWidget::setEnabled);
-    form->addRow("Flag:", flagCombo);
-    form->addRow("Required state:", flagState);
-
-    auto *cfSpin = new QSpinBox(&dlg);
-    cfSpin->setRange(0, 255);
-    cfSpin->setValue(current["clearFrom"].toInt(200));
-    auto *ctSpin = new QSpinBox(&dlg);
-    ctSpin->setRange(0, 255);
-    ctSpin->setValue(current["clearTo"].toInt(255));
-    form->addRow("Clear flags from:", cfSpin);
-    form->addRow("Clear flags before (excl.):", ctSpin);
-    lay->addLayout(form);
-
-    auto *bb = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dlg);
-    connect(bb, &QDialogButtonBox::accepted, &dlg, &QDialog::accept);
-    connect(bb, &QDialogButtonBox::rejected, &dlg, &QDialog::reject);
-    lay->addWidget(bb);
-
-    if (dlg.exec() != QDialog::Accepted) return;
-
-    QJsonArray conds;
-    if (useCond->isChecked()) {
-        conds.append(QJsonObject{{"flag", flagCombo->currentData().toInt()},
-                                 {"value", flagState->currentData().toBool()}});
-    }
-    QJsonObject updated{
-        {"event", targetCombo->currentData().toInt()},
-        {"clearFrom", cfSpin->value()},
-        {"clearTo", ctSpin->value()},
-        {"conditions", conds}};
-    if (ruleIndex >= 0 && ruleIndex < rules.size()) rules[ruleIndex] = updated;
-    else rules.append(updated);
-    emit rulesChanged(location_, rules);
+    if (auto rules = editArrivalRules(this, events, location_, ruleIndex, target))
+        emit rulesChanged(location_, *rules);
 }
 
 } // namespace lordly

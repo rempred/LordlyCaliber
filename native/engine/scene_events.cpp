@@ -8,6 +8,9 @@
 #include "engine/scenario_resources.h"
 #include <QFile>
 #include <QJsonArray>
+#include <QJsonObject>
+#include <QSet>
+#include <utility>
 #include <QJsonDocument>
 #include <algorithm>
 #include <functional>
@@ -458,6 +461,73 @@ void SceneEvents::editParameter(int row,int offset,const QString &key,int value,
     if(edits.isEmpty())next.flags_.remove(QString::number(row));else next.flags_[QString::number(row)]=edits;
     next.validate(scenes);*this=std::move(next);
 }
+void SceneEvents::restoreRawOperands(int row, int offset) {
+    const auto key = QString::number(row);
+    auto edits = flags_.value(key).toObject();
+    const auto loaded = originalFlags_.value(key).toObject();
+    if (offset < 0) {
+        edits.insert("operands", loaded.value("operands"));
+        // Numeric keys on row 0 are location rules, not instruction offsets.
+        if (row != 0) {
+            for (const auto &field : edits.keys() + loaded.keys()) {
+                bool numeric = false;
+                field.toInt(&numeric);
+                if (numeric)
+                    edits.insert(field, loaded.value(field));
+            }
+        }
+    } else {
+        const auto bytes = retailRow(rom_, row);
+        QSet<int> parts{offset};
+        for (const auto &field : EventScript::parameters(bytes, row, offset))
+            for (const auto &part : field.parts)
+                parts.insert(part.offset);
+        if (row != 0) {
+            const auto instruction = QString::number(offset);
+            edits.insert(instruction, loaded.value(instruction));
+        }
+        // The raw view can group a flag operation and its comparison into one step.
+        for (const auto &handler : EventScript::display(bytes, row))
+            for (const auto &step : handler.steps)
+                if (step.offset == offset && step.flag >= 0)
+                    for (int n = 2; n < step.length; n += 2)
+                        parts.insert(offset + n);
+        auto operands = edits.value("operands").toObject();
+        const auto original = loaded.value("operands").toObject();
+        for (int part : parts) {
+            const auto operand = QString::number(part);
+            const auto comparison = QString("comparison:%1").arg(part);
+            operands.insert(operand, original.value(operand));
+            operands.insert(comparison, original.value(comparison));
+        }
+        if (operands.isEmpty())
+            edits.remove("operands");
+        else
+            edits["operands"] = operands;
+    }
+    if (edits.isEmpty())
+        flags_.remove(key);
+    else
+        flags_[key] = edits;
+
+    for (const auto &site : sites()) {
+        if (site.row != row)
+            continue;
+        const int low = site.offset - (site.shortForm ? 2 : 4);
+        if (offset >= 0 && offset != low && offset != site.offset - 2 && offset != site.offset)
+            continue;
+        if (original_.contains(site.id))
+            bindings_[site.id] = original_.value(site.id);
+        else
+            bindings_.remove(site.id);
+    }
+}
+
+void SceneEvents::resetProgram(int row) {
+    restoreRawOperands(row);
+    restoreFlags(row);
+}
+
 void SceneEvents::restoreFlags(int row) {
     const auto original = originalFlags_.value(QString::number(row));
     if (original.isUndefined()) flags_.remove(QString::number(row));

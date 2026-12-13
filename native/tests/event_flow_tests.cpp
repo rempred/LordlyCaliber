@@ -1,5 +1,11 @@
 #include "app/scenario_event_editor.h"
 #include "app/event_flow_editor.h"
+#include "app/campaign_editor.h"
+#include "app/event_rule_card.h"
+#include "app/event_trigger_board.h"
+#include "app/world_arrival_board.h"
+#include "engine/project.h"
+#include "engine/scene_events.h"
 #include "app/scenario_flowchart.h"
 #include "engine/event_flag_links.h"
 #include "engine/event_authoring.h"
@@ -7,12 +13,17 @@
 #include "engine/event_reaction.h"
 #include "engine/scene_actions.h"
 #include "rebuild/accepted_rom.h"
+#include <QApplication>
+#include <QEvent>
 #include <QGraphicsView>
 #include <QGraphicsItem>
 #include <QDialogButtonBox>
 #include <QDialog>
+#include <QJsonObject>
 #include <QMessageBox>
+#include <QScopeGuard>
 #include <QTabBar>
+#include <QTableWidget>
 #include <QTimer>
 #include "app/theme.h"
 #include "engine/event_flow.h"
@@ -34,6 +45,7 @@
 #include <QTemporaryDir>
 #include <QUndoStack>
 #include <QtTest>
+#include <exception>
 using namespace lordly;
 class EventFlowTests:public QObject {
     Q_OBJECT
@@ -675,6 +687,165 @@ class EventFlowTests:public QObject {
         check->click();QApplication::processEvents();
         QCOMPARE(editor.findChild<QListWidget *>("storyEventList")->currentItem()->data(Qt::UserRole).toInt(),1190);
     }
+    void arrivalRuleRoundTrip() {
+        const auto path = qEnvironmentVariable("LORDLY_TEST_ROM");
+        if (path.isEmpty()) QSKIP("Private ROM required");
+        auto project = Project::fromRom(Rom::open(path));
+        project.loadSceneEvents();
+        auto events = *project.sceneEvents();
+        const int custom = events.createFlag("Reached the ford");
+        const QJsonObject first{{"flag", custom}, {"value", false}, {"note", "Keep me"}};
+        const QJsonObject second{{"flag", 102}, {"value", true}};
+        QJsonObject rule{{"event", 4}, {"clearFrom", 202}, {"clearTo", 245},
+                         {"conditions", QJsonArray{first, second}}, {"note", "Northern road"}};
+        auto single = rule, fallback = rule;
+        single["conditions"] = QJsonArray{second};
+        fallback["conditions"] = QJsonArray{};
+        events.setWorldRules(6, {rule, single, fallback});
+        project.setSceneEvents(events.json());
+        const auto before = project.sceneEvents()->json();
+        auto rules = [&] { return project.sceneEvents()->flagEdits()["0"].toObject()["6"].toArray(); };
+        QUndoStack undo;
+        EventFlowEditor editor(&project, &undo, [&] { editor.setRow(0, -1, 6); });
+        editor.setRow(0, -1, 6);
+        editor.show();
+        auto board = editor.findChild<WorldArrivalBoard *>();
+        QVERIFY(board && board->isVisible());
+        auto edit = [&](QPushButton *button, int count, int destination, bool cancel) {
+            QVERIFY(button && button->isEnabled());
+            bool opened = false;
+            QTimer::singleShot(0, &editor, [&] {
+                auto dialog = qobject_cast<QDialog *>(QApplication::activeModalWidget());
+                QVERIFY(dialog);
+                auto close = qScopeGuard([&] { if (dialog->isVisible()) dialog->reject(); });
+                opened = true;
+                auto table = dialog->findChild<QTableWidget *>("storyBranchConditions");
+                QVERIFY(table);
+                QCOMPARE(table->rowCount(), count);
+                if (count == 2) {
+                    QCOMPARE(qobject_cast<QComboBox *>(table->cellWidget(0, 0))->currentData().toInt(), custom);
+                    QCOMPARE(qobject_cast<QComboBox *>(table->cellWidget(1, 0))->currentData().toInt(), 102);
+                }
+                auto target = dialog->findChild<QComboBox *>("storyBranchDestination");
+                QVERIFY(target && target->findData(destination) >= 0);
+                target->setCurrentIndex(target->findData(destination));
+                if (cancel)
+                    dialog->findChild<QPushButton *>("storyBranchAddCondition")->click();
+                dialog->findChild<QDialogButtonBox *>()->button(
+                    cancel ? QDialogButtonBox::Cancel : QDialogButtonBox::Save)->click();
+                QCOMPARE(dialog->result(), cancel ? QDialog::Rejected : QDialog::Accepted);
+            });
+            button->click();
+            QVERIFY(opened);
+            QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+        };
+        edit(board->findChild<QPushButton *>("worldArrivalEdit_0"), 2, 5, true);
+        QCOMPARE(project.sceneEvents()->json(), before);
+        QCOMPARE(undo.count(), 0);
+        edit(board->findChild<QPushButton *>("worldArrivalEdit_0"), 2, 5, false);
+        rule["event"] = 5;
+        QCOMPARE(rules(), (QJsonArray{rule, single, fallback}));
+        undo.undo();
+        QCOMPARE(project.sceneEvents()->json(), before);
+        undo.redo();
+        QCOMPARE(rules(), (QJsonArray{rule, single, fallback}));
+        auto down = board->findChild<QPushButton *>("worldArrivalDown_0");
+        QVERIFY(down);
+        down->click();
+        QCOMPARE(rules(), (QJsonArray{single, rule, fallback}));
+        undo.undo();
+        QCOMPARE(rules(), (QJsonArray{rule, single, fallback}));
+        undo.redo();
+        QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+        edit(board->findChild<QPushButton *>("worldArrivalEdit_0"), 1, 6, false);
+        edit(board->findChild<QPushButton *>("worldArrivalEdit_2"), 0, 7, false);
+        single["event"] = 6;
+        fallback["event"] = 7;
+        QCOMPARE(rules(), (QJsonArray{single, rule, fallback}));
+        QTemporaryDir folder;
+        project.saveFolder(folder.filePath("project"));
+        auto reopened = Project::fromRom(project.rom());
+        reopened.applyManifest(Project::readProject(folder.filePath("project")));
+        reopened.loadSceneEvents();
+        QCOMPARE(reopened.sceneEvents()->json(), project.sceneEvents()->json());
+        QCOMPARE(reopened.sceneEvents()->program(0), project.sceneEvents()->program(0));
+
+        QUndoStack campaignUndo;
+        CampaignEditor campaign(&reopened, &campaignUndo, [] {});
+        campaign.show();
+        campaign.selectNode(6);
+        campaign.findChild<QPushButton *>("campaignEditEntryRules")->click();
+        auto table = campaign.findChild<QTableWidget *>("storylineRules");
+        QVERIFY(table);
+        for (int i = 0; i < 3; ++i) {
+            table->setCurrentCell(i, 0);
+            edit(campaign.findChild<QPushButton *>("storylineEditBranch"), i == 0 ? 1 : i == 1 ? 2 : 0, 4, false);
+            QCOMPARE(campaignUndo.index(), 1);
+            auto expected = rules();
+            auto changed = expected[i].toObject();
+            changed["event"] = 4;
+            expected[i] = changed;
+            QCOMPARE(reopened.sceneEvents()->flagEdits()["0"].toObject()["6"].toArray(), expected);
+            campaignUndo.undo();
+            QCOMPARE(reopened.sceneEvents()->json(), project.sceneEvents()->json());
+            campaignUndo.redo();
+            QCOMPARE(reopened.sceneEvents()->flagEdits()["0"].toObject()["6"].toArray(), expected);
+            campaignUndo.undo();
+        }
+    }
+
+    void triggerBoardSelectionAfterRefresh() {
+        const auto path = qEnvironmentVariable("LORDLY_TEST_ROM");
+        if (path.isEmpty()) QSKIP("Private ROM required");
+        auto project = Project::fromRom(Rom::open(path));
+        project.loadSceneEvents();
+        auto events = *project.sceneEvents();
+        const int retail = 0x1bc;
+        const auto original = EventFlow::read(project.rom(), events, *project.scenePrograms(), 4);
+        const int group = entry(original, retail).group;
+        QJsonObject tree{{"id", "ford"}, {"name", "At the ford"}, {"group", group},
+                         {"relativeTo", retail}, {"nodes", QJsonArray{QJsonObject{{"type", "return"}}}}};
+        events.setTrees(4, {tree}, *project.scenePrograms());
+        project.setSceneEvents(events.json());
+        QUndoStack undo;
+        EventFlowEditor editor(&project, &undo, [&] { editor.setRow(4); });
+        editor.setRow(4);
+        editor.show();
+        auto board = editor.findChild<EventTriggerBoard *>();
+        auto list = editor.findChild<QListWidget *>("storyEventList");
+        QVERIFY(board && board->isVisible() && list);
+        auto press = [&](const QString &text, bool authored) {
+            QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+            for (auto card : board->findChildren<EventRuleCard *>()) {
+                if (authored ? card->authoredId() != "ford" : card->entry() != retail)
+                    continue;
+                for (auto button : card->findChildren<QPushButton *>()) {
+                    if (button->text() != text) continue;
+                    const int selected = card->entry();
+                    const int index = undo.index();
+                    button->click();
+                    QCOMPARE(undo.index(), index + 1);
+                    QCOMPARE(editor.selectedOffset(), selected);
+                    QCOMPARE(list->currentItem()->data(Qt::UserRole).toInt(), selected);
+                    return;
+                }
+            }
+            QFAIL(qPrintable("Missing rule control " + text));
+        };
+        for (int i = 0; i < 3; ++i) {
+            press("↓", true);
+            auto state = project.sceneEvents()->flagEdits()["4"].toObject();
+            QVERIFY(state["trees"].toArray().first().toObject()["after"].toBool());
+            press("↑", true);
+            state = project.sceneEvents()->flagEdits()["4"].toObject();
+            QVERIFY(!state["trees"].toArray().first().toObject()["after"].toBool());
+            press("Disable", false);
+            QVERIFY(entry(EventFlow::read(project.rom(), *project.sceneEvents(), *project.scenePrograms(), 4), retail).disabled);
+            press("Enable", false);
+            QVERIFY(!entry(EventFlow::read(project.rom(), *project.sceneEvents(), *project.scenePrograms(), 4), retail).disabled);
+        }
+    }
+
     void authoredArrivalRuleProjection(){
         const auto path=qEnvironmentVariable("LORDLY_TEST_ROM");if(path.isEmpty())QSKIP("Private ROM required");
         try {auto project=Project::fromRom(Rom::open(path));project.loadSceneEvents();auto events=*project.sceneEvents();

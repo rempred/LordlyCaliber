@@ -66,6 +66,9 @@
 #include "engine/animation_file_import.h"
 #include "engine/effect_resources.h"
 #include "engine/event_script.h"
+#include "engine/project.h"
+#include "engine/scene_events.h"
+#include "engine/scene_programs.h"
 #include "engine/project64_session.h"
 #include "engine/project_references.h"
 #include "engine/recovery_store.h"
@@ -95,6 +98,7 @@
 #include <QInputDialog>
 #include <QJsonArray>
 #include <QJsonDocument>
+#include <QJsonObject>
 #include <QLabel>
 #include <QLineEdit>
 #include <QListWidget>
@@ -124,6 +128,7 @@
 #include <QToolBar>
 #include <QTreeWidget>
 #include <QUndoGroup>
+#include <QUndoStack>
 #include <QWheelEvent>
 #include <QtTest>
 #include <QColorSpace>
@@ -12230,6 +12235,120 @@ QVERIFY(editor.grab().save("campaign-world-map.png"));
             QCOMPARE(project.manifest(), initial); QCOMPARE(undo.count(), 0);
         } catch (const std::exception &e) { QFAIL(e.what()); }
     }
+    void scopedInstructionRestore() {
+        const auto path = qEnvironmentVariable("LORDLY_TEST_ROM");
+        if (path.isEmpty()) QSKIP("Private ROM required");
+        auto project = Project::fromRom(Rom::open(path));
+        project.loadSceneEvents();
+        auto scenes = *project.scenePrograms();
+        const auto added = scenes.createScene("Arrival at the ford", scenes.scenes().first(), false);
+        project.setScenePrograms(scenes.json());
+        const int selector = scenes.resource(added).selectors.first();
+        QVERIFY(selector > 255);
+        SceneEventSite launch;
+        for (const auto &site : SceneEvents::sites())
+            if (site.row == 10 && site.shortForm) { launch = site; break; }
+        QVERIFY(!launch.id.isEmpty());
+        auto events = *project.sceneEvents();
+        const int flag = events.createFlag("At the ford");
+        events.setFlagNote(102, "Keep this note");
+        const int mission = events.createMission(6, 1, "Ford crossing", -1, -1, scenes);
+        events.setTrees(10, {QJsonObject{{"id", "crossing"}, {"name", "Cross the ford"},
+            {"group", 1}, {"target", 6}, {"nodes", QJsonArray{QJsonObject{
+                {"type", "flag"}, {"flag", flag}, {"value", 1}}}}}}, scenes);
+        events.setRetailGate(10, 0x7e, {{"mode", "keep"}, {"outcome", "yes"}}, scenes);
+        events.setTrigger(10, 0x4a, {{"disabled", true}}, scenes);
+        events.editParameter(16, 382, "comparison", 15, scenes);
+        const auto authored = events.json();
+        events.editParameter(10, 0xa4, "value", 526, scenes);
+        const auto operandsOnly = events.json();
+        events.editParameter(10, launch.offset - 2, "value", selector, scenes);
+        const auto edited = events.json();
+        project.setSceneEvents(edited);
+
+        QUndoStack undo;
+        ScenarioEventEditor editor(&project, &undo, [] {});
+        editor.setRawInstructions(true);
+        editor.showAllRows();
+        editor.show();
+        auto selected = editor.findChild<QPushButton *>("scenarioEventRestore");
+        auto row = editor.findChild<QPushButton *>("scenarioEventRestoreRow");
+        auto reset = editor.findChild<QPushButton *>("scenarioEventResetProgram");
+        QVERIFY(selected && row && reset);
+        editor.selectEventRow(10, launch.offset - 2);
+        QVERIFY(selected->isEnabled());
+        selected->click();
+        QCOMPARE(project.sceneEvents()->json(), operandsOnly);
+        editor.selectEventRow(10, 0xa4);
+        selected->click();
+        QCOMPARE(project.sceneEvents()->json(), authored);
+        undo.undo();
+        undo.undo();
+        QCOMPARE(project.sceneEvents()->json(), edited);
+        editor.selectEventRow(10);
+        row->click();
+        QCOMPARE(project.sceneEvents()->json(), authored);
+        QCOMPARE(project.sceneEvents()->flagNote(102), QString("Keep this note"));
+        QCOMPARE(project.sceneEvents()->missionName(mission), QString("Ford crossing"));
+        undo.undo();
+        QCOMPARE(project.sceneEvents()->json(), edited);
+        undo.redo();
+        QCOMPARE(project.sceneEvents()->json(), authored);
+
+        editor.selectEventRow(16, 382);
+        selected->click();
+        QCOMPARE(project.sceneEvents()->program(16), SceneEvents::retailRow(project.rom(), 16));
+        undo.undo();
+        editor.selectEventRow(16, 382);
+        row->click();
+        QCOMPARE(project.sceneEvents()->program(16), SceneEvents::retailRow(project.rom(), 16));
+        undo.undo();
+        for (const auto [program, offset] : {qMakePair(0, 110), qMakePair(70, 120)}) {
+            auto world = *project.sceneEvents();
+            world.editParameter(program, offset, "value", 250, scenes);
+            QVERIFY(world.json() != authored);
+            project.setSceneEvents(world.json());
+            editor.selectEventRow(program, offset);
+            selected->click();
+            QCOMPARE(project.sceneEvents()->json(), authored);
+            undo.undo();
+            QCOMPARE(project.sceneEvents()->json(), world.json());
+            editor.selectEventRow(program);
+            row->click();
+            QCOMPARE(project.sceneEvents()->json(), authored);
+        }
+        editor.selectEventRow(mission);
+        row->click();
+        QCOMPARE(project.sceneEvents()->json(), authored);
+        const int index = undo.index();
+        reset->click();
+        QCOMPARE(undo.index(), index);
+        QCOMPARE(project.sceneEvents()->json(), authored);
+        QVERIFY(editor.findChild<QLabel *>("scenarioEventNotice")->text().contains("missing custom mission"));
+
+        editor.selectEventRow(10);
+        for (auto answer : {QMessageBox::Cancel, QMessageBox::Reset}) {
+            QTimer::singleShot(0, &editor, [answer] {
+                auto box = qobject_cast<QMessageBox *>(QApplication::activeModalWidget());
+                QVERIFY(box);
+                const auto summary = box->text();
+                box->button(answer)->click();
+                QVERIFY(summary.contains("authored rules"));
+                QVERIFY(summary.contains("condition gates"));
+                QVERIFY(summary.contains("triggers"));
+            });
+            reset->click();
+            if (answer == QMessageBox::Cancel) {
+                QCOMPARE(project.sceneEvents()->json(), authored);
+                QCOMPARE(undo.index(), index);
+            }
+        }
+        QCOMPARE(undo.index(), index + 1);
+        QVERIFY(!project.sceneEvents()->flagEdits().contains("10"));
+        undo.undo();
+        QCOMPARE(project.sceneEvents()->json(), authored);
+    }
+
     void scenarioEventFlags() {
         const auto path = qEnvironmentVariable("LORDLY_TEST_ROM");
         if (path.isEmpty()) QSKIP("Private ROM required");
@@ -12254,7 +12373,7 @@ QVERIFY(editor.grab().save("campaign-world-map.png"));
             return false;
         };
         const auto original = project.sceneEvents()->json();
-        QVERIFY(select(0x2f0)); QVERIFY(tree->currentItem()->text(1).contains("Tenne Plains: The Southern Reaches completed"));
+        QVERIFY(select(0x2f0)); QVERIFY(tree->currentItem()->text(1).contains("Tenne Plains · The Southern Reaches completed"));
         auto flags = editor.findChild<QComboBox *>("scenarioEventFlag");
         auto action = editor.findChild<QComboBox *>("scenarioEventAction");
         flags->setCurrentIndex(flags->findData(250)); action->setCurrentIndex(action->findData(false));

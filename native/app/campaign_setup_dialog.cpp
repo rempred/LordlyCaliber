@@ -7,7 +7,9 @@
 #include <QDialog>
 #include <QDialogButtonBox>
 #include <QFormLayout>
+#include <QHBoxLayout>
 #include <QInputDialog>
+#include <QJsonObject>
 #include <QLabel>
 #include <QLineEdit>
 #include <QJsonArray>
@@ -16,6 +18,8 @@
 #include <QPushButton>
 #include <QSpinBox>
 #include <QVBoxLayout>
+#include <exception>
+#include <utility>
 namespace lordly {
 std::optional<Project> editCampaignSetup(const Project &source,int location,bool create,QWidget *parent) {
     auto project=source;project.loadCampaignMap();project.loadSceneEvents();
@@ -123,9 +127,18 @@ std::optional<Project> editCampaignSetup(const Project &source,int location,bool
             collect();auto events=*project.sceneEvents();auto trees=events.flagEdits()["1"].toObject()["trees"].toArray();
             int index=0;for(int i=0;i<trees.size();++i)if(trees[i].toObject()["id"]=="campaign-opening")index=i;
             if(trees.isEmpty())throw Error("Create an opening event in Storyline first");
-            auto flagState=events.json();const auto tree=editEventTree(&project,1,trees[index].toObject(),&dialog,&flagState);
-            if(tree){events.apply(flagState,*project.scenePrograms());trees[index]=*tree;events.setTrees(1,trees,*project.scenePrograms());project.setSceneEvents(events.json());
-                settings["army"]=NewCampaign::settings(events)["army"];refresh();}
+            auto candidate = project;
+            auto flagState = events.json();
+            if (auto tree = editEventTree(&candidate, 1, trees[index].toObject(), &dialog, &flagState)) {
+                events.apply(flagState, *candidate.scenePrograms());
+                trees[index] = *tree;
+                events.setTrees(1, trees, *candidate.scenePrograms());
+                candidate.setSceneEvents(events.json());
+                candidate.scenePrograms()->validateReferences(candidate.rom(), &*candidate.dialogues());
+                project = std::move(candidate);
+                settings["army"] = NewCampaign::settings(events)["army"];
+                refresh();
+            }
         }catch(const std::exception &e){error->setText(QString::fromUtf8(e.what()));}
     });
     QObject::connect(ok,&QDialogButtonBox::accepted,&dialog,[&]{try{collect();if(create)NewCampaign::applyLayoutOptions(project);dialog.accept();}catch(const std::exception &e){error->setText(QString::fromUtf8(e.what()));}});

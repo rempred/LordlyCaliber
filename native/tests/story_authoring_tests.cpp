@@ -8,13 +8,18 @@
 #include "app/story_flags_editor.h"
 #include "app/theme.h"
 #include "engine/event_flag_links.h"
+#include "engine/dialogues.h"
+#include "engine/scene_events.h"
+#include "engine/scene_programs.h"
 #include "engine/event_flow.h"
 #include "engine/project.h"
 #include "engine/scene_actions.h"
 #include "rebuild/scene_logic.h"
 #include <QAction>
+#include <QApplication>
 #include <QCheckBox>
 #include <QComboBox>
+#include <QDialog>
 #include <QDialogButtonBox>
 #include <QDoubleSpinBox>
 #include <QFileDialog>
@@ -22,11 +27,14 @@
 #include <QGraphicsView>
 #include <QGroupBox>
 #include <QInputDialog>
+#include <QJsonArray>
+#include <QJsonObject>
 #include <QLabel>
 #include <QLineEdit>
 #include <QListWidget>
 #include <QPlainTextEdit>
 #include <QPushButton>
+#include <QScopeGuard>
 #include <QSpinBox>
 #include <QStandardPaths>
 #include <QTabWidget>
@@ -34,6 +42,7 @@
 #include <QTemporaryDir>
 #include <QTimer>
 #include <QTreeWidget>
+#include <QUndoStack>
 #include <QtTest>
 
 using namespace lordly;
@@ -81,6 +90,78 @@ QAction *fileAction(MainWindow &w, const QString &name) {
 class StoryAuthoringTests : public QObject {
     Q_OBJECT
   private slots:
+    void inlineSceneAndDialogueUndo() {
+        const auto path = qEnvironmentVariable("LORDLY_TEST_ROM");
+        if (path.isEmpty()) QSKIP("US Rev 0 ROM required");
+        auto project = Project::fromRom(Rom::open(path));
+        project.loadSceneEvents();
+        QUndoStack undo;
+        EventFlowEditor editor(&project, &undo, [&] { editor.setRow(5); });
+        editor.setRow(5);
+        editor.show();
+        const auto before = project.manifest();
+        const auto sceneCount = project.scenePrograms()->authoredScenes().size();
+        const int lines = project.dialogues()->entryCount(Dialogues::Table::Primary, 5);
+        auto addRule = [&](bool accept) {
+            bool created = false;
+            QTimer::singleShot(0, &editor, [&] {
+                auto rule = qobject_cast<QDialog *>(QApplication::activeModalWidget());
+                QVERIFY(rule);
+                auto close = qScopeGuard([&] { if (rule->isVisible()) rule->reject(); });
+                auto create = button(rule, "eventTreeCreateScene");
+                QVERIFY(create);
+                QTimer::singleShot(0, rule, [&] {
+                    auto scene = qobject_cast<QDialog *>(QApplication::activeModalWidget());
+                    QVERIFY(scene);
+                    auto cancel = qScopeGuard([&] { if (scene->isVisible()) scene->reject(); });
+                    QCOMPARE(scene->objectName(), QString("sceneCreateDialog"));
+                    scene->findChild<QLineEdit *>("newSceneName")->setText("Crossing at dawn");
+                    scene->findChild<QCheckBox *>("newSceneStarterToggle")->setChecked(true);
+                    scene->findChild<QLineEdit *>("newSceneStarterText")->setText("The ford is clear.");
+                    ok(scene);
+                });
+                create->click();
+                auto selector = rule->findChild<QComboBox *>("eventTreeSceneCombo");
+                QVERIFY(selector);
+                created = selector->currentData().toInt() > 255;
+                QCOMPARE(project.manifest(), before);
+                if (accept)
+                    ok(rule);
+                else
+                    rule->reject();
+            });
+            click(button(&editor, "storyQuickCutsceneRule"));
+            QVERIFY(created);
+        };
+        addRule(false);
+        QCOMPARE(undo.count(), 0);
+        QCOMPARE(project.manifest(), before);
+        QCOMPARE(project.scenePrograms()->authoredScenes().size(), sceneCount);
+        QCOMPARE(project.dialogues()->entryCount(Dialogues::Table::Primary, 5), lines);
+        addRule(true);
+        QCOMPARE(undo.count(), 1);
+        QCOMPARE(project.scenePrograms()->authoredScenes().size(), sceneCount + 1);
+        QCOMPARE(project.dialogues()->entryCount(Dialogues::Table::Primary, 5), lines + 1);
+        const auto trees = project.sceneEvents()->flagEdits()["5"].toObject()["trees"].toArray();
+        QCOMPARE(trees.size(), 1);
+        const auto scene = project.scenePrograms()->authoredScenes().first();
+        QCOMPARE(trees.first().toObject()["nodes"].toArray().first().toObject()["scene"].toInt(),
+                 scene.selector);
+        bool referencesLine = false;
+        for (const auto &command : scene.current.commands)
+            if (command.opcode == 0xbf && command.operands[1] == 5 && int(command.operands[2]) == lines)
+                referencesLine = true;
+        QVERIFY(referencesLine);
+        const auto after = project.manifest();
+        undo.undo();
+        QCOMPARE(project.manifest(), before);
+        project.sceneEvents()->validate(*project.scenePrograms());
+        undo.redo();
+        QCOMPARE(project.manifest(), after);
+        project.sceneEvents()->validate(*project.scenePrograms());
+        project.scenePrograms()->validateReferences(project.rom(), &*project.dialogues());
+    }
+
     void lastFerry() {
         const auto input = qEnvironmentVariable("LORDLY_TEST_ROM");
         if (input.isEmpty())

@@ -1,5 +1,6 @@
 #include "app/event_flag_links.h"
 #include "app/event_tree_dialog.h"
+#include "app/story_edit_command.h"
 #include "app/main_window.h"
 #include "engine/event_authoring.h"
 #include "engine/event_context.h"
@@ -11,6 +12,8 @@
 #include <QDialogButtonBox>
 #include <QFormLayout>
 #include <QHBoxLayout>
+#include <QJsonArray>
+#include <QJsonObject>
 #include <QLabel>
 #include <QLineEdit>
 #include <QListWidget>
@@ -18,26 +21,9 @@
 #include <QPushButton>
 #include <QUndoStack>
 #include <QVBoxLayout>
+#include <exception>
+#include <memory>
 namespace lordly {
-namespace {
-class UseFlagInEventCommand final : public QUndoCommand {
-  public:
-    UseFlagInEventCommand(Project *project, const QString &label, QJsonObject after)
-        : QUndoCommand(label), project_(project), before_(project->sceneEvents()->json()),
-          after_(std::move(after)) {}
-    void undo() override {
-        project_->setSceneEvents(before_);
-    }
-    void redo() override {
-        project_->setSceneEvents(after_);
-    }
-
-  private:
-    Project *project_;
-    QJsonObject before_, after_;
-};
-} // namespace
-
 QWidget *eventFlagLinks(Project *project, int row, int flag,
                         std::function<void(const EditLocation &)> openLocation, QWidget *parent) {
     auto widget = new QWidget(parent);
@@ -265,11 +251,7 @@ bool promptUseFlagInEventRow(Project *project, QUndoStack *undo, int flag, QWidg
                 {"conditions", QJsonArray{QJsonObject{{"flag", flag}, {"value", wantedVal != 0}}}}};
             rules.prepend(branch);
             events.setWorldRules(selectedId, rules);
-            if (undo)
-                undo->push(new UseFlagInEventCommand(project, "Add story branch from flag",
-                                                     events.json()));
-            else
-                project->setSceneEvents(events.json());
+            StoryEditCommand::commit(project, undo, events, "Add story branch from flag");
             if (changed)
                 changed();
             const EditLocation loc{"story-branch", selectedId};
@@ -294,23 +276,20 @@ bool promptUseFlagInEventRow(Project *project, QUndoStack *undo, int flag, QWidg
                           {"target", -1},
                           {"nodes", QJsonArray{ifNode}}};
         QJsonObject flags;
-        auto result = editEventTree(project, row, draft, parent, &flags);
+        auto candidate = *project;
+        auto result = editEventTree(&candidate, row, draft, parent, &flags);
         if (!result)
             return false;
         auto events = *project->sceneEvents();
-        events.apply(flags, *project->scenePrograms());
+        events.apply(flags, *candidate.scenePrograms());
         auto trees = events.flagEdits()[QString::number(row)].toObject()["trees"].toArray();
         trees << *result;
-        events.setTrees(row, trees, *project->scenePrograms());
+        events.setTrees(row, trees, *candidate.scenePrograms());
         const auto entries = EventAuthoring::entries(
             events.authoredBase(row), row, trees,
             events.flagEdits()[QString::number(row)].toObject()["triggers"].toObject());
         const int entry = entries.value((*result)["id"].toString(), -1);
-        if (undo)
-            undo->push(
-                new UseFlagInEventCommand(project, "Add flag-gated event rule", events.json()));
-        else
-            project->setSceneEvents(events.json());
+        StoryEditCommand::commit(project, undo, events, "Add flag-gated event rule", &candidate);
         if (changed)
             changed();
         const EditLocation loc{"story-event", row, entry};

@@ -1,6 +1,9 @@
 #pragma once
 #include "engine/project.h"
 #include "engine/event_context.h"
+#include <QMap>
+#include <QPair>
+#include <QString>
 #include <QWidget>
 #include <functional>
 #include <memory>
@@ -56,7 +59,9 @@ class ScenarioEventEditor : public QWidget {
     QMap<QPair<int, int>, Draft> drafts_;
     QPair<int, int> selection_{-1, -1};
     PendingEdits *pending_ = nullptr;
-    void commit(const SceneEvents &, const QString &);
+    void commit(const SceneEvents &, const QString &, const Project *candidate = nullptr);
+    void restoreInstructions(bool selectedOnly);
+    void resetProgram();
     Project *project_;
     QUndoStack *undo_;
     std::function<void()> changed_;
@@ -87,7 +92,7 @@ class ScenarioEventEditor : public QWidget {
     QTreeWidget *steps_;
     QCheckBox *all_;
     QLabel *notice_, *detail_;
-    QPushButton *apply_, *restore_, *jump_, *discard_;
+    QPushButton *apply_, *restore_, *restoreRow_, *resetProgram_, *jump_, *discard_;
     QWidget *flagPanel_, *branchPanel_;
     QWidget *parameterWidget_ = nullptr;
     QTreeWidgetItem *parameterItem_ = nullptr;

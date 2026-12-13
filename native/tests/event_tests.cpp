@@ -1,6 +1,8 @@
 #include "engine/project.h"
 #include "engine/promotion.h"
 #include "engine/event_script.h"
+#include "engine/scene_events.h"
+#include "engine/scene_programs.h"
 #include "engine/campaign_runtime.h"
 #include "rebuild/compiler.h"
 #include <QDir>
@@ -380,7 +382,7 @@ class EventTests : public QObject {
             const int selector = scenes.resource(added).selectors.first(); QVERIFY(selector > 255);
             project.setScenePrograms(scenes.json()); events.bind(launch, selector, scenes);
             project.setSceneEvents(events.json());
-            QVERIFY(project.changeReport().text().contains("Tenne Plains: The Southern Reaches completed"));
+            QVERIFY(project.changeReport().text().contains("Tenne Plains · The Southern Reaches completed"));
             QVERIFY(project.changeReport().text().contains("Flag 250"));
             QTemporaryDir work;
             project.saveFolder(work.filePath("flags-project"));
@@ -404,6 +406,13 @@ class EventTests : public QObject {
             auto restoredExport = *reopened.sceneEvents(); restoredExport.editFlag(4, 0x2f0, 102, true);
             restoredExport.restoreFlags(4); restoredExport.validate(*reopened.scenePrograms());
             QCOMPARE(restoredExport.json(), reopened.sceneEvents()->json());
+            const auto site = SceneEvents::site(launch);
+            restoredExport.editFlag(4, 0x2f0, 102, true);
+            restoredExport.editParameter(4, site.offset - 2, "value", site.selector, *reopened.scenePrograms());
+            QCOMPARE(restoredExport.target(launch), site.selector);
+            restoredExport.restoreRawOperands(4);
+            QCOMPARE(restoredExport.json(), reopened.sceneEvents()->json());
+            QCOMPARE(restoredExport.program(4), events.program(4));
             // Remove only the flag edit: preserve the other scene work and downgrade metadata.
             auto cleared = *reopened.sceneEvents(); cleared.editFlag(4, 0x2f0, 102, true);
             reopened.setSceneEvents(cleared.json());

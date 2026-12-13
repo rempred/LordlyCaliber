@@ -1,7 +1,14 @@
 #pragma once
 #include "engine/director_session.h"
 #include "engine/scene_programs.h"
+#include <QByteArray>
+#include <QJsonArray>
 #include <QJsonObject>
+#include <QMap>
+#include <QSet>
+#include <QString>
+#include <QVector>
+#include <utility>
 namespace lordly {
 struct SceneEventSite {
     QString id, name, role, mission, retailSceneId;
@@ -62,6 +69,8 @@ class SceneEvents {
     QString flagName(int id, int row = -1, int offset = -1) const;
     QMap<int,QString> flagChoices(int row = -1) const;
     void unlockNodeAfter(int row, int node, bool enabled);
+    void restoreRawOperands(int row, int offset = -1);
+    void resetProgram(int row);
     void restoreFlags(int row);
     const QJsonObject &flagEdits() const { return flags_; }
     static QByteArray flagRow(const QByteArray &, int row, const QJsonObject &,bool structural=true);
