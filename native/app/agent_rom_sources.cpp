@@ -1,6 +1,6 @@
 #include "app/agent_rom_sources.h"
 #include "app/agent_disassembly.h"
-#include "app/agent_xrefs.h"
+#include "app/agent_symbol_index.h"
 #include "app/agent_targets.h"
 #include "engine/archive.h"
 #include <QDirIterator>

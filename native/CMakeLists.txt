@@ -461,19 +461,39 @@ target_link_libraries(LordlyCaliber PRIVATE lordly_ui)
 target_link_libraries(LordlyCaliber PRIVATE lordly_catalog_resource)
 set_target_properties(LordlyCaliber PROPERTIES WIN32_EXECUTABLE TRUE)
 install(TARGETS LordlyCaliber RUNTIME DESTINATION .)
+# The engine suite exercises bounded routine checks without the CLI registry or Widgets.
+set(lordly_routine_sources
+  app/agent_common.cpp app/agent_common.h app/agent_targets.cpp app/agent_targets.h
+  app/agent_routine_check.cpp app/agent_routine_check.h app/agent_routine_internal.h
+  app/agent_routine_memory.cpp app/agent_routine_execution.cpp)
+
 add_library(lordly_cli_core STATIC
-  app/agent_common.cpp app/agent_registry.cpp
-  app/agent_commands.cpp app/agent_schema.cpp app/agent_disassembly.cpp app/agent_rom_sources.cpp
+  ${lordly_routine_sources}
+  app/agent_commands.cpp app/agent_commands.h app/agent_operations.h
+  app/agent_registry.cpp app/agent_registry.h app/agent_schema.cpp app/agent_schema.h
+  app/agent_project_commands.cpp app/agent_record_commands.cpp app/agent_text_commands.cpp
+  app/agent_content_commands.cpp app/agent_animation_commands.cpp app/agent_rules_commands.cpp
+  app/agent_structured_combat.cpp app/agent_structured_artwork.cpp
+  app/agent_structured_world.cpp app/agent_map_commands.cpp app/agent_scenario_commands.cpp
+  app/agent_battlefield_commands.cpp app/agent_structured_story.cpp
+  app/agent_dialogue.cpp app/agent_dialogue.h app/agent_scene_commands.cpp
+  app/agent_mission_commands.cpp app/agent_save_commands.cpp app/agent_sim_commands.cpp
+  app/agent_code_commands.cpp app/agent_routine_commands.cpp
+  app/agent_knowledge.cpp app/agent_knowledge.h app/agent_knowledge_metadata.cpp
+  app/agent_knowledge_metadata.h app/agent_ownership.cpp app/agent_ownership.h
+  app/agent_symbol_index.cpp app/agent_symbol_index.h app/agent_symbol_commands.cpp
+  app/agent_xrefs.cpp app/agent_xrefs.h app/agent_xref_scan.cpp app/agent_xref_scan.h
+  app/agent_disassembly.cpp app/agent_disassembly.h app/agent_rom_sources.cpp app/agent_rom_sources.h
   app/agent_rom_toolbox.cpp
-  app/agent_xrefs.cpp app/agent_patch_inspect.cpp app/agent_routine_check.cpp app/agent_workspace.cpp
-  app/agent_save_commands.cpp app/agent_sim_commands.cpp
-  app/agent_structured_combat.cpp app/agent_structured_world.cpp app/agent_structured_story.cpp
-  app/agent_structured_artwork.cpp rebuild/agent_extension.cpp)
+  app/agent_patch_commands.cpp app/agent_patch_inspect.cpp app/agent_patch_inspect.h
+  app/agent_workspace.cpp app/agent_workspace.h app/agent_workspace_session.h
+  app/agent_workspace_operations.cpp app/agent_workspace_controls.cpp app/agent_workspace_input.cpp
+  rebuild/agent_extension.cpp)
 target_link_libraries(lordly_cli_core PUBLIC lordly_ui)
 if(MSVC AND NOT CMAKE_C_COMPILER_LAUNCHER MATCHES "sccache" AND NOT CMAKE_CXX_COMPILER_LAUNCHER MATCHES "sccache")
   target_precompile_headers(lordly_cli_core PRIVATE app/pch.h)
 endif()
-qt_add_executable(LordlyCaliber-cli app/cli.cpp)
+qt_add_executable(LordlyCaliber-cli app/cli.cpp app/cli.h app/cli_guide.cpp app/cli_runner.cpp)
 target_link_libraries(LordlyCaliber-cli PRIVATE lordly_cli_core)
 target_link_libraries(LordlyCaliber-cli PRIVATE lordly_catalog_resource)
 set_target_properties(LordlyCaliber-cli PROPERTIES WIN32_EXECUTABLE FALSE)
@@ -511,7 +531,7 @@ if(BUILD_TESTING)
 
   qt_add_executable(engine_suite_tests
     tests/suite_main.cpp
-    app/agent_common.cpp app/agent_routine_check.cpp
+    ${lordly_routine_sources}
     tests/actor_runtime_tests.cpp
     tests/agent_routine_check_tests.cpp
     tests/animation_descriptor_tests.cpp

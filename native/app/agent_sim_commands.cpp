@@ -1,5 +1,6 @@
 #include "app/agent_common.h"
-#include "app/agent_sim_commands.h"
+#include "app/agent_operations.h"
+#include "app/agent_schema.h"
 #include "engine/attack_data.h"
 #include "engine/class_data.h"
 #include "engine/dialogue_session.h"
@@ -17,7 +18,9 @@
 #include <QJsonArray>
 
 namespace lordly {
-bool trySimCommandOp(Project &p, const QJsonObject &o, QJsonValue &out) {
+namespace {
+QJsonValue simulate(AgentExecutionContext &ctx, const QJsonObject &o) {
+    auto &p = ctx.project;
     const QString op = o["op"].toString();
     if (op == "scene.check") {
         if (p.runtimeRom().revision() != 0)
@@ -61,8 +64,9 @@ bool trySimCommandOp(Project &p, const QJsonObject &o, QJsonValue &out) {
             directors.selectors().at(selector) == 0)
             throw Error(QString("Director selector %1 is not present").arg(selector));
 
-        const int maxUpdates =
-            o.contains("maxUpdates") ? agentBoundedInt(o["maxUpdates"], "maxUpdates", 1, 20000) : 2000;
+        const int maxUpdates = o.contains("maxUpdates")
+                                   ? agentBoundedInt(o["maxUpdates"], "maxUpdates", 1, 20000)
+                                   : 2000;
         const bool autoConfirm = agentOptBool(o, "autoConfirmDialogue", true);
         const bool useLaunchPlan = agentOptBool(o, "useLaunchPlan");
 
@@ -83,14 +87,14 @@ bool trySimCommandOp(Project &p, const QJsonObject &o, QJsonValue &out) {
         playback.actors().supplyBodyRows(QVector<QByteArray>(28, QByteArray(248, 0)));
 
         playback.supplyDialogue(SceneResources({1, -1, 0xffff}), SceneDialogue(0));
-        playback.dialogue()->context = SceneDialogueContext::preview(
-            {QByteArray("Magnus\0", 7), QByteArray("Blue\0", 5), QByteArray("Dio\0", 4),
-             QByteArray("Leia\0", 5)});
+        playback.dialogue()->context =
+            SceneDialogueContext::preview({QByteArray("Magnus\0", 7), QByteArray("Blue\0", 5),
+                                           QByteArray("Dio\0", 4), QByteArray("Leia\0", 5)});
         playback.dialogue()->project = [](int) -> std::optional<QPointF> {
             return QPointF{160.0, 120.0};
         };
-        playback.supplyAudio(
-            SceneAudio(LordlyAudioInputs{}, std::array<quint32, 4>{0x7fff, 0x7fff, 0x7fff, 0x7fff}));
+        playback.supplyAudio(SceneAudio(LordlyAudioInputs{},
+                                        std::array<quint32, 4>{0x7fff, 0x7fff, 0x7fff, 0x7fff}));
 
         if (o.contains("storyFlags")) {
             if (!o["storyFlags"].isObject())
@@ -186,10 +190,9 @@ bool trySimCommandOp(Project &p, const QJsonObject &o, QJsonValue &out) {
                 auto env = baseDialogueEnv;
                 if (state.context)
                     state.context->supplyTextSources(env);
-                dialoguePlayback.advance(
-                    state.resources, state.windows, env,
-                    {state.context ? state.context->textParameter() : 0U, confirmBtn, 0,
-                     confirmBtn});
+                dialoguePlayback.advance(state.resources, state.windows, env,
+                                         {state.context ? state.context->textParameter() : 0U,
+                                          confirmBtn, 0, confirmBtn});
             }
             ++updatesRun;
             if (lastResult == ScenePlayback::Released || lastResult == ScenePlayback::Suspended ||
@@ -222,11 +225,11 @@ bool trySimCommandOp(Project &p, const QJsonObject &o, QJsonValue &out) {
         const bool vmCoverage = playback.pendingService() != LORDLY_SCENE_DIRECTOR ||
                                 playback.directorResult() == LORDLY_DIRECTOR_SERVICE;
         const QString stopCategory =
-            lastResult == ScenePlayback::Released    ? QStringLiteral("completed")
-            : lastResult == ScenePlayback::Budget    ? QStringLiteral("budgetExceeded")
-            : lastResult == ScenePlayback::Suspended ? (vmCoverage ? QStringLiteral("vmCoverageLimit")
-                                                                   : QStringLiteral("scriptError"))
-                                                     : QStringLiteral("maxUpdatesReached");
+            lastResult == ScenePlayback::Released ? QStringLiteral("completed")
+            : lastResult == ScenePlayback::Budget ? QStringLiteral("budgetExceeded")
+            : lastResult == ScenePlayback::Suspended
+                ? (vmCoverage ? QStringLiteral("vmCoverageLimit") : QStringLiteral("scriptError"))
+                : QStringLiteral("maxUpdatesReached");
         QJsonObject res{{"selector", selector},
                         {"completed", playback.released()},
                         {"status", statusStr},
@@ -239,8 +242,7 @@ bool trySimCommandOp(Project &p, const QJsonObject &o, QJsonValue &out) {
                         {"writtenStoryFlags", writtenFlags}};
         if (!reason.isEmpty())
             res["reason"] = reason;
-        out = res;
-        return true;
+        return res;
     }
 
     if (op == "effect.check") {
@@ -249,16 +251,17 @@ bool trySimCommandOp(Project &p, const QJsonObject &o, QJsonValue &out) {
         p.loadAttacks();
         const int maxAttack = p.attacks() ? int(p.attacks()->entries().size()) - 1 : 254;
         EffectPlayer::Scene scene;
-        scene.attack =
-            o.contains("attack") ? agentBoundedInt(o["attack"], "attack", 1, std::max(1, maxAttack)) : 55;
-        scene.sourceClass =
-            o.contains("sourceClass")
-                ? agentBoundedInt(o["sourceClass"], "sourceClass", 1, int(p.records(Table::Classes).size()) - 1)
-                : 2;
-        scene.targetClass =
-            o.contains("targetClass")
-                ? agentBoundedInt(o["targetClass"], "targetClass", 1, int(p.records(Table::Classes).size()) - 1)
-                : 2;
+        scene.attack = o.contains("attack")
+                           ? agentBoundedInt(o["attack"], "attack", 1, std::max(1, maxAttack))
+                           : 55;
+        scene.sourceClass = o.contains("sourceClass")
+                                ? agentBoundedInt(o["sourceClass"], "sourceClass", 1,
+                                                  int(p.records(Table::Classes).size()) - 1)
+                                : 2;
+        scene.targetClass = o.contains("targetClass")
+                                ? agentBoundedInt(o["targetClass"], "targetClass", 1,
+                                                  int(p.records(Table::Classes).size()) - 1)
+                                : 2;
         scene.targetCount =
             o.contains("targetCount") ? agentBoundedInt(o["targetCount"], "targetCount", 1, 5) : 5;
         scene.allies = agentOptBool(o, "allies");
@@ -270,8 +273,9 @@ bool trySimCommandOp(Project &p, const QJsonObject &o, QJsonValue &out) {
         const auto &atk = p.attacks()->entry(scene.attack);
         const int inheritedEffect = EffectPlayer::retailEffect(atk.animation);
         const int effectId = o.contains("effect") ? agentBoundedInt(o["effect"], "effect", 0, 1023)
-                             : atk.visual.frames ? -1
-                             : atk.visual.nativeEffect >= 0 ? atk.visual.nativeEffect : inheritedEffect;
+                             : atk.visual.frames  ? -1
+                             : atk.visual.nativeEffect >= 0 ? atk.visual.nativeEffect
+                                                            : inheritedEffect;
         EffectPlayer player(p.runtimeRom());
         if (!o.contains("effect") && atk.visual.modified())
             player.startVisual(atk.visual, inheritedEffect, scene);
@@ -292,16 +296,15 @@ bool trySimCommandOp(Project &p, const QJsonObject &o, QJsonValue &out) {
                                          {"cue", cue.cue},
                                          {"request", cue.request},
                                          {"label", cue.label}});
-        out = QJsonObject{{"attack", scene.attack},
-                          {"effect", effectId},
-                          {"completed", !player.running()},
-                          {"framesRun", player.tick()},
-                          {"impactCount", impactsJson.size()},
-                          {"impacts", impactsJson},
-                          {"audioCueCount", audioJson.size()},
-                          {"audioCues", audioJson},
-                          {"resourcesLoaded", player.resources().size()}};
-        return true;
+        return QJsonObject{{"attack", scene.attack},
+                           {"effect", effectId},
+                           {"completed", !player.running()},
+                           {"framesRun", player.tick()},
+                           {"impactCount", impactsJson.size()},
+                           {"impacts", impactsJson},
+                           {"audioCueCount", audioJson.size()},
+                           {"audioCues", audioJson},
+                           {"resourcesLoaded", player.resources().size()}};
     }
 
     if (op == "route.check") {
@@ -315,19 +318,19 @@ bool trySimCommandOp(Project &p, const QJsonObject &o, QJsonValue &out) {
                 throw Error("route.check classes must be an array of 1..5 class IDs");
             QVector<QPair<int, int>> members;
             for (const auto &cv : o["classes"].toArray()) {
-                const int cid = agentBoundedInt(cv, "classId", 1, int(classes.entries().size()) - 1);
+                const int cid =
+                    agentBoundedInt(cv, "classId", 1, int(classes.entries().size()) - 1);
                 members.append({cid, classes.initialCurrentClass(cid)});
             }
             const int moveType = classes.unitMovementType(members, mvTypes.priorityBytes());
             const auto entry = mvTypes.entries().value(moveType);
-            out = QJsonObject{{"movementType", moveType},
-                              {"behaviorName", entry.name},
-                              {"baseSpeed", entry.baseSpeed},
-                              {"canMove", entry.rules.canMove},
-                              {"airborne", entry.rules.airborne},
-                              {"mapFlight", entry.rules.mapFlight},
-                              {"crossRegions", entry.rules.crossRegions}};
-            return true;
+            return QJsonObject{{"movementType", moveType},
+                               {"behaviorName", entry.name},
+                               {"baseSpeed", entry.baseSpeed},
+                               {"canMove", entry.rules.canMove},
+                               {"airborne", entry.rules.airborne},
+                               {"mapFlight", entry.rules.mapFlight},
+                               {"crossRegions", entry.rules.crossRegions}};
         }
         if (!o.contains("scenario") || !o.contains("squad"))
             throw Error("route.check requires either classes:[...] or both scenario and squad");
@@ -340,21 +343,55 @@ bool trySimCommandOp(Project &p, const QJsonObject &o, QJsonValue &out) {
         QJsonArray cellsJson;
         for (int c : preview.cells)
             cellsJson.append(c);
-        out = QJsonObject{{"scenario", scenKey},
-                          {"squad", squadRow},
-                          {"movementType", preview.movementType},
-                          {"behaviorName", mvTypes.entries().value(preview.movementType).name},
-                          {"reachable", preview.reachable},
-                          {"leaderRow", preview.leaderRow},
-                          {"cellCount", preview.cells.size()},
-                          {"pointCount", preview.points.size()},
-                          {"cells", cellsJson},
-                          {"message", preview.message},
-                          {"detail", preview.detail}};
-        return true;
+        return QJsonObject{{"scenario", scenKey},
+                           {"squad", squadRow},
+                           {"movementType", preview.movementType},
+                           {"behaviorName", mvTypes.entries().value(preview.movementType).name},
+                           {"reachable", preview.reachable},
+                           {"leaderRow", preview.leaderRow},
+                           {"cellCount", preview.cells.size()},
+                           {"pointCount", preview.points.size()},
+                           {"cells", cellsJson},
+                           {"message", preview.message},
+                           {"detail", preview.detail}};
     }
-
-    return false;
+    throw Error("No domain handler for " + op);
 }
+} // namespace
 
+void registerSimulationOperations(AgentRegistry &registry) {
+    using namespace agent_schema;
+    registry.add(
+        "scene.check", simulate, readOnly, noPage,
+        "run headless ScenePlayback verification on a cutscene selector or SceneId without UI",
+        {{"selector", intOrHex()},
+         {"id", text()},
+         {"authoredId", text()},
+         {"mode", intOrHex()},
+         {"maxUpdates", intOrHex()},
+         {"autoConfirmDialogue", type("boolean")},
+         {"useLaunchPlan", type("boolean")},
+         {"storyFlags",
+          QJsonObject{{"type", "object"}, {"additionalProperties", type("boolean")}}}},
+        {}, object(), {{"selector", 12}},
+        "Headless ScenePlayback verification on a cutscene selector or SceneId.");
+    registry.add("effect.check", simulate, readOnly, noPage,
+                 "run headless EffectPlayer verification on a battle attack/effect ID without UI",
+                 {{"attack", intOrHex()},
+                  {"effect", intOrHex()},
+                  {"sourceClass", intOrHex()},
+                  {"targetClass", intOrHex()},
+                  {"targetCount", intOrHex()},
+                  {"allies", type("boolean")},
+                  {"enemyCaster", type("boolean")},
+                  {"maxFrames", intOrHex()}},
+                 {}, object(), {{"attack", 55}},
+                 "Headless EffectPlayer battle visual verification.");
+    registry.add(
+        "route.check", simulate, readOnly, noPage,
+        "compute effective squad movement type from classes or verify a scenario squad route",
+        {{"classes", list(intOrHex())}, {"scenario", intOrHex()}, {"squad", intOrHex()}}, {},
+        object(), {{"classes", QJsonArray{34, 1, 1, 1, 1}}},
+        "Compute effective squad movement type from class IDs or check a scenario squad route.");
+}
 } // namespace lordly

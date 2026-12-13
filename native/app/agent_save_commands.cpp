@@ -1,19 +1,18 @@
-#include "app/agent_common.h"
-#include "app/agent_save_commands.h"
+#include "app/agent_operations.h"
+#include "app/agent_schema.h"
 #include "engine/class_data.h"
 #include "engine/item_data.h"
 #include "engine/name_tables.h"
 #include "engine/project.h"
 #include "engine/save_document.h"
-#include "engine/scenario_seeder.h"
 #include <QFile>
 #include <QFileInfo>
 #include <QJsonArray>
 
 namespace lordly {
 namespace {
-
-SaveDocument loadSaveInput(Project &project, const QJsonObject &req, const AgentStagedWrites &files) {
+SaveDocument loadSaveInput(Project &project, const QJsonObject &req,
+                           const AgentStagedWrites &files) {
     if (project.runtimeRom().revision() != 0)
         throw Error("Save operations require a US Rev 0 ROM");
     const bool hasFile = req.contains("file") && !req["file"].toString().trimmed().isEmpty();
@@ -28,8 +27,8 @@ SaveDocument loadSaveInput(Project &project, const QJsonObject &req, const Agent
         const auto raw = files.read(req["file"].toString());
         doc.emplace(SaveDocument::open(project.runtimeRom(), raw, classCount));
     } else if (hasArmy) {
-        const auto raw =
-            QByteArray::fromBase64(req["army"].toString().toLatin1(), QByteArray::AbortOnBase64DecodingErrors);
+        const auto raw = QByteArray::fromBase64(req["army"].toString().toLatin1(),
+                                                QByteArray::AbortOnBase64DecodingErrors);
         doc.emplace(SaveDocument::open(project.runtimeRom(), raw, classCount));
     } else {
         doc.emplace(SaveDocument::newArmy(project));
@@ -49,7 +48,8 @@ SaveDocument loadSaveInput(Project &project, const QJsonObject &req, const Agent
 }
 
 QJsonObject serializeSaveSummary(const Project &project, const SaveDocument &doc,
-                                 bool includeCharacters, bool includeInventory, bool includeFields) {
+                                 bool includeCharacters, bool includeInventory,
+                                 bool includeFields) {
     QJsonArray slotRows;
     for (const auto &s : doc.saveSlots()) {
         slotRows.append(QJsonObject{
@@ -94,7 +94,8 @@ QJsonObject serializeSaveSummary(const Project &project, const SaveDocument &doc
                                      {"unity", u.unity},
                                      {"tactic", u.tactic},
                                      {"members", members},
-                                     {"memberIds", [&] {
+                                     {"memberIds",
+                                      [&] {
                                           QJsonArray ids;
                                           for (int m : u.members)
                                               ids.append(m);
@@ -177,20 +178,19 @@ SaveTable parseSaveTable(const QString &name) {
         return SaveTable::Consumables;
     if (k == "game")
         return SaveTable::Game;
-    throw Error("Unknown save table: " + name + " (expected characters, equipment, consumables, or game)");
+    throw Error("Unknown save table: " + name +
+                " (expected characters, equipment, consumables, or game)");
 }
 
-} // namespace
-
-bool trySaveCommandOp(Project &project, const QJsonObject &o, QJsonValue &out,
-                         AgentStagedWrites &files) {
+QJsonValue save(AgentExecutionContext &ctx, const QJsonObject &o) {
+    auto &project = ctx.project;
+    auto &files = ctx.files;
     const QString op = o["op"].toString();
     if (op == "save.inspect") {
         const auto doc = loadSaveInput(project, o, files);
-        out = serializeSaveSummary(project, doc, agentOptBool(o, "includeCharacters", true),
-                                   agentOptBool(o, "includeInventory"),
-                                   agentOptBool(o, "includeFields"));
-        return true;
+        return serializeSaveSummary(project, doc, agentOptBool(o, "includeCharacters", true),
+                                    agentOptBool(o, "includeInventory"),
+                                    agentOptBool(o, "includeFields"));
     }
     if (op == "save.edit") {
         auto doc = loadSaveInput(project, o, files);
@@ -216,15 +216,15 @@ bool trySaveCommandOp(Project &project, const QJsonObject &o, QJsonValue &out,
                         "or use createSquad {recruitClassId, cell, level?, name?}");
                 const int classId =
                     agentBoundedInt(e["classId"], "classId", 1, int(classes.entries().size()) - 1);
-                const int level = e.contains("level") ? agentBoundedInt(e["level"], "level", 1, 99) : 1;
-                const quint32 seed = e.contains("seed")
-                                         ? quint32(agentBoundedInt(e["seed"], "seed", 0, 0x7fffffff))
-                                         : autoSeed++;
-                const QString name =
-                    e.contains("name") && !e["name"].toString().trimmed().isEmpty()
-                        ? e["name"].toString().trimmed()
-                        : doc.randomCharacterName(project.runtimeRom(), classes, classId, seed, {},
-                                                  nameTables);
+                const int level =
+                    e.contains("level") ? agentBoundedInt(e["level"], "level", 1, 99) : 1;
+                const quint32 seed =
+                    e.contains("seed") ? quint32(agentBoundedInt(e["seed"], "seed", 0, 0x7fffffff))
+                                       : autoSeed++;
+                const QString name = e.contains("name") && !e["name"].toString().trimmed().isEmpty()
+                                         ? e["name"].toString().trimmed()
+                                         : doc.randomCharacterName(project.runtimeRom(), classes,
+                                                                   classId, seed, {}, nameTables);
                 const int id = doc.freeCharacterSlot();
                 doc.apply(doc.planCreateCharacter(classId, name, classes, seed, level, &items),
                           true);
@@ -251,20 +251,22 @@ bool trySaveCommandOp(Project &project, const QJsonObject &o, QJsonValue &out,
                 const int cell = e.contains("cell") ? agentBoundedInt(e["cell"], "cell", 0, 8) : 4;
                 if (e.contains("recruitClassId")) {
                     const int classId = agentBoundedInt(e["recruitClassId"], "recruitClassId", 1,
-                                                   int(classes.entries().size()) - 1);
+                                                        int(classes.entries().size()) - 1);
                     const int level =
                         e.contains("level") ? agentBoundedInt(e["level"], "level", 1, 99) : 1;
                     const quint32 seed =
-                        e.contains("seed") ? quint32(agentBoundedInt(e["seed"], "seed", 0, 0x7fffffff))
-                                           : autoSeed++;
+                        e.contains("seed")
+                            ? quint32(agentBoundedInt(e["seed"], "seed", 0, 0x7fffffff))
+                            : autoSeed++;
                     const QString name =
                         e.contains("name") && !e["name"].toString().trimmed().isEmpty()
                             ? e["name"].toString().trimmed()
                             : doc.randomCharacterName(project.runtimeRom(), classes, classId, seed,
                                                       {}, nameTables);
                     const int leaderId = doc.freeCharacterSlot();
-                    doc.apply(doc.planRecruitUnit(classId, name, cell, classes, seed, level, &items),
-                              true);
+                    doc.apply(
+                        doc.planRecruitUnit(classId, name, cell, classes, seed, level, &items),
+                        true);
                     int squadIndex = -1;
                     for (const auto &u : doc.units())
                         if (!u.members.isEmpty() && u.members[0] == leaderId)
@@ -289,8 +291,9 @@ bool trySaveCommandOp(Project &project, const QJsonObject &o, QJsonValue &out,
                 applied.append(QJsonObject{{"action", action}, {"squad", sq}});
             } else if (action == "setReserveSoldiers") {
                 const int count = agentBoundedInt(e["count"], "count", 0, 99);
-                const int groupMaxHp =
-                    e.contains("groupMaxHp") ? agentBoundedInt(e["groupMaxHp"], "groupMaxHp", 3, 999) : 0;
+                const int groupMaxHp = e.contains("groupMaxHp")
+                                           ? agentBoundedInt(e["groupMaxHp"], "groupMaxHp", 3, 999)
+                                           : 0;
                 doc.apply(doc.planSetReserveSoldiers(count, groupMaxHp), true);
                 applied.append(QJsonObject{{"action", action}, {"reserveSoldiers", count}});
             } else if (action == "addSoldierGroup") {
@@ -309,13 +312,15 @@ bool trySaveCommandOp(Project &project, const QJsonObject &o, QJsonValue &out,
                     {"action", action}, {"member", member}, {"squad", sq}, {"cell", cell}});
             } else if (action == "toReserve") {
                 const int sq = agentBoundedInt(e["squad"], "squad", 0, 29);
-                const int member = agentBoundedInt(e["member"], "toReserve.member (squad slot, not a character ID)", 1, 4);
+                const int member = agentBoundedInt(
+                    e["member"], "toReserve.member (squad slot, not a character ID)", 1, 4);
                 doc.apply(doc.planToReserve(sq, member, classes), true);
                 applied.append(QJsonObject{{"action", action}, {"squad", sq}, {"member", member}});
             } else if (action == "setSquad") {
                 const int sq = agentBoundedInt(e["squad"], "squad", 0, 29);
                 if (e.contains("leader")) {
-                    const int leader = agentBoundedInt(e["leader"], "setSquad.leader (squad slot, not a character ID)", 1, 4);
+                    const int leader = agentBoundedInt(
+                        e["leader"], "setSquad.leader (squad slot, not a character ID)", 1, 4);
                     doc.apply(doc.planUnitLeader(sq, leader, classes), true);
                 }
                 const auto units = doc.units();
@@ -327,24 +332,27 @@ bool trySaveCommandOp(Project &project, const QJsonObject &o, QJsonValue &out,
                     QVector<int> cells = it->cells;
                     if (e.contains("cells")) {
                         if (!e["cells"].isArray() || e["cells"].toArray().size() != 5)
-                            throw Error("setSquad cells must be an array of 5 grid positions (0..8)");
+                            throw Error(
+                                "setSquad cells must be an array of 5 grid positions (0..8)");
                         cells.clear();
                         for (const auto &cv : e["cells"].toArray())
                             cells.append(agentBoundedInt(cv, "cell", 0, 8));
                     }
-                    const int unity =
-                        e.contains("unity") ? agentBoundedInt(e["unity"], "unity", 0, 100) : it->unity;
-                    const int tactic =
-                        e.contains("tactic") ? agentBoundedInt(e["tactic"], "tactic", 0, 3) : it->tactic;
+                    const int unity = e.contains("unity")
+                                          ? agentBoundedInt(e["unity"], "unity", 0, 100)
+                                          : it->unity;
+                    const int tactic = e.contains("tactic")
+                                           ? agentBoundedInt(e["tactic"], "tactic", 0, 3)
+                                           : it->tactic;
                     doc.apply(doc.planUnitEdit(sq, cells, unity, tactic, classes), true);
                 }
                 applied.append(QJsonObject{{"action", action}, {"squad", sq}});
             } else if (action == "setSquadSupplies") {
                 const int sq = agentBoundedInt(e["squad"], "squad", 0, 29);
-                const QJsonValue arrVal =
-                    e.contains("supplies") ? e["supplies"] : e["items"];
+                const QJsonValue arrVal = e.contains("supplies") ? e["supplies"] : e["items"];
                 if (!arrVal.isArray() || arrVal.toArray().size() > 10)
-                    throw Error("setSquadSupplies requires a supplies (or items) array of 0..10 item IDs");
+                    throw Error(
+                        "setSquadSupplies requires a supplies (or items) array of 0..10 item IDs");
                 QVector<int> sup;
                 for (const auto &sv : arrVal.toArray())
                     sup.append(agentBoundedInt(sv, "supply", 0, 510));
@@ -361,8 +369,8 @@ bool trySaveCommandOp(Project &project, const QJsonObject &o, QJsonValue &out,
                 for (const auto &l : doc.legions())
                     if (!l.units.isEmpty() && l.units[0] == sq)
                         legIdx = l.index;
-                applied.append(QJsonObject{
-                    {"action", action}, {"legion", legIdx}, {"commanderSquad", sq}});
+                applied.append(
+                    QJsonObject{{"action", action}, {"legion", legIdx}, {"commanderSquad", sq}});
             } else if (action == "joinLegion") {
                 const int leg = agentBoundedInt(e["legion"], "legion", 0, 9);
                 const int sq = agentBoundedInt(e["squad"], "squad", 0, 29);
@@ -379,7 +387,8 @@ bool trySaveCommandOp(Project &project, const QJsonObject &o, QJsonValue &out,
                 applied.append(QJsonObject{{"action", action}, {"legion", leg}});
             } else if (action == "setTableValue") {
                 const SaveTable tbl = parseSaveTable(e["table"].toString());
-                const int row = tbl == SaveTable::Game ? 0 : agentBoundedInt(e["row"], "row", 0, 510);
+                const int row =
+                    tbl == SaveTable::Game ? 0 : agentBoundedInt(e["row"], "row", 0, 510);
                 if (!e["values"].isObject())
                     throw Error("setTableValue requires a values object");
                 const auto vals = e["values"].toObject();
@@ -409,83 +418,138 @@ bool trySaveCommandOp(Project &project, const QJsonObject &o, QJsonValue &out,
         if (o.contains("outputFile") && !o["outputFile"].toString().trimmed().isEmpty()) {
             result["outputFile"] = files.stage(o["outputFile"].toString(), serialized);
         }
-        out = result;
-        return true;
+        return result;
     }
-    if (op == "playtest.seed") {
-        if (project.runtimeRom().revision() != 0)
-            throw Error("playtest.seed requires a US Rev 0 ROM");
-        const ScenarioSeeder seeder(project.runtimeRom());
-        const auto &choices = seeder.choices();
-        if (choices.isEmpty())
-            throw Error("No mission seed choices available");
-        int choiceIdx = -1;
-        if (o.contains("choice")) {
-            choiceIdx = agentBoundedInt(o["choice"], "choice", 0, int(choices.size()) - 1);
-        } else if (o.contains("mission") && !o["mission"].toString().trimmed().isEmpty()) {
-            const QString needle = o["mission"].toString().trimmed();
-            for (int i = 0; i < choices.size(); ++i) {
-                if (choices[i].mission.contains(needle, Qt::CaseInsensitive) ||
-                    choices[i].location.contains(needle, Qt::CaseInsensitive)) {
-                    choiceIdx = i;
-                    break;
-                }
-            }
-            if (choiceIdx < 0)
-                throw Error("No mission seed matched: " + needle);
-        } else {
-            throw Error("playtest.seed requires choice (index from missions) or mission (name query)");
-        }
-
-        std::optional<SaveDocument> donor;
-        const bool hasSaveFile =
-            o.contains("saveFile") && !o["saveFile"].toString().trimmed().isEmpty();
-        const bool hasArmy = o.contains("army") && !o["army"].toString().trimmed().isEmpty();
-        if (hasSaveFile && hasArmy)
-            throw Error("Specify either saveFile or army, not both");
-        if (hasSaveFile || hasArmy) {
-            const QByteArray raw =
-                hasSaveFile ? files.read(o["saveFile"].toString())
-                            : QByteArray::fromBase64(o["army"].toString().toLatin1(),
-                                                     QByteArray::AbortOnBase64DecodingErrors);
-            donor.emplace(SaveDocument::open(seeder.rom(), raw,
-                                             int(project.records(Table::Classes).size())));
-            if (!donor->battery())
-                throw Error("playtest.seed donor save must be a battery save (.sra / .SaveRAM)");
-            if (o.contains("slot"))
-                donor->selectSlot(agentBoundedInt(o["slot"], "slot", 0, 15));
-        } else if (o.contains("slot")) {
-            throw Error("slot requires saveFile or army");
-        }
-
-        const auto projectClasses = project.hasClassData()
-                                        ? std::optional<ClassData>(project.classData())
-                                        : std::nullopt;
-        const QByteArray seeded = seeder.seed(choiceIdx, donor ? &*donor : nullptr,
-                                              projectClasses ? &*projectClasses : nullptr);
-        const auto &picked = choices[choiceIdx];
-        QJsonObject result{{"choice", choiceIdx},
-                           {"mission", picked.mission},
-                           {"location", picked.location},
-                           {"event", picked.route.event},
-                           {"node", picked.route.node},
-                           {"save", agentBinaryJson(seeded)}};
-
-        if (o.contains("outputSave") && !o["outputSave"].toString().trimmed().isEmpty()) {
-            result["outputSave"] = files.stage(o["outputSave"].toString(), seeded);
-        }
-        if (o.contains("project64Exe") && !o["project64Exe"].toString().trimmed().isEmpty()) {
-            if (ScenarioSeeder::project64Running())
-                throw Error("Close Project64 before installing a battery save so emulator exit "
-                            "does not overwrite SRAM");
-            const QString battery =
-                ScenarioSeeder::batteryPath(project.runtimeRom(), o["project64Exe"].toString());
-            result["installedBatteryPath"] = battery;
-        }
-        out = result;
-        return true;
-    }
-    return false;
+    throw Error("No domain handler for " + op);
 }
+} // namespace
 
+void registerSaveOperations(AgentRegistry &registry) {
+    using namespace agent_schema;
+    const AgentEffects editSave{AgentEffects::WritesSave, "outputFile"};
+
+    registry.add("save.inspect", save, readOnly, noPage,
+                 "inspect a .sra/.SaveRAM/.ram/savestate file or fresh newArmy: slots, characters, "
+                 "squads, Legions, reserve Soldiers, inventory and game globals",
+                 {{"file", text()},
+                  {"army", text()},
+                  {"newArmy", type("boolean")},
+                  {"slot", intOrHex()},
+                  {"includeCharacters", type("boolean")},
+                  {"includeInventory", type("boolean")},
+                  {"includeFields", type("boolean")}},
+                 {}, object(), {{"newArmy", true}},
+                 "Inspect a .sra/.SaveRAM/.ram/savestate file, base64 army, or fresh newArmy.");
+    auto squadSlot = boundedIntOrHex(1, 4);
+    squadSlot["description"] = "Supply a squad slot (1..4) instead of a character ID";
+    auto createCharacter = strictShape({{"action", QJsonObject{{"const", "createCharacter"}}},
+                                        {"classId", intOrHex()},
+                                        {"level", intOrHex()},
+                                        {"name", text()},
+                                        {"seed", intOrHex()}},
+                                       {"action", "classId"});
+    createCharacter["description"] =
+        "Use fromReserve to move the character into a squad or createSquad to recruit a leader";
+    const QJsonObject saveEditActionSchema{
+        {"oneOf",
+         QJsonArray{createCharacter,
+                    strictShape(
+                        {{"action", QJsonObject{{"const", "removeCharacter"}}}, {"id", intOrHex()}},
+                        {"action", "id"}),
+                    strictShape({{"action", QJsonObject{{"const", "setCharacter"}}},
+                                 {"id", intOrHex()},
+                                 {"values", object()}},
+                                {"action", "id", "values"}),
+                    strictShape({{"action", options({"createSquad", "createUnit"})},
+                                 {"recruitClassId", intOrHex()},
+                                 {"leader", intOrHex()},
+                                 {"cell", intOrHex()},
+                                 {"level", intOrHex()},
+                                 {"name", text()},
+                                 {"seed", intOrHex()}},
+                                {"action"}),
+                    strictShape(
+                        {{"action", QJsonObject{{"const", "disbandSquad"}}}, {"squad", intOrHex()}},
+                        {"action", "squad"}),
+                    strictShape({{"action", QJsonObject{{"const", "setReserveSoldiers"}}},
+                                 {"count", intOrHex()},
+                                 {"groupMaxHp", intOrHex()}},
+                                {"action", "count"}),
+                    strictShape({{"action", QJsonObject{{"const", "addSoldierGroup"}}},
+                                 {"squad", intOrHex()},
+                                 {"cell", intOrHex()},
+                                 {"autoSupply", type("boolean")}},
+                                {"action", "squad", "cell"}),
+                    strictShape({{"action", QJsonObject{{"const", "fromReserve"}}},
+                                 {"member", intOrHex()},
+                                 {"squad", intOrHex()},
+                                 {"cell", intOrHex()}},
+                                {"action", "member", "squad", "cell"}),
+                    strictShape({{"action", QJsonObject{{"const", "toReserve"}}},
+                                 {"squad", intOrHex()},
+                                 {"member", squadSlot}},
+                                {"action", "squad", "member"}),
+                    strictShape({{"action", QJsonObject{{"const", "setSquad"}}},
+                                 {"squad", intOrHex()},
+                                 {"leader", squadSlot},
+                                 {"cells", list(intOrHex())},
+                                 {"unity", intOrHex()},
+                                 {"tactic", intOrHex()}},
+                                {"action", "squad"}),
+                    strictShape({{"action", QJsonObject{{"const", "setSquadSupplies"}}},
+                                 {"squad", intOrHex()},
+                                 {"supplies", list(intOrHex())},
+                                 {"items", list(intOrHex())}},
+                                {"action", "squad"}),
+                    strictShape({{"action", QJsonObject{{"const", "createLegion"}}},
+                                 {"commanderSquad", intOrHex()}},
+                                {"action", "commanderSquad"}),
+                    strictShape({{"action", QJsonObject{{"const", "joinLegion"}}},
+                                 {"legion", intOrHex()},
+                                 {"squad", intOrHex()}},
+                                {"action", "legion", "squad"}),
+                    strictShape({{"action", QJsonObject{{"const", "detachLegionSquad"}}},
+                                 {"legion", intOrHex()},
+                                 {"squad", intOrHex()}},
+                                {"action", "legion", "squad"}),
+                    strictShape({{"action", QJsonObject{{"const", "disbandLegion"}}},
+                                 {"legion", intOrHex()}},
+                                {"action", "legion"}),
+                    strictShape({{"action", QJsonObject{{"const", "setTableValue"}}},
+                                 {"table", options({"characters", "equipment", "consumables"})},
+                                 {"row", intOrHex()},
+                                 {"values", object()}},
+                                {"action", "table", "row", "values"}),
+                    strictShape({{"action", QJsonObject{{"const", "setTableValue"}}},
+                                 {"table", QJsonObject{{"const", "game"}}},
+                                 {"row", intOrHex()},
+                                 {"values", object()}},
+                                {"action", "table", "values"})}}};
+    registry.add(
+        "save.edit", save, editSave, noPage,
+        "build or edit an army/save (.sra/.ram): create/edit characters, squads, Soldier "
+        "groups, Legions, supplies and game globals",
+        {{"file", text()},
+         {"army", text()},
+         {"newArmy", type("boolean")},
+         {"slot", intOrHex()},
+         {"edits", list(saveEditActionSchema)},
+         {"outputFile", text()}},
+        {"edits"}, object(),
+        {{"newArmy", true},
+         {"edits", QJsonArray{QJsonObject{{"action", "createSquad"},
+                                          {"recruitClassId", 34},
+                                          {"name", "Marcus"},
+                                          {"level", 15},
+                                          {"cell", 4}}}}},
+        "Apply ordered army/save mutations and serialize .sra/.ram. Actions: "
+        "createCharacter {classId, level?, name?, seed?}, removeCharacter {id}, "
+        "setCharacter {id, values: {...}}, createSquad/createUnit {cell?, recruitClassId, level?, name?} or {cell?, leader}, "
+        "disbandSquad {squad}, setReserveSoldiers {count, groupMaxHp?}, addSoldierGroup {squad, cell, autoSupply?}, "
+        "fromReserve {member, squad, cell}, toReserve {squad, member}, "
+        "setSquad {squad, leader?, cells?[5], unity?, tactic?}, "
+        "setSquadSupplies {squad, supplies (or items): [0..10 item IDs, right-padded to 10]}, "
+        "createLegion {commanderSquad}, joinLegion {legion, squad}, detachLegionSquad {legion, squad}, "
+        "disbandLegion {legion}, setTableValue {table, row, values: {...}}. Only game may omit row. toReserve.member and setSquad.leader are non-leader squad slots 1..4. Character IDs are invalid here.");
+}
 } // namespace lordly

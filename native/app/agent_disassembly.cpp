@@ -1,5 +1,5 @@
 #include "app/agent_disassembly.h"
-#include "app/agent_xrefs.h"
+#include "app/agent_symbol_index.h"
 #include "engine/rom.h"
 #include <QSet>
 #include <QStringList>

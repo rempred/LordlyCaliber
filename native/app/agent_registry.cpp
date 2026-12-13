@@ -1,5 +1,6 @@
 #include "app/agent_registry.h"
 #include "app/agent_commands.h"
+#include "app/agent_operations.h"
 #include "engine/rom.h"
 #include <QJsonDocument>
 #include <QRegularExpression>
@@ -266,6 +267,35 @@ class RequestValidator {
 };
 } // namespace
 
+void AgentRegistry::registerOperations() {
+    registerDiscoveryOperations(*this);
+    registerProjectOperations(*this);
+    registerRecordOperations(*this);
+    registerTextOperations(*this);
+    registerContentOperations(*this);
+    registerArtworkOperations(*this);
+    registerCombatOperations(*this);
+    registerRulesOperations(*this);
+    registerAnimationOperations(*this);
+    registerWorldOperations(*this);
+    registerMapOperations(*this);
+    registerScenarioOperations(*this);
+    registerBattlefieldOperations(*this);
+    registerDialogueOperations(*this);
+    registerSceneOperations(*this);
+    registerStoryOperations(*this);
+    registerCodeOperations(*this);
+    registerPatchOperations(*this);
+    registerSaveOperations(*this);
+    registerMissionOperations(*this);
+    registerSimulationOperations(*this);
+    registerToolboxOperations(*this);
+    registerRoutineOperations(*this);
+    registerSearchOperations(*this);
+    registerSymbolOperations(*this);
+    registerXrefOperations(*this);
+}
+
 AgentRegistry::AgentRegistry() {
     registerOperations();
 }
@@ -273,6 +303,18 @@ AgentRegistry::AgentRegistry() {
 const AgentRegistry &AgentRegistry::instance() {
     static const AgentRegistry registry;
     return registry;
+}
+
+const QMap<QString, AgentOperationSpec> &AgentRegistry::operations() const {
+    return operations_;
+}
+
+bool AgentPagination::supportsPage() const {
+    return mode != None;
+}
+
+bool AgentOperationSpec::readOnly() const {
+    return effects.kind == AgentEffects::ReadOnly;
 }
 
 void AgentRegistry::insert(AgentOperationSpec spec) {
@@ -305,18 +347,6 @@ QJsonObject AgentOperationSpec::definition() const {
             {"supportsPage", pagination.supportsPage()},
             {"example", example},
             {"notes", notes}};
-}
-
-const QMap<QString, QString> &agentReferenceKinds() {
-    static const QMap<QString, QString> kinds{
-        {"class", "classes"}, {"classes", "classes"}, {"item", "items"}, {"items", "items"},
-        {"consumable", "consumables"}, {"consumables", "consumables"}, {"shop", "shops"},
-        {"shops", "shops"}, {"sprite", "sprites"}, {"sprites", "sprites"},
-        {"combatSprite", "combatSprite"}, {"armySprite", "armySprite"}, {"town", "town"},
-        {"attack", "attacks"}, {"attacks", "attacks"}, {"story-event", "story-event"},
-        {"story-flag", "story-flag"}, {"scene", "scene"}, {"map", "map"},
-        {"routeStep", "routeStep"}, {"encounterPool", "encounterPool"}};
-    return kinds;
 }
 
 void AgentOperationSpec::validate(const QJsonObject &request) const {

@@ -1,14 +1,13 @@
-#include "app/agent_structured.h"
-#include "engine/animation_file_import.h"
-#include "engine/combat_animation_edit.h"
+#include "app/agent_operations.h"
+#include "app/agent_schema.h"
+#include "engine/project.h"
 #include <QSet>
 #include <limits>
 
 namespace lordly {
 namespace {
-
 const QStringList kCompatibilityNames{
-    "Male",   "Female", "Angels / undead", "Hawkmen / other small creatures",
+    "Male",    "Female", "Angels / undead", "Hawkmen / other small creatures",
     "Dragons", "Beasts", "Golems",          "Goblins / ogres / Gorgon"};
 
 QJsonArray compatibilityArray(int mask) {
@@ -45,8 +44,7 @@ QJsonObject serializeAttack(const Project &p, const AttackData &attacks, int id)
             {"effect", eff},
             {"effectName", AttackData::effects().value(eff, QString("ID %1").arg(eff))},
             {"calculation", calc},
-            {"calculationName",
-             AttackData::calculations().value(calc, QString("ID %1").arg(calc))},
+            {"calculationName", AttackData::calculations().value(calc, QString("ID %1").arg(calc))},
             {"powerPercent", a.powerPercent},
             {"targetPattern", a.targetPattern},
             {"targetSide", a.targetSide},
@@ -70,31 +68,6 @@ QJsonObject serializeAttack(const Project &p, const AttackData &attacks, int id)
             {"rawDataHex", QString::fromLatin1(a.data.toHex())}};
 }
 
-QJsonObject consumableDefinition(int id) {
-    static const auto definitions = ConsumableEffects::definitions();
-    for (const auto &value : definitions)
-        if (value.toObject()["itemIds"].toArray().contains(id))
-            return value.toObject();
-    return {};
-}
-
-QJsonObject consumableRow(const Project &p, int id) {
-    const auto &effects = *p.consumableEffects();
-    const auto definition = consumableDefinition(id);
-    const auto modelKey = definition["key"].toString();
-    const auto itemKey = QString::number(id);
-    QJsonObject row{{"id", id},
-                    {"name", p.record(Table::Consumables, id).name.simplified()},
-                    {"modelKey", modelKey},
-                    {"sharedItemIds", definition["itemIds"].toArray()},
-                    {"model", effects.models().value(modelKey).toObject()},
-                    {"hasTree", effects.trees().contains(itemKey)},
-                    {"hasVisual", effects.visuals().contains(itemKey)}};
-    if (effects.trees().contains(itemKey))
-        row["tree"] = effects.trees().value(itemKey).toArray();
-    return row;
-}
-
 QJsonObject serializePromotionClass(const Project &p, const Promotion &promo,
                                     const QMap<int, QString> &familyNames, int classId) {
     const auto assignments = promo.families["assignments"].toArray();
@@ -112,49 +85,23 @@ QJsonObject serializePromotionClass(const Project &p, const Promotion &promo,
             {"familyId", familyId},
             {"familyName", familyNames.value(familyId, QString::number(familyId))},
             {"promotable", familyId != 0},
-            {"gates",
-             QJsonObject{{"str", gateAt(0)},
-                         {"vit", gateAt(1)},
-                         {"int", gateAt(2)},
-                         {"men", gateAt(3)},
-                         {"agi", gateAt(4)},
-                         {"dex", gateAt(5)},
-                         {"alignmentMin", gateAt(6)},
-                         {"alignmentMax", gateAt(7)}}},
+            {"gates", QJsonObject{{"str", gateAt(0)},
+                                  {"vit", gateAt(1)},
+                                  {"int", gateAt(2)},
+                                  {"men", gateAt(3)},
+                                  {"agi", gateAt(4)},
+                                  {"dex", gateAt(5)},
+                                  {"alignmentMin", gateAt(6)},
+                                  {"alignmentMax", gateAt(7)}}},
             {"compatibilityMask", mask},
             {"compatibilityCategories", compatibilityArray(mask)},
             {"equipmentSetListed", listed}};
 }
 
-int parseSideFlags(const QJsonObject &o, const QString &sideKey = "side",
-                   const QString &altKey = "alternate") {
-    const QString side = agentReqStr(o, sideKey);
-    if (side != "player" && side != "enemy")
-        throw Error(sideKey + " must be player or enemy");
-    int flags = side == "player" ? 0 : 3;
-    if (o[altKey].toBool(false))
-        flags ^= 2;
-    return flags;
-}
-
-int parseMotionOrAttack(const QJsonObject &o, const QString &motionKey = "motion",
-                        const QString &attackKey = "attack") {
-    if (o.contains(motionKey) == o.contains(attackKey))
-        throw Error("Choose exactly one of " + motionKey + " or " + attackKey);
-    if (o.contains(motionKey)) {
-        const int pose = agentBoundedInt(o[motionKey], motionKey, 0, 255);
-        if (!combatMotions().values().contains(pose))
-            throw Error("Unknown combat motion selector: " + QString::number(pose));
-        return combatMotions().key(pose);
-    }
-    return agentBoundedInt(o[attackKey], attackKey, 0, 254);
-}
-
-} // namespace
-
-bool tryStructuredCombatOp(Project &p, const QJsonObject &o, QJsonValue &out, bool &edited) {
+QJsonValue combat(AgentExecutionContext &ctx, const QJsonObject &o) {
+    auto &p = ctx.project;
+    auto &edited = ctx.edited;
     const QString op = o["op"].toString();
-
     if (op == "attacks") {
         agentRequireRev0(p, op);
         p.loadAttacks();
@@ -180,16 +127,15 @@ bool tryStructuredCombatOp(Project &p, const QJsonObject &o, QJsonValue &out, bo
             rows.append(row);
         }
         if (o["includeChoices"].toBool(false)) {
-            out = QJsonObject{
+            return QJsonObject{
                 {"items", rows},
-                {"choices", QJsonObject{{"elements", mapToJsonObject(AttackData::elements())},
-                                        {"effects", mapToJsonObject(AttackData::effects())},
-                                        {"calculations", mapToJsonObject(AttackData::calculations())},
-                                        {"statuses", mapToJsonObject(AttackData::statuses())}}}};
-        } else {
-            out = rows;
+                {"choices",
+                 QJsonObject{{"elements", mapToJsonObject(AttackData::elements())},
+                             {"effects", mapToJsonObject(AttackData::effects())},
+                             {"calculations", mapToJsonObject(AttackData::calculations())},
+                             {"statuses", mapToJsonObject(AttackData::statuses())}}}};
         }
-        return true;
+        return rows;
     }
 
     if (op == "attack.set") {
@@ -233,7 +179,8 @@ bool tryStructuredCombatOp(Project &p, const QJsonObject &o, QJsonValue &out, bo
         setField("afterPercent", entry.afterPercent, 0, 1000);
         if (o.contains("spellLinks")) {
             if (!o["spellLinks"].isObject())
-                throw Error("spellLinks must be an object mapping original spell IDs to replacements");
+                throw Error(
+                    "spellLinks must be an object mapping original spell IDs to replacements");
             QMap<int, int> links;
             const auto obj = o["spellLinks"].toObject();
             for (auto it = obj.begin(); it != obj.end(); ++it) {
@@ -251,8 +198,7 @@ bool tryStructuredCombatOp(Project &p, const QJsonObject &o, QJsonValue &out, bo
             attacks.set(id, entry);
         p.setAttacks(attacks.json());
         edited = true;
-        out = serializeAttack(p, *p.attacks(), id);
-        return true;
+        return serializeAttack(p, *p.attacks(), id);
     }
 
     if (op == "promotions") {
@@ -299,8 +245,7 @@ bool tryStructuredCombatOp(Project &p, const QJsonObject &o, QJsonValue &out, bo
             res["automatic"] = promo.json()["automatic"];
         if (o["includeDayNight"].toBool(o["includeAutomatic"].toBool(true)))
             res["dayNight"] = p.dayNightTransforms().json()["rules"];
-        out = res;
-        return true;
+        return res;
     }
 
     if (op == "promotion.set") {
@@ -333,7 +278,8 @@ bool tryStructuredCombatOp(Project &p, const QJsonObject &o, QJsonValue &out, bo
             promo.setFamilyLinks(fid, links);
         }
         if (!o.contains("classId"))
-            for (const auto key : {"familyId", "promotable", "gates", "compatibilityMask", "equipmentSetListed"})
+            for (const auto key :
+                 {"familyId", "promotable", "gates", "compatibilityMask", "equipmentSetListed"})
                 if (o.contains(key))
                     throw Error(QString("promotion.set requires classId for %1").arg(key));
         int updatedClass = -1;
@@ -343,7 +289,8 @@ bool tryStructuredCombatOp(Project &p, const QJsonObject &o, QJsonValue &out, bo
             if (o.contains("familyId")) {
                 promo.assign(updatedClass, agentBoundedInt(o["familyId"], "familyId", 0, 65534));
             } else if (o.contains("promotable")) {
-                const int current = promo.families["assignments"].toArray().at(updatedClass).toInt();
+                const int current =
+                    promo.families["assignments"].toArray().at(updatedClass).toInt();
                 promo.assign(updatedClass, o["promotable"].toBool() ? (current ? current : 1) : 0);
             }
             if (o.contains("gates")) {
@@ -414,238 +361,97 @@ bool tryStructuredCombatOp(Project &p, const QJsonObject &o, QJsonValue &out, bo
             }
             res["class"] = serializePromotionClass(p, *p.promotion(), familyNames, updatedClass);
         }
-        out = res;
-        return true;
+        return res;
     }
-
-    if (op == "consumables.effects") {
-        agentRequireRev0(p, op);
-        p.loadConsumableEffects();
-        QVector<int> ids;
-        if (o.contains("ids")) {
-            if (!o["ids"].isArray() || o["ids"].toArray().isEmpty())
-                throw Error("Expected nonempty ids array");
-            for (const auto &v : o["ids"].toArray())
-                ids << agentBoundedInt(v, "consumable id", 1,
-                                       p.records(Table::Consumables).size() - 1);
-        } else {
-            for (int id = 1; id < p.records(Table::Consumables).size(); ++id)
-                ids << id;
-        }
-        QJsonArray items;
-        for (int id : ids)
-            items.append(consumableRow(p, id));
-        if (o["includeCatalog"].toBool(false))
-            out = QJsonObject{{"items", items},
-                              {"catalog", ConsumableEffects::catalog()},
-                              {"definitions", ConsumableEffects::definitions()}};
-        else
-            out = items;
-        return true;
-    }
-
-    if (op == "consumable.effect.set") {
-        agentRequireRev0(p, op);
-        p.loadConsumableEffects();
-        const int id =
-            agentBoundedInt(o["id"], "id", 1, p.records(Table::Consumables).size() - 1);
-        if (o.contains("model")) {
-            const auto key = consumableDefinition(id)["key"].toString();
-            if (key.isEmpty())
-                throw Error(QString("Consumable %1 has no editable model").arg(id));
-            if (!o["model"].isObject())
-                throw Error("model must be an object");
-            p.editConsumableEffect(key, o["model"].toObject(),
-                                   o["updateHealingDescription"].toBool(true));
-        }
-        if (o.contains("tree") || o["restoreTree"].toBool(false) ||
-            o["restoreVisual"].toBool(false)) {
-            auto ce = *p.consumableEffects();
-            if (o["restoreTree"].toBool(false))
-                ce.restoreTree(id);
-            else if (o.contains("tree")) {
-                if (!o["tree"].isArray())
-                    throw Error("tree must be a JSON array");
-                ce.setTree(id, o["tree"].toArray());
-            }
-            if (o["restoreVisual"].toBool(false))
-                ce.restoreVisual(id);
-            p.setConsumableEffects(ce.json());
-        }
-        edited = true;
-        out = consumableRow(p, id);
-        return true;
-    }
-
-    if (op == "rules") {
-        p.loadTools();
-        const auto &tools = *p.tools();
-        const auto &gr = tools.gameRules();
-        QJsonArray ruleDefs;
-        for (const auto &d : GameRules::definitions()) {
-            ruleDefs.append(QJsonObject{{"key", d.key},
-                                        {"group", d.group},
-                                        {"label", d.label},
-                                        {"help", d.help},
-                                        {"minimum", d.minimum},
-                                        {"maximum", d.maximum},
-                                        {"step", d.step},
-                                        {"retail", d.retail},
-                                        {"percent", d.percent},
-                                        {"value", gr.value(d.key)},
-                                        {"unavailable", gr.unavailable(d.group)}});
-        }
-        auto raw = tools.json();
-        raw["definitions"] = ruleDefs;
-        raw["available"] = tools.available();
-        if (!tools.unavailableReason().isEmpty())
-            raw["unavailableReason"] = tools.unavailableReason();
-        out = raw;
-        return true;
-    }
-
-    if (op == "rules.set") {
-        p.loadTools();
-        auto current = p.tools()->json();
-        for (const char *boolKey : {"chaosFrameCounter", "characterCardLuck",
-                                    "squadMenuAlignment", "highAttackStreamSplit"}) {
-            if (o.contains(boolKey)) {
-                if (!o[boolKey].isBool())
-                    throw Error(QString("%1 must be a boolean").arg(boolKey));
-                current[boolKey] = o[boolKey];
-            }
-        }
-        if (o.contains("experienceScalePercent"))
-            current["experienceScalePercent"] =
-                agentBoundedInt(o["experienceScalePercent"], "experienceScalePercent", 0, 300);
-        if (o.contains("gameRules")) {
-            if (!o["gameRules"].isObject())
-                throw Error("gameRules must be an object mapping rule keys to integers");
-            auto rulesObj = current["gameRules"].toObject();
-            const auto patch = o["gameRules"].toObject();
-            for (auto it = patch.begin(); it != patch.end(); ++it)
-                rulesObj[it.key()] = agentBoundedInt(it.value(), it.key(), -100000, 1000000);
-            current["gameRules"] = rulesObj;
-        }
-        if (o.contains("leaderAffinity")) {
-            if (!o["leaderAffinity"].isObject())
-                throw Error("leaderAffinity must be an object");
-            const auto la = o["leaderAffinity"].toObject();
-            if (la.contains("leader") && la.contains("group") && la.contains("strength")) {
-                auto affinity = p.tools()->leaderAffinity();
-                affinity.set(agentBoundedInt(la["leader"], "leader", 1, 255),
-                             agentBoundedInt(la["group"], "group", 0, 255),
-                             agentBoundedInt(la["strength"], "strength", -100, 100));
-                current["leaderAffinity"] = affinity.json();
-            } else if (!la.contains("version") && (la.contains("rows") || la.contains("values"))) {
-                auto affinity = p.tools()->leaderAffinity();
-                const auto rowsVal = la.contains("rows") ? la["rows"] : la["values"];
-                if (!rowsVal.isObject())
-                    throw Error("leaderAffinity.rows (or values) must be an object mapping class IDs to bonus arrays");
-                const auto rowsObj = rowsVal.toObject();
-                const int groupCount = int(affinity.groups().size());
-                for (auto it = rowsObj.begin(); it != rowsObj.end(); ++it) {
-                    bool ok = false;
-                    const int leader = it.key().toInt(&ok);
-                    if (!ok || leader < 1 || leader > 255)
-                        throw Error("Invalid leaderAffinity class ID: " + it.key());
-                    if (!it.value().isArray())
-                        throw Error("leaderAffinity row for class " + it.key() + " must be an array");
-                    const auto arr = it.value().toArray();
-                    if (arr.size() > groupCount)
-                        throw Error(QString("leaderAffinity row for class %1 has %2 entries (max %3 groups)")
-                                        .arg(leader)
-                                        .arg(arr.size())
-                                        .arg(groupCount));
-                    for (int g = 0; g < arr.size(); ++g)
-                        affinity.set(leader, g, agentBoundedInt(arr[g], "strength", -100, 100));
-                }
-                current["leaderAffinity"] = affinity.json();
-            } else {
-                current["leaderAffinity"] = la;
-            }
-        }
-        p.setTools(current);
-        edited = true;
-        out = p.tools()->json();
-        return true;
-    }
-
-    if (op == "combat.motions") {
-        QJsonArray rows;
-        for (const auto &m : combatMotionTypes()) {
-            rows.append(QJsonObject{{"motion", m.pose},
-                                    {"action", m.action},
-                                    {"name", m.name},
-                                    {"blocked", m.blocked}});
-        }
-        out = rows;
-        return true;
-    }
-
-    if (op == "combat.replace") {
-        agentRequireRev0(p, op);
-        const int classId =
-            agentBoundedInt(o["classId"], "classId", 1, p.records(Table::Classes).size() - 1);
-        const int flags = parseSideFlags(o);
-        const int action = parseMotionOrAttack(o);
-        if (!o["files"].isArray() || o["files"].toArray().isEmpty())
-            throw Error("combat.replace requires a nonempty files array of PNG or ZIP paths");
-        QStringList files;
-        for (const auto &v : o["files"].toArray()) {
-            if (!v.isString() || v.toString().isEmpty())
-                throw Error("Expected file path strings in files");
-            files << v.toString();
-        }
-        const int fps = o.contains("fps") ? agentBoundedInt(o["fps"], "fps", 1, 60) : 15;
-        auto asset = importCombatLayerFiles(files, fps);
-        if (o.contains("anchor")) {
-            const auto xy = o["anchor"].toArray();
-            if (xy.size() != 2)
-                throw Error("anchor must be a two-integer [x, y] array");
-            asset.anchor = {agentBoundedInt(xy[0], "anchor X", -2048, 2048),
-                            agentBoundedInt(xy[1], "anchor Y", -2048, 2048)};
-        }
-        const CombatAnimationTarget target{classId, flags, action, o["blocked"].toBool(false)};
-        p = replaceCombatAnimation(p, target, asset, o["loop"].toBool(false),
-                                   o["dither"].toBool(false));
-        edited = true;
-        out = QJsonObject{{"classId", classId},
-                          {"pose", combatAnimationPose(p, target)},
-                          {"name", combatAnimationName(p, target)}};
-        return true;
-    }
-
-    if (op == "combat.copy") {
-        agentRequireRev0(p, op);
-        const int classId =
-            agentBoundedInt(o["classId"], "classId", 1, p.records(Table::Classes).size() - 1);
-        const int sourceClassId = agentBoundedInt(o["sourceClassId"], "sourceClassId", 1,
-                                                  p.records(Table::Classes).size() - 1);
-        const int flags = parseSideFlags(o);
-        QJsonObject srcSideObj = o;
-        if (o.contains("sourceSide"))
-            srcSideObj["side"] = o["sourceSide"];
-        srcSideObj["alternate"] = o["sourceAlternate"].toBool(o["alternate"].toBool(false));
-        const int sourceFlags = parseSideFlags(srcSideObj);
-
-        const int action = parseMotionOrAttack(o);
-        int sourceAction = action;
-        if (o.contains("sourceMotion") || o.contains("sourceAttack"))
-            sourceAction = parseMotionOrAttack(o, "sourceMotion", "sourceAttack");
-
-        const CombatAnimationTarget target{classId, flags, action, o["blocked"].toBool(false)};
-        const CombatAnimationTarget source{sourceClassId, sourceFlags, sourceAction,
-                                           o["sourceBlocked"].toBool(o["blocked"].toBool(false))};
-        p = copyCombatAnimation(p, target, source);
-        edited = true;
-        out = QJsonObject{{"classId", classId},
-                          {"pose", combatAnimationPose(p, target)},
-                          {"name", combatAnimationName(p, target)}};
-        return true;
-    }
-
-    return false;
+    throw Error("No domain handler for " + op);
 }
+} // namespace
 
+void registerCombatOperations(AgentRegistry &registry) {
+    using namespace agent_schema;
+    registry.add(
+        "attacks", combat, readOnly, itemPage,
+        "read decoded 1-based attack records, elements, formulas, targeting and status",
+        {{"ids", list(intOrHex())},
+         {"query", text()},
+         {"includeDeleted", type("boolean")},
+         {"includeChoices", type("boolean")}},
+        {}, either({list(object()), object()}), {{"query", "Slash"}},
+        "1-based attack IDs with decoded element, effect, calculation, targeting and status.");
+    registry.add("attack.set", combat, writesProject, noPage,
+                 "update decoded attack fields, targeting, status, strikes, spellLinks or caption",
+                 {{"id", intOrHex()},
+                  {"name", text()},
+                  {"sharedName", type("boolean")},
+                  {"restoreCaption", type("boolean")},
+                  {"element", intOrHex()},
+                  {"effect", intOrHex()},
+                  {"calculation", intOrHex()},
+                  {"powerPercent", boundedIntOrHex(0, 1000)},
+                  {"targetPattern", intOrHex()},
+                  {"targetSide", intOrHex()},
+                  {"targetMask", intOrHex()},
+                  {"strikeCount", intOrHex()},
+                  {"playback", intOrHex()},
+                  {"status", intOrHex()},
+                  {"condition", boundedIntOrHex(0, 2)},
+                  {"chance", intOrHex()},
+                  {"afterEffect", boundedIntOrHex(-1, 2)},
+                  {"afterBasis", boundedIntOrHex(0, 3)},
+                  {"afterPercent", intOrHex()},
+                  {"spellLinks", object()}},
+                 {"id"}, object(), {{"id", 5}, {"powerPercent", 125}});
+    registry.add("promotions", combat, readOnly, noPage,
+                 "read decoded per-class promotion families, stat/alignment gates and evolution",
+                 {{"ids", list(intOrHex())},
+                  {"query", text()},
+                  {"includeDeleted", type("boolean")},
+                  {"includeFamilies", type("boolean")},
+                  {"includeAutomatic", type("boolean")},
+                  {"includeDayNight", type("boolean")}},
+                 {}, object(), {{"ids", QJsonArray{6}}});
+    const auto gatesSchema = strictShape({{"str", intOrHex()},
+                                          {"vit", intOrHex()},
+                                          {"int", intOrHex()},
+                                          {"men", intOrHex()},
+                                          {"agi", intOrHex()},
+                                          {"dex", intOrHex()},
+                                          {"alignmentMin", intOrHex()},
+                                          {"alignmentMax", intOrHex()}});
+    const auto createFamilySchema = strictShape(
+        {{"name", text()},
+         {"rules", options({"withinFamily", "withLich", "withLichAndVampire", "noManualChanges"})}},
+        {"name"});
+    const auto familyLinksSchema =
+        strictShape({{"familyId", intOrHex()}, {"links", list(intOrHex())}}, {"familyId", "links"});
+    const auto dayNightRuleSchema = strictShape({{"dayClass", intOrHex()},
+                                                 {"nightClass", intOrHex()},
+                                                 {"daytimeSleep", type("boolean")},
+                                                 {"swapPortrait", type("boolean")},
+                                                 {"worldMapNightForm", type("boolean")}},
+                                                {"dayClass", "nightClass"});
+    QJsonObject promotionDependencies;
+    for (const auto key :
+         {"familyId", "promotable", "gates", "compatibilityMask", "equipmentSetListed"})
+        promotionDependencies[key] = QJsonArray{"classId"};
+    registry.add(
+        "promotion.set", combat, writesProject, noPage,
+        "update class promotion family/gates/compatibility, create/link families or edit "
+        "evolution",
+        {{"classId", intOrHex()},
+         {"familyId", intOrHex()},
+         {"promotable", type("boolean")},
+         {"gates", gatesSchema},
+         {"compatibilityMask", intOrHex()},
+         {"equipmentSetListed", type("boolean")},
+         {"createFamily", createFamilySchema},
+         {"familyLinks", familyLinksSchema},
+         {"automatic", object()},
+         {"dayNight", either({list(dayNightRuleSchema), object()})},
+         {"addGenericLycanthrope", type("boolean")},
+         {"restoreDayNight", type("boolean")}},
+        {}, object(), {{"classId", 6}, {"gates", QJsonObject{{"str", 45}}}},
+        "Class edits require classId. promotable:true keeps an assigned family or selects family 1. familyLinks.links takes existing promotion family IDs (1..15 retail, 16+ from createFamily), not class IDs. dayNight accepts up to 16 day/night class pairs (addGenericLycanthrope: true enables retail's unused 3 <-> 42 Lycanthrope/Werewolf pair).",
+        {{"dependentRequired", promotionDependencies}});
+}
 } // namespace lordly

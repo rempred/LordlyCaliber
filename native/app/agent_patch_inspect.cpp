@@ -1,7 +1,7 @@
 #include "app/agent_patch_inspect.h"
 #include "app/agent_common.h"
 #include "app/agent_disassembly.h"
-#include "app/agent_xrefs.h"
+#include "app/agent_symbol_index.h"
 #include "engine/user_extension.h"
 #include "rebuild/user_patches.h"
 #include <QDir>

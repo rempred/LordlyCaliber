@@ -8,9 +8,30 @@
 #include <QSaveFile>
 #include <cmath>
 #include <memory>
+#include <utility>
 #include <vector>
 
 namespace lordly {
+QByteArray agentFileBytes(const QString &path) {
+    QFile f(path);
+    if (!f.open(QIODevice::ReadOnly))
+        throw Error("Cannot read " + path);
+    return f.readAll();
+}
+
+QString agentPackageFile(const QDir &root, const QString &name) {
+    if (!name.startsWith("game/") && !name.startsWith("reference/"))
+        throw Error("Select a path returned by files");
+    QString mapped = name;
+    if (name.startsWith("reference/") && !QFileInfo::exists(root.filePath("reference")) &&
+        QFileInfo::exists(root.filePath("docs")))
+        mapped = "docs/" + name.mid(10);
+    auto absolute = QFileInfo(root.filePath(mapped)).canonicalFilePath();
+    if (absolute.isEmpty() || !absolute.startsWith(root.canonicalPath() + '/', Qt::CaseInsensitive))
+        throw Error("Missing package file: " + name);
+    return absolute;
+}
+
 std::optional<qint64> agentParseInt(const QJsonValue &v) {
     if (v.isDouble()) {
         const double d = v.toDouble();
@@ -99,6 +120,8 @@ void checkAgentDestination(const QString &path, const QStringList &inputs) {
         if (!input.isEmpty() && key == agentPathKey(input))
             throw Error("Choose a file destination separate from protected inputs: " + path);
 }
+
+AgentStagedWrites::AgentStagedWrites(QStringList inputs) : inputs_(std::move(inputs)) {}
 
 QByteArray AgentStagedWrites::read(const QString &path) const {
     const auto it = pending_.constFind(agentPathKey(path));

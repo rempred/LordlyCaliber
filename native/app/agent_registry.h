@@ -3,7 +3,6 @@
 
 namespace lordly {
 
-const QMap<QString, QString> &agentReferenceKinds();
 void validateAgentRequest(const QJsonObject &request, const QJsonObject &schema, const QString &name);
 
 using AgentHandler = QJsonValue(AgentExecutionContext &, const QJsonObject &);
@@ -24,9 +23,7 @@ struct AgentPagination {
     Mode mode;
     QString collection;
 
-    bool supportsPage() const {
-        return mode != None;
-    }
+    bool supportsPage() const;
     QJsonObject apply(const QJsonObject &command, const QJsonValue &value) const;
 };
 
@@ -42,9 +39,7 @@ struct AgentOperationSpec {
     QJsonObject example;
     QJsonValue notes;
 
-    bool readOnly() const {
-        return effects.kind == AgentEffects::ReadOnly;
-    }
+    bool readOnly() const;
     bool eligibleForReadBatch(const QJsonObject &request) const;
     QJsonObject definition() const;
     void validate(const QJsonObject &request) const;
@@ -54,14 +49,17 @@ class AgentRegistry {
   public:
     static const AgentRegistry &instance();
     const AgentOperationSpec *find(const QString &name) const;
-    const QMap<QString, AgentOperationSpec> &operations() const {
-        return operations_;
-    }
+    const QMap<QString, AgentOperationSpec> &operations() const;
+
+    void add(const QString &op, AgentHandler *handler, AgentEffects effects,
+             AgentPagination pagination, const QString &description, QJsonObject properties,
+             const QStringList &required, const QJsonObject &response, QJsonObject example,
+             const QString &notes = {}, const QJsonObject &constraints = {});
+    void insert(AgentOperationSpec spec);
 
   private:
     AgentRegistry();
     void registerOperations();
-    void insert(AgentOperationSpec spec);
     QMap<QString, AgentOperationSpec> operations_;
 };
 

@@ -1,9 +1,10 @@
-#include <limits>
-#include "app/agent_rom_toolbox.h"
 #include "app/agent_common.h"
+#include "app/agent_operations.h"
 #include "app/agent_rom_sources.h"
-#include "app/agent_xrefs.h"
+#include "app/agent_schema.h"
+#include "app/agent_symbol_index.h"
 #include "engine/archive.h"
+#include "engine/project.h"
 #include "engine/resource.h"
 #include "engine/text.h"
 #include "rebuild/compiler.h"
@@ -15,6 +16,7 @@
 #include <algorithm>
 #include <bit>
 #include <cmath>
+#include <limits>
 
 namespace lordly {
 namespace {
@@ -101,30 +103,34 @@ Rom resolveSourceRom(Project &p, const QJsonObject &o, const QString &tools) {
     throw Error("source must be \"rom\" or \"staged\"");
 }
 
-} // namespace
-
 QJsonObject agentFormatDataSlice(const QByteArray &bytes, const QJsonObject &o) {
     QJsonObject out = agentBinaryJson(bytes);
     out["hex"] = QString::fromLatin1(bytes.toHex());
-    const bool hasSchema = o.contains("schema") && o["schema"].isArray() && !o["schema"].toArray().isEmpty();
-    if (!o.contains("stride") && !hasSchema && !o.contains("count") &&
-        !o.contains("rowOffset") && !o.contains("page"))
+    const bool hasSchema =
+        o.contains("schema") && o["schema"].isArray() && !o["schema"].toArray().isEmpty();
+    if (!o.contains("stride") && !hasSchema && !o.contains("count") && !o.contains("rowOffset") &&
+        !o.contains("page"))
         return out;
-    const int rowOffset =
-        o.contains("rowOffset")
-            ? agentBoundedInt(o["rowOffset"], "rowOffset", 0, std::max(0, int(bytes.size())))
-            : 0;
+    const int rowOffset = o.contains("rowOffset") ? agentBoundedInt(o["rowOffset"], "rowOffset", 0,
+                                                                    std::max(0, int(bytes.size())))
+                                                  : 0;
     int stride = o.contains("stride")
                      ? agentBoundedInt(o["stride"], "stride", 1, std::max(1, int(bytes.size())))
-                     : hasSchema ? std::max(1, int(bytes.size()) - rowOffset) : 1;
+                 : hasSchema ? std::max(1, int(bytes.size()) - rowOffset)
+                             : 1;
     const int avail = std::max(0, int(bytes.size()) - rowOffset);
     const int maxRows = avail / stride;
     const int count = o.contains("count")
                           ? agentBoundedInt(o["count"], "count", 0, std::max(0, maxRows))
-                          : o.contains("page") ? maxRows : std::min(maxRows, 1024);
+                      : o.contains("page") ? maxRows
+                                           : std::min(maxRows, 1024);
     const auto page = o["page"].toObject();
-    const int first = page.isEmpty() ? 0 : int(std::min<qint64>(count, agentInt(page["start"], "page.start")));
-    const int end = page.isEmpty() ? count : int(std::min<qint64>(count, first + agentInt(page["limit"], "page.limit")));
+    const int first =
+        page.isEmpty() ? 0 : int(std::min<qint64>(count, agentInt(page["start"], "page.start")));
+    const int end =
+        page.isEmpty()
+            ? count
+            : int(std::min<qint64>(count, first + agentInt(page["limit"], "page.limit")));
     if (!page.isEmpty())
         out["total"] = count;
     else if (count < maxRows)
@@ -134,9 +140,7 @@ QJsonObject agentFormatDataSlice(const QByteArray &bytes, const QJsonObject &o) 
     for (int r = first; r < end; ++r) {
         const int at = rowOffset + r * stride;
         const QByteArray slice = bytes.mid(at, stride);
-        QJsonObject rowObj{{"row", r},
-                           {"offset", at},
-                           {"hex", QString::fromLatin1(slice.toHex())}};
+        QJsonObject rowObj{{"row", r}, {"offset", at}, {"hex", QString::fromLatin1(slice.toHex())}};
         if (hasSchema) {
             QJsonObject fieldsObj;
             for (const auto &fv : schema) {
@@ -157,10 +161,15 @@ QJsonObject agentFormatDataSlice(const QByteArray &bytes, const QJsonObject &o) 
     return out;
 }
 
-bool tryAgentRomToolboxOp(Project &p, const QJsonObject &o, const QDir &root, const QString &tools,
-                          QJsonValue &out) {
-    const QString op = o["op"].toString();
+QJsonValue assets(AgentExecutionContext &ctx, const QJsonObject &o) {
+    return namedRomAssets(ctx.project.runtimeRom(), o["query"].toString());
+}
 
+QJsonValue romToolbox(AgentExecutionContext &ctx, const QJsonObject &o) {
+    auto &p = ctx.project;
+    const QString op = o["op"].toString();
+    const auto &root = ctx.library;
+    const auto &tools = ctx.tools;
     if (op == "bytes") {
         const Rom rom = resolveSourceRom(p, o, tools);
         const auto &data = rom.bytes();
@@ -172,8 +181,7 @@ bool tryAgentRomToolboxOp(Project &p, const QJsonObject &o, const QDir &root, co
         formatted["offset"] = start;
         formatted["offsetHex"] = QString("0x%1").arg(start, 0, 16);
         formatted["source"] = o["source"].toString("rom");
-        out = formatted;
-        return true;
+        return formatted;
     }
 
     if (op == "asset") {
@@ -194,8 +202,7 @@ bool tryAgentRomToolboxOp(Project &p, const QJsonObject &o, const QDir &root, co
         formatted["slotSize"] = qint64(member->headerSize + member->storedSize);
         formatted["compressed"] = member->compressed;
         formatted["source"] = o["source"].toString("rom");
-        out = formatted;
-        return true;
+        return formatted;
     }
 
     if (op == "lzss") {
@@ -214,8 +221,7 @@ bool tryAgentRomToolboxOp(Project &p, const QJsonObject &o, const QDir &root, co
         formatted["slotSize"] = alloc;
         formatted["slackBytes"] = alloc - minAlloc;
         formatted["source"] = o["source"].toString("rom");
-        out = formatted;
-        return true;
+        return formatted;
     }
 
     if (op == "rom.map") {
@@ -223,8 +229,9 @@ bool tryAgentRomToolboxOp(Project &p, const QJsonObject &o, const QDir &root, co
         const QByteArray &data = rom.bytes();
         const qint64 winStart = o.contains("offset") ? agentInt(o["offset"], "offset") : 0;
         const qint64 winEnd =
-            o.contains("size") ? std::min<qint64>(data.size(), winStart + agentInt(o["size"], "size"))
-                               : qint64(data.size());
+            o.contains("size")
+                ? std::min<qint64>(data.size(), winStart + agentInt(o["size"], "size"))
+                : qint64(data.size());
         if (winStart < 0 || winEnd <= winStart || winStart >= data.size())
             throw Error("Invalid rom.map range");
         const QString filter = o["filter"].toString("all").trimmed().toLower();
@@ -239,15 +246,14 @@ bool tryAgentRomToolboxOp(Project &p, const QJsonObject &o, const QDir &root, co
         if (filter == "all" || filter == "owned") {
             for (const auto &sp : owned) {
                 if (sp.start < winEnd && winStart < sp.end) {
-                    ownedJson.append(QJsonObject{
-                        {"kind", sp.kind},
-                        {"group", sp.group},
-                        {"name", sp.name},
-                        {"start", sp.start},
-                        {"end", sp.end},
-                        {"size", sp.end - sp.start},
-                        {"startHex", QString("0x%1").arg(sp.start, 0, 16)},
-                        {"endHex", QString("0x%1").arg(sp.end, 0, 16)}});
+                    ownedJson.append(QJsonObject{{"kind", sp.kind},
+                                                 {"group", sp.group},
+                                                 {"name", sp.name},
+                                                 {"start", sp.start},
+                                                 {"end", sp.end},
+                                                 {"size", sp.end - sp.start},
+                                                 {"startHex", QString("0x%1").arg(sp.start, 0, 16)},
+                                                 {"endHex", QString("0x%1").arg(sp.end, 0, 16)}});
                 }
             }
         }
@@ -257,7 +263,8 @@ bool tryAgentRomToolboxOp(Project &p, const QJsonObject &o, const QDir &root, co
             for (const auto &av : namedRomAssets(rom)) {
                 const auto a = av.toObject();
                 const qint64 aOff = a["offset"].toInteger();
-                const qint64 aEnd = aOff + a["headerSize"].toInteger() + a["storedSize"].toInteger();
+                const qint64 aEnd =
+                    aOff + a["headerSize"].toInteger() + a["storedSize"].toInteger();
                 if (aOff < winEnd && winStart < aEnd)
                     lhaJson.append(a);
             }
@@ -294,25 +301,26 @@ bool tryAgentRomToolboxOp(Project &p, const QJsonObject &o, const QDir &root, co
                         {"startHex", QString("0x%1").arg(alignedStart, 0, 16)},
                         {"endHex", QString("0x%1").arg(alignedEnd, 0, 16)},
                         {"fillByte", quint8(fill) == 0xff ? "0xff" : "0x00"},
-                        {"region", alignedStart < 0x27c5500 ? "cartridgeBodyPadding" : "descriptorTailPadding"}});
+                        {"region", alignedStart < 0x27c5500 ? "cartridgeBodyPadding"
+                                                            : "descriptorTailPadding"}});
                 }
                 i = (j + 3) & ~qint64(3);
             }
-            const qint64 tailStart = (std::max<qint64>(0x2800000LL, data.size()) + 15) & ~qint64(15);
+            const qint64 tailStart =
+                (std::max<qint64>(0x2800000LL, data.size()) + 15) & ~qint64(15);
             if (tailStart < 0x4000000LL && winEnd >= 0x2800000LL) {
-                freeJson.append(QJsonObject{
-                    {"start", tailStart},
-                    {"end", qint64(0x4000000LL)},
-                    {"size", qint64(0x4000000LL) - tailStart},
-                    {"startHex", QString("0x%1").arg(tailStart, 0, 16)},
-                    {"endHex", "0x4000000"},
-                    {"fillByte", "romTail"},
-                    {"region", "cartridgeTailExpansion"}});
+                freeJson.append(QJsonObject{{"start", tailStart},
+                                            {"end", qint64(0x4000000LL)},
+                                            {"size", qint64(0x4000000LL) - tailStart},
+                                            {"startHex", QString("0x%1").arg(tailStart, 0, 16)},
+                                            {"endHex", "0x4000000"},
+                                            {"fillByte", "romTail"},
+                                            {"region", "cartridgeTailExpansion"}});
             }
         }
 
         const qint64 tailUsed = std::max<qint64>(0, qint64(data.size()) - 0x2800000LL);
-        out = QJsonObject{
+        return QJsonObject{
             {"romBytes", qint64(data.size())},
             {"vanillaRom", rom.isVanillaRetail()},
             {"windowStart", winStart},
@@ -320,11 +328,11 @@ bool tryAgentRomToolboxOp(Project &p, const QJsonObject &o, const QDir &root, co
             {"cartridgeTailStart", qint64(0x2800000LL)},
             {"cartridgeTailMax", qint64(0x4000000LL)},
             {"cartridgeTailUsedBytes", tailUsed},
-            {"cartridgeTailFreeBytes", std::max<qint64>(0, 0x4000000LL - std::max<qint64>(0x2800000LL, data.size()))},
+            {"cartridgeTailFreeBytes",
+             std::max<qint64>(0, 0x4000000LL - std::max<qint64>(0x2800000LL, data.size()))},
             {"ownedSpans", ownedJson},
             {"lhaArchives", lhaJson},
             {"freePaddingRuns", freeJson}};
-        return true;
     }
 
     if (op == "rom.diff") {
@@ -344,11 +352,14 @@ bool tryAgentRomToolboxOp(Project &p, const QJsonObject &o, const QDir &root, co
         }
         const int maxSpans = o.contains("maxSpans")
                                  ? agentBoundedInt(o["maxSpans"], "maxSpans", 1, 4096)
-                                 : o.contains("page") ? std::numeric_limits<int>::max() : 256;
+                             : o.contains("page") ? std::numeric_limits<int>::max()
+                                                  : 256;
         const auto page = o["page"].toObject();
         const qint64 first = page.isEmpty() ? 0 : agentInt(page["start"], "page.start");
-        const qint64 end = page.isEmpty() ? maxSpans
-            : std::min<qint64>(maxSpans, first + agentInt(page["limit"], "page.limit"));
+        const qint64 end =
+            page.isEmpty()
+                ? maxSpans
+                : std::min<qint64>(maxSpans, first + agentInt(page["limit"], "page.limit"));
         const auto &owned = agentOwnedSpans();
         const auto symbols =
             p.runtimeRom().revision() == 0 ? AgentSymbolIndex::load(root) : nullptr;
@@ -378,8 +389,10 @@ bool tryAgentRomToolboxOp(Project &p, const QJsonObject &o, const QDir &root, co
                     {"offset", qint64(s)},
                     {"offsetHex", QString("0x%1").arg(s, 0, 16)},
                     {"size", qint64(len)},
-                    {"beforeHex", QString::fromLatin1(base.mid(s, std::min<qsizetype>(32, len)).toHex())},
-                    {"afterHex", QString::fromLatin1(cand.mid(s, std::min<qsizetype>(32, len)).toHex())}};
+                    {"beforeHex",
+                     QString::fromLatin1(base.mid(s, std::min<qsizetype>(32, len)).toHex())},
+                    {"afterHex",
+                     QString::fromLatin1(cand.mid(s, std::min<qsizetype>(32, len)).toHex())}};
                 if (!owners.isEmpty())
                     entry["owners"] = QJsonArray::fromStringList(owners);
                 if (symbols) {
@@ -400,13 +413,14 @@ bool tryAgentRomToolboxOp(Project &p, const QJsonObject &o, const QDir &root, co
             totalChangedBytes += extra;
             ++totalSpanCount;
             if (totalSpanCount > first && totalSpanCount <= end) {
-                spans.append(QJsonObject{
-                    {"offset", qint64(minLen)},
-                    {"offsetHex", QString("0x%1").arg(minLen, 0, 16)},
-                    {"size", qint64(extra)},
-                    {appended ? "appendedTail" : "removedTail", true},
-                    {appended ? "afterHex" : "beforeHex",
-                     QString::fromLatin1(longer.mid(minLen, std::min<qsizetype>(32, extra)).toHex())}});
+                spans.append(
+                    QJsonObject{{"offset", qint64(minLen)},
+                                {"offsetHex", QString("0x%1").arg(minLen, 0, 16)},
+                                {"size", qint64(extra)},
+                                {appended ? "appendedTail" : "removedTail", true},
+                                {appended ? "afterHex" : "beforeHex",
+                                 QString::fromLatin1(
+                                     longer.mid(minLen, std::min<qsizetype>(32, extra)).toHex())}});
             }
         }
         QByteArray crcCheck = cand;
@@ -415,21 +429,94 @@ bool tryAgentRomToolboxOp(Project &p, const QJsonObject &o, const QDir &root, co
             Rom::updateChecksum(crcCheck);
             crcValid = (crcCheck.mid(0x10, 8) == cand.mid(0x10, 8));
         }
-        out = QJsonObject{
-            {"candidateSource", candSource},
-            {"baseBytes", qint64(base.size())},
-            {"candidateBytes", qint64(cand.size())},
-            {"identical", base == cand},
-            {"changedSpanCount", totalSpanCount},
-            {"changedBytes", totalChangedBytes},
-            {"cic6102ChecksumValid", crcValid},
-            {"truncated", totalSpanCount > maxSpans},
-            {"total", std::min(maxSpans, totalSpanCount)},
-            {"spans", spans}};
-        return true;
+        return QJsonObject{{"candidateSource", candSource},
+                           {"baseBytes", qint64(base.size())},
+                           {"candidateBytes", qint64(cand.size())},
+                           {"identical", base == cand},
+                           {"changedSpanCount", totalSpanCount},
+                           {"changedBytes", totalChangedBytes},
+                           {"cic6102ChecksumValid", crcValid},
+                           {"truncated", totalSpanCount > maxSpans},
+                           {"total", std::min(maxSpans, totalSpanCount)},
+                           {"spans", spans}};
     }
+    throw Error("No domain handler for " + op);
+}
+} // namespace
 
-    return false;
+void registerToolboxOperations(AgentRegistry &registry) {
+    using namespace agent_schema;
+    const AgentPagination rowWindow{AgentPagination::Window, "rows"};
+    const AgentPagination spanWindow{AgentPagination::Window, "spans"};
+    const AgentPagination mapPage{AgentPagination::RomMap, "items"};
+
+    const auto sliceSchemaItem =
+        strictShape({{"name", text()},
+                     {"offset", intOrHex()},
+                     {"type", options({"u8", "s8", "u16", "s16", "u32", "s32", "f32", "float",
+                                       "ptr", "hex", "ascii", "shiftjis", "text"})},
+                     {"size", intOrHex()}},
+                    {"name", "offset"});
+    registry.add(
+        "bytes", romToolbox, readOnly, rowWindow,
+        "offset and size in normalized z64 ROM (or staged build); returns hex, base64 and "
+        "optional typed struct rows",
+        {{"offset", intOrHex()},
+         {"size", intOrHex()},
+         {"source", options({"rom", "staged"})},
+         {"stride", intOrHex()},
+         {"count", intOrHex()},
+         {"rowOffset", intOrHex()},
+         {"schema", list(sliceSchemaItem)}},
+        {"offset", "size"}, object(), {{"offset", "0x645cc"}, {"size", 36}, {"stride", 12}},
+        "Offsets refer to normalized z64 ROM byte order. Returns hex, base64, and optional typed "
+        "struct rows. With count, rowOffset or page alone, each row is one byte.");
+    registry.add(
+        "lzss", romToolbox, readOnly, rowWindow,
+        "offset of an OB64 Resource LZSS container; returns decoded hex, base64, slot headroom "
+        "and optional typed struct rows",
+        {{"offset", intOrHex()},
+         {"size", intOrHex()},
+         {"source", options({"rom", "staged"})},
+         {"stride", intOrHex()},
+         {"count", intOrHex()},
+         {"rowOffset", intOrHex()},
+         {"schema", list(sliceSchemaItem)}},
+        {"offset"}, object(), {{"offset", "0x23cdece"}},
+        "Decodes an OB64 Resource LZSS container ([u32 payloadSize, u32 decodedSize, lzss...]).");
+
+    registry.add("assets", assets, readOnly, arrayPage,
+                 "optional query; lists named LHA game archives from the input ROM",
+                 {{"query", text()}}, {}, list(object()), {});
+    registry.add("asset", romToolbox, readOnly, rowWindow,
+                 "offset or name of an LHA archive; returns decoded hex, base64, slot headroom and "
+                 "optional typed struct rows",
+                 {{"offset", intOrHex()},
+                  {"name", text()},
+                  {"source", options({"rom", "staged"})},
+                  {"stride", intOrHex()},
+                  {"count", intOrHex()},
+                  {"rowOffset", intOrHex()},
+                  {"schema", list(sliceSchemaItem)}},
+                 {}, object(), {{"name", "last_battle_test.n64"}},
+                 "Pass LHA archive header offset (from assets) or archive member name.");
+    registry.add(
+        "rom.map", romToolbox, readOnly, mapPage,
+        "inspect ROM ownership claims, LHA archive slots, 4 MiB padding runs and "
+        "0x2800000..0x4000000 cart-tail capacity",
+        {{"offset", intOrHex()},
+         {"size", intOrHex()},
+         {"filter", options({"all", "free", "lha", "owned"})},
+         {"minFreeBytes", intOrHex()}},
+        {}, object(), {{"filter", "free"}, {"minFreeBytes", 256}},
+        "Inspects ROM ownership spans, LHA slots, 4 MiB padding runs, and 0x2800000..0x4000000 "
+        "cart-tail free space. Paging selects the filtered collection or combines all three with collection labels.");
+    registry.add(
+        "rom.diff", romToolbox, readOnly, spanWindow,
+        "diff input ROM against candidateRom or staged project build, reporting changed z64 "
+        "spans, owners and CIC-6102 CRC",
+        {{"candidateRom", text()}, {"maxSpans", intOrHex()}}, {}, object(), {},
+        "Diffs input ROM against candidateRom or the staged project build.");
 }
 
 } // namespace lordly
