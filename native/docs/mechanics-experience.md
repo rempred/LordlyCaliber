@@ -60,7 +60,7 @@ award        = 0 if (coreXP + baselineXP) == 0 else clamp(coreXP + baselineXP, 1
   - `{"op": "rules"}`
   - `{"op": "rules.set", "experienceScalePercent": 150, "gameRules": {"reserveXp": 25, "trainingBonus": 15}}`
     - `experienceScalePercent`: Scales battle XP awards (`game/tools/experience.c`).
-    - `reserveXp` (`0..100`, retail `0`): Awards flat XP at normal mission completion to unassigned reserve characters; reaching `100` resets XP to `0` and applies `1` level via normal class/gear growth (`game/tools/reserve-xp.s`; requires 8 MiB Expansion Pak).
+    - `reserveXp` (`0..100`, retail `0`): Awards flat XP at normal mission completion to unassigned reserve characters; reaching `100` resets XP to `0` and applies `1` level via normal class/gear growth (`game/tools/reserve-xp.c`; requires 8 MiB Expansion Pak).
     - `trainingBonus` (`0..100`, retail `0`): Extra XP per eligible survivor on a Training win (doubled by Manual of Warfare, total capped at `100`).
 - **Enemy XP yield category (`unitSize` `0`=`0.8×`, `1`=`1.0×`, `2`=`1.5×`)**:
   - `{"op": "set", "table": "classes", "ids": [1], "values": {"unitSize": 0}}` *(Warning: `unitSize: 2` also changes grid footprint to Large 2-slot!).*
@@ -77,7 +77,7 @@ award        = 0 if (coreXP + baselineXP) == 0 else clamp(coreXP + baselineXP, 1
 | `func_0020F9AC` | CLI `read` by symbol | `0x0020F9AC` | `0x801CC51C` | Scans squad's 10 carried-item bytes (`+0x0D..+0x16`) for Manual of Warfare (`29`) |
 | `character_apply_level_up` | CLI `read` by symbol | `0x00044AA4` | `0x8016EBA4` | Increments level and applies permanent stat/equipment growth |
 | `battle_actor_write_back_record` / `battle_roster_write_back_members` | `game/accepted/library/src/battle/battle_actor_write_back_record.c`, `battle_roster_write_back_members.c` | `0x0021C140`, `0x0021C3B0` | `0x801D8E70`, `0x801D90E0` | Writes battle XP (`+0x32`) and stats back to persistent `+0x35` |
-| `experience.c` / `reserve-xp.s` / `training-constructor.c` | `game/tools/experience.c`, `reserve-xp.s`, `training-constructor.c` | relocated | relocated | Editor XP scaling, mission-end Reserve XP, and Training opponent builder |
+| `experience.c` / `reserve-xp.c` / `training-constructor.c` | `game/tools/experience.c`, `reserve-xp.c`, `training-constructor.c` | relocated | relocated | Editor XP scaling, mission-end Reserve XP, and Training opponent builder |
 
 ### Verification & Edge Cases
 - **Champion Statuette (`consumable 9`)**: Sets `+0x35 = 0` and calls `character_apply_level_up` directly (`func_00041098`), discarding any partial XP progress toward the next level.

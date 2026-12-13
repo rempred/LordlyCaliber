@@ -70,7 +70,7 @@ When confirmed:
 
 | Symbol | Pure-C / Adaptation File | z64 ROM | Army RAM | Role |
 |---|---|---:|---:|---|
-| `func_000bbd50` / `func_000bbd80` | `game/accepted/func_000bbd50.c`, `game/promotion/family-lookup.c`, `compatibility-mask.c` | `0x000BBD50`, `0x000BBD80` | `0x801CF2F0`, `0x801CF320` | Class-line `familyId` and `compatibilityMask` getters |
+| `func_000bbd50` / `func_000bbd80` (`army_org_get_class_change_family` / `army_org_get_class_category_mask`) | `game/accepted/library/src/ui/dma_00087200/army_org_lists_and_squad_properties.c`, `game/promotion/family-lookup.c`, `compatibility-mask.c` | `0x000BBD50`, `0x000BBD80` | `0x801CF2F0`, `0x801CF320` | Class-line `familyId` and `compatibilityMask` getters |
 | `func_000c37ec` | CLI `read` by symbol | `0x000C37EC` | `0x801D6D8C` | Source-to-target family & bitmask compatibility predicate |
 | `army_org_build_class_change_list` | CLI `read` by symbol, `game/promotion/family-menu.c` | `0x000BF248` | `0x801D27E8` | Builds filtered target-class list for class-change menu |
 | `army_org_count_class_change_availability` / `army_org_build_purchasable_class_list` | CLI `read` by symbol, `game/promotion/equipment-class-menu.c` | `0x000BF458`, `0x000BF5DC` | `0x801D29F8`, `0x801D2B7C` | Standard-equipment list builder (`byte0 & 0x80`) |
