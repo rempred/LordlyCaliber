@@ -60,8 +60,8 @@ void send(const QJsonObject &o) {
 }
 class Workspace {
   public:
-    Workspace(MainWindow &window, const QString &commandFile, const QString &tools)
-        : window_(window), commandFile_(commandFile), tools_(tools) {}
+    Workspace(MainWindow &window, QStringList inputs, const QString &tools)
+        : window_(window), inputs_(std::move(inputs)), tools_(tools) {}
     QJsonValue handle(const QJsonObject &command) {
         static const QSet<QString> knownWorkspaceKeys{
             "op",        "id",        "name",       "path",       "page",      "paths",
@@ -235,8 +235,7 @@ class Workspace {
                 command.contains("path") ? command["path"].toString() : command["file"].toString();
             if (path.isEmpty())
                 throw Error("save needs a .json file, folder, or .lcproject archive path (or file)");
-            if (!commandFile_.isEmpty() && QFileInfo(ProjectSaveTarget(path).filePath()) == QFileInfo(commandFile_))
-                throw Error("Project destination overlaps the workspace command file");
+            checkAgentDestination(ProjectSaveTarget(path).filePath(), inputs_);
             if (!window_.saveProjectTo(path, false))
                 throw Error("The editor did not save the project");
             return path;
@@ -249,14 +248,7 @@ class Workspace {
             if (path.isEmpty())
                 throw Error("export needs a destination ROM path (or file)");
             const auto snapshot = window_.activitySnapshot();
-            const QFileInfo outInfo(path), srcInfo(snapshot.rom().sourcePath());
-            if (outInfo.absoluteFilePath().compare(srcInfo.absoluteFilePath(),
-                                                   Qt::CaseInsensitive) == 0 ||
-                (!outInfo.canonicalFilePath().isEmpty() &&
-                 outInfo.canonicalFilePath() == srcInfo.canonicalFilePath()))
-                throw Error("Export destination must not overwrite the source ROM");
-            if (!commandFile_.isEmpty() && outInfo == QFileInfo(commandFile_))
-                throw Error("Export destination overlaps the workspace command file");
+            checkAgentDestination(path, inputs_);
             QTemporaryDir buildDir(QDir(QDir::tempPath()).filePath("lordly-ws-export-XXXXXX"));
             if (!buildDir.isValid())
                 throw Error("Cannot create temporary workspace export directory");
@@ -369,7 +361,10 @@ class Workspace {
             const auto savePath =
                 command.contains("file") ? command["file"].toString() : command["path"].toString();
             const QImage grabbed = w->grab().toImage();
-            return agentPngJson(grabbed, savePath);
+            AgentCommandFiles files(inputs_);
+            const auto result = files.png(grabbed, savePath);
+            files.commit();
+            return result;
         }
         if (op == "items" && (combo || tabs || view)) {
             if (view && !view->model())
@@ -628,6 +623,8 @@ class Workspace {
                     throw Error("File does not exist: " + path);
                 if (mode == QFileDialog::Directory && !file.isDir())
                     throw Error("Directory does not exist: " + path);
+                if (dialog->acceptMode() == QFileDialog::AcceptOpen && file.isFile())
+                    inputs_ << file.absoluteFilePath();
                 names << (paths.size() == 1 ? file.absoluteFilePath()
                                             : '"' + file.absoluteFilePath() + '"');
             }
@@ -897,7 +894,7 @@ class Workspace {
         return index;
     }
     MainWindow &window_;
-    QString commandFile_;
+    QStringList inputs_;
     QString tools_;
     QPointer<QWidget> preferred_;
     QVector<QPointer<QObject>> objects_;
@@ -906,7 +903,7 @@ class Workspace {
 };
 } // namespace
 int runAgentWorkspace(QApplication &app, Project project, const QString &input,
-                      const QString &tools) {
+                      const QString &tools, QStringList inputs) {
     applyEditorTheme(app);
     app.setQuitOnLastWindowClosed(false);
     QFile script;
@@ -943,9 +940,10 @@ int runAgentWorkspace(QApplication &app, Project project, const QString &input,
     if (prof)
         std::fprintf(stderr, "[profile] workspace.preloadAllDomains=%lldms\n", preloadTimer.elapsed());
     MainWindow window(nullptr, true);
+    inputs << project.rom().sourcePath() << script.fileName();
     window.installProject(std::move(project));
     window.show();
-    Workspace workspace(window, script.fileName(), resolvedTools);
+    Workspace workspace(window, std::move(inputs), resolvedTools);
     send({{"ready", true},
           {"protocol", 1},
           {"version", QStringLiteral(LORDLY_VERSION)},

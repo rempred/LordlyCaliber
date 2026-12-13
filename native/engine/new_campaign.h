@@ -16,7 +16,7 @@ class NewCampaign {
     static QJsonObject defaults(const Project &, int location);
     static void initialize(Project &, const QJsonObject &);
     static void configure(Project &, const QJsonObject &);
-    static void applyLayoutOptions(Project &);
+    static void applyLayoutOptions(Project &, bool world = true, bool scenarios = true);
     static bool includesBattlefield(const SceneEvents &, int key);
     static QJsonArray opening(const QJsonObject &);
 };

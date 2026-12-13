@@ -1,3 +1,4 @@
+#include "app/agent_commands.h"
 #include "app/agent_structured.h"
 #include "engine/event_authoring.h"
 #include "engine/event_lifter.h"
@@ -60,8 +61,18 @@ QByteArray parseDialogueSource(const QString &text) {
     return result;
 }
 
+bool hasDialoguePayload(const QJsonObject &obj) {
+    return obj.contains("source") || obj.contains("rawHex") || obj.contains("option1") ||
+           obj.contains("option2") || obj.contains("speaker") || obj.contains("text");
+}
+
 QByteArray encodeDialoguePayload(const QJsonObject &obj, const Dialogues &dlg, Dialogues::Table tbl,
                                  int arc, int existingEntry) {
+    const int modes = int(obj.contains("source")) + int(obj.contains("rawHex")) +
+                      int(obj.contains("option1") || obj.contains("option2")) +
+                      int(obj.contains("speaker") || obj.contains("text"));
+    if (modes > 1)
+        throw Error("Choose one dialogue format: source, rawHex, choices or spoken text");
     if (obj.contains("source"))
         return parseDialogueSource(agentReqStr(obj, "source"));
     if (obj.contains("rawHex")) {
@@ -271,7 +282,8 @@ QJsonObject serializeSceneActionsInfo(const DirectorProgram &prog) {
 
 } // namespace
 
-bool tryStructuredStoryOp(Project &p, const QJsonObject &o, QJsonValue &out, bool &edited) {
+bool tryStructuredStoryOp(Project &p, const QJsonObject &o, QJsonValue &out, bool &edited,
+                         AgentCommandFiles &files) {
     const QString op = o["op"].toString();
 
     if (op == "dialogues") {
@@ -361,6 +373,9 @@ bool tryStructuredStoryOp(Project &p, const QJsonObject &o, QJsonValue &out, boo
     }
 
     if (op == "dialogue.set") {
+        if (int(o.contains("restoreEntry")) + int(o.contains("append")) +
+                int(o.contains("entry") || hasDialoguePayload(o)) != 1)
+            throw Error("dialogue.set requires exactly one mode: restoreEntry, append or replace an entry");
         agentRequireRev0(p, op);
         p.loadDialogues();
         auto dlg = *p.dialogues();
@@ -499,6 +514,14 @@ bool tryStructuredStoryOp(Project &p, const QJsonObject &o, QJsonValue &out, boo
     }
 
     if (op == "scene.set") {
+        if (o["restore"].toBool())
+            for (const auto key : {"setOperand", "insertCommand", "insertCommands", "removeCommand",
+                                   "insertAction", "editAction", "moveAction", "removeAction"})
+                if (o.contains(key))
+                    throw Error("scene.set restore cannot be combined with other edits");
+        const auto insertion = o["insertAction"].toObject();
+        if (insertion.contains("entry") && hasDialoguePayload(insertion))
+            throw Error("Choose a dialogue entry or inline dialogue text for insertAction");
         agentRequireRev0(p, op);
         p.loadScenePrograms();
         auto sp = *p.scenePrograms();
@@ -575,8 +598,7 @@ bool tryStructuredStoryOp(Project &p, const QJsonObject &o, QJsonValue &out, boo
                     int entryIdx = ia.contains("entry")
                                        ? agentBoundedInt(ia["entry"], "entry", 0, 16383)
                                        : -1;
-                    if (entryIdx < 0 && (ia.contains("source") || ia.contains("rawHex") ||
-                                         ia.contains("option1") || ia.contains("text"))) {
+                    if (entryIdx < 0 && hasDialoguePayload(ia)) {
                         if (!updatedDialogues) {
                             p.loadDialogues();
                             updatedDialogues = *p.dialogues();
@@ -805,7 +827,7 @@ bool tryStructuredStoryOp(Project &p, const QJsonObject &o, QJsonValue &out, boo
         if (o.contains("createMission")) {
             const auto cm = o["createMission"].toObject();
             createdRow = ev.createMission(
-                agentBoundedInt(cm["location"], "location", 0, 48),
+                agentBoundedInt(cm["location"], "location", 1, 40),
                 agentBoundedInt(cm["scenarioKey"], "scenarioKey", 1, 255),
                 agentReqStr(cm, "name"),
                 agentBoundedInt(cm["openingScene"], "openingScene", -1, 65535),
@@ -855,12 +877,7 @@ bool tryStructuredStoryOp(Project &p, const QJsonObject &o, QJsonValue &out, boo
         agentRequireRev0(p, op);
         p.loadSceneEvents();
         const auto cur = NewCampaign::settings(*p.sceneEvents());
-        if (cur.isEmpty()) {
-            out = QJsonObject{{"initialized", false},
-                              {"defaults", NewCampaign::defaults(p, 1)}};
-            return true;
-        }
-        auto view = cur;
+        auto view = cur.isEmpty() ? NewCampaign::defaults(p, 1) : cur;
         if (!o["includeSaveBytes"].toBool(false)) {
             QJsonArray slimArmies;
             for (const auto &av : view["armies"].toArray()) {
@@ -870,8 +887,12 @@ bool tryStructuredStoryOp(Project &p, const QJsonObject &o, QJsonValue &out, boo
             }
             view["armies"] = slimArmies;
         }
-        view["initialized"] = true;
-        out = view;
+        if (cur.isEmpty())
+            out = QJsonObject{{"initialized", false}, {"defaults", view}};
+        else {
+            view["initialized"] = true;
+            out = view;
+        }
         return true;
     }
 
@@ -880,6 +901,10 @@ bool tryStructuredStoryOp(Project &p, const QJsonObject &o, QJsonValue &out, boo
         p.loadSceneEvents();
         p.loadCampaignMap();
         const auto existing = NewCampaign::settings(*p.sceneEvents());
+        const bool doInit = o["initialize"].toBool(false);
+        if (existing.isEmpty() && !doInit)
+            throw Error("campaign.setup.set requires initialize: true to replace active squads, "
+                        "deployments, story handlers and event bindings");
         const bool hasLoc = o.contains("location") || o.contains("startingLocation");
         const QJsonValue locVal =
             o.contains("location") ? o["location"] : o["startingLocation"];
@@ -935,15 +960,7 @@ bool tryStructuredStoryOp(Project &p, const QJsonObject &o, QJsonValue &out, boo
                 const QString aname = agentReqStr(a, "name");
                 QByteArray sraBytes;
                 if (a.contains("saveFile") && !a["saveFile"].toString().isEmpty()) {
-                    QFile f(a["saveFile"].toString());
-                    if (!f.open(QIODevice::ReadOnly))
-                        throw Error("Cannot read starting army saveFile: " + a["saveFile"].toString());
-                    const auto raw = f.readAll();
-                    auto doc = SaveDocument::open(p.runtimeRom(), raw,
-                                                  int(p.records(Table::Classes).size()));
-                    doc.selectSlot(a.contains("slot") ? agentBoundedInt(a["slot"], "slot", 0, 1)
-                                                      : 0);
-                    sraBytes = doc.serialize();
+                    sraBytes = files.read(a["saveFile"].toString());
                 } else if (a.contains("save") && !a["save"].toString().isEmpty()) {
                     sraBytes = QByteArray::fromBase64(a["save"].toString().toLatin1());
                 } else if (!existing.isEmpty()) {
@@ -955,20 +972,29 @@ bool tryStructuredStoryOp(Project &p, const QJsonObject &o, QJsonValue &out, boo
                 } else {
                     sraBytes = SaveDocument::newArmy(p).serialize();
                 }
+                if (a.contains("slot") || a.contains("saveFile") || a.contains("save")) {
+                    auto doc = SaveDocument::open(p.runtimeRom(), sraBytes,
+                                                  int(p.records(Table::Classes).size()));
+                    doc.selectSlot(a.contains("slot") ? agentBoundedInt(a["slot"], "slot", 0, 1) : 0);
+                    sraBytes = doc.serializeStartingArmy();
+                }
                 nextArmies.append(NewCampaign::army(p, aid, aname, sraBytes));
             }
             cfg["armies"] = nextArmies;
         }
-        const bool doInit =
-            o.contains("initialize") ? o["initialize"].toBool() : existing.isEmpty();
-        if (doInit)
+        if (doInit) {
             NewCampaign::initialize(p, cfg);
-        else
+        } else {
             NewCampaign::configure(p, cfg);
+            const bool world = o.contains("keepWorldMap") || o.contains("clearWorldMap");
+            const bool scenarios = o.contains("keepScenarioMaps") && !o.contains("excludedBattlefields");
+            if (world || scenarios)
+                NewCampaign::applyLayoutOptions(p, world, scenarios);
+        }
         edited = true;
         QJsonValue refreshed;
         bool dummy = false;
-        tryStructuredStoryOp(p, QJsonObject{{"op", "campaign.setup"}}, refreshed, dummy);
+        tryStructuredStoryOp(p, QJsonObject{{"op", "campaign.setup"}}, refreshed, dummy, files);
         out = refreshed;
         return true;
     }

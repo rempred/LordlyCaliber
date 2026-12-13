@@ -370,11 +370,7 @@ int main(int argc, char **argv) {
         }
         const auto sourcePath = QFileInfo(parser.value("rom")).canonicalFilePath();
         auto samePath = [](const QString &a, const QString &b) {
-            QFileInfo first(a), second(b);
-            return first.absoluteFilePath().compare(second.absoluteFilePath(),
-                                                    Qt::CaseInsensitive) == 0 ||
-                   (!first.canonicalFilePath().isEmpty() &&
-                    first.canonicalFilePath() == second.canonicalFilePath());
+            return lordly::agentPathKey(a) == lordly::agentPathKey(b);
         };
         if (parser.isSet("report") &&
             (samePath(parser.value("report"), sourcePath) ||
@@ -474,7 +470,7 @@ int main(int argc, char **argv) {
             }
             return lordly::runAgentWorkspace(*static_cast<QApplication *>(app.get()),
                                              std::move(project), parser.value("workspace"),
-                                             parser.value("tools"));
+                                             parser.value("tools"), inputs);
         }
         auto toolRoot = parser.value("tools");
         if (toolRoot.isEmpty()) {
@@ -541,21 +537,7 @@ int main(int argc, char **argv) {
                 throw lordly::Error("Expected a JSON array of command objects; received a scalar value.");
             const auto commands = request.toArray();
             for (const auto &value : commands) {
-                const auto operation = value.toObject();
-                const auto sourceFile = operation["patch"].toObject()["sourceFile"].toString();
-                const auto candidateRom = operation["candidateRom"].toString();
-                QStringList commandInputs{sourceFile, candidateRom, operation["file"].toString(),
-                                          operation["saveFile"].toString()};
-                for (const auto &f : operation["files"].toArray())
-                    if (f.isString())
-                        commandInputs << f.toString();
-                if (operation["op"] == "combat.weaponLayers") {
-                    auto tracks = operation["weapons"].toArray();
-                    tracks.append(operation["body"]);
-                    for (const auto &track : tracks)
-                        for (const auto &file : track.toObject()["files"].toArray())
-                            commandInputs << file.toString();
-                }
+                const auto commandInputs = lordly::agentCommandInputs(value.toObject());
                 for (const auto &inputFile : commandInputs) {
                     if (inputFile.isEmpty())
                         continue;
@@ -565,14 +547,15 @@ int main(int argc, char **argv) {
                         throw lordly::Error("Choose destinations separate from command input files: " + inputFile);
                 }
             }
+            inputs << parser.value("output") << parser.value("report");
+            if (parser.isSet("save-project"))
+                inputs << savedFile;
             bool edited = false;
+            const bool allowProjectEdits = parser.isSet("save-project") || parser.isSet("output") ||
+                                           parser.isSet("build-plan") || parser.isSet("build-dir");
             commandResults =
                 lordly::runAgentCommands(project, commands, root.absolutePath(), toolRoot, edited,
-                                         parser.isSet("read-batch"));
-            if (edited && !parser.isSet("save-project") && !parser.isSet("output") &&
-                !parser.isSet("build-plan") && !parser.isSet("build-dir"))
-                throw lordly::Error("Provide --save-project, --output, or --build-plan to check "
-                                    "the requested edits");
+                                         parser.isSet("read-batch"), inputs, allowProjectEdits);
         }
         QJsonObject report{
             {"version", QStringLiteral(LORDLY_VERSION)},

@@ -1,3 +1,4 @@
+#include <limits>
 #include "app/agent_rom_toolbox.h"
 #include "app/agent_commands.h"
 #include "app/agent_rom_sources.h"
@@ -136,7 +137,8 @@ QJsonObject agentFormatDataSlice(const QByteArray &bytes, const QJsonObject &o) 
     QJsonObject out = agentBinaryJson(bytes);
     out["hex"] = QString::fromLatin1(bytes.toHex());
     const bool hasSchema = o.contains("schema") && o["schema"].isArray() && !o["schema"].toArray().isEmpty();
-    if (!o.contains("stride") && !hasSchema)
+    if (!o.contains("stride") && !hasSchema && !o.contains("count") &&
+        !o.contains("rowOffset") && !o.contains("page"))
         return out;
     const int rowOffset =
         o.contains("rowOffset")
@@ -144,15 +146,22 @@ QJsonObject agentFormatDataSlice(const QByteArray &bytes, const QJsonObject &o) 
             : 0;
     int stride = o.contains("stride")
                      ? agentBoundedInt(o["stride"], "stride", 1, std::max(1, int(bytes.size())))
-                     : std::max(1, int(bytes.size()) - rowOffset);
+                     : hasSchema ? std::max(1, int(bytes.size()) - rowOffset) : 1;
     const int avail = std::max(0, int(bytes.size()) - rowOffset);
     const int maxRows = avail / stride;
     const int count = o.contains("count")
                           ? agentBoundedInt(o["count"], "count", 0, std::max(0, maxRows))
-                          : std::min(maxRows, 1024);
+                          : o.contains("page") ? maxRows : std::min(maxRows, 1024);
+    const auto page = o["page"].toObject();
+    const int first = page.isEmpty() ? 0 : int(std::min<qint64>(count, agentInt(page["start"], "page.start")));
+    const int end = page.isEmpty() ? count : int(std::min<qint64>(count, first + agentInt(page["limit"], "page.limit")));
+    if (!page.isEmpty())
+        out["total"] = count;
+    else if (count < maxRows)
+        out["truncated"] = true;
     const QJsonArray schema = o["schema"].toArray();
     QJsonArray rows;
-    for (int r = 0; r < count; ++r) {
+    for (int r = first; r < end; ++r) {
         const int at = rowOffset + r * stride;
         const QByteArray slice = bytes.mid(at, stride);
         QJsonObject rowObj{{"row", r},
@@ -365,7 +374,11 @@ bool tryAgentRomToolboxOp(Project &p, const QJsonObject &o, const QDir &root, co
         }
         const int maxSpans = o.contains("maxSpans")
                                  ? agentBoundedInt(o["maxSpans"], "maxSpans", 1, 4096)
-                                 : 256;
+                                 : o.contains("page") ? std::numeric_limits<int>::max() : 256;
+        const auto page = o["page"].toObject();
+        const qint64 first = page.isEmpty() ? 0 : agentInt(page["start"], "page.start");
+        const qint64 end = page.isEmpty() ? maxSpans
+            : std::min<qint64>(maxSpans, first + agentInt(page["limit"], "page.limit"));
         const auto owned = collectOwnedSpans();
         const auto symbols =
             p.runtimeRom().revision() == 0 ? AgentSymbolIndex::load(root) : nullptr;
@@ -385,7 +398,7 @@ bool tryAgentRomToolboxOp(Project &p, const QJsonObject &o, const QDir &root, co
             const qsizetype len = i - s;
             totalChangedBytes += len;
             ++totalSpanCount;
-            if (spans.size() < maxSpans) {
+            if (totalSpanCount > first && totalSpanCount <= end) {
                 QStringList owners;
                 for (const auto &sp : owned)
                     if (s < sp.end && sp.start < s + len)
@@ -410,17 +423,20 @@ bool tryAgentRomToolboxOp(Project &p, const QJsonObject &o, const QDir &root, co
                 spans.append(entry);
             }
         }
-        if (cand.size() > base.size()) {
-            const qsizetype extra = cand.size() - base.size();
+        if (cand.size() != base.size()) {
+            const bool appended = cand.size() > base.size();
+            const auto &longer = appended ? cand : base;
+            const auto extra = longer.size() - minLen;
             totalChangedBytes += extra;
             ++totalSpanCount;
-            if (spans.size() < maxSpans) {
+            if (totalSpanCount > first && totalSpanCount <= end) {
                 spans.append(QJsonObject{
-                    {"offset", qint64(base.size())},
-                    {"offsetHex", QString("0x%1").arg(base.size(), 0, 16)},
+                    {"offset", qint64(minLen)},
+                    {"offsetHex", QString("0x%1").arg(minLen, 0, 16)},
                     {"size", qint64(extra)},
-                    {"appendedTail", true},
-                    {"afterHex", QString::fromLatin1(cand.mid(base.size(), std::min<qsizetype>(32, extra)).toHex())}});
+                    {appended ? "appendedTail" : "removedTail", true},
+                    {appended ? "afterHex" : "beforeHex",
+                     QString::fromLatin1(longer.mid(minLen, std::min<qsizetype>(32, extra)).toHex())}});
             }
         }
         QByteArray crcCheck = cand;
@@ -437,7 +453,8 @@ bool tryAgentRomToolboxOp(Project &p, const QJsonObject &o, const QDir &root, co
             {"changedSpanCount", totalSpanCount},
             {"changedBytes", totalChangedBytes},
             {"cic6102ChecksumValid", crcValid},
-            {"truncated", totalSpanCount > spans.size()},
+            {"truncated", totalSpanCount > maxSpans},
+            {"total", std::min(maxSpans, totalSpanCount)},
             {"spans", spans}};
         return true;
     }

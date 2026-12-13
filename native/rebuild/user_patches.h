@@ -27,6 +27,10 @@ ExportPlan::Ranges enabledUserPatchRanges(const QJsonArray &patches);
 QByteArray parsePatchHexBytes(const QString &source);
 QByteArray materializeDataPatchBytes(const QJsonObject &patch, const Rom &rom);
 void validateUserPatches(const QJsonValue &value);
+void putUserPatch(QJsonArray &patches, const QJsonObject &patch);
+bool userPatchBytesMatch(const QJsonObject &span, const QByteArray &image,
+                         const QByteArray &baseline = {});
+qsizetype appendRomTailPatch(QByteArray &image, const QJsonObject &patch, const QByteArray &payload);
 void validateModuleSource(const QString &source, const QMap<QString, QByteArray> &headers);
 UserExtensionBuild buildUserExpansionPak(const QJsonArray &patches, const Compiler &compiler,
                                          const QString &directory);

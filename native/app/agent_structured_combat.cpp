@@ -36,7 +36,7 @@ QJsonObject serializeAttack(const Project &p, const AttackData &attacks, int id)
         links[QString::number(it.key())] = it.value();
     return {{"id", id},
             {"name", AttackData::displayName(a)},
-            {"custom", id > AttackData::retailCount},
+            {"custom", id >= AttackData::retailCount},
             {"deleted", p.contentDeleted("attacks", id)},
             {"isTemplate", AttackData::isTemplate(a.behavior)},
             {"executionFamily", a.data.isEmpty() ? 0 : int(u8(a.data, 0))},
@@ -68,6 +68,31 @@ QJsonObject serializeAttack(const Project &p, const AttackData &attacks, int id)
             {"hasCustomCaption", !a.caption.isEmpty()},
             {"hasVisualEdits", a.visual.modified()},
             {"rawDataHex", QString::fromLatin1(a.data.toHex())}};
+}
+
+QJsonObject consumableDefinition(int id) {
+    static const auto definitions = ConsumableEffects::definitions();
+    for (const auto &value : definitions)
+        if (value.toObject()["itemIds"].toArray().contains(id))
+            return value.toObject();
+    return {};
+}
+
+QJsonObject consumableRow(const Project &p, int id) {
+    const auto &effects = *p.consumableEffects();
+    const auto definition = consumableDefinition(id);
+    const auto modelKey = definition["key"].toString();
+    const auto itemKey = QString::number(id);
+    QJsonObject row{{"id", id},
+                    {"name", p.record(Table::Consumables, id).name.simplified()},
+                    {"modelKey", modelKey},
+                    {"sharedItemIds", definition["itemIds"].toArray()},
+                    {"model", effects.models().value(modelKey).toObject()},
+                    {"hasTree", effects.trees().contains(itemKey)},
+                    {"hasVisual", effects.visuals().contains(itemKey)}};
+    if (effects.trees().contains(itemKey))
+        row["tree"] = effects.trees().value(itemKey).toArray();
+    return row;
 }
 
 QJsonObject serializePromotionClass(const Project &p, const Promotion &promo,
@@ -194,17 +219,17 @@ bool tryStructuredCombatOp(Project &p, const QJsonObject &o, QJsonValue &out, bo
             dest = agentBoundedInt(o[key], key, low, high);
             entryChanged = true;
         };
-        setField("powerPercent", entry.powerPercent, 0, 10000);
+        setField("powerPercent", entry.powerPercent, 0, 1000);
         setField("targetPattern", entry.targetPattern, 0, 12);
         setField("targetSide", entry.targetSide, 0, 3);
         setField("targetMask", entry.targetMask, 0, 511);
         setField("strikeCount", entry.strikeCount, 1, AttackData::maximumStrikes);
         setField("playback", entry.playback, 0, 1);
         setField("status", entry.status, -1, 255);
-        setField("condition", entry.condition, 0, 255);
+        setField("condition", entry.condition, 0, 2);
         setField("chance", entry.chance, 0, 100);
-        setField("afterEffect", entry.afterEffect, -1, 255);
-        setField("afterBasis", entry.afterBasis, 0, 255);
+        setField("afterEffect", entry.afterEffect, -1, 2);
+        setField("afterBasis", entry.afterBasis, 0, 3);
         setField("afterPercent", entry.afterPercent, 0, 1000);
         if (o.contains("spellLinks")) {
             if (!o["spellLinks"].isObject())
@@ -307,14 +332,19 @@ bool tryStructuredCombatOp(Project &p, const QJsonObject &o, QJsonValue &out, bo
                 links.insert(agentBoundedInt(lv, "linked familyId", 1, 65534));
             promo.setFamilyLinks(fid, links);
         }
+        if (!o.contains("classId"))
+            for (const auto key : {"familyId", "promotable", "gates", "compatibilityMask", "equipmentSetListed"})
+                if (o.contains(key))
+                    throw Error(QString("promotion.set requires classId for %1").arg(key));
         int updatedClass = -1;
         if (o.contains("classId")) {
             updatedClass =
                 agentBoundedInt(o["classId"], "classId", 1, p.records(Table::Classes).size() - 1);
             if (o.contains("familyId")) {
                 promo.assign(updatedClass, agentBoundedInt(o["familyId"], "familyId", 0, 65534));
-            } else if (o.contains("promotable") && !o["promotable"].toBool()) {
-                promo.assign(updatedClass, 0);
+            } else if (o.contains("promotable")) {
+                const int current = promo.families["assignments"].toArray().at(updatedClass).toInt();
+                promo.assign(updatedClass, o["promotable"].toBool() ? (current ? current : 1) : 0);
             }
             if (o.contains("gates")) {
                 if (!o["gates"].isObject())
@@ -391,10 +421,6 @@ bool tryStructuredCombatOp(Project &p, const QJsonObject &o, QJsonValue &out, bo
     if (op == "consumables.effects") {
         agentRequireRev0(p, op);
         p.loadConsumableEffects();
-        const auto &ce = *p.consumableEffects();
-        const auto models = ce.models();
-        const auto trees = ce.trees();
-        const auto visuals = ce.visuals();
         QVector<int> ids;
         if (o.contains("ids")) {
             if (!o["ids"].isArray() || o["ids"].toArray().isEmpty())
@@ -407,17 +433,8 @@ bool tryStructuredCombatOp(Project &p, const QJsonObject &o, QJsonValue &out, bo
                 ids << id;
         }
         QJsonArray items;
-        for (int id : ids) {
-            const QString k = QString::number(id);
-            QJsonObject row{{"id", id},
-                            {"name", p.record(Table::Consumables, id).name.simplified()},
-                            {"model", models.value(k).toObject()},
-                            {"hasTree", trees.contains(k)},
-                            {"hasVisual", visuals.contains(k)}};
-            if (trees.contains(k))
-                row["tree"] = trees.value(k).toArray();
-            items.append(row);
-        }
+        for (int id : ids)
+            items.append(consumableRow(p, id));
         if (o["includeCatalog"].toBool(false))
             out = QJsonObject{{"items", items},
                               {"catalog", ConsumableEffects::catalog()},
@@ -432,8 +449,10 @@ bool tryStructuredCombatOp(Project &p, const QJsonObject &o, QJsonValue &out, bo
         p.loadConsumableEffects();
         const int id =
             agentBoundedInt(o["id"], "id", 1, p.records(Table::Consumables).size() - 1);
-        const QString key = QString::number(id);
         if (o.contains("model")) {
+            const auto key = consumableDefinition(id)["key"].toString();
+            if (key.isEmpty())
+                throw Error(QString("Consumable %1 has no editable model").arg(id));
             if (!o["model"].isObject())
                 throw Error("model must be an object");
             p.editConsumableEffect(key, o["model"].toObject(),
@@ -454,12 +473,7 @@ bool tryStructuredCombatOp(Project &p, const QJsonObject &o, QJsonValue &out, bo
             p.setConsumableEffects(ce.json());
         }
         edited = true;
-        const auto &ce = *p.consumableEffects();
-        out = QJsonObject{{"id", id},
-                          {"name", p.record(Table::Consumables, id).name.simplified()},
-                          {"model", ce.models().value(key).toObject()},
-                          {"hasTree", ce.trees().contains(key)},
-                          {"hasVisual", ce.visuals().contains(key)}};
+        out = consumableRow(p, id);
         return true;
     }
 
@@ -503,7 +517,7 @@ bool tryStructuredCombatOp(Project &p, const QJsonObject &o, QJsonValue &out, bo
         }
         if (o.contains("experienceScalePercent"))
             current["experienceScalePercent"] =
-                agentBoundedInt(o["experienceScalePercent"], "experienceScalePercent", 0, 1000);
+                agentBoundedInt(o["experienceScalePercent"], "experienceScalePercent", 0, 300);
         if (o.contains("gameRules")) {
             if (!o["gameRules"].isObject())
                 throw Error("gameRules must be an object mapping rule keys to integers");
@@ -521,7 +535,7 @@ bool tryStructuredCombatOp(Project &p, const QJsonObject &o, QJsonValue &out, bo
                 auto affinity = p.tools()->leaderAffinity();
                 affinity.set(agentBoundedInt(la["leader"], "leader", 1, 255),
                              agentBoundedInt(la["group"], "group", 0, 255),
-                             agentBoundedInt(la["strength"], "strength", -128, 127));
+                             agentBoundedInt(la["strength"], "strength", -100, 100));
                 current["leaderAffinity"] = affinity.json();
             } else if (!la.contains("version") && (la.contains("rows") || la.contains("values"))) {
                 auto affinity = p.tools()->leaderAffinity();
@@ -544,7 +558,7 @@ bool tryStructuredCombatOp(Project &p, const QJsonObject &o, QJsonValue &out, bo
                                         .arg(arr.size())
                                         .arg(groupCount));
                     for (int g = 0; g < arr.size(); ++g)
-                        affinity.set(leader, g, agentBoundedInt(arr[g], "strength", -128, 127));
+                        affinity.set(leader, g, agentBoundedInt(arr[g], "strength", -100, 100));
                 }
                 current["leaderAffinity"] = affinity.json();
             } else {

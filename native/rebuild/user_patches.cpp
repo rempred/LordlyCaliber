@@ -885,6 +885,84 @@ QMap<QString, QByteArray> fitUserPatchDataParts(const QJsonObject &p,
     return out;
 }
 
+void putUserPatch(QJsonArray &patches, const QJsonObject &patch) {
+    for (qsizetype i = 0; i < patches.size(); ++i)
+        if (patches.at(i).toObject()["id"] == patch["id"]) {
+            patches[i] = patch;
+            return;
+        }
+    patches.append(patch);
+}
+
+bool userPatchBytesMatch(const QJsonObject &span, const QByteArray &image, const QByteArray &baseline) {
+    const auto start = number(span, "offset", 0x7fffffff);
+    const auto size = number(span, "size", 0x2000000);
+    const auto expected = span["expectedSha256"].toString().toLatin1().toLower();
+    const auto matches = [&](const QByteArray &bytes) {
+        return start + size <= bytes.size() && sha256(bytes.mid(start, size)) == expected;
+    };
+    return matches(image) || (!baseline.isEmpty() && matches(baseline));
+}
+
+qsizetype appendRomTailPatch(QByteArray &image, const QJsonObject &p, const QByteArray &payload) {
+    const auto id = p["id"].toString();
+    const auto before = image.size();
+    const qsizetype alignedOffset =
+        (std::max<qsizetype>(0x2800000, image.size()) + 15) & ~qsizetype(15);
+    if (quint64(alignedOffset) + payload.size() > 0x4000000ULL)
+        throw Error("romTail patch " + id + " exceeds 64 MB cartridge space");
+    if (image.size() < alignedOffset)
+        image.append(QByteArray(alignedOffset - image.size(), char(-1)));
+    image.append(payload);
+    if (image.size() % 4)
+        image.append(QByteArray(4 - (image.size() % 4), char(-1)));
+    for (const auto &rv : p["repoint"].toArray()) {
+        const auto rp = rv.toObject();
+        const qsizetype rOff = qsizetype(number(rp, "offset", 0x7fffffff));
+        const QString kind = rp["kind"].toString("rom32");
+        const qint64 addend = parsePatchInteger(rp["addend"], 0);
+        const bool adjacentPair =
+            (kind == "luiAddiu" || kind == "luiOri") &&
+            (!rp.contains("lowOffset") ||
+             number(rp, "lowOffset", 0x7fffffff) == rOff + 4);
+        const qsizetype checkLen = adjacentPair ? 8 : 4;
+        if (rOff + checkLen > before ||
+            sha256(image.mid(rOff, checkLen)) !=
+                rp["expectedSha256"].toString().toLatin1().toLower())
+            throw Error("romTail repoint on " + id +
+                        " conflicts with ROM bytes at z64 0x" +
+                        QString::number(rOff, 16));
+        const quint32 targetVal =
+            quint32((kind == "resourceKey" ? (alignedOffset - 0x594280)
+                                           : alignedOffset) +
+                    addend);
+        if (kind == "rom32" || kind == "resourceKey") {
+            put32(image, rOff, targetVal);
+        } else {
+            const qsizetype loOff =
+                rp.contains("lowOffset")
+                    ? qsizetype(number(rp, "lowOffset", 0x7fffffff))
+                    : (rOff + 4);
+            if (!adjacentPair) {
+                if (loOff + 4 > before ||
+                    sha256(image.mid(loOff, 4)) !=
+                        rp["expectedLowSha256"].toString().toLatin1().toLower())
+                    throw Error("romTail repoint lowOffset on " + id +
+                                " conflicts with ROM bytes at z64 0x" +
+                                QString::number(loOff, 16));
+            }
+            const quint16 hi =
+                kind == "luiAddiu"
+                    ? quint16((targetVal + 0x8000U) >> 16)
+                    : quint16(targetVal >> 16);
+            const quint16 lo = quint16(targetVal & 0xffffU);
+            put32(image, rOff, (u32(image, rOff) & 0xffff0000U) | hi);
+            put32(image, loOff, (u32(image, loOff) & 0xffff0000U) | lo);
+        }
+    }
+    return alignedOffset;
+}
+
 void addUserPatches(ExportPlan &plan, const QJsonArray &patches, const Compiler &compiler,
                     const QString &directory, QStringList &report,
                     const QByteArray &baselineRom,
@@ -985,59 +1063,7 @@ void addUserPatches(ExportPlan &plan, const QJsonArray &patches, const Compiler 
                     const Rom working = Rom::fromBytes(image);
                     if (tail) {
                         const auto payload = materializeDataPatchBytes(p, working);
-                        const qsizetype alignedOffset =
-                            (std::max<qsizetype>(0x2800000, image.size()) + 15) & ~qsizetype(15);
-                        if (quint64(alignedOffset) + payload.size() > 0x4000000ULL)
-                            throw Error("romTail patch " + id + " exceeds 64 MB cartridge space");
-                        if (image.size() < alignedOffset)
-                            image.append(QByteArray(alignedOffset - image.size(), char(-1)));
-                        image.append(payload);
-                        if (image.size() % 4)
-                            image.append(QByteArray(4 - (image.size() % 4), char(-1)));
-                        for (const auto &rv : p["repoint"].toArray()) {
-                            const auto rp = rv.toObject();
-                            const qsizetype rOff = qsizetype(number(rp, "offset", 0x7fffffff));
-                            const QString kind = rp["kind"].toString("rom32");
-                            const qint64 addend = parsePatchInteger(rp["addend"], 0);
-                            const bool adjacentPair =
-                                (kind == "luiAddiu" || kind == "luiOri") &&
-                                (!rp.contains("lowOffset") ||
-                                 number(rp, "lowOffset", 0x7fffffff) == rOff + 4);
-                            const qsizetype checkLen = adjacentPair ? 8 : 4;
-                            if (rOff + checkLen > image.size() ||
-                                sha256(image.mid(rOff, checkLen)) !=
-                                    rp["expectedSha256"].toString().toLatin1().toLower())
-                                throw Error("romTail repoint on " + id +
-                                            " conflicts with ROM bytes at z64 0x" +
-                                            QString::number(rOff, 16));
-                            const quint32 targetVal =
-                                quint32((kind == "resourceKey" ? (alignedOffset - 0x594280)
-                                                               : alignedOffset) +
-                                        addend);
-                            if (kind == "rom32" || kind == "resourceKey") {
-                                put32(image, rOff, targetVal);
-                            } else {
-                                const qsizetype loOff =
-                                    rp.contains("lowOffset")
-                                        ? qsizetype(number(rp, "lowOffset", 0x7fffffff))
-                                        : (rOff + 4);
-                                if (!adjacentPair) {
-                                    if (loOff + 4 > image.size() ||
-                                        sha256(image.mid(loOff, 4)) !=
-                                            rp["expectedLowSha256"].toString().toLatin1().toLower())
-                                        throw Error("romTail repoint lowOffset on " + id +
-                                                    " conflicts with ROM bytes at z64 0x" +
-                                                    QString::number(loOff, 16));
-                                }
-                                const quint16 hi =
-                                    kind == "luiAddiu"
-                                        ? quint16((targetVal + 0x8000U) >> 16)
-                                        : quint16(targetVal >> 16);
-                                const quint16 lo = quint16(targetVal & 0xffffU);
-                                put32(image, rOff, (u32(image, rOff) & 0xffff0000U) | hi);
-                                put32(image, loOff, (u32(image, loOff) & 0xffff0000U) | lo);
-                            }
-                        }
+                        const auto alignedOffset = appendRomTailPatch(image, p, payload);
                         report << QString("Allocated %1 patch %2 at ROM tail z64 0x%3 (%4 bytes)")
                                       .arg(p["language"].toString(), id)
                                       .arg(alignedOffset, 0, 16)
@@ -1046,13 +1072,7 @@ void addUserPatches(ExportPlan &plan, const QJsonArray &patches, const Compiler 
                         const auto start = qsizetype(number(p, "offset", 0x7fffffff));
                         const auto size = qsizetype(number(p, "size", 0x2000000));
                         const auto expected = p["expectedSha256"].toString().toLatin1().toLower();
-                        const bool currentOk =
-                            start + size <= image.size() &&
-                            sha256(image.mid(start, size)) == expected;
-                        const bool baselineOk =
-                            !after.isEmpty() && start + size <= baselineRom.size() &&
-                            sha256(baselineRom.mid(start, size)) == expected;
-                        if (!currentOk && !baselineOk)
+                        if (!userPatchBytesMatch(p, image, after.isEmpty() ? QByteArray{} : baselineRom))
                             throw Error(
                                 QString("Data patch %1 conflicts with the current ROM bytes at z64 "
                                         "0x%2 (expected %3, current %4%5)")
@@ -1108,12 +1128,7 @@ void addUserPatches(ExportPlan &plan, const QJsonArray &patches, const Compiler 
             step, dependencies,
             [=, &compiler, &report](QByteArray &image) {
                 const auto expected = p["expectedSha256"].toString().toLatin1().toLower();
-                const bool currentOk =
-                    start + size <= image.size() && sha256(image.mid(start, size)) == expected;
-                const bool baselineOk =
-                    !after.isEmpty() && start + size <= baselineRom.size() &&
-                    sha256(baselineRom.mid(start, size)) == expected;
-                if (!currentOk && !baselineOk)
+                if (!userPatchBytesMatch(p, image, after.isEmpty() ? QByteArray{} : baselineRom))
                     throw Error(
                         QString("Code patch %1 conflicts with the current ROM bytes at z64 0x%2 "
                                 "(expected %3, current %4%5)")
@@ -1131,13 +1146,7 @@ void addUserPatches(ExportPlan &plan, const QJsonArray &patches, const Compiler 
                 for (const auto &dv : p["dataParts"].toArray()) {
                     const auto dp = dv.toObject();
                     const auto dStart = number(dp, "offset", 0x7fffffff);
-                    const auto dSize = number(dp, "size", 0x800000);
-                    const auto dExpected = dp["expectedSha256"].toString().toLatin1().toLower();
-                    const bool dCurOk = dStart + dSize <= image.size() &&
-                                        sha256(image.mid(dStart, dSize)) == dExpected;
-                    const bool dBaseOk = !after.isEmpty() && dStart + dSize <= baselineRom.size() &&
-                                         sha256(baselineRom.mid(dStart, dSize)) == dExpected;
-                    if (!dCurOk && !dBaseOk)
+                    if (!userPatchBytesMatch(dp, image, after.isEmpty() ? QByteArray{} : baselineRom))
                         throw Error("Code patch " + id + " " + dp["section"].toString() +
                                     " conflicts with the current ROM bytes at z64 0x" +
                                     QString::number(dStart, 16));

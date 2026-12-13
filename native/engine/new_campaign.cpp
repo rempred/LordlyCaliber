@@ -147,21 +147,21 @@ void NewCampaign::initialize(Project &project,const QJsonObject &settings) {
     flags["1"]=QJsonObject{{"replace",true},{"campaign",config},{"trees",opening(config)}};
     next.setSceneEvents({{"version",9},{"bindings",QJsonObject{}},{"flags",flags}});
     configure(next,config);
-    applyLayoutOptions(next);
+    applyLayoutOptions(next, true, !settings.contains("excludedBattlefields"));
     project=std::move(next);
 }
-void NewCampaign::applyLayoutOptions(Project &project) {
+void NewCampaign::applyLayoutOptions(Project &project,bool world,bool scenarios) {
     auto next=project;next.loadSceneEvents();next.loadCampaignMap();next.loadScenarios();
     auto config=settings(*next.sceneEvents());validate(config);
     if(config.isEmpty())throw Error("Create a campaign first");
-    if(!config["keepWorldMap"].toBool(true)) {
+    if(world&&!config["keepWorldMap"].toBool(true)) {
         auto map=*next.campaignMap();map.startEmpty(config["location"].toInt());next.setCampaignMap(map.json());
         config["locations"]=QJsonArray{config["location"]};
     }
-    if(!config["keepScenarioMaps"].toBool(true)) {
+    if(scenarios&&!config["keepScenarioMaps"].toBool(true)) {
         QJsonArray hidden;for(int key:next.scenarios()->entries().keys())hidden.append(key);
         config["excludedBattlefields"]=hidden;
-    }else config.remove("excludedBattlefields");
+    }else if(scenarios)config.remove("excludedBattlefields");
     configure(next,config);project=std::move(next);
 }
 bool NewCampaign::includesBattlefield(const SceneEvents &events,int key) {

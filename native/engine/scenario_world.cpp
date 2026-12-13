@@ -169,7 +169,7 @@ void ScenarioWorld::validateScenario(int key, const WorldScenario &value) const 
             if (townId < 1 || townId > townCount)
                 throw Error("Scenario site references a missing global record");
             const bool sameOriginal = i < baseSites && addend == u16(base.sites, at + 2);
-            if (!sameOriginal && addend != 0 && addend != 4 && addend != 0x2002 && addend != 0x2012)
+            if (!sameOriginal && addend != 0 && addend != 2 && addend != 4 && addend != 0x2002 && addend != 0x2012)
                 throw Error("New site allegiance must use a supported neutral, allied or enemy value");
         }
     } else {
@@ -183,7 +183,7 @@ void ScenarioWorld::validateScenario(int key, const WorldScenario &value) const 
             const int at = 1 + i * 4, addend = u16(value.sites, at + 2);
             if (u16(value.sites, at) != u16(base.sites, at))
                 throw Error("Site membership IDs must remain aligned with mission geometry");
-            if (addend != u16(base.sites, at + 2) && addend != 0 && addend != 4 &&
+            if (addend != u16(base.sites, at + 2) && addend != 0 && addend != 2 && addend != 4 &&
                 addend != 0x2002 && addend != 0x2012)
                 throw Error("New site allegiance must use a supported neutral, allied or enemy value");
         }

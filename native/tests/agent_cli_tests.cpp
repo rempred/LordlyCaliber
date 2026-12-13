@@ -6,6 +6,9 @@
 #include "app/agent_xrefs.h"
 #include "app/project_save_target.h"
 #include "engine/project.h"
+#include "engine/new_campaign.h"
+#include "game/classes/save_format.h"
+#include "rebuild/user_patches.h"
 #include "engine/save_document.h"
 #include "engine/scene_actions.h"
 #include "engine/user_extension.h"
@@ -45,6 +48,31 @@ QString testToolsPath() {
     const QString local = QDir(QStringLiteral(LORDLY_SOURCE_DIR)).filePath(".local/n64-toolchain");
     return QFileInfo::exists(local) ? local : QString();
 }
+struct CommandFixture {
+    Project project = Project::fromRom(Rom::open(testRomPath()), loadCatalog());
+    bool edited = false;
+
+    QJsonArray run(const QJsonArray &batch, bool reads = false, const QStringList &inputs = {}) {
+        return runAgentCommands(project, batch, QStringLiteral(LORDLY_SOURCE_DIR), testToolsPath(),
+                                edited, reads, inputs);
+    }
+    QJsonValue call(const QJsonObject &command) { return run({command}).first(); }
+    QString rejection(const QJsonObject &command) {
+        try {
+            call(command);
+        } catch (const Error &e) {
+            return QString::fromUtf8(e.what());
+        }
+        return {};
+    }
+};
+
+QByteArray readFixture(const QString &path) {
+    QFile file(path);
+    if (!file.open(QIODevice::ReadOnly))
+        throw Error("Missing test output " + path);
+    return file.readAll();
+}
 } // namespace
 
 class AgentCliTests : public QObject {
@@ -71,6 +99,486 @@ class AgentCliTests : public QObject {
         const auto usesEx = schema["uses"].toObject()["example"].toObject();
         QCOMPARE(usesEx["kind"].toString(), QString("classes"));
         QVERIFY(usesEx["id"].toInt() >= 1);
+    }
+
+    void stagedOutputsAndProtectedInputs() {
+        try {
+            if (testRomPath().isEmpty()) QSKIP("Private test ROM required");
+            QTemporaryDir dir;
+            QVERIFY(dir.isValid());
+            CommandFixture f;
+            const auto donor = dir.filePath("donor.sra");
+            const auto projectPath = dir.filePath("input.json");
+            const auto donorBytes = SaveDocument::newArmy(f.project).serialize();
+            atomicWrite(donor, donorBytes);
+            f.project.saveJsonFile(projectPath);
+            const auto projectBytes = readFixture(projectPath);
+            const QJsonObject icon{{"op", "artwork.export"}, {"kind", "icon"}, {"id", 1}};
+            const auto png = f.call(icon).toObject()["base64"].toString();
+            const auto sprite = f.call({{"op", "sprite.import"}, {"name", "Wave"}, {"base64", png}}).toObject();
+            const QJsonObject frame{{"op", "sprite.export"}, {"id", sprite["id"]}};
+            const QJsonObject seed{{"op", "mission.seed"}, {"choice", 0}};
+            const QJsonObject save{{"op", "save.edit"}, {"file", donor}, {"edits", QJsonArray{}}};
+            const QJsonObject play{{"op", "playtest.seed"}, {"choice", 0}, {"saveFile", donor}};
+            const auto reads = f.run({icon, frame, seed, QJsonObject{{"op", "event.check"}, {"row", 4},
+                                                                     {"diagnostics", false}}}, true);
+            for (int i = 0; i < reads.size(); ++i) {
+                const auto row = reads[i].toObject();
+                QVERIFY2(row["ok"].toBool(), qPrintable(QJsonDocument(row).toJson()));
+                if (i < 3)
+                    QVERIFY(!row["result"].toObject()["base64"].toString().isEmpty());
+            }
+            QJsonArray writes;
+            QStringList paths;
+            for (auto command : {icon, frame, seed, save, play}) {
+                const auto op = command["op"].toString();
+                const QString field = op.endsWith(".export") ? "file" : op == "save.edit" ? "outputFile" : "outputSave";
+                const auto path = dir.filePath(op + ".out");
+                command[field] = path;
+                paths << path;
+                writes.append(command);
+                QVERIFY_THROWS_EXCEPTION(Error, f.run({icon, command}, true));
+                QVERIFY(!QFileInfo::exists(path));
+                command[field] = projectPath;
+                QVERIFY_THROWS_EXCEPTION(Error, f.run({command}, false, {projectPath}));
+                command[field] = donor;
+                QVERIFY_THROWS_EXCEPTION(Error, f.run({command, QJsonObject{{"op", "save.inspect"}, {"file", donor}}}));
+                command[field] = testRomPath();
+                QVERIFY(f.rejection(command).contains("protected"));
+            }
+            QCOMPARE(readFixture(projectPath), projectBytes);
+            QCOMPARE(readFixture(donor), donorBytes);
+    #ifdef Q_OS_WIN
+            QCOMPARE(agentPathKey(donor.toUpper()), agentPathKey(donor));
+    #endif
+            auto overwrite = seed;
+            overwrite["outputSave"] = donor;
+            const QJsonObject setup{{"op", "campaign.setup.set"}, {"initialize", true},
+                {"armies", QJsonArray{QJsonObject{{"id", 0}, {"name", "Army"}, {"saveFile", donor}}}}};
+            QVERIFY_THROWS_EXCEPTION(Error, f.run({overwrite, setup}));
+            auto failing = writes;
+            failing.prepend(QJsonObject{{"op", "rules.set"}, {"experienceScalePercent", 140}});
+            failing.append(QJsonObject{{"op", "changes"}});
+            failing.append(QJsonObject{{"op", "bad.final.command"}});
+            const auto before = f.project.manifest();
+            f.edited = false;
+            atomicWrite(paths.first(), "preserve");
+            QVERIFY_THROWS_EXCEPTION(Error, f.run(failing));
+            QVERIFY(!f.edited);
+            QCOMPARE(f.project.manifest(), before);
+            QCOMPARE(readFixture(paths.first()), QByteArray("preserve"));
+            for (const auto &path : paths.mid(1))
+                QVERIFY(!QFileInfo::exists(path));
+            const auto newPng = dir.filePath("staged.png");
+            auto staged = writes.at(0).toObject();
+            staged["file"] = newPng;
+            const auto imported = f.run({staged, QJsonObject{{"op", "sprite.import"}, {"name", "Staged"}, {"file", newPng}}});
+            QVERIFY(!imported.last().toObject()["id"].toString().isEmpty());
+            QJsonObject cannotWrite = seed;
+            cannotWrite["outputSave"] = dir.filePath("missing-parent/file.sra");
+            atomicWrite(dir.filePath("missing-parent"), "regular file");
+            QVERIFY_THROWS_EXCEPTION(Error, f.run({writes.at(0), cannotWrite}));
+            QCOMPARE(readFixture(paths.first()), QByteArray("preserve"));
+            const auto results = f.run(writes);
+            for (int i = 0; i < paths.size(); ++i) {
+                const auto row = results.at(i).toObject();
+                const auto binary = row.contains("save") ? row["save"].toObject() : row;
+                const auto expected = QByteArray::fromBase64(binary["base64"].toString().toLatin1());
+                QVERIFY(!expected.isEmpty());
+                QCOMPARE(readFixture(paths.at(i)), expected);
+            }
+        } catch (const std::exception &e) { QFAIL(e.what()); }
+    }
+
+    void workspaceAndCommandInputGuards() {
+        if (testRomPath().isEmpty()) QSKIP("Private test ROM required");
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        CommandFixture f;
+        const auto project = dir.filePath("project.json");
+        f.project.saveJsonFile(project);
+        const auto original = readFixture(project);
+        const auto cli = QDir(QCoreApplication::applicationDirPath()).filePath("LordlyCaliber-cli.exe");
+        const QStringList args{"--rom", testRomPath(), "--project", dir.path(),
+                               "--library", QStringLiteral(LORDLY_SOURCE_DIR),
+                               "--settings-dir", dir.filePath("settings")};
+        QProcess workspace;
+        workspace.start(cli, args + QStringList{"--workspace", "-"});
+        for (const auto field : {"file", "path"}) {
+            const auto cmd = QJsonObject{{"op", "image"}, {field, project}};
+            workspace.write(QJsonDocument(cmd).toJson(QJsonDocument::Compact) + '\n');
+        }
+        workspace.closeWriteChannel();
+        QVERIFY(workspace.waitForFinished(90000));
+        const auto rows = workspace.readAllStandardOutput().trimmed().split('\n');
+        QCOMPARE(rows.size(), 3);
+        for (int i = 1; i < 3; ++i)
+            QVERIFY2(QJsonDocument::fromJson(rows.at(i)).object()["error"].toString().contains("protected"),
+                     rows.at(i).constData());
+        QCOMPARE(readFixture(project), original);
+        for (const bool edit : {false, true}) {
+            const auto target = edit ? dir.filePath("pending.sra") : project;
+            QJsonArray batch{QJsonObject{{"op", "mission.seed"}, {"choice", 0}, {"outputSave", target}}};
+            if (edit)
+                batch.append(QJsonObject{{"op", "rules.set"}, {"experienceScalePercent", 155}});
+            QProcess process;
+            process.start(cli, args + QStringList{"--commands", "-"});
+            process.write(QJsonDocument(batch).toJson());
+            process.closeWriteChannel();
+            QVERIFY(process.waitForFinished(90000));
+            QCOMPARE(process.exitCode(), 1);
+            QCOMPARE(readFixture(project), original);
+            if (edit)
+                QVERIFY(!QFileInfo::exists(target));
+        }
+    }
+
+    void campaignInitializationAndSlotSelection() {
+        try {
+            if (testRomPath().isEmpty()) QSKIP("Private test ROM required");
+            CommandFixture f;
+            auto &p = f.project;
+            p.loadScenarios();
+            p.loadSceneEvents();
+            const auto before = p.manifest();
+            QVERIFY(f.rejection({{"op", "campaign.setup.set"}, {"goth", 5000}}).contains("initialize: true"));
+            QCOMPARE(p.manifest(), before);
+            const auto defaults = f.call({{"op", "campaign.setup"}, {"includeSaveBytes", false}})
+                                      .toObject()["defaults"].toObject();
+            QVERIFY(!defaults["armies"].toArray().first().toObject().contains("save"));
+            auto save = SaveDocument::newArmy(p);
+            auto bytes = save.serialize();
+            save.apply(save.planEdit(SaveTable::Characters, 1, "name", "Second"), true);
+            const int second = lc_save_record_offset(1, 0);
+            bytes.replace(second, LC_SAVE_NORMAL_BYTES,
+                          save.serialize().mid(lc_save_record_offset(0, 0), LC_SAVE_NORMAL_BYTES));
+            QVERIFY(lc_save_record_seal(reinterpret_cast<unsigned char *>(bytes.data() + second),
+                                        LC_SAVE_NORMAL_BYTES, 1, 0));
+            QTemporaryDir dir;
+            const auto file = dir.filePath("armies.sra");
+            atomicWrite(file, bytes);
+            QJsonObject army{{"id", 0}, {"name", "Selected"}, {"slot", 1}, {"saveFile", file}};
+            const auto init = f.call({{"op", "campaign.setup.set"}, {"initialize", true},
+                                      {"armies", QJsonArray{army}}, {"excludedBattlefields", QJsonArray{1, 2}}}).toObject();
+            QCOMPARE(init["excludedBattlefields"].toArray(), (QJsonArray{1, 2}));
+            QVERIFY(!init["armies"].toArray().first().toObject().contains("save"));
+            const auto settings = NewCampaign::settings(*p.sceneEvents());
+            const auto selected = NewCampaign::armyBytes(settings, 0);
+            QCOMPARE(NewCampaign::armyMemory(p, selected), NewCampaign::armyMemory(p, save.serialize()));
+            QCOMPARE(readFixture(file), bytes);
+            const auto configured = f.call({{"op", "campaign.setup.set"}, {"clearWorldMap", true}}).toObject();
+            QCOMPARE(p.campaignMap()->position(2).x(), 0);
+            QCOMPARE(configured["excludedBattlefields"].toArray(), (QJsonArray{1, 2}));
+            f.call({{"op", "campaign.setup.set"}, {"keepScenarioMaps", false}});
+            QVERIFY(!NewCampaign::includesBattlefield(*p.sceneEvents(), 3));
+            f.call({{"op", "campaign.setup.set"}, {"keepScenarioMaps", true}});
+            QVERIFY(NewCampaign::includesBattlefield(*p.sceneEvents(), 3));
+            f.call({{"op", "campaign.map.set"}, {"node", QJsonObject{{"id", 2}, {"x", 100}, {"y", 90}}}});
+            f.call({{"op", "campaign.setup.set"}, {"goth", 5000}});
+            QCOMPARE(p.campaignMap()->position(2), QPoint(100, 90));
+        } catch (const std::exception &e) { QFAIL(e.what()); }
+    }
+
+    void consumableModelsAndStructuredBounds() {
+        try {
+            if (testRomPath().isEmpty()) QSKIP("Private test ROM required");
+            CommandFixture f;
+            const auto schema = agentSchema()["operations"].toObject();
+            const auto leaf = f.call(schema["consumable.effect.set"].toObject()["example"].toObject()).toObject();
+            QCOMPARE(leaf["modelKey"].toString(), "healLeaf");
+            QCOMPARE(leaf["model"].toObject()["magnitude"].toInt(), 150);
+            const QJsonObject range{{"minimum", 3}, {"maximum", 7}};
+            const auto boost = f.call({{"op", "consumable.effect.set"}, {"id", 16}, {"model", range}}).toObject();
+            QCOMPARE(boost["modelKey"].toString(), "sharedStatBoosters11To16");
+            QCOMPARE(boost["sharedItemIds"].toArray(), (QJsonArray{11, 12, 13, 14, 15, 16}));
+            const auto read = f.call({{"op", "consumables.effects"}, {"ids", QJsonArray{1, 11, 16}}}).toArray();
+            QCOMPARE(read.at(0).toObject(), leaf);
+            QCOMPARE(read.at(1).toObject()["model"].toObject(), range);
+            QCOMPARE(read.at(2).toObject(), boost);
+            QVERIFY(!f.rejection({{"op", "consumable.effect.set"}, {"id", 1}, {"model", range}}).isEmpty());
+            const auto attackId = f.call({{"op", "create"}, {"kind", "attacks"}, {"name", "Edge"}}).toInt();
+            QCOMPARE(attackId, AttackData::retailCount);
+            const auto attacks = f.call({{"op", "attacks"}, {"ids", QJsonArray{attackId - 1, attackId}}}).toArray();
+            QVERIFY(!attacks.at(0).toObject()["custom"].toBool() && attacks.at(1).toObject()["custom"].toBool());
+            for (auto bound : QList<QPair<QString, int>>{{"powerPercent", 1000}, {"condition", 2},
+                                                           {"afterEffect", 2}, {"afterBasis", 3}}) {
+                QJsonObject edit{{"op", "attack.set"}, {"id", attackId}, {bound.first, bound.second}};
+                QCOMPARE(f.call(edit).toObject()[bound.first].toInt(), bound.second);
+                edit[bound.first] = bound.second + 1;
+                QVERIFY(f.rejection(edit).contains(bound.first + " out of range"));
+            }
+            f.call({{"op", "rules.set"}, {"experienceScalePercent", 300},
+                    {"leaderAffinity", QJsonObject{{"leader", 1}, {"group", 0}, {"strength", -100}}}});
+            QVERIFY(f.rejection({{"op", "rules.set"}, {"experienceScalePercent", 301}}).contains("0..300"));
+            for (int strength : {-101, 101}) {
+                const QJsonObject cell{{"leader", 1}, {"group", 0}, {"strength", strength}};
+                QVERIFY(f.rejection({{"op", "rules.set"}, {"leaderAffinity", cell}}).contains("-100..100"));
+            }
+            QVERIFY(f.rejection({{"op", "create"}, {"kind", "classes"}, {"template", 0},
+                                 {"name", "Invalid"}}).contains("template out of range"));
+            for (int location : {0, 41})
+                QVERIFY(f.rejection({{"op", "event.set"}, {"createMission", QJsonObject{
+                        {"location", location}, {"scenarioKey", 1}, {"name", "Mission"},
+                        {"openingScene", 12}, {"victoryScene", 12}}}})
+                            .contains("1..40"));
+            for (const auto key : {"promotable", "familyId", "gates", "compatibilityMask", "equipmentSetListed"})
+                QVERIFY(f.rejection({{"op", "promotion.set"}, {key, true}}).contains("classId"));
+            f.call({{"op", "promotion.set"}, {"classId", 6}, {"promotable", false}});
+            const auto enabled = f.call({{"op", "promotion.set"}, {"classId", 6}, {"promotable", true}});
+            QVERIFY(enabled.toObject()["class"].toObject()["promotable"].toBool());
+        } catch (const std::exception &e) { QFAIL(e.what()); }
+    }
+
+    void campaignWorldAndDeploymentReadback() {
+        try {
+            if (testRomPath().isEmpty()) QSKIP("Private test ROM required");
+            CommandFixture f;
+            auto &p = f.project;
+            const auto bounds = f.call({{"op", "battlefield"}, {"key", 1}}).toObject()["worldBounds"].toObject();
+            const auto x = bounds["x"].toDouble() + bounds["width"].toDouble() * 0.5;
+            const auto z = bounds["y"].toDouble() + bounds["height"].toDouble() * 0.5;
+            for (const auto &stroke : {QJsonArray{x, z}, QJsonArray{QJsonObject{{"x", x}, {"y", z}}},
+                                       QJsonArray{QJsonObject{{"x", x}, {"z", z}}}}) {
+                const QJsonObject paint{{"terrain", 2}, {"stroke", stroke}};
+                QVERIFY(f.call({{"op", "battlefield.set"}, {"key", 1}, {"paint", paint}}).isObject());
+            }
+            QVERIFY(f.rejection({{"op", "battlefield.set"}, {"key", 1},
+                                 {"addPeak", QJsonObject{{"x", x}}}}).contains("requires y"));
+            const auto scenario = f.call({{"op", "scenario.set"}, {"key", 1},
+                {"squad", QJsonObject{{"row", 0}, {"allied", true}, {"x", 93}, {"z", 127}}}}).toObject();
+            const auto squad = scenario["squads"].toArray().first().toObject();
+            QVERIFY(squad["allied"].toBool());
+            QCOMPARE(squad["x"].toInt(), 93);
+            QCOMPARE(squad["z"].toInt(), 127);
+            const auto initial = f.call({{"op", "world.scenario"}, {"key", 1}}).toObject();
+            for (int raw : {0x2002, 2, 0x2012}) {
+                QJsonObject command{{"op", "world.scenario.set"}, {"key", 1}, {"addTreasure", false},
+                    {"siteAllegiance", QJsonObject{{"row", 0}, {"allegianceRaw", raw}}}};
+                auto state = f.call(command).toObject();
+                QCOMPARE(state["treasures"], initial["treasures"]);
+                const auto site = state["sites"].toArray().first().toObject();
+                QCOMPARE(site["allegianceRaw"].toInt(), raw);
+                command["siteAllegiance"] = QJsonObject{{"row", 0}, {"allegiance", site["allegiance"]}};
+                state = f.call(command).toObject();
+                QCOMPARE(state["sites"].toArray().first().toObject()["allegianceRaw"].toInt(), raw);
+            }
+            f.call({{"op", "world.town.set"}, {"id", 1}, {"name", "Waveport"}, {"objective", false}, {"shopId", 0}});
+            const int shop = f.call({{"op", "create"}, {"kind", "shops"}}).toInt();
+            const auto assigned = f.call({{"op", "shop.set"}, {"id", shop}, {"assignTownId", 1}}).toObject();
+            QVERIFY(assigned["locations"].toArray().contains("Waveport"));
+            QVERIFY(f.rejection({{"op", "world.town.set"}, {"id", 1}, {"shopId", p.shops()->size()}})
+                        .contains("shopId out of range"));
+            f.call({{"op", "world.town.set"}, {"id", 1}, {"shopId", 0}});
+            QVERIFY(f.call({{"op", "shops"}, {"ids", QJsonArray{shop}}}).toArray().first()
+                        .toObject()["locations"].toArray().isEmpty());
+            f.call({{"op", "campaign.map.set"}, {"clear", true},
+                    {"node", QJsonObject{{"id", 2}, {"x", 120}, {"y", 100}, {"description", "New harbor"}}}});
+            QCOMPARE(p.campaignMap()->position(3).x(), 0);
+            QCOMPARE(p.campaignMap()->position(2), QPoint(120, 100));
+            QCOMPARE(f.call({{"op", "text"}, {"locationNode", 2}}).toString(), "New harbor");
+            f.call({{"op", "campaign.map.set"}, {"node", QJsonObject{{"id", 2}, {"clear", true}}}});
+            QCOMPARE(p.campaignMap()->position(2).x(), 0);
+        } catch (const std::exception &e) { QFAIL(e.what()); }
+    }
+
+    void lifecycleAndEditConflicts() {
+        try {
+            if (testRomPath().isEmpty()) QSKIP("Private test ROM required");
+            CommandFixture f;
+            for (const QString kind : {"encounterPools", "categoryIcons", "shops", "attacks"}) {
+                const int id = f.call({{"op", "create"}, {"kind", kind}, {"name", "Wave"}}).toInt(-1);
+                QVERIFY(id > 0);
+                QVERIFY(f.call({{"op", "delete"}, {"kind", kind}, {"id", id}}).toBool());
+                if (kind == "categoryIcons")
+                    QVERIFY(!f.project.categoryIcons()->iconIds().contains(id));
+                else
+                    QVERIFY(f.project.contentDeleted(kind == "encounterPools" ? QString("pools") : kind, id));
+                QVERIFY(f.rejection({{"op", "restore"}, {"kind", kind}, {"id", id}}).contains("cannot be recovered"));
+            }
+            const auto before = f.project.manifest();
+            QVERIFY(f.rejection({{"op", "dialogue.set"}, {"archive", 5}, {"restoreEntry", 0},
+                                 {"append", QJsonObject{{"source", "Text"}}}}).contains("exactly one"));
+            QVERIFY(f.rejection({{"op", "dialogue.set"}, {"archive", 5}, {"restoreEntry", 0},
+                                 {"entry", 0}, {"source", "Text"}}).contains("exactly one"));
+            QVERIFY(f.rejection({{"op", "scene.set"}, {"selector", 22}, {"restore", true},
+                                 {"removeCommand", 0}}).contains("restore"));
+            QVERIFY(f.rejection({{"op", "scene.set"}, {"selector", 22}, {"insertAction",
+                    QJsonObject{{"before", 0}, {"kind", "dialogue"}, {"entry", 1}, {"text", "Hello"}}}})
+                        .contains("inline"));
+            QCOMPARE(f.project.manifest(), before);
+        } catch (const std::exception &e) { QFAIL(e.what()); }
+    }
+
+    void saveSlotAndTableContracts() {
+        try {
+            if (testRomPath().isEmpty()) QSKIP("Private test ROM required");
+            CommandFixture f;
+            auto edit = [](const QJsonObject &action) {
+                return QJsonObject{{"op", "save.edit"}, {"newArmy", true}, {"edits", QJsonArray{action}}};
+            };
+            for (const QString action : {"setSquad", "toReserve"}) {
+                const QString field = action == "setSquad" ? "leader" : "member";
+                for (int id : {0, 5, 42}) {
+                    const auto error = f.rejection(edit({{"action", action}, {"squad", 0}, {field, id}}));
+                    QVERIFY(error.contains("1..4") && error.contains("squad slot") && error.contains("character ID"));
+                }
+            }
+            for (const QString table : {"characters", "consumables", "equipment", "units", "squads", "legions"}) {
+                const auto error = f.rejection(edit({{"action", "setTableValue"}, {"table", table},
+                                                     {"values", QJsonObject{}}}));
+                QVERIFY(error.contains("row") || error.contains("Unknown save table"));
+            }
+            QVERIFY(f.call(edit({{"action", "setTableValue"}, {"table", "game"},
+                                {"values", QJsonObject{{"goth", 100}}}})).isObject());
+        } catch (const std::exception &e) { QFAIL(e.what()); }
+    }
+
+    void simulationInputsAndReadback() {
+        try {
+            if (testRomPath().isEmpty()) QSKIP("Private test ROM required");
+            CommandFixture f;
+            const auto route = f.call({{"op", "route.check"}, {"classes", QJsonArray{6}}}).toObject();
+            QCOMPARE(route["movementType"].toInt(), 2);
+            QCOMPARE(route["behaviorName"].toString(), "Plain");
+            for (const QString key : {"bad", "-1", "768"})
+                QVERIFY(f.rejection({{"op", "scene.check"}, {"selector", 12}, {"storyFlags", QJsonObject{{key, true}}}})
+                            .contains("storyFlags"));
+            f.project.loadAttacks();
+            auto attacks = *f.project.attacks();
+            auto attack = attacks.entry(55);
+            const auto inherited = f.call({{"op", "effect.check"}, {"attack", 55}, {"maxFrames", 1}}).toObject();
+            const int overrideId = inherited["effect"].toInt() == 1 ? 2 : 1;
+            attack.visual.nativeEffect = overrideId;
+            attacks.set(55, attack);
+            f.project.setAttacks(attacks.json());
+            QCOMPARE(f.call({{"op", "effect.check"}, {"attack", 55}, {"maxFrames", 1}})
+                         .toObject()["effect"].toInt(), overrideId);
+            QCOMPARE(f.call({{"op", "effect.check"}, {"attack", 55}, {"effect", 3}, {"maxFrames", 1}})
+                         .toObject()["effect"].toInt(), 3);
+        } catch (const std::exception &e) { QFAIL(e.what()); }
+    }
+
+    void pagingAndShorterRom() {
+        try {
+            if (testRomPath().isEmpty()) QSKIP("Private test ROM required");
+            CommandFixture f;
+            const auto schema = agentSchema()["operations"].toObject();
+            for (const auto key : {"bytes", "asset", "lzss", "rom.map", "rom.diff", "catalog", "text", "find"})
+                QVERIFY(schema[key].toObject()["supportsPage"].toBool());
+            const QJsonObject page{{"start", 1}, {"limit", 2}};
+            const auto &rom = f.project.runtimeRom().bytes();
+            QJsonObject bytes{{"op", "bytes"}, {"offset", 0}, {"size", 2048}, {"rowOffset", 8}, {"count", 3}};
+            const auto slice = f.call(bytes).toObject()["rows"].toArray();
+            QCOMPARE(slice.size(), 3);
+            QCOMPARE(slice.first().toObject()["offset"].toInt(), 8);
+            QCOMPARE(slice.last().toObject()["hex"].toString().toLatin1(), rom.mid(10, 1).toHex());
+            bytes.remove("count");
+            bytes["page"] = QJsonObject{{"start", 1500}, {"limit", 1}};
+            const auto late = f.call(bytes).toObject();
+            QCOMPARE(late["total"].toInt(), 2040);
+            QCOMPARE(late["items"].toArray().first().toObject()["offset"].toInt(), 1508);
+            for (auto pair : QList<QPair<QString, QString>>{{"owned", "ownedSpans"}, {"lha", "lhaArchives"},
+                                                              {"free", "freePaddingRuns"}}) {
+                QJsonObject command{{"op", "rom.map"}, {"filter", pair.first}};
+                const auto all = f.call(command).toObject()[pair.second].toArray();
+                QVERIFY(!all.isEmpty());
+                command["page"] = page;
+                const auto window = f.call(command).toObject();
+                QCOMPARE(window["total"].toInt(), all.size());
+                QCOMPARE(window["items"], window[pair.second]);
+                if (all.size() > 1)
+                    QCOMPARE(window["items"].toArray().first(), all.at(1));
+            }
+            const auto asset = f.call({{"op", "assets"}}).toArray().first().toObject();
+            const auto header = asset["headerSize"].toInteger();
+            QVERIFY(header > 0);
+            const auto offset = asset["offset"].toInteger();
+            const auto last = offset + header + asset["storedSize"].toInteger() - 1;
+            const auto coverage = f.call({{"op", "rom.map"}, {"filter", "lha"}, {"offset", last}, {"size", 1}}).toObject();
+            QCOMPARE(coverage["lhaArchives"].toArray().first().toObject()["offset"].toInteger(), offset);
+            for (const QJsonObject &cmd : {
+                     QJsonObject{{"op", "asset"}, {"offset", offset}, {"page", page}},
+                     QJsonObject{{"op", "lzss"}, {"offset", 0x23cdece}, {"page", page}},
+                     QJsonObject{{"op", "catalog"}, {"namesOnly", true}, {"page", page}},
+                     QJsonObject{{"op", "catalog"}, {"name", "CLASS_NAMES"}, {"page", page}},
+                     QJsonObject{{"op", "text"}, {"bank", "locations"}, {"page", page}},
+                     QJsonObject{{"op", "find"}, {"path", "game/accepted/rom-owners.json"},
+                                 {"query", "name"}, {"page", QJsonObject{{"start", 501}, {"limit", 2}}}}}) {
+                const auto window = f.call(cmd).toObject();
+                QVERIFY2(window["items"].toArray().size() == 2, qPrintable(QJsonDocument(cmd).toJson()));
+                QVERIFY(window["total"].toInt() > window["start"].toInt());
+            }
+            QTemporaryDir dir;
+            const auto path = dir.filePath("short.z64");
+            auto shortened = rom.chopped(16);
+            for (int i = 0; i < 300; ++i)
+                shortened[0x2000 + 2 * i] ^= 1;
+            atomicWrite(path, shortened);
+            const auto diff = f.call({{"op", "rom.diff"}, {"candidateRom", path},
+                                      {"page", QJsonObject{{"start", 300}, {"limit", 1}}}}).toObject();
+            QCOMPARE(diff["total"].toInt(), 301);
+            QCOMPARE(diff["changedBytes"].toInt(), 316);
+            const auto tail = diff["items"].toArray().first().toObject();
+            QVERIFY(tail["removedTail"].toBool());
+            QCOMPARE(tail["beforeHex"].toString().toLatin1(), rom.right(16).toHex());
+        } catch (const std::exception &e) { QFAIL(e.what()); }
+    }
+
+    void patchBaselineAndPlacementParity() {
+        try {
+            if (testRomPath().isEmpty() || testToolsPath().isEmpty()) QSKIP("Private ROM and N64 tools required");
+            CommandFixture f;
+            auto inspect = [&](const QJsonObject &patch) {
+                return f.call({{"op", "patch.check"}, {"patch", patch}}).toObject();
+            };
+            const QString wrong(64, '0');
+            const auto &image = f.project.rom().bytes();
+            const int offset = 0x645d4;
+            const QString good = QString::fromLatin1(sha256(image.mid(offset, 4)));
+            QJsonObject repoint{{"offset", offset}, {"expectedSha256", wrong}};
+            QJsonObject tail{{"id", "bad_tail"}, {"allocation", "romTail"}, {"language", "hex"},
+                             {"hex", "deadbeef"}, {"repoint", QJsonArray{repoint}}};
+            auto report = inspect(tail);
+            QVERIFY(!report["preflightPassed"].toBool());
+            QVERIFY(QJsonDocument(report["diagnostics"].toArray()).toJson().contains("repoint"));
+            repoint["expectedSha256"] = good;
+            repoint["kind"] = "luiOri";
+            repoint["lowOffset"] = offset + 8;
+            repoint["expectedLowSha256"] = wrong;
+            tail["repoint"] = QJsonArray{repoint};
+            report = inspect(tail);
+            QVERIFY(!report["preflightPassed"].toBool());
+            QVERIFY(QJsonDocument(report["diagnostics"].toArray()).toJson().contains("lowOffset"));
+            const QJsonObject data{{"id", "bad_after"}, {"language", "hex"}, {"offset", offset},
+                                   {"hex", "00112233"}, {"after", "scene-logic"}, {"expectedSha256", wrong}};
+            report = inspect(data);
+            QVERIFY(!report["preflightPassed"].toBool() && !report["baselineBytesMatch"].toBool());
+            const auto source = f.call({{"op", "read"}, {"symbol", "func_000161a0"}}).toObject()["text"].toString();
+            f.call({{"op", "patch.put"}, {"patch", QJsonObject{{"id", "switch_table"}, {"owner", "func_000161a0"},
+                                                                {"language", "c"}, {"source", source}}}});
+            auto candidate = f.project.codePatches().first().toObject();
+            auto parts = candidate["dataParts"].toArray();
+            QVERIFY(!parts.isEmpty());
+            auto part = parts.first().toObject();
+            part["expectedSha256"] = wrong;
+            candidate["dataParts"] = QJsonArray{part};
+            report = inspect(candidate);
+            QVERIFY(report["compiled"].toBool() && !report["preflightPassed"].toBool());
+            QVERIFY(!report["dataSectionBaselineMatches"].toObject()[".rodata"].toBool(true));
+            f.call({{"op", "patch.remove"}, {"id", "switch_table"}});
+            QJsonObject first{{"id", "z_first"}, {"language", "c"}, {"allocation", "expansionPak"},
+                              {"source", "int wave_first(int x) { return x + 1; }\n"}};
+            QJsonObject second{{"id", "a_second"}, {"language", "c"}, {"allocation", "expansionPak"},
+                               {"source", "int wave_second(int x) { return x + 2; }\n"}};
+            f.call({{"op", "patch.put"}, {"patch", first}});
+            f.call({{"op", "patch.put"}, {"patch", second}});
+            first["source"] = "int wave_first(int x) { return x + 3; }\n";
+            report = inspect(first);
+            QVERIFY2(report["preflightPassed"].toBool(), qPrintable(QJsonDocument(report).toJson()));
+            QCOMPARE(report["address"].toInteger(), qint64(UserExtensionPlacement::ramBase));
+            QCOMPARE(f.project.codePatches().first().toObject()["id"].toString(), "z_first");
+            QVERIFY(f.project.codePatches().first().toObject()["source"] != first["source"]);
+        } catch (const std::exception &e) { QFAIL(e.what()); }
     }
 
     void statefulDisassemblerAndHiLoPairing() {
@@ -1006,13 +1514,14 @@ class AgentCliTests : public QObject {
             const int valeriaSquad = editedSummary[2].toObject()["squad"].toInt();
             QVERIFY(marcusSquad >= 0 && valeriaSquad >= 0);
 
+            const QString legionPath = tempDir.filePath("legion_army.sra");
             const auto legionAndSim = runAgentCommands(
                 p,
                 QJsonArray{
                     QJsonObject{
                         {"op", "save.edit"},
                         {"file", armyPath},
-                        {"outputFile", armyPath},
+                        {"outputFile", legionPath},
                         {"edits",
                          QJsonArray{
                              QJsonObject{
@@ -1023,7 +1532,7 @@ class AgentCliTests : public QObject {
                                  {"action", "joinLegion"}, {"legion", 0}, {"squad", valeriaSquad}}}}},
                     QJsonObject{{"op", "playtest.seed"},
                                 {"choice", 0},
-                                {"saveFile", armyPath},
+                                {"saveFile", legionPath},
                                 {"outputSave", seededPath}},
                     QJsonObject{{"op", "save.inspect"}, {"file", seededPath}},
                     QJsonObject{{"op", "scene.check"}, {"selector", 12}, {"maxUpdates", 40}},
@@ -1171,6 +1680,7 @@ class AgentCliTests : public QObject {
                                     {"mode", "blank"},
                                     {"name", "Valley Keep"}},
                         QJsonObject{{"op", "campaign.setup.set"},
+                                    {"initialize", true},
                                     {"location", 1},
                                     {"goth", 7500}},
                         QJsonObject{{"op", "scenario.set"},

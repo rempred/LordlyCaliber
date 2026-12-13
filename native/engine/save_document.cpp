@@ -1872,6 +1872,21 @@ void SaveDocument::apply(const SaveChange &change, bool forward) {
         candidate.ram_ = candidate.data_;
     *this = std::move(candidate);
 }
+QByteArray SaveDocument::serializeStartingArmy() const {
+    if (!battery() || (slot_ != 0 && slot_ != 1))
+        throw Error("Choose a normal battery slot for the starting army");
+    if (slot_ == 0)
+        return serialize();
+    // Campaign presets always reopen the first normal record.
+    auto copy = *this;
+    const int at = recordOffset(0, batteryFormat_), size = slotSize(0);
+    copy.data_.replace(at, size, data_.mid(recordOffset(slot_, batteryFormat_), size));
+    if (!lc_save_record_seal(reinterpret_cast<unsigned char *>(copy.data_.data() + at),
+                             size, 0, slotFormat(0)))
+        throw Error("Cannot prepare the selected starting army slot");
+    return copy.serialize();
+}
+
 QByteArray SaveDocument::serialize() const {
     if (data_ == originalData_)
         return original_;

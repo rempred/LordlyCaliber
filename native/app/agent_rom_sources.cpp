@@ -138,6 +138,7 @@ QJsonArray namedRomAssets(const Rom &rom, const QString &query) {
             if (member.name.contains(query, Qt::CaseInsensitive))
                 result.append(QJsonObject{{"name", member.name},
                                           {"offset", header},
+                                          {"headerSize", member.headerSize},
                                           {"storedSize", member.storedSize},
                                           {"decodedSize", member.decodedSize}});
         } catch (const Error &) {

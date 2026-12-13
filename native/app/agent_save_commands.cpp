@@ -1,3 +1,4 @@
+#include "app/agent_commands.h"
 #include "app/agent_save_commands.h"
 #include "engine/class_data.h"
 #include "engine/item_data.h"
@@ -39,20 +40,13 @@ int boundedInt(const QJsonValue &v, const QString &label, int low, int high) {
     return int(n);
 }
 
-QByteArray readRawFile(const QString &path) {
-    QFile f(path);
-    if (!f.open(QIODevice::ReadOnly))
-        throw Error("Cannot read save file " + path + ": " + f.errorString());
-    return f.readAll();
-}
-
 QJsonObject binaryJson(const QByteArray &data) {
     return {{"size", data.size()},
             {"sha256", QString::fromLatin1(sha256(data))},
             {"base64", QString::fromLatin1(data.toBase64())}};
 }
 
-SaveDocument loadSaveInput(Project &project, const QJsonObject &req) {
+SaveDocument loadSaveInput(Project &project, const QJsonObject &req, const AgentCommandFiles &files) {
     if (project.runtimeRom().revision() != 0)
         throw Error("Save operations require a US Rev 0 ROM");
     const bool hasFile = req.contains("file") && !req["file"].toString().trimmed().isEmpty();
@@ -64,7 +58,7 @@ SaveDocument loadSaveInput(Project &project, const QJsonObject &req) {
     std::optional<SaveDocument> doc;
     const int classCount = int(project.records(Table::Classes).size());
     if (hasFile) {
-        const auto raw = readRawFile(QFileInfo(req["file"].toString()).absoluteFilePath());
+        const auto raw = files.read(req["file"].toString());
         doc.emplace(SaveDocument::open(project.runtimeRom(), raw, classCount));
     } else if (hasArmy) {
         const auto raw =
@@ -221,17 +215,18 @@ SaveTable parseSaveTable(const QString &name) {
 
 } // namespace
 
-bool trySaveCommandOp(Project &project, const QJsonObject &o, QJsonValue &out) {
+bool trySaveCommandOp(Project &project, const QJsonObject &o, QJsonValue &out,
+                         AgentCommandFiles &files) {
     const QString op = o["op"].toString();
     if (op == "save.inspect") {
-        const auto doc = loadSaveInput(project, o);
+        const auto doc = loadSaveInput(project, o, files);
         out = serializeSaveSummary(project, doc, o["includeCharacters"].toBool(true),
                                    o["includeInventory"].toBool(false),
                                    o["includeFields"].toBool(false));
         return true;
     }
     if (op == "save.edit") {
-        auto doc = loadSaveInput(project, o);
+        auto doc = loadSaveInput(project, o, files);
         const auto classes = project.classData();
         const auto items = project.itemData();
         project.loadNameTables();
@@ -347,13 +342,13 @@ bool trySaveCommandOp(Project &project, const QJsonObject &o, QJsonValue &out) {
                     {"action", action}, {"member", member}, {"squad", sq}, {"cell", cell}});
             } else if (action == "toReserve") {
                 const int sq = boundedInt(e["squad"], "squad", 0, 29);
-                const int member = boundedInt(e["member"], "member", 1, 255);
+                const int member = boundedInt(e["member"], "toReserve.member (squad slot, not a character ID)", 1, 4);
                 doc.apply(doc.planToReserve(sq, member, classes), true);
                 applied.append(QJsonObject{{"action", action}, {"squad", sq}, {"member", member}});
             } else if (action == "setSquad") {
                 const int sq = boundedInt(e["squad"], "squad", 0, 29);
                 if (e.contains("leader")) {
-                    const int leader = boundedInt(e["leader"], "leader", 1, 99);
+                    const int leader = boundedInt(e["leader"], "setSquad.leader (squad slot, not a character ID)", 1, 4);
                     doc.apply(doc.planUnitLeader(sq, leader, classes), true);
                 }
                 const auto units = doc.units();
@@ -445,9 +440,7 @@ bool trySaveCommandOp(Project &project, const QJsonObject &o, QJsonValue &out) {
                            {"save", binaryJson(serialized)},
                            {"summary", serializeSaveSummary(project, doc, false, false, false)}};
         if (o.contains("outputFile") && !o["outputFile"].toString().trimmed().isEmpty()) {
-            const QString outPath = QFileInfo(o["outputFile"].toString()).absoluteFilePath();
-            atomicWrite(outPath, serialized);
-            result["outputFile"] = outPath;
+            result["outputFile"] = files.stage(o["outputFile"].toString(), serialized);
         }
         out = result;
         return true;
@@ -485,7 +478,7 @@ bool trySaveCommandOp(Project &project, const QJsonObject &o, QJsonValue &out) {
             throw Error("Specify either saveFile or army, not both");
         if (hasSaveFile || hasArmy) {
             const QByteArray raw =
-                hasSaveFile ? readRawFile(QFileInfo(o["saveFile"].toString()).absoluteFilePath())
+                hasSaveFile ? files.read(o["saveFile"].toString())
                             : QByteArray::fromBase64(o["army"].toString().toLatin1(),
                                                      QByteArray::AbortOnBase64DecodingErrors);
             donor.emplace(SaveDocument::open(seeder.rom(), raw,
@@ -512,9 +505,7 @@ bool trySaveCommandOp(Project &project, const QJsonObject &o, QJsonValue &out) {
                            {"save", binaryJson(seeded)}};
 
         if (o.contains("outputSave") && !o["outputSave"].toString().trimmed().isEmpty()) {
-            const QString outPath = QFileInfo(o["outputSave"].toString()).absoluteFilePath();
-            atomicWrite(outPath, seeded);
-            result["outputSave"] = outPath;
+            result["outputSave"] = files.stage(o["outputSave"].toString(), seeded);
         }
         if (o.contains("project64Exe") && !o["project64Exe"].toString().trimmed().isEmpty()) {
             if (ScenarioSeeder::project64Running())
@@ -522,11 +513,7 @@ bool trySaveCommandOp(Project &project, const QJsonObject &o, QJsonValue &out) {
                             "does not overwrite SRAM");
             const QString battery =
                 ScenarioSeeder::batteryPath(project.runtimeRom(), o["project64Exe"].toString());
-            const QString backup = ScenarioSeeder::install(
-                project.runtimeRom(), seeded, battery, o["mergeSlot2"].toBool(true));
             result["installedBatteryPath"] = battery;
-            if (!backup.isEmpty())
-                result["backupPath"] = backup;
         }
         out = result;
         return true;

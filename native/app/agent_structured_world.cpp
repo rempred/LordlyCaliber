@@ -145,6 +145,18 @@ bool tryStructuredWorldOp(Project &p, const QJsonObject &o, QJsonValue &out, boo
         agentRequireRev0(p, op);
         p.loadShops();
         const auto &shops = *p.shops();
+        p.loadWorld();
+        const auto &world = *p.world();
+        QMap<int, QStringList> locations;
+        for (int town = 1; town <= ScenarioWorld::townCount; ++town) {
+            const auto record = world.town(town);
+            const int shop = u8(record, 27);
+            if (shop && u8(record, 24) != 255) {
+                const auto name = world.townName(town);
+                if (!locations[shop].contains(name))
+                    locations[shop].append(name);
+            }
+        }
         const QString query = o["query"].toString().trimmed();
         const bool includeDeleted = o["includeDeleted"].toBool(false);
         QVector<int> ids;
@@ -161,7 +173,7 @@ bool tryStructuredWorldOp(Project &p, const QJsonObject &o, QJsonValue &out, boo
         QJsonArray rows;
         for (int id : ids) {
             const auto &st = shops.stock(id);
-            const auto &locs = shops.locations(id);
+            const auto &locs = locations[id];
             QJsonArray eqArr, conArr;
             bool match = query.isEmpty();
             for (const auto &loc : locs)
@@ -233,7 +245,13 @@ bool tryStructuredWorldOp(Project &p, const QJsonObject &o, QJsonValue &out, boo
             p.setWorld(world.json());
         }
         edited = true;
-        out = id;
+        if (o.contains("assignTownId")) {
+            QJsonValue shopsOut;
+            tryStructuredWorldOp(p, QJsonObject{{"op", "shops"}, {"ids", QJsonArray{id}}}, shopsOut, edited);
+            out = shopsOut.toArray().first();
+        } else {
+            out = id;
+        }
         return true;
     }
 
@@ -318,7 +336,7 @@ bool tryStructuredWorldOp(Project &p, const QJsonObject &o, QJsonValue &out, boo
             if (o.contains("shopId")) {
                 p.loadShops();
                 const int shopId =
-                    agentBoundedInt(o["shopId"], "shopId", 0, std::max(255, p.shops()->size() - 1));
+                    agentBoundedInt(o["shopId"], "shopId", 0, p.shops()->size() - 1);
                 if (shopId && u8(rec, 24) == 255)
                     throw Error("Mission objectives cannot open shops; set objective:false first");
                 put8(rec, 27, quint8(shopId));
@@ -420,16 +438,16 @@ bool tryStructuredWorldOp(Project &p, const QJsonObject &o, QJsonValue &out, boo
         bool mapChanged = false;
         const int key = agentBoundedInt(o.contains("key") ? o["key"] : o["id"], "key", 1,
                                         WorldResources::keyCount - 1);
-        auto parseAllegianceRaw = [](const QJsonObject &spec, bool defaultAdded) -> quint16 {
+        auto parseAllegianceRaw = [&](const QJsonObject &spec, bool defaultAdded) -> quint16 {
             if (spec.contains("allegianceRaw")) {
                 const int raw = agentBoundedInt(spec["allegianceRaw"], "allegianceRaw", 0, 65535);
-                if (raw != 0 && raw != 4 && raw != 0x2002 && raw != 0x2012)
-                    throw Error("allegianceRaw must be 0 (neutral), 4 (enemy), 0x2002 (allied stronghold), or 0x2012 (allied HQ)");
+                if (raw != 0 && raw != 2 && raw != 4 && raw != 0x2002 && raw != 0x2012)
+                    throw Error("allegianceRaw must be 0 (neutral), 2 (allied), 4 (enemy), 0x2002 (allied stronghold), or 0x2012 (allied HQ)");
                 return quint16(raw);
             }
             const QString al = spec.contains("allegiance")
                                    ? agentReqStr(spec, "allegiance")
-                                   : QString(defaultAdded ? "neutral" : "");
+                                   : QString(defaultAdded ? "neutral" : "allied");
             if (al == "neutral")
                 return 0;
             if (al == "enemy")
@@ -441,7 +459,13 @@ bool tryStructuredWorldOp(Project &p, const QJsonObject &o, QJsonValue &out, boo
             if (al == "allied") {
                 if (spec.contains("deployableHq"))
                     return spec["deployableHq"].toBool() ? 0x2012 : 0x2002;
-                return defaultAdded ? 0x2002 : 0x2012;
+                if (!defaultAdded) {
+                    const int row = agentBoundedInt(spec["row"], "row", 0, world.siteCount(key) - 1);
+                    const auto current = u16(world.scenario(key).sites, 3 + row * 4);
+                    if (current == 2 || current == 0x2002 || current == 0x2012)
+                        return current;
+                }
+                return 0x2002;
             }
             throw Error("allegiance must be neutral, allied, alliedHq, alliedStronghold, or enemy");
         };
@@ -550,7 +574,7 @@ bool tryStructuredWorldOp(Project &p, const QJsonObject &o, QJsonValue &out, boo
                     put16(rec, 4, quint16(agentBoundedInt(tr["itemId"], "itemId", 1, 510)));
                 world.setTreasure(key, row, rec);
             };
-            if (o.contains("addTreasure")) {
+            if (o["addTreasure"].isObject() || o["addTreasure"].toBool()) {
                 const int newRow = world.addTreasure(key);
                 if (o["addTreasure"].isObject())
                     applyTreasureFields(newRow, o["addTreasure"].toObject());
@@ -633,6 +657,8 @@ bool tryStructuredWorldOp(Project &p, const QJsonObject &o, QJsonValue &out, boo
         agentRequireRev0(p, op);
         p.loadCampaignMap();
         auto cm = *p.campaignMap();
+        if (o["clear"].toBool() && !o.contains("startEmpty"))
+            cm.startEmpty(1);
         if (o.contains("startEmpty")) {
             const int startId =
                 o["startEmpty"].isBool()
@@ -661,6 +687,12 @@ bool tryStructuredWorldOp(Project &p, const QJsonObject &o, QJsonValue &out, boo
                 if (lbl <= 0 && !cm.labels().isEmpty())
                     lbl = cm.labels().firstKey();
                 cm.setNode(id, QPoint{x, y}, lbl);
+            }
+            if (nd.contains("description")) {
+                if (!nd["description"].isString())
+                    throw Error("node.description must be text");
+                p.loadTexts();
+                p.setText("locations", id - 1, nd["description"].toString());
             }
             if (nd.contains("name"))
                 cm.setName(id, agentReqStr(nd, "name"));
@@ -801,6 +833,9 @@ bool tryStructuredWorldOp(Project &p, const QJsonObject &o, QJsonValue &out, boo
             squads.append(QJsonObject{
                 {"row", row},
                 {"deploymentId", int(u8(dep, 0) & 127)},
+                {"allied", bool(u8(dep, 0) & 128)},
+                {"x", u8(dep, 3)},
+                {"z", u8(dep, 4)},
                 {"independent", independentSquad(sqBytes)},
                 {"carryingCapacity", Scenarios::carryingCapacity(sqBytes, classes)},
                 {"members", serializeMembers(p, members)},

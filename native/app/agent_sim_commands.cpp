@@ -46,13 +46,6 @@ int simInt(const QJsonValue &v, const QString &label, int low, int high) {
     return int(n);
 }
 
-QString movementBehaviorName(int id) {
-    static const QStringList names{"Snow",       "Desert",     "Mountain",   "Plains",
-                                   "Forest",     "Water",      " Marsh",     "Immobile",
-                                   "Low Sky",    "High Sky",   "Teleport"};
-    return (id >= 0 && id < names.size()) ? names[id].trimmed() : QString("Type %1").arg(id);
-}
-
 } // namespace
 
 bool trySimCommandOp(Project &p, const QJsonObject &o, QJsonValue &out) {
@@ -130,13 +123,16 @@ bool trySimCommandOp(Project &p, const QJsonObject &o, QJsonValue &out) {
         playback.supplyAudio(
             SceneAudio(LordlyAudioInputs{}, std::array<quint32, 4>{0x7fff, 0x7fff, 0x7fff, 0x7fff}));
 
-        if (o.contains("storyFlags") && o["storyFlags"].isObject()) {
+        if (o.contains("storyFlags")) {
+            if (!o["storyFlags"].isObject())
+                throw Error("storyFlags must be an object keyed by flag ID");
             const auto flags = o["storyFlags"].toObject();
             for (auto it = flags.begin(); it != flags.end(); ++it) {
                 bool ok = false;
                 const int flagId = it.key().toInt(&ok);
-                if (ok && flagId >= 0)
-                    playback.setStoryFlag(flagId, it.value().toBool());
+                if (!ok || flagId < 0 || flagId >= 768 || QString::number(flagId) != it.key())
+                    throw Error("Invalid storyFlags key (expected 0..767): " + it.key());
+                playback.setStoryFlag(flagId, it.value().toBool());
             }
         }
 
@@ -254,14 +250,8 @@ bool trySimCommandOp(Project &p, const QJsonObject &o, QJsonValue &out) {
             : lastResult == ScenePlayback::Budget    ? QStringLiteral("instructionBudgetExceeded")
                                                      : QStringLiteral("maxUpdatesReached");
         const QString reason = playback.reason();
-        const bool vmCoverage =
-            lastResult == ScenePlayback::Suspended &&
-            (reason.contains("not modeled", Qt::CaseInsensitive) ||
-             reason.contains("requires", Qt::CaseInsensitive) ||
-             reason.contains("unmodeled", Qt::CaseInsensitive) ||
-             reason.contains("renderer", Qt::CaseInsensitive) ||
-             reason.contains("projection", Qt::CaseInsensitive) ||
-             reason.contains("mode-zero", Qt::CaseInsensitive));
+        const bool vmCoverage = playback.pendingService() != LORDLY_SCENE_DIRECTOR ||
+                                playback.directorResult() == LORDLY_DIRECTOR_SERVICE;
         const QString stopCategory =
             lastResult == ScenePlayback::Released    ? QStringLiteral("completed")
             : lastResult == ScenePlayback::Budget    ? QStringLiteral("budgetExceeded")
@@ -311,7 +301,8 @@ bool trySimCommandOp(Project &p, const QJsonObject &o, QJsonValue &out) {
         const auto &atk = p.attacks()->entry(scene.attack);
         const int inheritedEffect = EffectPlayer::retailEffect(atk.animation);
         const int effectId = o.contains("effect") ? simInt(o["effect"], "effect", 0, 1023)
-                                                  : inheritedEffect;
+                             : atk.visual.frames ? -1
+                             : atk.visual.nativeEffect >= 0 ? atk.visual.nativeEffect : inheritedEffect;
         EffectPlayer player(p.runtimeRom());
         if (!o.contains("effect") && atk.visual.modified())
             player.startVisual(atk.visual, inheritedEffect, scene);
@@ -361,7 +352,7 @@ bool trySimCommandOp(Project &p, const QJsonObject &o, QJsonValue &out) {
             const int moveType = classes.unitMovementType(members, mvTypes.priorityBytes());
             const auto entry = mvTypes.entries().value(moveType);
             out = QJsonObject{{"movementType", moveType},
-                              {"behaviorName", movementBehaviorName(entry.behavior)},
+                              {"behaviorName", entry.name},
                               {"baseSpeed", entry.baseSpeed},
                               {"canMove", entry.rules.canMove},
                               {"airborne", entry.rules.airborne},
@@ -383,6 +374,7 @@ bool trySimCommandOp(Project &p, const QJsonObject &o, QJsonValue &out) {
         out = QJsonObject{{"scenario", scenKey},
                           {"squad", squadRow},
                           {"movementType", preview.movementType},
+                          {"behaviorName", mvTypes.entries().value(preview.movementType).name},
                           {"reachable", preview.reachable},
                           {"leaderRow", preview.leaderRow},
                           {"cellCount", preview.cells.size()},

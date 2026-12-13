@@ -328,6 +328,29 @@ class AgentRoutineCheckTests : public QObject {
                  qPrintable(QString::fromUtf8(QJsonDocument(memOvRes).toJson())));
     }
 
+    void requiredStopAndCandidate() {
+        const auto bytes = image({0x2402000a, 0x03e00008, 0});
+        const auto rom = Rom::fromBytes(bytes);
+        const QJsonObject request{{"useProjectBuild", false},
+                                  {"entry", QJsonObject{{"offset", 0x1000}, {"address", "0x80010000"}, {"size", 64}}},
+                                  {"cases", QJsonArray{fixture()}}};
+        QVERIFY_THROWS_EXCEPTION(Error, agentRoutineCheck(rom, {}, request));
+        QVERIFY_THROWS_EXCEPTION(Error, agentRoutineCheck(rom, {}, request, &rom));
+        auto pass = check(bytes, bytes, fixture(), {{"stopAddress", "0x80010004"}, {"useProjectBuild", false}});
+        QVERIFY(pass["passed"].toBool() && pass["conclusive"].toBool());
+        for (bool local : {false, true}) {
+            auto c = fixture();
+            QJsonObject options;
+            (local ? c : options)["stopAddress"] = "0x8001000c";
+            const auto failed = check(bytes, bytes, c, options);
+            QVERIFY(!failed["passed"].toBool() && !failed["conclusive"].toBool());
+            const auto row = firstCase(failed);
+            QVERIFY(!row["passed"].toBool());
+            QVERIFY(!row["original"].toObject()["stoppedAtAddress"].toBool(true));
+            QVERIFY(QJsonDocument(row["failures"].toArray()).toJson().contains("stopAddress was not reached"));
+        }
+    }
+
     void v0AliasAndAllowMemoryDiagnostics() {
         // 1. Aliasing register v0 under a custom name does not auto-observe "v0" separately.
         //    orig: addiu v0, zero, 10; jr ra; nop
@@ -379,17 +402,27 @@ class AgentRoutineCheckTests : public QObject {
         QVERIFY2(pairedRes.value("passed").toBool() && pairedRes.value("conclusive").toBool(),
                  qPrintable(QString::fromUtf8(QJsonDocument(pairedRes).toJson())));
 
-        // 4. Explicitly declaring {"name": "v0", "register": "v0"} works (no "v0 is built in" error),
-        //    and omitting v0 from allowDifferences produces actionable guidance.
-        QJsonObject explicitV0Case{
-            {"name", "v0-explicit"},
-            {"observe", QJsonArray{QJsonObject{{"name", "v0"}, {"register", "v0"}}}},
-            {"allowDifferences", QJsonArray{"v0"}},
-            {"expectOriginal", QJsonObject{{"v0", 10}}},
-            {"expectCandidate", QJsonObject{{"v0", 25}}}};
-        const auto explicitRes = check(origRet, candRet, explicitV0Case);
-        QVERIFY2(explicitRes.value("passed").toBool() && explicitRes.value("conclusive").toBool(),
-                 qPrintable(QString::fromUtf8(QJsonDocument(explicitRes).toJson())));
+        // Built-in v0 cannot be replaced with a different register or a memory alias.
+        for (const auto &observation : QJsonArray{
+                 QJsonObject{{"name", "v0"}, {"register", "v0"}},
+                 QJsonObject{{"name", "v0"}, {"register", "a0"}},
+                 QJsonObject{{"name", "v0"}, {"address", "0x80020000"}, {"type", "u32"}}}) {
+            auto c = fixture();
+            c["observe"] = QJsonArray{observation};
+            try {
+                check(origRet, candRet, c);
+                QFAIL("Reserved v0 observation accepted");
+            } catch (const Error &e) {
+                const auto message = QByteArray(e.what());
+                QVERIFY(message.contains("built-in") && message.contains("allowDifferences") &&
+                        message.contains("expectOriginal") && message.contains("expectCandidate"));
+            }
+        }
+        const QJsonObject explicitV0Case{{"name", "v0-explicit"},
+                                         {"allowDifferences", QJsonArray{"v0"}},
+                                         {"expectOriginal", QJsonObject{{"v0", 10}}},
+                                         {"expectCandidate", QJsonObject{{"v0", 25}}}};
+        QVERIFY(check(origRet, candRet, explicitV0Case)["passed"].toBool());
 
         QJsonObject unexpectedV0Case{{"name", "v0-unallowed"}};
         const auto unallowedRes = check(origRet, candRet, unexpectedV0Case);

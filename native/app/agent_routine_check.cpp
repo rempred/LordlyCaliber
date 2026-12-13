@@ -445,6 +445,9 @@ QVector<Observation> observations(const QJsonObject &c) {
         const auto o = object(v, "observation");
         Observation x;
         x.name = o.value("name").toString();
+        if (x.name == "v0")
+            throw Error("v0 is built-in. Reference v0 in allowDifferences, expectOriginal or "
+                        "expectCandidate without redeclaring it in observe.");
         if (x.name.isEmpty() || names.contains(x.name))
             throw Error("Observation names must be nonempty and unique");
         names.insert(x.name);
@@ -506,7 +509,7 @@ QVector<Observation> observations(const QJsonObject &c) {
     }
     QVector<Observation> result;
     result.reserve(explicitObs.size() + 1);
-    if (!observesV0 && !names.contains("v0"))
+    if (!observesV0)
         result.push_back({"v0", ObsKind::IntReg, 2, 0, 0});
     for (const auto &item : explicitObs)
         result.push_back(item);
@@ -835,7 +838,7 @@ QJsonObject agentRoutineCheck(const Rom &original, const QString &library,
                               const QJsonObject &request, const Rom *builtCandidate) {
     const auto path = request.value("candidateRom").toString();
     const bool useBuild = request.value("useProjectBuild").toBool(false);
-    if (path.isEmpty() && !builtCandidate)
+    if (path.isEmpty() && (!builtCandidate || (request.contains("useProjectBuild") && !useBuild)))
         throw Error("routine.check requires candidateRom (exported ROM path) or useProjectBuild:true");
     if (!path.isEmpty() && useBuild)
         throw Error("routine.check accepts candidateRom or useProjectBuild:true, not both");
@@ -888,6 +891,8 @@ QJsonObject agentRoutineCheck(const Rom &original, const QString &library,
         throw Error("Instruction budget must be 1..1000000 per image and case");
     const quint32 globalStop =
         request.contains("stopAddress") ? integer(request.value("stopAddress"), "stopAddress") : 0;
+    if (request.contains("stopAddress") && !globalStop)
+        throw Error("stopAddress must be nonzero");
     if (globalStop & 3U)
         throw Error("stopAddress must be word-aligned");
     const bool strictIntegerOnly = request.value("strictIntegerOnly").toBool(false);
@@ -912,6 +917,8 @@ QJsonObject agentRoutineCheck(const Rom &original, const QString &library,
         const quint32 caseStop =
             c.contains("stopAddress") ? integer(c.value("stopAddress"), "case.stopAddress")
                                       : globalStop;
+        if (c.contains("stopAddress") && !caseStop)
+            throw Error("case.stopAddress must be nonzero");
         if (caseStop & 3U)
             throw Error("case.stopAddress must be word-aligned");
         const auto obs = observations(c);
@@ -938,6 +945,14 @@ QJsonObject agentRoutineCheck(const Rom &original, const QString &library,
         const auto b = run(candidate, candidateRegions, c, obs, stubs, watchpointsSpec,
                            entry.first().address, caseStop, budget, strictIntegerOnly);
         QJsonArray failures, differences;
+        if (caseStop) {
+            if (!a.report.value("stoppedAtAddress").toBool())
+                failures.append("Original stopAddress was not reached: " + hex(caseStop));
+            if (!b.report.value("stoppedAtAddress").toBool())
+                failures.append("Candidate stopAddress was not reached: " + hex(caseStop));
+            if (!failures.isEmpty())
+                conclusive = false;
+        }
         bool ok = a.completed && b.completed;
         if (!ok) {
             conclusive = false;
@@ -963,7 +978,7 @@ QJsonObject agentRoutineCheck(const Rom &original, const QString &library,
                             failures.append(
                                 "Unexpected observation difference: v0 (v0 is auto-observed by "
                                 "default; add \"v0\" to allowDifferences with expectOriginal and "
-                                "expectCandidate, or observe register v0 explicitly)");
+                                "expectCandidate)");
                         else
                             failures.append("Unexpected observation difference: " + o.name);
                     }
@@ -1063,7 +1078,8 @@ QJsonObject agentRoutineCheckSchema() {
     const auto request = QJsonDocument::fromJson(R"json({
       "$schema":"https://json-schema.org/draft/2020-12/schema", "type":"object",
       "required":["op","entry","cases"],
-      "oneOf":[{"required":["candidateRom"]},{"required":["useProjectBuild"]}],
+      "oneOf":[{"required":["candidateRom"]},
+               {"required":["useProjectBuild"],"properties":{"useProjectBuild":{"const":true}}}],
       "$defs":{
         "uint32":{"oneOf":[{"type":"integer","minimum":0,"maximum":4294967295},
           {"type":"string","pattern":"^(0[xX][0-9a-fA-F]+|[0-9]+)$"}]},
@@ -1084,7 +1100,7 @@ QJsonObject agentRoutineCheckSchema() {
         "values":{"type":"object","additionalProperties":{"$ref":"#/$defs/uint32"}},
         "floatValues":{"type":"object","additionalProperties":{"$ref":"#/$defs/numOrHex"}},
         "observation":{"type":"object","required":["name"],"oneOf":[{"required":["register"]},
-          {"required":["address","type"]}],"properties":{"name":{"type":"string","minLength":1},
+          {"required":["address","type"]}],"properties":{"name":{"type":"string","minLength":1,"not":{"const":"v0"}},
           "register":{"type":"string"},"address":{"$ref":"#/$defs/uint32"},
           "type":{"enum":["u8","u16","u32","f32","f64","float","double"]}}},
         "case":{"type":"object","required":["name"],"properties":{
@@ -1177,11 +1193,12 @@ QJsonObject agentRoutineCheckSchema() {
               "Optional [{address,name,registers:{v0,v1},floatRegisters:{f0,f1},writes:[...]}]. "
               "Can intercept callees inside mounted read-only placements without overlap errors."},
              {"stopAddress",
-              "Optional PC address stopping execution cleanly before routine return (useful for "
-              "testing prefix logic of large functions)."},
+              "Both images must reach the requested nonzero, word-aligned address before return."},
+             {"candidate", "Supply candidateRom or useProjectBuild:true. False alone supplies no candidate."},
              {"observations",
-              "v0 is observed automatically unless an explicit observe entry already targets "
-              "integer register v0 (under v0 or a custom alias). Allowing differing writable memory "
+              "v0 is built-in. Use it in allowDifferences, expectOriginal and expectCandidate "
+              "without redeclaring it in observe. An explicit alias for register v0 uses that name. "
+              "Allowing differing writable memory "
               "bytes requires BOTH an allowMemoryDifferences [{address,size}] range AND a covering "
               "typed memory entry in observe listed in allowDifferences, expectOriginal, and "
               "expectCandidate."}}}};

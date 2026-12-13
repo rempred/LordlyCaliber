@@ -100,6 +100,7 @@ class SaveDocument {
     SaveChange planFromReserve(int member, int toUnit, int cell, const ClassData &) const;
     void apply(const SaveChange &, bool forward);
     QByteArray serialize() const;
+    QByteArray serializeStartingArmy() const;
     void setClassCount(int);
     void setMovementPriority(const QByteArray &priority) { movementOrder_=priority; }
     void setMovementRules(const Project &);

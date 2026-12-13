@@ -29,6 +29,8 @@
 #include <QJsonDocument>
 #include <QJsonParseError>
 #include <QTemporaryDir>
+#include <QSaveFile>
+#include <vector>
 #include <cmath>
 #include <limits>
 
@@ -77,30 +79,116 @@ QJsonObject agentBinaryJson(const QByteArray &bytes) {
             {"base64", QString::fromLatin1(bytes.toBase64())}};
 }
 
-QJsonObject agentPngJson(const QImage &image, const QString &savePath) {
+QString agentPathKey(const QString &path) {
+    if (path.isEmpty())
+        return {};
+    const QFileInfo file(path);
+    auto key = file.canonicalFilePath();
+    if (key.isEmpty()) {
+        const auto parent = file.absoluteDir().canonicalPath();
+        key = parent.isEmpty() ? file.absoluteFilePath() : QDir(parent).filePath(file.fileName());
+    }
+    key = QDir::cleanPath(key);
+#ifdef Q_OS_WIN
+    key = key.toCaseFolded();
+#endif
+    return key;
+}
+
+void checkAgentDestination(const QString &path, const QStringList &inputs) {
+    const auto key = agentPathKey(path);
+    for (const auto &input : inputs)
+        if (!input.isEmpty() && key == agentPathKey(input))
+            throw Error("Choose a file destination separate from protected inputs: " + path);
+}
+
+static QString outputField(const QString &op) {
+    if (op == "mission.seed" || op == "playtest.seed")
+        return "outputSave";
+    if (op == "save.edit")
+        return "outputFile";
+    if (op == "artwork.export" || op == "sprite.export")
+        return "file";
+    return {};
+}
+
+QStringList agentCommandInputs(const QJsonObject &command) {
+    QStringList paths{command["patch"].toObject()["sourceFile"].toString(),
+                      command["candidateRom"].toString(), command["saveFile"].toString()};
+    if (outputField(command["op"].toString()) != "file")
+        paths << command["file"].toString();
+    for (const auto &army : command["armies"].toArray())
+        paths << army.toObject()["saveFile"].toString();
+    auto tracks = command["weapons"].toArray();
+    tracks.append(command["body"]);
+    tracks.append(command);
+    for (const auto &track : tracks)
+        for (const auto &file : track.toObject()["files"].toArray())
+            paths << file.toString();
+    paths.removeAll(QString());
+    return paths;
+}
+
+QByteArray AgentCommandFiles::read(const QString &path) const {
+    const auto it = pending_.constFind(agentPathKey(path));
+    if (it != pending_.cend())
+        return it->second;
+    QFile f(path);
+    if (!f.open(QIODevice::ReadOnly))
+        throw Error("Cannot read file " + path + ": " + f.errorString());
+    return f.readAll();
+}
+
+QString AgentCommandFiles::stage(const QString &path, const QByteArray &bytes) {
+    checkAgentDestination(path, inputs_);
+    const auto key = agentPathKey(path);
+    if (pending_.contains(key))
+        throw Error("Duplicate command output: " + path);
+    const auto absolute = QFileInfo(path).absoluteFilePath();
+    pending_.insert(key, {absolute, bytes});
+    return absolute;
+}
+
+void AgentCommandFiles::commit() {
+    // Prepare every temporary file before publishing any destination.
+    std::vector<std::unique_ptr<QSaveFile>> writes;
+    for (const auto &[path, bytes] : std::as_const(pending_)) {
+        checkAgentDestination(path, inputs_);
+        if (!QDir().mkpath(QFileInfo(path).absolutePath()))
+            throw Error("Cannot create output directory for " + path);
+        auto &file = writes.emplace_back(std::make_unique<QSaveFile>(path));
+        if (!file->open(QIODevice::WriteOnly) || file->write(bytes) != bytes.size() || !file->flush())
+            throw Error("Cannot save " + path + ": " + file->errorString());
+    }
+    for (auto &file : writes)
+        if (!file->commit())
+            throw Error("Cannot save " + file->fileName() + ": " + file->errorString());
+}
+
+QJsonObject AgentCommandFiles::png(const QImage &image, const QString &savePath) {
     QByteArray bytes;
     QBuffer out(&bytes);
     out.open(QIODevice::WriteOnly);
     if (image.isNull() || !image.save(&out, "PNG"))
         throw Error("Cannot encode PNG image");
-    if (!savePath.isEmpty()) {
-        QDir().mkpath(QFileInfo(savePath).absolutePath());
-        atomicWrite(savePath, bytes);
-    }
     auto obj = agentBinaryJson(bytes);
     obj["mime"] = "image/png";
     obj["width"] = image.width();
     obj["height"] = image.height();
     if (!savePath.isEmpty())
-        obj["file"] = QFileInfo(savePath).absoluteFilePath();
+        obj["file"] = stage(savePath, bytes);
     return obj;
 }
 
-QImage agentLoadPng(const QJsonObject &o) {
+QJsonObject agentPngJson(const QImage &image) {
+    return AgentCommandFiles({}).png(image, {});
+}
+
+QImage AgentCommandFiles::loadPng(const QJsonObject &o) const {
     QImage img;
     if (o.contains("file") && !o["file"].toString().isEmpty()) {
         const QString path = o["file"].toString();
-        if (!img.load(path))
+        if (!img.loadFromData(read(path)))
             throw Error("Cannot read image file: " + path);
         return img;
     }
@@ -750,7 +838,7 @@ void validateCommandKeys(const QString &op, const QJsonObject &command) {
 }
 
 QJsonValue execute(Project &p, const QJsonObject &o, const QDir &root, const QString &tools,
-                   bool &edited) {
+                   bool &edited, AgentCommandFiles &files) {
     const auto op = required(o, "op"), query = o["query"].toString();
     validateCommandKeys(op, o);
 
@@ -825,7 +913,7 @@ QJsonValue execute(Project &p, const QJsonObject &o, const QDir &root, const QSt
     // Save/army authoring, playtest seeding, and headless simulators.
     {
         QJsonValue extraOut;
-        if (trySaveCommandOp(p, o, extraOut) || trySimCommandOp(p, o, extraOut))
+        if (trySaveCommandOp(p, o, extraOut, files) || trySimCommandOp(p, o, extraOut))
             return extraOut;
     }
 
@@ -834,8 +922,8 @@ QJsonValue execute(Project &p, const QJsonObject &o, const QDir &root, const QSt
         QJsonValue structuredOut;
         if (tryStructuredCombatOp(p, o, structuredOut, edited) ||
             tryStructuredWorldOp(p, o, structuredOut, edited) ||
-            tryStructuredStoryOp(p, o, structuredOut, edited) ||
-            tryStructuredArtworkOp(p, o, structuredOut, edited))
+            tryStructuredStoryOp(p, o, structuredOut, edited, files) ||
+            tryStructuredArtworkOp(p, o, structuredOut, edited, files))
             return structuredOut;
     }
 
@@ -902,7 +990,7 @@ QJsonValue execute(Project &p, const QJsonObject &o, const QDir &root, const QSt
             throw Error("Specify either saveFile or army, not both");
         if (hasSaveFile || hasArmy) {
             const auto bytes =
-                hasSaveFile ? fileBytes(QFileInfo(o["saveFile"].toString()).absoluteFilePath())
+                hasSaveFile ? files.read(o["saveFile"].toString())
                             : QByteArray::fromBase64(required(o, "army").toLatin1(),
                                                      QByteArray::AbortOnBase64DecodingErrors);
             donor = SaveDocument::open(seeder.rom(), bytes, p.records(Table::Classes).size());
@@ -915,9 +1003,7 @@ QJsonValue execute(Project &p, const QJsonObject &o, const QDir &root, const QSt
         const auto seeded = seeder.seed(choice, donor ? &*donor : nullptr);
         auto out = binary(seeded);
         if (o.contains("outputSave") && !o["outputSave"].toString().trimmed().isEmpty()) {
-            const QString outPath = QFileInfo(o["outputSave"].toString()).absoluteFilePath();
-            atomicWrite(outPath, seeded);
-            out["outputSave"] = outPath;
+            out["outputSave"] = files.stage(o["outputSave"].toString(), seeded);
         }
         return out;
     }
@@ -1096,20 +1182,33 @@ QJsonValue execute(Project &p, const QJsonObject &o, const QDir &root, const QSt
         const auto catalogs = p.catalog();
         if (o["namesOnly"].toBool())
             return QJsonArray::fromStringList(catalogs.keys());
-        if (!o.contains("name"))
+        if (!o.contains("name")) {
+            if (o.contains("page"))
+                throw Error("Paging catalog requires name or namesOnly:true");
             return catalogs;
+        }
         const auto name = required(o, "name");
         if (!catalogs.contains(name))
             throw Error("Unknown choice catalog: " + name +
                         ". Use catalog namesOnly:true. For records use records "
                         "table=classes/items/consumables. Valid catalogs: " +
                         catalogs.keys().join(", "));
-        return catalogs[name];
+        const auto catalog = catalogs[name];
+        if (o.contains("page") && catalog.isObject()) {
+            QJsonArray rows;
+            const auto choices = catalog.toObject();
+            for (auto it = choices.begin(); it != choices.end(); ++it)
+                rows.append(QJsonObject{{"key", it.key()}, {"value", it.value()}});
+            return rows;
+        }
+        return catalog;
     }
     if (op == "text" || op == "text.set") {
         p.loadTexts();
         const bool hasConvenience =
             o.contains("classId") || o.contains("locationNode") || o.contains("attackId");
+        if (op == "text" && o.contains("page") && (o.contains("id") || hasConvenience))
+            throw Error("A single text entry cannot be paged");
         if (op == "text" && !o.contains("bank") && !o.contains("id") && !hasConvenience) {
             QStringList banks = p.textBanks().keys();
             banks.append("classDescriptions");
@@ -1250,7 +1349,8 @@ QJsonValue execute(Project &p, const QJsonObject &o, const QDir &root, const QSt
             int id;
             if (o.contains("template")) {
                 const int from =
-                    agentBoundedInt(o["template"], "template", 0, int(p.records(t).size()) - 1);
+                    agentBoundedInt(o["template"], "template", t == Table::Classes ? 1 : 0,
+                                    int(p.records(t).size()) - 1);
                 // Default promotable=false when copying a class to match v0.6 GUI copyClass.
                 const bool promotable = o["promotable"].toBool(false);
                 id = t == Table::Classes ? p.appendClass(from, name, promotable)
@@ -1613,7 +1713,8 @@ QJsonValue execute(Project &p, const QJsonObject &o, const QDir &root, const QSt
             if (!QStringList{"all", "sources", "c", "asm", "reference"}.contains(scope))
                 throw Error("find scope must be all, sources, c, asm, or reference");
             const int limit =
-                o.contains("limit") ? agentBoundedInt(o["limit"], "limit", 1, 500) : 50;
+                o.contains("limit") ? agentBoundedInt(o["limit"], "limit", 1, 500)
+                    : o.contains("page") ? std::numeric_limits<int>::max() : 50;
             auto makeFindHit = [&](const QString &logicalPath, int lineNum, const QString &rawLine) {
                 constexpr qsizetype maxExcerpt = 320;
                 QString text = rawLine;
@@ -1744,7 +1845,8 @@ QJsonValue execute(Project &p, const QJsonObject &o, const QDir &root, const QSt
             if (op == "find") {
                 const auto term = required(o, "query");
                 const int limit =
-                    o.contains("limit") ? agentBoundedInt(o["limit"], "limit", 1, 500) : 500;
+                    o.contains("limit") ? agentBoundedInt(o["limit"], "limit", 1, 500)
+                    : o.contains("page") ? std::numeric_limits<int>::max() : 500;
                 const auto lines = content.split('\n');
                 for (int i = 0; i < lines.size() && result.size() < limit; ++i) {
                     if (!lines[i].contains(term, Qt::CaseInsensitive))
@@ -1965,18 +2067,15 @@ QJsonValue execute(Project &p, const QJsonObject &o, const QDir &root, const QSt
         auto patches = p.codePatches();
         auto patch = o["patch"].toObject();
         const auto id = op == "patch.put" ? required(patch, "id") : required(o, "id");
-        int index = 0;
-        while (index < patches.size() && patches[index].toObject()["id"] != id)
-            ++index;
         if (op == "patch.put") {
             if (patch.contains("owner") && p.runtimeRom().revision() != 0)
                 throw Error("Named matching C owners require a US Rev 0 input");
             patch = preparePatch(root, patch, &p.rom());
-            if (index == patches.size())
-                patches.append(patch);
-            else
-                patches[index] = patch;
+            putUserPatch(patches, patch);
         } else {
+            int index = 0;
+            while (index < patches.size() && patches[index].toObject()["id"] != id)
+                ++index;
             if (index == patches.size())
                 throw Error("No code patch named " + id);
             if (op == "patch.remove")
@@ -2069,21 +2168,35 @@ bool agentOperationIsReadOnly(const QString &operation) {
         "encounters",        "training",         "battlefield",    "dialogues",
         "dialogue",          "events",           "artwork.export", "sprites",
         "sprite.export",     "save.inspect",     "scene.check",    "effect.check",
-        "route.check"};
+        "route.check",       "event.check"};
     return reads.contains(operation);
 }
 
 QJsonArray runAgentCommands(Project &project, const QJsonArray &commands, const QString &library,
-                            const QString &tools, bool &edited, bool independentReads) {
-    if (independentReads)
-        for (int i = 0; i < commands.size(); ++i) {
-            const auto op = commands.at(i).toObject()["op"].toString();
-            if (operations.contains(op) && !agentOperationIsReadOnly(op))
-                throw Error(QString("Independent read batch rejected command %1 (%2): only known "
-                                    "read operations are allowed; no commands were executed")
-                                .arg(i + 1)
-                                .arg(op));
-        }
+                            const QString &tools, bool &edited, bool independentReads,
+                            const QStringList &protectedPaths, bool allowProjectEdits) {
+    QStringList inputs = protectedPaths;
+    inputs << project.rom().sourcePath();
+    // A new file from an earlier command can be read from this batch. Existing
+    // input files stay protected even when the reader follows the writer.
+    QSet<QString> produced;
+    for (int i = 0; i < commands.size(); ++i) {
+        const auto command = commands.at(i).toObject();
+        const auto op = command["op"].toString();
+        const auto field = outputField(op);
+        const auto path = field.isEmpty() ? QString() : command[field].toString();
+        if (independentReads && ((operations.contains(op) && !agentOperationIsReadOnly(op)) ||
+                                 !path.isEmpty() || (op == "patch.check" && command.contains("outputDirectory"))))
+            throw Error(QString("Independent read batch rejected command %1 (%2). Only read "
+                                "operations without file outputs are allowed. No commands were executed.")
+                            .arg(i + 1).arg(op));
+        for (const auto &input : agentCommandInputs(command))
+            if (!produced.contains(agentPathKey(input)) || QFileInfo::exists(input))
+                inputs << input;
+        if (!path.isEmpty())
+            produced.insert(agentPathKey(path));
+    }
+    AgentCommandFiles files(inputs);
     QJsonArray result;
     std::optional<Project> original;
     const bool previouslyEdited = edited;
@@ -2134,51 +2247,77 @@ QJsonArray runAgentCommands(Project &project, const QJsonArray &commands, const 
                 if (!actions.contains(label))
                     actions.append(label);
             }
-            auto value = execute(project, command, QDir(library), tools, edited);
             if (command.contains("page")) {
-                if (!command["page"].isObject())
-                    throw Error("Pagination needs a list result and page object");
                 const auto page = command["page"].toObject();
-                const auto start = integer(page["start"], "page.start"),
-                           limit = integer(page["limit"], "page.limit");
-                if (start < 0 || limit <= 0)
+                if (!command["page"].isObject() || integer(page["start"], "page.start") < 0 ||
+                    integer(page["limit"], "page.limit") <= 0)
                     throw Error("Invalid page bounds");
-                if (value.isArray()) {
-                    const auto all = value.toArray();
-                    QJsonArray items;
-                    for (auto i = start; i < all.size() && i - start < limit; ++i)
-                        items.append(all.at(i));
-                    value = QJsonObject{{"start", start}, {"total", all.size()}, {"items", items}};
-                } else if (value.isObject()) {
-                    auto obj = value.toObject();
-                    QString listKey;
-                    for (const auto &candidate :
-                         {QStringLiteral("items"), QStringLiteral("scenes"),
-                          QStringLiteral("classes"), QStringLiteral("entries"),
-                          QStringLiteral("commands"), QStringLiteral("sites"),
-                          QStringLiteral("pools"), QStringLiteral("rows"),
-                          QStringLiteral("spans"), QStringLiteral("freePaddingRuns"),
-                          QStringLiteral("lhaArchives"), QStringLiteral("ownedSpans")}) {
-                        if (obj.value(candidate).isArray()) {
-                            listKey = candidate;
-                            break;
-                        }
+            }
+            auto value = execute(project, command, QDir(library), tools, edited, files);
+            if (op == "playtest.seed" && value.toObject().contains("installedBatteryPath")) {
+                const auto battery = value.toObject()["installedBatteryPath"].toString();
+                checkAgentDestination(battery, inputs);
+                if (produced.contains(agentPathKey(battery)))
+                    throw Error("Choose a separate destination for the installed battery save");
+                produced.insert(agentPathKey(battery));
+            }
+            if (command.contains("page")) {
+                auto obj = value.toObject();
+                QString key = "items";
+                if (op == "rom.map") {
+                    const auto filter = command["filter"].toString("all").trimmed().toLower();
+                    if (filter == "owned")
+                        key = "ownedSpans";
+                    else if (filter == "lha")
+                        key = "lhaArchives";
+                    else if (filter == "free")
+                        key = "freePaddingRuns";
+                    else {
+                        QJsonArray spans;
+                        for (const auto collection : {"ownedSpans", "lhaArchives", "freePaddingRuns"})
+                            for (const auto &span : obj.take(collection).toArray()) {
+                                auto row = span.toObject();
+                                row["collection"] = collection;
+                                spans.append(row);
+                            }
+                        obj[key] = spans;
                     }
-                    if (listKey.isEmpty())
-                        throw Error("Pagination needs a list result and page object");
-                    const auto all = obj.value(listKey).toArray();
-                    QJsonArray items;
+                } else if (op == "rom.diff")
+                    key = "spans";
+                else if (op == "bytes" || op == "lzss" || op == "asset")
+                    key = "rows";
+                else if (op == "scenes")
+                    key = "scenes";
+                else if (op == "promotions")
+                    key = "classes";
+                else if (op == "dialogue")
+                    key = "entries";
+                else if (op == "scene")
+                    key = "commands";
+                else if (op == "events")
+                    key = "sites";
+                else if (op == "encounters")
+                    key = "pools";
+                if (!value.isArray() && !obj.value(key).isArray())
+                    throw Error("Pagination needs a list result");
+                const auto all = value.isArray() ? value.toArray() : obj.value(key).toArray();
+                const auto page = command["page"].toObject();
+                const auto start = integer(page["start"], "page.start");
+                const auto limit = integer(page["limit"], "page.limit");
+                QJsonArray items;
+                if (key == "rows" || key == "spans") {
+                    // Large ROM reads materialize only the requested window.
+                    items = all;
+                } else {
                     for (auto i = start; i < all.size() && i - start < limit; ++i)
                         items.append(all.at(i));
-                    obj[listKey] = items;
-                    if (listKey != "items" && !obj.contains("items"))
-                        obj["items"] = items;
-                    obj["start"] = start;
                     obj["total"] = all.size();
-                    value = obj;
-                } else {
-                    throw Error("Pagination needs a list result and page object");
                 }
+                if (value.isObject())
+                    obj[key] = items;
+                obj["items"] = items;
+                obj["start"] = start;
+                value = obj;
             }
             if (independentReads)
                 result.append(QJsonObject{
@@ -2205,7 +2344,23 @@ QJsonArray runAgentCommands(Project &project, const QJsonArray &commands, const 
         }
     }
     try {
+        if (edited && !allowProjectEdits)
+            throw Error("Provide --save-project, --output, or --build-plan to check the requested edits");
         flush();
+        for (qsizetype i = 0; i < result.size(); ++i) {
+            if (commands.at(i).toObject()["op"] != "playtest.seed")
+                continue;
+            auto row = result.at(i).toObject();
+            if (!row.contains("installedBatteryPath"))
+                continue;
+            const auto seeded = QByteArray::fromBase64(row["save"].toObject()["base64"].toString().toLatin1());
+            const auto backup = ScenarioSeeder::install(project.runtimeRom(), seeded,
+                row["installedBatteryPath"].toString(), commands.at(i).toObject()["mergeSlot2"].toBool(true));
+            if (!backup.isEmpty())
+                row["backupPath"] = backup;
+            result[i] = row;
+        }
+        files.commit();
     } catch (...) {
         if (original)
             project = *original;

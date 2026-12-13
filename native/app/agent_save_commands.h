@@ -3,8 +3,10 @@
 #include <QJsonValue>
 
 namespace lordly {
+class AgentCommandFiles;
 class Project;
 
-bool trySaveCommandOp(Project &project, const QJsonObject &request, QJsonValue &out);
+bool trySaveCommandOp(Project &project, const QJsonObject &request, QJsonValue &out,
+                         AgentCommandFiles &files);
 QJsonObject agentSaveSchemas();
 } // namespace lordly

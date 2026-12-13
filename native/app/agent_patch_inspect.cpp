@@ -75,7 +75,20 @@ QJsonObject inspectAgentPatch(const QJsonObject &inputPatch, const Compiler &com
 
     QString stage = "validation";
     try {
-        validateUserPatches(QJsonArray{p});
+        auto patches = project ? project->codePatches() : QJsonArray{};
+        auto enabled = p;
+        enabled["enabled"] = true;
+        putUserPatch(patches, enabled);
+        validateUserPatches(patches);
+        const auto buildDir = QDir(directory).filePath("module-build");
+        const auto checkExport = [&](QJsonArray &modules, QJsonArray &steps) {
+            if (!project || tools.isEmpty())
+                throw Error("Checking export dependencies requires a project and toolchain");
+            Project candidate = *project;
+            candidate.setCodePatches(patches);
+            QDir().mkpath(buildDir);
+            rebuild(candidate, tools, buildDir, {}, &modules, &steps);
+        };
         if (isModule) {
             const QString modName = p["module"].toString();
             result["module"] = modName;
@@ -90,23 +103,8 @@ QJsonObject inspectAgentPatch(const QJsonObject &inputPatch, const Compiler &com
                            "context.");
             } else {
                 stage = "compile";
-                Project candidate = *project;
-                auto patches = candidate.codePatches();
-                auto enabledPatch = p;
-                enabledPatch["enabled"] = true;
-                int idx = 0;
-                while (idx < patches.size() && patches[idx].toObject()["id"] != p["id"])
-                    ++idx;
-                if (idx == patches.size())
-                    patches.append(enabledPatch);
-                else
-                    patches[idx] = enabledPatch;
-                candidate.setCodePatches(patches);
-
                 QJsonArray modules, steps;
-                const auto buildDir = QDir(directory).filePath("module-build");
-                QDir().mkpath(buildDir);
-                rebuild(candidate, tools, buildDir, {}, &modules, &steps);
+                checkExport(modules, steps);
 
                 QJsonObject matchedModule;
                 for (const auto &mv : modules) {
@@ -157,27 +155,18 @@ QJsonObject inspectAgentPatch(const QJsonObject &inputPatch, const Compiler &com
             result["sourceSha256"] =
                 QString::fromLatin1(sha256(p["source"].toString().toUtf8()));
             stage = "compile";
-            QMap<QString, quint32> priorSymbols;
-            quint32 targetAddress = UserExtensionPlacement::ramBase;
-            if (project) {
-                QJsonArray otherExpPatches;
-                for (const auto &v : project->codePatches()) {
-                    const auto other = v.toObject();
-                    if (other["id"] != p["id"] && other["enabled"].toBool(true) &&
-                        isExpansionPakPatch(other))
-                        otherExpPatches.append(other);
-                }
-                if (!otherExpPatches.isEmpty()) {
-                    const auto prior = buildUserExpansionPak(
-                        otherExpPatches, compiler, QDir(directory).filePath("prior-exp"));
-                    priorSymbols = prior.exportedSymbols;
-                    targetAddress = UserExtensionPlacement::ramBase +
-                                    quint32(prior.payload.size()) +
-                                    ((prior.bssBytes + 15U) & ~15U);
-                }
-            }
-            const auto module =
-                compileUserPatch(p, compiler, directory, priorSymbols, targetAddress);
+            const auto build = buildUserExpansionPak(patches, compiler, directory);
+            const auto entry = std::find_if(build.modules.cbegin(), build.modules.cend(),
+                [&](const auto &item) { return item.id == p["id"].toString(); });
+            if (entry == build.modules.cend())
+                throw Error("Expansion Pak candidate was not placed");
+            const auto targetAddress = entry->address;
+            CompiledModule module;
+            module.address = targetAddress;
+            module.bytes = build.payload.mid(targetAddress - UserExtensionPlacement::ramBase, entry->loadBytes);
+            module.bssBytes = entry->bssBytes;
+            module.entries = entry->entries;
+            module.symbols = entry->symbols;
             result["compiled"] = true;
             result["address"] = qint64(module.address);
             result["addressHex"] = QString("0x%1").arg(module.address, 8, 16, QChar('0'));
@@ -208,8 +197,7 @@ QJsonObject inspectAgentPatch(const QJsonObject &inputPatch, const Compiler &com
             result["fits"] = true;
             result["installedBytes"] = qint64(installed.size());
             result["remainingExpansionPakBytes"] =
-                qint64(UserExtensionPlacement::ramEnd) -
-                qint64(targetAddress + quint32(installed.size()) + module.bssBytes);
+                qint64(UserExtensionPlacement::ramCapacity) - build.payload.size() - build.bssBytes;
             result["preflightPassed"] = rom.revision() == 0;
             result["status"] = rom.revision() == 0 ? "preflightPassed" : "unsupportedRevision";
             diagnostic("info", "allocation",
@@ -227,14 +215,30 @@ QJsonObject inspectAgentPatch(const QJsonObject &inputPatch, const Compiler &com
             result["candidateSha256"] = QString::fromLatin1(sha256(payload));
             result["hexPreview"] = QString::fromLatin1(payload.left(64).toHex());
             if (isTail) {
-                const qint64 aligned =
-                    (std::max<qint64>(0x2800000LL, rom.bytes().size()) + 15) & ~qint64(15);
-                const bool fits = aligned + payload.size() <= 0x4000000LL;
                 result["allocation"] = "romTail";
-                result["estimatedRomOffset"] = aligned;
-                result["fits"] = fits;
-                result["preflightPassed"] = fits;
-                result["status"] = fits ? "preflightPassed" : "exceedsAllocation";
+                stage = "repoint";
+                if (project && !tools.isEmpty()) {
+                    QJsonArray modules, steps;
+                    checkExport(modules, steps);
+                    for (const auto &step : steps) {
+                        const auto info = step.toObject();
+                        if (info["name"] != "user-" + p["id"].toString())
+                            continue;
+                        const auto ranges = info["writtenRanges"].toArray();
+                        if (!ranges.isEmpty()) {
+                            const auto start = ranges.last().toObject()["offset"].toInteger();
+                            result["estimatedRomOffset"] = (std::max<qint64>(0x2800000, start) + 15) & ~qint64(15);
+                        }
+                    }
+                } else {
+                    if (!p["after"].toString().isEmpty() || patches.size() > 1)
+                        throw Error("Checking ordered ROM tail placement requires export context");
+                    auto image = rom.bytes();
+                    result["estimatedRomOffset"] = appendRomTailPatch(image, p, payload);
+                }
+                result["fits"] = true;
+                result["preflightPassed"] = true;
+                result["status"] = "preflightPassed";
             } else {
                 const qint64 offset = parsePatchInteger(p["offset"]);
                 const qint64 capacity = parsePatchInteger(p["size"]);
@@ -245,8 +249,7 @@ QJsonObject inspectAgentPatch(const QJsonObject &inputPatch, const Compiler &com
                     inRange ? sha256(rom.bytes().mid(qsizetype(offset), qsizetype(capacity)))
                             : QByteArray{};
                 const bool baselineMatches =
-                    !missingExpectedSha && inRange &&
-                    digest == p["expectedSha256"].toString().toLatin1().toLower();
+                    !missingExpectedSha && userPatchBytesMatch(p, rom.bytes());
                 result["baselineBytesMatch"] = baselineMatches;
                 if (!digest.isEmpty())
                     result["baselineSha256"] = QString::fromLatin1(digest);
@@ -293,7 +296,15 @@ QJsonObject inspectAgentPatch(const QJsonObject &inputPatch, const Compiler &com
                 result["installedBytes"] = qint64(payload.size());
                 result["overageBytes"] = std::max<qint64>(0, payload.size() - capacity);
                 const bool requiresContext = !p["after"].toString().isEmpty();
-                const bool ok = fits && !missingExpectedSha && (baselineMatches || requiresContext);
+                result["requiresExportContext"] = requiresContext;
+                if (requiresContext && fits && !missingExpectedSha) {
+                    stage = "baseline";
+                    QJsonArray modules, steps;
+                    checkExport(modules, steps);
+                    result["exportContextVerified"] = true;
+                }
+                const bool ok = fits && !missingExpectedSha &&
+                                (baselineMatches || result["exportContextVerified"].toBool());
                 result["preflightPassed"] = ok;
                 result["status"] = !fits                 ? "exceedsAllocation"
                                    : missingExpectedSha  ? "missingExpectedDigest"
@@ -315,9 +326,19 @@ QJsonObject inspectAgentPatch(const QJsonObject &inputPatch, const Compiler &com
             const auto inRange = offset + capacity <= rom.bytes().size();
             const auto digest =
                 inRange ? sha256(rom.bytes().mid(offset, capacity)) : QByteArray{};
-            const auto baselineMatches =
-                !missingExpectedSha && inRange &&
-                digest == p["expectedSha256"].toString().toLatin1().toLower();
+            bool baselineMatches = !missingExpectedSha && userPatchBytesMatch(p, rom.bytes());
+            QJsonObject sectionMatches;
+            for (const auto &part : p["dataParts"].toArray()) {
+                const auto span = part.toObject();
+                const auto section = span["section"].toString();
+                const bool matches = userPatchBytesMatch(span, rom.bytes());
+                sectionMatches[section] = matches;
+                baselineMatches &= matches;
+                if (!matches && p["after"].toString().isEmpty())
+                    diagnostic("error", "baseline", "Loaded ROM digest mismatch for " + section);
+            }
+            if (!sectionMatches.isEmpty())
+                result["dataSectionBaselineMatches"] = sectionMatches;
             const auto requiresContext = !p["after"].toString().isEmpty();
             result["baselineBytesMatch"] = baselineMatches;
             result["requiresExportContext"] = requiresContext;
@@ -386,19 +407,15 @@ QJsonObject inspectAgentPatch(const QJsonObject &inputPatch, const Compiler &com
                 diagnostic("warning", "baseline",
                            "expectedSha256 was omitted. Copy baselineSha256 into expectedSha256 or "
                            "pass autoExpectedSha256:true in patch.put.");
-            else if (requiresContext)
-                diagnostic("warning", "baseline",
-                           "The expected digest applies after another export step. This command "
-                           "compares the loaded ROM only; export must check the composed bytes.");
-            else if (!baselineMatches)
+            else if (!requiresContext && !baselineMatches)
                 diagnostic("error", "baseline",
                            inRange ? "The loaded ROM allocation does not match expectedSha256."
                                    : "The allocation extends beyond the loaded ROM.");
             stage = "compile";
             QMap<QString, quint32> extSymbols;
-            if (project && hasEnabledExpansionPakPatches(project->codePatches())) {
+            if (hasEnabledExpansionPakPatches(patches)) {
                 extSymbols =
-                    buildUserExpansionPak(project->codePatches(), compiler,
+                    buildUserExpansionPak(patches, compiler,
                                           QDir(directory).filePath("exp-bindings"))
                         .exportedSymbols;
             }
@@ -450,11 +467,16 @@ QJsonObject inspectAgentPatch(const QJsonObject &inputPatch, const Compiler &com
             result["headroomBytes"] = capacity - std::min<qint64>(capacity, module.bytes.size());
             result["paddingTrimmedBytes"] =
                 std::max<qint64>(0, qint64(module.bytes.size()) - installed.size());
-            result["preflightPassed"] = baselineMatches && !requiresContext;
+            if (requiresContext && !missingExpectedSha) {
+                stage = "baseline";
+                QJsonArray modules, steps;
+                checkExport(modules, steps);
+                result["exportContextVerified"] = true;
+            }
+            const bool ok = requiresContext ? result["exportContextVerified"].toBool() : baselineMatches;
+            result["preflightPassed"] = ok;
             result["status"] = missingExpectedSha ? "missingExpectedSha256"
-                               : requiresContext  ? "requiresExportContext"
-                               : baselineMatches  ? "preflightPassed"
-                                                  : "baselineMismatch";
+                               : ok ? "preflightPassed" : "baselineMismatch";
             if (installed.size() < capacity)
                 diagnostic("info", "fit",
                            "Only emitted bytes are replaced. The remaining allocation tail keeps "

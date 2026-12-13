@@ -1,3 +1,4 @@
+#include "app/agent_commands.h"
 #include "app/agent_structured.h"
 #include "engine/battlefield.h"
 #include "engine/scenario_map.h"
@@ -5,7 +6,8 @@
 
 namespace lordly {
 
-bool tryStructuredArtworkOp(Project &p, const QJsonObject &o, QJsonValue &out, bool &edited) {
+bool tryStructuredArtworkOp(Project &p, const QJsonObject &o, QJsonValue &out, bool &edited,
+                         AgentCommandFiles &files) {
     const QString op = o["op"].toString();
 
     if (op == "rename") {
@@ -257,11 +259,29 @@ bool tryStructuredArtworkOp(Project &p, const QJsonObject &o, QJsonValue &out, b
             return true;
         }
         const int id = agentBoundedInt(o["id"], "id", 0, 65535);
-        const auto uses = p.deletionUses(kind, id);
+        if (kind == "categoryIcons") {
+            p.loadCategoryIcons();
+            auto icons = p.categoryIcons()->json();
+            auto custom = icons["custom"].toObject();
+            if (!custom.contains(QString::number(id)))
+                throw Error("Only custom category icons can be deleted");
+            const auto families = icons["families"].toObject();
+            for (const auto &assigned : families)
+                if (assigned.toInt() == id)
+                    throw Error("Unassign the category icon from its promotion families first");
+            custom.remove(QString::number(id));
+            icons["custom"] = custom;
+            p.setCategoryIcons(icons);
+            edited = true;
+            out = true;
+            return true;
+        }
+        const auto engineKind = kind == "encounterPools" ? QString("pools") : kind;
+        const auto uses = p.deletionUses(engineKind, id);
         if (!uses.isEmpty())
             throw Error("Cannot delete " + kind + " " + QString::number(id) +
                         " while referenced by: " + uses.mid(0, 6).join("; "));
-        p.deleteCustomContent(kind, id);
+        p.deleteCustomContent(engineKind, id);
         edited = true;
         out = true;
         return true;
@@ -270,8 +290,12 @@ bool tryStructuredArtworkOp(Project &p, const QJsonObject &o, QJsonValue &out, b
     if (op == "restore") {
         const QString kind = agentReqStr(o, "kind");
         const int id = agentBoundedInt(o["id"], "id", 0, 65535);
-        if (p.contentDeleted(kind, id)) {
-            p.markContentDeleted(kind, id, false);
+        const auto engineKind = kind == "encounterPools" ? QString("pools") : kind;
+        if (kind == "categoryIcons" || (p.contentDeleted(engineKind, id) &&
+            (engineKind == "pools" || kind == "shops" || kind == "attacks")))
+            throw Error("Deleted " + kind + " content cannot be recovered. Recreate the entry instead.");
+        if (p.contentDeleted(engineKind, id)) {
+            p.markContentDeleted(engineKind, id, false);
             edited = true;
             out = QJsonObject{{"kind", kind}, {"id", id}, {"restoredDeleted", true}};
             return true;
@@ -283,8 +307,9 @@ bool tryStructuredArtworkOp(Project &p, const QJsonObject &o, QJsonValue &out, b
             if (id < 0 || id >= p.records(t).size())
                 throw Error("Unknown record ID");
             const auto &rec = p.record(t, id);
-            if (!rec.original.isEmpty())
-                p.replaceBytes(t, id, rec.original);
+            if (rec.original.isEmpty())
+                throw Error("This record has no baseline to restore");
+            p.replaceBytes(t, id, rec.original);
             edited = true;
             out = QJsonObject{{"kind", kind}, {"id", id}, {"restoredBaseline", true}};
             return true;
@@ -301,7 +326,7 @@ bool tryStructuredArtworkOp(Project &p, const QJsonObject &o, QJsonValue &out, b
             const int cls =
                 agentBoundedInt(o["classId"], "classId", 0, p.records(Table::Classes).size() - 1);
             const int variant = o.contains("variant") ? agentBoundedInt(o["variant"], "variant", 0, 1) : 0;
-            out = agentPngJson(p.avatarArtwork()->image(p.classData(), cls, variant), saveFile);
+            out = files.png(p.avatarArtwork()->image(p.classData(), cls, variant), saveFile);
             return true;
         }
         if (kind == "icon") {
@@ -312,7 +337,7 @@ bool tryStructuredArtworkOp(Project &p, const QJsonObject &o, QJsonValue &out, b
             const Table t = tbl == "items" ? Table::Items : Table::Consumables;
             const int id = agentBoundedInt(o["id"], "id", 1, p.records(t).size() - 1);
             const quint16 key = quint16(id) | (t == Table::Consumables ? 0x200 : 0);
-            out = agentPngJson(p.iconArtwork()->image(key), saveFile);
+            out = files.png(p.iconArtwork()->image(key), saveFile);
             return true;
         }
         if (kind == "army") {
@@ -334,20 +359,20 @@ bool tryStructuredArtworkOp(Project &p, const QJsonObject &o, QJsonValue &out, b
                 atlas = agentBoundedInt(o["atlas"], "atlas", 0, 5);
                 model = agentBoundedInt(o["model"], "model", 0, army.sourceCount(atlas) - 1);
             }
-            out = agentPngJson(army.image(atlas, model, pal), saveFile);
+            out = files.png(army.image(atlas, model, pal), saveFile);
             return true;
         }
         if (kind == "categoryIcon") {
             agentRequireRev0(p, op);
             p.loadCategoryIcons();
             const int id = agentBoundedInt(o["id"], "id", 0, 255);
-            out = agentPngJson(p.categoryIcons()->image(id), saveFile);
+            out = files.png(p.categoryIcons()->image(id), saveFile);
             return true;
         }
         if (kind == "campaignBackground") {
             agentRequireRev0(p, op);
             p.loadCampaignMap();
-            out = agentPngJson(
+            out = files.png(
                 CampaignMap::artworkImage(p.campaignMap()->backgroundBytes(),
                                           {CampaignMap::mapWidth, CampaignMap::mapHeight}, 256),
                 saveFile);
@@ -356,7 +381,7 @@ bool tryStructuredArtworkOp(Project &p, const QJsonObject &o, QJsonValue &out, b
         if (kind == "campaignMapPreview") {
             agentRequireRev0(p, op);
             p.loadCampaignMap();
-            out = agentPngJson(p.campaignMap()->renderPreview(), saveFile);
+            out = files.png(p.campaignMap()->renderPreview(), saveFile);
             return true;
         }
         if (kind == "battlefieldPreview") {
@@ -386,7 +411,7 @@ bool tryStructuredArtworkOp(Project &p, const QJsonObject &o, QJsonValue &out, b
             }
             const auto map = ScenarioMap::load(p.rom(), key);
             const auto field = Battlefield::load(p.rom(), key, siteFlags, model);
-            out = agentPngJson(field.render(map.bounds, pixels), saveFile);
+            out = files.png(field.render(map.bounds, pixels), saveFile);
             return true;
         }
         if (kind == "campaignIcon") {
@@ -395,7 +420,7 @@ bool tryStructuredArtworkOp(Project &p, const QJsonObject &o, QJsonValue &out, b
             const int id = agentBoundedInt(o["id"], "id", 0, CampaignMap::iconCapacity - 1);
             const int st = o.contains("state") ? agentBoundedInt(o["state"], "state", 1, 2) : 1;
             const int fr = o.contains("frame") ? agentBoundedInt(o["frame"], "frame", 0, 2) : 0;
-            out = agentPngJson(p.campaignMap()->iconFrame(id, st, fr), saveFile);
+            out = files.png(p.campaignMap()->iconFrame(id, st, fr), saveFile);
             return true;
         }
         throw Error("Unsupported artwork.export kind: " + kind);
@@ -417,7 +442,7 @@ bool tryStructuredArtworkOp(Project &p, const QJsonObject &o, QJsonValue &out, b
             if (restore) {
                 avatars.restore(cls, variant);
             } else {
-                const QImage img = agentLoadPng(o);
+                const QImage img = files.loadPng(o);
                 const auto words = AvatarArtwork::mapImage(
                     img, o["reduceColors"].toBool(true), Qt::black, dither);
                 avatars.setWords(p.classData(), cls, variant, words);
@@ -439,7 +464,7 @@ bool tryStructuredArtworkOp(Project &p, const QJsonObject &o, QJsonValue &out, b
             if (restore) {
                 icons.restore(key);
             } else {
-                const QImage img = agentLoadPng(o);
+                const QImage img = files.loadPng(o);
                 const int alpha =
                     o.contains("alphaThreshold")
                         ? agentBoundedInt(o["alphaThreshold"], "alphaThreshold", 0, 255)
@@ -490,7 +515,7 @@ bool tryStructuredArtworkOp(Project &p, const QJsonObject &o, QJsonValue &out, b
                     return true;
                 }
             }
-            const QImage img = agentLoadPng(o);
+            const QImage img = files.loadPng(o);
             const int pal = o.contains("palette") ? agentBoundedInt(o["palette"], "palette", 0, 15) : 0;
             const int alpha =
                 o.contains("alphaThreshold")
@@ -511,7 +536,7 @@ bool tryStructuredArtworkOp(Project &p, const QJsonObject &o, QJsonValue &out, b
             if (restore)
                 cats.restore(id);
             else
-                cats.setIndices(id, cats.mapImage(agentLoadPng(o)));
+                cats.setIndices(id, cats.mapImage(files.loadPng(o)));
             if (o.contains("assignFamily"))
                 cats.assignFamily(agentBoundedInt(o["assignFamily"], "assignFamily", 1, 65534), id);
             p.setCategoryIcons(cats.json());
@@ -526,7 +551,7 @@ bool tryStructuredArtworkOp(Project &p, const QJsonObject &o, QJsonValue &out, b
             if (restore)
                 cm.restoreBackground();
             else
-                cm.setBackground(CampaignMap::prepareArtwork(agentLoadPng(o), 256, true, dither));
+                cm.setBackground(CampaignMap::prepareArtwork(files.loadPng(o), 256, true, dither));
             p.setCampaignMap(cm.json());
             edited = true;
             out = QJsonObject{{"kind", kind}};
@@ -540,7 +565,7 @@ bool tryStructuredArtworkOp(Project &p, const QJsonObject &o, QJsonValue &out, b
             const int st = o.contains("state") ? agentBoundedInt(o["state"], "state", 1, 2) : 1;
             const int fr = o.contains("frame") ? agentBoundedInt(o["frame"], "frame", 0, 2) : 0;
             cm.setIconFrame(id, st, fr,
-                            CampaignMap::prepareArtwork(agentLoadPng(o), 16, false, dither));
+                            CampaignMap::prepareArtwork(files.loadPng(o), 16, false, dither));
             p.setCampaignMap(cm.json());
             edited = true;
             out = QJsonObject{{"kind", kind}, {"id", id}, {"state", st}, {"frame", fr}};
@@ -570,7 +595,7 @@ bool tryStructuredArtworkOp(Project &p, const QJsonObject &o, QJsonValue &out, b
 
     if (op == "sprite.import") {
         const QString name = agentReqStr(o, "name");
-        auto asset = SpriteAsset::fromImage(name, agentLoadPng(o));
+        auto asset = SpriteAsset::fromImage(name, files.loadPng(o));
         if (o.contains("id") && !o["id"].toString().isEmpty())
             asset.id = o["id"].toString();
         if (o.contains("anchor")) {
@@ -596,7 +621,7 @@ bool tryStructuredArtworkOp(Project &p, const QJsonObject &o, QJsonValue &out, b
         const auto &asset = p.sprites().asset(agentReqStr(o, "id"));
         const int frame =
             o.contains("frame") ? agentBoundedInt(o["frame"], "frame", 0, asset.frames.size() - 1) : 0;
-        auto res = agentPngJson(asset.composite(frame), o["file"].toString());
+        auto res = files.png(asset.composite(frame), o["file"].toString());
         res["id"] = asset.id;
         res["name"] = asset.name;
         res["frame"] = frame;
