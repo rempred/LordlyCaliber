@@ -46,6 +46,185 @@ function exactOwners(owners, symbol) {
     'Missing exact physical owner: ' + symbol);
   }
 }
+function authenticated(root, relative, descriptor) {
+  const bytes = confinedFile(root, relative);
+  requireEvidence((descriptor?.path === undefined || descriptor.path === relative) &&
+    (descriptor?.bytes === undefined || descriptor.bytes === bytes.length) &&
+    digest(bytes) === descriptor?.sha256, 'Changed accepted input: ' + relative);
+  return bytes;
+}
+
+function readBuildInputs(root, state, fresh, build) {
+  const ci = fresh.cInterfaceEvidence;
+  requireEvidence(ci?.cInterfaceContract === 2 && isHash(ci.cInterfaceReportSha256) &&
+    isHash(ci.cInterfaceReportRawSha256) && ci.cInterfaceReportBytes > 0 &&
+    ci.cInterfaceReport === path.join(path.dirname(state.output), 'c-interface-report.json') &&
+    ci.cInterfaceFrontend?.path === 'config/c-interface-frontend.json' &&
+    ['cInterfaceContract', 'cInterfaceReport', 'cInterfaceReportSha256', 'cInterfaceReportRawSha256',
+      'cInterfaceReportBytes', 'cInterfaceFrontend'].every(k => same(ci[k], state[k])), 'Invalid C-interface evidence');
+  authenticated(path.dirname(state.output), 'c-interface-report.json',
+    {bytes: ci.cInterfaceReportBytes, sha256: ci.cInterfaceReportRawSha256});
+  authenticated(root, ci.cInterfaceFrontend.path, ci.cInterfaceFrontend);
+
+  const inputs = build.acceptedInputs;
+  const config = JSON.parse(authenticated(root, 'config/compiler-profiles.json', inputs.compilerProfilesConfig));
+  const matching = JSON.parse(authenticated(root, 'config/matching-c-targets.json', inputs.phase8Config));
+  const profiles = build.compilerProfiles;
+  requireEvidence(config.defaultProfile === 'kmc-o2' && config.profile === 'us-rev0' &&
+    same(Object.keys(config.profiles).sort(), Object.keys(profiles).sort()) &&
+    profiles['kmc-o2']?.sha256 === build.compiler.sha256 &&
+    same(profiles['kmc-o2'].compileFlags, build.compiler.compileFlags), 'Invalid default compiler profile');
+  for (const [id, p] of Object.entries(profiles)) {
+    const spec = config.profiles[id], ido = id === 'ido-5.3-o2-mips2';
+    requireEvidence(['kmc-o2', 'kmc-o0', 'ido-5.3-o2-mips2'].includes(id) && p.id === id &&
+      p.pipeline === (ido ? 'ido-direct-object' : 'kmc-cc1-as') && p.pipeline === spec.pipeline &&
+      p.manifestPath === spec.manifest && isHash(p.manifestSha256) && p.manifestSha256 === spec.manifestSha256 &&
+      isHash(p.sha256) && p.sha256 === spec.executableSha256 && same(p.compileFlags, spec.compileFlags) &&
+      (ido ? isHash(p.objcopySha256) && p.objcopySha256 === spec.objcopySha256 &&
+        p.inputLineEndings === spec.inputLineEndings : p.sha256 === build.compiler.sha256 &&
+        p.compileFlags.includes(id === 'kmc-o0' ? '-O0' : '-O2')), 'Invalid compiler profile: ' + id);
+  }
+  const gnu = inputs.gnuBinutils26;
+  const tools = JSON.parse(authenticated(root, 'config/toolchain.json', {path: gnu.manifestPath, sha256: gnu.manifestSha256}));
+  const provenance = JSON.parse(authenticated(root, 'config/gnu-binutils-2.6-build.json',
+    {path: gnu.buildProvenancePath, sha256: gnu.buildProvenanceSha256}));
+  const assembler = {...gnu, id: tools.id, sourceCommit: tools.sourceCommit,
+    assemblerExecutableSha256: provenance.outputs[tools.tools.assembler].sha256,
+    assemblerFlags: tools.compilerAssemblerFlags};
+  requireEvidence(isHash(assembler.assemblerExecutableSha256) && nonempty(assembler.assemblerFlags),
+    'Missing accepted assembler identity');
+
+  requireEvidence(same(build.outputs.rom, {bytes: state.rom.bytes, sha256: state.rom.sha256}) &&
+    state.rom.path === path.join(state.output, 'phase8.us_rev0.z64'), 'Invalid normalized ROM binding');
+  const rom = authenticated(state.output, 'phase8.us_rev0.z64', build.outputs.rom);
+  const layout = JSON.parse(authenticated(state.output, 'layout.json', build.outputs.layout));
+  const configured = indexed(matching.targets);
+  const physical = new Map(), dataRows = new Map(), auxiliaries = new Map();
+  for (const row of layout.owners) {
+    if (row.matchingCDataKind) {
+      requireEvidence(!dataRows.has(row.index), 'Duplicate data row');
+      dataRows.set(row.index, row);
+    }
+    for (const slice of row.slices) {
+      if (slice.executable) physical.set(slice.romStart, {slice, assemblySymbol: row.assemblySymbol, rowIndex: row.index});
+    }
+  }
+  for (const t of layout.phase8MatchingCTargets) {
+    const config = configured.get(t.symbol), record = physical.get(t.romStart);
+    requireEvidence(config && record && !record.config && record.slice.sectionName === t.sectionName &&
+      (!config.ownerSymbol || config.ownerSymbol === record.assemblySymbol), 'Invalid physical identity: ' + t.symbol);
+    record.config = config;
+  }
+  for (const a of layout.phase8AuxiliarySections) {
+    const occurrences = a.compilerOccurrences;
+    const tableBytes = occurrences?.reduce((sum, o) => sum + o.bytes + (o.paddingBefore?.bytes || 0), 0);
+    auxiliaries.set(a.romStart, {symbol: a.symbol, bytes: a.bytes, occurrences: occurrences?.length || 1,
+      mixed: tableBytes !== undefined && tableBytes + a.trailingPaddingBytes < a.bytes,
+      discarded: a.sourceObjectPrefix?.trailingPaddingBytes || 0});
+  }
+  return {profiles, assembler, physical, configured, dataRows, auxiliaries, rom};
+}
+
+function checkProfile(inputs, target, toolchain, owners) {
+  const first = owners[0], record = inputs.physical.get(first.romStart), config = record?.config;
+  const {compilerProfile: id = 'kmc-o2'} = target;
+  const p = inputs.profiles[id], compiler = toolchain.compiler;
+  requireEvidence(config?.symbol === target.symbol && (config.compilationGroup || config.source === target.source) &&
+    record.rowIndex === first.rowIndex && record.slice.vramStart === first.vramStart &&
+    record.slice.romEndExclusive === first.romEndExclusive && (config.compilerProfile ?? 'kmc-o2') === id &&
+    (config.reviewedPhysicalEntryOffset === undefined || config.reviewedPhysicalEntryOffset === true),
+  'Unbound matching C target: ' + target.symbol);
+  const ido = id === 'ido-5.3-o2-mips2';
+  const {profileId = 'kmc-o2', pipeline = id === 'kmc-o2' ? 'kmc-cc1-as' : undefined} = compiler;
+  requireEvidence(p && profileId === id && pipeline === p.pipeline &&
+    compiler.manifestPath === p.manifestPath && compiler.manifestSha256 === p.manifestSha256 &&
+    compiler.executableSha256 === p.sha256 && same(compiler.flags, p.compileFlags) &&
+    (ido ? compiler.objcopySha256 === p.objcopySha256 && compiler.inputLineEndings === p.inputLineEndings &&
+      toolchain.assembler === null : same(toolchain.assembler, inputs.assembler)),
+  'Invalid target compiler identity: ' + target.symbol);
+  return config;
+}
+
+function dataOwners(inputs, unit, kind) {
+  const section = '.' + kind;
+  let offset = 0, first;
+  return (unit[kind + 'Owners'] || []).map(owner => {
+    const row = inputs.dataRows.get(owner.rowIndex), slice = row?.slices[0];
+    requireEvidence(row?.translationUnitId === unit.id && row.source === unit.source &&
+      row.matchingCDataKind === kind && row.slices.length === 1 && slice.executable === false &&
+      slice.sectionName === owner.sectionName && owner.tuOffset === offset && owner.bytes === row.bytes &&
+      row.bytes > 0 && slice.romStart === row.romStart && slice.romEndExclusive === row.romEndExclusive &&
+      row.romStart >= 0 && row.romEndExclusive === row.romStart + row.bytes && row.romEndExclusive <= inputs.rom.length &&
+      slice.vramStart >= 0x80000000 && slice.vramEndExclusive === slice.vramStart + row.bytes,
+    'Invalid TU data owner: ' + unit.id + section);
+    inputs.dataRows.delete(row.index);
+    first ??= slice;
+    requireEvidence(slice.romStart - offset === first.romStart && slice.vramStart - offset === first.vramStart &&
+      slice.overlayDescriptorId === first.overlayDescriptorId && slice.loadSlabId === first.loadSlabId,
+    'Inconsistent TU data placement: ' + unit.id + section);
+    const payload = inputs.rom.subarray(row.romStart, row.romEndExclusive);
+    const result = {section, offset, start: row.romStart, address: slice.vramStart, size: row.bytes,
+      overlayDescriptorId: slice.overlayDescriptorId, loadSlabId: slice.loadSlabId, sha256: digest(payload)};
+    offset += row.bytes;
+    return result;
+  });
+}
+
+function translationUnits(targets, inputs) {
+  const units = new Map(), sources = new Map();
+  for (const t of targets) {
+    const contract = t.translationUnit;
+    if (!contract) continue;
+    const {memberIndex, memberCount, tuOffset, isLocalFunction, trailingNativeTextTail, ...shared} = contract;
+    let unit = units.get(shared.id);
+    if (!unit) {
+      requireEvidence(!sources.has(t.source), 'Multiple TUs for producer: ' + t.source);
+      sources.set(t.source, shared.id);
+      unit = {shared, memberCount, members: [], dataOwners: dataOwners(inputs, shared, 'data'),
+        rodataOwners: dataOwners(inputs, shared, 'rodata')};
+      units.set(shared.id, unit);
+    }
+    const first = unit.members[0];
+    requireEvidence(shared.source === t.source && shared.compilerProfile === t.compilerProfile &&
+      same(unit.shared, shared) && memberCount === unit.memberCount && Number.isInteger(memberIndex) &&
+      memberIndex >= 0 && memberIndex < memberCount && typeof isLocalFunction === 'boolean' &&
+      Boolean(trailingNativeTextTail) === (shared.tuTextSection === '.text') &&
+      (!first || first.sourceSha256 === t.sourceSha256 && first.sourceClass === t.sourceClass &&
+        same(first.dependencies, t.dependencies) && same(first.compilationInput, t.compilationInput)),
+    'Inconsistent TU producer: ' + t.symbol);
+    unit.members.push(t);
+  }
+  requireEvidence(inputs.dataRows.size === 0, 'Missing TU data row');
+  for (const {shared, members, memberCount} of units.values()) {
+    members.sort((a, b) => a.translationUnit.memberIndex - b.translationUnit.memberIndex);
+    requireEvidence(members.length === memberCount, 'Missing TU member: ' + shared.id);
+    let offset = 0, index = 0;
+    for (const [i, t] of members.entries()) {
+      const u = t.translationUnit, tail = t.tail;
+      requireEvidence(u.memberIndex === i && u.tuOffset === offset && t.functions[0].symbol === t.symbol &&
+        t.functions[0].binding === Number(!u.isLocalFunction), 'Invalid TU member: ' + t.symbol);
+      let size = 0;
+      for (const o of t.owners) {
+        const spec = shared.owners[index++];
+        requireEvidence(spec?.sectionName === o.sectionName && spec.bytes === o.bytes &&
+          spec.tuOffset === offset + size && o.logicalOffset === size, 'Inconsistent TU owner: ' + t.symbol);
+        size += o.bytes;
+      }
+      let cursor = 0;
+      for (const f of t.functions) {
+        requireEvidence(f.offset === cursor && f.bytes > 0, 'Invalid TU function: ' + f.symbol);
+        cursor += f.bytes;
+      }
+      const padding = i === memberCount - 1 ? shared.trailingZeroBytes : 0;
+      requireEvidence(cursor + padding === size && (padding ? tail?.offset === cursor && tail.bytes === padding &&
+        tail.fillByte === 0 && tail.sha256 === digest(Buffer.alloc(padding)) : !tail), 'Invalid TU tail: ' + t.symbol);
+      offset += size;
+    }
+    requireEvidence(index === shared.owners.length && offset === shared.bytes, 'Incomplete TU: ' + shared.id);
+  }
+  return units;
+}
+
 function readAcceptedEvidence(root, stateFile) {
   const reportPaths = [stateFile ? path.resolve(stateFile) : path.join(root, 'build/current/state.json')];
   const raw = [fs.readFileSync(reportPaths[0])];
@@ -72,7 +251,7 @@ function readAcceptedEvidence(root, stateFile) {
   'Missing, changed or unsupported accepted Decomp evidence');
   const linked = indexed(verification.verification.targets), compiled = indexed(fresh.targets);
   requireEvidence(linked.size === compiled.size, 'Fresh/linked target census differs');
-  let build;
+  let build, inputs;
   if (version >= 6) {
     requireEvidence(verification.verification.schemaVersion === version &&
       same(state.buildReport, verification.buildReport) && same(state.buildReport, fresh.buildReport) &&
@@ -96,6 +275,8 @@ function readAcceptedEvidence(root, stateFile) {
       verification.verification.elfRomBinding.bytes === state.rom.bytes,
     'Missing isolated-build acceptance binding');
     reportPaths.push(path.join(state.output, 'build-report.json')); raw.push(bytes);
+    inputs = readBuildInputs(root, state, fresh, build);
+    requireEvidence(inputs.configured.size === compiled.size, 'Configured target census differs');
   }
   const targets = [];
   for (const target of compiled.values()) {
@@ -109,7 +290,7 @@ function readAcceptedEvidence(root, stateFile) {
       sourcePath(dependency.path);
       requireEvidence(isHash(dependency.sha256), 'Missing dependency identity: ' + dependency.path);
     }
-    let functions, owners, provenance;
+    let functions, owners, provenance, metadata;
     if (version === 5) {
       requireEvidence(match.linkEvidence?.fullOwnerExact === true, 'Missing exact linked owner: ' + target.symbol);
       functions = target.textContract?.compilerTextFunctions;
@@ -154,21 +335,39 @@ function readAcceptedEvidence(root, stateFile) {
         same(proof.finalTarget?.textOwners, owners.map(physicalIdentity)),
       'Compiler function/owner census differs: ' + target.symbol);
       const compiler = proof.toolchain?.compiler;
-      requireEvidence(isHash(compiler?.executableSha256) && compiler.executableSha256 === fresh.compilerSha256 &&
-        isHash(compiler.manifestSha256) && nonempty(compiler.flags) &&
-        (version === 7 ? same(compiler.flags, build.compiler.compileFlags) &&
-          isHash(proof.toolchain.assembler?.assemblerExecutableSha256) &&
-          isHash(proof.toolchain.assembler?.manifestSha256) : same(proof.toolchain.assembler, fresh.toolchain)),
-      'Missing compiler identity: ' + target.symbol);
+      if (inputs) {
+        const config = checkProfile(inputs, target, proof.toolchain, owners);
+        const {translationUnit, mode, tail} = proof.textContract;
+        requireEvidence((mode === 'translation-unit') === Boolean(translationUnit) &&
+          config.translationUnit === translationUnit?.id && (!config.compilationGroup ||
+            config.compilationGroup === proof.textContract.producer?.id), 'Invalid producer binding: ' + target.symbol);
+        if (translationUnit) {
+          const contract = proof.textContract.owners;
+          requireEvidence(contract.length === owners.length && owners.every((o, i) => {
+            const row = contract[i];
+            return row.outputSection === o.sectionName && row.logicalOffset === o.logicalOffset &&
+              row.romStart === o.romStart && row.vramStart === o.vramStart && row.bytes === o.bytes &&
+              row.expectedLinkedSha256 === o.linkedSha256;
+          }), 'Invalid TU physical contract: ' + target.symbol);
+        }
+        metadata = {compilerProfile: config.compilerProfile ?? 'kmc-o2',
+          ownerSymbol: config.ownerSymbol ?? target.symbol, reviewedPhysicalEntryOffset: !!config.reviewedPhysicalEntryOffset,
+          translationUnit, tail};
+      } else {
+        requireEvidence(isHash(compiler?.executableSha256) && compiler.executableSha256 === fresh.compilerSha256 &&
+          isHash(compiler.manifestSha256) && nonempty(compiler.flags) && same(proof.toolchain.assembler, fresh.toolchain),
+        'Missing compiler identity: ' + target.symbol);
+      }
       const producer = proof.textContract.producer;
       provenance = {proof: descriptor, compiler, textMode: proof.textContract.mode,
         ...(producer ? {producer: {id: producer.id, mode: producer.mode, source: producer.source, members: producer.members}} : {})};
     }
     requireEvidence(nonempty(functions) && functions.every(f => typeof f.symbol === 'string') && nonempty(owners),
       'Missing compiler function/owner census: ' + target.symbol);
-    targets.push({...target, dependencies, functions, owners, provenance,
+    targets.push({...target, ...metadata, dependencies, functions, owners, provenance,
       linkedTargetSha256: match.linkedTargetSha256});
   }
+  const units = inputs ? translationUnits(targets, inputs) : new Map();
   const bySymbol = new Map(targets.map(t => [t.symbol, t]));
   for (const target of targets) {
     const producer = target.provenance?.producer;
@@ -195,6 +394,8 @@ function readAcceptedEvidence(root, stateFile) {
       requireEvidence(fs.readFileSync(reportPaths[i]).equals(raw[i]), 'Decomp verification changed during read');
   }
   assertStable();
-  return {state, targets, readSource, assertStable};
+  return {state, targets, units, readSource, assertStable, auxiliaries: inputs?.auxiliaries,
+    readProof: t => JSON.parse(authenticated(state.output, t.provenance.proof.path, t.provenance.proof)),
+    readWord: start => inputs.rom.readUInt32BE(start)};
 }
 module.exports = {readAcceptedEvidence, sourcePath, digest, same};
