@@ -1,4 +1,6 @@
 #include "app/attack_caption_editor.h"
+#include "app/attack_caption_codec.h"
+#include "app/attack_catalog_model.h"
 #include "app/content_refresh.h"
 #include "app/sprite_editor.h"
 #include <QCheckBox>
@@ -16,24 +18,14 @@
 #include <QVBoxLayout>
 namespace lordly {
 namespace {
-QVector<QColor> colors() {
-    return {Qt::transparent, Qt::black, QColor("#789880"), QColor("#ccffcc")};
-}
-QImage picture(const QByteArray &pixels) {
-    const auto palette = colors();
-    QImage image(90, 15, QImage::Format_ARGB32);
-    for (int y = 0; y < 15; ++y)
-        for (int x = 0; x < 90; ++x)
-            image.setPixelColor(x, y, palette.at(u8(pixels, y * 90 + x)));
-    return image;
-}
 class CaptionChange : public DomainUndoCommand {
     Project *p_;
     QJsonObject before_, after_;
 
   public:
     CaptionChange(Project *p, const QJsonObject &after, const QString &name)
-        : DomainUndoCommand(name, Domain::Attacks), p_(p), before_(p->attacks()->json()), after_(after) {}
+        : DomainUndoCommand(name, Domain::Attacks), p_(p), before_(p->attacks()->json()),
+          after_(after) {}
     void undo() override {
         p_->setAttacks(before_);
     }
@@ -73,15 +65,16 @@ AttackCaptionEditor::AttackCaptionEditor(Project *p, QUndoStack *undo,
     };
     button("Open attack", "captionOpenAttack", [this] { emit openAttack(selected_); });
     button("Generate from attack name", "captionGenerate", [this] {
-        auto data = *project_->attacks();
-        auto a = data.entry(selected_);
-        a.caption = data.generateCaption(a.name);
-        data.set(selected_, a);
-        publish(data, "Generate attack caption");
+        auto attacks = *project_->attacks();
+        auto a = attacks.entry(selected_);
+        a.caption = attacks.generateCaption(a.name);
+        attacks.set(selected_, a);
+        publish(attacks, "Generate attack caption");
     });
-    findChild<QPushButton *>("captionGenerate")->setToolTip(
-        "Uses lettering from the original battle artwork. Symbols absent from that artwork "
-        "are adapted from the ROM font to the battle lettering's height and outline.");
+    findChild<QPushButton *>("captionGenerate")
+        ->setToolTip(
+            "Uses lettering from the original battle artwork. Symbols absent from that artwork "
+            "are adapted from the ROM font to the battle lettering's height and outline.");
     button("Import PNG…", "captionImport", [this] {
         auto path = QFileDialog::getOpenFileName(this, "Import 90×15 caption", {}, "PNG (*.png)");
         if (!path.isEmpty())
@@ -95,9 +88,9 @@ AttackCaptionEditor::AttackCaptionEditor(Project *p, QUndoStack *undo,
             exportImage(path);
     });
     button("Restore loaded artwork", "captionRestore", [this] {
-        auto data = *project_->attacks();
-        data.restoreCaption(selected_);
-        publish(data, "Restore attack caption");
+        auto attacks = *project_->attacks();
+        attacks.restoreCaption(selected_);
+        publish(attacks, "Restore attack caption");
     });
     info_ = new QLabel;
     info_->setWordWrap(true);
@@ -144,11 +137,11 @@ AttackCaptionEditor::AttackCaptionEditor(Project *p, QUndoStack *undo,
     connect(canvas_, &SpriteCanvas::indicesCommitted, this,
             [this](const QByteArray &pixels, QPoint) {
                 guarded([&] {
-                    auto data = *project_->attacks();
-                    auto a = data.entry(selected_);
+                    auto attacks = *project_->attacks();
+                    auto a = attacks.entry(selected_);
                     a.caption = pixels;
-                    data.set(selected_, a);
-                    publish(data, "Paint attack caption");
+                    attacks.set(selected_, a);
+                    publish(attacks, "Paint attack caption");
                 });
             });
     connect(list_, &QListWidget::currentRowChanged, this, [this](int row) {
@@ -162,10 +155,11 @@ AttackCaptionEditor::AttackCaptionEditor(Project *p, QUndoStack *undo,
             list_->item(i)->setHidden(
                 !list_->item(i)->text().contains(search_->text(), Qt::CaseInsensitive));
     });
-    watchContentChanges(undo_, this, [this] {
-        refresh();
-        changed_();
-    });
+    watchProjectChanges(undo_, this, Domain::Attacks | Domain::Names,
+                        [this](const ProjectChangeSet &) {
+                            refresh();
+                            changed_();
+                        });
     refresh();
 }
 void AttackCaptionEditor::guarded(const std::function<void()> &call) {
@@ -175,22 +169,26 @@ void AttackCaptionEditor::guarded(const std::function<void()> &call) {
         QMessageBox::warning(this, "Attack names", e.what());
     }
 }
-void AttackCaptionEditor::publish(const AttackData &data, const QString &name) {
-    if (data.json() != project_->attacks()->json())
-        undo_->push(new CaptionChange(project_, data.json(), name));
+void AttackCaptionEditor::publish(const AttackData &attacks, const QString &name) {
+    if (attacks.json() != project_->attacks()->json())
+        undo_->push(new CaptionChange(project_, attacks.json(), name));
 }
 void AttackCaptionEditor::refresh() {
     refreshing_ = true;
     list_->clear();
-    const auto &data = *project_->attacks();
-    selected_ = qBound(1, selected_, int(data.entries().size() - 1));
-    for (int i = 1; i < data.entries().size(); ++i) {
+    const auto &attacks = *project_->attacks();
+    selected_ = qBound(1, selected_, int(attacks.entries().size() - 1));
+
+    const auto ids = AttackCatalogModel(*project_).ids(AttackCatalogModel::EditableCaptions);
+    if (!ids.contains(selected_))
+        selected_ = ids.value(0);
+    for (int i : ids) {
         auto item = new QListWidgetItem(
-            QString("%1 · %2").arg(i).arg(AttackData::displayName(data.entry(i))), list_);
+            QString("%1 · %2").arg(i).arg(AttackData::displayName(attacks.entry(i))), list_);
         item->setData(Qt::UserRole, i);
         item->setHidden(!item->text().contains(search_->text(), Qt::CaseInsensitive));
     }
-    list_->setCurrentRow(selected_ - 1);
+    list_->setCurrentRow(ids.indexOf(selected_));
     refreshing_ = false;
     showCaption();
 }
@@ -200,52 +198,35 @@ void AttackCaptionEditor::selectAttack(int id) {
     refresh();
 }
 void AttackCaptionEditor::showCaption() {
-    const auto &data = *project_->attacks();
-    const auto &a = data.entry(selected_);
-    const auto pixels = data.captionPixels(selected_);
-    auto canvasPalette = colors();
+    const auto &attacks = *project_->attacks();
+    const auto &a = attacks.entry(selected_);
+    const auto pixels = attacks.captionPixels(selected_);
+    auto canvasPalette = AttackCaptionCodec::palette();
     canvasPalette.resize(256); // Shared indexed canvas uses a byte-sized lookup table.
     canvas_->setIndexedAsset(QString("attack-caption-%1").arg(selected_), {90, 15}, pixels,
                              canvasPalette, 0);
-    preview_->setPixmap(QPixmap::fromImage(picture(pixels)).scaled(360, 60));
-    info_->setText(AttackData::isTemplate(a.behavior)
-                       ? "Spell arrays display the resolved spell's caption. Edit that spell's "
-                         "artwork to change its battle name."
-                       : QString("90 × 15 pixels · Four native shades · %1. Preview tint is green; battle tint follows "
-                                 "the attack's element. PNG imports must be 90 × 15; opaque colors "
-                                 "are reduced to the three native shades.")
-                             .arg(a.caption.isEmpty() ? "Loaded artwork" : "Independent artwork"));
-    if (u8(a.data,0)<2)
-        info_->setText(info_->text()+" With battle animations enabled, this physical attack does not display a name caption. Its artwork appears in the action log when animations are disabled.");
+    preview_->setPixmap(QPixmap::fromImage(AttackCaptionCodec::render(pixels)).scaled(360, 60));
+
+    info_->setText(
+        QString(
+            "90 × 15 pixels · Four native shades · %1. Preview tint is green; battle tint follows "
+            "the attack's element. PNG imports must be 90 × 15; opaque colors "
+            "are reduced to the three native shades.")
+            .arg(a.caption.isEmpty() ? "Loaded artwork" : "Independent artwork"));
+    if (u8(a.data, 0) < 2)
+        info_->setText(
+            info_->text() +
+            " With battle animations enabled, this physical attack does not display a name "
+            "caption. Its artwork appears in the action log when animations are disabled.");
 }
 void AttackCaptionEditor::importImage(const QImage &image) {
-    if (image.isNull() || image.size() != QSize(90, 15))
-        throw Error("Import a 90 × 15 PNG");
-    auto data = *project_->attacks();
-    auto a = data.entry(selected_);
-    a.caption = QByteArray(1350, 0);
-    const auto palette = colors();
-    for (int y = 0; y < 15; ++y)
-        for (int x = 0; x < 90; ++x) {
-            const auto c = image.pixelColor(x, y);
-            int best = 0, score = INT_MAX;
-            if (c.alpha() >= 128)
-                for (int i = 1; i < 4; ++i) {
-                    const int d = qAbs(c.red() - palette[i].red()) +
-                                  qAbs(c.green() - palette[i].green()) +
-                                  qAbs(c.blue() - palette[i].blue());
-                    if (d < score) {
-                        score = d;
-                        best = i;
-                    }
-                }
-            a.caption[y * 90 + x] = char(best);
-        }
-    data.set(selected_, a);
-    publish(data, "Import attack caption");
+    auto attacks = *project_->attacks();
+    AttackCaptionCodec::importImage(attacks, selected_, image);
+    publish(attacks, "Import attack caption");
 }
 void AttackCaptionEditor::exportImage(const QString &path) const {
-    if (!picture(project_->attacks()->captionPixels(selected_)).save(path, "PNG"))
+    if (!AttackCaptionCodec::render(project_->attacks()->captionPixels(selected_))
+             .save(path, "PNG"))
         throw Error("Could not save the caption PNG");
 }
 } // namespace lordly

@@ -1,11 +1,7 @@
 #pragma once
-#include "app/effect_artwork.h"
 #include "engine/project.h"
-#include <QElapsedTimer>
 #include <QWidget>
-#include <atomic>
 #include <functional>
-#include <memory>
 class QUndoStack;
 class QListWidget;
 class QLineEdit;
@@ -16,17 +12,18 @@ class QTableWidget;
 class QCheckBox;
 class QPushButton;
 class QShowEvent;
-class QHideEvent;
-class QResizeEvent;
-class QTimer;
+class QVBoxLayout;
+class QTableView;
+class QSplitter;
+class QStackedLayout;
 namespace lordly {
 class DescriptionPanel;
-class SoundOutput;
+class AttackUsageModel;
+class EffectPreviewWidget;
 class AttackEditor : public QWidget {
     Q_OBJECT
   public:
     AttackEditor(Project *, QUndoStack *, std::function<void()>, QWidget *parent = nullptr);
-    ~AttackEditor() override;
     void selectAttack(int);
   signals:
     void editCaption(int attackId);
@@ -34,29 +31,17 @@ class AttackEditor : public QWidget {
 
   protected:
     void showEvent(QShowEvent *) override;
-    void hideEvent(QHideEvent *) override;
-    void resizeEvent(QResizeEvent *) override;
 
   private:
-    struct EffectStageKey {
-        int id = -1, classId = -1, animation = -1;
-        int targetPattern = 0, targetSide = 0, strikeCount = 0;
-        quint8 d0 = 0, d3 = 0;
-        bool enemy = false, templ = false;
-        AttackVisual visual;
-        bool operator==(const EffectStageKey &) const = default;
-    };
+    void buildRules(QVBoxLayout *);
+    void showRules(const Attack &);
+    void buildPresentation(QSplitter *);
+    void showPresentation(int id);
     void refresh();
     void filter();
     void showAttack();
     void updateEffectStage();
     void updateMotionSummary();
-    void showEffectFrame();
-    void startEffectPlayback();
-    void pauseEffectPlayback();
-    int currentEffectTick() const;
-    qint64 effectPlaybackPosition() const;
-    qint64 effectPlaybackDuration() const;
     void edit(const QString &, const std::function<void(Attack &)> &);
     void publish(const AttackData &, const QString &);
     void rename();
@@ -64,8 +49,7 @@ class AttackEditor : public QWidget {
     void showUsers();
     void assignClass();
     void preview();
-    void editEffect();
-    void composeEffect();
+    void openPresentation(bool compose);
     int selected() const;
     Project *project_;
     QUndoStack *undo_;
@@ -78,30 +62,20 @@ class AttackEditor : public QWidget {
         *nativeStatus_, *nativeAfter_, *advanced_, *notice_, *playback_;
     QLabel *bannerPreview_ = nullptr, *bannerStatus_ = nullptr, *effectSummary_ = nullptr;
     DescriptionPanel *descriptionPanel_ = nullptr;
-    QLabel *effectPreview_ = nullptr, *effectFramePos_ = nullptr, *motionSummary_ = nullptr;
+    QLabel *motionSummary_ = nullptr;
+    EffectPreviewWidget *stage_;
+    QStackedLayout *pages_;
     QPushButton *resetCaption_ = nullptr, *resetEffect_ = nullptr, *composeEffect_ = nullptr;
-    QPushButton *editEffectButton_ = nullptr, *effectPlay_ = nullptr, *effectStep_ = nullptr;
-    QCheckBox *effectLoop_ = nullptr, *effectSound_ = nullptr;
-    SoundOutput *effectSoundOutput_ = nullptr;
-    QTimer *effectTimer_ = nullptr;
-    QElapsedTimer effectClock_;
-    QVector<QImage> effectClip_;
-    QVector<int> effectHolds_;
-    QVector<AudioCue> effectCues_;
-    QByteArray effectSoundTrack_;
-    int effectClipTicks_ = 0, effectGeneration_ = 0;
-    qint64 effectPausedMs_ = 0, effectSoundOffsetMs_ = 0;
-    bool effectPlaying_ = false, effectEnemyView_ = false, effectSoundReady_ = false;
-    bool effectSoundPreparing_ = false, effectPlayRequested_ = false;
-    bool effectSoundPlaying_ = false, effectRestartOnPlay_ = false;
-    EffectStageKey effectStageKey_;
-    std::shared_ptr<std::atomic_bool> effectCancel_;
+    QPushButton *editEffectButton_ = nullptr;
     QWidget *details_, *effectPanel_, *amountPanel_, *conditionPanel_, *afterPanel_, *strikePanel_;
     QComboBox *element_, *effect_, *calculation_, *side_, *pattern_, *status_, *condition_, *after_,
         *basis_, *previewClass_, *playbackMode_;
     QSpinBox *power_, *chance_, *afterPercent_, *strikeCount_;
     QVector<QCheckBox *> cells_;
-    QTableWidget *users_, *spellLinks_;
+
+    QTableView *users_;
+    AttackUsageModel *usage_;
+    QTableWidget *spellLinks_;
     QWidget *spellPanel_;
 };
 } // namespace lordly

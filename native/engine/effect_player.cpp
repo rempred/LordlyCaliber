@@ -35,7 +35,11 @@ void EffectPlayer::start(int effect, const Scene &scene) {
         scene.targetHeight < 0 || scene.targetHeight > 1024 || scene.targetCount < 1 ||
         scene.targetCount > 5 || scene.strikeCount < 0 || scene.strikeCount > AttackData::maximumStrikes ||
         scene.fixedTargetCell < -1 || scene.fixedTargetCell >= 9 ||
-        (scene.fixedTargetCell >= 0 && scene.targetCount != 1))
+        (scene.fixedTargetCell >= 0 && scene.targetCount != 1) ||
+        (!scene.targetCells.isEmpty() &&
+         (scene.fixedTargetCell >= 0 || scene.targetCells.size() != scene.targetCount ||
+          std::any_of(scene.targetCells.cbegin(), scene.targetCells.cend(),
+                      [](int cell) { return cell < 0 || cell >= 9; }))))
         throw Error("Invalid effect preview actors");
     scene_ = scene;
     if (!scene_.bodyAnimations)
@@ -246,7 +250,9 @@ void EffectPlayer::start(int effect, const Scene &scene) {
     // This neutral full formation never changes the attack's damage targets.
     const int targets = scene.retailSixStrikes ? 6 : scene.strikeCount ? scene.strikeCount : scene.targetCount;
     for (int i = 0; i < targets; ++i) {
-        const int cell = scene.fixedTargetCell >= 0 ? scene.fixedTargetCell : i % scene.targetCount;
+        const int slot = i % scene.targetCount;
+        const int cell = scene.fixedTargetCell >= 0 ? scene.fixedTargetCell
+                         : scene.targetCells.isEmpty() ? slot : scene.targetCells[slot];
         m.byte(inputs + 20 + i, quint8(targetBase + cell));
         m.byte(inputs + 40 + i, scene.strikeCount ? 0 : quint8(targetBase + cell));
     }
@@ -273,8 +279,12 @@ void EffectPlayer::start(int effect, const Scene &scene) {
         const auto a = battle + 0x1c4 + i * 0xf8;
         const int cell = i % 9, row = cell / 3, col = cell % 3;
         const bool caster = i == sourceBase;
-        const bool fixedFormation = scene.fixedTargetCell >= 0 && i / 9 == targetBase / 9;
-        const bool occupied = caster || (fixedFormation ? cell == scene.fixedTargetCell : cell < 5);
+        const bool targetSide = i / 9 == targetBase / 9;
+        const bool occupied = caster || (targetSide && scene.fixedTargetCell >= 0
+                                            ? cell == scene.fixedTargetCell
+                                        : targetSide && !scene.targetCells.isEmpty()
+                                            ? scene.targetCells.contains(cell)
+                                            : cell < 5);
         const int classId = occupied ? (caster ? scene.sourceClass : scene.targetClass) : 0;
         m.word(a + 0x48, classId);
         m.word(a + 0x4c, occupied ? (caster ? scene_.sourceCurrentClass : scene_.targetCurrentClass) : 0);

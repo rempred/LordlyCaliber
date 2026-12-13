@@ -1,21 +1,28 @@
 #pragma once
 #include "engine/audio_cues.h"
 #include "engine/project.h"
-#include <QDialog>
+#include <QWidget>
 class QTreeWidget;
 class QComboBox;
 class QLabel;
 class QPushButton;
 namespace lordly {
 class AudioCueView;
-class AttackAudioEditor : public QDialog {
+class AttackAudioEditor : public QWidget {
+    Q_OBJECT
   public:
     AttackAudioEditor(Project *, int attack, const AttackVisual &, QWidget *parent = nullptr);
     AttackAudio audio() const {
         return audio_;
     }
+    void syncVisual(const AttackVisual &);
+    void stopAudition();
     void setAudio(const AttackAudio &);
     void importWav(const QString &, bool replace = false);
+
+  signals:
+    void audioEdited();
+    void auditionStarted();
 
   private:
     void refresh();

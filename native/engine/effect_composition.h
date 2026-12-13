@@ -13,6 +13,11 @@ struct EffectPiece {
     bool operator==(const EffectPiece &) const = default;
 };
 struct EffectComposition {
+    static constexpr int maxPieces = 24, maxTicks = 300;
+    static constexpr qint64 maxSourcePixels = 4 * 1024 * 1024;
+    static constexpr qint64 maxRenderedPixels = 16 * 1024 * 1024;
+    qint64 sourcePixels() const;
+    qint64 renderedPixels() const { return qint64(size.width()) * size.height() * duration; }
     QString id = SpriteLibrary::newId(), name = "New effect";
     QSize size{128, 128};
     int duration = 90;

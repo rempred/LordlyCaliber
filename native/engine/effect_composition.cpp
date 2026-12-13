@@ -17,23 +17,27 @@ int number(const QJsonObject &o, const char *field, int fallback) {
     return v.toInt();
 }
 } // namespace
+qint64 EffectComposition::sourcePixels() const {
+    qint64 total = 0;
+    for (const auto &piece : pieces)
+        total += piece.artwork.pixels();
+    return total;
+}
 void EffectComposition::validate() const {
     if (id.isEmpty() || id.size() > 120 || name.trimmed().isEmpty() || name.size() > 120 ||
         size.width() < 1 || size.height() < 1 || size.width() > 256 || size.height() > 240 ||
-        duration < 1 || duration > 300 || pieces.size() > 24 || placement < 0 || placement > 3)
+        duration < 1 || duration > maxTicks || pieces.size() > maxPieces || placement < 0 || placement > 3)
         throw Error(
             "Effects support 24 pieces, a canvas up to 256 × 240, and 300 ticks (10 seconds)");
-    if (qint64(size.width()) * size.height() * duration > 16 * 1024 * 1024)
+    if (renderedPixels() > maxRenderedPixels)
         throw Error("This canvas and duration exceed 16 million frame pixels. Reduce the canvas or "
                     "duration.");
     QSet<QString> ids;
-    quint64 pixels = 0;
     for (const auto &p : pieces) {
         p.artwork.validate();
-        pixels += p.artwork.pixels();
         if (p.id.isEmpty() || p.id.size() > 120 || ids.contains(p.id) ||
             p.name.trimmed().isEmpty() || p.name.size() > 120 || p.start < 0 || p.start > 299 ||
-            p.duration < 1 || p.duration > 300 || p.start + p.duration > duration ||
+            p.duration < 1 || p.duration > maxTicks || p.start + p.duration > duration ||
             p.fromScale < 1 || p.fromScale > 400 || p.toScale < 1 || p.toScale > 400 ||
             p.fromAngle < -1080 || p.fromAngle > 1080 || p.toAngle < -1080 || p.toAngle > 1080 ||
             p.fromOpacity < 0 || p.fromOpacity > 100 || p.toOpacity < 0 || p.toOpacity > 100 ||
@@ -44,7 +48,7 @@ void EffectComposition::validate() const {
                         "duration.");
         ids.insert(p.id);
     }
-    if (pixels > 4 * 1024 * 1024)
+    if (sourcePixels() > maxSourcePixels)
         throw Error("Effect source artwork exceeds four million pixels");
 }
 QImage EffectComposition::render(int tick) const {
@@ -118,7 +122,7 @@ QJsonObject EffectComposition::json() const {
             {"pieces", list}};
 }
 EffectComposition EffectComposition::fromJson(const QJsonObject &o) {
-    if (number(o, "version", 0) != 1 || !o["pieces"].isArray() || o["pieces"].toArray().size() > 24)
+    if (number(o, "version", 0) != 1 || !o["pieces"].isArray() || o["pieces"].toArray().size() > maxPieces)
         throw Error("Unsupported effect composition");
     EffectComposition result;
     result.id = o["id"].toString();

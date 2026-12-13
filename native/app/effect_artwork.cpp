@@ -32,7 +32,7 @@ bool usesRetailSixStrikes(const Attack &attack, int pattern) {
     return !attack.targetPattern && !attack.targetSide && (pattern == 9 || pattern == 10);
 }
 bool effectTargetsAllies(const Attack &attack) {
-    const int main = u8(attack.data, 7), spell = EffectPlayer::retailEffect(attack.animation);
+    const int main = u8(attack.data, 3), spell = EffectPlayer::retailEffect(attack.animation);
     return attack.targetPattern == 9 || attack.targetSide >= 2 ||
            (!attack.targetSide &&
             (attack.targetPattern ? (main == 2 || main == 5 || main == 6 || main == 11)
@@ -124,7 +124,7 @@ QMap<int, QString> effectNames(const Rom &rom) {
     for (int i = 0; i <= 132; ++i) names[i] = QString("Effect ID %1").arg(i);
     for (int i = 1; i < 159; ++i) {
         const auto &a = data.entry(i);
-        if (u8(a.data, 0) >= 2 && !AttackData::isTemplate(i))
+        if (u8(a.data, 0) >= 2 && !AttackData::isTemplate(a.behavior))
             names[EffectPlayer::retailEffect(i)] = AttackData::displayName(a);
     }
     return names;

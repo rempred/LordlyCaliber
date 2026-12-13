@@ -25,8 +25,9 @@ class EffectPlayer {
         int sourceCurrentClass = -1, targetCurrentClass = -1;
         BodyAnimationData::Pointer bodyAnimations;
         bool allies = false;
-        bool enemyCaster = true; // Native actor slots 0–8 have opponent flag 0x100.
+        bool enemyCaster = true; // Native actor slots 0 through 8 have opponent flag 0x100.
         int fixedTargetCell = -1; // A single supplied actor in the target army's 3 × 3 grid.
+        QVector<int> targetCells; // Optional explicit sample slots in visual playback order.
         bool retailSixStrikes = false; // Supply six entries to the original effect controller.
     };
     explicit EffectPlayer(const Rom &);

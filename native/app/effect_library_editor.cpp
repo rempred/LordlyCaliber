@@ -1,7 +1,8 @@
+#include "app/effect_preview_widget.h"
+#include "app/attack_catalog_model.h"
 #include "app/effect_library_editor.h"
-#include "app/attack_effect_assignment.h"
+#include "app/attack_controls.h"
 #include "engine/attack_data.h"
-#include <QCheckBox>
 #include <QInputDialog>
 #include "app/content_refresh.h"
 #include "app/effect_composer.h"
@@ -10,7 +11,6 @@
 #include "engine/image_colors.h"
 #include <QFileDialog>
 #include <QFileInfo>
-#include <QFutureWatcher>
 #include <QLabel>
 #include <QLineEdit>
 #include <QListWidget>
@@ -20,20 +20,11 @@
 #include <QShowEvent>
 #include <QSignalBlocker>
 #include <QSplitter>
-#include <QTimer>
 #include <QVBoxLayout>
-#include <QtConcurrent>
 #include <algorithm>
 #include <cmath>
 namespace lordly {
-namespace {
-QLabel *note(const QString &text, QLayout *layout) {
-    auto label = new QLabel(text);
-    label->setWordWrap(true);
-    layout->addWidget(label);
-    return label;
-}
-}
+using attack_controls::note;
 EffectLibraryEditor::EffectLibraryEditor(Project *project, QUndoStack *undo,
     std::function<void()> changed, QWidget *parent, bool picker) : QWidget(parent), project_(project), undo_(undo), picker_(picker) {
     setObjectName("effectLibrary");
@@ -109,18 +100,13 @@ EffectLibraryEditor::EffectLibraryEditor(Project *project, QUndoStack *undo,
     content->addLayout(views, 2);
     auto scene = new QVBoxLayout;
     views->addLayout(scene, 2);
-    preview_ = new QLabel("Choose an effect");
-    preview_->setObjectName("effectLibraryPreview");
-    preview_->setAlignment(Qt::AlignCenter);
-    preview_->setMinimumSize(320, 240);
-    preview_->setStyleSheet("background:#242932;color:#f5e8cc;");
-    scene->addWidget(preview_, 1);
+
+    stage_=new EffectPreviewWidget(project_,EffectPreviewWidget::Library);
+    scene->addWidget(stage_,1);
+    connect(stage_,&EffectPreviewWidget::stageChanged,this,&EffectLibraryEditor::clearArtwork);
+    connect(stage_->controller(), &EffectPlaybackController::clipReady, this, &EffectLibraryEditor::populateArtwork);
     auto playback = new QHBoxLayout;
     scene->addLayout(playback);
-    play_ = new QPushButton("Play");
-    play_->setObjectName("effectLibraryPlay");
-    loop_ = new QCheckBox("Loop");loop_->setObjectName("effectLibraryLoop");
-    playback->addWidget(play_); playback->addWidget(loop_); playback->addStretch();
     auto exportSequenceButton = new QPushButton("Export sequence…");
     exportSequenceButton->setObjectName("effectLibraryExportSequence");
     exportSequenceButton->setEnabled(false);
@@ -146,15 +132,6 @@ EffectLibraryEditor::EffectLibraryEditor(Project *project, QUndoStack *undo,
             });
         });
     }
-    connect(play_, &QPushButton::clicked, this, [this] {
-        if (playing_) pausedMs_ += clock_.elapsed();
-        else {
-            if (pausedMs_ * 30 / 1000 >= clip_.ticks - 1) pausedMs_ = 0;
-            clock_.restart();
-        }
-        playing_ = !playing_; play_->setText(playing_ ? "Pause" : "Play");showFrame();
-    });
-
     auto piece = new QVBoxLayout;
     views->addLayout(piece, 1);
     piecePreview_ = new QLabel;
@@ -206,12 +183,8 @@ EffectLibraryEditor::EffectLibraryEditor(Project *project, QUndoStack *undo,
         refreshPiece();
         changed();
     });
-    auto timer = new QTimer(this);
-    connect(timer, &QTimer::timeout, this, [this] { if (isVisible()) showFrame(); });
-    timer->start(33);
     refreshSources(); refreshPiece();
 }
-EffectLibraryEditor::~EffectLibraryEditor() { if (canceled_) canceled_->store(true); }
 void EffectLibraryEditor::showEvent(QShowEvent *event) { QWidget::showEvent(event); loadSelection(); }
 void EffectLibraryEditor::refreshSources() {
     const auto savedSelection = sources_->currentItem() ? sources_->currentItem()->data(Qt::UserRole+1).toString() : QString();
@@ -230,9 +203,9 @@ void EffectLibraryEditor::refreshSources() {
         };
         for (auto it = names.begin(); it != names.end(); ++it)
             add(it.key(), QString("%1 · Effect %2").arg(it.value()).arg(it.key()));
-        for (int id = 1; id < project_->attacks()->entries().size(); ++id) {
+
+        for (int id : AttackCatalogModel(*project_).ids(AttackCatalogModel::EditedEffects)) {
             const auto &a = project_->attacks()->entry(id);
-            if (a.visual.modified() && canAssignAttackEffect(*project_, id))
                 add(1000 + id, QString("%1 · Edited attack %2").arg(AttackData::displayName(a)).arg(id));
         }
         sources_->setCurrentRow(8);
@@ -273,7 +246,7 @@ void EffectLibraryEditor::compose(bool fromPiece, bool editSaved) {
     EffectComposition composition;
     if(editSaved)composition=EffectComposition::fromAsset(project_->sprites().asset(sources_->currentItem()->data(Qt::UserRole+1).toString()));
     EffectComposer dialog(project_,composition,this,true);
-    if(fromPiece)dialog.addPiece(selectedPiece());
+    if(fromPiece && !dialog.addPiece(selectedPiece())) return;
     if(dialog.exec()!=QDialog::Accepted)return;
     const auto asset=dialog.asset();auto library=project_->sprites();library.replace(asset);
     undo_->push(new SpriteLibraryCommand(project_,"Save composed effect",std::move(library)));
@@ -294,28 +267,31 @@ void EffectLibraryEditor::loadSelection() {
         visual = a.visual;
         inherited = EffectPlayer::retailEffect(a.animation);
     }
-    if (requested_ == id && visual_ == visual) return;
-    requested_ = id; visual_ = visual; sourceName_ = item->text();
-    if (canceled_) canceled_->store(true);
-    canceled_ = std::make_shared<std::atomic_bool>(false);
-    const auto cancel = canceled_;
-    const int generation = ++generation_;
-    clip_ = {};
+
+    sourceName_=item->text();
+    if(id<1000 && requested_==id && visual_==visual) return;
+    requested_ = id;
+    visual_ = visual;
+    if(id>=1000) {
+        stage_->setAttack(id-1000,2,visual);
+        return;
+    }
+    stage_->setSource(visual,inherited);
+}
+void EffectLibraryEditor::clearArtwork() {
     images_.clear();
     pieces_->clear();
     savedId_.clear();
     rendered_.reset();
     findChild<QPushButton *>("effectLibraryExportSequence")->setEnabled(false);
-    refreshPiece(); preview_->setText("Preparing effect and artwork…");
-    play_->setEnabled(false); playing_ = false; pausedMs_ = 0;
+
+    refreshPiece();
     notice_->clear();
-    const auto rom = project_->rom();
-    auto watcher = new QFutureWatcher<EffectClip>(this);
-    connect(watcher, &QFutureWatcher<EffectClip>::finished, this, [this, watcher, generation] {
-        const auto result = watcher->result(); watcher->deleteLater();
-        if (generation != generation_) return;
-        if (!result.error.isEmpty()) { preview_->setText(result.error); requested_ = -1; return; }
-        clip_ = result;
+
+}
+void EffectLibraryEditor::populateArtwork() {
+    const auto &clip_ = stage_->controller()->clip();
+    if (!clip_.error.isEmpty()) { requested_=-1; return; }
         findChild<QPushButton *>("effectLibraryExportSequence")
             ->setEnabled(!clip_.images.isEmpty());
         if (visual_.frames) {
@@ -367,33 +343,6 @@ void EffectLibraryEditor::loadSelection() {
         if (!images_.isEmpty()) pieces_->setCurrentRow(0);
         else
             notice_->setText("No visible artwork was produced by this effect.");
-        playing_ = !clip_.images.isEmpty(); play_->setEnabled(playing_); play_->setText("Pause");
-        clock_.restart(); showFrame();
-    });
-    bool allies = (inherited >= 32 && inherited <= 35) || inherited == 103;
-    int targetCount = 5;
-    if (requested_ >= 1000) {
-        const auto &attack = project_->attacks()->entry(requested_ - 1000);
-        allies = effectTargetsAllies(attack);
-        if (attack.targetPattern == 9 || attack.targetSide == 3 || attack.targetPattern == 1) targetCount = 1;
-    }
-    watcher->setFuture(QtConcurrent::run([rom, visual, inherited, cancel, allies, targetCount] {
-        EffectPlayer::Scene scene; scene.enemyCaster = false;
-        scene.allies = allies; scene.targetCount = targetCount;
-        return renderEffectClip(rom, visual, inherited, scene, cancel);
-    }));
-}
-void EffectLibraryEditor::showFrame() {
-    if (clip_.ticks <= 0 || clip_.images.isEmpty()) return;
-    const auto elapsed = (pausedMs_ + (playing_ ? clock_.elapsed() : 0)) * 30 / 1000;
-    if (playing_ && !loop_->isChecked() && elapsed >= clip_.ticks) {
-        pausedMs_ = (qint64(clip_.ticks) * 1000 + 29) / 30;
-        playing_ = false;play_->setText("Play");
-    }
-    int tick = loop_->isChecked() ? int(elapsed % clip_.ticks) : int(qMin<qint64>(elapsed,clip_.ticks-1)), index = 0;
-    while (index + 1 < clip_.holds.size() && tick >= clip_.holds[index]) tick -= clip_.holds[index++];
-    preview_->setPixmap(QPixmap::fromImage(effectChecker(clip_.images[index])).scaled(
-        preview_->size(), Qt::KeepAspectRatio, Qt::FastTransformation));
 }
 QImage EffectLibraryEditor::selectedImage() const {
     const auto item = pieces_->currentItem();
@@ -426,7 +375,7 @@ bool EffectLibraryEditor::exportSequence(const QString &path, EffectExport forma
     if (QFileInfo(path).exists() && QFileInfo(path).canonicalFilePath() ==
                                         QFileInfo(project_->rom().sourcePath()).canonicalFilePath())
         throw Error("Cannot overwrite the source ROM");
-    return exportEffectSequence(effectSequence(clip_.images, clip_.holds, sourceName_), path,
+    return exportEffectSequence(effectSequence(stage_->controller()->clip().images, stage_->controller()->clip().holds, sourceName_), path,
                                 format, this);
 }
 void EffectLibraryEditor::exportArtwork(const QString &path) const {

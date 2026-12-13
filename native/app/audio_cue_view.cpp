@@ -116,7 +116,7 @@ void AudioCueView::rebuildRows() {
                          : QString("%1 · sound %2").arg(usage_).arg(ordinals[key])) : cue.label;
         if (counts[key] > 1) title += QString(" · repeat %1/%2").arg(++occurrence[key]).arg(counts[key]);
         const auto decoded = sound(i);
-        title += decoded ? QString(" — full sound (%1 parts)").arg(decoded->parts.size()) : " — loading parts…";
+        title += decoded ? QString(" · full sound (%1 parts)").arg(decoded->parts.size()) : " · loading parts…";
         auto root = new QTreeWidgetItem(table_, {QString("%1 s").arg(cue.tick / 30., 0, 'f', 2), title,
                                                   QString("Request %1").arg(cue.request)});
         root->setData(0, Qt::UserRole, i); root->setData(0, Qt::UserRole + 1, -1);
@@ -139,7 +139,7 @@ void AudioCueView::rebuildRows() {
     if (auto root = table_->topLevelItem(selectedCue_))
         table_->setCurrentItem(selectedPart_ >= 0 ? root->child(selectedPart_) : root);
     summary_->setText(cues_.isEmpty() ? "No sound cues in this preview." :
-        QString("%1 sound triggers. Repeats use the same sound; indented parts can overlap. Select a row to listen.")
+        QString("%1 sound triggers. Select a sound or part to listen.")
             .arg(cues_.size()) + (boundary_.isEmpty() ? "" : ' ' + boundary_));
     updateSelection();
 }

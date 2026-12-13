@@ -128,7 +128,7 @@ class AudioCuesTests : public QObject {
             dialog->findChild<QPushButton *>("audioPlay")->click();
             auto output=dynamic_cast<SoundOutput *>(dialog->findChild<QObject *>("audioOutput"));QVERIFY(output);QVERIFY(output->frameCount()>0);
             dialog->findChild<QPushButton *>("audioStop")->click();
-            dialog->grab().save(QString::fromUtf8(LORDLY_SOURCE_DIR)+"/build/audio-parts-donor.png");
+            dialog->grab().save(QDir::tempPath()+"/audio-parts-donor.png");
             dialog->findChild<QPushButton *>("confirmCopyAttackSounds")->click();
         });
         ui.findChild<QPushButton *>("copyAttackSounds")->click();
@@ -155,7 +155,7 @@ class AudioCuesTests : public QObject {
         const auto whole=AttackSound::fromJson(ui.audio().sounds[0].parts[1].toObject()["source"].toObject());
         QVERIFY(whole.state.isEmpty());QCOMPARE(whole.cue,160);
         QTRY_VERIFY_WITH_TIMEOUT(rows->topLevelItem(0)->childCount()==5,30000);
-        ui.grab().save(QString::fromUtf8(LORDLY_SOURCE_DIR)+"/build/audio-parts-authored.png");
+        ui.grab().save(QDir::tempPath()+"/audio-parts-authored.png");
         QCOMPARE(p.manifest(),unchanged); // Dialog edits stay staged until its parent applies them.
         // Moving from a selected part to Mute must not retarget the action.
         auto selectedPart=rows->topLevelItem(0)->child(4);
@@ -243,10 +243,10 @@ class AudioCuesTests : public QObject {
         QTRY_VERIFY_WITH_TIMEOUT(plays->mapTo(&editor,QPoint(0,plays->height())).y()<=position->mapTo(&editor,QPoint()).y(),2000);
         for(const auto name:{"attackEffectPreview","effectPlay","audioPlay","editAttackSounds","effectButtons"}) {
             auto control=editor.findChild<QWidget *>(name);QVERIFY(control);
-            QTRY_VERIFY_WITH_TIMEOUT(control->visibleRegion().contains(control->rect()),2000);
+            QTRY_VERIFY2_WITH_TIMEOUT(control->visibleRegion().contains(control->rect()),name,2000);
         }
         qInfo()<<"Effect dialog minimum"<<editor.size();
-        editor.grab().save(QString::fromUtf8(LORDLY_SOURCE_DIR)+"/build/audio-layout-minimum.png");
+        editor.grab().save(QDir::tempPath()+"/audio-layout-minimum.png");
         AttackAudioEditor sounds(&project,25,{}); sounds.show();
         auto groups = sounds.findChild<QTreeWidget *>("attackSoundRows");
         QTRY_COMPARE_WITH_TIMEOUT(groups->topLevelItemCount(),2,30000);
@@ -262,7 +262,7 @@ class AudioCuesTests : public QObject {
         sounds.findChild<QPushButton *>("audioStop")->click();
         groups->setCurrentItem(groups->topLevelItem(1));
         QVERIFY(sounds.findChild<QPushButton *>("replaceAttackSound")->isEnabled());
-        sounds.grab().save(QString::fromUtf8(LORDLY_SOURCE_DIR)+"/build/audio-table-editor.png");
+        sounds.grab().save(QDir::tempPath()+"/audio-table-editor.png");
         QVERIFY(!sounds.audio().enabled); QCOMPARE(project.manifest(),before);
     }
     void soundAuthoringEntryPoints() {
@@ -291,12 +291,15 @@ class AudioCuesTests : public QObject {
             QCOMPARE(ui.audio().sounds[0].cue,175);QCOMPARE(ui.audio().sounds[0].anchor,159);
             QCOMPARE(ui.audio().sounds[0].delay,13);QCOMPARE(ui.audio().sounds[1].anchor,160);
             const auto authored=ui.audio();AttackEffectEditor outer(&p,25,2);
-            QTimer::singleShot(0,[&]{auto modal=dynamic_cast<AttackAudioEditor *>(QApplication::activeModalWidget());QVERIFY(modal);modal->setAudio(authored);modal->accept();});
-            outer.findChild<QPushButton *>("editAttackSounds")->click();QCOMPARE(outer.visual().audio,authored);
+            outer.findChild<QPushButton *>("editAttackSounds")->click();
+            auto embedded=outer.findChild<AttackAudioEditor *>("attackAudioEditor");
+            QVERIFY(embedded && !embedded->isWindow());
+            embedded->setAudio(authored);
+            QCOMPARE(outer.visual().audio,authored);
             outer.findChild<QPushButton *>("effectUndo")->click();QVERIFY(!outer.visual().audio.enabled);
             outer.findChild<QPushButton *>("effectRedo")->click();QCOMPARE(outer.visual().audio,authored);
             ui.findChild<QPushButton *>("restoreAttackSounds")->click();QVERIFY(!ui.audio().enabled);
-            ui.grab().save(QString::fromUtf8(LORDLY_SOURCE_DIR)+"/build/audio-simplified.png");
+            ui.grab().save(QDir::tempPath()+"/audio-simplified.png");
             QTimer::singleShot(0,[&] {
                 auto dialog=QApplication::activeModalWidget();QVERIFY(dialog);
                 auto source=dialog->findChild<QComboBox *>("attackSoundSource");source->setCurrentIndex(source->findData(38));source->activated(source->currentIndex());
@@ -349,7 +352,7 @@ class AudioCuesTests : public QObject {
         QTRY_COMPARE_WITH_TIMEOUT(play->text(),QString("Play"),15000);
         ui.findChild<QCheckBox *>("effectLoop")->setChecked(true);play->click();
         QTest::qWait(mix.pcm.size()/128+200);QCOMPARE(play->text(),QString("Pause"));
-        play->click();ui.grab().save(QString::fromUtf8(LORDLY_SOURCE_DIR)+"/build/effect-sound-layout.png");
+        play->click();ui.grab().save(QDir::tempPath()+"/effect-sound-layout.png");
         // A short effect ending between whole milliseconds must also finish.
         ui.findChild<QCheckBox *>("effectLoop")->setChecked(false);
         QImage frame(8,8,QImage::Format_RGBA8888);frame.fill(Qt::red);
@@ -463,7 +466,7 @@ class AudioCuesTests : public QObject {
             ui.setAudio({true,{}});ui.importWav(path);QCOMPARE(ui.audio().sounds[0].pcm,sound.pcm);
             auto table=ui.findChild<QTreeWidget *>("attackSoundRows");QVERIFY(table);QCOMPARE(table->topLevelItemCount(),1);
             qobject_cast<QDoubleSpinBox *>(table->itemWidget(table->topLevelItem(0),2))->setValue(0.9);QCOMPARE(ui.audio().sounds[0].delay,27);
-            ui.show();QTest::qWait(100);ui.grab().save(QString::fromUtf8(LORDLY_SOURCE_DIR)+"/build/audio-edit-dialog.png");
+            ui.show();QTest::qWait(100);ui.grab().save(QDir::tempPath()+"/audio-edit-dialog.png");
             ui.findChild<QPushButton *>("removeAttackSound")->click();QVERIFY(ui.audio().sounds.isEmpty());
             AttackAudioEditor parts(&project,25,{});parts.show();
             auto partRows=parts.findChild<QTreeWidget *>("attackSoundRows");
@@ -476,8 +479,11 @@ class AudioCuesTests : public QObject {
             QCOMPARE(AttackSound::fromJson(partEdit["source"].toObject()).pcm,sound.pcm);
             QVERIFY(parts.audio().sounds[1].parts.isEmpty());
             AttackEffectEditor outer(&project,25,2);const auto authored=parts.audio();
-            QTimer::singleShot(0,[&]{auto modal=dynamic_cast<AttackAudioEditor *>(QApplication::activeModalWidget());QVERIFY(modal);modal->setAudio(authored);modal->accept();});
-            outer.findChild<QPushButton *>("editAttackSounds")->click();QCOMPARE(outer.visual().audio,authored);
+            outer.findChild<QPushButton *>("editAttackSounds")->click();
+            auto embedded=outer.findChild<AttackAudioEditor *>("attackAudioEditor");
+            QVERIFY(embedded && !embedded->isWindow());
+            embedded->setAudio(authored);
+            QCOMPARE(outer.visual().audio,authored);
             outer.findChild<QPushButton *>("effectUndo")->click();QVERIFY(!outer.visual().audio.enabled);
             outer.findChild<QPushButton *>("effectRedo")->click();QCOMPARE(outer.visual().audio,authored);
             auto format=ui.findChild<QLabel *>("attackAudioImportFormat");QVERIFY(format->text().contains("32,000"));

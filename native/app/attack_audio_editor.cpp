@@ -1,5 +1,6 @@
+#include <QDialog>
+#include "app/attack_catalog_model.h"
 #include "app/attack_audio_editor.h"
-#include "app/attack_effect_assignment.h"
 #include "app/audio_cue_view.h"
 #include "engine/attack_data.h"
 #include "engine/effect_player.h"
@@ -75,7 +76,7 @@ AttackSound soundFromCue(const AudioCue &cue) {
 }
 }
 AttackAudioEditor::AttackAudioEditor(Project *p, int attack, const AttackVisual &v, QWidget *parent)
-    : QDialog(parent), project_(p), attack_(attack), visual_(v), audio_(v.audio) {
+    : QWidget(parent), project_(p), attack_(attack), visual_(v), audio_(v.audio) {
     setWindowTitle("Attack sounds - " + AttackData::displayName(p->attacks()->entry(attack)));
     setObjectName("attackAudioEditor");
     resize(900, 650);
@@ -117,10 +118,8 @@ AttackAudioEditor::AttackAudioEditor(Project *p, int attack, const AttackVisual 
     audition_->setCompact(true); audition_->setRom(p->rom());
     layout->addWidget(audition_);
     status_ = new QLabel; status_->setWordWrap(true); layout->addWidget(status_);
-    auto buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
-    layout->addWidget(buttons);
-    connect(buttons, &QDialogButtonBox::accepted, this, [this] { guard([this] { audio_.validate(); accept(); }); });
-    connect(buttons, &QDialogButtonBox::rejected, this, &QDialog::reject);
+
+    audition_->auditionStarted = [this] { emit auditionStarted(); };
     connect(table_, &QTreeWidget::currentItemChanged, this, [this] {
         // A deliberate new selection supersedes any pending preview refresh.
         desiredRow_=desiredPart_=-1;
@@ -156,6 +155,25 @@ AttackAudioEditor::AttackAudioEditor(Project *p, int attack, const AttackVisual 
     audition_->soundsReady = [this] { populateParts(); };
     refresh(); readOriginal();
 }
+
+void AttackAudioEditor::stopAudition() {
+    audition_->stopAudition();
+}
+void AttackAudioEditor::syncVisual(const AttackVisual &v) {
+    const bool sourceChanged=v.nativeEffect!=visual_.nativeEffect ||
+                             v.frames.has_value()!=visual_.frames.has_value();
+    visual_ = v;
+    if (sourceChanged) {
+        ready_ = false;
+        originalSounds_.clear();
+        anchors_.clear();
+        readOriginal();
+    }
+    if (sourceChanged || audio_!=v.audio) {
+        audio_ = v.audio;
+        refresh();
+    }
+}
 void AttackAudioEditor::guard(const std::function<void()> &fn) {
     try { status_->clear(); fn(); }
     catch (const std::exception &e) { status_->setText(QString::fromUtf8(e.what())); }
@@ -164,7 +182,10 @@ AttackAudio AttackAudioEditor::editableAudio() const {
     return audio_.enabled ? audio_ : AttackAudio{true, originalSounds_};
 }
 void AttackAudioEditor::setAudio(const AttackAudio &a) {
-    a.validate(); audio_ = a; refresh();
+    a.validate();
+    audio_ = a;
+    refresh();
+    emit audioEdited();
 }
 void AttackAudioEditor::importWav(const QString &path, bool replace) {
     if (!ready_) throw Error("Wait for the original sounds to load");
@@ -219,6 +240,8 @@ void AttackAudioEditor::refresh() {
             auto a = editableAudio(); a.sounds[i].delay = qRound(seconds * 30); audio_ = a;
             mode_->setText("Custom attack sounds"); restore_->setEnabled(true);
             delay->setToolTip(QString("%1 ticks (30 ticks = 1 second)").arg(a.sounds[i].delay));
+
+            emit audioEdited();
         });
     }
     if (table_->topLevelItemCount() && desiredPart_<0)
@@ -250,7 +273,7 @@ void AttackAudioEditor::populateParts() {
         auto root = table_->topLevelItem(i); if (!root) continue;
         qDeleteAll(root->takeChildren());
         const auto decoded = audition_->sound(i);
-        root->setText(0, sounds[i].name + (decoded ? QString(" — full sound (%1 parts)").arg(decoded->parts.size()) : " — loading parts…"));
+        root->setText(0, sounds[i].name + (decoded ? QString(" · full sound (%1 parts)").arg(decoded->parts.size()) : " · loading parts…"));
         if (!decoded) continue;
         partCount += decoded->parts.size();
         for (int j = 0; j < decoded->parts.size(); ++j) {
@@ -296,8 +319,12 @@ void AttackAudioEditor::select() {
 void AttackAudioEditor::readOriginal() {
     auto attack = project_->attacks()->entry(attack_); attack.visual = visual_; attack.visual.audio = {};
     auto watcher = new QFutureWatcher<Trace>(this);
-    connect(watcher, &QFutureWatcherBase::finished, this, [this, watcher] {
-        const auto result = watcher->result(); watcher->deleteLater(); anchors_ = result.first;
+
+    connect(watcher, &QFutureWatcherBase::finished, this, [this, watcher, generation=++generation_] {
+        watcher->deleteLater();
+        if(generation!=generation_) return;
+        const auto result = watcher->result();
+        anchors_ = result.first;
         QSet<int> seen;
         for (const auto &cue : anchors_) {
             if (cue.cue >= 0 && seen.contains(cue.cue)) continue;
@@ -315,8 +342,8 @@ void AttackAudioEditor::chooseAttack(bool replace) {
     dialog.setWindowTitle("Copy a sound or an individual part"); dialog.resize(860, 650);
     auto layout = new QVBoxLayout(&dialog);
     auto source = new QComboBox; source->setObjectName("attackSoundSource");
-    for (int id = 1; id < project_->attacks()->entries().size(); ++id)
-        if (canAssignAttackEffect(*project_, id))
+
+    for (int id : AttackCatalogModel(*project_).ids(AttackCatalogModel::Resolved))
             source->addItem(AttackData::displayName(project_->attacks()->entry(id)), id);
     source->setCurrentIndex(source->findData(attack_));
     layout->addWidget(new QLabel("Sounds from attack")); layout->addWidget(source);
@@ -344,7 +371,7 @@ void AttackAudioEditor::chooseAttack(bool replace) {
         for(int i=0;i<sounds.size();++i) {
             auto root=choices->topLevelItem(i);if(!root)continue;
             const auto decoded=preview->sound(i);if(!decoded)continue;
-            root->setText(0,sounds[i].name+QString(" — full sound (%1 parts)").arg(decoded->parts.size()));
+            root->setText(0,sounds[i].name+QString(" · full sound (%1 parts)").arg(decoded->parts.size()));
             root->setText(2,QString("%1 s").arg(decoded->pcm.size()/128000.,0,'f',2));
             for(int j=0;j<decoded->parts.size();++j) {
                 const auto &p=decoded->parts[j];auto child=new QTreeWidgetItem(root,{QString("Part %1").arg(j+1),

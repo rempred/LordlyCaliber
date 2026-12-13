@@ -363,6 +363,39 @@ target_sources(lordly_ui PRIVATE app/pending_edits.cpp app/content_refresh.cpp a
 target_sources(lordly_ui PRIVATE app/theme.cpp app/formation_board.cpp app/formation_board.h app/squad_members_editor.cpp app/squad_members_editor.h)
 target_sources(lordly_ui PRIVATE app/shop_editor.cpp app/consumable_editor.cpp app/consumable_assignment.cpp app/consumable_tree_dialog.cpp app/consumable_visual_dialog.cpp app/encounter_editor.cpp app/encounter_rewards.cpp app/encounter_scenarios.cpp app/custom_squad_editor.cpp app/persuasion_editor.cpp)
 target_sources(lordly_ui PRIVATE app/attack_editor.cpp app/attack_editor.h app/attack_caption_editor.cpp app/attack_caption_editor.h)
+target_sources(lordly_ui PRIVATE
+  app/attack_audio_editor.h
+  app/attack_caption_codec.cpp
+  app/attack_caption_codec.h
+  app/attack_catalog_model.cpp
+  app/attack_catalog_model.h
+  app/attack_controls.h
+  app/attack_effect_artwork.cpp
+  app/attack_presentation.cpp
+  app/attack_rules.cpp
+  app/attack_targeting_presenter.cpp
+  app/attack_targeting_presenter.h
+  app/attack_usage_model.cpp
+  app/attack_usage_model.h
+  app/effect_alignment_controller.cpp
+  app/effect_alignment_controller.h
+  app/effect_assignment_service.cpp
+  app/effect_assignment_service.h
+  app/effect_canvas.cpp
+  app/effect_canvas.h
+  app/effect_composition_session.cpp
+  app/effect_composition_session.h
+  app/effect_piece_importer.cpp
+  app/effect_piece_importer.h
+  app/effect_piece_inspector.cpp
+  app/effect_piece_inspector.h
+  app/effect_piece_list.cpp
+  app/effect_piece_list.h
+  app/effect_playback_controller.cpp
+  app/effect_playback_controller.h
+  app/effect_preview_widget.cpp
+  app/effect_preview_widget.h
+)
 target_sources(lordly_ui PRIVATE app/attack_effect_editor.cpp app/attack_effect_editor.h)
 target_sources(lordly_ui PRIVATE app/effect_artwork.cpp app/effect_library_editor.cpp app/effect_library_editor.h app/effect_composer.cpp app/effect_composer.h)
 target_sources(lordly_ui PRIVATE app/scenario_editor.cpp app/scenario_route_editor.cpp app/squad_order_editor.cpp app/squad_route_steps.cpp app/squad_trigger_editor.cpp app/scenario_squad_panel.cpp)
@@ -525,6 +558,9 @@ if(BUILD_TESTING)
   target_link_libraries(engine_suite_tests PRIVATE lordly_engine lordly_catalog_resource Qt6::Gui Qt6::Test)
   target_compile_definitions(engine_suite_tests PRIVATE LORDLY_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
 
+  if(MSVC)
+    set_source_files_properties(tests/ui_tests.cpp PROPERTIES COMPILE_OPTIONS "/bigobj")
+  endif()
   qt_add_executable(ui_suite_tests
     tests/suite_main.cpp
     tests/agent_cli_tests.cpp

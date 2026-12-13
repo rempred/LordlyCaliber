@@ -1,3 +1,5 @@
+#include "app/attack_caption_codec.h"
+#include "app/attack_catalog_model.h"
 #include "app/names_text_editor.h"
 #include "app/content_refresh.h"
 #include "app/sprite_library_command.h"
@@ -92,8 +94,9 @@ void NamesTextEditor::refresh() {
             for(const auto &record:project_->records(type))if((record.id || type==Table::Classes) && !project_->contentDeleted(kind,record.id))
                 add(record.id,decodeText(type==Table::Classes?project_->classNameBytes(record.id):project_->itemNameBytes(record.id)));
         } else if(kind=="attacks") {
-            project_->loadAttacks();for(int id=1;id<project_->attacks()->entries().size();++id)
-                if(!project_->contentDeleted(kind,id))add(id,decodeText(project_->attacks()->entry(id).name));
+            project_->loadAttacks();
+            for (int id : AttackCatalogModel(*project_).ids(AttackCatalogModel::All))
+                add(id,decodeText(project_->attacks()->entry(id).name));
         } else if(kind=="movementTypes") {
             const auto entries=project_->movementTypes().entries();
             for(auto it=entries.cbegin();it!=entries.cend();++it)add(it.key(),it.value().name);
@@ -216,7 +219,11 @@ void NamesTextEditor::applyName() {
         auto next=*project_;
         if(kind=="classes")next.setClassNameBytes(id,encodeClassName(text));
         else if(kind=="items")next.setItemNameBytes(id,encodeItemName(text,itemNameFont(next.itemNameBytes(id))));
-        else if(kind=="attacks") {auto model=*next.attacks();model.rename(id,text,shared_->isChecked());next.setAttacks(model.json());}
+        else if(kind=="attacks") {
+            auto model = *next.attacks();
+            if (!AttackCaptionCodec::rename(this,model,id,text,shared_->isChecked())) return;
+            next.setAttacks(model.json());
+        }
         else if(kind=="movementTypes") {
             auto mv=next.movementTypes();
             if(!mv.entries().contains(id))throw Error("Unknown movement type");
