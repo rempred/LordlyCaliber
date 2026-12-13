@@ -15,6 +15,11 @@ struct SceneEventSite {
     int row = 0, offset = 0, selector = 0, entryCursor = 0;
     bool shortForm = false, shared = false;
 };
+struct SceneEventReference {
+    int row, selector, offset;
+    QString name, ruleId;
+    QVector<int> path;
+};
 struct SceneEventContext {
     QString id, site, parent;
     int invocation = -1, parentInvocation = -1, ticks = 1;
@@ -39,6 +44,7 @@ class SceneEvents {
     static QMap<QString, int> discoverRow(const QByteArray &retail, const QByteArray &current,
                                           int row);
     static SceneEvents load(Rom);
+    QVector<SceneEventReference> sceneReferences(int row = -1) const;
     int target(const QString &) const;
     void bind(const QString &, int selector, const ScenePrograms &);
     void restore(const QString &);

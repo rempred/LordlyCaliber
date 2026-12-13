@@ -1,3 +1,4 @@
+#include "app/scene_selection_controller.h"
 #include "app/scene_timeline.h"
 #include <QGraphicsItem>
 #include <QMouseEvent>
@@ -34,6 +35,8 @@ SceneTimeline::SceneTimeline(QWidget *parent) : QGraphicsView(parent) {
     setBackgroundBrush(QColor("#faf3df"));
 }
 void SceneTimeline::setProgram(SceneId id, const DirectorProgram &p) {
+    if (selectionController_ && !selectionController_->canChange())
+        return;
     if (id_ == id && program_.source == p.source)
         return;
     const bool sameScene = (id_ == id);
@@ -99,6 +102,8 @@ void SceneTimeline::setWaitingForInput(SceneId id, bool waiting) {
     }
 }
 void SceneTimeline::updatePlayback(SceneId id, const QMap<int, int> &times, int word, int tick) {
+    if (selectionController_ && !selectionController_->canChange())
+        return;
     Q_UNUSED(word);
     if (id != id_)
         return;
@@ -118,6 +123,8 @@ void SceneTimeline::updatePlayback(SceneId id, const QMap<int, int> &times, int 
     }
 }
 void SceneTimeline::selectCommand(int command) {
+    if (selectionController_ && !selectionController_->canChange())
+        return;
     if (command_ == command)
         return;
     command_ = command;
@@ -291,7 +298,7 @@ void SceneTimeline::rebuild() {
         QString track = "Scene / camera";
         bool isSpeech = false;
         if (c.opcode == 0xbf) {
-            isSpeech = (a.name != "Choice");
+            isSpeech = (a.kind != SceneActionKind::Choice);
             if (isSpeech && c.operands.size() >= 13 && c.operands[3] < 28 && c.operands[12] == 0)
                 track = actorTrackLabel(int(c.operands[3]));
             else
@@ -301,7 +308,7 @@ void SceneTimeline::rebuild() {
             track = (slot & 0xffffff00U) == 0x08880000U ? "Actor from launch"
                     : slot < 28                         ? actorTrackLabel(int(slot))
                                                         : "Scene / cast";
-        } else if (a.name == "Place sprite" || a.name == "Move sprite")
+        } else if (a.kind == SceneActionKind::PlaceSprite || a.kind == SceneActionKind::MoveSprite)
             track = QString("Sprite %1").arg(c.operands[0] & 0xffff);
         else if (c.opcode == 0x46 || c.opcode == 0x63 || c.opcode == 0x64 || c.opcode == 0x66)
             track = QString("Sprite %1").arg(quint8(c.operands[0]));
@@ -341,7 +348,7 @@ void SceneTimeline::rebuild() {
         } else if (c.opcode == 0x2c && c.operands.size() >= 5 && qint16(c.operands[4]) > 1) {
             hasDuration = true;
             duration = int(qint16(c.operands[4]));
-        } else if (a.name == "Move sprite") {
+        } else if (a.kind == SceneActionKind::MoveSprite) {
             hasDuration = true;
             duration = int(program_.commands[a.command + 2].operands[1]);
         } else if (a.timing == SceneActionTiming::Counter ||

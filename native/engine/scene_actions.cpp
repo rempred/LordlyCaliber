@@ -64,6 +64,108 @@ quint32 SceneActionField::parse(const QString &text) const {
     }
     return quint32(value + bias);
 }
+static QString actionTitle(SceneActionKind kind) {
+    switch (kind) {
+    case SceneActionKind::MoveSprite:
+        return QStringLiteral("Move sprite");
+    case SceneActionKind::PlaceSprite:
+        return QStringLiteral("Place sprite");
+    case SceneActionKind::SetStoryFlag:
+        return QStringLiteral("Set story flag");
+    case SceneActionKind::WaitForStoryFlag:
+        return QStringLiteral("Wait for story flag");
+    case SceneActionKind::WaitForSpriteMovement:
+        return QStringLiteral("Wait for sprite movement");
+    case SceneActionKind::WaitForImageTransition:
+        return QStringLiteral("Wait for image transition");
+    case SceneActionKind::SkippableWait:
+        return QStringLiteral("Wait (A button can skip)");
+    case SceneActionKind::Wait:
+        return QStringLiteral("Wait");
+    case SceneActionKind::SkippableSharedWait:
+        return QStringLiteral("Wait (shared counter, A can skip)");
+    case SceneActionKind::SharedWait:
+        return QStringLiteral("Wait (shared counter)");
+    case SceneActionKind::CreateClassActor:
+        return QStringLiteral("Create class Actor");
+    case SceneActionKind::ConstructSceneImage:
+        return QStringLiteral("Construct scene image");
+    case SceneActionKind::ImageTransition:
+        return QStringLiteral("Image transition");
+    case SceneActionKind::PanImage:
+        return QStringLiteral("Pan and zoom image");
+    case SceneActionKind::CreatePathRibbon:
+        return QStringLiteral("Create path ribbon");
+    case SceneActionKind::SetPathRibbonEndpoint:
+        return QStringLiteral("Set path ribbon endpoint");
+    case SceneActionKind::ReleasePathRibbon:
+        return QStringLiteral("Release path ribbon");
+    case SceneActionKind::CreateSceneSprite:
+        return QStringLiteral("Create scene sprite");
+    case SceneActionKind::CreatePathSprite:
+        return QStringLiteral("Create sprite with path heading");
+    case SceneActionKind::CreateRotatedSceneSprite:
+        return QStringLiteral("Create rotated scene sprite");
+    case SceneActionKind::OrientSprite:
+        return QStringLiteral("Set sprite heading from path");
+    case SceneActionKind::RotateSceneSprite:
+        return QStringLiteral("Rotate scene sprite");
+    case SceneActionKind::SetSceneSpritePose:
+        return QStringLiteral("Set scene sprite pose");
+    case SceneActionKind::ReleaseSceneSprite:
+        return QStringLiteral("Release scene sprite");
+    case SceneActionKind::CheckActorGenderAndAlignment:
+        return QStringLiteral("Check actor gender and alignment");
+    case SceneActionKind::CheckActorRosterSource:
+        return QStringLiteral("Check actor roster source");
+    case SceneActionKind::ReplaceArmyHelpText:
+        return QStringLiteral("Replace Army help text");
+    case SceneActionKind::FadeInTheChapterTitle:
+        return QStringLiteral("Fade in the chapter title");
+    case SceneActionKind::RevealChapterLettering:
+        return QStringLiteral("Reveal chapter lettering");
+    case SceneActionKind::CheckChapterRevealProgress:
+        return QStringLiteral("Check chapter reveal progress");
+    case SceneActionKind::StartBriefingActors:
+        return QStringLiteral("Start briefing actors");
+    case SceneActionKind::SetActorClassPose:
+        return QStringLiteral("Set Actor class and pose");
+    case SceneActionKind::ReleaseActor:
+        return QStringLiteral("Release Actor");
+    case SceneActionKind::TurnActor:
+        return QStringLiteral("Turn Actor");
+    case SceneActionKind::RoomActorChannel:
+        return QStringLiteral("Room Actor channel");
+    case SceneActionKind::DialogueWindow:
+        return QStringLiteral("Dialogue window");
+    case SceneActionKind::Choice:
+        return QStringLiteral("Choice");
+    case SceneActionKind::Dialogue:
+        return QStringLiteral("Dialogue");
+    case SceneActionKind::SetActorPose:
+        return QStringLiteral("Set Actor pose and position");
+    case SceneActionKind::CreateActor:
+        return QStringLiteral("Create Actor");
+    case SceneActionKind::PlaceActor:
+        return QStringLiteral("Place Actor");
+    case SceneActionKind::MoveActor:
+        return QStringLiteral("Move Actor");
+    case SceneActionKind::ScreenFade:
+        return QStringLiteral("Screen fade");
+    case SceneActionKind::ScaleActor:
+        return QStringLiteral("Scale Actor");
+    case SceneActionKind::ActorOpacity:
+        return QStringLiteral("Actor opacity");
+    case SceneActionKind::PanCamera:
+        return QStringLiteral("Camera pan and zoom");
+    case SceneActionKind::ActorCamera:
+        return QStringLiteral("Actor camera");
+    case SceneActionKind::BackgroundCamera:
+        return QStringLiteral("Background camera");
+    }
+    return {};
+}
+
 QVector<SceneAction> SceneActions::inspect(const DirectorProgram &program) {
     QVector<SceneAction> result;
     const auto &commands = program.commands;
@@ -78,30 +180,54 @@ QVector<SceneAction> SceneActions::inspect(const DirectorProgram &program) {
                          qint64 maximum = 2147483647LL, int offset = 0) {
             action.fields << SceneActionField{name, offset, operand, scale, minimum, maximum};
         };
-        const quint32 tag=c.opcode==0x8e?c.operands[0]&0xffff0000U:0;
-        if((tag==0x4c500000U||tag==0x4c4d0000U)&&i+1<commands.size()&&commands[i+1].opcode==0x8e&&
-            commands[i+1].operands[0]==c.operands[0]+0x10000U){
-            const bool moving=tag==0x4c4d0000U;
-            if(moving&&(i+2>=commands.size()||commands[i+2].opcode!=0x8e||commands[i+2].operands[0]!=(0x4c540000U|(c.operands[0]&0xffff))))continue;
-            action.name=moving?"Move sprite":"Place sprite";action.commandCount=moving?3:2;
-            field("Sprite slot",0,1,0,29);action.fields.last().bias=tag;
-            field("X",1,1,-32767,32767);field("Y",1,1,-32767,32767,1);
-            if(moving)field("Duration (updates)",1,1,1,1800,2);
-            result<<action;i+=action.commandCount-1;continue;
+        const quint32 tag = c.opcode == 0x8e ? c.operands[0] & 0xffff0000U : 0;
+        if ((tag == 0x4c500000U || tag == 0x4c4d0000U) && i + 1 < commands.size() &&
+            commands[i + 1].opcode == 0x8e &&
+            commands[i + 1].operands[0] == c.operands[0] + 0x10000U) {
+            const bool moving = tag == 0x4c4d0000U;
+            if (moving && (i + 2 >= commands.size() || commands[i + 2].opcode != 0x8e ||
+                           commands[i + 2].operands[0] != (0x4c540000U | (c.operands[0] & 0xffff))))
+                continue;
+            action.kind = moving ? SceneActionKind::MoveSprite : SceneActionKind::PlaceSprite;
+            action.commandCount = moving ? 3 : 2;
+            field("Sprite slot", 0, 1, 0, 29);
+            action.fields.last().bias = tag;
+            field("X", 1, 1, -32767, 32767);
+            field("Y", 1, 1, -32767, 32767, 1);
+            if (moving)
+                field("Duration (updates)", 1, 1, 1, 1800, 2);
+            result << action;
+            i += action.commandCount - 1;
+            continue;
         }
-        if(c.opcode==0x8e && (c.operands[0]&0xffff0000U)==storyFlagTag && c.operands[1]<=2){
-            action.name="Set story flag";field("Flag",0,1,0,767);action.fields.last().bias=storyFlagTag;
-            field("State",1,1,0,2);result<<action;continue;
+        if (c.opcode == 0x8e && (c.operands[0] & 0xffff0000U) == storyFlagTag &&
+            c.operands[1] <= 2) {
+            action.kind = SceneActionKind::SetStoryFlag;
+            field("Flag", 0, 1, 0, 767);
+            action.fields.last().bias = storyFlagTag;
+            field("State", 1, 1, 0, 2);
+            result << action;
+            continue;
         }
-        if(i+3<commands.size()&&c.opcode==0&&commands[i+1].opcode==0x80000002&&commands[i+2].opcode==0x80000000&&
-           commands[i+3].opcode==0x8f&&QSet<quint32>{storyFlagTag,0x4c4d0000U}.contains(commands[i+3].operands[2]&0xffff0000U)){
-            const bool flag=(commands[i+3].operands[2]&0xffff0000U)==storyFlagTag;
-            action.name=flag?"Wait for story flag":"Wait for sprite movement";action.commandCount=4;action.timing=SceneActionTiming::Completion;
-            field(flag?"Flag":"Sprite slot",2,1,0,flag?767:29,3);action.fields.last().bias=flag?storyFlagTag:0x4c4d0000U;
-            if(flag)field("State",1,1,0,1,3);result<<action;i+=3;continue;
+        if (i + 3 < commands.size() && c.opcode == 0 && commands[i + 1].opcode == 0x80000002 &&
+            commands[i + 2].opcode == 0x80000000 && commands[i + 3].opcode == 0x8f &&
+            QSet<quint32>{storyFlagTag, 0x4c4d0000U}.contains(commands[i + 3].operands[2] &
+                                                              0xffff0000U)) {
+            const bool flag = (commands[i + 3].operands[2] & 0xffff0000U) == storyFlagTag;
+            action.kind =
+                flag ? SceneActionKind::WaitForStoryFlag : SceneActionKind::WaitForSpriteMovement;
+            action.commandCount = 4;
+            action.timing = SceneActionTiming::Completion;
+            field(flag ? "Flag" : "Sprite slot", 2, 1, 0, flag ? 767 : 29, 3);
+            action.fields.last().bias = flag ? storyFlagTag : 0x4c4d0000U;
+            if (flag)
+                field("State", 1, 1, 0, 1, 3);
+            result << action;
+            i += 3;
+            continue;
         }
         if (action_detail::completeImageTransitionWait(program, i)) {
-            action.name = "Wait for image transition";
+            action.kind = SceneActionKind::WaitForImageTransition;
             action.commandCount = 4;
             action.timing = SceneActionTiming::Completion;
             result << action;
@@ -118,7 +244,8 @@ QVector<SceneAction> SceneActions::inspect(const DirectorProgram &program) {
                    query.operands[1] <= 0x7fffffff;
         }
         if (wait) {
-            action.name = commands[i + 4].opcode == 0xb5 ? "Wait (A button can skip)" : "Wait";
+            action.kind = commands[i + 4].opcode == 0xb5 ? SceneActionKind::SkippableWait
+                                                         : SceneActionKind::Wait;
             action.commandCount = 6;
             action.timing = SceneActionTiming::Counter;
             field("Duration (updates)", 1, 1, 1, 2147483647, 4);
@@ -141,8 +268,8 @@ QVector<SceneAction> SceneActions::inspect(const DirectorProgram &program) {
             }
         }
         if (sharedWait) {
-            action.name = commands[i + 3].opcode == 0xb5 ? "Wait (shared counter, A can skip)"
-                                                         : "Wait (shared counter)";
+            action.kind = commands[i + 3].opcode == 0xb5 ? SceneActionKind::SkippableSharedWait
+                                                         : SceneActionKind::SharedWait;
             action.commandCount = 4;
             action.timing = SceneActionTiming::SharedCounter;
             field("Duration (updates)", 1, 1, 1, 2147483647 - state.target, 3);
@@ -178,7 +305,7 @@ QVector<SceneAction> SceneActions::inspect(const DirectorProgram &program) {
             (program.resourceClass() == 1 || program.resourceClass() == 8) &&
             commands[i + 1].opcode == 0x2a && c.operands[0] < 28 &&
             commands[i + 1].operands[0] == c.operands[0]) {
-            action.name = "Create class Actor";
+            action.kind = SceneActionKind::CreateClassActor;
             action.commandCount = 2;
             field("Actor slot", 0, 1, 0, 27);
             action.fields.last().mirrors = {{1, 0}};
@@ -197,7 +324,7 @@ QVector<SceneAction> SceneActions::inspect(const DirectorProgram &program) {
         }
         switch (c.opcode) {
         case 0x3a:
-            action.name = "Construct scene image";
+            action.kind = SceneActionKind::ConstructSceneImage;
             field("Drawing channel", 0, 1, 1, 19);
             field("X", 1);
             field("Y", 2);
@@ -209,13 +336,13 @@ QVector<SceneAction> SceneActions::inspect(const DirectorProgram &program) {
             // Preserve the ignored payload and unrecognized orientation flags.
             break;
         case 0x50:
-            action.name = "Image transition";
+            action.kind = SceneActionKind::ImageTransition;
             field("Direction (0 forward, 1 reverse)", 0, 1, 0, 1);
             field("Duration (updates)", 1, 1, 1, 255);
             field("Echo tail (5-update units)", 2, 1, 0, 255);
             break;
         case 0x76:
-            action.name = "Pan and zoom image";
+            action.kind = SceneActionKind::PanImage;
             field("Start X", 0);
             field("Start Y", 1);
             field("Target X", 3);
@@ -225,7 +352,7 @@ QVector<SceneAction> SceneActions::inspect(const DirectorProgram &program) {
             // Operand2 is unused by the native starter and remains unchanged.
             break;
         case 0x49:
-            action.name = "Create path ribbon";
+            action.kind = SceneActionKind::CreatePathRibbon;
             field("Path slot", 0, 1, 0, 19);
             field("Resource group", 1, 1, 0);
             field("Path entry", 2, 1, 0);
@@ -237,18 +364,18 @@ QVector<SceneAction> SceneActions::inspect(const DirectorProgram &program) {
             field("Drawing channel", 8, 1, 0, 255);
             break;
         case 0x4a:
-            action.name = "Set path ribbon endpoint";
+            action.kind = SceneActionKind::SetPathRibbonEndpoint;
             field("Path slot", 0, 1, 0, 19);
             field("Percentage (-1 keeps current)", 1, 1, -1, 100);
             field("Endpoint point (-1 writes percentage)", 2, 1, -1, 15);
             break;
         case 0x4b:
-            action.name = "Release path ribbon";
+            action.kind = SceneActionKind::ReleasePathRibbon;
             field("Path slot (-1 selects all)", 0, 1, -1, 19);
             field("Release mode (0 immediate, 1 fade)", 1, 1, 0, 1);
             break;
         case 0x46:
-            action.name = "Create scene sprite";
+            action.kind = SceneActionKind::CreateSceneSprite;
             field("Sprite slot", 0, 1, 0, 29);
             field("Art bank", 1, 1, 1, 32767);
             field("Animation", 2, 1, 0, 32767);
@@ -265,10 +392,9 @@ QVector<SceneAction> SceneActions::inspect(const DirectorProgram &program) {
                 (c.operands[9] & 0xffffff00U) == 0x08880000U)
                 continue;
             const bool path = c.operands[8] != quint32(-1);
-            action.name =
-                c.operands[9] == quint32(-1)
-                    ? (path ? "Create sprite with path heading" : "Create rotated scene sprite")
-                    : (path ? "Set sprite heading from path" : "Rotate scene sprite");
+            action.kind = c.operands[9] == quint32(-1)
+                    ? (path ? SceneActionKind::CreatePathSprite : SceneActionKind::CreateRotatedSceneSprite)
+                    : (path ? SceneActionKind::OrientSprite : SceneActionKind::RotateSceneSprite);
             field("Sprite slot", 0, 1, 0, 29);
             if (c.operands[9] == quint32(-1)) {
                 field("Art bank", 1, 1, 1, 32767);
@@ -285,47 +411,46 @@ QVector<SceneAction> SceneActions::inspect(const DirectorProgram &program) {
             break;
         }
         case 0x64:
-            action.name = "Set scene sprite pose";
+            action.kind = SceneActionKind::SetSceneSpritePose;
             field("Sprite slot", 0, 1, 0, 29);
             field("Art bank (-1 keeps current)", 1, 1, -1, 32767);
             field("Animation (-1 keeps current)", 2, 1, -1, 32767);
             field("Variant", 3, 1, 0, 255);
             break;
         case 0x66:
-            action.name = "Release scene sprite";
+            action.kind = SceneActionKind::ReleaseSceneSprite;
             field("Sprite slot (-1 selects all)", 0, 1, -1, 29);
             break;
         case 0x90:
         case 0xa1:
-            action.name =
-                c.opcode == 0x90 ? "Check actor gender and alignment" : "Check actor roster source";
+            action.kind = c.opcode == 0x90 ? SceneActionKind::CheckActorGenderAndAlignment : SceneActionKind::CheckActorRosterSource;
             field("Actor slot", 2, 1, 0, 27);
             field("Signed comparison target", 1);
             break;
         case 0xae:
-            action.name = "Replace Army help text";
+            action.kind = SceneActionKind::ReplaceArmyHelpText;
             field("Open panel slot", 0, 1, 0, 13);
             field("Help section", 1, 1, 0, 9);
             break;
         case 0xaf:
-            action.name = "Fade in the chapter title";
+            action.kind = SceneActionKind::FadeInTheChapterTitle;
             break;
         case 0xb0:
-            action.name = "Reveal chapter lettering";
+            action.kind = SceneActionKind::RevealChapterLettering;
             break;
         case 0xb1:
-            action.name = "Check chapter reveal progress";
+            action.kind = SceneActionKind::CheckChapterRevealProgress;
             field("Comparison target (0 finished, 1 revealing)", 1);
             break;
         case 0xc2:
-            action.name = "Start briefing actors";
+            action.kind = SceneActionKind::StartBriefingActors;
             field("Anchor actor slot", 0, 1, 0, 27);
             action.fields.last().lowHalf = true;
             field("Initial body pose", 1, 1, 0, 65535);
             action.fields.last().lowHalf = true;
             break;
         case 0x2a:
-            action.name = "Set Actor class and pose";
+            action.kind = SceneActionKind::SetActorClassPose;
             field("Actor slot (-1 skips)", 0, 1, -1, 27);
             field("Primary class (-1 keeps current)", 1, 1, -1, 255);
             field("Current class (-1 keeps existing)", 5, 1, -1, 255);
@@ -334,11 +459,11 @@ QVector<SceneAction> SceneActions::inspect(const DirectorProgram &program) {
             // operands are not interchangeable with ordinary Actor facing.
             break;
         case 0x13:
-            action.name = "Release Actor";
+            action.kind = SceneActionKind::ReleaseActor;
             field("Actor slot (-1 selects all)", 0, 1, -1, 27);
             break;
         case 0x15:
-            action.name = "Turn Actor";
+            action.kind = SceneActionKind::TurnActor;
             field("Actor slot", 0, 1, 0, 27);
             field("Start facing", 1, 1, 0, 3);
             field("Target facing", 2, 1, 0, 3);
@@ -347,21 +472,21 @@ QVector<SceneAction> SceneActions::inspect(const DirectorProgram &program) {
             field("Duration budget (updates)", 4, 1, 1, 32767);
             break;
         case 0x1c:
-            action.name = "Room Actor channel";
+            action.kind = SceneActionKind::RoomActorChannel;
             field("Actor slot (-1 selects all)", 0, 1, -1, 27);
             field("Drawing channel", 1, 1, 0, 19);
             break;
         case 0xbf:
-            action.name = "Dialogue window";
+            action.kind = SceneActionKind::DialogueWindow;
             if (choice != choices.end()) {
-                action.name = "Choice";
+                action.kind = SceneActionKind::Choice;
                 action.commandCount = choice->end - i;
                 action.timing = SceneActionTiming::Completion;
                 field("Window ID", 0, 1, 0, 255);
                 action.fields.last().mirrors = {
                     {6, 0}, {10, 0}, {15, 2}, {choice->secondBegin - 1 - i, 2}};
             } else if (const int count = action_detail::dialogueLength(program, i)) {
-                action.name = "Dialogue";
+                action.kind = SceneActionKind::Dialogue;
                 action.commandCount = count;
                 action.timing = SceneActionTiming::Completion;
                 field("Window ID", 0, 1, 0, 255);
@@ -389,7 +514,7 @@ QVector<SceneAction> SceneActions::inspect(const DirectorProgram &program) {
             break;
         case 3:
         case 0x14:
-            action.name = c.opcode == 3 ? "Set Actor pose and position" : "Create Actor";
+            action.kind = c.opcode == 3 ? SceneActionKind::SetActorPose : SceneActionKind::CreateActor;
             field("Actor slot", 0, 1, c.opcode == 3 ? -1 : 0, 27);
             field("Art bank", 1);
             field("Animation", 2);
@@ -405,13 +530,13 @@ QVector<SceneAction> SceneActions::inspect(const DirectorProgram &program) {
             if (!c.operands[5] && !c.operands[6] &&
                 (c.operands[1] == c.operands[3] || (c.operands[3] == quint32(-1000) && c.operands[4] == quint32(-1000) && c.operands[1] == quint32(-999))) &&
                 c.operands[2] == c.operands[4]) {
-                action.name = "Place Actor";
+                action.kind = SceneActionKind::PlaceActor;
                 field("Actor slot", 0, 1, 0, 27);
                 field("X", 3, 1000); action.fields.last().mirrors = {{0, 1}};
                 field("Z", 4, 1000); action.fields.last().mirrors = {{0, 2}};
                 break;
             }
-            action.name = "Move Actor";
+            action.kind = SceneActionKind::MoveActor;
             field("Actor slot", 0, 1, 0, 27);
             field("Start X", 1, 1000);
             field("Start Z", 2, 1000);
@@ -421,7 +546,7 @@ QVector<SceneAction> SceneActions::inspect(const DirectorProgram &program) {
             field("Speed", 6);
             break;
         case 0x1b:
-            action.name = "Screen fade";
+            action.kind = SceneActionKind::ScreenFade;
             field("Duration (updates)", 0, 1, 0, 65535);
             field("Red", 1, 1, 0, 255);
             field("Green", 2, 1, 0, 255);
@@ -431,13 +556,13 @@ QVector<SceneAction> SceneActions::inspect(const DirectorProgram &program) {
             break;
         case 0x1d:
         case 0x48:
-            action.name = c.opcode == 0x1d ? "Scale Actor" : "Actor opacity";
+            action.kind = c.opcode == 0x1d ? SceneActionKind::ScaleActor : SceneActionKind::ActorOpacity;
             field("Actor slot (-1 selects all)", 0, 1, -1, 27);
             field(c.opcode == 0x1d ? "Scale (%)" : "Opacity", 1, 1,
                   c.opcode == 0x1d ? -2147483648LL : 0, c.opcode == 0x1d ? 2147483647LL : 255);
             break;
         case 0x2c:
-            action.name = "Camera pan and zoom";
+            action.kind = SceneActionKind::PanCamera;
             field("Translation X", 0, 1000);
             field("Translation Y", 1, 1000);
             field("Scale X", 2, 1000);
@@ -446,7 +571,7 @@ QVector<SceneAction> SceneActions::inspect(const DirectorProgram &program) {
             break;
         case 0x35:
         case 0x36:
-            action.name = c.opcode == 0x36 ? "Actor camera" : "Background camera";
+            action.kind = c.opcode == 0x36 ? SceneActionKind::ActorCamera : SceneActionKind::BackgroundCamera;
             field("Target X", 0, 1000);
             field("Target Y", 1, 1000);
             field("Target Z", 2, 1000);
@@ -470,6 +595,8 @@ QVector<SceneAction> SceneActions::inspect(const DirectorProgram &program) {
         result << action;
         i += choice != choices.end() ? 13 : action.commandCount - 1;
     }
+    for (auto &action : result)
+        action.name = actionTitle(action.kind);
     return result;
 }
 std::optional<QPair<int, int>> SceneActions::ribbonSource(const DirectorProgram &program,
@@ -510,41 +637,68 @@ std::optional<int> SceneActions::ribbonConstructor(const DirectorProgram &progra
 }
 DirectorProgram SceneActions::edit(const DirectorProgram &program, int actionCommand, int field,
                                    const QString &value) {
+    return edit(program, actionCommand, {{field, value}});
+}
+
+DirectorProgram SceneActions::edit(const DirectorProgram &program, int actionCommand,
+                                   const QVector<SceneFieldEdit> &edits, int *invalidField) {
+    if (invalidField)
+        *invalidField = -1;
     for (const auto &action : inspect(program))
         if (action.command == actionCommand) {
-            if (field < 0 || field >= action.fields.size())
-                throw Error("Select an action field");
-            const auto &f = action.fields[field];
-            const auto &source = program.commands[action.command + f.commandOffset];
-            if (!f.canonical(source.operands[f.operand]))
-                throw Error("This source encoding requires the Commands inspector");
+            if (edits.isEmpty())
+                return program;
             auto result = program;
-            auto replacement = f.parse(value);
-            if (f.lowHalf) {
-                replacement |= source.operands[f.operand] & 0xffff0000U;
-                if ((replacement & 0xffffff00U) == 0x08880000U)
-                    throw Error("This edit would encode a launch value. Use Commands to change the full word.");
+            QSet<int> seen;
+            for (const auto &[field, value] : edits) {
+                if (invalidField)
+                    *invalidField = field;
+                if (seen.contains(field))
+                    throw Error("Each action field can be edited only once.");
+                seen.insert(field);
+                if (field < 0 || field >= action.fields.size())
+                    throw Error("Select an action field");
+                const auto &f = action.fields[field];
+                const auto &source = program.commands[action.command + f.commandOffset];
+                if (!f.canonical(source.operands[f.operand]))
+                    throw Error("This source encoding requires the Commands inspector");
+                auto replacement = f.parse(value);
+                if (f.lowHalf) {
+                    replacement |= source.operands[f.operand] & 0xffff0000U;
+                    if ((replacement & 0xffffff00U) == 0x08880000U)
+                        throw Error("This edit would encode a launch value. Use Commands to change "
+                                    "the full word.");
+                }
+                if (action.timing == SceneActionTiming::SharedCounter) {
+                    const qint64 target = qint32(source.operands[f.operand]);
+                    action_detail::shiftGates(
+                        result, action_detail::remainingGates(program, action.command + 4, target),
+                        qint64(qint32(replacement)) - target);
+                }
+                result.commands[action.command + f.commandOffset].operands[f.operand] = replacement;
+                for (const auto &[offset, operand] : f.mirrors)
+                    result.commands[action.command + offset].operands[operand] = replacement;
+                if (field == 0 && (action.kind == SceneActionKind::PlaceSprite ||
+                                   action.kind == SceneActionKind::MoveSprite))
+                    for (int i = 1; i < action.commandCount; ++i) {
+                        auto &slot = result.commands[action.command + i].operands[0];
+                        slot = (slot & 0xffff0000U) | (replacement & 0xffff);
+                    }
             }
-            if (action.timing == SceneActionTiming::SharedCounter) {
-                const qint64 target = qint32(source.operands[f.operand]);
-                action_detail::shiftGates(
-                    result, action_detail::remainingGates(program, action.command + 4, target),
-                    qint64(qint32(replacement)) - target);
-            }
-            result.commands[action.command + f.commandOffset].operands[f.operand] = replacement;
-            for (const auto &[offset, operand] : f.mirrors)
-                result.commands[action.command + offset].operands[operand] = replacement;
-            if(field==0&&(action.name=="Place sprite"||action.name=="Move sprite"))
-                for(int i=1;i<action.commandCount;++i){auto &slot=result.commands[action.command+i].operands[0];slot=(slot&0xffff0000U)|(replacement&0xffff);}
-            if (action.name == "Place Actor") {
+            if (invalidField)
+                *invalidField = -1;
+            if (action.kind == SceneActionKind::PlaceActor) {
                 auto &args = result.commands[action.command].operands;
-                args[1] = args[3] == quint32(-1000) && args[4] == quint32(-1000) ? quint32(-999) : args[3];
+                args[1] = args[3] == quint32(-1000) && args[4] == quint32(-1000) ? quint32(-999)
+                                                                                 : args[3];
                 args[2] = args[4];
             }
-            result = DirectorProgram::decode(result.encode());
-            if (action.name == "Dialogue" && action.commandCount == 7)
-                return upgradeDialogueExit(result, action.command);
-            return result;
+            if (action.kind == SceneActionKind::Dialogue && action.commandCount == 7) {
+                auto migrated = upgradeDialogueExit(result, action.command);
+                if (migrated.commands.size() != result.commands.size())
+                    return migrated;
+            }
+            return DirectorProgram::decode(result.encode());
         }
     throw Error("Select a supported scene action");
 }

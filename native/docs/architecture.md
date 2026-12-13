@@ -4,6 +4,24 @@ Start with [architecture layers and export contracts](export-contracts.md) for
 the current ownership model, test expectations and known integration limits.
 The sections below retain feature-specific implementation history.
 
+## Cutscene authoring checks (Wave 4.3A)
+
+Set `LORDLY_TEST_ROM` to a local US Rev 0 copy. Run the following Release checks.
+
+```text
+engine_suite_tests SceneActionTests wave43BatchAndInsertionBoundaries
+ui_suite_tests SceneWorkspaceTests wave43InsertionAgreement wave43PoseTargets wave43DialogueDecisions wave43InvalidSelectionGuard wave43ChoiceLaunchAndContrast -platform offscreen
+```
+
+| Input and operation | Expected result | Observed |
+| --- | --- | --- |
+| Choose a branch, change steps and compare Quick Add, advanced insertion and Add step | All three use the same target, eligibility and reason. A shared timer distinguishes dialogue from waits. Invalid image transitions stay unavailable. | All three produced identical wait bytes, blocked dialogue with the same shared timer reason and showed the new update. The engine also accepted dialogue at a boundary that rejected a bare wait. |
+| Add a pose before a reserved actor slot and filter every key out | New actors use a free slot. An empty key list blocks Apply. A sprite pose retains all four operands. | The picker offered the planned free slot, blocked an empty selection and preserved slot, bank, key and variant when the sprite pose was decoded. |
+| Change a line and open Dialogue, then fork a shared entry | Cancel keeps the draft, Discard keeps original bytes and Apply saves the edit. A copy redirects only the selected line and undo restores both domains. | All three choices preserved the intended draft or source bytes. The copied line received its own entry and one undo restored the original scene and archive. |
+| Enter a bad field, then change filters, browser, action, timeline and navigation targets | The active scene, step, playhead and registered field stay together until correction or discard. | No browser, list or controller selection signal fired. The registry retained the same field and discard restored navigation. |
+| Launch a scene only through a choice in an authored row | Filtering, provenance, navigation and usage agree on the row and rule. Removal is refused. | Row 4 showed the scene and its authored rule. The reference list included both conditional arms, the choice answer and the fallback. Validation rejected removal. |
+| Inspect authored and modified rows and both answer branches on parchment | Text contrast is at least 4.5 to 1 and status icons distinguish the rows. | All four items had icons. Dark text on the parchment base measured 13.37 to 1. |
+
 ## Shared editor checks (Wave 4.1)
 
 With `LORDLY_TEST_ROM` set to a local US Rev 0 copy, run

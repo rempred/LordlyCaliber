@@ -1,3 +1,4 @@
+#include "app/scene_selection_controller.h"
 #include "app/scene_preview.h"
 #include "engine/avatar_artwork.h"
 #include "engine/class_data.h"
@@ -560,6 +561,11 @@ ScenePreview::ScenePreview(const Rom &rom, QWidget *parent)
     layout->addLayout(placement);
     connect(cancelPlacement_, &QPushButton::clicked, this, &ScenePreview::cancelPositionPick);
     connect(liveObjects_, &QComboBox::currentIndexChanged, this, [this] {
+        if (selectionController_ && !selectionController_->canChange()) {
+            const QSignalBlocker block(liveObjects_);
+            presentObjects();
+            return;
+        }
         if (placingCast_) cancelPositionPick();
         if (liveObjects_->currentIndex() >= 0)
             selectedObject_ = {SceneObjectKind(liveObjects_->currentData(Qt::UserRole + 1).toInt()),
@@ -855,6 +861,8 @@ void ScenePreview::pauseForEditing() {
 }
 void ScenePreview::showEditFeedback(const QString &message) { placementHelp_->setText(message); }
 void ScenePreview::selectCastMember(bool sprite, int slot) {
+    if (selectionController_ && !selectionController_->canChange())
+        return;
     selectedObject_ = {sprite ? SceneObjectKind::Sprite : SceneObjectKind::Actor, slot};
     presentObjects();
 }
@@ -1161,6 +1169,8 @@ bool ScenePreview::eventFilter(QObject *object, QEvent *event) {
 void ScenePreview::selectScene(const ScenePrograms &programs, SceneId id, int mode,
                                std::optional<Dialogues> dialogues,
                                std::optional<SceneEvents> events) {
+    if (selectionController_ && !selectionController_->canChange())
+        return;
     sceneId_ = programs.canonical(id);
     playbackAssetId_ = id.authoredId.isEmpty() ? "rom-director:" + QString::number(id.nativeKey + 0x594284, 16).rightJustified(8, '0').toUpper() : "authored:" + id.authoredId;
     const auto selectors = programs.resource(id).selectors;
@@ -1374,6 +1384,8 @@ void ScenePreview::setSaveProvider(std::function<const SaveDocument *()> provide
     armyCast_->setEnabled(bool(saveProvider_));
 }
 void ScenePreview::selectEventLaunch(int row, int requestOffset) {
+    if (selectionController_ && !selectionController_->canChange())
+        return;
     if (activeInputs() || !resources_ || selector_ < 0)
         return;
     for (int i = 0; i < launchPlans_.size(); ++i) {
@@ -2151,6 +2163,8 @@ void ScenePreview::render(Snapshot &next, bool commitDraw) {
     }
 }
 void ScenePreview::step() {
+    if (selectionController_ && !selectionController_->canChange())
+        return;
     stepInternal();
     present();
 }
@@ -2317,9 +2331,16 @@ void ScenePreview::stepInternal() {
         stop();
 }
 void ScenePreview::seek(int tick) {
+    if (selectionController_ && !selectionController_->canChange()) {
+        const QSignalBlocker block(position_);
+        position_->setValue(tick_);
+        return;
+    }
     beginSeek(tick, -1);
 }
 void ScenePreview::seekToUpdate(int tick) {
+    if (selectionController_ && !selectionController_->canChange())
+        return;
     commandSeekNotice_.clear();
     if (preparing_) {
         commandSeekWord_ = -1;
@@ -2331,6 +2352,8 @@ void ScenePreview::seekToUpdate(int tick) {
     beginSeek(tick, -1);
 }
 void ScenePreview::scrubToUpdate(int tick) {
+    if (selectionController_ && !selectionController_->canChange())
+        return;
     commandSeekNotice_.clear();
     if (preparing_) {
         commandSeekWord_ = -1;
@@ -2385,6 +2408,8 @@ void ScenePreview::setCastNames(SceneId id, const QMap<int, QString> &shortNames
     }
 }
 void ScenePreview::seekToCommand(int word) {
+    if (selectionController_ && !selectionController_->canChange())
+        return;
     commandSeekNotice_.clear();
     deferredSeekTick_ = -1;
     settlingDialogueUntilTick_ = -1;
@@ -2775,6 +2800,8 @@ void ScenePreview::presentObjects() {
                                   Q_ARG(int, liveObjects_->currentIndex()));
 }
 void ScenePreview::presentSelectedObject() {
+    if (selectionController_)
+        selectionController_->selectCast(selectedObject_);
     const int slot = liveObjects_->currentIndex() < 0 ? -1 : selectedObject_.slot;
     const bool actor = selectedObject_.kind == SceneObjectKind::Actor;
     const bool present = current_ && slot >= 0 &&

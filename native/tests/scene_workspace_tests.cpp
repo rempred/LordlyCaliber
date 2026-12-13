@@ -1,7 +1,14 @@
 #include "app/campaign_editor.h"
 #include "app/cutscene_editor.h"
 #include "app/scene_action_editor.h"
+#include "app/scene_dialogue_codec.h"
+#include "app/scene_selection_controller.h"
+#include "app/pending_edits.h"
+#include <QPlainTextEdit>
+#include <QTableWidget>
+#include <cmath>
 #include "app/scene_key_picker.h"
+#include "app/scene_pose_dialog.h"
 #include "app/scene_preview.h"
 #include "app/scene_timeline.h"
 #include "app/event_flow_editor.h"
@@ -49,6 +56,367 @@ class SceneWorkspaceTests : public QObject {
     Q_OBJECT
     Rom rom()const{return Rom::open(qEnvironmentVariable("LORDLY_TEST_ROM"));}
   private slots:
+    void wave43InsertionAgreement() {
+        auto project = Project::fromRom(rom());
+        project.loadScenePrograms();
+        auto scenes = *project.scenePrograms();
+        const auto id = scenes.createScene("Insertion agreement", 0x1fa8bf4 - 0x594284, true);
+        auto program = scenes.program(id);
+        const int at = SceneActions::positions(program).last().command;
+        program.commands.insert(at, {0, 2, {}});
+        program.commands.insert(at, {0, 7, {0, 0, 0, 0, 0, 1, 0}});
+        program.commands.insert(at, {0, 1, {}});
+        program = DirectorProgram::decode(program.encode());
+        scenes.replace(id, program.source);
+        project.setScenePrograms(scenes.json());
+        QUndoStack undo;
+        CutsceneEditor editor(project.rom(), nullptr, &project, &undo);
+        editor.show();
+        QVERIFY(editor.openScene({"scene", -1, -1, id.authoredId}));
+        auto actions = editor.findChild<SceneActionEditor *>();
+        auto position = actions->findChild<QComboBox *>("sceneActionPosition");
+        auto kind = actions->findChild<QComboBox *>("sceneActionKind");
+        auto add = actions->findChild<QPushButton *>("sceneActionInsert");
+        auto quick = actions->findChild<QPushButton *>("sceneQuickAddWait");
+        auto dialogue = actions->findChild<QPushButton *>("sceneQuickAddDialogue");
+        auto summary = actions->findChild<QLabel *>("sceneInsertionDestination");
+        auto compose = editor.findChild<QPushButton *>("sceneComposeStep");
+        auto workspace = editor.findChild<QComboBox *>("sceneWorkspaceAction");
+        auto accept = editor.findChild<QPushButton *>("sceneWorkspaceAdd");
+        auto status = editor.findChild<QLabel *>("sceneWorkspaceStatus");
+        auto where = editor.findChild<QComboBox *>("sceneWorkspaceInsertWhere");
+        const int shared = at + 1;
+        position->setCurrentIndex(position->findData(shared));
+        kind->setCurrentIndex(kind->findData(0xbf));
+        QVERIFY(!dialogue->isEnabled() && !add->isEnabled() && quick->isEnabled());
+        const auto reason = dialogue->toolTip();
+        QVERIFY(reason.contains("shared timer"));
+        QCOMPARE(add->toolTip(), reason);
+        compose->click();
+        workspace->setCurrentIndex(workspace->findData(0xbf));
+        QCOMPARE(where->currentData().toInt(), shared);
+        QVERIFY(!accept->isEnabled());
+        QCOMPARE(accept->toolTip(), reason);
+        QVERIFY(status->text().contains(reason));
+        workspace->setCurrentIndex(workspace->findData(0xe));
+        kind->setCurrentIndex(kind->findData(0xe));
+        QVERIFY(accept->isEnabled() && quick->isEnabled() && add->isEnabled());
+        QCOMPARE(status->text(), summary->text());
+        QCOMPARE(quick->toolTip(), add->toolTip());
+        const auto expected = SceneActions::insert(program, shared, 0xe).source;
+        accept->click();
+        QCOMPARE(project.scenePrograms()->program(id).source, expected);
+        for (auto button : {quick, add}) {
+            undo.undo();
+            actions->selectScene(id, shared);
+            position->setCurrentIndex(position->findData(shared));
+            button->click();
+            QCOMPARE(project.scenePrograms()->program(id).source, expected);
+        }
+        const auto before = summary->text();
+        position->setCurrentIndex(position->count() - 1);
+        actions->updateTimeline(id, {{int(project.scenePrograms()->program(id).commands[
+            position->currentData().toInt()].word), 184}}, -1, 184);
+        QVERIFY(summary->text() != before);
+        QVERIFY(summary->text().contains("Update 184"));
+    }
+
+    void wave43PoseTargets() {
+        auto project = Project::fromRom(rom());
+        project.loadScenePrograms();
+        auto scenes = *project.scenePrograms();
+        const auto id = scenes.createScene("Pose targets", 0x1fa8bf4 - 0x594284, true);
+        auto program = scenes.program(id);
+        const int at = SceneActions::positions(program).last().command;
+        program = SceneActions::insert(program, at, 0x14);
+        program = SceneActions::insert(program, at, 0x46);
+        const int before = at + 1;
+        const auto actor = SceneInsertionPlanner::plan(program, 0x14, {SceneDestination::Boundary, before});
+        QVERIFY(actor.eligible);
+        const auto reserved = program.commands[before].operands[0];
+        const auto freeSlot = actor.program.commands[before].operands[0];
+        QVERIFY(reserved != freeSlot);
+
+        ScenePoseDialog dialog;
+        QVector<int> key;
+        bool correctSlot = false, emptyBlocked = false;
+        QTimer::singleShot(0, &dialog, [&] {
+            auto target = dialog.findChild<QComboBox *>("scenePoseTarget");
+            auto picker = dialog.findChild<SceneKeyPicker *>();
+            auto ok = dialog.findChild<QDialogButtonBox *>()->button(QDialogButtonBox::Ok);
+            correctSlot = target->currentText().contains(QString("Slot %1)").arg(freeSlot));
+            target->setCurrentIndex(target->findText("Sprite 0", Qt::MatchStartsWith));
+            auto search = picker->findChild<QLineEdit *>("sceneKeySearch");
+            search->setText("no visible pose with this name");
+            emptyBlocked = picker->selectedKey().isEmpty() && !ok->isEnabled();
+            search->clear();
+            auto grid = picker->findChild<QListWidget *>("sceneKeyGrid");
+            for (int i = 0; i < grid->count(); ++i) {
+                if (!grid->item(i)->isHidden() && grid->item(i)->data(Qt::UserRole + 2).toInt() == 0) {
+                    grid->setCurrentRow(i);
+                    key = picker->selectedKey();
+                    break;
+                }
+            }
+            if (key.size() == 5 && ok->isEnabled())
+                ok->click();
+            else
+                dialog.reject();
+        });
+        const auto result = dialog.compose(&project, program, before, true, {}, nullptr);
+        QVERIFY(correctSlot);
+        QVERIFY(emptyBlocked);
+        QVERIFY(result);
+        const auto decoded = DirectorProgram::decode(result->program.source);
+        QCOMPARE(decoded.commands[before].opcode, 0x64U);
+        QCOMPARE(decoded.commands[before].operands,
+                 QVector<quint32>({0, quint32(-1), quint32(key[2]), quint32(key[4])}));
+        QCOMPARE(decoded.commands[before + 1].operands[0], reserved);
+    }
+
+    void wave43DialogueDecisions() {
+        SceneDialogueDraft probe;
+        probe.mode = SceneDialogueDraft::Mode::Raw;
+        probe.raw = "Test\\x";
+        QVERIFY(!probe.diagnostic().isEmpty());
+        probe.raw += "01";
+        QCOMPARE(probe.encode(), QByteArray::fromHex("5465737401"));
+        auto project = Project::fromRom(rom());
+        project.loadScenePrograms();
+        project.loadDialogues();
+        auto scenes = *project.scenePrograms();
+        auto dialogues = *project.dialogues();
+        const auto table = Dialogues::Table::Primary;
+        const auto bytes = Dialogues::encodeRichSpoken({"Joe", "Original."});
+        const int entry = dialogues.appendEntry(table, 5, bytes);
+        project.setDialogues(dialogues.json());
+        const auto id = scenes.createScene("Shared window", 0x1fa8bf4 - 0x594284, true);
+        const auto other = scenes.createScene("Other window", 0x1fa8bf4 - 0x594284, true);
+        const int at = SceneActions::positions(scenes.program(id)).last().command;
+        auto program = SceneActions::insert(scenes.program(id), at, 0xbf);
+        program.commands[at].operands[2] = entry;
+        for (const auto &scene : {id, other})
+            scenes.replace(scene, program.encode());
+        project.setScenePrograms(scenes.json());
+        QUndoStack undo;
+        SceneActionEditor editor(&project, &undo, {});
+        editor.selectScene(id, at);
+        QSignalSpy opened(&editor, &SceneActionEditor::editDialogue);
+        for (const auto &decision : {QString("Cancel"), QString("Discard and open Dialogue"),
+                                     QString("Apply and open Dialogue"), QString("Make independent copy")}) {
+            bool found = false;
+            QTimer::singleShot(0, &editor, [&] {
+                auto dialog = editor.findChild<QDialog *>("sceneDialogueDialog");
+                auto body = dialog->findChild<QPlainTextEdit *>("sceneDialogueText");
+                body->setPlainText("Revised.");
+                if (decision == "Make independent copy") {
+                    auto copy = dialog->findChild<QPushButton *>("sceneDialogueMakeIndependent");
+                    found = copy && copy->text() == decision;
+                    if (found) copy->click();
+                    else dialog->reject();
+                    return;
+                }
+                QTimer::singleShot(0, dialog, [&] {
+                    auto box = qobject_cast<QMessageBox *>(QApplication::activeModalWidget());
+                    if (!box) return;
+                    for (auto button : box->buttons()) {
+                        if (button->text().remove('&') == decision) {
+                            found = true;
+                            button->click();
+                            return;
+                        }
+                    }
+                    box->reject();
+                });
+                dialog->findChild<QPushButton *>("sceneDialogueRaw")->click();
+                if (decision == "Cancel") {
+                    found &= dialog->isVisible() && body->toPlainText() == "Revised.";
+                    dialog->reject();
+                }
+            });
+            editor.findChild<QPushButton *>("sceneActionEditText")->click();
+            QVERIFY2(found, qPrintable(decision));
+            const bool apply = decision.startsWith("Apply");
+            const bool copy = decision.startsWith("Make");
+            QCOMPARE(opened.count(), apply || decision.startsWith("Discard") ? 1 : 0);
+            if (!opened.isEmpty()) {
+                QCOMPARE(opened.first().at(1).toInt(), entry);
+                opened.clear();
+            }
+            const int assigned = project.scenePrograms()->program(id).commands[at].operands[2];
+            QCOMPARE(assigned != entry, copy);
+            QCOMPARE(project.scenePrograms()->program(other).commands[at].operands[2], quint32(entry));
+            QCOMPARE(Dialogues::spokenFields(project.dialogues()->entry(table, 5, entry))->second,
+                     apply ? "Revised." : "Original.");
+            if (copy)
+                QCOMPARE(Dialogues::spokenFields(project.dialogues()->entry(table, 5, assigned))->second, "Revised.");
+            QCOMPARE(undo.index(), apply || copy ? 1 : 0);
+            if (undo.canUndo()) undo.undo();
+            QCOMPARE(project.dialogues()->json(), dialogues.json());
+            QCOMPARE(project.scenePrograms()->json(), scenes.json());
+        }
+    }
+
+    void wave43InvalidSelectionGuard() {
+        auto project = Project::fromRom(rom());
+        project.loadScenePrograms();
+        auto scenes = *project.scenePrograms();
+        const auto id = scenes.createScene("Keep this step", 0x1fa8bf4 - 0x594284, true);
+        auto program = scenes.program(id);
+        const int at = SceneActions::positions(program).last().command;
+        program = SceneActions::insert(program, at, 7);
+        program = SceneActions::insert(program, at, 0xe);
+        scenes.replace(id, program.source);
+        project.setScenePrograms(scenes.json());
+        QUndoStack undo;
+        CutsceneEditor editor(project.rom(), nullptr, &project, &undo);
+        editor.show();
+        QVERIFY(editor.openScene({"scene", -1, int(program.commands[at].word), id.authoredId}));
+        auto preview = editor.findChild<ScenePreview *>();
+        preview->waitForSeekComplete();
+        auto timeline = editor.findChild<SceneTimeline *>();
+        auto actions = editor.findChild<SceneActionEditor *>();
+        auto list = actions->findChild<QListWidget *>("sceneActionList");
+        auto browser = editor.findChild<QListWidget *>("cutsceneScenes");
+        auto controller = editor.findChild<SceneSelectionController *>();
+        auto search = editor.findChild<QLineEdit *>("cutsceneScenesSearch");
+        auto events = editor.findChild<QComboBox *>("cutsceneEventRow");
+        auto modified = editor.findChild<QPushButton *>("cutsceneModifiedOnly");
+        auto raw = editor.findChild<QTableWidget *>("cutsceneCommands");
+        auto field = actions->findChild<QLineEdit *>("sceneActionField0");
+        QVERIFY(field && controller);
+        const auto state = controller->current();
+        const int row = browser->currentRow(), step = list->currentRow();
+        QCOMPARE(state.command, at);
+        QCOMPARE(timeline->selectedCommand(), at);
+        const int tick = preview->property("sceneTick").toInt();
+        field->setText("-");
+        QVERIFY(!controller->canChange());
+        QCOMPARE(EditStatusRegistry(&editor).entries.first().field.data(), field);
+        QSignalSpy browserChanges(browser, &QListWidget::currentRowChanged);
+        QSignalSpy actionChanges(list, &QListWidget::currentRowChanged);
+        QSignalSpy commands(controller, &SceneSelectionController::commandChanged);
+        search->setText("nothing can match this text");
+        modified->setChecked(true);
+        events->setCurrentIndex(events->findData(4));
+        QCOMPARE(search->text(), QString{});
+        QVERIFY(!modified->isChecked());
+        QCOMPARE(events->currentData().toInt(), -1);
+        browser->setCurrentRow(row + 1);
+        list->setCurrentRow(step + 1);
+        raw->setCurrentCell(0, 0);
+        emit timeline->commandSelected(0);
+        emit timeline->commandActivated(0);
+        emit timeline->timeSelected(tick + 25);
+        preview->seekToUpdate(tick + 10);
+        auto position = preview->findChild<QSpinBox *>("scenePosition");
+        position->setValue(tick + 10);
+        QCOMPARE(position->value(), tick);
+        actions->selectCommand(0);
+        QVERIFY(!editor.openScene({"scene", 22, 0}));
+        editor.selectCommandWord(0);
+        QCoreApplication::processEvents();
+        QCOMPARE(browserChanges.count(), 0);
+        QCOMPARE(actionChanges.count(), 0);
+        QCOMPARE(commands.count(), 0);
+        QCOMPARE(list->currentRow(), step);
+        QCOMPARE(browser->currentRow(), row);
+        QVERIFY(!browser->currentItem()->isHidden());
+        QCOMPARE(raw->currentRow(), at);
+        QCOMPARE(timeline->selectedCommand(), at);
+        QCOMPARE(preview->property("sceneTick").toInt(), tick);
+        QVERIFY(controller->current().sceneId == id);
+        QCOMPARE(controller->current().commandWord, state.commandWord);
+        QCOMPARE(controller->current().playhead, state.playhead);
+        QCOMPARE(actions->findChild<QLineEdit *>("sceneActionField0"), field);
+        QCOMPARE(field->text(), "-");
+        actions->findChild<QPushButton *>("sceneActionDiscard")->click();
+        QVERIFY(controller->canChange());
+        QVERIFY(EditStatusRegistry(&editor).entries.isEmpty());
+        QVERIFY(editor.openScene({"scene", 22}));
+        QVERIFY(controller->current().sceneId != id);
+    }
+
+    void wave43ChoiceLaunchAndContrast() {
+        auto project = Project::fromRom(rom());
+        project.loadScenePrograms();
+        project.loadSceneEvents();
+        project.loadDialogues();
+        auto scenes = *project.scenePrograms();
+        const SceneId source(0x1fa8bf4 - 0x594284);
+        const auto id = scenes.createScene("Choice only", source, true);
+        scenes.renameScene(source, "Modified original");
+        const int selector = scenes.resource(id).selectors.first();
+        auto dialogues = *project.dialogues();
+        const int entry = dialogues.appendEntry(Dialogues::Table::Primary, 5,
+                                                SceneActions::choiceText("Accept", "Decline"));
+        project.setDialogues(dialogues.json());
+        const int at = SceneActions::positions(scenes.program(id)).last().command;
+        auto program = SceneActions::insert(scenes.program(id), at, SceneActions::Choice);
+        program.commands[at].operands[2] = entry;
+        scenes.replace(id, program.encode());
+        project.setScenePrograms(scenes.json());
+        auto events = *project.sceneEvents();
+        const QJsonObject launch{{"type","scene"}, {"scene",22}};
+        const QJsonObject answer{{"answer",1}, {"nodes",QJsonArray{launch}}};
+        const QJsonObject choice{{"type","choice"}, {"scene",selector},
+                                 {"branches",QJsonArray{answer}}, {"otherwise",QJsonArray{launch}}};
+        const QJsonObject condition{{"type","flag"}, {"flag",1}, {"value",1}};
+        const QJsonObject rule{{"type","if"}, {"condition",condition}, {"then",QJsonArray{launch}},
+                               {"else",QJsonArray{choice}}};
+        const QJsonObject tree{{"id","choice-only"}, {"name","Branch launch"}, {"group",1},
+                               {"target",2}, {"nodes",QJsonArray{rule}}};
+        events.setTrees(4, {tree}, scenes);
+        project.setSceneEvents(events.json());
+        QVector<int> found;
+        for (const auto &ref : events.sceneReferences(4))
+            if (ref.ruleId == "choice-only")
+                found << ref.selector;
+        QCOMPARE(found, QVector<int>({22, selector, 22, 22}));
+        auto removed = scenes;
+        removed.removeScene(id);
+        QVERIFY_THROWS_EXCEPTION(Error, events.validate(removed));
+        QUndoStack undo;
+        CutsceneEditor editor(project.rom(), nullptr, &project, &undo);
+        editor.show();
+        QVERIFY(editor.openScene({"scene", -1, -1, id.authoredId}));
+        auto browser = editor.findChild<QListWidget *>("cutsceneScenes");
+        const auto authored = browser->currentItem();
+        auto modified = browser->findItems("Modified original", Qt::MatchExactly);
+        QCOMPARE(modified.size(), 1);
+        auto accessible = [](QListWidgetItem *item) {
+            auto luminance = [](QColor color) {
+                auto linear = [](double x) {
+                    return x <= 0.04045 ? x / 12.92 : std::pow((x + 0.055) / 1.055, 2.4);
+                };
+                return 0.2126 * linear(color.redF()) + 0.7152 * linear(color.greenF()) +
+                       0.0722 * linear(color.blueF());
+            };
+            const double bg = luminance(QColor("#fbf2dc"));
+            return !item->icon().isNull() && item->foreground().style() != Qt::NoBrush &&
+                   (bg + 0.05) / (luminance(item->foreground().color()) + 0.05) >= 4.5;
+        };
+        QVERIFY(accessible(authored));
+        QVERIFY(accessible(modified.first()));
+        auto rows = editor.findChild<QComboBox *>("cutsceneEventRow");
+        rows->setCurrentIndex(rows->findData(4));
+        QVERIFY(!authored->isHidden());
+        QCOMPARE(browser->currentItem(), authored);
+        const auto provenance = editor.findChild<QLabel *>("sceneProvenanceLabel")->text();
+        QVERIFY(provenance.contains("Event Row 4") && provenance.contains("Branch launch"));
+        QVERIFY(!editor.findChild<QPushButton *>("sceneOpenLaunchEvent")->isHidden());
+        auto list = editor.findChild<QListWidget *>("sceneActionList");
+        auto branches = list->findItems("click to add steps here", Qt::MatchContains);
+        QCOMPARE(branches.size(), 2);
+        QVERIFY(accessible(branches[0]) && accessible(branches[1]));
+        for (int i = 0; i < 2; ++i) {
+            list->setCurrentItem(branches[i]);
+            const auto summary = editor.findChild<QLabel *>("sceneInsertionDestination")->text();
+            QVERIFY(summary.contains(i ? "Decline" : "Accept"));
+            QCOMPARE(editor.findChild<QPushButton *>("sceneQuickAddMove")->toolTip(), summary);
+        }
+    }
+
     void liedelResponseFromItsEvent_data() {
         QTest::addColumn<int>("selector");
         QTest::addColumn<int>("request");

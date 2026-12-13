@@ -8,16 +8,20 @@ class QGraphicsLineItem;
 class QGraphicsPolygonItem;
 class QGraphicsSimpleTextItem;
 namespace lordly {
+class SceneSelectionController;
 // A projection of the native program and observed execution times. It never
 // persists a second schedule that can disagree with the exported commands.
 class SceneTimeline : public QGraphicsView {
     Q_OBJECT
   public:
+    void setSelectionController(SceneSelectionController *controller) { selectionController_ = controller; }
+
     explicit SceneTimeline(QWidget *parent = nullptr);
     void setProgram(SceneId, const DirectorProgram &);
     void updatePlayback(SceneId, const QMap<int, int> &, int activeWord, int tick);
     void setWaitingForInput(SceneId, bool waiting);
     void selectCommand(int);
+    int selectedCommand() const { return command_; }
     void setDialogueLabels(SceneId, const QMap<int, QString> &, const QMap<int, QString> &);
     void setCastNames(SceneId, const QMap<int, QString> &);
     void zoomIn();
@@ -36,6 +40,7 @@ class SceneTimeline : public QGraphicsView {
     void mouseDoubleClickEvent(QMouseEvent *) override;
     void wheelEvent(QWheelEvent *) override;
   private:
+    SceneSelectionController *selectionController_ = nullptr;
     void rebuild();
     void syncPlayheadVisuals();
     void setZoom(double next, bool userTriggered);

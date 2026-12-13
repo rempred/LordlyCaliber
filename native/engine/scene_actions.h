@@ -18,6 +18,60 @@ struct SceneActionField {
     bool canonical(quint32 word) const;
 };
 enum class SceneActionTiming { None, Counter, SharedCounter, Completion };
+enum class SceneActionKind {
+    MoveSprite,
+    PlaceSprite,
+    SetStoryFlag,
+    WaitForStoryFlag,
+    WaitForSpriteMovement,
+    WaitForImageTransition,
+    SkippableWait,
+    Wait,
+    SkippableSharedWait,
+    SharedWait,
+    CreateClassActor,
+    ConstructSceneImage,
+    ImageTransition,
+    PanImage,
+    CreatePathRibbon,
+    SetPathRibbonEndpoint,
+    ReleasePathRibbon,
+    CreateSceneSprite,
+    CreatePathSprite,
+    CreateRotatedSceneSprite,
+    OrientSprite,
+    RotateSceneSprite,
+    SetSceneSpritePose,
+    ReleaseSceneSprite,
+    CheckActorGenderAndAlignment,
+    CheckActorRosterSource,
+    ReplaceArmyHelpText,
+    FadeInTheChapterTitle,
+    RevealChapterLettering,
+    CheckChapterRevealProgress,
+    StartBriefingActors,
+    SetActorClassPose,
+    ReleaseActor,
+    TurnActor,
+    RoomActorChannel,
+    DialogueWindow,
+    Choice,
+    Dialogue,
+    SetActorPose,
+    CreateActor,
+    PlaceActor,
+    MoveActor,
+    ScreenFade,
+    ScaleActor,
+    ActorOpacity,
+    PanCamera,
+    ActorCamera,
+    BackgroundCamera
+};
+struct SceneFieldEdit {
+    int field;
+    QString value;
+};
 struct SceneAction {
     int command = 0, commandCount = 1;
     QString name;
@@ -25,6 +79,7 @@ struct SceneAction {
     int actorOperand = -1;
     SceneActionTiming timing = SceneActionTiming::None;
     bool waitsForCompletion = false;
+    SceneActionKind kind{};
 };
 struct SceneActionPosition {
     int command = 0;
@@ -122,6 +177,8 @@ class SceneActions {
     static DirectorProgram move(const DirectorProgram &, int actionCommand, int before);
     static DirectorProgram remove(const DirectorProgram &, int actionCommand);
     static DirectorProgram setCompletion(const DirectorProgram &, int actionCommand, bool wait);
+    static DirectorProgram edit(const DirectorProgram &, int actionCommand,
+                                const QVector<SceneFieldEdit> &edits, int *invalidField = nullptr);
     static DirectorProgram edit(const DirectorProgram &, int actionCommand, int field,
                                 const QString &value);
     // Resource group/entry from an unambiguous preceding constructor in the

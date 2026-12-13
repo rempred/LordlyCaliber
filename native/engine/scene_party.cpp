@@ -1,3 +1,4 @@
+#include "engine/event_authoring.h"
 #include "engine/scene_party.h"
 #include "engine/save_document.h"
 #include "engine/scene_events.h"
@@ -76,15 +77,8 @@ SceneParty::EventHint SceneParty::eventHint(const SceneEvents &events, const Dir
     // Check authored JSON event trees on this row for leader/character branches.
     const auto trees = events.flagEdits()[QString::number(row)].toObject()["trees"].toArray();
     for (const auto &tv : trees) {
-        std::function<bool(const QJsonArray &)> containsScene = [&](const QJsonArray &nodes) {
-            for (const auto &nv : nodes) {
-                const auto o = nv.toObject();
-                if (o["type"] == "scene" && o["scene"].toInt(-1) == targetSelector)
-                    return true;
-                if (containsScene(o["then"].toArray()) || containsScene(o["else"].toArray()))
-                    return true;
-            }
-            return false;
+        auto containsScene = [targetSelector](const QJsonArray &nodes) {
+            return EventAuthoring::sceneReferences(nodes).values().contains(targetSelector);
         };
         std::function<void(const QJsonArray &)> walk = [&](const QJsonArray &nodes) {
             for (const auto &nv : nodes) {
@@ -115,6 +109,10 @@ SceneParty::EventHint SceneParty::eventHint(const SceneEvents &events, const Dir
                     }
                     walk(o["then"].toArray());
                     walk(o["else"].toArray());
+                } else if (o["type"] == "choice") {
+                    for (const auto &answer : o["branches"].toArray())
+                        walk(answer.toObject()["nodes"].toArray());
+                    walk(o["otherwise"].toArray());
                 }
             }
         };

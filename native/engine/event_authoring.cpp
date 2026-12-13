@@ -836,14 +836,44 @@ bool EventAuthoring::fallsThrough(const QJsonArray &nodes) {
 }
 QByteArray EventAuthoring::compile(const QByteArray &s,int row,const QJsonArray &t,const QJsonObject &r){return compileAll(s,row,t,r,nullptr);}
 QMap<QString,int> EventAuthoring::entries(const QByteArray &s,int row,const QJsonArray &t,const QJsonObject &r){QMap<QString,int> out;compileAll(s,row,t,r,&out);return out;}
+QMap<QVector<int>, int> EventAuthoring::sceneReferences(const QJsonArray &nodes) {
+    QMap<QVector<int>, int> result;
+    auto visit = [&](auto &&self, const QJsonArray &items, const QVector<int> &parent) -> void {
+        if (parent.size() > 64)
+            throw Error("Event nesting is too deep");
+        for (int i = 0; i < items.size(); ++i) {
+            const auto node = items[i].toObject();
+            const auto path = parent + QVector<int>{i};
+            const auto type = node["type"].toString();
+            if (type == "scene" || type == "choice")
+                result.insert(path, node["scene"].toInt(-1));
+            if (type == "if") {
+                self(self, node["then"].toArray(), path + QVector<int>{1});
+                self(self, node["else"].toArray(), path + QVector<int>{2});
+            } else if (type == "choice") {
+                const auto answers = node["branches"].toArray();
+                for (int j = 0; j < answers.size(); ++j)
+                    self(self, answers[j].toObject()["nodes"].toArray(), path + QVector<int>{j});
+                self(self, node["otherwise"].toArray(), path + QVector<int>{int(answers.size())});
+            }
+        }
+    };
+    visit(visit, nodes, {});
+    return result;
+}
+
 void EventAuthoring::validateReferences(const QJsonArray &trees,const QSet<int> &scenes,const QSet<int> &flags){
     std::function<void(QJsonValue,int)> walk=[&](QJsonValue value,int depth){if(depth>64)throw Error("Event nesting is too deep");
         if(value.isArray()){for(const auto &v:value.toArray())walk(v,depth+1);}
         else if(value.isObject()){const auto n=value.toObject();
             const auto t=n["type"].toString();
-            if((t=="scene"||t=="choice")&&!scenes.contains(n["scene"].toInt(-1)))throw Error("Event refers to a missing cutscene");
+
             if(t=="flag"&&!flags.contains(n["flag"].toInt(-1)))throw Error("Event refers to a missing or deleted flag");
             for(auto i=n.begin();i!=n.end();++i)if(i.value().isArray()||i.value().isObject())walk(i.value(),depth+1);}};
+    for (const auto &tree : trees)
+        for (int selector : sceneReferences(tree.toObject()["nodes"].toArray()))
+            if (!scenes.contains(selector))
+                throw Error("Event refers to a missing cutscene");
     walk(trees,0);
 }
 }

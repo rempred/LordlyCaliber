@@ -687,6 +687,31 @@ void SceneEvents::unlockNodeAfter(int row,int node,bool enabled) {
     auto check=flags_;check[QString::number(row)]=edits;flagRow(retailRow(rom_,row),row,check);
     if(edits.isEmpty())flags_.remove(QString::number(row));else flags_[QString::number(row)]=edits;
 }
+QVector<SceneEventReference> SceneEvents::sceneReferences(int row) const {
+    QVector<SceneEventReference> result;
+    for (const auto &site : sites()) {
+        if ((row >= 0 && row != site.row) ||
+            flags_[QString::number(site.row)].toObject()["replace"].toBool())
+            continue;
+        result.append({site.row, target(site.id), site.offset, site.name, {}, {}});
+    }
+    for (auto it = flags_.cbegin(); it != flags_.cend(); ++it) {
+        bool ok = false;
+        const int at = it.key().toInt(&ok);
+        if (!ok || (row >= 0 && at != row))
+            continue;
+        const auto trees = it->toObject()["trees"].toArray();
+        for (const auto &value : trees) {
+            const auto tree = value.toObject();
+            const auto refs = EventAuthoring::sceneReferences(tree["nodes"].toArray());
+            for (auto [path, selector] : refs.asKeyValueRange())
+                result.append({at, selector, -1, tree["name"].toString("Authored rule"),
+                               tree["id"].toString(), path});
+        }
+    }
+    return result;
+}
+
 int SceneEvents::target(const QString &id) const {
     return bindings_.value(id, site(id).selector);
 }

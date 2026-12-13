@@ -22,7 +22,7 @@ struct AuthoredBuilder {
     const SceneEvents &flags;
     EventRulePresentation &rule;
     ChartEvent &graph;
-    QMap<Path, int> requests;
+    QMap<Path, int> requests, sceneRefs;
     QStringList branches;
     QStringList actions;
 
@@ -87,7 +87,7 @@ struct AuthoredBuilder {
             const auto type = node["type"].toString();
             const bool reachable = !incoming.isEmpty();
             const auto title = eventTreeSummary(node, graph.address.row, &flags, &project);
-            const int scene = (type == "scene" || type == "choice") ? node["scene"].toInt(-1) : -1;
+            const int scene = sceneRefs.value(path, -1);
             const int request = requests.contains(path) ? graph.address.offset + requests.value(path) : -1;
             rule.outline.append(
                 {path, title, reachable, scene, request, type == "flag" ? node["flag"].toInt() : -1});
@@ -161,6 +161,7 @@ struct AuthoredBuilder {
         graph.title = summary.title;
         graph.trigger = summary.trigger;
         graph.group = summary.group;
+        sceneRefs = EventAuthoring::sceneReferences(rule.tree["nodes"].toArray());
         requests = EventAuthoring::sceneRequests(rule.tree, &rule.stepOffsets);
         for (auto &offset : rule.stepOffsets)
             offset += summary.entry;

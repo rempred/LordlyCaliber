@@ -24,12 +24,15 @@ class QComboBox;
 class QLineEdit;
 class QCheckBox;
 namespace lordly {
+class SceneSelectionController;
 class SaveDocument;
 // Interactive PC reference stage. Unknown game services stop the preview.
 // Completed draw snapshots keep ordinary UI repaints from advancing tint.
 class ScenePreview : public QWidget {
     Q_OBJECT
   public:
+    void setSelectionController(SceneSelectionController *controller) { selectionController_ = controller; }
+
     explicit ScenePreview(const Rom &, QWidget *parent = nullptr);
     ~ScenePreview() override;
     void selectScene(const ScenePrograms &, SceneId, int mode, std::optional<Dialogues> = {},
@@ -91,6 +94,7 @@ class ScenePreview : public QWidget {
     bool eventFilter(QObject *, QEvent *) override;
 
   private:
+    SceneSelectionController *selectionController_ = nullptr;
     struct Snapshot {
         ScenePlayback playback;
         QImage frame;

@@ -485,12 +485,11 @@ DirectorProgram SceneActions::insert(const DirectorProgram &p, int before, quint
             throw Error("Insert a completion wait outside the active counter span.");
         added << command(0) << command(0x80000002) << command(0x80000000) << command(0x54, {0, 0});
     } else if (kind == 0xbf || kind == Choice) {
-        const auto state = action_detail::counterStates(p)[before];
-        if (!state.known)
-            throw Error(point->waitReason);
-        if (state.arm >= 0)
-            throw Error(
-                "Insert dialogue outside an active shared timer; player input has no fixed duration.");
+        if (!point->canDialogue) {
+            if (!action_detail::counterStates(p)[before].known)
+                throw Error(point->waitReason);
+            throw Error("Insert dialogue outside an active shared timer. Player input has no fixed duration.");
+        }
         QSet<quint32> used;
         for (const auto &c : p.commands) {
             if (c.opcode == 0xbf || c.opcode == 5 || c.opcode == 6)

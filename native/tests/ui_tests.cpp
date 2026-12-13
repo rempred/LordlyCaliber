@@ -8507,6 +8507,8 @@ QVERIFY(editor.grab().save("campaign-world-map.png"));
             QFAIL(e.what());
         }
     }
+    // Standalone image previews need both the image row and an initial room group.
+    // An image row alone inherits the group from a predecessor these fixtures do not launch.
     void imageTransitionCompletionWaitControls() {
         try {
             const auto path = qEnvironmentVariable("LORDLY_TEST_ROM");
@@ -8524,13 +8526,13 @@ QVERIFY(editor.grab().save("campaign-world-map.png"));
             QVERIFY(source);
             const auto id = scenes.createScene("Image completion controls", source, false);
             const QVector<quint32> words{
-                0x80000007U, 47,   0x3a,        1,           0,           0,          0,
+                0x80000007U, 47, 0x80000006U, 0,   0x3a,        1,           0,           0,          0,
                 70,          70,   130,         8,           0x50,        0,          20,
                 4,           0x7d, 0x80000002U, 0x80000000U, 0x80000001U, 0xff000004U};
             QByteArray bytes(words.size() * 4, 0);
             for (int i = 0; i < words.size(); ++i)
                 put32(bytes, i * 4, words[i]);
-            const int point = 3;
+            const int point = 4;
             auto base = SceneActions::insert(DirectorProgram::decode(bytes), point, 0x46);
             base = SceneActions::insert(base, point + 1, 0xe, 70);
             scenes.replace(id, base.source);
@@ -8624,12 +8626,12 @@ QVERIFY(editor.grab().save("campaign-world-map.png"));
                 }
             QVERIFY(source);
             const auto id = scenes.createScene("Image construction controls", source, false);
-            const QVector<quint32> words{0x80000007U, 47,          0x7d,       0x80000002U,
+            const QVector<quint32> words{0x80000007U, 47, 0x80000006U, 0,          0x7d,       0x80000002U,
                                          0x80000000U, 0x80000001U, 0xff000004U};
             QByteArray bytes(words.size() * 4, 0);
             for (int i = 0; i < words.size(); ++i)
                 put32(bytes, i * 4, words[i]);
-            const int point = 1;
+            const int point = 2;
             const auto base = SceneActions::insert(DirectorProgram::decode(bytes), point, 0xe, 70);
             scenes.replace(id, base.source);
             project.setScenePrograms(scenes.json());
@@ -8650,11 +8652,12 @@ QVERIFY(editor.grab().save("campaign-world-map.png"));
             QCOMPARE(field(3)->text(), QString("70"));
             QCOMPARE(field(5)->text(), QString("130"));
             const auto once = project.scenePrograms()->program(id).source;
+            QVERIFY(!insert->isEnabled());
+            const auto reason = editor.findChild<QLabel *>("scenePlacementReason")->text();
+            QVERIFY(reason.contains("already constructs"));
+            QCOMPARE(insert->toolTip(), reason);
             insert->click();
             QCOMPARE(project.scenePrograms()->program(id).source, once);
-            QVERIFY(editor.findChild<QLabel *>("sceneActionStatus")
-                        ->text()
-                        .contains("already constructs"));
             ScenePreview preview(project.rom());
             preview.show();
             auto frame = [&] {
@@ -8727,15 +8730,15 @@ QVERIFY(editor.grab().save("campaign-world-map.png"));
             QVERIFY(source);
             const auto id = scenes.createScene("Image transition controls", source, false);
             const QVector<quint32> words{
-                0x80000007U, 47,   0x3a,        1,           0,           0,          0,
+                0x80000007U, 47, 0x80000006U, 0,   0x3a,        1,           0,           0,          0,
                 70,          70,   130,         8,           0x50,        0,          1,
                 0,           0x7d, 0x80000002U, 0x80000000U, 0x80000001U, 0xff000004U};
             QByteArray bytes(words.size() * 4, 0);
             for (int i = 0; i < words.size(); ++i)
                 put32(bytes, i * 4, words[i]);
             // Establish a settled image so reverse motion has distinct endpoints.
-            const auto ready = SceneActions::insert(DirectorProgram::decode(bytes), 3, 0xe, 3);
-            const int point = 9;
+            const auto ready = SceneActions::insert(DirectorProgram::decode(bytes), 4, 0xe, 3);
+            const int point = 10;
             const auto base = SceneActions::insert(ready, point, 0xe, 70);
             scenes.replace(id, base.source);
             project.setScenePrograms(scenes.json());
@@ -8832,15 +8835,15 @@ QVERIFY(editor.grab().save("campaign-world-map.png"));
             QVERIFY(source);
             const auto id = scenes.createScene("Image motion controls", source, false);
             const QVector<quint32> words{
-                0x80000007U, 47,   0x3a,        1,           0,           0,          0,
+                0x80000007U, 47, 0x80000006U, 0,   0x3a,        1,           0,           0,          0,
                 70,          70,   130,         8,           0x50,        0,          1,
                 0,           0x7d, 0x80000002U, 0x80000000U, 0x80000001U, 0xff000004U};
             QByteArray bytes(words.size() * 4, 0);
             for (int i = 0; i < words.size(); ++i)
                 put32(bytes, i * 4, words[i]);
             // The initial image transition establishes the native zoom state.
-            const auto ready = SceneActions::insert(DirectorProgram::decode(bytes), 3, 0xe, 3);
-            const int point = 9;
+            const auto ready = SceneActions::insert(DirectorProgram::decode(bytes), 4, 0xe, 3);
+            const int point = 10;
             auto base = SceneActions::insert(ready, point, 0xe, 40);
             scenes.replace(id, base.source);
             project.setScenePrograms(scenes.json());
@@ -8922,13 +8925,13 @@ QVERIFY(editor.grab().save("campaign-world-map.png"));
                 }
             QVERIFY(source);
             const auto id = scenes.createScene("Ribbon action controls", source, false);
-            const QVector<quint32> words{0x80000007U, 47,          0x3a,        1,          0, 0,
+            const QVector<quint32> words{0x80000007U, 47, 0x80000006U, 0,          0x3a,        1,          0, 0,
                                          0,           70,          70,          130,        8, 0x7d,
                                          0x80000002U, 0x80000000U, 0x80000001U, 0xff000004U};
             QByteArray bytes(words.size() * 4, 0);
             for (int i = 0; i < words.size(); ++i)
                 put32(bytes, i * 4, words[i]);
-            const int point = 2;
+            const int point = 3;
             auto base = SceneActions::insert(DirectorProgram::decode(bytes), point, 0xe, 40);
             scenes.replace(id, base.source);
             project.setScenePrograms(scenes.json());
@@ -9041,14 +9044,14 @@ QVERIFY(editor.grab().save("campaign-world-map.png"));
             QVERIFY(source);
             const auto id = scenes.createScene("Path heading actions", source, false);
             const QVector<quint32> words{
-                0x80000007U, 47, 0x3a, 1,    0,           0,           0,           70,          70,
+                0x80000007U, 47, 0x80000006U, 0, 0x3a, 1,    0,           0,           0,           70,          70,
                 130,         8,  0x49, 0,    3,           0,           90,          quint32(-1), 3,
                 0,           0,  1,    0x7d, 0x80000002U, 0x80000000U, 0x80000001U, 0xff000004U};
             QByteArray bytes(words.size() * 4, 0);
             for (int i = 0; i < words.size(); ++i)
                 put32(bytes, i * 4, words[i]);
             auto base = DirectorProgram::decode(bytes);
-            const int point = 3;
+            const int point = 4;
             base = SceneActions::insert(base, point, 0xe, 30);
             scenes.replace(id, base.source);
             project.setScenePrograms(scenes.json());
@@ -15552,7 +15555,7 @@ QVERIFY(editor.grab().save("campaign-world-map.png"));
         catalogToggle->click();
         QCoreApplication::processEvents();
         QVERIFY(!catalogToggle->isChecked() && !catalogTabs->isVisible());
-        QCOMPARE(catalogToggle->text(), QString("▸ Scenes"));
+        QCOMPARE(catalogToggle->text(), QString("Show scenes"));
         QVERIFY2(workspace->width() > widthBefore + 180,
                  qPrintable(QString("Expected Stage workspace to widen (%1 -> %2)")
                                 .arg(widthBefore)
@@ -15568,7 +15571,7 @@ QVERIFY(editor.grab().save("campaign-world-map.png"));
                 detailPages->setCurrentIndex(i);
         QCoreApplication::processEvents();
         QVERIFY(catalogToggle->isChecked() && catalogTabs->isVisible());
-        QCOMPARE(catalogToggle->text(), QString("◂ Scenes"));
+        QCOMPARE(catalogToggle->text(), QString("Hide scenes"));
     }
     void helpAboutDialogShowsAndCopiesVersion() {
         applyEditorTheme(*qApp);

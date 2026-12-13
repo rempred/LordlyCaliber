@@ -528,10 +528,10 @@ class StoryAuthoringTests : public QObject {
         });
         click(button(actionEditor, "sceneQuickAddChoice"));
 
-        // 5. Select "↳ Option 2" branch header & build refusal branch sequentially via Quick-Add
+        // 5. Select the second answer and build its refusal branch with Quick Add.
         int opt2Header = -1;
         for (int r = 0; r < actionList->count(); ++r)
-            if (actionList->item(r)->text().startsWith("↳ Option 2"))
+            if (actionList->item(r)->text().startsWith("Option 2: “Refuse to kill them”"))
                 opt2Header = r;
         QVERIFY2(opt2Header >= 0, "Choice must render selectable Option 2 branch header");
         actionList->setCurrentRow(opt2Header);

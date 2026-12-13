@@ -1,3 +1,5 @@
+#include "app/scene_selection_controller.h"
+#include "app/scene_action_model.h"
 #include "app/content_refresh.h"
 #include "app/main_window.h"
 #include "app/view_position.h"
@@ -70,6 +72,8 @@ QPixmap pixmap(const RasterImage &r) {
 CutsceneEditor::CutsceneEditor(const Rom &rom, QWidget *parent, Project *project, QUndoStack *undo,
                                std::function<void()> changed)
     : QWidget(parent), rom_(rom), project_(project), undo_(undo), changed_(changed) {
+    selection_ = new SceneSelectionController(this);
+    selection_->setDraftGuard([this] { return invalidSceneInput(); });
     auto layout = new QVBoxLayout(this);
     mainSplit_ = new QSplitter;
     mainSplit_->setObjectName("cutsceneMainSplit");
@@ -113,6 +117,7 @@ CutsceneEditor::CutsceneEditor(const Rom &rom, QWidget *parent, Project *project
         return list;
     };
     scenes_ = addList("Scenes", "cutsceneScenes");
+    selection_->guard(scenes_);
     scenes_->setWordWrap(true);
     scenes_->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     scenes_->setTextElideMode(Qt::ElideNone);
@@ -229,6 +234,7 @@ CutsceneEditor::CutsceneEditor(const Rom &rom, QWidget *parent, Project *project
     previewLayout->addWidget(imageStatus_);
     pages->addTab(preview, "Background preview");
     commands_ = new QTableWidget(0, 4);
+    selection_->guard(commands_);
     commands_->setObjectName("cutsceneCommands");
     commands_->setHorizontalHeaderLabels({"Word", "Command", "Operands", "Meaning"});
     commands_->setEditTriggers(QAbstractItemView::NoEditTriggers);
@@ -246,10 +252,6 @@ CutsceneEditor::CutsceneEditor(const Rom &rom, QWidget *parent, Project *project
         programPage->addWidget(commandEditor_);
         programPage->setSizes({350, 350});
         pages->addTab(programPage, "Commands");
-        connect(commands_, &QTableWidget::currentCellChanged, this, [this](int row, int, int, int) {
-            if (scenes_->currentItem())
-                commandEditor_->selectCommand(selectedScene(), row);
-        });
         connect(commandEditor_, &SceneCommandEditor::programChanged, this, [this] {
             refreshSceneInputState();
         });
@@ -258,6 +260,7 @@ CutsceneEditor::CutsceneEditor(const Rom &rom, QWidget *parent, Project *project
     const auto initialAnimations = project_ ? project_->bodyAnimationData() : BodyAnimationData::Pointer{};
     auto actorInspector = new ActorPoseEditor(rom_, nullptr, initialAnimations);
     scenePreview_ = new ScenePreview(rom_);
+    scenePreview_->setSelectionController(selection_);
     if (project_) {
         scenePreview_->setPortraitProvider([project](int id, bool variant) {
             project->loadAvatarArtwork();
@@ -381,7 +384,7 @@ CutsceneEditor::CutsceneEditor(const Rom &rom, QWidget *parent, Project *project
                     eventsChanged = next != events;
                     events = next;
                 }
-                if (eventsChanged)
+                if (eventsChanged && selection_->canChange())
                     refreshEventRows();
                 if (programChanged && !commandEditor_->editing())
                     refreshSceneInputState();
@@ -394,7 +397,7 @@ CutsceneEditor::CutsceneEditor(const Rom &rom, QWidget *parent, Project *project
             });
     }
     if (project_) {
-        actionEditor_ = new SceneActionEditor(project_, undo_, changed);
+        actionEditor_ = new SceneActionEditor(project_, undo_, changed, nullptr, selection_);
         pages->addTab(actionEditor_, "Actions");
         scenePreview_->setObjectNavigationEnabled(true);
         auto findObject = [this, pages](int selector, SceneSelectionTarget object) {
@@ -411,16 +414,9 @@ CutsceneEditor::CutsceneEditor(const Rom &rom, QWidget *parent, Project *project
                 sceneStatus_->setText("The playback script has no editable scene in this project.");
                 return;
             }
-            if (selectedScene() != target) {
-                for (int row = 0; row < scenes_->count(); ++row) {
-                    const auto item = scenes_->item(row);
-                    if (item->data(Qt::UserRole).toUInt() == target.nativeKey &&
-                        item->data(Qt::UserRole + 1).toString() == target.authoredId) {
-                        scenes_->setCurrentRow(row);
-                        break;
-                    }
-                }
-            }
+            if (selectedScene() != target &&
+                !openScene({"scene", int(target.nativeKey), -1, target.authoredId}))
+                return;
             const bool actor = object.kind == SceneObjectKind::Actor;
             if (actor ? actionEditor_->selectActor(slot) : actionEditor_->selectSprite(slot)) {
                 focusStepInspector();
@@ -458,8 +454,10 @@ CutsceneEditor::CutsceneEditor(const Rom &rom, QWidget *parent, Project *project
                     dialogue_->selectEntry(selector, entry);
                     revealDialogue();
                 });
-        connect(actionEditor_, &SceneActionEditor::commandSelected, this,
-                [this](int command) { commands_->setCurrentCell(command, 0); });
+        connect(selection_, &SceneSelectionController::commandChanged, this, [this](int command) {
+            if (command >= 0 && !commands_->signalsBlocked() && commands_->currentRow() != command)
+                commands_->setCurrentCell(command, 0);
+        });
         connect(scenePreview_, &ScenePreview::timelineChanged, actionEditor_, &SceneActionEditor::updateTimeline);
         connect(scenePreview_, &ScenePreview::exitReached, actionEditor_, &SceneActionEditor::reportExit);
         connect(scenePreview_, &ScenePreview::actorPlacedAtPlayhead, actionEditor_, &SceneActionEditor::placeActorAtPlayhead);
@@ -484,8 +482,13 @@ CutsceneEditor::CutsceneEditor(const Rom &rom, QWidget *parent, Project *project
                 });
         connect(actionEditor_, &SceneActionEditor::validityChanged, this,
                 &CutsceneEditor::refreshSceneInputState);
-        connect(commands_, &QTableWidget::currentCellChanged, this,
-                [this](int command, int, int, int) { actionEditor_->selectCommand(command); });
+        connect(commands_->selectionModel(), &QItemSelectionModel::currentRowChanged, this,
+                [this](const QModelIndex &index) {
+                    if (commands_->signalsBlocked() || !selectedScene() || !selection_->canChange())
+                        return;
+                    commandEditor_->selectCommand(selectedScene(), index.row());
+                    actionEditor_->selectCommand(index.row());
+                });
     }
     detailLayout->addWidget(pages, 1);
     mainSplit_->addWidget(details);
@@ -615,7 +618,7 @@ void CutsceneEditor::setCatalogVisible(bool visible) {
     if (catalogToggle_) {
         const QSignalBlocker block(catalogToggle_);
         catalogToggle_->setChecked(visible);
-        catalogToggle_->setText(visible ? "◂ Scenes" : "▸ Scenes");
+        catalogToggle_->setText(visible ? tr("Hide scenes") : tr("Show scenes"));
     }
 }
 void CutsceneEditor::revealDialogue() {
@@ -644,6 +647,8 @@ void CutsceneEditor::revealDialogue() {
 }
 
 void CutsceneEditor::setReturnLocation(const EditLocation &loc, const QString &label) {
+    if (!selection_->canChange())
+        return;
     returnLocation_ = loc;
     if (backToEventButton_) {
         backToEventButton_->setText(label.isEmpty() ? QString("← Back to Event Row") : label);
@@ -653,14 +658,22 @@ void CutsceneEditor::setReturnLocation(const EditLocation &loc, const QString &l
 }
 
 bool CutsceneEditor::openScene(const EditLocation &location) {
-    flushPendingProjectRefresh(this);
+    if (selection_->canChange())
+        flushPendingProjectRefresh(this);
     if (!directors_ && project_ && project_->scenePrograms()) {
         directors_ = programs().original();
         reloadScenes();
     }
     if (!directors_)
         return false;
-    if (invalidSceneInput()) {
+    if (!selection_->canChange()) {
+        const auto &state = selection_->current();
+        const auto &scene = state.sceneId;
+        if ((!location.key.isEmpty() && location.key != scene.authoredId) ||
+            (location.key.isEmpty() && location.id >= 0 && quint32(location.id) != scene.nativeKey &&
+             !programs().resource(scene).selectors.contains(location.id)) ||
+            (location.child >= 0 && location.child != state.commandWord))
+            return false;
         if (actionEditor_ && actionEditor_->property("invalidEdits").toBool())
             focusStepInspector();
         else if (commandEditor_) {
@@ -738,54 +751,19 @@ void CutsceneEditor::refreshProvenance() {
             project_->loadSceneEvents();
             const auto &res = programs().resource(key);
             QSet<int> selectors(res.selectors.cbegin(), res.selectors.cend());
-            for (const auto &site : SceneEvents::sites()) {
-                const int targetSel = project_->sceneEvents()->target(site.id);
-                if (!selectors.contains(targetSel))
+            for (const auto &ref : project_->sceneEvents()->sceneReferences()) {
+                if (!selectors.contains(ref.selector))
                     continue;
-                auto rowLabel = project_->sceneEvents()->missionName(site.row);
+                auto rowLabel = project_->sceneEvents()->missionName(ref.row);
                 if (rowLabel.isEmpty())
-                    rowLabel = EventContexts::programName(site.row);
-                auto siteName = site.name;
-                siteName.replace("Director resource", "Cutscene resource");
-                launches << QString("Event Row %1 (%2) · %3").arg(site.row).arg(rowLabel, siteName);
+                    rowLabel = EventContexts::programName(ref.row);
+                auto name = ref.name;
+                name.replace("Director resource", "Cutscene resource");
+                const auto label = QString("Event Row %1 (%2) · %3").arg(ref.row).arg(rowLabel, name);
+                if (!launches.contains(label))
+                    launches << label;
                 if (primaryLaunchLocation_.editor.isEmpty())
-                    primaryLaunchLocation_ = {"story-event", site.row, site.offset};
-            }
-            const auto edits = project_->sceneEvents()->flagEdits();
-            for (auto it = edits.cbegin(); it != edits.cend(); ++it) {
-                bool okRow = false;
-                const int row = it.key().toInt(&okRow);
-                if (!okRow || row < 0)
-                    continue;
-                const auto trees = it->toObject()["trees"].toArray();
-                for (const auto &tv : trees) {
-                    const auto tree = tv.toObject();
-                    bool hits = false;
-                    std::function<void(const QJsonValue &)> scan = [&](const QJsonValue &v) {
-                        if (v.isArray()) {
-                            for (const auto &c : v.toArray())
-                                scan(c);
-                        } else if (v.isObject()) {
-                            const auto o = v.toObject();
-                            if (o["type"] == "scene" && selectors.contains(o["scene"].toInt(-1)))
-                                hits = true;
-                            for (auto oi = o.cbegin(); oi != o.cend(); ++oi)
-                                if (oi->isArray() || oi->isObject())
-                                    scan(*oi);
-                        }
-                    };
-                    scan(tree["nodes"]);
-                    if (hits) {
-                        auto rowLabel = project_->sceneEvents()->missionName(row);
-                        if (rowLabel.isEmpty())
-                            rowLabel = EventContexts::programName(row);
-                        launches << QString("Event Row %1 (%2) · %3")
-                                        .arg(row)
-                                        .arg(rowLabel, tree["name"].toString("Authored rule"));
-                        if (primaryLaunchLocation_.editor.isEmpty())
-                            primaryLaunchLocation_ = {"story-event", row, -1, tree["id"].toString()};
-                    }
-                }
+                    primaryLaunchLocation_ = {"story-event", ref.row, ref.offset, ref.ruleId};
             }
         } catch (const std::exception &) {
         }
@@ -807,6 +785,9 @@ void CutsceneEditor::refreshProvenance() {
     provenanceBar_->setVisible(hasLaunches || hasReturn);
 }
 SceneId CutsceneEditor::selectedScene() const {
+    return selection_->current().sceneId;
+}
+SceneId CutsceneEditor::browserScene() const {
     const auto item = scenes_->currentItem();
     if (!item)
         return {};
@@ -819,7 +800,14 @@ bool CutsceneEditor::invalidSceneInput() const {
            (actionEditor_ && actionEditor_->property("invalidEdits").toBool());
 }
 void CutsceneEditor::refreshSceneInputState() {
-    const bool valid = !invalidSceneInput();
+    const bool valid = selection_->canChange();
+    if (!valid)
+        scenePreview_->pauseForEditing();
+    scenePreview_->setEnabled(valid);
+    if (timeline_)
+        timeline_->setEnabled(valid);
+    if (auto compose = findChild<QPushButton *>("sceneComposeStep"))
+        compose->setEnabled(valid);
     commands_->setEnabled(valid);
     scenes_->setEnabled(valid);
     catalogTabs_->setEnabled(valid);
@@ -843,6 +831,8 @@ const ScenePrograms &CutsceneEditor::programs() const {
     return project_ ? *project_->scenePrograms() : *readOnlyPrograms_;
 }
 void CutsceneEditor::reloadScenes(SceneId preferred) {
+    if (!selection_->canChange())
+        return;
     const ViewPosition keepView(this);
     if (!readOnlyPrograms_ && (!project_ || !project_->scenePrograms()))
         return;
@@ -904,7 +894,8 @@ void CutsceneEditor::reloadScenes(SceneId preferred) {
                 auto f = item->font();
                 f.setBold(true);
                 item->setFont(f);
-                item->setForeground(QColor(isAuthored ? "#f4a261" : "#e9c46a"));
+                markSceneItem(item, QColor(isAuthored ? "#236048" : "#854413"),
+                              isAuthored ? "+" : "M");
             }
             item->setHidden(search && !item->text().contains(search->text(), Qt::CaseInsensitive));
         }
@@ -1359,6 +1350,10 @@ void CutsceneEditor::removeScene() {
         return;
     try {
         auto next = *project_->scenePrograms();
+        const auto selectors = next.resource(selectedScene()).selectors;
+        for (const auto &ref : project_->sceneEvents()->sceneReferences())
+            if (selectors.contains(ref.selector))
+                throw Error(tr("Event Row %1 (%2) still launches this scene.").arg(ref.row).arg(ref.name));
         next.removeScene(selectedScene());
         pushSceneProgramChange(project_, undo_, "Remove authored scene", next);
     } catch (const std::exception &e) {
@@ -1370,7 +1365,9 @@ void CutsceneEditor::selectScene() {
         return;
     if (!directors_ || !scenes_->currentItem() || scenes_->currentItem()->isHidden() || catalogTabs_->currentIndex() != 0)
         return;
-    const auto key = selectedScene();
+    const auto key = browserScene();
+    if (!selection_->selectScene(key))
+        return;
     transformPreview_->clear();
     if (auto title = findChild<QLabel *>("sceneStageTitle")) {
         title->setText(programs().displayName(key));
@@ -1396,7 +1393,7 @@ void CutsceneEditor::selectScene() {
             wipeScene_->setToolTip(QString::fromUtf8(e.what()));
         }
     }
-    const int selectedCommand = commands_->currentRow();
+    const int selectedCommand = selection_->current().command;
     const QSignalBlocker commandsBlock(commands_);
     try {
         backgrounds_ = SceneImages::backgrounds(rom_, scene, mode_->currentData().toInt());
@@ -1432,6 +1429,13 @@ void CutsceneEditor::selectScene() {
         commandEditor_->selectCommand(key, commands_->currentRow());
     if (actionEditor_) {
         actionEditor_->selectScene(key, commands_->currentRow());
+        const int active = selection_->current().command;
+        if (active >= 0 && active != commands_->currentRow()) {
+            commands_->setCurrentCell(active, 0);
+            commandEditor_->selectCommand(key, active);
+        }
+        if (timeline_)
+            timeline_->selectCommand(active);
         actionEditor_->updateTimeline(key, scenePreview_->commandTimes(), scenePreview_->activeWord(), scenePreview_->property("sceneTick").toInt());
         scenePreview_->reportExit();
     }

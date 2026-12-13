@@ -203,7 +203,7 @@ target_sources(lordly_engine PRIVATE engine/background_image.cpp engine/huff_ima
 target_sources(lordly_engine PRIVATE engine/scene_images.cpp engine/raw_image.cpp)
 target_sources(lordly_engine PRIVATE engine/scene_background_edit.cpp)
 target_sources(lordly_engine PRIVATE engine/scene_actions.cpp engine/scene_action_authoring.cpp engine/scene_choice.cpp)
-target_sources(lordly_engine PRIVATE engine/scene_timed_authoring.cpp)
+target_sources(lordly_engine PRIVATE engine/scene_timed_authoring.cpp engine/scene_insertion_planner.cpp)
 target_sources(lordly_engine PRIVATE engine/scene_playback_inputs.cpp)
 lordly_embed_engine_files(game/director/background-owners.json)
 target_sources(lordly_engine PRIVATE engine/sprite_object.cpp)
@@ -406,7 +406,10 @@ if(WIN32)
 endif()
 target_sources(lordly_ui PRIVATE app/change_report_dialog.cpp app/project_navigation.cpp app/project_review_dialog.cpp)
 target_sources(lordly_ui PRIVATE app/cutscene_background.cpp)
-target_sources(lordly_ui PRIVATE app/scene_action_editor.cpp)
+target_sources(lordly_ui PRIVATE
+    app/scene_action_editor.cpp app/scene_action_model.cpp app/scene_action_inspector.cpp
+    app/scene_action_edit_service.cpp app/scene_selection_controller.cpp
+    app/scene_dialogue_dialog.cpp app/scene_dialogue_codec.cpp app/scene_pose_dialog.cpp)
 target_sources(lordly_ui PRIVATE app/scene_timeline.cpp app/scene_key_picker.cpp app/cutscene_workspace.cpp)
 target_sources(lordly_engine PRIVATE rebuild/scene_logic.cpp)
 target_sources(lordly_engine PRIVATE engine/user_extension.cpp rebuild/user_patches.cpp)

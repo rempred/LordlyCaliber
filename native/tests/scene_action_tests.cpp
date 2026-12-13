@@ -1,6 +1,7 @@
 #include "engine/director_session.h"
 #include "engine/project.h"
 #include "engine/scene_actions.h"
+#include "engine/scene_insertion_planner.h"
 #include "engine/scene_actors.h"
 #include "engine/scene_projection.h"
 #include "engine/scene_fade.h"
@@ -28,6 +29,46 @@ class SceneActionTests : public QObject {
         }
         return DirectorProgram::decode(bytes);
     }
+    void wave43BatchAndInsertionBoundaries() {
+        const auto noBarrier = program({0x7d, 0x80000000, 0x80000001, 0xff000005});
+        const auto point = SceneActions::positions(noBarrier).first();
+        QVERIFY(point.canDialogue);
+        QVERIFY(!point.canWait);
+        const SceneInsertionTarget exit{SceneDestination::Boundary, 0};
+        const auto line = SceneInsertionPlanner::plan(noBarrier, 0xbf, exit);
+        QVERIFY2(line.eligible, qPrintable(line.explanation));
+        QCOMPARE(line.resolvedDestination, 0);
+        QCOMPARE(SceneActions::inspect(line.program).first().kind, SceneActionKind::Dialogue);
+        QCOMPARE(SceneInsertionPlanner::plan(noBarrier, 0xe, exit).explanation, point.waitReason);
+        const auto shared = program({1, 7, 0, 0, 0, 0, 0, 1, 0, 2, 0x7d, 0x80000002,
+                                     0x80000000, 0x80000001, 0xff000005});
+        const SceneInsertionTarget movement{SceneDestination::Before, 1};
+        QVERIFY(SceneInsertionPlanner::plan(shared, 0xe, movement).eligible);
+        for (auto kind : {0xbfU, SceneActions::Choice, 0x54U, SceneActions::WaitSprite}) {
+            const auto blocked = SceneInsertionPlanner::plan(shared, kind, movement);
+            QVERIFY(!blocked.eligible);
+            QVERIFY(!blocked.explanation.isEmpty());
+            QCOMPARE(blocked.resolvedDestination, 1);
+        }
+        const auto image = SceneInsertionPlanner::plan(noBarrier, 0x3a, exit);
+        QVERIFY(image.eligible);
+        QVERIFY(!SceneInsertionPlanner::plan(noBarrier, 0x50, exit).eligible);
+        QVERIFY(!SceneInsertionPlanner::plan(image.program, 0x3a, exit).eligible);
+        QVERIFY(!SceneInsertionPlanner::plan(image.program, 0x50, exit).eligible);
+        QVERIFY(SceneInsertionPlanner::plan(image.program, 0x50, {SceneDestination::After, 0}).eligible);
+        const auto sprite = SceneActions::insert(noBarrier, 0, SceneActions::MoveSprite);
+        QCOMPARE(SceneActions::inspect(sprite).first().kind, SceneActionKind::MoveSprite);
+        int bad = -1;
+        const auto batch = SceneActions::edit(sprite, 0, {{0, "4"}, {1, "32"}, {2, "-23"}}, &bad);
+        QCOMPARE(bad, -1);
+        for (int i = 0; i < 3; ++i)
+            QCOMPARE(batch.commands[i].operands[0] & 0xffffU, 4U);
+        QCOMPARE(qint32(batch.commands[1].operands[1]), -23);
+        QVERIFY_THROWS_EXCEPTION(Error, SceneActions::edit(sprite, 0, {{1, "20"}, {2, "-"}}, &bad));
+        QCOMPARE(bad, 2);
+        QCOMPARE(SceneActions::remove(sprite, 0).source, noBarrier.source);
+    }
+
     void imageTransitionCompletionWait() {
         try {
             const auto path = qEnvironmentVariable("LORDLY_TEST_ROM"),

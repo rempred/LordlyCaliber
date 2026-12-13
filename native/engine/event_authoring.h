@@ -34,6 +34,8 @@ class EventAuthoring {
     static QMap<QString, int> entries(const QByteArray &, int row, const QJsonArray &trees,
                                      const QJsonObject &triggers);
     static QVector<int> stepPath(const QJsonObject &tree,int relativeOffset);
+    // Keys follow the compiler's step paths, including the otherwise arm.
+    static QMap<QVector<int>, int> sceneReferences(const QJsonArray &nodes);
     static QMap<QVector<int>, int> sceneRequests(const QJsonObject &tree,
         QMap<QVector<int>, int> *stepOffsets = nullptr);
     static QByteArray compileCondition(const QJsonObject &,int group,int origin,
