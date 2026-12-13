@@ -1,9 +1,9 @@
 'use strict';
-const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm'),assert=require('node:assert/strict');
+const resources=require('./support/resources.cjs');
+const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
 const {FloatMips}=require('./float-mips.cjs');
-global.window=global;global.OB64={};vm.runInThisContext(fs.readFileSync(path.resolve(__dirname,'../../art.js'),'utf8'));
 const rom=fs.readFileSync(process.argv[2]);if(rom.readUInt32BE(0)===0x37804012)rom.swap16();
-const raw=k=>Buffer.from(OB64.art.readResource(rom,k).stored),decoded=k=>Buffer.from(OB64.art.readCompressedResource(rom,k).decoded);
+const raw=k=>resources.stored(rom,k),decoded=k=>resources.decoded(rom,k);
 const handles=raw(0x315736),directory=raw(0x3b6cd0),begin=handles.readUInt16BE(0),end=handles.readUInt16BE(2);
 const linked=process.argv[4]==='linked',object=0x80350000;
 const m=new FloatMips();m.ram=new Uint8Array(0x400000);const actor=0x80300010,program=0x80310010,sp=0x803ffe00;

@@ -1,9 +1,9 @@
 'use strict';
-const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm'),assert=require('node:assert/strict');
+const resources=require('./support/resources.cjs');
+const fs=require('node:fs'),assert=require('node:assert/strict');
 const {FloatMips}=require('./float-mips.cjs');
-global.window=global;global.OB64={};vm.runInThisContext(fs.readFileSync(path.resolve(__dirname,'../../art.js'),'utf8'));
 const rom=fs.readFileSync(process.argv[2]);if(rom.readUInt32BE(0)===0x37804012)rom.swap16();
-const table=OB64.art.readCompressedResource(rom,0x109eeb0).decoded;
+const table=resources.decoded(rom,0x109eeb0);
 const m=new FloatMips();m.ram=new Uint8Array(0x400000);
 const delta=0x8022e9e8-0x29e218,actor=0x80300010,scene=0x80310010,sp=0x803ffe00;
 m.load(0x29d000+delta,rom.subarray(0x29d000,0x2a8d00));m.load(0x8009c970,rom.subarray(0x2cd70,0x2cda0));
@@ -36,7 +36,7 @@ function run(kind,name,args,options={}){
  const expected=Buffer.from(m.ram.subarray(m.phys(actor),m.phys(actor)+336)).toString('hex');
  if(calls){
   const bank=m.r32(actor+0xe8),directory=0x109f95e+0x594284,descriptor=rom.readUInt32BE(directory+(bank-1)*4),key=rom.readUInt32BE(descriptor+0x594288);
-  m.load(0x80330000,OB64.art.readCompressedResource(rom,key).decoded);
+  m.load(0x80330000,resources.decoded(rom,key));
   const stub=m.traps.get(0x8022e9e8);m.traps.delete(0x8022e9e8);m.set('a0',actor);m.call(0x8022e9e8);m.traps.set(0x8022e9e8,stub);
  }
  const fullExpected=Buffer.from(m.ram.subarray(m.phys(actor),m.phys(actor)+336)).toString('hex');

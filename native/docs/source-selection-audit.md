@@ -77,8 +77,7 @@ is not a new full-emulator playthrough.
 
 The source-selection census now reports zero larger C-covered instruction
 adapters and zero whole-owner gaps. The 33 extension hooks and mixed groups
-below remain deferred. The old body/equipment assembly is retained only for
-legacy recognition and regression fixtures, not selected by the native writer.
+below remain deferred. The MIPS tests exercise freshly exported C owners.
 
 ## Consumable C intake and migration — 2026-11-04
 
@@ -98,7 +97,6 @@ reopening authenticates its code and parameters. Older parameter-edited ROMs
 upgrade automatically without losing their values. Unchanged retail exports
 still use the exact accepted implementation.
 
-`consumables/effects.s` remains a compatibility fixture, not an export source.
 The source-selection gate again has zero whole-owner assembly gaps and zero
 unclassified assembly files. The seven larger adapters and 33 extension hooks
 described below remain deferred mixed groups; this is not a C-only exporter.
@@ -134,8 +132,7 @@ consumers. The audit lists these deferrals rather than hiding their assembly.
 Qualified adaptations authenticate source/header identities, compiled code and
 switch tables. No compiled instruction rewriting implements the migrated shop
 or settlement behavior. Relocating declared data pointers remains necessary for
-expanded classes, items and armies. Original `.s` fragments remain historical
-compatibility fixtures, excluded from the active native resource selection.
+expanded classes, items and armies.
 
 Validation includes complete exported shop, settlement and task-submission
 functions in the instruction interpreter; older-export upgrades; custom weapon
@@ -147,7 +144,7 @@ tests; this does not claim a new full-emulator playthrough.
 
 This updates the historical October 15 record below and the
 [October 16 migration](source-selection-migration.md). It covers the native
-editor, not Editor-Old. Decomp CURRENT `04E67D51`, commit `8038c349`, is unchanged
+editor. Decomp CURRENT `04E67D51`, commit `8038c349`, is unchanged
 from the preceding intake: 1569 PURE_C and 35 HYBRID_C accepted targets, producing
 1650 functions. Every accepted producer already participates in the exact ROM
 baseline build. That proves retail source coverage, not that all custom patches
@@ -266,10 +263,8 @@ not preserve the editor's changes. No executing owner was changed in this intake
 
 ## Separate assembly cases
 
-- `promotion/family-lookup.s` replaces the complete `000BBD50` function, for which
-  pure C exists. Its editor-specific contract returns the extended family and
-  behavior through two registers. This is explicitly reported as a custom ABI,
-  not counted as a drop-in retail-C replacement or hidden as already converted.
+- `promotion/family-lookup.c` preserves the extended family and behavior
+  return values in the two registers used by existing callers.
 - Shop reader instructions, Goth settlement arithmetic, body/equipment readers,
   Controller Pak adapters, XP scaling and capacity thunks patch parts of larger
   functions. Some enclosing functions have accepted C. Their assembly remains
@@ -277,8 +272,7 @@ not preserve the editor's changes. No executing owner was changed in this intake
   implementation of its enclosing function.
 - Animation override, display, bootstrap and reserve-XP modules implement editor
   additions. Original matching C does not supply those added behaviors.
-- `promotion/family-menu.s` and `shops/producer.s` are retained historical source
-  files, not selected by the native exporter. Their active replacements use C.
+- The promotion menu and shop producer use maintained C sources.
 - Unchanged game code is preserved from the user's ROM. The editor rebuilds
   affected regions; it does not currently compile the entire accepted library
   into every export. Retained ROM bytes are not an assembly-source selection.
@@ -296,7 +290,7 @@ node native/tools/audit-source-selection.cjs --decomp '../OB64 Decomp' --require
 The last command intentionally returns exit 2 while gaps or unclassified assembly
 files remain. It authenticates accepted PURE_C and HYBRID_C source dependencies,
 joins native owner ranges to exact linked evidence, checks generated game/status
-instruction paths, inventories all 69 bundled assembly files and lists native
+instruction paths, inventories the bundled assembly files and lists native
 assembly call sites. New assembly files are reported as unclassified. Missing,
 changed or unsupported upstream acceptance returns an error, never a clean result.
 

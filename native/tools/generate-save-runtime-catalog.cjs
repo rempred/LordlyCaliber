@@ -1,11 +1,9 @@
 'use strict';
 // Generates addresses and hashes, never game instruction bytes. Input is the
 // user's unmodified US Rev 0 ROM; boundaries are original boot function extents.
-const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto');
-const rom=fs.readFileSync(process.argv[2]);
-if(rom.readUInt32BE(0)===0x37804012)rom.swap16();
-const hash=data=>crypto.createHash('sha256').update(data).digest('hex');
-if(hash(rom)!=='571e83396bc81e70da4c0a20313d82dbd7dfe685f2c37418c8e27f927e2cc67a')throw Error('US Rev 0 ROM required');
+const fs=require('node:fs'),path=require('node:path');
+const {retailRom, sha256:hash}=require('./lib/retail-rom.cjs');
+const rom=retailRom(process.argv[2]);
 const rows=[
   [0x4C5C,0x4DC0,'lc_save_game'],[0x4DC0,0x4ED4,'lc_load_game'],[0x4ED4,0x4FF0,'lc_save_summary'],
   [0x50F0,0x51A0,'lc_save_copy'],[0x51A0,0x539C,'lc_save_headers_missing'],
@@ -22,9 +20,9 @@ const callbacks={start:0x3864C,size:13*28,retailSha256:hash(rom.subarray(0x3864C
 // parent overlay atlas: input-0499/0503, validated slabs 4705/4763 (42 anchors).
 // Both map z64 74F90 to RAM8019E4B0, delta80129520; not the early-boot delta.
 const pakOwners=[
-  {start:0x74A9C,size:0x4F4,fragment:0x74CB4,fragmentSize:0xD4,source:'pak-import.s',
+  {start:0x74A9C,size:0x4F4,fragment:0x74CB4,fragmentSize:0xD4,source:'pak-import.c',
    symbol:'lc_pak_import',resume:0x74D88,reject:0x74E14},
-  {start:0x74F90,size:0x370,fragment:0x75028,fragmentSize:0xF0,source:'pak-export.s',
+  {start:0x74F90,size:0x370,fragment:0x75028,fragmentSize:0xF0,source:'pak-export.c',
    symbol:'lc_pak_export',resume:0x75118,reject:0x752D0}
 ].map(row=>({...row,delta:0x80129520,retailSha256:hash(rom.subarray(row.start,row.start+row.size))}));
 const lifecycleOwners=[{start:0x5AC70,size:0x380,call:0x5ADA8,symbol:'lc_clear_game_state',original:0x80093380}]

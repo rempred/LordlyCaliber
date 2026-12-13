@@ -1,6 +1,6 @@
 {
   "generator": "native/tools/generate-background-owners.cjs",
-  "input": "cutscene-rom-start-data.js qualified original launch owners",
+  "input": "US Rev 0 launch functions and routing tables",
   "owners": [
     {
       "name": "func_0004ED60",

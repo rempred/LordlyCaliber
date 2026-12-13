@@ -1,13 +1,13 @@
 'use strict';
+const resources=require('./support/resources.cjs');
 // Original body registration, metadata selection and image loader. Allocation,
 // resource transfer and final pixel conversion are controlled; selection is not.
-const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm'),assert=require('node:assert/strict');
+const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
 const {FloatMips}=require('./float-mips.cjs');
-global.window=global;global.OB64={};vm.runInThisContext(fs.readFileSync(path.resolve(__dirname,'../../art.js'),'utf8'));
 const rom=fs.readFileSync(process.argv[2]);if(rom.readUInt32BE(0)===0x37804012)rom.swap16();
 const fixture=process.argv[4]?JSON.parse(fs.readFileSync(process.argv[4],'utf8')):{};
-const raw=k=>Buffer.from(OB64.art.readResource(rom,k).stored),decoded=new Map();
-const decode=k=>{if(!decoded.has(k))decoded.set(k,Buffer.from(OB64.art.readCompressedResource(rom,k).decoded));return decoded.get(k);};
+const raw=k=>resources.stored(rom,k),decoded=new Map();
+const decode=k=>{if(!decoded.has(k))decoded.set(k,resources.decoded(rom,k));return decoded.get(k);};
 const m=new FloatMips();m.ram=new Uint8Array(0x400000);
 m.load(0x801bdb70,rom.subarray(0x201000,0x213a00));m.load(0x8016af80,rom.subarray(0x40e80,0x66e10));
 if(fixture.classSize)m.load(fixture.classAddress,rom.subarray(fixture.classOffset,fixture.classOffset+fixture.classSize));

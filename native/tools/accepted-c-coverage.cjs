@@ -427,7 +427,7 @@ function main() {
       [['engine/scene_actors.cpp', 'actors_[i]->setOpacity'], ['engine/actor_instance.cpp', 'put8(record_, 0x13c']]],
     ['func_002a7010', 'Positioned cutscene controllers', 'exported-dispatcher-and-operand-guide',
       'The adapted dispatcher keeps the scheduler handle and forwards the three float argument words. Selecting which overlay callback actually runs still needs the loaded scene context.',
-      [['game/director/story-logic.c', 'void *func_002A7010'], ['tools/generate-director-grammar.cjs', "0x80000009: ['controller_selector'"], ['tests/retail-panel-and-controller-mips.cjs', 'function checkEffect']]],
+      [['game/director/story-logic.c', 'void *func_002A7010'], ['game/director/grammar.json', '"controller_selector"'], ['tests/retail-panel-and-controller-mips.cjs', 'function checkEffect']]],
     ['func_00014530', 'Imported attack sound audition', 'native-imported-sound-tempo',
       'The imported 3,200-sample tone reaches this tempo-command entry in the original sequencer. The desktop regression checks its rendered stereo output.',
       [['engine/sound_preview.cpp', 'call(0x8008202c, {nextBank'], ['tests/audio_cues_tests.cpp', 'void stereoPanFromCurrentRom']]],

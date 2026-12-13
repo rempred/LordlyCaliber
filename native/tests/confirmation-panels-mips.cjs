@@ -1,4 +1,5 @@
 'use strict';
+const {decodeLz}=require('./support/resources.cjs');
 // Original confirmation constructors, foremost-panel control and entity animation.
 // ROM text-resource decoding, heap and audio services are controlled. Drawing is not executed.
 const fs=require('node:fs'),assert=require('node:assert/strict');
@@ -24,10 +25,8 @@ const read=(p,n)=>Buffer.from(m.ram.subarray(m.phys(p),m.phys(p)+n));
 const invoke=(pc,args=[])=>{m.set('sp',sp);args.forEach((n,i)=>m.set('a'+i,n));m.call(pc);assert.equal(m.get('sp'),sp);};
 
 m.load(0x8022ac90,rom.subarray(0x29a4c0,0x2a8d20));
-const vm=require('node:vm'),path=require('node:path'),ctx={OB64:{}};ctx.window=ctx;vm.createContext(ctx);
-vm.runInContext(fs.readFileSync(path.resolve(__dirname,'../../parsers.js'),'utf8'),ctx);
 const resource=key=>{const p=key+0x594280,n=rom.readUInt32BE(p);assert(p+4+n<=rom.length);return rom.subarray(p+4,p+4+n);};
-m.trap(0x80227a18,c=>{const dir=resource(c.get('a0')),packed=resource(dir.readUInt32BE(c.get('a1')*4));const decoded=ctx.OB64.lzssDecode(packed,4,packed.readUInt32BE(0)).output;c.set('a0',decoded.length);m.traps.get(0x80070f30)(c);m.load(c.get('v0'),decoded);});
+m.trap(0x80227a18,c=>{const dir=resource(c.get('a0')),packed=resource(dir.readUInt32BE(c.get('a1')*4));const decoded=decodeLz(packed,4,packed.readUInt32BE(0));c.set('a0',decoded.length);m.traps.get(0x80070f30)(c);m.load(c.get('v0'),decoded);});
 
 const results=[];
 const layouts=[[[4,1]],[[4,2]],[[4,1],[6,2]],[[6,2],[4,1]],[[4,2],[6,2]]];

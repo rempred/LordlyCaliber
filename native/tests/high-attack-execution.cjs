@@ -1,18 +1,18 @@
 'use strict';
 // Executes export-compiled source. PI completion and resident cache helpers are
 // modeled; this does not validate hardware caches, scheduling or full battles.
-const fs=require('node:fs'),vm=require('node:vm'),path=require('node:path'),assert=require('node:assert/strict');
+const fs=require('node:fs'),assert=require('node:assert/strict');
 const {Mips}=require('./support/mips-interpreter.cjs');
 const rows=JSON.parse(fs.readFileSync(process.argv[2],'utf8'));
 const bytes=name=>Buffer.from(rows.find(r=>r.name===name).dataHex,'hex');
 const payload=bytes('module'),base=0x80440000,free=0x80450000;
-const c={OB64:{}};c.window=c;vm.createContext(c);
-vm.runInContext(fs.readFileSync(path.resolve(__dirname,'../../tools-data.js'),'utf8'),c);
-const retained=c.OB64.TOOLS_FEATURES.find(f=>f.id==='high-attack-streamsplit');
-const old=Buffer.from(retained.writes.find(w=>w.offset===0x27a0000).patched,'hex');
-assert.equal(payload.readUInt32BE(4),23);
-// All retained recovery helpers and the qualified guard inventory are unchanged.
-assert.deepEqual(payload.subarray(0x400),old.subarray(0x400));
+const catalog=require('../game/tools/high-attack.json');
+for(const name of ['module','loader','continuation']){
+ const site=catalog.sites.find(s=>s.name===name);
+ assert.equal(require('node:crypto').createHash('sha256').update(bytes(name)).digest('hex'),site.nativeSha256);
+}
+assert.equal(payload.readUInt32BE(4),catalog.version);
+assert.equal(payload.readUInt32BE(0x10),546);
 const refs=[];
 for(let i=0;i<payload.readUInt32BE(0x10);++i){
  const pc=payload.readUInt32BE(0x940+i*8),word=payload.readUInt32BE(0x944+i*8);

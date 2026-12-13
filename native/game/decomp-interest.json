@@ -52,7 +52,7 @@
       "id": "accepted-library-controller-pak", "priority": 3,
       "behavior": "Controller Pak file handling",
       "symbols": ["func_00025f90", "func_000263c0", "func_000265e0", "func_00026a20", "func_00026d80", "func_00026f90", "func_0002b070"],
-      "editorFiles": ["game/classes/pak-import.s", "game/classes/pak-export.s", "game/accepted/library-imports.json"],
+      "editorFiles": ["game/classes/pak-import.c", "game/classes/pak-export.c", "game/accepted/library-imports.json"],
       "editorUse": "imported",
       "benefit": "Accepted references for Controller Pak allocation, read/write, file state, initialization and checking; useful for future save-transfer diagnostics.",
       "preserve": "Retain the editor's save adapters and the game's surrounding device/error handling. Controller Pak source availability does not expand cartridge SRAM."
@@ -61,9 +61,9 @@
       "id": "accepted-placement-pair", "priority": 2,
       "behavior": "Squad placement and initialization",
       "symbols": ["func_00120BC0", "func_001307D4"],
-      "editorFiles": ["game/accepted/library/src/lib/func_00120BC0.c", "game/accepted/library/src/lib/func_001307D4.c", "game/scenarios/capacity-references.json"],
+      "editorFiles": ["game/accepted/library/src/lib/func_00120BC0.c", "game/accepted/rom-index.json", "game/scenarios/capacity-references.json"],
       "editorUse": "imported",
-      "benefit": "Accepted references for initial squad coordinates, grid placement and scenario setup; useful for checking spawn and placement behavior.",
+      "benefit": "The accepted placement source and the ROM index identify the routines for initial squad coordinates, grid placement and scenario setup.",
       "preserve": "Retain original physical entry padding, coordinate calculation order, flags and expanded-squad relocations. Import does not replace the modified runtime."
     },
     {
@@ -97,9 +97,9 @@
       "id": "accepted-scenario-requesters", "priority": 2,
       "behavior": "Scenario state and resource request processing",
       "symbols": ["func_00102FA0", "func_0010B040", "func_0010B46C", "func_0010B598", "func_0010B6A4", "func_0010BA0C", "func_0010BB2C", "func_0010BC4C", "func_0010C1A8", "func_001390F0"],
-      "editorFiles": ["game/accepted/library-imports.json", "game/scenarios/capacity-references.json", "game/tools/goth-reward.s"],
+      "editorFiles": ["game/accepted/library-imports.json", "game/scenarios/capacity-references.json", "game/tools/goth-settlement.c"],
       "editorUse": "imported",
-      "benefit": "Makes the complete scenario requester wave available for checking event flow, resource transitions and settlement behavior. The existing Goth tool still changes a bounded portion of 001390F0 through assembly.",
+      "benefit": "Makes the complete scenario requester wave available for checking event flow, resource transitions and settlement behavior. The Goth tool compiles a C adaptation of the complete 001390F0 settlement function.",
       "preserve": "Retain four switch tables, original resource windows and expanded-army and reward modifications. Unknown state meanings remain numeric."
     },
     {
@@ -562,12 +562,12 @@
         "func_0012FB64"
       ],
       "editorFiles": [
-        "game/accepted/2026-10-09/src/lib/squad_pursuit_producer.c",
+        "game/accepted/library/src/lib/squad_pursuit_producer.c",
         "engine/scenario_routes.cpp"
       ],
       "editorUse": "imported",
-      "benefit": "Complete accepted Squad W4 source is bundled for future movement and behavior previews. Source availability does not mean the editor simulates this runtime.",
-      "preserve": "All 21 owners are retained together, including target reset/eligibility, turning, cell correction and cleanup. The current Routes editor edits and summarizes orders; it does not provide live squad flags, dynamic target lists, terrain cost tables or N64 object lifetimes. Adapt those inputs explicitly when adding a consumer."
+      "benefit": "The accepted library includes pursuit logic for future movement and behavior previews. Source availability does not mean the editor simulates this runtime.",
+      "preserve": "Review the related owners together, including target reset/eligibility, turning, cell correction and cleanup. The current Routes editor edits and summarizes orders; it does not provide live squad flags, dynamic target lists, terrain cost tables or N64 object lifetimes. Adapt those inputs explicitly when adding a consumer."
     }
   ]
 }

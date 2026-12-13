@@ -6,3 +6,10 @@ native/dist/
 native/live/
 native/.local/
 native/CMakeUserPresets.json
+
+# Local legacy editor and utilities
+/Editor-Old/
+/*.js
+/tests/
+/tools/
+/supplemental-tools/

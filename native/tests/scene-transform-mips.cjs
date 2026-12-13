@@ -1,16 +1,15 @@
 'use strict';
-const fs=require('node:fs'),assert=require('node:assert/strict'),vm=require('node:vm'),path=require('node:path'),{FloatMips}=require('./float-mips.cjs');
-const rootDir=path.resolve(__dirname,'../..');global.window=global;global.OB64={};
-for(const f of ['parsers.js','repack.js','art.js'])vm.runInThisContext(fs.readFileSync(path.join(rootDir,f),'utf8'),{filename:f});
+const resources=require('./support/resources.cjs');
+const fs=require('node:fs'),assert=require('node:assert/strict'),{FloatMips}=require('./float-mips.cjs');
 const rom=fs.readFileSync(process.argv[2]);if(rom.readUInt32BE(0)===0x37804012)rom.swap16();
 const m=new FloatMips();m.ram=new Uint8Array(0x400000);
 m.load(0x8023a98c,rom.subarray(0x2af78c,0x2af854));
 m.load(0x8023c214,rom.subarray(0x2b1014,0x2b15e4));
 m.load(0x800987e0,rom.subarray(0x28be0,0x28c40));
 const root=0x80300000,sp=0x803ffe00;
-const table=Buffer.from(OB64.art.readResource(rom,0x19a63ec).stored),assets=[];
+const table=resources.stored(rom,0x19a63ec),assets=[];
 for(let selector=0;selector<table.length/4;selector++){
- const key=table.readUInt32BE(selector*4),bytes=key?Buffer.from(OB64.art.readCompressedResource(rom,key).decoded):null;
+ const key=table.readUInt32BE(selector*4),bytes=key?resources.decoded(rom,key):null;
  assets.push({selector,key,bytes});
 }
 let cursor,owners,override;

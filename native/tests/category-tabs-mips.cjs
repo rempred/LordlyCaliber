@@ -1,17 +1,16 @@
 'use strict';
+const resources=require('./support/resources.cjs');
 // Execute the exported menu instructions. Renderer/eligibility services are
 // doubles; this verifies lists, counts, paging, clip coordinates and ABI, not RDP playback.
-const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm'),assert=require('node:assert/strict');
+const fs=require('node:fs'),assert=require('node:assert/strict');
 const {Mips}=require('./support/mips-interpreter.cjs');
-global.window=global;global.OB64={};
-vm.runInThisContext(fs.readFileSync(path.resolve(__dirname,'../../art.js'),'utf8'));
 const rom=fs.readFileSync(process.argv[2]);if(rom.readUInt32BE(0)===0x37804012)rom.swap16();
 const ctx=JSON.parse(fs.readFileSync(process.argv[3]));
 const key=((rom.readUInt32BE(0xaed4c)&65535)*65536)+(rom.readUInt32BE(0xaed54)&65535);
-const pack=Buffer.from(OB64.art.readCompressedResource(rom,key).decoded);
+const pack=resources.decoded(rom,key);
 // The promotion container records one optional alignment NOP separately.
 const menuRom=Buffer.from(rom);menuRom.writeUInt32BE(rom.readUInt32BE(0x27d0000+65536-64+8)+4,0x27d0000);
-const promotion=Buffer.from(OB64.art.readCompressedResource(menuRom,0x27d0000-0x594280).decoded);
+const promotion=resources.decoded(menuRom,0x27d0000-0x594280);
 const owner=0x80300000,resource=0x80280000,texture=0x80260000,palette=0x80350000,gfx=0x80380000;
 const delta=0x801135a0,list=0x801cf65c,counts=0x801cf34c;
 function cpuForMenu() {

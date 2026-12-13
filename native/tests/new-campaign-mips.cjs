@@ -1,12 +1,12 @@
 "use strict";
+const {decodeLz}=require('./support/resources.cjs');
 // Fresh-export VM and maintained-C execution. Native scene presentation is the
 // controlled boundary; no full-console rendering is claimed by this test.
-const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm'),assert=require('node:assert/strict');
+const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
 const {FloatMips}=require('./float-mips.cjs');
 const rom=fs.readFileSync(process.argv[2]);if(rom.readUInt32BE(0)===0x37804012)rom.swap16();
 const fixture=JSON.parse(fs.readFileSync(path.join(path.dirname(process.argv[2]),'campaign-fixture.json')));
-const parser=fs.readFileSync(path.join(__dirname,'../../parsers.js'),'utf8'),start=parser.indexOf('OB64.lzssDecode = function'),end=parser.indexOf('\n};',start)+3,codec={OB64:{}};vm.runInNewContext(parser.slice(start,end),codec);
-function eventRow(row){const at=0x594280+rom.readUInt32BE(0x9398ec+row*4);return Buffer.from(codec.OB64.lzssDecode(rom,at+8,rom.readUInt32BE(at+4)).output);}
+function eventRow(row){const at=0x594280+rom.readUInt32BE(0x9398ec+row*4);return Buffer.from(decodeLz(rom,at+8,rom.readUInt32BE(at+4)));}
 const program=eventRow(1),arrival=eventRow(0),header=0x5dc80;assert.equal(program.toString('hex'),fixture.program);assert.equal(arrival.toString('hex'),fixture.arrival);
 assert.equal(rom.toString('ascii',header,header+8),'LC05CLAS');
 const data=rom.readUInt32BE(header+12),size=rom.readUInt32BE(header+16),address=rom.readUInt32BE(header+24);

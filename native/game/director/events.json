@@ -1,5 +1,4 @@
 {
-  "generator": "native/tools/generate-scene-events.cjs",
   "format": "lordly-event-sites",
   "version": 1,
   "sourceRevision": "us-rev0",

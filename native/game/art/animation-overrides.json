@@ -1769,12 +1769,32 @@
   "generator": "native/tools/generate-animation-overrides.py",
   "inputs": [
     {
-      "path": "tools/generate_editor_combat_animation_override_data.py",
-      "sha256": "2fc72d2e1edb02089699eda7232ce7908edbbc6d0ebce0096f68ba9415549a07"
+      "path": "game/art/animation-override-bootstrap.s",
+      "sha256": "8af331d26d6718cc95f841aebf7954084ba190ae372c8c3b28b24ef6ce54ce6a"
     },
     {
-      "path": "tools/build_combat_body_animation_selector_override_rom.py",
-      "sha256": "820c0ba684435df59350df13e7b9554463bd0092c6c4fbbf1fd1a681e82f7496"
+      "path": "game/art/animation-override-lookup.s",
+      "sha256": "33b70fd02dcf3c479d45a5b9f7994d8787061c9752270fbe4533582ccca27831"
+    },
+    {
+      "path": "game/art/animation-override-mode-return.s",
+      "sha256": "60dc3bd440723e4722769edcf507755a43d81b8368b4215321b51b2ac755ba96"
+    },
+    {
+      "path": "game/art/animation-override-entry.s",
+      "sha256": "9cd1d4fb1466e0c3d6756b131136d24930f691188121aa76ab980cb28f39d34f"
+    },
+    {
+      "path": "game/art/animation-override-hook.s",
+      "sha256": "ee8530ed7b0fbf7efb8dc75bffebfcc882ebbe591cfcdf241a87ba7005d62fb7"
+    },
+    {
+      "path": "game/art/animation-override-return.s",
+      "sha256": "b77e027a463d0106209405ee7bb77e3e75a4dea0c483b9fb430932a0061d4347"
+    },
+    {
+      "path": "game/art/animation-override-carriers.s",
+      "sha256": "c0f7ea4f473925e5a02222baf5fa72da3f52310c50a47603d7df70c5b4697706"
     }
   ]
 }

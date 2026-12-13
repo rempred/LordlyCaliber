@@ -7,6 +7,27 @@ For current upstream adoption priorities and a symbol/source-file lookup, see
 [function interest list](decomp-interest.json). Matching status comes from
 Decomp's existing reports; the list tracks editor uses and intentional extensions.
 
+## Maintaining native catalogs
+
+Edit the JSON catalogs here for format definitions, owner layouts and bindings.
+The one-time imports are complete. Refresh retail hashes from an unmodified US
+Rev 0 ROM with `LORDLY_TEST_ROM` set. Run the following from `native/` with
+`LORDLY_N64_TOOLCHAIN` pointing at the pinned tools.
+
+```sh
+node tools/generate-tools-catalog.cjs
+node tools/generate-promotion-owner-catalog.cjs
+node tools/generate-consumable-sources.cjs
+node tools/generate-background-owners.cjs
+node tools/generate-save-runtime-catalog.cjs
+python tools/generate-animation-overrides.py
+```
+
+The animation refresh assembles the maintained sources. Use `--producer <file.py>`
+only to translate an updated upstream producer. Encounter labels take the branch
+labels and map calibration JSON files as arguments. The map alignment generator
+takes a qualified fit report and an output path.
+
 ## Complete accepted library
 
 `accepted/library/` contains the full accepted C and hybrid-C set, with its companion
@@ -51,14 +72,12 @@ cover path and cost equality. See [route preview](../docs/terrain-route-preview.
 for input mapping and limits. The other new movement, combat and squad functions
 are source imports, not wholesale replacements of existing editor behavior.
 
-## Accepted save and pursuit batch — 2026-10-09
+## Save and pursuit provenance
 
-`accepted/2026-10-09/` retains the complete accepted Squad W4 and save-record
-checksum chain: 29 original owners containing 33 functions, including earlier
-accepted companions. The original relative source/include paths are preserved.
-`accepted/gameplay-imports.json` records the source revisions, the October 9
-verification time, and identities of every source and included dependency.
-These are source files, with no ROM data or precompiled N64 code.
+`accepted/gameplay-imports.json` keeps the October 9 Squad W4 and save-record
+revisions, verification dates and dependency hashes in `historicalBaselines`.
+The accepted library contains the current sources. The historical entries
+identify the original adaptations without duplicating the source tree.
 
 The active save implementation shares `classes/save_checksums.h` between PC save
 editing and the C compiled during user export. Its two kernels adapt accepted
@@ -72,15 +91,9 @@ adaptations. The empty suspend header still skips checksums only after its
 signature is recognized. Save caching, SRAM I/O, allocation and slot repair are
 supplied by the existing host/game services.
 
-All 21 Squad W4 functions are **imported**, available for future use. They are not
-compiled into the PC engine or executed by Routes yet. This includes the complete
-pursuit producer, `00127D30` target selection, `001284C4` movement-cell evaluation,
-and their target/reset/eligibility companions. Current Routes edits and explains
-authored orders; the new Map preview additionally evaluates terrain costs through
-the separately accepted pathfinder. It does not simulate live flags, dynamic
-candidate lists or N64 object lifetime. Keep the accepted source intact when
-introducing portable consumers with those inputs. Importing source and adapting
-an executing consumer are separate statuses in `decomp-interest.json`.
+The library includes `src/lib/squad_pursuit_producer.c`. Routes edits authored
+orders and the map preview evaluates terrain costs through the accepted pathfinder.
+Simulating pursuit would also require live flags, candidate lists and object lifetimes.
 
 Existing save checks compare source-built results with original ROM instructions,
 including signatures, corruption rejection, cleared suspend records, expanded
@@ -95,12 +108,9 @@ The current matching shop source is `accepted/library/src/lib/func_0019BE40.c`.
 function compiled during export. Allocation, scenario/site-to-stronghold lookup,
 and archive cleanup follow the recovered C. Authored halfword stock replaces the
 retail archive range and fixed consumables, retaining expanded items and shops.
-The function and the small assembly selection guard share the original 432-byte
-owner (z64 `19BE40`, Shop RAM `802195E0`). The guard retains its existing `s0`
-category convention. Version-4 descriptors cover the complete function and its
-inventory relocation; versions 1–3 remain readable and upgrade during export.
-`shops/producer.s` is the earlier producer retained for compatibility research,
-not a source used by new exports.
+The stock function and selection guard share the original 432-byte owner
+(z64 `19BE40`, Shop RAM `802195E0`). Version 4 descriptors cover the complete
+function and its inventory relocation.
 
 `army/character.c` adapts `func_0004501C`, `character_apply_level_up` and their seven item
 growth getters into the PC engine. Save recruitment now offers levels 1–99 for
@@ -160,8 +170,8 @@ dependency, and behavior coverage before replacing it.
 `promotion/family-menu.c` is readable, modified-game C compiled during export.
 It replaces the complete menu builder within its original 528-byte extent.
 Its configuration currently retains the 81-entry manual roster and menu format;
-changing the count alone does not complete expanded-class support. The prior
-`family-menu.s` remains a behavior reference used by the developer MIPS test.
+changing the count alone does not complete expanded-class support. The MIPS
+test checks visibility, eligibility callbacks and disabled entries.
 The accepted Decomp `func_000bf248.c` is hybrid C/assembly, not pure C, and was
 used as a semantic reference rather than copied as this implementation.
 
@@ -172,8 +182,8 @@ an empty list against an out-of-bounds read. Its named game services and globals
 are linked through the explicit Army addresses in `owners.json`. The original
 accepted `func_000c91a0.c` is hybrid C/assembly and is the semantic reference.
 
-`promotion/family-lookup.s` retains the special two-register return convention
-used by existing callers. It is assembled and linked during user export.
+`promotion/family-lookup.c` returns the packed family and behavior through the
+two registers expected by existing callers. Export compiles and links the owner.
 Seven companion owners preserve authenticated input-ROM
 words and replace their documented family comparison or resource-key statements
 in generated assembly. No original game instruction bundle is embedded here.
@@ -187,13 +197,11 @@ count uses its secondary-class fallback instead of reading beyond the alias
 table. This is modified-game C reconstructed from the original routine; it is
 not an accepted matching-C source copied from Decomp.
 
-`promotion/owners.json` is generated by
-`native/tools/generate-promotion-owner-catalog.cjs` from the validated browser
-Rebuild baseline. It contains extents and expected hashes only. Every assembled
-function must match its recognized source implementation exactly. Prior family
-owners have coverage of all 6,561 source/target compatibility pairs and 330
-retail menu cases. `native/tests/class_menu_mips.cjs` executes 1,089 cases comparing
-the compiled C with the previous menu assembly, plus explicit 256-ID list cases.
+`promotion/owners.json` defines owner extents, C bindings and family identities.
+`native/tools/generate-promotion-owner-catalog.cjs` refreshes retail hashes and
+expansion operands from the source ROM and native class relocations.
+`native/tests/class_menu_mips.cjs` checks the compiled C against explicit menu
+rules in 1,089 cases and exercises the expanded 256-ID list.
 Those expanded cases use a synthetic larger owner buffer and relocated discovery
 storage; they do not validate the unchanged game's consumers or save format.
 With `LORDLY_TEST_ROM` supplied, the same test compares selection against the

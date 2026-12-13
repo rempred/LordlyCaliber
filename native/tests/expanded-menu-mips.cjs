@@ -1,4 +1,5 @@
 'use strict';
+const {decodeLz}=require('./support/resources.cjs');
 // Execute instruction spans from an actual internal expanded-menu candidate.
 // Rendering services are traps: this verifies IDs/counts/addresses, not pixels.
 const fs = require('node:fs');
@@ -212,13 +213,10 @@ let descriptionCases = 0, helpCases = 0, specialDescriptionCases = 0, descriptio
     assert.equal(m.get('v0'), 0x5000 | (special ? 256 : id)); specialDescriptionCases++;
   }
   if (rom.toString('ascii', 0x2378854, 0x237885C) === 'LC05TEXT') {
-    // Independent browser codec supplies the decoded bank. Execute the original
+    // Independent test codec supplies the decoded bank. Execute the original
     // game's SJIS-aware record selector; allocation/free are the only traps.
-    const vm = require('node:vm');
-    const context = vm.createContext({window:{}, Uint8Array, DataView});
-    vm.runInContext('var OB64 = window.OB64 = {};\n' + fs.readFileSync(path.join(__dirname, '../../parsers.js'), 'utf8'), context);
     const resourceOffset = rom.readUInt32BE(0x2378854 + 12);
-    const decoded = Buffer.from(context.OB64.lzssDecode(rom, resourceOffset + 8, rom.readUInt32BE(resourceOffset + 4)).output);
+    const decoded = Buffer.from(decodeLz(rom, resourceOffset + 8, rom.readUInt32BE(resourceOffset + 4)));
     const entries = []; let pos = 0;
     while (pos < decoded.length) {
       const end = decoded.indexOf(Buffer.from([13,10]), pos);

@@ -244,20 +244,6 @@ class IconArtworkTests : public QObject {
                 }
             Rom::updateChecksum(preserved);
             QCOMPARE(built.image.first(rom.bytes().size()), preserved);
-            QProcess reference;
-            reference.start("node", {QFINDTESTDATA("item-icons-reference.cjs"), candidate,
-                                     work.filePath("reference.json")});
-            QVERIFY(reference.waitForFinished(30000));
-            QVERIFY2(reference.exitCode() == 0, reference.readAllStandardError().constData());
-            QFile file(work.filePath("reference.json"));
-            QVERIFY(file.open(QIODevice::ReadOnly));
-            const auto images = QJsonDocument::fromJson(file.readAll()).object()["icons"].toArray();
-            QCOMPARE(images.size(), 321);
-            for (const auto &value : images) {
-                const auto row = value.toObject();
-                QCOMPARE(rgba(edited.image(quint16(row["item"].toInt()))).toHex(),
-                         row["rgba"].toString().toLatin1());
-            }
             QCOMPARE(rebuild(project, tools, work.path()).image, built.image);
             auto again = Project::fromRom(loaded);
             again.loadIconArtwork();

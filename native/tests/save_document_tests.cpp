@@ -50,8 +50,8 @@ class SaveDocumentTests : public QObject {
             put16(record, 46, weapon);
             put16(record, 48, armor);
             project.replaceBytes(Table::Classes, identity, record);
-            QDir output(QFileInfo(QString::fromUtf8(__FILE__)).absoluteDir());
-            QVERIFY(output.cd("../../../Test ROMs"));
+            QDir output(QFileInfo(path).absoluteDir());
+            QVERIFY(output.cd("Test ROMs"));
             QTemporaryDir romOutput(output.filePath("class-seeder-XXXXXX")), work;
             QVERIFY(romOutput.isValid() && work.isValid());
             const auto destination = romOutput.filePath(QFileInfo(path).fileName());

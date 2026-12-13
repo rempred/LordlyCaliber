@@ -192,20 +192,6 @@ class AvatarArtworkTests : public QObject {
                         QCOMPARE(token, u16(classes.entries()[id].appearance, selector * 2));
                 }
             }
-            QProcess reference;
-            reference.start("node", {QFINDTESTDATA("avatar-library-reference.cjs"), candidate,
-                                     work.filePath("reference.json")});
-            QVERIFY(reference.waitForFinished(30000));
-            QVERIFY2(reference.exitCode() == 0, reference.readAllStandardError().constData());
-            QFile file(work.filePath("reference.json"));
-            QVERIFY(file.open(QIODevice::ReadOnly));
-            const auto decoded = QJsonDocument::fromJson(file.readAll()).object();
-            QCOMPARE(decoded["variants"].toArray().size(), 210);
-            for (const auto &value : decoded["variants"].toArray()) {
-                const auto row = value.toObject();
-                QCOMPARE(actual.words(quint16(row["token"].toInt())).toBase64(),
-                         row["words"].toString().toLatin1());
-            }
             auto checksum = built.image;
             Rom::updateChecksum(checksum);
             QCOMPARE(checksum, built.image);
@@ -298,27 +284,6 @@ class AvatarArtworkTests : public QObject {
             const auto rom = Rom::open(path);
             const auto library = AvatarLibrary::load(rom);
             QCOMPARE(library.members().size(), 142);
-            QTemporaryDir work;
-            QProcess reference;
-            reference.start("node", {QFINDTESTDATA("avatar-library-reference.cjs"), path,
-                                     work.filePath("avatars.json")});
-            QVERIFY(reference.waitForFinished(30000));
-            QVERIFY2(reference.exitCode() == 0, reference.readAllStandardError().constData());
-            QFile file(work.filePath("avatars.json"));
-            QVERIFY(file.open(QIODevice::ReadOnly));
-            const auto expected = QJsonDocument::fromJson(file.readAll()).object();
-            QCOMPARE(expected["bundles"].toInt(), 140);
-            QCOMPARE(expected["variants"].toArray().size(), 208);
-            for (const auto &value : expected["variants"].toArray()) {
-                const auto row = value.toObject();
-                const auto token = quint16(row["token"].toInt());
-                QCOMPARE(library.words(token).toBase64(), row["words"].toString().toLatin1());
-                const auto image = library.image(token);
-                QByteArray rgba;
-                for (int y = 0; y < 48; ++y)
-                    rgba.append(reinterpret_cast<const char *>(image.constScanLine(y)), 160);
-                QCOMPARE(rgba.toBase64(), row["rgba"].toString().toLatin1());
-            }
             const auto classes = ClassData::load(rom);
             DialogueDrawing drawing(rom);
             for (int id = 0; id < classes.entries().size(); ++id)
@@ -362,6 +327,7 @@ class AvatarArtworkTests : public QObject {
             QVERIFY_THROWS_EXCEPTION(Error, library.bundle(0));
             QVERIFY_THROWS_EXCEPTION(Error, library.bundle(142));
             auto project = Project::fromRom(rom);
+            QTemporaryDir work;
             QCOMPARE(project.appendClass(1, "Portrait test"), 165);
             const auto built = rebuild(project, tools, work.path());
             DialogueDrawing added(Rom::fromBytes(built.image));

@@ -1,6 +1,6 @@
 {
   "generator": "native/tools/generate-consumable-sources.cjs",
-  "input": "Accepted Decomp ASM func_00041098.s; US Rev0 z64 SHA256 571e83396bc81e70da4c0a20313d82dbd7dfe685f2c37418c8e27f927e2cc67a",
+  "input": "US Rev0 z64 SHA256 571e83396bc81e70da4c0a20313d82dbd7dfe685f2c37418c8e27f927e2cc67a",
   "start": 266392,
   "size": 1380,
   "address": 2148970904,

@@ -147,16 +147,11 @@ GitHub can build and attest the full Windows ZIP from Main. See
 | Location | Purpose |
 |---|---|
 | `native/` | Current application, engine, game rebuild sources, tests, assets and packaging |
-| Root JavaScript files | Shared format readers, reference data and compatibility code still used by native builds, tests or generators |
-| `tests/` | Shared fixtures and test helpers still used by the native checks |
-| `tools/` | Shared director grammar generator still used by the native tools |
-| [`Editor-Old/`](Editor-Old/README.md) | Archived browser application, its assets, old documentation, tests, generators and standalone utilities |
+| `docs/` | Player's Companion and project documentation |
 
-The archived browser entry point is `Editor-Old/index.html`. It still uses shared
-files at the repository root, so retain the full checkout when opening it or
-serving it locally. Its documentation describes the old browser product.
-Battery-save management is now integrated into the native editor's Testing tab;
-the former standalone utility is preserved in `Editor-Old/supplemental-tools/`.
+The native checkout includes its own generators, fixtures and test helpers.
+Resume work by opening the unmodified source ROM and saved `.lcproject`.
+Battery-save management is available in the Testing tab.
 
 Released under the [MIT License](LICENSE). See the
-[community credits](Editor-Old/CREDITS.md) and native package notices.
+[third-party notices](native/THIRD-PARTY.md).

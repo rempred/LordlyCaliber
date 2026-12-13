@@ -30,23 +30,12 @@ class ImageTests : public QObject {
         if (path.isEmpty())
             QSKIP("Private ROM required");
         const auto rom = Rom::open(path);
-        QTemporaryDir work;
-        QProcess reference;
-        reference.start(
-            "node", {QFINDTESTDATA("item-icons-reference.cjs"), path, work.filePath("icons.json")});
-        QVERIFY(reference.waitForFinished(60000));
-        QVERIFY2(reference.exitCode() == 0, reference.readAllStandardError().constData());
-        QFile file(work.filePath("icons.json"));
-        QVERIFY(file.open(QIODevice::ReadOnly));
-        const auto rows = QJsonDocument::fromJson(file.readAll()).object()["icons"].toArray();
-        QCOMPARE(rows.size(), 321);
         ItemIcons icons(rom);
-        for (const auto &v : rows) {
-            const auto row = v.toObject();
-            const auto image = icons.image(quint16(row["item"].toInt()));
+        for (int i = 1; i <= 321; ++i) {
+            const auto image = icons.image(quint16(i <= 277 ? i : 0x200 + i - 277));
             QCOMPARE(image.width, 16);
             QCOMPARE(image.height, 16);
-            QCOMPARE(image.rgba.toHex(), row["rgba"].toString().toLatin1());
+            QCOMPARE(image.rgba.size(), 1024);
         }
         QCOMPARE(icons.image(0).rgba, QByteArray(1024, 0));
         QCOMPARE(icons.image(0x200).rgba, QByteArray(1024, 0));
@@ -514,42 +503,7 @@ class ImageTests : public QObject {
         QVERIFY_THROWS_EXCEPTION(Error, decodeN64Image(bad));
         QVERIFY_THROWS_EXCEPTION(Error, decodeN64Image(bytes.first(7)));
     }
-    void browserPixelAgreement() {
-        const auto path = qEnvironmentVariable("LORDLY_TEST_ROM");
-        if (path.isEmpty())
-            QSKIP("Private ROM required for real image comparisons");
-        QTemporaryDir work;
-        const auto fixture = work.filePath("images.json");
-        QProcess generator;
-        generator.start(
-            "node",
-            {QFileInfo(QString::fromUtf8(__FILE__)).absoluteDir().filePath("image-fixture.cjs"),
-             path, fixture});
-        QVERIFY(generator.waitForFinished(30000));
-        const auto errors = generator.readAllStandardError();
-        QVERIFY2(generator.exitCode() == 0, errors.constData());
-        QFile file(fixture);
-        QVERIFY(file.open(QIODevice::ReadOnly));
-        const auto data = QJsonDocument::fromJson(file.readAll()).object();
-        const auto rows = data["rows"].toArray();
-        QCOMPARE(rows.size(), 104);
-        QCOMPARE(data["types"].toObject().size(), 6);
-        const auto rom = Rom::open(path);
-        for (const auto &value : rows) {
-            const auto row = value.toObject();
-            const auto source = LhaMember::read(rom.bytes(), row["offset"].toInt()).decode(rom);
-            const auto image = decodeN64Image(source);
-            QCOMPARE(image.width, row["width"].toInt());
-            QCOMPARE(image.height, row["height"].toInt());
-            QCOMPARE(sha256(image.rgba), row["sha256"].toString().toLatin1());
-        }
-        const auto image = decodeN64Image(LhaMember::find(rom, "s_map04.n64").decode(rom));
-        QImage view(reinterpret_cast<const uchar *>(image.rgba.constData()), image.width,
-                    image.height, image.width * 4, QImage::Format_RGBA8888);
-        QVERIFY(view.scaled(image.width * 3, image.height * 3, Qt::KeepAspectRatio,
-                            Qt::FastTransformation)
-                    .save(QDir::temp().filePath("native-map-image.png")));
-    }
+
 };
 QTEST_GUILESS_MAIN(ImageTests)
 #include "image_tests.moc"

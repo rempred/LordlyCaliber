@@ -1,13 +1,12 @@
 {
   "generatedBy": "native/tools/generate-tools-catalog.cjs",
   "inputs": [
-    "native-rebuild-data.js phase3; tools-data.js cf-army-counter",
-    "maintained native/game/tools/chaos-*.s; compiled with pinned native N64 assembler"
+    "US Rev 0 ROM and native site definitions",
+    "chaos-call.json and maintained Chaos Frame assembly"
   ],
   "sites": [
     {
       "name": "native-hook",
-      "source": "chaos-hook.s",
       "rom": 147324,
       "ram": 2148088700,
       "size": 8,

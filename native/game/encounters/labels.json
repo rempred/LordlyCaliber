@@ -1,6 +1,6 @@
 {
   "generator": "native/tools/generate-encounter-labels.cjs",
-  "input": "Verified native/game/encounters/entry-titles.json titles, parent wiki/runtime-key-branch-labels.json branch annotations and wiki/scenario-map-calibration.json map names; Dev Keys follow browser editor/scenario.js classification and US Rev 0 placeholder descriptors (see native/docs/architecture.md)",
+  "input": "Verified native/game/encounters/entry-titles.json titles, parent wiki/runtime-key-branch-labels.json branch annotations and wiki/scenario-map-calibration.json map names; Dev Keys include internal slots and US Rev 0 placeholder descriptors (see native/docs/architecture.md)",
   "titles": {
     "0": "The Meeting",
     "1": "The Southern Reaches",

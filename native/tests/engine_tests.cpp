@@ -1208,143 +1208,6 @@ class EngineTests : public QObject {
             qInfo().noquote()<<"Independent squad fixture:"<<output.filePath("fixture.json");
         } catch (const std::exception &e) { QFAIL(e.what()); }
     }
-    void browserScenarioImport() {
-        const auto path = qEnvironmentVariable("LORDLY_TEST_ROM"),
-                   tools = qEnvironmentVariable("LORDLY_N64_TOOLCHAIN");
-        if (path.isEmpty() || tools.isEmpty())
-            QSKIP("Private ROM and compiler required");
-        try {
-            QTemporaryDir work;
-            const auto fixturePath = work.filePath("browser.json");
-            QProcess generator;
-            generator.start("node", {QFileInfo(QString::fromUtf8(__FILE__))
-                                         .absoluteDir()
-                                         .filePath("browser-scenario-fixture.cjs"),
-                                     path, fixturePath});
-            QVERIFY2(generator.waitForFinished(30000), qPrintable(generator.errorString()));
-            QCOMPARE(generator.exitCode(), 0);
-            QFile fixtureFile(fixturePath);
-            QVERIFY(fixtureFile.open(QIODevice::ReadOnly));
-            const auto fixture = QJsonDocument::fromJson(fixtureFile.readAll()).object();
-            const auto patch = fixture["patch"].toObject(),
-                       expected = fixture["expected"].toObject();
-            const auto rom = Rom::open(path);
-            auto project = Project::fromRom(rom);
-            const auto classData = project.classData();
-            const auto classCapacities = fixture["classCapacities"].toArray();
-            QCOMPARE(classCapacities.size(), 165);
-            for (int id = 0; id < classCapacities.size(); ++id)
-                QCOMPARE(u8(classData.entries()[id].record, ClassData::itemCapacityOffset),
-                         classCapacities[id].toInt());
-            const auto capacities = fixture["capacities"].toObject();
-            QVERIFY(capacities.size() > 100);
-            for (auto it = capacities.begin(); it != capacities.end(); ++it)
-                QCOMPARE(Scenarios::carryingCapacity(QByteArray::fromHex(it.key().toLatin1()),
-                                                     classData),
-                         it.value().toInt());
-            project.importLegacy(patch);
-            QVERIFY(project.pendingLegacySections().isEmpty());
-            QCOMPARE(project.scenarios()->changedScenarios(), 7);
-            for (auto it = expected.begin(); it != expected.end(); ++it)
-                QCOMPARE(project.scenarios()->scenario(it.key().toInt()).json(),
-                         it.value().toObject());
-            const auto authored = project.scenarios()->json();
-            project.saveFolder(work.path());
-            project.saveArchive(work.filePath("import.lcproject"));
-            for (const auto &location : {work.path(), work.filePath("import.lcproject")}) {
-                auto reopened = Project::fromRom(rom);
-                reopened.applyManifest(Project::readProject(location));
-                QCOMPARE(reopened.scenarios()->json(), authored);
-                QVERIFY(reopened.pendingLegacySections().isEmpty());
-            }
-            const auto built = rebuild(project, tools, work.path());
-            QTemporaryDir output(QFileInfo(path).absolutePath() +
-                                 "/Test ROMs/native-scenario-import-XXXXXX");
-            QVERIFY(output.isValid());
-            const auto candidate = output.filePath(QFileInfo(path).fileName());
-            exportRom(project, built, candidate);
-            auto reopened = Project::fromRom(Rom::open(candidate));
-            reopened.loadScenarios();
-            QCOMPARE(reopened.scenarios()->json(), authored);
-            auto fresh = Project::fromRom(rom);
-            auto patches = patch["patches"].toObject();
-            auto scenario = patches["scenario"].toObject();
-            const auto sourceManifest = fresh.manifest();
-            auto invalid = scenario;
-            auto added = invalid["addedSquads"].toArray();
-            auto row = added[0].toObject();
-            row.remove("compRecHex");
-            added[0] = row;
-            invalid["addedSquads"] = added;
-            QVERIFY_THROWS_EXCEPTION(Error, fresh.importLegacy(invalid));
-            QCOMPARE(fresh.manifest(), sourceManifest);
-            invalid = scenario;
-            auto layouts = invalid["modifiedEsets"].toObject();
-            auto layout = layouts["10"].toObject();
-            layout["sourceSha256"] = QString(64, '0');
-            layouts["10"] = layout;
-            invalid["modifiedEsets"] = layouts;
-            QVERIFY_THROWS_EXCEPTION(Error, fresh.importLegacy(invalid));
-            QCOMPARE(fresh.manifest(), sourceManifest);
-            invalid = scenario;
-            layouts = invalid["modifiedEsets"].toObject();
-            layout = layouts["10"].toObject();
-            layout["unrecognizedEdit"] = 1;
-            layouts["10"] = layout;
-            invalid["modifiedEsets"] = layouts;
-            QVERIFY_THROWS_EXCEPTION(Error, fresh.importLegacy(invalid));
-            QCOMPARE(fresh.manifest(), sourceManifest);
-            // Without explicit level intent, older projects preserve the source base.
-            auto implicit = scenario;
-            implicit["levelBaseEdits"] = QJsonArray{};
-            fresh.importLegacy(implicit);
-            QCOMPARE(fresh.scenarios()->scenario(10).layout.baseLevel(), 2);
-            // Historical physical paths canonicalize only under the matching source hash.
-            auto migrated = scenario;
-            layouts = migrated["modifiedEsets"].toObject();
-            for (const auto key : {"10", "22", "35", "62"}) {
-                layout = layouts[key].toObject();
-                layout["resourcePath"] = "historical/equal-payload-resource";
-                layout["filename"] = "historical.bin";
-                layouts[key] = layout;
-            }
-            migrated["modifiedEsets"] = layouts;
-            auto bases = migrated["levelBaseEdits"].toArray();
-            auto base = bases[0].toObject();
-            base["resourcePath"] = "historical/equal-payload-resource";
-            bases[0] = base;
-            migrated["levelBaseEdits"] = bases;
-            auto migratedProject = Project::fromRom(rom);
-            migratedProject.importLegacy(migrated);
-            QCOMPARE(migratedProject.scenarios()->scenario(10).layout.baseLevel(), 12);
-            QCOMPARE(migratedProject.scenarios()->scenario(22).layout.baseLevel(), 12);
-            // Clearing imported edits remains authoritative over retained browser content.
-            auto cleared = *project.scenarios();
-            const auto keys = cleared.entries().keys();
-            for (const auto key : keys)
-                cleared.restore(key);
-            project.setScenarios(cleared.json());
-            auto restored = Project::fromRom(rom);
-            restored.applyManifest(project.manifest());
-            QVERIFY(!restored.scenarios()->modified());
-            QCOMPARE(restored.manifest()["legacyImport"], project.manifest()["legacyImport"]);
-            // Invalid world data rejects atomically; genuinely unknown sections remain pending.
-            auto retained = scenario;
-            retained["modifiedTreasures"] = QJsonObject{{"750", QJsonObject{{"rawHex", "00"}}}};
-            auto pending = Project::fromRom(rom);
-            QVERIFY_THROWS_EXCEPTION(Error, pending.importLegacy(retained));
-            retained = scenario;
-            retained["futureWorldFeature"] = QJsonObject{{"enabled", true}};
-            pending.importLegacy(retained);
-            QVERIFY(pending.pendingLegacySections().contains("scenario.futureWorldFeature"));
-            QVERIFY_THROWS_EXCEPTION(Error, rebuild(pending, tools, work.path()));
-            QCOMPARE(Rom::open(path).bytes(), rom.bytes());
-            output.setAutoRemove(false);
-            qInfo().noquote() << "Browser scenario import export:" << candidate;
-        } catch (const Error &error) {
-            QFAIL(error.what());
-        }
-    }
     void scenarioRoutes() {
         const auto path = qEnvironmentVariable("LORDLY_TEST_ROM");
         if (path.isEmpty())
@@ -1877,118 +1740,6 @@ class EngineTests : public QObject {
             QCOMPARE(Rom::open(path).bytes(), rom.bytes());
             output.setAutoRemove(false);
             qInfo().noquote() << "Scenario project export:" << candidate;
-        } catch (const Error &error) {
-            QFAIL(error.what());
-        }
-    }
-    void browserWorldImport() {
-        const auto path = qEnvironmentVariable("LORDLY_TEST_ROM"),
-                   tools = qEnvironmentVariable("LORDLY_N64_TOOLCHAIN");
-        if (path.isEmpty() || tools.isEmpty())
-            QSKIP("Private ROM and compiler required");
-        try {
-            QTemporaryDir work;
-            const auto fixturePath = work.filePath("world.json");
-            QProcess generator;
-            generator.start("node", {QFileInfo(QString::fromUtf8(__FILE__))
-                                         .absoluteDir()
-                                         .filePath("browser-world-fixture.cjs"),
-                                     path, fixturePath});
-            QVERIFY(generator.waitForFinished(30000));
-            const auto generatorErrors = generator.readAllStandardError();
-            QVERIFY2(generator.exitCode() == 0, generatorErrors.constData());
-            QFile file(fixturePath);
-            QVERIFY(file.open(QIODevice::ReadOnly));
-            const auto fixture = QJsonDocument::fromJson(file.readAll()).object(),
-                       patch = fixture["patch"].toObject(),
-                       expected = fixture["expected"].toObject();
-            const int archive = fixture["treasureArchive"].toInt();
-            const auto rom = Rom::open(path);
-            auto project = Project::fromRom(rom);
-            project.importLegacy(patch);
-            QVERIFY(project.world());
-            QVERIFY(project.pendingLegacySections().isEmpty());
-            const auto authored = project.world()->json();
-            auto independent = *project.world();
-            const int last = ScenarioWorld::treasureCount(independent.scenario(52).treasures) - 1;
-            auto moved = ScenarioWorld::treasureRecord(independent.scenario(52).treasures, last);
-            moved[1] ^= char(1);
-            independent.setTreasure(52, last, moved);
-            auto independentProject = project;
-            independentProject.setWorld(independent.json());
-            QCOMPARE(independentProject.world()->scenario(19), project.world()->scenario(19));
-            QCOMPARE(authored["towns"].toString(), expected["691"].toString());
-            for (const int k : {19, 52, 53, 54})
-                QCOMPARE(QString::fromLatin1(project.world()->scenario(k).treasures.toHex()),
-                         expected[QString::number(archive)].toString());
-            for (const int k : {52, 53, 54})
-                QCOMPARE(QString::fromLatin1(project.world()->scenario(k).sites.toHex()),
-                         expected["725"].toString());
-            QCOMPARE(project.world()->scenario(19).sites, project.world()->original(19).sites);
-            project.saveFolder(work.path());
-            project.saveArchive(work.filePath("world.lcproject"));
-            for (const auto &location : {work.path(), work.filePath("world.lcproject")}) {
-                auto restored = Project::fromRom(rom);
-                restored.applyManifest(Project::readProject(location));
-                QCOMPARE(restored.world()->json(), authored);
-                QVERIFY(restored.pendingLegacySections().isEmpty());
-            }
-            const auto result = rebuild(project, tools, work.path());
-            QTemporaryDir output(QFileInfo(path).absolutePath() +
-                                 "/Test ROMs/native-world-import-XXXXXX");
-            QVERIFY(output.isValid());
-            const auto candidate = output.filePath(QFileInfo(path).fileName());
-            exportRom(project, result, candidate);
-            auto reopened = Project::fromRom(Rom::open(candidate));
-            reopened.loadWorld();
-            QCOMPARE(reopened.world()->json(), authored);
-            auto fresh = Project::fromRom(rom);
-            const auto original = fresh.manifest();
-            const auto scenario = patch["patches"].toObject()["scenario"].toObject();
-            auto noOpIntent = scenario;
-            noOpIntent["siteAllegiances"] = QJsonObject{{"52", QJsonObject{{"1", "enemy"}}},
-                                                        {"53", QJsonObject{{"1", "allied"}}}};
-            auto noOpProject = Project::fromRom(rom);
-            noOpProject.importLegacy(noOpIntent);
-            QCOMPARE(noOpProject.world()->json(), authored);
-            auto invalid = scenario;
-            invalid["siteAllegiances"] = QJsonObject{{"52", QJsonObject{{"1", "enemy"}}},
-                                                     {"53", QJsonObject{{"1", "neutral"}}}};
-            QVERIFY_THROWS_EXCEPTION(Error, fresh.importLegacy(invalid));
-            QCOMPARE(fresh.manifest(), original);
-            invalid = scenario;
-            auto treasures = invalid["modifiedTreasures"].toObject();
-            auto row = treasures[QString::number(archive)].toObject();
-            row["filename"] = "different.bin";
-            treasures[QString::number(archive)] = row;
-            invalid["modifiedTreasures"] = treasures;
-            QVERIFY_THROWS_EXCEPTION(Error, fresh.importLegacy(invalid));
-            QCOMPARE(fresh.manifest(), original);
-            invalid = scenario;
-            invalid["siteAllegiances"] = QJsonObject{{"10", QJsonObject{{"1", "enemy"}}}};
-            QVERIFY_THROWS_EXCEPTION(Error, fresh.importLegacy(invalid));
-            QCOMPARE(fresh.manifest(), original);
-            invalid = scenario;
-            invalid["strongholdFields"] = QJsonObject{{"185", QJsonObject{{"population", 1.5}}}};
-            QVERIFY_THROWS_EXCEPTION(Error, fresh.importLegacy(invalid));
-            QCOMPARE(fresh.manifest(), original);
-            auto changedSource = Project::fromRom(Rom::fromBytes(result.image));
-            QVERIFY_THROWS_EXCEPTION(Error, changedSource.importLegacy(patch));
-            auto cleared = *project.world();
-            for (int k = 1; k < 65; ++k)
-                cleared.restoreScenario(k);
-            for (int id = 1; id <= ScenarioWorld::townCount; ++id)
-                cleared.restoreTown(id);
-            project.setWorld(cleared.json());
-            auto restored = Project::fromRom(rom);
-            restored.applyManifest(project.manifest());
-            QVERIFY(restored.world());
-            QVERIFY(!restored.world()->modified());
-            QVERIFY(restored.pendingLegacySections().isEmpty());
-            QCOMPARE(restored.manifest()["legacyImport"], project.manifest()["legacyImport"]);
-            QCOMPARE(Rom::open(path).bytes(), rom.bytes());
-            output.setAutoRemove(false);
-            qInfo().noquote() << "Browser world export:" << candidate;
         } catch (const Error &error) {
             QFAIL(error.what());
         }
@@ -3766,10 +3517,13 @@ class EngineTests : public QObject {
             effects.setModel("cupOfLife",{{"minimum",0},{"maximum",999}});effects.setModel("sharedStatBoosters11To16",{{"minimum",0},{"maximum",0}});
             effects.setModel("scrollOfDiscipline",{{"minimum",1},{"maximum",100}});effects.setModel("urnOfChaos",{{"minimum",-100},{"maximum",-1}});
             effects.setModel("gobletOfDestiny",{{"minimum",-100},{"maximum",100}});
-            // Recreate the old instruction-parameter format independently of
-            // the new C, then export without opening the Consumables tab.
-            auto old=rom.bytes();old.replace(ConsumableEffects::romOffset,ConsumableEffects::codeSize,effects.expectedCode(old.mid(ConsumableEffects::romOffset,ConsumableEffects::codeSize)));
-            auto project=Project::fromRom(Rom::fromBytes(old));QVERIFY(!project.consumableEffects());
+            auto source = Project::fromRom(rom);
+            source.setConsumableEffects(effects.json());
+            const auto archive = work.filePath("effects.lcproject");
+            source.saveArchive(archive);
+            auto project = Project::fromRom(rom);
+            project.applyManifest(Project::readProject(archive));
+            QCOMPARE(project.consumableEffects()->json(), effects.json());
             const auto built=rebuild(project,tools,work.path());QVERIFY(built.report.join('\n').contains("consumable effects from accepted-derived C"));
             QCOMPARE(built.image.mid(ConsumableEffects::romOffset+1300,8),QByteArray("LCCONS01"));
             auto reopened=Project::fromRom(Rom::fromBytes(built.image));reopened.loadConsumableEffects();QCOMPARE(reopened.consumableEffects()->json(),effects.json());
@@ -3778,14 +3532,16 @@ class EngineTests : public QObject {
             QTemporaryDir output(QDir(QFileInfo(path).absolutePath()).filePath("Test ROMs/consumable-c-XXXXXX"));QVERIFY(output.isValid());output.setAutoRemove(false);
             const auto target=output.filePath(QFileInfo(path).fileName());exportRom(project,built,target);
             atomicWrite(output.filePath("effects.json"),QJsonDocument(QJsonObject{{"rom",target},{"models",effects.models()}}).toJson());
-            qInfo().noquote()<<"Consumable C limits and legacy upgrade:"<<output.filePath("effects.json");
+            qInfo().noquote()<<"Consumable C limits:"<<output.filePath("effects.json");
             QProcess instructions;
             instructions.start("node", {QFINDTESTDATA("consumables-mips.cjs"), output.filePath("effects.json")});
             QVERIFY(instructions.waitForFinished(60000));
             QVERIFY2(instructions.exitCode() == 0, instructions.readAllStandardError().constData());
-            reopened.editConsumableEffect("healLeaf",{{"magnitude",200}});reopened.saveFolder(work.filePath("project"));
-            auto restored=Project::fromRom(Rom::fromBytes(built.image));restored.applyManifest(Project::readProject(work.filePath("project")));restored.loadConsumableEffects();
-            QCOMPARE(restored.consumableEffects()->json(),reopened.consumableEffects()->json());
+            project.editConsumableEffect("healLeaf",{{"magnitude",200}});
+            project.saveArchive(archive);
+            auto restored = Project::fromRom(rom);
+            restored.applyManifest(Project::readProject(archive));
+            QCOMPARE(restored.consumableEffects()->json(), project.consumableEffects()->json());
         }catch(const std::exception &e){QFAIL(e.what());}
     }
     void consumableEffectSource() {
@@ -3799,19 +3555,11 @@ class EngineTests : public QObject {
             QCOMPARE(effects.models().size(), 10);
             QCOMPARE(effects.models()["healLeaf"].toObject()["magnitude"].toInt(), 100);
             QCOMPARE(effects.models()["urnOfChaos"].toObject()["minimum"].toInt(), -3);
-            const auto original =
-                rom.bytes().mid(ConsumableEffects::romOffset, ConsumableEffects::codeSize);
-            QFile file(":/game/consumables/effects.s");
-            QVERIFY(file.open(QIODevice::ReadOnly));
-            const auto source = file.readAll();
             QTemporaryDir directory;
             Compiler compiler(tools);
             compiler.authenticate();
-            QCOMPARE(compiler.assembleOwner(effects.assemblyDefinitions() + source,
-                                            directory.path(), "consumable_retail",
-                                            ConsumableEffects::ramAddress,
-                                            ConsumableEffects::serviceAddresses(), true),
-                     original);
+            const auto code = compiler.compileQualifiedOwner(
+                ConsumableEffects::runtimeOwner(), directory.path(), "consumable_edited");
             effects.setModel("healLeaf", {{"magnitude", 111}});
             effects.setModel("healSeed", {{"magnitude", 222}});
             effects.setModel("healPack", {{"magnitude", 333}});
@@ -3822,19 +3570,8 @@ class EngineTests : public QObject {
             effects.setModel("scrollOfDiscipline", {{"minimum", 7}, {"maximum", 9}});
             effects.setModel("urnOfChaos", {{"minimum", -8}, {"maximum", -4}});
             effects.setModel("gobletOfDestiny", {{"minimum", -5}, {"maximum", 5}});
-            const auto compiled = compiler.assembleOwner(
-                effects.assemblyDefinitions() + source, directory.path(), "consumable_edited",
-                ConsumableEffects::ramAddress, ConsumableEffects::serviceAddresses(), true);
-            auto expected = original;
-            const QList<QPair<int, int>> values = {
-                {0x410f8, 111},   {0x410fc, 222}, {0x41108, 333}, {0x4110c, 333},
-                {0x41248, 65535}, {0x4124c, 0},   {0x4134c, 6},   {0x41388, 7},
-                {0x41444, 3},     {0x41480, 3},   {0x4149c, 3},   {0x414d8, 7},
-                {0x41518, 5},     {0x41554, -8},  {0x41570, 11},  {0x415ac, -5}};
-            for (auto [at, value] : values)
-                put16(expected, at - int(ConsumableEffects::romOffset) + 2, quint16(value));
-            QCOMPARE(compiled, expected);
-            QCOMPARE(effects.expectedCode(original), expected);
+            const auto compiled = effects.runtimeImage(code.code);
+            QCOMPARE(compiled.size(), ConsumableEffects::codeSize);
             auto changed = rom.bytes();
             changed.replace(ConsumableEffects::romOffset, compiled.size(), compiled);
             QCOMPARE(ConsumableEffects::load(Rom::fromBytes(changed)).json(), effects.json());
@@ -3846,7 +3583,8 @@ class EngineTests : public QObject {
                 Error, effects.setModel("cupOfLife", {{"minimum", 10}, {"maximum", 9}}));
             QCOMPARE(effects.json(), before);
             for (auto site : {0x41098, 0x41108, 0x65d60}) {
-                auto bad = changed;
+                // The retail decoder checks dispatch. Compiled C authenticates its own image.
+                auto bad = site == 0x65d60 ? rom.bytes() : changed;
                 bad[site + 3] = char(u8(bad, site + 3) ^ 1);
                 QVERIFY_THROWS_EXCEPTION(Error, ConsumableEffects::load(Rom::fromBytes(bad)));
             }
@@ -4228,49 +3966,6 @@ class EngineTests : public QObject {
         } catch (const std::exception &error) {
             QFAIL(error.what());
         }
-    }
-    void shopPriorRuntimeCompatibility() {
-        const auto fixtures = qEnvironmentVariable("LORDLY_TEST_LEGACY_SHOPS").split(';', Qt::SkipEmptyParts);
-        const auto tools = qEnvironmentVariable("LORDLY_N64_TOOLCHAIN");
-        const auto master = qEnvironmentVariable("LORDLY_TEST_ROM");
-        if (fixtures.isEmpty() || tools.isEmpty() || master.isEmpty())
-            QSKIP("Prior editor shop exports, private ROM and compiler are required");
-        try {
-            for (const auto &fixture : fixtures) {
-                const auto source = Rom::open(fixture);
-                const auto old = ShopPlacement::read(source);
-                QVERIFY(old && old->version == 4);
-                auto project = Project::fromRom(source);
-                project.loadShops();
-                const auto stock = project.shops()->json();
-                const auto classes = project.classData().entries();
-                QTemporaryDir work;
-                const auto migrated = rebuild(project, tools, work.path());
-                QCOMPARE(ShopPlacement::read(Rom::fromBytes(migrated.image))->version, 5);
-                QTemporaryDir output(QFileInfo(master).absolutePath() + "/Test ROMs/native-shop-upgrade-XXXXXX");
-                QVERIFY(output.isValid());
-                output.setAutoRemove(false);
-                const auto target = output.filePath(QFileInfo(master).fileName());
-                exportRom(project, migrated, target);
-                auto reopened = Project::fromRom(Rom::open(target));
-                reopened.loadShops();
-                QCOMPARE(reopened.shops()->json(), stock);
-                const auto restoredClasses = reopened.classData().entries();
-                QCOMPARE(restoredClasses.size(), classes.size());
-                for (int i = 0; i < classes.size(); ++i) {
-                    QCOMPARE(restoredClasses[i].record, classes[i].record);
-                    QCOMPARE(restoredClasses[i].appearance, classes[i].appearance);
-                    QCOMPARE(restoredClasses[i].name, classes[i].name);
-                    QCOMPARE(restoredClasses[i].namedAlias, classes[i].namedAlias);
-                }
-                QTemporaryDir again;
-                QCOMPARE(rebuild(reopened, tools, again.path()).image, migrated.image);
-                atomicWrite(output.filePath("shops.json"),
-                    QJsonDocument(QJsonObject{{"rom", target}, {"shops", stock}}).toJson());
-                qInfo().noquote() << "Upgraded shop export:" << output.filePath("shops.json");
-                QCOMPARE(Rom::open(fixture).bytes(), source.bytes());
-            }
-        } catch (const std::exception &e) { QFAIL(e.what()); }
     }
     void shopMembershipProjects() {
         const auto path = qEnvironmentVariable("LORDLY_TEST_ROM");

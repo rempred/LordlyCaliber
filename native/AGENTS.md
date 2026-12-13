@@ -1,10 +1,8 @@
 # Native Lordly Caliber
 
-Joe authorized a new C++/Qt product in this migration worktree. The archived
-browser application is in `../Editor-Old/`; shared JavaScript, fixtures and tools
-still used by native builds, tests or generators remain at the repository root.
-Keep those active dependencies available. The archived browser code is a feature
-and compatibility reference, not a required implementation.
+The C++/Qt product, game catalogs, generators and test helpers live here.
+Keep builds and tests independent of archived editor files. Use the native
+catalogs and the unmodified source ROM for new checks.
 
 Read `docs/architecture.md`, `docs/features.md`, and the active current-state
 note in the parent repository (`docs/Plans/task-logs/classes-rebuild-20261002.md`).

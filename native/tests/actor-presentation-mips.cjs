@@ -1,11 +1,11 @@
 'use strict';
-const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm'),assert=require('node:assert/strict');
+const resources=require('./support/resources.cjs');
+const fs=require('node:fs'),assert=require('node:assert/strict');
 const {FloatMips}=require('./float-mips.cjs');
-global.window=global;global.OB64={};vm.runInThisContext(fs.readFileSync(path.resolve(__dirname,'../../art.js'),'utf8'));
 const rom=fs.readFileSync(process.argv[2]);if(rom.readUInt32BE(0)===0x37804012)rom.swap16();
 const fixture=process.argv[4]?JSON.parse(fs.readFileSync(process.argv[4],'utf8')):{};
 const mapped=id=>fixture.classes?.[id]??id;
-const raw=k=>Buffer.from(OB64.art.readResource(rom,k).stored),decode=k=>Buffer.from(OB64.art.readCompressedResource(rom,k).decoded);
+const raw=k=>resources.stored(rom,k),decode=k=>resources.decoded(rom,k);
 const handles=raw(fixture.key||0x315736),directory=raw(fixture.directory||0x3b6cd0);
 const m=new FloatMips();m.ram=new Uint8Array(0x400000);
 m.load(0x8022d7d0,rom.subarray(0x29d000,0x2a8d00));m.load(0x802395c0,rom.subarray(0x2a8d20,0x2ae338));

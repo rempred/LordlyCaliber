@@ -1,14 +1,12 @@
 'use strict';
+const {decodeLz}=require('./support/resources.cjs');
 // Execute the retail event interpreter and world-map picker. UI rendering and
 // full mission transitions are outside this instruction-level regression.
-const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm'),assert=require('node:assert/strict');
+const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
 const {FloatMips}=require('./float-mips.cjs');
 function read(file){const b=fs.readFileSync(file);if(b.readUInt32BE(0)===0x37804012)b.swap16();assert.equal(b.readUInt32BE(0),0x80371240);return b;}
 const image=read(process.argv[2]),original=read(process.argv[3]||process.argv[2]);
-const parser=fs.readFileSync(path.resolve(__dirname,'../../parsers.js'),'utf8');
-const begin=parser.indexOf('OB64.lzssDecode = function'),end=parser.indexOf('\n};',begin)+3,codec={OB64:{}};
-vm.runInNewContext(parser.slice(begin,end),codec);
-function row(b,id){const at=0x594280+b.readUInt32BE(0x9398ec+id*4);return Buffer.from(codec.OB64.lzssDecode(b,at+8,b.readUInt32BE(at+4)).output);}
+function row(b,id){const at=0x594280+b.readUInt32BE(0x9398ec+id*4);return Buffer.from(decodeLz(b,at+8,b.readUInt32BE(at+4)));}
 function machine(b){
  const m=new FloatMips();
  // Resident event VM/data (ROM-to-RAM delta0x8012a100), then world overlay

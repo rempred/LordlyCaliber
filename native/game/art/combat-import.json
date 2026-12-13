@@ -1,9 +1,4 @@
 {
-  "generator": "native/tools/generate-combat-import.cjs",
-  "inputs": [
-    "animation-corpus-data.js",
-    "animation-art.js"
-  ],
   "animations": {
     "soldier-001-thrust-001-mode-0-class-001-ordinary-flags-0-0": "0x003bac1c",
     "soldier-thrust": "0x003bac1c",

@@ -1,10 +1,10 @@
 'use strict';
+const {decodeLz}=require('./support/resources.cjs');
 
 // Execute the four original event-directory lookup paths and their resource
 // reader. Only allocation and PI transfer are doubled. Each path runs at its
 // actual resident RAM address, including its original branch delay slots.
 const fs = require('node:fs');
-const vm = require('node:vm');
 const path = require('node:path');
 const assert = require('node:assert/strict');
 const {FloatMips} = require('./float-mips.cjs');
@@ -14,9 +14,6 @@ if (!stockPath) throw Error('Supply the stock ROM and the 64-mission export');
 const base = 0x594280;
 const worldProgram = 0x80300000;
 const residentAddress = romAddress => 0x8012a100 + romAddress;
-const context = {window: {}, Uint8Array, Uint32Array, ArrayBuffer, DataView, Buffer};
-vm.createContext(context);
-vm.runInContext(fs.readFileSync(path.join(__dirname, '../../cutscene-codec.js'), 'utf8'), context);
 
 function readRom(file) {
     const rom = fs.readFileSync(file);
@@ -77,8 +74,8 @@ if (exportedPath) {
 
     const offset = base + image.readUInt32BE(expanded + 4);
     const length = image.readUInt32BE(offset);
-    const entryProgram = Buffer.from(context.window.OB64.cutsceneCodec.decodeCustomLz(
-        image.subarray(offset + 4, offset + 4 + length)).bytes);
+    const entryProgram = Buffer.from(decodeLz(
+        image.subarray(offset + 4, offset + 4 + length)));
     for (const row of [115, 127, 128, 178]) {
         const route = Buffer.from([0x68, 0, 0x88, 0, 0x12, row]);
         const entry = entryProgram.indexOf(route);

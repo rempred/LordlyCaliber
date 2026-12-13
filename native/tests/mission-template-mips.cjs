@@ -1,9 +1,9 @@
 'use strict';
+const {decodeLz}=require('./support/resources.cjs');
 // Execute freshly exported event programs in the resident native VM. Scene
 // playback is treated as a completed external operation between VM steps.
 const fs = require('node:fs');
 const path = require('node:path');
-const vm = require('node:vm');
 const zlib = require('node:zlib');
 const assert = require('node:assert/strict');
 const {FloatMips} = require('./float-mips.cjs');
@@ -22,16 +22,13 @@ assert(expected.location >= 1 && expected.location <= 40);
 assert(expected.battlefield >= 1 && expected.battlefield < 133);
 assert(expected.completionFlag >= 256 && expected.completionFlag < 768);
 
-const context = {window: {}, Uint8Array, Uint32Array, ArrayBuffer, DataView, Buffer};
-vm.createContext(context);
-vm.runInContext(fs.readFileSync(path.join(__dirname, '../../cutscene-codec.js'), 'utf8'), context);
 const directoryBase = expected.event < 115 ? 0x9398e8 : 0x27c5800;
 const key = rom.readUInt32BE(directoryBase + 4 + expected.event * 4);
 assert(key, 'the custom event directory entry must be populated');
 const start = 0x594280 + key;
 const length = rom.readUInt32BE(start);
-const program = Buffer.from(context.window.OB64.cutsceneCodec.decodeCustomLz(
-    rom.subarray(start + 4, start + 4 + length)).bytes);
+const program = Buffer.from(decodeLz(
+    rom.subarray(start + 4, start + 4 + length)));
 const descriptor = 0x5dc80;
 assert.equal(rom.toString('ascii', descriptor, descriptor + 8), 'LC05CLAS');
 assert.equal(rom.readUInt32BE(descriptor + 8), 6, 'the exported flag runtime must be installed');

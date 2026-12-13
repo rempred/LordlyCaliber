@@ -1,10 +1,8 @@
 #!/usr/bin/env python3
-"""Translate the maintained OBSO producer to GAS source and compatibility metadata.
+"""Refresh OBSO compatibility metadata from the native catalog and assembler sources.
 
-Developer input: parent tools/generate_editor_combat_animation_override_data.py
-and its maintained v2 builder, plus this checkout's browser compatibility catalog.
-Users need only the resulting source/metadata; no parent or Decomp checkout.
-No game-code binaries are written or embedded in the generated product files.
+Use --producer to retranslate an explicitly supplied upstream Python producer.
+The default refresh uses the maintained sources in game/art.
 """
 from __future__ import annotations
 import argparse
@@ -12,7 +10,9 @@ import hashlib
 import importlib.util
 import json
 from pathlib import Path
+import os
 import subprocess
+import tempfile
 import sys
 
 
@@ -20,13 +20,7 @@ def digest(data):
     return hashlib.sha256(data).hexdigest()
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--parent', type=Path, required=True)
-    args = parser.parse_args()
-    native = Path(__file__).resolve().parents[1]
-    parent = args.parent.resolve()
-    producer = parent / 'tools/generate_editor_combat_animation_override_data.py'
+def translate(producer, target):
     spec = importlib.util.spec_from_file_location('lordly_obso_producer', producer)
     module = importlib.util.module_from_spec(spec)
     sys.modules[spec.name] = module
@@ -41,8 +35,6 @@ def main():
             return super().assemble()
 
     v2.Assembler = Capture
-    target = native / 'game/art'
-    target.mkdir(parents=True, exist_ok=True)
     symbols = {
         v2.ICACHE_INVALIDATE_RAM: 'LC_ICACHE_INVALIDATE',
         v2.DCACHE_INVALIDATE_RAM: 'LC_DCACHE_INVALIDATE',
@@ -114,32 +106,49 @@ def main():
                                     encoding='utf-8', newline='\n')
         sources[name] = {'file':'game/art/'+filename,'address':address,'symbols':bindings}
 
-    # Node reads only the already generated browser catalog and emits structured
-    # descriptive metadata plus hashes; compiled module/ROM bytes are excluded.
-    script = r'''
-const fs=require('node:fs'),vm=require('node:vm'),crypto=require('node:crypto');
-const context={window:{OB64:{}}};context.OB64=context.window.OB64;vm.createContext(context);
-vm.runInContext(fs.readFileSync(process.argv[1],'utf8'),context);
-const d=context.OB64.COMBAT_ANIMATION_OVERRIDE_DATA;
-const sha=hex=>crypto.createHash('sha256').update(Buffer.from(hex,'hex')).digest('hex');
-const versions=[d.legacyV1,d.legacyV2,d].map((v,i)=>({version:i+1,
-  bootstrapSize:v.bootstrapSize||d.layout.bootstrapSize,bootstrapSha256:sha(v.bootstrapHex),
-  hookSha256:sha(v.ownedHookHex),moduleTemplateSha256:sha(v.moduleTemplateHex)}));
-const result={version:1,layout:d.layout,versions,actions:d.actions,
-  classes:d.classes.map(c=>({id:c.id,source:c.sourceArt,owner:c.rawOwner})),
-  sites:[{name:'hook',offset:d.layout.hookZ64,size:8,retailSha256:sha(d.retailHookHex),activeSha256:sha(d.ownedHookHex)},
-    {name:'return',offset:d.layout.selectorReturnZ64,size:8,retailSha256:sha(d.selectorReturnPreimageHex),activeSha256:sha(d.selectorReturnPostimageHex)},
-    ...d.carrierPatches.map((c,i)=>({name:'carrier'+i,offset:c.z64,size:4,retailSha256:sha(c.preimageHex),activeSha256:sha(c.postimageHex)}))]};
-process.stdout.write(JSON.stringify(result));
-'''
-    data = json.loads(subprocess.check_output(['node','-e',script,str(native.parent/'combat-animation-overrides-data.js')]))
-    data['sources'] = sources
-    data['generator'] = 'native/tools/generate-animation-overrides.py'
-    data['inputs'] = [{'path':str(path.relative_to(parent)).replace('\\','/'),
-                       'sha256':digest(path.read_bytes())} for path in
-                      [producer,parent/'tools/build_combat_body_animation_selector_override_rom.py']]
-    (target/'animation-overrides.json').write_text(json.dumps(data,indent=2)+'\n', encoding='utf-8', newline='\n')
-    print(f'Generated {len(sources)} symbolic assembly sources and compatibility metadata.')
+    return sources
+
+
+def assemble(native, tools, source, work):
+    code = (native / source['file']).read_text(encoding='utf-8')
+    (work / 'owner.s').write_text(
+        '.set noat\n.set noreorder\n.section .owner,"ax"\n.balign 4\n' + code, encoding='utf-8')
+    bindings = ''.join(f'{key} = {value:#x};\n' for key, value in source['symbols'].items())
+    (work / 'owner.ld').write_text(bindings +
+        f"SECTIONS {{ .owner {source['address']:#x} : {{ *(.owner) }} }}", encoding='ascii')
+
+    def run(tool, *args):
+        subprocess.run([tools / f'mips-kmc-elf-{tool}.exe', *args], cwd=work, check=True)
+
+    run('as', '--vr4300mul-off', '-G', '0', '-mips3', '-mabi=32', '-EB', '-o', 'owner.o', 'owner.s')
+    run('ld', '-EB', '-T', 'owner.ld', '-o', 'owner.elf', 'owner.o')
+    unused = ['.text', '.data', '.bss', '.reginfo', '.mdebug', '.pdr', '.comment']
+    run('objcopy', '-O', 'binary', *('--remove-section=' + s for s in unused), 'owner.elf', 'owner.bin')
+    return (work / 'owner.bin').read_bytes()
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--producer', type=Path)
+    args = parser.parse_args()
+    native = Path(__file__).resolve().parents[1]
+    target = native / 'game/art'
+    catalog = target / 'animation-overrides.json'
+    data = json.loads(catalog.read_text(encoding='utf-8'))
+    if args.producer:
+        data['sources'] = translate(args.producer.resolve(), target)
+    tools = Path(os.environ.get('LORDLY_N64_TOOLCHAIN', native / '.local/n64-toolchain'))
+    with tempfile.TemporaryDirectory() as work:
+        for name, source in data['sources'].items():
+            if 'size' not in source:
+                continue
+            code = assemble(native, tools, source, Path(work))
+            if len(code) != source['size']:
+                raise ValueError(f'Unexpected size for {name}')
+            source['sha256'] = digest(code)
+    data['inputs'] = [{'path': s['file'], 'sha256': digest(
+        (native / s['file']).read_text(encoding='utf-8').encode())} for s in data['sources'].values()]
+    catalog.write_text(json.dumps(data, indent=2) + '\n', encoding='utf-8', newline='\n')
 
 
 if __name__ == '__main__':

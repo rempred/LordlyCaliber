@@ -1,6 +1,5 @@
 {
   "schema": 1,
-  "generator": "native/tools/generate-battlefield-materials.cjs",
   "source": {
     "revision": 0,
     "offset": 1003268,

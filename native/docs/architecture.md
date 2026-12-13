@@ -1374,8 +1374,7 @@ notes are omitted for verified titles. Keys 10, 22, 35 and 62 are stock placehol
 their US Rev 0 12-byte descriptors at z64 `0x13C550 + 12*key`
 are zero, and their ESET selectors at `0x654A0 + 9*key + 8` select `eset0_00.bin`.
 Keys 10/22/35 still have real title cards; that does not prove playable branches.
-The navigation catalog's `devKeys` list mirrors the browser editor's curated
-classification in `editor/scenario.js`: 10, 22, 35, 54, 62, 63 and 64. Joe's
+The navigation catalog marks keys 10, 22, 35, 54, 62, 63 and 64 in `devKeys`. Joe's
 requested label for all these broken/internal/unused slots is **Dev Key**.
 Earlier speculative retail mission labels for 63/64 are not map identifications
 and are omitted. Verified title cards remain separately recorded in `titles`.
@@ -2127,8 +2126,8 @@ short SCINCSV resources were rejected. `ui_tests scenarioSiteCountEditing
 scenarioWorldEditing scenarioMapEditing` passed in19,987ms: five newly exposed
 rows, undo/redo, all six map-to-site selections, project save, compiled export,
 allocation bounds, checksum and reopening; other scenarios and source ROM remained
-unchanged. `engine_tests browserWorldImport worldAuthoringExport` also passed
-in19,799ms, including shared-resource browser compatibility and compiled save/reopen.
+unchanged. The former browser comparison and `engine_tests worldAuthoringExport`
+passed together in 19,799 ms, including compiled save and reopen.
 The full build passed with no compiler warnings. The scenario64 capture was inspected. This establishes initial count
 and editing behavior, not natural launch of that internal scenario or later
 runtime-dependent site placement.
@@ -2486,25 +2485,11 @@ binding vocabulary contains identities and roles, not game artwork. Schemas two
 and three reconstruct unchanged control instructions and validate the original
 frame identities/timing, including ordered frame deletion in schema three.
 
-`animation_sequences_tests browserSequenceImport` generates its input using the
-browser's authoring APIs and the supplied private ROM. It changes idle timing,
-position and a child pixel, duplicates a frame, and imports Normal/Blocked programs
-from another class. Native programs, every layer field, image policy, palette and
-all child pixels/rendering match the browser's decoded export plan. Compression is
-stubbed only in the reference planner; the native ROM export uses the real encoder
-and compiler. Folder save/load, retained-project migration, malformed import
-atomicity, export/reopening, unchanged export and persistent removal pass. The
-fixture now covers four copied sequences in two groups, including a linked attack
-and companion. Five historical fixtures cover schemas one/two/three, deleted frames
-and an alternate body child; their native output equals the corresponding modern
-conversion. Damaged historical dimensions/timing reject without changing the project.
-The expanded check passed in 30854 ms. Candidate: parent
-Test ROMs/native-browser-sequences-wVSzNy. This establishes asset/program conversion
-and rebuild behavior, not full-game rendering or audio fidelity.
-The full application build passed. Existing private-attack persistence/export passed
-in 25132 ms. The general browser-project import check exposed an existing empty
-portrait-section load against its synthetic ROM; an unloaded empty section now
-remains a no-op. That regression passed in 782 ms after the correction.
+The retired browser parity check covered four copied sequences in two groups,
+a linked attack and companion, and five historical conversion fixtures. Native
+export coverage continues in `animation_sequences_tests projectExportAndOwnership`
+and `linkedPrivateAttacks` using a clean source ROM and saved project. These checks
+cover asset and program persistence. Full-game rendering and audio remain unverified.
 
 ## Compression search performance
 
@@ -2983,7 +2968,7 @@ project/export/UI workflow.
 establish expected frame order/timing, wide token300, alias isolation, loop remapping,
 invalid edit atomicity, cross-state cycles and the255-instruction boundary. Across234
 current-ROM descriptors,8790 pose-table entries and42274 instructions re-encode exactly.
-Existing `body_art_tests bodyProgramsAndFrames` passed10511ms; desktop staged-animation
+The former body program and frame comparison passed in 10,511 ms. The desktop staged-animation
 and equipment previews passed1096ms after replacing the original parser. No ROM export
 or full-game behavior for authored private sequences is claimed by these codec checks.
 
@@ -3063,11 +3048,10 @@ Validation stays independent of ClassData to avoid recursively loading a class
 owner through its selector-return hook. Existing owned override bytes can coexist
 with a new-class source rebuild and reopening.
 
-`native/tools/generate-animation-overrides.py` translates the parent maintained
-OBSO producer to seven symbolic assembly sources. Generated metadata holds compiler
-bindings and compatibility hashes, not compiled module bytes. Named linker symbols
-are required for historical GNU J/JAL assembly. This developer generator is separate
-from the user's export path; users will not need a parent or Decomp checkout.
+The native animation override catalog supplies the layout, symbol bindings and
+compatibility hashes. `native/tools/generate-animation-overrides.py` refreshes
+code hashes from the maintained assembly. Passing `--producer` with an upstream
+Python producer also regenerates the seven symbolic source files.
 `node native/tests/animation-override-source.cjs` passed: all seven fragments match
 the accepted patch,9,216 lookup cases,16 mode-return cases, null actors and four
 bootstrap paths including controlled PI DMA and resident reuse. The complete128-row
@@ -3182,9 +3166,8 @@ SpriteObject rebuilds materialized children against their edited bases, so chang
 one delta base does not accidentally recolor its descendants. Combat edits persist
 in native project folders/archives and import browser art.animations records,
 including original single-child documents. Native reset snapshots prevent legacy
-edits from returning. Import vocabulary is generated by
-native/tools/generate-combat-import.cjs from browser sequence metadata; it contains
-identities, not ROM assets. Modified resources compile from generated C during user
+edits from returning. `game/art/combat-import.json` holds the sequence
+identities used by the importer. Modified resources compile from generated C during user
 export, then compress and relocate through individual existing descriptor members.
 The animation runtime and selector patch semantics are unchanged.
 
@@ -3814,17 +3797,10 @@ override earlier imported values; unsupported tool edits remain retained and
 continue to block export. Unrecognized experience code disables this setting
 without changing its bytes.
 
-User export assembles maintained game/tools/experience.s for three bounded
-regions of the existing combat calculator: ROM21928C/2192BC/2192F8, qualified
-live801D5FBC/801D5FEC/801D6028. The build authenticates source regions, checks
-compiled instruction hashes and parameters, and rejects overlapping owners.
-100% assembles the original instructions. No allocation growth or extra RAM is
-needed. The generated catalog contains recognition hashes, not game payloads.
-The historical assembler requires nested .if blocks, not ==/.elseif syntax.
-
-Build39271 tool_settings_tests sourceExportAndReopen passed5689ms:0/75/137/300%
-match browser export bytes, save under the master filename, reopen with their
-selected values, and restore100% byte-for-byte. Foreign code remains unchanged.
+Export compiles `game/tools/experience.c` for the complete 964-byte combat
+calculator at ROM `0x2190AC`. The native catalog retains recognition hashes.
+ToolSettingsTests covers 0%, 75%, 137%, 300% and a byte-exact return to the
+original 100% setting. Foreign code remains unchanged.
 Candidates: parent Test ROMs/native-tools-wBqQoW. Build49980
 projectPersistenceAndImport passed3361ms: folder/archive round trips, both import
 forms, native reset precedence, invalid values, unknown native fields, retained
@@ -4028,8 +4004,8 @@ the alternate path; this is separate from the dialogue-placement service.
 
 Reference functions: ROM51EB0/51F74/52284/5A0F4(entity animation),2A6150(creation),
 2A47C0(text),2A6E50(update),2A6BE4(options),55014(child),283748(handle release).
-Qualified overlay placements and original traces are retained in browser
-cutscene-map-menu-data.js and tests/fixtures/cutscene-map-{menu,option-menu}.json.
+Native overlay traces are in `tests/support/fixtures/cutscene-map-menu.json`
+and `tests/support/fixtures/cutscene-map-option-menu.json`.
 
 Build80132: scene_runtime_tests panelsNativeReference passed112ms, comparing788
 original state snapshots, child records, text payloads and audio requests.
@@ -4501,7 +4477,7 @@ updates. The latter use all placement-selected programs plus calls/returns,
 counted loops, signed16 wrapping, saturating colors and one-command suspension.
 Original resource lookup and audio sinks are controlled; original counted decoding
 and record writes execute. Invalid host stacks and missing RNG reject safely.
-The shared-loader regression `body_art_tests bodyProgramsAndFrames` passed14170ms.
+The former shared-loader comparison passed in 14,170 ms.
 No rendered geometry or complete Stage playback is established by these checks.
 
 The complete original ranges were uniquely located in the retained opening RAM:

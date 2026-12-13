@@ -1,31 +1,35 @@
 'use strict';
-// Diagnostic for the retained v21 loader. The continuation trap models its DMA
-// copy; cache timing, active overlay replacement and full battles are not modeled.
-const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm'),assert=require('node:assert/strict');
+// Check the maintained loader and module across overlay reloads. DMA is controlled.
+const fs=require('node:fs'),assert=require('node:assert/strict');
 const {Mips}=require('./support/mips-interpreter.cjs');
-const context={OB64:{}};context.window=context;vm.createContext(context);
-vm.runInContext(fs.readFileSync(path.resolve(__dirname,'../../tools-data.js'),'utf8'),context);
-const feature=context.OB64.TOOLS_FEATURES.find(f=>f.id==='high-attack-streamsplit');
-const data=offset=>Buffer.from(feature.writes.find(w=>w.offset===offset).patched,'hex');
-const bootstrap=data(0x34f00),payload=data(0x27a0000);
-assert.equal(payload.readUInt32BE(4),21);
-assert.equal(bootstrap.readUInt32BE(0),0x3c08a040);
+const catalog=require('../game/tools/high-attack.json');
+const assemble=require('../tools/lib/assemble-display-tool.cjs');
+function data(name){
+ const site=catalog.sites.find(s=>s.name===name);
+ const code=assemble('high-attack',site,catalog);
+ assert.equal(require('node:crypto').createHash('sha256').update(code).digest('hex'),site.nativeSha256);
+ return code;
+}
+const bootstrap=data('loader'),payload=data('module');
+assert.equal(payload.readUInt32BE(4),catalog.version);
 const results=[];
-for(const correctAddressOnly of [false,true])for(const initialVersion of [0,20,21]){
+for(const wrongAddressMarker of [false,true])for(const initialVersion of [0,20,21,22,catalog.version]){
  const m=new Mips(),base=0x80440000,entry=base+0x40,boot=0x800a4b00;
  let dmaRequests=0;
  m.load(boot,bootstrap);
- if(correctAddressOnly)m.w32(boot,0x3c08a044);
+ if(wrongAddressMarker)m.load(0xa0400000,payload);
  if(initialVersion){
   m.load(base,payload);m.w32(base+4,initialVersion);
   m.w32(base+0x20,1);m.w32(base+0x24,0x2000);
  }
  m.trap(0x800a020c,c=>{++dmaRequests;c.load(base,payload);});
  m.call(boot,entry);
- const row={correctAddressOnly,initialVersion,dmaRequests,
+ const row={wrongAddressMarker,initialVersion,dmaRequests,
   finalVersion:m.r32(base+4),installed:m.r32(base+0x20),highWater:m.r32(base+0x24)};
- assert.equal(dmaRequests,correctAddressOnly&&initialVersion?0:1);
- if(dmaRequests){assert.equal(row.installed,0);assert.equal(row.highWater,0);}
+ assert.equal(dmaRequests,initialVersion===catalog.version?0:1);
+ assert.equal(row.finalVersion,catalog.version);
+ assert.equal(row.installed,dmaRequests?0:1);
+ assert.equal(row.highWater,dmaRequests?0:0x2000);
  results.push(row);
 }
 const references=[];
@@ -59,10 +63,10 @@ for(const initial of [
  const coherent=shifted===(relocated?546:0);
  contexts.push({...initial,relocated,shiftedReferences:shifted,installedAfter:m.r32(base+0x20),coherent});
 }
-assert.equal(contexts[0].coherent,true);
-assert.equal(contexts[1].coherent,false);
-assert.equal(contexts[2].coherent,false);
-assert.equal(contexts[3].coherent,false);
-assert.equal(contexts[4].coherent,true);
+for(const row of contexts){
+ assert(row.coherent,row.name);
+ assert.equal(row.relocated,true,row.name);
+ assert.equal(row.installedAfter,1,row.name);
+}
 if(process.argv[2])fs.writeFileSync(process.argv[2],JSON.stringify({results,contexts},null,2)+'\n');
 console.log(JSON.stringify({results,contexts},null,2));

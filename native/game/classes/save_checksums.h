@@ -1,8 +1,8 @@
 #ifndef LORDLY_SAVE_CHECKSUMS_H
 #define LORDLY_SAVE_CHECKSUMS_H
 /* Portable adaptations of accepted func_00005E84/00005EC4 and
- * func_00005F00/00005F60. See accepted/gameplay-imports.json for the unchanged
- * complete producer. The seed is the physical SRAM offset, or zero for Pak.
+ * func_00005F00/00005F60. The original producer and dependency hashes are
+ * recorded in accepted/gameplay-imports.json. The seed is the physical SRAM offset, or zero for Pak.
  * The original count and accumulators are halfwords; preserve that narrowing.
  * Explicit byte reads work on both the PC and the source-built N64 runtime.
  */

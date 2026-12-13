@@ -1,5 +1,4 @@
 {
-  "generator": "native/tools/generate-scene-import-catalog.cjs",
   "version": 1,
   "scenes": {
     "scene:director:01f3e500": {

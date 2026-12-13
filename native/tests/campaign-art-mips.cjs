@@ -1,13 +1,12 @@
 'use strict';
+const {decodeLz}=require('./support/resources.cjs');
 // Executes the actual location renderer and its freshly exported C selectors.
 // Texture submission is captured; this is not an RDP/pixel or full-console test.
-const fs=require('node:fs'),vm=require('node:vm'),path=require('node:path'),assert=require('node:assert/strict');
+const fs=require('node:fs'),assert=require('node:assert/strict');
 const {FloatMips}=require('./float-mips.cjs');
 function rom(file){const b=fs.readFileSync(file);if(b.readUInt32BE(0)===0x37804012)b.swap16();return b;}
 const image=rom(process.argv[2]),stock=rom(process.argv[3]);
-const source=fs.readFileSync(path.resolve(__dirname,'../../parsers.js'),'utf8'),start=source.indexOf('OB64.lzssDecode = function');
-const codec={OB64:{}};vm.runInNewContext(source.slice(start,source.indexOf('\n};',start)+3),codec);
-function resource(b,at){return Buffer.from(codec.OB64.lzssDecode(b,at+8,b.readUInt32BE(at+4)).output);}
+function resource(b,at){return Buffer.from(decodeLz(b,at+8,b.readUInt32BE(at+4)));}
 const header=((image.readUInt32BE(0x51524)&65535)*65536+image.readInt16BE(0x5152a))-80;assert.ok([5,6].includes(image.readUInt32BE(header+8)));
 const overlay=image.readUInt32BE(header+12),size=image.readUInt32BE(header+16),ram=0x8019a7a0;
 const offset=a=>overlay+a-ram;

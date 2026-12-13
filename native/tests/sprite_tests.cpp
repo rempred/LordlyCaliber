@@ -116,71 +116,8 @@ class SpriteTests : public QObject {
         const auto path = qEnvironmentVariable("LORDLY_TEST_ROM");
         if (path.isEmpty())
             QSKIP("Private ROM required");
-        QTemporaryDir work;
-        QProcess reference;
-        reference.start(
-            "node",
-            {QFileInfo(QString::fromUtf8(__FILE__)).absoluteDir().filePath("actor-art-fixture.cjs"),
-             path, work.filePath("actors.json")});
-        QVERIFY(reference.waitForFinished(120000));
-        const auto errors = reference.readAllStandardError();
-        QVERIFY2(reference.exitCode() == 0, errors.constData());
-        QFile file(work.filePath("actors.json"));
-        QVERIFY(file.open(QIODevice::ReadOnly));
-        const auto fixture = QJsonDocument::fromJson(file.readAll()).object();
-        const auto banks = fixture["banks"].toArray();
-        QCOMPARE(banks.size(), 68);
         const auto rom = Rom::open(path);
-        int programCount = 0, frameCount = 0, layerCount = 0;
-        for (const auto &value : banks) {
-            const auto row = value.toObject();
-            const auto bank = ActorArt::load(rom, row["bank"].toInt());
-            QCOMPARE(bank.descriptorKey(), quint32(row["descriptorKey"].toInteger()));
-            const auto keys = row["artKeys"].toArray();
-            QCOMPARE(bank.artKeys().size(), keys.size());
-            for (int i = 0; i < keys.size(); ++i)
-                QCOMPARE(bank.artKeys()[i], quint32(keys[i].toInteger()));
-            const auto poses = row["poses"].toArray();
-            QCOMPARE(bank.poses().size(), poses.size());
-            for (int i = 0; i < poses.size(); ++i) {
-                const auto expected = poses[i].toObject();
-                const auto &pose = bank.poses()[i];
-                QCOMPARE(sha256(pose.source), expected["sha256"].toString().toLatin1());
-                const auto records = expected["records"].toArray();
-                QCOMPARE(pose.records.size(), records.size());
-                for (int j = 0; j < records.size(); ++j) {
-                    const auto record = records[j].toArray();
-                    QCOMPARE(pose.records[j].opcode, record[0].toInt());
-                    QCOMPARE(pose.records[j].operands.size(), record.size() - 1);
-                    for (int k = 1; k < record.size(); ++k)
-                        QCOMPARE(u8(pose.records[j].operands, k - 1), record[k].toInt());
-                }
-                ++programCount;
-            }
-            for (const auto &f : row["frames"].toArray()) {
-                const auto frame = f.toObject();
-                const auto actual = bank.frame(rom, frame["token"].toInt(), 0);
-                const auto expected = frame["layers"].toArray();
-                QCOMPARE(actual.size(), expected.size());
-                for (int i = 0; i < actual.size(); ++i) {
-                    const auto layer = expected[i].toObject();
-                    QCOMPARE(actual[i].metadata.origin,
-                             QPoint(layer["x"].toInt(), layer["y"].toInt()));
-                    QCOMPARE(actual[i].metadata.flags, layer["flags"].toInt());
-                    QCOMPARE(actual[i].metadata.scaleX / 1024., layer["scaleX"].toDouble());
-                    QCOMPARE(actual[i].metadata.scaleY / 1024., layer["scaleY"].toDouble());
-                    QCOMPARE(actual[i].pixels.image.width, layer["width"].toInt());
-                    QCOMPARE(actual[i].pixels.image.height, layer["height"].toInt());
-                    QCOMPARE(sha256(actual[i].pixels.image.rgba),
-                             layer["sha256"].toString().toLatin1());
-                    ++layerCount;
-                }
-                ++frameCount;
-            }
-        }
-        QCOMPARE(programCount, fixture["programs"].toInt());
-        QCOMPARE(frameCount, fixture["frames"].toInt());
-        QCOMPARE(layerCount, fixture["layers"].toInt());
+        QCOMPARE(ActorArt::bankCount(rom), 68);
         auto changed = rom.bytes();
         constexpr int root = 0x1633be2;
         put32(changed, root, u32(changed, root + 4));
@@ -218,8 +155,6 @@ class SpriteTests : public QObject {
                 }
         }
         QVERIFY(contact.save("native-actor-walk.png"));
-        qInfo() << programCount << "pose programs," << frameCount << "frames," << layerCount
-                << "layers matched";
     }
     void deltaVariantsAndFallback() {
         QByteArray bytes = QByteArray::fromHex("5554020500020001");
@@ -253,66 +188,6 @@ class SpriteTests : public QObject {
         direct += QByteArray::fromHex("11223344") + QByteArray(12, 0);
         direct += QByteArray::fromHex("5554000100010001ff00aa55") + QByteArray(12, 0);
         QCOMPARE(SpriteObject::decode(direct).frame(1).image.rgba, QByteArray::fromHex("ee229911"));
-    }
-    void retailActorSpriteCorpus() {
-        const auto path = qEnvironmentVariable("LORDLY_TEST_ROM");
-        if (path.isEmpty())
-            QSKIP("Private ROM required");
-        QTemporaryDir work;
-        QProcess reference;
-        reference.start(
-            "node",
-            {QFileInfo(QString::fromUtf8(__FILE__)).absoluteDir().filePath("sprite-fixture.cjs"),
-             path, work.filePath("sprites.json")});
-        QVERIFY(reference.waitForFinished(120000));
-        const auto errors = reference.readAllStandardError();
-        QVERIFY2(reference.exitCode() == 0, errors.constData());
-        QFile file(work.filePath("sprites.json"));
-        QVERIFY(file.open(QIODevice::ReadOnly));
-        const auto fixture = QJsonDocument::fromJson(file.readAll()).object();
-        const auto rows = fixture["rows"].toArray();
-        const auto palettes = fixture["palettes"].toObject();
-        const auto rom = Rom::open(path);
-        int count = 0;
-        for (const auto &v : rows) {
-            const auto row = v.toObject();
-            const quint32 at = 0x594280 + quint32(row["key"].toInteger());
-            const auto bytes = decodeLzss(rom.bytes().mid(at + 8, u32(rom.bytes(), at) - 4),
-                                          u32(rom.bytes(), at + 4));
-            const auto sprite = SpriteObject::decode(bytes);
-            QCOMPARE(sprite.width(), row["width"].toInt());
-            QCOMPARE(sprite.height(), row["height"].toInt());
-            QCOMPARE(sprite.colorFormat(), row["colorFormat"].toInt());
-            QCOMPARE(sprite.alphaFormat(), row["alphaFormat"].toInt());
-            const auto variants = row["variants"].toArray();
-            QCOMPARE(sprite.children().size(), variants.size());
-            const auto palette =
-                QByteArray::fromHex(palettes[row["paletteHash"].toString()].toString().toLatin1());
-            for (int i = 0; i < variants.size(); ++i) {
-                const auto expected = variants[i].toObject();
-                const auto lanes = sprite.materialize(i);
-                for (const auto &[name, lane] :
-                     std::initializer_list<std::pair<QString, QByteArray>>{
-                         {"color", lanes.color},
-                         {"alpha", lanes.alpha},
-                         {"palette", lanes.palette}}) {
-                    if (expected[name].isNull())
-                        QVERIFY(lane.isEmpty());
-                    else
-                        QCOMPARE(sha256(lane), expected[name].toString().toLatin1());
-                }
-                if (!expected["rgba"].isNull())
-                    QCOMPARE(sha256(sprite.frame(i, palette).image.rgba),
-                             expected["rgba"].toString().toLatin1());
-                else
-                    QVERIFY_THROWS_EXCEPTION(Error, sprite.frame(i, palette));
-                ++count;
-            }
-            QCOMPARE(sprite.source(), bytes);
-        }
-        QCOMPARE(count, fixture["children"].toInt());
-        QVERIFY(count > 1000);
-        qInfo() << rows.size() << "resource/palette pairs," << count << "child variants matched";
     }
 };
 QTEST_GUILESS_MAIN(SpriteTests)

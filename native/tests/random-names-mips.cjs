@@ -1,14 +1,14 @@
 'use strict';
+const resources=require('./support/resources.cjs');
 // Execute the exported naming owner, with resource/RNG/string services bounded
 // at their native call boundaries. The ROM is produced by nameTablesExport.
-const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm'),assert=require('node:assert/strict');
+const fs=require('node:fs'),assert=require('node:assert/strict');
 const {FloatMips}=require('./float-mips.cjs');
-global.window=global;global.OB64={};vm.runInThisContext(fs.readFileSync(path.resolve(__dirname,'../../art.js'),'utf8'));
 const rom=fs.readFileSync(process.argv[2]);if(rom.readUInt32BE(0)===0x37804012)rom.swap16();
 assert.equal(rom.subarray(0x5dc80,0x5dc88).toString(),'LC05CLAS');
 const lists=[];
 for(let pool=0;pool<3;pool++) {
- const bytes=Buffer.from(OB64.art.readCompressedResource(rom,rom.readUInt32BE(0x65dac+pool*4)).decoded);
+ const bytes=Buffer.from(resources.decoded(rom,rom.readUInt32BE(0x65dac+pool*4)));
  assert.equal(bytes.subarray(0,4).toString('hex'),'00524e31');
  const count=bytes.readUInt32BE(4),names=[];let at=8;
  assert.equal(count,[257,258,1024][pool]);
@@ -20,7 +20,7 @@ function run(pool,side,randomValue,duplicate=false) {
  m.load(0x8016af80,rom.subarray(0x40e80,0x66e10));
  const d=rom.subarray(0x5dc80),data=rom.subarray(d.readUInt32BE(12),d.readUInt32BE(12)+d.readUInt32BE(16));m.load(d.readUInt32BE(24),data);
  const expected=lists[pool][randomValue%lists[pool].length];let allocations=0,frees=0,draws=0;
- m.trap(0x8009dd38,c=>{const bytes=OB64.art.readCompressedResource(rom,c.get('a0')).decoded;m.load(0x803f0000,bytes);allocations++;c.set('v0',0x803f0000);});
+ m.trap(0x8009dd38,c=>{const bytes=resources.decoded(rom,c.get('a0'));m.load(0x803f0000,bytes);allocations++;c.set('v0',0x803f0000);});
  m.trap(0x8009c7cc,c=>{draws++;c.set('v0',randomValue);});
  m.trap(0x80093380,c=>m.load(c.get('a0'),Buffer.alloc(c.get('a1'))));
  const str=at=>{const b=[];while(m.r8(at)){b.push(m.r8(at++));assert(b.length<=16);}return Buffer.from(b);};

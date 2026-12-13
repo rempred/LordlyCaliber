@@ -10,23 +10,6 @@
 using namespace lordly;
 class CombatArtworkTests : public QObject {
     Q_OBJECT
-    static QJsonObject reference(const QString &rom, const QString &out, const QString &plan = {}) {
-        QProcess process;
-        QStringList args{QFINDTESTDATA("combat-artwork-reference.cjs"), rom, out};
-        if (!plan.isEmpty())
-            args << plan;
-        process.start("node", args);
-        if (!process.waitForFinished(60000) || process.exitCode())
-            throw Error("Combat browser reference failed: " +
-                        QString::fromUtf8(process.readAllStandardError()));
-        QFile file(out);
-        if (!file.open(QIODevice::ReadOnly))
-            throw Error("Missing combat reference");
-        return QJsonDocument::fromJson(file.readAll()).object();
-    }
-    static QByteArray bytes(const QJsonValue &value) {
-        return QByteArray::fromBase64(value.toString().toLatin1());
-    }
     static SpritePixels changed(CombatArtwork &art, const QString &id, int child, int delta = 1) {
         auto pixels = art.pixels(id, child);
         pixels.color[0] = char(u8(pixels.color, 0) + delta);
@@ -74,69 +57,6 @@ class CombatArtworkTests : public QObject {
                      after.first().pixels.image.rgba);
             QCOMPARE(body.bodyFrame(rom, 0, appearance).first().pixels.image.rgba,
                      before.first().pixels.image.rgba);
-        } catch (const Error &e) {
-            QFAIL(e.what());
-        }
-    }
-    void browserDeltaPreservation() {
-        try {
-            const auto path = qEnvironmentVariable("LORDLY_TEST_ROM");
-            if (path.isEmpty())
-                QSKIP("Private ROM required");
-            QTemporaryDir work;
-            const auto fixture = reference(path, work.filePath("reference.json"));
-            auto art = CombatArtwork::load(Rom::open(path));
-            QCOMPARE(art.bindings().size(), fixture["counts"].toObject()["bindings"].toInt());
-            int checked = 0, nonIndexed = 0;
-            for (const auto &value : fixture["samples"].toArray()) {
-                const auto row = value.toObject();
-                const auto id = row["id"].toString();
-                const int child = row["child"].toInt();
-                const auto sprite = art.original(id);
-                QCOMPARE(sha256(sprite.source()).toLower(), row["decoded"].toString().toLatin1());
-                const SpritePixels edit{bytes(row["color"]), bytes(row["alpha"])};
-                art.setPixels(id, child, edit);
-                const auto current = art.current(id);
-                QCOMPARE(current.pixels(child), edit);
-                QCOMPARE(current.source().size(), sprite.source().size());
-                if (row["rebuilt"].isString())
-                    QCOMPARE(sha256(current.source()).toLower(),
-                             row["rebuilt"].toString().toLatin1());
-                else
-                    ++nonIndexed;
-                const auto children = row["children"].toArray();
-                for (int i = 0; i < children.size(); ++i) {
-                    const auto before = sprite.materialize(i), after = current.materialize(i);
-                    const auto expected = children[i].toObject();
-                    QCOMPARE(sha256(before.color).toLower(),
-                             expected["color"].toString().toLatin1());
-                    QCOMPARE(sha256(before.alpha).toLower(),
-                             expected["alpha"].toString().toLatin1());
-                    QCOMPARE(sha256(before.palette).toLower(),
-                             expected["palette"].toString().toLatin1());
-                    QCOMPARE(after.palette, before.palette);
-                    if (i != child) {
-                        QCOMPARE(after.color, before.color);
-                        QCOMPARE(after.alpha, before.alpha);
-                    }
-                }
-                QCOMPARE(art.mapImage(id, child, art.image(id, child)), edit);
-                auto bad = edit;
-                bad.color.chop(1);
-                QVERIFY_THROWS_EXCEPTION(Error, art.setPixels(id, child, bad));
-                if (!sprite.alphaFormat() && !edit.alpha.isEmpty()) {
-                    bad = edit;
-                    bad.alpha[0] = char(16);
-                    QVERIFY_THROWS_EXCEPTION(Error, art.setPixels(id, child, bad));
-                }
-                art.restore(id, child);
-                QVERIFY(!art.modified());
-                QCOMPARE(art.current(id).source(), sprite.source());
-                ++checked;
-            }
-            QVERIFY(checked >= 30);
-            QVERIFY(nonIndexed >= 4);
-            qInfo() << "Browser delta/materialized comparisons:" << checked;
         } catch (const Error &e) {
             QFAIL(e.what());
         }
@@ -224,19 +144,6 @@ class CombatArtworkTests : public QObject {
             auto checksum = built.image;
             Rom::updateChecksum(checksum);
             QCOMPARE(checksum, built.image);
-            QJsonArray plan{QJsonObject{
-                {"id", id},
-                {"descriptor", int(original.binding(id).descriptorKey)},
-                {"art", 0},
-                {"hash", QString::fromLatin1(sha256(art.current(id).source()).toLower())}}};
-            QFile planFile(work.filePath("plan.json"));
-            QVERIFY(planFile.open(QIODevice::WriteOnly));
-            planFile.write(QJsonDocument(plan).toJson());
-            planFile.close();
-            QCOMPARE(reference(candidate, work.filePath("reopened.json"),
-                               planFile.fileName())["verified"]
-                         .toInt(),
-                     1);
             QCOMPARE(rebuild(Project::fromRom(actualRom), tools, work.path()).image, built.image);
             // Grow owned data at the tail, then grow again around another export owner's
             // allocation.

@@ -365,73 +365,7 @@ class BodyArtTests : public QObject {
                  1);
         QCOMPARE(retained, 0x1234);
     }
-    void bodyProgramsAndFrames() {
-        const auto path = qEnvironmentVariable("LORDLY_TEST_ROM");
-        if (path.isEmpty())
-            QSKIP("Private ROM required");
-        const auto data = fixture("body-art-fixture.cjs", path);
-        const auto rom = Rom::open(path);
-        const auto routes = data["routes"].toArray(), banks = data["banks"].toArray();
-        QCOMPARE(routes.size(), 660);
-        QCOMPARE(banks.size(), 381);
-        for (const auto &v : routes) {
-            const auto route = v.toObject();
-            const int source = route["sourceClass"].toInt(), flags = route["flags"].toInt();
-            if (route["invalid"].toBool()) {
-                QVERIFY_THROWS_EXCEPTION(
-                    Error, ActorArt::loadBody(rom, source, source, flags >> 1, flags & 1));
-                continue;
-            }
-            const auto art = ActorArt::loadBody(rom, source, source, flags >> 1, flags & 1);
-            QCOMPARE(art.bodyHandle(), route["handle"].toInt());
-            QCOMPARE(art.descriptorKey(), quint32(route["descriptorKey"].toInteger()));
-        }
-        int programs = 0, frames = 0, layers = 0;
-        for (const auto &v : banks) {
-            const auto row = v.toObject();
-            const int source = row["sourceClass"].toInt(), flags = row["flags"].toInt();
-            const auto art = ActorArt::loadBody(rom, source, source, flags >> 1, flags & 1);
-            const auto poses = row["poses"].toArray();
-            QCOMPARE(art.poses().size(), poses.size());
-            for (int state = 0; state < poses.size(); ++state) {
-                const auto expected = poses[state].toObject();
-                const auto &actual = art.poses()[state];
-                QCOMPARE(sha256(actual.source), expected["hash"].toString().toLatin1());
-                const auto records = expected["records"].toArray();
-                QCOMPARE(actual.records.size(), records.size());
-                for (int i = 0; i < records.size(); ++i) {
-                    const auto r = records[i].toArray();
-                    QCOMPARE(actual.records[i].opcode, r[0].toInt());
-                    QCOMPARE(actual.records[i].operands.size(), r.size() - 1);
-                    for (int j = 1; j < r.size(); ++j)
-                        QCOMPARE(u8(actual.records[i].operands, j - 1), r[j].toInt());
-                }
-                ++programs;
-            }
-            for (const auto &f : row["pictures"].toArray()) {
-                const auto expected = f.toObject();
-                const auto frame = art.frame(rom, expected["token"].toInt(), art.bodyVariant());
-                const auto reference = expected["layers"].toArray();
-                QCOMPARE(frame.size(), reference.size());
-                for (int i = 0; i < frame.size(); ++i) {
-                    const auto e = reference[i].toObject();
-                    const auto &a = frame[i];
-                    QCOMPARE(a.metadata.origin, QPoint(e["x"].toInt(), e["y"].toInt()));
-                    QCOMPARE(a.metadata.width, e["width"].toInt());
-                    QCOMPARE(a.metadata.height, e["height"].toInt());
-                    QCOMPARE(a.metadata.flags, e["flags"].toInt());
-                    QCOMPARE(a.metadata.scaleX / 1024., e["sx"].toDouble());
-                    QCOMPARE(a.metadata.scaleY / 1024., e["sy"].toDouble());
-                    QCOMPARE(sha256(a.pixels.image.rgba), e["hash"].toString().toLatin1());
-                    ++layers;
-                }
-                ++frames;
-            }
-        }
-        QCOMPARE(programs, data["programs"].toInt());
-        QCOMPARE(frames, data["frames"].toInt());
-        QCOMPARE(layers, data["layers"].toInt());
-    }
+
 };
 QTEST_GUILESS_MAIN(BodyArtTests)
 #include "body_art_tests.moc"

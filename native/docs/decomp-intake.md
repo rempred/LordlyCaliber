@@ -268,8 +268,8 @@ CURRENT `25FDAD0F`. The ROM baseline compiles 1,495 producers into 1,712
 authenticated code and data blocks. Three existing callers have updated
 declarations. When these callers change, regenerate the body-policy adaptations
 with `node native/tools/generate-body-policy-c.cjs`, the story dispatcher with
-`node native/tools/generate-scene-logic.cjs <normalized-z64-ROM>`, and the
-command descriptions with `node native/tools/generate-director-grammar.cjs`.
+`node native/tools/generate-scene-logic.cjs <normalized-z64-ROM>`, and review the
+command descriptions in `game/director/grammar.json` against the updated dispatcher.
 The body-policy adapters still emit the same instructions and tables as the
 previous editor.
 

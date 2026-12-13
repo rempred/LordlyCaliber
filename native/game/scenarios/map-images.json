@@ -2,7 +2,7 @@
   "schema": 1,
   "generator": "native/tools/generate_map_image_alignment.py",
   "inputs": [
-    "tools/native_map_alignment_probe.py",
+    "Qualified terrain image alignment report",
     "wiki/scenario-map-calibration.json",
     "US Rev 0 ROM terrain images identified by decoded SHA-256"
   ],

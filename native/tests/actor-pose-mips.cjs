@@ -1,8 +1,7 @@
 'use strict';
-const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm'),assert=require('node:assert/strict');
+const resources=require('./support/resources.cjs');
+const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
 const {FloatMips}=require('./float-mips.cjs');
-const root=path.resolve(__dirname,'../..');global.window=global;global.OB64={};
-for(const file of ['art.js','cutscene-data.js'])vm.runInThisContext(fs.readFileSync(path.join(root,file),'utf8'));
 const rom=fs.readFileSync(process.argv[2]);if(rom.readUInt32BE(0)===0x37804012)rom.swap16();
 const m=new FloatMips();m.ram=new Uint8Array(0x400000);
 const delta=0x8022e9e8-0x29e218,actor=0x80300010,program=0x80310010,sp=0x803ffe00;
@@ -20,9 +19,9 @@ if(process.argv[5])m.load(0x8022e9e8,fs.readFileSync(process.argv[5]));
 if(process.argv[6])m.load(0x801c1aa4,fs.readFileSync(process.argv[6]));
 if(process.argv[7])m.load(0x801ceee0,fs.readFileSync(process.argv[7]));
 const rows=[];let steps=0,unbound=0;
-for(const source of OB64.cutsceneData.actorArtSources){
+for(const source of resources.actorBanks(rom)){
  const descriptor=rom.subarray(source.descriptorKey+0x594284),key=descriptor.readUInt32BE(4);
- const data=Buffer.from(OB64.art.readCompressedResource(rom,key).decoded);
+ const data=resources.decoded(rom,key);
  m.load(program-16,Buffer.alloc(data.length+32,0xa7));m.load(program,data);
  const count=data.readUInt32BE(0)/4;
  for(let state=0;state<count;state++){

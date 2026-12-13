@@ -78,12 +78,12 @@ The editor's `OBNT` v5 extension (`game/encounters/custom.c`, US Rev 0) keys cus
 | Symbol | Pure-C / Adaptation File | z64 ROM | Runtime RAM | Role |
 |---|---|---:|---:|---|
 | `func_0013c060` | `game/accepted/library/src/lib/func_0013c060.c` | `0x0013C060` | `0x801E7920` | Walk-step encounter dispatcher, global & terrain rolls, Decoy Cap `0xF2` |
-| `func_0023B048` | *(ASM / `game/encounters/custom-owners/materializer.s`)* | `0x0023B048` | overlay | Materializes transient neutral squad (`49..30`) at level `0x801936AC` |
+| `func_0023B048` | `game/accepted/library/src/lib/func_0023B048.c` | `0x0023B048` | overlay | Materializes transient neutral squad (`49..30`) at level `0x801936AC` |
 | `battle_update_persuasion_sequence` | `game/accepted/library/src/battle/battle_update_persuasion_sequence.c` | `0x00219A14` | `0x801D6744` | Phase-6 `Talk` owner, recruitment/refusal/flee dispatch |
-| `func_00214750` / `battle_roll_persuasion_outcome` | *(ASM / `game/encounters/custom-owners/persuasion.s`)* | `0x00214750`, `0x0021495C` | `0x801D1480`, `0x801D168C` | Talker-monster rank affinity (`80/60/30`) & `score` / `patience` rolls |
+| `func_00214750` / `battle_roll_persuasion_outcome` | `game/accepted/library/src/lib/battle_roll_persuasion_outcome.c` | `0x00214750`, `0x0021495C` | `0x801D1480`, `0x801D168C` | Talker-monster rank affinity (`80/60/30`) & `score` / `patience` rolls |
 | `battle_recruit_side_one_member` | `game/accepted/library/src/battle/battle_recruit_side_one_member.c` | `0x002142C4` | `0x801D0FF4` | Copies recruited 52B monster record into player roster `1..99` |
 | `battle_prioritize_side_one_row` | `game/accepted/library/src/battle/battle_prioritize_side_one_row.c` | `0x00232280` | `0x801EEFB0` | Refused-`Talk` monster front-move & spent-action (`+0x6C`) reset |
-| `battle_actor_can_trigger_persuasion` | *(ASM / `game/encounters/custom-owners/retreat.s`)* | `0x00214BDC` | `0x801D190C` | Monster HP-cutoff retreat predicate |
+| `battle_actor_can_trigger_persuasion` | `game/accepted/library/src/lib/battle_actor_can_trigger_persuasion.c` | `0x00214BDC` | `0x801D190C` | Monster HP-cutoff retreat predicate |
 | `func_0021B894` | `game/accepted/library/src/battle/func_0021B894.c` | `0x0021B894` | `0x801D85C4` | Post-battle transient neutral record & scratch-character cleanup |
 | `encounters/custom.c` | `game/encounters/custom.c` | relocated | relocated | Editor custom neutral-squad runtime (`OBNT` v5) |
 

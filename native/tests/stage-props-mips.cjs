@@ -1,9 +1,9 @@
 'use strict';
+const resources=require('./support/resources.cjs');
 // Original placement resolvers, direct pose initializer, sequencer and counted
 // decoder. Resource registry, PRNG, memset/bzero and audio sink are controlled.
-const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm'),assert=require('node:assert/strict');
+const fs=require('node:fs'),assert=require('node:assert/strict');
 const {Mips}=require('./support/mips-interpreter.cjs');
-global.window=global;global.OB64={};vm.runInThisContext(fs.readFileSync(path.join(__dirname,'../../art.js'),'utf8'));
 const rom=fs.readFileSync(process.argv[2]);if(rom.readUInt32BE(0)===0x37804012)rom.swap16();
 const m=new Mips();m.ram=new Uint8Array(0x400000);
 const delta=0x801add88-0x1f1218,sp=0x803ffe00,record=0x80300010,program=0x80310010,payload=0x80340000,out=0x80350010;
@@ -63,7 +63,7 @@ function run(handle,state,data,ticks=64,flags=0,offsets=[]){
 const directory=0x3b6cd0+0x594284,rows=[];
 for(const [handle,state] of pairs.values()){
  const descriptor=rom.readUInt32BE(directory+((handle&4095)-1)*4)+0x594284;
- const data=Buffer.from(OB64.art.readCompressedResource(rom,rom.readUInt32BE(descriptor+4)).decoded);
+ const data=Buffer.from(resources.decoded(rom,rom.readUInt32BE(descriptor+4)));
  rows.push(run(handle,state,data));
 }
 function table(programs){let offset=programs.length*4;const directory=Buffer.alloc(offset),parts=[];programs.forEach((p,i)=>{directory.writeUInt32BE(offset,i*4);const bytes=Buffer.from([p.length,...p.flat()]);parts.push(bytes);offset+=bytes.length;});return Buffer.concat([directory,...parts]);}
@@ -79,7 +79,7 @@ const wrapping=[];
 m.trap(0x801bc450,()=>{});m.trap(0x801bdf40,()=>{});
 m.w32(0x801ce8c0,0x80370000);m.w32(0x801d07e0,0);m.w32(0x801d07d4,1);m.w32(0x801d07d0,record);
 const desc=rom.readUInt32BE(directory+(190-1)*4)+0x594284;
-m.load(program,Buffer.from(OB64.art.readCompressedResource(rom,rom.readUInt32BE(desc+4)).decoded));
+m.load(program,Buffer.from(resources.decoded(rom,rom.readUInt32BE(desc+4))));
 for(const [x,y,dx,dy] of [[0,0,-32768,32767],[0,0,-101,51],[100,50,1,1],[-100,-50,-1,-1],[0,0,100,-50],[0,0,0,0]]){
  const initial=Buffer.alloc(100);initial.writeInt16BE(x,0);initial.writeInt16BE(y,2);initial.writeInt16BE(-6,4);
  for(const [at,value] of [[8,-100],[10,-50],[12,100],[14,50],[16,1]])initial.writeInt16BE(value,at);
@@ -104,7 +104,7 @@ m.trap(0x801c2ce4,c=>{
  const handle=c.get('a0');
  if(!programs.has(handle)){
   const d=rom.readUInt32BE(directory+((handle&4095)-1)*4)+0x594284;
-  programs.set(handle,Buffer.from(OB64.art.readCompressedResource(rom,rom.readUInt32BE(d+4)).decoded));
+  programs.set(handle,Buffer.from(resources.decoded(rom,rom.readUInt32BE(d+4))));
  }
  m.load(program,programs.get(handle));c.set('v0',program);
 });

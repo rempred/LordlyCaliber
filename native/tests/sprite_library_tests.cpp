@@ -177,58 +177,6 @@ class SpriteLibraryTests : public QObject {
             QVERIFY_THROWS_EXCEPTION(Error, spriteAssetFromPose(rom, actor, -1, "Invalid"));
         } catch (const Error &e) { QFAIL(e.what()); }
     }
-    void browserCompatibility() {
-        try {
-            QTemporaryDir work;
-            QJsonArray files;
-            const auto assets = examples();
-            for (const auto &asset : assets) {
-                files.append(asset.assetFile(true));
-                QCOMPARE(SpriteAsset::fromAssetFile(asset.assetFile()), asset);
-                QCOMPARE(SpriteAsset::fromAssetFile(asset.assetFile(true)), asset);
-            }
-            atomicWrite(work.filePath("input.json"), QJsonDocument(files).toJson());
-            QProcess node;
-            node.start("node", {QString(LORDLY_SOURCE_DIR) + "/tests/sprite-library-reference.cjs",
-                                work.filePath("input.json"), work.filePath("output.json")});
-            QVERIFY(node.waitForFinished(30000));
-            QCOMPARE(node.exitCode(), 0);
-            QFile file(work.filePath("output.json"));
-            QVERIFY(file.open(QIODevice::ReadOnly));
-            const auto expected = QJsonDocument::fromJson(file.readAll()).array();
-            QCOMPARE(expected.size(), assets.size());
-            for (int i = 0; i < assets.size(); ++i) {
-                const auto row = expected[i].toObject();
-                for (int f = 0; f < assets[i].frames.size(); ++f)
-                    QCOMPARE(pixels(assets[i].composite(f)).toBase64(),
-                             row["composite"].toArray()[f].toString().toLatin1());
-                QCOMPARE(assets[i].rotated(true).json(true),
-                         SpriteAsset::fromAssetFile(row["rotated"].toObject()).json(true));
-                QCOMPARE(assets[i].resized({13, 9}, true).json(true),
-                         SpriteAsset::fromAssetFile(row["scaled"].toObject()).json(true));
-                QCOMPARE(assets[i].rotated(true).rotated(false), assets[i]);
-            }
-            // Version 1 supplies layer geometry through the asset dimensions.
-            auto old = SpriteAsset::blank("Old", {4, 3}).assetFile(true);
-            old["version"] = 1;
-            auto asset = old["asset"].toObject();
-            auto frames = asset["frames"].toArray();
-            auto frame = frames[0].toObject();
-            auto layers = frame["layers"].toArray();
-            auto layer = layers[0].toObject();
-            for (const auto &key : {"width", "height", "x", "y"})
-                layer.remove(key);
-            layers[0] = layer;
-            frame["layers"] = layers;
-            frames[0] = frame;
-            asset["frames"] = frames;
-            old["asset"] = asset;
-            QCOMPARE(SpriteAsset::fromAssetFile(old).frames.first().layers.first().image.size(),
-                     QSize(4, 3));
-        } catch (const Error &e) {
-            QFAIL(e.what());
-        }
-    }
     void pixelToolsAndLimits() {
         auto asset = SpriteAsset::blank("Pixels", {9, 7});
         auto image = asset.frames[0].layers[0].image;

@@ -1,11 +1,7 @@
 'use strict';
 // Native battle body resource registration. The fixture handles ROM transfer,
 // decompression and allocation. Game code chooses and advances each pose.
-const fs = require('node:fs'), path = require('node:path'), vm = require('node:vm');
-const context = vm.createContext({ Uint8Array, Uint16Array, Uint32Array, Int8Array, DataView, ArrayBuffer });
-context.window = context;
-context.OB64 = {};
-vm.runInContext(fs.readFileSync(path.resolve(__dirname, '../../art.js'), 'utf8'), context);
+const {stored, decoded} = require('./support/resources.cjs');
 
 class BattleBodyFixture {
  constructor(m, rom) {
@@ -14,11 +10,10 @@ class BattleBodyFixture {
   this.heap = 0x80510000;
   this.allocations = new Map();
   this.freed = [];
-  const art = context.OB64.art;
-  const raw = key => Buffer.from(art.readResource(rom, key).stored);
+  const raw = key => stored(rom, key);
   const cache = new Map();
   const decode = key => {
-   if (!cache.has(key)) cache.set(key, Buffer.from(art.readCompressedResource(rom, key).decoded));
+   if (!cache.has(key)) cache.set(key, decoded(rom, key));
    return cache.get(key);
   };
   m.w32(0x801d0728, this.pool);

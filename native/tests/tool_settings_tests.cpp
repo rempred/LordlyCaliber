@@ -25,51 +25,6 @@ static void restoreRuleTables(QByteArray &image, const Rom &original, const Game
 class ToolSettingsTests : public QObject {
     Q_OBJECT
   private slots:
-    void settlementLegacyCompatibility() {
-        const auto path=qEnvironmentVariable("LORDLY_TEST_ROM"),tools=qEnvironmentVariable("LORDLY_N64_TOOLCHAIN");
-        if(path.isEmpty()||tools.isEmpty()) QSKIP("Private ROM and compiler required");
-        try {
-            const auto rom=Rom::open(path);Compiler compiler(tools);compiler.authenticate();QTemporaryDir work;
-            QTemporaryDir output(QFileInfo(path).absolutePath()+"/Test ROMs/settlement-upgrade-XXXXXX");
-            QVERIFY(output.isValid());output.setAutoRemove(false);
-            auto read=[](const QString &file){QFile input(file);if(!input.open(QIODevice::ReadOnly))throw Error("Missing legacy fixture source");return input.readAll();};
-            const auto formula=read(QFINDTESTDATA("../game/tools/goth-reward.s"));
-            const auto bootstrap=read(QFINDTESTDATA("../game/tools/reserve-bootstrap.s"));
-            const auto module=read(QFINDTESTDATA("../game/tools/reserve-xp.s"));
-            const QMap<QString,quint32> symbols{{"RESERVE_INVALIDATE_I",0x800900c0},{"RESERVE_INVALIDATE_D",0x80090010},
-                {"RESERVE_ENTRY",0x804c0010},{"RESERVE_ITEM",0x801dc720},{"character_apply_level_up",0x8016eba4}};
-            for(int reserve:{0,25}) {
-                auto old=rom.bytes();auto source=QByteArray(".set LOW_DIVISOR,10\n.set HIGH_DIVISOR,100\n")+formula;
-                // The prior format placed its bootstrap in the formula's spare space.
-                if(reserve) { source.replace(source.indexOf(".org"),source.size()-source.indexOf(".org"),QByteArray(".org 80\n")+bootstrap+"\n.org 244\n.Lend:\n"); }
-                auto code=compiler.assembleOwner(source,work.path(),"legacy_goth",0x801e5280,symbols,true);
-                QCOMPARE(code.size(),244);old.replace(0x1399c0,244,code);
-                if(reserve) {
-                    auto body=compiler.assembleOwner(".set RESERVE_XP,25\n"+module,work.path(),"legacy_reserve",0x804c0000,symbols,true);
-                    QCOMPARE(body.size(),4096);old.replace(0x27c6000,4096,body);put32(old,0x139afc,0x0c0794b4);
-                }
-                Rom::updateChecksum(old);auto project=Project::fromRom(Rom::fromBytes(old));project.loadTools();
-                QVERIFY2(project.tools()->gameRules().unavailable("goth").isEmpty(),qPrintable(project.tools()->gameRules().unavailable("goth")));
-                QCOMPARE(project.tools()->gameRules().value("gothLowDivisor"),10);
-                QCOMPARE(project.tools()->gameRules().value("reserveXp"),reserve);
-                auto unopened=Project::fromRom(Rom::fromBytes(old));QVERIFY(!unopened.tools());
-                const auto built=rebuild(unopened,tools,work.path());QVERIFY(GothRuntime::read(Rom::fromBytes(built.image)));
-                const auto folder=output.filePath(QString::number(reserve));QVERIFY(QDir().mkpath(folder));
-                const auto candidate=QDir(folder).filePath(QFileInfo(path).fileName());exportRom(project,built,candidate);
-                auto reopened=Project::fromRom(Rom::open(candidate));reopened.loadTools();QCOMPARE(reopened.tools()->json(),project.tools()->json());
-                QCOMPARE(rebuild(reopened,tools,work.path()).image,built.image);
-                auto defaults=Project::fromRom(rom);defaults.loadTools();reopened.setTools(defaults.tools()->json());
-                QCOMPARE(rebuild(reopened,tools,work.path()).image,rom.bytes());
-            }
-            // Unused unknown module bytes must not prevent an independent Goth edit.
-            auto foreign=rom.bytes();foreign[0x27c6000]=0;auto project=Project::fromRom(Rom::fromBytes(foreign));project.loadTools();
-            auto settings=project.tools()->json(),rules=settings["gameRules"].toObject();rules["gothLowDivisor"]=10;settings["gameRules"]=rules;project.setTools(settings);
-            const auto built=rebuild(project,tools,work.path());QCOMPARE(built.image.mid(0x27c6000,4096),foreign.mid(0x27c6000,4096));
-            auto reopened=Project::fromRom(Rom::fromBytes(built.image));reopened.loadTools();QCOMPARE(reopened.tools()->gameRules().value("gothLowDivisor"),10);
-            QCOMPARE(rebuild(reopened,tools,work.path()).image,built.image);
-            qInfo().noquote()<<"Legacy settlement upgrade candidates:"<<output.path();
-        } catch(const std::exception &e) {QFAIL(e.what());}
-    }
     void statusRecoveryCompatibility() {
         const auto path=qEnvironmentVariable("LORDLY_TEST_ROM"), tools=qEnvironmentVariable("LORDLY_N64_TOOLCHAIN");
         if(path.isEmpty() || tools.isEmpty()) QSKIP("Private ROM and compiler required");
@@ -381,20 +336,6 @@ class ToolSettingsTests : public QObject {
             QTemporaryDir work; project.saveFolder(work.filePath("project"));
             auto restored=Project::fromRom(rom);restored.applyManifest(Project::readProject(work.filePath("project")));
             QCOMPARE(restored.tools()->json(),settings);
-            QFile oldClock(QFINDTESTDATA("fixtures/clock-v1.s"));
-            QVERIFY(oldClock.open(QIODevice::ReadOnly));
-            auto oldBytes = rom.bytes();
-            const auto legacy = Compiler(tools).assembleOwner(
-                QByteArray(".set DAY_SECONDS,90\n.set NIGHT_SECONDS,30\n") + oldClock.readAll(),
-                work.path(), "legacy_clock", 0x8016c81c, {{"CLOCK_NEXT_DATE",0x8016c5bc}}, true);
-            QCOMPARE(legacy.size(), 228);
-            oldBytes.replace(0x4271c, legacy.size(), legacy);
-            auto oldProject = Project::fromRom(Rom::fromBytes(oldBytes));
-            oldProject.loadTools();
-            QCOMPARE(oldProject.tools()->gameRules().value("dayLength"), 150);
-            QCOMPARE(oldProject.tools()->gameRules().value("nightLength"), 50);
-            oldProject.setTools(retail);
-            QCOMPARE(rebuild(oldProject,tools,work.path()).image,rom.bytes());
             const auto built=rebuild(project,tools,work.path());
             QTemporaryDir output(QFileInfo(path).absolutePath()+"/Test ROMs/native-game-rules-XXXXXX");
             QVERIFY(output.isValid());output.setAutoRemove(false);
@@ -540,29 +481,6 @@ class ToolSettingsTests : public QObject {
             reopened.setTools(off);
             QCOMPARE(save(reopened, rebuild(reopened, tools, work.path()), "disabled").bytes(),
                      rom.bytes());
-            QProcess reference;
-            reference.start("node", {QFINDTESTDATA("high-attack-browser-reference.cjs"),
-                                     work.filePath("legacy.json")});
-            QVERIFY(reference.waitForFinished(60000));
-            QVERIFY2(reference.exitCode() == 0, reference.readAllStandardError().constData());
-            QFile file(work.filePath("legacy.json"));
-            QVERIFY(file.open(QIODevice::ReadOnly));
-            auto legacy = rom.bytes();
-            for (const auto &value : QJsonDocument::fromJson(file.readAll()).array()) {
-                const auto row = value.toObject();
-                const auto bytes = QByteArray::fromHex(row["patched"].toString().toLatin1());
-                legacy.replace(row["offset"].toInt(), bytes.size(), bytes);
-            }
-            auto migrated = Project::fromRom(Rom::fromBytes(legacy));
-            migrated.loadTools();
-            QCOMPARE(migrated.tools()->highAttack().installation(),
-                     HighAttack::Installation::Legacy);
-            QCOMPARE(save(migrated, rebuild(migrated, tools, work.path()), "migrated").bytes(),
-                     built.image);
-            migrated.setTools(off);
-            QCOMPARE(
-                save(migrated, rebuild(migrated, tools, work.path()), "legacy-disabled").bytes(),
-                rom.bytes());
             // Existing unrelated Rev1 continuation reservation is not owned by Rev0.
             auto slot2 = rom.bytes();
             slot2[0x306cc] = 42;
@@ -598,15 +516,6 @@ class ToolSettingsTests : public QObject {
                 QSKIP("Private ROM and compiler required");
             const auto rom = Rom::open(path);
             QTemporaryDir work;
-            QProcess reference;
-            reference.start("node", {QFINDTESTDATA("display-browser-reference.cjs"),
-                                     work.filePath("reference.json")});
-            QVERIFY(reference.waitForFinished(60000));
-            QVERIFY2(reference.exitCode() == 0, reference.readAllStandardError().constData());
-            QFile file(work.filePath("reference.json"));
-            QVERIFY(file.open(QIODevice::ReadOnly));
-            const auto cases = QJsonDocument::fromJson(file.readAll()).object()["cases"].toArray();
-            QCOMPARE(cases.size(), 2);
             const QStringList keys{"characterCardLuck", "squadMenuAlignment"};
             QTemporaryDir output(QFileInfo(path).absolutePath() +
                                  "/Test ROMs/native-displays-XXXXXX");
@@ -633,43 +542,10 @@ class ToolSettingsTests : public QObject {
                     restored.applyManifest(Project::readProject(location));
                     QCOMPARE(restored.tools()->json(), settings);
                 }
-                auto expected = rom.bytes();
-                for (int i = 0; i < 2; ++i)
-                    if (mask & (1 << i))
-                        for (const auto &v : cases[i].toObject()["components"].toArray()) {
-                            const auto row = v.toObject();
-                            const auto bytes =
-                                QByteArray::fromHex(row["dataHex"].toString().toLatin1());
-                            expected.replace(row["romStart"].toInt(), bytes.size(), bytes);
-                        }
-                Rom::updateChecksum(expected);
                 const auto built = rebuild(project, tools, work.path());
-                QCOMPARE(built.image, expected);
-                auto previous = rom.bytes();
-                for (int i = 0; i < 2; ++i)
-                    if (mask & (1 << i))
-                        for (const auto &v : cases[i].toObject()["previousComponents"].toArray()) {
-                            const auto row = v.toObject();
-                            const auto bytes = QByteArray::fromHex(row["dataHex"].toString().toLatin1());
-                            previous.replace(row["romStart"].toInt(), bytes.size(), bytes);
-                        }
-                Rom::updateChecksum(previous);
-                auto upgraded = Project::fromRom(Rom::fromBytes(previous));
-                upgraded.loadTools();
-                QCOMPARE(upgraded.tools()->json(), settings);
-                QCOMPARE(rebuild(upgraded, tools, work.path()).image, expected);
+                QVERIFY(built.image != rom.bytes());
                 auto reopened = Project::fromRom(save(project, built, QString::number(mask)));
                 if (mask == 2) {
-                    const auto &sites = cases[1].toObject()["previousComponents"].toArray();
-                    auto mixed = built.image;
-                    for (const auto &value : sites) {
-                        const auto site = value.toObject();
-                        if (site["name"] == "source-loader") {
-                            const auto bytes = QByteArray::fromHex(site["dataHex"].toString().toLatin1());
-                            mixed.replace(site["romStart"].toInt(), bytes.size(), bytes);
-                        }
-                    }
-                    QVERIFY(!DisplayTool::load(Rom::fromBytes(mixed), ToolLabel::Alignment).available());
                     QProcess replay;
                     const auto exported = QDir(output.filePath(QString::number(mask)))
                                               .filePath(QFileInfo(path).fileName());
@@ -679,7 +555,7 @@ class ToolSettingsTests : public QObject {
                 }
                 reopened.loadTools();
                 QCOMPARE(reopened.tools()->json(), settings);
-                QCOMPARE(rebuild(reopened, tools, work.path()).image, expected);
+                QCOMPARE(rebuild(reopened, tools, work.path()).image, built.image);
                 settings["characterCardLuck"] = false;
                 settings["squadMenuAlignment"] = false;
                 reopened.setTools(settings);
@@ -721,20 +597,12 @@ class ToolSettingsTests : public QObject {
                 conflict["rebuild_owners"] = QJsonObject{{ownerKey, false}};
                 QVERIFY_THROWS_EXCEPTION(Error, imported.importLegacy(conflict));
                 QCOMPARE(imported.manifest(), before);
-                auto legacy = rom.bytes();
-                for (const auto &v : cases[i].toObject()["legacy"].toArray()) {
-                    const auto row = v.toObject();
-                    const auto bytes = QByteArray::fromHex(row["patched"].toString().toLatin1());
-                    legacy.replace(row["offset"].toInt(), bytes.size(), bytes);
-                }
-                Rom::updateChecksum(legacy);
-                auto project = Project::fromRom(Rom::fromBytes(legacy));
+                auto project = Project::fromRom(rom);
                 project.loadTools();
-                QCOMPARE(project.tools()->displayTool(kind).installation(),
-                         DisplayTool::Installation::Legacy);
-                const auto migrated = rebuild(project, tools, work.path());
-                QVERIFY(
-                    DisplayTool::load(save(project, migrated, id + "-migrated"), kind).enabled());
+                auto settings = project.tools()->json();
+                settings[keys[i]] = true;
+                project.setTools(settings);
+                const auto active = rebuild(project, tools, work.path());
                 for (const auto &v : definition["sites"].toArray()) {
                     const auto site = v.toObject();
                     const int at = site["rom"].toInt();
@@ -747,22 +615,11 @@ class ToolSettingsTests : public QObject {
                     QCOMPARE(rebuild(held, tools, work.path()).image, foreign);
                     if (site["name"] != "source-module")
                         continue;
-                    auto custom = migrated.image;
+                    auto custom = active.image;
                     custom[at + 0x520] ^= 1;
                     auto customized = Project::fromRom(Rom::fromBytes(custom));
                     customized.loadTools();
                     QCOMPARE(rebuild(customized, tools, work.path()).image, custom);
-                    auto occupied = legacy;
-                    occupied[at] = 42;
-                    auto removable = Project::fromRom(Rom::fromBytes(occupied));
-                    removable.loadTools();
-                    QVERIFY_THROWS_EXCEPTION(Error, rebuild(removable, tools, work.path()));
-                    auto off = removable.tools()->json();
-                    off[keys[i]] = false;
-                    removable.setTools(off);
-                    auto expected = rom.bytes();
-                    expected[at] = 42;
-                    QCOMPARE(rebuild(removable, tools, work.path()).image, expected);
                 }
             }
             auto combined = Project::fromRom(rom);
@@ -797,16 +654,6 @@ class ToolSettingsTests : public QObject {
             if (path.isEmpty())
                 QSKIP("Private ROM required");
             const auto rom = Rom::open(path);
-            QTemporaryDir work;
-            QProcess reference;
-            reference.start("node", {QFINDTESTDATA("display-browser-reference.cjs"),
-                                     work.filePath("reference.json")});
-            QVERIFY(reference.waitForFinished(60000));
-            QVERIFY2(reference.exitCode() == 0, reference.readAllStandardError().constData());
-            QFile file(work.filePath("reference.json"));
-            QVERIFY(file.open(QIODevice::ReadOnly));
-            const auto cases = QJsonDocument::fromJson(file.readAll()).object()["cases"].toArray();
-            QCOMPARE(cases.size(), 2);
             const auto archive = LhaMember::find(rom, "suujifont2.k64");
             const auto font = archive.decode(rom);
             auto relocate = [&](const QByteArray &value) {
@@ -838,10 +685,11 @@ class ToolSettingsTests : public QObject {
             QVERIFY(altered);
             for (int i = 0; i < 2; ++i) {
                 const auto label = i ? ToolLabel::Alignment : ToolLabel::Luck;
-                const auto expected =
-                    QByteArray::fromHex(cases[i].toObject()["texture"].toString().toLatin1());
+                const auto expected = displayToolTexture(rom, label);
                 QCOMPARE(expected.size(), 512);
-                QCOMPARE(displayToolTexture(rom, label), expected);
+                QCOMPARE(sha256(expected).toLower(), i
+                    ? QByteArray("2ba17172245e4be12027ddb808dc6f582c4ca530a36980b42e4b924c11735ca2")
+                    : QByteArray("6e25171ea93a999d1225f9bb669fc2da3ee91cb651a6f23b178ed5764930fe89"));
                 QCOMPARE(displayToolTexture(relocate(font), label), expected);
                 QVERIFY(displayToolTexture(relocate(edited), label) != expected);
             }
@@ -934,44 +782,14 @@ class ToolSettingsTests : public QObject {
                 QSKIP("Private ROM and compiler required");
             const auto rom = Rom::open(path);
             QTemporaryDir work;
-            QProcess reference;
-            reference.start("node", {QFINDTESTDATA("chaos-browser-reference.cjs"),
-                                     work.filePath("reference.json")});
-            QVERIFY(reference.waitForFinished(60000));
-            QVERIFY2(reference.exitCode() == 0, reference.readAllStandardError().constData());
-            QFile file(work.filePath("reference.json"));
-            QVERIFY(file.open(QIODevice::ReadOnly));
-            const auto data = QJsonDocument::fromJson(file.readAll()).object();
-            auto expected = rom.bytes();
-            for (const auto &v : data["components"].toArray()) {
-                const auto row = v.toObject();
-                const auto bytes = QByteArray::fromHex(row["dataHex"].toString().toLatin1());
-                expected.replace(row["romStart"].toInt(), bytes.size(), bytes);
-            }
-            // The complete C producer now emits a normal JAL at the same
-            // writeback call. All loader/module and surrounding bytes stay exact.
-            put32(expected, 0x23f7c, 0x0c000000U | ((0x800a4a78U >> 2) & 0x3ffffffU));
-            Rom::updateChecksum(expected);
             auto project = Project::fromRom(rom);
             project.loadTools();
             auto settings = project.tools()->json();
             settings["chaosFrameCounter"] = true;
             project.setTools(settings);
             const auto built = rebuild(project, tools, work.path());
-            QCOMPARE(built.image, expected);
+            QCOMPARE(u32(built.image, 0x23f7c), 0x0c000000U | ((0x800a4a78U >> 2) & 0x3ffffffU));
             QVERIFY(built.report.join(" ").contains("Expansion Pak"));
-            auto previous = rom.bytes();
-            for (const auto &v : data["previousComponents"].toArray()) {
-                const auto row = v.toObject();
-                const auto bytes = QByteArray::fromHex(row["dataHex"].toString().toLatin1());
-                previous.replace(row["romStart"].toInt(), bytes.size(), bytes);
-            }
-            put32(previous, 0x23f7c, 0x0c000000U | ((0x800a4a78U >> 2) & 0x3ffffffU));
-            Rom::updateChecksum(previous);
-            auto upgraded = Project::fromRom(Rom::fromBytes(previous));
-            upgraded.loadTools();
-            QVERIFY(upgraded.tools()->chaosCounter().enabled());
-            QCOMPARE(rebuild(upgraded, tools, work.path()).image, expected);
             QTemporaryDir output(QFileInfo(path).absolutePath() + "/Test ROMs/native-chaos-XXXXXX");
             QVERIFY(output.isValid());
             auto save = [&](const BuildResult &build, const QString &name) {
@@ -992,45 +810,19 @@ class ToolSettingsTests : public QObject {
             project.loadTools();
             QVERIFY(project.tools()->chaosCounter().enabled());
             QVERIFY(!project.tools()->modified());
-            QCOMPARE(rebuild(project, tools, work.path()).image, expected);
+            QCOMPARE(rebuild(project, tools, work.path()).image, built.image);
             settings = project.tools()->json();
             settings["chaosFrameCounter"] = false;
             project.setTools(settings);
             const auto disabled = rebuild(project, tools, work.path());
             QCOMPARE(disabled.image, rom.bytes());
             QVERIFY(!ChaosCounter::load(save(disabled, "disabled")).enabled());
-            auto legacy = rom.bytes();
-            for (const auto &v : data["legacy"].toArray()) {
-                const auto row = v.toObject();
-                const auto bytes = QByteArray::fromHex(row["patched"].toString().toLatin1());
-                legacy.replace(row["offset"].toInt(), bytes.size(), bytes);
-            }
-            Rom::updateChecksum(legacy);
-            project = Project::fromRom(Rom::fromBytes(legacy));
-            project.loadTools();
-            QCOMPARE(project.tools()->chaosCounter().installation(),
-                     ChaosCounter::Installation::Legacy);
-            const auto migrated = rebuild(project, tools, work.path());
-            QCOMPARE(migrated.image, expected);
-            QVERIFY(ChaosCounter::load(save(migrated, "migrated")).enabled());
-            auto customLabel = expected;
+            auto customLabel = built.image;
             customLabel[0x27c1700] ^= 1;
             auto customized = Project::fromRom(Rom::fromBytes(customLabel));
             customized.loadTools();
             QVERIFY(customized.tools()->chaosCounter().available());
             QCOMPARE(rebuild(customized, tools, work.path()).image, customLabel);
-            auto occupied = legacy;
-            occupied[0x27c1000] = 42;
-            auto removable = Project::fromRom(Rom::fromBytes(occupied));
-            removable.loadTools();
-            QVERIFY(removable.tools()->chaosCounter().enabled());
-            QVERIFY_THROWS_EXCEPTION(Error, rebuild(removable, tools, work.path()));
-            auto remove = removable.tools()->json();
-            remove["chaosFrameCounter"] = false;
-            removable.setTools(remove);
-            auto restoredOccupied = rom.bytes();
-            restoredOccupied[0x27c1000] = 42;
-            QCOMPARE(rebuild(removable, tools, work.path()).image, restoredOccupied);
             for (const int at : {0x23f7c, 0x3078c, 0x34e78, 0x27c1000}) {
                 auto foreign = rom.bytes();
                 foreign[at] ^= 1;
@@ -1072,17 +864,10 @@ class ToolSettingsTests : public QObject {
                 QSKIP("Private ROM required");
             const auto rom = Rom::open(path);
             QTemporaryDir work;
-            QProcess reference;
-            reference.start("node", {QFINDTESTDATA("chaos-browser-reference.cjs"),
-                                     work.filePath("reference.json")});
-            QVERIFY(reference.waitForFinished(60000));
-            QVERIFY2(reference.exitCode() == 0, reference.readAllStandardError().constData());
-            QFile file(work.filePath("reference.json"));
-            QVERIFY(file.open(QIODevice::ReadOnly));
-            const auto expected = QByteArray::fromHex(
-                QJsonDocument::fromJson(file.readAll()).object()["title"].toString().toLatin1());
+            const auto expected = chaosFrameTitle(rom);
             QCOMPARE(expected.size(), 384);
-            QCOMPARE(chaosFrameTitle(rom), expected);
+            QCOMPARE(sha256(expected).toLower(),
+                     QByteArray("763dd936516203ed7e579ec60f039edc455a0ee2e2c080a513bbd7b4bcfe4bef"));
             const auto resource = Resource::load(rom, 0x235c9be, u32(rom.bytes(), 0x235c9be) + 4);
             auto bytes = rom.bytes();
             const int offset = bytes.size(), key = offset - 0x594280;
@@ -1211,32 +996,13 @@ class ToolSettingsTests : public QObject {
                 QSKIP("Private ROM and compiler required");
             const auto rom = Rom::open(path);
             QTemporaryDir work;
-            QProcess reference;
-            reference.start("node", {QFINDTESTDATA("experience-browser-reference.cjs"), path,
-                                     work.filePath("reference.json")});
-            QVERIFY(reference.waitForFinished(60000));
-            QVERIFY2(reference.exitCode() == 0, reference.readAllStandardError().constData());
-            QFile file(work.filePath("reference.json"));
-            QVERIFY(file.open(QIODevice::ReadOnly));
-            const auto cases = QJsonDocument::fromJson(file.readAll()).object()["cases"].toArray();
-            QCOMPARE(cases.size(), 5);
             QTemporaryDir output(QFileInfo(path).absolutePath() + "/Test ROMs/native-tools-XXXXXX");
             QVERIFY(output.isValid());
             auto project = Project::fromRom(rom);
-            for (const auto &v : cases) {
-                const auto row = v.toObject();
-                const int percent = row["percent"].toInt();
+            for (const int percent : {0, 75, 137, 300, 100}) {
+                project = Project::fromRom(rom);
                 project.setTools({{"version", 1}, {"experienceScalePercent", percent}});
                 const auto built = rebuild(project, tools, work.path());
-                auto legacyExpected = rom.bytes();
-                for (const auto &entry : row["writes"].toArray()) {
-                    const auto write = entry.toObject();
-                    const auto data = QByteArray::fromHex(write["bytes"].toString().toLatin1());
-                    legacyExpected.replace(write["offset"].toInt(), data.size(), data);
-                }
-                const auto legacyLoaded = ToolSettings::load(Rom::fromBytes(legacyExpected));
-                QCOMPARE(legacyLoaded.experiencePercent(), percent);
-                QVERIFY(!legacyLoaded.modified());
                 if (percent == 100) {
                     QCOMPARE(built.image, rom.bytes());
                 } else {

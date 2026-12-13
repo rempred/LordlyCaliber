@@ -34,12 +34,14 @@ function main(args) {
   // A full source refresh must not replace the baseline of an active adaptation.
   for (const manifest of ['library-imports.json', 'animation-imports.json', 'gameplay-imports.json', 'graphics-imports.json']) {
     const importsFile = path.join(native, 'game/accepted', manifest);
-    if (fs.existsSync(importsFile))
-      for (const entry of read(importsFile).imports)
-        for (const symbol of entry.symbols) {
-          imported.set(key(symbol), entry);
-          if (manifest === 'library-imports.json') library.set(key(symbol), entry);
-        }
+    if (!fs.existsSync(importsFile)) continue;
+    const {imports, historicalBaselines = []} = read(importsFile);
+    // Historical hashes still identify the adaptation baseline, without a local copy.
+    for (const entry of [...imports, ...historicalBaselines])
+      for (const symbol of entry.symbols) {
+        imported.set(key(symbol), entry);
+        if (manifest === 'library-imports.json') library.set(key(symbol), entry);
+      }
   }
   const groups = [...catalog.groups];
   if (all || query) {

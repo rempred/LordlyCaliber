@@ -1,10 +1,4 @@
 {
-  "generator": "native/tools/generate-scenario-import-catalog.cjs",
-  "inputs": [
-    "scenario-eset-data.js",
-    "parsers.js",
-    "private US Rev0 ROM"
-  ],
   "sourceRomSha256": "571e83396bc81e70da4c0a20313d82dbd7dfe685f2c37418c8e27f927e2cc67a",
   "scenarios": {
     "1": {

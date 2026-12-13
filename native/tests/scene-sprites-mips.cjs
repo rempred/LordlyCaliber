@@ -1,9 +1,9 @@
 'use strict';
-const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm'),assert=require('node:assert/strict');
+const resources=require('./support/resources.cjs');
+const fs=require('node:fs'),assert=require('node:assert/strict');
 const {Mips}=require('./support/mips-interpreter.cjs');
-global.window=global;global.OB64={};vm.runInThisContext(fs.readFileSync(path.resolve(__dirname,'../../art.js'),'utf8'));
 const rom=fs.readFileSync(process.argv[2]);if(rom.readUInt32BE(0)===0x37804012)rom.swap16();
-const table=Buffer.from(OB64.art.readCompressedResource(rom,0x109eeb0).decoded);
+const table=resources.decoded(rom,0x109eeb0);
 const m=new Mips();m.ram=new Uint8Array(0x400000);
 const delta=0x7ff907d0,scene=0x80310010,sp=0x803ffe00,program=0x80330000;
 m.load(0x29a000+delta,rom.subarray(0x29a000,0x2a8d00));
@@ -18,7 +18,7 @@ const programs=new Map();
 m.trap(0x80232e44,c=>{
  const bank=c.get('a0');if(!programs.has(bank)){
   const descriptor=rom.readUInt32BE(0x109f95e+0x594284+(bank-1)*4);
-  programs.set(bank,OB64.art.readCompressedResource(rom,rom.readUInt32BE(descriptor+0x594288)).decoded);
+  programs.set(bank,resources.decoded(rom,rom.readUInt32BE(descriptor+0x594288)));
  }
  m.load(program,programs.get(bank));c.set('v0',program);
 });

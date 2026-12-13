@@ -1,8 +1,8 @@
 'use strict';
+const resources=require('./support/resources.cjs');
 // Execute the actual original/exported naming functions with real name resources.
-const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm'),assert=require('node:assert/strict');
+const fs=require('node:fs'),assert=require('node:assert/strict');
 const {FloatMips}=require('./float-mips.cjs');
-global.window=global;global.OB64={};vm.runInThisContext(fs.readFileSync(path.resolve(__dirname,'../../art.js'),'utf8'));
 const read=p=>{const b=fs.readFileSync(p);if(b.readUInt32BE(0)===0x37804012)b.swap16();return b;};
 const [edited,original,expanded]=process.argv.slice(2).map(read);
 function runtime(rom){
@@ -14,7 +14,7 @@ function runtime(rom){
   const d=rom.subarray(0x5dc80);m.load(d.readUInt32BE(24),rom.subarray(d.readUInt32BE(12),d.readUInt32BE(12)+d.readUInt32BE(16)));
  }
  let randomCalls=0,resourceCalls=0;
- m.trap(0x8009dd38,c=>{const key=c.get('a0');const real=OB64.art.readCompressedResource(rom,key).decoded;m.load(0x803f0000,real);resourceCalls++;c.set('v0',0x803f0000);});
+ m.trap(0x8009dd38,c=>{const key=c.get('a0');const real=resources.decoded(rom,key);m.load(0x803f0000,real);resourceCalls++;c.set('v0',0x803f0000);});
  m.trap(0x8009c7cc,c=>{randomCalls++;c.set('v0',42);});
  m.trap(0x80093380,c=>m.load(c.get('a0'),Buffer.alloc(c.get('a1'))));
  const str=at=>{const b=[];while(m.r8(at)){b.push(m.r8(at++));assert(b.length<=16,'bounded character name');}return Buffer.from(b);};

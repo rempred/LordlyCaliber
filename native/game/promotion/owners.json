@@ -1,6 +1,6 @@
 {
   "generator": "native/tools/generate-promotion-owner-catalog.cjs",
-  "input": "native-classes-data.js (validated Rebuild baseline 559b231); C menu verified by native/tests/class_menu_mips.cjs",
+  "input": "US Rev 0 owner extents and family identities (559b231), verified by native/tests/class_menu_mips.cjs",
   "romStart": 41746432,
   "romSize": 65536,
   "resourceKey": 35896704,

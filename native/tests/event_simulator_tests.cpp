@@ -6,7 +6,6 @@
 #include "engine/project.h"
 #include "engine/scene_events.h"
 #include "rebuild/accepted_rom.h"
-#include <QDir>
 #include <QFile>
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -16,18 +15,6 @@
 using namespace lordly;
 
 namespace {
-
-Rom loadMasterRom() {
-    const QStringList candidates{
-        QStringLiteral(LORDLY_SOURCE_DIR "/../../Ogre Battle 64 - Person of Lordly Caliber (U) [!].v64"),
-        QStringLiteral(LORDLY_SOURCE_DIR "/../Ogre Battle 64 - Person of Lordly Caliber (U) [!].v64"),
-        QDir::current().filePath("Ogre Battle 64 - Person of Lordly Caliber (U) [!].v64"),
-    };
-    for (const auto &p : candidates) {
-        if (QFile::exists(p)) return Rom::open(p);
-    }
-    return Rom::open(candidates.first());
-}
 
 // Execute an event handler on the ACTUAL retail OB64 MIPS event interpreter
 // (func_00046854 at RAM 0x80170954) with mounted RAM tables for flags,
@@ -146,7 +133,10 @@ class EventSimulatorTests : public QObject {
 
   private slots:
     void mipsCrossCheckNewConditionsAndActions() {
-        const auto rom = loadMasterRom();
+        const auto path = qEnvironmentVariable("LORDLY_TEST_ROM");
+        if (path.isEmpty())
+            QSKIP("Private ROM required");
+        const auto rom = Rom::open(path);
         const auto baseRow4 = SceneEvents::retailRow(rom, 4);
 
         // Build one comprehensive tree testing giveItem (consumable & equipment),
@@ -266,7 +256,10 @@ class EventSimulatorTests : public QObject {
     }
 
     void unlockGlobalSixGroupAndOneGroupRows() {
-        const auto rom = loadMasterRom();
+        const auto path = qEnvironmentVariable("LORDLY_TEST_ROM");
+        if (path.isEmpty())
+            QSKIP("Private ROM required");
+        const auto rom = Rom::open(path);
         // Verify Rows 1, 62 (Endings), 66 (Historical), 68 (Training), 110..114 (Chapter Intros) are all supported!
         for (int r : {1, 62, 66, 68, 110, 111, 112, 113, 114}) {
             QVERIFY2(EventAuthoring::supported(r), qPrintable(QString("Row %1 should be supported").arg(r)));
@@ -297,7 +290,10 @@ class EventSimulatorTests : public QObject {
     }
 
     void retailLifterRoundTrip() {
-        const auto rom = loadMasterRom();
+        const auto path = qEnvironmentVariable("LORDLY_TEST_ROM");
+        if (path.isEmpty())
+            QSKIP("Private ROM required");
+        const auto rom = Rom::open(path);
         const auto row4 = SceneEvents::retailRow(rom, 4);
         const auto handlers = EventScript::decode(row4, 4);
         int liftedCount = 0;
@@ -327,7 +323,10 @@ class EventSimulatorTests : public QObject {
     }
 
     void diagnosticsAndCustomTemplates556() {
-        const auto rom = loadMasterRom();
+        const auto path = qEnvironmentVariable("LORDLY_TEST_ROM");
+        if (path.isEmpty())
+            QSKIP("Private ROM required");
+        const auto rom = Rom::open(path);
         auto proj = Project::fromRom(rom);
         proj.loadSceneEvents();
         proj.loadScenePrograms();

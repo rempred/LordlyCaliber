@@ -1,11 +1,4 @@
 {
-  "generator": "native/tools/generate-world-import-catalog.cjs",
-  "inputs": [
-    "scenario-eset-data.js",
-    "scenario-treasure-data.js",
-    "parsers.js",
-    "private US Rev0 ROM"
-  ],
   "sourceRomSha256": "571e83396bc81e70da4c0a20313d82dbd7dfe685f2c37418c8e27f927e2cc67a",
   "townsSha256": "56b0154f3ff932013e1513aa495178126170c18f148fae235e960611b198a82c",
   "treasures": {

@@ -1,8 +1,7 @@
 """Generate numeric ROM-image alignment metadata from qualified local fits.
 
-Run the parent tools/native_map_image_probe.cjs and native_map_alignment_probe.py
-with the private ROM and existing manual map references first. Only coordinates
-and source-image identities are emitted; no reference artwork is packaged.
+Supply a fit report with private ROM image identities and manual map references.
+Only numeric registration data and image identities are emitted.
 """
 import argparse
 import json
@@ -48,7 +47,7 @@ def main():
                          'fitScore': row['score'], 'excludedRegionScore': min(c['score'] for c in checks),
                          'maximumParameterDrift': max(c['maxParameterDrift'] for c in checks)})
     result = {'schema': 1, 'generator': 'native/tools/generate_map_image_alignment.py',
-              'inputs': [report['generator'], 'wiki/scenario-map-calibration.json',
+              'inputs': ['Qualified terrain image alignment report', 'wiki/scenario-map-calibration.json',
                          'US Rev 0 ROM terrain images identified by decoded SHA-256'],
               'meaning': 'Approximate image registration composed with existing manual world coordinates.',
               'maps': accepted, 'excluded': excluded}

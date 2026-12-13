@@ -1,7 +1,6 @@
 'use strict';
 
-// Execute independently assembled old and newly compiled C menu owners with
-// identical inputs. No ROM, emulator, or game installation is needed.
+// Run the compiled C menu against explicit family, visibility and eligibility rules.
 const fs = require('node:fs');
 const path = require('node:path');
 const cp = require('node:child_process');
@@ -191,9 +190,6 @@ for(const initialRows of [166,167,168]) {
   assert.equal(result.calls.length,initialRows===166?2:0);renderExpandedCases++;
 }
 console.log(JSON.stringify({renderComparisons,renderExpandedCases,styleCases,renderBytes:renderCode.length,renderExpandedBytes:renderExpanded.length,renderOwnerHash}));
-const previous = assembly('previous', 'family-menu.s', menuAddress);
-assert.equal(hash(previous), 'dd8d2826376f6c4831f249a6e3e0f6f211c0b9f24fdda393188dae6f8686b298');
-const legacyLookup = assembly('lookup_legacy', 'family-lookup.s', lookupAddress);
 const lookupSource = fs.readFileSync(path.join(native,'game/promotion/family-lookup.c'),'utf8');
 const lookup = compile('lookup', config, lookupSource, lookupAddress);
 const compiled = compile('menu', config);
@@ -237,12 +233,10 @@ function familyLookup(code,id,wide) {
   return [cpu.get('v0'),cpu.get('v1')];
 }
 const lookupManifest=JSON.parse(fs.readFileSync(path.join(native,'game/promotion/owners.json'))).owners.find(x=>x.start===0xBBD50);
-assert.equal(hash(legacyLookup),lookupManifest.familySha256,'legacy export remains recognized');
 assert.equal(hash(lookupCode),lookupManifest.cSourceSha256,'compiled lookup owner identity');
 let lookupCases=0;
 for(let id=0;id<256;id++)for(const high of [0,256,0xFFFF0000]) {
   assert.deepEqual(familyLookup(lookupCode,(id+high)>>>0,false),id<81?[(((id%11)<<16)|((id*97)%65535))>>>0,id%11]:[0,0]);
-  assert.deepEqual(familyLookup(lookupCode,(id+high)>>>0,false),familyLookup(legacyLookup,(id+high)>>>0,false));
   assert.deepEqual(familyLookup(lookupWide,(id+high)>>>0,true),[(((id%11)<<16)|((id*97)%65535))>>>0,id%11]);lookupCases+=2;
 }
 console.log(JSON.stringify({lookupCases,lookupBytes:lookupCode.length,lookupWideBytes:lookupWide.length,lookupHash:hash(lookupPadded)}));
@@ -518,9 +512,16 @@ for (let behavior = 0; behavior <= 10; behavior++) {
     for (const pattern of [0,0xFF,0xA5]) {
       const discovery = Buffer.alloc(11, pattern);
       for (const eligibility of [() => 0, () => 1, id => id%2]) {
-        const old = machine(previous, 81, 0x1C0E, selected, families, discovery, eligibility);
-        const next = machine(compiled, 81, 0x1C0E, selected, families, discovery, eligibility);
-        assert.deepEqual(next, old, JSON.stringify({behavior, selected, pattern}));
+        const packed = families[selected] || 0, kind = packed >>> 16, family = packed & 65535;
+        const exceptions = kind === 1 ? [38,43] : kind === 2 ? [38] : [];
+        const visible = families.map((_, id) => id).filter(id =>
+          (discovery[id >> 3] & (1 << (id & 7))) &&
+          ((families[id] & 65535) === family || exceptions.includes(id)));
+        const calls = family && [1,2,5].includes(kind) ? visible.filter(id => id !== selected) : [];
+        const entries = family ? visible.map(id =>
+          calls.includes(id) && eligibility(id) ? id : id | 128) : [selected | 128];
+        const actual = machine(compiled, 81, 0x1C0E, selected, families, discovery, eligibility);
+        assert.deepEqual(actual, {entries,calls}, JSON.stringify({behavior, selected, pattern}));
         comparisons++;
       }
     }

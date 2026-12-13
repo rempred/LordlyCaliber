@@ -1,4 +1,5 @@
 'use strict';
+const {decodeLz}=require('./support/resources.cjs');
 
 // Run the resident event loader, scheduler, interpreter and scene-completion
 // wrapper. Resource services return the directory and decoded rows from the
@@ -6,14 +7,11 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const vm = require('node:vm');
 const {FloatMips} = require('./float-mips.cjs');
 
 const rom = fs.readFileSync(process.argv[2]);
 if (rom.readUInt32BE(0) === 0x37804012) rom.swap16();
 assert.equal(rom.readUInt32BE(0), 0x80371240);
-const codec = {window: {}, Uint8Array, Uint32Array, ArrayBuffer, DataView, Buffer};
-vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../../cutscene-codec.js'), 'utf8'), codec);
 const resources = 0x594280, directory = 0x9398e8, directoryRam = 0x80500000;
 const rows = new Map();
 for (const id of [65, 67, 68]) {
@@ -21,7 +19,7 @@ for (const id of [65, 67, 68]) {
     const start = resources + key;
     const data = rom.subarray(start + 4, start + 4 + rom.readUInt32BE(start));
     rows.set(key, {id, address: 0x80600000 + (id - 65) * 0x10000,
-                   bytes: codec.window.OB64.cutsceneCodec.decodeCustomLz(data).bytes});
+                   bytes: decodeLz(data)});
 }
 const context = 0x80197b00;
 const reportKey = rom.readUInt32BE(directory + 4 + 67 * 4);

@@ -12,7 +12,7 @@ class ArmyArtworkTests : public QObject {
     Q_OBJECT
     static QJsonArray reference(const QString &path, const QString &output) {
         QProcess node;
-        node.start("node", {QFINDTESTDATA("army-artwork-reference.cjs"), path, output});
+        node.start("node", {QFINDTESTDATA("army-atlas-mips.cjs"), path, output});
         if (!node.waitForFinished(30000) || node.exitCode() != 0)
             throw Error("Army reference failed: " + QString::fromUtf8(node.readAllStandardError()));
         QFile file(output);
@@ -428,33 +428,6 @@ class ArmyArtworkTests : public QObject {
             edited.setIndices(5, 25, original.indices(4, 25));
             QVERIFY(edited.present(3, 24));
             QVERIFY(edited.present(5, 25));
-            QFile legacyFile(work.filePath("baseline.json"));
-            QVERIFY(legacyFile.open(QIODevice::ReadOnly));
-            const auto sourceReference = QJsonDocument::fromJson(legacyFile.readAll()).object();
-            const auto legacyRows = sourceReference["legacy"].toObject();
-            const auto classData = ClassData::load(rom);
-            for (const auto &value : sourceReference["classRoutes"].toArray()) {
-                const auto row = value.toObject();
-                const auto id = row["classId"].toInt();
-                QCOMPARE(
-                    ArmyArtwork::classLane(classData.entries()[id]),
-                    (QStringList{"ordinary", "special", "large"}).indexOf(row["lane"].toString()));
-                QCOMPARE(ArmyArtwork::classModel(classData.entries()[id]), row["modelId"].toInt());
-                const auto character = ArmyArtwork::characterRoute(classData, id);
-                QVERIFY(original.consumers(classData, character.lane * 2, character.model).contains(id));
-            }
-            QCOMPARE(legacyRows.size(), 8);
-            QJsonObject importedArt{{"schemaVersion", 5}, {"armySprites", legacyRows}};
-            auto legacy = Project::fromRom(rom);
-            legacy.importLegacy({{"format", "ob64-patch"},
-                                 {"version", 36},
-                                 {"patches", QJsonObject{{"art", importedArt}}}});
-            QCOMPARE(legacy.armyArtwork()->json(), edited.json());
-            QVERIFY(legacy.pendingLegacySections().isEmpty());
-            legacy.setArmyArtwork(original.json());
-            auto reset = Project::fromRom(rom);
-            reset.applyManifest(legacy.manifest());
-            QVERIFY(!reset.armyArtwork()->modified());
             const auto decoded = edited.decodedPacks();
             for (int atlas = 0; atlas < 6; ++atlas) {
                 QCOMPARE(decoded[atlas].first(1024), original.decodedPacks()[atlas].first(1024));

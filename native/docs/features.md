@@ -787,14 +787,12 @@ independent. This source import introduces no automatic ROM patches.
 
 ## Accepted C integration — 2026-10-09
 
-The complete accepted pursuit/save batch is bundled as maintained original source:
-33 functions in 29 owners, with required headers and included sources. Save-file
-editing and ROM-side save exports now use the accepted-derived checksum kernels,
-retaining expanded records, Controller Pak conversion, Undo and unknown data.
-The pursuit source is imported for future behavior features; Routes currently
-continues to edit/summarize authored orders. The function list distinguishes
-those imported functions from active adaptations and detects included-source
-updates in later acceptances.
+Save editing and export share the accepted checksum kernels, with expanded
+records, Controller Pak conversion, Undo and unknown data preserved.
+`game/accepted/gameplay-imports.json` records the save and pursuit baselines.
+Routes edits authored orders. The accepted pursuit producer remains available
+for research in the source library.
+
 
 ## Accepted C integration — 2026-10-08
 

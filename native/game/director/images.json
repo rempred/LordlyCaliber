@@ -1,6 +1,4 @@
 {
-  "generator": "native/tools/generate-image-catalog.cjs",
-  "input": "cutscene-data.js",
   "images": [
     {
       "id": "archive:0",

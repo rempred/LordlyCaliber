@@ -1,8 +1,9 @@
 'use strict';
+const resources=require('./support/resources.cjs');
 // Original curve, constructor and lifecycle instructions. Resource decoding is
-// independently supplied by the browser codec; allocation/libm/vertex emission
+// independently supplied by the test codec; allocation/libm/vertex emission
 // are controlled. No curve or reveal helper is replaced.
-const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm'),assert=require('node:assert/strict');
+const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
 const {FloatMips}=require('./float-mips.cjs');
 class RibbonMips extends FloatMips {
  exec(pc,next){const w=this.r32(pc),op=w>>>26,rt=w>>>16&31,rs=w>>>21&31;
@@ -10,7 +11,6 @@ class RibbonMips extends FloatMips {
   return super.exec(pc,next);
  }
 }
-global.window=global;global.OB64={};vm.runInThisContext(fs.readFileSync(path.resolve(__dirname,'../../art.js'),'utf8'));
 const rom=fs.readFileSync(process.argv[2]);if(rom.readUInt32BE(0)===0x37804012)rom.swap16();
 const m=new RibbonMips();m.ram=new Uint8Array(0x400000);
 m.load(0x80232030,rom.subarray(0x2a1860,0x2a21e0));m.load(0x80239340,rom.subarray(0x2a8b70,0x2a8b98));
@@ -33,7 +33,7 @@ m.trap(0x800907f0,c=>c.setSingle(0,Math.cos(c.single(12))));m.trap(0x80092db0,c=
 m.trap(0x80242298,c=>{}); // Vertex packing only; actual centerline/edges execute.
 m.trap(0x80240ae0,c=>{const x=c.r32(c.get('a0')),y=c.r32(c.get('a1'));points.forEach((p,i)=>{c.writeFloat(x+i*4,p[0]);c.writeFloat(y+i*4,p[1]);});c.set('v0',points.length);});
 function initialize(){heap=0x80310000;m.load(ctx,Buffer.alloc(0x848));m.load(root,Buffer.alloc(0x2400));m.w32(0x8022a970,ctx);m.w32(0x8022a974,root);m.w16(0x800e8100,0);}
-const stored=key=>Buffer.from(OB64.art.readResource(rom,key).stored);
+const stored=key=>resources.stored(rom,key);
 const angles=[];
 for(const x of [-32768,-512,-23,-1,-0.001,0,0.001,1,23,512,32767])
  for(const y of [-32768,-512,-31,-1,-0.001,0,0.001,1,31,512,32767]){
@@ -45,7 +45,7 @@ for(let group=0;group<directory.length/4;group++){
  const table=stored(directory.readUInt32BE(group*4));
  for(let entry=0;entry<table.length/4;entry++){
   const key=table.readUInt32BE(entry*4);if(!key){nulls++;continue;}
-  const source=Buffer.from(OB64.art.readCompressedResource(rom,key).decoded),markers={};points=[];
+  const source=resources.decoded(rom,key),markers={};points=[];
   for(let at=0;at<source.length;at+=12){const marker=source.readInt32BE(at);
    if(marker===-1)points.push([source.readInt32BE(at+4),source.readInt32BE(at+8)]);
    else {const p=[40+marker*13,22-marker*9];markers[marker]=p;points.push(p);}
@@ -72,4 +72,4 @@ for(let group=0;group<directory.length/4;group++){
 }
 assert.equal(rows.length,121);assert.equal(nulls,13);
 fs.writeFileSync(process.argv[3],JSON.stringify({rows,nulls,angles}));
-console.log(`${rows.length} retail paths: 400-sample curves, full constructor state and45 update/retarget/fade snapshots each. Native sampler/builder/reveal/atan2 and temporary resource-path heading code execute; browser decompression, marker coordinates, allocation, sin/cos and vertex packing controlled.`);
+console.log(`${rows.length} retail paths: 400-sample curves, full constructor state and45 update/retarget/fade snapshots each. Native sampler/builder/reveal/atan2 and temporary resource-path heading code execute; decompression, marker coordinates, allocation, sin/cos and vertex packing controlled.`);

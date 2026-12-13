@@ -59,14 +59,14 @@ function main(args) {
   for (const owner of game('promotion/owners.json').owners) {
     const selection = owner.acceptedC ? 'compiled-c-with-bounded-hooks' : owner.cSource ?
       owner.cSourceClass === 'HYBRID_C' ? 'adapted-hybrid-c' : 'adapted-c' : owner.cFragment ? 'c-fragment-with-retained-owner' :
-      owner.start === 0xbbd50 ? 'custom-family-return-abi' : 'assembly-owner';
+      'assembly-owner';
     check(owner.name, owner.start, owner.size, selection, 'rebuild/promotion_runtime.cpp; rebuild/compiler.cpp',
-      owner.acceptedC ? compiledSource(owner.start) : owner.cSource ? 'game/promotion/' + owner.cSource : owner.start === 0xbbd50 ? 'game/promotion/family-lookup.s' :
+      owner.acceptedC ? compiledSource(owner.start) : owner.cSource ? 'game/promotion/' + owner.cSource :
       'game/promotion/owners.json (generated instruction source)');
   }
   for (const owner of game('encounters/custom-owners/catalog.json').owners)
-    check(owner.name, owner.start, owner.size, owner.acceptedC ? 'compiled-c-with-bounded-hooks' : 'assembly-owner', 'rebuild/custom_encounters.cpp',
-      owner.acceptedC ? compiledSource(owner.start) : 'game/encounters/custom-owners/' + owner.name + '.s');
+    check(owner.name, owner.start, owner.size, 'compiled-c-with-bounded-hooks',
+      'rebuild/custom_encounters.cpp', compiledSource(owner.start));
   for (const name of ['dispatcher', 'rewards']) {
     const owner = game('encounters/' + name + '.json');
     check(name, owner.start, owner.size, owner.acceptedC ? 'compiled-c-with-bounded-hooks' : 'assembly-owner',
@@ -122,7 +122,7 @@ function main(args) {
         'game/' + game('shops/consumers.json').owners.find(c => c.start === owner.start).source);
 
   // Body/equipment policies and marker scanning now replace complete accepted
-  // owners. The retained assembly fragments are older-ROM test fixtures only.
+  // owners. The C constructor handles both original and wide marker records.
   const body = game('art/body-policy-c.json');
   for (const owner of body.owners)
     check('body/equipment ' + owner.id + ' ' + owner.variant, owner.start,
@@ -189,32 +189,20 @@ function main(args) {
   // modules, rather than selectable copies of complete original functions.
   const fragments = new Set(`art/animation-copy.s art/animation-override-bootstrap.s art/animation-override-carriers.s
 art/animation-override-entry.s art/animation-override-hook.s art/animation-override-lookup.s
-art/animation-override-mode-return.s art/animation-override-return.s art/body-construction.s
-art/body-entrance-skip.s art/body-entrance-sticky.s art/body-markers.s art/body-roster-sticky.s
-art/equipment-allocate.s art/equipment-image-context.s art/equipment-image-kind.s art/equipment-image.s
-art/equipment-register.s classes/description-index.s classes/pak-export.s classes/pak-import.s
+art/animation-override-mode-return.s art/animation-override-return.s classes/description-index.s
 encounters/custom-sites.s encounters/dispatcher-hook-0.s encounters/dispatcher-hook-1.s
 encounters/dispatcher-hook-2.s encounters/rewards-hook-0.s promotion/class-render-entry.s promotion/class-render-style.s
 promotion/equipment-first-class.s scenarios/capacity-battle-fields.s scenarios/capacity-battle-hp.s
-scenarios/capacity-battle-type.s shops/consumers.s shops/selection-guard.s tools/alignment-bootstrap.s
+scenarios/capacity-battle-type.s tools/alignment-bootstrap.s
 tools/alignment-module.s tools/alignment-templates.s tools/chaos-bootstrap.s tools/chaos-continuation.s
-tools/chaos-hook.s tools/chaos-module.s tools/chaos-title-list.s tools/display-hook.s tools/experience.s
-tools/goth-retail.s tools/goth-reward.s tools/high-attack-bootstrap.s tools/high-attack-continuation.s
+tools/chaos-module.s tools/chaos-title-list.s tools/display-hook.s tools/high-attack-bootstrap.s tools/high-attack-continuation.s
 tools/high-attack-hooks.s tools/high-attack-module.s tools/luck-bootstrap.s tools/luck-module.s
-tools/luck-templates.s tools/reserve-bootstrap.s tools/reserve-xp.s`.split(/\s+/));
+tools/luck-templates.s tools/reserve-xp.s`.split(/\s+/));
   const whole = new Set(checks.map(row => row.source).filter(value => value.endsWith('.s')).map(value => value.slice(5)));
-  const unused = new Set(['consumables/effects.s', 'promotion/family-menu.s', 'promotion/family-lookup.s', 'shops/producer.s',
-    'shops/consumers.s', 'shops/selection-guard.s', 'tools/goth-retail.s', 'tools/goth-reward.s',
-    'tools/reserve-bootstrap.s', 'tools/chaos-hook.s', 'tools/experience.s',
-    'classes/pak-import.s', 'classes/pak-export.s',
-    'encounters/custom-owners/materializer.s', 'encounters/custom-owners/persuasion.s', 'encounters/custom-owners/retreat.s',
-    'art/body-construction.s', 'art/body-entrance-skip.s', 'art/body-entrance-sticky.s',
-    'art/body-roster-sticky.s', 'art/body-markers.s', 'art/equipment-allocate.s',
-    'art/equipment-image-context.s', 'art/equipment-image-kind.s', 'art/equipment-image.s', 'art/equipment-register.s']);
   const assembly = files(path.join(native, 'game')).filter(file => file.endsWith('.s')).map(file => {
     const relative = path.relative(path.join(native, 'game'), file).replaceAll('\\', '/');
     return {file: 'game/' + relative, sha256: digest(fs.readFileSync(file)),
-      classification: unused.has(relative) ? 'not-selected-by-native-export' : whole.has(relative) ? 'owner-checked-above' :
+      classification: whole.has(relative) ? 'owner-checked-above' :
         fragments.has(relative) ? 'patch-adapter-or-new-module' : 'unclassified'};
   });
   const callSites = files(path.join(native, 'rebuild')).filter(file => file.endsWith('.cpp')).flatMap(file =>
@@ -241,7 +229,7 @@ tools/luck-templates.s tools/reserve-bootstrap.s tools/reserve-xp.s`.split(/\s+/
     fingerprint: state.fingerprint, verifiedAt: state.verifiedAt,
     evidence: {pureOwners: accepted.filter(t => t.sourceClass === 'PURE_C').length,
       hybridOwners: accepted.filter(t => t.sourceClass === 'HYBRID_C').length, authenticatedFiles: authenticated.size},
-    scope: 'Native export owner catalogs, game/status-rule instruction emitters, artwork adapters, affinity/persuasion lookups, tool/animation/capacity/Pak extension hooks, bundled assembly census and rebuild assembleOwner call sites. Excludes Editor-Old. Whole-owner gaps, partial C-covered adapters and extension hooks are reported separately; --require-clean includes all three, while --require-whole-owners retains the narrower historical gate. Static selection audit, not a ROM execution test or a semantic replacement proof.',
+    scope: 'Native export owner catalogs, game/status-rule instruction emitters, artwork adapters, affinity/persuasion lookups, tool/animation/capacity/Pak extension hooks, bundled assembly census and rebuild assembleOwner call sites. Whole-owner gaps, partial C-covered adapters and extension hooks are reported separately; --require-clean includes all three, while --require-whole-owners retains the narrower historical gate. Static selection audit, not a ROM execution test or a semantic replacement proof.',
     gaps, partialWithC, hooksWithC, checks, assembly, callSites, deferredGroups, highAttackReferences, unclassifiedAssembly: unknown};
   if (json) console.log(JSON.stringify(result, null, 2));
   else {

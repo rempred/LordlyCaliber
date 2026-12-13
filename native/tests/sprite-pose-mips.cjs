@@ -1,10 +1,9 @@
 'use strict';
+const resources=require('./support/resources.cjs');
 // Original 2D sequencer and counted decoder. Resource registry and audio sink
 // are controlled; all record writes and sound-table selection execute in MIPS.
-const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm'),assert=require('node:assert/strict');
+const fs=require('node:fs'),assert=require('node:assert/strict');
 const {Mips}=require('./support/mips-interpreter.cjs');
-const root=path.resolve(__dirname,'../..');global.window=global;global.OB64={};
-for(const file of ['art.js','cutscene-data.js'])vm.runInThisContext(fs.readFileSync(path.join(root,file),'utf8'));
 const rom=fs.readFileSync(process.argv[2]);if(rom.readUInt32BE(0)===0x37804012)rom.swap16();
 const m=new Mips();m.ram=new Uint8Array(0x400000);
 const delta=0x8022efb0-0x29e7e0,sprite=0x80300010,program=0x80310010,sp=0x803ffe00;
@@ -31,9 +30,9 @@ function run(bank,state,data,x,y,ticks=24){
  return {bank,state,initial:initial.toString('hex'),calls};
 }
 const rows=[];
-for(const source of OB64.cutsceneData.actorArtSources){
+for(const source of resources.actorBanks(rom)){
  const key=rom.readUInt32BE(source.descriptorKey+0x594284+4);
- const data=Buffer.from(OB64.art.readCompressedResource(rom,key).decoded);
+ const data=resources.decoded(rom,key);
  const count=data.readUInt32BE(0)/4;
  for(let state=0;state<count;state++)rows.push(run(source.bank,state,data,123,-47));
 }

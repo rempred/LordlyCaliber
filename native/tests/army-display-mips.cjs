@@ -4,12 +4,6 @@
 const fs=require('node:fs'),assert=require('node:assert/strict');
 const {Mips}=require('./support/mips-interpreter.cjs');
 const rom=fs.readFileSync(process.argv[2]);if(rom.readUInt32BE(0)===0x37804012)rom.swap16();
-if(process.argv.includes('--previous')){
- const vm=require('node:vm'),path=require('node:path'),c={};c.window=c;vm.createContext(c);
- vm.runInContext(fs.readFileSync(path.resolve(__dirname,'../../native-rebuild-data.js'),'utf8'),c);
- for(const p of c.OB64_NATIVE_REBUILD_DATA.payload.phase3.components)
-  if(['tool.character-card-luck','tool.chaos-frame-counter'].includes(p.owner))Buffer.from(p.dataHex,'hex').copy(rom,p.romStart);
-}
 const bytes=(m,a,n)=>Buffer.from(m.ram.slice(m.phys(a),m.phys(a)+n));
 const sp=0x807ffe00,dl=0x80270000,member=0x80350000;
 // Sample the emitted CI4 rectangles as individual pixels, including palette

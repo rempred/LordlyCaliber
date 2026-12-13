@@ -361,7 +361,8 @@ if(process.argv[3]) {
     sourceBuiltBootAndHeapResets:true,instructionCacheEnd:codeEnd.toString(16),scope:'actual candidate instructions in isolated 4 MiB RAM'}));
 }
 const live=new Map(),recordBuffer=0x80370000,summaryBuffer=0x8037F000,compressionWork=0x803a0000;
-const compressionWorkBytes=20224+0x4b08+2*(4096+0x4b08);
+// The C commit buffer holds the physical suspend slot plus the LZSS index.
+const compressionWorkBytes=(0x7ff0-0x30f0)+2*(4096+0x4b08);
 let failAllocationSize=0;
 m.trap(0x80070F30,c=>{
   const size=c.get('a0');if(size===failAllocationSize){c.set('v0',0);return;}

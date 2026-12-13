@@ -34,12 +34,10 @@ The field overlay is ROM `0xEBBB0..0xF9FF0` to RAM
 ROM `0xE48F0..0xEBBB0` to RAM `0x80197B70..0x8019EE30`, delta `0x800B3280`.
 Neither uses the early-boot mapping.
 
-`tools/generate-battlefield-materials.cjs` executes original material helpers
-in the isolated MIPS test interpreter. Its generated
-`game/scenarios/field-materials.json` contains commands and resource references,
-not artwork. Textures and geometry come from the loaded ROM. The application
-requires no parent repository, browser runtime or Decomp checkout. Regeneration
-takes the private ROM path as its first argument. The recipes represent stock
+`game/scenarios/field-materials.json` records commands and resource references
+from instruction-level observations of the original material helpers.
+Textures and geometry come from the loaded ROM. The application
+requires no parent repository, browser runtime or Decomp checkout. The recipes represent stock
 helper behavior at animation phase zero.
 
 ## Buildings and editing

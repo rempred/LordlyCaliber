@@ -1,18 +1,16 @@
 'use strict';
+const {decodeLz}=require('./support/resources.cjs');
 // Read-only native lookup checks. No console/emulator is started. Resource I/O
 // and release are traps; the world-map ID selection and record scan are retail
 // instructions. Pass a newly exported ROM to cover relocated text as well.
-const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm'),assert=require('node:assert/strict');
+const fs=require('node:fs'),assert=require('node:assert/strict');
 const {Mips}=require('./support/mips-interpreter.cjs');
 const image=fs.readFileSync(process.argv[2]);
 if(image.readUInt32BE(0)===0x37804012)image.swap16();
 assert.equal(image.readUInt32BE(0),0x80371240);
-const parser=fs.readFileSync(path.resolve(__dirname,'../../parsers.js'),'utf8');
-const begin=parser.indexOf('OB64.lzssDecode = function'),end=parser.indexOf('\n};',begin)+3,codec={OB64:{}};
-vm.runInNewContext(parser.slice(begin,end),codec);
 const key=image.readUInt32BE(0x66d78),at=0x594280+key;
 assert.ok(at+image.readUInt32BE(at)+4<=image.length);
-const text=Buffer.from(codec.OB64.lzssDecode(image,at+8,image.readUInt32BE(at+4)).output);
+const text=Buffer.from(decodeLz(image,at+8,image.readUInt32BE(at+4)));
 const rows=[];for(let start=0;start<text.length;){const end=text.indexOf('\r\n',start);assert.ok(end>=start);rows.push(text.subarray(start,end));start=end+2;}
 assert.equal(rows.length,48);
 function machine(){

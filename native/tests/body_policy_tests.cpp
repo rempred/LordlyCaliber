@@ -316,7 +316,7 @@ class BodyPolicyTests : public QObject {
             QFAIL(e.what());
         }
     }
-    void upgradeEquipmentOnlyExport() {
+    void equipmentAndBodyPolicyExport() {
         const auto path = qEnvironmentVariable("LORDLY_TEST_ROM"),
                    tools = qEnvironmentVariable("LORDLY_N64_TOOLCHAIN");
         if (path.isEmpty() || tools.isEmpty())
@@ -325,44 +325,11 @@ class BodyPolicyTests : public QObject {
             auto original = Project::fromRom(Rom::open(path));
             original.appendClass(57, "Equipment policy");
             QTemporaryDir work;
-            auto legacy = rebuild(original, tools, work.path()).image;
-            QCOMPARE(u32(legacy, AnimationRoutes::descriptorOffset + 8), 3U);
-            // Reconstruct the actual previous exporter using its retained sources,
-            // on top of retail complete owners, rather than forging a new header.
-            Compiler compiler(tools);
-            for (const auto &o : BodyVisualPolicyImage::owners(false)) {
-                const int at = o["start"].toInt(), n = o["size"].toInt();
-                legacy.replace(at, n, original.rom().bytes().mid(at, n));
-                for (const auto &v : o["tables"].toArray()) {
-                    const auto t = v.toObject();
-                    const int at = t["start"].toInt(), n = t["size"].toInt();
-                    legacy.replace(at, n, original.rom().bytes().mid(at, n));
-                }
-            }
-            for (const auto &b : BodyVisualPolicyImage::blocks()) {
-                QFile file(":/game/art/" + QString::fromLatin1(b.source) + ".s");
-                QVERIFY(file.open(QIODevice::ReadOnly));
-                const auto code = compiler.assembleOwner(".equ LC_POLICY_BACK,512\n" + file.readAll(),
-                    work.path(), "legacy_" + QString::fromLatin1(b.source),
-                    quint32(0x801bdb70 + b.offset - 0x201000), {{"lc_image_join", 0x801c2fc4}}, true);
-                QCOMPARE(code.size(), b.size);
-                legacy.replace(b.offset, b.size, code);
-            }
-            put32(legacy, BodyVisualPolicyImage::descriptorOffset + 8, 1);
-            legacy.replace(BodyVisualPolicyImage::descriptorOffset + 80, 16, QByteArray(16, 0));
-            // Version-three exports before body policies used zero padding here.
-            // Recreate that valid prior owner, retaining its actual 60-byte selector.
-            legacy.replace(0x2076a8 + 60, 72, QByteArray(72, 0));
-            legacy.replace(
-                BodyVisualPolicyImage::descriptorOffset + 48, 32,
-                QByteArray::fromHex(sha256(BodyVisualPolicyImage::code(Rom::fromBytes(legacy)))));
-            auto corrupt = legacy;
-            corrupt[0x206340] ^= 1; // Outside every old fragment: full-owner validation matters.
-            auto foreign = Project::fromRom(Rom::fromBytes(corrupt));
-            QVERIFY_THROWS_EXCEPTION(Error, foreign.loadAnimationRoutes());
-            auto project = Project::fromRom(Rom::fromBytes(legacy));
+            const auto archive = work.filePath("equipment.lcproject");
+            original.saveArchive(archive);
+            auto project = Project::fromRom(Rom::open(path));
+            project.applyManifest(Project::readProject(archive));
             project.loadAnimationRoutes();
-            QVERIFY(!project.animationRoutes()->hasBodyPolicies());
             QCOMPARE(project.animationRoutes()->entry(165).equipmentArt, qint16(2));
             QVERIFY(project.animationRoutes()->entry(135).fixedPose);
             QCOMPARE(project.animationRoutes()->entry(135).construction, 1);
@@ -373,16 +340,20 @@ class BodyPolicyTests : public QObject {
             QCOMPARE(u32(built.image, PoseRuntimeImage::descriptorOffset + 24), 1U);
             QVERIFY(built.image.mid(0x2076a8 + 68, 44) != QByteArray(44, 0));
             QTemporaryDir candidates(
-                QFileInfo(path).dir().filePath("Test ROMs/native-body-policy-upgrade-XXXXXX"));
+                QFileInfo(path).dir().filePath("Test ROMs/native-body-policy-combined-XXXXXX"));
             QVERIFY(candidates.isValid());
             candidates.setAutoRemove(false);
             const auto output = candidates.filePath(QFileInfo(path).fileName());
             exportRom(project, built, output);
             auto reopened = Project::fromRom(Rom::open(output));
+            auto corrupt = built.image;
+            corrupt[0x206340] ^= 1;
+            auto foreign = Project::fromRom(Rom::fromBytes(corrupt));
+            QVERIFY_THROWS_EXCEPTION(Error, foreign.loadAnimationRoutes());
             QCOMPARE(reopened.bodyAnimationData()->routes().entry(clone).construction, 1);
             QCOMPARE(reopened.bodyAnimationData()->routes().entry(165).equipmentArt, qint16(2));
             QCOMPARE(rebuild(reopened, tools, work.path()).image, built.image);
-            qInfo().noquote() << "Body policy upgrade candidate:" << output;
+            qInfo().noquote() << "Combined body policy candidate:" << output;
         } catch (const Error &e) {
             QFAIL(e.what());
         }

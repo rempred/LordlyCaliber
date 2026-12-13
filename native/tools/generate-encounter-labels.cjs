@@ -35,7 +35,7 @@ for(let key=0;key<=61;key++){
 // slots have zero 12-byte descriptors at z64 0x13C550 + 12*key and select
 // the default eset0_00.bin at 0x654A0 + 9*key + 8. Keep their titles and access,
 // but distinguish them from the real story variants. See docs/architecture.md.
-// The browser editor's curated DEV_KEYS also includes special/internal 54/63/64.
+// The native catalog also marks special/internal 54/63/64.
 // Joe uses "Dev Key" for this entire group, not a claim about developer intent.
 const devKeys=[10,22,35,54,62,63,64];
 const notes={};
@@ -112,6 +112,6 @@ notes[22]+=' The known Grim Path story branches use keys 20 and 21; a third play
 const output=path.join(__dirname,'../game/encounters/labels.json');
 fs.mkdirSync(path.dirname(output),{recursive:true});
 fs.writeFileSync(output,JSON.stringify({generator:'native/tools/generate-encounter-labels.cjs',
-  input:'Verified native/game/encounters/entry-titles.json titles, parent wiki/runtime-key-branch-labels.json branch annotations and wiki/scenario-map-calibration.json map names; Dev Keys follow browser editor/scenario.js classification and US Rev 0 placeholder descriptors (see native/docs/architecture.md)',
+  input:'Verified native/game/encounters/entry-titles.json titles, parent wiki/runtime-key-branch-labels.json branch annotations and wiki/scenario-map-calibration.json map names; Dev Keys include internal slots and US Rev 0 placeholder descriptors (see native/docs/architecture.md)',
   titles,mapNames,annotations,notes,devKeys,labels},null,2)+'\n');
 console.log(`Generated ${Object.keys(labels).length} encounter navigation labels`);

@@ -435,20 +435,12 @@ class EventTests : public QObject {
             QSKIP("Private ROM required");
         try {
             const auto rom = Rom::open(path);
-            QTemporaryDir work;
-            QProcess generator;
-            generator.start("node", {QFINDTESTDATA("browser-event-rows.cjs"), path,
-                                     work.filePath("rows.json")});
-            QVERIFY(generator.waitForFinished(30000));
-            QVERIFY2(generator.exitCode() == 0, generator.readAllStandardError().constData());
-            QFile input(work.filePath("rows.json"));
-            QVERIFY(input.open(QIODevice::ReadOnly));
-            const auto rows = QJsonDocument::fromJson(input.readAll()).object()["rows"].toArray();
+            QSet<int> rows;
+            for (const auto &site : SceneEvents::sites())
+                rows.insert(site.row);
             QCOMPARE(SceneEvents::sites().size(), 1998);
             int shortCount = 0, checked = 0;
-            for (const auto value : rows) {
-                const auto row = value.toObject();
-                const auto index = row["row"].toInt();
+            for (const int index : rows) {
                 const auto retail = SceneEvents::retailRow(rom, index);
                 QMap<QString, int> high, low;
                 for (const auto &site : SceneEvents::sites())
@@ -458,8 +450,14 @@ class EventTests : public QObject {
                         shortCount += site.shortForm;
                         ++checked;
                     }
-                QCOMPARE(SceneEvents::bindRow(retail, index, high),
-                         QByteArray::fromHex(row["high"].toString().toLatin1()));
+                const auto expanded = SceneEvents::bindRow(retail, index, high);
+                for (auto it = high.begin(); it != high.end();) {
+                    if (SceneEvents::site(it.key()).selector == 319)
+                        it = high.erase(it);
+                    else
+                        ++it;
+                }
+                QCOMPARE(SceneEvents::discoverRow(retail, expanded, index), high);
                 const auto direct = SceneEvents::bindRow(retail, index, low);
                 QCOMPARE(direct.size(), retail.size());
                 auto changedLow = low;
@@ -470,9 +468,6 @@ class EventTests : public QObject {
                         ++it;
                 }
                 QCOMPARE(SceneEvents::discoverRow(retail, direct, index), changedLow);
-                QCOMPARE(SceneEvents::discoverRow(
-                             retail, QByteArray::fromHex(row["low"].toString().toLatin1()), index),
-                         changedLow);
                 auto damaged = direct;
                 damaged[0] ^= 1;
                 QVERIFY_THROWS_EXCEPTION(Error, SceneEvents::discoverRow(retail, damaged, index));
