@@ -30,22 +30,29 @@ takes a qualified fit report and an output path.
 
 ## Complete accepted library
 
-`accepted/library/` contains the full accepted C and hybrid-C set, with its companion
-sources and headers. `accepted/library-imports.json` identifies the version,
-original owners and function bodies. It is separate from the smaller historical
-imports used by active adaptations: updating available source does not silently
-change those implementations. The interest report supports `--all` and searches
-the full library by symbol or source name. `accepted/rom-owners.json` now qualifies
-the entire library for a C-built ROM baseline; exports retain modified regions.
-See the library README for scope.
+The verified OB64 Decomp revision `1b263e04` supplies 4,795 accepted C and
+hybrid-C targets in 1,208 source and header files. The 343 grouped translation
+units (TUs) each compile as a whole. `accepted/library-imports.json` records
+the source hashes, dependencies and member symbols under `accepted/library/`.
+Use `decomp-interest.cjs --all` to look up a symbol or source file.
 
-## Accepted combat resolution batch — 2026-10-11
+`accepted/rom-owners.json` identifies 848 KMC producers for 4,771 targets.
+The build checks their compiled bytes and embeds 5,145 ROM blocks. The other
+24 targets are IDO C and math functions. Their source remains available for
+inspection. The baseline omits their 24 code regions and nine auxiliary
+regions, leaving those bytes in the input ROM untouched. Export counts a
+region as modified only when an embedded block differs from the input.
+
+Standalone adaptations keep their own entry points and historical baselines.
+The effect preview selects its members through `accepted/effect-owners.json`.
+
+## Accepted combat resolution batch - 2026-10-11
 
 The complete seven-function W7 action-resolution wave is imported from accepted
 Decomp commit `3b14cb65416a27e1167feeaf56337a41e735e48e`, CURRENT `B72EB182...`,
 verified at 19:55 UTC with a passing final independent structural review. The
-library now contains 795 pure-C owners and 836 compiler-recorded functions.
-All previously imported sources and dependencies remain unchanged.
+library at that revision contained 795 pure-C owners and 836 compiler-recorded functions.
+That refresh preserved the previously imported sources and dependencies.
 
 These seven original C sources are available for future combat consumers; they
 do not replace the editor's current combat behavior or alter ROM export. In
@@ -56,7 +63,7 @@ The interest catalog records this wave as imported, separate from active
 portable adaptations. Decomp's reviewed tooling changes are not copied into
 the editor's build tools.
 
-## Accepted movement and combat batch — 2026-10-11
+## Accepted movement and combat batch - 2026-10-11
 
 The earlier 15:51 UTC library contained 788 accepted pure-C owners and 829
 compiler-recorded functions. That refresh added 30 functions and updated nine existing
@@ -113,7 +120,7 @@ The stock function and selection guard share the original 432-byte owner
 function and its inventory relocation.
 
 `army/character.c` adapts `func_0004501C`, `character_apply_level_up` and their seven item
-growth getters into the PC engine. Save recruitment now offers levels 1–99 for
+growth getters into the PC engine. Save recruitment now offers levels 1 to 99 for
 both reserve characters and new squad leaders. It uses the project's class and
 item tables, growth-class transitions, randomized growth, default equipment,
 999 stat caps and the initializer's final HP/luck reset. The game uses the same

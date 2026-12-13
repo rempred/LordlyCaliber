@@ -12,8 +12,8 @@ int battle_actor_has_flag_12(void *record);
 int battle_actor_secondary_class_is_45_to_48(void *record);
 int battle_actor_has_flag_5(void *record);
 int battle_actor_has_flag_4(void *record);
-int func_0020C3B4(void *record);
-int func_0020D6F8(void *first, void *second);
-int func_002340EC(void *record);
+int battle_actor_has_equipment_category_14_or_15(void *record);
+int battle_formation_compare_columns_by_side(void *first, void *second);
+int battle_select_target_by_recoverable_hp_ratio(void *record);
 
 #endif

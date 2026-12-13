@@ -28,11 +28,11 @@ extern char D_801E675C[];
 #define FLEE_FORMAT (D_801E675C + 0x10)
 
 extern void func_0021EAF0(TerminalBridgeState *state);
-extern void func_001F2E48(s8 *text, s32 side);
+extern void battle_show_message(s8 *text, s32 side);
 extern float func_001FF7EC(s16 x, s16 z);
-extern float func_002016F4(s32 source_art, s32 owner_context);
+extern float battle_art_get_movement_speed_1(s32 source_art, s32 owner_context);
 extern void battle_build_command_stream(void);
-extern void func_0020BD5C(s32 selector);
+extern void battle_dispatch_state_selector(s32 selector);
 extern void battle_roster_write_back_members(void);
 extern void *resource_alloc(u32 bytes);
 extern void *resource_free(void *resource);
@@ -53,7 +53,7 @@ void func_0021A5C8(void)
         BattleRosterRecord *lead = (BattleRosterRecord *)battle_roster_find_first_side_one();
         sprintf((char *)message, FLEE_FORMAT, class_get_name(lead->primary_class_id.bytes.low,
                                                            lead->secondary_class_id.bytes.low));
-        func_001F2E48(message, 0);
+        battle_show_message(message, 0);
         SCENE->slot_6050.phase_ticks = 60;
         SCENE->phase_timer++;
         break;
@@ -120,7 +120,7 @@ void func_0021A5C8(void)
             }
             if ((s16)((BattleChild *)actor->primary_children[0])->pose.field_04 == 11) {
                 u32 moved_count = 0;
-                s32 distance = (s32)(func_002016F4(actor->primary_class_id.word,
+                s32 distance = (s32)(battle_art_get_movement_speed_1(actor->primary_class_id.word,
                                                     actor->secondary_class_id.word) / 2.0f);
 
                 child_slot = actor->primary_children;
@@ -171,6 +171,6 @@ move_child:
         SCENE->field_56C0 = snapshot->field_56C0;
         resource_free(snapshot);
         battle_roster_write_back_members();
-        func_0020BD5C(1);
+        battle_dispatch_state_selector(1);
     }
 }

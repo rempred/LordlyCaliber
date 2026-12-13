@@ -9,45 +9,45 @@
 #define MEMBER(base) (SQUAD(base).members[H(base, 0x19A)])
 
 extern u8 D_801939D5;
-void func_000b4a70(s32 message);
+void army_org_show_message(s32 message);
 void func_000BA2C0(s32 type, s32 mode);
 void army_org_compact_squad_order(void);
 void army_org_compact_legion_order(void);
-void func_000b8a94(void);
-s32 func_000b94b0(u16 kind, u8 mode, ArmyOrgWindowCallback draw, s16 x, s16 y, s16 w, s16 h);
-void func_0009a8bc(s32 first, s32 window, u8 alternate);
-void func_000b9234(s32 id);
-s32 func_000bfeec(u8 squad, u16 checks, u8 mode);
-void func_000b1f24(u8 first, u8 second);
-void func_000b876c(s16 x, s16 y, s8 enabled);
-void func_000c8afc(s32 squad);
-s32 func_000b246c(void);
-void func_000c8438(u8 squad);
+void army_org_create_selection_panel(void);
+s32 army_org_create_window(u16 kind, u8 mode, ArmyOrgWindowCallback draw, s16 x, s16 y, s16 w, s16 h);
+void army_org_draw_squad_formation_preview(s32 first, s32 window, u8 alternate);
+void army_org_close_window_by_id(s32 id);
+s32 army_org_check_squad_selection(u8 squad, u16 checks, u8 mode);
+void army_org_update_primary_selection(u8 first, u8 second);
+void army_org_set_direction_cursor(s16 x, s16 y, s8 enabled);
+void army_org_move_formation_cursor(s32 squad);
+s32 army_org_read_menu_direction(void);
+void army_org_update_squad_slot_marker(u8 squad);
 void func_000c4a40(void *buffer, s32 mode);
-void func_000b4bb8(void);
+void army_org_reset_menu_after_action(void);
 
-u16 func_000c0a30(u8 list, u16 checks, u8 mode);
+u16 army_org_update_selection_list_flags(u8 list, u16 checks, u8 mode);
 s32 army_org_find_squad_legion(s32 squad);
-u16 func_000bacec(void);
+u16 army_org_build_independent_squad_list(void);
 struct ListMenu;
-void func_000ba790(struct ListMenu *menu);
+void army_org_normalize_list_cursor(struct ListMenu *menu);
 
-void func_000bc828(s32 clear, s32 set);
-void func_000c8858(u16 squad);
-void func_000b89ec(void);
-void func_000d43d4(void);
-void func_000a0560(s32 first, s32 window, u8 alternate);
-u8 *func_000b8e70(s32 id);
-void func_000b4700(s16 *x, s16 *y, s16 *right, s16 *bottom);
-void func_000b90e4(u8 *slot, ArmyOrgWindowCallback draw, s32 x, s32 y, s32 right, s32 bottom);
-u8 func_000c27bc(u8 *message);
-void func_000b7c7c(u16 squad, u16 slot, u16 replacement);
+void army_org_clear_squad_flags(s32 clear, s32 set);
+void army_org_refresh_formation_menu_marker(u16 squad);
+void army_org_show_member_comparison_panels(void);
+void army_org_init_member_removal_cursor(void);
+void army_org_draw_selection_summary(s32 first, s32 window, u8 alternate);
+u8 *army_org_find_window(s32 id);
+void army_org_get_selection_panel_bounds(s16 *x, s16 *y, s16 *right, s16 *bottom);
+void army_org_transition_window_callback(u8 *slot, ArmyOrgWindowCallback draw, s32 x, s32 y, s32 right, s32 bottom);
+u8 army_org_check_formation_action(u8 *message);
+void army_org_apply_squad_member_edit(u16 squad, u16 slot, u16 replacement);
 s32 func_000bd26c(s32 legion);
-s32 func_000bd318(s32 legion);
-s32 func_000b3448(u16 squad);
-void func_000b851c(u16 squad);
-void func_000b6eac(u8 *row);
-void func_000badd4(void);
+s32 army_org_calc_legion_field_0b(s32 legion);
+s32 army_org_count_occupied_formation_slots(u16 squad);
+void army_org_reset_squad_slots(u16 squad);
+void army_org_trim_legion_to_commander_capacity(u8 *row);
+void army_org_build_legion_list(void);
 
 void func_000d4400(void)
 {
@@ -63,7 +63,7 @@ void func_000d4400(void)
     switch (PHASE(WORK)) {
     case 0:
         PHASE(WORK)++;
-        func_000b4a70(0x5000C);
+        army_org_show_message(0x5000C);
         break;
     case 1: {
         u8 *menu = WORK;
@@ -88,13 +88,13 @@ void func_000d4400(void)
     }
         /* fall through */
     case 2:
-        func_000b8a94();
-        func_000b94b0(0x12, 10, func_0009a8bc, 24, 169, 180, 224);
+        army_org_create_selection_panel();
+        army_org_create_window(0x12, 10, army_org_draw_squad_formation_preview, 24, 169, 180, 224);
         PHASE(WORK)++;
-        func_000ae30c(10, 0, 0);
+        army_org_push_menu_state(10, 0, 0);
         break;
     case 3:
-        func_000c0a30(1, 9, 0);
+        army_org_update_selection_list_flags(1, 9, 0);
         PHASE(WORK)++;
         break;
     case 4: {
@@ -105,35 +105,35 @@ void func_000d4400(void)
             if (H(menu, 0x18C) < 0x80) {
                 D_801939D5 = H(menu, 0x18C);
                 func_000c4a40(menu + 0x610, 2);
-                func_000ae30c(13, 1, 0);
+                army_org_push_menu_state(13, 1, 0);
             } else {
                 army_org_play_sound_effect(7);
             }
         } else if (buttons & 0x4000) {
             army_org_play_sound_effect(1);
-            func_000bc828(0x80, 2);
-            func_000b9234(0x12);
+            army_org_clear_squad_flags(0x80, 2);
+            army_org_close_window_by_id(0x12);
             PHASE(WORK) = 99;
-            func_000ae30c(10, 0, 0);
+            army_org_push_menu_state(10, 0, 0);
         } else if (buttons & 0x8000) {
-            switch (func_000bfeec((u8)H(WORK, 0x18C), 9, 0)) {
+            switch (army_org_check_squad_selection((u8)H(WORK, 0x18C), 9, 0)) {
             case -1:
                 army_org_play_sound_effect(6);
                 PHASE(WORK)++;
                 if (WORK[0x9E]) {
                     WORK[0x9E] = 0;
-                    func_000b4a70(0x50002);
+                    army_org_show_message(0x50002);
                 }
                 break;
             case 1:
-                func_000b4a70(0x40056);
+                army_org_show_message(0x40056);
                 break;
             case 4:
                 army_org_play_sound_effect(7);
                 break;
             }
         } else {
-            func_000b1f24(0, 0);
+            army_org_update_primary_selection(0, 0);
         }
         break;
     }
@@ -145,45 +145,45 @@ void func_000d4400(void)
         H(active, 0x19A) = 4;
         input[0x9A] = 1;
         H(WORK, 0xA4) |= 0x200;
-        func_000b876c(282, 180, 1);
+        army_org_set_direction_cursor(282, 180, 1);
         effect = WORK;
         effect[0x10B9] = 2;
         effect = WORK;
         *(s32 *)(effect + 0x10BC) = 777;
         H(effect, 0x10C6) = 1;
-        func_000c8858(H(effect, 0x18C));
+        army_org_refresh_formation_menu_marker(H(effect, 0x18C));
         WORK[0xA2] = 1;
-        func_000b89ec();
-        *(void (**)(void))(WORK + 0x128) = func_000d43d4;
+        army_org_show_member_comparison_panels();
+        *(void (**)(void))(WORK + 0x128) = army_org_init_member_removal_cursor;
         PHASE(WORK)++;
-        func_000ae30c(10, 0, 2);
+        army_org_push_menu_state(10, 0, 2);
         break;
     }
     case 6:
         buttons = D_800E8100;
         if (buttons & 0x1000) {
             func_000c4a40(WORK + 0x610, 10);
-            func_000ae30c(13, 1, 0);
+            army_org_push_menu_state(13, 1, 0);
         } else if (buttons & 0x4000) {
             army_org_play_sound_effect(1);
             WORK[0x9A] = 0;
-            func_000b876c(0, 0, 0);
+            army_org_set_direction_cursor(0, 0, 0);
             H(WORK, 0x10C6) = 0;
             WORK[0x14D] = 2;
-            window = func_000b8e70(0);
-            func_000b4700(&left, &top, &right, &bottom);
-            func_000b9234(2);
-            func_000b90e4(window, func_000a0560, left, top, right, bottom);
+            window = army_org_find_window(0);
+            army_org_get_selection_panel_bounds(&left, &top, &right, &bottom);
+            army_org_close_window_by_id(2);
+            army_org_transition_window_callback(window, army_org_draw_selection_summary, left, top, right, bottom);
             H(WORK, 0x182) = 3;
             PHASE(WORK) = 3;
-            func_000ae30c(10, 0, 0);
+            army_org_push_menu_state(10, 0, 0);
         } else if (buttons & 0x8000) {
-            switch (func_000bfeec(H(WORK, 0x18C), 9, 0)) {
+            switch (army_org_check_squad_selection(H(WORK, 0x18C), 9, 0)) {
             case -1:
                 message = 0;
-                if (!func_000c27bc(&message)) {
+                if (!army_org_check_formation_action(&message)) {
                     if (message) {
-                        func_000b4a70(message | 0x40000);
+                        army_org_show_message(message | 0x40000);
                     } else {
                         army_org_play_sound_effect(7);
                     }
@@ -192,17 +192,17 @@ void func_000d4400(void)
                 }
                 break;
             case 1:
-                func_000b4a70(0x40056);
+                army_org_show_message(0x40056);
                 break;
             case 4:
                 army_org_play_sound_effect(7);
                 break;
             }
         } else {
-            func_000c8afc(H(WORK, 0x18C));
-            if (func_000b246c() < 0) {
-                func_000b1f24(0, 1);
-                func_000c8438(H(WORK, 0x18C));
+            army_org_move_formation_cursor(H(WORK, 0x18C));
+            if (army_org_read_menu_direction() < 0) {
+                army_org_update_primary_selection(0, 1);
+                army_org_update_squad_slot_marker(H(WORK, 0x18C));
                 if (H(WORK, 0x18C) >= 0x80) {
                     H(WORK, 0x18A) = ARMY_ORG_EMPTY_SLOT;
                 } else {
@@ -225,13 +225,13 @@ void func_000d4400(void)
                 u8 assigned_legion = (u8)army_org_find_squad_legion((u8)squad);
                 if (ARMY_ORG_WORKSPACE->legions[assigned_legion].squads[0] == H(WORK, 0x18C)) {
                     PHASE(WORK)++;
-                    func_000b4a70(0x4002B);
+                    army_org_show_message(0x4002B);
                     warned++;
                 }
             }
             if (!warned) {
                 PHASE(WORK)++;
-                func_000b4a70(0x4002C);
+                army_org_show_message(0x4002C);
             }
         } else {
             if (member >= 100 && (u8)army_org_is_legion_commander_squad((u8)squad)) {
@@ -239,7 +239,7 @@ void func_000d4400(void)
                 u8 count = ((ArmyOrgWorkspace *)current)->legions[(u8)army_org_find_squad_legion((u8)H(current, 0x18C))].count;
                 if (count == army_org_count_squad_soldier_slots(H(WORK, 0x18C)) + 1) {
                     PHASE(WORK)++;
-                    func_000b4a70(0x40054);
+                    army_org_show_message(0x40054);
                     break;
                 }
             }
@@ -250,18 +250,18 @@ void func_000d4400(void)
                 warned++;
                 legion_id = (u8)army_org_find_squad_legion((u8)H(WORK, 0x18C));
             }
-            func_000b7c7c(H(WORK, 0x18C), H(WORK, 0x19A), 0);
+            army_org_apply_squad_member_edit(H(WORK, 0x18C), H(WORK, 0x19A), 0);
             if (warned) {
                 ArmyOrgLegion *legion;
                 legion = &ARMY_ORG_WORKSPACE->legions[legion_id];
                 legion->field_0A = func_000bd26c(legion_id);
-                legion->field_0B = func_000bd318(legion_id);
+                legion->field_0B = army_org_calc_legion_field_0b(legion_id);
                 legion->capacity = army_org_count_squad_soldier_slots(legion->squads[0]) + 1;
             }
-            if (!func_000b3448(H(WORK, 0x18C))) {
-                func_000b851c(H(WORK, 0x18C));
-                func_000bacec();
-                func_000ba790((struct ListMenu *)(WORK + 0x134));
+            if (!army_org_count_occupied_formation_slots(H(WORK, 0x18C))) {
+                army_org_reset_squad_slots(H(WORK, 0x18C));
+                army_org_build_independent_squad_list();
+                army_org_normalize_list_cursor((struct ListMenu *)(WORK + 0x134));
                 WORK[0x9A] = 0;
                 H(WORK, 0x10C6) = 0;
                 PHASE(WORK) = 3;
@@ -274,23 +274,23 @@ void func_000d4400(void)
     case 8:
         if (!WORK[0x9B]) {
             u8 *menu;
-            func_000b7c7c(H(WORK, 0x18C), H(WORK, 0x19A), 0);
-            if (func_000b3448(H(WORK, 0x18C)) && (u8)army_org_is_legion_commander_squad((u8)H(WORK, 0x18C))) {
+            army_org_apply_squad_member_edit(H(WORK, 0x18C), H(WORK, 0x19A), 0);
+            if (army_org_count_occupied_formation_slots(H(WORK, 0x18C)) && (u8)army_org_is_legion_commander_squad((u8)H(WORK, 0x18C))) {
                 legion_id = (u8)army_org_find_squad_legion((u8)H(WORK, 0x18C));
                 legion = &ARMY_ORG_WORKSPACE->legions[legion_id];
                 if (army_org_count_squad_soldier_slots(H(WORK, 0x18C)) + 1 < legion->count) {
                     legion->capacity = army_org_count_squad_soldier_slots(H(WORK, 0x18C)) + 1;
-                    func_000b6eac((u8 *)legion);
+                    army_org_trim_legion_to_commander_capacity((u8 *)legion);
                     legion->field_0A = func_000bd26c(legion_id);
-                    legion->field_0B = func_000bd318(legion_id);
-                    func_000bacec();
+                    legion->field_0B = army_org_calc_legion_field_0b(legion_id);
+                    army_org_build_independent_squad_list();
                 }
             }
             army_org_compact_squad_order();
             army_org_compact_legion_order();
-            func_000badd4();
-            func_000bacec();
-            func_000ba790((struct ListMenu *)(WORK + 0x134));
+            army_org_build_legion_list();
+            army_org_build_independent_squad_list();
+            army_org_normalize_list_cursor((struct ListMenu *)(WORK + 0x134));
             {
                 u8 *display, *current;
                 u16 top;
@@ -306,20 +306,20 @@ void func_000d4400(void)
                 H(current, 0x130) = 12;
                 current[0x97] = 1;
             }
-            window = func_000b8e70(0);
-            func_000b4700(&saved_left, &saved_top, &saved_right, &saved_bottom);
-            func_000b9234(2);
-            func_000b90e4(window, func_000a0560, saved_left, saved_top, saved_right, saved_bottom);
-            func_000b876c(0, 0, 0);
+            window = army_org_find_window(0);
+            army_org_get_selection_panel_bounds(&saved_left, &saved_top, &saved_right, &saved_bottom);
+            army_org_close_window_by_id(2);
+            army_org_transition_window_callback(window, army_org_draw_selection_summary, saved_left, saved_top, saved_right, saved_bottom);
+            army_org_set_direction_cursor(0, 0, 0);
             PHASE(WORK) = 3;
-            func_000ae30c(10, 0, 0);
+            army_org_push_menu_state(10, 0, 0);
         } else {
             PHASE(WORK) = 6;
         }
         break;
     case 99:
         H(WORK, 0xA4) &= ~0x200;
-        func_000b4bb8();
+        army_org_reset_menu_after_action();
         break;
     }
 }

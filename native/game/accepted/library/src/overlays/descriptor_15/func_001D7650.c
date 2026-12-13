@@ -1,7 +1,7 @@
 #include "game/descriptor_15_image.h"
 #include "game/combat_draw_commands.h"
 extern u8 D_801B8388[];
-u32 func_001CE114(s32, u32, s32);
+u32 campaign_image_pixel_bytes(s32, u32, s32);
 typedef struct {
     u8 *img;
     s16 vis;
@@ -20,9 +20,9 @@ void func_001D7650(Spr1D47 *s) {
         g_display_list_cursor = g + 1;
     }
     if (s->img[3] == 0) {
-        { CombatDrawCommand *_p = g_display_list_cursor++; _p->first = 0xFD100000; _p->second = (u32)((s)->img + (func_001CE114(0, ((SizeCE *)(s)->img)->w, ((SizeCE *)(s)->img)->h) + 8)); { CombatDrawCommand *_g = g_display_list_cursor++; _g->first = 0xE8000000; _g->second = 0; } { CombatDrawCommand *_g = g_display_list_cursor++; _g->first = 0xF5000100; _g->second = 0x7000000; } { CombatDrawCommand *_g = g_display_list_cursor++; _g->first = 0xE6000000; _g->second = 0; } { CombatDrawCommand *_g = g_display_list_cursor++; _g->first = 0xF0000000; _g->second = 0x703C000; } { CombatDrawCommand *_g = g_display_list_cursor++; _g->first = 0xE7000000; _g->second = 0; } };
+        { CombatDrawCommand *_p = g_display_list_cursor++; _p->first = 0xFD100000; _p->second = (u32)((s)->img + (campaign_image_pixel_bytes(0, ((SizeCE *)(s)->img)->w, ((SizeCE *)(s)->img)->h) + 8)); { CombatDrawCommand *_g = g_display_list_cursor++; _g->first = 0xE8000000; _g->second = 0; } { CombatDrawCommand *_g = g_display_list_cursor++; _g->first = 0xF5000100; _g->second = 0x7000000; } { CombatDrawCommand *_g = g_display_list_cursor++; _g->first = 0xE6000000; _g->second = 0; } { CombatDrawCommand *_g = g_display_list_cursor++; _g->first = 0xF0000000; _g->second = 0x703C000; } { CombatDrawCommand *_g = g_display_list_cursor++; _g->first = 0xE7000000; _g->second = 0; } };
     } else {
-        { CombatDrawCommand *_p = g_display_list_cursor++; _p->first = 0xFD100000; _p->second = (u32)((s)->img + (func_001CE114(1, ((SizeCE *)(s)->img)->w, ((SizeCE *)(s)->img)->h) + 8)); { CombatDrawCommand *_g = g_display_list_cursor++; _g->first = 0xE8000000; _g->second = 0; } { CombatDrawCommand *_g = g_display_list_cursor++; _g->first = 0xF5000100; _g->second = 0x7000000; } { CombatDrawCommand *_g = g_display_list_cursor++; _g->first = 0xE6000000; _g->second = 0; } { CombatDrawCommand *_g = g_display_list_cursor++; _g->first = 0xF0000000; _g->second = 0x73FC000; } { CombatDrawCommand *_g = g_display_list_cursor++; _g->first = 0xE7000000; _g->second = 0; } };
+        { CombatDrawCommand *_p = g_display_list_cursor++; _p->first = 0xFD100000; _p->second = (u32)((s)->img + (campaign_image_pixel_bytes(1, ((SizeCE *)(s)->img)->w, ((SizeCE *)(s)->img)->h) + 8)); { CombatDrawCommand *_g = g_display_list_cursor++; _g->first = 0xE8000000; _g->second = 0; } { CombatDrawCommand *_g = g_display_list_cursor++; _g->first = 0xF5000100; _g->second = 0x7000000; } { CombatDrawCommand *_g = g_display_list_cursor++; _g->first = 0xE6000000; _g->second = 0; } { CombatDrawCommand *_g = g_display_list_cursor++; _g->first = 0xF0000000; _g->second = 0x73FC000; } { CombatDrawCommand *_g = g_display_list_cursor++; _g->first = 0xE7000000; _g->second = 0; } };
     }
     {
         CombatDrawCommand *_g = g_display_list_cursor++;
@@ -35,5 +35,5 @@ void func_001D7650(Spr1D47 *s) {
         g->second = 1;
         g_display_list_cursor = g + 1;
     }
-    func_001CF3AC((SizeCE *)s->img, s->x, s->y);
+    campaign_draw_image((SizeCE *)s->img, s->x, s->y);
 }

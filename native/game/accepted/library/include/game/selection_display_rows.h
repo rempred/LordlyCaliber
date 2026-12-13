@@ -63,9 +63,9 @@ typedef struct {
 
 extern SelectionState *D_80213778;
 
-s32 func_00158380(s8 mode, s32 line, void *pages, void *records, void *unused, void *rows);
-u8 func_001584F0(SelectionDisplayRow *rows, u8 first, u8 count);
-u8 func_001585DC(SelectionDisplayRow *rows, u8 first, u8 count, u8 selected);
-u8 func_001586AC(SelectionDisplayRow *rows, u8 first, u8 count);
+s32 stage_map_resolve_selection_line(s8 mode, s32 line, void *pages, void *records, void *unused, void *rows);
+u8 stage_map_build_first_pool_display_rows(SelectionDisplayRow *rows, u8 first, u8 count);
+u8 stage_map_build_second_pool_display_rows(SelectionDisplayRow *rows, u8 first, u8 count, u8 selected);
+u8 stage_map_build_ordered_display_rows(SelectionDisplayRow *rows, u8 first, u8 count);
 
 #endif

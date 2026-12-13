@@ -143,13 +143,13 @@ typedef double f64;
 typedef struct RuntimeUnit RuntimeUnit;
 s32 func_0005c110(s32);
 extern void func_00121DA8(RuntimeUnit *unit);
-void func_00128E80(void);
+void stage_rebuild_character_recovery_exclusions(void);
 u8 stage_legion_get_movement_type(u8 *);
 void map_unit_init_from_squad(s32);
-s32 func_00130794(void);
+s32 stage_is_id_3f_to_42(void);
 extern void func_00130E60(u16, u8);
 void inventory_add_and_equip_equipment(u16);
-void func_00195D9C(u8, u8, u8, u8);
+void scenario_init_squad_items_from_presets(u8, u8, u8, u8);
 void func_801CC480(void *, f32, f32, f32, s32);
 void memset_00023780(void *, s32);
 
@@ -387,7 +387,7 @@ void func_001960A8(void) {
             } while (index < count);
         }
     }
-    if (func_00130794() != 0) {
+    if (stage_is_id_3f_to_42() != 0) {
         memset_00023780((void *)((u32)&g_player_soldier_pool), 0x16C);
         memset_00023780((void *)((u32)g_player_character_records), 0x15E0);
         memset_00023780((void *)((u32)g_squad_records), 0x2EE);
@@ -447,7 +447,7 @@ health_iteration:
             if (scratch_calc) goto health_iteration;
         }
     }
-    if (func_00130794() != 0) {
+    if (stage_is_id_3f_to_42() != 0) {
         *(u16 *)((u32)D_80190F82) = *(u16 *)((u32)D_801953F2);
     }
     /* Initialize slot zero with the scene's class and level inputs. */
@@ -466,7 +466,7 @@ health_iteration:
     *(s16 *)((u32)D_80195590) = 0;
     *(s8 *)((u32)D_80195592) = 0;
     *(s8 *)((u32)D_80195593) = 0;
-    if (func_00130794() != 0) {
+    if (stage_is_id_3f_to_42() != 0) {
         memset_00023780((void *)((u32)g_player_character_records), 0x38);
         secondary_class_id_56 = *(u8 *)((u32)D_80187CA1_second);
         D_80193BC0_copy = D_802172D0_copy_b;
@@ -618,7 +618,7 @@ first_row:
                 }
                 (*(f32 *)((s8 *)(cursor1) + (0x18))) = unit_scale;
                 (*(f32 *)((s8 *)(cursor1) + (0x1C))) = unit_scale;
-                func_00195D9C((*(u8 *)((s8 *)(cursor0) + (0))), (*(u8 *)((s8 *)(cursor0) + (0xD))), (*(u8 *)((s8 *)(cursor0) + (0xE))), (*(u8 *)((s8 *)(cursor0) + (0xF))));
+                scenario_init_squad_items_from_presets((*(u8 *)((s8 *)(cursor0) + (0))), (*(u8 *)((s8 *)(cursor0) + (0xD))), (*(u8 *)((s8 *)(cursor0) + (0xE))), (*(u8 *)((s8 *)(cursor0) + (0xF))));
                 if ((u8) (*(u8 *)((s8 *)(cursor1) + (4))) >= 0x1EU) {
                     index += 1;
                     work_value = ((u8 *)cursor0)[0xC];
@@ -733,14 +733,14 @@ block_118:
         do {
             if ((*(u8 *)(D_801969B9 + legion_stride_offset)) & 1) {
                 (*(s8 *)(D_801969C1 + (legion_stride_offset))) = stage_legion_get_movement_type(group_row);
-                (*(s8 *)(D_801969C2 + (legion_stride_offset))) = (s8) (activeValue - func_0012E8EC((*(RuntimeUnit **)((s8 *)(((*(u8 *)(D_801969BA + (legion_stride_offset))) * 4)) + (((u32)entry_cursor_or_index))))));
+                (*(s8 *)(D_801969C2 + (legion_stride_offset))) = (s8) (activeValue - map_unit_count_legion_squads((*(RuntimeUnit **)((s8 *)(((*(u8 *)(D_801969BA + (legion_stride_offset))) * 4)) + (((u32)entry_cursor_or_index))))));
             }
             group_row += 0xB;
             index += 1;
             legion_stride_offset += 0xB;
         } while (index < 0xA);
         boot_command_stream_resource_node_dispatch(0x021AE74C, 0, -0x11);
-        if (func_00130794() != 0) {
+        if (stage_is_id_3f_to_42() != 0) {
             *(s8 *)((u32)D_80190F81) = 0x1E;
             entry_cursor_or_index = 0;
             activeValue = 0x1C;
@@ -890,5 +890,5 @@ block_133:
             func_00130E60(final_item_id, 0);
         }
     }
-    func_00128E80();
+    stage_rebuild_character_recovery_exclusions();
 }

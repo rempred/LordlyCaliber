@@ -7,8 +7,8 @@ typedef struct {
 #define PROGRESS_VALUE (g_battle_scene_context->field_01AC)
 #define PROGRESS_PHASE (g_battle_scene_context->field_01B0)
 #define PROGRESS_COUNTDOWN (((BattleProgressCountdown *)g_battle_scene_context->field_01B4)->countdown)
-extern int func_0020BF7C(void);
-extern int func_0020BF8C(void);
+extern int battle_get_clash_flag_08(void);
+extern int battle_get_session_flags(void);
 
 void func_0021AE6C(float step, unsigned int extra)
 {
@@ -34,7 +34,7 @@ void func_0021AE6C(float step, unsigned int extra)
             PROGRESS_PHASE = 3;
         }
     }
-    if ((func_0020BF7C() || func_0020BF8C()) && (u32)PROGRESS_PHASE >= 2) {
+    if ((battle_get_clash_flag_08() || battle_get_session_flags()) && (u32)PROGRESS_PHASE >= 2) {
         PROGRESS_PHASE = 2;
         PROGRESS_VALUE = 260.0f;
     }

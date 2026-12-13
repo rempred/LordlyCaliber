@@ -134,7 +134,7 @@ void func_000535d0(void *window, u8 firstRow, u8 visibleRows, u8 lastRow,
                    s32 x, s32 top, s32 bottom);
 void panel_list_draw(void);
 void func_0005a0f4(void);
-void func_00056a1c(Panel *panel, s16 x0, s16 y0, s16 x1, s16 y1);
+void panel_set_rect_vertices(Panel *panel, s16 x0, s16 y0, s16 x1, s16 y1);
 void D_80180B1C(Panel *panel, s16 x0, s16 y0, s16 x1, s16 y1);
 
 void cutscene_panel_open(s32 slot, s32 preset);
@@ -142,20 +142,20 @@ void cutscene_panel_free_slot(s32 slot);
 s32 cutscene_panel_get_status(s32 slot);
 PanelContent *cutscene_panel_load_content(Panel *panel, s32 key);
 PanelContent *cutscene_panel_load_section(Panel *panel, s32 section);
-void func_00297644(Panel *panel, s32 index);
-void func_002978F4(Panel *panel, s32 index);
+void cutscene_panel_draw_framed_text(Panel *panel, s32 index);
+void cutscene_panel_draw_choices(Panel *panel, s32 index);
 
-void func_00281BD8(s32 slot);
-void func_00281C78(s32 slot);
-void func_00281CE4(s32 slot);
-void func_00281ED0(s32 slot);
+void cutscene_panel_scene_slot_init(s32 slot);
+void cutscene_panel_scene_slot_update(s32 slot);
+void cutscene_panel_scene_slot_draw(s32 slot);
+void cutscene_panel_scene_slot_exit(s32 slot);
 
 void cutscene_panel_scene_init(void);
 void cutscene_panel_scene_draw(void);
 void cutscene_panel_scene_cleanup(void);
 
-void func_00291194(u8 mode, Panel *panel);
-s16 func_002956F8(PanelContent *content, s32 line, PanelSlot *slot);
-u8 func_00295E20(u8 mode, u8 *data, s16 id);
+void cutscene_panel_draw_header_strip(u8 mode, Panel *panel);
+s16 cutscene_panel_format_event_lines(PanelContent *content, s32 line, PanelSlot *slot);
+u8 cutscene_panel_expand_and_wrap_text(u8 mode, u8 *data, s16 id);
 
 #endif

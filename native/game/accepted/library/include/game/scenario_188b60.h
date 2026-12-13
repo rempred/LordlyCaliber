@@ -3,10 +3,10 @@
 
 #include "game/cutscene_panels.h"
 
-void func_0018BA8C(const u16 *source, u16 *dest);
-void func_0018C2E0(s32 *list);
-void func_0018C4CC(void);
-void func_0018CB54(void);
-void func_0018E61C(Panel *panel, s32 slot);
+void stage_map_copy_member_palette(const u16 *source, u16 *dest);
+void stage_map_init_site_legion_editor(s32 *list);
+void stage_map_update_site_legion_editor(void);
+void stage_map_apply_legion_slot_edit(void);
+void stage_map_draw_legion_candidate_list(Panel *panel, s32 slot);
 
 #endif

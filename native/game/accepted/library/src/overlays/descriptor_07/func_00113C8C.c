@@ -37,7 +37,7 @@ void guTranslateF(float matrix[4][4], float x, float y, float z);
 void func_00028F60(float matrix[4][4], float x, float y, float z);
 void guMtxCatF(float left[4][4], float right[4][4], float result[4][4]);
 void guMtxF2L(float matrix[4][4], void *fixed);
-int func_0012E950(int index);
+int map_unit_index_below_limit_or_minus_one(int index);
 
 /* KMC splits the unsigned conversion at 2^31. The signed low path also
  * gives negative coordinates a defined conversion before narrowing. */
@@ -156,7 +156,7 @@ void func_00113C8C(void)
             /* KMC retains the row pointer as the left address operand. */
             u8 member_index = *(u8 *)((u32)group + slot + 2);
             if (member_index != 255) {
-                MapUnit *member = g_map_unit_ptrs[func_0012E950(member_index)];
+                MapUnit *member = g_map_unit_ptrs[map_unit_index_below_limit_or_minus_one(member_index)];
                 DRAW_RING(member, D_801EE378, D_801EE380, D_801EE388, D_801EE390, D_801EE398);
             }
         }

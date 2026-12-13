@@ -16,7 +16,7 @@ extern CombatDrawCommand D_8019C1F0[];
 
 void func_000523b4(s32 fade);
 void func_0004ef34(void *text, s32 x, s32 y);
-void func_000577a0(s32 x, s32 y);
+void panel_draw_selection_cursor(s32 x, s32 y);
 
 #define EMIT COMBAT_DRAW_PAIR
 #define SYNC() EMIT(0xE7000000, 0)
@@ -82,7 +82,7 @@ void func_0006a628(Panel *panel, s32 index)
         s32 origin_x = panel->field2C;
         s32 offset = D_8019C90C * 20 + 6;
         s32 origin_y = panel->field30;
-        func_000577a0(origin_x, origin_y + offset);
+        panel_draw_selection_cursor(origin_x, origin_y + offset);
     }
     SYNC();
     EMIT(0xED000000, 0x004FC3BC);

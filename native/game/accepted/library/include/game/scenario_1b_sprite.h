@@ -56,10 +56,10 @@ typedef struct {
 } SprSet;
 
 u8 *func_001B7630(u8 *texture, u32 page);
-u8 *func_001B7754(u8 *texture, u32 page);
-u8 *func_001B78F8(u8 *texture, u32 page);
-u8 *func_001B81D8(u8 *input, u32 page, u16 *table, u8 *attribute);
-SprFrame *func_001B8730(SprFrame *out, SprRec *r, s32 cls, s32 b, s32 c, s32 d, s32 e, u32 idx);
-SprRec *func_001B8A0C(SprRec *o, s32 cls, s32 b, s32 c, s32 d, s32 e);
+u8 *scenario_end_get_sprite_alpha_plane(u8 *texture, u32 page);
+u8 *scenario_end_decode_sprite_page(u8 *texture, u32 page);
+u8 *scenario_end_expand_sprite_page_rgba(u8 *input, u32 page, u16 *table, u8 *attribute);
+SprFrame *scenario_end_load_sprite_frame(SprFrame *out, SprRec *r, s32 cls, s32 b, s32 c, s32 d, s32 e, u32 idx);
+SprRec *scenario_end_load_sprite_model(SprRec *o, s32 cls, s32 b, s32 c, s32 d, s32 e);
 
 #endif

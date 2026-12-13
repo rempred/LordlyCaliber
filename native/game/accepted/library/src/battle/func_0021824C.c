@@ -3,7 +3,7 @@ typedef unsigned char u8;
 typedef unsigned short u16;
 
 s32 battle_actor_is_side_one(void *);
-s32 func_0020C24C(void *record);
+s32 battle_actor_primary_class_is_135_136_or_161(void *record);
 void *battle_roster_lookup_actor(unsigned int index);
 
 void func_0021824C(s32 *out0, s32 *out1, s32 *out2, s32 *out3)
@@ -81,7 +81,7 @@ void func_0021824C(s32 *out0, s32 *out1, s32 *out2, s32 *out3)
     do {
         record = battle_roster_lookup_actor(i);
         if (battle_actor_is_side_one(record) != 0) {
-            if (func_0020C24C(record) != 0) {
+            if (battle_actor_primary_class_is_135_136_or_161(record) != 0) {
                 if (*(u16 *)(*(u8 **)0x801CE8BC + 0x606A) == 0) {
                     *out1 = 0;
                     break;

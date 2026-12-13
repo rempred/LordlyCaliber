@@ -5,7 +5,7 @@ extern unsigned int lc_visual_policy(int);
 #include "game/combat_pose_record.h"
 
 extern int func_002015C8(int, int, int, int);
-extern int func_0020161C(int, int, int, int);
+extern int battle_art_get_body_variant(int, int, int, int);
 extern int equipment_get_element(int);
 extern void *resource_load_decompressed(u32);
 extern void *func_0002E348(u32);
@@ -49,11 +49,11 @@ void *func_00206340(int a, int b, CombatPoseIndexedRecord *request,
         if (kind < 2) {
             switch (kind) {
             case 0:
-                selected = func_0020161C(a, b, c, d);
+                selected = battle_art_get_body_variant(a, b, c, d);
                 previous = record->field_0C;
                 break;
             case 1:
-                selected = (u8)func_0020156C((u16)variant);
+                selected = (u8)battle_art_get_equipment_variant((u16)variant);
                 previous = record->field_10;
                 break;
             }

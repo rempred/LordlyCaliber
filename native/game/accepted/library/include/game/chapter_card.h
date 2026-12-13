@@ -47,23 +47,23 @@ void func_002879F8(void);
 void func_00287A4C(void);
 void func_00287AA4(void);
 
-void func_00289780(void);
-void func_00289D24(void);
-s32 func_00289E88(void);
-void func_00289ECC(void);
-s32 func_0028ac88(s32 format, u32 width);
-u32 func_0028acdc(s32 format, u32 width);
+void cutscene_chapter_card_draw_images(void);
+void cutscene_chapter_card_prepare_reveal(void);
+s32 cutscene_chapter_card_is_revealing(void);
+void cutscene_chapter_card_update_reveal(void);
+s32 cutscene_image_row_bytes(s32 format, u32 width);
+u32 cutscene_image_tile_width(s32 format, u32 width);
 
-void func_0028A310(void);
-void func_0028A678(void);
-void func_0028A534(void);
+void cutscene_chapter_card_scene_init(void);
+void cutscene_chapter_card_scene_update(void);
+void cutscene_chapter_card_scene_draw(void);
 void func_0028a6e4(void);
 
 typedef void (*TitleSceneCallback)(s32 slot);
 
-void func_00281F10(s32 slot);
-void func_00281FA8(s32 slot);
-void func_00282004(s32 slot);
-void func_00282094(s32 slot);
+void cutscene_chapter_card_slot_init(s32 slot);
+void cutscene_chapter_card_slot_update(s32 slot);
+void cutscene_chapter_card_slot_draw(s32 slot);
+void cutscene_chapter_card_slot_exit(s32 slot);
 
 #endif

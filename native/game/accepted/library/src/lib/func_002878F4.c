@@ -19,7 +19,7 @@ void func_002878F4(void)
     resource_free(buffer);
 
     image = D_8023E584;
-    rowBytes = func_0028ac88(image->field03, image->width);
+    rowBytes = cutscene_image_row_bytes(image->field03, image->width);
     payloadBytes = rowBytes * ((TitleImageHeader *)D_8023E584)->height;
     /* Reuse the pointer local after releasing the directory to retain KMC's allocation. */
     buffer = func_00070F30(payloadBytes * 2);

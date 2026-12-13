@@ -16,7 +16,7 @@ void func_00167AC0(Panel *panel, s8 *text, s32 key)
     memset_00023780(buffer, sizeof(buffer));
     panel->content = resource_alloc(sizeof(*content));
     content = panel->content;
-    strcpy_0002c950(buffer, text);
+    strcpy_0002c950((unsigned char *)buffer, (const unsigned char *)text);
     memcpy(buffer, content, sizeof(buffer));
     if (D_801F0DE0 == 0x2A) {
         s32 value = (s32)g_map_unit_ptrs[D_801F3658]->word_24;

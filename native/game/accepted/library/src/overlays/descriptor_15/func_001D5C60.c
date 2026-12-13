@@ -45,7 +45,7 @@ void *func_001D5C60(s32 first, s32 second, s32 *part, s32 fourth,
             u16 *palette = sprite->palettes + sprite->palette_indices[image_part] * 256;
             u32 selected = page < source->field_02 ? page : 0;
             u8 *value = &sprite->attributes[image_part];
-            image = func_001D10A4(source, selected, palette, value);
+            image = campaign_decode_sprite_page_and_alpha(source, selected, palette, value);
         }
         sprite->parts[index] = image;
         sprite->timers[index] = 15;

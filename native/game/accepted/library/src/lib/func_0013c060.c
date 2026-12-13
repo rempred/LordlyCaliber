@@ -86,7 +86,7 @@ void func_0013C060(void)
         early_value += 0x100;
         early_code = 0x2E;
         D_801F0E04 = early_value;
-        func_0010D484(FIELD(early_unit, f32, 8), FIELD(early_unit, f32, 12),
+        stage_map_begin_camera_action(FIELD(early_unit, f32, 8), FIELD(early_unit, f32, 12),
                       FIELD(early_unit, f32, 16), early_parameter, early_code);
         return;
     }
@@ -178,7 +178,7 @@ void func_0013C060(void)
                 if (value != 0) {
                     D_801F0E04 = value + 0x100;
                     D_801F0E00 = selected;
-                    func_0010D484(FIELD(unit, f32, 8), FIELD(unit, f32, 12),
+                    stage_map_begin_camera_action(FIELD(unit, f32, 8), FIELD(unit, f32, 12),
                                   FIELD(unit, f32, 16), D_8018F58C, 0x2E);
                     return;
                 }

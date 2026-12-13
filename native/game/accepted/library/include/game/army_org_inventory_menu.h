@@ -10,11 +10,11 @@ typedef struct {
     u8 field02, field03;
 } ScenarioInventory;
 extern ScenarioInventory g_item_inventory[];
-void func_000b4b08(s32 message);
-void func_000b4bb8(void);
+void army_org_set_help_message(s32 message);
+void army_org_reset_menu_after_action(void);
 void func_000cc2ac(s32 direction);
-u16 func_000c8d28(s16 *selection);
-void func_000c8f04(s16 *selection);
+u16 army_org_handle_list_input(s16 *selection);
+void army_org_scroll_list_window(s16 *selection);
 
 #define MENU_PHASE (*(s16 *)(g_army_org_workspace + 0x122))
 #define SELECTION(base) (*(s16 *)((base) + 0x1BDA))
@@ -25,9 +25,9 @@ void func_000c8f04(s16 *selection);
 static inline void show_inventory_entry(u16 index)
 {
     if (CATEGORY(g_army_org_workspace) >= 7) {
-        func_000b4b08(g_item_inventory[index].field00 | 0x140000);
+        army_org_set_help_message(g_item_inventory[index].field00 | 0x140000);
     } else {
-        func_000b4b08(g_equipment_inventory[index].equipment_id | 0x130000);
+        army_org_set_help_message(g_equipment_inventory[index].equipment_id | 0x130000);
     }
 }
 

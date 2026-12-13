@@ -13,12 +13,12 @@ extern float D_801B81CC, D_801B81D0, D_801B81D4;
 void func_00022e90(float matrix[4][4], float x, float y, float z);
 void guMtxF2L(float matrix[4][4], void *fixed);
 void guScale(void *matrix, float x, float y, float z);
-void func_001E9E00(CombatDrawVertex *vertex, int x, int y, int u, int v);
-u32 func_001CE0C4(s32 format, u32 width);
+void cutscene_write_textured_vertex(CombatDrawVertex *vertex, int x, int y, int u, int v);
+u32 campaign_image_aligned_width(s32 format, u32 width);
 
 #define FIELD COMBAT_DRAW_FIELD
 
-#define WIDTH(image) func_001CE0C4((image)->flags, (image)->width)
+#define WIDTH(image) campaign_image_aligned_width((image)->flags, (image)->width)
 
 static inline u32 width_bits(u32 width, int multiplier)
 {
@@ -96,7 +96,7 @@ static inline void *sprite_image(s32 *part, u32 variant, u8 *attribute)
             u16 *palette = sprite->palettes + sprite->palette_indices[image_part] * 256;
             u32 selected = page < source->field_02 ? page : 0;
             u8 *value = &sprite->attributes[image_part];
-            image = func_001D10A4(source, selected, palette, value);
+            image = campaign_decode_sprite_page_and_alpha(source, selected, palette, value);
         }
         sprite->parts[index] = image;
         sprite->timers[index] = 15;
@@ -202,9 +202,9 @@ s32 func_001D6148(Descriptor15Panel *data, s32 mode, s32 x, s32 y)
         COMBAT_DRAW_PAIR(0xFA000000,
                          ((u32)red << 24) | ((green & 255) << 16) | ((blue & 255) << 8) | (part_alpha & 255));
         image = (Descriptor10ResourceHeader *)decoded_pixels;
-        stride = func_001CE070(image->flags, image->width);
+        stride = campaign_image_row_bytes(image->flags, image->width);
         companion = (Descriptor10ResourceHeader *)((u8 *)(image + 1) + stride * image->height);
-        capacity = 4096 / (s32)(stride + func_001CE070(companion->flags, companion->width));
+        capacity = 4096 / (s32)(stride + campaign_image_row_bytes(companion->flags, companion->width));
         if (draw_state != desired) {
             CombatDrawCommand *cmd = g_display_list_cursor++;
             draw_state = desired;
@@ -253,22 +253,22 @@ s32 func_001D6148(Descriptor15Panel *data, s32 mode, s32 x, s32 y)
                 if (!(orientation & 2)) {
                     int vertex_y = top - drawn;
                     int next_y, bottom_y;
-                    func_001E9E00(D_80197178, left_vertex, (s16)vertex_y, left_u, (short)row);
-                    func_001E9E00(D_80197178 + 1, right_vertex, (s16)vertex_y, right_u, (short)row);
+                    cutscene_write_textured_vertex(D_80197178, left_vertex, (s16)vertex_y, left_u, (short)row);
+                    cutscene_write_textured_vertex(D_80197178 + 1, right_vertex, (s16)vertex_y, right_u, (short)row);
                     next_y = vertex_y + 1;
                     bottom_y = (short)(next_y - rows);
-                    func_001E9E00(D_80197178 + 2, left_vertex, bottom_y, left_u, (short)(row + rows - 1));
-                    func_001E9E00(D_80197178 + 3, right_vertex, bottom_y, right_u, (short)(row + rows - 1));
+                    cutscene_write_textured_vertex(D_80197178 + 2, left_vertex, bottom_y, left_u, (short)(row + rows - 1));
+                    cutscene_write_textured_vertex(D_80197178 + 3, right_vertex, bottom_y, right_u, (short)(row + rows - 1));
                 } else {
                     int vertex_y = top - drawn;
                     int next_y, bottom_y;
-                    func_001E9E00(D_80197178, left_vertex, (s16)vertex_y, left_u, (short)(row + rows - 1));
-                    func_001E9E00(D_80197178 + 1, right_vertex, (s16)vertex_y, right_u,
+                    cutscene_write_textured_vertex(D_80197178, left_vertex, (s16)vertex_y, left_u, (short)(row + rows - 1));
+                    cutscene_write_textured_vertex(D_80197178 + 1, right_vertex, (s16)vertex_y, right_u,
                                   (short)(row + rows - 1));
                     next_y = vertex_y + 1;
                     bottom_y = (short)(next_y - rows);
-                    func_001E9E00(D_80197178 + 2, left_vertex, bottom_y, left_u, (short)row);
-                    func_001E9E00(D_80197178 + 3, right_vertex, bottom_y, right_u, (short)row);
+                    cutscene_write_textured_vertex(D_80197178 + 2, left_vertex, bottom_y, left_u, (short)row);
+                    cutscene_write_textured_vertex(D_80197178 + 3, right_vertex, bottom_y, right_u, (short)row);
                 }
                 COMBAT_DRAW_PAIR(0x01004008, (u32)D_80197178);
                 D_80197178 += 4;

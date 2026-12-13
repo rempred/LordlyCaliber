@@ -15,9 +15,9 @@
     COMBAT_DRAW_PAIR(0xF2000000u, (render_size))
 
 extern int event_flag_test(s16);
-extern void func_000523b4(int), func_0015239C(u32), func_00152448(u32);
+extern void func_000523b4(int), stage_map_load_palette_256(u32), stage_map_load_palette_16(u32);
 extern void func_0004ef34(void *, s32, s32);
-extern void func_000577a0(s32, s32);
+extern void panel_draw_selection_cursor(s32, s32);
 extern u8 D_80219F00[], D_8021BFD8[], D_8021C1E0[], D_8021C4E8[], D_8021C510[];
 extern u8 D_8021C718[], D_8021C980[], D_8021C8A0[], D_8021CA38[], D_8021CA40[], D_8021CA48[];
 extern u8 D_80219EE8, D_80218D90, D_8021C9A4, *D_801F3614;
@@ -74,7 +74,7 @@ void func_0017A660(Panel *panel, s32 page) {
     count = count_units();
     top = 130 - ((count * 17 + 30) >> 1);
     images = D_80219F00;
-    func_0015239C((u32)D_8021BFD8);
+    stage_map_load_palette_256((u32)D_8021BFD8);
     left = 80;
     for (i = 0; i < 12; ++i) {
         LOAD_STRIP(images + i * 336, 0x070A7062, 0xF5482A00, 0x29C004)
@@ -90,7 +90,7 @@ void func_0017A660(Panel *panel, s32 page) {
     LOAD_STRIP(images + 0x1C38, 0x0724B062, 0xF5482A00, 0x29C018)
     footer_inset = 24;
     ROW_RECT(left, top + (footer_inset + count * 17), left + 162, top + (footer_inset + count * 17) + 7)
-    func_0015F964(left + 6, left + 96, top + (s16)(D_80219EE8 * 17 + 24), top + (s16)(D_80219EE8 * 17 + 24) + 17, 0);
+    stage_map_draw_selection_highlight(left + 6, left + 96, top + (s16)(D_80219EE8 * 17 + 24), top + (s16)(D_80219EE8 * 17 + 24) + 17, 0);
     COMBAT_DRAW_PAIR(0xE7000000, 0)
     func_000523b4(PANEL_ALPHA(panel, page));
     for (i = 0; i < count; ++i) {
@@ -105,21 +105,21 @@ void func_0017A660(Panel *panel, s32 page) {
         s16 *alpha_slot = (s16 *)((u32)page * 2 + (u32)panel);
         unit = select_unit(i);
         if (D_801F1060[unit] == 0) {
-            func_0015239C((u32)D_801F3614);
+            stage_map_load_palette_256((u32)D_801F3614);
             LOAD_STRIP(D_801F3614 + (unit * 256 + 0x2800), 0x0707F400, 0xF5480400, 0x3C03C)
-            func_00151F40(left + 7, top + ROW_PIXEL(i, 24), 27);
+            stage_map_draw_icon(left + 7, top + ROW_PIXEL(i, 24), 27);
             COMBAT_DRAW_PAIR(0xE7000000, 0)
         } else {
-            func_00152448((u32)D_8021C4E8);
+            stage_map_load_palette_16((u32)D_8021C4E8);
             LOAD_STRIP(images + unit * 128, 0x0703F800, 0xF5400200, 0x3C03C)
-            func_00151F40(left + 7, top + ROW_PIXEL(i, 24), 27);
+            stage_map_draw_icon(left + 7, top + ROW_PIXEL(i, 24), 27);
             COMBAT_DRAW_PAIR(0xE7000000, 0)
         }
 
         {
             s32 unit_index = unit;
             width = (168 - D_801F1060[unit_index]) / 168.0f * 47.0f;
-            func_0015239C((u32)(D_8021C510 + unit_index * 64));
+            stage_map_load_palette_256((u32)(D_8021C510 + unit_index * 64));
         }
         LOAD_STRIP(D_8021C718, 0x070BF156, 0xF5480C00, 0xBC01C)
         ROW_RECT(left + 104, top + ROW_PIXEL(i, 29), left + (s16)(width + 104), top + ROW_PIXEL(i, 29) + 8)
@@ -128,7 +128,7 @@ void func_0017A660(Panel *panel, s32 page) {
                 s32 opacity = -(D_8021C9A4 >= 16);
                 func_000523b4((int)((u8)opacity * alpha_slot[12] / 255.0f));
             }
-            func_00152448((u32)D_8021C980);
+            stage_map_load_palette_16((u32)D_8021C980);
             LOAD_STRIP(D_8021C8A0, 0x0706B2AB, 0xF5400600, 0xBC020)
             ROW_RECT(left + 110, top + (i * 17 - badge_origin_y), left + 146, top + (i * 17 - badge_origin_y) + 9)
             func_000523b4(alpha_slot[12]);
@@ -142,7 +142,7 @@ void func_0017A660(Panel *panel, s32 page) {
         offset = 7 - D_8021C9A0;
     }
     cursor_offset_x = -10;
-    func_000577a0(left + (cursor_offset_x + offset), top + (s16)(D_80219EE8 * 17 + 27));
+    panel_draw_selection_cursor(left + (cursor_offset_x + offset), top + (s16)(D_80219EE8 * 17 + 27));
     if (++D_8021C9A4 >= 49) {
         D_8021C9A4 = 0;
     }

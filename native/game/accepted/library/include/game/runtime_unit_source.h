@@ -12,7 +12,7 @@ typedef struct RuntimeUnitSource {
 
 /* Runtime table entries have several incomplete/local views at callers.
  * Preserve that storage boundary; use the common field view in the consumers. */
-void *func_0012E7E8(void *unit);
-int func_0012F530(void *unit);
+void *map_unit_get_squad_leader_or_first_member(void *unit);
+int map_unit_get_command_menu_mode(void *unit);
 
 #endif

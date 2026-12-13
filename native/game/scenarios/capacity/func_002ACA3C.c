@@ -14,13 +14,13 @@ typedef BattleRosterRecord RosterRow;
 extern u16 D_8019532C[];
 extern u8 D_80195480[];
 extern u8 class_get_leadership(s32, s32);
-extern void func_001F0F6C(void *record);
-extern void func_001F102C(void *record);
+extern void battle_scene_append_primary_node(void *record);
+extern void battle_scene_append_secondary_node(void *record);
 extern void *battle_roster_lookup_actor(unsigned int index);
 extern u16 battle_actor_find_weapon(void *);
 extern s32 func_002015C8(s32, s32, s32, s32);
 extern void func_00207658(s32 *, s32 *, s32 *, s32 *, s32 *, u32);
-extern void func_001F114C(void *);
+extern void battle_actor_advance_child_poses(void *);
 
 /* The retail frame holds six parallel arrays of 18 words. They collect
  * distinct row descriptors, sort by the returned key, and submit equal-key
@@ -67,7 +67,7 @@ void func_002ACA3C(s32 squad_source_index)
             battle_roster_init_actor_from_scenario_member(actor, squad_source->members[member_slot]);
             actor->formation_column = (u8)(squad_source->positions[member_slot] % 3U);
             actor->formation_row = (u8)(squad_source->positions[member_slot] / 3U);
-            func_0020CBDC(actor, 0);
+            battle_roster_setup_actor_at_formation_position(actor, 0);
         } else {
             battle_roster_init_actor_from_scenario_member(actor, 0);
             actor->formation_column = (u8)(squad_source->positions[member_slot] % 3U);
@@ -75,11 +75,11 @@ void func_002ACA3C(s32 squad_source_index)
             actor->member_index = squad_source->members[member_slot];
             actor->hp = D_8019532C[actor->member_index];
             if (D_80195480[actor->member_index] & 4) actor->battle_flags |= 2;
-            func_0020CBDC(actor, special);
+            battle_roster_setup_actor_at_formation_position(actor, special);
         }
         for (child_index = 0; child_index < 3; child_index++) {
-            if (actor->primary_children[child_index]) func_001F0F6C(actor->primary_children[child_index]);
-            if (actor->secondary_children[child_index]) func_001F102C(actor->secondary_children[child_index]);
+            if (actor->primary_children[child_index]) battle_scene_append_primary_node(actor->primary_children[child_index]);
+            if (actor->secondary_children[child_index]) battle_scene_append_secondary_node(actor->secondary_children[child_index]);
         }
     }
 
@@ -127,7 +127,7 @@ void func_002ACA3C(s32 squad_source_index)
         }
         for (final_actor_index = 0; final_actor_index < 20; final_actor_index++) {
             current = battle_roster_lookup_actor(final_actor_index);
-            if (current && !battle_actor_is_side_zero(current)) func_001F114C(current);
+            if (current && !battle_actor_is_side_zero(current)) battle_actor_advance_child_poses(current);
         }
     }
 }

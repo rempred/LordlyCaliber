@@ -3,15 +3,15 @@
 #include "game/battle_record_flag.h"
 #include "game/combat_selector.h"
 
-void func_0020BD5C(s32 selector);
-s32 func_0020BF7C(void);
-s32 func_0020BF8C(void);
+void battle_dispatch_state_selector(s32 selector);
+s32 battle_get_clash_flag_08(void);
+s32 battle_get_session_flags(void);
 s32 func_0020BFE4(void);
 void *battle_roster_lookup_actor(unsigned int index);
 void func_0021824C(s32 *, s32 *, s32 *, s32 *);
 struct TerminalBridgeState;
 void func_0021EAF0(struct TerminalBridgeState *);
-s32 func_002224F4(void);
+s32 battle_write_back_and_query_result_flags(void);
 
 extern u8 D_801CEAAB;
 extern s8 D_801CEAAC;
@@ -166,7 +166,7 @@ void func_0021840C(void)
         battle_state->flags_604C = flags_604C;
         return;
     }
-    if (((func_0020BF8C() != 0) || (func_0020BF7C() != 0)) && (g_battle_scene_context->forced_result_mode == 1)) {
+    if (((battle_get_session_flags() != 0) || (battle_get_clash_flag_08() != 0)) && (g_battle_scene_context->forced_result_mode == 1)) {
         clear_index = 0;
         do {
             clear_actor = battle_roster_lookup_actor(clear_index);
@@ -177,7 +177,7 @@ void func_0021840C(void)
             }
             clear_index += 1;
         } while (clear_index < 0x14);
-        g_battle_scene_context->result_flags = func_002224F4();
+        g_battle_scene_context->result_flags = battle_write_back_and_query_result_flags();
     }
     result_flags = g_battle_scene_context->result_flags;
     next_step = 4;
@@ -186,5 +186,5 @@ void func_0021840C(void)
             next_step = 0xA;
         }
     }
-    func_0020BD5C(next_step);
+    battle_dispatch_state_selector(next_step);
 }

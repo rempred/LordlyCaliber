@@ -23,12 +23,12 @@ extern void *resource_alloc(u32 bytes);
 extern void *resource_free(void *pointer);
 extern void *resource_load_decompressed(u32 key);
 extern void *func_0002CD70(void *destination, s32 value, u32 count);
-extern s32 func_0020C120(void *unit);
-extern f32 func_00201670(s32 classId, s32 variant);
-extern u8 func_002AD574(void *unit);
+extern s32 battle_actor_secondary_class_is_10_25_or_123(void *unit);
+extern f32 battle_art_get_movement_speed_0(s32 classId, s32 variant);
+extern u8 cutscene_is_roster_actor_excluded(void *unit);
 extern void cutscene_start_actor_motion(s32 slot, f32 startX, f32 startY, f32 targetX,
                          f32 targetY, s32 duration, s32 scaledDuration);
-extern s32 func_002A9364(s32 slot, s32 classId, s32 variant, s32 animation,
+extern s32 cutscene_actor_set_battle_pose(s32 slot, s32 classId, s32 variant, s32 animation,
                         s32 arg5, s32 arg6, u8 keep145, u8 keepUnit);
 
 /* A unit already represented in the scene is rejected; otherwise retain the
@@ -102,13 +102,13 @@ void func_002AAC60(s32 commandWord)
         state = 9;
         unit = &g_battle_scene_context->roster[actor->unitIndex];
         isLeader = battle_actor_is_side_one(unit) != 0;
-        if (func_0020C120(unit) == 1 && actor->sourceIndex == 1) {
+        if (battle_actor_secondary_class_is_10_25_or_123(unit) == 1 && actor->sourceIndex == 1) {
             state = 0x3B;
         } else if (lc_visual_policy(unit->primary_class_id.word) & 0x1800) {
             states[i] = 4;
             continue;
         }
-        func_002A9364(i, unit->primary_class_id.word, unit->secondary_class_id.word, state,
+        cutscene_actor_set_battle_pose(i, unit->primary_class_id.word, unit->secondary_class_id.word, state,
                       isLeader, isLeader, 0, 1);
         sub = unit->primary_children[actor->sourceIndex];
         if ((s16)func_002A0A68(actor, actor->x, actor->z, sub->x, sub->z) == 3) {
@@ -122,7 +122,7 @@ void func_002AAC60(s32 commandWord)
         unit = &g_battle_scene_context->roster[u];
         if (unit->primary_class_id.word == 0) continue;
         if ((D_8022AC80 == -3 || D_8022AC80 == -10) &&
-            func_002AD574(unit) == 1) continue;
+            cutscene_is_roster_actor_excluded(unit) == 1) continue;
         i = find_free_slot(u);
         if (i == -1) continue;
         if (battle_actor_is_side_one(unit)) {
@@ -136,7 +136,7 @@ void func_002AAC60(s32 commandWord)
             startY = work[3];
             isLeader = 0;
         }
-        func_002AB810(&work[4], unit, u, isLeader,
+        cutscene_create_roster_actor_bodies(&work[4], unit, u, isLeader,
                       unit->primary_class_id.word, unit->secondary_class_id.word, seenLeader);
         if (lc_visual_policy(unit->primary_class_id.word) & 0x800) seenLeader = 1;
         for (isLeader = 0; work[isLeader + 4] != -1; isLeader++) {
@@ -144,11 +144,11 @@ void func_002AAC60(s32 commandWord)
             actor = (BodyActor *)g_cutscene_scene_manager->actors[i];
             states[i] = 2;
             cutscene_start_actor_motion(i, startX, startY, actor->x, actor->z, 0,
-                          (s32)(555.0f * func_00201670(unit->primary_class_id.word, unit->secondary_class_id.word)));
+                          (s32)(555.0f * battle_art_get_movement_speed_0(unit->primary_class_id.word, unit->secondary_class_id.word)));
             if (actor->animation == 10) {
-                func_002A9364(i, -1, -1, 5, -1, -1, 0, 1);
+                cutscene_actor_set_battle_pose(i, -1, -1, 5, -1, -1, 0, 1);
             } else {
-                func_002A9364(i, -1, -1, 0x37, -1, -1, 0, 1);
+                cutscene_actor_set_battle_pose(i, -1, -1, 0x37, -1, -1, 0, 1);
             }
         }
     }

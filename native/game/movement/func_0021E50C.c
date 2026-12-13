@@ -47,7 +47,7 @@ typedef struct TerminalMotionState {
     TerminalProfile *profile;
 } TerminalMotionState;
 
-float func_002016F4(int sourceArt, int ownerContext);
+float battle_art_get_movement_speed_1(int sourceArt, int ownerContext);
 float func_0002d3e0(float z, float x);
 double cos(double angle);
 double sin(double angle);
@@ -84,7 +84,7 @@ void func_0021E50C(TerminalMotionState *state)
 
     dx = (float)(state->coordinate28 - state->currentX);
     dz = (float)(state->coordinate2C - state->currentZ);
-    speed = func_002016F4(state->actor->primary_class_id.word, state->actor->secondary_class_id.word);
+    speed = battle_art_get_movement_speed_1(state->actor->primary_class_id.word, state->actor->secondary_class_id.word);
     incrementX = dx;
     if (dx != 0.0f) {
         angle = func_0002d3e0(dz, dx);
@@ -113,7 +113,7 @@ void func_0021E50C(TerminalMotionState *state)
 
     if (class_get_movement_type(state->actor->primary_class_id.word & 0xFF,
                      state->actor->secondary_class_id.word & 0xFF) == 1) {
-        duration = func_00222344(state->actor,
+        duration = battle_actor_compute_return_time(state->actor,
             state->currentX, state->currentZ, state->coordinate28, state->coordinate2C);
         duration++;
         slot = SCENE_NEXT_PROFILE % 10;

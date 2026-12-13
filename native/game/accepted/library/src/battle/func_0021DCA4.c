@@ -35,7 +35,7 @@ typedef struct TerminalMotionState {
     TerminalProfile *profile;
 } TerminalMotionState;
 
-float func_00201670(int sourceArt, int ownerContext);
+float battle_art_get_movement_speed_0(int sourceArt, int ownerContext);
 float func_0002d3e0(float z, float x);
 double cos(double angle);
 double sin(double angle);
@@ -69,7 +69,7 @@ void func_0021DCA4(TerminalMotionState *state, BattleRosterRecord *target)
     state->destinationZ = (float)(int)target->world_z;
     dx = (float)(int)(target->world_x - state->currentX);
     dz = (float)(int)(target->world_z - state->currentZ);
-    speed = func_00201670(state->actor->primary_class_id.word, state->actor->secondary_class_id.word);
+    speed = battle_art_get_movement_speed_0(state->actor->primary_class_id.word, state->actor->secondary_class_id.word);
     speed += speed;
     incrementX = dx;
     if (dx != 0.0f) {
@@ -97,7 +97,7 @@ void func_0021DCA4(TerminalMotionState *state, BattleRosterRecord *target)
     state->startX = (float)state->currentX;
     state->startZ = (float)state->currentZ;
 
-    queryResult = func_0022222C(state->actor,
+    queryResult = battle_actor_compute_target_approach_time(state->actor,
         target, state->currentX, state->currentZ);
     {
         TerminalTriple first = D_801E6C30;

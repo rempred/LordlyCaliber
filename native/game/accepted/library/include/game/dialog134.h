@@ -30,9 +30,9 @@ typedef struct {
     u8 d;
 } Dialog134;
 extern Dialog134 D_801ED540;
-void func_0013511C(Dialog134 *dialog);
-void func_00134CD4(Panel *panel, s32 index);
-void func_00134FA8(Panel *panel, s32 index);
-int func_00134830(int id, void *a, void *b, void *c, int d, int x2);
-int func_001349BC(int id, void *a, void *b, void *c, int sel, int d, int x2);
+void stage_map_layout_dialog(Dialog134 *dialog);
+void stage_map_draw_dialog_text(Panel *panel, s32 index);
+void stage_map_draw_dialog_choices(Panel *panel, s32 index);
+int stage_map_update_message_dialog(int id, void *a, void *b, void *c, int d, int x2);
+int stage_map_update_choice_dialog(int id, void *a, void *b, void *c, int sel, int d, int x2);
 #endif

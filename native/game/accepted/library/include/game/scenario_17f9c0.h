@@ -22,13 +22,13 @@ extern Camera *D_8018F58C;
 extern Ovl17F9C0Ctx *D_8021AF00;
 extern u8 D_8021AF04;
 
-void func_0017FA04(void);
-void func_0017FAD4(Panel *panel, s32 index);
-void func_00181118(void);
+void stage_map_create_clash_preview_panels(void);
+void stage_map_draw_clash_leader_name(Panel *panel, s32 index);
+void stage_map_load_clash_leader_portraits(void);
 s32 func_00181454(float value);
-s32 func_00181520(void);
-void func_00181648(float matrix[4][4], int index);
-void func_0018197C(void);
-void func_00181B54(void);
+s32 stage_map_step_clash_transition_alpha(void);
+void stage_map_build_clash_fragment_matrix(float matrix[4][4], int index);
+void stage_map_setup_clash_transition_camera(void);
+void stage_map_draw_clash_fragments(void);
 
 #endif

@@ -7,15 +7,15 @@
 
 void inventory_recount_equipped(void);
 void func_0005a0f4(void);
-void func_001F0B40(void);
+void battle_scene_tick_resource_caches(void);
 void func_001FFE80(void);
 void func_002071F4(void);
 void func_00208D80(void);
 void func_00208DC8(void *channel, s32 request);
 void func_00208EB0(void);
-void func_0020BD5C(s32 selector);
-s32 func_0020BF6C(void);
-s32 func_0020BF7C(void);
+void battle_dispatch_state_selector(s32 selector);
+s32 battle_get_clash_flag_40(void);
+s32 battle_get_clash_flag_08(void);
 void *battle_roster_lookup_actor(unsigned int index);
 void func_00215CF0(void);
 void func_00217BA8(void);
@@ -29,7 +29,7 @@ void func_0021B438(void);
 void battle_roster_reset_member_fatigue(void);
 void battle_roster_write_back_members(void);
 void func_002215D0(void);
-s32 func_002224F4(void);
+s32 battle_write_back_and_query_result_flags(void);
 void func_0025FCB4(void);
 void memset_00023780(void *buffer, s32 bytes);
 
@@ -107,11 +107,11 @@ block_9:
 block_11:
     func_00208D80();
     func_002071F4();
-    func_001F0B40();
+    battle_scene_tick_resource_caches();
     if (!(D_800E8100 & 0x1000)) {
         goto block_17;
     }
-    if (func_0020BF7C() != 0) {
+    if (battle_get_clash_flag_08() != 0) {
         goto block_17;
     }
     if (D_801936E0 != 0) {
@@ -142,11 +142,11 @@ block_18:
     func_00208D80();
     func_00215CF0();
     func_002071F4();
-    func_001F0B40();
+    battle_scene_tick_resource_caches();
     if (!(D_800E8100 & 0x1000)) {
         goto block_42;
     }
-    if (func_0020BF7C() != 0) {
+    if (battle_get_clash_flag_08() != 0) {
         goto block_42;
     }
     if (D_801936E0 != 0) {
@@ -194,14 +194,14 @@ case 12:
     }
 block_34:
     func_002071F4();
-    func_001F0B40();
+    battle_scene_tick_resource_caches();
     if (g_battle_scene_context->flags_604C & 1) {
         goto block_43;
     }
     if (!(D_800E8100 & 0x1000)) {
         goto block_42;
     }
-    if (func_0020BF7C() != 0) {
+    if (battle_get_clash_flag_08() != 0) {
         goto block_42;
     }
     if (D_801936E0 != 0) {
@@ -244,7 +244,7 @@ block_44:
     if (outcome_bits != 0) {
         goto block_52;
     }
-    if (func_0020BF6C() != 0) {
+    if (battle_get_clash_flag_40() != 0) {
         member_slot = 1;
         active_count = 0;
         member_byte_offset = 0x38;
@@ -358,7 +358,7 @@ block_77:
 block_81:
     *flag_ptr = side1_flag_val;
 block_82:
-    if (func_0020BF6C() == 0) {
+    if (battle_get_clash_flag_40() == 0) {
         goto block_90;
     }
     for (actor_index = 0; actor_index < 0x14; actor_index++) {
@@ -384,7 +384,7 @@ block_82:
 block_90:
     inventory_recount_equipped();
     battle_roster_reset_member_fatigue();
-    func_0020BD5C(0x64);
+    battle_dispatch_state_selector(0x64);
     goto block_92;
 block_91:
     return *(u16 *)scene_ctx->field_606C;
@@ -393,8 +393,8 @@ block_92:
         goto block_100;
     }
     battle_roster_write_back_members();
-    func_002224F4();
-    if (func_0020BF6C() == 0) {
+    battle_write_back_and_query_result_flags();
+    if (battle_get_clash_flag_40() == 0) {
         goto block_99;
     }
     last_secondary_class_id = 0;

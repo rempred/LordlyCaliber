@@ -12,7 +12,7 @@ extern MenuEntry D_801EF728[];
 extern EquipmentSelector g_func_000c4a40_callbacks[];
 void army_org_play_sound_effect(s32 request);
 void func_000c4e5c(u8 *menu, s16 *list, s16 x, s16 y);
-u8 func_000bbad0(void);
+u8 army_org_get_legion_menu_flag(void);
 u8 class_get_leadership(s32 primary, s32 secondary);
 
 void func_000c4a40(void *object, s32 request)
@@ -35,7 +35,7 @@ void func_000c4a40(void *object, s32 request)
                   D_801EF728[selection].x, D_801EF728[selection].y);
     switch (selection) {
     case 9:
-        if (!func_000bbad0()) {
+        if (!army_org_get_legion_menu_flag()) {
             menu[0xB]++;
         }
         break;

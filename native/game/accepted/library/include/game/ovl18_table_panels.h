@@ -6,7 +6,7 @@ extern void func_001BA4B0(u16 bits);
 extern void func_001BA4FC(u16 bits);
 extern void func_001BA548(u16 bits);
 extern void func_001BA594(u16 bits);
-extern void func_000566f4(Panel *panel, u32 key);
+extern void panel_init_text_content(Panel *panel, u32 key);
 
 static inline void mask_panel_inputs(u16 mask)
 {

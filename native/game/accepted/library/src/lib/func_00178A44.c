@@ -246,7 +246,7 @@ void func_00178A44(void) {
         PAIR(0xE200001C, 0x504240)
         PAIR(0xFC119623, 0xFF2FFFFF)
         if (!(slot->flags & 4)) { PAIR(0xFA000000, (u32)opacity | 0xFFFFFF00u) }
-        func_00151F40(70 - (D_80219EF2 & 63), text_y, 36);
-        func_00151F40(238 + (D_80219EF2 & 63), text_y, 37);
+        stage_map_draw_icon(70 - (D_80219EF2 & 63), text_y, 36);
+        stage_map_draw_icon(238 + (D_80219EF2 & 63), text_y, 37);
     }
 }

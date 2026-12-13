@@ -17,11 +17,11 @@ typedef struct RuntimeUnit RuntimeUnit;
 
 extern u8 g_item_inventory[];
 extern u16 D_8019532C[], g_player_soldier_hp_table[];
-extern u32 func_0014F300(s32 source_word);
+extern u32 stage_map_calc_squad_item_capacity(s32 source_word);
 extern s32 map_unit_find_legion_slot(void *unit);
 extern int stage_squad_get_movement_type(u8 *record);
 extern s32 army_resolve_squad_movement_type(u8, u8, u8, u8, u8);
-extern void func_00128E80(void);
+extern void stage_rebuild_character_recovery_exclusions(void);
 
 void map_unit_defeat_and_cleanup(RuntimeUnit *unit)
 {
@@ -58,7 +58,7 @@ void map_unit_defeat_and_cleanup(RuntimeUnit *unit)
         }
     }
     if (FIELD(unit, u8, 4) < 30) {
-        s32 count = (u16)func_0014F300(FIELD(unit, u8, 4));
+        s32 count = (u16)stage_map_calc_squad_item_capacity(FIELD(unit, u8, 4));
         for (slot = 0; slot < count; ++slot) {
             u8 *carried = (u8 *)source_record + slot;
             s32 item = carried[13];
@@ -148,7 +148,7 @@ void map_unit_defeat_and_cleanup(RuntimeUnit *unit)
                     values[slot] = stage_squad_get_movement_type((u8 *)&g_squad_records[source]);
             }
             row->move_type = army_resolve_squad_movement_type(values[0], values[1], values[2], values[3], values[4]);
-            row->field_0A = 11 - func_0012E8EC(g_map_unit_ptrs[row->squads[0]]);
+            row->field_0A = 11 - map_unit_count_legion_squads(g_map_unit_ptrs[row->squads[0]]);
         }
     } else {
         FIELD(unit, u8, 0x91) = 0;
@@ -157,5 +157,5 @@ void map_unit_defeat_and_cleanup(RuntimeUnit *unit)
         FIELD(unit, u8, 0x98) = 0;
         FIELD(unit, f32, 0x9C) = -1.0f;
     }
-    func_00128E80();
+    stage_rebuild_character_recovery_exclusions();
 }

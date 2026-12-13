@@ -23,7 +23,7 @@ void func_0016E790(int *state);
 void func_0016E868(void);
 void func_0016F990(void);
 void func_0016ECA0(void);
-void func_0015E670(struct Panel *panel, int index);
+void stage_map_draw_two_choice_panel(struct Panel *panel, int index);
 void func_0016C8B8(int slot);
 void func_0016D7E8(int slot);
 void func_0016DACC(int slot);

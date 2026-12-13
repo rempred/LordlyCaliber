@@ -18,6 +18,6 @@ typedef struct {
 
 float func_001CFA60(Curve *curve, float time);
 void func_001CFE68(s32 frame, CurveInput *set, Descriptor15Transform *transforms);
-void func_001D013C(void *animation, SkelCE *set, MtxCE *matrix);
+void campaign_compose_linked_transforms(void *animation, SkelCE *set, MtxCE *matrix);
 
 #endif

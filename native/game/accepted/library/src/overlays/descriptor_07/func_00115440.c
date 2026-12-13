@@ -30,7 +30,7 @@ extern u8 D_80213783;
 extern s32 D_801F1070, D_801F3658;
 extern f32 D_801F0D98[4];
 extern CamF63 *D_8018F58C;
-extern s32 func_801DD208(void), func_00130C2C(void), func_0005c110(s32 flag);
+extern s32 func_801DD208(void), stage_site_find_boss_location(void), func_0005c110(s32 flag);
 extern void func_000225d0(void *, f32, f32, f32, f32, f32, f32, f32);
 extern void func_000210c0(void *, f32, f32, f32, f32, f32, f32, f32, f32, f32);
 extern void guTranslateF(f32[4][4], f32, f32, f32), guMtxF2L(f32[4][4], void *);
@@ -203,7 +203,7 @@ void func_00115440(void)
     {
         s32 selected_location;
         s32 site_y;
-        selected_location = func_00130C2C();
+        selected_location = stage_site_find_boss_location();
         for (index = 0; index < D_801F1070; index++) {
             flags = D_801951B0[index].flags;
             if ((D_80213783 & 0x80) && (D_80213783 & 63) == index) {

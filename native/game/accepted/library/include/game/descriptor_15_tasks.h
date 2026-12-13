@@ -64,13 +64,13 @@ static inline Descriptor15Task *start_task(Descriptor15TaskCallback callback)
 void *resource_alloc(u32 size);
 void *resource_free(void *allocation);
 
-s16 func_001E0A38(void);
-void func_001E1A48(u8 *text, s32 x, s32 y);
-void func_001E120C(u8 *text, s32 x, s32 y);
-void func_001E175C(s32 character, s32 x, s32 y);
-void func_001E1C50(s32 kind, s32 x, s32 y);
-void func_001E1E78(Descriptor15Task *task);
-s32 func_001E1FA0(u16 state, Descriptor15Task *task);
-s32 func_001E21D4(u16 state, Descriptor15Task *task);
+s16 cutscene_caption_step_fade(void);
+void cutscene_caption_draw_atlas_text(u8 *text, s32 x, s32 y);
+void cutscene_caption_draw_record_text(u8 *text, s32 x, s32 y);
+void cutscene_caption_draw_atlas_glyph(s32 character, s32 x, s32 y);
+void cutscene_caption_draw_image(s32 kind, s32 x, s32 y);
+void cutscene_caption_draw_active_entries(Descriptor15Task *task);
+s32 cutscene_slide_fade_task(u16 state, Descriptor15Task *task);
+s32 cutscene_caption_sequence_task(u16 state, Descriptor15Task *task);
 
 #endif

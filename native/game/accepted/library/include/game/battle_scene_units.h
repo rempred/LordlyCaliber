@@ -30,6 +30,6 @@ typedef struct {
     unsigned char second_color[3];
 } EffectPosition;
 
-void *func_0020F1FC(EffectPosition *effect, int kind, int x, int y, int z);
+void *battle_effect_init_position(EffectPosition *effect, int kind, int x, int y, int z);
 
 #endif

@@ -16,7 +16,7 @@ typedef struct Q7Unit Q7Unit;
 
 extern void func_80186190(s32, s32);
 extern s32 func_80186210(s32);
-extern void func_00048294(void);
+extern void story_event_reload_programs(void);
 extern void stage_squad_compact_items(void *);
 extern void stage_init_or_restore_map_units(s32);
 extern void stage_cleanup_runtime_units_and_enemies(void);
@@ -25,9 +25,9 @@ extern void func_00113C28(void);
 extern void *resource_alloc(u32);
 extern s32 func_00119454(void);
 extern u32 func_00022E60(void);
-void func_00132B80(int);
+void stage_map_open_item_panel(int);
 extern void func_00130E60(u16, u8);
-extern s32 func_00130794(void);
+extern s32 stage_is_id_3f_to_42(void);
 extern void *resource_load_decompressed(u32);
 extern void *boot_command_stream_dispatch(u32, ...);
 extern void func_8020E9A4(void);
@@ -99,7 +99,7 @@ void func_00101DDC(void)
         if (*current != next + 1)
             func_800EA6B0((SoundChannel *)((u8 *)current - 0x2C), next, 10);
     }
-    func_00048294();
+    story_event_reload_programs();
     for (index = 0; index < 50; ++index) {
         if (D_801971F1[index][0] & 1)
             stage_squad_compact_items(&g_squad_records[index]);
@@ -237,7 +237,7 @@ void func_00101DDC(void)
                     D_801F36D0 = 0x187;
                 else
                     D_801F36D0 = 0x155;
-                D_8018F500 = func_0012E7E8(unit);
+                D_8018F500 = map_unit_get_squad_leader_or_first_member(unit);
                 D_801F3680 = 1;
             } else if (D_800E9C16 == 1) {
                 D_801F0DE0 = 9;
@@ -247,7 +247,7 @@ void func_00101DDC(void)
                     D_801F36D0 = 0x34;
                 else
                     D_801F36D0 = 0x24;
-                D_8018F500 = func_0012E7E8(unit);
+                D_8018F500 = map_unit_get_squad_leader_or_first_member(unit);
                 D_801F3680 = -1;
                 D_801F3674 = 2;
             }
@@ -306,12 +306,12 @@ table_end:;
             if (D_800E9C16 == 2 && func_0012DA10(other) && !func_801DD2B0(other) &&
                 !func_0012DA9C(other)) {
                 D_801F0E00 = FIELD(other, u8, 4);
-                D_8018F500 = func_0012E7E8(other);
+                D_8018F500 = map_unit_get_squad_leader_or_first_member(other);
                 D_801F36D0 = 0x1A0;
                 D_801F36A2 = code;
                 D_801F365D |= 4;
             } else {
-                func_00132B80(code);
+                stage_map_open_item_panel(code);
             }
             func_00130E60(code, 0);
             D_801E7D60 = 0;
@@ -357,7 +357,7 @@ table_end:;
             }
             if (source_index == 30 || !(code & 0x7FFF))
                 goto reset_state;
-            if (!func_00130794() && (s32)func_00022E60() % 100 >= 80)
+            if (!stage_is_id_3f_to_42() && (s32)func_00022E60() % 100 >= 80)
                 goto reset_state;
             D_801F0DE8 = -1;
             D_801F0DE0 = 30;
@@ -366,13 +366,13 @@ table_end:;
                 !func_0012DA9C(other)) {
 regular_special:
                 D_801F0E00 = FIELD(other, u8, 4);
-                D_8018F500 = func_0012E7E8(other);
+                D_8018F500 = map_unit_get_squad_leader_or_first_member(other);
                 D_801F36D0 = 0x1A0;
                 D_801F36A2 = code;
                 D_801F365D |= 4;
             } else {
 regular_fallback:
-                func_00132B80(code);
+                stage_map_open_item_panel(code);
             }
             func_00130E60(code, 0);
             D_8019367C[source_index] = 0;
@@ -406,7 +406,7 @@ reset_state:
             call_unit = g_map_unit_ptrs[selection];
             D_801F3658 = selection;
             D_801F365D |= 1;
-            result = func_0012F530(call_unit);
+            result = map_unit_get_command_menu_mode(call_unit);
             post_index = D_801F3658;
             D_801F0FE1 = result;
             D_801F0FDF = 5;
@@ -428,7 +428,7 @@ reset_state:
         call_unit = g_map_unit_ptrs[selection];
         D_801F3658 = selection;
         D_801F365D |= 1;
-        D_801F0FE1 = func_0012F530(call_unit);
+        D_801F0FE1 = map_unit_get_command_menu_mode(call_unit);
         D_801F0FDF = 5;
         D_801F0FE0 = 2;
     }

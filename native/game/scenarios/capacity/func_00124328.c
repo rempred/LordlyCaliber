@@ -7,9 +7,9 @@ extern unsigned short lc_enemy_soldier_max_hp;
 #include "game/army_records.h"
 #include "game/map_unit.h"
 
-extern u32 func_0014F300(s32 source_word);
+extern u32 stage_map_calc_squad_item_capacity(s32 source_word);
 extern void stage_squad_compact_items(void *record);
-extern void func_00131050(void);
+extern void stage_map_clear_all_unit_paths(void);
 extern void func_00147FB8(int unused_first, int source_word);
 extern void func_0015DF10(u32 value);
 
@@ -28,7 +28,7 @@ s32 func_00124328(s32 source_word, s32 member)
     }
 
     if (eligible != 0) {
-        count = (u16)func_0014F300((u8)source_word);
+        count = (u16)stage_map_calc_squad_item_capacity((u8)source_word);
         amount = 0;
         record = &g_squad_records[source_word];
         for (index = 0; index < count; ++index) {
@@ -69,7 +69,7 @@ s32 func_00124328(s32 source_word, s32 member)
             eligible = 0;
         } else {
             if ((g_map_unit_ptrs[source_word]->flags & 0x20) != 0) {
-                func_00131050();
+                stage_map_clear_all_unit_paths();
                 func_00147FB8(4, source_word);
                 func_0015DF10(19);
             }

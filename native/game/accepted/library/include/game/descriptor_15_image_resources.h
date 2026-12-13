@@ -27,11 +27,11 @@ typedef struct {
 } Descriptor15ImageResources;
 
 extern Descriptor15ImageResources D_801BA608;
-void func_001E5518(Descriptor15ImageLayer *layer);
-void func_001E5694(Descriptor15ImageObject *object);
-void func_001E5FD4(SizeCE *image, s16 x, s16 y, s16 format);
-void func_001E65B4(u8 *image);
-void func_001E6AF4(u8 *image, u8 mode, int offset_x, int offset_y);
-void func_001E6FAC(u8 *image, u8 mode, int offset_x, int offset_y);
-void func_001E7884(u8 *image);
+void cutscene_slide_set_layer_transform(Descriptor15ImageLayer *layer);
+void cutscene_slide_draw_image_object(Descriptor15ImageObject *object);
+void cutscene_slide_draw_image_strips(SizeCE *image, s16 x, s16 y, s16 format);
+void cutscene_slide_draw_16bit_parts(u8 *image);
+void cutscene_slide_draw_32bit_parts(u8 *image, u8 mode, int offset_x, int offset_y);
+void cutscene_slide_draw_offset_parts(u8 *image, u8 mode, int offset_x, int offset_y);
+void cutscene_slide_draw_two_plane_parts(u8 *image);
 #endif

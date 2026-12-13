@@ -7,7 +7,7 @@ const args = process.argv.slice(2), index = args.indexOf('--native');
 const native = index < 0 ? path.resolve(__dirname, '..') : path.resolve(args.splice(index, 2)[1]);
 const checkout = args[0];
 if (!checkout) throw Error('Usage: node generate-agent-rom-index.cjs [--native <dir>] <decomp-checkout>');
-const {revision} = JSON.parse(fs.readFileSync(path.join(native, 'game/accepted/rom-owners.json')));
+const {revision, fingerprint} = JSON.parse(fs.readFileSync(path.join(native, 'game/accepted/rom-owners.json')));
 function upstream(file) {
     return JSON.parse(execFileSync('git', ['-c', 'safe.directory=' + path.resolve(checkout).split(path.sep).join('/'), '-C', checkout, 'show', revision + ':' + file], {maxBuffer:64*1024*1024}));
 }
@@ -45,6 +45,6 @@ const entries=rows.map(row=>{
 if(cursor!==rom.bytes || assemblyCount!==expected.assemblyOwners || entries.length!==expected.primaryRows)
     throw Error('Incomplete native ROM source map');
 const out=path.join(native,'game/accepted/rom-index.json');
-const header={generator:'native/tools/generate-agent-rom-index.cjs',revision,profile:'us-rev0',sources,placements};
+const header={generator:'native/tools/generate-agent-rom-index.cjs',revision,fingerprint,profile:'us-rev0',sources,placements};
 fs.writeFileSync(out,JSON.stringify(header,null,2).slice(0,-1)+',\n  "regions": [\n'+entries.map(v=>'    '+JSON.stringify(v)).join(',\n')+'\n  ]\n}\n');
 console.log(entries.length+' ROM regions, '+assemblyCount+' assembly ranges, '+cursor+' bytes');

@@ -24,7 +24,7 @@ extern void *func_000016C4(void *pointer);
 extern void func_0011B344(RuntimeUnit *unit);
 extern void func_00106F34(RuntimeUnit *unit);
 extern void func_00131828(RuntimeUnit *unit);
-extern s32 func_0012FB64(RuntimeUnit *unit, s32 index);
+extern s32 map_unit_is_valid_listed_target(RuntimeUnit *unit, s32 index);
 
 static inline f32 float_word(u32 word)
 {
@@ -288,7 +288,7 @@ completion_flags_done:
                 } else {
                     index = FIELD(unit, s32, 0x84);
                 }
-                if (func_0012FB64(unit, index)) {
+                if (map_unit_is_valid_listed_target(unit, index)) {
                     RuntimeUnit *goal = goal_view(unit, selector);
                     FIELD(goal, f32, 0x28) = g_map_unit_ptrs[index]->pos[0];
                     FIELD(goal, f32, 0x2C) = g_map_unit_ptrs[index]->pos[1];

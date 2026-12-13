@@ -22,11 +22,11 @@ extern const char rodata_002299c8[];
 
 extern s32 battle_roll_persuasion_outcome(void);
 extern void func_0021EAF0(TerminalBridgeState *state);
-extern void func_001F2E48(s8 *text, s32 side);
+extern void battle_show_message(s8 *text, s32 side);
 extern float func_001FF7EC(s16 x, s16 z);
-extern float func_002016F4(s32 source_art, s32 owner_context);
+extern float battle_art_get_movement_speed_1(s32 source_art, s32 owner_context);
 extern void battle_build_command_stream(void);
-extern void func_0020BD5C(s32 selector);
+extern void battle_dispatch_state_selector(s32 selector);
 extern void battle_roster_write_back_members(void);
 extern void *resource_alloc(u32 bytes);
 extern void *resource_free(void *resource);
@@ -101,7 +101,7 @@ static inline void advance_persuasion_actor_children(BattleRosterRecord *actor)
 
     if ((s16)((PersuasionChild *)actor->primary_children[0])->pose.field_04 == 5) {
         u32 moved_count = 0;
-        s32 distance = (s32)(func_002016F4(actor->primary_class_id.word,
+        s32 distance = (s32)(battle_art_get_movement_speed_1(actor->primary_class_id.word,
                                            actor->secondary_class_id.word) / 2.0f);
 
         do {
@@ -146,7 +146,7 @@ static inline void finish_persuasion_sequence(void)
     g_battle_scene_context->field_56C0 = snapshot->field_56C0;
     resource_free(snapshot);
     battle_roster_write_back_members();
-    func_0020BD5C(1);
+    battle_dispatch_state_selector(1);
 }
 
 /* Advance the battle's persuasion sequence and transfer a recruited actor. */
@@ -163,7 +163,7 @@ void battle_update_persuasion_sequence(void)
         if (result == 0) {
             g_battle_scene_context->phase_timer = 1;
         } else if (result == 1) {
-            func_0020BD5C(11);
+            battle_dispatch_state_selector(11);
             return;
         } else if (result == 2) {
             g_battle_scene_context->field_6074 = 1;
@@ -183,7 +183,7 @@ void battle_update_persuasion_sequence(void)
             const u8 *actor_name = class_get_name(actor->primary_class_id.bytes.low,
                                                   actor->secondary_class_id.bytes.low);
             sprintf((char *)message, rodata_002299c8, (const char *)actor_name);
-            func_001F2E48(message, 0);
+            battle_show_message(message, 0);
         } else if (ticks < PERSUASION_CONFIRM_TICK) {
             advance_persuasion_actor_children(actor);
         } else if (ticks != PERSUASION_CONFIRM_TICK) {
@@ -207,7 +207,7 @@ void battle_update_persuasion_sequence(void)
             const u8 *actor_name = class_get_name(actor->primary_class_id.bytes.low,
                                                   actor->secondary_class_id.bytes.low);
             sprintf((char *)message, rodata_002299c8 + NOT_PERSUADED_FORMAT_OFFSET, (const char *)actor_name);
-            func_001F2E48(message, 0);
+            battle_show_message(message, 0);
         } else if (ticks >= 30) {
             Panel *panel = scene->message_panel;
             if (panel != 0) {
@@ -229,7 +229,7 @@ void battle_update_persuasion_sequence(void)
             const u8 *actor_name = class_get_name(actor->primary_class_id.bytes.low,
                                                   actor->secondary_class_id.bytes.low);
             sprintf((char *)message, rodata_002299c8 + NOT_PERSUADED_FORMAT_OFFSET, (const char *)actor_name);
-            func_001F2E48(message, 0);
+            battle_show_message(message, 0);
         } else if (ticks >= 20) {
             scene->phase_timer = 10;
         }

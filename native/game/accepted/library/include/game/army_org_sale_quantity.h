@@ -10,6 +10,6 @@ typedef struct {
     u16 speed;
 } Spin5FC;
 
-void func_000c905c(Spin5FC *quantity);
+void army_org_adjust_transaction_quantity(Spin5FC *quantity);
 
 #endif

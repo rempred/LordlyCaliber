@@ -12,6 +12,6 @@ typedef struct Func001F1218State {
     void *field4C;
 } Func001F1218State;
 
-void func_001F1218(Func001F1218State *state, int arg1, int arg2, int arg3, int arg4);
+void battle_pose_advance_script(Func001F1218State *state, int arg1, int arg2, int arg3, int arg4);
 
 #endif

@@ -20,25 +20,25 @@ typedef struct {
 
 extern s32 g_player_goth;
 
-void func_00093e74(s32 unused, s32 window_address, u8 page);
-void func_000a02f8(s32 unused, WinG87 *window, u8 page);
-void func_000a00f0(void *unused, u8 *screen, s32 slot);
-void func_000934b0(s32 unused, s32 window_address, u8 page);
-void func_000994cc(s32 unused, s32 window_address, u8 page);
+void army_org_draw_class_set_price_and_counts(s32 unused, s32 window_address, u8 page);
+void army_org_draw_selected_class_heading(s32 unused, WinG87 *window, u8 page);
+void army_org_draw_window_goth_balance(void *unused, u8 *screen, s32 slot);
+void army_org_draw_class_set_stock(s32 unused, s32 window_address, u8 page);
+void army_org_draw_class_set_order(s32 unused, s32 window_address, u8 page);
 void *resource_load_decompressed(u32 key);
 void *resource_free(void *allocation);
-u8 *func_000b8e70(s32 id);
-void func_000b8f00(u8 *window);
+u8 *army_org_find_window(s32 id);
+void army_org_release_window(u8 *window);
 void army_org_build_purchasable_class_list(void);
 s32 army_org_get_class_equipment_set_price(u8 class_id);
-s32 func_000bf788(u8 class_id);
-void func_000bc684(void);
-s32 func_000c91a0(void);
-void func_000b4a50(s32 message, u8 mode);
-void func_000b9234(s32 id);
+s32 army_org_get_class_equipment_set_purchase_limit(u8 class_id);
+void army_org_build_class_equipment_indices(void);
+s32 army_org_handle_class_grid_input(void);
+void army_org_show_message_at(s32 message, u8 mode);
+void army_org_close_window_by_id(s32 id);
 void func_000c4a40(void *buffer, s32 mode);
-s32 func_000bfebc(void);
-void func_000b4bb8(void);
+s32 army_org_find_empty_equipment_inventory_slot(void);
+void army_org_reset_menu_after_action(void);
 
 void func_000cd3e8(void)
 {
@@ -84,13 +84,13 @@ void func_000cd3e8(void)
         quantity->speed = 0;
         FIELD(void *, WORK, 0x64) = resource_load_decompressed(0x01DCBFC2);
         FIELD(void *, WORK, 0x80) = resource_load_decompressed(0x01E39C4E);
-        func_000b8f00(func_000b8e70(17));
-        func_000b93d4(14, 10, func_00093e74, 16, 12, 32, 28, 40, 38, 232, 92);
-        func_000b93d4(12, 10, (ArmyOrgWindowCallback)func_000a02f8,
+        army_org_release_window(army_org_find_window(17));
+        army_org_open_animated_window(14, 10, army_org_draw_class_set_price_and_counts, 16, 12, 32, 28, 40, 38, 232, 92);
+        army_org_open_animated_window(12, 10, (ArmyOrgWindowCallback)army_org_draw_selected_class_heading,
                       16, 12, 32, 28, 24, 20, 248, 42);
-        func_000b93d4(13, 10, func_000934b0, 16, 12, 32, 28, 126, 20, 296, 92);
-        func_000b8e70(13)[0xF0] = 10;
-        func_000b93d4(10, 10, (ArmyOrgWindowCallback)func_000a00f0,
+        army_org_open_animated_window(13, 10, army_org_draw_class_set_stock, 16, 12, 32, 28, 126, 20, 296, 92);
+        army_org_find_window(13)[0xF0] = 10;
+        army_org_open_animated_window(10, 10, (ArmyOrgWindowCallback)army_org_draw_window_goth_balance,
                       312, 216, 328, 232, 210, 204, 296, 224);
         list_start = WORK;
         FIELD(s16, list_start, 0x5EA) = 0;
@@ -99,8 +99,8 @@ void func_000cd3e8(void)
         class_list = WORK;
         first_class = FIELD(u16, class_list, 0x1C0E) & 0x7F;
         FIELD(u16, class_list, 0x5E8) = first_class;
-        quantity->max = func_000bf788((u8)first_class);
-        func_000bc684();
+        quantity->max = army_org_get_class_equipment_set_purchase_limit((u8)first_class);
+        army_org_build_class_equipment_indices();
         army_org_build_purchasable_class_list();
         army_org_play_sound_effect(0x16);
         list_display = WORK;
@@ -149,7 +149,7 @@ void func_000cd3e8(void)
         return;
 
     case 2:
-        func_000bc684();
+        army_org_build_class_equipment_indices();
         army_org_build_purchasable_class_list();
         list_menu = WORK;
         FIELD(s32, list_menu, 0x10AC) = 0x309;
@@ -164,7 +164,7 @@ void func_000cd3e8(void)
 
     case 3:
         previous_class = menu[0x5E9];
-        action = func_000c91a0() & 0xFFFF;
+        action = army_org_handle_class_grid_input() & 0xFFFF;
         switch (action) {
         case 1:
             if ((u32)g_player_goth >= (u32)(army_org_get_class_equipment_set_price(WORK[0x5E9]) * quantity->pos)) {
@@ -178,11 +178,11 @@ check_stock:
                 goto confirm_purchase;
             }
 show_message:
-            func_000b4a50(message, 1U);
+            army_org_show_message_at(message, 1U);
             return;
 confirm_purchase:
             army_org_play_sound_effect(6);
-            func_000b93d4(0xFU, 0xAU, func_000994cc, -8, 0xD8, 8, 0xE8, 0x18, 0xB0, 0x8A, 0xE0);
+            army_org_open_animated_window(0xFU, 0xAU, army_org_draw_class_set_order, -8, 0xD8, 8, 0xE8, 0x18, 0xB0, 0x8A, 0xE0);
             WORK[0x10A9] = 0;
             confirm_menu = WORK;
             confirm_phase = (u16)PHASE(confirm_menu);
@@ -192,10 +192,10 @@ confirm_purchase:
         case 2:
             army_org_play_sound_effect(8);
             army_org_play_sound_effect(0x17);
-            func_000b9234(0xE);
-            func_000b9234(0xD);
-            func_000b9234(0xC);
-            func_000b9234(0xA);
+            army_org_close_window_by_id(0xE);
+            army_org_close_window_by_id(0xD);
+            army_org_close_window_by_id(0xC);
+            army_org_close_window_by_id(0xA);
             WORK[0x5E5] = 1;
             exiting_menu = WORK;
             STEP(exiting_menu) = 1;
@@ -205,13 +205,13 @@ confirm_purchase:
         case 3:
             WORK[0x60D] = 1;
             func_000c4a40(WORK + 0x610, 7);
-            func_000ae30c(0xDU, 1U, 0U);
+            army_org_push_menu_state(0xDU, 1U, 0U);
             return;
 
         default:
             if (FIELD(u16, WORK, 0x5E8) != previous_class) {
                 army_org_play_sound_effect(0x2E2);
-                quantity->max = func_000bf788(WORK[0x5E9]);
+                quantity->max = army_org_get_class_equipment_set_purchase_limit(WORK[0x5E9]);
             }
             {
                 s32 price = army_org_get_class_equipment_set_price(WORK[0x5E9]);
@@ -241,7 +241,7 @@ check_cancel:
             goto adjust_quantity;
         }
         army_org_play_sound_effect(1);
-        func_000b9234(0xF);
+        army_org_close_window_by_id(0xF);
         cancel_menu = WORK;
         quantity->pos = 1U;
         FIELD(s32, cancel_menu, 0x10AC) = 0x309;
@@ -252,7 +252,7 @@ adjust_quantity:
         if (quantity->max == 0) {
             return;
         }
-        func_000c905c(quantity);
+        army_org_adjust_transaction_quantity(quantity);
         return;
 
     case 5:
@@ -283,7 +283,7 @@ update_stock:
                         InventoryEntry *entry;
                         s32 offset;
                         if (index == missing) {
-                            index = func_000bfebc();
+                            index = army_org_find_empty_equipment_inventory_slot();
                             offset = index * sizeof(*entry);
                             entry = (InventoryEntry *)(offset + (u32)inventory);
                             entry->equipment_id = item;
@@ -303,7 +303,7 @@ update_stock:
                 *goth -= price_per_set * amount;
             }
         }
-        func_000bc684();
+        army_org_build_class_equipment_indices();
         if (previous_quantity != quantity->pos) {
             army_org_play_sound_effect(0x12);
         }
@@ -316,7 +316,7 @@ update_stock:
 
             active = WORK;
             quantity->pos = 1;
-            limit = func_000bf788(active[0x5E9]);
+            limit = army_org_get_class_equipment_set_purchase_limit(active[0x5E9]);
             purchase_menu = WORK;
             quantity->max = limit;
             quantity->speed = 0;
@@ -334,7 +334,7 @@ advance_phase:
             return;
         }
         army_org_play_sound_effect(1);
-        func_000b9234(0xF);
+        army_org_close_window_by_id(0xF);
         PHASE(WORK) = 2;
         return;
 
@@ -371,6 +371,6 @@ advance_phase:
     case 99:
         resource_free(FIELD(void *, menu, 0x80));
         resource_free(FIELD(void *, WORK, 0x64));
-        func_000b4bb8();
+        army_org_reset_menu_after_action();
     }
 }

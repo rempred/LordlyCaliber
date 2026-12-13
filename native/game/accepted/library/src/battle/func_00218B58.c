@@ -7,8 +7,8 @@
 typedef float f32;
 
 f32 func_001FF7EC(s16, s16);
-f32 func_002016F4(s32, s32);
-void func_0020BD5C(s32 selector);
+f32 battle_art_get_movement_speed_1(s32, s32);
+void battle_dispatch_state_selector(s32 selector);
 void *battle_roster_lookup_actor(unsigned int index);
 void func_0021824C(s32 *, s32 *, s32 *, s32 *);
 
@@ -197,7 +197,7 @@ block_50:
         goto block_53;
     }
 block_52:
-    func_0020BD5C(0xA);
+    battle_dispatch_state_selector(0xA);
     return;
 block_53:
     loop_counter = 0;
@@ -238,7 +238,7 @@ block_62:
         goto block_81;
     }
 block_64:
-    actor_index = (s32)(func_002016F4((actor->primary_class_id.word), (actor->secondary_class_id.word)) / 2.0f);
+    actor_index = (s32)(battle_art_get_movement_speed_1((actor->primary_class_id.word), (actor->secondary_class_id.word)) / 2.0f);
     raised_child_slot = (s8 *)actor;
 loop_65:
     if ((*(void **)((s8 *)(raised_child_slot) + (0))) == 0) {

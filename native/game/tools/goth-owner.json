@@ -4,12 +4,47 @@
   "allocationSize": 2848,
   "retail": {
     "start": 1282288,
-    "size": 2848,
     "address": 2149468592,
-    "source": "accepted/library/src/lib/func_001390f0.c",
-    "sourceSha256": "0313ff04ce5940d3e111ada38676bae597a87c41f22cf7ba1c229db18bfec2f1",
+    "size": 2848,
+    "symbol": "func_001390F0",
+    "ownerSymbol": "func_001390F0",
+    "source": "accepted/library/src/overlays/descriptor_07/stage_map_events_and_outcomes.c",
+    "sourceSha256": "f2a023f39c632793f475374671369b4e4539bdb49cce7510e100c4fa0bee9b0d",
     "sha256": "5e7eb4b9b953db5b49a960e913da64c4bb03ab5e91a6d9ca4afa820020eadba2",
-    "padToOwner": true,
+    "text": [
+      {
+        "section": ".text",
+        "offset": 0,
+        "symbol": "func_001390F0",
+        "start": 1282288,
+        "address": 2149468592,
+        "size": 2848,
+        "sha256": "5E7EB4B9B953DB5B49A960E913DA64C4BB03AB5E91A6D9CA4AFA820020EADBA2",
+        "code": 1
+      }
+    ],
+    "tables": [
+      {
+        "section": ".ob64.tu.tu_001390f0.ro0",
+        "offset": 0,
+        "kind": "switch",
+        "symbol": "func_001390F0",
+        "start": 1329736,
+        "address": 2149516040,
+        "size": 124,
+        "sha256": "474bc168699739093527b30af702816b9d8fc5b7650db51aacc554113f194666",
+        "code": 0
+      }
+    ],
+    "producer": {
+      "source": "game/accepted/library/src/overlays/descriptor_07/stage_map_events_and_outcomes.c",
+      "tuId": "tu_001390f0",
+      "compilerProfile": "kmc-o2",
+      "address": 2149468592,
+      "memberOffset": 0,
+      "textSection": ".ob64.tu.tu_001390f0",
+      "proofSha256": "E7B42AC8B5F58783E25B53C961540B8F3F856CA0EF1C4E8BE8B8DEB8E13CFB5B"
+    },
     "headers": [
       {
         "name": "common/types.h",
@@ -20,6 +55,16 @@
         "name": "game/battle_clash.h",
         "source": "accepted/library/include/game/battle_clash.h",
         "sha256": "559116428f5c2b42f6e65ce4c228ed94b12fd5322beb2aab9453de0796f92ff0"
+      },
+      {
+        "name": "game/character_record.h",
+        "source": "accepted/library/include/game/character_record.h",
+        "sha256": "b38389b17c75f007c8af1cd336aeb18df98c8c3d910290c2da9d470ebc9dedc5"
+      },
+      {
+        "name": "game/map_unit.h",
+        "source": "accepted/library/include/game/map_unit.h",
+        "sha256": "779663efac7da1a6f8f5a697f0c16e9632f9f3382ddc63595c771f6e5db7527f"
       },
       {
         "name": "game/ovl03_terrain_height.h",
@@ -39,7 +84,7 @@
       {
         "name": "game/stage_map_camera.h",
         "source": "accepted/library/include/game/stage_map_camera.h",
-        "sha256": "4eb28820e031211a8cc27eb9dd58ce657b89359d35e4812aabba6390d1757df7"
+        "sha256": "3dee1202371351395302a8ff5ca63349fb27952b11630b88aaa84320e9c43831"
       },
       {
         "name": "game/stage_map_events.h",
@@ -52,9 +97,14 @@
         "sha256": "69edf712b4b797d5f506095df3cad1d66a5a9a038b2e5052468591bd2aba7c93"
       },
       {
+        "name": "game/stage_site.h",
+        "source": "accepted/library/include/game/stage_site.h",
+        "sha256": "fcb2e07657a7314395a517d363bcafbd4f72da1cde9d89c02d2284cbad701219"
+      },
+      {
         "name": "game/unit_cleanup.h",
         "source": "accepted/library/include/game/unit_cleanup.h",
-        "sha256": "9ab3b5592d6a432c18f42213d9ae91362cc2c27c374cf0daf3919a9f8b84855c"
+        "sha256": "5d51de1e99f619bd76e3976693aa093ff1b17279102ba553b2c40c046ebd3120"
       }
     ],
     "symbols": {
@@ -79,15 +129,12 @@
       "func_00127154": 2149394964,
       "func_000F315C": 2149213180,
       "D_8018F58C": 2149119372,
-      "func_0010D484": 2149289284,
+      "stage_map_begin_camera_action": 2149289284,
       "D_801F365D": 2149529181,
       "D_801F0DE0": 2149518816,
       "D_801F369C": 2149529244,
       "D_801F0D80": 2149518720,
       "func_00139DC0": 2149471872,
-      "func_00139D74": 2149471796,
-      "stage_site_is_hq_liberated": 2149471560,
-      "stage_is_protagonist_alive": 2149471656,
       "overlay_b_icache_text_start": 2149666688,
       "overlay_b_icache_data_start": 2149672928,
       "overlay_b_dcache_data_start": 2149672928,
@@ -97,10 +144,9 @@
       "overlay_b_dma_rom_end": 1723408,
       "overlay_b_bss_start": 2149674864,
       "overlay_b_bss_end": 2149674896,
-      "func_00130C2C": 2149434604,
+      "stage_site_find_boss_location": 2149434604,
       "func_0012EA80": 2149425984,
       "func_0005c090": 2149081488,
-      "stage_is_boss_defeated": 2149471440,
       "overlay_c_icache_text_start": 2149666688,
       "overlay_c_icache_data_start": 2149696048,
       "overlay_c_dcache_data_start": 2149696048,
@@ -120,42 +166,28 @@
       "D_801F0DE8": 2149518824,
       "func_800EA6B0": 2148443824,
       "D_8018F481": 2149119105,
-      "func_800EA6C8": 2148443848
-    },
-    "tables": [
-      {
-        "start": 1329736,
-        "address": 2149516040,
-        "offset": 0,
-        "size": 124,
-        "sha256": "474bc168699739093527b30af702816b9d8fc5b7650db51aacc554113f194666"
-      }
-    ],
-    "capacityReferences": [
-      {
-        "high": 108,
-        "low": 112,
-        "group": "pointers",
-        "addend": 120,
-        "highWord": 1006796831,
-        "lowWord": 2353138984
-      },
-      {
-        "high": 132,
-        "low": 136,
-        "group": "pointers",
-        "addend": 120,
-        "highWord": 1007714335,
-        "lowWord": 638586152
-      }
-    ]
+      "func_800EA6C8": 2148443848,
+      "D_801F0D28": 2149518632,
+      "D_801F0D2C": 2149518636,
+      "D_801952A4": 2149143204,
+      "D_801F1070": 2149519472,
+      "g_stage_site_records": 2149142988,
+      "D_80193BC0_copy": 2149137344,
+      "D_8018F481_check1": 2149119105,
+      "D_801975DA": 2149152218,
+      "D_80195560_copy": 2149143904,
+      "g_stage_clock_hour": 2149149228,
+      "D_801F0E0C": 2149518860,
+      "g_stage_clock_minute": 2149149230,
+      "D_801F0E0D": 2149518861
+    }
   },
   "plain": {
     "start": 1282288,
     "size": 2832,
     "address": 2149468592,
     "source": "tools/goth-settlement.c",
-    "sourceSha256": "a5d12073c997da1856a3edca8b76ea827199b176fb74561035f70c1a48ce41ad",
+    "sourceSha256": "be016c9251c3ce1b87a76b002919620b126c591d0301e2a80e70e0047b794dd8",
     "sha256": "3f94a43631c2e2d2342b0fc80ff84eac45dd925f3996255965a8829d68d6179d",
     "padToOwner": true,
     "headers": [
@@ -187,7 +219,7 @@
       {
         "name": "game/stage_map_camera.h",
         "source": "accepted/library/include/game/stage_map_camera.h",
-        "sha256": "4eb28820e031211a8cc27eb9dd58ce657b89359d35e4812aabba6390d1757df7"
+        "sha256": "3dee1202371351395302a8ff5ca63349fb27952b11630b88aaa84320e9c43831"
       },
       {
         "name": "game/stage_map_events.h",
@@ -202,7 +234,7 @@
       {
         "name": "game/unit_cleanup.h",
         "source": "accepted/library/include/game/unit_cleanup.h",
-        "sha256": "9ab3b5592d6a432c18f42213d9ae91362cc2c27c374cf0daf3919a9f8b84855c"
+        "sha256": "5d51de1e99f619bd76e3976693aa093ff1b17279102ba553b2c40c046ebd3120"
       }
     ],
     "symbols": {
@@ -276,7 +308,9 @@
       "lc_invalidate_i": 2148073664,
       "lc_invalidate_d": 2148073488,
       "lc_dma": 2148129360,
-      "lc_reserve_entry": 2152464400
+      "lc_reserve_entry": 2152464400,
+      "stage_map_begin_camera_action": 2149289284,
+      "stage_site_find_boss_location": 2149434604
     },
     "tables": [
       {
@@ -343,7 +377,7 @@
     "size": 2832,
     "address": 2149468592,
     "source": "tools/goth-settlement.c",
-    "sourceSha256": "a5d12073c997da1856a3edca8b76ea827199b176fb74561035f70c1a48ce41ad",
+    "sourceSha256": "be016c9251c3ce1b87a76b002919620b126c591d0301e2a80e70e0047b794dd8",
     "sha256": "81a276daa844c5a9b1a67f739648923ff4f1e533329b9113a8652a1ddb394b45",
     "padToOwner": true,
     "headers": [
@@ -375,7 +409,7 @@
       {
         "name": "game/stage_map_camera.h",
         "source": "accepted/library/include/game/stage_map_camera.h",
-        "sha256": "4eb28820e031211a8cc27eb9dd58ce657b89359d35e4812aabba6390d1757df7"
+        "sha256": "3dee1202371351395302a8ff5ca63349fb27952b11630b88aaa84320e9c43831"
       },
       {
         "name": "game/stage_map_events.h",
@@ -390,7 +424,7 @@
       {
         "name": "game/unit_cleanup.h",
         "source": "accepted/library/include/game/unit_cleanup.h",
-        "sha256": "9ab3b5592d6a432c18f42213d9ae91362cc2c27c374cf0daf3919a9f8b84855c"
+        "sha256": "5d51de1e99f619bd76e3976693aa093ff1b17279102ba553b2c40c046ebd3120"
       }
     ],
     "symbols": {
@@ -464,7 +498,9 @@
       "lc_invalidate_i": 2148073664,
       "lc_invalidate_d": 2148073488,
       "lc_dma": 2148129360,
-      "lc_reserve_entry": 2152464400
+      "lc_reserve_entry": 2152464400,
+      "stage_map_begin_camera_action": 2149289284,
+      "stage_site_find_boss_location": 2149434604
     },
     "tables": [
       {

@@ -3,12 +3,12 @@
 
 #include "game/descriptor_15_image.h"
 
-u32 func_001CE070(s32 size, u32 width);
+u32 campaign_image_row_bytes(s32 size, u32 width);
 
 static inline u32 indexed_pixel(void *data, u8 size, u16 width, u32 x, u32 y)
 {
     u8 *pixels = data;
-    u32 row = func_001CE070(size, width) * y;
+    u32 row = campaign_image_row_bytes(size, width) * y;
     u32 color = 0;
 
     switch (size) {
@@ -31,7 +31,7 @@ static inline void set_indexed_pixel(void *data, u8 size, u16 width, u32 x, u32 
 {
     u32 color = index;
     u8 *pixels = data;
-    u32 row = func_001CE070(size, width) * y;
+    u32 row = campaign_image_row_bytes(size, width) * y;
 
     switch (size) {
     case 0: {

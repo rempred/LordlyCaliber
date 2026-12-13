@@ -4,7 +4,7 @@ extern unsigned int lc_visual_policy(int);
 #include "game/combat_pose_pool.h"
 
 extern int func_002015C8(int, int, int, int);
-extern int func_0020161C(int, int, int, int);
+extern int battle_art_get_body_variant(int, int, int, int);
 extern int equipment_get_element(int);
 extern CombatPosePoolRecord *func_00205C88(CombatPosePoolRecord *, int, int, int, int, int);
 
@@ -18,7 +18,7 @@ static __inline__ int resolve_variant(int a, int variant)
 static __inline__ CombatPosePoolRecord *find_0C(int a, int b, int c, int d)
 {
     int handle = func_002015C8(a, b, c, d);
-    int selected = func_0020161C(a, b, c, d);
+    int selected = battle_art_get_body_variant(a, b, c, d);
     CombatPosePoolRecord *record;
     u32 i;
     for (i = 0, record = D_801D0728; i < 20; i++, record++) {
@@ -44,7 +44,7 @@ static __inline__ CombatPosePoolRecord *name(int a, int b, int c, int d, int var
     return 0; \
 }
 
-DEFINE_VARIANT_LOOKUP(find_10, field_10, func_0020156C)
+DEFINE_VARIANT_LOOKUP(find_10, field_10, battle_art_get_equipment_variant)
 DEFINE_VARIANT_LOOKUP(find_14, field_14, equipment_get_element)
 
 void func_00207658(int *a, int *b, int *d, int *c, int *variants, u32 count)

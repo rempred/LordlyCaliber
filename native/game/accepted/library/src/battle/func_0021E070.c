@@ -26,7 +26,7 @@ typedef struct TerminalMotionState {
     float incrementZ;
 } TerminalMotionState;
 
-float func_00201670(int sourceArt, int ownerContext);
+float battle_art_get_movement_speed_0(int sourceArt, int ownerContext);
 float func_0002d3e0(float z, float x);
 double cos(double angle);
 double sin(double angle);
@@ -47,7 +47,7 @@ void func_0021E070(TerminalMotionState *state, TerminalMotionActor *target)
         (state->actor->word64 - state->currentZ));
     dx = state->destinationX - (float)state->currentX;
     dz = state->destinationZ - (float)state->currentZ;
-    speed = func_00201670(state->actor->sourceArt, state->actor->ownerContext);
+    speed = battle_art_get_movement_speed_0(state->actor->sourceArt, state->actor->ownerContext);
     incrementX = dx;
     if (dx != 0.0f) {
         angle = func_0002d3e0(dz, dx);

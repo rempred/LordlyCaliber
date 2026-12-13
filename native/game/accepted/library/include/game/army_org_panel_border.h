@@ -9,6 +9,6 @@ typedef struct {
     u8 *palette;
 } PanelBorderAssets;
 
-void func_0008fa7c(PanelBorderAssets *assets, s32 left, s32 top, s32 width, u8 palette);
+void army_org_draw_bordered_menu_row(PanelBorderAssets *assets, s32 left, s32 top, s32 width, u8 palette);
 
 #endif

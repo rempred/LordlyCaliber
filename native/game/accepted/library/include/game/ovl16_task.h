@@ -37,11 +37,11 @@ typedef struct {
 } Ovl16State;
 
 extern Ovl16State *D_8022C5C0;
-s32 func_0027ADD4(u8 window, u16 text, u16 x, u16 y, u16 targetX, u16 targetY,
+s32 shop_recovery_open_dialogue_window(u8 window, u16 text, u16 x, u16 y, u16 targetX, u16 targetY,
                   s16 value92, u8 flag4, u8 flag8);
-s32 func_0027B8C0(u16 message, Task27 *task);
-Task27 *func_0027CEDC(s32 (*callback)(u16, Task27 *));
-void func_0027CF50(Task27 *task);
-s16 func_0027CFD4(Find27 *find);
+s32 shop_recovery_run_dialogue_task(u16 message, Task27 *task);
+Task27 *shop_recovery_create_task(s32 (*callback)(u16, Task27 *));
+void shop_recovery_release_task(Task27 *task);
+s16 shop_recovery_match_task_state(Find27 *find);
 s32 func_8022BD50(Ovl16Scroll *scroll);
 #endif

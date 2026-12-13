@@ -1,20 +1,20 @@
 #ifndef OB64_GAME_OVL14_SCENE_H
 #define OB64_GAME_OVL14_SCENE_H
 
-void func_002819EC(int slot);
-void func_00281A8C(int slot);
-void func_00281AE0(int slot);
-void func_00281BAC(int slot);
-void func_002820C0(int slot);
-void func_00282160(int slot);
-void func_002821DC(int slot);
-void func_00282294(int slot);
-void func_00282394(int slot);
-void func_002827AC(int slot);
-void func_00281860(void);
+void cutscene_actor_scene_slot_init(int slot);
+void cutscene_actor_scene_slot_update(int slot);
+void cutscene_actor_scene_slot_draw(int slot);
+void cutscene_actor_scene_slot_exit(int slot);
+void cutscene_battle_scene_slot_init(int slot);
+void cutscene_battle_scene_slot_update(int slot);
+void cutscene_battle_scene_slot_draw(int slot);
+void cutscene_battle_scene_slot_exit(int slot);
+void cutscene_battle_variant_slot_exit(int slot);
+void cutscene_fade_slot_exit(int slot);
+void cutscene_resume_battle_if_state_d7(void);
 int func_00282F58(void);
 void func_0029DA44(int unused);
-void func_001F32C0(int unused);
+void battle_scene_reset_actor_actions(int unused);
 
 /* Existing linked spellings for the same slot callbacks. */
 void resource_80225A1C(int slot);

@@ -9,9 +9,9 @@ extern unsigned int lc_visual_policy(int);
 extern s8 D_8022AC80;     /* Director scene mode */
 extern s16 D_8022A994;    /* current scenario id */
 
-extern u8 func_002AD574(void *actor);
+extern u8 cutscene_is_roster_actor_excluded(void *actor);
 extern void *func_0002CD70(void *destination, int value, unsigned int count);
-extern s32 func_002A9364(s32 slot, s32 primary_class_id, s32 variant, s32 animation,
+extern s32 cutscene_actor_set_battle_pose(s32 slot, s32 primary_class_id, s32 variant, s32 animation,
                         s32 arg5, s32 arg6, u8 keep145, u8 keepUnit);
 extern s32 func_0029E70C(void *scene_body);
 extern void func_002AB574(void);
@@ -20,12 +20,12 @@ extern void func_002AB574(void);
  * Director roster placement. Walks the 20 deployed units, decides per unit
  * whether it takes part (leader/member class filters -1 = any, -2 = any with
  * the extra check, 0 = none, otherwise a class match that is consumed),
- * asks func_002AB810 for the slot list, and places each slot. Names for the
+ * asks cutscene_create_roster_actor_bodies for the slot list, and places each slot. Names for the
  * unit fields and callee semantics are structural observations.
  */
 s32 func_002ABB3C(s32 bit8_class_filter, s32 other_class_filter, s32 flagC)
 {
-    /* Keep retail reloads when reading the slots written by func_002AB810. */
+    /* Keep retail reloads when reading the slots written by cutscene_create_roster_actor_bodies. */
     union {
         s32 write[4];
         volatile s32 read[4];
@@ -87,12 +87,12 @@ s32 func_002ABB3C(s32 bit8_class_filter, s32 other_class_filter, s32 flagC)
         if (skip == 1) {
             continue;
         }
-        if ((D_8022AC80 == -3 || D_8022AC80 == -10) && func_002AD574(actor) == 1) {
+        if ((D_8022AC80 == -3 || D_8022AC80 == -10) && cutscene_is_roster_actor_excluded(actor) == 1) {
             continue;
         }
         flip = actor->formation_row < 4;
         func_0002CD70(slots.write, 0xFF, 0x10);
-        func_002AB810(slots.write, actor, actor_index, flip, actor->primary_class_id.word, actor->secondary_class_id.word, seen_leader);
+        cutscene_create_roster_actor_bodies(slots.write, actor, actor_index, flip, actor->primary_class_id.word, actor->secondary_class_id.word, seen_leader);
         seen_leader |= (lc_visual_policy(actor->primary_class_id.word) >> 11) & 1;
         /* Separate arms preserve the constant's KMC allocation priority.
          * Combining all six cases into one test swaps saved registers. */
@@ -112,14 +112,14 @@ s32 func_002ABB3C(s32 bit8_class_filter, s32 other_class_filter, s32 flagC)
             s32 allow = 0;
             if (battle_actor_has_flag_1(actor) && (!battle_actor_is_side_one(actor) || !battle_actor_has_flag_9(actor))) {
                 scene_body = (u8 *)g_cutscene_scene_manager->actors[slots.read[child_index]];
-                func_002A9364(slots.read[child_index], -1, -1, *(s16 *)(scene_body + 0x138) + 0x1C, -1, -1, 0, 1);
+                cutscene_actor_set_battle_pose(slots.read[child_index], -1, -1, *(s16 *)(scene_body + 0x138) + 0x1C, -1, -1, 0, 1);
                 func_0029E70C(scene_body);
             } else if ((isNine || isSix) && (allow = ((flip == 1) & (flagC == 0))) != 0) {
                 scene_body = (u8 *)g_cutscene_scene_manager->actors[slots.read[child_index]];
-                func_002A9364(slots.read[child_index], -1, -1, *(s16 *)(scene_body + 0x138) + 0x1A, -1, -1, 0, 1);
+                cutscene_actor_set_battle_pose(slots.read[child_index], -1, -1, *(s16 *)(scene_body + 0x138) + 0x1A, -1, -1, 0, 1);
                 func_0029E70C(scene_body);
             } else {
-                func_002A9364(slots.read[child_index], -1, -1, -1, -1, -1, 0, 1);
+                cutscene_actor_set_battle_pose(slots.read[child_index], -1, -1, -1, -1, -1, 0, 1);
             }
             child_index++;
         } while (slots.read[child_index] != -1);

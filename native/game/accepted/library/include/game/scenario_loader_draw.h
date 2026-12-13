@@ -17,12 +17,12 @@ extern u8 D_80210217[][5];
 extern s8 D_8018F480;
 void func_000523b4(s32 alpha);
 void func_0004ef34(void *text, s32 x, s32 y);
-void func_00151318(s32 x, s32 y, s32 number, s32 digits);
-void func_001518FC(u8 value, s32 x, s32 y);
-void func_001520E0(void *palette, void *image, u16 width, u16 height, u16 mode);
-void func_00152448(u32 palette);
-void func_001524F4(s32 x0, s32 y0, s32 x1, s32 y1);
-void func_0015394C(void);
+void stage_map_draw_signed_digits(s32 x, s32 y, s32 number, s32 digits);
+void stage_map_draw_movement_type(u8 value, s32 x, s32 y);
+void stage_map_load_icon_texture(void *palette, void *image, u16 width, u16 height, u16 mode);
+void stage_map_load_palette_16(u32 palette);
+void stage_map_set_scissor(s32 x0, s32 y0, s32 x1, s32 y1);
+void stage_map_load_digit_sheet(void);
 void func_0012AE10(u8 *slots, u8 *legion, u8 formation);
 
 #define DRAW_EMPTY_PANEL(panel, page, left, top) { \
@@ -32,7 +32,7 @@ void func_0012AE10(u8 *slots, u8 *legion, u8 formation);
     COMBAT_DRAW_PAIR(0xFA000000, 0xFFFFFF00 | ((PANEL_ALPHA(panel, page) > 80 ? 80 : PANEL_ALPHA(panel, page)) & 255)); \
     COMBAT_DRAW_PAIR(0xE200001C, 0x00504240); \
     COMBAT_DRAW_PAIR(0xFC119623, 0xFF2FFFFF); \
-    func_00152448((u32)(D_801F36C0 + 0x2C0)); \
+    stage_map_load_palette_16((u32)(D_801F36C0 + 0x2C0)); \
     COMBAT_DRAW_PAIR(0xE7000000, 0); \
     COMBAT_DRAW_PAIR(0xFD500000, (u32)(D_801F0B90 + 0x20E8)); \
     COMBAT_DRAW_PAIR(0xF5500000, 0x07040100); \

@@ -6,7 +6,7 @@ extern const unsigned int lc_body_directory_key;
 #include "game/combat_pose_pool.h"
 
 extern int func_002015C8(int, int, int, int);
-extern int func_0020161C(int, int, int, int);
+extern int battle_art_get_body_variant(int, int, int, int);
 extern int equipment_get_element(int);
 extern u32 func_8009DAF4(u32);
 extern void *func_80071C04(u32);
@@ -52,8 +52,8 @@ CombatPosePoolRecord *func_00205C88(CombatPosePoolRecord *record,
     record->field_6C = resource_load_decompressed(record->field_08[3]);
     record->field_50 = record->field_48[0] >> 2;
     record->field_4C = record->field_44[0] >> 2;
-    record->field_0C = func_0020161C(a, b, c, d);
-    record->field_10 = (u8)func_0020156C((u16)variant);
+    record->field_0C = battle_art_get_body_variant(a, b, c, d);
+    record->field_10 = (u8)battle_art_get_equipment_variant((u16)variant);
     record->field_14 = (u8)equipment_get_element((u16)variant);
     record->field_1C = decoded[0];
     record->field_18 = decoded[0] + 10;

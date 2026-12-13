@@ -15,8 +15,13 @@ extern u8 D_80190F10[], D_80197B70[], D_80197168[], D_80243DB0[];
 extern SoundChannel g_bgm_sound_channel;
 extern BootFrameBuffers D_800A81C0[];
 extern BootSettings D_800ABD80, D_800E9C08;
-typedef struct { u8 b[6]; } BootInput;
-extern BootInput D_800AEE78[4];
+typedef struct {
+    u16 button;
+    s8 stick_x;
+    s8 stick_y;
+    u8 errno;
+} OSContPad;
+extern OSContPad D_800AEE78[4];
 extern u8 *D_800C47F0[];
 extern void *D_800A8204[3];
 extern u8 D_800A81F0, D_800AEF98, D_800AEF99, D_800AEF9A, D_800AEFA0;
@@ -59,7 +64,7 @@ void func_00049510(void);
 void set_dl_cursor(int value);
 void func_00051cc0(void);
 void func_0005ac70(void);
-void func_00042800(void);
+void calendar_init_default_state(void);
 u8 *boot_resource_probe_init(void);
 void boot_resource_probe_dispatch_apply(s32 id);
 void boot_state_global_reset(void);
@@ -89,7 +94,7 @@ void early_boot_resource_loader(void *argument)
     func_0001a060();
     D_800E82C4 = func_0001a660();
     for (index = 3; index >= 0; --index) {
-        D_800C47F0[index] = D_800AEE78[index].b;
+        D_800C47F0[index] = (u8 *)&D_800AEE78[index];
     }
     D_800AEF9A = 0;
     func_0001aa60(func_00002C4C);
@@ -166,7 +171,7 @@ void early_boot_resource_loader(void *argument)
         g_panel_list = 0;
         func_00051cc0();
         func_0005ac70();
-        func_00042800();
+        calendar_init_default_state();
         func_00023780(D_80197168, 0x10U);
         boot_resource_probe_init();
         boot_resource_probe_dispatch_apply(0xE);

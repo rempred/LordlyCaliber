@@ -10,15 +10,15 @@ void func_00115440(void);
 void D_801C0D00(void);
 
 struct Panel;
-void func_0011C114(void);
+void stage_map_handle_route_cursor_selection(void);
 void func_801C79D4(void);
-void func_0011DB44(int *pending);
+void stage_map_apply_route_list_selection(int *pending);
 void func_00104E34(void);
 void func_00110160(float x, float y);
 void D_801B06F4(void);
-void func_00132538(struct Panel *panel, int slot);
-void func_00133EA0(unsigned int key, int group, int index);
-void func_001344D4(unsigned char *image);
+void stage_map_draw_item_panel(struct Panel *panel, int slot);
+void stage_map_load_texture(unsigned int key, int group, int index);
+void stage_map_setup_texture_palette(unsigned char *image);
 
 /* This map projection writes three coordinates and returns a status word. */
 int func_000f7604(int map, void *camera, float x, float y, float *point);

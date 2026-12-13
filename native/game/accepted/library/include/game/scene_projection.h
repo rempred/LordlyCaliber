@@ -11,7 +11,7 @@ typedef struct SceneVec3f {
 
 void func_001F1F20(void);
 void D_801AEA90(void);
-int func_00201B38(int index);
+int battle_scene_get_secondary_child_alpha(int index);
 void func_00210200(float *output, float *point, float matrix[4][4],
                    float *target, float *eye, float *up, float angle);
 

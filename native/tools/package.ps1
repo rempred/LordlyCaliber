@@ -8,11 +8,24 @@ $ErrorActionPreference = 'Stop'
 $sourceRoot = Split-Path -Parent $PSScriptRoot
 $accepted = Join-Path $sourceRoot 'game/accepted'
 $catalogs = @('library-imports.json','rom-owners.json','rom-index.json','owners.json','effect-owners.json')
-$revisions = $catalogs | ForEach-Object {
-    (Get-Content -Raw -LiteralPath (Join-Path $accepted $_) | ConvertFrom-Json).revision
-}
-if ($revisions.Count -ne $catalogs.Count -or !$revisions[0] -or @($revisions | Select-Object -Unique).Count -ne 1) {
-    throw 'The matching C library, ROM maps, export and effect preview catalogs must use the same revision. Regenerate them with generate-accepted-owners.cjs before packaging.'
+$nodeExe = (Get-Command node -ErrorAction Stop).Source
+# C symbols in the binding maps can differ only by case. Windows PowerShell's
+# ConvertFrom-Json rejects those keys even when reading just the catalog header.
+$checkCatalogs = @'
+const fs = require('node:fs'), path = require('node:path');
+const [root, ...names] = process.argv.slice(1);
+const identities = names.map(name => {
+    const catalog = JSON.parse(fs.readFileSync(path.join(root, name), 'utf8'));
+    const fingerprint = name === 'owners.json' ? catalog.acceptedFingerprint : catalog.fingerprint;
+    if (!/^[0-9a-f]{40}$/i.test(catalog.revision) || !/^[0-9a-f]{64}$/i.test(fingerprint))
+        throw Error('Missing or invalid accepted source identity in ' + name);
+    return catalog.revision + '/' + fingerprint;
+});
+if (new Set(identities).size !== 1) process.exitCode = 1;
+'@
+& $nodeExe -e $checkCatalogs $accepted @catalogs
+if ($LASTEXITCODE -ne 0) {
+    throw 'The matching C library, ROM maps, export and effect preview catalogs must use the same revision and fingerprint. Regenerate them with generate-accepted-owners.cjs before packaging.'
 }
 $buildRoot = Join-Path $sourceRoot 'build\Release'
 $packageVersion = (Get-Item -LiteralPath (Join-Path $buildRoot 'LordlyCaliber.exe')).VersionInfo.ProductVersion
@@ -134,7 +147,6 @@ foreach ($name in @('toolchain.json', 'toolchain-distribution.json', 'TOOLCHAIN-
     Copy-Item -LiteralPath (Join-Path $sourceRoot "rebuild/$name") -Destination $sources
 }
 Set-Content -LiteralPath (Join-Path $Destination 'qt.conf') -Value "[Paths]`nPrefix=." -Encoding ascii
-$nodeExe = (Get-Command node -ErrorAction Stop).Source
 & $nodeExe (Join-Path $PSScriptRoot 'generate-search-corpus.cjs') $Destination (Join-Path $Destination 'reference\search-corpus.json')
 if ($LASTEXITCODE -ne 0) { throw 'Failed to generate packaged search corpus.' }
 if ($Live) { Write-Output "Live editor: $Destination\LordlyCaliber.exe" }

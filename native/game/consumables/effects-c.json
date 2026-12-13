@@ -3,8 +3,8 @@
   "source": "consumables/effects.c",
   "sourceSha256": "ebe7c304aec5bf28424b8dee71e76986327b001a84608c7574f40ab81e83c3d8",
   "original": {
-    "source": "game/accepted/library/src/lib/func_00041098.c",
-    "sourceSha256": "989A3ECEE0EB462D7F92678214EC3E641CA381D815935E1BA17E0876215E39E9",
+    "source": "game/accepted/library/src/engine/inventory_and_roster.c",
+    "sourceSha256": "F2E32C9496B56A525FB10D81E47263CE7588DE61739E39DE288F0E2031B96DFF",
     "start": 266392,
     "size": 1380
   },
@@ -35,7 +35,7 @@
     {
       "name": "game/scenario_item_views.h",
       "source": "accepted/library/include/game/scenario_item_views.h",
-      "sha256": "217e75a5332399e47890bcd14778f25fe3007b9b0e121a1051a872d3eff94149"
+      "sha256": "843d78ae224171990dc2a816391087382e9f11e93e663b5454145276e3917710"
     }
   ],
   "metadata": {

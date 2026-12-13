@@ -6,7 +6,7 @@
       "size": 4580,
       "address": 2149666688,
       "source": "shops/func_001977E0.c",
-      "sourceSha256": "0e881d4b4a0d69a7b6dbf44f6306ac9e87d1f0a4bfa68a34a5790bc3dd17cca5",
+      "sourceSha256": "0b408f0368005cff2f5dcc8b1b9e339760014a632b348b62d233da0e8cd74140",
       "sha256": "16c4698be6c1266df2d89a7ed46d020739d665cc84e39864fa3fcef71b7ece21",
       "cSourceSha256": "16c4698be6c1266df2d89a7ed46d020739d665cc84e39864fa3fcef71b7ece21",
       "padToOwner": true,
@@ -29,7 +29,7 @@
         {
           "name": "game/cutscene_panels.h",
           "source": "accepted/library/include/game/cutscene_panels.h",
-          "sha256": "da9b50f4ccb962c444805b499d3079feeeed596cb765cd911b1c8cb136b8e492"
+          "sha256": "5a0e4215b1656134ef4c68495757a790f9d3566d552041e646a39c189f551d16"
         },
         {
           "name": "game/cutscene_scene.h",
@@ -39,7 +39,7 @@
         {
           "name": "game/dialog134.h",
           "source": "accepted/library/include/game/dialog134.h",
-          "sha256": "87d75a5a28af7a6b04f67f37fa47b585328f451bc09780c2ea22aafb5a71e610"
+          "sha256": "65d085182982ea3998a0c2d2b379b60361dfab62bacff3f02fdb3c00ca3010af"
         },
         {
           "name": "game/indexed_record_lookup.h",
@@ -64,7 +64,7 @@
         {
           "name": "game/stage_map_commands.h",
           "source": "accepted/library/include/game/stage_map_commands.h",
-          "sha256": "41727407dba1497f6652010c2a4ca4f289a5e31d770f9822d5576326b717653a"
+          "sha256": "d448ea622d3d0ceb1e8cef0550b158cf2e6eb77b84ee40ee8b66a05531ae99e4"
         },
         {
           "name": "game/stage_map_dialog_calls.h",
@@ -115,7 +115,7 @@
         "g_player_goth": 2149149292,
         "D_80219F02": 2149687042,
         "D_800C4C4C": 2148289612,
-        "func_0015EF40": 2149637584,
+        "stage_map_update_list_cursor": 2149637584,
         "item_get_name": 2148988128,
         "equipment_get_name": 2148988336,
         "func_0019BAE4": 2149683844,
@@ -123,9 +123,9 @@
         "func_0019B4C4": 2149682276,
         "D_801971F2": 2149151218,
         "g_player_character_records": 2149137344,
-        "func_001349BC": 2149450364,
+        "stage_map_update_choice_dialog": 2149450364,
         "D_8019EE40": 2149183040,
-        "func_0014F300": 2149573008,
+        "stage_map_calc_squad_item_capacity": 2149573008,
         "D_801F365B": 2149529179,
         "D_80219F03": 2149687043,
         "D_801971FD": 2149151229,
@@ -134,7 +134,7 @@
         "D_802181A4": 2149679524,
         "D_80219F38": 2149687096,
         "D_8021A124": 2149687588,
-        "func_00134830": 2149449968,
+        "stage_map_update_message_dialog": 2149449968,
         "func_0019B63C": 2149682652,
         "g_squad_records": 2149151216,
         "D_80219F08": 2149687048,
@@ -189,7 +189,7 @@
         {
           "name": "game/cutscene_panels.h",
           "source": "accepted/library/include/game/cutscene_panels.h",
-          "sha256": "da9b50f4ccb962c444805b499d3079feeeed596cb765cd911b1c8cb136b8e492"
+          "sha256": "5a0e4215b1656134ef4c68495757a790f9d3566d552041e646a39c189f551d16"
         },
         {
           "name": "game/cutscene_scene.h",
@@ -204,12 +204,12 @@
         {
           "name": "game/ovl09_draw.h",
           "source": "accepted/library/include/game/ovl09_draw.h",
-          "sha256": "0a3369b5533eb6a115d49f198bf796808d4386cc3a5bd7c0a98691cc64651078"
+          "sha256": "64130cccb4f31703987b31d385fc1c3a470ac5e341928ebddb8e0ec10a63e09b"
         },
         {
           "name": "game/rect_0015f964.h",
           "source": "accepted/library/include/game/rect_0015f964.h",
-          "sha256": "1fb9b266bf4445c6b06399a131703e6fb8d420d0b443b600aa98911732b4c20f"
+          "sha256": "e104076664771102d8434a068b01032ca87a84861c0440a4ef7ae93f7397e205"
         },
         {
           "name": "game/shop_price_interface.h",
@@ -299,7 +299,7 @@
         {
           "name": "game/cutscene_panels.h",
           "source": "accepted/library/include/game/cutscene_panels.h",
-          "sha256": "da9b50f4ccb962c444805b499d3079feeeed596cb765cd911b1c8cb136b8e492"
+          "sha256": "5a0e4215b1656134ef4c68495757a790f9d3566d552041e646a39c189f551d16"
         },
         {
           "name": "game/cutscene_scene.h",
@@ -394,7 +394,7 @@
         {
           "name": "game/cutscene_panels.h",
           "source": "accepted/library/include/game/cutscene_panels.h",
-          "sha256": "da9b50f4ccb962c444805b499d3079feeeed596cb765cd911b1c8cb136b8e492"
+          "sha256": "5a0e4215b1656134ef4c68495757a790f9d3566d552041e646a39c189f551d16"
         },
         {
           "name": "game/cutscene_scene.h",
@@ -404,7 +404,7 @@
         {
           "name": "game/ovl09_draw.h",
           "source": "accepted/library/include/game/ovl09_draw.h",
-          "sha256": "0a3369b5533eb6a115d49f198bf796808d4386cc3a5bd7c0a98691cc64651078"
+          "sha256": "64130cccb4f31703987b31d385fc1c3a470ac5e341928ebddb8e0ec10a63e09b"
         },
         {
           "name": "game/shop_price_interface.h",

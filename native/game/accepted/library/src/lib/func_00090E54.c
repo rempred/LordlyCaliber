@@ -3,7 +3,7 @@
 #include "game/army_org_panel_draw.h"
 
 extern void func_0004ef34(void *text, s32 x, s32 y);
-extern void func_0008b768(s32 x, s32 y);
+extern void army_org_draw_more_text_indicator(s32 x, s32 y);
 extern u8 D_06004608[], D_06004690[], D_06004718[];
 
 typedef struct {
@@ -35,13 +35,13 @@ void func_00090E54(s32 unused, s32 window_address, u8 page)
     switch (list->mode) {
     case 0:
         if (list->selected + list->visible < list->count) {
-            func_0008b768(x + (window->current[2] - window->current[0]) - 20,
+            army_org_draw_more_text_indicator(x + (window->current[2] - window->current[0]) - 20,
                           y + (window->current[3] - window->current[1]) - 20);
         }
         break;
     case 1:
         army_org_panel_reset_scissor();
-        func_0008b910(window, list->first, list->selected);
+        army_org_draw_text_scroll_arrows(window, list->first, list->selected);
         break;
     }
 
@@ -50,13 +50,13 @@ void func_00090E54(s32 unused, s32 window_address, u8 page)
         case 0x50000:
             army_org_panel_reset_scissor();
             COMBAT_DRAW_PAIR(0xDE000000, (u32)D_06004608);
-            func_00087200(x + 6, y - 9, 0x4A);
+            army_org_draw_panel_icon(x + 6, y - 9, 0x4A);
             break;
         case 0x40000:
         case 0x60000:
             army_org_panel_reset_scissor();
             COMBAT_DRAW_PAIR(0xDE000000, (u32)D_06004690);
-            func_00087200(x + 6, y - 9, 0x48);
+            army_org_draw_panel_icon(x + 6, y - 9, 0x48);
             COMBAT_DRAW_PAIR(0xE7000000, 0);
             break;
         case 0x100000:
@@ -67,7 +67,7 @@ void func_00090E54(s32 unused, s32 window_address, u8 page)
         case 0x180000:
             army_org_panel_reset_scissor();
             COMBAT_DRAW_PAIR(0xDE000000, (u32)D_06004718);
-            func_00087200(x + 6, y - 9, 0x49);
+            army_org_draw_panel_icon(x + 6, y - 9, 0x49);
             break;
         }
     }

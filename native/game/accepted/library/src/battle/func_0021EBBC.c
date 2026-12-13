@@ -102,31 +102,31 @@ extern float vec3_distance(TerminalCommandVector *, TerminalCommandVector *);
 extern void character_delete_record(u8, u8);
 extern char *attack_get_name(int);
 extern void event_flag_set(int, int);
-extern void func_000466f4(void), func_00048294(void);
+extern void story_event_free_programs(void), story_event_reload_programs(void);
 /* Director2069 binds the compatible return view to a future combined source
  * correction; accepted 4813C remains void until that integration. */
 extern int func_0004813C(int);
 extern void func_001F0E64(Func001F0E64Record *, u32);
-extern void func_001F0F90(void *), func_001F1050(void *);
+extern void func_001F0F90(void *), battle_scene_remove_secondary_node(void *);
 extern int func_001F197C(void *, Func001F197CState *, int *);
-extern void func_001F2BC0(void *, int);
+extern void battle_show_attack_name_panel(void *, int);
 extern void func_001F3078(int);
 extern void func_001FF868(s16, s16, s16, s16, u8);
-extern u8 func_002014C4(unsigned int), func_00201584(int, int);
-extern u8 func_00201838(int, int), func_002018A0(int, int);
-extern void func_00208DC8(void *, int), func_0020BD5C(int);
+extern u8 battle_effect_id_to_attack_id(unsigned int), battle_art_get_class_response_byte(int, int);
+extern u8 battle_art_get_source_distance_adjustment(int, int), battle_art_get_target_distance_adjustment(int, int);
+extern void func_00208DC8(void *, int), battle_dispatch_state_selector(int);
 extern int battle_formation_column_to_world_z(int), battle_formation_row_to_world_x(int);
-extern int func_0020BF7C(void), func_0020BF8C(void), func_0020BFE4(void);
+extern int battle_get_clash_flag_08(void), battle_get_session_flags(void), func_0020BFE4(void);
 extern int battle_actor_is_side_one(void *), battle_actor_is_side_zero(void *);
 extern void *battle_roster_lookup_actor(u32);
 extern void func_0020C4B8(int, int, int, int *, int *);
 extern u8 battle_formation_row_to_rank(int);
-extern int func_0020D444(int, int), func_0020D4C8(void *, int);
-extern int battle_roster_find_actor_index(void *), func_0020F80C(void);
+extern int battle_count_soldiers_from_hp(int, int), battle_actor_limit_hp_gain(void *, int);
+extern int battle_roster_find_actor_index(void *), battle_roster_either_side_has_no_eligible_actors(void);
 extern void func_0020FA04(void *, int), func_002158E4(void);
 extern void battle_actor_sync_from_player_record(void *), battle_actor_write_back_record(void *);
 extern u32 battle_command_next_offset(u32);
-extern void func_0021D784(void *), func_0021D7A8(void *), func_0021D7CC(void *);
+extern void battle_actor_increase_stat_modifier(void *), battle_actor_decrease_stat_modifier(void *), func_0021D7CC(void *);
 extern void func_0021D7F0(TerminalMotionState *, int, int);
 extern void func_0021DCA4(TerminalMotionState *, BattleRosterRecord *);
 extern void func_0021E070(TerminalMotionState *, TerminalMotionActor *);
@@ -154,7 +154,7 @@ extern void func_0025FD90(s16, s16 *, s16 *);
 #define CLEAR_PAIRS() \
     SELECTED_CHILDREN() { \
         func_001F0F90(record->primary_children[i]); \
-        func_001F1050(record->secondary_children[i]); \
+        battle_scene_remove_secondary_node(record->secondary_children[i]); \
         record->primary_children[i]->word18 = 0; \
         record->secondary_children[i]->word18 = 0; \
         record->primary_children[i] = 0; record->secondary_children[i] = 0; \
@@ -374,7 +374,7 @@ wait_command:
             break;
         case 1: { /* 21F280: all three slots, no mask/null guard */
             u32 index;
-            for (index = 0; index < 3u; index++) func_001F0E04(&record->primary_children[index]->pose.panel, 0);
+            for (index = 0; index < 3u; index++) battle_pose_reset_state(&record->primary_children[index]->pose.panel, 0);
             break;
         }
         case 2: { /* 21F2B4 */
@@ -387,8 +387,8 @@ wait_command:
                 record->word68 = record->byteA6;
                 target = battle_roster_lookup_actor(record->byteA6);
                 child = record->primary_children[i];
-                sourceAdjustment = func_00201838(child->owner->primary_class_id.word, child->owner->secondary_class_id.word);
-                targetAdjustment = func_002018A0(target->primary_class_id.word, target->secondary_class_id.word);
+                sourceAdjustment = battle_art_get_source_distance_adjustment(child->owner->primary_class_id.word, child->owner->secondary_class_id.word);
+                targetAdjustment = battle_art_get_target_distance_adjustment(target->primary_class_id.word, target->secondary_class_id.word);
                 firstVector.x = child->currentX; firstVector.y = 0.0f;
                 firstVector.z = child->currentZ;
                 adjustment = (int)sourceAdjustment + (int)targetAdjustment;
@@ -507,10 +507,10 @@ wait_command:
             if (record->byteA8 != 0)
                 SELECTED_CHILDREN() func_001F0E64(POSE(record->primary_children[i]), record->byteA8);
             if (func_0020BFE4() == 0)
-                battle_effect_spawn(record, 14, func_002014C4(record->byteA7) & 255);
-            effect = attack_get_name(func_002014C4(record->byteA7) & 255);
+                battle_effect_spawn(record, 14, battle_effect_id_to_attack_id(record->byteA7) & 255);
+            effect = attack_get_name(battle_effect_id_to_attack_id(record->byteA7) & 255);
             side = battle_actor_is_side_zero(record);
-            func_001F2BC0(effect, side);
+            battle_show_attack_name_panel(effect, side);
             break;
         }
         case 12: { /* 21F934 */
@@ -578,7 +578,7 @@ wait_command:
         case 14: /* 21FD90 */
             SELECTED_CHILDREN() {
                 TerminalCommandChild *child = record->primary_children[i];
-                u32 absent = (func_00201584(record->primary_class_id.word, record->secondary_class_id.word) & 255) == 0;
+                u32 absent = (battle_art_get_class_response_byte(record->primary_class_id.word, record->secondary_class_id.word) & 255) == 0;
                 func_001F0E64(POSE(child), ((0u - absent) & 23) | 21);
             }
             battle_effect_spawn(record, 3, 0);
@@ -586,7 +586,7 @@ wait_command:
         case 15: /* 21FDF8 */
             SELECTED_CHILDREN() {
                 TerminalCommandChild *child = record->primary_children[i];
-                func_001F0E64(POSE(child), (func_00201584(record->primary_class_id.word, record->secondary_class_id.word) & 255) ? 22 : 24);
+                func_001F0E64(POSE(child), (battle_art_get_class_response_byte(record->primary_class_id.word, record->secondary_class_id.word) & 255) ? 22 : 24);
             }
             record->word74 = 1;
             break;
@@ -629,7 +629,7 @@ wait_command:
                 child->phase = 255 / divisor;
             }
             record->word74 = 19;
-            if (battle_actor_secondary_class_is_one(record) == 0 || func_0020D444(record->hp, record->max_hp) == 0) {
+            if (battle_actor_secondary_class_is_one(record) == 0 || battle_count_soldiers_from_hp(record->hp, record->max_hp) == 0) {
                 TerminalCommandChild *child;
                 int selector;
                 child = record->extra18;
@@ -656,7 +656,7 @@ wait_command:
             CLEAR_PAIRS();
             record->hp = 0;
             record->battle_flags = (record->battle_flags & ~0x3Eu) | 1;
-            if (raw != 0x31 || func_0020BF7C() != 0 || func_0020BF8C() != 0) break;
+            if (raw != 0x31 || battle_get_clash_flag_08() != 0 || battle_get_session_flags() != 0) break;
             if (battle_actor_is_side_zero(record) != 0) {
                 u16 *counter = &D_80196A70;
                 int counterValue = *counter + 1;
@@ -710,7 +710,7 @@ after_record_dispatch:
         case 0x18: { /* 220434 */
             int value = (record->byteA6 << 8) + record->byteA7;
             SELECTED_CHILDREN() record->primary_children[i]->word00 = (void *)func_001F7370;
-            record->hp += func_0020D4C8(record, value);
+            record->hp += battle_actor_limit_hp_gain(record, value);
             battle_effect_spawn(record, 2, value);
             break;
         }
@@ -793,11 +793,11 @@ after_record_dispatch:
             update_extras(record);
             break;
         case 0x29: /* 22092C */
-            func_0021D784(record);
+            battle_actor_increase_stat_modifier(record);
             battle_effect_spawn(record, 9, 0);
             break;
         case 0x2A: /* 220940 */
-            func_0021D7A8(record);
+            battle_actor_decrease_stat_modifier(record);
             battle_effect_spawn(record, 10, 0);
             break;
         case 0x2B: /* 220960 */
@@ -868,7 +868,7 @@ after_record_dispatch:
             TerminalCommandRecord *replacement_actor;
             int mode;
             record->battle_flags |= 0x800;
-            replacement_actor = func_00224930(record, record->byteA5, record->byteA6);
+            replacement_actor = battle_roster_init_class_change_replacement(record, record->byteA5, record->byteA6);
             record->primary_children[0]->phase = 8;
             {
                 TerminalCommandChild *second = replacement_actor->secondary_children[0];
@@ -895,7 +895,7 @@ after_record_dispatch:
             u8 *persistent_member_bytes;
             destinationIndex = battle_roster_find_actor_index(record);
             sourceIndex = record->byteA5;
-            func_001F0F90(record->primary_children[0]); func_001F1050(record->secondary_children[0]);
+            func_001F0F90(record->primary_children[0]); battle_scene_remove_secondary_node(record->secondary_children[0]);
             record->primary_children[0]->word18 = 0; record->secondary_children[0]->word18 = 0;
             record->primary_children[0] = 0; record->secondary_children[0] = 0;
             if (record->extra18 != 0) record->extra18->word18 = 0;
@@ -996,11 +996,11 @@ exit_checks:
         int index;
         if (g_battle_scene_context->result_phase == 1 &&
             g_battle_scene_context->field_606E[g_battle_scene_context->field_6072] == 2) return;
-        func_00048294();
+        story_event_reload_programs();
         i = func_0004813C(16);
-        func_000466f4();
-        if ((func_0020BF7C() != 0 || func_0020BF8C() != 0) &&
-            func_0020F80C() == 0 && i == 0 && g_battle_scene_context->forced_result_mode == 0) {
+        story_event_free_programs();
+        if ((battle_get_clash_flag_08() != 0 || battle_get_session_flags() != 0) &&
+            battle_roster_either_side_has_no_eligible_actors() == 0 && i == 0 && g_battle_scene_context->forced_result_mode == 0) {
             for (index = 0; index < 20; index++) {
                 TerminalCommandRecord *other = battle_roster_lookup_actor(index);
                 if (battle_actor_is_absent_or_has_flag_0(other) == 0) {
@@ -1020,9 +1020,9 @@ exit_checks:
         } else if (g_battle_scene_context->result_phase == 1 &&
                    g_battle_scene_context->field_606E[g_battle_scene_context->field_6072] < 2) {
             if (g_battle_scene_context->field_6088 != 0) {
-                func_0020BD5C(11);
+                battle_dispatch_state_selector(11);
             } else {
-                func_0020BD5C(9);
+                battle_dispatch_state_selector(9);
             }
         }
     }

@@ -1,7 +1,7 @@
 {
-  "source": "native/game/accepted/library/src/lib/func_00284288.c",
-  "sourceSha256": "04ED7E28E9FAAC9247ED9A6954F1B2271FAEA34D52B1704782147E260FCAD625",
-  "sourceCommit": "565cdf829c224fc16e57a53e683b06695713a261",
+  "source": "native/game/accepted/library/src/overlays/descriptor_14/cutscene_script_vm.c",
+  "sourceSha256": "0A314B6E2F9EE5A17457BC8535553F162EE2B843FA3D7B6153E5DA6AB3CDB257",
+  "sourceCommit": "1b263e04e1e0ef2ec9fc6320294784f575a4721c",
   "rows": [
     {
       "opcode": 0,
@@ -1534,7 +1534,7 @@
       "opcode": 169,
       "words": 1,
       "name": "special_actor_black_fade_start",
-      "description": "Starts the fixed 60-update special-Actor black fade. The full-screen overlay reaches opaque black while Actors in States `0x51`–`0x53` or `0xA3` remain visible above it.",
+      "description": "Starts the fixed 60-update special-Actor black fade. The full-screen overlay reaches opaque black while Actors in States `0x51` to `0x53` or `0xA3` remain visible above it.",
       "operands": [],
       "query": null,
       "mode": null

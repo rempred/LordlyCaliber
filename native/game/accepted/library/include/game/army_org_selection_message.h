@@ -3,6 +3,6 @@
 
 #include "common/types.h"
 
-s32 func_000c58b0(u8 selection);
+s32 army_org_get_selection_message(u8 selection);
 
 #endif

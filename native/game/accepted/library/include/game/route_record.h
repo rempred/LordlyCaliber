@@ -11,8 +11,8 @@ typedef struct RouteRecord {
     float field1C;
 } RouteRecord;
 
-void func_0011A9B8(float value, float *firstOut, float *secondOut, float *third,
+void stage_map_sample_xz_spline(float value, float *firstOut, float *secondOut, float *third,
     float *first, float *second, float *fourth, float *fifth, s32 count);
-float func_0011AE34(RouteRecord *record);
+float stage_map_route_parameter_per_distance(RouteRecord *record);
 
 #endif

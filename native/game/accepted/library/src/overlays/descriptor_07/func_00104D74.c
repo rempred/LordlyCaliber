@@ -4,12 +4,12 @@ typedef signed int s32;
 typedef unsigned int u32;
 extern s32 D_801F0DE0;
 extern s32 D_801F3658;
-s32 func_0010D450(void);
+s32 stage_map_get_waypoint_camera_action(void);
 void D_80217640(void);
 void func_00104D74(void) {
     switch (D_801F0DE0) {
         case 2:
-            if (func_0010D450() == 0) {
+            if (stage_map_get_waypoint_camera_action() == 0) {
                 break;
             }
         case 1:

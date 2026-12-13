@@ -5,13 +5,13 @@
 extern u16 D_800E79B0;
 void *battle_roster_lookup_actor(unsigned index);
 int func_002190AC(BattleRosterRecord *actor);
-int func_0020BF7C(void);
-int func_0020BF8C(void);
+int battle_get_clash_flag_08(void);
+int battle_get_session_flags(void);
 void battle_adjust_side_zero_alignments(void);
 void battle_actor_write_back_record(void *actor);
 void battle_actor_sync_from_player_record(void *actor);
 void battle_effect_spawn(void *actor, int kind, int amount);
-void func_0020BD5C(int state);
+void battle_dispatch_state_selector(int state);
 
 static inline void advance_reward_step(int message_count)
 {
@@ -53,7 +53,7 @@ void battle_update_post_battle_rewards(void)
         return;
     case 2:
         message_count = 0;
-        if (!((func_0020BF7C() || func_0020BF8C()) && g_battle_scene_context->result_code)) {
+        if (!((battle_get_clash_flag_08() || battle_get_session_flags()) && g_battle_scene_context->result_code)) {
             for (index = 0; index < 20; index++) {
                 BattleRosterRecord *member = battle_roster_lookup_actor(index);
                 if (battle_actor_is_absent_or_has_flag_0(member) || battle_actor_is_side_one(member)) {
@@ -95,7 +95,7 @@ void battle_update_post_battle_rewards(void)
         }
         return;
     default:
-        func_0020BD5C(8);
+        battle_dispatch_state_selector(8);
         return;
     }
 }

@@ -26,7 +26,7 @@ s32 func_0005c110(s32);
 extern void func_00121DA8(RuntimeUnit *unit);
 void func_00127154(s32, s32, s32);
 s32 stage_site_sum_liberated_base(void);
-s32 func_00130C2C(void);
+s32 stage_site_find_boss_location(void);
 extern void func_00130E60(u16, u8);
 s32 stage_site_is_hq_liberated(void);
 s32 stage_is_protagonist_alive(void);
@@ -235,7 +235,7 @@ block_29:
     position[0] = x_base;
     position[2] = y_base;
     position[1] = func_000F315C(*(u8 *)0x800E7AB9, x_base, y_base);
-    func_0010D484(position[0], position[1], position[2], D_8018F58C, 0x2A);
+    stage_map_begin_camera_action(position[0], position[1], position[2], D_8018F58C, 0x2A);
     D_801F365D = (u8)(D_801F365D | 1);
     return 1;
 block_30:
@@ -289,7 +289,7 @@ block_42:
     *slot_timer_ptr = invalid_timer;
     *slot_flag_ptr = 0;
     func_00139DC0(slot_idx, event_position);
-    func_0010D484(event_position[0], event_position[1], event_position[2], D_8018F58C, 0x2C);
+    stage_map_begin_camera_action(event_position[0], event_position[1], event_position[2], D_8018F58C, 0x2C);
     event_owner = *(void **)0x801AB850;
     (*(u32 *)((s8 *)event_state + (-0x23E))) = slot_idx;
     (*(s8 *)((s8 *)event_owner + 4)) = 0;
@@ -435,9 +435,9 @@ block_84:
     if (event_state != 3) {
         goto block_87;
     }
-    func_0012EA80(func_00130C2C(), position);
+    func_0012EA80(stage_site_find_boss_location(), position);
 block_86:
-    func_0010D484(position[0], position[1], position[2], D_8018F58C, 0x29);
+    stage_map_begin_camera_action(position[0], position[1], position[2], D_8018F58C, 0x29);
 block_87:
     func_0005c090(0x21, 1);
     D_801F365D = (u8)(D_801F365D & 0xFD);
@@ -470,7 +470,7 @@ block_96:
         goto block_return_zero;
     }
     func_0005c090(0x21, 1);
-    site_index = func_00130C2C();
+    site_index = stage_site_find_boss_location();
     if (site_index == -1) {
         goto block_100;
     }

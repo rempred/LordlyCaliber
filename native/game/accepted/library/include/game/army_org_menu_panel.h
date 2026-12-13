@@ -23,9 +23,9 @@ typedef struct {
     u16 last;
 } PanelScrollRange;
 
-void func_0009046c(PanelBorderAssets *assets, PanelMenuSelection *selection, u8 list, s32 row, s32 x, s32 y);
-void func_0008bc4c(ArmyOrgWindow *window, PanelScrollRange *range, s32 top, s32 bottom);
-void func_0008c19c(s32 left, s32 y, s32 right);
+void army_org_draw_sort_criterion_row(PanelBorderAssets *assets, PanelMenuSelection *selection, u8 list, s32 row, s32 x, s32 y);
+void army_org_draw_list_scrollbar(ArmyOrgWindow *window, PanelScrollRange *range, s32 top, s32 bottom);
+void army_org_draw_horizontal_divider(s32 left, s32 y, s32 right);
 void func_00050604(void);
 void func_00050614(void);
 void func_0004ef34(void *text, s32 x, s32 y);
@@ -60,7 +60,7 @@ static inline void draw_menu_cursor(s32 left, s32 top)
         offset = 0;
         g_army_org_workspace[0x60B] = 0;
     }
-    func_00087200(left + offset, top, 0x46);
+    army_org_draw_panel_icon(left + offset, top, 0x46);
 }
 
 #endif

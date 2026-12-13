@@ -14,7 +14,7 @@ typedef struct {
     u16 w;
     u16 h;
 } Img1D4;
-void * func_001CED40(int, int);
+void * campaign_load_indexed_resource(int, int);
 void func_001D4F44(void) {
     u32 *dir;
     u32 c;
@@ -32,8 +32,8 @@ void func_001D4F44(void) {
     dir = func_00001330(D_8009DAF4(c));
     D_8009DBB8(dir, c);
     (*(void * *)((u8 *)(D_801B81B0) + (0x818))) = dir;
-    (*(void * *)((u8 *)(D_801B81B0) + (0x81C))) = func_001CED40(0x1BA6410, 0x74);
-    (*(void * *)((u8 *)(D_801B81B0) + (0x820))) = func_001CED40(0x1BA6410, 0xFF);
-    (*(void * *)((u8 *)(D_801B81B0) + (0x824))) = func_001CED40(0x1C2F008, 2);
-    (*(void * *)((u8 *)(D_801B81B0) + (0x828))) = func_001CED40(0x1C2F008, 0x2A);
+    (*(void * *)((u8 *)(D_801B81B0) + (0x81C))) = campaign_load_indexed_resource(0x1BA6410, 0x74);
+    (*(void * *)((u8 *)(D_801B81B0) + (0x820))) = campaign_load_indexed_resource(0x1BA6410, 0xFF);
+    (*(void * *)((u8 *)(D_801B81B0) + (0x824))) = campaign_load_indexed_resource(0x1C2F008, 2);
+    (*(void * *)((u8 *)(D_801B81B0) + (0x828))) = campaign_load_indexed_resource(0x1C2F008, 0x2A);
 }

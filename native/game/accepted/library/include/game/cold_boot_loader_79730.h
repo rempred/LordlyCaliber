@@ -101,28 +101,28 @@ extern Loader79730Tile D_801A6FB8[];
 extern Loader79730State *D_80197AF8;
 extern u8 *D_80193A8C;
 
-void func_0007e4f0(void *palette, void *image, u16 width, u16 height, u16 index);
-void func_0007e7ac(s32 x, s32 y, u16 index);
-void func_000810dc(s32 x, s32 y, s32 number, s32 digits);
-void func_00085450(s32 x, s32 y, s32 c);
-void func_0007dce8(u16 *dst, const u16 *src);
-s8 func_0007dc08(u8 first, u8 second);
+void world_map_load_paletted_tile(void *palette, void *image, u16 width, u16 height, u16 index);
+void world_map_draw_tile(s32 x, s32 y, u16 index);
+void world_map_draw_small_digits(s32 x, s32 y, s32 number, s32 digits);
+void world_map_draw_font_glyph(s32 x, s32 y, s32 c);
+void world_map_blend_exit_pixel(u16 *dst, const u16 *src);
+s8 world_map_find_signed_path(u8 first, u8 second);
 
-void func_0008265c(s32 x, s32 y, s32 number, s32 digits);
+void world_map_draw_menu_digits(s32 x, s32 y, s32 number, s32 digits);
 void func_0007dc00(u32 highBit);
-void func_00079730(void);
+void world_map_init(void);
 
-void func_00081380(s32 x, s32 y);
-void func_00081630(s32 x, s32 y);
-void func_000819ec(s32 x, s32 y);
-void func_00081cf4(s32 left, s32 top);
-void func_0008240c(s32 x, s32 y);
+void world_map_draw_calendar_date(s32 x, s32 y);
+void world_map_draw_node_label(s32 x, s32 y);
+void world_map_draw_traveler(s32 x, s32 y);
+void world_map_draw_nodes_and_markers(s32 left, s32 top);
+void world_map_draw_paths(s32 x, s32 y);
 void func_00082924(void);
 void func_0007FFAC(void);
 /* The resident loader caller imports the draw entry by its runtime address. */
 void D_801A101C(void);
 
-s32 func_00079e7c(void);
-s32 func_0007d0a0(LoaderSelection *list);
+s32 world_map_update(void);
+s32 world_map_update_list_selection(LoaderSelection *list);
 
 #endif

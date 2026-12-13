@@ -14,9 +14,9 @@ extern s32 func_00249A14(s32 index, s32 option, u8 apply);
 extern u16 scenario_transfer_squad_by_class_to_player(u16 classId);
 extern void inventory_recount_equipped(void);
 extern void memset_00023780(void *destination, s32 size);
-extern void func_00048294(void);
-extern s32 func_00048024(void);
-extern void func_000466f4(void);
+extern void story_event_reload_programs(void);
+extern s32 story_event_resume_dispatch(void);
+extern void story_event_free_programs(void);
 
 static inline s32 count_squads(void)
 {
@@ -69,9 +69,9 @@ void func_0024A1E0(void)
     if (count >= 95) {
         D_800C4C26 = 0x8006;
     } else {
-        func_00048294();
-        func_00048024();
-        func_000466f4();
+        story_event_reload_programs();
+        story_event_resume_dispatch();
+        story_event_free_programs();
         D_800C4C26 = D_8018F1A2;
     }
 }

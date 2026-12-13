@@ -15,8 +15,8 @@ typedef struct ProbeBitsRecord {
     Bits42 bits;
 } ProbeBitsRecord;
 
-void func_00042ccc(Bits42 *bits);
-void func_00042cf4(Bits42 *bits);
+void save_load_probe_bits(Bits42 *bits);
+void save_store_probe_bits(Bits42 *bits);
 void func_8016CDCC(Bits42 *bits);
 void func_8016CDF4(Bits42 *bits);
 #endif

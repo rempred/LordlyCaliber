@@ -9,7 +9,7 @@ typedef struct {
 
 extern LegionSlotOrder D_801EFAFC;
 
-void func_000b3830(float *x, float *y, s32 legion_index, s32 slot_index);
-void func_000b4428(float *x, float *y, s32 legion_index, s32 slot_index);
+void army_org_project_roster_legion_slot(float *x, float *y, s32 legion_index, s32 slot_index);
+void army_org_project_legion_slot_local(float *x, float *y, s32 legion_index, s32 slot_index);
 
 #endif

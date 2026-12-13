@@ -19,7 +19,7 @@ extern u8 *D_801F0DB0;
 extern u16 *D_801F0DB4, D_801F36D8[];
 extern void *resource_alloc(u32 bytes);
 extern void *resource_free(void *object);
-extern void func_00126D24(RuntimeUnit *unit);
+extern void map_unit_step_displacement(RuntimeUnit *unit);
 extern void func_00106CE0(f32 *first, f32 *second, f32 step);
 extern s32 func_00107E38(MovementAux *aux);
 extern s32 *func_00107D60(s32 first, s32 last, s32 *predecessors);
@@ -46,14 +46,14 @@ void func_0012D170(RuntimeUnit *unit, u8 selector, s32 *state, s32 context)
 
     if (originalFlags & 0x1000) {
         FIELD(unit, u32, 0x00) = clearedFlags | 0x40000;
-        func_00126D24(unit);
+        map_unit_step_displacement(unit);
         return;
     }
     if (FIELD(unit, u8, 0x20) == 0) {
         u32 flags;
         FIELD(unit, u32, 0x00) = clearedFlags | 0x40000;
         func_00106CE0(&FIELD(unit, f32, 0x18), &FIELD(unit, f32, 0x1C),
-                     1.0f / (f32)func_0012E8EC(unit));
+                     1.0f / (f32)map_unit_count_legion_squads(unit));
         if (FIELD(unit, f32, 0x18) == FIELD(unit, f32, 0x1C)) {
             flags = FIELD(unit, u32, 0x00);
             flags &= clearMask;

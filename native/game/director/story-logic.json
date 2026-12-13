@@ -1,6 +1,6 @@
 {
   "generator": "native/tools/generate-scene-logic.cjs",
-  "sourceSha256": "04ED7E28E9FAAC9247ED9A6954F1B2271FAEA34D52B1704782147E260FCAD625",
+  "sourceSha256": "0A314B6E2F9EE5A17457BC8535553F162EE2B843FA3D7B6153E5DA6AB3CDB257",
   "address": 2149745336,
   "bindings": {
     "g_cutscene_script_stream": 2149755224,
@@ -170,7 +170,8 @@
   },
   "original": {
     "section": ".text",
-    "offset": 0,
+    "offset": 1176,
+    "symbol": "func_00284288",
     "start": 2638472,
     "address": 2149745336,
     "size": 8000,

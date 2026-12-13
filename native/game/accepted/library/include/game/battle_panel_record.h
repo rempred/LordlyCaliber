@@ -19,6 +19,6 @@ typedef struct Panel1F {
     u8 b47;
 } Panel1F;
 
-void func_001F0E04(Panel1F *panel, s32 state);
+void battle_pose_reset_state(Panel1F *panel, s32 state);
 
 #endif

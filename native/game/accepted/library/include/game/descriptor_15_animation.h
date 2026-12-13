@@ -17,7 +17,7 @@ typedef struct {
     u16 (*links)[2];
 } SkelCE;
 
-void func_001D0348(SkelCE *set, void **out);
+void campaign_alloc_animation_slots(SkelCE *set, void **out);
 
 typedef struct {
     float matrix[4][4];
@@ -52,10 +52,10 @@ typedef struct {
 extern Descriptor15Animation *D_801B8490;
 
 s32 func_001D4A68(Descriptor15Slot *slot);
-s32 func_001D99DC(Descriptor15Slot *slot);
+s32 campaign_intro_draw_animation_slot(Descriptor15Slot *slot);
 void func_001D4C90(SkelCE *set, Descriptor15Transform *transforms,
                    Descriptor15Slot **slots, s32 kind);
-void func_001D9D8C(SkelCE *set, Descriptor15Transform *transforms,
+void campaign_intro_init_animation_slots(SkelCE *set, Descriptor15Transform *transforms,
                    Descriptor15Slot **slots);
 
 #endif

@@ -10,6 +10,6 @@ typedef struct Func0004ED60Launch {
     s16 field_6;
 } Func0004ED60Launch;
 
-s32 func_0004ed60(s32 selector, Func0004ED60Launch *launch);
+s32 cutscene_read_launch_config(s32 selector, Func0004ED60Launch *launch);
 
 #endif

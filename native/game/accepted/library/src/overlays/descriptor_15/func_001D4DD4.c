@@ -1,7 +1,7 @@
 #include "game/descriptor_15_animation.h"
 #include "game/descriptor_15_image_scene.h"
 
-void func_001D01F0(void *set);
+void campaign_relocate_animation_set(void *set);
 void bzero(void *destination, s32 bytes);
 
 typedef struct {
@@ -44,8 +44,8 @@ static inline SkelCE *load_set(s32 key)
     if (entry != 0) return entry->set;
     entry = reserve_set();
     entry->key = key;
-    entry->set = func_001CED40(0x322952, key);
-    func_001D01F0(entry->set);
+    entry->set = campaign_load_indexed_resource(0x322952, key);
+    campaign_relocate_animation_set(entry->set);
     return entry->set;
 }
 
@@ -62,6 +62,6 @@ void func_001D4DD4(Descriptor15Resources *resources, s32 key)
     bzero(resources->allocation, bytes);
     resources->transforms = (Descriptor15Transform *)resources->allocation;
     resources->slots = (Descriptor15Slot **)(resources->allocation + resources->set->n * sizeof(Descriptor15Transform));
-    func_001D0348(resources->set, (void **)resources->slots);
+    campaign_alloc_animation_slots(resources->set, (void **)resources->slots);
     func_001D4C90(resources->set, resources->transforms, resources->slots, key);
 }

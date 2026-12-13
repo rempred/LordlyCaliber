@@ -5,24 +5,24 @@ typedef void (*BattleEffectUpdate)(unsigned short command, void *effect, void *a
 extern BattleEffectUpdate g_battle_effect_update_table[];
 void battle_effect_spawn(void *record, int kind, int value);
 void battle_effect_update_all(void);
-void func_00226D18(unsigned char *rectangles, int x, int y);
+void battle_effect_draw_digit_rectangles(unsigned char *rectangles, int x, int y);
 
-void func_00224F30(unsigned short command, void *effect, void *animation);
-void func_00225214(unsigned short command, void *effect, void *animation);
-void func_002282A4(unsigned short command, void *effect, void *animation);
-void func_002254F8(unsigned short command, void *effect, void *animation);
-void func_002285B8(unsigned short command, void *effect, void *animation);
-void func_002286EC(unsigned short command, void *effect, void *animation);
-void func_002287D8(unsigned short command, void *effect, void *animation);
-void func_002258CC(unsigned short command, void *effect, void *animation);
-void func_00225A20(unsigned short command, void *effect, void *animation);
-void func_002256CC(unsigned short command, void *effect, void *animation);
-void func_00225B70(unsigned short command, void *effect, void *animation);
-void func_002283A8(unsigned short command, void *effect, void *animation);
-void func_0022891C(unsigned short command, void *effect, void *animation);
-void func_00225CC0(unsigned short command, void *effect, void *animation);
-void func_00225E90(unsigned short command, void *effect, void *animation);
-void func_00226060(unsigned short command, void *effect, void *animation);
-void func_002284B0(unsigned short command, void *effect, void *animation);
+void battle_effect_update_digit_reveal(unsigned short command, void *effect, void *animation);
+void battle_effect_update_digit_spread(unsigned short command, void *effect, void *animation);
+void battle_effect_update_class_selected_scale(unsigned short command, void *effect, void *animation);
+void battle_effect_update_staggered_slices(unsigned short command, void *effect, void *animation);
+void battle_effect_update_image_3_motion(unsigned short command, void *effect, void *animation);
+void battle_effect_update_image_2_offsets(unsigned short command, void *effect, void *animation);
+void battle_effect_update_image_5_bounds(unsigned short command, void *effect, void *animation);
+void battle_effect_update_image_pair_7_8(unsigned short command, void *effect, void *animation);
+void battle_effect_update_image_pair_7_9(unsigned short command, void *effect, void *animation);
+void battle_effect_update_alternating_strips(unsigned short command, void *effect, void *animation);
+void battle_effect_update_image_pair_6_8(unsigned short command, void *effect, void *animation);
+void battle_effect_update_image_10_scale(unsigned short command, void *effect, void *animation);
+void battle_effect_update_keyed_fade(unsigned short command, void *effect, void *animation);
+void battle_effect_update_fading_pair_13_14(unsigned short command, void *effect, void *animation);
+void battle_effect_update_fading_pair_15_16(unsigned short command, void *effect, void *animation);
+void battle_effect_update_fading_digits_and_image(unsigned short command, void *effect, void *animation);
+void battle_effect_update_image_18_scale(unsigned short command, void *effect, void *animation);
 
 #endif

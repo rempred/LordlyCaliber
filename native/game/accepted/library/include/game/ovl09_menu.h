@@ -18,11 +18,11 @@ typedef struct {
 } MenuState;
 extern MenuState *D_80213670;
 
-void func_00155380(s32 slot);
-void func_0015550C(s32 slot);
-void func_00155CA4(s32 slot);
-void func_00155DAC(Panel *panel, s32 slot);
-u8 func_00155D14(MenuEntry *rows, u8 group);
-u8 func_00155D58(MenuEntry *rows, u8 group);
+void stage_map_init_command_menu(s32 slot);
+void stage_map_update_command_menu(s32 slot);
+void stage_map_finish_command_menu_draw(s32 slot);
+void stage_map_draw_command_menu(Panel *panel, s32 slot);
+u8 stage_map_count_command_group_entries(MenuEntry *rows, u8 group);
+u8 stage_map_get_command_group_selection(MenuEntry *rows, u8 group);
 
 #endif

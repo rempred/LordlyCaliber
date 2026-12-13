@@ -3,7 +3,7 @@
 
 #include "game/cutscene_path_points.h"
 
-void func_0028B8D8(u8 direction, u8 flags, u8 point, u8 cell, CutscenePathPoints *path);
+void cutscene_panel_set_path_endpoint(u8 direction, u8 flags, u8 point, u8 cell, CutscenePathPoints *path);
 
 static inline void add_turn_point(u8 first, u8 second, u8 point, u8 cell, CutscenePathPoints *path) {
     CutscenePointOffsets offsets = D_8023E178;

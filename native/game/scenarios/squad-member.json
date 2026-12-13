@@ -1,7 +1,7 @@
 {
   "generator": "native/tools/generate-squad-member-runtime.py",
   "toolchain": "rebuild/toolchain.json",
-  "acceptedSource": "game/accepted/library/src/lib/func_0019554C.c",
+  "acceptedSource": "game/accepted/library/src/overlays/scenario/loader_00195410/scenario_stage_setup.c",
   "sourceSha256": "95d805086839857881869f29c2f745e95d08f356af680ec893fb1457d33668d3",
   "start": 1660236,
   "size": 644,

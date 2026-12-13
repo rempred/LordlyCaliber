@@ -3,6 +3,6 @@
 
 #include "common/types.h"
 
-extern void func_000ae30c(u16 a, u16 b, u16 c);
+extern void army_org_push_menu_state(u16 a, u16 b, u16 c);
 
 #endif

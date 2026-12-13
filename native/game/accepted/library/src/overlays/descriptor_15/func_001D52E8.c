@@ -34,7 +34,7 @@ void func_001D52E8(void)
             resources = &animation->resources;
             if (*(s32 *)resources->set >= resources->frame) {
                 func_001CFE68(resources->frame, (CurveInput *)resources->set, resources->transforms);
-                func_001D013C(animation, resources->set, (MtxCE *)resources->transforms);
+                campaign_compose_linked_transforms(animation, resources->set, (MtxCE *)resources->transforms);
             }
             resources->frame++;
             list = DESCRIPTOR15_ANIMATIONS;

@@ -36,8 +36,8 @@ typedef struct {
 extern Descriptor15ImageScene *D_801B8BDC;
 void *resource_free(void *allocation);
 void *resource_alloc(u32 bytes);
-void *func_001CED40(s32 archive, s32 index);
-u32 func_001CE114(s32 size, u32 width, s32 height);
+void *campaign_load_indexed_resource(s32 archive, s32 index);
+u32 campaign_image_pixel_bytes(s32 size, u32 width, s32 height);
 
 static inline SizeCE **descriptor15_image_slot(s32 slot)
 {
@@ -47,10 +47,10 @@ static inline SizeCE **descriptor15_image_slot(s32 slot)
     return ((SizeCE * *)((u8 *)(offset + (u32)scene) + field_offset));
 }
 
-void func_001DC1CC(SizeCE *destination, SizeCE *source, s32 x, s32 y);
-SizeCE *func_001DD220(s32 direct_color, s32 alternate);
-void func_001DDCA4(Descriptor15ImageEntry *entry);
-void func_001DE18C(Descriptor15ImageEntry *entry, s32 index);
-void func_001DE604(void *source, SizeCE *image, s32 x, s32 y, s32 style, s32 count);
+void save_menu_blit_nontransparent_pixels(SizeCE *destination, SizeCE *source, s32 x, s32 y);
+SizeCE *save_menu_create_image_from_template(s32 direct_color, s32 alternate);
+void save_menu_stamp_preview_corners(Descriptor15ImageEntry *entry);
+void save_menu_stamp_slot_header(Descriptor15ImageEntry *entry, s32 index);
+void save_menu_draw_progress_summary(void *source, SizeCE *image, s32 x, s32 y, s32 style, s32 count);
 
 #endif

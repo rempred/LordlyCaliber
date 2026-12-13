@@ -4,21 +4,21 @@
 struct Obj27;
 struct Task27;
 
-int func_0027A0BC(short slot);
-int func_0027A23C(short slot);
-void func_0027A320(short slot);
-int func_0027CB50(void);
-int func_0027F778(void *record);
-void func_0027EA38(struct Obj27 *object);
-void func_0027EC18(struct Obj27 *object);
-void func_0027EEE0(struct Obj27 *object);
-void func_0027F0EC(struct Obj27 *object);
-void func_0027F234(struct Obj27 *object);
-void func_0027F3EC(struct Obj27 *object);
-int func_00280B44(unsigned short message, struct Task27 *task);
+int shop_recovery_calculate_fee(short slot);
+int shop_recovery_get_treatment_kind(short slot);
+void shop_recovery_apply_treatment(short slot);
+int shop_recovery_update_scene(void);
+int shop_recovery_init_member_list(void *record);
+void shop_recovery_draw_yes_no(struct Obj27 *object);
+void shop_recovery_draw_goth_balance(struct Obj27 *object);
+void shop_recovery_draw_fee_list(struct Obj27 *object);
+void shop_recovery_draw_name_list(struct Obj27 *object);
+void shop_recovery_draw_member_status_list(struct Obj27 *object);
+void shop_recovery_draw_list_cursor(struct Obj27 *object);
+int shop_recovery_run_scroll_task(unsigned short message, struct Task27 *task);
 
 void func_00280700(void);
 
-void func_0027A488(void);
+void shop_recovery_build_scene_roster(void);
 
 #endif

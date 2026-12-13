@@ -55,7 +55,7 @@ typedef struct P02StateF7F0 {
 void *func_00262AB0(void *callback);
 struct SupplementBoundsRecord;
 s32 func_00200474(void);
-s32 func_0020D590(struct SupplementBoundsRecord *record);
+s32 battle_actor_get_pose_y_offset(struct SupplementBoundsRecord *record);
 
 /* The helper loads an unsigned byte, but D770 and F990 pass its return word
  * directly. A byte return type adds caller-side masking with the pinned compiler. */

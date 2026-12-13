@@ -3,6 +3,6 @@
 
 #include "common/types.h"
 
-u16 func_00046738(s32 operand);
+u16 story_event_map_scene_request(s32 operand);
 
 #endif

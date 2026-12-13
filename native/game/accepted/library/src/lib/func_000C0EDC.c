@@ -3,9 +3,9 @@
 #include "game/class_field_lookups.h"
 #include "game/character_record.h"
 
-s32 func_000c0c68(ArmyOrgSquad *squad, u8 member, u8 row);
-u16 func_000be27c(u8 table, u8 member);
-u16 func_000be494(u8 table, u8 member);
+s32 army_org_calc_member_row_attack_total(ArmyOrgSquad *squad, u8 member, u8 row);
+u16 army_org_calc_preview_physical_defense(u8 table, u8 member);
+u16 army_org_calc_preview_magic_defense(u8 table, u8 member);
 u8 class_get_item_capacity(s32 primary, s32 secondary);
 s32 army_resolve_squad_movement_type(u8 first, u8 second, u8 third, u8 fourth, u8 fifth);
 
@@ -47,9 +47,9 @@ void func_000C0EDC(ArmyOrgSquad *squad, s32 formation, s32 *movement, s32 *new_a
                 class_get_movement_type(record->primary_class_id, record->secondary_class_id);
             count++;
             before_attack +=
-                func_000c0c68(squad, member, formation_row(data_000dbdd8.rows, formation, slot));
-            before_stats += func_000be27c(0, member);
-            before_stats += func_000be494(0, member);
+                army_org_calc_member_row_attack_total(squad, member, formation_row(data_000dbdd8.rows, formation, slot));
+            before_stats += army_org_calc_preview_physical_defense(0, member);
+            before_stats += army_org_calc_preview_magic_defense(0, member);
         }
     }
     after_attack = 0;
@@ -97,9 +97,9 @@ void func_000C0EDC(ArmyOrgSquad *squad, s32 formation, s32 *movement, s32 *new_a
             attack_row = formation_row(data_000dbdd8.rows, formation, slot);
             *capacity += class_get_item_capacity(primary, secondary);
 
-            after_attack += func_000c0c68(squad, member, attack_row);
-            after_stats += func_000be27c(0, member);
-            after_stats += func_000be494(0, member);
+            after_attack += army_org_calc_member_row_attack_total(squad, member, attack_row);
+            after_stats += army_org_calc_preview_physical_defense(0, member);
+            after_stats += army_org_calc_preview_magic_defense(0, member);
         }
     }
     MENU_HALF(0xA4) &= ~0x500;

@@ -11,7 +11,8 @@ Training Training::load(const Rom &rom, const StoryRoutes *cachedRoutes) {
     if(rom.revision()) throw Error("Training editing requires US revision zero.");
     Training result;
     result.table_=rom.bytes().mid(tableOffset,tableSize);
-    for(const auto &entry:ClassData::load(rom).entries()) result.classSizes_+=entry.record[ClassData::unitSizeOffset];
+    for (const auto classes = ClassData::load(rom); const auto &entry : classes.entries())
+        result.classSizes_ += entry.record[ClassData::unitSizeOffset];
     const auto enemies=ScenarioResources::load(rom).enemyData();
     std::optional<StoryRoutes> ownedRoutes;
     if (!cachedRoutes) ownedRoutes.emplace(rom);
@@ -44,7 +45,7 @@ void Training::validate(const ClassData &classes,int itemCount) const {
     for(int i=0;i<rows_.size();++i) {
         const auto &row=rows_[i];
         if(!sizesChanged && row.json()==originals_[i].json()) continue;
-        if(row.price<0 || row.price>255) throw Error("Training price factor must be 0–255.");
+        if(row.price<0 || row.price>255) throw Error("Training price factor must be between 0 and 255.");
         const auto members=squadMembers(row.squad);
         validateSquadFormation(members,classes);
         for(const auto &member:members) for(int item:member.equipment)

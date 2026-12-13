@@ -57,7 +57,7 @@ typedef struct SceneBody {
 
 extern s32 D_801CE8FC;
 extern int func_0029EAFC(struct SceneActor *, u8, u8);
-extern s32 func_0020C120(void *actor);
+extern s32 battle_actor_secondary_class_is_10_25_or_123(void *actor);
 extern void *resource_alloc(unsigned int size);
 extern void func_00023780(void *destination, s32 size);
 extern void *func_0002CD70(void *record, s32 arg1, unsigned int arg2);
@@ -134,7 +134,7 @@ s32 func_002AB810(s32 *slots, BattleRosterRecord *actor, s32 actor_index, s32 fl
     kind = 0;
     if (battle_actor_secondary_class_is_one(actor) == 1) {
         kind = 1;
-    } else if (func_0020C120(actor) == 1) {
+    } else if (battle_actor_secondary_class_is_10_25_or_123(actor) == 1) {
         kind = 2;
     } else {
         kind = (lc_visual_policy(primary_class_id) >> 11) & 3;

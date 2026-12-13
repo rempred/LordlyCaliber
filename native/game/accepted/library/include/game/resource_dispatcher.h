@@ -3,16 +3,16 @@
 
 void cutscene_camera_emit_view(void);
 void cutscene_actor_build_matrices(float rotation[4][4], float scale[4][4], unsigned char *record);
-void func_002AA1EC(void *record);
-void func_002AA62C(void);
-short func_002AB2A8(short duration);
-void func_002AC14C(void);
-int func_002AD7B0(void);
+void cutscene_camera_compute_actor_rotation(void *record);
+void cutscene_draw_battle_actors_and_objects(void);
+short cutscene_camera_start_transform_reset(short duration);
+void cutscene_draw_battle_scene(void);
+int cutscene_scissor_update_and_emit(void);
 void func_002ADA48(void);
-void func_002ADA80(void);
-void func_002ADAB4(void);
-void func_002ADAF4(void);
-void func_002ADF30(void);
+void cutscene_start_battle_fade(void);
+void cutscene_update_battle_fade(void);
+void cutscene_draw_battle_fade(void);
+void cutscene_release_battle_context(void);
 
 void func_002AFA68(void);
 void func_002AFC68(unsigned char layer, int count);

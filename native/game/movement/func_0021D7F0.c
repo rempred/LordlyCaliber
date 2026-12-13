@@ -43,7 +43,7 @@ typedef struct TerminalMotionState {
     TerminalProfile *profile;
 } TerminalMotionState;
 
-float func_00201670(int sourceArt, int ownerContext);
+float battle_art_get_movement_speed_0(int sourceArt, int ownerContext);
 float func_0002d3e0(float z, float x);
 double cos(double angle);
 double sin(double angle);
@@ -83,7 +83,7 @@ void func_0021D7F0(TerminalMotionState *state, int x, int z)
     state->destinationZ = (float)z;
     dx = (float)(int)((unsigned int)x - state->currentX);
     dz = (float)(int)((unsigned int)z - state->currentZ);
-    speed = func_00201670(state->actor->primary_class_id.word, state->actor->secondary_class_id.word);
+    speed = battle_art_get_movement_speed_0(state->actor->primary_class_id.word, state->actor->secondary_class_id.word);
     incrementX = dx;
     if (dx != 0.0f) {
         angle = func_0002d3e0(dz, dx);
@@ -112,7 +112,7 @@ void func_0021D7F0(TerminalMotionState *state, int x, int z)
 
     if (class_get_movement_type(state->actor->primary_class_id.word & 0xFF,
                      state->actor->secondary_class_id.word & 0xFF) == 1) {
-        duration = func_00222190(state->actor,
+        duration = battle_actor_compute_approach_time(state->actor,
             state->currentX, state->currentZ, x, z);
         /* Combining this increment with the call adds a saved GPR in GCC. */
         duration++;

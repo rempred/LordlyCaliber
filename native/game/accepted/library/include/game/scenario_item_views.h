@@ -32,7 +32,7 @@ extern ScenarioPoolView D_80190F82;
 #include "game/member_sprite_count.h"
 extern s32 func_00041098(u8, s32, u16, u8);
 /* Callers supply a bounded member value; keep the full-width call operand. */
-extern u16 func_00153898(s32, s32, u8);
-extern u8 func_001AD8CC(u16, u8, s32);
+extern u16 stage_map_get_stored_character_stat(s32, s32, u8);
+extern u8 scenario_is_item_target_eligible(u16, u8, s32);
 
 #endif

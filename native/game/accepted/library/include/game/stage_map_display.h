@@ -3,9 +3,9 @@
 
 #include "game/camera_f63_view.h"
 
-void func_00112C00(float speed);
+void stage_map_update_cursor_input(float speed);
 void func_801BE4C0(float speed);
-void func_00131CC4(void);
+void stage_map_update_and_draw_timed_indicator(void);
 void func_001361FC(int first, int second);
 void func_801E1ABC(int first, int second);
 

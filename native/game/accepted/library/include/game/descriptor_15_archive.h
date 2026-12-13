@@ -11,6 +11,6 @@ typedef struct {
 } Descriptor15Archive;
 
 extern Descriptor15Archive *D_801B8BE0;
-void *func_001DBF70(u32 index);
+void *save_menu_load_archive_entry(u32 index);
 
 #endif

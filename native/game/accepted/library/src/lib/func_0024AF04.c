@@ -10,9 +10,9 @@ extern SoundChannel D_800EB1F0, D_800EB290;
 extern void func_0003fb94(SoundChannel *channel, s32 id);
 extern void func_00052284(Panel *panel);
 extern void boot_resource_probe_dispatch_prepare(s32 id);
-extern void func_00048294(void);
+extern void story_event_reload_programs(void);
 extern s32 func_0004813C(s32 mode);
-extern void func_000466f4(void);
+extern void story_event_free_programs(void);
 
 static inline void open_prompt(s32 key, u16 kind)
 {
@@ -100,9 +100,9 @@ s32 func_0024AF04(void)
         break;
     case 15:
         if (!slots && !first && !second) {
-            func_00048294();
+            story_event_reload_programs();
             func_0004813C(1);
-            func_000466f4();
+            story_event_free_programs();
             D_801D7D50 = 100;
             D_800C4C26 = D_8018F1A2;
         }

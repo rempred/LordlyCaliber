@@ -9,6 +9,6 @@ typedef struct {
     u16 h;
 } SizeCE;
 
-void func_001CF3AC(SizeCE *image, s32 x, s32 y);
+void campaign_draw_image(SizeCE *image, s32 x, s32 y);
 
 #endif

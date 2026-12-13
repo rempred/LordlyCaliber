@@ -2,13 +2,13 @@
 #include "game/combat_draw_commands.h"
 #include "game/image_1f_view.h"
 
-extern void *func_001F0A9C(s32);
+extern void *battle_scene_get_cached_resource(s32);
 extern s32 func_0020BFE4(void);
 extern s32 func_00201E08(s32, s32, s32);
 #define FRAME (g_battle_scene_context->phase_timer)
 extern u8 D_801E5AC0[];
 #define SETUP_DISPLAY_LIST (D_801E5AC0 + 0x68)
-extern s32 func_0021048C(s32);
+extern s32 battle_sum_one_to_n(s32);
 
 /* Keep the two subtractions in source order for KMC. */
 static inline int difference(int value, int offset) { return value - offset; }
@@ -16,19 +16,19 @@ static inline int difference(int value, int offset) { return value - offset; }
 void func_00217FB0(void)
 {
     s32 x = 0, alpha, hold = func_0020BFE4() ? 60 : 30;
-    Size1F *image = func_001F0A9C(0x320922);
+    Size1F *image = battle_scene_get_cached_resource(0x320922);
     if (FRAME < 16) {
         alpha = 0;
     } else if (FRAME < 32) {
-        s32 full_offset = func_0021048C(16);
-        s32 frame_offset = func_0021048C(FRAME - 16);
+        s32 full_offset = battle_sum_one_to_n(16);
+        s32 frame_offset = battle_sum_one_to_n(FRAME - 16);
         x = difference(difference(160, full_offset), image->w / 2) + frame_offset;
         alpha = (FRAME - 16) * 255 / 16;
     } else if (FRAME < hold + 16) {
         x = 160 - image->w / 2;
         alpha = 255;
     } else {
-        x = 160 - image->w / 2 + func_0021048C(difference(difference(FRAME, 16), hold));
+        x = 160 - image->w / 2 + battle_sum_one_to_n(difference(difference(FRAME, 16), hold));
         alpha = 255 - (difference(difference(FRAME, 16), hold)) * 255 / 16;
     }
     if (alpha < 0) alpha = 0;

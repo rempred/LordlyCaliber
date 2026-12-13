@@ -12,13 +12,13 @@ typedef struct {
     u8 position;
 } MemberPlacement;
 
-void func_0006ce7c(void);
-void func_0006d3d0(void);
-void func_0006d634(u8 *source, s32 count);
-void func_0006d7d8(MemberPlacement (*placements)[5], s32 count);
-Rec699 *func_0006cae0(Rec699 *matrix);
-void func_0006d96c(void);
-void func_0006dcc4(void);
+void campaign_menu_load_resources(void);
+void campaign_menu_reset_army_and_campaign_data(void);
+void campaign_menu_init_equipment_inventory(u8 *source, s32 count);
+void campaign_menu_init_squads(MemberPlacement (*placements)[5], s32 count);
+Rec699 *campaign_menu_draw_textured_quad(Rec699 *matrix);
+void campaign_menu_build_nine_squad_army(void);
+void campaign_menu_build_five_squad_army(void);
 void func_0006df34(void);
 
 #endif

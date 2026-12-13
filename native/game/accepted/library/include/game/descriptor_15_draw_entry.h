@@ -29,8 +29,8 @@ typedef struct {
 } Descriptor15DrawQueue;
 
 typedef int (*Descriptor15Compare)(const void *, const void *);
-void func_001E8504(void *base, int size, int count, Descriptor15Compare compare);
-s32 func_001E3BA4(Descriptor15DrawEntry *entry, s32 mode, s32 flags, s32 unused, s32 x, s32 y);
+void cutscene_slide_sort_records(void *base, int size, int count, Descriptor15Compare compare);
+s32 cutscene_slide_draw_roster_pose(Descriptor15DrawEntry *entry, s32 mode, s32 flags, s32 unused, s32 x, s32 y);
 s32 func_001E9D84(const void *left, const void *right);
 
 #endif

@@ -9,7 +9,7 @@ extern void *D_8018F58C;
 extern const double D_80216F60;
 void func_00127154(s32 first, s32 second, s32 mode);
 float func_0002d3e0(float z, float x);
-void func_00126D24(RuntimeUnit *unit);
+void map_unit_step_displacement(RuntimeUnit *unit);
 
 void func_001A4270(void)
 {
@@ -34,12 +34,12 @@ void func_001A4270(void)
                     unit->floats_ac[0] -= 1.0f;
             }
         } else if (unit->flags & MAP_UNIT_FLAG_NO_DORMANT) {
-            func_00126D24((RuntimeUnit *)unit);
+            map_unit_step_displacement((RuntimeUnit *)unit);
         }
     }
     if (--D_801F0CA8 == 0) {
         unit = g_map_unit_ptrs[D_801F0E00];
-        func_0010D484(unit->pos[0], unit->pos[1],
+        stage_map_begin_camera_action(unit->pos[0], unit->pos[1],
                       unit->pos[2], D_8018F58C, 0x31);
     }
 }

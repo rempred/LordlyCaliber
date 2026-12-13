@@ -120,11 +120,11 @@ void func_0007FFAC(void)
     }
     COMBAT_DRAW_PAIR(0xE7000000, 0);
     COMBAT_DRAW_PAIR(0xE200001C, 0x0F0A7008);
-    func_0008240c(32 - x, 32 - D_80197AF8->y);
-    func_00081cf4(32 - x, 32 - D_80197AF8->y);
+    world_map_draw_paths(32 - x, 32 - D_80197AF8->y);
+    world_map_draw_nodes_and_markers(32 - x, 32 - D_80197AF8->y);
     xOffset = D_80197AF8->x - 32;
     yOffset = D_80197AF8->y - 32;
-    func_000819ec(D_80197AF8->referenceX - xOffset, D_80197AF8->referenceY - yOffset);
+    world_map_draw_traveler(D_80197AF8->referenceX - xOffset, D_80197AF8->referenceY - yOffset);
     row = 0;
     COMBAT_DRAW_PAIR(0xE7000000, 0);
     COMBAT_DRAW_PAIR(0xFCFFFFFF, 0xFFFDF2F9);
@@ -154,11 +154,11 @@ void func_0007FFAC(void)
     if (D_80197AF8->alpha)
         func_00082924();
     COMBAT_DRAW_PAIR(0xE3001001, 0x8000);
-    func_0007e4f0(D_80197AF8->buffer04 + 0xC0,
+    world_map_load_paletted_tile(D_80197AF8->buffer04 + 0xC0,
                   D_80197AF8->buffer04 + (((D_80197AF8->frame & 12) << 5) + 0x4F0),
                   16, 16, 0);
     if (D_80197AF8->field50)
-        func_0007e7ac(D_80197AF8->offsetX, D_80197AF8->offsetY, 6);
+        world_map_draw_tile(D_80197AF8->offsetX, D_80197AF8->offsetY, 6);
     COMBAT_DRAW_PAIR(0xFD100000, (u32)D_80197AF8->buffer38);
     COMBAT_DRAW_PAIR(0xE8000000, 0);
     COMBAT_DRAW_PAIR(0xF5000100, 0x07000000);
@@ -201,8 +201,8 @@ void func_0007FFAC(void)
     COMBAT_DRAW_PAIR(0xE3000A01, 0);
     COMBAT_DRAW_PAIR(0xE7000000, 0);
     if (D_80197AF8->pathIndex >= 0)
-        func_00081630(24, 22);
-    func_00081380(150, 203);
+        world_map_draw_node_label(24, 22);
+    world_map_draw_calendar_date(150, 203);
     if (D_80197AF8->fade) {
         alpha = 255 - D_80197AF8->radiusScale * 12;
         if (alpha > 255)

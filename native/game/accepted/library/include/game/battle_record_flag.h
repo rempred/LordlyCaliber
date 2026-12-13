@@ -24,6 +24,6 @@ int battle_actor_has_flag_3(void *record);
 int battle_actor_has_flag_2(void *record);
 
 /* Apply the side-zero choice to a record. */
-int func_0020D814(void *record);
+int battle_actor_get_targeting_tactic(void *record);
 
 #endif

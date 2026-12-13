@@ -5,12 +5,12 @@
 #include "game/army_org_draw_calls.h"
 #include "game/combat_draw_commands.h"
 
-void func_000873a0(s32 x, s32 y, s32 right, s32 index);
-void func_0008b5e4(s32 x, s32 y, u8 index);
-void func_00088fe0(s32 left, s32 top, s32 right, s32 bottom, s32 alpha);
-void func_000891d8(s32 left, s32 top, s32 right, s32 bottom, s32 alpha);
-void func_0008db5c(s32 left, s32 top, s32 right, s32 bottom);
-void func_0008e3a4(u16 squad_index, s32 x, s32 y);
+void army_org_draw_panel_icon_to_right_and_sync(s32 x, s32 y, s32 right, s32 index);
+void army_org_draw_4x4_tile(s32 x, s32 y, u8 index);
+void army_org_draw_blue_highlight(s32 left, s32 top, s32 right, s32 bottom, s32 alpha);
+void army_org_draw_red_highlight(s32 left, s32 top, s32 right, s32 bottom, s32 alpha);
+void army_org_draw_panel_border(s32 left, s32 top, s32 right, s32 bottom);
+void army_org_draw_squad_item_icons(u16 squad_index, s32 x, s32 y);
 
 typedef struct {
     u32 reserved;

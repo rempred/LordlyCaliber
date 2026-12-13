@@ -1,6 +1,6 @@
 #include "game/chapter_card.h"
 
-extern void func_002908CC(TitleImageHeader *image);
+extern void cutscene_draw_background_image(TitleImageHeader *image);
 extern void func_00287FB8(const u32 *pixels, s32 type, s32 format, u32 width,
                          u32 height, u32 tileWidth, u32 tileHeight,
                          float x0, float y0, float x1, float y1);
@@ -22,7 +22,7 @@ void func_00287AA4(void)
     u16 width;
     u16 height;
 
-    func_002908CC(firstImage);
+    cutscene_draw_background_image(firstImage);
     /* Read the cursor through its ordinary declaration so KMC can move the
      * pipe-sync constant into the preceding call's delay slot. The volatile
      * alias preserves each advance of the display-list cursor.

@@ -5,9 +5,9 @@
 
 extern u8 D_060047A0[];
 void func_0004ef34(void *text, s32 x, s32 y);
-u16 func_000bd0d8(u16 squad);
-void func_0008d66c(u8 index, s32 x, s32 y);
-void func_0008d8ec(s32 x, s32 y, u16 index, s32 slot);
+u16 army_org_find_squad_slot_in_legion(u16 squad);
+void army_org_draw_movement_type_icon(u8 index, s32 x, s32 y);
+void army_org_draw_legion_formation_marker(s32 x, s32 y, u16 index, s32 slot);
 
 #define MENU_HALF(offset) (*(u16 *)(g_army_org_workspace + (offset)))
 
@@ -70,17 +70,17 @@ void func_000A0DAC(s32 unused, s32 window_address, u8 layer)
     COMBAT_DRAW_PAIR(0xF5400800, 0);
     COMBAT_DRAW_PAIR(0xF2000000, 0xFC0FC);
     if (squad >= 0x80) {
-        func_0008acf0(x, y + 4, *(s16 *)((u8 *)((ArmyOrgWindow *)window_address) + ARMY_ORG_OFFSETOF(ArmyOrgWindow, alpha) + layer * sizeof(s16)), 0);
-        func_0008d8ec(x + 0x6E, y + 4, ARMY_ORG_WORKSPACE->legions[MENU_HALF(0x18E)].field_07, MENU_HALF(0x19E));
+        army_org_draw_empty_panel_overlay(x, y + 4, *(s16 *)((u8 *)((ArmyOrgWindow *)window_address) + ARMY_ORG_OFFSETOF(ArmyOrgWindow, alpha) + layer * sizeof(s16)), 0);
+        army_org_draw_legion_formation_marker(x + 0x6E, y + 4, ARMY_ORG_WORKSPACE->legions[MENU_HALF(0x18E)].field_07, MENU_HALF(0x19E));
         return;
     }
-    func_00087200(x + 4, y + 4, 4);
-    func_00087200(x + 0x17, y + 4, 0);
-    func_000885a8(x + 0x2C, y + 4, ARMY_ORG_WORKSPACE->squads[squad].number, 2);
-    func_0008d66c(ARMY_ORG_WORKSPACE->squads[squad].field_1D, x + 0x5A, y + 0x20);
+    army_org_draw_panel_icon(x + 4, y + 4, 4);
+    army_org_draw_panel_icon(x + 0x17, y + 4, 0);
+    army_org_draw_signed_digits(x + 0x2C, y + 4, ARMY_ORG_WORKSPACE->squads[squad].number, 2);
+    army_org_draw_movement_type_icon(ARMY_ORG_WORKSPACE->squads[squad].field_1D, x + 0x5A, y + 0x20);
     if (ARMY_ORG_WORKSPACE->squads[squad].legion != 0xFF) {
-        u16 legion_slot = func_000bd0d8(squad);
-        func_0008d8ec(x + 0x6E, y + 4, ARMY_ORG_WORKSPACE->legions[ARMY_ORG_WORKSPACE->squads[squad].legion].field_07, legion_slot);
+        u16 legion_slot = army_org_find_squad_slot_in_legion(squad);
+        army_org_draw_legion_formation_marker(x + 0x6E, y + 4, ARMY_ORG_WORKSPACE->legions[ARMY_ORG_WORKSPACE->squads[squad].legion].field_07, legion_slot);
     }
     func_0004ef34(g_player_character_records[ARMY_ORG_WORKSPACE->squads[squad].members[
                       ARMY_ORG_WORKSPACE->squads[squad].leader]].record.name, x + 4, y + 0xC);

@@ -27,14 +27,14 @@ extern u8 D_8022CB2C;
 extern s16 D_8022CB30[];
 u8 class_get_unit_size(int primary_class_id, int secondary_class_id);
 void func_0004ef34(void *text, s32 x, s32 y);
-void func_000577a0(s32 x, s32 y);
-const u8 *func_0027A06C(s16 slot);
-void func_0027D930(s32 x, s32 y, s32 mode);
-void func_0027DB44(s32 x, s32 y, s16 icon);
-void func_0027DF68(Ovl16ListEntry *entry, s32 x, s32 y, s16 mark);
-void func_0027D68C(s32 x, s32 y, s32 number, s32 digits);
-void func_0027D050(void *palette, void *image, u16 width, u16 height, u16 mode);
-void func_0027D30C(s32 x, s32 y, s32 icon);
+void panel_draw_selection_cursor(s32 x, s32 y);
+const u8 *shop_recovery_get_display_name(s16 slot);
+void shop_recovery_draw_icon_backdrop(s32 x, s32 y, s32 mode);
+void shop_recovery_draw_status_strip(s32 x, s32 y, s16 icon);
+void shop_recovery_draw_member_icon(Ovl16ListEntry *entry, s32 x, s32 y, s16 mark);
+void shop_recovery_draw_number(s32 x, s32 y, s32 number, s32 digits);
+void shop_recovery_load_indexed_texture(void *palette, void *image, u16 width, u16 height, u16 mode);
+void shop_recovery_draw_icon_rect(s32 x, s32 y, s32 icon);
 
 static inline void ovl16_emit(u32 command, u32 argument)
 {
@@ -77,7 +77,7 @@ static inline void ovl16_draw_cursor(s16 x, s16 y, s16 mode)
     OVL16_GFX(0xDE000000, (u32)D_8022CAB8);
     OVL16_GFX(0xE7000000, 0);
     OVL16_GFX(0xE200001C, 0x504240);
-    func_000577a0(x, y);
+    panel_draw_selection_cursor(x, y);
     OVL16_GFX(0xE7000000, 0);
 }
 

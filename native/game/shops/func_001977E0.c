@@ -142,13 +142,13 @@ extern signed char *equipment_get_name(s32 value);
 extern void func_0019BAE4(s32 quantity, u8 *payload);
 extern void func_0019B710(u8 *quantity, u8 value);
 extern void func_0019B4C4(u16 selected, u32 quantity, u8 consumable);
-extern u32 func_0014F300(s32 source_word);
+extern u32 stage_map_calc_squad_item_capacity(s32 source_word);
 extern void func_0003fb94(SoundChannel *, s32);
 extern void func_0019B63C(u16 selected, u32 count);
 extern void func_00052284(Panel *object);
 extern void func_0019BCA0(void);
 extern Panel *func_0005219c(Panel *, s16, s16, s16, s16);
-extern void func_0015EF40(ShopCategoryRow *row);
+extern void stage_map_update_list_cursor(ShopCategoryRow *row);
 
 u8 func_001977E0(void)
 {
@@ -373,7 +373,7 @@ u8 func_001977E0(void)
                 D_8021A121 =
                     category < D_8021A122 ? category + 1 : 0;
             } else {
-                func_0015EF40(&D_80219F00.category_rows[category]);
+                stage_map_update_list_cursor(&D_80219F00.category_rows[category]);
             }
             if ((*D_800C4C4C & 0xC0F) ||
                 D_8021A121 != category) {
@@ -478,7 +478,7 @@ u8 func_001977E0(void)
 
     case 7:
     case 8: {
-        u8 result = func_001349BC(D_80219F00.prompt_code,
+        u8 result = stage_map_update_choice_dialog(D_80219F00.prompt_code,
                                   D_80219F00.arg_10,
                                   D_80219F00.arg_14, 0, 0, 2, 0x64);
         if (result == 1) {
@@ -488,7 +488,7 @@ u8 func_001977E0(void)
                         D_8021A123 & 0x7F;
                     if (D_8021A121 ==
                         D_8021A122) {
-                        s32 count = func_0014F300(D_801F365B);
+                        s32 count = stage_map_calc_squad_item_capacity(D_801F365B);
                         s32 index = 0;
                         /* Keep the numeric bound and moving slot cursor. */
                         u8 *slot;
@@ -588,7 +588,7 @@ u8 func_001977E0(void)
     case 10:
     case 11:
     case 12: {
-        s32 result = func_00134830(D_80219F00.prompt_code,
+        s32 result = stage_map_update_message_dialog(D_80219F00.prompt_code,
                                   D_80219F00.arg_10, 0, 0,
                                   D_80219F00.prompt_variant, 0x70);
         if (result != 2) {

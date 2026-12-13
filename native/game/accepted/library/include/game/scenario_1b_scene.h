@@ -48,19 +48,19 @@ extern u8 *g_scenario_end_class_flags;
 extern unsigned long long g_scenario_end_mastaba_protected_mask[2];
 extern Panel *g_scenario_end_transform_panel;
 
-void func_001B2670(void);
-void func_001B29CC(void);
+void scenario_end_spawn_particle_burst(void);
+void scenario_end_spawn_incoming_soldier_sprite(void);
 void scenario_end_update_sequence(void);
-void func_001B3ED8(void);
-u8 func_001B46B8(u8 red, u8 green, u8 blue, s32 distance, s32 range, u8 light_red, u8 light_green,
+void scenario_end_draw_particle_bursts(void);
+u8 scenario_end_interpolate_lighting(u8 red, u8 green, u8 blue, s32 distance, s32 range, u8 light_red, u8 light_green,
                  u8 light_blue, u8 intensity, u8 duration);
-void func_001B4B84(Panel *panel, s32 page);
-void func_001B4F74(Panel *panel, s32 page);
+void scenario_end_draw_victory_banner(Panel *panel, s32 page);
+void scenario_end_draw_rewards_panel(Panel *panel, s32 page);
 s32 scenario_end_has_spare_angel_knight_equipment(void);
 void scenario_end_draw_transformation_panel(Panel *panel, s32 page);
 void scenario_end_update_fallen_transformations(void);
 u8 scenario_end_prepare_fallen_transformations(void);
 void scenario_end_revive_undead_units(void);
-void func_001B924C(SprSet **sets, s32 list, s32 slot, s32 primary, s32 mirrored, s32 origin_x,
+void scenario_end_draw_sprite_frame(SprSet **sets, s32 list, s32 slot, s32 primary, s32 mirrored, s32 origin_x,
                    s32 origin_y);
 #endif

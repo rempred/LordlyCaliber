@@ -5,8 +5,8 @@
 
 extern u8 D_060047A0[];
 
-void func_00087dec(void *palette, void *image, u16 width, u16 height);
-void func_0008c474(u8 class_id, s32 x, s32 y);
+void army_org_load_8bit_panel_texture(void *palette, void *image, u16 width, u16 height);
+void army_org_draw_class_sprite_icon(u8 class_id, s32 x, s32 y);
 
 static inline void load_panel_numbers(void)
 {
@@ -45,7 +45,7 @@ static inline void clip_class_window(ArmyOrgWindow *window, s32 inset)
 
 static inline void load_class_labels(u8 *state)
 {
-    func_00087b30((u8 *)((u32 *)state)[0x64 / 4],
+    army_org_load_4bit_panel_texture((u8 *)((u32 *)state)[0x64 / 4],
                   (u8 *)((u32 *)state)[0x64 / 4] + 0x2E0, 48, 32, 2);
 }
 

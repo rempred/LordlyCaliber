@@ -1,6 +1,6 @@
 #include "game/descriptor_15_panel.h"
 
-u8 func_001D1678(s32 id, s32 sequence, u32 command, u8 *first, u8 *second, u8 *third);
+u8 campaign_read_sprite_sequence_command(s32 id, s32 sequence, u32 command, u8 *first, u8 *second, u8 *third);
 
 void func_001D5E08(Descriptor15Panel *panel)
 {
@@ -9,7 +9,7 @@ void func_001D5E08(Descriptor15Panel *panel)
 
     while (panel->delay <= 0) {
         panel->command++;
-        switch (func_001D1678(panel->id, panel->sequence, panel->command, &first, &second, &third)) {
+        switch (campaign_read_sprite_sequence_command(panel->id, panel->sequence, panel->command, &first, &second, &third)) {
         case 1:
             panel->image = first;
             panel->delay = second;

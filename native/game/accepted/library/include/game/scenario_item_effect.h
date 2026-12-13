@@ -12,5 +12,5 @@ typedef struct {
 } ScenarioItemEffect;
 extern ScenarioItemEffect D_80214EC0[];
 extern u8 D_80214F50, D_80214F68;
-extern u8 func_00045440(s32 item);
+extern u8 item_get_target_mode(s32 item);
 #endif

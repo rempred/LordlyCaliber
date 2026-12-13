@@ -128,7 +128,7 @@ extern CharacterClassRecord g_class_records[];
 void character_init_stats_to_level(CharacterRecord *character, int target_level);
 void func_8016F11C(CharacterRecord *character, int target_level);
 void character_apply_level_up(CharacterRecord *character);
-void func_00195410(u16 equipment_id, CharacterRecord *character);
+void scenario_apply_equipment_category_override(u16 equipment_id, CharacterRecord *character);
 void character_build_from_class(CharacterRecord *character, u32 class_id, s32 target_level,
                                 u32 first_equipment_override, u32 second_equipment_override);
 

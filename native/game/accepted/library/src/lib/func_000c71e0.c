@@ -15,44 +15,44 @@
 extern u8 D_801939D4;
 extern u8 D_801939D5;
 extern s32 D_801939DC;
-s32 func_000bbadc(u8 *squads, u8 *members);
-void func_000914fc(s32 first, s32 window, u8 mode);
-void func_000b8d70(void);
-void func_000b4a70(s32 message);
+s32 army_org_get_roster_excess_counts(u8 *squads, u8 *members);
+void army_org_draw_roster_excess_counts(s32 first, s32 window, u8 mode);
+void army_org_ensure_action_window(void);
+void army_org_show_message(s32 message);
 void func_000BA2C0(s32 first, s32 second);
-void func_000b8a94(void);
-u16 func_000bcd40(void);
+void army_org_create_selection_panel(void);
+u16 army_org_mark_squads_with_protected_leaders(void);
 void func_000c4a40(void *buffer, s32 mode);
 s32 army_org_find_squad_legion(s32 squad);
-void func_000b7164(u16 legion);
-void func_000b726c(u16 legion, u16 slot);
+void army_org_disband_legion(u16 legion);
+void army_org_detach_legion_squad(u16 legion, u16 slot);
 s32 func_000bd26c(s32 legion);
-s32 func_000bd318(s32 legion);
-void func_000badd4(void);
-u16 func_000bacec(void);
-void func_000bc828(s32 clear, s32 set);
-void func_000b6fe8(u16 squad);
+s32 army_org_calc_legion_field_0b(s32 legion);
+void army_org_build_legion_list(void);
+u16 army_org_build_independent_squad_list(void);
+void army_org_clear_squad_flags(s32 clear, s32 set);
+void army_org_disband_squad(u16 squad);
 struct ListMenu;
-void func_000ba790(struct ListMenu *menu);
-void func_000b9234(s32 id);
+void army_org_normalize_list_cursor(struct ListMenu *menu);
+void army_org_close_window_by_id(s32 id);
 void func_000b3438(void);
-u8 *func_000b8e70(s32 id);
-s32 func_000c5518(u8 *window);
-void func_000bc7e4(s32 clear, s32 set);
-void func_000b8aec(void);
+u8 *army_org_find_window(s32 id);
+s32 army_org_is_window_confirm_pressed(u8 *window);
+void army_org_clear_member_flags(s32 clear, s32 set);
+void army_org_expand_member_preview(void);
 void army_org_load_class_sprite(s32 resource, s32 grayscale);
-void func_000b1f00(void);
-s32 func_000ba8a8(s32 member);
-void func_000b4ab0(s32 message, s32 mode);
-void func_000b8b60(void);
-void func_000b3210(s32 squad);
+void army_org_update_default_selection(void);
+s32 army_org_find_member_squad(s32 member);
+void army_org_show_message_with_choice(s32 message, s32 mode);
+void army_org_collapse_member_preview(void);
+void army_org_rebuild_formation_draw_masks(s32 squad);
 void army_org_refresh_squad(u16 squad);
 void character_delete_record(u8 roster, u8 member);
 void army_org_update_squad_item_capacity(s32 squad);
 s32 army_org_get_squad_movement_type(s32 squad);
-void func_000bae38(void);
-u16 func_000baad4(void);
-void func_000ae384(void);
+void army_org_compact_member_order(void);
+u16 army_org_build_free_member_list(void);
+void army_org_pop_menu_state(void);
 
 static inline void update_movement(u16 squad)
 {
@@ -75,7 +75,7 @@ static inline void show_member_class(s32 selected)
 {
     army_org_play_sound_effect(7);
     army_org_load_class_sprite(g_player_character_records[(u8)selected].record.primary_class_id, 0);
-    func_000b4a70((g_player_character_records[(u8)selected].record.primary_class_id - 0x51) | 0x1C0000);
+    army_org_show_message((g_player_character_records[(u8)selected].record.primary_class_id - 0x51) | 0x1C0000);
 }
 
 void func_000c71e0(void)
@@ -94,7 +94,7 @@ void func_000c71e0(void)
 
     switch (PHASE) {
     case 0:
-        func_000bbadc(&squad_count, &member_count);
+        army_org_get_roster_excess_counts(&squad_count, &member_count);
         if (squad_count) {
             u8 *memory = WORK;
             s32 index, offset;
@@ -115,9 +115,9 @@ void func_000c71e0(void)
             W(memory, 0x78) = 1;
             D_801939DC = member_count;
         }
-        func_000b93d4(0x16, 10, func_000914fc, 24, 216, 32, 224, 24, 200, 112, 224);
-        func_000b8d70();
-        if (message) func_000b4a70(message | 0x40000);
+        army_org_open_animated_window(0x16, 10, army_org_draw_roster_excess_counts, 24, 216, 32, 224, 24, 200, 112, 224);
+        army_org_ensure_action_window();
+        if (message) army_org_show_message(message | 0x40000);
         break;
     case 1: {
         u8 *active;
@@ -132,8 +132,8 @@ void func_000c71e0(void)
         break;
     }
     case 2:
-        func_000b8a94();
-        func_000bcd40();
+        army_org_create_selection_panel();
+        army_org_mark_squads_with_protected_leaders();
         PHASE++;
         break;
     case 3:
@@ -142,7 +142,7 @@ void func_000c71e0(void)
             if (SQUAD < 0x80) {
                 D_801939D5 = SQUAD;
                 func_000c4a40(WORK + 0x610, 2);
-                func_000ae30c(13, 1, 0);
+                army_org_push_menu_state(13, 1, 0);
                 return;
             } else {
                 army_org_play_sound_effect(7);
@@ -150,12 +150,12 @@ void func_000c71e0(void)
         } else if (buttons & 0x8000) {
             if (SQUAD < 0x80 && !(ARMY_ORG_WORKSPACE->squads[SQUAD].flags & 0x80)) {
                 PHASE = 4;
-                func_000b4a70(0x4002C);
+                army_org_show_message(0x4002C);
             } else {
                 army_org_play_sound_effect(7);
             }
         } else {
-            func_000b1f00();
+            army_org_update_default_selection();
         }
         break;
     case 4:
@@ -168,22 +168,22 @@ void func_000c71e0(void)
                 legion = (u8)army_org_find_squad_legion((u8)squad);
                 slot = H(WORK, 0x198);
                 if (!slot) {
-                    func_000b7164(legion);
+                    army_org_disband_legion(legion);
                 } else {
                     group = &ARMY_ORG_WORKSPACE->legions[legion];
-                    func_000b726c(legion, slot);
+                    army_org_detach_legion_squad(legion, slot);
                     group->field_0A = func_000bd26c(H(WORK, 0x18E));
-                    group->field_0B = func_000bd318(H(WORK, 0x18E));
+                    group->field_0B = army_org_calc_legion_field_0b(H(WORK, 0x18E));
                 }
-                func_000badd4();
-                func_000bacec();
+                army_org_build_legion_list();
+                army_org_build_independent_squad_list();
             }
-            func_000bc828(0x80, 2);
-            func_000b6fe8(SQUAD);
-            func_000bacec();
-            func_000ba790((struct ListMenu *)(WORK + 0x134));
-            func_000b9234(0);
-            func_000bbadc(&squad_count, &member_count);
+            army_org_clear_squad_flags(0x80, 2);
+            army_org_disband_squad(SQUAD);
+            army_org_build_independent_squad_list();
+            army_org_normalize_list_cursor((struct ListMenu *)(WORK + 0x134));
+            army_org_close_window_by_id(0);
+            army_org_get_roster_excess_counts(&squad_count, &member_count);
             if (!squad_count) {
                 if (!member_count) goto finish_release;
                 PHASE = 5;
@@ -198,7 +198,7 @@ void func_000c71e0(void)
             goto transition;
         }
     case 5:
-        func_000bbadc(&squad_count, &member_count);
+        army_org_get_roster_excess_counts(&squad_count, &member_count);
         D_801939DC = member_count;
         {
             u8 *memory = WORK;
@@ -208,7 +208,7 @@ void func_000c71e0(void)
             W(memory, 0x78) = 1;
         }
         PHASE++;
-        func_000b4a70(0x40047);
+        army_org_show_message(0x40047);
         break;
     case 6: {
         u8 *active;
@@ -227,8 +227,8 @@ void func_000c71e0(void)
         W(WORK, 0x10AC) = 777;
         H(WORK, 0x10C4) = 1;
         WORK[0x10A9] = 7;
-        func_000c0a30(0, 0xE9, 0);
-        func_000b8a94();
+        army_org_update_selection_list_flags(0, 0xE9, 0);
+        army_org_create_selection_panel();
         PHASE++;
         break;
     case 8:
@@ -244,19 +244,19 @@ void func_000c71e0(void)
                 goto transition;
             }
         } else {
-            if ((u8)func_000c5518(func_000b8e70(0))) {
+            if ((u8)army_org_is_window_confirm_pressed(army_org_find_window(0))) {
                 u8 selected;
                 reason = 0;
                 selected = (u8)MEMBER;
-                switch (func_000c01dc(selected, 0xE9, 0)) {
+                switch (army_org_check_member_selection(selected, 0xE9, 0)) {
                 case -1:
-                    func_000bc7e4(0x80, 2);
+                    army_org_clear_member_flags(0x80, 2);
                     army_org_play_sound_effect(6);
                     D_801939D4 = MEMBER;
                     func_000c6fe8(MEMBER);
-                    func_000b8aec();
+                    army_org_expand_member_preview();
                     PHASE++;
-                    func_000ae30c(10, 0, 0);
+                    army_org_push_menu_state(10, 0, 0);
                     break;
                 case 1: reason = 0x3D; break;
                 case 6:
@@ -266,9 +266,9 @@ void func_000c71e0(void)
                     break;
                 case 8: army_org_play_sound_effect(7); break;
                 }
-                if (reason) func_000b4a70(0x40000 | reason);
+                if (reason) army_org_show_message(0x40000 | reason);
             } else {
-                func_000b1f00();
+                army_org_update_default_selection();
             }
         }
         break;
@@ -276,21 +276,21 @@ void func_000c71e0(void)
         PHASE++;
         if ((u8)army_org_is_squad_leader((u8)MEMBER)) {
             u8 code;
-            u8 commander = army_org_is_legion_commander_squad((u8)func_000ba8a8((u8)MEMBER));
+            u8 commander = army_org_is_legion_commander_squad((u8)army_org_find_member_squad((u8)MEMBER));
             code = commander ? 0 : 0x6F;
-            func_000b4ab0((s32)code | 0x4006E, 1);
+            army_org_show_message_with_choice((s32)code | 0x4006E, 1);
         } else {
-            func_000b4ab0(0x40030, 1);
+            army_org_show_message_with_choice(0x40030, 1);
         }
         break;
     case 10:
         if (!WORK[0x9B]) {
             PHASE++;
         } else {
-            func_000b8b60();
-            func_000c0a30(0, 0xE9, 0);
+            army_org_collapse_member_preview();
+            army_org_update_selection_list_flags(0, 0xE9, 0);
             PHASE = 8;
-            func_000ae30c(10, 0, 0);
+            army_org_push_menu_state(10, 0, 0);
         }
         break;
     case 11: {
@@ -299,14 +299,14 @@ void func_000c71e0(void)
         record = &g_player_character_records[(u8)MEMBER].record;
         if (record->primary_class_id >= 0x54) {
             army_org_load_class_sprite(record->primary_class_id, 0);
-            func_000b4a70((record->primary_class_id - 0x50) | 0x1C0000);
+            army_org_show_message((record->primary_class_id - 0x50) | 0x1C0000);
         }
         break;
     }
     case 12:
-        func_000b9234(0);
+        army_org_close_window_by_id(0);
         PHASE++;
-        func_000ae30c(10, 0, 0);
+        army_org_push_menu_state(10, 0, 0);
         break;
     case 13:
         member = (u8)MEMBER;
@@ -314,7 +314,7 @@ void func_000c71e0(void)
         squad = ARMY_ORG_EMPTY_SLOT;
         if (ARMY_ORG_WORKSPACE->members[member].flags & 8) {
             changed = 0;
-            squad = (u8)func_000ba8a8(member);
+            squad = (u8)army_org_find_member_squad(member);
             {
                 s32 initial_offset = (u16)squad * (s32)sizeof(ArmyOrgSquad);
                 row = (ArmyOrgSquad *)(WORK + (initial_offset + 0x117C));
@@ -322,10 +322,10 @@ void func_000c71e0(void)
                     changed = 1;
                     legion = (u8)army_org_find_squad_legion((u8)squad);
                     slot = H(WORK, 0x198);
-                    if (!slot) func_000b7164(legion);
-                    else func_000b726c(legion, slot);
-                    func_000badd4();
-                    func_000bacec();
+                    if (!slot) army_org_disband_legion(legion);
+                    else army_org_detach_legion_squad(legion, slot);
+                    army_org_build_legion_list();
+                    army_org_build_independent_squad_list();
                 }
             }
             {
@@ -338,9 +338,9 @@ void func_000c71e0(void)
                     legion = (u8)army_org_find_squad_legion((u8)squad);
                 }
                 ((WORK + stride) + H(WORK, 0x19A))[0x1180] = ARMY_ORG_EMPTY_SLOT;
-                if ((WORK + stride)[0x117F] == H(WORK, 0x19A)) func_000b6fe8(squad);
+                if ((WORK + stride)[0x117F] == H(WORK, 0x19A)) army_org_disband_squad(squad);
                 else {
-                    func_000b3210(squad);
+                    army_org_rebuild_formation_draw_masks(squad);
                     army_org_refresh_squad(squad);
                 }
             }
@@ -348,7 +348,7 @@ void func_000c71e0(void)
                 if (legion == ARMY_ORG_EMPTY_SLOT) goto removed_member;
                 group = &ARMY_ORG_WORKSPACE->legions[legion];
                 group->field_0A = func_000bd26c(legion);
-                group->field_0B = func_000bd318(legion);
+                group->field_0B = army_org_calc_legion_field_0b(legion);
             }
         } else {
             ARMY_ORG_WORKSPACE->free_members--;
@@ -360,11 +360,11 @@ removed_member:
             update_movement(squad);
         }
         ARMY_ORG_WORKSPACE->members[member].flags = 0;
-        func_000bae38();
-        func_000baad4();
-        func_000ba790((struct ListMenu *)(WORK + 0x134));
+        army_org_compact_member_order();
+        army_org_build_free_member_list();
+        army_org_normalize_list_cursor((struct ListMenu *)(WORK + 0x134));
         func_000BA2C0(0, 2);
-        if ((u8)func_000bbadc(&squad_count, &member_count)) {
+        if ((u8)army_org_get_roster_excess_counts(&squad_count, &member_count)) {
             PHASE = 6;
         } else {
 finish_release:
@@ -373,10 +373,10 @@ finish_release:
         next_page = 15;
         next_mode = 14;
 transition:
-        func_000ae30c(next_page, next_mode, 0);
+        army_org_push_menu_state(next_page, next_mode, 0);
         break;
     case 14:
-        if (!func_000b8e70(0)) func_000ae384();
+        if (!army_org_find_window(0)) army_org_pop_menu_state();
         break;
     case 15:
         PHASE = 99;

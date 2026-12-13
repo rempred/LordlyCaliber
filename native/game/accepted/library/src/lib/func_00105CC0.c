@@ -40,31 +40,31 @@ void func_0005c090(s32, s32);
 s32 func_0005c110(s32);
 void func_00106CE0(f32 *, f32 *, f32);
 void func_0010766C(RuntimeUnit *);
-void func_00118D0C(RuntimeUnit *);
-void func_00120CF0(RuntimeUnit *, f32, f32, f32);
-void func_00121724(RuntimeUnit *, f32, f32, f32);
+void map_unit_clear_opposing_pursuit_and_event_slot(RuntimeUnit *);
+void map_unit_set_single_waypoint(RuntimeUnit *, f32, f32, f32);
+void map_unit_set_single_avoidance_waypoint(RuntimeUnit *, f32, f32, f32);
 extern void func_00121DA8(RuntimeUnit *unit);
 s32 eset_resolve_section2_gate(RuntimeUnit *);
 s32 func_00124B98(RuntimeUnit *);
 void func_00125F84(RuntimeUnit *, s32, s32 *);
-void func_00126D24(RuntimeUnit *);
+void map_unit_step_displacement(RuntimeUnit *);
 s32 map_unit_find_nearest_reachable_target(RuntimeUnit *);
 void map_unit_acquire_pursuit_target(RuntimeUnit *);
 f32 func_00128050(RuntimeUnit *);
-s32 func_00128AD0(RuntimeUnit *);
-void func_00128BF4(RuntimeUnit *, s32, s32);
-void func_00128D50(RuntimeUnit *);
-void func_00128DDC(RuntimeUnit *);
-void func_00128E80(void);
+s32 map_unit_find_nearest_idle_pursuit_target(RuntimeUnit *);
+void map_unit_set_idle_pursuit_target(RuntimeUnit *, s32, s32);
+void map_unit_try_start_idle_avoidance(RuntimeUnit *);
+void map_unit_update_idle_avoidance(RuntimeUnit *);
+void stage_rebuild_character_recovery_exclusions(void);
 void map_unit_init_from_squad(s32);
 void stage_clear_scenario_squad(s32);
 void map_unit_defeat_and_cleanup(RuntimeUnit *);
 void map_unit_update_legion_movement(f32 *, u8 *, s32 *, s32);
-void func_0012D170(RuntimeUnit *, u8, s32 *, s32);
-s32 func_0012E950(s32);
+void map_unit_update_legion_anchor_movement(RuntimeUnit *, u8, s32 *, s32);
+s32 map_unit_index_below_limit_or_minus_one(s32);
 s32 map_unit_squad_has_item(void *, s32);
 void func_00147BDC(void *);
-void func_00195D9C(u8, u8, u8, u8);
+void scenario_init_squad_items_from_presets(u8, u8, u8, u8);
 void func_800EA604(SoundChannel *, s32);
 void func_801CC480(void *, f32, f32, f32, s32);
 void memset_00023780(void *, s32);
@@ -171,7 +171,7 @@ void func_00105CC0(s32 arg0) {
                             func_0010746C(unit);
                             (*(s32 *)((s8 *)(unit) + (0))) = (s32) ((*(s32 *)((s8 *)(unit) + (0))) & ~0x10);
                             func_800EA604(&D_800EB240, 0x289);
-                            func_00118D0C(unit);
+                            map_unit_clear_opposing_pursuit_and_event_slot(unit);
                             map_unit_defeat_and_cleanup(unit);
                         } else {
                             currentSite = (*(u8 *)((s8 *)(unit) + (0xBA)));
@@ -249,13 +249,13 @@ block_26:
                             unitFlags = (*(s32 *)((s8 *)(unit) + (0)));
                             if (!(unitFlags & 0x40)) {
                                 if (unitFlags & 0x1000) {
-                                    func_00126D24(unit);
+                                    map_unit_step_displacement(unit);
                                     goto block_154;
                                 }
                                 if ((unitFlags & 0x02000000) && ((*(s32 *)((s8 *)(unit) + (0x70))) != 7)) {
                                     func_0012EA80(-1, &locals.position[0]);
                                     (*(s32 *)((s8 *)(unit) + (0))) = (s32) ((*(s32 *)((s8 *)(unit) + (0))) & 0xFF7FFFFF);
-                                    func_00121724(unit, locals.position[0], locals.position[1], locals.position[2]);
+                                    map_unit_set_single_avoidance_waypoint(unit, locals.position[0], locals.position[1], locals.position[2]);
                                     (*(s32 *)((s8 *)(unit) + (0))) = (s32) ((*(s32 *)((s8 *)(unit) + (0))) & 0xFDFFFFFF);
                                     goto block_154;
                                 }
@@ -278,9 +278,9 @@ block_64:
                                         if ((flagMask = 0x08002000, flagCheck = 0x2000, flagMask &= activeFlags) == flagCheck) {
                                             orderMode = (*(u8 *)((s8 *)(unit) + (0x92)));
                                             if (orderMode == 1) {
-                                                targetSlot = func_00128AD0(unit);
+                                                targetSlot = map_unit_find_nearest_idle_pursuit_target(unit);
                                                 if ((targetSlot != -1) && ((*(s32 *)((s8 *)(unit) + (0x84))) != targetSlot)) {
-                                                    func_00128BF4(unit, targetSlot, 1);
+                                                    map_unit_set_idle_pursuit_target(unit, targetSlot, 1);
                                                 } else if ((absentIndex = -1, (~(*(s32 *)((s8 *)(unit) + (0x84))) != 0) & (~targetSlot == 0))) {
                                                     func_001072B8(unit);
                                                     (*(u8 *)((s8 *)(unit) + (0x91))) = 0U;
@@ -290,7 +290,7 @@ block_64:
                                             }
                                             if (orderMode == 2) {
                                                 if ((*(u8 *)((s8 *)(unit) + (0x20))) == 0) {
-                                                    func_00128DDC(unit);
+                                                    map_unit_update_idle_avoidance(unit);
                                                 } else {
                                                     func_00125F84(unit, arg0, &locals.sp28);
                                                     if ((*(u8 *)((s8 *)(unit) + (0x20))) == 0) {
@@ -314,7 +314,7 @@ block_64:
                                             if (subOrder == 1) {
                                                 map_unit_acquire_pursuit_target(unit);
                                             } else if (subOrder == 2) {
-                                                func_00128980(unit);
+                                                map_unit_reset_expired_avoidance_path(unit);
                                             }
 block_87:
                                             func_00125F84(unit, arg0, &locals.sp28);
@@ -324,9 +324,9 @@ block_87:
                                             if (idleOrderMode == 1) {
                                                 targetAngle = *(f32 *)((u8 *)unit + 0x9C);
                                                 if (targetAngle == negativeOne) {
-                                                    idleTarget = func_00128AD0(unit);
+                                                    idleTarget = map_unit_find_nearest_idle_pursuit_target(unit);
                                                     if (idleTarget != -1) {
-                                                        func_00128BF4(unit, idleTarget, 0);
+                                                        map_unit_set_idle_pursuit_target(unit, idleTarget, 0);
                                                     }
                                                 } else {
                                                     currentAngle = *(f32 *)((u8 *)unit + 0x18);
@@ -336,7 +336,7 @@ block_87:
                                             } else if (idleOrderMode == 2) {
                                                 targetAngle = *(f32 *)((u8 *)unit + 0x9C);
                                                 if (targetAngle == negativeOne) {
-                                                    func_00128D50(unit);
+                                                    map_unit_try_start_idle_avoidance(unit);
                                                 } else {
                                                     currentAngle = *(f32 *)((u8 *)unit + 0x18);
                                                     if (currentAngle == targetAngle) goto block_101;
@@ -393,7 +393,7 @@ block_115:
                             } else {
                                 if ((unitFlags & 0x11) == 0x11) {
                                     if (!(unitFlags & 0x80)) goto block_154;
-                                    if (func_0012DB2C(unit) == 0) {
+                                    if (map_unit_legion_has_camped_squad(unit) == 0) {
                                         if ((*(u8 *)((s8 *)(((func_0012E968(unit) * 0xB) + ((u32)D_801969BA))) + (7))) != 7) {
                                             legionFlags = (*(s32 *)((s8 *)(unit) + (0)));
                                             if ((legionFlags & 0x9000) != 0x8000) {
@@ -402,7 +402,7 @@ block_115:
                                                     (*(u8 *)((s8 *)(unit) + (0x20))) = 0U;
                                                     if ((*(s32 *)((s8 *)(unit) + (0xA8))) != 0) {
                                                         if (map_unit_find_nearest_reachable_target(unit) != -1) {
-                                                            func_00120CF0(unit, (*(f32 *)((s8 *)(unit) + (8))), (*(f32 *)((s8 *)(unit) + (0xC))), (*(f32 *)((s8 *)(unit) + (0x10))));
+                                                            map_unit_set_single_waypoint(unit, (*(f32 *)((s8 *)(unit) + (8))), (*(f32 *)((s8 *)(unit) + (0xC))), (*(f32 *)((s8 *)(unit) + (0x10))));
                                                             (*(u8 *)((s8 *)(unit) + (0x92))) = 1U;
                                                             (*(u8 *)((s8 *)(unit) + (0x91))) = 1U;
                                                             map_unit_acquire_pursuit_target(unit);
@@ -451,13 +451,13 @@ block_115:
                                                         flagMask = 0x41000;
                                                         flagCheck = *(s32 *)unit & flagMask;
 block_142:
-                                                        if ((flagCheck == 0) && (func_0012E8EC(unit) == 1) && ((u8) (*(u8 *)((s8 *)(unit) + (4))) < 0x1EU)) {
+                                                        if ((flagCheck == 0) && (map_unit_count_legion_squads(unit) == 1) && ((u8) (*(u8 *)((s8 *)(unit) + (4))) < 0x1EU)) {
                                                             func_0010766C(unit);
                                                         }
                                                     }
                                                 }
                                                 legionParam = (*(u8 *)((s8 *)(((func_0012E968(unit) * 0xB) + ((u32)D_80190000))) + (0x69C1)));
-                                                func_0012D170(unit, legionParam, &locals.sp28, func_0012E8EC(unit));
+                                                map_unit_update_legion_anchor_movement(unit, legionParam, &locals.sp28, map_unit_count_legion_squads(unit));
                                             }
                                             map_unit_update_legion_movement((f32 *)((u8 *)unit + 8), (u8 *)&g_legion_records[func_0012E968(unit)], &locals.sp28, 1);
                                         } else {
@@ -527,7 +527,7 @@ block_154:
     legionOff = 0;
     do {
         if ((*(u8 *)((s8 *)((legionOff + ((u32)D_80190000))) + (0x69B9))) & 1) {
-            lateUnitFlags = *(s32 *)lateUnits[func_0012E950(*(u8 *)(legionOff + (u32)D_80190000 + 0x69BA))];
+            lateUnitFlags = *(s32 *)lateUnits[map_unit_index_below_limit_or_minus_one(*(u8 *)(legionOff + (u32)D_80190000 + 0x69BA))];
             if (lateUnitFlags & lateMask) {
                 *legionStatusPtr = lateTwo;
             } else if (lateUnitFlags & 0x1002) {
@@ -608,9 +608,9 @@ loop_173:
                     }
                     (*(f32 *)((s8 *)(spawnUnit) + (0x18))) = spawnAngle;
                     (*(f32 *)((s8 *)(spawnUnit) + (0x1C))) = spawnAngle;
-                    func_00195D9C(unitIdx & 0xFF, 0, 0, 0);
+                    scenario_init_squad_items_from_presets(unitIdx & 0xFF, 0, 0, 0);
                     (*(s16 *)((s8 *)(((unitIdx * 2) + ((u32)D_80190000))) + (0x367C))) = (s16) (*(u8 *)((s8 *)(((recordStride * spawnKind) + ((u32)D_801F0000))) + (-0x7A79)));
-                    func_00128E80();
+                    stage_rebuild_character_recovery_exclusions();
                     func_0005c090(0x1B, 1);
                 }
             }

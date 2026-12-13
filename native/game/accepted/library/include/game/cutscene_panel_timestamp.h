@@ -10,6 +10,6 @@ typedef struct {
     u8 lo;
 } TimeStamp;
 
-extern TimeStamp *func_0028ab74(u8 index);
+extern TimeStamp *cutscene_panel_get_event_timestamp(u8 index);
 
 #endif

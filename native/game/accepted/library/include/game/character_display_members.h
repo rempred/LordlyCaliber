@@ -16,6 +16,6 @@ extern CharacterDisplayMembers D_8021B470;
 extern void *D_8021B528[5];
 extern u16 *D_8021B558[5];
 
-void func_00189778(Panel *panel, s32 slot);
+void stage_map_draw_squad_member_panel(Panel *panel, s32 slot);
 
 #endif

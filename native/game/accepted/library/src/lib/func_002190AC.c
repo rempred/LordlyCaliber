@@ -6,9 +6,9 @@ extern u8 D_801976DC;
 extern u8 *D_801CE8BC;
 void *battle_roster_lookup_actor(unsigned index);
 u8 class_get_unit_size(int primary_class_id, int secondary_class_id);
-int func_0020BF7C(void);
-int func_0020BF8C(void);
-int func_0020F9AC(int item);
+int battle_get_clash_flag_08(void);
+int battle_get_session_flags(void);
+int battle_side_zero_squad_has_item(int item);
 float ceil_f32(float value);
 
 #define MAXIMUM(a, b) ((a) > (b) ? (a) : (b))
@@ -46,7 +46,7 @@ int func_002190AC(BattleRosterRecord *member)
     if (battle_actor_is_side_zero(member) && !battle_actor_is_absent_or_has_flag_0(member) &&
         !battle_actor_secondary_class_is_one(member) && !battle_actor_has_flag_1(member) && member->level < 99) {
         base_xp = 1;
-        if (func_0020BF7C() || func_0020BF8C())
+        if (battle_get_clash_flag_08() || battle_get_session_flags())
             base_xp = 0;
         if (count) {
             int opponent;
@@ -60,12 +60,12 @@ int func_002190AC(BattleRosterRecord *member)
                     award *= 1.5;
                 xp += award;
             }
-            if (func_0020F9AC(29))
+            if (battle_side_zero_squad_has_item(29))
                 xp *= 2;
             xp = ceil_f32(xp);
             xp = CLAMP_XP(xp);
         }
-        if (func_0020F9AC(29))
+        if (battle_side_zero_squad_has_item(29))
             base_xp *= 2;
         xp += base_xp;
         if (xp != 0.0f)

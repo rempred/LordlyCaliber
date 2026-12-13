@@ -16,32 +16,32 @@ void *resource_free(void *allocation);
 void *resource_load_decompressed(u32 key);
 void func_000cc460(void);
 void func_000BA2C0(s32 type, s32 mode);
-u16 func_000bc0bc(void);
-u16 func_000bbdac(u16 category);
-void func_0009bc80(s32 first, s32 window, u8 page);
-void func_0009b0f0(s32 first, s32 window, u8 page);
-void func_000b8a94(void);
-void func_000b4a50(s32 message, u8 mode);
-void func_000b876c(s16 x, s16 y, s8 enabled);
-void func_000b9234(s32 id);
-u8 *func_000b8e70(s32 id);
-void func_000b90e4(u8 *window, ArmyOrgWindowCallback draw, s32 x, s32 y, s32 w, s32 h);
-s32 func_000b246c(void);
-void func_000b1f24(u8 first, u8 second);
-s32 func_000bbd80(s32 entry);
-s32 func_000bbd50(s32 entry);
+u16 army_org_build_unlocked_class_categories(void);
+u16 army_org_build_class_category_counts(u16 category);
+void army_org_draw_class_count_list(s32 first, s32 window, u8 page);
+void army_org_draw_selected_class_counts(s32 first, s32 window, u8 page);
+void army_org_create_selection_panel(void);
+void army_org_show_message_at(s32 message, u8 mode);
+void army_org_set_direction_cursor(s16 x, s16 y, s8 enabled);
+void army_org_close_window_by_id(s32 id);
+u8 *army_org_find_window(s32 id);
+void army_org_transition_window_callback(u8 *window, ArmyOrgWindowCallback draw, s32 x, s32 y, s32 w, s32 h);
+s32 army_org_read_menu_direction(void);
+void army_org_update_primary_selection(u8 first, u8 second);
+s32 army_org_get_class_category_mask(s32 entry);
+s32 army_org_get_class_change_family(s32 entry);
 void func_000c4a40(void *buffer, s32 mode);
 void army_org_load_class_sprite(s32 resource_index, s32 grayscale);
-void func_000b4700(s16 *x, s16 *y, s16 *w, s16 *h);
-void func_000b904c(u8 *window, s16 x, s16 y, s16 w, s16 h,
+void army_org_get_selection_panel_bounds(s16 *x, s16 *y, s16 *w, s16 *h);
+void army_org_start_window_open(u8 *window, s16 x, s16 y, s16 w, s16 h,
                    s16 target_x, s16 target_y, s16 target_w, s16 target_h);
-void func_000b9014(u8 *window, s32 x, s32 y, s32 w, s32 h);
+void army_org_set_window_start_bounds(u8 *window, s32 x, s32 y, s32 w, s32 h);
 
 static inline void show_class_message(CharacterRecord *record)
 {
     army_org_play_sound_effect(7);
     army_org_load_class_sprite(record->primary_class_id, 0);
-    func_000b4a50((record->primary_class_id - 81) | 0x1E0000, 1);
+    army_org_show_message_at((record->primary_class_id - 81) | 0x1E0000, 1);
 }
 
 void func_000cc828(void)
@@ -84,9 +84,9 @@ void func_000cc828(void)
             *(u16 *)(display + 0x130) = 14;
         }
         func_000BA2C0(0, 2);
-        WORK[0x1DFF] = func_000bc0bc();
+        WORK[0x1DFF] = army_org_build_unlocked_class_categories();
         WORK[0x9D] = 0U;
-        WORK[0x1DED] = func_000bbdac(CATEGORY(WORK));
+        WORK[0x1DED] = army_org_build_class_category_counts(CATEGORY(WORK));
         {
             u8 *menu = WORK;
             u8 count = menu[0x1DED];
@@ -102,27 +102,27 @@ void func_000cc828(void)
         }
         return;
     case 1:
-        func_000c0a30(0U, 0x1E0, 0xA);
+        army_org_update_selection_list_flags(0U, 0x1E0, 0xA);
         {
             u8 *menu = WORK;
             *(float *)(menu + 0x5F0) = 80.0f;
             *(float *)(menu + 0x5F4) = -60.0f;
             menu[0x99] = 1;
         }
-        func_000b93d4(0x400, 10, func_0009bc80, 16, 220, 28, 228, 24, 92, 160, 224);
-        func_000b8a94();
+        army_org_open_animated_window(0x400, 10, army_org_draw_class_count_list, 16, 220, 28, 228, 24, 92, 160, 224);
+        army_org_create_selection_panel();
         MENU_PHASE++;
-        func_000b4a50(0x50023, 1U);
-        func_000ae30c(10, 0, 0);
+        army_org_show_message_at(0x50023, 1U);
+        army_org_push_menu_state(10, 0, 0);
         return;
     case 2:
         FIELD(s32, WORK, 0x10AC) = 0x309;
         FIELD(s16, WORK, 0x10C4) = 1;
-        func_000b876c(0xBC, 0xCC, 1);
+        army_org_set_direction_cursor(0xBC, 0xCC, 1);
         WORK[0x10A9] = 9;
         WORK[0x99] = 1;
         WORK[0x97] = 0;
-        func_000c0a30(0U, 0x1E0, 0xA);
+        army_org_update_selection_list_flags(0U, 0x1E0, 0xA);
         MENU_PHASE++;
 
         /* fall through */
@@ -145,18 +145,18 @@ void func_000cc828(void)
                 WORK[0x9D] = (WORK[0x9D] + 1) % (s32)WORK[0x1DFF];
             }
         } else {
-            action = func_000c8d28(&cursor->position);
+            action = army_org_handle_list_input(&cursor->position);
             switch (action) {
             case 3:
                 army_org_play_sound_effect(0x10);
                 *detail_flag = 1;
-                func_000b4a50(ROW_INDEX(WORK, cursor->position) | 0x160000, 0U);
+                army_org_show_message_at(ROW_INDEX(WORK, cursor->position) | 0x160000, 0U);
                 break;
             case 2:
                 army_org_play_sound_effect(1);
-                func_000b9234(0x400);
+                army_org_close_window_by_id(0x400);
                 MENU_PHASE = 99;
-                func_000ae30c(10, 0, 0);
+                army_org_push_menu_state(10, 0, 0);
                 break;
             case 1:
                 army_org_play_sound_effect(6);
@@ -168,20 +168,20 @@ void func_000cc828(void)
                     saved_cursor->visible_count = 1;
                     saved_cursor->first_visible = selection;
                 }
-                func_000b90e4(func_000b8e70(0x400), func_0009b0f0, 0x18, 0xA0, 0xA0, 0xE0);
+                army_org_transition_window_callback(army_org_find_window(0x400), army_org_draw_selected_class_counts, 0x18, 0xA0, 0xA0, 0xE0);
                 MENU_PHASE = 5;
-                func_000ae30c(0xAU, 0U, 0U);
+                army_org_push_menu_state(0xAU, 0U, 0U);
                 break;
             default:
-                if (func_000b246c() < 0) {
-                    func_000b1f24(0U, 1U);
+                if (army_org_read_menu_direction() < 0) {
+                    army_org_update_primary_selection(0U, 1U);
                 }
                 break;
             }
         }
         new_category = WORK[0x9D];
         if (old_category != new_category) {
-            WORK[0x1DED] = func_000bbdac((WORK + new_category)[0x1E00]);
+            WORK[0x1DED] = army_org_build_class_category_counts((WORK + new_category)[0x1E00]);
             {
                 s32 limit = WORK[0x1DED] - 1;
 
@@ -194,7 +194,7 @@ void func_000cc828(void)
         previous_selection = WORK[0x5E9];
         FIELD(u16, WORK, 0x5E8) = selected_entry;
         if (selected_entry != previous_selection) {
-            func_000c0a30(0U, 0x1E4, 0xA);
+            army_org_update_selection_list_flags(0U, 0x1E4, 0xA);
             return;
         }
         /* fall through to the unused phases */
@@ -207,24 +207,24 @@ void func_000cc828(void)
 
         /* fall through */
     case 5:
-        func_000c0a30(0U, 0x1F7, 9);
-        func_000b876c(0, 0, 0);
+        army_org_update_selection_list_flags(0U, 0x1F7, 9);
+        army_org_set_direction_cursor(0, 0, 0);
         WORK[0x97] = 1;
         WORK[0x99] = 0;
         WORK[0x10A9] = 8;
         MENU_PHASE++;
         if (!arriving) {
             s32 reason;
-            if ((u16)(func_000bbd80(WORK[0x5E9]) - 1) < 2) {
+            if ((u16)(army_org_get_class_category_mask(WORK[0x5E9]) - 1) < 2) {
                 reason = 39;
-            } else if ((u16)func_000bbd50(WORK[0x5E9]) == 5) {
+            } else if ((u16)army_org_get_class_change_family(WORK[0x5E9]) == 5) {
                 reason = 39;
             } else {
                 reason = 40;
             }
             if (WORK[0x9E] != 0) {
                 WORK[0x9E] = 0U;
-                func_000b4a50(reason | 0x50000, 1);
+                army_org_show_message_at(reason | 0x50000, 1);
                 return;
             }
         }
@@ -239,28 +239,28 @@ void func_000cc828(void)
             }
             D_801939D4 = member;
             func_000c4a40(WORK + 0x610, WORK[0x98] == 1);
-            func_000ae30c(13, 1, 0);
+            army_org_push_menu_state(13, 1, 0);
             return;
         }
         if (D_800E8100 & 0x4000) {
             army_org_play_sound_effect(1);
-            func_000b876c(0xBC, 0xCC, 1);
-            func_000b90e4(func_000b8e70(0x400), func_0009bc80, 0x18, 0x5C, 0xA0, 0xE0);
+            army_org_set_direction_cursor(0xBC, 0xCC, 1);
+            army_org_transition_window_callback(army_org_find_window(0x400), army_org_draw_class_count_list, 0x18, 0x5C, 0xA0, 0xE0);
             MENU_PHASE = 2;
-            func_000ae30c(0xAU, 0U, 0U);
+            army_org_push_menu_state(0xAU, 0U, 0U);
             return;
         }
         message_id = 0;
         if (D_800E8100 & 0x8000) {
-            check = func_000c01dc(member, 0x1F7U, 9U);
+            check = army_org_check_member_selection(member, 0x1F7U, 9U);
             switch (check) {
             case -1:
                 WORK[0x10A9] = 0;
                 FIELD(s16, WORK, 0x10C4) = 0;
                 army_org_play_sound_effect(6);
-                func_000b9234(0x400);
+                army_org_close_window_by_id(0x400);
                 MENU_PHASE++;
-                func_000ae30c(0x3E9U, 0U, 0U);
+                army_org_push_menu_state(0x3E9U, 0U, 0U);
                 break;
             case 3: {
                 u8 kind = record->secondary_class_id;
@@ -317,17 +317,17 @@ void func_000cc828(void)
                 break;
             }
             if (message_id != 0) {
-                func_000b4a50(message_id | 0x40000, 1);
+                army_org_show_message_at(message_id | 0x40000, 1);
                 return;
             }
         } else {
-            func_000b1f24(0U, 0U);
+            army_org_update_primary_selection(0U, 0U);
             return;
         }
         break;
     case 7:
         FIELD(u16, WORK, 0x5E8) = ROW_INDEX(WORK, saved_cursor->position);
-        func_000b876c(0, 0, 0);
+        army_org_set_direction_cursor(0, 0, 0);
         FIELD(s32, WORK, 0x1BD4) = 0x14;
         MENU_PHASE = 3;
         return;
@@ -344,18 +344,18 @@ void func_000cc828(void)
                 FIELD(u16, WORK, 0x130) = 0x40EU;
                 FIELD(s32, WORK, 0x10AC) = 0x309;
                 FIELD(s16, WORK, 0x10C4) = 1;
-                func_000b4700(&left, &top, &right, &bottom);
-                window = func_000b8e70(0);
-                func_000b904c(window, FIELD(s16, window, 0xE), FIELD(s16, window, 0x12),
+                army_org_get_selection_panel_bounds(&left, &top, &right, &bottom);
+                window = army_org_find_window(0);
+                army_org_start_window_open(window, FIELD(s16, window, 0xE), FIELD(s16, window, 0x12),
                              FIELD(s16, window, 0x16), FIELD(s16, window, 0x1A),
                              left, top, right, bottom);
-                func_000b9014(window, left, top, right, bottom);
-                func_000b876c(0xBC, 0xCC, 1);
-                func_000b93d4(0x400, 10, func_0009b0f0, 16, 220, 28, 228, 24, 160, 160, 224);
-                WORK[0x1DED] = func_000bbdac(CATEGORY(WORK));
+                army_org_set_window_start_bounds(window, left, top, right, bottom);
+                army_org_set_direction_cursor(0xBC, 0xCC, 1);
+                army_org_open_animated_window(0x400, 10, army_org_draw_selected_class_counts, 16, 220, 28, 228, 24, 160, 160, 224);
+                WORK[0x1DED] = army_org_build_class_category_counts(CATEGORY(WORK));
                 cursor->last_index = (s16) (WORK[0x1DED] - 1);
                 FIELD(u16, WORK, 0x5E8) = ROW_INDEX(WORK, cursor->position);
-                func_000c0a30(0U, 0x1F3, 9);
+                army_org_update_selection_list_flags(0U, 0x1F3, 9);
                 FIELD(s16, WORK, 0x124)++;
                 return;
             }
@@ -383,7 +383,7 @@ void func_000cc828(void)
         resource_free(FIELD(void *, WORK, 0x1ED0));
         resource_free(FIELD(void *, WORK, 0x80));
         resource_free(FIELD(void *, WORK, 0x64));
-        func_000b4bb8();
+        army_org_reset_menu_after_action();
         break;
     }
 }

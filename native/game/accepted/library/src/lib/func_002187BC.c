@@ -2,21 +2,21 @@
 #include "game/combat_draw_commands.h"
 #include "game/image_1f_view.h"
 
-extern void *func_001F0A9C(s32);
+extern void *battle_scene_get_cached_resource(s32);
 extern s32 func_0020BFE4(void);
 extern s32 func_00201E08(s32, s32, s32);
 #define FRAME (g_battle_scene_context->phase_timer)
 #define SIDE (g_battle_scene_context->result_code)
 extern u8 D_801E5AC0[];
 #define SETUP_DISPLAY_LIST (D_801E5AC0 + 0xA0)
-extern s32 func_00210464(s32, s32);
+extern s32 battle_sum_descending_range(s32, s32);
 
 /* Keep the two subtractions in source order for KMC. */
 static inline int difference(int value, int offset) { return value - offset; }
 
 void func_002187BC(void)
 {
-    Size1F *image = func_001F0A9C(0x320922);
+    Size1F *image = battle_scene_get_cached_resource(0x320922);
     s32 x1, y1, x2, y2, offset, alpha;
     s32 hold = func_0020BFE4() ? 60 : 30;
     s32 width = image->w;
@@ -27,19 +27,19 @@ void func_002187BC(void)
     }
     alpha = 255;
     if (FRAME < 16) {
-        offset = func_00210464(16, FRAME);
+        offset = battle_sum_descending_range(16, FRAME);
         if (SIDE == 1) {
             x1 -= offset;
             x2 += offset;
         } else {
-            x1 += func_00210464(16, FRAME);
-            x2 -= func_00210464(16, FRAME);
+            x1 += battle_sum_descending_range(16, FRAME);
+            x2 -= battle_sum_descending_range(16, FRAME);
         }
         alpha = FRAME * 255 / 16;
     } else if (FRAME < hold) {
         /* Keep both images at full opacity during the hold. */
     } else if (FRAME < hold + 16) {
-        offset = func_00210464(16, difference(hold, difference(FRAME, 16)));
+        offset = battle_sum_descending_range(16, difference(hold, difference(FRAME, 16)));
         if (SIDE == 1) {
             x1 -= offset;
             x2 += offset;

@@ -10,9 +10,9 @@ extern unsigned short lc_enemy_soldier_max_hp;
 typedef float f32;
 
 extern u16 D_8019532C[];
-extern u32 func_0014F300(s32 source_word);
+extern u32 stage_map_calc_squad_item_capacity(s32 source_word);
 extern void stage_squad_compact_items(void *record);
-extern void func_00131050(void);
+extern void stage_map_clear_all_unit_paths(void);
 extern void func_00147FB8(int unused_first, int source_word);
 extern void func_0015DF10(u32 value);
 
@@ -39,7 +39,7 @@ s32 func_00124018(s32 source_word, s32 selector, s32 member)
     }
 
     if (eligible != 0) {
-        count = (u16)func_0014F300((u8)source_word);
+        count = (u16)stage_map_calc_squad_item_capacity((u8)source_word);
         record = &g_squad_records[source_word];
         for (index = 0; index < count; ++index) {
             u8 *entry = (u8 *)record + index;
@@ -103,7 +103,7 @@ s32 func_00124018(s32 source_word, s32 selector, s32 member)
             eligible = 0;
         } else {
             if ((g_map_unit_ptrs[source_word]->flags & 0x20) != 0) {
-                func_00131050();
+                stage_map_clear_all_unit_paths();
                 func_00147FB8(1, source_word);
                 func_0015DF10(19);
             }

@@ -31,11 +31,11 @@ struct ChildView {
 typedef struct DrawImage DrawImage;
 int func_001F3C00(void *, int, int, DrawImage *, int, int);
 void func_002062D0(int, u8 *);
-int func_0020C120(void *);
+int battle_actor_secondary_class_is_10_25_or_123(void *);
 
 typedef struct DrawObject DrawObject;
 int func_001F6098(DrawObject *, DrawImage *, int, int);
-void *func_001F0A9C(int);
+void *battle_scene_get_cached_resource(int);
 void func_0020C6C4(u8 *, int *, int *);
 
 static inline void draw_relative(ChildView *relative, ChildView *child)
@@ -45,7 +45,7 @@ static inline void draw_relative(ChildView *relative, ChildView *child)
     ChildOwner *owner;
     if ((relative != 0) & (child != 0)) {
         owner = child->owner;
-        if (!func_0020C120(owner) || owner->active != child) {
+        if (!battle_actor_secondary_class_is_10_25_or_123(owner) || owner->active != child) {
             func_002062D0(child->handle, (u8 *)offsets);
             switch ((s16)(relative->record.pose - 1)) {
             case 0: case 1: case 2: case 3:

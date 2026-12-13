@@ -33,7 +33,7 @@ typedef union {
     ArmyOrgSelection selection;
 } ArmyOrgListWorkspace;
 
-void func_000b1f4c(s32 list_index, u8 check_action, u8 input_mode);
-void func_000b22e0(void);
+void army_org_update_list_selection(s32 list_index, u8 check_action, u8 input_mode);
+void army_org_resolve_list_selections(void);
 
 #endif

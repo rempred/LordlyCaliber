@@ -39,8 +39,8 @@ typedef struct TerminalUpdateContext {
 
 typedef struct TerminalPosition TerminalPosition;
 unsigned char class_get_movement_type(int sourceArt, int ownerContext);
-void func_001F10F0(void *state, void *destination);
-int func_00222530(TerminalPosition *first, TerminalPosition *second);
+void battle_advance_child_xz_motion(void *state, void *destination);
+int battle_sync_child_pair_height(TerminalPosition *first, TerminalPosition *second);
 float func_001FF7EC(short x, short z);
 
 int func_002213DC(TerminalUpdateContext *context)
@@ -60,8 +60,8 @@ int func_002213DC(TerminalUpdateContext *context)
             if ((first != 0) && (second != 0)) {
                 if (class_get_movement_type(context->sourceArt & 0xFF,
                                  context->ownerContext & 0xFF) != 1) {
-                    func_001F10F0(first, &first->destinationX);
-                    func_00222530((TerminalPosition *)first, (TerminalPosition *)second);
+                    battle_advance_child_xz_motion(first, &first->destinationX);
+                    battle_sync_child_pair_height((TerminalPosition *)first, (TerminalPosition *)second);
                     first->scaledX = first->currentX * 30;
                     first->scaledY = first->currentY * 30;
                     first->scaledZ = first->currentZ * 30;
@@ -71,7 +71,7 @@ int func_002213DC(TerminalUpdateContext *context)
                     if (first->profile->index >= first->profile->duration) {
                         return 1;
                     }
-                    func_001F10F0(first, &first->destinationX);
+                    battle_advance_child_xz_motion(first, &first->destinationX);
                     height = (int)func_001FF7EC(first->currentX, first->currentZ);
                     first->currentY = height;
                     second->currentY = height;

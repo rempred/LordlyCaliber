@@ -13,15 +13,15 @@ extern s32 D_801CE8FC;
 #define CHILD_FIELD(child,type,offset) (*(type *)((u8 *)(child) + (offset)))
 #define LEVEL(child) CHILD_FIELD(child, s16, 0x34)
 extern void *battle_roster_lookup_actor(unsigned index);
-extern void func_0020BD5C(int);
-extern void func_002248B0(u8 *, int);
-extern void func_001F0F6C(void *);
-extern void func_001F102C(void *);
-extern void func_001F2E48(s8 *, int);
+extern void battle_dispatch_state_selector(int);
+extern void battle_actor_prepare_class_poses(u8 *, int);
+extern void battle_scene_append_primary_node(void *);
+extern void battle_scene_append_secondary_node(void *);
+extern void battle_show_message(s8 *, int);
 extern int sprintf(char *, const char *, ...);
 extern int battle_find_post_battle_class_change(u8 *);
 extern void func_001F0F90(void *);
-extern void func_001F1050(void *);
+extern void battle_scene_remove_secondary_node(void *);
 extern void memset_00023780(void *, int);
 extern char D_801E675C[];
 #define CLASS_CHANGE_FORMAT (D_801E675C + 0x0)
@@ -56,7 +56,7 @@ void battle_update_class_change_sequence(void)
                 unsigned slot;
                 const u8 *class_name = class_get_name((u8)new_class, (u8)new_class);
                 sprintf(message, CLASS_CHANGE_FORMAT, g_player_character_records[actor->member_index].record.name, class_name);
-                func_001F2E48((s8 *)message, 0);
+                battle_show_message((s8 *)message, 0);
                 SCENE_TICKS = 0;
                 SCENE_PHASE = 2;
                 for (slot = 0; (int)slot < 20; slot++) {
@@ -73,7 +73,7 @@ void battle_update_class_change_sequence(void)
                     g_player_character_records[replacement->member_index].record.secondary_class_id = new_class;
                     replacement->formation_row = actor->formation_row;
                     replacement->formation_column = actor->formation_column;
-                    func_0020CBDC(replacement, 0);
+                    battle_roster_setup_actor_at_formation_position(replacement, 0);
                     COPY_CHILD(int, 4);
                     COPY_CHILD(int, 8);
                     COPY_CHILD(int, 12);
@@ -83,9 +83,9 @@ void battle_update_class_change_sequence(void)
                     COPY_CHILD(u16, 0x28);
                     COPY_CHILD(u16, 0x2A);
                     COPY_CHILD(u16, 0x2C);
-                    func_002248B0((u8 *)replacement, replacement->secondary_class_id.word);
-                    func_001F0F6C(replacement->primary_children[0]);
-                    func_001F102C(replacement->secondary_children[0]);
+                    battle_actor_prepare_class_poses((u8 *)replacement, replacement->secondary_class_id.word);
+                    battle_scene_append_primary_node(replacement->primary_children[0]);
+                    battle_scene_append_secondary_node(replacement->secondary_children[0]);
                     {
                         void *primary;
                         void *secondary;
@@ -105,7 +105,7 @@ void battle_update_class_change_sequence(void)
             }
             SCENE_SLOT++;
         }
-        if (SCENE_SLOT >= 20) func_0020BD5C(12);
+        if (SCENE_SLOT >= 20) battle_dispatch_state_selector(12);
         break;
     case 2:
         if (SCENE_TICKS >= 10) {
@@ -132,7 +132,7 @@ void battle_update_class_change_sequence(void)
             } else {
                 BattleRosterRecord *old = SCENE_ACTOR;
                 func_001F0F90(old->primary_children[0]);
-                func_001F1050(old->secondary_children[0]);
+                battle_scene_remove_secondary_node(old->secondary_children[0]);
                 memset_00023780(old, sizeof(*old));
                 SCENE_PHASE = 1;
                 SCENE_SLOT++;
