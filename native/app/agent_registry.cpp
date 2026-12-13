@@ -41,9 +41,9 @@ QString boundsError(qint64 size, const QJsonObject &schema, const QString &path,
 }
 
 // Return the first failure with its path. Failed alternatives are normal during branch selection.
-class RequestValidator {
+class SchemaValidator {
   public:
-    explicit RequestValidator(const QJsonObject &root) : definitions_(root["$defs"].toObject()) {}
+    explicit SchemaValidator(const QJsonObject &root) : definitions_(root["$defs"].toObject()) {}
 
     QString check(const QJsonValue &value, const QJsonObject &schema, const QString &path) const {
         const auto reason = checkValue(value, schema, path);
@@ -60,7 +60,7 @@ class RequestValidator {
             const auto ref = schema["$ref"].toString();
             const auto target = definitions_.value(ref.mid(8));
             if (!ref.startsWith("#/$defs/") || !target.isObject())
-                throw Error("Invalid request schema reference " + ref);
+                throw Error("Invalid schema reference " + ref);
             if (auto error = check(value, target.toObject(), path); !error.isEmpty())
                 return error;
         }
@@ -353,10 +353,15 @@ void AgentOperationSpec::validate(const QJsonObject &request) const {
     validateAgentRequest(request, requestSchema, name);
 }
 
-void validateAgentRequest(const QJsonObject &request, const QJsonObject &schema, const QString &name) {
-    const auto error = RequestValidator(schema).check(request, schema, name);
+void validateAgentValue(const QJsonValue &value, const QJsonObject &schema, const QString &path) {
+    const auto error = SchemaValidator(schema).check(value, schema, path);
     if (!error.isEmpty())
         throw Error(error);
+}
+
+void validateAgentRequest(const QJsonObject &request, const QJsonObject &schema,
+                          const QString &name) {
+    validateAgentValue(request, schema, name);
 }
 
 bool AgentEffects::fileOutputPredicate(const QJsonObject &request) const {

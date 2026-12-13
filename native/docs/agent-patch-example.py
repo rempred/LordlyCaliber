@@ -5,6 +5,26 @@ from pathlib import Path
 from lordly_client import Client
 
 
+def members(source, targets):
+    """Read the catalog's C definitions, whose closing braces start in column one."""
+    names = "|".join(map(re.escape, targets))
+    definition = re.compile(
+        rf"^[\w *]+?\b(?P<name>{names})\s*\([^;{{}}]*\)\s*\{{.*?^\}}",
+        re.MULTILINE | re.DOTALL,
+    )
+    for match in definition.finditer(source):
+        yield match["name"], match.group()
+
+
+def member_range(symbol):
+    target = symbol["owner"]["matchedTarget"]
+    ranges = target["ranges"]
+    if (target["entryScope"] != "exact" or len(ranges) != 1
+            or target["name"] != symbol["canonicalName"]):
+        raise ValueError(f"Expected one exact code range for {symbol['name']}")
+    return ranges[0]
+
+
 def author(cli, rom, destination, library=None, tools=None):
     destination.mkdir(parents=True, exist_ok=False)
 
@@ -22,6 +42,8 @@ def author(cli, rom, destination, library=None, tools=None):
     relation, = run([{"op": "symbol", "name": predicate}])
     predicate_canonical = relation.get("canonicalName") or predicate
     original, = run([{"op": "read", "path": relation["owner"]["source"]}])
+
+    original = dict(members(original, [predicate_canonical]))[predicate_canonical]
 
     # The matching source tests exact equality first, then five adjacent ID groups.
     groups = list(dict.fromkeys(
@@ -45,27 +67,36 @@ def author(cli, rom, destination, library=None, tools=None):
         source="\n".join(body) + "\n"
     )
 
-    # Batch-read all referencing single-target C sources in one CLI invocation and
-    # match the 100-slot roster scan loop regardless of local loop variable naming.
-    single_refs = [ref for ref in relation["referencedBy"] if len(ref["targets"]) == 1]
-    read_rows = make_client().read_batch([{"op": "read", "path": r["source"]} for r in single_refs])
-    loop_pattern = re.compile(r"for\s*\(\s*([A-Za-z_]\w*)\s*=\s*0\s*;\s*\1\s*<\s*100\s*;\s*\1\+\+\s*\)")
-    call_pattern = re.compile(rf"\b{re.escape(predicate_canonical)}\s*\(", re.IGNORECASE)
-
+    # Find the first-match roster import, excluding loops that remove every match.
+    refs = relation["referencedBy"]
+    read_rows = make_client().read_batch([{"op": "read", "path": r["source"]} for r in refs])
+    loop_pattern = re.compile(r"for\s*\(\s*(\w+)\s*=\s*0\s*;\s*\1\s*<\s*100\s*;\s*\1\+\+\s*\)")
+    call_pattern = re.compile(rf"\b{re.escape(predicate_canonical)}\s*\(")
     candidates = []
-    for ref, row in zip(single_refs, read_rows):
-        if not row.get("ok"):
-            continue
+    for ref, row in zip(refs, read_rows):
+        if not row["ok"]:
+            raise RuntimeError(f"Cannot read {ref['source']}: {row['error']}")
         source = row["result"]
-        if loop_pattern.search(source) and call_pattern.search(source):
-            candidates.append((ref["targets"][0], source))
+        for name, function in members(source, ref["targets"]):
+            loop = loop_pattern.search(function)
+            if not loop or not call_pattern.search(function, loop.end()):
+                continue
+            miss = re.compile(rf"\b{loop[1]}\s*>=\s*100\b")
+            if "break;" in function and miss.search(function, loop.end()):
+                candidates.append((name, source, function, miss))
     if len(candidates) != 1:
         raise ValueError(f"Expected 1 roster scan caller, found {len(candidates)}")
 
-    caller, source = candidates[0]
-    patched_caller_source, count = loop_pattern.subn(r"for (\1 = 0; \1 < 50; \1++)", source, count=1)
-    assert count == 1
-    caller_patch = dict(id="roster_scan_limit", owner=caller, language="c", source=patched_caller_source)
+    caller, source, function, miss = candidates[0]
+    # Change the miss sentinel too, so an exhausted scan never imports member 50.
+    limit = 50
+    function = miss.sub(lambda m: m.group().replace("100", str(limit)), function, count=1)
+    function = loop_pattern.sub(rf"for (\1 = 0; \1 < {limit}; \1++)", function, count=1)
+    # Keep the TU's includes and external declarations, without compiling any sibling bodies.
+    declarations = [line for line in source.splitlines()
+                    if line.startswith(("#include ", "extern "))]
+    caller_patch = dict(id="roster_scan_limit", owner=caller, language="c",
+                        source="\n".join([*declarations, "", function, ""]))
 
     # Compile before exporting. A failed fit still returns its candidate listing.
     preflight_report = destination / "preflight.json"
@@ -86,17 +117,20 @@ def author(cli, rom, destination, library=None, tools=None):
     run([{"op": "patch.put", "patch": p} for p in (predicate_patch, caller_patch)],
         "--save-project", project, "--output", output, "--build-dir", destination / "build")
 
+    if (baseline / rom.name).read_bytes() != rom.read_bytes():
+        raise RuntimeError("Disabled patches changed the baseline ROM")
     caller_info, = run([{"op": "symbol", "name": caller}])
-    caller_part = caller_info["owner"]["parts"][0]
-    pred_part = relation["owner"]["parts"][0]
+    caller_part = member_range(caller_info)
+    pred_part = member_range(relation)
     instructions, installed = run([
-        dict(op="assembly", offset=caller_part["start"], address=caller_part["address"], size=caller_part["size"]),
-        dict(op="assembly", offset=pred_part["start"], address=pred_part["address"], size=pred_part["size"]),
+        dict(op="assembly", offset=part["romOffset"], address=part["ramAddress"], size=part["size"])
+        for part in (caller_part, pred_part)
     ], input_rom=output)
 
-    target = pred_part["address"]
+    target = pred_part["ramAddress"]
     assert any(row["instruction"] == f"jal 0x{target:08x}" for row in instructions)
-    assert any("slti" in row["instruction"] and row["instruction"].endswith(", 50") for row in instructions)
+    assert any("slti" in row["instruction"] and row["instruction"].endswith(f", {limit}")
+               for row in instructions)
     assert installed[0]["instruction"].startswith("andi $a0")
     assert any(row["instruction"].startswith("bne ") for row in installed)
 
@@ -116,17 +150,31 @@ def author(cli, rom, destination, library=None, tools=None):
             case["allowDifferences"] = ["v0"]
         cases.append(case)
 
-    comparison = make_client().request(
-        [dict(op="routine.check", candidateRom=str(output), entry=dict(owner=predicate_canonical), cases=cases)],
-        report=destination / "routine-cases.json",
-    )["results"][0]
-    if not comparison["passed"] or not comparison["conclusive"]:
-        raise RuntimeError(f"Predicate behavior check failed. Inspect {destination / 'routine-cases.json'}")
+    # No primary class matches 0x21 in a zeroed roster. Count the calls to the real
+    # predicate and require the caller to return failure without importing an actor.
+    roster = caller_info["owner"]["bindings"]["D_80193BD1"]
+    miss_case = dict(name="no matching class", registers=dict(a0=0x21),
+                     memory=[dict(address=roster, size=100 * 0x38)],
+                     expectOriginal=dict(v0=1), expectCandidate=dict(v0=1))
+    report = destination / "routine-cases.json"
+    comparison, scan = make_client().request([
+        dict(op="routine.check", candidateRom=str(output), entry=dict(owner=predicate_canonical),
+             cases=cases),
+        dict(op="routine.check", candidateRom=str(output), entry=dict(owner=caller),
+             mappings=[dict(owner=predicate_canonical)], watchpoints=[dict(address=target)],
+             cases=[miss_case]),
+    ], report=report)["results"]
+    if not all(r["passed"] and r["conclusive"] for r in (comparison, scan)):
+        raise RuntimeError(f"Routine behavior check failed. Inspect {report}")
+    visits = [len(scan["cases"][0][side]["watchpointHits"]) for side in ("original", "candidate")]
+    if visits != [100, limit]:
+        raise RuntimeError(f"Unexpected scan lengths {visits}. Inspect {report}")
 
     print(f"{project}\n{output}\n{caller} calls {predicate_canonical} at RAM 0x{target:08x}.\n"
           f"Disabled-patch baseline: {baseline / rom.name}\n"
-          "Checks establish source fit, installed instructions and five isolated predicate cases.\n"
-          "Roster caller behavior and gameplay remain unverified.")
+          "Both patches fit. Installed instructions and five isolated predicate cases passed.\n"
+          f"The no-match scan visited {visits[0]} retail rows and {visits[1]} patched rows.\n"
+          "Successful actor import and gameplay remain unverified.")
     return project, output, installed, groups
 
 

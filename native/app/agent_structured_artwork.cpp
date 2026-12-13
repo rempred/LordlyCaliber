@@ -367,17 +367,32 @@ void registerArtworkOperations(AgentRegistry &registry) {
                  {{"kind", "portrait"}, {"classId", 1}, {"variant", 0}, {"file", "portrait.png"}});
     registry.add("sprites", artwork, readOnly, arrayPage, "list project SpriteLibrary assets",
                  {{"query", text()}}, {}, list(object()), {});
-    registry.add("sprite.import", artwork, writesProject, noPage,
-                 "import a PNG into the project SpriteLibrary",
-                 {{"name", text()},
-                  {"file", text()},
-                  {"base64", text()},
-                  {"id", text()},
-                  {"anchor", list(intOrHex())}},
-                 {"name"}, object(), {{"name", "Hero Sprite"}, {"file", "hero.png"}});
+    registry.add(
+        "sprite.import", artwork, writesProject, noPage,
+        "import a PNG into the project SpriteLibrary",
+        {{"name", text()},
+         {"file", text()},
+         {"base64", text()},
+         {"id", text()},
+         {"anchor", list(intOrHex())}},
+        {"name"},
+        shape({{"id", text()}, {"name", text()}, {"width", number()}, {"height", number()}},
+              {"id", "name", "width", "height"}),
+        {{"id", "hero"}, {"name", "Hero Sprite"}, {"file", "hero.png"}});
+    auto spritePng = pngBinary();
+    auto fields = spritePng["properties"].toObject();
+    fields["id"] = text();
+    fields["name"] = text();
+    fields["frame"] = number();
+    spritePng["properties"] = fields;
+    auto required = spritePng["required"].toArray();
+    required << "id" << "name" << "frame";
+    spritePng["required"] = required;
     registry.add("sprite.export", artwork, exportFile, noPage,
                  "export a SpriteLibrary asset frame as PNG",
-                 {{"id", text()}, {"frame", intOrHex()}, {"file", text()}}, {"id"}, object(),
-                 {{"id", "sprite_1"}}, "Omit file in a read batch to return the PNG as base64.");
+                 {{"id", text()}, {"frame", intOrHex()}, {"file", text()}}, {"id"}, spritePng,
+                 {{"id", "hero"}},
+                 "Run the sprite.import example first. The retail project has "
+                 "an empty sprite library. Omit file for base64 in a read batch.");
 }
 } // namespace lordly

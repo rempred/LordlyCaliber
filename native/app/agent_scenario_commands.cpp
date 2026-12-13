@@ -488,7 +488,7 @@ void registerScenarioOperations(AgentRegistry &registry) {
     registry.add(
         "encounters", handleScenario, readOnly, noPage,
         "read neutral encounter pools, terrain rates, global rate and custom squads",
-        {{"pool", intOrHex()},
+        {{"pool", boundedIntOrHex(1, Encounters::poolCount)},
          {"includeDeleted", type("boolean")},
          {"includeRewards", type("boolean")},
          {"includePersuasion", type("boolean")}},
@@ -497,7 +497,7 @@ void registerScenarioOperations(AgentRegistry &registry) {
     registry.add(
         "encounter.set", handleScenario, writesProject, noPage,
         "update encounter pool pairs, terrain rates, global rate or custom squads",
-        {{"poolSlot", strictShape({{"pool", intOrHex()},
+        {{"poolSlot", strictShape({{"pool", boundedIntOrHex(1, Encounters::poolCount)},
                                    {"slot", intOrHex()},
                                    {"firstClassId", intOrHex()},
                                    {"secondClassId", intOrHex()}},
@@ -513,9 +513,17 @@ void registerScenarioOperations(AgentRegistry &registry) {
         {}, type("boolean"),
         {{"poolSlot",
           QJsonObject{{"pool", 1}, {"slot", 0}, {"firstClassId", 5}, {"secondClassId", 5}}}});
+    const auto opponent = shape({{"row", number()},
+                                 {"node", number()},
+                                 {"slot", number()},
+                                 {"name", text()},
+                                 {"price", number()},
+                                 {"feeAtLevel10", number()},
+                                 {"members", list(object())}},
+                                {"row", "node", "slot", "name", "price", "members"});
     registry.add("training", handleScenario, readOnly, arrayPage,
-                 "read the 48 training opponents, price factors and 3x3 squad formations",
-                 {{"node", intOrHex()}, {"query", text()}}, {}, list(object()), {});
+                 "read training opponents, price factors and 3x3 squad formations",
+                 {{"node", intOrHex()}, {"query", text()}}, {}, list(opponent), {});
     registry.add("training.set", handleScenario, writesProject, noPage,
                  "update a training opponent's price factor or 3x3 squad members",
                  {{"row", intOrHex()},
@@ -523,6 +531,6 @@ void registerScenarioOperations(AgentRegistry &registry) {
                   {"slot", intOrHex()},
                   {"price", intOrHex()},
                   {"members", list(memberSchema)}},
-                 {}, object(), {{"row", 0}, {"price", 15}});
+                 {}, opponent, {{"row", 0}, {"price", 20}});
 }
 } // namespace lordly

@@ -3,6 +3,7 @@
 
 namespace lordly {
 
+void validateAgentValue(const QJsonValue &value, const QJsonObject &schema, const QString &path);
 void validateAgentRequest(const QJsonObject &request, const QJsonObject &schema, const QString &name);
 
 using AgentHandler = QJsonValue(AgentExecutionContext &, const QJsonObject &);

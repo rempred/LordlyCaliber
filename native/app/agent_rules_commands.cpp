@@ -191,10 +191,23 @@ QJsonValue rules(AgentExecutionContext &ctx, const QJsonObject &o) {
 
 void registerRulesOperations(AgentRegistry &registry) {
     using namespace agent_schema;
+    const auto effect =
+        shape({{"id", number()},
+               {"name", text()},
+               {"modelKey", text()},
+               {"sharedItemIds", list(number())},
+               {"model", object()},
+               {"hasTree", type("boolean")},
+               {"hasVisual", type("boolean")},
+               {"tree", list(object())}},
+              {"id", "name", "modelKey", "sharedItemIds", "model", "hasTree", "hasVisual"});
+    const auto withCatalog =
+        shape({{"items", list(effect)}, {"catalog", object()}, {"definitions", list(object())}},
+              {"items", "catalog", "definitions"});
     registry.add("consumables.effects", rules, readOnly, itemPage,
                  "read consumable item effect models, trees, visuals and catalog",
                  {{"ids", list(intOrHex())}, {"includeCatalog", type("boolean")}}, {},
-                 either({list(object()), object()}), {{"ids", QJsonArray{1}}});
+                 either({list(effect), withCatalog}), {{"ids", QJsonArray{1}}});
     registry.add(
         "consumable.effect.set", rules, writesProject, noPage,
         "update a consumable's effect model or tree (auto-upgrading schema and syncing "
@@ -207,13 +220,19 @@ void registerRulesOperations(AgentRegistry &registry) {
          {"tree", list(object())},
          {"restoreTree", type("boolean")},
          {"restoreVisual", type("boolean")}},
-        {"id"}, object(), {{"id", 1}, {"model", QJsonObject{{"magnitude", 150}}}},
+        {"id"}, effect, {{"id", 1}, {"model", QJsonObject{{"magnitude", 150}}}},
         "Returns model, modelKey and sharedItemIds. Shared models affect every listed item.");
+    const auto settings = shape({{"experienceScalePercent", number()},
+                                 {"gameRules", object()},
+                                 {"leaderAffinity", object()},
+                                 {"available", type("boolean")},
+                                 {"definitions", list(object())}},
+                                {"experienceScalePercent", "gameRules", "leaderAffinity"});
     registry.add(
         "rules", rules, readOnly, noPage,
         "read experience scale, optional display tools, gameRules definitions/values and "
         "affinity",
-        {}, {}, object(), {},
+        {}, {}, settings, {},
         "Returns experienceScalePercent, UI toggles, gameRules with min/max/retail definitions, "
         "and leaderAffinity.");
     const QJsonObject affinityRows{{"type", "object"},
@@ -239,7 +258,7 @@ void registerRulesOperations(AgentRegistry &registry) {
                                                  {"groups", list(affinityGroup)},
                                                  {"rows", affinityRows}},
                                                 {"version", "rows"})})}},
-        {}, object(), {{"experienceScalePercent", 150}},
+        {}, settings, {{"experienceScalePercent", 150}},
         "leaderAffinity accepts single-cell {leader, group, strength}, partial row merge {rows|values: {\"<classId>\": [g0, g1, g2, g3]}}, or full v2 {version: 2, groups, rows} from rules.");
 }
 } // namespace lordly

@@ -256,7 +256,7 @@ void registerDialogueOperations(AgentRegistry &registry) {
         {{"table", options({"primary", "alternate"})},
          {"query", text()},
          {"modifiedOnly", type("boolean")}},
-        {}, list(object()), {{"query", "Magnus"}},
+        {}, list(object()), {{"query", "I challenge you"}},
         "Searches or lists active dialogue archives across retail ROM and edited entries (matches "
         "spoken text, 2-option choices, and raw Serifu control tags).");
     registry.add(

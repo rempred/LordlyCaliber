@@ -4,6 +4,7 @@
 #include "engine/combat_animation_edit.h"
 #include "engine/combat_weapon_layers.h"
 #include "engine/project.h"
+#include <utility>
 
 namespace lordly {
 namespace {
@@ -130,11 +131,25 @@ QJsonValue loop(AgentExecutionContext &ctx, const QJsonObject &o) {
     const int id =
         agentBoundedInt(o["classId"], "classId", 1, int(p.records(Table::Classes).size()) - 1);
     const int pose = agentBoundedInt(o["sequence"], "sequence", 0, 65535);
-    auto current = combatFrameLoop(p, id, flags, pose);
+    // Retail descriptors are shared. Inspect a private copy without installing it on a
+    // read, a rejected edit or an unchanged ending.
+    auto candidate = p;
+    candidate.loadAnimationRoutes();
+    if (!candidate.animationSequences()->find(id, flags) && candidate.rom().revision() == 0 &&
+        (candidate.animationRoutes()->row(id)[flags] & 4095)) {
+        candidate.loadCombatArtwork();
+        auto sequences = *candidate.animationSequences();
+        sequences.create(id, flags, *candidate.animationRoutes(),
+                         candidate.combatArtwork()->previewEdits());
+        candidate.setAnimationSequences(sequences.json());
+    }
+    auto current = combatFrameLoop(candidate, id, flags, pose);
     if (op == "combat.loop.set") {
         const bool next = o["loop"].toBool();
-        p = setCombatFrameLoop(p, id, flags, pose, next);
-        edited |= current != next;
+        if (current != next) {
+            p = setCombatFrameLoop(std::move(candidate), id, flags, pose, next);
+            edited = true;
+        }
         current = next;
     }
     QJsonObject ending{{"editable", current.has_value()}};
@@ -211,7 +226,13 @@ void registerAnimationOperations(AgentRegistry &registry) {
     weaponFields["items"] = list(intOrHex());
     registry.add(
         "combat.motions", animation, readOnly, arrayPage,
-        "list universal combat motion selectors (0..39) and action IDs", {}, {}, list(object()), {},
+        "list universal combat motion selectors (0..39) and action IDs", {}, {},
+        list(shape({{"motion", number()},
+                    {"action", number()},
+                    {"name", text()},
+                    {"blocked", type("boolean")}},
+                   {"motion", "action", "name", "blocked"})),
+        {},
         "Lists all universal combat motions (0 Idle, 17 Hit / recoil, 18 Recover from hit, "
         "21/22 Guard, 23/24 Dodge, 25/26 Special hit, 29 Death, etc.).");
     registry.add(
@@ -227,17 +248,24 @@ void registerAnimationOperations(AgentRegistry &registry) {
                              {"side", options({"player", "enemy"})},
                              {"sequence", intOrHex()},
                              {"alternate", type("boolean")}};
-    registry.add("combat.loop", loop, readOnly, noPage,
-                 "inspect the playback ending of a private frame sequence", endingFields,
-                 {"classId", "side", "sequence"}, object(),
-                 {{"classId", 8}, {"side", "player"}, {"sequence", 5}},
-                 "Inspect the ending of a sequence from combat.assignments.");
+    const auto editable =
+        shape({{"editable", QJsonObject{{"const", true}}}, {"loop", type("boolean")}},
+              {"editable", "loop"});
+    registry.add(
+        "combat.loop", loop, readOnly, noPage, "inspect the playback ending of a frame sequence",
+        endingFields, {"classId", "side", "sequence"},
+        either({editable, shape({{"editable", QJsonObject{{"const", false}}}}, {"editable"})}),
+        {{"classId", 8}, {"side", "player"}, {"sequence", 22}},
+        "Inspect the ending of a sequence from combat.assignments.");
     endingFields["loop"] = type("boolean");
     registry.add("combat.loop.set", loop, writesProject, noPage,
-                 "change the playback ending of a private frame sequence without importing artwork",
-                 endingFields, {"classId", "side", "sequence", "loop"}, object(),
-                 {{"classId", 8}, {"side", "player"}, {"sequence", 5}, {"loop", true}},
-                 "Change how a private frame sequence ends.");
+                 "change the playback ending of a frame sequence without importing artwork",
+                 endingFields, {"classId", "side", "sequence", "loop"}, editable,
+                 {{"classId", 8}, {"side", "player"}, {"sequence", 22}, {"loop", true}},
+                 "Changing a simple retail track creates a private copy for this class and side. "
+                 "Scripted tracks retain their native controls.");
+    const auto changedPose = shape({{"classId", number()}, {"pose", number()}, {"name", text()}},
+                                   {"classId", "pose", "name"});
     registry.add(
         "combat.replace", animation, writesProject, noPage,
         "import body-only PNG or timed ZIP animation frames for one class motion or attack",
@@ -252,7 +280,7 @@ void registerAnimationOperations(AgentRegistry &registry) {
          {"anchor", list(intOrHex())},
          {"loop", type("boolean")},
          {"dither", type("boolean")}},
-        {"classId", "side", "files"}, object(),
+        {"classId", "side", "files"}, changedPose,
         {{"classId", 8},
          {"side", "player"},
          {"motion", 17},
@@ -272,7 +300,7 @@ void registerAnimationOperations(AgentRegistry &registry) {
                   {"sourceMotion", intOrHex()},
                   {"sourceAttack", intOrHex()},
                   {"sourceBlocked", type("boolean")}},
-                 {"classId", "side", "sourceClassId"}, object(),
+                 {"classId", "side", "sourceClassId"}, changedPose,
                  {{"classId", 8}, {"side", "player"}, {"motion", 17}, {"sourceClassId", 6}},
                  "Copy a motion or attack animation from sourceClassId to classId.");
     registry.add("combat.weaponLayers", weaponLayers, writesProject, noPage,

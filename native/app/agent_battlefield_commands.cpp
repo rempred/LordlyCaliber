@@ -195,11 +195,30 @@ QJsonValue handleBattlefield(AgentExecutionContext &ctx, const QJsonObject &o) {
 void registerBattlefieldOperations(AgentRegistry &registry) {
     using namespace agent_schema;
     const auto numVal = type("number");
+    const auto bounds =
+        shape({{"x", numVal}, {"y", numVal}, {"z", numVal}, {"width", numVal}, {"height", numVal}},
+              {"x", "y", "z", "width", "height"});
+    const auto view =
+        shape({{"key", number()},
+               {"name", text()},
+               {"modelId", number()},
+               {"modelBytes", number()},
+               {"modelByteLimit", number()},
+               {"sharedScenarios", list(number())},
+               {"worldBounds", bounds},
+               {"boundary", bounds},
+               {"terrainBrushes", list(object())},
+               {"sites", list(object())},
+               {"mountainPeaks", list(object())},
+               {"cities", list(object())},
+               {"cityAssets", list(object())}},
+              {"key", "name", "modelId", "modelBytes", "modelByteLimit", "sharedScenarios",
+               "worldBounds", "boundary", "terrainBrushes", "sites", "mountainPeaks", "cities"});
 
     registry.add("battlefield", handleBattlefield, readOnly, noPage,
                  "read scenario battlefield boundaries, site coordinates, peaks and city props",
                  {{"key", intOrHex()}, {"id", intOrHex()}, {"includeCityAssets", type("boolean")}},
-                 {}, object(), {{"key", 1}});
+                 {}, view, {{"key", 1}});
     const auto pointShape = [&](QJsonObject fields, QStringList required = {}) {
         fields["x"] = numVal;
         fields["y"] = numVal;
@@ -239,7 +258,7 @@ void registerBattlefieldOperations(AgentRegistry &registry) {
                                   {"row"})},
          {"removeCityRow", intOrHex()},
          {"restore", type("boolean")}},
-        {}, object(),
+        {}, view,
         {{"key", 1},
          {"paint", QJsonObject{{"terrain", 2},
                                {"radius", 4.0},

@@ -356,9 +356,10 @@ void registerStoryOperations(AgentRegistry &registry) {
         "bind scenes, manage flags/missions/world rules or compile structured event trees",
         {{"bind", strictShape({{"site", text()}, {"selector", intOrHex()}}, {"site", "selector"})},
          {"restoreSite", text()},
-         {"unlockNodeAfter",
-          strictShape({{"row", intOrHex()}, {"node", intOrHex()}, {"enabled", type("boolean")}},
-                      {"row", "node"})},
+         {"unlockNodeAfter", strictShape({{"row", boundedIntOrHex(2, SceneEvents::rowCapacity - 1)},
+                                          {"node", boundedIntOrHex(0, 48)},
+                                          {"enabled", type("boolean")}},
+                                         {"row", "node"})},
          {"worldRules",
           strictShape({{"node", intOrHex()}, {"rules", list(object())}}, {"node", "rules"})},
          {"createMission",
@@ -383,14 +384,20 @@ void registerStoryOperations(AgentRegistry &registry) {
          {"restoreFlags", intOrHex()}},
         {}, object(),
         {{"unlockNodeAfter", QJsonObject{{"row", 4}, {"node", 2}, {"enabled", true}}}},
-        "Supports all mission, area investigation, custom mission, and 6-group/1-group global rows (1..114 except 67 and 70, plus custom slots). "
+        "Supports all mission, area investigation, custom mission, and 6-group/1-group global rows "
+        "(1..114 except 67 and 70, plus custom slots). "
         "Trees accept either top-level {row, trees: [...]} or nested {trees: {row, trees: [...]}}. "
         "Each tree item uses {id, name, group (0..5), optional target, nodes: [...]}. "
-        "Nodes support if (optional else), choice ({scene, branches:[{answer, nodes}], optional otherwise}), "
-        "scene, sceneSubstitution, flag, transientFlag, chaos, chaosDelta, days, goth, giveItem/takeItem (consumable/equipment), "
-        "recruit (including custom templates 556+), removeCharacter, squadState, worldRoad, worldLocationState, townOwner, "
-        "historyEntry, reportSection, prepareBattlefield, startBattlefield, completeMission, stop, return, continue. "
-        "Conditions support all, any, not, flag, transientFlag, chaos, answer, calendar, town, squad, squadState, "
+        "Nodes support if (optional else), choice ({scene, branches:[{answer, nodes}], optional "
+        "otherwise}), "
+        "scene, sceneSubstitution, flag, transientFlag, chaos, chaosDelta, days, goth, "
+        "giveItem/takeItem (consumable/equipment), "
+        "recruit (including custom templates 556+), removeCharacter, squadState, worldRoad, "
+        "worldLocationState, townOwner, "
+        "historyEntry, reportSection, prepareBattlefield, startBattlefield, completeMission, stop, "
+        "return, continue. "
+        "Conditions support all, any, not, flag, transientFlag, chaos, answer, calendar, town, "
+        "squad, squadState, "
         "itemCount, characterInArmy, characterAlignment, goth, worldRoad, townOwner, random.");
     registry.add(
         "event.check", handleStory, readOnly, noPage,
@@ -403,10 +410,19 @@ void registerStoryOperations(AgentRegistry &registry) {
          {"state", object()},
          {"diagnostics", type("boolean")},
          {"allRowsDiagnostics", type("boolean")}},
-        {}, object(),
+        {},
+        shape({{"diagnostics", list(object())},
+               {"simulation", shape({{"row", number()},
+                                     {"status", text()},
+                                     {"totalSteps", number()},
+                                     {"trace", list(object())},
+                                     {"scenesPlayed", list(object())}},
+                                    {"row", "status", "totalSteps", "trace"})}}),
         {{"row", 4}, {"group", 2}, {"state", QJsonObject{{"targetTown", 1}, {"chaos", 60}}}},
-        "Runs the deterministic 256-opcode EventSimulator on a mission group, single handler entry, or World Map location (rows 0/70), "
-        "returning execution trace, cutscenes launched, flag/item/recruit/Goth/Chaos/world changes, and static campaign diagnostics.");
+        "Runs the deterministic 256-opcode EventSimulator on a mission group, single handler "
+        "entry, or World Map location (rows 0/70), "
+        "returning execution trace, cutscenes launched, flag/item/recruit/Goth/Chaos/world "
+        "changes, and static campaign diagnostics.");
 
     registry.add(
         "campaign.setup", handleStory, readOnly, noPage,

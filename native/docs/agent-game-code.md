@@ -26,7 +26,12 @@ You can trace functions, read C/ASM sources, search literal struct offsets, and 
 - **`find` without `path`:** Searches literal substrings (such as struct offsets `0x82e` or `+ 24`) across `"scope": "c"`, `"reference"`, `"sources"`, `"asm"`, or `"all"` without punctuation tokenization loss.
 - **`assembly` without `address`:** Accepts `{"op": "assembly", "symbol": "battle_set_result_phase", "count": 16}` or `{"op": "assembly", "offset": "0x002152FC", "count": 16}`, inferring the overlay RAM address from `rom-index.json` when unambiguous.
 - **`xrefs` with auto-inferred `space: "ram"`:** Passing `"address": "0x801969b8"` automatically infers `"space": "ram"` for KSEG0/KSEG1 RDRAM (`0x80000000..0x807fffff`) and reports `incomingCalls`, `incomingDataAccesses` (`%hi/%lo` reads/writes), `incomingDataPointers` (jump/callback tables), `outgoingCalls`, and overlay `coexistence`.
-- **Full source snapshot (`--extract-sources`):** Run `LordlyCaliber-cli --rom game.v64 --extract-sources "OB64 Sources"` when you want all 4,152+ matching C files (4,283 accepted targets), annotated `.s` files, `matching-c.tsv`, `regions.tsv`, `callees.tsv`, and `assets.tsv` extracted to disk for local `rg` searches.
+
+### Extracting the US Rev 0 catalog
+
+Run `LordlyCaliber-cli --rom game.v64 --extract-sources "OB64 Sources"` with a new destination folder. Select a different library with `--library PATH` or `Client(cli, rom, library=path).extract_sources(destination)`. Extraction checks the selected library's indexes and authenticates **1,208 source and header files**. A missing or changed input fails extraction. The catalog covers **4,795 targets** from **872 producers**. These include 848 KMC producers and 24 IDO producers excluded from named patching. IDO code is still indexed and authenticated.
+
+Use `source-workspace.json` to check the library revision, normalized ROM digest, 872 matching C units, 336 included files and the changed part count. `matching-c.tsv` identifies the specific member for each placed part. Use `regions.tsv`, `callees.tsv`, `assets.tsv` and the annotated assembly under `asm/original/rev0` to trace those parts back to the ROM.
 
 ---
 
@@ -36,10 +41,17 @@ Choose the right patch mode for your change (see [agent-extension-selection.md](
 
 | Mode | Patch fields | Best for |
 | --- | --- | --- |
-| **Named C owner (1-part or multi-part `.rodata`)** | `id`, `owner`, `language: "c"`, `source` | Editing any single-target accepted C function—including large functions with `.rodata` `switch` jump tables (`func_0022F580`, `func_0021EBBC`) while staying 4 MiB compatible |
+| **Named KMC function** | `id`, `owner` or `target`, `language: "c"`, `source` | A verified function in a single-function or multi-function translation unit (TU), including supported switch tables in `.rodata` |
 | **Explicit ROM/RAM slice** | `id`, `offset`, `address`, `size`, `autoExpectedSha256: true`, `language: "asm"` (optional `padWithNop: true`), `source` | Small in-place instruction edits, branch tweaks, or 2-word `jal`/`j` hooks into Expansion Pak C functions |
 | **Expansion Pak C/ASM module (`0x80500000+`)** | `id`, `allocation: "expansionPak"`, `language: "c"` or `"asm"`, `source` (optional `bindings`, `headers`) | Complex new C logic, helper libraries, `.rodata` lookup tables, `.data` globals, and `.bss` arrays (requires 8 MiB Expansion Pak) |
 | **Managed feature module** | `id`, `module`, `expectedSourceSha256`, `language: "c"`, `source` | Customizing an active editor-rebuilt runtime module discovered via `extension.options` |
+
+### Replacing one function in a shared C file
+
+1. Resolve `{"op":"symbol","name":"func_000424bc"}`. The canonical member is `calendar_increment_day`. Its legacy `ownerSymbol` alias and its canonical name select the same function in `patch.owner` or `patch.target`.
+2. Inspect `owner.matchedTarget.ranges`. For `symbol`, use `romOffset`, `ramAddress` and `size`. The corresponding `owners` ranges use `start`, `address` and `size`. The first element of `owner.parts` can belong to a sibling. Check every range when a member spans several parts.
+3. Supply just the replacement function under its canonical C name, plus needed declarations and includes. Use `patch.check` to verify the member's baseline digest, capacity, bindings and fit before `patch.put`. An in-place replacement preserves sibling functions. A named `expansionPak` replacement installs its own entry jump. Check the exported instructions and the untouched sibling ranges.
+4. For a working two-function example, run `agent-patch-example.py --cli CLI --rom ROM --destination NEW_FOLDER`. It finds the roster import within a shared TU, checks both patches, compares the disabled baseline and tests five cases on the exported predicate. A watchpoint counts 100 predicate calls on retail and 50 on the patched no-match path. Both callers must return 1.
 
 ### Assembler conveniences & safety guards
 

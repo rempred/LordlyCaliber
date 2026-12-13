@@ -4,7 +4,70 @@ import base64
 import hashlib
 import json
 import subprocess
+import sys
+import time
 from pathlib import Path
+from unittest.mock import patch
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "docs"))
+from lordly_client import Client, CliError
+
+
+def check_client(rom, work):
+    # Run a real pipe peer. It can block before ready or between replies without a GUI.
+    peer = work / "peer.py"
+    peer.write_text(r'''
+import json, sys, time
+if "--extract-sources" in sys.argv:
+    print(json.dumps(sys.argv[1:]))
+    sys.exit()
+if "startup" in sys.argv:
+    time.sleep(10)
+print('{"ready":true}', flush=True)
+for line in sys.stdin:
+    op = json.loads(line)["op"]
+    if op == "stall":
+        time.sleep(10)
+    sys.stderr.write("warning\n" * 131072 + "last diagnostic\n")
+    sys.stderr.flush()
+    if op == "exit":
+        sys.exit(7)
+    print(json.dumps({"ok": True, "result": op}), flush=True)
+''', encoding="utf8")
+    popen = subprocess.Popen
+
+    def launch(args, **kwargs):
+        return popen([args[0], str(peer), *args[1:]], **kwargs)
+
+    with patch("subprocess.Popen", side_effect=launch):
+        client = Client(sys.executable, rom, library=work, timeout=5)
+        args = client.extract_sources(work / "sources")
+        for flag, value in (("--library", work), ("--rom", rom), ("--extract-sources", work / "sources")):
+            assert args.count(flag) == 1 and Path(args[args.index(flag) + 1]).resolve() == value.resolve()
+        with client.workspace() as session:
+            assert session.ready["ready"]
+            for op in ("windows", "pages"):
+                assert session.send({"op": op})["result"] == op
+            try:
+                session.send({"op": "exit"})
+            except CliError as error:
+                assert error.returncode == 7 and "last diagnostic" in str(error)
+                assert len(str(error)) < 4096
+            else:
+                raise AssertionError("Expected workspace exit diagnostics")
+
+        client.timeout = 0.5
+        for op in ("startup", "stall"):
+            start = time.monotonic()
+            try:
+                with client.workspace(settings_dir=op) as session:
+                    session.send({"op": op})
+            except CliError as error:
+                assert f"{op} timed out" in str(error), error
+                assert time.monotonic() - start < 3
+            else:
+                raise AssertionError(f"Workspace {op} did not time out")
+    peer.unlink()
 
 
 def main():
@@ -16,6 +79,7 @@ def main():
     options = args.parse_args()
     options.work.mkdir(parents=True, exist_ok=False)
     rom = options.rom.resolve()
+    check_client(rom, options.work)
     original = rom.read_bytes()
     command = [str(options.cli.resolve()), "--rom", str(rom)]
     if options.tools:
@@ -64,7 +128,14 @@ def main():
     assert cursor == len(original) and sum("assembly" in r for r in regions) == 6184
     assert "cc1.exe" in tools["tools"] and "sceneEvents" in domains
     owner = next(r for r in owners if "func_002831E0" in r["targets"])
-    script_region = next(r for r in regions if r.get("offset") == owner["parts"][0]["start"])
+    assert len(owner["targets"]) == 13
+    member = owner["matchedTarget"]
+    assert member["name"] == "func_002831E0"
+    extent, = member["ranges"]
+    part = next(p for p in owner["parts"] if p["symbol"] == member["name"])
+    assert all(part[key] == extent[key] for key in ("start", "address", "size"))
+    script_region = next(r for r in regions if r["offset"] == extent["start"])
+    assert script_region["size"] == extent["size"]
     fetched = run([{"op": "read", "path": owner["source"]},
                    {"op": "region", "name": script_region["name"]},
                    {"op": "asset", "offset": assets[0]["offset"]},
@@ -82,13 +153,18 @@ def main():
         run([{"op": "patch.put", "patch": patch}], "--save-project", archive, "--output", rom_out)
         region = run([{"op": "region", "name": script_region["name"]}], source=rom_out)["results"][0]
         words = [int(line.split()[1], 16) for line in region["source"].splitlines()]
-        # Both independent functions must return the literal from the delay slot.
+        # Both replacements return the literal from the delay slot. Siblings stay byte-identical.
         assert words[:2] == [0x03E00008, 0x2402002A], (language, words[:4])
+        installed = rom_out.read_bytes()
+        for sibling in owner["parts"]:
+            if sibling.get("symbol") != member["name"]:
+                start = sibling["start"]
+                end = start + sibling["size"]
+                assert installed[start:end] == original[start:end], sibling["symbol"]
         disabled = output(language + "-disabled")
         run([{"op": "patch.enable", "id": "return42", "enabled": False}],
             "--project", archive, "--output", disabled)
         assert disabled.read_bytes() == original
-    part = owner["parts"][0]
     explicit = dict(id="bounded", language="asm", source=asm, offset=part["start"],
                     address=part["address"], size=part["size"], expectedSha256=part["sha256"])
     for patch, error in ((dict(explicit, expectedSha256="0" * 64), "conflicts"),
@@ -107,17 +183,12 @@ def main():
     run([{"op": "patch.put", "patch": missing}], "--output", unused, failure="unused by this project")
     assert not unused.exists()
 
-    with subprocess.Popen(command + ["--project", str(archive), "--workspace", "-"],
-                          stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                          text=True, encoding="utf-8") as session:
+    client = Client(options.cli, rom, archive, timeout=90, tools=options.tools, library=options.library)
+    with client.workspace(settings_dir=options.work / "preferences") as session:
         def request(op, **data):
-            session.stdin.write(json.dumps(dict(op=op, **data)) + "\n")
-            session.stdin.flush()
-            response = json.loads(session.stdout.readline())
-            assert response["ok"], response
-            return response.get("result")
+            return session.send(dict(op=op, **data)).get("result")
 
-        assert json.loads(session.stdout.readline())["ready"]
+        assert session.ready["ready"]
         tabs = request("items", name="workspaceNavigation")["items"]
         for index, title in enumerate(tabs):
             request("select", name="workspaceNavigation", index=index)
@@ -158,8 +229,7 @@ def main():
         widget_project = options.work / "from-workspace.lcproject"
         request("save", path=str(widget_project))
         assert request("image")["mime"] == "image/png"
-        session.stdin.close()
-        assert session.wait(timeout=20) == 0
+    assert session._proc.returncode == 0
     icon = {"op": "icon", "table": "items", "id": 1}
     model, patches, artwork = run([{"op": "domain", "name": "consumableEffects"}, {"op": "patches"}, icon],
                                    "--project", widget_project)["results"]

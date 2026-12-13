@@ -11,14 +11,13 @@ Run `{"op": "extension.options", "details": true}` at any time to inspect the ac
 1. **Structured domain op exists?**
    Always use the structured op (`attack.set`, `promotion.set`, `rules.set`, `consumable.effect.set`, `scenario.set`, `event.set`, etc.) so binary descriptors and save/UI invariants stay synchronized.
 2. **Fits inside an existing retail function (`4 MiB` compatible)?**
-   - **Matched C owner (including 2-part `.text + .rodata` switch-table owners):**
-     `{"op": "patch.put", "patch": {"id": "...", "owner": "func_0022F580", "language": "c", "source": "..."}}`
+   - **Named KMC member.** A translation unit (TU) may define several functions. Resolve the member with `symbol`, then use its canonical name or legacy `ownerSymbol` alias in `patch.owner` or `patch.target`. For example, `calendar_increment_day` and `func_000424bc` select the same member. Check `owner.matchedTarget.ranges` and compile just that function with its declarations. `patch.check` tests the verified member extent and any supported switch table. Sibling functions keep their original bytes. Excluded IDO producers are available for inspection.
    - **Targeted ASM replacement:**
      `{"op": "patch.put", "patch": {"id": "...", "offset": "0x002152FC", "address": "0x801D202C", "size": 32, "autoExpectedSha256": true, "padWithNop": true, "language": "asm", "source": "..."}}`
 3. **Modifying an active editor-managed C feature module (`4 MiB` compatible)?**
    Inspect `{"op": "extension.options", "residency": "permanent", "details": true}` and replace the module via `"module"` + `"expectedSourceSha256"`, preserving all `preserveEntries`.
 4. **Need large new C functions, new lookup tables, or persistent mutable structs/arrays (`8 MiB` Expansion Pak)?**
-   Use **`"allocation": "expansionPak"`** (`0x80500000..0x807DFFFF`) for your C/ASM module and state, then place tiny 2-instruction `jal` / `j` hooks at the retail call sites!
+   Use **`"allocation": "expansionPak"`** (`0x80500000..0x807DFFFF`) for your C/ASM module and state. A named replacement installs an entry jump. For a standalone helper, supply a separate call site or hook.
 
 ---
 

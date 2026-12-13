@@ -22,6 +22,14 @@
 #include <QVBoxLayout>
 namespace lordly {
 namespace {
+MainWindow *editorWindow(QWidget *page) {
+    // The activity page can be embedded in a tab or hosted by the File menu dialog.
+    for (auto widget = page; widget; widget = widget->parentWidget())
+        if (auto main = qobject_cast<MainWindow *>(widget))
+            return main;
+    return nullptr;
+}
+
 QPushButton *addButton(QHBoxLayout *row, const QString &title, const char *name) {
     auto button = new QPushButton(title);
     button->setObjectName(name);
@@ -111,16 +119,18 @@ AgentsPage::AgentsPage(Project *p, QUndoStack *undo, QWidget *parent)
     connect(edits_, &QTreeWidget::currentItemChanged, this, [this] { showDetails(); });
     auto actions = new QHBoxLayout;
     history->addLayout(actions);
-    auto review = addButton(actions, "Project changelog", "agentsOpenChangelog");
-    connect(review, &QPushButton::clicked, this, [this] {
-        if (auto action = window()->findChild<QAction *>("reviewProjectChanges"))
-            action->trigger();
-    });
-    auto patches = addButton(actions, "Project code patches", "agentsOpenPatches");
-    connect(patches, &QPushButton::clicked, this, [this] {
-        if (auto action = window()->findChild<QAction *>("showProjectCodePatches"))
-            action->trigger();
-    });
+    auto linkAction = [&](QPushButton *button, const char *name) {
+        connect(button, &QPushButton::clicked, this, [this, name] {
+            if (auto main = editorWindow(this)) {
+                if (auto action = main->findChild<QAction *>(name))
+                    action->trigger();
+            }
+        });
+    };
+    linkAction(addButton(actions, "Project changelog", "agentsOpenChangelog"),
+               "reviewProjectChanges");
+    linkAction(addButton(actions, "Project code patches", "agentsOpenPatches"),
+               "showProjectCodePatches");
     actions->addStretch();
     connect(undo, &QUndoStack::indexChanged, this, [this] {
         if (isVisible())
@@ -135,7 +145,7 @@ void AgentsPage::refresh() {
     if (!project_)
         return;
     edits_->clear();
-    auto main = qobject_cast<MainWindow *>(window());
+    auto main = editorWindow(this);
     std::optional<Project> pending;
     if (main && main->agentSession() && !undo_->isClean())
         pending.emplace(main->activitySnapshot());

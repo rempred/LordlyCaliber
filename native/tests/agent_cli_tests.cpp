@@ -6,18 +6,18 @@
 #include "app/agent_workspace.h"
 #include "app/agent_xrefs.h"
 #include "app/project_save_target.h"
-#include "engine/project.h"
-#include "engine/project_references.h"
 #include "engine/consumable_effects.h"
 #include "engine/new_campaign.h"
-#include "game/classes/save_format.h"
-#include "rebuild/user_patches.h"
-#include "rebuild/tu_patch_compiler.h"
+#include "engine/project.h"
+#include "engine/project_references.h"
 #include "engine/save_document.h"
 #include "engine/scene_actions.h"
 #include "engine/user_extension.h"
+#include "game/classes/save_format.h"
 #include "rebuild/compiler.h"
 #include "rebuild/day_night_runtime.h"
+#include "rebuild/tu_patch_compiler.h"
+#include "rebuild/user_patches.h"
 #include <QBuffer>
 #include <QDir>
 #include <QElapsedTimer>
@@ -28,6 +28,8 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QProcess>
+#include <QScopeGuard>
+#include <QSet>
 #include <QTemporaryDir>
 #include <QtTest>
 
@@ -88,6 +90,193 @@ QByteArray readFixture(const QString &path) {
         throw Error("Missing test output " + path);
     return file.readAll();
 }
+QJsonObject publishedExample(const QString &name) {
+    const auto *spec = AgentRegistry::instance().find(name);
+    if (!spec)
+        throw Error("Missing example: " + name);
+    return spec->example;
+}
+
+void checkExampleResult(CommandFixture &fixture, const QString &name, const QJsonValue &value) {
+    const auto result = value.toObject();
+    const auto rows = value.toArray();
+    const auto first = rows.isEmpty() ? QJsonObject{} : rows.first().toObject();
+    if (name == "lookup") {
+        QVERIFY(!rows.isEmpty());
+        for (const auto &hit : rows) {
+            const auto passage = hit.toObject()["text"].toString().toLower();
+            QVERIFY(passage.contains("promotion") && passage.contains("requirements"));
+        }
+    } else if (name == "missions") {
+        QCOMPARE(first["choice"].toInt(-1), 0);
+        QCOMPARE(first["location"].toString(), "Tenne Plains");
+        QCOMPARE(first["event"].toInt(), 4);
+    } else if (name == "toolchain") {
+        const auto tools = result["tools"].toObject();
+        for (const auto exe : {"cc1.exe", "mips-kmc-elf-as.exe", "mips-kmc-elf-ld.exe"})
+            QCOMPARE(tools[exe].toString().toLatin1(),
+                     sha256(readFixture(QDir(testToolsPath()).filePath(exe))));
+    } else if (name == "asset" || name == "lzss") {
+        const auto bytes = QByteArray::fromBase64(result["base64"].toString().toLatin1());
+        QCOMPARE(sha256(bytes), result["sha256"].toString().toLatin1());
+        QCOMPARE(bytes.toHex(), result["hex"].toString().toLatin1());
+        if (name == "asset") {
+            QCOMPARE(result["name"].toString(), "shopcsv.bin");
+            QCOMPARE(bytes.size(), 1098);
+        } else {
+            QCOMPARE(result["offset"].toInt(), 0x2378854);
+            QCOMPARE(result["slotSize"].toInt(), 6408);
+            QCOMPARE(bytes.size(), 15317);
+            QVERIFY(bytes.contains("Inexperienced foot soldiers"));
+        }
+    } else if (name == "owners") {
+        QCOMPARE(value.toArray().size(), 1);
+        const auto target = first["matchedTarget"].toObject();
+        QCOMPARE(target["name"].toString(), "calendar_increment_day");
+        QVERIFY(target["aliases"].toArray().contains("func_000424bc"));
+        QCOMPARE(target["ranges"].toArray().first().toObject()["start"].toInt(), 0x424bc);
+    } else if (name == "routine.check") {
+        QVERIFY2(result["passed"].toBool() && result["conclusive"].toBool(),
+                 qPrintable(QJsonDocument(result).toJson()));
+        const auto test = result["cases"].toArray().first().toObject();
+        for (const auto side : {"original", "candidate"}) {
+            const auto observed = test[side].toObject()["observations"].toObject();
+            QCOMPARE(observed["phase"].toInt(), 4);
+            QCOMPARE(observed["timer"].toInt(-1), 0);
+        }
+        auto broken = test;
+        broken["candidate"] = QJsonObject{{"completed", true}};
+        auto invalid = result;
+        invalid["cases"] = QJsonArray{broken};
+        QVERIFY_THROWS_EXCEPTION(
+            Error, validateAgentValue(invalid, AgentRegistry::instance().find(name)->responseSchema,
+                                      name));
+    } else if (name == "patch.put" || name == "patch.enable" || name == "patch.remove") {
+        const auto patches = fixture.call(publishedExample("patches")).toArray();
+        QCOMPARE(value.toString(), "my_patch");
+        if (name == "patch.remove") {
+            QVERIFY(patches.isEmpty());
+        } else {
+            QCOMPARE(patches.size(), 1);
+            const auto patch = patches.first().toObject();
+            QCOMPARE(patch["id"], value);
+            QCOMPARE(patch["enabled"].toBool(true), name == "patch.put");
+            QCOMPARE(patch["source"], publishedExample("patch.put")["patch"].toObject()["source"]);
+        }
+    } else if (name == "patch.check") {
+        QVERIFY(result["preflightPassed"].toBool());
+    } else if (name == "event.set") {
+        const auto events = fixture.call({{"op", "events"}, {"row", 4}}).toObject();
+        const auto flags = events["flagEdits"].toObject()["4"].toObject();
+        QVERIFY(flags["unlockNodes"].toObject()["2"].toBool());
+    } else if (name == "event.check") {
+        const auto sim = result["simulation"].toObject();
+        QCOMPARE(sim["status"].toString(), "transitioned");
+        QCOMPARE(sim["scenesPlayed"].toArray().first().toObject()["selector"].toInt(), 1493);
+        QVERIFY(sim["handlers"].toArray().first().toObject()["matched"].toBool());
+    } else if (name == "scene.check") {
+        QVERIFY(result["completed"].toBool());
+        QCOMPARE(result["status"].toString(), "released");
+    } else if (name == "dialogues") {
+        QCOMPARE(first["archive"].toInt(), 5);
+        QVERIFY(!first["matches"].toArray().isEmpty());
+    } else if (name == "consumables.effects") {
+        QCOMPARE(first["modelKey"].toString(), "healLeaf");
+        QCOMPARE(first["model"].toObject()["magnitude"].toInt(), 100);
+    } else if (name == "use.animation") {
+        QSet<QByteArray> frames;
+        for (const auto &frame : rows) {
+            const auto bytes =
+                QByteArray::fromBase64(frame.toObject()["base64"].toString().toLatin1());
+            QCOMPARE(QImage::fromData(bytes, "PNG").size(), QSize(32, 32));
+            frames.insert(sha256(bytes));
+        }
+        QCOMPARE(frames.size(), 4);
+    } else if (name == "combat.motions") {
+        QCOMPARE(value.toArray().size(), 40);
+        QCOMPARE(value.toArray().at(17).toObject()["name"].toString(), "Hit / recoil");
+    } else if (name == "combat.copy" || name == "combat.replace" || name == "combat.weaponLayers") {
+        const int motion = publishedExample(name)["motion"].toInt();
+        const auto assignments = fixture.call(publishedExample("combat.assignments")).toArray();
+        for (const auto &entry : assignments) {
+            const auto row = entry.toObject();
+            if (row["motion"].toInt(-1) != motion)
+                continue;
+            QCOMPARE(row["sequence"].toInt(-1), motion);
+            if (name == "combat.weaponLayers") {
+                QCOMPARE(value.toInt(), 8);
+                QCOMPARE(row["artwork"].toString(), "ROM + project sprites");
+            } else {
+                QCOMPARE(result["pose"].toInt(), 17);
+                QCOMPARE(row["importedFrom"].toString(),
+                         name == "combat.copy" ? "Berserker / sequence 17" : "hit_0");
+            }
+            return;
+        }
+        QFAIL("Missing edited motion in combat.assignments");
+    } else if (name == "artwork.import") {
+        const auto portrait = fixture.call(publishedExample("artwork.export")).toObject();
+        const auto png = QByteArray::fromBase64(portrait["base64"].toString().toLatin1());
+        QCOMPARE(QImage::fromData(png, "PNG").pixelColor(20, 24), QColor(Qt::red));
+    } else if (name == "sprite.import") {
+        const auto row = fixture.call(publishedExample("sprites")).toArray().first().toObject();
+        QCOMPARE(row["id"], result["id"]);
+        QCOMPARE(row["frameCount"].toInt(), 1);
+    } else if (name == "sprite.export") {
+        const auto bytes = QByteArray::fromBase64(result["base64"].toString().toLatin1());
+        const auto png = QImage::fromData(bytes, "PNG");
+        QCOMPARE(png.size(), QSize(16, 16));
+        QCOMPARE(png.pixelColor(8, 8), QColor(Qt::blue));
+        QCOMPARE(result["id"].toString(), "hero");
+    } else if (name == "encounter.set") {
+        const auto pools =
+            fixture.call(publishedExample("encounters")).toObject()["pools"].toArray();
+        const auto slot = pools.first().toObject()["slots"].toArray().first().toObject();
+        QCOMPARE(slot["firstClassId"].toInt(), 5);
+        QCOMPARE(slot["secondClassId"].toInt(), 5);
+    } else if (name == "world.scenario.set") {
+        const auto sites =
+            fixture.call(publishedExample("world.scenario")).toObject()["sites"].toArray();
+        QCOMPARE(sites, result["sites"].toArray());
+        QCOMPARE(sites.at(1).toObject()["allegiance"].toString(), "allied");
+        QCOMPARE(sites.first().toObject()["allegianceRole"].toString(), "alliedHq");
+    } else if (name == "training.set") {
+        const auto opponent =
+            fixture.call(publishedExample("training")).toArray().first().toObject();
+        QCOMPARE(opponent["price"].toInt(), 20);
+        QCOMPARE(opponent["feeAtLevel10"].toInt(), 400);
+        QCOMPARE(opponent["members"], result["members"]);
+    } else if (name == "domain.set") {
+        const auto map = fixture.call(publishedExample("campaign.map")).toObject();
+        QCOMPARE(map["nodes"].toArray().first().toObject()["name"].toString(), "North Canyon");
+    } else if (name == "campaign.setup.set") {
+        QVERIFY(result["initialized"].toBool());
+        QCOMPARE(result["goth"].toInt(), 5000);
+    } else if (name == "playtest.seed") {
+        QCOMPARE(readFixture("playtest.sra"),
+                 QByteArray::fromBase64(result["save"].toObject()["base64"].toString().toLatin1()));
+    }
+}
+
+void checkExamplePage(CommandFixture fixture, const AgentOperationSpec &spec,
+                      const QJsonValue &full) {
+    auto request = spec.example;
+    request["page"] = QJsonObject{{"start", 0}, {"limit", 2}};
+    const auto page = fixture.call(request);
+    // Validate the page branch explicitly, even when a broad object branch also matches.
+    const auto variants = spec.responseSchema["anyOf"].toArray();
+    QCOMPARE(variants.size(), 2);
+    validateAgentValue(page, variants.last().toObject(), spec.name + ".page");
+    const auto items = page.toObject()["items"].toArray();
+    const int total = page.toObject()["total"].toInt();
+    QCOMPARE(page.toObject()["start"].toInt(-1), 0);
+    QCOMPARE(items.size(), qMin(2, total));
+    if (full.isArray()) {
+        QCOMPARE(total, full.toArray().size());
+        for (int i = 0; i < items.size(); ++i)
+            QCOMPARE(items.at(i), full.toArray().at(i));
+    }
+}
 } // namespace
 
 class AgentCliTests : public QObject {
@@ -98,6 +287,15 @@ class AgentCliTests : public QObject {
         const auto caps = agentCapabilities();
         const auto schema = agentSchema()["operations"].toObject();
         const auto &registry = AgentRegistry::instance();
+        QProcess cli;
+        cli.start(cliPath(), {"--schema"});
+        QVERIFY(cli.waitForFinished(30000));
+        QCOMPARE(cli.exitCode(), 0);
+        const auto published = QJsonDocument::fromJson(cli.readAllStandardOutput()).object();
+        QCOMPARE(published["operations"].toObject(), schema);
+        QCOMPARE(published["workspaceOperations"].toObject(),
+                 agentSchema("workspace")["workspaceOperations"].toObject());
+        QCOMPARE(registry.operations().size(), 105);
         QCOMPARE(caps.size(), 105);
         QCOMPARE(caps.keys(), schema.keys());
         QCOMPARE(caps.keys(), registry.operations().keys());
@@ -108,6 +306,8 @@ class AgentCliTests : public QObject {
             const auto *spec = registry.find(op);
             QVERIFY(spec && spec->handler);
             QCOMPARE(spec->name, op);
+            QCOMPARE(spec->responseSchema, def["response"].toObject());
+            QCOMPARE(spec->requestSchema, def["request"].toObject());
             QCOMPARE(spec->description, caps[op].toString());
             QCOMPARE(agentSchema(op)["definition"].toObject(), def);
             QCOMPARE(def["supportsPage"].toBool(),
@@ -143,69 +343,64 @@ class AgentCliTests : public QObject {
             QCOMPARE(schema.keys(), caps.keys());
             QTemporaryDir temp;
             QVERIFY(temp.isValid());
-            const auto png = temp.filePath("sample.png");
-            QImage image(16, 16, QImage::Format_RGBA8888);
-            image.fill(Qt::blue);
-            QVERIFY(image.save(png));
-            const auto example = [&](const QString &name) {
-                return schema[name].toObject()["example"].toObject();
-            };
-            auto replace = example("combat.replace");
-            replace["files"] = QJsonArray{png};
-            auto sprite = example("sprite.import");
-            sprite["file"] = png;
-            auto patch = example("patch.put");
-            auto data = patch["patch"].toObject();
-            data["id"] = "my_patch";
-            patch["patch"] = data;
+            QVERIFY(f.project.rom().isVanillaRetail());
+            QCOMPARE(f.project.rom().revision(), 0);
+            // Keep the exact published relative paths, including the standalone save destination.
+            const auto previous = QDir::currentPath();
+            QVERIFY(QDir::setCurrent(temp.path()));
+            const auto restoreDirectory = qScopeGuard([&] { QDir::setCurrent(previous); });
+            QImage portrait(40, 48, QImage::Format_RGBA8888);
+            portrait.fill(Qt::red);
+            QVERIFY(portrait.save("portrait.png"));
+            QImage frame(16, 16, QImage::Format_RGBA8888);
+            frame.fill(Qt::blue);
+            for (const auto file : {"hero.png", "hit_0.png", "partisan.png"})
+                QVERIFY(frame.save(file));
+            frame.fill(Qt::green);
+            QVERIFY(frame.save("hit_1.png"));
 
-            int readCount = 0;
-            for (const auto &name : caps.keys()) {
-                // Isolate each example and supply any files or project records it needs.
+            QSet<QString> executed;
+            int readCount = 0, paged = 0;
+            for (const auto &spec : AgentRegistry::instance().operations()) {
+                const auto &name = spec.name;
+                const auto request = schema[name].toObject()["example"].toObject();
                 auto fixture = f;
-                auto request = example(name);
-                if (name == "apply")
-                    request["manifest"] = fixture.project.manifest();
-                if (name == "domain.set")
-                    request["value"] = fixture.call(example("domain"));
-                if (name == "artwork.import")
-                    request = {{"op", name}, {"kind", "icon"}, {"id", 73}, {"file", png}};
-                if (name == "sprite.import")
-                    request = sprite;
+                // Only these commands need a record created by an earlier command.
                 if (name == "sprite.export")
-                    request["id"] = fixture.call(sprite).toObject()["id"];
-                if (name == "combat.replace")
-                    request = replace;
-                if (name == "combat.loop.set")
-                    request["sequence"] = fixture.call(replace).toObject()["pose"];
-                if (name == "combat.weaponLayers") {
-                    request["body"] = QJsonObject{{"files", QJsonArray{png}}};
-                    request["weapons"] = QJsonArray{
-                        QJsonObject{{"items", QJsonArray{75}}, {"files", QJsonArray{png}}}};
-                }
+                    fixture.call(publishedExample("sprite.import"));
                 if (name == "delete")
-                    request["id"] = fixture.call(example("create"));
+                    QCOMPARE(fixture.call(publishedExample("create")), request["id"]);
                 if (name == "patch.enable" || name == "patch.remove" || name == "patch.check")
-                    fixture.call(patch);
-                if (name == "playtest.seed")
-                    request["outputSave"] = temp.filePath("playtest.sra");
+                    QCOMPARE(fixture.call(publishedExample("patch.put")), request["id"]);
 
-                const auto *spec = AgentRegistry::instance().find(name);
-                QVERIFY(spec);
-                const bool read = schema[name].toObject()["readOnly"].toBool();
-                QCOMPARE(spec->eligibleForReadBatch(request), read);
-                if (read) {
+                QCOMPARE(spec.eligibleForReadBatch(request), spec.readOnly());
+                QJsonValue result;
+                if (spec.readOnly()) {
                     ++readCount;
                     const auto row = fixture.run({request}, true).first().toObject();
                     QCOMPARE(row["op"].toString(), name);
                     QVERIFY2(row["ok"].toBool(), qPrintable(QJsonDocument(row).toJson()));
-                    QVERIFY(row.contains("result"));
+                    result = row.value("result");
                 } else {
                     QVERIFY_THROWS_EXCEPTION(Error, fixture.run({request}, true));
-                    QVERIFY(!fixture.call(request).isUndefined());
+                    result = fixture.call(request);
                 }
+                QVERIFY2(!result.isUndefined(), qPrintable(name));
+                validateAgentValue(result, spec.responseSchema, name + ".response");
+                if (spec.pagination.supportsPage()) {
+                    validateAgentValue(result, spec.unpagedResponse, name + ".unpaged");
+                    checkExamplePage(f, spec, result);
+                    ++paged;
+                }
+                checkExampleResult(fixture, name, result);
+                QVERIFY(!executed.contains(name));
+                executed.insert(name);
             }
+            QCOMPARE(executed.size(), 105);
             QCOMPARE(readCount, 70);
+            QCOMPARE(paged, 36);
+            qInfo() << executed.size() << "of 105 examples executed and validated," << paged
+                    << "paged responses validated";
             for (const auto &[op, field] :
                  QList<QPair<QString, QString>>{{"artwork.export", "file"},
                                                 {"sprite.export", "file"},
@@ -220,6 +415,63 @@ class AgentCliTests : public QObject {
                 QVERIFY_THROWS_EXCEPTION(Error, f.run({request}, true));
             }
             QVERIFY(!f.edited);
+        } catch (const std::exception &e) {
+            QFAIL(e.what());
+        }
+    }
+
+    void retailExampleRoundTrip() {
+        if (testRomPath().isEmpty())
+            QSKIP("Private test ROM required");
+        try {
+            CommandFixture f;
+            const auto baseline = f.project.manifest();
+            const auto loop = publishedExample("combat.loop");
+            const auto initial = f.call(loop).toObject();
+            QVERIFY(initial["editable"].toBool());
+            QCOMPARE(initial["loop"], QJsonValue(false));
+            auto change = publishedExample("combat.loop.set");
+            change["loop"] = false;
+            QCOMPARE(f.call(change).toObject(), initial);
+            change["sequence"] = 5;
+            QVERIFY(f.rejection(change).contains("Scripted"));
+            QCOMPARE(f.project.manifest(), baseline);
+            QVERIFY(!f.edited);
+
+            auto conflict = publishedExample("combat.copy");
+            conflict["attack"] = 2;
+            QVERIFY(f.rejection(conflict).contains("exactly one"));
+            const auto battlefield = publishedExample("battlefield");
+            const auto original = f.call(battlefield).toObject();
+            const auto edits =
+                f.run({publishedExample("combat.loop.set"),
+                       publishedExample("consumable.effect.set"), publishedExample("rules.set"),
+                       publishedExample("campaign.map.set"), publishedExample("battlefield.set")});
+            QVERIFY(f.edited);
+            const QJsonArray reads{loop, publishedExample("consumables.effects"),
+                                   publishedExample("rules"), publishedExample("campaign.map"),
+                                   battlefield};
+            const auto changed = f.run(reads);
+            QCOMPARE(changed.at(0), edits.at(0));
+            QCOMPARE(changed.at(0).toObject()["loop"], QJsonValue(true));
+            QCOMPARE(
+                changed.at(1).toArray().first().toObject()["model"].toObject()["magnitude"].toInt(),
+                150);
+            QCOMPARE(changed.at(2).toObject()["experienceScalePercent"].toInt(), 150);
+            QCOMPARE(
+                changed.at(3).toObject()["nodes"].toArray().first().toObject()["name"].toString(),
+                "Winnea");
+            QCOMPARE(changed.at(4), edits.at(4));
+            QVERIFY(changed.at(4).toObject()["modelBytes"] != original["modelBytes"]);
+            QTemporaryDir temp;
+            QVERIFY(temp.isValid());
+            const auto path = temp.filePath("examples.lcproject");
+            f.project.saveArchive(path);
+            CommandFixture reopened;
+            reopened.project.applyManifest(Project::readProject(path));
+            QCOMPARE(reopened.run(reads), changed);
+            reopened.call({{"op", "battlefield.set"}, {"key", 1}, {"restore", true}});
+            QCOMPARE(reopened.call(battlefield).toObject(), original);
         } catch (const std::exception &e) {
             QFAIL(e.what());
         }
@@ -249,6 +501,23 @@ class AgentCliTests : public QObject {
                 QVERIFY(!f.edited);
             };
             reject({{"op", "set"}, {"table", "classes"}}, "set.ids", "missing");
+            reject({{"op", "consumable.effect.set"},
+                    {"id", 1},
+                    {"model", QJsonObject{{"magnitude", 150}, {"amount", 2}}}},
+                   "model.amount", "Unknown parameter");
+            reject({{"op", "combat.loop.set"},
+                    {"classId", 8},
+                    {"side", "player"},
+                    {"sequence", 22},
+                    {"loop", "true"}},
+                   "loop", "boolean");
+            reject({{"op", "event.set"}, {"unlockNodeAfter", QJsonObject{{"row", 1}, {"node", 2}}}},
+                   "unlockNodeAfter.row", "out of range");
+            auto encounter = publishedExample("encounter.set");
+            auto slot = encounter["poolSlot"].toObject();
+            slot["pool"] = 0;
+            encounter["poolSlot"] = slot;
+            reject(encounter, "poolSlot.pool", "out of range");
             reject({{"op", "rename"}, {"kind", "classes"}, {"id", 1}, {"name", 42}}, "rename.name",
                    "string");
             reject({{"op", "attack.set"}, {"id", 1}, {"sharedName", 0}}, "sharedName", "boolean");

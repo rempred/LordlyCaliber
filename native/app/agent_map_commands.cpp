@@ -444,11 +444,20 @@ QJsonValue mapCommands(AgentExecutionContext &ctx, const QJsonObject &o) {
 void registerMapOperations(AgentRegistry &registry) {
     using namespace agent_schema;
     const auto numVal = type("number");
+    const auto scenario = shape({{"key", number()},
+                                 {"name", text()},
+                                 {"canResizeSites", type("boolean")},
+                                 {"baseSiteCount", number()},
+                                 {"sites", list(object())},
+                                 {"treasures", list(object())},
+                                 {"availableTreasureFlags", list(number())}},
+                                {"key", "name", "canResizeSites", "baseSiteCount", "sites",
+                                 "treasures", "availableTreasureFlags"});
 
     registry.add(
         "world.scenario", mapCommands, readOnly, noPage,
         "read a scenario's active strongholds/allegiances, coordinates and buried treasures",
-        {{"key", intOrHex()}, {"id", intOrHex()}}, {}, object(), {{"key", 1}});
+        {{"key", intOrHex()}, {"id", intOrHex()}}, {}, scenario, {{"key", 1}});
     const auto allegianceEnum =
         options({"neutral", "allied", "alliedHq", "alliedTown", "alliedStronghold", "enemy"});
     const auto addSiteSchema = strictShape({{"townId", intOrHex()},
@@ -498,12 +507,18 @@ void registerMapOperations(AgentRegistry &registry) {
          {"setTreasure", strictShape(setTreasureProps, {"row"})},
          {"removeTreasureRow", intOrHex()},
          {"restore", type("boolean")}},
-        {}, object(),
-        {{"key", 1}, {"siteAllegiance", QJsonObject{{"row", 0}, {"allegiance", "allied"}}}});
+        {}, scenario,
+        {{"key", 1}, {"siteAllegiance", QJsonObject{{"row", 1}, {"allegiance", "allied"}}}});
     registry.add(
         "campaign.map", mapCommands, readOnly, noPage,
         "read all 40 1-based campaign map nodes, roads, descriptions and location icons", {}, {},
-        object(), {},
+        shape({{"nodes", list(object())},
+               {"roads", list(object())},
+               {"icons", list(object())},
+               {"nodeBounds", list(number())},
+               {"roadCapacity", number()}},
+              {"nodes", "roads", "icons", "nodeBounds", "roadCapacity"}),
+        {},
         "Reads 1-based campaign map nodes (1..40), roads (1..totalRoads), descriptions and icons.");
     const auto mapNodeSchema = strictShape({{"id", intOrHex()},
                                             {"name", text()},
@@ -525,19 +540,25 @@ void registerMapOperations(AgentRegistry &registry) {
                                             {"waypoints", list(list(numVal))},
                                             {"dots", list(list(intOrHex()))}},
                                            {"id"});
-    registry.add(
-        "campaign.map.set", mapCommands, writesProject, noPage,
-        "update 1-based campaign map nodes, clear/startEmpty, or add/edit/remove roads",
-        {{"node", mapNodeSchema},
-         {"nodes", list(mapNodeSchema)},
-         {"addRoad", addRoadSchema},
-         {"addRoads", list(addRoadSchema)},
-         {"setRoad", setRoadSchema},
-         {"setRoads", list(setRoadSchema)},
-         {"removeRoad", intOrHex()},
-         {"clear", type("boolean")},
-         {"startEmpty", intOrHex()}},
-        {}, object(), {{"node", QJsonObject{{"id", 1}, {"name", "Winnea"}}}},
-        "clear:true starts an empty map at node 1. startEmpty selects the starting node. node.clear removes one unconnected node.");
+    registry.add("campaign.map.set", mapCommands, writesProject, noPage,
+                 "update 1-based campaign map nodes, clear/startEmpty, or add/edit/remove roads",
+                 {{"node", mapNodeSchema},
+                  {"nodes", list(mapNodeSchema)},
+                  {"addRoad", addRoadSchema},
+                  {"addRoads", list(addRoadSchema)},
+                  {"setRoad", setRoadSchema},
+                  {"setRoads", list(setRoadSchema)},
+                  {"removeRoad", intOrHex()},
+                  {"clear", type("boolean")},
+                  {"startEmpty", intOrHex()}},
+                 {},
+                 shape({{"updated", type("boolean")},
+                        {"addedRoadId", number()},
+                        {"addedRoadIds", list(number())},
+                        {"totalRoads", number()}},
+                       {"updated", "addedRoadId", "addedRoadIds", "totalRoads"}),
+                 {{"node", QJsonObject{{"id", 1}, {"name", "Winnea"}}}},
+                 "clear:true starts an empty map at node 1. startEmpty selects the starting node. "
+                 "node.clear removes one unconnected node.");
 }
 } // namespace lordly

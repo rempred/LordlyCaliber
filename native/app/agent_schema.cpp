@@ -93,6 +93,9 @@ void AgentRegistry::add(const QString &op, AgentHandler *handler, AgentEffects e
     auto reply = response;
     if (pagination.supportsPage()) {
         auto items = response["type"] == "array" ? response : list();
+        const auto collection = response["properties"].toObject()[pagination.collection].toObject();
+        if (collection["type"] == "array")
+            items = collection;
         // A union can contain multiple list shapes. Preserve their item schemas.
         QJsonArray variants;
         for (const auto &variant : response["anyOf"].toArray())

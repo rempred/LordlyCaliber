@@ -1,5 +1,6 @@
 #include "app/agent_schema.h"
 #include "app/agent_workspace.h"
+#include "engine/rom.h"
 
 namespace lordly {
 const QMap<QString, WorkspaceOperation> &workspaceOperations() {
@@ -8,6 +9,8 @@ const QMap<QString, WorkspaceOperation> &workspaceOperations() {
         QMap<QString, WorkspaceOperation> ops;
         auto add = [&](WorkspaceOp op, const QString &name, QJsonObject fields = {},
                        QStringList required = {}) {
+            if (ops.contains(name))
+                throw Error("Duplicate workspace operation registration: " + name);
             fields["op"] = QJsonObject{{"const", name}};
             required.prepend("op");
             ops.insert(name, {op, strictShape(fields, required)});

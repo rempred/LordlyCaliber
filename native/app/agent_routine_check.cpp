@@ -477,11 +477,12 @@ QJsonObject agentRoutineCheckSchema() {
     const auto sample = QJsonDocument::fromJson(R"json({
       "op":"routine.check", "useProjectBuild":true,
       "entry":{"symbol":"battle_set_result_phase"},
-      "placements":["resource-loader-00213b10","expansionPak"],
-      "budget":100000,
-      "cases":[{"name":"centurion-count", "registers":{"a0":"0x80020000"},
-        "memory":[{"address":"0x80020000","hex":"00000019","writable":true}],
-        "observe":[{"name":"counter","address":"0x80020000","type":"u32"}]}]
+      "cases":[{"name":"start-phase-four","registers":{"a0":4},
+        "memory":[{"address":"0x801ce8bc","hex":"80020000"},
+                  {"address":"0x80026044","hex":"0000000000000019","writable":true}],
+        "observe":[{"name":"phase","address":"0x80026044","type":"u8"},
+                   {"name":"timer","address":"0x80026048","type":"u32"}],
+        "expectOriginal":{"phase":4,"timer":0},"expectCandidate":{"phase":4,"timer":0}}]
     })json")
                             .object();
     return {

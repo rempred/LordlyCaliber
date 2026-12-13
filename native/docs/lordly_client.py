@@ -4,10 +4,13 @@ Import Client in an agent's own script, or run this file with --help.
 Commands travel through a UTF-8 file, never through shell interpolation.
 """
 import argparse
+from collections import deque
 import json
 from pathlib import Path
+from queue import Empty, Queue
 import subprocess
 import tempfile
+from threading import Thread
 
 
 class CliError(RuntimeError):
@@ -22,7 +25,8 @@ class CliError(RuntimeError):
 class WorkspaceSession:
     """Interactive JSON-Lines session for `LordlyCaliber-cli --workspace -`."""
 
-    def __init__(self, cli, rom, project=None, settings_dir=None, tools=None, library=None):
+    def __init__(self, cli, rom, project=None, settings_dir=None, tools=None, library=None,
+                 timeout=300):
         args = [str(cli), "--rom", str(rom), "--workspace", "-"]
         if project is not None:
             args.extend(["--project", str(project)])
@@ -32,44 +36,84 @@ class WorkspaceSession:
             args.extend(["--tools", str(tools)])
         if library is not None:
             args.extend(["--library", str(library)])
+        self._timeout = timeout
+        self._errors = deque(maxlen=32)
+        self._requests = Queue()
+        self._responses = Queue()
         self._proc = subprocess.Popen(
-            args,
-            stdin=subprocess.PIPE,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
-            text=True,
-            encoding="utf-8",
-            bufsize=1,
+            args, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+            text=True, encoding="utf-8", errors="replace", bufsize=1,
         )
-        line = self._proc.stdout.readline()
-        if not line:
-            err = self._proc.stderr.read().strip()
-            rc = self._proc.wait()
-            raise CliError(err or f"Workspace exited immediately (code {rc})", returncode=rc)
-        self.ready = json.loads(line.lstrip("\ufeff"))
+        self._stderr = Thread(target=self._drain_errors, daemon=True)
+        self._worker = Thread(target=self._exchange, daemon=True)
+        self._stderr.start()
+        self._worker.start()
+        try:
+            self.ready = self._receive("startup")
+        except BaseException:
+            self.close()
+            raise
+
+    def _drain_errors(self):
+        # Bound even a diagnostic stream with no newlines.
+        with self._proc.stderr as stream:
+            for chunk in iter(lambda: stream.readline(4096), ""):
+                self._errors.append(chunk)
+
+    def _exchange(self):
+        # Keep both the pipe write and the reply read inside the request deadline.
+        try:
+            with self._proc.stdin as writer, self._proc.stdout as reader:
+                while line := reader.readline():
+                    self._responses.put(line)
+                    request = self._requests.get()
+                    if request is None:
+                        return
+                    writer.write(request)
+                    writer.flush()
+        except OSError as error:
+            self._errors.append(str(error))
+        finally:
+            self._responses.put(None)
+
+    def _receive(self, operation):
+        try:
+            line = self._responses.get(timeout=self._timeout)
+        except Empty as error:
+            # A late reply cannot safely be paired with the next request.
+            self._proc.kill()
+            self.close()
+            detail = "".join(self._errors).strip()
+            raise CliError(f"Workspace {operation} timed out after {self._timeout} seconds"
+                           + (f": {detail}" if detail else "")) from error
+        if line is None:
+            self.close()
+            rc = self._proc.returncode
+            detail = "".join(self._errors).strip()
+            raise CliError(detail or f"Workspace closed during {operation} (code {rc})",
+                           returncode=rc)
+        return json.loads(line.lstrip("\ufeff"))
 
     def send(self, command, *, check=True):
         if not isinstance(command, dict):
             raise TypeError("workspace command must be a dict")
-        self._proc.stdin.write(json.dumps(command, ensure_ascii=False) + "\n")
-        self._proc.stdin.flush()
-        line = self._proc.stdout.readline()
-        if not line:
-            err = self._proc.stderr.read().strip()
-            rc = self._proc.wait()
-            raise CliError(err or f"Workspace closed unexpectedly (code {rc})", returncode=rc)
-        reply = json.loads(line)
+        if self._proc.poll() is not None:
+            raise CliError("Workspace is closed", returncode=self._proc.returncode)
+        self._requests.put(json.dumps(command, ensure_ascii=False) + "\n")
+        reply = self._receive(command.get("op", "request"))
         if check and not reply.get("ok", False):
             raise CliError(reply.get("error", "Workspace command failed"), report=reply)
         return reply
 
     def close(self):
-        if self._proc.poll() is None:
-            try:
-                self._proc.stdin.close()
-            except OSError:
-                pass
-            self._proc.wait(timeout=30)
+        self._requests.put(None)
+        try:
+            self._proc.wait(timeout=self._timeout)
+        except subprocess.TimeoutExpired:
+            self._proc.kill()
+            self._proc.wait()
+        self._worker.join(timeout=1)
+        self._stderr.join(timeout=1)
 
     def __enter__(self):
         return self
@@ -89,7 +133,8 @@ class Client:
 
     def _run_flag(self, *flags, parse_json=False):
         args = [str(self.cli)]
-        if self.library is not None and flags and flags[0] in ("--guide", "--systems", "--system", "--extract-sources"):
+        if self.library is not None and any(
+                flag in flags for flag in ("--guide", "--systems", "--system", "--extract-sources")):
             args.extend(["--library", str(self.library)])
         args.extend(map(str, flags))
         proc = subprocess.run(
@@ -130,7 +175,7 @@ class Client:
             raise ValueError("Client.rom is required for workspace()")
         return WorkspaceSession(
             self.cli, self.rom, project=self.project, settings_dir=settings_dir,
-            tools=self.tools, library=self.library
+            tools=self.tools, library=self.library, timeout=self.timeout
         )
 
     def read_batch(self, commands, *, report=None, extra_args=()):

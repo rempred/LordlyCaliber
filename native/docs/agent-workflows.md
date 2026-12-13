@@ -23,6 +23,22 @@ Build and verify custom gameplay content in one clean sequence:
    - Run `{"op": "issues"}` and fix any warnings, then export with `--save-project MyMod.lcproject --output TestROM\OgreBattle64.v64`.
    - Stage a ready-to-play `.sra` battery save using `save.edit` (`newArmy: true`, `createSquad`, `setTableValue` on `equipment`) + `playtest.seed` (`mission` or `choice`, `outputSave`), then cold-boot the exported ROM.
 
+### Consumable models and campaign setup
+
+Read `{"op":"consumables.effects","ids":[1,11,16]}` before changing the effect. Check `modelKey` and `sharedItemIds` to see which items share a model. A fixed amount takes `magnitude`. A range takes both `minimum` and `maximum`. Use integer values and choose one shape.
+
+```json
+[
+  {"op":"consumable.effect.set","id":1,"model":{"magnitude":150}},
+  {"op":"consumable.effect.set","id":16,"model":{"minimum":3,"maximum":7}},
+  {"op":"consumables.effects","ids":[1,11,16]}
+]
+```
+
+Heal Leaf should now report 150. Items 11 and 16 should both report the range 3 through 7. Save to a project and repeat the read after reopening.
+
+Read `{"op":"campaign.setup"}`. On an uninitialized project, use `{"op":"campaign.setup.set","initialize":true,"location":1,"goth":5000}` only when you intend to replace active squads, deployments, story handlers and bindings. Read the setup again and check `initialized` and `goth`. Later updates such as `{"op":"campaign.setup.set","goth":6000}` preserve the existing setup.
+
 ## Recipe 2: Cutscene Authoring and Visual Verification
 
 1. **Clone or create a cutscene:** `create` (`kind: "scenes"`, cloning a retail scene or starting blank) and inspect with `{"op": "scene", "selector": ..., "includeActions": true}`.
@@ -37,7 +53,12 @@ Build and verify custom gameplay content in one clean sequence:
 
 ## Recipe 3: Scenario Events and Squad Wiring
 
-1. **Check the `event.set` wrapper shape:** Pass `"trees": {"row": 4, "trees": [...]}` (the `row` lives inside `trees`, not at the top level), and always include an explicit `"else": []` array on every `"if"` node. See `--system scenario-events --section "CLI"`.
+1. **Choose one `event.set` form.** Read `{"op":"events","row":4}` and keep the trees you want to preserve. With a list called `trees`, these Python requests are equivalent.
+   ```python
+   nested = {"op": "event.set", "trees": {"row": 4, "trees": trees}}
+   top_level = {"op": "event.set", "row": 4, "trees": trees}
+   ```
+   Supply `id` and `name` for each tree. An `if` node may omit `else` when the false branch is empty. Use `{"op":"event.check","row":4,"group":2,"state":{"targetTown":1,"chaos":60}}` to inspect the resulting trace and diagnostics.
 2. **Adding custom enemy squads and recruit templates:**
    - Add new `enemydat` template rows (`556+`) with `scenario.set` `addSquadTemplateRow`; `event.set` `recruit` accepts both retail and newly added custom template IDs.
    - In `scenario.set` `squad` / `addSquad`, use `"allied": true` for allied squads (omitting it defaults to enemy).

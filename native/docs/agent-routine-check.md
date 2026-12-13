@@ -14,7 +14,7 @@ Run `LordlyCaliber-cli.exe --schema-op routine.check` for the full JSON schema.
    - Or pass explicit `{"offset": "0x...", "address": "0x80...", "size": 64}` (normalized `.z64` ROM offset + runtime KSEG0 RAM address).
 3. **One-line overlay & Expansion Pak mounting (`placements`):**
    - Pass `"placements": ["cold-boot-loader-00040e80", "resource-loader-00213b10", "expansionPak"]` to mount entire named ROM placements from `rom-index.json`, `"expansionPak"` (`0x80500000+` payload + writable `.bss`), or `"classRuntime"` (`0x80243db0+` relocated class data).
-   - Overlaps between `entry`, `mappings`, and `placements` are coalesced automatically—never causing `Overlapping fixture regions` errors.
+   - Compatible mappings from `entry`, `mappings` and `placements` are coalesced. Declare writable runtime memory separately.
 4. **Full MIPS III single & double FPU support:**
    - COP1 instructions (`lwc1`, `swc1`, `ldc1`, `sdc1`, `mfc1`, `mtc1`, `bc1f`/`bc1t`/`bc1fl`/`bc1tl`, single/double `add`/`sub`/`mul`/`div`/`sqrt`/`abs`/`mov`/`neg`/`trunc.w`/`cvt.s`/`cvt.d`/`c.eq`/`c.lt`/`c.le`) are enabled by default! (Pass `"strictIntegerOnly": true` only if you want FPU opcodes rejected.)
    - Initialize FPRs per case with `"floatRegisters": {"f12": 1.5, "f14": "0x3f800000"}`.
@@ -24,15 +24,18 @@ Run `LordlyCaliber-cli.exe --schema-op routine.check` for the full JSON schema.
    - Explicit `stubs` (`[{"address": "0x801e14c0", "name": "rng", "registers": {"v0": 3}, "floatRegisters": {"f0": 1.0}}]`) intercept execution at `pc == address` **even when that callee lies inside a mounted read-only ROM placement**, recording overridden addresses in `stubbedMountedAddresses`.
    - Pass `"allowStubDifferences": true` on a case when your patched candidate intentionally calls different helpers than retail.
 6. **Prefix testing (`stopAddress`) & mid-routine `watchpoints`:**
-   - Pass `"stopAddress": "0x801efc54"` (top-level or per-case) to stop execution cleanly via `callUntil` when `pc` reaches a target branch/join point—ideal for testing the prefix of a huge orchestrator without mocking every downstream subsystem!
+   - Set `stopAddress` globally or per case to a nonzero, word-aligned address. The case value overrides the global value. Both runs must reach that PC. If either run returns first or never reaches it, the comparison reports `passed: false` and `conclusive: false`. Check each run's `stoppedAtAddress` and the case failures.
    - Pass `"watchpoints": [{"address": "0x801d2040", "name": "loopBody", "registers": ["a0", "v0", "f0"]}]` to capture register snapshots mid-execution in `watchpointHits`.
 7. **Return-register (`v0`) & intentional writable-memory differences:**
-   - `v0` is observed automatically **unless** you explicitly declare an `observe` entry targeting integer register `v0` (e.g., `{"name": "damage", "register": "v0"}`), so aliasing `v0` never creates a duplicate `"v0"` observation.
+   - The integer return register `v0` is built in. The name `v0` is reserved and cannot be shadowed by an `observe` entry, even one that reads memory or another register. Use `"allowDifferences":["v0"]` with `"expectOriginal":{"v0":0}` and `"expectCandidate":{"v0":1}` for an intentional change from 0 to 1.
+   - An explicit alias such as `{"name":"damage","register":"v0"}` reports the register under `damage`. Use the alias in expectations and allowed differences. The report omits the duplicate default observation.
    - To approve an intentional difference in a writable memory region, supply **both** `"allowMemoryDifferences": [{"address": "0x...", "size": N}]` **and** a covering typed memory entry in `"observe"` (e.g., `{"name": "clamped", "address": "0x...", "type": "u8"}`) that is also listed in `"allowDifferences"`, `"expectOriginal"`, and `"expectCandidate"`.
 
 ---
 
-## Example: verifying an FPU + Expansion Pak routine in memory
+## Example of a battle phase change
+
+The retail routine loads the scene pointer from `0x801ce8bc`. This case points it at `0x80020000`, sets the phase timer to 25 and requests phase 4. Both images must write phase 4 at offset `0x6044` and clear the timer at offset `0x6048`.
 
 ```json
 [
@@ -40,25 +43,22 @@ Run `LordlyCaliber-cli.exe --schema-op routine.check` for the full JSON schema.
     "op": "routine.check",
     "useProjectBuild": true,
     "entry": {"symbol": "battle_set_result_phase"},
-    "placements": ["resource-loader-00213b10", "expansionPak"],
-    "stubs": [
-      {"address": "0x8009c7cc", "name": "rand", "registers": {"v0": 0}}
-    ],
-    "cases": [
-      {
-        "name": "centurion-leader-check",
-        "registers": {"a0": "0x80020000"},
-        "memory": [
-          {"address": "0x80020000", "size": 256, "writable": true}
-        ],
-        "observe": [
-          {"name": "outWord", "address": "0x80020000", "type": "u32"}
-        ],
-        "allowStubDifferences": true
-      }
-    ]
+    "cases": [{
+      "name": "start-phase-four",
+      "registers": {"a0": 4},
+      "memory": [
+        {"address": "0x801ce8bc", "hex": "80020000"},
+        {"address": "0x80026044", "hex": "0000000000000019", "writable": true}
+      ],
+      "observe": [
+        {"name": "phase", "address": "0x80026044", "type": "u8"},
+        {"name": "timer", "address": "0x80026048", "type": "u32"}
+      ],
+      "expectOriginal": {"phase": 4, "timer": 0},
+      "expectCandidate": {"phase": 4, "timer": 0}
+    }]
   }
 ]
 ```
 
-Always check both `"conclusive": true` and `"passed": true`, and follow isolated `routine.check` passes with a real exported-ROM playtest (`save.edit` + `playtest.seed`).
+Check both `conclusive: true` and `passed: true`. Follow isolated routine checks with a playtest of the exported ROM.

@@ -466,7 +466,7 @@ void registerPatchOperations(AgentRegistry &registry) {
     registry.add("patch.put", editPatch, writesProject, noPage,
                  "install or update a C, assembly, or byte-aligned hex/data/LHA/LZSS/romTail patch",
                  {{"patch", patchSchema()}}, {"patch"}, text(),
-                 {{"patch", QJsonObject{{"id", "my_ext"},
+                 {{"patch", QJsonObject{{"id", "my_patch"},
                                         {"allocation", "expansionPak"},
                                         {"language", "c"},
                                         {"source", "int my_helper(int x) { return x + 1; }\n"}}}});

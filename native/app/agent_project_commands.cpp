@@ -237,13 +237,14 @@ void registerProjectOperations(AgentRegistry &registry) {
                  {{"name", text()}}, {"name"}, object(), {{"name", "shops"}},
                  "Prefer structured operations (attacks, promotions, shops, world.towns, scenario, "
                  "dialogue, rules, etc.) before reading/writing raw desktop domain models.");
-    registry.add(
-        "domain.set", projectDomain, writesProject, noPage,
-        "name and value object; apply the desktop domain validator",
-        {{"name", text()}, {"value", object()}, {"replace", type("boolean")}}, {"name", "value"},
-        text(), {{"name", "shops"}, {"value", QJsonObject{}}},
-        "Example is structural. For campaignMap and categoryIcons, omitted top-level sections "
-        "are preserved unless replace:true.");
+    registry.add("domain.set", projectDomain, writesProject, noPage,
+                 "name and value object; apply the desktop domain validator",
+                 {{"name", text()}, {"value", object()}, {"replace", type("boolean")}},
+                 {"name", "value"}, text(),
+                 {{"name", "campaignMap"},
+                  {"value", QJsonObject{{"names", QJsonObject{{"1", "North Canyon"}}}}}},
+                 "For campaignMap and categoryIcons, omitted top-level sections "
+                 "are preserved unless replace:true.");
 
     // References & issues
     registry.add(
@@ -267,8 +268,15 @@ void registerProjectOperations(AgentRegistry &registry) {
     registry.add(
         "apply", applyManifest, writesProject, noPage,
         "manifest object containing a complete native project; uses the desktop project loader",
-        {{"manifest", object()}}, {"manifest"}, type("boolean"), {{"manifest", QJsonObject{}}},
-        "Structural example only: manifest must be the full native document returned by manifest.");
+        {{"manifest", object()}}, {"manifest"}, type("boolean"),
+        {{"manifest",
+          QJsonObject{
+              {"format", "LordlyCaliberProject"},
+              {"version", 1},
+              {"sourceSha256", "571e83396bc81e70da4c0a20313d82dbd7dfe685f2c37418c8e27f927e2cc67a"},
+              {"records", QJsonObject{}}}}},
+        "This minimal US Rev 0 project resets edits. To keep existing data, edit the complete "
+        "document returned by manifest for your ROM.");
     registry.add("changes", changes, readsHistory, arrayPage,
                  "human-readable or structured/pageable project changes",
                  {{"structured", type("boolean")}, {"area", text()}, {"query", text()}}, {},

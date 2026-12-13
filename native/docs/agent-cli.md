@@ -22,7 +22,7 @@ Run `LordlyCaliber-cli` with no arguments for a short introduction, `--guide` to
 | **Global rules, XP scale, clock, status strength & leader affinity** | `rules` | `rules.set` (`experienceScalePercent`, `gameRules`, `leaderAffinity`) |
 | **Shops & town shop assignments** | `shops`, `world.towns` (`unusedOnly: true`), `--system shops` | `shop.set` (`equipment`, `consumables`, `assignTownId`), `create` (`kind: "shops"`) |
 | **World strongholds, custom scenario POIs & buried treasures** | `world.towns`, `world.scenario`, `--system world-resources` | `world.town.set`, `world.scenario.set` (`siteAllegiance`, `addSite`/`addSites`, `setSite`, `removeSiteRow`, `addTreasure`, `setTreasure`) |
-| **Campaign world map (`1..40` nodes, roads & icons) & New Campaign setup** | `--system campaign-world-map`, `campaign.map`, `campaign.setup`, `artwork.export` (`campaignMapPreview`) | `campaign.map.set` (`node`/`nodes`, `addRoad`/`setRoad` with `waypoints`, `clear`, `startEmpty`), `campaign.setup.set` (`location`, `goth`, `chaos`, `armies`) |
+| **Campaign world map (`1..40` nodes, roads & icons) & New Campaign setup** | `--system campaign-world-map`, `campaign.map`, `campaign.setup`, `artwork.export` (`campaignMapPreview`) | `campaign.map.set` (`node`/`nodes`, `addRoad`/`setRoad` with `waypoints`, `clear`, `startEmpty`), `campaign.setup.set` (`initialize: true` on first use, `location`, `goth`, `chaos`, `armies`) |
 | **Scenarios (`mode: "exact" \| "mapOnly" \| "blank"`), squads, 3x3 formations & AI routes** | `scenarios`, `scenario`, `route.check`, `--system scenario-resources` | `create` (`kind: "scenarios"`), `scenario.set` (`addSquad`/`addSquads`, `squad`/`squads`, `addSquadTemplateRow`), `route.check` |
 | **Neutral encounters & training opponents** | `encounters`, `training` | `encounter.set`, `training.set` |
 | **Battlefield terrain (`1..14`, city paving `32..35`, erase `255`), boundaries, peaks & city props (`0..359` deg)** | `battlefield` (`includeCityAssets: true`), `artwork.export` (`battlefieldPreview`), `--system battlefield-maps --toc` | `battlefield.set` (`paint`/`paints`, `moveSite`, `boundary`, `addPeak`, `placeCity`/`placeCities`, `moveCity`) |
@@ -40,8 +40,23 @@ Run `LordlyCaliber-cli` with no arguments for a short introduction, `--guide` to
 2. **Project mutations require a destination or check flag.** Any batch that modifies project state fails unless you pass `--save-project PATH`, `--output PATH`, `--build-plan`, or `--build-dir FOLDER`. (`save.edit` and `playtest.seed` write standalone `.sra` files directly and do not mutate the project.)
 3. **Avoid inline JSON in Windows PowerShell.** PowerShell strips inner double quotes when forwarding arguments to native executables. Always write commands to a file and pass `--commands path/to/commands.json`, pipe to `--commands -`, or use `reference/lordly_client.py`. Wrap even a single operation in a JSON array `[...]`.
 4. **Stay context-safe when reading docs and schemas.** Use `--systems` to pick a topic, `--system TOPIC --toc` to preview headings and line counts of large guides, `--system TOPIC --section HEADING` to pull only the section you need, and `--schema-op OP` instead of dumping the full `--schema`.
-5. **Unknown parameters are rejected immediately.** Every operation enforces `additionalProperties: false` against `--schema-op OP`. Hexadecimal strings (`"0x80193bc0"`) and integers are accepted interchangeably.
+5. **Validate against the selected operation.** Check nested object keys, list entries, required fields, scalar types, alternatives and bounds. A string such as `"0x1000"` works for `extension.options.requiredBytes` and other `intOrHex` fields. Ordinary integer fields such as `page.limit` require a JSON number. Use JSON booleans for flags.
 6. **Prefer structured operations first, then in-place or Expansion Pak C/ASM.** Never raw-hex-edit over regions managed by editor descriptors; export updates all descriptors and recalculates the CIC-6102 CRC automatically.
+
+### Requests, results and files
+
+`--schema` lists **105 structured operations** in `operations` and **27 workspace operations** in `workspaceOperations`. For a structured request, start with `--schema-op records` or the operation of interest. Its `example` is one command. Put it in an array for `--commands`. Validate each `results` value against `response`. For operations with `supportsPage: true`, add `"page": {"start": 0, "limit": 20}` to get `start`, `total` and `items`.
+
+The default batch validates every request recursively before executing the first command. A failure identifies the command and field. `--read-batch` accepts independent reads without file output and returns an `ok` flag and either `result` or `error` per row. Use a normal batch for any project mutation, save edit or file destination.
+
+Keep outputs separate from the ROM, command file, project input and referenced input files. The CLI rejects collisions between the report, ROM export and project destination. An explicit `--save-project` may update the open project. Staged outputs such as PNGs and saves reject duplicate destinations. A later command can read a newly staged save before it appears on disk. Command failure discards pending writes. The CLI prepares all staged files before publishing them, then replaces each file atomically. An operating system failure during the final replacements can leave earlier files committed.
+
+### Choosing edit options
+
+- Read `campaign.setup` first. When `initialized` is false, the first write requires `{"op":"campaign.setup.set","initialize":true,"location":1,"goth":5000}`. Initialization replaces active squads, deployments, story handlers and event bindings. Omit `initialize` for subsequent changes.
+- For `save.inspect` and `save.edit`, choose at most one source from `file`, `army` and `newArmy: true`. In `save.edit`, `toReserve.member` and `setSquad.leader` take non-leader squad slots `1..4`. Character IDs select a different kind of record. The save file's `slot` is a separate field.
+- The CLI rejects conflicting selectors. Choose one of `motion` and `attack` for an animation, one of `id` and `patch` for `patch.check`, and one of `candidateRom` and `useProjectBuild: true` for `routine.check`. Keep `scene.set` restoration separate from edits.
+- Inspect `combat.loop` before changing an ending. For class 8 on the player side, retail sequence 22 is editable. `combat.loop.set` makes a private copy when the ending changes. Scripted sequences retain their own controls.
 
 ---
 
@@ -90,7 +105,7 @@ report = client.request(
 
 - **Headless verification & `--workspace`:** Run `scene.check` (reports `stopCategory` alongside `status`), `effect.check`, `route.check`, and `routine.check` directly in `--commands`. For visual UI or cutscene Stage capture, run `LordlyCaliber-cli --rom <rom> [--project <project>] --workspace -`: Stage preview supports `cutsceneScenes` selection by text or row, synchronous `set` on `scenePosition`, batched `activate` on `sceneStep` with `"count"`, and `pointer` `"action": "click"` to advance `@p` dialogue prompts.
 
----
+`Client(..., timeout=seconds)` limits workspace startup and each request. A timeout raises `CliError` and closes the session so a late reply cannot be mistaken for another command. Recent stderr diagnostics are retained even while the client waits for JSON.
 
 ## Tracing game code & low-level ROM work
 
@@ -102,7 +117,22 @@ report = client.request(
 
 For a KMC producer with several functions, pass the member name or its legacy alias in `patch.owner` or `patch.target`. Supply just the replacement C function and its declarations. The entry defaults to the canonical name. In-place patches use the verified member extent. With `allocation: "expansionPak"`, a named replacement installs an entry jump automatically. Unnamed modules still need an explicit hook. IDO imports are available for inspection.
 
-Use `--schema-op workspace` for the operation list and `--schema-op workspace.set` for a single request. After `navigate`, send `{"op":"inspect"}` and read `result.selection`. The Trigger Board reports the row, trigger index, group, rule path and instruction. Stage reports the native scene key or authored ID, action, command word, position and whether selection can change. Workspace `export` applies valid drafts before building and returns an error if any edit cannot be resolved.
+Look up a workspace request with `--schema-op workspace.set`. Send `{"op":"set","name":"scenePosition","value":120,"autoAdvance":false,"readBack":true}` to seek to update 120 and return the control state. For editable fields, `commit` defaults to true. Set it to false to leave a draft. The workspace operation `set` addresses a control by name or ID. The structured operation `set` edits table records.
+
+A vetoed tab change, selection or Stage seek returns `ok: false`. Resolve the draft and inspect the actual selection before continuing. After `navigate`, send `{"op":"inspect"}` and read `result.selection`. Workspace `export` applies valid pending edits before taking its build snapshot. An unresolved edit blocks the export. Close modal dialogs before `save` or `export`.
+
+## Wave 6.5 verification recipe
+
+Use a clean US Rev 0 copy and the N64 tools. Run the Release `native_agent_cli` test, `agent_cli.py`, `agent_activity.py` and `agent-patch-example.py` in fresh output directories. For an unpackaged Release build, pass the Qt prefix to `agent_activity.py --qt`. This enables the offscreen platform and stages the guide temporarily if the build lacks a reference directory.
+
+The suite supplies `portrait.png` (40 by 48), `hero.png`, `hit_0.png`, `hit_1.png` and `partisan.png` (16 by 16) and a temporary destination for `playtest.sra`. Run `create` before `delete`, `sprite.import` before `sprite.export` and `patch.put` before checking, disabling or removing `my_patch`. The save examples use `newArmy: true`.
+
+| Input | Expected behavior | Observed |
+| --- | --- | --- |
+| Published requests and the fixtures listed here | All 105 results and every supported page match the advertised schemas. Malformed nested requests fail before execution. | 105 examples and 36 paged requests passed both the native validator and an independent Draft 2020-12 check. No skips. |
+| Class 8 player sequence 22, a scripted track and a saved project | Inspection leaves the retail project unchanged. A loop edit persists after reopening. Scripted tracks reject the edit. | Sequence 22 changed from play once to loop. The reopened project retained it, Heal Leaf at 150, the XP scale, map name and terrain edit. Sequence 5 rejected the edit. |
+| Custom library, noisy workspace and a stalled reply | Extraction uses the selected library. Diagnostics drain while replies arrive. A stalled call times out. | The client rejected an empty library and extracted 1,208 files from the selected library. It drained over 1 MiB per reply and enforced both startup and request timeouts. |
+| Actor identity and roster scan members in shared C files | Both patches fit, the exported instructions match and the five predicate cases pass. | The disabled baseline matched byte for byte. Five predicate cases passed. The no-match scan visited 100 retail rows and 50 patched rows. Gameplay was outside this check. |
 
 ## Wave 6.3 verification recipe
 

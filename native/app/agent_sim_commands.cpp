@@ -373,7 +373,7 @@ void registerSimulationOperations(AgentRegistry &registry) {
          {"useLaunchPlan", type("boolean")},
          {"storyFlags",
           QJsonObject{{"type", "object"}, {"additionalProperties", type("boolean")}}}},
-        {}, object(), {{"selector", 12}},
+        {}, object(), {{"selector", 150}},
         "Headless ScenePlayback verification on a cutscene selector or SceneId.");
     registry.add("effect.check", simulate, readOnly, noPage,
                  "run headless EffectPlayer verification on a battle attack/effect ID without UI",

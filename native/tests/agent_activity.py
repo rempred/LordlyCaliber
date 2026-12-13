@@ -1,7 +1,9 @@
 """Verify CLI edits and history through the desktop changelog and all project save formats."""
 import argparse
 import base64
+from contextlib import ExitStack
 import json
+import os
 import subprocess
 import time
 from pathlib import Path
@@ -15,6 +17,12 @@ FIELD_EDIT = dict(op="set", table="classes", ids=[5, 6], values={"strBase": 301}
 PATCH = dict(id="activity_demo", owner="func_002831E0", language="asm",
              source="jr $ra\naddiu $v0,$zero,42\n")
 ADD_PATCH = {"op": "patch.put", "patch": PATCH}
+
+
+def saved_manifest(client, manifest):
+    # The in-memory manifest includes the active ROM path. Portable saves omit it.
+    assert Path(manifest["sourcePath"]) == client.rom
+    return {key: value for key, value in manifest.items() if key != "sourcePath"}
 
 
 def command_history(client, archive, folder):
@@ -45,7 +53,7 @@ def command_history(client, archive, folder):
     legacy = client.work / "Batch folder.json"
     legacy.mkdir()
     client.commands([], "--project", named, "--save-project", legacy)
-    assert json.loads((legacy / "project.json").read_text("utf8")) == reopened
+    assert json.loads((legacy / "project.json").read_text("utf8")) == saved_manifest(client, reopened)
 
     noop = client.commands([FIELD_EDIT, ADD_PATCH, HISTORY], "--project", folder,
                            "--save-project", folder)["results"][-1]
@@ -92,7 +100,7 @@ def workspace_history(client, folder, updated):
     with client.workspace("--project", folder) as ui:
         ui.call("save", path=str(named))
         assert json.loads(named.read_text("utf8"))["codePatches"][0]["source"] == PATCH["source"]
-        ui.page("Tools", "Agents")
+        ui.call("activate", name="showAgentsDialog")
         ui.call("focus", name="agentsCliPath")
         ui.call("key", name="agentsCliPath", key="Ctrl+A")
         ui.call("key", name="agentsCliPath", key="Ctrl+C")
@@ -102,7 +110,8 @@ def workspace_history(client, folder, updated):
                                encoding="utf8", cwd=client.work, env=client.env, timeout=30).stdout
         ui.call("activate", name="agentsReadGuide")
         displayed = ui.field("agentsGuideText")["text"]
-        for example in ("Knight and Berserker", "Wentinus", "assembly predicate", "byte for byte"):
+        for example in ("Pre-export and playtest checklist", "battle_count_legion_support_soldiers",
+                        "client.read_batch", "MyMod.lcproject"):
             assert example in displayed and example in guide, example
         ui.call("reject")
         assert ui.call("items", name="agentsEdits")["count"] == 3
@@ -113,21 +122,25 @@ def workspace_history(client, folder, updated):
         ui.call("select", name="projectCodePatches", index=[0])
         ui.call("key", name="projectCodePatches", key="Space")
         ui.button("OK")
-        ui.page("Tools", "Agents")
         items = ui.call("items", name="agentsEdits")["items"]
         assert any("Pending save" in row and "CLI workspace" in row for row in items), items
         for label, count in (("Undo", 3), ("Redo", 4)):
+            ui.call("reject")
             action = next(a for a in ui.call("controls", query=label)["controls"]
                           if a["type"] == "QAction" and a.get("enabled")
                           and a.get("text", "").replace("&", "").startswith(label))
             ui.call("activate", id=action["id"])
+            ui.call("activate", name="showAgentsDialog")
             items = ui.call("items", name="agentsEdits")["items"]
             assert len(items) == count
             assert any("Pending save" in row for row in items) == (label == "Redo"), items
         screenshot = ui.call("image")
-        (client.work / "tools-agents.png").write_bytes(base64.b64decode(screenshot["base64"]))
+        (client.work / "agent-activity.png").write_bytes(base64.b64decode(screenshot["base64"]))
+        ui.call("reject")
         ui.call("save", path=str(named))
+        ui.call("activate", name="showAgentsDialog")
         assert all("Pending save" not in row for row in ui.call("items", name="agentsEdits")["items"])
+        ui.call("reject")
         for path in (plain_folder, legacy, updated):
             ui.call("save", path=str(path))
 
@@ -139,7 +152,8 @@ def workspace_history(client, folder, updated):
     with zipfile.ZipFile(updated) as zf:
         assert "project.json" in zf.namelist()
     for path in (named, plain_folder, legacy, updated):
-        assert client.commands([{"op": "manifest"}], "--project", path)["results"][0] == manifest
+        reopened = client.commands([{"op": "manifest"}], "--project", path)["results"][0]
+        assert saved_manifest(client, reopened) == manifest
     history, changelog = client.commands([HISTORY, CHANGELOG], "--project", updated)["results"]
     assert len(history) == 4 and history[0]["source"] == "CLI workspace"
     assert "Disabled" in history[0]["description"] and "Disabled" in changelog
@@ -152,7 +166,7 @@ def protect_command_files(client):
         ("--commands", "[]", "overlaps the command file"),
         ("--report", "prior report", "distinct project, report and ROM destinations"),
         ("--workspace", json.dumps({"op": "save", "path": str(path)}),
-         "overlaps the workspace command file"),
+         "separate from protected inputs"),
     ):
         path.write_text(contents, encoding="utf8")
         args = [str(client.cli), "--rom", str(client.rom), option, str(path)]
@@ -186,8 +200,9 @@ def later_changes(client, folder, manifest):
     changed.write_text(json.dumps(manual), encoding="utf8")
     resaved = client.work / "Resaved legacy.lcproject"
     with client.workspace("--project", changed) as ui:
-        ui.page("Tools", "Agents")
+        ui.call("activate", name="showAgentsDialog")
         assert any("Origin unrecorded" in r for r in ui.call("items", name="agentsEdits")["items"])
+        ui.call("reject")
         ui.call("save", path=str(resaved))
     history, data = client.commands([HISTORY, {"op": "manifest"}], "--project", resaved)["results"]
     assert history == [] and data["codePatches"][0]["source"] == PATCH["source"]
@@ -197,11 +212,25 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ("cli", "rom", "work"):
         parser.add_argument("--" + name, type=Path, required=True)
+    parser.add_argument("--qt", type=Path, help="Qt prefix for testing an unpackaged build")
     args = parser.parse_args()
     client = Portable(args.cli, args.rom, args.work)
+    if args.qt:
+        client.env["PATH"] = str(args.qt / "bin") + os.pathsep + client.env["PATH"]
+        client.env["QT_PLUGIN_PATH"] = str(args.qt / "plugins")
+        client.env["QT_QPA_PLATFORM"] = "offscreen"
     folder = client.work / "Project folder"
     manifest = command_history(client, client.work / "First agent edits.lcproject", folder)
-    workspace_history(client, folder, client.work / "Workspace edits.lcproject")
+    with ExitStack() as fixtures:
+        # Unpackaged builds need the same adjacent guide that the desktop dialog opens.
+        reference = client.cli.parent / "reference"
+        if args.qt and not reference.exists():
+            reference.mkdir()
+            fixtures.callback(reference.rmdir)
+            guide = reference / "agent-cli.md"
+            guide.write_bytes((Path(__file__).resolve().parents[1] / "docs" / guide.name).read_bytes())
+            fixtures.callback(guide.unlink)
+        workspace_history(client, folder, client.work / "Workspace edits.lcproject")
     protect_command_files(client)
     later_changes(client, folder, manifest)
     print("Verified copying the CLI path, desktop and terminal examples, saved changelog, patch source, Undo/Redo, repeated saves, "

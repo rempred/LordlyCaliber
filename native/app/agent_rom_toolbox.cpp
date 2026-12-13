@@ -449,6 +449,24 @@ void registerToolboxOperations(AgentRegistry &registry) {
     const AgentPagination rowWindow{AgentPagination::Window, "rows"};
     const AgentPagination spanWindow{AgentPagination::Window, "spans"};
     const AgentPagination mapPage{AgentPagination::RomMap, "items"};
+    const auto sliceResponse = [](QJsonObject fields) {
+        fields["offset"] = number();
+        fields["offsetHex"] = text();
+        fields["source"] = text();
+        fields["size"] = number();
+        fields["sha256"] = text();
+        fields["base64"] = text();
+        fields["hex"] = text();
+        const auto required = fields.keys();
+        fields["rows"] = list(
+            shape({{"row", number()}, {"offset", number()}, {"hex", text()}, {"fields", object()}},
+                  {"row", "offset", "hex"}));
+        fields["stride"] = number();
+        fields["rowOffset"] = number();
+        fields["totalRows"] = number();
+        fields["truncated"] = type("boolean");
+        return shape(fields, required);
+    };
 
     const auto sliceSchemaItem =
         strictShape({{"name", text()},
@@ -468,7 +486,7 @@ void registerToolboxOperations(AgentRegistry &registry) {
          {"count", intOrHex()},
          {"rowOffset", intOrHex()},
          {"schema", list(sliceSchemaItem)}},
-        {"offset", "size"}, object(), {{"offset", "0x645cc"}, {"size", 36}, {"stride", 12}},
+        {"offset", "size"}, sliceResponse({}), {{"offset", "0x645cc"}, {"size", 36}, {"stride", 12}},
         "Offsets refer to normalized z64 ROM byte order. Returns hex, base64, and optional typed "
         "struct rows. With count, rowOffset or page alone, each row is one byte.");
     registry.add(
@@ -482,7 +500,10 @@ void registerToolboxOperations(AgentRegistry &registry) {
          {"count", intOrHex()},
          {"rowOffset", intOrHex()},
          {"schema", list(sliceSchemaItem)}},
-        {"offset"}, object(), {{"offset", "0x23cdece"}},
+        {"offset"},
+        sliceResponse(
+            {{"compressedBytes", number()}, {"slotSize", number()}, {"slackBytes", number()}}),
+        {{"offset", "0x2378854"}, {"size", 6408}},
         "Decodes an OB64 Resource LZSS container ([u32 payloadSize, u32 decodedSize, lzss...]).");
 
     registry.add("assets", assets, readOnly, arrayPage,
@@ -498,7 +519,13 @@ void registerToolboxOperations(AgentRegistry &registry) {
                   {"count", intOrHex()},
                   {"rowOffset", intOrHex()},
                   {"schema", list(sliceSchemaItem)}},
-                 {}, object(), {{"name", "last_battle_test.n64"}},
+                 {},
+                 sliceResponse({{"name", text()},
+                                {"headerSize", number()},
+                                {"storedSize", number()},
+                                {"slotSize", number()},
+                                {"compressed", type("boolean")}}),
+                 {{"name", "shopcsv.bin"}},
                  "Pass LHA archive header offset (from assets) or archive member name.");
     registry.add(
         "rom.map", romToolbox, readOnly, mapPage,
