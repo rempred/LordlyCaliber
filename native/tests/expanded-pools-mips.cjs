@@ -2,7 +2,7 @@
 // Execute the exported selector against its actual cartridge library. Protects
 // pool-stride expansion, original side choice, and custom squads in added pools.
 const fs = require("node:fs"), assert = require("node:assert/strict");
-const {Mips} = require("../../tests/lib/mips-interpreter.cjs");
+const {Mips} = require("./support/mips-interpreter.cjs");
 const f = JSON.parse(fs.readFileSync(process.argv[2])), S = f.symbols;
 const data = Buffer.from(f.data, "hex"), m = new Mips();
 m.ram = new Uint8Array(0x400000); m.load(f.address, Buffer.from(f.code, "hex"));

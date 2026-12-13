@@ -2,7 +2,7 @@
 // Original ROM instructions are the independent oracle. Optional fixture data
 // comes from the C++ models, not a second implementation of the emitters.
 const fs=require('node:fs'),assert=require('node:assert/strict');
-const {Mips}=require('../../tests/lib/mips-interpreter.cjs');
+const {Mips}=require('./support/mips-interpreter.cjs');
 const rom=fs.readFileSync(process.argv[2]); if(rom.readUInt32BE(0)===0x37804012)rom.swap16();
 const exported=process.argv[3]==='--export'?fs.readFileSync(process.argv[4]):null;
 if(exported && exported.readUInt32BE(0)===0x37804012)exported.swap16();

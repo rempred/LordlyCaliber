@@ -1,6 +1,6 @@
 #include "engine/scene_programs.h"
 #include "engine/dialogues.h"
-#include "engine/legacy_scene_arena.h"
+#include "engine/scene_program_resources.h"
 #include "engine/scene_images.h"
 #include "engine/scene_import.h"
 #include "engine/scene_actions.h"
@@ -36,13 +36,9 @@ DirectorProgram blankSceneProgram(const DirectorProgram &initial) {
 ScenePrograms ScenePrograms::load(const Rom &rom) {
     ScenePrograms result(Directors::load(rom));
     const auto placement = SceneProgramResources::placement(rom);
-    auto authored = placement ? placement->authored : QVector<AuthoredSceneBuild>{};
-    if (!placement || !placement->legacyArenaRetired)
-        if (const auto legacy = LegacySceneArena::read(rom))
-            authored += legacy->authored;
-    for (const auto &scene : authored) {
-        if (result.authored_.contains(scene.id))
-            throw Error("Native and browser scene allocations claim the same identity");
+    if (!placement)
+        return result;
+    for (const auto &scene : placement->authored) {
         const auto key = result.original_.selectors()[scene.selector];
         const auto baseline = result.original_.entries()[key];
         result.authored_[scene.id] = {scene.id, scene.name, scene.selector, baseline,

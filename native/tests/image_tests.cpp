@@ -12,8 +12,12 @@
 #include "game/director/iris.h"
 #include <bit>
 #include <QImage>
+#include <QDir>
+#include <QFile>
+#include <QFileInfo>
 #include <QJsonArray>
 #include <QJsonDocument>
+#include <QJsonObject>
 #include <QProcess>
 #include <QTemporaryDir>
 #include <QtTest>
@@ -116,7 +120,7 @@ class ImageTests : public QObject {
     void irisNativeReference() {
         const auto path=qEnvironmentVariable("LORDLY_TEST_ROM");if(path.isEmpty())QSKIP("Private ROM required");
         const auto rom=Rom::open(path);
-        QFile file(QFINDTESTDATA("../../tests/fixtures/cutscene-framebuffer.json"));QVERIFY(file.open(QIODevice::ReadOnly));
+        QFile file(QFINDTESTDATA("support/fixtures/cutscene-framebuffer.json"));QVERIFY(file.open(QIODevice::ReadOnly));
         const auto fixture=QJsonDocument::fromJson(file.readAll()).object();
         QImage image(320,240,QImage::Format_RGBA8888);image.fill(QColor(31,79,123));int snapshots=0;
         for(const auto &v:fixture["cases"].toArray()){
@@ -544,7 +548,7 @@ class ImageTests : public QObject {
                     image.height, image.width * 4, QImage::Format_RGBA8888);
         QVERIFY(view.scaled(image.width * 3, image.height * 3, Qt::KeepAspectRatio,
                             Qt::FastTransformation)
-                    .save("native-map-image.png"));
+                    .save(QDir::temp().filePath("native-map-image.png")));
     }
 };
 QTEST_GUILESS_MAIN(ImageTests)

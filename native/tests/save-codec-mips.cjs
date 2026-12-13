@@ -6,7 +6,7 @@ const crypto = require('node:crypto');
 const assert = require('node:assert/strict');
 const path = require('node:path');
 const cp = require('node:child_process');
-const {Mips} = require('../../tests/lib/mips-interpreter.cjs');
+const {Mips} = require('./support/mips-interpreter.cjs');
 const filename = process.argv[2] || process.env.LORDLY_TEST_ROM;
 if (!filename) { console.log('SKIP: supply the private Rev 0 ROM'); process.exit(77); }
 const rom = fs.readFileSync(filename);

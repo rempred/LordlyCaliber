@@ -1,7 +1,7 @@
 'use strict';
 // Original dispatcher and helpers. Only the external query producer is a double.
 const fs=require('node:fs'),assert=require('node:assert/strict');
-const {Mips}=require('../../tests/lib/mips-interpreter.cjs');
+const {Mips}=require('./support/mips-interpreter.cjs');
 // The control-only paths save/restore callee-saved FPR pairs but do not perform
 // floating-point arithmetic. Preserve each opaque pair across SDC1/LDC1.
 class ControlMips extends Mips {

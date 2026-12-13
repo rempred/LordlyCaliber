@@ -2,7 +2,7 @@
 // Execute the exported resident routine. Expected effects come from the authored
 // model and explicit game limits; the random service is controlled, not emulated.
 const fs=require('node:fs'),assert=require('node:assert/strict');
-const {Mips}=require('../../tests/lib/mips-interpreter.cjs');
+const {Mips}=require('./support/mips-interpreter.cjs');
 const fixture=JSON.parse(fs.readFileSync(process.argv[2]));
 const rom=fs.readFileSync(fixture.rom);if(rom.readUInt32BE(0)===0x37804012)rom.swap16();
 const models=fixture.models,entry=0x8016b198,characters=0x80193bc0;

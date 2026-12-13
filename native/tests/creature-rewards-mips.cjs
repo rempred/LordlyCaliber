@@ -2,7 +2,7 @@
 // Execute compiled selectors and the original synchronous DMA wrapper in 4 MiB.
 // Only the lower cartridge transfer and RNG services are controlled test doubles.
 const fs=require('node:fs'),assert=require('node:assert/strict');
-const {Mips}=require('../../tests/lib/mips-interpreter.cjs');
+const {Mips}=require('./support/mips-interpreter.cjs');
 const fixture=JSON.parse(fs.readFileSync(process.argv[2]));
 function read(file){const b=fs.readFileSync(file);if(b.readUInt32BE(0)===0x37804012)b.swap16();return b;}
 const rom=read(fixture.rom),original=read(fixture.sourceRom),ram=at=>(at+0x800ab8c0)>>>0;

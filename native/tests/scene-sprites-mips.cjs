@@ -1,6 +1,6 @@
 'use strict';
 const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm'),assert=require('node:assert/strict');
-const {Mips}=require('../../tests/lib/mips-interpreter.cjs');
+const {Mips}=require('./support/mips-interpreter.cjs');
 global.window=global;global.OB64={};vm.runInThisContext(fs.readFileSync(path.resolve(__dirname,'../../art.js'),'utf8'));
 const rom=fs.readFileSync(process.argv[2]);if(rom.readUInt32BE(0)===0x37804012)rom.swap16();
 const table=Buffer.from(OB64.art.readCompressedResource(rom,0x109eeb0).decoded);

@@ -3,7 +3,7 @@
 // execution at its actual overlay address. This is not a whole-game heap test.
 const fs=require('node:fs'),path=require('node:path'),cp=require('node:child_process'),vm=require('node:vm');
 const crypto=require('node:crypto'),assert=require('node:assert/strict');
-const {Mips}=require('../../tests/lib/mips-interpreter.cjs');
+const {Mips}=require('./support/mips-interpreter.cjs');
 const native=path.resolve(__dirname,'..'),tools=process.env.LORDLY_N64_TOOLCHAIN||path.join(native,'.local/n64-toolchain');
 const hash=b=>crypto.createHash('sha256').update(b).digest('hex');
 const pins=JSON.parse(fs.readFileSync(path.join(native,'rebuild/toolchain.json')));

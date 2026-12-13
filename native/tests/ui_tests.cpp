@@ -106,6 +106,7 @@
 #include <QGraphicsView>
 #include <QInputDialog>
 #include <QImage>
+#include <QFileInfo>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -3510,7 +3511,7 @@ QVERIFY(editor.grab().save("campaign-world-map.png"));
                         .startsWith("Option 1"));
             QApplication::processEvents();
             QVERIFY(editor.findChild<QLineEdit *>("sceneActionField0")->isVisible());
-            QVERIFY(editor.grab().save("native-choice-authoring.png"));
+            QVERIFY(editor.grab().save(QDir::temp().filePath("native-choice-authoring.png")));
             QTemporaryDir work;
             project.saveFolder(work.path());
             auto restored = Project::fromRom(project.rom());
@@ -3537,7 +3538,7 @@ QVERIFY(editor.grab().save("campaign-world-map.png"));
                 QVERIFY2(status->text().contains("Scene released"), qPrintable(status->text()));
                 outcomes[option - 1] = preview.renderedFrame();
                 // Imported automatic selection must reach the same visible branch as manual input.
-                QFile inputFile(QDir(QFileInfo(QString::fromUtf8(__FILE__)).absolutePath()).filePath("../../tests/fixtures/cutscene-room-input.json"));
+                QFile inputFile(QDir(QFileInfo(QString::fromUtf8(__FILE__)).absolutePath()).filePath("support/fixtures/cutscene-room-input.json"));
                 QVERIFY(inputFile.open(QIODevice::ReadOnly));
                 auto input = QJsonDocument::fromJson(inputFile.readAll()).object();
                 input["assetId"] = preview.playbackAssetId(); input.remove("actorInputRows");
@@ -3653,9 +3654,9 @@ QVERIFY(editor.grab().save("campaign-world-map.png"));
                 {"existingActors", known(QJsonObject{{"slots", entries}, {"otherJobsEmpty", true}})}};
             preview->importPlaybackInputs(QJsonDocument(input).toJson());
             auto state = preview->findChild<QLabel *>("sceneActorState");
-            QVERIFY2(state->text().contains("X 10.000 Â· Y 7.000 Â· Z 20.000"), qPrintable(state->text()));
+            QVERIFY2(state->text().contains("X 10.000 · Y 7.000 · Z 20.000"), qPrintable(state->text()));
             preview->seekToUpdate(1); QTRY_COMPARE(preview->property("sceneTick").toInt(), 1);
-            QVERIFY2(state->text().contains("X 12.000 Â· Y 7.000 Â· Z 20.000"), qPrintable(state->text()));
+            QVERIFY2(state->text().contains("X 12.000 · Y 7.000 · Z 20.000"), qPrintable(state->text()));
             const auto frame = preview->renderedFrame();
             auto bad = input; bad["assetId"] = "wrong-resource";
             QVERIFY_THROWS_EXCEPTION(Error, preview->importPlaybackInputs(QJsonDocument(bad).toJson()));
@@ -3677,7 +3678,7 @@ QVERIFY(editor.grab().save("campaign-world-map.png"));
             preview->importPlaybackInputs(QJsonDocument(input).toJson());
             QCOMPARE(preview->property("sceneTick").toInt(), 0);
             QVERIFY(preview->property("sceneStopped").toBool());
-            QVERIFY(state->text().contains("X 10.000 Â· Y 7.000 Â· Z 20.000"));
+            QVERIFY(state->text().contains("X 10.000 · Y 7.000 · Z 20.000"));
             QVERIFY(preview->findChild<QLabel *>("scenePlaybackStatus")->text().contains("no elapsed updates"));
             // The qualified one-update profile supplies a real held query and disjoint owners.
             auto captured = input["capturedSnapshot"].toObject()["value"].toObject();
@@ -3695,7 +3696,7 @@ QVERIFY(editor.grab().save("campaign-world-map.png"));
             QVERIFY(!preview->property("sceneStopped").toBool());
             preview->seekToUpdate(10); QTRY_VERIFY(preview->property("sceneStopped").toBool());
             QCOMPARE(preview->property("sceneTick").toInt(), 1);
-            QVERIFY2(state->text().contains("X 12.000 Â· Y 7.000 Â· Z 20.000"), qPrintable(state->text()));
+            QVERIFY2(state->text().contains("X 12.000 · Y 7.000 · Z 20.000"), qPrintable(state->text()));
             QVERIFY(preview->findChild<QLabel *>("scenePlaybackStatus")->text().contains("declared 1 updates"));
             const auto resumedFrame = preview->renderedFrame();
             auto endingMovement = movement; put16(endingMovement, 12, 1);
@@ -3719,7 +3720,7 @@ QVERIFY(editor.grab().save("campaign-world-map.png"));
         try {
             const auto rom = Rom::open(path);
             const auto programs = ScenePrograms::load(rom);
-            QFile file(QDir(QFileInfo(QString::fromUtf8(__FILE__)).absolutePath()).filePath("../../tests/fixtures/cutscene-room-input.json"));
+            QFile file(QDir(QFileInfo(QString::fromUtf8(__FILE__)).absolutePath()).filePath("support/fixtures/cutscene-room-input.json"));
             QVERIFY(file.open(QIODevice::ReadOnly));
             const auto data = file.readAll();
             ScenePreview preview(rom); preview.resize(1000, 900); preview.show();
@@ -3729,7 +3730,7 @@ QVERIFY(editor.grab().save("campaign-world-map.png"));
             ScenePlaybackStart start; start.mode = 0;
             auto cameras = SceneCameras::freshModeTwo(rom);
             inputs.configure(start, cameras);
-            QFile expected(QDir(QFileInfo(QString::fromUtf8(__FILE__)).absolutePath()).filePath("../../tests/fixtures/cutscene-director-launch.json"));
+            QFile expected(QDir(QFileInfo(QString::fromUtf8(__FILE__)).absolutePath()).filePath("support/fixtures/cutscene-director-launch.json"));
             QVERIFY(expected.open(QIODevice::ReadOnly));
             const auto prefix = QByteArray::fromHex(QJsonDocument::fromJson(expected.readAll()).object()["prefix"].toObject()["cameraHex"].toString().toLatin1());
             QCOMPARE(cameras.actor().bank(), prefix.first(56));
@@ -3747,7 +3748,15 @@ QVERIFY(editor.grab().save("campaign-world-map.png"));
             QCOMPARE(preview.renderedFrame(), frame);
             QApplication::processEvents();
             QVERIFY2(preview.rect().contains(preview.findChild<QComboBox *>("sceneLiveActors")->geometry()), "Live Actor controls must remain within the preview");
-            QVERIFY(preview.grab().save("native-imported-room.png"));
+            QVERIFY(preview.grab().save(QDir::temp().filePath("native-imported-room.png")));
+            // The recording only presses A, which repeats the briefing. Select the
+            // second option before the recorded confirmation on pass 1560.
+            preview.seekToUpdate(1559);
+            QTRY_COMPARE_WITH_TIMEOUT(preview.property("sceneTick").toInt(), 1559, 30000);
+            auto down = preview.findChild<QPushButton *>("panelDown");
+            QVERIFY(down && down->isVisible() && down->isEnabled());
+            down->click();
+            QCOMPARE(preview.property("sceneTick").toInt(), 1560);
             preview.seekToUpdate(4000);
             QTRY_VERIFY_WITH_TIMEOUT(preview.property("sceneStopped").toBool(), 60000);
             QVERIFY2(status->text().contains("Scene released"), qPrintable(status->text()));
@@ -3777,7 +3786,7 @@ QVERIFY(editor.grab().save("campaign-world-map.png"));
         try {
             const auto rom = Rom::open(path);
             const auto programs = ScenePrograms::load(rom);
-            QFile file(QDir(QFileInfo(QString::fromUtf8(__FILE__)).absolutePath()).filePath(continuous ? "../../tests/fixtures/cutscene-graduation-continuous.json" : "../../tests/fixtures/cutscene-graduation-resume.json"));
+            QFile file(QDir(QFileInfo(QString::fromUtf8(__FILE__)).absolutePath()).filePath(continuous ? "support/fixtures/cutscene-graduation-continuous.json" : "support/fixtures/cutscene-graduation-resume.json"));
             QVERIFY(file.open(QIODevice::ReadOnly));
             const auto fixture = QJsonDocument::fromJson(file.readAll()).object();
             ScenePreview preview(rom); preview.resize(1000, 900); preview.show();
@@ -3796,7 +3805,7 @@ QVERIFY(editor.grab().save("campaign-world-map.png"));
             for (const auto &entry : expected["actors"].toArray()) if (entry.toObject()["slot"].toInt() == 1)
                 record = QByteArray::fromHex(entry.toObject()["recordHex"].toString().toLatin1());
             QCOMPARE(record.size(), 336);
-            const auto position = QString("X %1 Â· Y %2 Â· Z %3")
+            const auto position = QString("X %1 · Y %2 · Z %3")
                 .arg(std::bit_cast<float>(u32(record, 0x11c)),0,'f',3)
                 .arg(std::bit_cast<float>(u32(record, 0x120)),0,'f',3)
                 .arg(std::bit_cast<float>(u32(record, 0x124)),0,'f',3);
@@ -3806,7 +3815,7 @@ QVERIFY(editor.grab().save("campaign-world-map.png"));
             preview.seekToUpdate(1); QTRY_COMPARE(preview.property("sceneTick").toInt(), 1);
             preview.seekToUpdate(69); QTRY_COMPARE(preview.property("sceneTick").toInt(), 69);
             QCOMPARE(preview.renderedFrame(), frame);
-            QVERIFY(preview.grab().save("native-imported-graduation.png"));
+            QVERIFY(preview.grab().save(QDir::temp().filePath("native-imported-graduation.png")));
             if (continuous) {
                 preview.seekToUpdate(1000);
                 QTRY_VERIFY_WITH_TIMEOUT(preview.property("sceneStopped").toBool(), 30000);
@@ -7025,7 +7034,7 @@ QVERIFY(editor.grab().save("campaign-world-map.png"));
         QCOMPARE(preview.property("sceneDialogueState").toInt(), 3);
         const auto waiting = preview.renderedFrame();
         QVERIFY(preview.findChild<QPushButton *>("panelConfirm")->isVisible());
-        QVERIFY(preview.grab().save("scene-dialogue.png"));
+        QVERIFY(preview.grab().save(QDir::temp().filePath("scene-dialogue.png")));
         preview.findChild<QPushButton *>("panelConfirm")->click();
         seek(125);
         QCOMPARE(preview.property("sceneDialogueState").toInt(), 4);
@@ -7989,7 +7998,7 @@ QVERIFY(editor.grab().save("campaign-world-map.png"));
         QVERIFY2(!preview.property("sceneStopped").toBool(),qPrintable(preview.findChild<QLabel*>("scenePlaybackStatus")->text()));
         position->setValue(2); QTRY_COMPARE(preview.property("sceneTick").toInt(),2); QCOMPARE(preview.renderedFrame(),first);
         position->setValue(5); QTRY_COMPARE(preview.property("sceneTick").toInt(),5); QCOMPARE(preview.renderedFrame(),sepia);
-        QVERIFY(preview.grab().save(QString("captured-scene-%1.png").arg(mode)));
+        QVERIFY(preview.grab().save(QDir::temp().filePath(QString("captured-scene-%1.png").arg(mode))));
         position->setValue(10); QTRY_COMPARE(preview.property("sceneTick").toInt(),10); QCOMPARE(preview.renderedFrame(),restored);
     }
     void sceneColorPlayback_data() {
@@ -8046,7 +8055,7 @@ QVERIFY(editor.grab().save("campaign-world-map.png"));
         QCOMPARE(preview.renderedFrame(), first);
         position->setValue(5); QTRY_COMPARE(preview.property("sceneTick").toInt(), 5);
         QCOMPARE(preview.renderedFrame(), last);
-        if (kind == 0) QVERIFY(preview.grab().save("scene-color-preview.png"));
+        if (kind == 0) QVERIFY(preview.grab().save(QDir::temp().filePath("scene-color-preview.png")));
     }
     void sceneRoomComposition() {
         const auto path = qEnvironmentVariable("LORDLY_TEST_ROM");
@@ -8101,7 +8110,7 @@ QVERIFY(editor.grab().save("campaign-world-map.png"));
             }
         }
         QVERIFY(occluded > 0 && visible > 0);
-        QVERIFY(preview.grab().save("scene-room-composition.png"));
+        QVERIFY(preview.grab().save(QDir::temp().filePath("scene-room-composition.png")));
         const auto empty = run({0x80000006U, 23});
         QVERIFY(!preview.property("sceneStopped").toBool());
         QVERIFY(empty != background);
@@ -9155,7 +9164,7 @@ QVERIFY(editor.grab().save("campaign-world-map.png"));
         preview.repaint();
         QCoreApplication::processEvents();
         QCOMPARE(preview.renderedFrame(), first);
-        QVERIFY(preview.grab().save("scene-playback-preview.png"));
+        QVERIFY(preview.grab().save(QDir::temp().filePath("scene-playback-preview.png")));
         position->setValue(10);
         QTRY_VERIFY(preview.property("sceneStopped").toBool());
         QVERIFY(status->text().contains("gameplay launch context"));
@@ -9997,7 +10006,7 @@ QVERIFY(editor.grab().save("campaign-world-map.png"));
         QVERIFY(form->property("invalidEdits").toBool());
         form->findChild<QPushButton *>("sceneCommandDiscard")->click();
         editor.findChild<QTabWidget *>("cutsceneDetailPages")->setCurrentIndex(1);
-        QVERIFY(editor.grab().save("native-scene-command-editing.png"));
+        QVERIFY(editor.grab().save(QDir::temp().filePath("native-scene-command-editing.png")));
     }
     void dialogueEditingUndoAndNewEntry() {
         const auto path = qEnvironmentVariable("LORDLY_TEST_ROM");
@@ -10138,7 +10147,7 @@ QVERIFY(editor.grab().save("campaign-world-map.png"));
         }
         QVERIFY(updates < 200);
         QVERIFY(!canvas->pixmap().isNull());
-        QVERIFY(inspector.grab().save("native-dialogue-playback.png"));
+        QVERIFY(inspector.grab().save(QDir::temp().filePath("native-dialogue-playback.png")));
         resume->click();
         for (updates = 0; updates < 100 && preview->property("dialogueState").toInt() != -1;
              ++updates) {
@@ -10190,7 +10199,7 @@ QVERIFY(editor.grab().save("campaign-world-map.png"));
         QCOMPARE(inspector.property("entryIndex").toInt(), 0);
         QVERIFY(search->text().isEmpty());
         QVERIFY(source->toPlainText().startsWith("Archbishop Odiron@n"));
-        QVERIFY(inspector.grab().save("native-dialogue-source.png"));
+        QVERIFY(inspector.grab().save(QDir::temp().filePath("native-dialogue-source.png")));
         inspector.selectEntry(9, 0);
         QCOMPARE(inspector.property("archiveSelector").toInt(), -1);
         QVERIFY(source->toPlainText().isEmpty());

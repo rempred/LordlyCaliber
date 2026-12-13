@@ -1,7 +1,7 @@
 'use strict';
 // Executes newly exported C, including both actual menu activation owners.
 const fs = require('fs'), assert = require('assert/strict');
-const { Mips } = require('../../tests/lib/mips-interpreter.cjs');
+const { Mips } = require('./support/mips-interpreter.cjs');
 // The map owner also contains camera math in other states. This test executes
 // only integer item confirmation, but its prologue saves/restores FP registers.
 // Model those memory instructions; leave FP arithmetic unsupported deliberately.

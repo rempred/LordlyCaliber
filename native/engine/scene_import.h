@@ -1,12 +1,8 @@
 #pragma once
-#include "engine/scene_document_compiler.h"
-#include "engine/scene_events.h"
+#include "engine/director.h"
+#include <QJsonObject>
+
 namespace lordly {
-struct ImportedScenes {
-    ScenePrograms programs;
-    SceneEvents events;
-};
-ImportedScenes importBrowserScenes(const Rom &, ScenePrograms programs, SceneEvents events,
-                                   const QJsonObject &);
+void rejectBrowserScenes(const QJsonObject &project);
 DirectorProgram wipeSceneProgram(const DirectorProgram &);
 } // namespace lordly

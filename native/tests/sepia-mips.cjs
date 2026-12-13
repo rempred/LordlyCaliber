@@ -1,6 +1,6 @@
 'use strict';
 const fs=require('node:fs'),assert=require('node:assert/strict');
-const {Mips}=require('../../tests/lib/mips-interpreter.cjs');
+const {Mips}=require('./support/mips-interpreter.cjs');
 class SepiaMips extends Mips {
  exec(pc,next){
   const w=this.r32(pc),op=w>>>26,rt=w>>>16&31,rs=w>>>21&31;

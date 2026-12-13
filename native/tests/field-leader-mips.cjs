@@ -1,7 +1,7 @@
 'use strict';
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
-const {Mips} = require('../../tests/lib/mips-interpreter.cjs');
+const {Mips} = require('./support/mips-interpreter.cjs');
 const [original, edited, dataOffset, dataAddress, dataLength, ...templates] = process.argv.slice(2);
 
 function load(file) {

@@ -31,7 +31,6 @@
 #include "engine/mission_tables.h"
 #include "engine/dialogue_resources.h"
 #include "engine/scene_program_resources.h"
-#include "engine/legacy_scene_arena.h"
 #include "engine/shop_runtime.h"
 #include "rebuild/class_runtime.h"
 #include "rebuild/capacity_runtime.h"
@@ -1394,19 +1393,6 @@ BuildResult rebuild(const Project &input, const QString &toolsRoot, const QStrin
     if (!p.tools() && p.rom().revision() == 0 &&
         (!deploymentRules.builds().isEmpty() || ChaosCounter::load(p.rom()).enabled()))
         p.loadTools(); // Upgrade recognized C-backed adapters even if Tools was never opened.
-    bool migrateSceneArena = false;
-    if (p.tools() && p.tools()->highAttack().enabled() &&
-        p.rom().bytes().mid(LegacySceneArena::descriptor,4) == "OBCS") {
-        const auto scenes = SceneProgramResources::placement(p.rom());
-        if (!scenes || !scenes->legacyArenaRetired) {
-            // FF bytes can still belong to a reserved imported scene arena.
-            // Migrate its scene identities/events before High Attack occupies
-            // the free module slot; do not discard the old allocation's data.
-            LegacySceneArena::read(p.rom());
-            p.loadScenePrograms(); p.loadSceneEvents();
-            migrateSceneArena = true;
-        }
-    }
     if(deploymentRules.value("deploymentLimit")>20)
         throw Error("At most 20 player squads may be deployed. Set Maximum deployed squads to 20 or less in Tools before exporting; all 30 organized squads remain saved.");
     if(p.rom().revision()==0)p.loadAnimationOverrides();
@@ -2139,7 +2125,7 @@ BuildResult rebuild(const Project &input, const QString &toolsRoot, const QStrin
         }
     }, exportOwners("maps"));
     exportPlan.add("events", {"class-runtime", "maps"}, [&](QByteArray &image) {
-        if (migrateSceneArena || (p.scenePrograms() && p.scenePrograms()->modified()) ||
+        if ((p.scenePrograms() && p.scenePrograms()->modified()) ||
             (p.sceneEvents() && p.sceneEvents()->modified())) {
             p.scenePrograms()->validateReferences(Rom::fromBytes(image),
                                                   p.dialogues() ? &*p.dialogues() : nullptr);
@@ -2158,8 +2144,6 @@ BuildResult rebuild(const Project &input, const QString &toolsRoot, const QStrin
                     compiler.compileData(it.value(), directory, QString("event_%1").arg(it.key()));
             image = SceneProgramResources::rebuild(Rom::fromBytes(image), plan, authored,
                                                           &eventPlan);
-            if (migrateSceneArena)
-                result.report << "Migrated imported scene ownership before installing High Attack; retained scene programs and event bindings";
             result.report
                 << QString("Compiled and rebuilt %1 event script rows").arg(eventPlan.rows.size());
             result.report

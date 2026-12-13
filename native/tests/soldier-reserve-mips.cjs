@@ -2,7 +2,7 @@
 // Original Army helper/field blocks, with synthetic menu allocation and no emulator.
 const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
 const {execFileSync}=require('node:child_process');
-const {Mips}=require('../../tests/lib/mips-interpreter.cjs');
+const {Mips}=require('./support/mips-interpreter.cjs');
 const rom=fs.readFileSync(process.env.LORDLY_TEST_ROM);if(rom.readUInt32BE(0)===0x37804012)rom.swap16();
 const dir=process.argv[2],mode=process.argv[3],m=new Mips();
 const payload=0x80350000,descriptor=0x80187444,delta=0x801135a0,live=at=>(at+delta)>>>0;

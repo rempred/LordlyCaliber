@@ -2,7 +2,7 @@
 // Exported MIPS instructions and the actual native texture-setup function.
 // This checks emitted graphics commands, not RDP rasterization or video timing.
 const fs=require('node:fs'),assert=require('node:assert/strict');
-const {Mips}=require('../../tests/lib/mips-interpreter.cjs');
+const {Mips}=require('./support/mips-interpreter.cjs');
 const rom=fs.readFileSync(process.argv[2]);if(rom.readUInt32BE(0)===0x37804012)rom.swap16();
 if(process.argv.includes('--previous')){
  const vm=require('node:vm'),path=require('node:path'),c={};c.window=c;vm.createContext(c);

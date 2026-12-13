@@ -33,6 +33,8 @@
 #include "rebuild/promotion_runtime.h"
 #include "rebuild/scenario_rates.h"
 #include "rebuild/persuasion.h"
+#include <QFileInfo>
+#include <QDir>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QElapsedTimer>
@@ -928,7 +930,7 @@ class EngineTests : public QObject {
             auto settings=project.tools()->json(),rules=settings["gameRules"].toObject();rules["deploymentLimit"]=20;
             rules["gothLowDivisor"]=10;rules["gothHighDivisor"]=100;rules["reserveXp"]=25;
             settings["gameRules"]=rules;project.setTools(settings);
-            auto root=QFileInfo(QString::fromUtf8(__FILE__)).absoluteDir();QVERIFY(root.cd("../../.."));
+            const auto root = QFileInfo(path).absoluteDir();
             const auto output=root.filePath("Test ROMs/"+capacityTestRun()+"/public");QVERIFY(QDir().mkpath(output));
             const auto work=root.filePath("tmp/"+capacityTestRun()+"/public-export");QVERIFY(QDir().mkpath(work));
             const auto build=rebuild(project,tools,work);
@@ -990,7 +992,7 @@ class EngineTests : public QObject {
         const auto path=qEnvironmentVariable("LORDLY_TEST_ROM"),tools=qEnvironmentVariable("LORDLY_N64_TOOLCHAIN");
         if(path.isEmpty()||tools.isEmpty())QSKIP("Private ROM and compiler required");
         try {
-            auto root=QFileInfo(QString::fromUtf8(__FILE__)).absoluteDir();QVERIFY(root.cd("../../.."));
+            const auto root = QFileInfo(path).absoluteDir();
             const auto initial=root.filePath("Test ROMs/"+capacityTestRun()+"/public/"+QFileInfo(path).fileName());
             if(!QFileInfo::exists(initial))QSKIP("Run capacityPublicExport first");
             auto project=Project::fromRom(Rom::open(initial));project.loadScenarios();project.loadEncounters();project.loadTraining();project.loadTools();

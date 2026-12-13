@@ -3,7 +3,7 @@
 // for N64. Descriptor offsets are checked independently against the retail ROM.
 const fs=require('node:fs'),path=require('node:path'),cp=require('node:child_process');
 const assert=require('node:assert/strict'),crypto=require('node:crypto');
-const {Mips}=require('../../tests/lib/mips-interpreter.cjs');
+const {Mips}=require('./support/mips-interpreter.cjs');
 const {FloatMips}=require('./float-mips.cjs');
 const native=path.resolve(__dirname,'..'),root=path.resolve(native,'../..');
 const tools=path.join(native,'.local/n64-toolchain'),pins=JSON.parse(fs.readFileSync(path.join(native,'rebuild/toolchain.json')));

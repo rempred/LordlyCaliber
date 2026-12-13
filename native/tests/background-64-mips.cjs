@@ -2,7 +2,7 @@
 // Original image dispatcher, RGBA16 vertex builder and row-size helpers.
 // Only bzero is supplied by the host. No rendering/display hardware is modeled.
 const fs = require("node:fs"), assert = require("node:assert/strict");
-const {Mips} = require("../../tests/lib/mips-interpreter.cjs");
+const {Mips} = require("./support/mips-interpreter.cjs");
 const rom = fs.readFileSync(process.argv[2]);
 if (rom.readUInt32BE(0) === 0x37804012) rom.swap16();
 const m = new Mips(); m.ram = new Uint8Array(0x400000);

@@ -2,7 +2,7 @@
 // Original placement resolvers, direct pose initializer, sequencer and counted
 // decoder. Resource registry, PRNG, memset/bzero and audio sink are controlled.
 const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm'),assert=require('node:assert/strict');
-const {Mips}=require('../../tests/lib/mips-interpreter.cjs');
+const {Mips}=require('./support/mips-interpreter.cjs');
 global.window=global;global.OB64={};vm.runInThisContext(fs.readFileSync(path.join(__dirname,'../../art.js'),'utf8'));
 const rom=fs.readFileSync(process.argv[2]);if(rom.readUInt32BE(0)===0x37804012)rom.swap16();
 const m=new Mips();m.ram=new Uint8Array(0x400000);

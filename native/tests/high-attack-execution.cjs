@@ -2,7 +2,7 @@
 // Executes export-compiled source. PI completion and resident cache helpers are
 // modeled; this does not validate hardware caches, scheduling or full battles.
 const fs=require('node:fs'),vm=require('node:vm'),path=require('node:path'),assert=require('node:assert/strict');
-const {Mips}=require('../../tests/lib/mips-interpreter.cjs');
+const {Mips}=require('./support/mips-interpreter.cjs');
 const rows=JSON.parse(fs.readFileSync(process.argv[2],'utf8'));
 const bytes=name=>Buffer.from(rows.find(r=>r.name===name).dataHex,'hex');
 const payload=bytes('module'),base=0x80440000,free=0x80450000;

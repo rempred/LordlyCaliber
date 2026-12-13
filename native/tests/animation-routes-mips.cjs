@@ -4,7 +4,7 @@
 // This verifies the expanded resource's consumer contract, not the full game heap.
 const fs = require('node:fs');
 const assert = require('node:assert/strict');
-const {Mips} = require('../../tests/lib/mips-interpreter.cjs');
+const {Mips} = require('./support/mips-interpreter.cjs');
 const input = JSON.parse(fs.readFileSync(process.argv[2], 'utf8'));
 const rom = fs.readFileSync(input.rom);
 if (rom.readUInt32BE(0) === 0x37804012) rom.swap16();

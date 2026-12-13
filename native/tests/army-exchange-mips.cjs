@@ -1,7 +1,7 @@
 "use strict";
 // Direct Army exchange and its actual scratch-to-squad commit; no menu/input emulation.
 const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
-const {execFileSync}=require('node:child_process');const {Mips}=require('../../tests/lib/mips-interpreter.cjs');
+const {execFileSync}=require('node:child_process');const {Mips}=require('./support/mips-interpreter.cjs');
 const rom=fs.readFileSync(process.env.LORDLY_TEST_ROM);if(rom.readUInt32BE(0)===0x37804012)rom.swap16();
 const m=new Mips(),dir=process.argv[2],mode=process.argv[3],payload=0x80350000,descriptor=0x80187444;
 const roster=0x80193bc0,squads=0x801971f0,soldiers=0x80190f80;

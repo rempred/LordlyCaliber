@@ -2,7 +2,7 @@
 // Execute the real cartridge entry, before the resident loader. This catches
 // moving the BSS clear together with a table which happens to share its base.
 const fs = require('node:fs'), assert = require('node:assert/strict');
-const {Mips} = require('../../tests/lib/mips-interpreter.cjs');
+const {Mips} = require('./support/mips-interpreter.cjs');
 for (const file of process.argv.slice(2)) {
   const rom = fs.readFileSync(file);
   if (rom.readUInt32BE(0) === 0x37804012) rom.swap16();

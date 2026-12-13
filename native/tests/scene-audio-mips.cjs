@@ -2,7 +2,7 @@
 // Original scene audio wrappers and recurring deferred/envelope update.
 // Resident voice counts, flag read, allocator and downstream audio services are controlled.
 const fs=require('node:fs'),assert=require('node:assert/strict');
-const {Mips}=require('../../tests/lib/mips-interpreter.cjs');
+const {Mips}=require('./support/mips-interpreter.cjs');
 const rom=fs.readFileSync(process.argv[2]);if(rom.readUInt32BE(0)===0x37804012)rom.swap16();
 const m=new Mips();m.ram=new Uint8Array(0x400000);
 const delta=0x802270bc-0x28308c,root=0x80300000,envelope=0x80310000,sp=0x803ffe00;

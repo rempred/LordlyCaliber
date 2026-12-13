@@ -7,8 +7,10 @@
 #include "engine/scene_projection.h"
 #include <QDir>
 #include <QFile>
+#include <QFileInfo>
 #include <QJsonArray>
 #include <QJsonDocument>
+#include <QJsonObject>
 #include <QProcess>
 #include <QTemporaryDir>
 #include <QtTest>
@@ -126,7 +128,7 @@ class ActorRuntimeTests : public QObject {
     void cameraPlacementAndPicking() {
         QFile file(QFileInfo(QString::fromUtf8(__FILE__))
                        .absoluteDir()
-                       .filePath("../../tests/fixtures/cutscene-shared-actor.json"));
+                       .filePath("support/fixtures/cutscene-shared-actor.json"));
         QVERIFY(file.open(QIODevice::ReadOnly));
         const auto cases = QJsonDocument::fromJson(file.readAll()).object()["cases"].toArray();
         QCOMPARE(cases.size(), 4);

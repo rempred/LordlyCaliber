@@ -2,7 +2,7 @@
 // Compare the adapted member helper with retail instructions using identical
 // initialization/equipment service doubles, then run the real squad constructor.
 const fs = require('node:fs'), assert = require('node:assert/strict');
-const {Mips} = require('../../tests/lib/mips-interpreter.cjs');
+const {Mips} = require('./support/mips-interpreter.cjs');
 const fixture = JSON.parse(fs.readFileSync(process.argv[2]));
 const owner = require('../game/scenarios/squad-member.json'), S = owner.symbols;
 function rom(path) {

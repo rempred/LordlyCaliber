@@ -4,7 +4,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const assert = require('node:assert/strict');
-const {Mips} = require('../../tests/lib/mips-interpreter.cjs');
+const {Mips} = require('./support/mips-interpreter.cjs');
 const catalog = JSON.parse(fs.readFileSync(path.join(__dirname, '../game/promotion/owners.json')));
 const layout = JSON.parse(fs.readFileSync(process.argv[2]));
 const rom = fs.readFileSync(layout.rom);

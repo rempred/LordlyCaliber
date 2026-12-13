@@ -171,13 +171,6 @@ The expanded-army rows of `repeatedStrikesExportAndReopen` and
 including custom encounter rounds, export/reopen, stable re-export and disabling
 High Attack again.
 
-An imported OBCS scene arena can reserve otherwise blank bytes inside High
-Attack's module slot. Export now migrates the scene identities/event bindings
-through the existing native allocator before installing High Attack, preserving
-old data and marking the old arena retired. The import roundtrip test covers
-enabling High Attack without first editing the scenes; the migration and stable
-re-export regression pass.
-
 Final export validation reloads Tools after every writer and compares recognized
 settings and availability, including untouched settings. Default values returned
 for unrecognized code no longer conceal a late overwrite. Unknown input code is

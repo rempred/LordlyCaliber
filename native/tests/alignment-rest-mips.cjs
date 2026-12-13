@@ -3,7 +3,7 @@
 // unchanged eligibility helpers are controlled test services; healing runs all
 // native member, fatigue, HP and Soldier-group branches without service traps.
 const fs = require('node:fs'), assert = require('node:assert/strict');
-const {Mips} = require('../../tests/lib/mips-interpreter.cjs');
+const {Mips} = require('./support/mips-interpreter.cjs');
 function rom(path) { const b=fs.readFileSync(path); if(b.readUInt32BE(0)===0x37804012)b.swap16(); return b; }
 const edited=rom(process.argv[2]), retail=rom(process.argv[3]);
 const cap=Number(process.argv[4]), healing=Number(process.argv[5]);

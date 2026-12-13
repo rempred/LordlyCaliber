@@ -1,6 +1,6 @@
 "use strict";
 const fs=require('node:fs'),assert=require('node:assert/strict');
-const {Mips}=require('../../tests/lib/mips-interpreter.cjs');
+const {Mips}=require('./support/mips-interpreter.cjs');
 const rom=fs.readFileSync(process.env.LORDLY_TEST_ROM);if(rom.readUInt32BE(0)===0x37804012)rom.swap16();
 const data=JSON.parse(fs.readFileSync(process.argv[2]));
 class EventMips extends Mips {

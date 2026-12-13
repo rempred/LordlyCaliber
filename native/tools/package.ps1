@@ -48,7 +48,7 @@ $qtRoot = Join-Path $ToolsRoot 'Qt\6.12.0\msvc2022_64'
 $priorPath = $env:PATH
 try {
     $env:PATH = "$qtRoot\bin;$env:PATH"
-    & (Join-Path $qtRoot 'bin\windeployqt.exe') --release --no-compiler-runtime --no-translations --no-opengl-sw --no-system-d3d-compiler --no-system-dxc-compiler --no-quick-import --skip-plugin-types generic,networkinformation,tls,qmltooling --dir $Destination (Join-Path $Destination 'LordlyCaliber.exe')
+    & (Join-Path $qtRoot 'bin\windeployqt.exe') --release --no-compiler-runtime --no-translations --no-opengl-sw --no-system-d3d-compiler --no-system-dxc-compiler --skip-plugin-types generic,networkinformation,tls --dir $Destination (Join-Path $Destination 'LordlyCaliber.exe')
     if ($LASTEXITCODE -ne 0) { throw 'Qt deployment failed.' }
 } finally { $env:PATH = $priorPath }
 # windeployqt includes the Windows desktop plugin. The CLI workspace also needs
@@ -97,10 +97,7 @@ foreach ($name in @('audio-and-sound','battlefield-maps','campaign-world-map','c
 }
 Copy-Item -LiteralPath (Join-Path $sourceRoot 'docs/game-systems.md') -Destination $reference
 Get-ChildItem -LiteralPath (Join-Path $sourceRoot 'docs') -Filter 'mechanics-*.md' -File | Copy-Item -Destination $reference
-$companionSource = Join-Path (Split-Path (Split-Path $sourceRoot)) 'docs/player-wiki.html'
-if (!(Test-Path -LiteralPath $companionSource)) {
-    $companionSource = Join-Path (Split-Path $sourceRoot) 'Editor-Old/docs/player-wiki.html'
-}
+$companionSource = Join-Path (Split-Path $sourceRoot) 'docs/player-wiki.html'
 Copy-Item -LiteralPath $companionSource -Destination (Join-Path $reference 'players-companion.html')
 $gameReadme = Join-Path $Destination 'game/README.md'
 $gameReadmeText = [IO.File]::ReadAllText($gameReadme).Replace('(../docs/', '(../reference/')
@@ -114,7 +111,10 @@ foreach ($folder in @('engine','rebuild','app')) {
         Where-Object { $_.Extension -in '.cpp','.h','.inc','.cmake' } |
         Copy-Item -Destination $target
 }
-Copy-Item -LiteralPath (Join-Path $sourceRoot 'licenses') -Destination $Destination -Recurse -Force
+$licenses = New-Item -ItemType Directory -Path (Join-Path $Destination 'licenses') -Force
+foreach ($name in @('mips-binutils-2','mips-gcc-2','qtbase-6','qtsvg-6')) {
+    Copy-Item -LiteralPath (Join-Path $sourceRoot "licenses/$name") -Destination $licenses -Recurse -Force
+}
 Copy-Item -LiteralPath (Join-Path (Split-Path $sourceRoot) 'LICENSE') -Destination (Join-Path $Destination 'licenses\LordlyCaliber.txt')
 $readme = Get-Content -LiteralPath (Join-Path $sourceRoot 'README.md') -Raw
 $readme = $readme.Replace('(docs/agent-cli.md)', '(reference/agent-cli.md)')

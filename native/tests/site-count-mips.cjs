@@ -3,7 +3,7 @@
 // Stops after the count store, before resource allocation or site construction.
 const fs = require('node:fs');
 const assert = require('node:assert/strict');
-const {Mips} = require('../../tests/lib/mips-interpreter.cjs');
+const {Mips} = require('./support/mips-interpreter.cjs');
 const fixture = JSON.parse(fs.readFileSync(process.argv[2]));
 const rom = fs.readFileSync(fixture.rom);
 if (rom.readUInt32BE(0) === 0x37804012) rom.swap16();

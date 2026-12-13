@@ -2,7 +2,7 @@
 // Diagnostic for the retained v21 loader. The continuation trap models its DMA
 // copy; cache timing, active overlay replacement and full battles are not modeled.
 const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm'),assert=require('node:assert/strict');
-const {Mips}=require('../../tests/lib/mips-interpreter.cjs');
+const {Mips}=require('./support/mips-interpreter.cjs');
 const context={OB64:{}};context.window=context;vm.createContext(context);
 vm.runInContext(fs.readFileSync(path.resolve(__dirname,'../../tools-data.js'),'utf8'),context);
 const feature=context.OB64.TOOLS_FEATURES.find(f=>f.id==='high-attack-streamsplit');

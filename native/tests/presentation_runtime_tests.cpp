@@ -4,8 +4,10 @@
 #include "engine/scene_programs.h"
 #include <QDir>
 #include <QFile>
+#include <QFileInfo>
 #include <QJsonArray>
 #include <QJsonDocument>
+#include <QJsonObject>
 #include <QProcess>
 #include <QTemporaryDir>
 #include <QtTest>
@@ -268,7 +270,7 @@ class PresentationRuntimeTests : public QObject {
         if (path.isEmpty())
             QSKIP("Private ROM required");
         const auto rom = Rom::open(path);
-        QFile f(QFINDTESTDATA("../../tests/fixtures/cutscene-roster-construction.json"));
+        QFile f(QFINDTESTDATA("support/fixtures/cutscene-roster-construction.json"));
         QVERIFY(f.open(QIODevice::ReadOnly));
         const auto cases = QJsonDocument::fromJson(f.readAll()).object()["finalizers"].toArray();
         QCOMPARE(cases.size(), 3);

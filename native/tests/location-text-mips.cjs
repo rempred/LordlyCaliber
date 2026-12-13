@@ -3,7 +3,7 @@
 // and release are traps; the world-map ID selection and record scan are retail
 // instructions. Pass a newly exported ROM to cover relocated text as well.
 const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm'),assert=require('node:assert/strict');
-const {Mips}=require('../../tests/lib/mips-interpreter.cjs');
+const {Mips}=require('./support/mips-interpreter.cjs');
 const image=fs.readFileSync(process.argv[2]);
 if(image.readUInt32BE(0)===0x37804012)image.swap16();
 assert.equal(image.readUInt32BE(0),0x80371240);

@@ -1,6 +1,6 @@
 "use strict";
 const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
-const {execFileSync}=require('node:child_process');const {Mips}=require('../../tests/lib/mips-interpreter.cjs');
+const {execFileSync}=require('node:child_process');const {Mips}=require('./support/mips-interpreter.cjs');
 const rom=fs.readFileSync(process.env.LORDLY_TEST_ROM);if(rom.readUInt32BE(0)===0x37804012)rom.swap16();
 const m=new Mips(),dir=process.argv[2],mode=process.argv[3],payload=0x80350000,descriptor=0x80187444;
 const inventory=0x80193ac0,squads=0x801971f0;

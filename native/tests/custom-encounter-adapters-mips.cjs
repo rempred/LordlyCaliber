@@ -3,7 +3,7 @@
 // Retail services are explicit traps; installation/authentication is a separate check.
 const fs=require('node:fs'),assert=require('node:assert/strict');
 const path=require('node:path');
-const {Mips}=require('../../tests/lib/mips-interpreter.cjs');
+const {Mips}=require('./support/mips-interpreter.cjs');
 const fixtures=JSON.parse(fs.readFileSync(process.argv[2]));
 const callers=JSON.parse(fs.readFileSync(path.join(__dirname,'../game/encounters/custom-owners/catalog.json')));
 const dispatcher=JSON.parse(fs.readFileSync(path.join(__dirname,'../game/encounters/dispatcher.json')));

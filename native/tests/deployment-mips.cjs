@@ -1,5 +1,5 @@
 'use strict';
-const fs=require('node:fs'),assert=require('node:assert/strict');const {Mips}=require('../../tests/lib/mips-interpreter.cjs');
+const fs=require('node:fs'),assert=require('node:assert/strict');const {Mips}=require('./support/mips-interpreter.cjs');
 const rom=fs.readFileSync(process.argv[2]);if(rom.readUInt32BE(0)===0x37804012)rom.swap16();const limit=Number(process.argv[3]);
 const ram=o=>(o+0x800ab8c0)>>>0;let cases=0;
 function cpu(count,legion=false){

@@ -3,7 +3,7 @@
 // Execute the exported class boot and audio installer; model DMA/heap/interrupt
 // services, and execute the original cache routines. Full-console boot is separate.
 const fs=require('node:fs'),assert=require('node:assert/strict');
-const {Mips}=require('../../tests/lib/mips-interpreter.cjs');
+const {Mips}=require('./support/mips-interpreter.cjs');
 const read=p=>{const b=fs.readFileSync(p);if(b.readUInt32BE(0)===0x37804012)b.swap16();return b;};
 const rom=read(process.argv[2]),retail=read(process.argv[3]),cp=0x5dc80,ap=0x27c5300;
 const sites=[[0x126ac,0x800822ac],[0x12ee8,0x80082ae8],[0x1299c,0x8008259c]];

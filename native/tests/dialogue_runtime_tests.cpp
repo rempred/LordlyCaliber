@@ -1,4 +1,5 @@
 #include "engine/dialogue_archive.h"
+#include "engine/dialogues.h"
 #include "engine/dialogue_draw.h"
 #include "engine/dialogue_player.h"
 #include "engine/dialogue_resources.h"
@@ -13,6 +14,7 @@
 #include <QDir>
 #include <QFile>
 #include <QImage>
+#include <QFileInfo>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -29,93 +31,33 @@ class DialogueRuntimeTests : public QObject {
         return bytes;
     }
   private slots:
-    void importBrowserDialogueProject() {
+    void savedNativeDialogueEdits() {
         const auto path = qEnvironmentVariable("LORDLY_TEST_ROM");
         if (path.isEmpty())
             QSKIP("Private ROM required");
-        QTemporaryDir work;
-        QProcess reference;
-        reference.start("node", {QFileInfo(QString::fromUtf8(__FILE__))
-                                     .absoluteDir()
-                                     .filePath("browser-dialogue-project.cjs"),
-                                 path, work.filePath("project.json")});
-        QVERIFY(reference.waitForFinished(60000));
-        QVERIFY2(reference.exitCode() == 0, reference.readAllStandardError().constData());
-        QFile file(work.filePath("project.json"));
-        QVERIFY(file.open(QIODevice::ReadOnly));
-        const auto fixture = QJsonDocument::fromJson(file.readAll()).object();
-        const auto browser = fixture["project"].toObject();
-        const auto expected = fixture["expected"].toArray();
-        const auto selector = fixture["selector"].toInt(), first = fixture["first"].toInt();
-        auto rom = Rom::open(path);
+        const auto rom = Rom::open(path);
         auto project = Project::fromRom(rom);
-        project.importLegacy(browser);
-        QVERIFY(!project.pendingLegacySections().contains("cutscenes"));
-        QCOMPARE(project.dialogues()->entryCount(Dialogues::Table::Primary, selector),
-                 expected.size());
-        for (int i = 0; i < expected.size(); ++i)
-            QCOMPARE(project.dialogues()->entry(Dialogues::Table::Primary, selector, i).toHex(),
-                     expected[i].toString().toLatin1());
-        QCOMPARE(project.dialogues()->entry(Dialogues::Table::Primary, selector, first),
-                 QByteArray("@c"));
-        project.saveFolder(work.filePath("saved"));
+        auto dialogue = Dialogues::load(rom);
+        const auto primary = Dialogues::Table::Primary;
+        const auto original = dialogue.entry(primary, 0, 0);
+        dialogue.setEntry(primary, 0, 0, "Updated@a");
+        const int added = dialogue.appendEntry(primary, 0, "New line@s");
+        project.setDialogues(dialogue.json());
+        QTemporaryDir work;
+        QVERIFY(work.isValid());
+        const auto archive = work.filePath("dialogue.lcproject");
+        project.saveArchive(archive);
         auto reopened = Project::fromRom(rom);
-        reopened.applyManifest(Project::readProject(work.filePath("saved")));
-        QCOMPARE(reopened.dialogues()->json(), project.dialogues()->json());
-        QCOMPARE(reopened.manifest()["legacyImport"], project.manifest()["legacyImport"]);
-        project.setDialogues(Dialogues::load(rom).json());
-        auto restored = Project::fromRom(rom);
-        restored.applyManifest(project.manifest());
-        QVERIFY(!restored.dialogues()->modified()); // Restore must not reimport old edits.
-        const auto before = reopened.manifest();
-        auto changeFirst = [](QJsonObject input, const QString &field, const QString &value,
-                              bool duplicate) {
-            auto scenes = input["scenes"].toArray();
-            auto scene = scenes[0].toObject();
-            auto document = scene["document"].toObject();
-            auto tracks = document["tracks"].toArray();
-            for (int t = 0; t < tracks.size(); ++t) {
-                auto track = tracks[t].toObject();
-                auto clips = track["clips"].toArray();
-                for (int c = 0; c < clips.size(); ++c) {
-                    auto clip = clips[c].toObject();
-                    auto payload = clip["payload"].toObject();
-                    if (!payload["nativeDialogueEditable"].toBool())
-                        continue;
-                    payload[field] = value;
-                    clip["payload"] = payload;
-                    if (duplicate)
-                        clips << clip;
-                    else
-                        clips[c] = clip;
-                    track["clips"] = clips;
-                    tracks[t] = track;
-                    document["tracks"] = tracks;
-                    scene["document"] = document;
-                    scenes[0] = scene;
-                    input["scenes"] = scenes;
-                    return input;
-                }
-            }
-            throw Error("Browser reference lacks editable dialogue");
-        };
-        QVERIFY_THROWS_EXCEPTION(Error, reopened.importLegacy(changeFirst(
-                                            browser, "originalRawText", "Stale source", false)));
-        QCOMPARE(reopened.manifest(), before);
-        QVERIFY_THROWS_EXCEPTION(Error, reopened.importLegacy(changeFirst(
-                                            browser, "rawText", "Conflicting shared text", true)));
-        QCOMPARE(reopened.manifest(), before);
-        // Model the browser's physical archive alias rule on a separate source image.
-        auto aliased = rom.bytes();
-        const auto keys = DialogueArchive::directory(rom);
-        int alias = selector == 0 ? 1 : 0;
-        put32(aliased, 0x594280 + 0x1a3b7b2 + 4 + alias * 4, keys[selector]);
-        auto shared = Dialogues::load(Rom::fromBytes(aliased));
-        shared.importBrowser(browser);
-        QCOMPARE(shared.entryCount(Dialogues::Table::Primary, alias), expected.size());
-        for (int i = 0; i < expected.size(); ++i)
-            QCOMPARE(shared.entry(Dialogues::Table::Primary, alias, i).toHex(),
-                     expected[i].toString().toLatin1());
+        reopened.applyManifest(Project::readProject(archive));
+        QVERIFY(reopened.dialogues());
+        QCOMPARE(reopened.dialogues()->entry(primary, 0, 0), QByteArray("Updated@a"));
+        QCOMPARE(reopened.dialogues()->entry(primary, 0, added), QByteArray("New line@s"));
+        auto restored = *reopened.dialogues();
+        restored.restoreEntry(primary, 0, 0);
+        reopened.setDialogues(restored.json());
+        project.applyManifest(reopened.manifest());
+        QCOMPARE(project.dialogues()->entry(primary, 0, 0), original);
+        QCOMPARE(project.dialogues()->entry(primary, 0, added), QByteArray("New line@s"));
     }
     void sourceDrawingPlanAgainstMips() {
         const auto path = qEnvironmentVariable("LORDLY_TEST_ROM");
@@ -186,7 +128,7 @@ class DialogueRuntimeTests : public QObject {
         const auto rom = Rom::open(path);
         DialogueDrawing drawing(rom);
         QFile fixture(QFileInfo(QString::fromUtf8(__FILE__)).absoluteDir()
-                          .filePath("../../tests/fixtures/cutscene-active-dialogue-drawing.json"));
+                          .filePath("support/fixtures/cutscene-active-dialogue-drawing.json"));
         QVERIFY(fixture.open(QIODevice::ReadOnly));
         const auto sample = QJsonDocument::fromJson(fixture.readAll()).object()["cases"].toArray()[2].toObject();
         const auto record = QByteArray::fromHex(sample["recordHex"].toString().toLatin1());
@@ -228,7 +170,7 @@ class DialogueRuntimeTests : public QObject {
             DialogueDrawing drawing(Rom::open(path));
             QFile fixtures(
                 QDir(QFileInfo(QString::fromUtf8(__FILE__)).absolutePath())
-                    .filePath("../../tests/fixtures/cutscene-active-dialogue-drawing.json"));
+                    .filePath("support/fixtures/cutscene-active-dialogue-drawing.json"));
             QVERIFY(fixtures.open(QIODevice::ReadOnly));
             const auto cases =
                 QJsonDocument::fromJson(fixtures.readAll()).object()["cases"].toArray();
@@ -265,7 +207,7 @@ class DialogueRuntimeTests : public QObject {
                 if (c["sample"].toInt() == 89) {
                     const QImage rendered(reinterpret_cast<const uchar *>(image.rgba.constData()),
                                           320, 240, QImage::Format_RGBA8888);
-                    QVERIFY(rendered.save("native-dialogue-render.png"));
+                    QVERIFY(rendered.save(QDir::temp().filePath("native-dialogue-render.png")));
                 }
                 put8(payload, 0x47, 1);
                 QVERIFY(!drawing.compose(record, payload).isEmpty());

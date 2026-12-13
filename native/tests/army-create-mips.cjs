@@ -1,6 +1,6 @@
 "use strict";
 const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
-const {execFileSync}=require('node:child_process');const {Mips}=require('../../tests/lib/mips-interpreter.cjs');
+const {execFileSync}=require('node:child_process');const {Mips}=require('./support/mips-interpreter.cjs');
 const rom=fs.readFileSync(process.env.LORDLY_TEST_ROM);if(rom.readUInt32BE(0)===0x37804012)rom.swap16();
 class ArmyMips extends Mips {
  exec(pc,next){const word=this.r32(pc);if((word>>>26)!==42)return super.exec(pc,next);

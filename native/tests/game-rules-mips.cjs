@@ -1,7 +1,7 @@
 'use strict';
 // Execute exported clock and cycle instructions, with native service calls trapped.
 const fs=require('node:fs'),assert=require('node:assert/strict');
-const {Mips}=require('../../tests/lib/mips-interpreter.cjs');
+const {Mips}=require('./support/mips-interpreter.cjs');
 function rom(p){const b=fs.readFileSync(p);if(b.readUInt32BE(0)===0x37804012)b.swap16();return b;}
 const edited=rom(process.argv[2]),original=rom(process.argv[3]);
 let clocks=0,cycles=0,clockSaveLoads=0;

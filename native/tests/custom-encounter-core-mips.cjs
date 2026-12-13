@@ -2,7 +2,7 @@
 // Execute maintained C with explicit cartridge, constructor and RNG services.
 // This checks the extension core before its caller/loader installation exists.
 const fs=require('node:fs'),assert=require('node:assert/strict');
-const {Mips}=require('../../tests/lib/mips-interpreter.cjs');
+const {Mips}=require('./support/mips-interpreter.cjs');
 const f=JSON.parse(fs.readFileSync(process.argv[2])),S=f.symbols,E=f.entries;
 const state=S.lc_custom_state,profile=state+16,characters=S.lc_character_records,source=0x801971f0+49*25;
 const m=new Mips();m.ram=new Uint8Array(0x400000);m.load(f.address,Buffer.from(f.code,'hex'));

@@ -1,6 +1,11 @@
 #pragma once
 #include "engine/director.h"
+#include <QByteArray>
 #include <QJsonObject>
+#include <QMap>
+#include <QSet>
+#include <QString>
+#include <QVector>
 #include <optional>
 namespace lordly {
 struct SceneProgramMember {
@@ -24,7 +29,6 @@ struct SceneProgramPlacement {
     QMap<QString, int> eventBindings;
     QSet<int> eventRows;
     QJsonObject eventFlags;
-    bool legacyArenaRetired = false;
 };
 class SceneProgramResources {
   public:

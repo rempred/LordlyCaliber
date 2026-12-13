@@ -3,7 +3,7 @@
 // records. Observe the digit coordinates submitted to the display list.
 const fs = require('node:fs');
 const assert = require('node:assert/strict');
-const { Mips } = require('../../tests/lib/mips-interpreter.cjs');
+const { Mips } = require('./support/mips-interpreter.cjs');
 const rom = fs.readFileSync(process.argv[2]);
 if (rom.readUInt32BE(0) === 0x37804012) rom.swap16();
 const feature = require('../game/tools/displays.json').features[1];

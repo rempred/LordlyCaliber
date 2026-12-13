@@ -1,7 +1,7 @@
 'use strict';
 // Runs the actual Compiler::compileModule output supplied by engine_tests.
 const fs=require('node:fs'),assert=require('node:assert/strict');
-const {Mips}=require('../../tests/lib/mips-interpreter.cjs');
+const {Mips}=require('./support/mips-interpreter.cjs');
 const fixture=JSON.parse(fs.readFileSync(process.argv[2])),m=new Mips();
 const bytes=Buffer.from(fixture.bytes,'hex'),values=[13,71,9,43,109,2,881,17];
 m.load(fixture.address,bytes);m.set('sp',0x803f0000);

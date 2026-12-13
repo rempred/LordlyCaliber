@@ -1,7 +1,7 @@
 'use strict';
 // Test-only o32 single/double COP1 extension. Finite nearest-rounding paths;
 // exceptions, subnormal flushing and configurable FCSR are not modeled.
-const {Mips}=require('../../tests/lib/mips-interpreter.cjs');
+const {Mips}=require('./support/mips-interpreter.cjs');
 class FloatMips extends Mips {
  constructor(){super();this.fp=new Uint32Array(32);this.condition=false;this.bits=new DataView(new ArrayBuffer(8));}
  single(i){this.bits.setUint32(0,this.fp[i]);return this.bits.getFloat32(0);}

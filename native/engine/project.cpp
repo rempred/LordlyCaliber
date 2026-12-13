@@ -21,6 +21,7 @@
 #include <QFileInfo>
 #include <QJsonArray>
 #include <QJsonDocument>
+#include <QJsonObject>
 #include <QRegularExpression>
 #include <QSaveFile>
 #include <QSet>
@@ -1803,7 +1804,7 @@ QJsonObject Project::manifest() const {
     else result.remove("campaignMap");
     if(mapEdits_ && mapEdits_->modified())result["mapEdits"]=mapEdits_->json();
     else result.remove("mapEdits");
-    if (dialogues_ && (dialogues_->modified() || oldPatches["cutscenes"].isObject()))
+    if (dialogues_ && (dialogues_->modified() || legacyScenesImported_))
         result["dialogues"] = dialogues_->json();
     else
         result.remove("dialogues");
@@ -1869,6 +1870,7 @@ void Project::setAgentActivity(const QJsonArray &activity) {
         retained_["agentActivity"] = activity;
 }
 void Project::applyManifest(const QJsonObject &object, SourcePolicy sourcePolicy) {
+    rejectBrowserScenes(object);
     if (object.contains("agentActivity"))
         validateAgentActivity(object["agentActivity"]);
     if (object.contains("codePatches")) validateUserPatches(object["codePatches"]);
@@ -2131,6 +2133,14 @@ void Project::applyManifest(const QJsonObject &object, SourcePolicy sourcePolicy
         }
     }
     candidate.legacy_ = object.value("legacyImport").toObject();
+    if (object.contains("legacySceneImportVersion")) {
+        if (object["legacySceneImportVersion"] != 1 || !object["scenePrograms"].isObject() ||
+            !object["sceneEvents"].isObject() || !object["dialogues"].isObject())
+            throw Error("Incomplete saved native conversion of browser scenes");
+        candidate.legacyScenesImported_ = true;
+    } else {
+        rejectBrowserScenes(candidate.legacy_);
+    }
     if (object.contains("categoryIcons")) {
         if (!object["categoryIcons"].isObject())
             throw Error("Invalid saved category icons");
@@ -2383,15 +2393,7 @@ void Project::applyManifest(const QJsonObject &object, SourcePolicy sourcePolicy
         if (!object["dialogues"].isObject())
             throw Error("Invalid saved dialogue edits");
         candidate.setDialogues(object["dialogues"].toObject());
-    } else
-        candidate.importLegacyDialogues(candidate.legacy_);
-    if (object.contains("legacySceneImportVersion")) {
-        if (object["legacySceneImportVersion"] != 1 || !object["scenePrograms"].isObject() ||
-            !object["sceneEvents"].isObject() || !object["dialogues"].isObject())
-            throw Error("Incomplete saved native conversion of browser scenes");
-        candidate.legacyScenesImported_ = true;
-    } else
-        candidate.importLegacyScenes(candidate.legacy_);
+    }
     if (candidate.promotion_ && candidate.addedClasses_.isEmpty())
         candidate.promotion_ = Promotion::load(rom_);
     if (object.contains("promotion")) {
@@ -2504,27 +2506,6 @@ void Project::importLegacyScenarios(const QJsonObject &object) {
     loadScenarios();
     scenarios_->importBrowser(rom_, scenario, squads.isEmpty() ? oldSquads : squads, classData());
 }
-void Project::importLegacyScenes(const QJsonObject &object) {
-    const auto value = object["patches"].toObject()["cutscenes"];
-    if (value.isUndefined() || value.isNull())
-        return;
-    if (!value.isObject())
-        throw Error("Invalid imported scene project");
-    loadSceneEvents();
-    auto imported = importBrowserScenes(rom_, *scenePrograms_, *sceneEvents_, value.toObject());
-    scenePrograms_ = std::move(imported.programs);
-    sceneEvents_ = std::move(imported.events);
-    legacyScenesImported_ = true;
-}
-void Project::importLegacyDialogues(const QJsonObject &object) {
-    const auto value = object["patches"].toObject()["cutscenes"];
-    if (value.isUndefined() || value.isNull())
-        return;
-    if (!value.isObject())
-        throw Error("Invalid imported cutscene project");
-    loadDialogues();
-    dialogues_->importBrowser(value.toObject());
-}
 void Project::importLegacyWorld(const QJsonObject &object) {
     const auto value = object["patches"].toObject()["scenario"];
     if (value.isUndefined() || value.isNull())
@@ -2631,12 +2612,7 @@ void Project::importLegacyShops(const QJsonObject &object) {
     }
 }
 void Project::importLegacy(const QJsonObject &object) {
-    if (object["format"] == "ob64-cutscene-project") {
-        importLegacy(QJsonObject{{"format", "ob64-patch"},
-                                 {"version", 36},
-                                 {"patches", QJsonObject{{"cutscenes", object}}}});
-        return;
-    }
+    rejectBrowserScenes(object);
     if (object["format"] == "ob64-scenario-project") {
         importLegacy(QJsonObject{{"format", "ob64-patch"},
                                  {"version", 36},
@@ -2734,8 +2710,6 @@ void Project::importLegacy(const QJsonObject &object) {
     candidate.importLegacyCustomSquads(object);
     candidate.importLegacyScenarios(object);
     candidate.importLegacyWorld(object);
-    candidate.importLegacyDialogues(object);
-    candidate.importLegacyScenes(object);
     candidate.legacy_ = object;
     if (patch.contains("descriptions") && !patch["descriptions"].isObject())
         throw Error("Imported descriptions must be an object");

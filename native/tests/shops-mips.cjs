@@ -2,7 +2,7 @@
 // Execute an exported shop ROM, with service traps and guarded 4 MiB RAM.
 // Inventory expectations come from the authored project, not the ROM decoder.
 const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
-const {Mips}=require('../../tests/lib/mips-interpreter.cjs');
+const {Mips}=require('./support/mips-interpreter.cjs');
 const fixture=JSON.parse(fs.readFileSync(process.argv[2]));
 const rom=fs.readFileSync(fixture.rom);
 if(rom.readUInt32BE(0)===0x37804012)rom.swap16();

@@ -2,7 +2,7 @@
 // Exercise complete exported C entry points. Inventory expectations come from
 // the authored project; UI, allocation, sorting and item services are traps.
 const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
-const {Mips}=require('../../tests/lib/mips-interpreter.cjs');
+const {Mips}=require('./support/mips-interpreter.cjs');
 const fixture=JSON.parse(fs.readFileSync(process.argv[2])),rom=fs.readFileSync(fixture.rom);
 if(rom.readUInt32BE(0)===0x37804012)rom.swap16();
 assert.equal(rom.readUInt32BE(0x27c4008),5);

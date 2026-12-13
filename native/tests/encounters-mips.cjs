@@ -1,7 +1,7 @@
 'use strict';
 // Original selector/rate instructions, exported tables, explicit authored expectations.
 const fs=require('node:fs'),assert=require('node:assert/strict');
-const {Mips}=require('../../tests/lib/mips-interpreter.cjs');
+const {Mips}=require('./support/mips-interpreter.cjs');
 const fixture=JSON.parse(fs.readFileSync(process.argv[2])),rom=fs.readFileSync(fixture.rom);
 if(rom.readUInt32BE(0)===0x37804012)rom.swap16();
 const ram=offset=>(offset+0x800ab8c0)>>>0,expected=fixture.encounters;

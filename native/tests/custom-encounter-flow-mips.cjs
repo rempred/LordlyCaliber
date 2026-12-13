@@ -2,7 +2,7 @@
 // Installed callers, real exported profile/reward data, original small-read DMA.
 // Lower PI transfer, RNG and actor/constructor services remain controlled doubles.
 const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
-const {Mips}=require('../../tests/lib/mips-interpreter.cjs');
+const {Mips}=require('./support/mips-interpreter.cjs');
 const fixtures=JSON.parse(fs.readFileSync(process.argv[2]));
 const owners=JSON.parse(fs.readFileSync(path.join(__dirname,'../game/encounters/custom-owners/catalog.json'))).owners;
 let cases=0,transfers=0;

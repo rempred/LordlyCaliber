@@ -3,7 +3,7 @@
 // Original game decoder is an independent oracle for generated token streams.
 const fs=require('node:fs'),path=require('node:path'),cp=require('node:child_process');
 const crypto=require('node:crypto'),assert=require('node:assert/strict');
-const {Mips}=require('../../tests/lib/mips-interpreter.cjs');
+const {Mips}=require('./support/mips-interpreter.cjs');
 const native=path.resolve(__dirname,'..'),root=path.resolve(native,'../..');
 const toolchain=process.env.LORDLY_N64_TOOLCHAIN||path.join(native,'.local/n64-toolchain');
 const pins=JSON.parse(fs.readFileSync(path.join(native,'rebuild/toolchain.json')));

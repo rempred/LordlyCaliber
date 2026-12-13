@@ -2,7 +2,7 @@
 // Original supply initializer, with only allocation, clearing, capacity lookup
 // and player-inventory registration supplied by controlled host services.
 const fs = require('node:fs'), assert = require('node:assert/strict');
-const {Mips} = require('../../tests/lib/mips-interpreter.cjs');
+const {Mips} = require('./support/mips-interpreter.cjs');
 const rom = fs.readFileSync(process.argv[2]);
 if (rom.readUInt32BE(0) === 0x37804012) rom.swap16();
 assert.equal(rom.readUInt32BE(0), 0x80371240);

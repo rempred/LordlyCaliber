@@ -1,6 +1,6 @@
 'use strict';
 const fs=require('fs'),assert=require('assert/strict');
-const {Mips}=require('../../tests/lib/mips-interpreter.cjs');
+const {Mips}=require('./support/mips-interpreter.cjs');
 const rom=fs.readFileSync(process.argv[2]);if(rom.readUInt32BE(0)===0x37804012)rom.swap16();
 const h=0x27c5400,offset=rom.readUInt32BE(h+12),address=rom.readUInt32BE(h+16),size=rom.readUInt32BE(h+20),characters=0x80193bc0;
 const entries=[[0x41098,0x8016b198],[0xc4650,0x801d7bf0],[0xc9850,0x801dcdf0],[0x1ad8cc,0x802195bc],[0x1ad0e4,0x80218dd4],[0x1a9290,0x80214f80]];

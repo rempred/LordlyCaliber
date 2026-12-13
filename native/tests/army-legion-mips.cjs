@@ -1,5 +1,5 @@
 "use strict";
-const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');const{Mips}=require('../../tests/lib/mips-interpreter.cjs');
+const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');const{Mips}=require('./support/mips-interpreter.cjs');
 class ArmyMips extends Mips{exec(pc,next){const w=this.r32(pc);if((w>>>26)!==42)return super.exec(pc,next);const a=(this.r[(w>>>21)&31]+((w<<16)>>16))>>>0,v=this.r[(w>>>16)&31];for(let i=0;i<4-(a&3);++i)this.w8(a+i,v>>>(24-i*8));return[next,(next+4)>>>0];}}
 const rom=fs.readFileSync(process.env.LORDLY_TEST_ROM);if(rom.readUInt32BE(0)===0x37804012)rom.swap16();const m=new ArmyMips(),dir=process.argv[2],mode=process.argv[3];
 const roster=0x80193bc0,squads=0x801971f0,legions=0x801969b8,order=0x80193ab0,root=0x80260000,payload=0x80350000,descriptor=0x80187444;

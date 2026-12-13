@@ -2,7 +2,7 @@
 // Boot DMA, cache service arguments and heap ownership from exported ROMs.
 // Hardware cache effects and full-game memory pressure are outside this check.
 const fs = require('node:fs'), assert = require('node:assert/strict');
-const {Mips} = require('../../tests/lib/mips-interpreter.cjs');
+const {Mips} = require('./support/mips-interpreter.cjs');
 const fixtures = JSON.parse(fs.readFileSync(process.argv[2]));
 function clobber(c) {
   for (const r of ['v0','v1','a0','a1','a2','a3','t0','t1','t2','t3','t4','t5','t6','t7','t8','t9'])

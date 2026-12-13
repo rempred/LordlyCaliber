@@ -4,7 +4,7 @@
 #include "engine/retail_event_gate.h"
 #include "engine/campaign_script.h"
 #include "engine/event_script.h"
-#include "engine/legacy_scene_arena.h"
+#include "engine/scene_program_resources.h"
 #include "engine/scenario_resources.h"
 #include <QFile>
 #include <QJsonArray>
@@ -272,8 +272,6 @@ SceneEvents SceneEvents::load(Rom rom) {
     const int count = SceneProgramResources::eventRowCount(rom);
     SceneEvents result(rom);
     const auto placement = SceneProgramResources::placement(rom);
-    if (!placement || !placement->legacyArenaRetired)
-        LegacySceneArena::read(rom);
     if (placement) {
         result.bindings_ = placement->eventBindings;
         result.flags_ = placement->eventFlags;

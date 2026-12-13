@@ -2,7 +2,7 @@
 // Exercise the installed selection call and the original dispatch continuation.
 // Rejection must reach the ordinary no-encounter return without staging a spawn.
 const fs = require('node:fs'), assert = require('node:assert/strict');
-const {Mips} = require('../../tests/lib/mips-interpreter.cjs');
+const {Mips} = require('./support/mips-interpreter.cjs');
 const fixtures = JSON.parse(fs.readFileSync(process.argv[2]));
 let cases = 0;
 for (const f of fixtures) for (const freeCount of [0, 1, 2, 5]) {

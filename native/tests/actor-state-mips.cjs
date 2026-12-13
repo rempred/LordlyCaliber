@@ -1,7 +1,7 @@
 'use strict';
 // Original integer resolver against the current ROM vocabulary. No service doubles.
 const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm'),assert=require('node:assert/strict');
-const {Mips}=require('../../tests/lib/mips-interpreter.cjs');
+const {Mips}=require('./support/mips-interpreter.cjs');
 const root=path.resolve(__dirname,'../..');global.window=global;global.OB64={};
 for(const f of ['art.js','cutscene-data.js'])vm.runInThisContext(fs.readFileSync(path.join(root,f),'utf8'));
 const rom=fs.readFileSync(process.argv[2]);if(rom.readUInt32BE(0)===0x37804012)rom.swap16();

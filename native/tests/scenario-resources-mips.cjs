@@ -2,7 +2,7 @@
 // Original resource dispatcher, archive framing and LH5 decoding from the user's
 // ROM. OS synchronization, allocation and the lower transfer service are doubles.
 const fs=require('node:fs'),assert=require('node:assert/strict');
-const {Mips}=require('../../tests/lib/mips-interpreter.cjs');
+const {Mips}=require('./support/mips-interpreter.cjs');
 if(process.argv.includes('--require-rom')&&!process.env.LORDLY_TEST_ROM)process.exit(77);
 const fixture=JSON.parse(fs.readFileSync(process.argv[2]));
 function read(path) {const b=fs.readFileSync(path);if(b.readUInt32BE(0)===0x37804012)b.swap16();return b;}

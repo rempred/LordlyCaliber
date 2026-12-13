@@ -2,7 +2,7 @@
 // Executes the original and exported routines in private RAM. External event,
 // pose, RNG and attribute services are deterministic traps, not a full console.
 const fs = require('fs'), assert = require('assert/strict');
-const { Mips } = require('../../tests/lib/mips-interpreter.cjs');
+const { Mips } = require('./support/mips-interpreter.cjs');
 const { FloatMips } = require('./float-mips.cjs');
 const original = fs.readFileSync(process.argv[2]), patched = fs.readFileSync(process.argv[3]);
 for (const image of [original, patched]) {

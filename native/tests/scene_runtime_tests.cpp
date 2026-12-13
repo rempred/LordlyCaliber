@@ -9,6 +9,7 @@
 #include "engine/scene_selection.h"
 #include "engine/scene_draw_queue.h"
 #include "engine/scene_playback.h"
+#include "engine/scene_playback_inputs.h"
 #include "engine/scene_panels.h"
 #include "engine/scene_report_art.h"
 #include "engine/field_resources.h"
@@ -24,8 +25,11 @@
 #include "game/director/scene_schedule.h"
 #include <QDir>
 #include <QFile>
+#include <QFileInfo>
 #include <QJsonArray>
 #include <QJsonDocument>
+#include <QJsonObject>
+#include <QJsonValue>
 #include <QProcess>
 #include <QTemporaryDir>
 #include <QtTest>
@@ -34,6 +38,126 @@ using namespace lordly;
 class SceneRuntimeTests : public QObject {
     Q_OBJECT
   private slots:
+    void playbackRoomInputs() {
+        QFile file(QFINDTESTDATA("support/fixtures/cutscene-room-input.json"));
+        QVERIFY(file.open(QIODevice::ReadOnly));
+        const auto data = file.readAll();
+        const QString asset = "rom-director:01F4558C";
+        const auto input = ScenePlaybackInputs::parse(data, asset);
+        QCOMPARE(input.updateLimit(), 4000);
+        QCOMPARE(input.controller(0).value(), 0x8000);
+        QCOMPARE(input.history(29), 0);
+        QCOMPARE(input.history(30), 0x8000);
+        QCOMPARE(input.direction(30), 0);
+        QVERIFY_THROWS_EXCEPTION(Error, ScenePlaybackInputs::parse(data, "wrong"));
+        QVERIFY_THROWS_EXCEPTION(Error, ScenePlaybackInputs::parse(data.left(100), asset));
+        QVERIFY_THROWS_EXCEPTION(Error, ScenePlaybackInputs::parse(QByteArray(131073, ' '), asset));
+
+        auto json = input.json();
+        auto parse = [&] {
+            return ScenePlaybackInputs::parse(QJsonDocument(json).toJson(QJsonDocument::Compact), asset);
+        };
+        auto external = input.known("externalProducers").toObject();
+        auto schedule = external["resourceSchedule"].toObject();
+        auto control = schedule["controller"].toObject();
+        auto changes = control["changes"].toArray();
+        const auto first = changes.first().toObject();
+        auto setFirst = [&](const QString &key, QJsonValue value) {
+            auto row = first;
+            row[key] = value;
+            changes[0] = row;
+            control["changes"] = changes;
+            schedule["controller"] = control;
+            external["resourceSchedule"] = schedule;
+            json["externalProducers"] = QJsonObject{{"status", "known"}, {"value", external}};
+        };
+        setFirst("pass", 1);
+        QVERIFY_THROWS_EXCEPTION(Error, parse());
+        setFirst("dummyMask", 65536);
+        QVERIFY_THROWS_EXCEPTION(Error, parse());
+        setFirst("actionMask", 0.5);
+        QVERIFY_THROWS_EXCEPTION(Error, parse());
+        external.remove("initialDialogue");
+        setFirst("pass", 0);
+        QVERIFY_THROWS_EXCEPTION(Error, parse());
+        json = input.json();
+        auto rows = input.known("actorInputRows").toArray();
+        rows[0] = rows.first().toString().chopped(2);
+        json["actorInputRows"] = QJsonObject{{"status", "known"}, {"value", rows}};
+        QVERIFY_THROWS_EXCEPTION(Error, parse());
+    }
+    void playbackProducerAndPoseRecords() {
+        const QString asset = "fixture";
+        QJsonObject root{{"schema", "ob64-cutscene-launch-inputs.v1"}, {"assetId", asset},
+                         {"invocationId", "run"}, {"sourceIdentity", "test"}, {"evidenceGrade", "Candidate"}};
+        auto known = [](QJsonValue value) { return QJsonObject{{"status", "known"}, {"value", value}}; };
+        auto parse = [&] {
+            return ScenePlaybackInputs::parse(QJsonDocument(root).toJson(QJsonDocument::Compact), asset);
+        };
+        QJsonObject helper{{"address", 1}, {"preservesOtherRegisters", true}, {"args", QJsonArray{0}},
+                           {"result", -1}, {"writes", QJsonArray{}}};
+        QJsonObject event{{"kind", "dialogue"}, {"phase", "after-director"}, {"ownerId", "window"},
+                          {"eligible", true}, {"service", "callback"}, {"slot", 5}};
+        auto history = [&](QJsonArray sequence) {
+            event["helpers"] = QJsonArray{helper};
+            const QJsonObject events{{"templates", QJsonArray{event}}, {"sequence", sequence}};
+            root["externalProducers"] = known(QJsonObject{{"throughTick", 1}, {"events", events},
+                {"poseCalls", QJsonArray{}}, {"menuCreates", QJsonArray{}}, {"colorCreates", QJsonArray{}}});
+        };
+        const QJsonArray sequence{QJsonArray{0, 0}, QJsonArray{1, 0}};
+        history(sequence);
+        QVERIFY(parse().boundary().contains("externalProducers.events"));
+        history({QJsonArray{1, 0}, QJsonArray{0, 0}});
+        QVERIFY_THROWS_EXCEPTION(Error, parse());
+        history({QJsonArray{0, 1}});
+        QVERIFY_THROWS_EXCEPTION(Error, parse());
+        helper["registerWrites"] = QJsonArray{QJsonObject{{"register", 29}, {"value", 0}}};
+        history(sequence);
+        QVERIFY_THROWS_EXCEPTION(Error, parse());
+        helper.remove("registerWrites");
+        helper["writes"] = QJsonArray{QJsonObject{{"address", qint64(0xffffffff)}, {"bytes", QJsonArray{1, 2}}}};
+        history(sequence);
+        QVERIFY_THROWS_EXCEPTION(Error, parse());
+        root.remove("externalProducers");
+
+        auto pose = [&](const QString &hex) {
+            const QJsonObject program{{"state", 0}, {"programHex", hex}};
+            const QJsonObject row{{"sourceArt", 1}, {"flagA", 0}, {"programs", QJsonArray{program}}};
+            root["poseRegistry"] = known(QJsonObject{{"ordinary", QJsonArray{row}}, {"alternate", QJsonArray{}}});
+        };
+        pose("01010304");
+        QCOMPARE(parse().json(), root);
+        for (const auto hex : {"010103", "0101030400", "01160000", "0101GG04", "02010304"}) {
+            pose(hex);
+            QVERIFY_THROWS_EXCEPTION(Error, parse());
+        }
+        root.remove("poseRegistry");
+        QJsonObject service{{"nodeId", "setup"}, {"occurrence", 0}, {"allocations", QJsonArray{true}},
+                            {"preparations", QJsonArray{}}};
+        root["subordinateServices"] = known(QJsonArray{service});
+        QCOMPARE(parse().json(), root);
+        root["subordinateServices"] = known(QJsonArray{service, service});
+        QVERIFY_THROWS_EXCEPTION(Error, parse());
+        service["allocations"] = QJsonArray{1};
+        root["subordinateServices"] = known(QJsonArray{service});
+        QVERIFY_THROWS_EXCEPTION(Error, parse());
+    }
+    void playbackResumeMemory() {
+        QFile file(QFINDTESTDATA("support/fixtures/cutscene-graduation-resume.json"));
+        QVERIFY(file.open(QIODevice::ReadOnly));
+        auto json = QJsonDocument::fromJson(file.readAll()).object()["input"].toObject();
+        auto parse = [&] {
+            return ScenePlaybackInputs::parse(QJsonDocument(json).toJson(QJsonDocument::Compact),
+                                              json["assetId"].toString());
+        };
+        QCOMPARE(parse().resumeLimit(), 69);
+        auto group = json["capturedResume"].toObject();
+        auto resume = group["value"].toObject();
+        resume["menuRootAddress"] = resume["primaryOwnerAddress"];
+        group["value"] = resume;
+        json["capturedResume"] = group;
+        QVERIFY_THROWS_EXCEPTION(Error, parse());
+    }
     void explicitActorHeight() {
         const auto path = qEnvironmentVariable("LORDLY_TEST_ROM");
         if (path.isEmpty())
@@ -1100,7 +1224,7 @@ class SceneRuntimeTests : public QObject {
             return r;
         };
         for (const auto name : {"cutscene-map-menu.json", "cutscene-map-option-menu.json"}) {
-            QFile f(QFINDTESTDATA(QString("../../tests/fixtures/") + name));
+            QFile f(QFINDTESTDATA(QString("support/fixtures/") + name));
             QVERIFY(f.open(QIODevice::ReadOnly));
             const auto rows = QJsonDocument::fromJson(f.readAll()).object()["cases"].toArray();
             for (const auto &v : rows) {
@@ -1959,7 +2083,7 @@ class SceneRuntimeTests : public QObject {
         QCOMPARE(u16(actors.materials().tint(0), 10), 2);
         QCOMPARE(u16(actors.materials().tint(1), 10), 0);
         QVERIFY(world.layers.size() > frame.layers.size());
-        QVERIFY(world.image.save("composed-actors.png"));
+        QVERIFY(world.image.save(QDir::temp().filePath("composed-actors.png")));
     }
     void sceneLightingCommandUnits() {
         const auto path = qEnvironmentVariable("LORDLY_TEST_ROM");

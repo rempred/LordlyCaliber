@@ -3,7 +3,6 @@
 #include "engine/class_data.h"
 #include "engine/save_document.h"
 #include "engine/scene_actions.h"
-#include "engine/scene_document_compiler.h"
 #include "engine/scene_images.h"
 #include "engine/scene_story_cast.h"
 #include "engine/text.h"
@@ -23,6 +22,8 @@
 #include <QGridLayout>
 #include <QHideEvent>
 #include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QKeyEvent>
 #include <QLabel>
 #include <QLineEdit>
@@ -37,6 +38,18 @@
 #include <bit>
 namespace lordly {
 namespace {
+const QJsonObject &sceneIdentityCatalog() {
+    static const auto rows = [] {
+        QFile file(":/game/director/legacy-scenes.json");
+        if (!file.open(QIODevice::ReadOnly))
+            throw Error("Missing scene identity catalog");
+        const auto root = QJsonDocument::fromJson(file.readAll()).object();
+        if (root["version"] != 1 || !root["scenes"].isObject())
+            throw Error("Invalid scene identity catalog");
+        return root["scenes"].toObject();
+    }();
+    return rows;
+}
 class StageView final : public QGraphicsView {
   public:
     using QGraphicsView::QGraphicsView;
@@ -1151,7 +1164,7 @@ void ScenePreview::selectScene(const ScenePrograms &programs, SceneId id, int mo
     sceneId_ = programs.canonical(id);
     playbackAssetId_ = id.authoredId.isEmpty() ? "rom-director:" + QString::number(id.nativeKey + 0x594284, 16).rightJustified(8, '0').toUpper() : "authored:" + id.authoredId;
     const auto selectors = programs.resource(id).selectors;
-    const auto &catalog = SceneDocumentCompiler::catalog();
+    const auto &catalog = sceneIdentityCatalog();
     if (id.authoredId.isEmpty()) for (auto it = catalog.begin(); it != catalog.end(); ++it) {
         const auto row = it.value().toObject();
         if (!selectors.isEmpty() && row["selectors"].toArray().contains(selectors.first())) {

@@ -1,5 +1,5 @@
 #include "engine/scene_program_resources.h"
-#include "engine/legacy_scene_arena.h"
+#include "engine/rom.h"
 #include "engine/promotion.h"
 #include "engine/scene_events.h"
 #include <QJsonArray>
@@ -7,6 +7,8 @@
 #include <QJsonObject>
 #include <QRegularExpression>
 #include <QSet>
+#include <optional>
+#include <utility>
 namespace lordly {
 namespace {
 constexpr quint32 base = 0x594280;
@@ -110,7 +112,7 @@ std::optional<SceneProgramPlacement> SceneProgramResources::placement(const Rom 
         throw Error("Scene allocation descriptor is damaged or occupied");
     SceneProgramPlacement result{u32(header, 12), u32(header, 16), {}};
     const auto count = u32(header, 20);
-    if ((!count && u32(header, 8) < 4) || count > 65536 || result.offset < 0x2800000 ||
+    if (!count || count > 65536 || result.offset < 0x2800000 ||
         result.offset % 16 || !result.allocation || result.allocation % 16 ||
         quint64(result.offset) + result.allocation > 0x4000000 ||
         quint64(result.offset) + result.allocation > quint64(rom.bytes().size()) ||
@@ -164,18 +166,14 @@ std::optional<SceneProgramPlacement> SceneProgramResources::placement(const Rom 
             (manifest.size() != (u32(header, 8) >= 5 ? 4 : u32(header, 8) == 4 ? 3 : 2) || !manifest["authored"].isArray() ||
              !manifest["eventBindings"].isObject()))
             throw Error("Invalid scene allocation metadata");
-        if (u32(header, 8) >= 4) {
-            if (!manifest["legacyArenaRetired"].isBool())
-                throw Error("Invalid browser arena retirement metadata");
-            result.legacyArenaRetired = manifest["legacyArenaRetired"].toBool();
-        }
+        // Native LC05SCPT versions 4 through 7 reserve this field.
+        if (version >= 4 && manifest["legacyArenaRetired"] != false)
+            throw Error("Unsupported scene allocation metadata");
         if (u32(header, 8) >= 5) {
             if (!manifest["eventFlags"].isObject()) throw Error("Invalid event flag metadata");
             result.eventFlags = manifest["eventFlags"].toObject();
             result.eventRows = SceneEvents::flagRows(result.eventFlags);
         }
-        if (!count && !result.legacyArenaRetired)
-            throw Error("An empty scene allocation has no retired browser arena");
         for (const auto value :
              u32(header, 8) == 2 ? document.array() : manifest["authored"].toArray()) {
             const auto entry = value.toObject();
@@ -258,19 +256,9 @@ SceneProgramResources::rebuild(const Rom &rom, const QMap<quint32, QByteArray> &
                                const std::optional<QVector<AuthoredSceneBuild>> &authored,
                                const SceneEventBuild *events) {
     const auto prior = placement(rom);
-    const auto legacy = prior && prior->legacyArenaRetired ? std::optional<LegacySceneArena>{}
-                                                           : LegacySceneArena::read(rom);
-    const bool legacyRetired = (prior && prior->legacyArenaRetired) || legacy.has_value();
-    auto oldAuthored = prior ? prior->authored : QVector<AuthoredSceneBuild>{};
-    if (legacy)
-        oldAuthored += legacy->authored;
-    if (compiled.isEmpty() && (!authored || (!prior && !legacy && authored->isEmpty())) && !events)
+    const auto oldAuthored = prior ? prior->authored : QVector<AuthoredSceneBuild>{};
+    if (compiled.isEmpty() && (!authored || (!prior && authored->isEmpty())) && !events)
         return rom.bytes();
-    std::optional<SceneEventBuild> migratedEvents;
-    if (legacy && !events) {
-        migratedEvents = SceneEvents::load(rom).plan();
-        events = &*migratedEvents;
-    }
     struct Member {
         QByteArray bytes;
         QVector<quint32> references;
@@ -467,7 +455,7 @@ SceneProgramResources::rebuild(const Rom &rom, const QMap<quint32, QByteArray> &
             members[owner] = {envelope, {owner}};
         }
     }
-    if (members.isEmpty() && !legacyRetired) {
+    if (members.isEmpty()) {
         auto image = rom.bytes();
         for (auto it = restored.cbegin(); it != restored.cend(); ++it)
             put32(image, it.key(), it.value());
@@ -484,8 +472,8 @@ SceneProgramResources::rebuild(const Rom &rom, const QMap<quint32, QByteArray> &
         return image;
     }
     auto allocationMetadata = QJsonObject{{"authored", manifest},
-                                                    {"eventBindings", bindingMetadata},
-                                                    {"legacyArenaRetired", legacyRetired}};
+                                          {"eventBindings", bindingMetadata},
+                                          {"legacyArenaRetired", false}};
     if (!eventFlags.isEmpty()) allocationMetadata["eventFlags"] = eventFlags;
     const auto metadata = QJsonDocument(allocationMetadata).toJson(QJsonDocument::Compact);
     quint32 refsSize = 0;

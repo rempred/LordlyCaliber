@@ -1,6 +1,6 @@
 "use strict";
 const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
-const {execFileSync}=require('node:child_process');const {Mips}=require('../../tests/lib/mips-interpreter.cjs');
+const {execFileSync}=require('node:child_process');const {Mips}=require('./support/mips-interpreter.cjs');
 // Same big-endian SWL needed by the original bzero as in army-create-mips.cjs.
 class ArmyMips extends Mips{exec(pc,next){const w=this.r32(pc);if((w>>>26)!==42)return super.exec(pc,next);
  const a=(this.r[(w>>>21)&31]+((w<<16)>>16))>>>0,v=this.r[(w>>>16)&31];for(let i=0;i<4-(a&3);++i)this.w8(a+i,v>>>(24-i*8));return[next,(next+4)>>>0];}}

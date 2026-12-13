@@ -24,7 +24,7 @@ try {
         $entries[$name] = $true
     }
 } finally { $archive.Dispose() }
-$checkRoot = Join-Path $sourceRoot ('.local/release-check-' + [guid]::NewGuid().ToString('N'))
+$checkRoot = Join-Path $env:TEMP ('lc-release-check-' + [guid]::NewGuid().ToString('N'))
 [IO.Compression.ZipFile]::ExtractToDirectory($Zip, $checkRoot)
 $package = Join-Path $checkRoot $packageName
 $metadata = Get-Content -LiteralPath (Join-Path $package 'build-info.json') -Raw | ConvertFrom-Json
@@ -52,7 +52,7 @@ if ($recorded.Count -ne $files.Count - 1 -or $recorded.ContainsKey('FILES.sha256
     throw 'Package manifest does not cover exactly the shipped files.'
 }
 $required = @('LordlyCaliber.exe', 'LordlyCaliber-cli.exe', 'qt.conf', 'Qt6Core.dll', 'Qt6Gui.dll',
-    'Qt6Widgets.dll', 'Qt6Qml.dll', 'Qt6Network.dll', 'Qt6Svg.dll', 'msvcp140.dll', 'vcruntime140.dll',
+    'Qt6Widgets.dll', 'Qt6Svg.dll', 'msvcp140.dll', 'vcruntime140.dll',
     'platforms/qwindows.dll', 'imageformats/qgif.dll', 'imageformats/qjpeg.dll', 'imageformats/qsvg.dll',
     'iconengines/qsvgicon.dll', 'styles/qmodernwindowsstyle.dll', 'README.md', 'THIRD-PARTY.md', 'VERIFY-BUILD.md',
     'licenses/LordlyCaliber.txt', 'game/README.md', 'dependencies.json', 'build-info.json',
@@ -65,6 +65,10 @@ $required = @('LordlyCaliber.exe', 'LordlyCaliber-cli.exe', 'qt.conf', 'Qt6Core.
 foreach ($name in $required) {
     if (!$recorded.ContainsKey($name)) { throw "Missing release component: $name" }
 }
+if ($files | Where-Object { $_.Name -like 'Qt6Qml*.dll' }) { throw 'Unexpected Qt QML runtime in release.' }
+$companion = Join-Path (Split-Path $sourceRoot) 'docs/player-wiki.html'
+if ((Get-FileHash -LiteralPath (Join-Path $package 'reference/players-companion.html')).Hash -ne
+    (Get-FileHash -LiteralPath $companion).Hash) { throw 'Packaged Player Companion differs from the repository copy.' }
 $index = [IO.File]::ReadAllText((Join-Path $package 'reference/game-systems.md'))
 foreach ($link in [regex]::Matches($index, '\]\(([\w-]+\.md)\)')) {
     if (!$recorded.ContainsKey('reference/' + $link.Groups[1].Value)) {
