@@ -7206,6 +7206,10 @@ QVERIFY(editor.grab().save("campaign-world-map.png"));
         preview.resize(1250, 950);
         preview.show();
         preview.selectScene(scenes, 0x1fa8bf4 - 0x594284, 2);
+        // Standalone playback has no parent event to supply selector 1066's reward.
+        auto reward = preview.findChild<QComboBox *>("sceneReward");
+        QVERIFY(reward && reward->findData(1) >= 0);
+        reward->setCurrentIndex(reward->findData(1));
         auto step = preview.findChild<QPushButton *>("sceneStep");
         auto confirm = preview.findChild<QPushButton *>("panelConfirm");
         auto status = preview.findChild<QLabel *>("scenePlaybackStatus");

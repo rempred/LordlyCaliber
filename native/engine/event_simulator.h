@@ -83,6 +83,8 @@ struct SimulatedHandler {
     int stepsExecuted = 0;
     QSet<int> visitedOffsets;
     QString skipReason;
+    bool unsupported = false;
+    QString outcome() const;
 };
 
 struct SimulatedSceneLaunch {
@@ -111,6 +113,8 @@ struct EventSimulationResult {
     int location = -1;
     int totalSteps = 0;
     QVector<SimulatedHandler> handlers;
+    QVector<int> notReached;
+    int matchedArrivalRule = -1;
     QVector<SimulatedStep> trace;
     QVector<SimulatedSceneLaunch> scenesPlayed;
     QMap<int, bool> flagChanges;

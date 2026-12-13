@@ -1,4 +1,5 @@
 #include "app/event_simulator_panel.h"
+#include "app/event_tree_dialog.h"
 #include "engine/event_authoring.h"
 #include "engine/event_script.h"
 #include <QCheckBox>
@@ -39,12 +40,13 @@ EventSimulatorPanel::EventSimulatorPanel(Project *project, QWidget *parent)
 
     modeCombo_ = new QComboBox(this);
     modeCombo_->setObjectName("eventSimMode");
-    modeCombo_->addItem("Whole Trigger Group", "group");
-    modeCombo_->addItem("Selected Rule Only", "single");
+    modeCombo_->addItem("Whole trigger group", "group");
+    modeCombo_->addItem("Selected rule only", "single");
     form->addRow("Scope:", modeCombo_);
 
     targetLabel_ = new QLabel("Target Town / Squad:", this);
     targetSpin_ = new QSpinBox(this);
+    targetSpin_->setObjectName("eventSimTarget");
     targetSpin_->setRange(0, 255);
     targetSpin_->setValue(1);
     form->addRow(targetLabel_, targetSpin_);
@@ -55,9 +57,8 @@ EventSimulatorPanel::EventSimulatorPanel(Project *project, QWidget *parent)
     chaosSlider_->setValue(50);
     chaosValLabel_ = new QLabel("50", this);
     chaosValLabel_->setFixedWidth(28);
-    connect(chaosSlider_, &QSlider::valueChanged, this, [this](int v) {
-        chaosValLabel_->setText(QString::number(v));
-    });
+    connect(chaosSlider_, &QSlider::valueChanged, this,
+            [this](int v) { chaosValLabel_->setText(QString::number(v)); });
     chaosRow->addWidget(chaosSlider_, 1);
     chaosRow->addWidget(chaosValLabel_);
     form->addRow("Chaos Frame:", chaosRow);
@@ -86,10 +87,12 @@ EventSimulatorPanel::EventSimulatorPanel(Project *project, QWidget *parent)
     connect(addFlagBtn, &QPushButton::clicked, this, [this] {
         const int f = addFlagSpin_->value();
         if (!flagChecks_.contains(f)) {
-            const QString lbl = project_ && project_->sceneEvents()
-                                    ? QString("F%1 · %2").arg(f).arg(project_->sceneEvents()->flagName(f, row_))
-                                    : QString("Flag %1").arg(f);
+            const QString lbl =
+                project_ && project_->sceneEvents()
+                    ? QString("F%1 · %2").arg(f).arg(project_->sceneEvents()->flagName(f, context_.row))
+                    : QString("Flag %1").arg(f);
             auto *cb = new QCheckBox(lbl, flagsBox_);
+            connect(cb, &QCheckBox::toggled, this, [this] { invalidate(); });
             flagChecks_.insert(f, cb);
             flagsLayout_->insertWidget(flagsLayout_->count() - 1, cb);
         }
@@ -111,6 +114,17 @@ EventSimulatorPanel::EventSimulatorPanel(Project *project, QWidget *parent)
     flagScroll->setWidget(flagsBox_);
     root->addWidget(flagScroll);
 
+    banner_ = new QLabel(this);
+    banner_->setObjectName("eventSimScope");
+    banner_->setWordWrap(true);
+    banner_->setTextFormat(Qt::PlainText);
+    root->addWidget(banner_);
+    auto dirty = [this] { invalidate(); };
+    connect(modeCombo_, &QComboBox::currentIndexChanged, this, dirty);
+    connect(targetSpin_, &QSpinBox::valueChanged, this, dirty);
+    connect(chaosSlider_, &QSlider::valueChanged, this, dirty);
+    connect(gothSpin_, &QSpinBox::valueChanged, this, dirty);
+    connect(answerCombo_, &QComboBox::currentIndexChanged, this, dirty);
     statusLabel_ = new QLabel("Adjust mock state above and click Run Simulation.", this);
     statusLabel_->setWordWrap(true);
     statusLabel_->setStyleSheet("QLabel { color:#1e40af; font-size:11px; }");
@@ -127,31 +141,57 @@ EventSimulatorPanel::EventSimulatorPanel(Project *project, QWidget *parent)
     root->addWidget(resultsList_, 1);
 }
 
-void EventSimulatorPanel::setContext(int row, int group, int singleEntry, int worldLocation) {
-    const bool rowOrGroupChanged = (row != row_ || group != group_);
-    row_ = row;
-    group_ = group;
-    singleEntry_ = singleEntry;
-    worldLocation_ = worldLocation;
+void EventSimulatorPanel::setContext(const EventSelection &context, const EventRuleSummary &rule) {
+    const bool groupChanged = context.row != context_.row || context.triggerGroup != context_.triggerGroup;
+    const bool changed = groupChanged || context.entryOffset != context_.entryOffset ||
+                         context.authoredId != context_.authoredId ||
+                         context.worldLocation != context_.worldLocation || rule.target != rule_.target;
+    context_ = context;
+    rule_ = rule;
+    if (!changed) return;
+    invalidate();
+    const bool world = EventAuthoring::isWorldMapRow(context.row);
+    const bool town = context.triggerGroup == 1 || context.triggerGroup == 2;
+    const bool squad = context.triggerGroup == 3 || context.triggerGroup == 4;
+    modeCombo_->setEnabled(!world && context.entryOffset >= 0);
+    if (!modeCombo_->isEnabled()) setScope(SimulationScope::WholeTriggerGroup);
+    targetLabel_->setText(world ? "Map location" : town ? "Target town" : "Target squad");
+    targetLabel_->setVisible(world || town || squad);
+    targetSpin_->setVisible(world || town || squad);
+    targetSpin_->setRange(world || town ? 1 : 0, world ? 53 : 255);
+    if (world && context.worldLocation > 0)
+        targetSpin_->setValue(context.worldLocation);
+    else if (rule.target >= 0)
+        targetSpin_->setValue(rule.target);
+    if (groupChanged) rebuildFlagToggles();
+}
 
-    const bool isWorld = EventAuthoring::isWorldMapRow(row);
-    modeCombo_->setEnabled(!isWorld && singleEntry >= 0);
-    if (isWorld) {
-        targetLabel_->setText("Map Location:");
-        targetSpin_->setRange(1, 53);
-        if (worldLocation > 0) targetSpin_->setValue(worldLocation);
-    } else if (group == 1 || group == 2) {
-        targetLabel_->setText("Target Town (1+):");
-        targetSpin_->setRange(1, 255);
-    } else if (group == 3 || group == 4) {
-        targetLabel_->setText("Target Squad (0+):");
-        targetSpin_->setRange(0, 255);
-    } else {
-        targetLabel_->setText("Target ID:");
-        targetSpin_->setRange(0, 255);
+void EventSimulatorPanel::setScope(SimulationScope scope) {
+    modeCombo_->setCurrentIndex(
+        modeCombo_->findData(scope == SimulationScope::SingleRule ? "single" : "group"));
+}
+
+void EventSimulatorPanel::invalidate(bool revision) {
+    if (hasResult_) {
+        hasResult_ = false;
+        resultsList_->clear();
+        banner_->clear();
+        statusLabel_->setText("Run simulation to see results for the current inputs.");
+        emit invalidated();
     }
+    if (revision) rebuildFlagToggles();
+}
 
-    if (rowOrGroupChanged) rebuildFlagToggles();
+EventSimulationRequest EventSimulatorPanel::request() const {
+    const auto scope = modeCombo_->currentData() == "single" ? SimulationScope::SingleRule
+                                                             : SimulationScope::WholeTriggerGroup;
+    return {context_.row,
+            context_.triggerGroup,
+            scope,
+            context_.authoredId,
+            context_.entryOffset,
+            EventAuthoring::isWorldMapRow(context_.row) ? targetSpin_->value() : -1,
+            collectState()};
 }
 
 void EventSimulatorPanel::rebuildFlagToggles() {
@@ -163,16 +203,21 @@ void EventSimulatorPanel::rebuildFlagToggles() {
         if (auto *w = item->widget()) w->deleteLater();
         delete item;
     }
-    if (project_ && project_->sceneEvents() && row_ >= 0) {
-        const auto bytes = project_->sceneEvents()->program(row_);
-        auto flags = EventSimulator::referencedFlags(bytes, row_, EventAuthoring::isWorldMapRow(row_) ? -1 : group_).values();
+    if (project_ && project_->sceneEvents() && context_.row >= 0) {
+        const auto bytes = project_->sceneEvents()->program(context_.row);
+        auto flags =
+            EventSimulator::referencedFlags(
+                bytes, context_.row, EventAuthoring::isWorldMapRow(context_.row) ? -1 : context_.triggerGroup)
+                .values();
         std::sort(flags.begin(), flags.end());
         int shown = 0;
         for (int f : flags) {
             if (++shown > 24) break;
-            const auto label = QString("F%1 · %2").arg(f).arg(project_->sceneEvents()->flagName(f, row_));
+            const auto label =
+                QString("F%1 · %2").arg(f).arg(project_->sceneEvents()->flagName(f, context_.row));
             auto *cb = new QCheckBox(label, flagsBox_);
             cb->setChecked(prev.value(f, false));
+            connect(cb, &QCheckBox::toggled, this, [this] { invalidate(); });
             flagChecks_.insert(f, cb);
             flagsLayout_->addWidget(cb);
         }
@@ -187,24 +232,48 @@ EventSimulationState EventSimulatorPanel::collectState() const {
     s.chaosFrame = chaosSlider_->value();
     s.goth = quint32(gothSpin_->value());
     s.defaultAnswer = answerCombo_->currentData().toInt();
-    if (group_ == 1 || group_ == 2) s.targetTown = std::max(1, targetSpin_->value());
-    else s.targetSquad = targetSpin_->value();
+    if (context_.triggerGroup == 1 || context_.triggerGroup == 2)
+        s.targetTown = std::max(1, targetSpin_->value());
+    else
+        s.targetSquad = targetSpin_->value();
     return s;
 }
 
 void EventSimulatorPanel::runSimulation() {
-    if (!project_ || !project_->sceneEvents() || row_ < 0) return;
-    const auto state = collectState();
+    if (!project_ || !project_->sceneEvents() || context_.row < 0) return;
+    const auto run = request();
+    const bool single = run.scope == SimulationScope::SingleRule;
+    invalidate();
+    if (single && run.entryOffset < 0) return;
     EventSimulationResult res;
-    if (EventAuthoring::isWorldMapRow(row_)) {
-        res = EventSimulator::simulateWorldLocation(project_->rom(), *project_->sceneEvents(),
-                                                    row_, targetSpin_->value(), state);
-    } else {
-        const int onlyEntry = (modeCombo_->currentData().toString() == "single") ? singleEntry_ : -1;
-        res = EventSimulator::simulateGroup(project_->rom(), *project_->sceneEvents(),
-                                            row_, group_, state, onlyEntry);
+    QStringList scope{QString("Row %1").arg(run.row)};
+    try {
+        if (run.worldLocation >= 0) {
+            scope << (run.row == 0 ? "World arrival" : "Area investigation")
+                  << QString("Location %1").arg(run.worldLocation);
+            res = EventSimulator::simulateWorldLocation(project_->rom(), *project_->sceneEvents(), run.row,
+                                                        run.worldLocation, run.inputs);
+        } else {
+            scope << (rule_.trigger.isEmpty() ? EventAuthoring::triggers().value(run.trigger)
+                                              : rule_.trigger);
+            if (run.trigger >= 1 && run.trigger <= 4) {
+                const int target = run.trigger <= 2 ? run.inputs.targetTown : run.inputs.targetSquad;
+                scope << eventTargets(project_, run.row, run.trigger)
+                             .value(target, QString("Target %1").arg(target));
+            }
+            if (single) scope << rule_.title;
+            res = EventSimulator::simulateGroup(project_->rom(), *project_->sceneEvents(), run.row,
+                                                run.trigger, run.inputs, single ? run.entryOffset : -1);
+            if (single && (res.handlers.size() != 1 || res.handlers.first().authoredId != run.authoredId))
+                throw Error("This rule has changed. Select it again.");
+        }
+    } catch (const std::exception &error) {
+        statusLabel_->setText(QString::fromUtf8(error.what()));
+        return;
     }
-
+    scope << (single ? "Selected rule only" : "Whole trigger group");
+    hasResult_ = true;
+    banner_->setText(scope.join(" · "));
     statusLabel_->setText(QString("Status: %1 · %2 steps · %3 handlers checked")
                               .arg(res.status)
                               .arg(res.totalSteps)
@@ -217,9 +286,21 @@ void EventSimulatorPanel::runSimulation() {
         item->setData(Qt::UserRole + 1, reqOff);
     };
 
+    for (const auto &handler : res.handlers) {
+        const auto title = handler.title.isEmpty() ? QString("Entry %1").arg(handler.entry) : handler.title;
+        addLine(handler.outcome() + " · " + title +
+                (handler.skipReason.isEmpty() ? QString{} : " · " + handler.skipReason));
+    }
+    for (int entry : res.notReached)
+        addLine(QString("Not reached · Entry %1").arg(entry));
+    if (res.handlers.isEmpty() && res.status != "completed") addLine("Unsupported · " + res.status);
+    if (res.matchedArrivalRule >= 0)
+        addLine(QString("Matched · Arrival rule %1").arg(res.matchedArrivalRule + 1));
     if (res.switchedToRow >= 0) {
         addLine(QString("→ Load Event Row %1 (clear flags %2..%3)")
-                    .arg(res.switchedToRow).arg(res.clearedFlagFrom).arg(res.clearedFlagTo));
+                    .arg(res.switchedToRow)
+                    .arg(res.clearedFlagFrom)
+                    .arg(res.clearedFlagTo));
     }
     for (const auto &sc : res.scenesPlayed) {
         QString s = QString("▶ Play Cutscene %1 (double-click to open)").arg(sc.selector);
@@ -230,7 +311,7 @@ void EventSimulatorPanel::runSimulation() {
         addLine(QString("⚑ %1 Flag %2 (%3)")
                     .arg(it.value() ? "SET" : "CLEAR")
                     .arg(it.key())
-                    .arg(project_->sceneEvents()->flagName(it.key(), row_)));
+                    .arg(project_->sceneEvents()->flagName(it.key(), context_.row)));
     }
     for (const auto &ic : res.itemChanges) {
         addLine(QString("★ %1 %2 item #%3 (new count: %4)")
@@ -251,12 +332,17 @@ void EventSimulatorPanel::runSimulation() {
     for (auto it = res.worldRoadChanges.cbegin(); it != res.worldRoadChanges.cend(); ++it)
         addLine(QString("⇢ World Road %1: %2").arg(it.key()).arg(it.value() ? "OPEN" : "CLOSED"));
     for (auto it = res.townOwnerChanges.cbegin(); it != res.townOwnerChanges.cend(); ++it)
-        addLine(QString("⚑ Town %1 Owner: %2").arg(it.key() + 1).arg(it.value() == 2 ? "Player" : it.value() == 4 ? "Enemy" : "Neutral"));
+        addLine(QString("⚑ Town %1 Owner: %2")
+                    .arg(it.key() + 1)
+                    .arg(it.value() == 2   ? "Player"
+                         : it.value() == 4 ? "Enemy"
+                                           : "Neutral"));
     if (res.transitionToken >= 0)
-        addLine(QString("■ Transition request %1 · %2").arg(res.transitionToken).arg(EventScript::request(res.transitionToken).name));
+        addLine(QString("■ Transition request %1 · %2")
+                    .arg(res.transitionToken)
+                    .arg(EventScript::request(res.transitionToken).name));
 
-    if (resultsList_->count() == 0)
-        addLine("No side effects occurred under this mock state.");
+    if (resultsList_->count() == 0) addLine("No side effects occurred under this mock state.");
 
     emit simulationCompleted(res);
 }

@@ -65,20 +65,33 @@ WorldArrivalBoard::WorldArrivalBoard(Project *project, QWidget *parent)
 }
 
 void WorldArrivalBoard::setLocation(int row, int location) {
+    if(row!=row_ || location!=location_)selectedRule_=-1;
     row_ = row;
     location_ = location;
-    matchedTargetRow_ = -1;
+    matchedRule_ = -1;
     rebuild();
 }
 
 void WorldArrivalBoard::applySimulation(const EventSimulationResult &result) {
-    matchedTargetRow_ = result.switchedToRow;
+    matchedRule_ = result.row == row_ && result.location == location_ ? result.matchedArrivalRule : -1;
     rebuild();
 }
 
+void WorldArrivalBoard::clearSimulation() {
+    if (matchedRule_ < 0) return;
+    matchedRule_ = -1;
+    rebuild();
+}
+
+void WorldArrivalBoard::selectRule(int index) {
+    selectedRule_=index;
+    for(int i=0;i<ranks_.size();++i)ranks_[i]->setChecked(i==index);
+}
+
 void WorldArrivalBoard::rebuild() {
+    ranks_.clear();
     while (auto *item = stackLayout_->takeAt(0)) {
-        if (auto *w = item->widget()) w->deleteLater();
+        if (auto *w = item->widget()) { w->hide(); w->deleteLater(); }
         delete item;
     }
     if (!project_ || !project_->sceneEvents()) return;
@@ -116,7 +129,9 @@ void WorldArrivalBoard::rebuild() {
 
         auto *card = new QFrame(container_);
         card->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
-        const bool matched = (matchedTargetRow_ == targetRow && targetRow > 0);
+        const bool matched = matchedRule_ == i;
+        card->setProperty("arrivalRule", i);
+        card->setProperty("matched", matched);
         card->setStyleSheet(QString("QFrame { background:%1; border:%2; border-radius:6px; }")
                                 .arg(matched ? "#e6f6ec" : "#fffaf0",
                                      matched ? "2px solid #15803d" : "1px solid #cbb994"));
@@ -125,8 +140,13 @@ void WorldArrivalBoard::rebuild() {
         cl->setSpacing(4);
 
         auto *hdr = new QHBoxLayout;
-        auto *rank = new QLabel(QString("Rule #%1").arg(i + 1), card);
-        rank->setStyleSheet("QLabel { background:#7a2222; color:#fffaf0; border-radius:4px; padding:2px 6px; font-weight:600; font-size:11px; border:none; }");
+        auto *rank = new QPushButton(QString("Rule #%1").arg(i + 1), card);
+        rank->setCheckable(true);
+        rank->setChecked(i==selectedRule_);
+        rank->setToolTip("Inspect this arrival rule");
+        rank->setStyleSheet("QPushButton:checked { background:#7a2222; color:#fffaf0; }");
+        connect(rank,&QPushButton::clicked,this,[this,i]{emit ruleSelected(i);});
+        ranks_.append(rank);
         hdr->addWidget(rank);
 
         auto *destLbl = new QLabel("Load " + programLabel(targetRow), card);

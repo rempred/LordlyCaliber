@@ -1,5 +1,5 @@
 #pragma once
-#include "engine/event_flow.h"
+#include "app/event_row_presentation.h"
 #include "engine/event_simulator.h"
 #include <QFrame>
 #include <functional>
@@ -13,23 +13,10 @@ namespace lordly {
 class EventRuleCard final : public QFrame {
     Q_OBJECT
   public:
-    struct Info {
-        int eventIndex = -1;
-        int entry = -1;
-        int group = -1;
-        int ruleIndex = -1;
-        QString authoredId;
-        QString title;
-        QString targetLabel;
-        QString whenSummary;
-        QString doSummary;
-        bool isRetail = true;
-        bool disabled = false;
-        bool liftable = false;
-        QVector<QPair<int, QString>> flagsRead;
-        QVector<QPair<int, QString>> flagsWritten;
-        QVector<QPair<int, int>> scenes; // (selector, requestOffset)
-    };
+    using Info = EventRuleSummary;
+    const Info &info() const { return info_; }
+    bool isSelected() const { return selected_; }
+    int simulationState() const { return simState_; }
 
     explicit EventRuleCard(const Info &info, QWidget *parent = nullptr);
     int eventIndex() const { return info_.eventIndex; }

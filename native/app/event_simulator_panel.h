@@ -1,4 +1,5 @@
 #pragma once
+#include "app/event_selection_controller.h"
 #include "engine/event_simulator.h"
 #include "engine/project.h"
 #include <QMap>
@@ -15,15 +16,28 @@ class QVBoxLayout;
 
 namespace lordly {
 
+enum class SimulationScope { SingleRule, WholeTriggerGroup };
+struct EventSimulationRequest {
+    const int row, trigger;
+    const SimulationScope scope;
+    const QString authoredId;
+    const int entryOffset, worldLocation;
+    const EventSimulationState inputs;
+};
+
 // Interactive "Test / Simulate" drawer for live dry-run testing of event rules.
 class EventSimulatorPanel final : public QWidget {
     Q_OBJECT
   public:
     explicit EventSimulatorPanel(Project *project, QWidget *parent = nullptr);
-    void setContext(int row, int group, int singleEntry = -1, int worldLocation = -1);
+    void setContext(const EventSelection &, const EventRuleSummary &);
+    void setScope(SimulationScope);
+    void invalidate(bool revision = false);
+    EventSimulationRequest request() const;
     void runSimulation();
 
   signals:
+    void invalidated();
     void simulationCompleted(const EventSimulationResult &result);
     void openSceneRequested(int selector, int requestOffset);
 
@@ -32,10 +46,10 @@ class EventSimulatorPanel final : public QWidget {
     EventSimulationState collectState() const;
 
     Project *project_ = nullptr;
-    int row_ = -1;
-    int group_ = 0;
-    int singleEntry_ = -1;
-    int worldLocation_ = -1;
+    EventSelection context_;
+    EventRuleSummary rule_;
+    QLabel *banner_ = nullptr;
+    bool hasResult_ = false;
     QComboBox *modeCombo_ = nullptr;
     QSpinBox *targetSpin_ = nullptr;
     QLabel *targetLabel_ = nullptr;

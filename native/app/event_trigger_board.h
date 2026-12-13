@@ -19,6 +19,8 @@ class EventTriggerBoard final : public QWidget {
     explicit EventTriggerBoard(QWidget *parent = nullptr);
     void setRules(int row, bool authoringSupported, bool singleGroup,
                   const QVector<EventRuleCard::Info> &cards);
+    int selectedEventIndex() const { return selectedIndex_; }
+    void setTriggerFilter(QString trigger);
     void selectEventIndex(int eventIndex);
     void applySimulation(const EventSimulationResult &result);
     void clearSimulation();
@@ -40,6 +42,8 @@ class EventTriggerBoard final : public QWidget {
     bool authoringSupported_ = false;
     bool singleGroup_ = false;
     int selectedIndex_ = -1;
+    QString triggerFilter_;
+    QMap<int,QPair<int,QString>> badges_;
     QVector<EventRuleCard::Info> cards_;
     QVector<EventRuleCard *> cardWidgets_;
     QSet<int> collapsedGroups_;

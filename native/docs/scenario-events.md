@@ -1,6 +1,12 @@
 # Scenario event instructions
 
-**Triggers and rules** is the default. Select a trigger to see its rules in
+**Trigger Board** opens by default. The browser on the left selects the location,
+phase, row and trigger. The center shows cards, a compact list or the flowchart.
+The right side shows properties for the selected rule and the simulation drawer.
+The breadcrumb shows the current rule and instruction. Use **Inspect** on a
+card to read nested branches, including unchosen answers and otherwise paths.
+
+Select a trigger to see its rules in
 the order the game tries them. Search by place, rule or action. Each numbered
 rule keeps its position when the list is filtered. **Arrive at town** and
 **Enter Stronghold** are separate triggers. Select a rule to inspect its
@@ -19,7 +25,7 @@ Changing views, expanding events and inspecting flags are navigation only.
 
 ## Edit a player decision
 
-In **Logic → Triggers and rules**, open **Player decisions…** in a program
+In **Event rows → Trigger Board**, open **Player decisions…** in a program
 with a recognized two-answer decision. Each column starts with the actual
 answer the player sees and lists what the game does after that answer, in
 order. Actions above the columns happen on both paths. If a path reaches
@@ -446,4 +452,43 @@ Supported actions:
 - World map and towns: `worldRoad`, `worldLocationState`, `townOwner`
 - Mission flow: `if` (optional `else`), `prepareBattlefield`, `startBattlefield`, `completeMission`, `stop`, `return`, `continue`
 
-Use `event.check` via the CLI (or the Simulator drawer in the GUI) to dry-run any handler, mission group, or world-map location with custom flags, Chaos Frame, Goth, inventory, roster, and dialogue answers, and to check for shadowed world rules, orphaned custom flags, bytecode budget warnings, and dangling scene or template IDs.
+## Test a rule and review issues
+
+Choose **Test** on a card to run just that rule. The banner identifies the
+row, trigger, target and scope. Switch to **Whole trigger group** to try
+the dispatch order, then select **Run Simulation**. The drawer accepts
+flags, Chaos Frame, Goth, target and dialogue answers. The CLI also supports
+inventory and roster inputs through `event.check`.
+
+A skipped handler was checked. A handler marked **Not reached** follows one
+that ended dispatch. **Unsupported** means the simulator could not model
+part of the handler. Editing inputs, changing the selected rule, making a
+project edit or closing the drawer clears the last run and its highlights.
+
+The rule editor's byte count covers the full candidate row. **Test isolated
+draft** runs only the draft with default inputs and its target. Other rules
+and retail gates are excluded from that run.
+
+Open **Diagnostics** to check edited rows and campaign flag references, or
+clear the campaign checkbox to check just the current row. Filter by severity
+and use **Go to issue** to open a rule, arrival branch or story flag.
+**Raw instructions** shows the selected instruction for low-level edits.
+
+## Wave 4.2 editor checks
+
+Use the US Rev 0 source with the Release Qt suites and the offscreen platform.
+For export cases set `LORDLY_N64_TOOLCHAIN` and point `LORDLY_CAMPAIGN_OUTPUT`
+at a temporary copy's filename in a separate output folder. Use a generated
+campaign export for `LORDLY_CLOSING_REOPEN_ROM` and a local flag census for
+`LORDLY_FLAG_CENSUS`. The tests cover editor behavior, simulation and
+export round trips. They do not establish full-console playback.
+
+| Input and operation | Expected result | Observed |
+| --- | --- | --- |
+| Navigate by ID, click a card, choose a list item and a graph node, jump from diagnostics and raw instructions | Board, list, inspector, simulator and raw focus agree on one rule | Both authored IDs followed every jump. The chart selected the stop node and raw focus moved to its instruction. |
+| Test a card beside another rule, switch scope, change inputs, rename a flag and close the drawer | Single rule banner and one handler, stale results and both highlights cleared | Only the selected flag changed. Target mismatch skipped the rule, group dispatch left later entries unreached, and invalidation cleared both views. |
+| Two arrivals share a destination with different flag guards | Only the matching priority is marked | The two flag inputs marked priorities 1 and 2 separately, even when the transition cleared the flag. |
+| IF with ELSE, nested choices, scenes, flags and empty answer paths | Card and chart expose all branches and their continuations | Six scene requests were mapped. Both levels of choices retained their answer, otherwise and continuation edges. |
+| Edit one rule beside another and test the draft | Row total equals the candidate program size, dry run states its isolated scope | The badge matched the independently compiled row with its sibling and retail gate. The result dialog named the isolated draft. |
+| Filter diagnostics and open an orphan flag warning, edit a note and custom name | Go to issue opens the exact flag and both drafts appear in pending edits | The error opened the rule by ID. The warning opened the custom flag. The registry retained two distinct edits. |
+| Reorder, toggle, restore raw operands, edit multiple arrival conditions, undo and redo story changes | Stable selection, scoped restore and atomic edits | All three reorder and toggle cycles passed. Raw restore retained unrelated edits, both arrival conditions survived and one undo and redo restored the story edit. |

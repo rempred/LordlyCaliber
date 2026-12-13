@@ -16,12 +16,13 @@ class QLabel;
 class QPushButton;
 class QFormLayout;
 class QTreeWidgetItem;
-class QStackedWidget;
+
 class QTabBar;
 class QListWidget;
 namespace lordly {
 class PendingEdits;
 class EventFlowEditor;
+struct EventSelection;
 class ScenarioFlowchart;
 class ScenarioEventEditor : public QWidget {
   public:
@@ -31,7 +32,7 @@ class ScenarioEventEditor : public QWidget {
     void showAllRows();
     void setSingleScenarioMode(bool single);
     void selectEventRow(int row, int offset = -1);
-    void selectEventRule(int row, int offset = -1, const QString &authoredId = {});
+    void selectEventRule(int row, int offset = -1, QString authoredId = {});
     void openTownCutsceneDraft(int siteTarget, const QString &siteName);
     void setRawInstructions(bool);
     void setCreateScenario(std::function<void(int)>);
@@ -47,6 +48,8 @@ class ScenarioEventEditor : public QWidget {
     void showRow();
     void showChart();
     void showDiagnostics();
+    void openIssue();
+    void syncSelection(const EventSelection &);
     void updateView();
     void selectStep();
     void showParameters(QTreeWidgetItem *);
@@ -98,7 +101,10 @@ class ScenarioEventEditor : public QWidget {
     QWidget *parameterWidget_ = nullptr;
     QTreeWidgetItem *parameterItem_ = nullptr;
     QCheckBox *raw_;
-    QStackedWidget *views_;
+    QWidget *rawPage_;
+    QLabel *breadcrumb_;
+    QComboBox *severity_;
+    QPushButton *goToIssue_;
     EventFlowEditor *eventsView_;
     QTabBar *viewChoice_;
     ScenarioFlowchart *chart_;

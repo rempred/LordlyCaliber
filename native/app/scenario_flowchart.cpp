@@ -1,4 +1,5 @@
 #include "app/scenario_flowchart.h"
+#include "app/event_selection_controller.h"
 #include "engine/event_flag_links.h"
 #include "engine/event_authoring.h"
 #include "engine/project.h"
@@ -86,15 +87,23 @@ ScenarioFlowchart::ScenarioFlowchart(Project *project,QWidget *parent):QWidget(p
             for(const auto &[name,op]:{qMakePair(QString("IF / ELSE"),ChartTreeEdit::AddDecision),qMakePair(QString("Action…"),ChartTreeEdit::AddAction)})
                 list->addAction(name,this,[this,target,op]{if(editStructure)editStructure(target,op);});
         };
-        if(s>=0&&event.steps[s].decision){
-            // A leaf of an AND/OR group still belongs to the same IF.
-            int i=0;while(i+1<address.path.size()&&address.path[i+1]!=0)i+=2;
-            auto branch=address;branch.path=address.path.mid(0,i+1);branch.path.append(1);
-            choices(menu->addMenu("On Yes"),branch);branch.path.last()=2;choices(menu->addMenu("On No"),branch);
+        if(s>=0 && !event.steps[s].answers.isEmpty()) {
+            const auto &answers=event.steps[s].answers;
+            for(int i=0;i<answers.size();++i){
+                auto branch=address;
+                branch.path.append(i);
+                choices(menu->addMenu(answers[i]),branch);
+            }
+        }else if(s>=0 && !event.steps[s].decisionPath.isEmpty()){
+            auto branch=address;
+            branch.path=event.steps[s].decisionPath+QVector<int>{1};
+            choices(menu->addMenu("On Yes"),branch);
+            branch.path.last()=2;
+            choices(menu->addMenu("On No"),branch);
         }else choices(menu,address);
     });
     remove_=button("Delete step…",[this]{const auto [e,s]=selected_;if(e<0)return;
-        const auto &address=s<0?events_[e].address:events_[e].steps[s].address;
+        const auto address=s<0?events_[e].address:events_[e].steps[s].address;
         if(address.tree.isEmpty()){if(editGate)editGate(address,events_[e].group,true);}
         else if(editStructure)editStructure(address,ChartTreeEdit::Remove);
     });
@@ -176,7 +185,13 @@ void ScenarioFlowchart::drawGroup(const QVector<int> &list,qreal &y){
         auto title=textItem(scene_,(open?QString("−  "):QString("+  "))+events_[e].title,w-22,true,open?Qt::white:ink);
         const qreal h=qMax<qreal>(40,title->boundingRect().height()+16);
         QRectF box(12+col*(cardWidth+16),y,w,h);
-        auto card=plate(scene_,box,open?burgundy:QColor("#eddbaf"),open?burgundy:gold);tag(card,"event",e);
+        const bool hit=simRow_>=0 && events_[e].address.row==simRow_ && simMatchedEntries_.contains(events_[e].address.offset);
+        const auto color=hit?QColor("#15803d"):burgundy;
+        auto card=plate(scene_,box,open?color:hit?QColor("#c7f5d9"):selected_.first==e?QColor("#f7d89c"):QColor("#eddbaf"),
+                        open || hit || selected_.first==e?color:gold);
+        tag(card,"event",e);
+        card->setData(4,events_[e].address.tree);
+        card->setData(5,hit);
         title->setParentItem(card);title->setPos(box.topLeft()+QPointF(10,8));positions_[{e,-1}]=box;
         if(open){
             y+=h+30;qreal bottom=y;drawEvent(e,y,bottom);y=bottom+24;col=0;rowHeight=0;
@@ -191,12 +206,13 @@ void ScenarioFlowchart::highlightSimulation(const EventSimulationResult &result)
     simOffsets_.clear();
     simMatchedEntries_.clear();
     for(const auto &h:result.handlers){
-        if(h.matched)simMatchedEntries_.insert(h.entry);
+        if(h.matched && !h.unsupported)simMatchedEntries_.insert(h.entry);
         for(int off:h.visitedOffsets)simOffsets_.insert(off);
     }
     draw();
 }
 void ScenarioFlowchart::clearSimulationHighlight(){
+    if(simRow_<0)return;
     simRow_=-1;
     simOffsets_.clear();
     simMatchedEntries_.clear();
@@ -210,11 +226,25 @@ void ScenarioFlowchart::drawEvent(int e,qreal top,qreal &bottom){
     for(int s=0;s<count;++s)for(int edge:outgoing[s]){
         int dest=graph.edges[edge].to;if(dest>s)ranks[dest]=qMax(ranks[dest],ranks[s]+1);
     }
+    // Empty answer branches can share the same continuation. Keep their labels
+    // together and reserve space for wrapped answer text above the destination.
+    QMap<int,QStringList> incomingAnswers;
+    for(const auto &edge:graph.edges)
+        if(!graph.steps[edge.from].answers.isEmpty())incomingAnswers[edge.to]<<edge.label;
+    QMap<int,QGraphicsTextItem *> labels;
+    QVector<qreal> labelHeights(count);
+    for(auto it=incomingAnswers.cbegin();it!=incomingAnswers.cend();++it){
+        auto label=textItem(scene_,it.value().join(" / "),cardWidth-10,false,burgundy);
+        labels.insert(it.key(),label);
+        auto &height=labelHeights[ranks[it.key()]];
+        height=qMax(height,label->boundingRect().height());
+    }
     QMap<int,int> nextColumn;QVector<qreal> heights(count),levels(count);
     QVector<QGraphicsPathItem *> cards;
     for(int s=0;s<count;++s){
         const auto &step=graph.steps[s];columns[s]=nextColumn[ranks[s]]++;
-        auto title=textItem(scene_,(step.decision?"IF   ":"")+step.title,cardWidth-22,step.decision,ink);
+        const QString prefix=!step.reachable?"Unreachable · ":step.decision && step.answers.isEmpty()?"IF   ":"";
+        auto title=textItem(scene_,prefix+step.title,cardWidth-22,step.decision,ink);
         qreal h=title->boundingRect().height()+16;
         QVector<QGraphicsTextItem*> flags;
         for(const auto &f:step.flags){
@@ -225,11 +255,11 @@ void ScenarioFlowchart::drawEvent(int e,qreal top,qreal &bottom){
         const bool lit=flag_>=0&&(!EventFlagLinks::programScoped(flag_)||graph.address.row==scope_)&&
             std::any_of(step.flags.cbegin(),step.flags.cend(),[&](const auto &f){return f.id==flag_;});
         const bool simHit=simRow_>=0&&graph.address.row==simRow_&&step.address.offset>=0&&simOffsets_.contains(step.address.offset);
-        const bool selected=selected_==Index{e,s};
-        const QColor fill=simHit?QColor("#c7f5d9"):(lit||selected?QColor("#f7d89c"):step.decision?QColor("#f6eacb"):QColor("#fffaf0"));
-        const QColor stroke=simHit?QColor("#15803d"):(lit||selected?burgundy:gold);
+        const bool focused=selected_==Index{e,s};
+        const QColor fill=simHit?QColor("#c7f5d9"):(lit||focused?QColor("#f7d89c"):step.decision?QColor("#f6eacb"):QColor("#fffaf0"));
+        const QColor stroke=simHit?QColor("#15803d"):(lit||focused?burgundy:gold);
         const QRectF box(0,0,cardWidth,h);auto card=plate(scene_,box,fill,stroke);
-        tag(card,"step",e,s);if(step.address.row<0)card->unsetCursor();
+        tag(card,"step",e,s);card->setData(5,simHit);if(step.address.row<0)card->unsetCursor();
         card->setToolTip((step.address.row<0?QString{}:QString("Double-click to edit this step\n"))+step.detail);
         title->setParentItem(card);title->setPos(10,7);
         auto y=title->boundingRect().height()+11;
@@ -240,10 +270,12 @@ void ScenarioFlowchart::drawEvent(int e,qreal top,qreal &bottom){
         cards<<card;heights[ranks[s]]=qMax(heights[ranks[s]],h);
     }
     levels[0]=top;
-    for(int i=1;i<count;++i)levels[i]=levels[i-1]+heights[i-1]+65;
+    for(int i=1;i<count;++i)levels[i]=levels[i-1]+heights[i-1]+65+labelHeights[i];
     for(int s=0;s<count;++s){
         auto card=cards[s];card->setPos(40+columns[s]*(cardWidth+colGap),levels[ranks[s]]);
         positions_[{e,s}]=card->sceneBoundingRect();bottom=qMax(bottom,card->sceneBoundingRect().bottom());
+        if(auto label=labels.value(s))
+            label->setPos(card->x()+4,card->y()-label->boundingRect().height()-3);
     }
     const auto root=positions_[{e,0}];
     line(scene_,{{root.center().x(),positions_[{e,-1}].bottom()},{root.center().x(),root.top()}},gold);
@@ -251,7 +283,10 @@ void ScenarioFlowchart::drawEvent(int e,qreal top,qreal &bottom){
         const auto &edge=graph.edges[index];
         const auto a=positions_[{e,edge.from}],b=positions_[{e,edge.to}];
         qreal port=0;
-        if(outgoing[edge.from].size()==2){
+        if(!graph.steps[edge.from].answers.isEmpty()){
+            const auto &edges=outgoing[edge.from];
+            port=cardWidth*((edges.indexOf(index)+1.0)/(edges.size()+1.0)-0.5);
+        }else if(outgoing[edge.from].size()==2){
             const int first=outgoing[edge.from].first(),last=outgoing[edge.from].last();
             const bool firstLeft=columns[graph.edges[first].to]<=columns[graph.edges[last].to];
             port=((index==first)==firstLeft)?-54:54;
@@ -265,6 +300,7 @@ void ScenarioFlowchart::drawEvent(int e,qreal top,qreal &bottom){
             const qreal lane=port>0?qMax(a.right(),b.right())+14+5*(edge.from%4):qMin(a.left(),b.left())-14-5*(edge.from%4);
             line(scene_,{start,{x,mid},{lane,mid},{lane,end.y()-10},{end.x(),end.y()-10},end},ink);
         }
+        if(!graph.steps[edge.from].answers.isEmpty())continue;
         QString labelText=edge.label;
         if(edge.to<=edge.from)labelText=labelText.isEmpty()?"Back":labelText+" · back";
         if(!labelText.isEmpty()){
@@ -276,8 +312,42 @@ void ScenarioFlowchart::center(Index i){
     if(positions_.contains(i))view_->ensureVisible(positions_[i],20,24);
 }
 void ScenarioFlowchart::reveal(int e,int step){
-    if(!expanded_.contains(e)){expanded_.insert(e);draw();}center({e,step});
+    expanded_.insert(e);
+    activate("step",e,step,-1,false);
 }
+ChartAddress ScenarioFlowchart::selectedAddress() const {
+    const auto [e,s]=selected_;
+    if(e<0)return {};
+    const auto &event=events_[e];
+    return s<0 || event.steps[s].address.row<0?event.address:event.steps[s].address;
+}
+
+void ScenarioFlowchart::selectRule(const EventSelection &selection) {
+    Index next{-1,-1};
+    for(int i=0;i<events_.size();++i) {
+        const auto &event=events_[i];
+        if(event.automatic || event.address.row!=selection.row || event.address.tree!=selection.authoredId ||
+           (event.address.tree.isEmpty() && event.address.offset!=selection.entryOffset))continue;
+        next.first=i;
+        for(int j=0;j<event.steps.size();++j) {
+            const auto &step=event.steps[j];
+            if(!selection.nodePath.isEmpty()?step.address.path==selection.nodePath:
+               selection.instruction!=selection.entryOffset &&
+               (step.address.offset==selection.instruction || step.instructions.contains(selection.instruction))){
+                next.second=j;
+                break;
+            }
+        }
+        break;
+    }
+    if(selected_==next)return;
+    selected_=next;
+    if(next.second>=0)expanded_.insert(next.first);
+    updateTools();
+    draw();
+    center(next);
+}
+
 void ScenarioFlowchart::focusTree(int row,const QString &tree,const QVector<int> &path){
     for(int e=0;e<events_.size();++e){
         if(events_[e].address.row!=row||events_[e].address.tree!=tree)continue;
@@ -289,13 +359,16 @@ void ScenarioFlowchart::focusTree(int row,const QString &tree,const QVector<int>
 void ScenarioFlowchart::activate(QString type,int e,int s,int flag,bool twice){
     if(e<0||e>=events_.size())return;
     selected_={e,s};updateTools();
+    const auto address=selectedAddress();
+    if(selected && address.row>=0)selected(address);
+    if(e>=events_.size() || s>=events_[e].steps.size())return;
     if(type=="event"&&!twice){
         if(expanded_.contains(e))expanded_.remove(e);else expanded_.insert(e);
         draw();center({e,-1});
-    }else if(type=="event"&&twice&&edit&&events_[e].address.row>=0)edit(events_[e].address);
+    }else if(type=="event"&&twice&&edit&&events_[e].address.row>=0)edit(address);
     else if(type=="flag"&&!twice)selectFlag(e,s,flag);
     else if(type=="step"&&!twice){draw();center({e,s});}
-    else if(type=="step"&&twice&&edit&&events_[e].steps[s].address.row>=0)edit(events_[e].steps[s].address);
+    else if(type=="step"&&twice&&edit&&events_[e].steps[s].address.row>=0)edit(address);
 }
 void ScenarioFlowchart::updateTools(){
     const int e=selected_.first,s=selected_.second;

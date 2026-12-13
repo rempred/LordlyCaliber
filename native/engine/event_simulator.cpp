@@ -790,7 +790,9 @@ struct VmRunner {
                 else advance();
                 continue;
             } else {
-                // Other side-effecting opcodes (0x18..0x29) advance cleanly.
+                // Keep the trace for review but never claim an unmodeled action succeeded.
+                hInfo.unsupported = true;
+                hInfo.skipReason = QString("Opcode 0x%1").arg(op, 2, 16, QChar('0'));
                 if (op >= 0x18 && op <= 0x29) hadSideEffect = true;
                 advance();
             }
@@ -817,6 +819,11 @@ void computeInventoryDiffs(const EventSimulationState &before, const EventSimula
 }
 
 } // namespace
+
+QString SimulatedHandler::outcome() const {
+    if (unsupported) return "Unsupported";
+    return matched ? "Matched" : "Skipped";
+}
 
 EventSimulationResult EventSimulator::simulateProgram(const QByteArray &program, int row, int group,
                                                       const EventSimulationState &initial,
@@ -859,8 +866,12 @@ EventSimulationResult EventSimulator::simulateProgram(const QByteArray &program,
         h.authoredId = authoredIds.value(h.entry);
         h.title = titles.value(h.entry);
         const int rc = runner.runHandler(h.entry, h);
+        if (rc < 0) { h.unsupported = true; h.skipReason = res.status; }
         res.handlers << h;
-        if (rc != 0 || h.stoppedDispatch) break;
+        if (rc != 0 || h.stoppedDispatch) {
+            res.notReached = entries.mid(i+1);
+            break;
+        }
     }
 
     computeInventoryDiffs(initial, state, res.itemChanges);
@@ -923,7 +934,23 @@ EventSimulationResult EventSimulator::simulateWorldLocation(const Rom &rom, cons
     h.ruleIndex = 0;
     h.title = QString("Location %1 arrival").arg(location);
     VmRunner runner{program, row, -1, state, res};
-    runner.runHandler(entry, h);
+    if (runner.runHandler(entry, h) < 0) { h.unsupported = true; h.skipReason = res.status; }
+    // Authored arrivals are a first-match prefix of pure flag tests. Use the
+    // input flags because the winning transition may clear those flags.
+    h.ruleIndex = -1;
+    if (row == 0 && res.switchedToRow >= 0) {
+        const auto rules = events.flagEdits()["0"].toObject()[QString::number(location)].toArray();
+        for (int i = 0; i < rules.size(); ++i) {
+            const auto conditions = rules[i].toObject()["conditions"].toArray();
+            if (std::all_of(conditions.begin(), conditions.end(), [&](const QJsonValue &value) {
+                    const auto c = value.toObject();
+                    return initial.flags.value(c["flag"].toInt()) == c["value"].toBool();
+                })) {
+                res.matchedArrivalRule = h.ruleIndex = i;
+                break;
+            }
+        }
+    }
     res.handlers << h;
     computeInventoryDiffs(initial, state, res.itemChanges);
     res.finalState = state;
@@ -1050,7 +1077,7 @@ QVector<EventDiagnostic> EventSimulator::diagnostics(const Rom &rom, const Scene
                             out << EventDiagnostic{
                                 "error", "dangling-template", row, g, -1, -1, id,
                                 QString("Rule \"%1\" recruits template %2, but only 0..%3 exist.").arg(tree["name"].toString()).arg(tpl).arg(templateLimit - 1),
-                                EditLocation{"story-event", row}};
+                                EditLocation{"story-event", row, -1, id}};
                         }
                     } else if (type == "scene" || type == "choice") {
                         const int sel = n["scene"].toInt(-1);
@@ -1058,7 +1085,7 @@ QVector<EventDiagnostic> EventSimulator::diagnostics(const Rom &rom, const Scene
                             out << EventDiagnostic{
                                 "error", "dangling-scene", row, g, -1, -1, id,
                                 QString("Rule \"%1\" references missing cutscene %2.").arg(tree["name"].toString()).arg(sel),
-                                EditLocation{"story-event", row}};
+                                EditLocation{"story-event", row, -1, id}};
                         }
                     }
                     for (auto i = n.cbegin(); i != n.cend(); ++i)

@@ -66,7 +66,11 @@ struct Compiler {
     QByteArray bytes;int count=0,group=0;
     int wanted=-1;QVector<int> selected;
     QMap<QVector<int>, int> *sceneRequests = nullptr;
-    void locate(int start,const QVector<int> &path){if(wanted>=start&&wanted<bytes.size()&&path.size()>selected.size())selected=path;}
+    QMap<QVector<int>, int> *stepOffsets = nullptr;
+    void locate(int start,const QVector<int> &path) {
+        if (stepOffsets) stepOffsets->insert(path, start);
+        if (wanted >= start && wanted < bytes.size() && path.size() > selected.size()) selected = path;
+    }
     void budget(int depth){if(depth>16||++count>1024)throw Error("An event supports 1,024 steps and 16 nesting levels");}
     // Each predicate uses a short branch over a long jump. Tree size cannot
     // silently overflow an eight-bit conditional displacement.
@@ -77,14 +81,14 @@ struct Compiler {
             const auto children=c["conditions"].toArray();if(children.isEmpty()||!c["conditions"].isArray())throw Error("Add a condition to AND / OR");
             QPair<QVector<int>,QVector<int>> out;
             for(int child=0;child<children.size();++child){const auto v=children[child];if(!v.isObject())throw Error("Invalid condition");
-                auto next=condition(v.toObject(),depth+1,wanted<0?path:path+QVector<int>{child});
+                auto next=condition(v.toObject(),depth+1,wanted<0&&!stepOffsets?path:path+QVector<int>{child});
                 if(type=="all"){out.first+=next.first;out.second+=next.second;
                     if(child+1<children.size()){for(int at:out.first)link(bytes,at,bytes.size());out.first.clear();}}
                 else {out.first+=next.first;out.second+=next.second;
                     if(child+1<children.size()){for(int at:out.second)link(bytes,at,bytes.size());out.second.clear();}}
             }return out;
         }
-        if(type=="not") {if(!c["condition"].isObject())throw Error("NOT needs a condition");auto out=condition(c["condition"].toObject(),depth+1,wanted<0?path:path+QVector<int>{0});return {out.second,out.first};}
+        if(type=="not") {if(!c["condition"].isObject())throw Error("NOT needs a condition");auto out=condition(c["condition"].toObject(),depth+1,wanted<0&&!stepOffsets?path:path+QVector<int>{0});return {out.second,out.first};}
         int relation=number(c,"comparison",10,15,10);
         if((type=="squad"&&(group!=3&&group!=4))||(type=="town"&&(group!=1&&group!=2))||(type=="squadState"&&(group<1||group>3)))throw Error("This condition needs Arrive at town, Enter town or Squad encounter as its WHEN");
         if(type=="flag") {load(bytes,2,number(c,"flag",0,767));word(bytes,0x61,0x62);load(bytes,2,number(c,"value",0,1));}
@@ -234,7 +238,7 @@ struct Compiler {
             const bool trackPath = wanted >= 0 || sceneRequests;
             const int start=bytes.size();const auto path=trackPath?parent+QVector<int>{i}:parent;
             if(type=="if") {if(!n["condition"].isObject()||!n["then"].isArray()||(n.contains("else")&&!n["else"].isArray()))throw Error("IF needs a condition object, a then array, and an optional else array");
-                auto branches=condition(n["condition"].toObject(),depth+1,wanted<0?path:path+QVector<int>{0});for(int at:branches.first)link(bytes,at,bytes.size());
+                auto branches=condition(n["condition"].toObject(),depth+1,wanted<0&&!stepOffsets?path:path+QVector<int>{0});for(int at:branches.first)link(bytes,at,bytes.size());
                 body(n["then"].toArray(),depth+1,trackPath?path+QVector<int>{1}:path);const int end=jump(bytes);for(int at:branches.second)link(bytes,at,bytes.size());
                 body(n.contains("else")?n["else"].toArray():QJsonArray{},depth+1,trackPath?path+QVector<int>{2}:path);link(bytes,end,bytes.size());
             }else if(type=="flag") {load(bytes,0,number(n,"flag",0,767));load(bytes,1,number(n,"value",0,1,1));word(bytes,0x71,0x60);}
@@ -713,10 +717,12 @@ QJsonArray EventAuthoring::missionTemplates(int battlefield,int location,int com
 QVector<int> EventAuthoring::stepPath(const QJsonObject &tree,int offset){
     Compiler c;c.group=tree["group"].toInt();c.wanted=offset;c.eventBody(tree,tree["target"].toInt(-1));return c.selected;
 }
-QMap<QVector<int>, int> EventAuthoring::sceneRequests(const QJsonObject &tree) {
+QMap<QVector<int>, int> EventAuthoring::sceneRequests(const QJsonObject &tree,
+                                                      QMap<QVector<int>, int> *stepOffsets) {
     QMap<QVector<int>, int> offsets;
     Compiler compiler;
     compiler.sceneRequests = &offsets;
+    compiler.stepOffsets = stepOffsets;
     compiler.group = tree["group"].toInt();
     compiler.eventBody(tree, tree["target"].toInt(-1));
     return offsets;

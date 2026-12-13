@@ -49,6 +49,7 @@ EventRuleCard::EventRuleCard(const Info &info, QWidget *parent)
 
     auto *titleLbl = new QLabel(info.title, this);
     titleLbl->setWordWrap(true);
+    titleLbl->setTextFormat(Qt::PlainText);
     titleLbl->setStyleSheet(info.disabled
                                 ? "QLabel { font-weight:600; color:#7c6d58; text-decoration:line-through; border:none; background:transparent; }"
                                 : "QLabel { font-weight:700; color:#2c1d10; border:none; background:transparent; }");
@@ -89,6 +90,7 @@ EventRuleCard::EventRuleCard(const Info &info, QWidget *parent)
     }
 
     auto *testBtn = mkMiniBtn("Test", "Simulate this rule in the Rule Tester");
+    testBtn->setObjectName("eventRuleTest");
     connect(testBtn, &QPushButton::clicked, this, [this] { emit testRequested(info_.eventIndex); });
     hdr->addWidget(testBtn);
     root->addLayout(hdr);
@@ -103,8 +105,23 @@ EventRuleCard::EventRuleCard(const Info &info, QWidget *parent)
         }
         auto *sumLbl = new QLabel(summary, this);
         sumLbl->setWordWrap(true);
+        sumLbl->setTextFormat(Qt::PlainText);
         sumLbl->setStyleSheet("QLabel { font-size:11px; color:#5a4631; border:none; background:transparent; }");
         root->addWidget(sumLbl);
+    }
+
+    if (!info.branchSummary.isEmpty() || info.details.size() > 4) {
+        auto *expand = mkMiniBtn(info.branchSummary.isEmpty() ? "Inspect all steps" : "Inspect · " + info.branchSummary,
+                                 "Show all nested branches and steps");
+        expand->setObjectName("eventRuleBranches");
+        expand->setCheckable(true);
+        auto *details = new QLabel(info.details.join("\n"), this);
+        details->setTextFormat(Qt::PlainText);
+        details->setWordWrap(true);
+        details->hide();
+        connect(expand, &QPushButton::toggled, details, &QWidget::setVisible);
+        root->addWidget(expand, 0, Qt::AlignLeft);
+        root->addWidget(details);
     }
 
     // Clickable Flag & Scene chips (capped to keep cards clean without horizontal scrolling)

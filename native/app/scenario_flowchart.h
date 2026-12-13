@@ -10,10 +10,16 @@ class QLabel;
 class QListWidget;
 class QPushButton;
 namespace lordly {
+struct EventSelection;
 class ScenarioFlowchart final : public QWidget {
+    Q_OBJECT
   public:
     explicit ScenarioFlowchart(Project *,QWidget *parent=nullptr);
     void setScenario(QString key,QVector<ChartEvent>);
+    void selectRule(const EventSelection &);
+    ChartAddress selectedAddress() const;
+    bool hasSimulationHighlight() const { return simRow_>=0; }
+    std::function<void(ChartAddress)> selected;
     void focusTree(int row,const QString &tree,const QVector<int> &path);
     void highlightSimulation(const EventSimulationResult &result);
     void clearSimulationHighlight();

@@ -604,6 +604,12 @@ class EventAuthoringTests:public QObject {
    }catch(const std::exception &e){QFAIL(e.what());}}
  void entryConditions(){const auto path=qEnvironmentVariable("LORDLY_TEST_ROM");if(path.isEmpty())QSKIP("ROM required");
    try{auto project=Project::fromRom(Rom::open(path));QUndoStack undo;CampaignEditor campaign(&project,&undo,[]{});
+     // Exercise the visible branch editor. Hidden editors defer project refresh until shown.
+     campaign.findChild<QTabWidget *>("campaignTabs")->setCurrentIndex(2);
+     campaign.findChild<QTabWidget *>("storylineTabs")->setCurrentIndex(1);
+     campaign.resize(1600,900);
+     campaign.show();
+     QApplication::processEvents();
      auto locations=campaign.findChild<QComboBox *>("storylineNode");locations->setCurrentIndex(locations->findData(20));auto table=campaign.findChild<QTableWidget *>("storylineRules");QCOMPARE(table->rowCount(),3);table->setCurrentCell(1,0);
      auto panel=campaign.findChild<QScrollArea *>("storylineBranchDetails");QVERIFY(panel);auto state=panel->widget()->findChild<QComboBox *>("branchFlagState_30");QVERIFY(state);QCOMPARE(state->currentData().toInt(),1);
      const auto before=project.sceneEvents()->program(0);state->setCurrentIndex(0);QMetaObject::invokeMethod(state,"activated",Q_ARG(int,0));QTRY_COMPARE(undo.count(),1);QVERIFY(project.sceneEvents()->program(0)!=before);
@@ -611,7 +617,7 @@ class EventAuthoringTests:public QObject {
      undo.undo();QCOMPARE(project.sceneEvents()->program(0),before);undo.redo();QVERIFY(project.sceneEvents()->program(0)!=before);undo.undo();
      table->setCurrentCell(0,0);auto flag=panel->widget()->findChild<QComboBox *>("branchFlag_128");QVERIFY(flag);const int choice=flag->findData(129);flag->setCurrentIndex(choice);QMetaObject::invokeMethod(flag,"activated",Q_ARG(int,choice));QTRY_COMPARE(undo.index(),1);
      bool found=false;for(int i=0;i<table->rowCount();++i)found|=table->item(i,0)->text().contains("Flag 129");QVERIFY(found);undo.undo();QCOMPARE(project.sceneEvents()->program(0),before);
-     campaign.findChild<QTabWidget *>("campaignTabs")->setCurrentIndex(2);campaign.findChild<QTabWidget *>("storylineTabs")->setCurrentIndex(1);campaign.resize(1600,900);campaign.show();QApplication::processEvents();QVERIFY(campaign.grab().save("native/build/branch-direct-conditions.png"));
+     QApplication::processEvents();QVERIFY(campaign.grab().save("native/build/branch-direct-conditions.png"));
    }catch(const std::exception &e){QFAIL(e.what());}}
  void followFlagWriter(){const auto path=qEnvironmentVariable("LORDLY_TEST_ROM");if(path.isEmpty())QSKIP("ROM required");
    try{auto project=Project::fromRom(Rom::open(path));project.loadSceneEvents();QUndoStack undo;ScenarioEventEditor editor(&project,&undo,[]{});editor.showAllRows();editor.selectEventRow(30);editor.resize(1450,950);editor.show();QApplication::processEvents();

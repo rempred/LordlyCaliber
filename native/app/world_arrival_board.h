@@ -22,9 +22,13 @@ class WorldArrivalBoard final : public QWidget {
   public:
     explicit WorldArrivalBoard(Project *project, QWidget *parent = nullptr);
     void setLocation(int row, int location);
+    void selectRule(int index);
+    void clearSimulation();
+    int matchedRule() const { return matchedRule_; }
     void applySimulation(const EventSimulationResult &result);
 
   signals:
+    void ruleSelected(int index);
     void rulesChanged(int location, const QJsonArray &newRules);
     void openTargetMission(int targetRow);
     void testLocationRequested(int row, int location);
@@ -35,7 +39,8 @@ class WorldArrivalBoard final : public QWidget {
     Project *project_ = nullptr;
     int row_ = 0;
     int location_ = 1;
-    int matchedTargetRow_ = -1;
+    int selectedRule_ = -1, matchedRule_ = -1;
+    QVector<QPushButton *> ranks_;
     QLabel *headerLabel_ = nullptr;
     QPushButton *addBtn_ = nullptr;
     QPushButton *testBtn_ = nullptr;

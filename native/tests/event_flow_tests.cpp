@@ -1,5 +1,13 @@
 #include "app/scenario_event_editor.h"
 #include "app/event_flow_editor.h"
+#include "app/event_rule_inspector.h"
+#include "app/event_simulator_panel.h"
+#include "app/main_window.h"
+#include "app/pending_edits.h"
+#include "app/story_edit_command.h"
+#include "app/story_flags_editor.h"
+#include <QLineEdit>
+#include <QSlider>
 #include "app/campaign_editor.h"
 #include "app/event_rule_card.h"
 #include "app/event_trigger_board.h"
@@ -51,6 +59,378 @@ class EventFlowTests:public QObject {
     Q_OBJECT
     static const StoryEvent &entry(const QVector<StoryEvent> &events,int at){for(const auto &e:events)if(e.entry==at)return e;throw Error("Missing story event");}
   private slots:
+
+    void wave42SelectionAndSimulation() {
+        const auto path = qEnvironmentVariable("LORDLY_TEST_ROM");
+        if (path.isEmpty()) QSKIP("Private ROM required");
+        auto project = Project::fromRom(Rom::open(path));
+        project.loadSceneEvents();
+        auto events = *project.sceneEvents();
+        const auto first = events.createFlag("First visit test");
+        const auto second = events.createFlag("Second visit test");
+        auto rule = [](QString id, int flag) {
+            return QJsonObject{
+                {"id", id},
+                {"name", id},
+                {"group", 1},
+                {"target", 6},
+                {"nodes", QJsonArray{QJsonObject{{"type", "flag"}, {"flag", flag}, {"value", 1}},
+                                     QJsonObject{{"type", "stop"}}}}};
+        };
+        auto a = rule("crossing", first), b = rule("bridge", second);
+        events.setTrees(10, {a, b}, *project.scenePrograms());
+        project.setSceneEvents(events.json());
+        QUndoStack undo;
+        ScenarioEventEditor editor(&project, &undo, [] {});
+        editor.resize(1550, 980);
+        editor.showAllRows();
+        editor.show();
+        editor.selectEventRule(10, -1, "bridge");
+        auto board = editor.findChild<EventTriggerBoard *>();
+        auto inspector = editor.findChild<EventRuleInspector *>();
+        auto sim = editor.findChild<EventSimulatorPanel *>();
+        auto chart = editor.findChild<ScenarioFlowchart *>();
+        auto list = editor.findChild<QListWidget *>("storyEventList");
+        auto modes = editor.findChild<QTabBar *>("scenarioEventViewChoice");
+        auto raw = editor.findChild<QTreeWidget *>("scenarioEventSteps");
+        QVERIFY(board && inspector && sim && chart && list && modes && raw);
+        auto card = [&](QString id) -> EventRuleCard * {
+            QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+            for (auto w : board->findChildren<EventRuleCard *>())
+                if (w->authoredId() == id) return w;
+            return nullptr;
+        };
+        auto verify = [&](QString id) {
+            auto w = card(id);
+            QVERIFY(w && w->isSelected());
+            QCOMPARE(board->selectedEventIndex(), w->eventIndex());
+            QVERIFY(list->currentItem());
+            QCOMPARE(list->currentItem()->data(Qt::UserRole + 3).toString(), id);
+            QCOMPARE(list->currentItem()->data(Qt::UserRole).toInt(), w->entry());
+            QCOMPARE(inspector->selection().authoredId, id);
+            QCOMPARE(inspector->selection().entryOffset, w->entry());
+            QCOMPARE(sim->request().authoredId, id);
+            QCOMPARE(sim->request().entryOffset, w->entry());
+            QVERIFY(raw->currentItem());
+            QCOMPARE(raw->currentItem()->data(0, Qt::UserRole).toInt(), inspector->selection().instruction);
+        };
+        verify("bridge");
+        QVERIFY(card("crossing"));
+        QTest::mouseClick(card("crossing"), Qt::LeftButton);
+        verify("crossing");
+        list->setCurrentRow(card("bridge")->eventIndex());
+        verify("bridge");
+        modes->setCurrentIndex(1);
+        QApplication::processEvents();
+        auto view = chart->findChild<QGraphicsView *>("scenarioFlowCanvas");
+        QVERIFY(view && view->isVisible());
+        auto pick = [&](QString type, int index, int step) {
+            for (auto item : view->scene()->items()) {
+                if (item->data(0) != type || item->data(1).toInt() != index || item->data(2).toInt() != step)
+                    continue;
+                view->centerOn(item);
+                const auto point = view->mapFromScene(item->sceneBoundingRect().center());
+                QTest::mouseClick(view->viewport(), Qt::LeftButton, {}, point);
+                return true;
+            }
+            return false;
+        };
+        int index = -1;
+        for (auto item : view->scene()->items())
+            if (item->data(0) == "event" && item->data(4) == "crossing") index = item->data(1).toInt();
+        QVERIFY(index >= 0);
+        QVERIFY(pick("event", index, -1));
+        QVERIFY(pick("step", index, 2));
+        verify("crossing");
+        QCOMPARE(chart->selectedAddress().path, QVector<int>{1});
+        QCOMPARE(inspector->selection().nodePath, QVector<int>{1});
+        modes->setCurrentIndex(0);
+        EventSimulationResult result;
+        connect(sim, &EventSimulatorPanel::simulationCompleted, this,
+                [&](const auto &value) { result = value; });
+        auto run = [&] { card("bridge")->findChild<QPushButton *>("eventRuleTest")->click(); };
+        run();
+        verify("bridge");
+        QCOMPARE(sim->request().scope, SimulationScope::SingleRule);
+        QCOMPARE(result.handlers.size(), 1);
+        QCOMPARE(result.handlers.first().authoredId, QString("bridge"));
+        QVERIFY(result.flagChanges.value(second) && !result.flagChanges.contains(first));
+        auto banner = sim->findChild<QLabel *>("eventSimScope");
+        QVERIFY(banner && banner->isVisible() && banner->text().contains("Row 10") &&
+                banner->text().contains("bridge") && banner->text().contains("Selected rule only"));
+        auto results = sim->findChild<QListWidget *>("eventSimResults");
+        QVERIFY(results && results->count() > 0);
+        QCOMPARE(card("bridge")->simulationState(), 1);
+        QVERIFY(chart->hasSimulationHighlight());
+        auto highlighted = [&] {
+            for (auto item : view->scene()->items())
+                if (item->data(0) == "event" && item->data(4) == "bridge" && item->data(5).toBool())
+                    return true;
+            return false;
+        };
+        QVERIFY(highlighted());
+        auto cleared = [&] {
+            QCOMPARE(results->count(), 0);
+            QVERIFY(banner->text().isEmpty());
+            QCOMPARE(card("bridge")->simulationState(), 0);
+            QVERIFY(!chart->hasSimulationHighlight());
+            QVERIFY(!highlighted());
+        };
+        sim->findChild<QSlider *>()->setValue(21);
+        cleared();
+        run();
+        sim->findChild<QSpinBox *>("eventSimTarget")->setValue(7);
+        cleared();
+        sim->runSimulation();
+        QVERIFY(!results->findItems("Skipped", Qt::MatchContains).isEmpty());
+        // Campaign initialization requires the game service that the dry run cannot execute.
+        const auto unsupported =
+            EventSimulator::simulateProgram(QByteArray::fromHex("09002f00"), 1, 0, {}, 0);
+        QCOMPARE(unsupported.handlers.size(), 1);
+        QCOMPARE(unsupported.handlers.first().outcome(), QString("Unsupported"));
+        sim->findChild<QSpinBox *>("eventSimTarget")->setValue(6);
+        run();
+        list->setCurrentRow(card("crossing")->eventIndex());
+        cleared();
+        run();
+        sim->findChild<QComboBox *>("eventSimMode")->setCurrentIndex(0);
+        cleared();
+        sim->runSimulation();
+        QVERIFY(banner->text().contains("Whole trigger group"));
+        QVERIFY(!result.notReached.isEmpty());
+        QVERIFY(!results->findItems("Not reached", Qt::MatchContains).isEmpty());
+        run();
+        editor.findChild<QPushButton *>("storyToggleSimulator")->click();
+        cleared();
+        run();
+        auto edited = *project.sceneEvents();
+        edited.renameFlag(second, "Changed after simulation");
+        StoryEditCommand::commit(&project, &undo, edited);
+        cleared();
+        verify("bridge");
+        editor.setRawInstructions(true);
+        editor.selectEventRow(10, card("crossing")->entry());
+        verify("crossing");
+        run();
+        editor.selectEventRow(4, 0xa8);
+        QCOMPARE(results->count(), 0);
+        QVERIFY(!chart->hasSimulationHighlight());
+    }
+
+    void wave42ArrivalIdentity() {
+        const auto path = qEnvironmentVariable("LORDLY_TEST_ROM");
+        if (path.isEmpty()) QSKIP("Private ROM required");
+        auto project = Project::fromRom(Rom::open(path));
+        project.loadSceneEvents();
+        auto events = *project.sceneEvents();
+        auto arrival = [](bool on) {
+            return QJsonObject{{"event", 71},
+                               {"clearFrom", 0},
+                               {"clearTo", 100},
+                               {"conditions", QJsonArray{QJsonObject{{"flag", 3}, {"value", on}}}}};
+        };
+        events.setWorldRules(6, {arrival(false), arrival(true)});
+        project.setSceneEvents(events.json());
+        WorldArrivalBoard board(&project);
+        board.setLocation(0, 6);
+        for (int i : {0, 1}) {
+            EventSimulationState state;
+            state.flags[3] = i == 1;
+            auto result = EventSimulator::simulateWorldLocation(project.rom(), events, 0, 6, state);
+            QCOMPARE(result.switchedToRow, 71);
+            QCOMPARE(result.matchedArrivalRule, i);
+            board.applySimulation(result);
+            QCOMPARE(board.matchedRule(), i);
+            QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+            int hits = 0;
+            for (auto frame : board.findChildren<QFrame *>())
+                if (frame->property("matched").toBool()) {
+                    ++hits;
+                    QCOMPARE(frame->property("arrivalRule").toInt(), i);
+                }
+            QCOMPARE(hits, 1);
+            board.clearSimulation();
+            QCOMPARE(board.matchedRule(), -1);
+        }
+    }
+
+    void wave42StructuredBranchesAndSize() {
+        const auto path = qEnvironmentVariable("LORDLY_TEST_ROM");
+        if (path.isEmpty()) QSKIP("Private ROM required");
+        auto project = Project::fromRom(Rom::open(path));
+        project.loadSceneEvents();
+        auto events = *project.sceneEvents();
+        const int read = events.createFlag("Ask again"), written = events.createFlag("Accepted");
+        auto scene = [](int id) { return QJsonObject{{"type", "scene"}, {"scene", id}}; };
+        auto choice = [](int id, QString label, QJsonArray body, QJsonArray other) {
+            const QJsonObject yes{{"answer", 1}, {"label", label}, {"nodes", body}};
+            const QJsonObject no{{"answer", 255}, {"label", "Wait"}, {"nodes", QJsonArray{}}};
+            return QJsonObject{
+                {"type", "choice"}, {"scene", id}, {"branches", QJsonArray{yes, no}}, {"otherwise", other}};
+        };
+        const auto nested = choice(22, "Agree", {scene(17)},
+                                   {QJsonObject{{"type", "flag"}, {"flag", written}, {"value", 1}}});
+        const auto ask = choice(17, "Ask", {nested}, {scene(22)});
+        const QJsonObject condition{{"type", "flag"}, {"flag", read}, {"value", 0}};
+        const QJsonObject branch{{"type", "if"},
+                                 {"condition", condition},
+                                 {"then", QJsonArray{scene(22)}},
+                                 {"else", QJsonArray{ask}}};
+        const QJsonObject tree{{"id", "branches"},
+                               {"name", "Crossroads"},
+                               {"group", 1},
+                               {"target", 6},
+                               {"nodes", QJsonArray{branch, scene(17)}}};
+        const QJsonObject sibling{
+            {"id", "sibling"}, {"name", "Sibling"}, {"group", 1}, {"nodes", QJsonArray{scene(22)}}};
+        events.setTrees(10, {tree, sibling}, *project.scenePrograms());
+        events.setRetailGate(10, 0x7e,
+                             {{"mode", "if"}, {"condition", condition}, {"yes", "original"}, {"no", "no"}},
+                             *project.scenePrograms());
+        project.setSceneEvents(events.json());
+        const auto graphs = scenarioChart(project, {{"Mission", {10, -1, {}}}});
+        auto found = std::find_if(graphs.cbegin(), graphs.cend(),
+                                  [](const auto &g) { return g.address.tree == "branches"; });
+        QVERIFY(found != graphs.cend());
+        auto hasEdge = [&](QVector<int> from, QString label, QVector<int> to) {
+            for (const auto &edge : found->edges)
+                if (found->steps[edge.from].address.path == from && edge.label == label &&
+                    found->steps[edge.to].address.path == to)
+                    return true;
+            return false;
+        };
+        QVERIFY(hasEdge({0, 0}, "No", {0, 2, 0}));
+        QVERIFY(hasEdge({0, 2, 0}, "Ask · Answer 1", {0, 2, 0, 0, 0}));
+        QVERIFY(hasEdge({0, 2, 0, 0, 0}, "Agree · Answer 1", {0, 2, 0, 0, 0, 0, 0}));
+        QVERIFY(hasEdge({0, 2, 0, 0, 0}, "Otherwise", {0, 2, 0, 0, 0, 2, 0}));
+        QVERIFY(hasEdge({0, 2, 0}, "Wait · Answer 255", {1}));
+        int references = 0;
+        for (const auto &step : found->steps)
+            if (step.scene >= 0) {
+                ++references;
+                QCOMPARE(EventAuthoring::stepPath(tree, step.address.offset - found->address.offset),
+                         step.address.path);
+            }
+        QCOMPARE(references, 6);
+        QUndoStack undo;
+        EventFlowEditor editor(&project, &undo, [] {});
+        editor.setRow(10);
+        editor.selectAuthoredRule("branches");
+        editor.show();
+        EventRuleCard *card = nullptr;
+        for (auto w : editor.findChildren<EventRuleCard *>())
+            if (w->authoredId() == "branches") card = w;
+        QVERIFY(card);
+        const auto info = card->info();
+        QCOMPARE(info.scenes.size(), 6);
+        QCOMPARE(info.flagsRead.first().first, read);
+        QCOMPARE(info.flagsWritten.first().first, written);
+        auto expand = card->findChild<QPushButton *>("eventRuleBranches");
+        QVERIFY(expand && expand->text().contains("ELSE") && expand->text().contains("Choice"));
+        expand->click();
+        bool visible = false;
+        for (auto label : card->findChildren<QLabel *>())
+            if (label->isVisible() && label->text().contains("Agree · Answer 1") &&
+                label->text().contains("Otherwise"))
+                visible = true;
+        QVERIFY(visible);
+        QString badge, scope;
+        QTimer::singleShot(0, [&] {
+            auto dialog = qobject_cast<QDialog *>(QApplication::activeModalWidget());
+            if (!dialog) return;
+            badge = dialog->findChild<QLabel *>("eventTreeSizeBadge")->text();
+            QTimer::singleShot(0, dialog, [&] {
+                if (auto message = qobject_cast<QMessageBox *>(QApplication::activeModalWidget())) {
+                    scope = message->text();
+                    message->accept();
+                }
+            });
+            dialog->findChild<QPushButton *>("eventTreeTestDraft")->click();
+            dialog->reject();
+        });
+        editor.editTree("branches");
+        QVERIFY2(scope.contains("Isolated draft only") && scope.contains("Crossroads"), qPrintable(scope));
+        QVERIFY2(badge.contains(QString("Row total: %1 /").arg(events.program(10).size())),
+                 qPrintable(badge));
+        QCOMPARE(undo.count(), 0);
+    }
+
+    void wave42DiagnosticLocationsAndPendingFlags() {
+        const auto path = qEnvironmentVariable("LORDLY_TEST_ROM");
+        if (path.isEmpty()) QSKIP("Private ROM required");
+        auto project = Project::fromRom(Rom::open(path));
+        project.loadSceneEvents();
+        auto events = *project.sceneEvents();
+        const int id = events.createFlag("Unused checkpoint");
+        const QJsonObject write{{"type", "flag"}, {"flag", id}, {"value", 1}};
+        const QJsonObject recruit{{"type", "recruit"}, {"template", 12000}, {"mode", 1}};
+        auto rule = [](QString key, QJsonObject node) {
+            return QJsonObject{{"id", key}, {"name", key}, {"group", 0}, {"nodes", QJsonArray{node}}};
+        };
+        events.setTrees(10, {rule("write", write), rule("invalid-template", recruit)},
+                        *project.scenePrograms());
+        project.setSceneEvents(events.json());
+        MainWindow window;
+        window.show();
+        window.installProject(std::move(project));
+        window.navigateTo({"story-event", 10, -1, "write"});
+        auto editor = dynamic_cast<ScenarioEventEditor *>(window.findChild<QWidget *>("storylineEvents"));
+        QVERIFY(editor && editor->isVisible());
+        auto modes = editor->findChild<QTabBar *>("storylineEventViewChoice");
+        auto severity = editor->findChild<QComboBox *>("storylineEventSeverity");
+        auto list = editor->findChild<QListWidget *>("storylineEventDiagnosticsList");
+        auto go = editor->findChild<QPushButton *>("storylineEventGoToIssue");
+        QVERIFY(modes && severity && list && go);
+        auto verify = [&](QString key) {
+            auto board = editor->findChild<EventTriggerBoard *>();
+            auto inspector = editor->findChild<EventRuleInspector *>();
+            auto sim = editor->findChild<EventSimulatorPanel *>();
+            auto compact = editor->findChild<QListWidget *>("storyEventList");
+            QVERIFY(board && inspector && sim && compact && compact->currentItem());
+            QCOMPARE(compact->currentItem()->data(Qt::UserRole + 3).toString(), key);
+            QCOMPARE(inspector->selection().authoredId, key);
+            QCOMPARE(sim->request().authoredId, key);
+            QCOMPARE(board->selectedEventIndex(), compact->currentRow());
+            QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+            int hits = 0;
+            for (auto card : board->findChildren<EventRuleCard *>())
+                if (card->isSelected()) {
+                    ++hits;
+                    QCOMPARE(card->authoredId(), key);
+                }
+            QCOMPARE(hits, 1);
+        };
+        verify("write");
+        modes->setCurrentIndex(2);
+        severity->setCurrentIndex(severity->findData("error"));
+        QVERIFY(list->count() > 0);
+        auto location = list->item(0)->data(Qt::UserRole).value<EditLocation>();
+        QCOMPARE(location.editor, QString("story-event"));
+        QCOMPARE(location.key, QString("invalid-template"));
+        go->click();
+        verify("invalid-template");
+        modes->setCurrentIndex(2);
+        severity->setCurrentIndex(severity->findData("warning"));
+        QCOMPARE(list->count(), 1);
+        location = list->item(0)->data(Qt::UserRole).value<EditLocation>();
+        QCOMPARE(location.editor, QString("story-flag"));
+        QCOMPARE(location.id, id);
+        go->click();
+        auto flags = window.findChild<StoryFlagsEditor *>();
+        QVERIFY(flags && flags->isVisible());
+        QCOMPARE(flags->selectedFlag(), id);
+        auto name = flags->findChild<QLineEdit *>("storyFlagsNameEdit");
+        name->setText("Renamed checkpoint");
+        flags->selectFlag(42);
+        name->setText("Local note");
+        const EditStatusRegistry status(flags);
+        QCOMPARE(status.entries.size(), 2);
+        flags->selectFlag(id);
+        QCOMPARE(name->text(), QString("Renamed checkpoint"));
+        for (auto panel : status.panels)
+            panel->discard();
+        QVERIFY(EditStatusRegistry(flags).entries.isEmpty());
+    }
     void resumeEditedStoryRule() {
         const auto path = qEnvironmentVariable("LORDLY_TEST_ROM");
         if (path.isEmpty()) QSKIP("Retail ROM required");
@@ -356,7 +736,12 @@ class EventFlowTests:public QObject {
         const auto before=project.manifest();int programs=0;
         for(int row=0;row<115;++row){
             const auto offsets=EventScript::instructionOffsets(row);if(offsets.isEmpty())continue;
-            const auto chart=scenarioChart(project,{{"Program",{row,-1,{}}}});
+            QVector<ChartEvent> chart;
+            try {
+                chart=scenarioChart(project,{{"Program",{row,-1,{}}}});
+            } catch(const std::exception &error) {
+                QFAIL(qPrintable(QString("Chart for row %1: %2").arg(row).arg(QString::fromUtf8(error.what()))));
+            }
             QSet<int> owned;
             for(const auto &event:chart){
                 for(const auto &step:event.steps)for(int pc:step.instructions)owned.insert(pc);

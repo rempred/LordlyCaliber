@@ -113,63 +113,6 @@ ChartEvent nativeEvent(const StoryEvent &e, int row, const QByteArray &bytes,
     }
     return graph;
 }
-// Compile the authored visual branches from their saved structure. Paths also
-// address the corresponding editable node in the existing authoring dialog.
-struct AuthoredGraph {
-    ChartEvent &graph;
-    const SceneEvents &flags;
-    const Project &project;
-    struct Tail {int step;QString label;};
-    using Tails=QVector<Tail>;
-    int append(const Tails &incoming, ChartStep step) {
-        const int id=graph.steps.size(); graph.steps<<step;
-        for(const auto &tail:incoming) graph.edges.append({tail.step,id,tail.label});
-        return id;
-    }
-    QPair<Tails,Tails> condition(QJsonObject c, QVector<int> path, Tails incoming) {
-        const auto type=c["type"].toString();
-        if(type=="not") {
-            auto branches=condition(c["condition"].toObject(),path+QVector<int>{0},incoming);
-            return {branches.second,branches.first};
-        }
-        if(type=="all"||type=="any") {
-            Tails bypass;
-            const auto children=c["conditions"].toArray();
-            for(int i=0;i<children.size();++i) {
-                auto branches=condition(children[i].toObject(),path+QVector<int>{i},incoming);
-                if(type=="all"){incoming=branches.first;bypass+=branches.second;}
-                else {incoming=branches.second;bypass+=branches.first;}
-            }
-            return type=="all"?qMakePair(incoming,bypass):qMakePair(bypass,incoming);
-        }
-        auto address=graph.address;address.path=path;
-        ChartStep step{eventConditionSummary(c,address.row,&flags),address,{},true};
-        if(type=="flag")step.flags.append({c["flag"].toInt(),"Checks"});
-        const int id=append(incoming,step);
-        return {Tails{{id,"Yes"}},Tails{{id,"No"}}};
-    }
-    Tails body(QJsonArray nodes,QVector<int> parent,Tails incoming) {
-        for(int i=0;i<nodes.size();++i) {
-            if(i>0 && incoming.isEmpty())break;
-            const auto node=nodes[i].toObject();auto address=graph.address;
-            address.path=parent+QVector<int>{i};
-            const auto type=node["type"].toString();
-            if(type=="if"){
-                auto branches=condition(node["condition"].toObject(),address.path+QVector<int>{0},incoming);
-                auto yes=body(node["then"].toArray(),address.path+QVector<int>{1},branches.first);
-                auto no=body(node["else"].toArray(),address.path+QVector<int>{2},branches.second);
-                incoming=yes+no;
-            }else {
-                ChartStep step{eventTreeSummary(node,address.row,&flags,&project),address};
-                if(type=="flag")step.flags.append({node["flag"].toInt(),node["value"].toInt(1)?"Sets ON":"Clears OFF"});
-                const int id=append(incoming,step);
-                incoming={{id,{}}};
-                if(EventAuthoring::endsHandler(type))incoming.clear();
-            }
-        }
-        return incoming;
-    }
-};
 void applyGates(ChartEvent &graph,const QJsonObject &gates,const SceneEvents &flags){
     for(int i=0;i<graph.steps.size();++i){
         const auto address=graph.steps[i].address;
@@ -236,7 +179,7 @@ QVector<ChartEvent> scenarioChart(Project &project,const QVector<QPair<QString,E
             auto &list=uses[ref.offset];
             if(std::none_of(list.cbegin(),list.cend(),[&](const auto &x){return x.id==flag.id&&x.use==flag.use;}))list<<flag;
         }
-        const auto trees=events.flagEdits()[QString::number(choice.row)].toObject()["trees"].toArray();
+        const EventRowPresentationModel presentation(project, choice.row, flow);
         QHash<int,QString> targets; QHash<int,int> owners;
         for(const auto &e:flow) {
             for(const auto &a:e.requirements+e.actions)for(int pc:a.instructions){targets[pc]=actionTitle(a);owners[pc]=e.entry;}
@@ -256,7 +199,9 @@ QVector<ChartEvent> scenarioChart(Project &project,const QVector<QPair<QString,E
                     }
             }
         }
-        for(const auto &e:flow) {
+        for(int index=0;index<flow.size();++index) {
+            const auto &e=flow[index];
+            const auto &rule=presentation.at(index);
             if(e.disabled)continue;
             if(choice.entry>=0&&!include.contains(e.entry))continue;
             if(e.group==5&&!shownMissionEnd.contains(choice.row)) {
@@ -281,28 +226,7 @@ QVector<ChartEvent> scenarioChart(Project &project,const QVector<QPair<QString,E
                 }
                 applyGates(graph,events.flagEdits()[QString::number(choice.row)].toObject()["gates"].toObject(),events);
             }
-            else {
-                graph.title=e.title;graph.trigger=e.trigger;graph.address={choice.row,e.entry,e.authoredId};graph.group=e.group;
-                for(const auto &v:trees)if(v.toObject()["id"]==e.authoredId){
-                    AuthoredGraph builder{graph,events,project};
-                    const auto tails=builder.body(v.toObject()["nodes"].toArray(),{},{});
-                    if(graph.steps.isEmpty()||!tails.isEmpty())builder.append(tails,{"Continue with other events",{}});
-                    break;
-                }
-            }
-            QStringList selectors;
-            if(!e.authoredId.isEmpty())for(const auto &v:trees)if(v.toObject()["id"]==e.authoredId){
-                const int target=v.toObject()["target"].toInt(-1);
-                if(e.group>=1&&e.group<=4&&target>=0)selectors<<eventTargets(&project,choice.row,e.group).value(target,QString::number(target));
-            }
-            if(!selectors.isEmpty()){
-                for(auto &edge:graph.edges){++edge.from;++edge.to;}
-                graph.steps.prepend({e.trigger+" · "+selectors.join(", "),graph.address,{},true,e.triggerInstructions});
-                graph.edges.prepend({0,1,"Yes"});
-                if(graph.steps.last().address.row>=0 || graph.steps.last().title!="Continue with other events")
-                    graph.steps.append(ChartStep{"Try the next rule",{}});
-                graph.edges.append({0,int(graph.steps.size())-1,"No"});
-            }
+            else graph=rule.graph;
             graph.section=phase;
             if(graph.group==5)graph.trigger="Mission completion · after standard closing logic";
             if(choice.entry<0 && choice.name!=phase)graph.section+=" · "+choice.name;
