@@ -686,6 +686,14 @@ void CutsceneEditor::setReturnLocation(const EditLocation &loc, const QString &l
     refreshProvenance();
 }
 
+const SceneSelectionState &CutsceneEditor::selection() const {
+    return selection_->current();
+}
+
+bool CutsceneEditor::canChangeSelection() const {
+    return selection_->canChange();
+}
+
 bool CutsceneEditor::openScene(const EditLocation &location) {
     if (selection_->canChange())
         flushPendingProjectRefresh(this);

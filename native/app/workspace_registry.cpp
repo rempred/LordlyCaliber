@@ -58,6 +58,21 @@ const WorkspaceEntry *WorkspaceRegistry::active(QWidget *root) const {
     return nullptr;
 }
 
+QJsonObject WorkspaceRegistry::selectionState(QWidget *root) const {
+    for (const auto &entry : entries_) {
+        if (!entry.selectionState || !entry.isAvailable() || !entry.widget->isVisibleTo(root))
+            continue;
+        auto state = entry.selectionState();
+        state["editor"] = entry.id;
+        return state;
+    }
+    const auto entry = active(root);
+    if (!entry || !entry->currentSelection)
+        return {};
+    const auto where = entry->currentSelection();
+    return {{"editor", where.editor}, {"id", where.id}, {"child", where.child}, {"key", where.key}};
+}
+
 bool WorkspaceRegistry::findUses(QWidget *root, bool invoke) const {
     const auto entry = active(root);
     if (!entry || !entry->currentSelection || !entry->findUses)

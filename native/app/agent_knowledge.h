@@ -356,15 +356,11 @@ struct KnowledgeCorpus {
         corpus->index = json(root, "game/accepted/rom-index.json");
         if (!corpus->catalog["sources"].isArray() || !corpus->index["regions"].isArray())
             throw Error("Invalid packaged ownership or ROM index");
-        corpus->owners = corpus->catalog["sources"].toArray();
+        const auto imports = json(root, "game/accepted/library-imports.json");
+        corpus->owners = agent_targets::sources(corpus->catalog, imports["imports"].toArray());
         corpus->ownerSearchTexts.reserve(corpus->owners.size());
-        for (const auto &v : corpus->owners) {
-            const auto owner = v.toObject();
-            corpus->ownerSearchTexts.append(
-                (owner["name"].toString() + ' ' + owner["source"].toString() + ' ' +
-                 owner["bindings"].toObject().keys().join(' '))
-                    .toLower());
-        }
+        for (const auto &v : corpus->owners)
+            corpus->ownerSearchTexts.append(agent_targets::searchText(v.toObject()).toLower());
         corpus->regions = corpus->index["regions"].toArray();
         corpus->regionSearchTexts.reserve(corpus->regions.size());
         for (const auto &v : corpus->regions) {
@@ -626,8 +622,11 @@ inline QJsonObject searchAgentKnowledge(const QDir &root, const QJsonObject &req
             }
         }
         const auto before = hits.size();
-        add(ownerRow(owner, i), owner["name"].toString() + ' ' + owner["source"].toString() + ' ' +
-                                  owner["bindings"].toObject().keys().join(' '), contains);
+        const auto target = agent_targets::resolve(owner, query);
+        auto row = target.isEmpty() ? ownerRow(owner, i) : memberRow(owner, i, target);
+        if (!target.isEmpty())
+            row["aliases"] = QJsonArray::fromStringList(agent_targets::aliases(owner, target));
+        add(row, corpus->ownerSearchTexts[i], contains);
         if (hits.size() != before && !query.isEmpty()) {
             QJsonArray linked;
             const auto bindings = owner["bindings"].toObject();

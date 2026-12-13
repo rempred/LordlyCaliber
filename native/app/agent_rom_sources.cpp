@@ -1,6 +1,7 @@
 #include "app/agent_rom_sources.h"
 #include "app/agent_disassembly.h"
 #include "app/agent_xrefs.h"
+#include "app/agent_targets.h"
 #include "engine/archive.h"
 #include <QDirIterator>
 #include <QFile>
@@ -162,28 +163,84 @@ MatchingSources writeMatchingIndex(const QDir &out, const Rom &rom, const QJsonO
     result.producers.resize(rows.size());
     QByteArray cTable = "c_source\ttargets\tsection\tpart_rom_start\tpart_rom_end_exclusive\tpart_"
                         "ram_start\tretail_bytes_match\tregion\tassembly_file\n";
+    const auto imports = QJsonDocument::fromJson(
+        readFile(out.filePath("game/accepted/library-imports.json"))).object();
+    const auto counts = owners["counts"].toObject();
+    if (imports["revision"] != owners["revision"] || imports["fingerprint"] != owners["fingerprint"])
+        throw Error("Matching C import and ownership catalogs disagree");
+
     QSet<QString> sourceFiles, headers;
-    for (const auto &entry : owners["sources"].toArray()) {
-        const auto owner = entry.toObject();
-        const auto path = owner["source"].toString();
-        checkDigest(hashes, path, owner["sourceSha256"]);
+    QHash<QString, QString> producers;
+    for (const auto &entry : imports["imports"].toArray()) {
+        const auto producer = entry.toObject();
+        const auto path = producer["file"].toString();
+        checkDigest(hashes, path, producer["sourceSha256"]);
         sourceFiles.insert(path);
-        for (const auto &header : owner["headers"].toArray()) {
+        for (const auto &member : producer["owners"].toArray())
+            producers.insert(member.toObject()["symbol"].toString(), path);
+        for (const auto &header : producer["dependencies"].toArray()) {
             const auto h = header.toObject();
             checkDigest(hashes, h["file"].toString(), h["sha256"]);
             headers.insert(h["file"].toString());
         }
-        QStringList targets;
+    }
+    if (owners["sources"].toArray().size() != counts["kmcProducers"].toInteger(-1) ||
+        imports["imports"].toArray().size() != sourceFiles.size() ||
+        sourceFiles.size() != counts["producerSources"].toInteger(-1) ||
+        (sourceFiles | headers).size() != counts["sourceAndHeaderFiles"].toInteger(-1) ||
+        producers.size() != counts["owners"].toInteger(-1))
+        throw Error("Matching C catalog is incomplete");
+
+    auto placements = agent_targets::sources(owners);
+    for (const auto &v : owners["excludedRegions"].toArray()) {
+        auto part = v.toObject();
+        if (part["kind"] != "auxiliary")
+            continue;
+        part["section"] = "auxiliary";
+        placements.append(QJsonObject{{"source", part["source"]}, {"parts", QJsonArray{part}},
+                                      {"excludedIndex", -1}});
+    }
+    for (const auto &entry : placements) {
+        const auto owner = entry.toObject();
+        const auto path = owner["source"].toString();
+        if (!owner.contains("excludedIndex"))
+            checkDigest(hashes, path, owner["sourceSha256"]);
+        for (const auto &header : owner["headers"].toArray()) {
+            const auto h = header.toObject();
+            checkDigest(hashes, h["file"].toString(), h["sha256"]);
+        }
         for (const auto &name : owner["targets"].toArray())
-            targets.append(name.toString());
+            if (producers.take(name.toString()) != path)
+                throw Error("Inconsistent matching C producer: " + path);
+        const auto ranges = owner["targetRanges"].toObject();
         for (const auto &part : owner["parts"].toArray()) {
             const auto p = part.toObject();
             const auto start = p["start"].toInteger(-1), size = p["size"].toInteger(-1);
             if (start < 0 || size <= 0 || start > indexedBytes - size)
                 throw Error("Invalid matching C placement for " + path);
             const auto end = start + size;
-            const bool matches =
-                sha256(rom.bytes().mid(start, size)) == p["sha256"].toString().toLatin1().toLower();
+            QStringList targets;
+            if (!p["symbol"].toString().isEmpty()) {
+                targets.append(p["symbol"].toString());
+            } else {
+                // Shared TU data may have no owning function.
+                for (auto it = ranges.begin(); it != ranges.end(); ++it)
+                    for (const auto &v : it->toArray()) {
+                        const auto range = v.toObject();
+                        const auto at = range["start"].toInteger();
+                        if (at < end && at + range["size"].toInteger() > start) {
+                            targets.append(it.key());
+                            break;
+                        }
+                    }
+            }
+            // The compiler proof can include alignment bytes discarded before ROM placement.
+            const auto padding = p["trailingZeroPadding"].toInteger();
+            if (padding < 0 || padding > indexedBytes - size)
+                throw Error("Invalid matching C proof padding for " + path);
+            auto payload = rom.bytes().mid(start, size);
+            payload.append(QByteArray(padding, 0));
+            const bool matches = sha256(payload) == p["sha256"].toString().toLatin1().toLower();
             ++result.partCount;
             if (!matches)
                 ++result.changedParts;
@@ -200,10 +257,8 @@ MatchingSources writeMatchingIndex(const QDir &out, const Rom &rom, const QJsonO
             }
         }
     }
-    const auto counts = owners["counts"].toObject();
-    if (sourceFiles.size() != counts["producerSources"].toInteger(-1) ||
-        (sourceFiles | headers).size() != counts["sourceAndHeaderFiles"].toInteger(-1))
-        throw Error("Matching C catalog is incomplete");
+    if (!producers.isEmpty())
+        throw Error("Missing matching C target placements");
     writeFile(out.filePath("matching-c.tsv"), cTable);
     result.units = sourceFiles.size();
     result.includes = headers.size();

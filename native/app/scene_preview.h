@@ -76,8 +76,8 @@ class ScenePreview : public QWidget {
         return interaction_.selectedOrigin();
     }
     void seekToCommand(int word);
-    void seekToUpdate(int tick);
-    void scrubToUpdate(int tick);
+    bool seekToUpdate(int tick);
+    bool scrubToUpdate(int tick);
     void waitForSeekComplete();
     void setPreferredChoiceOption(int option);
     void setCastNames(SceneId id, const QMap<int, QString> &shortNames) {
@@ -148,7 +148,7 @@ class ScenePreview : public QWidget {
     void restart();
     void present();
     void updateWarning();
-    void seekUpdate(int tick, bool scrub);
+    bool seekUpdate(int tick, bool scrub);
     void updateInputControls();
     void showLaunchError(const std::exception &);
     void imageButton(quint16 bit, bool down);

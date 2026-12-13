@@ -30,6 +30,8 @@ class MainWindow : public QMainWindow {
     void installProject(Project project);
     bool saveProjectTo(QString path, bool archive);
     Project activitySnapshot() const;
+    bool prepareBuild(const QString &action);
+    QJsonObject workspaceSelection() const;
     bool agentSession() const {
         return agentSession_;
     }
@@ -48,7 +50,6 @@ class MainWindow : public QMainWindow {
     void openProject();
     void saveProject(bool archive);
     void buildRom();
-    bool prepareBuild(const QString &action);
     void buildForTesting(int choice);
     void compileRom(const QString &path, int testChoice = -2);
     void showUses();

@@ -7,9 +7,12 @@
 #include "app/agent_xrefs.h"
 #include "app/project_save_target.h"
 #include "engine/project.h"
+#include "engine/project_references.h"
+#include "engine/consumable_effects.h"
 #include "engine/new_campaign.h"
 #include "game/classes/save_format.h"
 #include "rebuild/user_patches.h"
+#include "rebuild/tu_patch_compiler.h"
 #include "engine/save_document.h"
 #include "engine/scene_actions.h"
 #include "engine/user_extension.h"
@@ -67,6 +70,17 @@ struct CommandFixture {
         return {};
     }
 };
+
+QString cliPath() {
+    return QDir(QCoreApplication::applicationDirPath()).filePath("LordlyCaliber-cli.exe");
+}
+
+QString exportTestTemplate() {
+    const auto parent = QFileInfo(testRomPath()).dir();
+    if (!parent.mkpath("Test ROMs"))
+        throw Error("Cannot create the test export folder");
+    return parent.filePath("Test ROMs/agent-cli-XXXXXX");
+}
 
 QByteArray readFixture(const QString &path) {
     QFile file(path);
@@ -405,6 +419,109 @@ class AgentCliTests : public QObject {
         } catch (const std::exception &e) { QFAIL(e.what()); }
     }
 
+    void workspaceOperationContracts() {
+        const auto schemas = agentSchema("workspace")["workspaceOperations"].toObject();
+        const auto &registry = workspaceOperations();
+        QCOMPARE(schemas.size(), 27);
+        QCOMPARE(schemas.keys(), registry.keys());
+        QVERIFY(!schemas.contains("setValue"));
+        QSet<WorkspaceOp> actions;
+        for (const auto &name : schemas.keys()) {
+            const auto schema = schemas[name].toObject();
+            QCOMPARE(schema, agentSchema("workspace." + name)["definition"].toObject());
+            QCOMPARE(schema["properties"].toObject()["op"].toObject()["const"].toString(), name);
+            actions.insert(registry.value(name).op);
+            QVERIFY_THROWS_EXCEPTION(Error, validateAgentRequest(
+                {{"op", name}, {"unsupported", true}}, schema, name));
+        }
+        QCOMPARE(actions.size(), 27);
+        for (const auto op : {"set", "menuItems", "focus", "key", "pointer", "wheel", "drop",
+                              "transfer", "clipboard", "file", "reject"})
+            QVERIFY(schemas.contains(op));
+        auto validate = [&](const QJsonObject &request) {
+            const auto name = request["op"].toString();
+            validateAgentRequest(request, schemas[name].toObject(), name);
+        };
+        validate({{"op", "set"}, {"value", 42}, {"autoAdvance", false}, {"commit", false}, {"readBack", true}});
+        validate({{"op", "image"}, {"path", "example.png"}});
+        validate({{"op", "activate"}, {"count", 3}});
+        QVERIFY_THROWS_EXCEPTION(Error, validate({{"op", "activate"}, {"count", 0}}));
+        QVERIFY_THROWS_EXCEPTION(Error, validate({{"op", "inspect"}, {"count", 3}}));
+    }
+
+    void workspaceDraftExportAndSelection() {
+        if (testRomPath().isEmpty() || testToolsPath().isEmpty()) QSKIP("Private ROM and tools required");
+        QTemporaryDir dir(exportTestTemplate());
+        QVERIFY(dir.isValid());
+        CommandFixture f;
+        f.project.loadScenePrograms();
+        auto scenes = *f.project.scenePrograms();
+        const auto id = scenes.createScene("Guarded selection", 0x1fa8bf4 - 0x594284, true);
+        auto program = scenes.program(id);
+        const int at = SceneActions::positions(program).last().command;
+        program = SceneActions::insert(program, at, 7);
+        program = SceneActions::insert(program, at, 0xe);
+        scenes.replace(id, program.source);
+        f.project.setScenePrograms(scenes.json());
+        const auto path = dir.filePath("draft.lcproject");
+        f.project.saveArchive(path);
+        const auto output = dir.filePath(QFileInfo(testRomPath()).fileName());
+        const auto blocked = dir.filePath("blocked.v64");
+        const auto navigate = [](QString editor, int id, QString key = {}, int child = -1) {
+            return QJsonObject{{"op", "navigate"}, {"location", QJsonObject{
+                {"editor", editor}, {"id", id}, {"key", key}, {"child", child}}}};
+        };
+        const QJsonObject inspect{{"op", "inspect"}};
+        const QJsonArray commands{
+            navigate("consumableEffects", 2), inspect,
+            QJsonObject{{"op", "set"}, {"name", "consumablesAdvanced"}, {"value", true}},
+            QJsonObject{{"op", "set"}, {"name", "effectMinimum"}, {"value", 142}, {"commit", false}},
+            QJsonObject{{"op", "export"}, {"path", output}},
+            navigate("effectLibrary", 2), inspect,
+            navigate("story-event", 4), inspect,
+            navigate("story-event", 4, "missing_rule"),
+            navigate("scene", -1, id.authoredId, int(program.commands[at].word)), inspect,
+            QJsonObject{{"op", "set"}, {"name", "sceneActionField0"}, {"value", "-"}, {"commit", false}},
+            inspect, navigate("scene", 22),
+            QJsonObject{{"op", "select"}, {"name", "sceneActionList"}, {"row", 0}},
+            QJsonObject{{"op", "set"}, {"name", "scenePosition"}, {"value", 25}},
+            QJsonObject{{"op", "export"}, {"path", blocked}}, inspect};
+        QProcess cli;
+        cli.start(cliPath(), {"--rom", testRomPath(), "--project", path, "--tools", testToolsPath(),
+                              "--library", QStringLiteral(LORDLY_SOURCE_DIR),
+                              "--settings-dir", dir.filePath("settings"), "--workspace", "-"});
+        for (const auto &command : commands)
+            cli.write(QJsonDocument(command.toObject()).toJson(QJsonDocument::Compact) + '\n');
+        cli.closeWriteChannel();
+        QVERIFY(cli.waitForFinished(180000));
+        const auto lines = cli.readAllStandardOutput().trimmed().split('\n');
+        QCOMPARE(lines.size(), commands.size() + 1);
+        auto reply = [&](int index) { return QJsonDocument::fromJson(lines.at(index + 1)).object(); };
+        auto selection = [&](int index) { return reply(index)["result"].toObject()["selection"].toObject(); };
+        for (int i = 0; i < commands.size(); ++i) {
+            const bool rejected = i == 9 || (i >= 14 && i <= 17);
+            QVERIFY2(reply(i)["ok"].toBool() != rejected, lines.at(i + 1).constData());
+            if (rejected)
+                QVERIFY(!reply(i)["error"].toString().isEmpty());
+        }
+        QCOMPARE(selection(1)["editor"].toString(), QString("consumableEffects"));
+        QCOMPARE(selection(1)["id"].toInt(), 2);
+        QCOMPARE(selection(6)["editor"].toString(), QString("effectLibrary"));
+        QCOMPARE(selection(6)["id"].toInt(), 2);
+        QCOMPARE(selection(8)["row"].toInt(), 4);
+        QVERIFY(selection(8)["triggerIndex"].toInt(-1) >= 0);
+        QVERIFY(selection(8)["rulePath"].isArray());
+        QCOMPARE(selection(11)["authoredId"].toString(), id.authoredId);
+        QCOMPARE(selection(11)["command"].toInt(), at);
+        QVERIFY(selection(11)["action"].toInt(-1) >= 0);
+        QVERIFY(selection(11)["position"].isDouble());
+        QVERIFY(!selection(13)["canChange"].toBool(true));
+        QCOMPARE(selection(18), selection(13));
+        QVERIFY(!QFileInfo::exists(blocked));
+        const auto effects = ConsumableEffects::load(Rom::open(output));
+        QCOMPARE(effects.models()["healSeed"].toObject()["magnitude"].toInt(), 142);
+    }
+
     void workspaceAndCommandInputGuards() {
         if (testRomPath().isEmpty()) QSKIP("Private test ROM required");
         QTemporaryDir dir;
@@ -739,6 +856,107 @@ class AgentCliTests : public QObject {
         } catch (const std::exception &e) { QFAIL(e.what()); }
     }
 
+    void sharedMemberRetailProofs() {
+        if (testRomPath().isEmpty()) QSKIP("Private test ROM required");
+        const auto rom = Rom::open(testRomPath());
+        const auto owners = agent_knowledge::json(QDir(QStringLiteral(LORDLY_SOURCE_DIR)),
+                                                  "game/accepted/rom-owners.json");
+        int checked = 0;
+        for (const auto &v : owners["sources"].toArray()) {
+            const auto tu = v.toObject();
+            const auto targets = tu["targets"].toArray();
+            if (targets.size() < 2)
+                continue;
+            for (const auto &name : targets) {
+                const auto member = verifiedTuMember(name.toString());
+                const auto ranges = tu["targetRanges"].toObject()[name.toString()].toArray();
+                QCOMPARE(member.start, ranges.first().toObject()["start"].toInteger());
+                QCOMPARE(member.address, ranges.first().toObject()["address"].toInteger());
+                qint64 size = 0;
+                for (const auto &r : ranges)
+                    size += r.toObject()["size"].toInteger();
+                for (const auto &m : tu["members"].toArray()) {
+                    const auto functions = m.toObject()["functions"].toArray();
+                    if (m.toObject()["symbol"] == name && functions.size() > 1)
+                        size = functions.first().toObject()["bytes"].toInteger();
+                }
+                QCOMPARE(member.size, size);
+                QCOMPARE(member.digest, sha256(rom.bytes().mid(member.start, member.size)));
+                ++checked;
+            }
+        }
+        QCOMPARE(checked, 4317);
+        const auto local = verifiedTuMember("func_0003f758");
+        QCOMPARE(local.bindings.value("func_0003F94C"), local.address + 500);
+        QCOMPARE(verifiedTuMember("battle_effect_draw_all").bindings.value("D_801E659C"), 0x801e659cu);
+    }
+
+    void namedMemberExport() {
+        if (testRomPath().isEmpty() || testToolsPath().isEmpty()) QSKIP("Private ROM and tools required");
+        CommandFixture f;
+        QTemporaryDir dir(exportTestTemplate());
+        QVERIFY(dir.isValid());
+        const auto output = dir.filePath(QFileInfo(testRomPath()).fileName());
+        const auto project = dir.filePath("calendar.lcproject");
+        const auto &source = f.project.rom().bytes();
+        QJsonObject day{{"id", "increment"}, {"language", "c"}, {"owner", "func_000424bc"},
+                        {"source", "extern int calendar_is_leap_year(int);\n"
+                                   "int calendar_increment_day(int y) { return calendar_is_leap_year(y) + 3; }\n"}};
+        auto excluded = day;
+        excluded["owner"] = "cos";
+        QVERIFY(f.rejection({{"op", "patch.put"}, {"patch", excluded}}).contains("IDO"));
+        const auto check = f.call({{"op", "patch.check"}, {"patch", day}}).toObject();
+        QVERIFY2(check["preflightPassed"].toBool(), QJsonDocument(check).toJson().constData());
+        QVERIFY(check["exportContextVerified"].toBool());
+        QCOMPARE(check["capacityBytes"].toInt(), 336);
+        QCOMPARE(check["baselineSha256"].toString(), QString::fromLatin1(sha256(source.mid(0x424bc, 336))));
+        f.call({{"op", "patch.put"}, {"patch", day}});
+        const auto stored = f.project.codePatches().first().toObject();
+        QCOMPARE(stored["offset"].toInt(), 0x424bc);
+        QCOMPARE(stored["bindings"].toObject()["calendar_is_leap_year"].toInteger(), 0x8016c1d0LL);
+        QVERIFY(!stored.contains("dataParts"));
+        auto collision = day;
+        collision["id"] = "overlap";
+        const auto overlap = f.call({{"op", "patch.check"}, {"patch", collision}}).toObject();
+        QVERIFY(!overlap["preflightPassed"].toBool());
+        QVERIFY(QJsonDocument(overlap["diagnostics"].toArray()).toJson().contains("overlap"));
+
+        const QJsonObject relocated{{"id", "reset"}, {"language", "c"}, {"allocation", "expansionPak"},
+                                    {"target", "calendar_reset_play_time"},
+                                    {"source", "int calendar_reset_play_time(void) { return 123; }\n"}};
+        f.call({{"op", "patch.put"}, {"patch", relocated}});
+        const auto ext = f.call({{"op", "patch.check"}, {"id", "reset"}}).toObject();
+        QVERIFY2(ext["preflightPassed"].toBool(), QJsonDocument(ext).toJson().constData());
+        f.project.saveArchive(project);
+        QProcess cli;
+        cli.start(cliPath(), {"--rom", testRomPath(), "--project", project, "--tools", testToolsPath(),
+                              "--library", QStringLiteral(LORDLY_SOURCE_DIR), "--output", output});
+        QVERIFY(cli.waitForFinished(180000));
+        QVERIFY2(cli.exitCode() == 0, cli.readAllStandardError().constData());
+        const auto reopened = Rom::open(output);
+        reopened.requireSupported();
+        const auto &image = reopened.bytes();
+        QCOMPARE(sha256(image.mid(0x424bc, check["emittedBytes"].toInt())),
+                 check["candidateSha256"].toString().toLatin1());
+        QVERIFY(image.mid(0x424bc, 336) != source.mid(0x424bc, 336));
+        const auto placement = UserExtensionPlacement::read(reopened);
+        QVERIFY(placement.has_value());
+        QCOMPARE(sha256(placement->payload), ext["candidateSha256"].toString().toLatin1());
+        QCOMPARE(u32(image, 0x42a08), 0x08000000u | ((placement->ramAddress >> 2) & 0x03ffffffu));
+        QCOMPARE(u32(image, 0x42a0c), 0u);
+        const auto symbols = AgentSymbolIndex::load(QDir(QStringLiteral(LORDLY_SOURCE_DIR)));
+        const auto *member = symbols->findTarget("calendar_increment_day");
+        QVERIFY(member);
+        for (const auto &row : symbols->owners()[member->ownerIndex].toObject()["parts"].toArray()) {
+            const auto part = row.toObject();
+            if (part["symbol"] == "calendar_increment_day" || part["symbol"] == "calendar_reset_play_time")
+                continue;
+            const auto start = part["start"].toInt(), size = part["size"].toInt();
+            QCOMPARE(image.mid(start, size), source.mid(start, size));
+        }
+        QCOMPARE(Rom::open(testRomPath()).sha256Hex(), f.project.rom().sha256Hex());
+    }
+
     void patchBaselineAndPlacementParity() {
         try {
             if (testRomPath().isEmpty() || testToolsPath().isEmpty()) QSKIP("Private ROM and N64 tools required");
@@ -794,6 +1012,131 @@ class AgentCliTests : public QObject {
             QCOMPARE(f.project.codePatches().first().toObject()["id"].toString(), "z_first");
             QVERIFY(f.project.codePatches().first().toObject()["source"] != first["source"]);
         } catch (const std::exception &e) { QFAIL(e.what()); }
+    }
+
+    void extractAuthenticatedSources() {
+        if (testRomPath().isEmpty()) QSKIP("Private test ROM required");
+        QTemporaryDir temp;
+        QVERIFY(temp.isValid());
+        const QDir out(temp.filePath("sources"));
+        QProcess cli;
+        cli.start(cliPath(), {"--rom", testRomPath(), "--library", QStringLiteral(LORDLY_SOURCE_DIR),
+                              "--extract-sources", out.path()});
+        QVERIFY(cli.waitForFinished(180000));
+        QVERIFY2(cli.exitCode() == 0, cli.readAllStandardError().constData());
+        const auto summary = agent_knowledge::json(out, "source-workspace.json");
+        QCOMPARE(summary["matchingCUnits"].toInt(), 872);
+        QCOMPARE(summary["matchingIncludedFiles"].toInt(), 336);
+        QCOMPARE(summary["acceptedCatalogCounts"].toObject()["sourceAndHeaderFiles"].toInt(), 1208);
+        QCOMPARE(summary["placedCParts"].toInt(), 5145 + 24 + 9);
+        QCOMPARE(summary["changedCParts"].toInt(), 0);
+        const auto rows = readFixture(out.filePath("matching-c.tsv"));
+        QVERIFY(rows.contains("calendar_and_play_time.c\tcalendar_increment_day\t.text\t0x000424bc\t"));
+        QVERIFY(rows.contains("calendar_and_play_time.c\tcalendar_decrement_day\t.text\t0x0004260c\t"));
+        QVERIFY(rows.contains("/cos.c\tcos\t.text\t"));
+        QVERIFY(!rows.contains("calendar_increment_day,"));
+
+        // Alter only the disposable copy, then authenticate it as the input package.
+        QFile ido(out.filePath("game/accepted/library/src/lib/cos.c"));
+        QVERIFY(ido.open(QIODevice::Append));
+        QCOMPARE(ido.write(" "), 1);
+        ido.close();
+        const auto rejected = temp.filePath("rejected");
+        cli.start(cliPath(), {"--rom", testRomPath(), "--library", out.path(),
+                              "--extract-sources", rejected});
+        QVERIFY(cli.waitForFinished(90000));
+        QVERIFY(cli.exitCode() != 0);
+        QVERIFY(cli.readAllStandardError().contains("cos.c"));
+        QVERIFY(!QFileInfo::exists(rejected));
+    }
+
+    void memberInspectionAndReferences() {
+        if (testRomPath().isEmpty()) QSKIP("Private test ROM required");
+        CommandFixture f;
+        auto owner = [&](const QString &query) {
+            return f.call({{"op", "owners"}, {"query", query}}).toArray().first().toObject();
+        };
+        const auto day = owner("calendar_increment_day");
+        QCOMPARE(day["matchedTarget"].toObject()["name"].toString(), QString("calendar_increment_day"));
+        QCOMPARE(owner("func_000424bc"), day);
+        QVERIFY(day["aliases"].toArray().contains("func_000424bc"));
+        QCOMPARE(owner("calendar_decrement_day")["source"], day["source"]);
+        const auto ido = owner("cos");
+        QVERIFY(ido["excluded"].toBool());
+        QVERIFY(ido["compiler"].toString().startsWith("ido"));
+        const auto hits = f.call({{"op", "search"}, {"kind", "owner"}, {"query", "func_000424bc"}})
+                              .toObject()["items"].toArray();
+        QCOMPARE(hits.first().toObject()["name"].toString(), QString("calendar_increment_day"));
+
+        const QString name = "func_0021EBBC";
+        const auto lines = f.call({{"op", "assembly"}, {"symbol", name}}).toArray();
+        QCOMPARE(lines.size(), (9284 + 988) / 4);
+        QCOMPARE(lines[9284 / 4].toObject()["offset"].toInt(), 0x221000);
+        QCOMPARE(lines.last().toObject()["offset"].toInt(), 0x221000 + 988 - 4);
+        QJsonObject refs{{"op", "xrefs"}, {"name", name}, {"direction", "outgoing"}};
+        for (const auto kind : {QString("calls"), QString("data"), QString("pointers")}) {
+            refs["kind"] = kind;
+            const auto result = f.call(refs).toObject();
+            QCOMPARE(!result["outgoingCalls"].toArray().isEmpty(), kind == "calls");
+            QCOMPARE(!result["outgoingDataAccesses"].toArray().isEmpty(), kind == "data");
+        }
+        refs["kind"] = "all";
+        refs["size"] = 4;
+        const auto first = f.call(refs).toObject();
+        QCOMPARE(first["ranges"].toArray().size(), 1);
+        QCOMPARE(first["ranges"].toArray().first().toObject()["size"].toInt(), 4);
+        QVERIFY(first["outgoingCalls"].toArray().isEmpty());
+        QVERIFY(first["outgoingDataAccesses"].toArray().isEmpty());
+
+        f.project.loadScenePrograms();
+        const int scene = int(f.project.scenePrograms()->original().selectors().value(22));
+        for (const auto kind : {"attacks", "story-event", "story-flag", "scene", "map",
+                                "routeStep", "encounterPool", "armySprite"}) {
+            const QString k(kind);
+            const int id = k == "scene" ? scene : k == "story-event" ? 4 : k == "armySprite" ? 0 : 1;
+            const auto rows = f.call({{"op", "uses"}, {"kind", k}, {"id", id}, {"key", k == "scene" ? "" : "0"}});
+            QCOMPARE(rows.toArray().size(), findProjectUses(f.project, k, id, k == "scene" ? "" : "0").size());
+        }
+    }
+
+    void ambiguousPhysicalPlacement() {
+        if (testRomPath().isEmpty()) QSKIP("Private test ROM required");
+        CommandFixture f;
+        QTemporaryDir temp;
+        QVERIFY(temp.isValid());
+        const auto root = temp.filePath("game/accepted");
+        QVERIFY(QDir().mkpath(root));
+        atomicWrite(root + "/rom-owners.json", R"({"sources":[{"name":"other"}]})");
+        atomicWrite(root + "/rom-index.json", R"({
+            "regions":[{"name":"shared","kind":"code","offset":4096,"size":16}],
+            "placements":[{"name":"one","start":4096,"end":4112,"address":2147483648},
+                          {"name":"two","start":4096,"end":4112,"address":2147487744}]})");
+        auto query = [&](QJsonObject o) -> QJsonValue {
+            return runAgentCommands(f.project, {o}, temp.path(), {}, f.edited).first();
+        };
+        QJsonObject assembly{{"op", "assembly"}, {"symbol", "shared"}};
+        QVERIFY_THROWS_EXCEPTION(Error, query(assembly));
+        assembly["placement"] = "two";
+        QCOMPARE(query(assembly).toArray().first().toObject()["address"].toInteger(), 0x80001000LL);
+        QJsonObject symbol{{"op", "symbol"}, {"offset", 4096}, {"placement", "one"}};
+        const auto placements = query(symbol).toObject()["region"].toObject()["placements"].toArray();
+        QCOMPARE(placements.size(), 1);
+        QCOMPARE(placements.first().toObject()["name"].toString(), QString("one"));
+        symbol["placement"] = "absent";
+        QVERIFY_THROWS_EXCEPTION(Error, query(symbol));
+    }
+
+    void conditionalStoresClearAddress() {
+        for (const quint32 op : {56u, 60u}) {
+            QByteArray code(12, 0);
+            put32(code, 0, 0x3c088019u); // lui t0,0x8019
+            put32(code, 4, (op << 26) | (8u << 21) | (8u << 16)); // sc/scd t0,0(t0)
+            put32(code, 8, 0x8d090004u); // lw t1,4(t0)
+            const auto decoded = disassembleGameBlock(code, 0, code.size(), 0x80040000u, true);
+            QVERIFY(decoded[1].hasEffectiveAddress);
+            QCOMPARE(decoded[1].access, QString("write"));
+            QVERIFY(!decoded[2].hasEffectiveAddress);
+        }
     }
 
     void statefulDisassemblerAndHiLoPairing() {

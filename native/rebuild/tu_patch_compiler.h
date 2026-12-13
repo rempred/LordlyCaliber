@@ -1,5 +1,6 @@
 #pragma once
 #include <QByteArray>
+#include <QJsonArray>
 #include <QMap>
 #include <QStringList>
 #include <QString>
@@ -12,6 +13,16 @@ namespace lordly {
 // Both forms select one authenticated physical member and its TU bindings.
 QByteArray battlePatch(quint32 start);
 QMap<QString, QByteArray> gameHeaders(const QStringList &names);
+
+struct VerifiedTuMember {
+    QJsonArray tables;
+    QString symbol;
+    quint32 address = 0, size = 0;
+    QMap<QString, quint32> bindings;
+    quint32 start = 0;
+    QByteArray digest;
+};
+VerifiedTuMember verifiedTuMember(const QString &symbol);
 
 struct TuPatch {
     std::variant<QString, quint32> owner; // Canonical symbol or ROM start.

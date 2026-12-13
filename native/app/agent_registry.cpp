@@ -307,8 +307,24 @@ QJsonObject AgentOperationSpec::definition() const {
             {"notes", notes}};
 }
 
+const QMap<QString, QString> &agentReferenceKinds() {
+    static const QMap<QString, QString> kinds{
+        {"class", "classes"}, {"classes", "classes"}, {"item", "items"}, {"items", "items"},
+        {"consumable", "consumables"}, {"consumables", "consumables"}, {"shop", "shops"},
+        {"shops", "shops"}, {"sprite", "sprites"}, {"sprites", "sprites"},
+        {"combatSprite", "combatSprite"}, {"armySprite", "armySprite"}, {"town", "town"},
+        {"attack", "attacks"}, {"attacks", "attacks"}, {"story-event", "story-event"},
+        {"story-flag", "story-flag"}, {"scene", "scene"}, {"map", "map"},
+        {"routeStep", "routeStep"}, {"encounterPool", "encounterPool"}};
+    return kinds;
+}
+
 void AgentOperationSpec::validate(const QJsonObject &request) const {
-    const auto error = RequestValidator(requestSchema).check(request, requestSchema, name);
+    validateAgentRequest(request, requestSchema, name);
+}
+
+void validateAgentRequest(const QJsonObject &request, const QJsonObject &schema, const QString &name) {
+    const auto error = RequestValidator(schema).check(request, schema, name);
     if (!error.isEmpty())
         throw Error(error);
 }

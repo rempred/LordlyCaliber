@@ -97,3 +97,21 @@ report = client.request(
 - **Code discovery:** `search` -> `symbol` -> `xrefs` -> `read` / `find` / `assembly` / `region`. See `--system research-workbook` and `--system game-code`.
 - **In-place vs Expansion Pak (`0x80500000..0x807DFFFF`):** Single-part and multi-part `.rodata` C functions compile in place (`4 MiB` compatible); larger modules or mutable state use `patch.put` (`allocation: "expansionPak"`) loaded at cold boot via `LC06UEXT` (`z64 0x27C5B00`) with automatic symbol binding for in-place `jal`/`j` hooks. See `--system extension-selection` and `--system routine-check`.
 - **Direct ROM toolbox:** Inspect raw tables and compressed containers with `bytes`, `lzss`, `assets`, `asset` (`stride` + `schema`), `rom.map`, and `rom.diff`; write byte-aligned or container-repacked patches with `patch.put` (`language: "hex" | "data"`, `container: "lha" | "lzss"`, `allocation: "fixed" | "romTail"` + `repoint`). See `--system rom-and-overlays`.
+
+## Named patches and workspace readback
+
+For a KMC producer with several functions, pass the member name or its legacy alias in `patch.owner` or `patch.target`. Supply just the replacement C function and its declarations. The entry defaults to the canonical name. In-place patches use the verified member extent. With `allocation: "expansionPak"`, a named replacement installs an entry jump automatically. Unnamed modules still need an explicit hook. IDO imports are available for inspection.
+
+Use `--schema-op workspace` for the operation list and `--schema-op workspace.set` for a single request. After `navigate`, send `{"op":"inspect"}` and read `result.selection`. The Trigger Board reports the row, trigger index, group, rule path and instruction. Stage reports the native scene key or authored ID, action, command word, position and whether selection can change. Workspace `export` applies valid drafts before building and returns an error if any edit cannot be resolved.
+
+## Wave 6.3 verification recipe
+
+Run the Release `native_agent_cli` test with a clean US Rev 0 ROM and the N64 toolchain.
+
+| Input | Expected behavior | Observed |
+| --- | --- | --- |
+| Extract sources and look up calendar siblings, a legacy name and IDO code | 872 units and 1,208 authenticated files, member-specific rows and matching owner searches | 5,178 parts matched. Editing the copied IDO source blocked extraction. |
+| Disassemble func_0021EBBC and ambiguous overlays, filter xrefs and decode conditional stores | Both ranges, explicit overlay choice, bounded references and no stale register values | 2,568 instructions. Both overlay choices, reference filters and conditional stores passed. |
+| Check and export a calendar member and an Expansion Pak module | Reopened bytes match preflight, adjacent members retain their original bytes | All 4,317 shared members matched retail. Both placements passed. A conflicting patch failed preflight. |
+| Inspect workspace schemas and navigate effects, events and scenes | 27 operations, selected IDs and controller state, rejected changes report errors | All 27 schemas passed. Both effects editors, Trigger Board and Stage reported the selection. Vetoes preserved it. |
+| Export with a pending draft and query project uses | Valid changes reach the ROM, invalid edits block export, each reference kind resolves | Heal Seed reopened at 142. An invalid Stage field blocked export. All eight added kinds matched the engine. |

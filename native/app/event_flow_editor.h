@@ -27,6 +27,7 @@ class EventFlowEditor : public QWidget {
     void selectOffset(int);
     void selectAuthoredRule(QString id, QVector<int> path = {});
     const EventSelection &selection() const { return selection_.current(); }
+    int selectedEventIndex() const { return selection_.index(); }
     QString selectedTitle() const {
         return selection_.index() < 0 ? QString{} : model_.at(selection_.index()).summary.title;
     }

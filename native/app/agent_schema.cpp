@@ -96,7 +96,10 @@ QJsonObject patchSchema() {
          {"source", text()},
          {"hex", text()},
          {"sourceFile", text()},
-         {"owner", text()},
+         {"owner", QJsonObject{{"type", "string"},
+                               {"description", "Named KMC member or legacy alias. With expansionPak, "
+                                               "a C replacement also installs the entry jump."}}},
+         {"target", QJsonObject{{"type", "string"}, {"description", "Alternative spelling of owner."}}},
          {"module", identifier()},
          {"entry", identifier()},
          {"offset", intOrHex()},
@@ -317,13 +320,12 @@ void AgentRegistry::registerOperations() {
     add("uses", agent_handlers::references, readOnly, arrayPage,
         "kind, id and optional key; find references through the editor and return navigable "
         "locations",
-        {{"kind",
-          options({"classes", "class", "items", "item", "consumables", "consumable", "shops",
-                   "shop", "sprites", "sprite", "combatSprite", "town"})},
+        {{"kind", options(agentReferenceKinds().keys())},
          {"id", intOrHex()},
          {"key", text()}},
         {"kind", "id"}, list(object()), {{"kind", "classes"}, {"id", 1}},
-        "Find references across the project and return navigable workspace locations.");
+        "For routeStep, pass the scenario ID and node key. For armySprite, pass the sheet ID "
+        "and model key. For scene, pass a native resource ID or the authored key.");
     add("issues", agent_handlers::references, readOnly, arrayPage,
         "review current export issues and their editor locations",
         {}, {},
@@ -1355,6 +1357,7 @@ void AgentRegistry::registerOperations() {
         "symbol, or offset (+ optional size/count and optional RAM address); returns annotated "
         "instructions",
         {{"symbol", text()},
+         {"placement", text()},
          {"offset", intOrHex()},
          {"size", intOrHex()},
          {"count", QJsonObject{{"type", "integer"}, {"minimum", 1}, {"maximum", 4096}}},
@@ -1372,8 +1375,8 @@ void AgentRegistry::registerOperations() {
                     {"effectiveSymbol", text()}},
                    {"offset", "address", "word", "instruction"})),
         {{"symbol", "battle_set_result_phase"}, {"count", 16}},
-        "Pass symbol, or offset (+ optional size/count; address is auto-inferred on US Rev 0 when "
-        "unambiguous).");
+        "Pass symbol for all member code ranges, or offset for a byte window. Use placement "
+        "to select an overlay. An explicit size or count starts at the first instruction.");
     add("assets", agent_handlers::assets, readOnly, arrayPage,
         "optional query; lists named LHA game archives from the input ROM",
         {{"query", text()}}, {}, list(object()), {});
@@ -1709,111 +1712,95 @@ void AgentRegistry::registerOperations() {
                routine["example"].toObject(), routine["notes"]});
 }
 
+const QMap<QString, WorkspaceOperation> &workspaceOperations() {
+    static const auto registry = [] {
+        QMap<QString, WorkspaceOperation> ops;
+        auto add = [&](WorkspaceOp op, const QString &name, QJsonObject fields = {},
+                       QStringList required = {}) {
+            fields["op"] = QJsonObject{{"const", name}};
+            required.prepend("op");
+            ops.insert(name, {op, strictShape(fields, required)});
+        };
+        const auto flag = type("boolean");
+        const auto titles = either({text(), list(text())});
+        const QJsonObject destination{{"path", text()}, {"file", text()}};
+        add(WorkspaceOp::Windows, "windows");
+        add(WorkspaceOp::UseWindow, "useWindow", {{"id", number()}}, {"id"});
+        add(WorkspaceOp::Pages, "pages");
+        add(WorkspaceOp::OpenPage, "openPage", {{"path", titles}, {"page", titles}});
+        add(WorkspaceOp::Controls, "controls", {{"query", text()}});
+        add(WorkspaceOp::Clipboard, "clipboard", {{"text", text()}});
+        add(WorkspaceOp::Navigate, "navigate",
+            {{"location", strictShape({{"editor", text()}, {"id", number()}, {"child", number()},
+                                       {"key", text()}}, {"editor"})}}, {"location"});
+        add(WorkspaceOp::Save, "save", destination);
+        add(WorkspaceOp::Export, "export", {{"path", text()}, {"file", text()}, {"buildPlan", flag}});
+
+        auto control = [&](WorkspaceOp op, const QString &name, QJsonObject fields = {},
+                           QStringList required = {}) {
+            fields["id"] = number();
+            fields["name"] = text();
+            add(op, name, fields, required);
+        };
+        const auto path = list(number());
+        const QJsonObject row{{"index", either({number(), path})}, {"row", number()},
+                              {"path", path}, {"column", number()}};
+        auto with = [](QJsonObject fields, const QJsonObject &extra) {
+            for (auto it = extra.begin(); it != extra.end(); ++it)
+                fields[it.key()] = it.value();
+            return fields;
+        };
+        control(WorkspaceOp::Inspect, "inspect");
+        control(WorkspaceOp::Image, "image", destination);
+        control(WorkspaceOp::MenuItems, "menuItems");
+        control(WorkspaceOp::Items, "items", {{"parent", path}, {"start", number()}, {"limit", number()}});
+        control(WorkspaceOp::Cell, "cell", with(row, {{"decoration", flag}}));
+        control(WorkspaceOp::Select, "select", with(row, {{"text", text()}, {"extend", flag}}));
+        control(WorkspaceOp::Expand, "expand", with(row, {{"expanded", flag}}));
+        control(WorkspaceOp::Edit, "edit", with(row, {{"value", QJsonObject{}}}), {"value"});
+        control(WorkspaceOp::Activate, "activate",
+                {{"count", QJsonObject{{"type", "integer"}, {"minimum", 1}, {"maximum", 5000}}}});
+        control(WorkspaceOp::Set, "set", {{"value", QJsonObject{}}, {"autoAdvance", flag},
+                                          {"commit", flag}, {"readBack", flag}}, {"value"});
+        control(WorkspaceOp::Focus, "focus");
+        control(WorkspaceOp::Key, "key", {{"key", text()}, {"text", text()}}, {"key"});
+        const QJsonObject point{{"x", number()}, {"y", number()}, {"modifiers", list(text())}};
+        const auto event = options({"press", "release", "move", "click", "double", "context"});
+        control(WorkspaceOp::Pointer, "pointer",
+                with(point, {{"event", event}, {"action", event},
+                             {"button", options({"left", "middle", "right"})}}));
+        control(WorkspaceOp::Wheel, "wheel", with(point, {{"dx", number()}, {"dy", number()}}));
+        const auto drop = with(point, {{"action", options({"move", "copy"})}});
+        control(WorkspaceOp::Drop, "drop", with(drop, {{"paths", list(text())}, {"text", text()},
+                                                       {"mime", text()}, {"base64", text()}}));
+        control(WorkspaceOp::Transfer, "transfer",
+                with(drop, {{"from", number()}, {"index", path}, {"column", number()}}), {"from", "index"});
+        control(WorkspaceOp::File, "file", {{"path", text()}, {"paths", list(text())}});
+        control(WorkspaceOp::Reject, "reject");
+
+        auto requireEither = [&](const QString &op, const QString &a, const QString &b) {
+            ops[op].schema["anyOf"] = QJsonArray{QJsonObject{{"required", QJsonArray{a}}},
+                                                 QJsonObject{{"required", QJsonArray{b}}}};
+        };
+        requireEither("openPage", "path", "page");
+        requireEither("save", "path", "file");
+        requireEither("export", "path", "file");
+        requireEither("file", "path", "paths");
+        requireEither("pointer", "event", "action");
+        return ops;
+    }();
+    return registry;
+}
+
 QJsonObject agentSchema(const QString &operation) {
     const auto &registry = AgentRegistry::instance();
     if (const auto *spec = registry.find(operation))
         return {{"schemaVersion", 1}, {"operation", operation}, {"definition", spec->definition()}};
 
-    const auto rowPathSchema = either({number(), list(number())});
-    const QJsonObject workspaceOps{
-        {"windows", strictShape({{"op", QJsonObject{{"const", "windows"}}}}, {"op"})},
-        {"useWindow",
-         strictShape({{"op", QJsonObject{{"const", "useWindow"}}}, {"id", number()}}, {"op", "id"})},
-        {"pages", strictShape({{"op", QJsonObject{{"const", "pages"}}}}, {"op"})},
-        {"openPage",
-         strictShape({{"op", QJsonObject{{"const", "openPage"}}},
-                      {"path", list(text())},
-                      {"page", either({text(), list(text())})}},
-                     {"op"})},
-        {"controls",
-         strictShape({{"op", QJsonObject{{"const", "controls"}}}, {"query", text()}}, {"op"})},
-        {"inspect",
-         strictShape(
-             {{"op", QJsonObject{{"const", "inspect"}}}, {"id", number()}, {"name", text()}},
-             {"op"})},
-        {"items",
-         strictShape({{"op", QJsonObject{{"const", "items"}}},
-                      {"id", number()},
-                      {"name", text()},
-                      {"parent", list(number())},
-                      {"start", number()},
-                      {"limit", number()}},
-                     {"op"})},
-        {"cell",
-         strictShape({{"op", QJsonObject{{"const", "cell"}}},
-                      {"id", number()},
-                      {"name", text()},
-                      {"index", rowPathSchema},
-                      {"row", number()},
-                      {"path", list(number())},
-                      {"column", number()},
-                      {"decoration", type("boolean")}},
-                     {"op"})},
-        {"select",
-         strictShape({{"op", QJsonObject{{"const", "select"}}},
-                      {"id", number()},
-                      {"name", text()},
-                      {"index", rowPathSchema},
-                      {"row", number()},
-                      {"path", list(number())},
-                      {"text", text()},
-                      {"column", number()},
-                      {"extend", type("boolean")}},
-                     {"op"})},
-        {"expand",
-         strictShape({{"op", QJsonObject{{"const", "expand"}}},
-                      {"id", number()},
-                      {"name", text()},
-                      {"index", rowPathSchema},
-                      {"row", number()},
-                      {"path", list(number())},
-                      {"expanded", type("boolean")}},
-                     {"op"})},
-        {"edit",
-         strictShape({{"op", QJsonObject{{"const", "edit"}}},
-                      {"id", number()},
-                      {"name", text()},
-                      {"index", rowPathSchema},
-                      {"row", number()},
-                      {"path", list(number())},
-                      {"column", number()},
-                      {"value", QJsonObject{}}},
-                     {"op", "value"})},
-        {"activate",
-         strictShape(
-             {{"op", QJsonObject{{"const", "activate"}}}, {"id", number()}, {"name", text()}},
-             {"op"})},
-        {"setValue",
-         strictShape({{"op", QJsonObject{{"const", "setValue"}}},
-                      {"id", number()},
-                      {"name", text()},
-                      {"value", QJsonObject{}}},
-                     {"op", "value"})},
-        {"navigate",
-         strictShape(
-             {{"op", QJsonObject{{"const", "navigate"}}},
-              {"location",
-               strictShape({{"editor", text()},
-                            {"id", number()},
-                            {"child", number()},
-                            {"key", text()}},
-                           {"editor"})}},
-             {"op", "location"})},
-        {"save",
-         strictShape({{"op", QJsonObject{{"const", "save"}}}, {"path", text()}, {"file", text()}},
-                     {"op"})},
-        {"export",
-         strictShape({{"op", QJsonObject{{"const", "export"}}},
-                      {"path", text()},
-                      {"file", text()},
-                      {"buildPlan", type("boolean")}},
-                     {"op"})},
-        {"image",
-         strictShape({{"op", QJsonObject{{"const", "image"}}},
-                      {"id", number()},
-                      {"name", text()},
-                      {"file", text()}},
-                     {"op"})}};
+    QJsonObject workspaceOps;
+    const auto &workspace = workspaceOperations();
+    for (auto it = workspace.begin(); it != workspace.end(); ++it)
+        workspaceOps[it.key()] = it->schema;
 
     if (!operation.isEmpty()) {
         if (operation == "workspace")

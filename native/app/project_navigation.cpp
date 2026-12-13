@@ -13,6 +13,8 @@
 #include "app/combat_animation_editor.h"
 #include "app/combat_editor.h"
 #include "app/cutscene_editor.h"
+#include "app/scene_selection_controller.h"
+#include "app/event_selection_controller.h"
 #include "app/effect_library_editor.h"
 #include "app/movement_types_editor.h"
 #include "app/names_text_editor.h"
@@ -68,6 +70,10 @@ EditLocation selectedRow(QListWidget *list, const QString &kind) {
     }
     return {kind, value.toInt()};
 }
+}
+
+QJsonObject MainWindow::workspaceSelection() const {
+    return registry_.selectionState(workspaces_);
 }
 
 void MainWindow::navigateTo(const EditLocation &location) {
@@ -306,8 +312,14 @@ void MainWindow::registerWorkspaces(const WorkspaceEditors &e) {
         "Items and Shops → Equipment", "weapons armor", record));
     bindRecord(add("consumables", "Consumables", {}, records_.value("consumables").table, "navConsumables",
         "Items and Shops → Consumables", "potions pedra", record));
-    add("consumableEffects", "Consumable effects", {"Consumable effects"}, records_.value("consumables").effects,
-        {}, "Items and Shops → Consumables → Effects", {});
+    auto &consumableEffects = add("consumableEffects", "Consumable effects", {"Consumable effects"}, records_.value("consumables").effects,
+        {}, "Items and Shops → Consumables → Effects", {}, [record](const EditLocation &where) {
+            return record({"consumables", where.id});
+        });
+    consumableEffects.selectionState = [grid = records_.value("consumables").table] {
+        const auto index = grid->currentIndex();
+        return QJsonObject{{"id", index.isValid() ? index.siblingAtColumn(0).data(Qt::EditRole).toInt() : -1}};
+    };
     bindList(add("shops", "Shops", {}, e.shops, "navShops", "Items and Shops → Shops",
         "store inventory", [shops = e.shops](const EditLocation &where) {
             if (where.id >= 0) {
@@ -382,13 +394,35 @@ void MainWindow::registerWorkspaces(const WorkspaceEditors &e) {
                 campaign->selectBranch(where.id);
             return true;
         });
+    auto checkEvent = [this](ScenarioEventEditor *editor, const EditLocation &where) {
+        if (!agentSession_)
+            return true;
+        const auto &selected = editor->eventSelection();
+        if (selected.row != where.id || (!where.key.isEmpty() && selected.authoredId != where.key) ||
+            (where.child >= 0 && selected.instruction != where.child))
+            throw Error("Event editor did not select the requested row, rule or instruction.");
+        return true;
+    };
     auto &events = add("story-event", "Event Rows & Rules", {"Event rows"}, story,
         "navEventRows", "Story and Cutscenes → Event rows", "triggers flowchart logic",
-        [campaign](const EditLocation &where) {
-            if (where.id >= 0) campaign->selectEvent(where.id, where.child, where.key);
-            return true;
+        [campaign, story, checkEvent](const EditLocation &where) {
+            if (where.id < 0)
+                return true;
+            campaign->selectEvent(where.id, where.child, where.key);
+            return checkEvent(story, where);
         });
+    auto eventState = [](ScenarioEventEditor *editor) {
+        const auto &s = editor->eventSelection();
+        QJsonArray path;
+        for (int node : s.nodePath)
+            path.append(node);
+        return QJsonObject{{"row", s.row}, {"triggerIndex", editor->selectedEventIndex()},
+                           {"triggerGroup", s.triggerGroup}, {"entryOffset", s.entryOffset},
+                           {"authoredId", s.authoredId}, {"rulePath", path},
+                           {"instruction", s.instruction}, {"worldLocation", s.worldLocation}};
+    };
     if (story) {
+        events.selectionState = [story, eventState] { return eventState(story); };
         auto picker = story->programPicker();
         events.currentSelection = [picker] {
             return picker->currentIndex() >= 0 ? EditLocation{"story-event", picker->currentData().toInt()}
@@ -398,10 +432,25 @@ void MainWindow::registerWorkspaces(const WorkspaceEditors &e) {
         connect(picker, &QComboBox::currentIndexChanged, this,
                 [selectionChanged, picker] { selectionChanged(picker); });
     }
-    bindList(add("scene", "Cutscenes & Stage", {"Cutscenes", "Cutscene events"}, cutscenes, "navCutscenes",
+    auto &stage = add("scene", "Cutscenes & Stage", {"Cutscenes", "Cutscene events"}, cutscenes, "navCutscenes",
         "Story and Cutscenes → Cutscenes", "director actors stage timeline",
-        [cutscenes](const EditLocation &where) { return cutscenes->openScene(where); }),
-        cutscenes ? cutscenes->sceneCatalog() : nullptr);
+        [this, cutscenes](const EditLocation &where) {
+            const bool opened = cutscenes->openScene(where);
+            if (!opened && agentSession_ && !cutscenes->canChangeSelection())
+                throw Error("Stage rejected the selection. Correct or discard the active edit.");
+            if (opened && agentSession_ && where.child >= 0 &&
+                cutscenes->selection().commandWord != where.child)
+                throw Error("Stage did not select the requested command word.");
+            return opened;
+        });
+    bindList(stage, cutscenes ? cutscenes->sceneCatalog() : nullptr);
+    stage.selectionState = [cutscenes] {
+        const auto &s = cutscenes->selection();
+        return QJsonObject{{"scene", qint64(s.sceneId.nativeKey)}, {"authoredId", s.sceneId.authoredId},
+                           {"action", s.selectedAction}, {"command", s.command},
+                           {"commandWord", s.commandWord}, {"position", s.playhead},
+                           {"branch", s.branch}, {"canChange", cutscenes->canChangeSelection()}};
+    };
     if (cutscenes)
         connect(cutscenes->catalogTabs(), &QTabWidget::currentChanged, this, &MainWindow::updateNavigation);
     add("dialogue", "Dialogue (Raw Serifu)", {"Dialogue"}, dialogue, "navDialogue",
@@ -500,11 +549,19 @@ void MainWindow::registerWorkspaces(const WorkspaceEditors &e) {
             return true;
         });
     bindList(sprites, e.sprites ? e.sprites->catalog() : nullptr);
-    add("effectLibrary", "Effect Library", {"Effect library"}, effects, "navEffectLibrary",
+    auto &library = add("effectLibrary", "Effect Library", {"Effect library"}, effects, "navEffectLibrary",
         "Sprites and Portraits → Effect library", "vfx particles", [effects](const EditLocation &where) {
-            if (!where.key.isEmpty()) effects->selectSavedEffect(where.key);
+            if (!where.key.isEmpty())
+                effects->selectSavedEffect(where.key);
+            else if (where.id >= 0)
+                effects->selectEffect(where.id);
             return true;
         });
+    library.selectionState = [effects] {
+        const auto item = effects->catalog()->currentItem();
+        return QJsonObject{{"id", item ? item->data(Qt::UserRole).toInt() : -1},
+                           {"key", item ? item->data(Qt::UserRole + 1).toString() : QString{}}};
+    };
 
     group = "Rules & Playtest";
     add("tools", "Rules & Balance", {"Optional tools", "Game rules", "Rules and Balance", "Leader affinity"},
@@ -546,9 +603,10 @@ void MainWindow::registerWorkspaces(const WorkspaceEditors &e) {
         });
     if (scenarios) {
         auto eventsPage = scenarios->eventEditor();
-        target("Scenario events", eventsPage, {});
+        auto &scenarioEvents = add("Scenario events", "Scenario events", {}, eventsPage, {}, {}, {});
+        scenarioEvents.selectionState = [eventsPage, eventState] { return eventState(eventsPage); };
         for (auto id : {"scenario-event", "scenario-event-rule"})
-            target(id, scenarios, [this, campaign, scenarios, eventsPage](const EditLocation &where) {
+            target(id, scenarios, [this, campaign, story, scenarios, eventsPage, checkEvent](const EditLocation &where) {
                 project_->loadSceneEvents();
                 const auto bytes = SceneEvents::retailRow(project_->rom(), where.id);
                 int scenario = -1;
@@ -566,7 +624,7 @@ void MainWindow::registerWorkspaces(const WorkspaceEditors &e) {
                         }
                 if (scenario < 0) {
                     campaign->selectEvent(where.id, where.child, where.key);
-                    return true;
+                    return checkEvent(story, where);
                 }
                 scenarios->selectScenario(scenario);
                 WorkspaceRegistry::reveal(eventsPage);
@@ -577,7 +635,7 @@ void MainWindow::registerWorkspaces(const WorkspaceEditors &e) {
                         eventsPage->setRawInstructions(true);
                     eventsPage->selectEventRow(where.id, where.child);
                 }
-                return true;
+                return checkEvent(eventsPage, where);
             });
     }
 

@@ -199,6 +199,12 @@ QJsonObject inspectAgentPatch(const QJsonObject &inputPatch, const Compiler &com
             result["installedBytes"] = qint64(installed.size());
             result["remainingExpansionPakBytes"] =
                 qint64(UserExtensionPlacement::ramCapacity) - build.payload.size() - build.bssBytes;
+            if (p.contains("owner")) {
+                stage = "baseline";
+                QJsonArray modules, steps;
+                checkExport(modules, steps);
+                result["exportContextVerified"] = true;
+            }
             result["preflightPassed"] = rom.revision() == 0;
             result["status"] = rom.revision() == 0 ? "preflightPassed" : "unsupportedRevision";
             diagnostic("info", "allocation",
@@ -304,7 +310,7 @@ QJsonObject inspectAgentPatch(const QJsonObject &inputPatch, const Compiler &com
             }
             if (!sectionMatches.isEmpty())
                 result["dataSectionBaselineMatches"] = sectionMatches;
-            const auto requiresContext = !p["after"].toString().isEmpty();
+            const bool requiresContext = p.contains("owner") || !p["after"].toString().isEmpty();
             result["baselineBytesMatch"] = baselineMatches;
             result["requiresExportContext"] = requiresContext;
             if (!digest.isEmpty())

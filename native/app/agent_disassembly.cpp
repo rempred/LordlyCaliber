@@ -333,7 +333,8 @@ QVector<DisassembledInstruction> disassembleGameBlock(const QByteArray &bytes, q
             }
             const bool writesGpr = !isStore && !isCacheOrInvalid && op != 49 && op != 50 &&
                                    op != 53 && op != 54;
-            if (writesGpr && rt != 0)
+            // SC and SCD replace the stored value with the success flag.
+            if ((writesGpr || op == 56 || op == 60) && rt != 0)
                 hiRegs[rt] = {};
         } else {
             quint32 branchDest = 0;

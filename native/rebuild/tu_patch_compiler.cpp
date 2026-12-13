@@ -58,17 +58,12 @@ const PatchLibrary &patchLibrary() {
     return library;
 }
 
-struct PatchMember {
-    QJsonArray tables;
-    QString symbol;
-    quint32 address = 0, size = 0;
-    QMap<QString, quint32> bindings;
-};
-
-PatchMember verifiedMember(const QJsonObject &tu, const QString &symbol, bool importStorage) {
+VerifiedTuMember verifiedMember(const QJsonObject &tu, const QString &symbol, bool importStorage) {
     const auto targets = tu["targetRanges"].toObject();
     const auto first = targets[symbol].toArray().first().toObject();
-    PatchMember member{{}, symbol, quint32(first["address"].toInteger())};
+    VerifiedTuMember member{{}, symbol, quint32(first["address"].toInteger())};
+    member.start = quint32(first["start"].toInteger());
+    QByteArray retail;
     // A single member can have several consecutive physical proofs. Exclude
     // auxiliary tables and verify each code part against the linked baseline.
     for (const auto &row : tu["parts"].toArray()) {
@@ -83,12 +78,12 @@ PatchMember verifiedMember(const QJsonObject &tu, const QString &symbol, bool im
             continue;
         }
         const int offset = part["start"].toInt(), size = part["size"].toInt();
+        const auto bytes = acceptedRomBytes(offset, size);
         if (offset != first["start"].toInteger() + member.size ||
             part["address"].toInteger() != qint64(member.address) + member.size || size <= 0 ||
-            (size & 3) ||
-            sha256(acceptedRomBytes(offset, size)) !=
-                part["sha256"].toString().toLower().toLatin1())
+            (size & 3) || sha256(bytes) != part["sha256"].toString().toLower().toLatin1())
             throw Error("Unverified retail member: " + symbol);
+        retail += bytes;
         member.size += size;
     }
     if (!member.size)
@@ -142,27 +137,29 @@ PatchMember verifiedMember(const QJsonObject &tu, const QString &symbol, bool im
             member.size = quint32(entrySize);
         }
     }
+    member.digest = sha256(retail.left(member.size));
     return member;
 }
 
-PatchMember findMember(const QJsonArray &sources, const TuPatch &patch) {
-    const auto *symbol = std::get_if<QString>(&patch.owner);
+VerifiedTuMember findMember(const QJsonArray &sources, const std::variant<QString, quint32> &owner,
+                            bool importStorage) {
+    const auto *symbol = std::get_if<QString>(&owner);
     for (const auto &value : sources) {
         const auto tu = value.toObject();
         const auto targets = tu["targetRanges"].toObject();
         if (symbol) {
             if (targets.contains(*symbol))
-                return verifiedMember(tu, *symbol, bool(patch.relocate));
+                return verifiedMember(tu, *symbol, importStorage);
             continue;
         }
         for (auto it = targets.begin(); it != targets.end(); ++it) {
             const auto first = it->toArray().first().toObject();
-            if (first["start"].toInteger() == std::get<quint32>(patch.owner))
-                return verifiedMember(tu, it.key(), bool(patch.relocate));
+            if (first["start"].toInteger() == std::get<quint32>(owner))
+                return verifiedMember(tu, it.key(), importStorage);
         }
     }
     throw Error("Unknown accepted C member: " +
-                (symbol ? *symbol : QString::number(std::get<quint32>(patch.owner), 16)));
+                (symbol ? *symbol : QString::number(std::get<quint32>(owner), 16)));
 }
 
 bool availableRam(quint32 address, quint32 size) {
@@ -171,6 +168,10 @@ bool availableRam(quint32 address, quint32 size) {
            (end <= UserExtensionPlacement::ramBase || address >= UserExtensionPlacement::ramEnd);
 }
 } // namespace
+
+VerifiedTuMember verifiedTuMember(const QString &symbol) {
+    return findMember(patchLibrary().sources, symbol, true);
+}
 
 QByteArray battlePatch(quint32 start) {
     static const auto sources =
@@ -190,7 +191,7 @@ QMap<QString, QByteArray> gameHeaders(const QStringList &names) {
 CompiledModule Compiler::compileTuPatch(const QByteArray &source, const QString &directory,
                                         const QString &name, const TuPatch &patch) const {
     const auto &library = patchLibrary();
-    auto member = findMember(library.sources, patch);
+    auto member = findMember(library.sources, patch.owner, bool(patch.relocate));
     const auto allocation =
         patch.expansion.value_or(TuPatch::Allocation{member.address, member.size});
     if (!availableRam(allocation.address, allocation.capacity))

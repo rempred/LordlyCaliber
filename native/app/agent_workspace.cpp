@@ -62,26 +62,18 @@ class Workspace {
     Workspace(MainWindow &window, QStringList inputs, const QString &tools)
         : window_(window), inputs_(std::move(inputs)), tools_(tools) {}
     QJsonValue handle(const QJsonObject &command) {
-        static const QSet<QString> knownWorkspaceKeys{
-            "op",        "id",        "name",       "path",       "page",      "paths",
-            "file",      "query",     "text",       "location",   "buildPlan", "column",
-            "row",       "index",     "parent",     "decoration", "start",     "limit",
-            "expanded",  "value",     "extend",     "commit",     "readBack",  "key",
-            "x",         "y",         "dx",         "dy",         "from",      "mime",
-            "base64",    "action",    "event",      "button",     "modifiers", "count",
-            "autoAdvance"};
-        for (const auto &k : command.keys()) {
-            if (!knownWorkspaceKeys.contains(k))
-                throw Error("Unknown workspace command parameter: " + k +
-                            " (for save/export/image destination use \"path\" or \"file\"; "
-                            "for openPage use \"path\" or \"page\")");
-        }
-        const auto op = command["op"].toString();
+        const auto operation = command["op"].toString();
+        const auto &registry = workspaceOperations();
+        const auto spec = registry.constFind(operation);
+        if (spec == registry.cend())
+            throw Error("Unknown workspace operation: " + operation);
+        validateAgentRequest(command, spec->schema, "workspace." + operation);
+        const auto op = spec->op;
         auto root = QApplication::activePopupWidget();
         if (!root)
             root = QApplication::activeModalWidget();
         auto blocking = root;
-        if (op == "windows" || op == "useWindow") {
+        if (op == WorkspaceOp::Windows || op == WorkspaceOp::UseWindow) {
             QJsonArray windows;
             for (auto w : QApplication::topLevelWidgets()) {
                 if (!w->isVisible() ||
@@ -92,7 +84,7 @@ class Workspace {
                                            {"title", w->windowTitle()},
                                            {"ownsInput", w == blocking},
                                            {"main", w == &window_}});
-                if (op == "useWindow" && windowId == command["id"].toInt(-1)) {
+                if (op == WorkspaceOp::UseWindow && windowId == command["id"].toInt(-1)) {
                     if (blocking && blocking != w)
                         throw Error("Finish the active popup or modal dialog first");
                     preferred_ = w;
@@ -100,7 +92,7 @@ class Workspace {
                     return windowId;
                 }
             }
-            if (op == "useWindow")
+            if (op == WorkspaceOp::UseWindow)
                 throw Error("Choose a visible window ID from windows");
             return windows;
         }
@@ -108,7 +100,7 @@ class Workspace {
             root = preferred_;
         if (!root)
             root = &window_;
-        if (op == "pages" || op == "openPage") {
+        if (op == WorkspaceOp::Pages || op == WorkspaceOp::OpenPage) {
             auto pathOf = [root](QTabBar *tabs, int index) {
                 QStringList path{tabs->tabText(index)};
                 QWidget *inside = tabs;
@@ -129,7 +121,7 @@ class Workspace {
                 return path;
             };
             const auto allTabs = [&] { return root->findChildren<QTabBar *>(); };
-            if (op == "pages") {
+            if (op == WorkspaceOp::Pages) {
                 QJsonArray out;
                 for (auto tabs : allTabs()) {
                     if (tabs->window() != root->window() || tabs->isHidden())
@@ -187,12 +179,14 @@ class Workspace {
                     throw Error("Tab currently unavailable: " + prefix.join(" / ") + availHint);
                 }
                 match->setCurrentIndex(index);
+                if (match->currentIndex() != index)
+                    throw Error("The editor rejected the page change. Resolve pending edits first.");
             }
             if (prefix.isEmpty())
                 throw Error("openPage needs a nonempty path (or page) from pages");
             return QJsonArray::fromStringList(prefix);
         }
-        if (op == "controls") {
+        if (op == WorkspaceOp::Controls) {
             QJsonArray out;
             const auto query = command["query"].toString();
             auto consider = [&](QObject *o) {
@@ -212,12 +206,12 @@ class Workspace {
             return QJsonObject{
                 {"window", root->windowTitle()}, {"root", id(root)}, {"controls", out}};
         }
-        if (op == "clipboard") {
+        if (op == WorkspaceOp::Clipboard) {
             if (command["text"].isString())
                 QApplication::clipboard()->setText(command["text"].toString());
             return QApplication::clipboard()->text();
         }
-        if (op == "navigate") {
+        if (op == WorkspaceOp::Navigate) {
             if (root != &window_)
                 throw Error("Finish the open dialog before navigating");
             const auto loc = command["location"].toObject();
@@ -227,7 +221,7 @@ class Workspace {
                                 loc["child"].toInt(-1), loc["key"].toString()});
             return true;
         }
-        if (op == "save") {
+        if (op == WorkspaceOp::Save) {
             if (root != &window_)
                 throw Error("Finish the open dialog before saving");
             const auto path =
@@ -239,15 +233,17 @@ class Workspace {
                 throw Error("The editor did not save the project");
             return path;
         }
-        if (op == "export") {
+        if (op == WorkspaceOp::Export) {
             if (root != &window_)
                 throw Error("Finish the open dialog before exporting");
             const auto path =
                 command.contains("path") ? command["path"].toString() : command["file"].toString();
             if (path.isEmpty())
                 throw Error("export needs a destination ROM path (or file)");
-            const auto snapshot = window_.activitySnapshot();
             checkAgentDestination(path, inputs_);
+            if (!window_.prepareBuild("exporting the ROM"))
+                throw Error("The editor could not resolve pending edits for export.");
+            const auto snapshot = window_.activitySnapshot();
             QTemporaryDir buildDir(QDir(QDir::tempPath()).filePath("lordly-ws-export-XXXXXX"));
             if (!buildDir.isValid())
                 throw Error("Cannot create temporary workspace export directory");
@@ -306,7 +302,7 @@ class Workspace {
         auto tabs = qobject_cast<QTabBar *>(obj);
         auto button = qobject_cast<QAbstractButton *>(obj);
         auto action = qobject_cast<QAction *>(obj);
-        if (op == "menuItems" && w) {
+        if (op == WorkspaceOp::MenuItems && w) {
             QJsonArray items;
             auto menu = qobject_cast<QMenu *>(w);
             if (auto tool = qobject_cast<QToolButton *>(w))
@@ -319,9 +315,13 @@ class Workspace {
             }
             return items;
         }
-        if (op == "inspect")
-            return describe(obj);
-        if (op == "cell" && view) {
+        if (op == WorkspaceOp::Inspect) {
+            auto state = describe(obj);
+            if (root == &window_)
+                state["selection"] = window_.workspaceSelection();
+            return state;
+        }
+        if (op == WorkspaceOp::Cell && view) {
             const auto at = modelIndex(view, rowPathFromCommand(command), command["column"].toInt());
             if (!at.isValid())
                 throw Error(invalidRowPathMessage(view));
@@ -354,7 +354,7 @@ class Workspace {
                 result["widget"] = id(editor);
             return result;
         }
-        if (op == "image" && w) {
+        if (op == WorkspaceOp::Image && w) {
             const auto savePath =
                 command.contains("file") ? command["file"].toString() : command["path"].toString();
             const QImage grabbed = w->grab().toImage();
@@ -363,7 +363,7 @@ class Workspace {
             files.commit();
             return result;
         }
-        if (op == "items" && (combo || tabs || view)) {
+        if (op == WorkspaceOp::Items && (combo || tabs || view)) {
             if (view && !view->model())
                 throw Error("This view has no model");
             const auto parent =
@@ -394,9 +394,13 @@ class Workspace {
             return QJsonObject{
                 {"count", count}, {"start", start}, {"items", items}, {"headers", headers}};
         }
-        if ((w && (!w->isEnabled() || !w->isVisible())) || (action && !action->isEnabled()))
+        if ((w && (!w->isEnabled() || !w->isVisible())) || (action && !action->isEnabled())) {
+            if ((op == WorkspaceOp::Select || op == WorkspaceOp::Set) &&
+                !window_.workspaceSelection()["canChange"].toBool(true))
+                throw Error("Stage rejected the change. Correct or discard the active edit.");
             throw Error("Control is currently unavailable");
-        if (op == "activate" && action) {
+        }
+        if (op == WorkspaceOp::Activate && action) {
             if (auto active = qobject_cast<QMenu *>(root);
                 active && active->actions().contains(action)) {
                 active->setActiveAction(action);
@@ -406,7 +410,7 @@ class Workspace {
                 menu->popup(root->mapToGlobal(QPoint(0, 0)));
             else
                 action->trigger();
-        } else if (op == "activate" && button) {
+        } else if (op == WorkspaceOp::Activate && button) {
             const int repeat = command.contains("count") ? command["count"].toInt(-1) : 1;
             if (repeat < 1 || repeat > 5000)
                 throw Error("activate count must be an integer in 1..5000");
@@ -416,9 +420,9 @@ class Workspace {
                     break;
                 btnGuard->click();
             }
-        } else if (op == "activate" && qobject_cast<QMenu *>(obj))
+        } else if (op == WorkspaceOp::Activate && qobject_cast<QMenu *>(obj))
             qobject_cast<QMenu *>(obj)->popup(w->mapToGlobal(QPoint(0, 0)));
-        else if (op == "select" && (combo || tabs)) {
+        else if (op == WorkspaceOp::Select && (combo || tabs)) {
             const int count = combo ? combo->count() : tabs->count();
             int n = command["index"].toInt(-1);
             if (command["text"].isString()) {
@@ -439,13 +443,19 @@ class Workspace {
                     throw Error("This choice is disabled");
                 QPointer<QComboBox> guard(combo);
                 combo->setCurrentIndex(n);
-                if (guard)
+                if (guard && guard->currentIndex() == n)
                     emit guard->activated(n);
-            } else
+                if (guard && guard->currentIndex() != n)
+                    throw Error("The editor rejected the selection. Resolve pending edits first.");
+            } else {
                 tabs->setCurrentIndex(n);
-        } else if ((op == "select" || op == "expand" || op == "edit") && view) {
+                if (tabs->currentIndex() != n)
+                    throw Error("The editor rejected the tab change. Resolve pending edits first.");
+            }
+        } else if (view && (op == WorkspaceOp::Select || op == WorkspaceOp::Expand ||
+                            op == WorkspaceOp::Edit)) {
             auto path = rowPathFromCommand(command);
-            if (op == "select" && path.isEmpty() && command["text"].isString() && view->model()) {
+            if (op == WorkspaceOp::Select && path.isEmpty() && command["text"].isString() && view->model()) {
                 const int col = command["column"].toInt(0);
                 const QString want = command["text"].toString();
                 const QModelIndex rootIdx = view->rootIndex();
@@ -488,12 +498,12 @@ class Workspace {
             const auto index = modelIndex(view, path, command["column"].toInt());
             if (!index.isValid())
                 throw Error(invalidRowPathMessage(view));
-            if (op == "expand") {
+            if (op == WorkspaceOp::Expand) {
                 auto tree = qobject_cast<QTreeView *>(view);
                 if (!tree)
                     throw Error("Expected a tree");
                 tree->setExpanded(index, command["expanded"].toBool(true));
-            } else if (op == "edit") {
+            } else if (op == WorkspaceOp::Edit) {
                 if (!(index.flags() & Qt::ItemIsEditable) || !(index.flags() & Qt::ItemIsEnabled) ||
                     !view->model()->setData(index, command["value"].toVariant(), Qt::EditRole))
                     throw Error("Cell rejected edit");
@@ -514,6 +524,8 @@ class Workspace {
                 } else {
                     view->setCurrentIndex(index);
                 }
+                if (!control || view->currentIndex() != index)
+                    throw Error("The editor rejected the selection. Resolve pending edits first.");
                 view->scrollTo(index);
                 if (view->objectName() == "sceneActionList" ||
                     view->objectName() == "cutsceneScenes") {
@@ -522,7 +534,7 @@ class Workspace {
                             preview->waitForSeekComplete();
                 }
             }
-        } else if (op == "set" && w) {
+        } else if (op == WorkspaceOp::Set && w) {
             const auto value = command["value"];
             // Forms can commit on editingFinished instead of valueChanged. Give
             // these controls the focus transition of a completed desktop edit.
@@ -563,10 +575,11 @@ class Workspace {
                             break;
                 }
                 if (preview) {
-                    if (command["autoAdvance"].toBool(true))
-                        preview->scrubToUpdate(value.toInt());
-                    else
-                        preview->seekToUpdate(value.toInt());
+                    const bool accepted = command["autoAdvance"].toBool(true)
+                                              ? preview->scrubToUpdate(value.toInt())
+                                              : preview->seekToUpdate(value.toInt());
+                    if (!accepted)
+                        throw Error("Stage rejected the seek. Check the scene and pending edits.");
                     preview->waitForSeekComplete();
                 } else {
                     spin->setValue(value.toInt());
@@ -598,7 +611,7 @@ class Workspace {
                 if (editControl && !finished)
                     QMetaObject::invokeMethod(editControl, "editingFinished", Qt::DirectConnection);
             }
-        } else if (op == "file" && qobject_cast<QFileDialog *>(obj)) {
+        } else if (op == WorkspaceOp::File && qobject_cast<QFileDialog *>(obj)) {
             auto dialog = qobject_cast<QFileDialog *>(obj);
             const auto mode = dialog->fileMode();
             auto paths = command["paths"].toArray();
@@ -632,11 +645,11 @@ class Workspace {
             line->selectAll();
             line->insert(names.join(' '));
             QMetaObject::invokeMethod(dialog, "accept", Qt::DirectConnection);
-        } else if (op == "reject" && qobject_cast<QDialog *>(obj))
+        } else if (op == WorkspaceOp::Reject && qobject_cast<QDialog *>(obj))
             qobject_cast<QDialog *>(obj)->reject();
-        else if (op == "focus" && w)
+        else if (op == WorkspaceOp::Focus && w)
             w->setFocus();
-        else if (op == "key" && w) {
+        else if (op == WorkspaceOp::Key && w) {
             const QKeySequence seq(command["key"].toString(), QKeySequence::PortableText);
             if (seq.isEmpty() || seq.count() != 1)
                 throw Error("Supply one portable key combination");
@@ -649,16 +662,16 @@ class Workspace {
                             command["text"].toString());
                 QApplication::sendEvent(targetGuard, &e);
             }
-        } else if (op == "wheel" && w) {
+        } else if (op == WorkspaceOp::Wheel && w) {
             const QPoint at(command["x"].toInt(), command["y"].toInt());
             QWheelEvent e(QPointF(at), QPointF(w->mapToGlobal(at)), {},
                           QPoint(command["dx"].toInt(), command["dy"].toInt()), held_, modifiers,
                           Qt::NoScrollPhase, false);
             QApplication::sendEvent(w, &e);
-        } else if ((op == "drop" || op == "transfer") && w) {
+        } else if ((op == WorkspaceOp::Drop || op == WorkspaceOp::Transfer) && w) {
             QMimeData mime;
             std::unique_ptr<QMimeData> internal;
-            if (op == "transfer") {
+            if (op == WorkspaceOp::Transfer) {
                 const int sourceId = command["from"].toInt(-1);
                 auto source = sourceId >= 0 && sourceId < objects_.size()
                                   ? qobject_cast<QAbstractItemView *>(objects_[sourceId].data())
@@ -707,7 +720,7 @@ class Workspace {
             }
             if (!enter.isAccepted() || !drop.isAccepted())
                 throw Error("The control rejected the drop");
-        } else if (op == "pointer" && w) {
+        } else if (op == WorkspaceOp::Pointer && w) {
             const QPoint at(command["x"].toInt(), command["y"].toInt());
             const auto event = command.contains("event") ? command["event"].toString()
                                                          : command["action"].toString();
@@ -744,8 +757,8 @@ class Workspace {
                 QApplication::sendEvent(w, &e);
             }
         } else
-            throw Error("Unsupported workspace operation for this control: " + op);
-        if (op == "set" && command["readBack"].toBool()) {
+            throw Error("Unsupported workspace operation for this control: " + operation);
+        if (op == WorkspaceOp::Set && command["readBack"].toBool()) {
             if (!control)
                 throw Error("Edit rebuilt this control; inspect the form again");
             return describe(control);

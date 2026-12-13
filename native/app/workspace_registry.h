@@ -1,5 +1,6 @@
 #pragma once
 #include "engine/change_report.h"
+#include <QJsonObject>
 #include <QPointer>
 #include <QWidget>
 #include <functional>
@@ -30,6 +31,7 @@ struct WorkspaceEntry {
     std::function<void(const EditLocation &)> findUses;
     QString actionName, searchTerms;
     QPointer<QListWidget> catalog;
+    std::function<QJsonObject()> selectionState;
 
     bool isAvailable() const { return widget && (!available || available()); }
 };
@@ -40,6 +42,7 @@ class WorkspaceRegistry {
     WorkspaceEntry &add(WorkspaceEntry entry);
     const WorkspaceEntry *active(QWidget *root) const;
     bool findUses(QWidget *root, bool invoke) const;
+    QJsonObject selectionState(QWidget *root) const;
     QListWidget *catalog(const QString &id) const;
     const WorkspaceEntry *find(const QString &id) const;
     const QVector<WorkspaceEntry> &entries() const { return entries_; }

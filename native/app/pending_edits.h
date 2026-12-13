@@ -32,6 +32,7 @@ class PendingEdits final : public QObject {
 
 struct EditStatusRegistry {
     explicit EditStatusRegistry(QWidget *root);
+    QString applyAll(int &failedRow) const;
     QVector<EditStatusEntry> entries;
     QVector<PendingEdits *> panels;
 };

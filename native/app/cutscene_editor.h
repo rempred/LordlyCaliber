@@ -25,6 +25,7 @@ class DialogueInspector;
 class SceneCommandEditor;
 class SceneActionEditor;
 class SceneSelectionController;
+struct SceneSelectionState;
 class TransformPreview;
 class ScenePreview;
 class SceneTimeline;
@@ -38,6 +39,8 @@ class CutsceneEditor : public QWidget {
     DialogueInspector *takeDialogueTab();
     void setReturnLocation(const EditLocation &loc, const QString &label = {});
     bool openScene(const EditLocation &);
+    const SceneSelectionState &selection() const;
+    bool canChangeSelection() const;
     void selectCommandWord(int word);
     QListWidget *sceneCatalog() const { return scenes_; }
     QTabWidget *catalogTabs() const { return catalogTabs_; }

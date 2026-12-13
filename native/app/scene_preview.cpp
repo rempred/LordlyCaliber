@@ -668,25 +668,26 @@ void ScenePreview::step() {
         stop();
     present();
 }
-void ScenePreview::seekUpdate(int tick, bool scrub) {
+bool ScenePreview::seekUpdate(int tick, bool scrub) {
     if (selectionController_ && !selectionController_->canChange()) {
         const QSignalBlocker block(transport_.position);
         transport_.position->setValue(session_.tick);
-        return;
+        return false;
     }
 
     if (!session_.current || tick < 0 || tick > 30000)
-        return;
+        return false;
     interaction_.cancelPositionPick();
     stop();
     transport_.playing(true, session_.preparing);
     seek_.seekToUpdate(tick, scrub);
+    return true;
 }
-void ScenePreview::seekToUpdate(int tick) {
-    seekUpdate(tick, false);
+bool ScenePreview::seekToUpdate(int tick) {
+    return seekUpdate(tick, false);
 }
-void ScenePreview::scrubToUpdate(int tick) {
-    seekUpdate(tick, true);
+bool ScenePreview::scrubToUpdate(int tick) {
+    return seekUpdate(tick, true);
 }
 void ScenePreview::waitForSeekComplete() {
     seek_.waitForSeekComplete();

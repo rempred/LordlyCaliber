@@ -3,6 +3,9 @@
 
 namespace lordly {
 
+const QMap<QString, QString> &agentReferenceKinds();
+void validateAgentRequest(const QJsonObject &request, const QJsonObject &schema, const QString &name);
+
 using AgentHandler = QJsonValue(AgentExecutionContext &, const QJsonObject &);
 
 struct AgentEffects {

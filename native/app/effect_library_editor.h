@@ -16,6 +16,7 @@ class EffectLibraryEditor : public QWidget {
     EffectLibraryEditor(Project *, QUndoStack *, std::function<void()> changed, QWidget * = nullptr,
                         bool picker = false);
     void selectEffect(int);
+    QListWidget *catalog() const { return sources_; }
     void selectAttack(int);
     void selectSavedEffect(const QString &);
     SpriteAsset selectedPiece() const;

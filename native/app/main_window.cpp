@@ -1858,9 +1858,17 @@ bool MainWindow::prepareBuild(const QString &action) {
         return false;
     if (auto focus = focusWidget())
         focus->clearFocus();
-    if (!resolvePendingEdits(workspaces_, action,
-                             [this](const EditLocation &where) { navigateTo(where); }))
+    if (agentSession_) {
+        int failedRow = -1;
+        const auto error = EditStatusRegistry(workspaces_).applyAll(failedRow);
+        if (!error.isEmpty())
+            throw Error("Cannot export pending edits. " + error);
+        if (!EditStatusRegistry(workspaces_).entries.isEmpty())
+            throw Error("Resolve the remaining pending edits before exporting.");
+    } else if (!resolvePendingEdits(workspaces_, action,
+                                    [this](const EditLocation &where) { navigateTo(where); })) {
         return false;
+    }
     updateStatus();
     return true;
 }

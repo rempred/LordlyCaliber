@@ -21,6 +21,7 @@
 #include "rebuild/agent_extension.h"
 #include "rebuild/compiler.h"
 #include "rebuild/user_patches.h"
+#include "rebuild/tu_patch_compiler.h"
 #include <QDirIterator>
 #include <QFile>
 #include <QFileInfo>
@@ -182,14 +183,6 @@ QString packageFile(const QDir &root, const QString &name) {
     return absolute;
 }
 
-QJsonArray catalog(const QDir &root) {
-    auto doc =
-        QJsonDocument::fromJson(fileBytes(packageFile(root, "game/accepted/rom-owners.json")));
-    if (!doc["sources"].isArray())
-        throw Error("Invalid matching C catalog");
-    return doc["sources"].toArray();
-}
-
 QJsonValue regionQuery(const Project &p, const QDir &root, const QJsonObject &o) {
     if (p.runtimeRom().revision() != 0)
         throw Error("The physical source map covers US Rev 0");
@@ -336,18 +329,51 @@ QJsonObject preparePatch(const QDir &root, QJsonObject patch, const Rom *sourceR
         patch["source"] = source;
         patch.remove("sourceFile");
     }
+    if (patch.contains("target")) {
+        if (patch.contains("owner"))
+            throw Error("Specify one named patch target using owner or target");
+        patch["owner"] = patch.take("target");
+    }
     if (!patch.contains("owner"))
         return normalizePatchIntegers(std::move(patch), sourceRom);
+    if (!sourceRom || sourceRom->revision() != 0)
+        throw Error("Named matching C owners require a US Rev 0 input");
     const auto requestedName = agentReqStr(patch, "owner");
-    for (const auto &v : catalog(root)) {
-        auto owner = v.toObject();
+    const auto index = AgentSymbolIndex::load(root);
+    for (const auto &v : index->owners()) {
+        const auto owner = v.toObject();
         const auto targets = owner["targets"].toArray();
         const auto canonicalTarget = agent_targets::resolve(owner, requestedName);
         if (canonicalTarget.isEmpty()) continue;
+        if (owner.contains("excludedIndex"))
+            throw Error("Excluded IDO target " + canonicalTarget +
+                        " cannot be rebuilt with KMC. Choose a KMC member or an explicit ASM range.");
+        if (patch.contains("module") || patch.contains("dataParts"))
+            throw Error("A named patch owns its member allocation. Omit module and dataParts.");
+        patch.remove("autoExpectedSha256");
+        const bool expansion = isExpansionPakPatch(patch);
+        if (patch["language"] == "c" && (targets.size() > 1 || expansion)) {
+            const auto member = verifiedTuMember(canonicalTarget);
+            if (sha256(sourceRom->bytes().mid(member.start, member.size)) != member.digest)
+                throw Error("Source ROM bytes differ from the retail member " + canonicalTarget);
+            auto bindings = patch["bindings"].toObject();
+            for (auto it = member.bindings.cbegin(); it != member.bindings.cend(); ++it)
+                if (it.key() != canonicalTarget && !bindings.contains(it.key()))
+                    bindings[it.key()] = qint64(it.value());
+            patch["bindings"] = bindings;
+            if (!patch.contains("entry"))
+                patch["entry"] = canonicalTarget;
+            patch["owner"] = canonicalTarget;
+            if (!expansion) {
+                patch["offset"] = qint64(member.start);
+                patch["address"] = qint64(member.address);
+                patch["size"] = qint64(member.size);
+                patch["expectedSha256"] = QString::fromLatin1(member.digest);
+            }
+            return normalizePatchIntegers(std::move(patch), sourceRom);
+        }
         auto parts = owner["parts"].toArray();
-        // A named assembly hook replaces only the selected member's text.
-        // Shared C producers still require an explicit allocation for edits.
-        const bool asmMember = owner.contains("tuId") && patch["language"] == "asm";
+        const bool asmMember = patch["language"] == "asm" && (owner.contains("tuId") || targets.size() > 1);
         if (asmMember) {
             const auto ranges = owner["targetRanges"].toObject()[canonicalTarget].toArray();
             QJsonArray selected;
@@ -364,8 +390,7 @@ QJsonObject preparePatch(const QDir &root, QJsonObject patch, const Rom *sourceR
             parts = selected;
         }
         if ((!asmMember && targets.size() != 1) || !owner["projections"].toArray().isEmpty() || parts.isEmpty())
-            throw Error("This source has shared code or projections across multiple public targets. "
-                        "Select an explicit function range or use allocation:\"expansionPak\".");
+            throw Error("Unsupported named patch layout. Select an explicit function range.");
 
         struct SpanAcc {
             QString section;
@@ -544,7 +569,7 @@ QJsonValue checkPatch(AgentExecutionContext &ctx, const QJsonObject &o) {
     if (o.contains("patch")) {
         if (!o["patch"].isObject() || o.contains("id"))
             throw Error("patch.check requires either a patch object or an existing id");
-        patch = o["patch"].toObject();
+        patch = preparePatch(root, o["patch"].toObject(), &p.rom());
     } else {
         const auto id = agentReqStr(o, "id");
         for (const auto &value : p.codePatches())
@@ -553,9 +578,6 @@ QJsonValue checkPatch(AgentExecutionContext &ctx, const QJsonObject &o) {
         if (patch.isEmpty())
             throw Error("No code patch named " + id);
     }
-    if (patch.contains("owner") && p.runtimeRom().revision() != 0)
-        throw Error("Named matching C owners require a US Rev 0 input");
-    patch = preparePatch(root, patch, &p.rom());
     Compiler compiler(tools);
     if (!isDataPatch(patch))
         compiler.authenticate();
@@ -699,19 +721,7 @@ QJsonValue references(AgentExecutionContext &ctx, const QJsonObject &o) {
                                       {"blocking", issue.blocking},
                                       {"location", location(issue.location)}});
     } else {
-        static const QMap<QString, QString> kindAliases{
-            {"class", "classes"},           {"classes", "classes"},
-            {"item", "items"},             {"items", "items"},
-            {"consumable", "consumables"}, {"consumables", "consumables"},
-            {"shop", "shops"},             {"shops", "shops"},
-            {"sprite", "sprites"},         {"sprites", "sprites"},
-            {"combatSprite", "combatSprite"}, {"town", "town"}};
-        const QString rawKind = agentReqStr(o, "kind");
-        if (!kindAliases.contains(rawKind))
-            throw Error("Unknown uses kind: " + rawKind +
-                        ". Valid kinds: classes, items, consumables, shops, sprites, "
-                        "combatSprite, town.");
-        const QString normalizedKind = kindAliases.value(rawKind);
+        const auto normalizedKind = agentReferenceKinds().value(agentReqStr(o, "kind"));
         const int id = agentBoundedInt(o["id"], "id", 0, std::numeric_limits<int>::max());
         for (const auto &ref : findProjectUses(p, normalizedKind, id, o["key"].toString()))
             result.append(QJsonObject{{"area", ref.area},
@@ -1662,103 +1672,105 @@ QJsonValue sources(AgentExecutionContext &ctx, const QJsonObject &o) {
 }
 
 QJsonValue owners(AgentExecutionContext &ctx, const QJsonObject &o) {
-    const auto &root = ctx.library;
-    const auto query = o["query"].toString();
+    const auto index = AgentSymbolIndex::load(ctx.library);
+    const auto query = o["query"].toString().trimmed();
     QJsonArray result;
-    for (const auto &v : catalog(root)) {
-        const auto owner = v.toObject();
-        if (owner["source"].toString().contains(query, Qt::CaseInsensitive) ||
-            QString::fromUtf8(
-                QJsonDocument(owner["targets"].toArray()).toJson(QJsonDocument::Compact))
-                .contains(query, Qt::CaseInsensitive) ||
-            owner["bindings"].toObject().keys().join(' ').contains(query, Qt::CaseInsensitive))
-            result.append(v);
+    for (const auto &v : index->owners()) {
+        auto owner = v.toObject();
+        const auto target = agent_targets::resolve(owner, query);
+        if (target.isEmpty() && !agent_targets::searchText(owner).contains(query, Qt::CaseInsensitive))
+            continue;
+        const auto aliases = QJsonArray::fromStringList(agent_targets::aliases(owner, target));
+        owner["aliases"] = aliases;
+        owner["excluded"] = owner.contains("excludedIndex");
+        owner["compiler"] = owner.value("compilerProfile");
+        if (!target.isEmpty()) {
+            owner["matchedTarget"] = QJsonObject{
+                {"name", target}, {"aliases", aliases},
+                {"ranges", owner["targetRanges"].toObject()[target]}};
+            result.prepend(owner);
+        } else {
+            result.append(owner);
+        }
     }
     return result;
 }
 
 QJsonValue assembly(AgentExecutionContext &ctx, const QJsonObject &o) {
-    auto &p = ctx.project;
-    const auto &root = ctx.library;
-    QJsonArray result;
-    const auto &data = p.runtimeRom().bytes();
-    const auto symbols =
-        p.runtimeRom().revision() == 0 ? AgentSymbolIndex::load(root) : nullptr;
-    qint64 start = -1, size = -1, address = -1;
-    if (o.contains("symbol") && !o["symbol"].toString().trimmed().isEmpty()) {
+    const auto &rom = ctx.project.runtimeRom();
+    const auto symbols = rom.revision() == 0 ? AgentSymbolIndex::load(ctx.library) : nullptr;
+    const auto name = o["symbol"].toString().trimmed();
+    const auto placement = o["placement"].toString().trimmed();
+    const qint64 requested = o.contains("size") ? agentInt(o["size"], "size")
+                           : o.contains("count") ? 4LL * agentBoundedInt(o["count"], "count", 1, 4096)
+                                                 : 0;
+    if ((o.contains("size") || o.contains("count")) && requested <= 0)
+        throw Error("Invalid instruction range");
+    const qint64 address = o.contains("address") ? agentUInt32(o["address"], "RAM address") : -1LL;
+    auto choose = [&](QVector<PlacedCodeRange> candidates) {
+        if (!placement.isEmpty())
+            candidates.removeIf([&](const auto &r) {
+                return r.placement.compare(placement, Qt::CaseInsensitive) != 0;
+            });
+        if (candidates.size() > 1)
+            throw Error("Multiple RAM placements match. Specify placement explicitly.");
+        if (candidates.isEmpty())
+            throw Error("No matching RAM placement for assembly. Check the symbol, offset or placement.");
+        return candidates.first();
+    };
+
+    QVector<PlacedCodeRange> ranges;
+    if (!name.isEmpty()) {
         if (!symbols)
             throw Error("assembly by symbol requires a US Rev 0 ROM");
-        const QString sym = o["symbol"].toString().trimmed();
-        if (const auto *target = symbols->findTarget(sym)) {
-            for (const auto &r : target->ranges) {
-                if (r.code) {
-                    start = r.romOffset;
-                    address = qint64(r.ramAddress);
-                    size = r.size;
-                    break;
-                }
-            }
-        }
-        if (start < 0) {
-            for (int rIdx : symbols->findRegionsByName(sym)) {
-                const auto &reg = symbols->regions()[rIdx];
-                if (!reg.placements.isEmpty()) {
-                    start = reg.romOffset;
-                    size = reg.size;
-                    address = qint64(reg.placements.first().ramAddress);
-                    break;
-                }
-            }
-        }
-        if (start < 0)
-            throw Error("Unknown placed code symbol for assembly: " + sym);
-        if (o.contains("size"))
-            size = agentInt(o["size"], "size");
-        else if (o.contains("count"))
-            size = qint64(agentBoundedInt(o["count"], "count", 1, 4096)) * 4;
-        else
-            size = std::min<qint64>(size, 16384);
-        if (o.contains("address"))
-            address = agentInt(o["address"], "RAM address");
-    } else {
-        start = agentInt(o["offset"], "offset");
-        if (o.contains("size"))
-            size = agentInt(o["size"], "size");
-        else if (o.contains("count"))
-            size = qint64(agentBoundedInt(o["count"], "count", 1, 4096)) * 4;
-        else
-            size = 64;
-        if (o.contains("address")) {
-            address = agentInt(o["address"], "RAM address");
-        } else if (symbols) {
-            const auto cands = symbols->placementsForRomRange(start, size, true);
-            if (cands.size() == 1)
-                address = qint64(cands.first().ramAddress);
-            else if (cands.size() > 1) {
-                QStringList opts;
-                for (const auto &c : cands)
-                    opts << QString("0x%1 (%2)").arg(c.ramAddress, 8, 16, QChar('0')).arg(c.placement);
-                throw Error("ROM offset maps to multiple overlay RAM addresses; pass address "
-                            "explicitly: " +
-                            opts.join(", "));
-            } else {
-                throw Error("No known RAM placement for ROM offset; pass address explicitly");
-            }
+        if (const auto *target = symbols->findTarget(name)) {
+            for (const auto &r : target->ranges)
+                if (r.code && (placement.isEmpty() ||
+                               !r.placement.compare(placement, Qt::CaseInsensitive)))
+                    ranges.append(r);
+            if (ranges.isEmpty())
+                throw Error("No matching code placement for " + name);
         } else {
-            address = agentInt(o["address"], "RAM address");
+            QVector<PlacedCodeRange> candidates;
+            for (int i : symbols->findRegionsByName(name))
+                candidates += symbols->regions()[i].placements;
+            ranges.append(choose(candidates));
         }
+        if (requested) {
+            ranges.resize(1);
+            ranges.first().size = requested;
+        } else if (ranges.size() == 1) {
+            ranges.first().size = std::min<qint64>(ranges.first().size, 16384);
+        }
+    } else {
+        const auto start = agentInt(o["offset"], "offset");
+        const auto size = requested ? requested : 64;
+        if (start < 0 || size > rom.bytes().size() - start)
+            throw Error("Requested range outside input ROM");
+        if (address >= 0 && placement.isEmpty())
+            ranges.append({start, quint32(address), size,
+                           symbols ? symbols->placementForRange(start, size, quint32(address)) : QString{}});
+        else if (symbols)
+            ranges.append(choose(symbols->placementsForRomRange(start, size)));
+        else
+            throw Error("Specify a RAM address for assembly outside US Rev 0");
     }
-    if (start < 0 || size <= 0 || start + size > data.size())
-        throw Error("Requested range outside input ROM");
-    if (address < 0 || address + size > 0x100000000LL || (start | size | address) % 4)
-        throw Error("Invalid instruction range");
-    const QString placement =
-        symbols ? symbols->placementForRange(start, size, quint32(address)) : QString{};
-    const auto decoded = disassembleGameBlock(
-        data, qsizetype(start), qsizetype(size), quint32(address), true, symbols.get(),
-        placement);
-    for (const auto &ins : decoded)
-        result.append(ins.json(false));
+
+    QJsonArray result;
+    const qint64 delta = address < 0 ? 0 : address - ranges.first().ramAddress;
+    if (delta && !placement.isEmpty())
+        throw Error("RAM address disagrees with the requested placement");
+    for (const auto &r : ranges) {
+        const auto base = r.ramAddress + delta;
+        if (r.romOffset < 0 || r.size <= 0 || r.size > rom.bytes().size() - r.romOffset)
+            throw Error("Requested range outside input ROM");
+        if (base < 0 || base + r.size > 0x100000000LL || (r.romOffset | r.size | base) % 4)
+            throw Error("Invalid instruction range");
+        const auto decoded = disassembleGameBlock(rom.bytes(), r.romOffset, r.size, quint32(base),
+                                                   true, symbols.get(), r.placement);
+        for (const auto &ins : decoded)
+            result.append(ins.json(false));
+    }
     return result;
 }
 
@@ -1793,8 +1805,6 @@ QJsonValue editPatch(AgentExecutionContext &ctx, const QJsonObject &o) {
     auto patch = o["patch"].toObject();
     const auto id = op == "patch.put" ? agentReqStr(patch, "id") : agentReqStr(o, "id");
     if (op == "patch.put") {
-        if (patch.contains("owner") && p.runtimeRom().revision() != 0)
-            throw Error("Named matching C owners require a US Rev 0 input");
         patch = preparePatch(root, patch, &p.rom());
         putUserPatch(patches, patch);
     } else {

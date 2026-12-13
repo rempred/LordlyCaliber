@@ -1,4 +1,5 @@
 #include "rebuild/user_patches.h"
+#include "rebuild/tu_patch_compiler.h"
 #include "engine/archive.h"
 #include "engine/resource.h"
 #include "engine/user_extension.h"
@@ -506,11 +507,34 @@ QByteArray materializeDataPatchBytes(const QJsonObject &p, const Rom &rom) {
     throw Error("Unsupported data patch container: " + container + " (expected lha or lzss)");
 }
 
+// A named relocated replacement also owns a bounded jump at the retail entry.
+// Use the regular fixed patch path for overlap, baseline and reopen checks.
+static QJsonObject fixedUserPatch(const QJsonObject &patch) {
+    if (!patch["enabled"].toBool(true) || patch.contains("module"))
+        return {};
+    if (!patch.contains("owner"))
+        return isExpansionPakPatch(patch) ? QJsonObject{} : patch;
+    const auto member = verifiedTuMember(patch["owner"].toString());
+    if (!isExpansionPakPatch(patch)) {
+        if (patch["offset"].toInteger() != member.start || patch["size"].toInteger() != member.size ||
+            patch["address"].toInteger() != member.address || patch.contains("dataParts") ||
+            patch["expectedSha256"].toString().toLatin1() != member.digest)
+            throw Error("Named patch allocation disagrees with the retail member " + member.symbol);
+        return patch;
+    }
+    if (member.size < 8)
+        throw Error("Retail member cannot hold a jump and delay slot: " + member.symbol);
+    return {{"id", patch["id"]}, {"language", "asm"},
+            {"source", "j " + patch["entry"].toString() + "\nnop\n"},
+            {"offset", qint64(member.start)}, {"address", qint64(member.address)},
+            {"size", qint64(member.size)}, {"expectedSha256", QString::fromLatin1(member.digest)}};
+}
+
 ExportPlan::Ranges enabledUserPatchRanges(const QJsonArray &patches) {
     ExportPlan::Ranges out;
     for (const auto &v : patches) {
-        const auto p = v.toObject();
-        if (!p["enabled"].toBool(true) || p.contains("module") || isExpansionPakPatch(p))
+        const auto p = fixedUserPatch(v.toObject());
+        if (p.isEmpty())
             continue;
         if (!isRomTailPatch(p) && p.contains("offset") && p.contains("size")) {
             const qint64 start = parsePatchInteger(p["offset"], -1);
@@ -753,6 +777,8 @@ UserExtensionBuild buildUserExpansionPak(const QJsonArray &patches, const Compil
             built.last().compiled.bssBytes = 0;
         }
         const auto mod = compileUserPatch(p, compiler, directory, out.exportedSymbols, currentAddress);
+        if (p.contains("owner") && !mod.entries.contains(p["entry"].toString()))
+            throw Error("Missing relocated C entry: " + p["entry"].toString());
         for (auto it = mod.symbols.cbegin(); it != mod.symbols.cend(); ++it) {
             if (out.exportedSymbols.contains(it.key()))
                 throw Error("Duplicate public symbol across Expansion Pak modules: " + it.key());
@@ -1012,8 +1038,8 @@ void addUserPatches(ExportPlan &plan, const QJsonArray &patches, const Compiler 
     QVector<ExportRange> used;
     QString lastRomTailStep;
     for (const auto &value : patches) {
-        const auto p = value.toObject();
-        if (!p["enabled"].toBool(true) || p.contains("module") || isExpansionPakPatch(p))
+        const auto p = fixedUserPatch(value.toObject());
+        if (p.isEmpty())
             continue;
         const auto id = p["id"].toString();
         if (isDataPatch(p)) {

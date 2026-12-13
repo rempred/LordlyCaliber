@@ -24,6 +24,51 @@ EditStatusRegistry::EditStatusRegistry(QWidget *root) {
     });
 }
 
+QString EditStatusRegistry::applyAll(int &failedRow) const {
+    if (!entries.isEmpty() && entries.first().kind == EditStatusKind::Invalid)
+        return "Invalid edit in " + entries.first().label + ". " + entries.first().explanation;
+    QStringList errors, applied;
+    int row = 0;
+    for (auto panel : panels) {
+        const auto drafts = panel->entries();
+        QString error;
+        try {
+            if (!panel->apply)
+                error = "Complete this draft in its editor.";
+            else if (panel->validate)
+                error = panel->validate();
+        } catch (const std::exception &e) {
+            error = QString::fromUtf8(e.what());
+        }
+        if (!error.isEmpty()) {
+            if (errors.isEmpty()) failedRow = row;
+            errors << drafts.first().label + " · " + error;
+        }
+        row += drafts.size();
+    }
+    if (!errors.isEmpty())
+        return "No changes applied. " + errors.join("\n");
+    for (auto panel : panels) {
+        QStringList labels;
+        for (const auto &draft : panel->entries()) labels << draft.label;
+        QString failure;
+        try {
+            if (!panel->apply())
+                failure = "Review the draft in its editor.";
+        } catch (const std::exception &e) {
+            failure = QString::fromUtf8(e.what());
+        }
+        if (!failure.isEmpty()) {
+            const auto result = applied.isEmpty() ? QString("No changes applied.")
+                : "Applied " + applied.join(", ") + ".";
+            return result + " Could not apply " + labels.join(", ") + ". " +
+                   failure;
+        }
+        applied += labels;
+    }
+    return {};
+}
+
 QVector<PendingEdit> pendingEdits(QWidget *root) {
     auto entries = EditStatusRegistry(root).entries;
     entries.removeIf([](const auto &entry) { return entry.kind != EditStatusKind::Pending; });
@@ -91,49 +136,15 @@ bool resolvePendingEdits(QWidget *root, const QString &operation,
     QObject::connect(list, &QListWidget::itemActivated, review, &QPushButton::click);
     QObject::connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
     QObject::connect(apply, &QPushButton::clicked, &dialog, [&] {
-        QStringList errors, applied;
-        int row = 0;
-        for (auto panel : status.panels) {
-            const auto drafts = panel->entries();
-            QString error;
-            try {
-                if (!panel->apply)
-                    error = "Complete this draft in its editor.";
-                else if (panel->validate)
-                    error = panel->validate();
-            } catch (const std::exception &e) {
-                error = QString::fromUtf8(e.what());
-            }
-            if (!error.isEmpty()) {
-                if (errors.isEmpty()) list->setCurrentRow(row);
-                errors << drafts.first().label + " · " + error;
-            }
-            row += drafts.size();
-        }
-        if (!errors.isEmpty()) {
-            notice->setText("No changes applied. " + errors.join("\n"));
+        int failedRow = -1;
+        const auto error = status.applyAll(failedRow);
+        if (!error.isEmpty()) {
+            status = EditStatusRegistry(root);
+            populate();
+            if (failedRow >= 0)
+                list->setCurrentRow(failedRow);
+            notice->setText(error);
             return;
-        }
-        for (auto panel : status.panels) {
-            QStringList labels;
-            for (const auto &draft : panel->entries()) labels << draft.label;
-            QString failure;
-            try {
-                if (!panel->apply())
-                    failure = "Review the draft in its editor.";
-            } catch (const std::exception &e) {
-                failure = QString::fromUtf8(e.what());
-            }
-            if (!failure.isEmpty()) {
-                status = EditStatusRegistry(root);
-                populate();
-                const auto result = applied.isEmpty() ? QString("No changes applied.")
-                    : "Applied " + applied.join(", ") + ".";
-                notice->setText(result + " Could not apply " + labels.join(", ") + ". " +
-                                failure + " Remaining drafts are listed above.");
-                return;
-            }
-            applied += labels;
         }
         if (EditStatusRegistry(root).entries.isEmpty())
             dialog.accept();

@@ -492,6 +492,14 @@ void ScenarioEventEditor::setSingleScenarioMode(bool single) {
         refresh();
 }
 void ScenarioEventEditor::setRawInstructions(bool enabled){if(enabled)viewChoice_->setCurrentIndex(0);raw_->setChecked(enabled);}
+const EventSelection &ScenarioEventEditor::eventSelection() const {
+    return eventsView_->selection();
+}
+
+int ScenarioEventEditor::selectedEventIndex() const {
+    return eventsView_->selectedEventIndex();
+}
+
 void ScenarioEventEditor::selectEventRule(int row, int offset, QString authoredId) {
     setRawInstructions(false);
     viewChoice_->setCurrentIndex(0);

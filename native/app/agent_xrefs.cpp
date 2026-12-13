@@ -79,7 +79,10 @@ std::shared_ptr<const AgentSymbolIndex> AgentSymbolIndex::load(const QDir &root)
     auto idx = std::make_shared<AgentSymbolIndex>();
     idx->ownersDoc_ = agent_knowledge::json(root, "game/accepted/rom-owners.json");
     idx->indexDoc_ = agent_knowledge::json(root, "game/accepted/rom-index.json");
-    idx->owners_ = agent_targets::sources(idx->ownersDoc_);
+    QJsonArray imports;
+    if (QFileInfo::exists(root.filePath("game/accepted/library-imports.json")))
+        imports = agent_knowledge::json(root, "game/accepted/library-imports.json")["imports"].toArray();
+    idx->owners_ = agent_targets::sources(idx->ownersDoc_, imports);
     if (idx->owners_.isEmpty() || !idx->indexDoc_["regions"].isArray())
         throw Error("Invalid packaged ROM ownership or index metadata");
 
@@ -127,9 +130,8 @@ std::shared_ptr<const AgentSymbolIndex> AgentSymbolIndex::load(const QDir &root)
     // If library-imports.json is present, extract exact per-function physicalOwners.
     QHash<QString, QPair<int, QJsonObject>> importOwnerBySymbol;
     QHash<QString, QPair<int, QJsonObject>> interiorFuncToOwner;
-    if (QFileInfo::exists(root.filePath("game/accepted/library-imports.json"))) {
-        const auto importsDoc = agent_knowledge::json(root, "game/accepted/library-imports.json");
-        for (const auto &iv : importsDoc["imports"].toArray()) {
+    if (!imports.isEmpty()) {
+        for (const auto &iv : imports) {
             const auto imp = iv.toObject();
             const int ownerIndex = ownerBySourcePath.value(imp["source"].toString(), -1);
             if (ownerIndex < 0)
@@ -830,8 +832,8 @@ ScannedXrefs scanRomXrefs(const AgentSymbolIndex &idx, const QByteArray &romByte
 
 void collectOutgoingFromRange(const AgentSymbolIndex &idx, const QByteArray &romBytes,
                               const PlacedCodeRange &range, QJsonArray &outgoingCalls,
-                              QJsonArray &outgoingData, int limit) {
-    if (!range.code || range.romOffset < 0 || range.size < 4 ||
+                              QJsonArray &outgoingData, int limit, const QString &kind = "all") {
+    if (kind == "pointers" || !range.code || range.romOffset < 0 || range.size < 4 ||
         range.romOffset + range.size > romBytes.size())
         return;
     const auto decoded =
@@ -839,7 +841,7 @@ void collectOutgoingFromRange(const AgentSymbolIndex &idx, const QByteArray &rom
                              range.ramAddress, true, &idx, range.placement);
     for (const auto &ins : decoded) {
         if (ins.hasTargetAddress && (ins.access == "call" || ins.access == "jump") &&
-            outgoingCalls.size() < limit) {
+            kind != "data" && outgoingCalls.size() < limit) {
             outgoingCalls.append(QJsonObject{
                 {"access", ins.access},
                 {"instruction", ins.instruction},
@@ -853,7 +855,7 @@ void collectOutgoingFromRange(const AgentSymbolIndex &idx, const QByteArray &rom
                 {"comment", ins.comment},
                 {"callerPlacement", range.placement}});
         }
-        if (ins.hasEffectiveAddress && outgoingData.size() < limit) {
+        if (kind != "calls" && ins.hasEffectiveAddress && outgoingData.size() < limit) {
             outgoingData.append(QJsonObject{
                 {"access", ins.access},
                 {"instruction", ins.instruction},
@@ -872,7 +874,8 @@ void collectOutgoingFromRange(const AgentSymbolIndex &idx, const QByteArray &rom
 
 } // namespace
 
-QJsonObject lookupAgentSymbol(const QDir &root, const QByteArray &romBytes, const QString &name) {
+QJsonObject lookupAgentSymbol(const QDir &root, const QByteArray &romBytes, const QString &name,
+                              const QString &placement) {
     QString trimmed = name.trimmed();
     if (trimmed.isEmpty())
         throw Error("symbol name is required");
@@ -900,6 +903,8 @@ QJsonObject lookupAgentSymbol(const QDir &root, const QByteArray &romBytes, cons
         ownerObj = idx->owners()[target->ownerIndex].toObject();
         QJsonArray matchedRanges;
         for (const auto &r : target->ranges) {
+            if (!placement.isEmpty() && r.placement != placement)
+                continue;
             spec.targetRanges.append(r);
             spec.exactTargetRams.insert(r.ramAddress);
             matchedRanges.append(QJsonObject{{"romOffset", r.romOffset},
@@ -960,12 +965,23 @@ QJsonObject lookupAgentSymbol(const QDir &root, const QByteArray &romBytes, cons
         if (ownerObj.isEmpty() && canonicalName == trimmed)
             canonicalName = reg.name;
         const auto rawReg = idx->romIndexDoc()["regions"].toArray()[regIdx].toObject();
-        const auto fullReg = agent_knowledge::regionRow(rawReg, idx->romIndexDoc());
+        auto fullReg = agent_knowledge::regionRow(rawReg, idx->romIndexDoc());
+        if (!placement.isEmpty()) {
+            QJsonArray selected;
+            for (const auto &p : fullReg["placements"].toArray())
+                if (p.toObject()["name"] == placement)
+                    selected.append(p);
+            if (selected.isEmpty())
+                continue;
+            fullReg["placements"] = selected;
+        }
         if (regionObj.isEmpty())
             regionObj = fullReg;
         if (ownerObj.isEmpty())
             matches.append(fullReg);
         for (const auto &pl : reg.placements) {
+            if (!placement.isEmpty() && pl.placement != placement)
+                continue;
             spec.exactTargetRams.insert(pl.ramAddress);
             if (ownerObj.isEmpty())
                 spec.targetRanges.append(pl);
@@ -1255,7 +1271,14 @@ QJsonObject lookupAgentSymbolRequest(const QDir &root, const QByteArray &romByte
     if (regIdx < 0)
         throw Error("No physical ROM region covers offset " + hexOffset(off));
     const auto &reg = idx->regions()[regIdx];
-    auto out = lookupAgentSymbol(root, romBytes, reg.name);
+    const auto requested = request["placement"].toString().trimmed();
+    QString placement;
+    for (const auto &pl : reg.placements)
+        if (!pl.placement.compare(requested, Qt::CaseInsensitive))
+            placement = pl.placement;
+    if (!requested.isEmpty() && placement.isEmpty())
+        throw Error("No matching placement for this ROM offset: " + requested);
+    auto out = lookupAgentSymbol(root, romBytes, reg.name, placement);
     out["queriedOffset"] = off;
     out["queriedOffsetHex"] = hexOffset(off);
     out["offsetInRegion"] = off - reg.romOffset;
@@ -1284,6 +1307,9 @@ QJsonObject queryAgentXrefs(const QDir &root, const QByteArray &romBytes,
     if (limitVal < 1 || limitVal > 200)
         throw Error("xrefs limit must be between 1 and 200");
     const int limit = int(limitVal);
+    const qint64 size = request.contains("size") ? agentUInt32(request["size"], "size") : 4;
+    if (size < 1 || size > 0x100000)
+        throw Error("xrefs size must be between 1 and 1048576");
 
     const auto idx = AgentSymbolIndex::load(root);
     XrefTargetSpec spec;
@@ -1375,6 +1401,13 @@ QJsonObject queryAgentXrefs(const QDir &root, const QByteArray &romBytes,
         }
         if (spec.targetRanges.isEmpty() && spec.exactTargetRams.isEmpty())
             throw Error("Unknown game symbol or unplaced region for xrefs: " + name);
+        if (request.contains("size")) {
+            // An explicit byte window starts at the named entry, even for a split proof.
+            auto first = spec.targetRanges.first();
+            first.size = size;
+            spec.targetRanges = {first};
+            spec.exactTargetRams = {first.ramAddress};
+        }
     } else {
         const qint64 addr = agentUInt32(request["address"], "address");
         QString space = request["space"].toString();
@@ -1382,10 +1415,6 @@ QJsonObject queryAgentXrefs(const QDir &root, const QByteArray &romBytes,
             space = "ram";
         if (space != "ram" && space != "rom")
             throw Error("xrefs address requires space ram or rom");
-        const qint64 size =
-            request.contains("size") ? agentUInt32(request["size"], "size") : 4;
-        if (size < 1 || size > 0x100000)
-            throw Error("xrefs size must be between 1 and 1048576");
         if (space == "rom") {
             const int regIdx = idx->findRegionByRomOffset(addr);
             const bool isCode =
@@ -1450,7 +1479,7 @@ QJsonObject queryAgentXrefs(const QDir &root, const QByteArray &romBytes,
         // For call scanning, only match exact entry addresses when size wasn't explicitly widened,
         // or match the target range for address queries.
         XrefTargetSpec callSpec = spec;
-        if (hasName) {
+        if (hasName && !request.contains("size")) {
             callSpec.targetRanges.clear();
             for (const auto &r : spec.targetRanges)
                 callSpec.targetRanges.append(
@@ -1481,7 +1510,7 @@ QJsonObject queryAgentXrefs(const QDir &root, const QByteArray &romBytes,
     if (direction == "outgoing" || direction == "both") {
         QJsonArray outgoingCalls, outgoingData;
         for (const auto &r : spec.targetRanges)
-            collectOutgoingFromRange(*idx, romBytes, r, outgoingCalls, outgoingData, limit);
+            collectOutgoingFromRange(*idx, romBytes, r, outgoingCalls, outgoingData, limit, kind);
         result["outgoingCalls"] = outgoingCalls;
         result["outgoingDataAccesses"] = outgoingData;
     }
